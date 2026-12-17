@@ -686,6 +686,17 @@ async def test_local_door_turns(
             },
         }
         monkeypatch.setattr(doors, "_deliver", Mock())
+        camera = AsyncMock(
+            return_value=SimpleNamespace(
+                content=b"\xff\xd8photo", content_type="image/jpeg"
+            )
+        )
+        monkeypatch.setitem(
+            sys.modules,
+            "homeassistant.components.camera",
+            SimpleNamespace(async_get_image=camera),
+        )
+        extra["snapshot"] = True
     if interrupt == "unsafe":
         monkeypatch.setattr(doorbell, "transcript_agent_supported", lambda _: False)
     elif interrupt == "cloud":
@@ -743,8 +754,12 @@ async def test_local_door_turns(
         await hass.config_entries.async_unload(entry.entry_id)
         return
     if interrupt == "profiles":
+        assert "Foto" in spoken.call_args.args[0]
+        camera.assert_not_awaited()
         visit.run(b"audio")
         await visit.task
+        assert visit.image == b"\xff\xd8photo"
+        camera.assert_awaited_once()
         assert visit.title().endswith("Paket")
         assert visit.quick == ["Danke!"] and visit.knowledge == ["Zur Garage."]
         assert spoken.call_args.args[0] == "Zur Garage."
@@ -757,7 +772,12 @@ async def test_local_door_turns(
         await visit.task
         assert visit.kind == "unknown"
         assert visit.quick == ["Danke!"]
-        visit.stop()
+        camera.assert_awaited_once()
+        with monkeypatch.context() as patch:
+            create = Mock()
+            patch.setattr(doorbell.persistent_notification, "async_create", create)
+            visit.stop()
+            assert "data:image/jpeg;base64," in create.call_args.args[1]
         await hass.config_entries.async_unload(entry.entry_id)
         return
     if interrupt == "voice_stop":
@@ -1103,6 +1123,7 @@ async def test_visit_chat_correction(hass: HomeAssistant) -> None:
         "private": {"route": "chat", "quick": "Danke!"},
     }
     visit.dialog = doorbell.DoorChat(visit, "123", 321)
+    visit.image = b"private image"
     visit.words = {
         "visit": "Visit",
         "private": "Private",
@@ -1122,4 +1143,295 @@ async def test_visit_chat_correction(hass: HomeAssistant) -> None:
     assert visit.chat is None and visit.dialog.unsubscribe is None
     runtime.messenger_hub.modules.pop("telegram")
     visit.stop()
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_visit_timer_and_audio_link(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any
+) -> None:
+    """Only the designated station gets the timer and only two peers get PCM."""
+    import base64
+
+    hass.states.async_set(RING, "off")
+    entry = await _setup(hass, door_ai=True, door_pipeline="local")
+    doors = entry.runtime_data.session_manager.doorbells
+    first = await _card(hass_ws_client, "st_first", "First")
+    second = await _card(hass_ws_client, "st_second", "Second")
+    settings = {
+        "enabled": True,
+        "knowledge": "",
+        "quick": "",
+        "auto_station": first.station_id,
+    }
+    assert (await first.cmd("chatassistant/door_settings", settings=settings))[
+        "success"
+    ]
+    hass.states.async_set(RING, "on")
+    await hass.async_block_till_done()
+    visit = doors.visit
+    command = "chatassistant/door_visit"
+
+    async def act(card: Any, action: str, **data: Any) -> bool:
+        result = await card.cmd(
+            command,
+            event_id=visit.event_id,
+            station_id=card.station_id,
+            action=action,
+            **data,
+        )
+        return bool(result["success"])
+
+    for card in (first, second):
+        assert await act(card, "watch")
+    assert 10 < visit.auto.when() - hass.loop.time() <= 15
+    visit.automatic()
+    for card in (first, second):
+        await card.drain()
+        assert any(e.get("automatic") for e in card.events) == (card is first)
+    monkeypatch.setattr(visit, "run", lambda: setattr(visit, "phase", "notice"))
+    assert await act(first, "start")
+    assert visit.auto.cancelled()
+    visit.task = asyncio.create_task(asyncio.sleep(60))
+    task = visit.task
+    assert await act(second, "talk")
+    assert task.cancelled() and visit.phase == "intercom"
+    assert not await act(first, "quick", index=0)
+    pcm = base64.b64encode(bytes(4096)).decode()
+    assert not await act(second, "relay", pcm=pcm)
+    assert not await act(first, "relay", pcm="!")
+    assert not await act(first, "relay", pcm="AAAA")
+    assert not await act(first, "relay", pcm="")
+    assert await act(first, "relay", pcm=pcm)
+    await second.drain()
+    assert any(e.get("pcm") == pcm for e in second.events)
+    assert not await act(first, "switch")
+    assert await act(second, "switch")
+    assert await act(second, "relay", pcm=pcm)
+    await first.drain()
+    assert any(e.get("pcm") == pcm for e in first.events)
+    assert await act(second, "stop")
+    assert not await act(first, "relay", pcm=pcm)
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("bot", [True, False])
+@pytest.mark.parametrize("photo", [True, False])
+async def test_visit_group(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any, bot: bool, photo: bool
+) -> None:
+    """Bind buttons and numeric replies to the active profile and approved sender."""
+    import sys
+
+    class Consumed(Exception):
+        pass
+
+    monkeypatch.setitem(
+        sys.modules,
+        "telegram",
+        SimpleNamespace(
+            Update=object,
+            InlineKeyboardMarkup=list,
+            InlineKeyboardButton=lambda line, callback_data: (line, callback_data),
+        ),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "telegram.ext",
+        SimpleNamespace(TypeHandler=Mock(), ApplicationHandlerStop=Consumed),
+    )
+    hass.states.async_set(RING, "off")
+    entry = await _setup(hass, door_ai=True, door_pipeline="local")
+    runtime = entry.runtime_data
+    doors = runtime.session_manager.doorbells
+    card = await _card(hass_ws_client, "st_door", "Door")
+    app = Mock()
+    msg = SimpleNamespace(chat_id=-55, message_id=42)
+    api = SimpleNamespace(
+        id=321,
+        username="test",
+        send_photo=AsyncMock(return_value=msg),
+        send_message=AsyncMock(return_value=msg),
+        edit_message_text=AsyncMock(),
+        edit_message_caption=AsyncMock(),
+    )
+    service = SimpleNamespace(bot=api, app=SimpleNamespace(application=app))
+    fake = SimpleNamespace(
+        entry_id="bot",
+        runtime_data=service,
+        subentries={"chat": SimpleNamespace(data={"chat_id": -55})},
+    )
+    original = hass.config_entries.async_entries
+    monkeypatch.setattr(
+        hass.config_entries,
+        "async_entries",
+        lambda *a, **kw: [fake] if a == ("telegram_bot",) else original(*a, **kw),
+    )
+    sent = {"out": True, "chat_id": "-55", "id": 42}
+    module = SimpleNamespace(
+        _user_id=321,
+        _require_client=lambda: app,
+        async_list_chats=AsyncMock(return_value=[{"kind": "group", "id": "-55"}]),
+        async_send_media=AsyncMock(return_value=sent),
+        async_send_text=AsyncMock(return_value=sent),
+        async_edit_message=AsyncMock(),
+    )
+    runtime.messenger_hub.modules["telegram"] = module
+    settings = {
+        "enabled": True,
+        "knowledge": "",
+        "quick": "",
+        "chat_id": "-55",
+        "bot": "bot" if bot else "",
+    }
+    command = "chatassistant/door_settings"
+    assert not (await card.cmd(command, settings=settings))["success"]
+    settings["senders"] = ["77"]
+    if bot:
+        assert not (await card.cmd(command, settings={**settings, "bot": "missing"}))[
+            "success"
+        ]
+    assert (await card.cmd(command, settings=settings))["success"]
+    hass.states.async_set(RING, "on")
+    await hass.async_block_till_done()
+    v = doors.visit
+    monkeypatch.setattr(v, "run", Mock())
+    assert v.start("owner", await doors.settings.async_load())
+    v.phase = "play"
+    v.words = {
+        "visit": "Visit",
+        "reply": "Reply",
+        "closed": "Closed",
+        "parcel": "Parcel",
+        "unknown": "Unknown",
+    }
+    v.profiles = {
+        "unknown": {"route": "chat", "quick": "Wait"},
+        "parcel": {"route": "chat", "quick": "Garage"},
+    }
+    v.introduced = True
+    v.snapshot = photo
+    v.lines = ["Hello"]
+    if photo:
+        v.chat.update()
+        assert not v.chat.task
+    v.request = "Parcel"
+    v.lines.append("Parcel")
+    v.request_line = 1
+    v.dialog = v.chat
+    v.chat = None
+    if photo:
+        v.image = b"jpeg"
+    chat = v.dialog
+    v.select("unknown")
+    await chat.task
+    old = next(iter(chat.buttons), "")
+    v.select("parcel")
+    await chat.task
+    if bot:
+        call = (api.send_photo if photo else api.send_message).call_args
+        assert call.kwargs["reply_markup"] == [[("Wait", old)]]
+        edit = api.edit_message_caption if photo else api.edit_message_text
+        token = next(iter(chat.buttons))
+        assert edit.call_args.kwargs["reply_markup"] == [[("Garage", token)]]
+        query = SimpleNamespace(
+            message=msg, id="q", from_user=SimpleNamespace(id=77), answer=AsyncMock()
+        )
+        update = SimpleNamespace(callback_query=query, message=None)
+        for data, sender in [(old, 77), (token, 78), (token, 77), (token, 77)]:
+            query.data = data
+            query.from_user.id = sender
+            with pytest.raises(Consumed):
+                await chat.bot_update(update, None)
+        assert v.queue == ["Garage"]
+        query.answer.side_effect = TimeoutError("private")
+        with pytest.raises(Consumed):
+            await chat.bot_update(update, None)
+        update.callback_query = None
+        await chat.bot_update(update, None)
+        update.message = SimpleNamespace(
+            chat_id=-55,
+            reply_to_message=msg,
+            message_id=43,
+            from_user=query.from_user,
+            sender_chat=None,
+            forward_origin=None,
+            text="1",
+        )
+        with pytest.raises(Consumed):
+            await chat.bot_update(update, None)
+        assert v.queue == ["Garage", "Garage"]
+    else:
+        call = (module.async_send_media if photo else module.async_send_text).call_args
+        assert "1. Wait" in call.args[-1]
+        assert "1. Garage" in module.async_edit_message.call_args.args[-1]
+        event = SimpleNamespace(
+            chat_id=-55,
+            message=SimpleNamespace(
+                out=False,
+                fwd_from=None,
+                edit_date=None,
+                media=None,
+                id=43,
+                reply_to_msg_id=42,
+                message="1",
+            ),
+        )
+        for sender in (78, 77, 77):
+            event.sender_id = sender
+            await chat.group_reply(event)
+        assert v.queue == ["Garage"]
+        v.quick = ["Ä" * 200] * 12
+        chat.update()
+        await chat.task
+        caption = module.async_edit_message.call_args.args[-1]
+        assert "12. " in caption and len(caption) <= (1024 if photo else 4096)
+    chat.update()
+    await chat.task
+    v.stop()
+    await chat.task
+    assert not chat.active()
+    if bot:
+        assert edit.call_args.kwargs["reply_markup"] is None
+        app.remove_handler.assert_called_once()
+    else:
+        app.remove_event_handler.assert_called_once()
+    runtime.messenger_hub.modules.pop("telegram")
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_visit_camera_and_group_unavailable(
+    hass: HomeAssistant, monkeypatch: Any, caplog: Any
+) -> None:
+    """A missing JPEG or disconnected group still permits a local text summary."""
+    import sys
+
+    entry = await _setup(hass, door_ai=True, door_pipeline="local", door_keep=True)
+    runtime = entry.runtime_data
+    doors = runtime.session_manager.doorbells
+    visit = doors.visit = doorbell.DoorVisit(doors, doors.profiles[0], "test")
+    camera = AsyncMock(side_effect=TimeoutError("private camera details"))
+    monkeypatch.setitem(
+        sys.modules,
+        "homeassistant.components.camera",
+        SimpleNamespace(async_get_image=camera),
+    )
+    await visit.capture()
+    assert not visit.image
+    module = SimpleNamespace(
+        _user_id=321, _require_client=Mock(side_effect=RuntimeError("private group"))
+    )
+    runtime.messenger_hub.modules["telegram"] = module
+    assert not doorbell.DoorChat(visit, "-55", 321).bound()
+    chat = visit.chat = doorbell.DoorChat(visit, "-55", 321, senders=("77",))
+    visit.words = {"visit": "Visit", "reply": "Reply", "closed": "Closed"}
+    visit.lines = ["Hello"]
+    visit.introduced = True
+    visit.snapshot = True
+    chat.update()
+    assert chat.failed and not chat.task
+    visit.stop()
+    assert len(doors.notifications) == 1
+    assert "private camera details" not in caplog.text
+    assert "private group" not in caplog.text
+    runtime.messenger_hub.modules.pop("telegram")
     await hass.config_entries.async_unload(entry.entry_id)
