@@ -12,8 +12,13 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 
 DOMAIN = "chatassistant"
 B_URL = "https://home-b.example"
@@ -36,6 +41,10 @@ async def test_friend_online_sensors(hass: HomeAssistant, hass_ws_client: Any, a
     await hass.async_block_till_done()
     manager = hass.data[DOMAIN]["session_manager"]
 
+    devices = dr.async_get(hass)
+    (hub,) = dr.async_entries_for_config_entry(devices, entry.entry_id)
+    assert hub.identifiers == {(DOMAIN, entry.entry_id)}
+
     shared = manager.friends.add("Stefan", B_URL, "s" * 40, None)
     personal = manager.friends.add("Oma", C_URL, "p" * 40, "some-user")
     room = manager.friends.add_room("Raum", "abcdefghijkl", None)
@@ -44,6 +53,8 @@ async def test_friend_online_sensors(hass: HomeAssistant, hass_ws_client: Any, a
 
     reg = _entity(hass, entry, shared.friend_id)
     assert reg is not None and reg.disabled_by is None, reg
+    assert reg.device_id == hub.id
+    assert dr.async_entries_for_config_entry(devices, entry.entry_id) == [hub]
     assert reg.original_device_class == "connectivity" or reg.device_class is None
     state = hass.states.get(reg.entity_id)
     assert state is not None and state.state == STATE_UNAVAILABLE, state
@@ -69,6 +80,47 @@ async def test_friend_online_sensors(hass: HomeAssistant, hass_ws_client: Any, a
     await hass.async_block_till_done()
     assert hass.states.get(reg.entity_id) is None
     assert _entity(hass, entry, shared.friend_id) is None
+    assert dr.async_entries_for_config_entry(devices, entry.entry_id) == [hub]
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
+
+
+async def test_friend_url_repair(hass: HomeAssistant, aioclient_mock: Any) -> None:
+    """Only HA peers need a return address. Clear the warning on recovery."""
+
+    aioclient_mock.post(f"{B_URL}/api/chatassistant/remote_signal", json={"status": "ok"})
+    assert await async_setup_component(hass, "http", {})
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    manager = entry.runtime_data.session_manager
+    registry = ir.async_get(hass)
+    key = "friend_external_url"
+    hass.config.external_url = None
+    manager.friends.add_room("Room", "abcdefghijkl", None)
+    manager.sync_friend_stations()
+    assert registry.async_get_issue(DOMAIN, key) is None
+
+    friend = manager.friends.add("Peer", B_URL, "s" * 40, None)
+    manager.sync_friend_stations()
+    issue = registry.async_get_issue(DOMAIN, key)
+    assert issue and issue.translation_key == key
+    assert not issue.translation_placeholders and not issue.data
+
+    hass.config.external_url = "https://home-a.example"
+    await manager._async_ping_friends(dt_util.utcnow())
+    assert registry.async_get_issue(DOMAIN, key) is None
+    manager.my_nabu_url = "invalid"
+    await manager._async_ping_friends(dt_util.utcnow())
+    assert registry.async_get_issue(DOMAIN, key)
+    manager._forget_friend(friend)
+    assert registry.async_get_issue(DOMAIN, key) is None
+
+    manager.friends.add("Peer", B_URL, "s" * 40, None)
+    manager.sync_friend_stations()
+    await hass.async_block_till_done()
+    assert registry.async_get_issue(DOMAIN, key)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert registry.async_get_issue(DOMAIN, key) is None

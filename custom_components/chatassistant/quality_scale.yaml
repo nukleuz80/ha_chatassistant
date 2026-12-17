@@ -275,17 +275,28 @@ rules:
     comment: >-
       custom_components/chatassistant/icons.json definiert Entity- und Service-Icons.
   reconfiguration-flow:
-    status: todo
+    status: exempt
     comment: >-
-      Kein async_step_reconfigure (Optionen laufen derzeit über OptionsFlow).
+      In config_flow.py legen Einrichtung und Import den einzelnen Hub ohne
+      Verbindungsdaten an. Die Kartenplatzierung lässt sich im OptionsFlow
+      ändern. test_config_flow_coverage.py prüft leere Eintragsdaten und das
+      nachträgliche Umschalten der Seitenleiste.
   repair-issues:
-    status: todo
+    status: done
     comment: >-
-      Noch keine RepairFlows / async_create_issue für kaputte Add-ons/Credentials.
+      friend_manager.py meldet eine fehlende oder ungültige eigene Adresse
+      bei gespeicherten HA-Freunden und entfernt die Warnung nach Behebung.
+      telephony.py meldet längere AMI-Ausfälle. Abgelaufene Messenger-Anmeldungen
+      starten über messenger/__init__.py die HA-Reauthentifizierung.
+      Tests in test_live_friend_sensors.py, test_live_phone.py und den oben
+      unter reauthentication-flow genannten Tests.
   stale-devices:
-    status: todo
+    status: exempt
     comment: >-
-      Entfernte Freunde/Geräte aus der Device Registry bereinigen.
+      entity.py ordnet alle Entitäten dem einzigen festen Hub pro Eintrag zu.
+      Stationen und Freunde haben keine eigenen Geräte. test_live_friend_sensors.py
+      prüft, dass beim Entfernen eines Freundes dessen Entität verschwindet
+      und nur der unveränderte Hub in der Geräteregistrierung bleibt.
 
   # Platinum
   async-dependency:

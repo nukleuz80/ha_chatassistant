@@ -11,6 +11,7 @@ from typing import Any
 import aiohttp
 
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
@@ -33,6 +34,9 @@ from .privacy import redact_sensitive_text
 from .versioning import peer_version_info
 
 _LOGGER = logging.getLogger(__name__)
+
+
+REPAIR_FRIEND_URL = "friend_external_url"
 
 
 class FriendsMixin:
@@ -76,12 +80,35 @@ class FriendsMixin:
                 station.name = friend.name
                 station.remote_url = friend.url
                 station.user_id = friend.owner
+        self._update_friend_url_issue()
         self.broadcast_station_list()
         # Online sensors per friend come and go with the friends (v2.20.0)
         async_dispatcher_send(self.hass, SIGNAL_FRIENDS_UPDATED)
 
+    def _update_friend_url_issue(self) -> None:
+        """Check the return address only for saved Home Assistant peers."""
+        has_peers = any(f.kind == "ha" for f in self.friends.friends.values())
+        if not has_peers or clean_url(self.get_my_nabu_url()):
+            self._clear_friend_url_issue()
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            REPAIR_FRIEND_URL,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=REPAIR_FRIEND_URL,
+        )
+
+    def _clear_friend_url_issue(self) -> None:
+        """Remove the warning when resolved or unloaded."""
+        ir.async_delete_issue(self.hass, DOMAIN, REPAIR_FRIEND_URL)
+
     async def _async_ping_friends(self, _now: Any = None) -> None:
         """Ask every friend at once whether it is reachable."""
+        # Cloud and HA external URLs can change without an entry reload.
+        if _now is not None and self._friend_ping_unsub is not None:
+            self._update_friend_url_issue()
         friends = [
             f
             for f in self.friends.friends.values()

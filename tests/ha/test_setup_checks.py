@@ -148,6 +148,9 @@ async def test_friend_ping_polling_interval_and_backoff(hass: HomeAssistant) -> 
                 ),
             }
 
+        def get_my_nabu_url(self) -> str:
+            return "https://home.example"
+
         def broadcast_station_list(self) -> None:
             return None
 

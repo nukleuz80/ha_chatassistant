@@ -106,6 +106,7 @@ async def test_config_flow_user_import_abort_and_card_paths(hass: HomeAssistant)
             assert err2["errors"] == {"base": "dashboard_gone"}
             done = await hass.config_entries.flow.async_configure(err2["flow_id"], {"view": "0"})
             assert done["type"] is FlowResultType.CREATE_ENTRY
+            assert done["result"].data == {}
 
         dup = await hass.config_entries.flow.async_init(c.DOMAIN, context={"source": "user"})
         assert dup["type"] is FlowResultType.ABORT and dup["reason"] == "single_instance_allowed"

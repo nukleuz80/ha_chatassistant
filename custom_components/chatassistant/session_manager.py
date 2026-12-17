@@ -1373,6 +1373,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         if self._friend_ping_unsub:
             self._friend_ping_unsub()
             self._friend_ping_unsub = None
+        self._clear_friend_url_issue()
         for station_id in [
             sid for sid in self._stations if sid.startswith(FRIEND_STATION_PREFIX)
         ]:

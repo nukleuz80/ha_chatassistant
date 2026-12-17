@@ -1451,6 +1451,10 @@
     }
   },
   "issues": {
+    "friend_external_url": {
+      "title": "Eigene Adresse für Freunde fehlt oder ist ungültig",
+      "description": "Damit Freunde deinen Home Assistant erreichen können, prüfe unter Einstellungen → System → Netzwerk die externe URL oder den Fernzugriff über Home Assistant Cloud. Prüfe auch in den ChatAssistant-Optionen unter Fernverbindung & Raum-Code → Eigene Adressen, ob die eingetragene Adresse gültig ist. Lass das Feld für die automatische Erkennung leer."
+    },
     "telefon_ami_unreachable": {
       "title": "Telefon-App (AMI) nicht erreichbar",
       "description": "Home Assistant erreicht die Telefon-App nicht über AMI ({host}:{port}). Bitte prüfe den Zustand der App, aktiviere den Watchdog in den App-Einstellungen und starte die Telefon-App bei Bedarf neu."
