@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.select import SelectEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -31,6 +32,7 @@ class ChatAssistantHubPresenceSelect(ChatAssistantEntity, SelectEntity):
     """Select entity controlling hub-wide visibility and availability."""
 
     _attr_translation_key = "hub_presence"
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_icon = "mdi:account-eye-outline"
     _attr_should_poll = False
 

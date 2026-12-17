@@ -12,18 +12,12 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
 from ..const import FRIEND_VISIBILITIES
+from ..error_text import async_error_text
 from ..friends import ROOM_ID_RE, invite_qr
 from .common import _get_manager, _require_station
 
 _FRIEND_ERRORS = {
-    "no_external_url": "Kein Zugang von außen (Nabu Casa oder externe URL) eingerichtet.",
-    "invalid_code": "Das ist kein gültiger Einladungscode.",
-    "pin_required": "Dieser Einladungscode ist geschützt – bitte gib den zugehörigen PIN ein.",
-    "invalid_pin": "Der PIN passt nicht zu diesem Einladungscode.",
-    "own_code": "Das ist eine Einladung von diesem Home Assistant.",
     "unreachable": "Der andere Home Assistant ist gerade nicht erreichbar.",
-    "invite_refused": "Die Einladung ist abgelaufen oder wurde schon benutzt.",
-    "too_many_friends": "Es sind schon 100 Freunde gespeichert.",
     "not_in_conference": "Du bist gerade in keiner Hauskonferenz.",
     "too_many_guests": "Es sind schon drei Freunde als Gäste dabei.",
     "already_in_conference": "Dieser Freund ist schon in der Konferenz.",
@@ -82,7 +76,11 @@ async def ws_friends_invite(
             connection.user.id, msg["shared"], _my_friend_name(hass, connection, msg["shared"])
         )
     except HomeAssistantError as err:
-        connection.send_error(msg["id"], str(err), _FRIEND_ERRORS.get(str(err), str(err)))
+        connection.send_error(
+            msg["id"],
+            err.translation_key or "friend_error",
+            await async_error_text(hass, err),
+        )
         return
     payload = result["code"]
     path = msg.get("card_path", "")
@@ -128,7 +126,11 @@ async def ws_friends_accept(
             msg.get("pin"),
         )
     except HomeAssistantError as err:
-        connection.send_error(msg["id"], str(err), _FRIEND_ERRORS.get(str(err), str(err)))
+        connection.send_error(
+            msg["id"],
+            err.translation_key or "friend_error",
+            await async_error_text(hass, err),
+        )
         return
     connection.send_result(msg["id"], {"friend": friend.public()})
 
@@ -141,8 +143,8 @@ async def ws_friends_accept(
         vol.Optional("shared", default=False): cv.boolean,
     }
 )
-@callback
-def ws_friends_add_room(
+@websocket_api.async_response
+async def ws_friends_add_room(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Save a room partner as a friend (v2.15.0)."""
@@ -152,7 +154,11 @@ def ws_friends_add_room(
             msg["name"], msg["room_id"], None if msg["shared"] else connection.user.id
         )
     except HomeAssistantError as err:
-        connection.send_error(msg["id"], str(err), _FRIEND_ERRORS.get(str(err), str(err)))
+        connection.send_error(
+            msg["id"],
+            err.translation_key or "friend_error",
+            await async_error_text(hass, err),
+        )
         return
     connection.send_result(msg["id"], {"friend": friend.public()})
 

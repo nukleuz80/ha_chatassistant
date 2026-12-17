@@ -13,6 +13,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
 from ..const import PHONE_WS_PATH
+from ..error_text import async_error_text
 from ..telephony import ECHO_TEST, NUMBER_RE, SIP_DOMAIN, SIP_USER, sip_password
 from .common import _get_manager, _require_station
 
@@ -137,7 +138,11 @@ async def ws_phone_transcript_save(
             msg.get("call_id"),
         )
     except HomeAssistantError as err:
-        connection.send_error(msg["id"], str(err), "Telefonat nicht zugeordnet")
+        connection.send_error(
+            msg["id"],
+            err.translation_key or "phone_call_not_found",
+            await async_error_text(hass, err),
+        )
         return
     connection.send_result(
         msg["id"], {"saved": filename is not None, "filename": filename}

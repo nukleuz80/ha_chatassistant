@@ -244,29 +244,32 @@ rules:
       Freunde- und Station-Entitäten werden dynamisch über Dispatcher-Signale
       hinzugefügt.
   entity-category:
-    status: todo
+    status: done
     comment: >-
-      Diagnose-/Konfigurations-Entitäten auf EntityCategory.DIAGNOSTIC / CONFIG
-      prüfen.
+      Online-Stationen, Freunde- und Festnetzverbindung sind DIAGNOSTIC,
+      Ruhemodus und Hub-Präsenz CONFIG. Registry-Test in test_common_entity.py.
   entity-device-class:
-    status: todo
+    status: done
     comment: >-
-      Alle Sensoren und Binary-Sensoren auf passende SensorDeviceClass /
-      BinarySensorDeviceClass prüfen.
+      CONNECTIVITY für Freunde und Festnetz, DURATION für Gesprächszeiten
+      (test_common_entity.py). Für Zähler, Text und Klingeln gibt es keine
+      passende Geräteklasse.
   entity-disabled-by-default:
-    status: todo
+    status: done
     comment: >-
-      Sekundäre Statistik-/Diagnose-Entitäten auf entity_registry_enabled_default
-      prüfen.
+      Letzte KI-Zusammenfassung und private Freunde sind bei der Registrierung
+      deaktiviert. Statistik-Sensoren entstehen erst nach Aktivierung der Option
+      (test_live_privacy_v3.py, test_live_friend_sensors.py, test_live_call_log.py).
   entity-translations:
     status: done
     comment: >-
       Entitäten nutzen _attr_translation_key mit strings.json und translations/.
   exception-translations:
-    status: todo
+    status: done
     comment: >-
-      Alle HomeAssistantError / ServiceValidationError auf translation_domain +
-      translation_key prüfen.
+      HomeAssistantError und ServiceValidationError verwenden DOMAIN und
+      Übersetzungsschlüssel. test_live_error_text.py prüft die Aufrufe und
+      die Schlüssel in strings.json sowie den deutschen und englischen Texten.
   icon-translations:
     status: done
     comment: >-

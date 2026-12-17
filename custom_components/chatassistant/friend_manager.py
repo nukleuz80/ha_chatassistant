@@ -15,7 +15,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 
-from .const import SIGNAL_FRIENDS_UPDATED, STATUS_IDLE
+from .const import DOMAIN, SIGNAL_FRIENDS_UPDATED, STATUS_IDLE
 from .friends import (
     FRIEND_STATION_PREFIX,
     INVITE_TTL,
@@ -158,7 +158,10 @@ class FriendsMixin:
         """One-time PIN-encrypted CAF2 invite code, valid for INVITE_TTL."""
         url = clean_url(self.get_my_nabu_url())
         if not url:
-            raise HomeAssistantError("no_external_url")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="no_external_url",
+            )
         token = self.friends.create_invite(None if shared else user_id)
         pin = generate_invite_pin()
         code = encode_invite_v2(url, token, clean_name(my_name, "Home Assistant"), pin)
@@ -177,14 +180,26 @@ class FriendsMixin:
         try:
             invite = decode_invite(code, pin=pin)
         except InvitePinError as err:
-            raise HomeAssistantError(err.code) from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key=err.code,
+            ) from err
         if invite is None:
-            raise HomeAssistantError("invalid_code")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_code",
+            )
         my_url = clean_url(self.get_my_nabu_url())
         if not my_url:
-            raise HomeAssistantError("no_external_url")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="no_external_url",
+            )
         if my_url == invite["url"]:
-            raise HomeAssistantError("own_code")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="own_code",
+            )
         session = async_get_clientsession(self.hass)
         result: Any = None
         try:
@@ -206,16 +221,25 @@ class FriendsMixin:
                 "Friend invite could not be redeemed: %s",
                 redact_sensitive_text(err, url=invite["url"]) or type(err).__name__,
             )
-            raise HomeAssistantError("unreachable") from None
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="unreachable",
+            ) from None
         secret = result.get("secret") if isinstance(result, dict) else None
         if not isinstance(secret, str) or not 32 <= len(secret) <= 200:
-            raise HomeAssistantError("invite_refused")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="invite_refused",
+            )
         try:
             friend = self.friends.add(
                 name or invite["name"], invite["url"], secret, None if shared else user_id
             )
         except ValueError as err:
-            raise HomeAssistantError(str(err)) from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="too_many_friends",
+            ) from err
         self._refused_friends.discard(friend.friend_id)
         self.sync_friend_stations()
         self.hass.async_create_task(self._async_ping_friends())
@@ -272,7 +296,10 @@ class FriendsMixin:
         try:
             friend = self.friends.add_room(name, room_id, owner)
         except ValueError as err:
-            raise HomeAssistantError(str(err)) from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="too_many_friends",
+            ) from err
         self.notify_friends_changed()
         return friend
 

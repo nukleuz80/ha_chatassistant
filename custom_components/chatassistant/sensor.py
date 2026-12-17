@@ -9,7 +9,7 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.const import UnitOfTime
+from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -104,6 +104,7 @@ class ChatAssistantOnlineStationsSensor(ChatAssistantBaseSensor):
     """Sensor reporting the number of online ChatAssistant stations."""
 
     _attr_translation_key = "online_stations"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_icon = "mdi:tablet-dashboard"
     _attr_state_class = SensorStateClass.MEASUREMENT
     _unrecorded_attributes = frozenset({"stations", "station_names"})
@@ -149,6 +150,7 @@ class ChatAssistantLastCallSummarySensor(ChatAssistantBaseSensor):
     """Sensor reporting the AI summary of the last call or visitor message."""
 
     _attr_translation_key = "last_call_summary"
+    _attr_entity_registry_enabled_default = False
     _attr_icon = "mdi:text-box-check-outline"
     _unrecorded_attributes = frozenset({"summary", "transcript"})
 

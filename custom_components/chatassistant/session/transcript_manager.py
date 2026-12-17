@@ -352,7 +352,10 @@ class TranscriptCoordinator:
             or call.answered is None
             or call.number == ECHO_TEST
         ):
-            raise HomeAssistantError("phone_call_not_found")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="phone_call_not_found",
+            )
         lines = [
             {
                 "sender": "Ich" if str(entry.get("sender")) == "Ich" else "Gegenstelle",

@@ -1211,7 +1211,10 @@ async def _async_watch_schedules(
         fetch = coordinator.controller.getWatchAlarm if reminder else coordinator.controller.getSilentTime
         rows = await coordinator._with_recovery(lambda: fetch(wuid))
         if not isinstance(rows, list):
-            raise HomeAssistantError("Schedule list unavailable")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="xplora_schedule_unavailable",
+            )
         schedules = _schedule_rows(rows, reminder=reminder)
         if not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_READ):
             connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
@@ -1271,7 +1274,10 @@ async def _async_watch_schedules(
                     )
                     updated = (coordinator.data or {}).get(wuid, {}).get(kind)
                     if not isinstance(updated, list):
-                        raise HomeAssistantError("Schedule change could not be verified")
+                        raise HomeAssistantError(
+                            translation_domain=DOMAIN,
+                            translation_key="xplora_schedule_unverified",
+                        )
                     previous_ids = {row["id"] for row in schedules}
                     schedules = _schedule_rows(updated, reminder=reminder)
                     confirmed = [
@@ -1284,7 +1290,10 @@ async def _async_watch_schedules(
                         else schedule_id in matching_ids
                     )
                     if not verified:
-                        raise HomeAssistantError("Schedule change could not be verified")
+                        raise HomeAssistantError(
+                            translation_domain=DOMAIN,
+                            translation_key="xplora_schedule_unverified",
+                        )
     except (HomeAssistantError, AuthError, RateLimitError, XploraConnectionError, TimeoutError, ValueError):
         connection.send_error(msg["id"], "xplora_schedules_failed", "xplora_schedules_failed")
         return
