@@ -5,11 +5,11 @@
 ChatAssistant is a video and voice intercom, doorbell console and messenger for Home Assistant. Call or chat from your dashboard, see who is at the door, and connect your landline, messenger accounts or an Xplora watch.
 
 - **[Intercom & direct chat](Local-Intercom-and-House-Conference)**. Voice and video calls, ring all, house conferences with guest invites and participant audio controls. Encrypted direct chat with text, media, voice messages, reactions, replies, pinning, editing, deletion, forwarding, and saving to Brainstorm or to-do lists.
-- **[Dashboard & call controls](Dashboard-Card-and-Usage)**. Sidebar or dashboard card with tile, detail and kiosk layouts, floating call dock, screen sharing from a desktop browser, audio and camera controls, live face effects and custom ringtones.
+- **[Dashboard & call controls](Dashboard-Card-and-Usage)**. Sidebar or dashboard card with tile, detail and kiosk layouts, floating call dock, 🧪 screen sharing from a desktop browser, audio and camera controls, live face effects and custom ringtones.
 - **[Doorbell & cameras](Doorbell)**. Live views and camera tabs, ring overlays, visitor snapshots, door opener, quick replies and mobile notifications.
 - **[Friends & room codes](Friends-and-Remote-Connections)**. Calls and chat between Home Assistant installations, PIN-protected friend invites, room codes with QR invitations, and optional TURN relay.
 - **[Landline & SIP](Landline-via-FRITZBox)**. Incoming and outgoing calls via FRITZ!Box or a SIP provider, FRITZ!Box or CardDAV phone book sync, mobile contact picker in supported browsers, line selection, hold and transfer.
-- **[Messenger accounts](Messenger-Modules)**. Telegram, WhatsApp (WAHA), Signal, Discord and Matrix. Attachments, voice messages, search, media gallery, optional local archive, WhatsApp history import, scheduled messages and read-aloud.
+- **[Messenger accounts](Messenger-Modules)**. Telegram, WhatsApp (WAHA), Signal, 🧪 Discord and Matrix. Attachments, voice messages, search, media gallery, optional local archive, WhatsApp history import, scheduled messages and read-aloud.
 - **[Messenger conversations](Messenger-Modules)**. Replies, reactions, editing, deletion, forwarding, read receipts, typing and online status, @mentions, sending and viewing locations, per-chat drafts, chat filters, emoji picker and starred messages (v2.74.0). Availability varies by service and chat.
 - **[Xplora watch](Xplora-Watch)**. Chat with media and voice messages, quick phrases saved in your Home Assistant profile across devices (v2.74.1), watch sharing, calls, readings, location history, watch controls, school times and reminders.
 - **[Captions, transcripts & AI](Transcription-Transcripts-and-AI)**. Live captions, transcription of voice messages and landline calls, searchable call transcripts with export, AI summaries and analysis, AI replies and translation in direct chats, Brainstorm suggestions and weekly reviews.
@@ -23,6 +23,33 @@ ChatAssistant is a video and voice intercom, doorbell console and messenger for 
 **🧪 Experimental** · These features worked in tests but have yet to be tried on a wide range of real devices. This includes screen sharing with or without audio (also with friends), scheduled Echo volume and its exceptions, passive stations and reachability on all HA pages, and the Discord module.
 
 **How did it work for you?** [Open a new issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) to tell us what worked and what went wrong. Include your device and browser or app. Reports on experimental features are especially helpful.
+
+## Supported devices and known limitations
+
+| Device or service | Requirements and limitations |
+| --- | --- |
+| Browser and HA app | House calls require WebRTC, HTTPS and microphone access. Video also requires a camera. CGNAT or restrictive firewalls may require a TURN relay. The [🧪 screen sharing device table](Local-Intercom-and-House-Conference#screen-sharing) shows who can share video and audio. |
+| [Doorbell](Doorbell) | The overlay needs an `event.*` or `binary_sensor.*` ring signal. Live video needs an HA camera. The Eufy T8200 supports P2P startup. For other models such as Reolink doorbells, first check which entities the HA integration provides. |
+| [FRITZ!Box or SIP provider](Landline-via-FRITZBox) | Landline calls require the Asterisk phone app and a registered SIP line. |
+| [Xplora watch](Xplora-Watch) | Requires HA Xplora Watch. Battery and charging sensors require a guardian account. |
+| [Echo](Call-Log-Statistics-and-Push) | Announcements require Alexa Media Player. 🧪 Scheduled volume and its exceptions are experimental. |
+| [Messengers](Messenger-Modules#the-five-messenger-modules) | WhatsApp requires WAHA and Signal requires the signal-cli REST API. Matrix has been tested with unencrypted rooms. Use your Matrix client for encrypted rooms. 🧪 Discord requires a bot. |
+
+## My station is visible but does not ring
+
+<details>
+<summary>The station appears in the list but receives no calls</summary>
+
+A 🧪 passive station can appear even when it cannot receive calls. Open the ChatAssistant card on the receiving device, turn off **Do not disturb** and call the station again from **Chat**.
+
+</details>
+
+<details>
+<summary>The call appears without a ringtone</summary>
+
+Check the station’s quiet mode switch and the device volume. If the switch turns back on every evening, check your automations for `chatassistant.set_quiet`.
+
+</details>
 
 ## Why does the Marketplace offer an older version?
 

@@ -22,11 +22,11 @@ ChatAssistant is a video and voice intercom, doorbell console and messenger for 
 | Feature | What you can do |
 | --- | --- |
 | [Intercom & direct chat](https://github.com/nukleuz80/ha_chatassistant/wiki/Local-Intercom-and-House-Conference) | Voice and video calls, ring all, house conferences with guest invites and participant audio controls. Encrypted direct chat with text, media, voice messages, reactions, replies, pinning, editing, deletion, forwarding, and saving to Brainstorm or to-do lists. |
-| [Dashboard & call controls](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Card-and-Usage) | Sidebar or dashboard card with tile, detail and kiosk layouts, floating call dock, screen sharing in video calls (share from a desktop browser, view on any device), audio and camera controls, live face effects and custom ringtones. |
+| [Dashboard & call controls](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Card-and-Usage) | Sidebar or dashboard card with tile, detail and kiosk layouts, floating call dock, 🧪 screen sharing in video calls (share from a desktop browser, view on any device), audio and camera controls, live face effects and custom ringtones. |
 | [Doorbell & cameras](https://github.com/nukleuz80/ha_chatassistant/wiki/Doorbell) | Live views and camera tabs, ring overlays, visitor snapshots, door opener, quick replies and mobile notifications. |
 | [Friends & room codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections) | Calls and chat between Home Assistant installations, PIN-protected friend invites, room codes with QR invitations, and optional TURN relay. |
 | [Landline & SIP](https://github.com/nukleuz80/ha_chatassistant/wiki/Landline-via-FRITZBox) | Incoming and outgoing calls via FRITZ!Box or a SIP provider, FRITZ!Box or CardDAV phone book sync, mobile contact picker in supported browsers, line selection, hold and transfer. |
-| [Messenger accounts](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Modules) | Telegram, WhatsApp (WAHA), Signal, Discord and Matrix. Attachments, voice messages, search, media gallery, optional local archive, WhatsApp history import, scheduled messages and read-aloud. |
+| [Messenger accounts](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Modules) | Telegram, WhatsApp (WAHA), Signal, 🧪 Discord and Matrix. Attachments, voice messages, search, media gallery, optional local archive, WhatsApp history import, scheduled messages and read-aloud. |
 | [Messenger conversations](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Modules) | Replies, reactions, editing, deletion, forwarding, read receipts, typing and online status, @mentions, sending and viewing locations, per-chat drafts, chat filters, emoji picker and starred messages (v2.74.0). Availability varies by service and chat. |
 | [Xplora watch](https://github.com/nukleuz80/ha_chatassistant/wiki/Xplora-Watch) | Chat with media and voice messages, quick phrases saved in your Home Assistant profile across devices (v2.74.1), watch sharing, calls, readings, location history, watch controls, school times and reminders. |
 | [Captions, transcripts & AI](https://github.com/nukleuz80/ha_chatassistant/wiki/Transcription-Transcripts-and-AI) | Live captions, transcription of voice messages and landline calls, searchable call transcripts with export, AI summaries and analysis, AI replies and translation in direct chats, Brainstorm suggestions and weekly reviews. |
@@ -70,6 +70,17 @@ The [installation guide](https://github.com/nukleuz80/ha_chatassistant/wiki/Inst
 Find optional modules under **Settings → Devices & services → ChatAssistant → Configure**.
 
 See the [quick start](https://github.com/nukleuz80/ha_chatassistant/wiki/Quick-Start) for screenshots and audio checks.
+
+## Everyday examples
+
+- **At the front door**, a [video call to all stations](https://github.com/nukleuz80/ha_chatassistant/wiki/Automations-and-Examples#1-doorbell-triggers-a-ring-all-video-call) lets anyone available answer the doorbell.
+- **In a child’s room**, the tablet [shows calls silently from 8 pm](https://github.com/nukleuz80/ha_chatassistant/wiki/Automations-and-Examples#4-automatic-bedtime-quiet-mode). The ringtone returns in the morning.
+- **When a delivery arrives**, a [parcel box contact sensor](https://github.com/nukleuz80/ha_chatassistant/wiki/Automations-and-Examples#6-parcel-alerts-for-all-local-stations) tells all local stations when the box opens.
+- **On a wall tablet**, read and reply to messages in an unencrypted [Matrix room](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Modules#setting-up-matrix).
+
+## Devices and troubleshooting
+
+Before setup, check the [supported devices and known limitations](https://github.com/nukleuz80/ha_chatassistant/wiki/Troubleshooting-and-FAQ#supported-devices-and-known-limitations). The [entity reference](https://github.com/nukleuz80/ha_chatassistant/wiki/Entities-and-Storage#data-updates) explains when values change. [Is your station visible but silent?](https://github.com/nukleuz80/ha_chatassistant/wiki/Troubleshooting-and-FAQ#my-station-is-visible-but-does-not-ring)
 
 ## What leaves your home?
 
