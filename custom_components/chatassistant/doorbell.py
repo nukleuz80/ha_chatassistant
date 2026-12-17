@@ -7,6 +7,7 @@ import base64
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
+from importlib import import_module
 import json
 import logging
 import re
@@ -45,6 +46,7 @@ from .const import (
     DOMAIN,
     SIGNAL_MESSENGER_EVENT,
 )
+from .messenger.base import OutgoingMedia
 from .privacy import redact_sensitive_text
 from .runtime_data import get_runtime_data
 from .transcription import Transcriber
@@ -376,7 +378,9 @@ class EufyDoorbellAdapter(DoorbellAdapter):
                     not restarted
                     and _is_already_running_error(err)
                     and not _is_eufy_streaming(hass, status_entity)
-                    and hass.services.has_service("eufy_security", "stop_p2p_livestream")
+                    and hass.services.has_service(
+                        "eufy_security", "stop_p2p_livestream"
+                    )
                 ):
                     restarted = True
                     await hass.services.async_call(
@@ -702,31 +706,149 @@ def door_telegram(hass: HomeAssistant) -> Any:
     return runtime.messenger_hub.modules.get("telegram")
 
 
-class DoorChat:
-    """One Telegram user dialog. The peer ID identifies incoming senders here."""
+def door_bots(hass: HomeAssistant) -> dict[str, Any]:
+    """Expose only receiving bots and chats explicitly allowed in HA."""
+    return {
+        f"{entry.entry_id}/{sub.data['chat_id']}": service
+        for entry in hass.config_entries.async_entries("telegram_bot")
+        if (service := getattr(entry, "runtime_data", None))
+        and getattr(service.app, "application", None)
+        for sub in entry.subentries.values()
+        if sub.data.get("chat_id")
+    }
 
-    def __init__(self, visit: DoorVisit, chat_id: str, account: int) -> None:
+
+class DoorChat:
+    """Bind the visit to one Telegram message, account and sender list."""
+
+    def __init__(
+        self,
+        visit: DoorVisit,
+        chat_id: str,
+        account: int,
+        bot: str = "",
+        senders: tuple[str, ...] = (),
+    ) -> None:
         self.visit = visit
         self.chat_id = chat_id
         self.account = account
-        self.module = door_telegram(visit.hass)
+        self.bot = bot
+        self.senders = senders if chat_id.startswith("-") else (chat_id,)
+        self.module = self.provider()
+        self.buttons: dict[str, str] = {}
+        self.sent_quick: list[str] = []
+        self.pending_quick: list[str] = []
+        self.photo = False
+        self.callbacks: set[str] = set()
         self.first_line = 0
         self.message_id = 0
         self.seen: set[int] = set()
         self.pending = ""
+        self.last_text = ""
         self.task: asyncio.Task[None] | None = None
         self.unsubscribe: CALLBACK_TYPE | None = None
         self.failed = not self.bound()
 
+    def provider(self) -> Any:
+        if self.bot:
+            return door_bots(self.visit.hass).get(f"{self.bot}/{self.chat_id}")
+        return door_telegram(self.visit.hass)
+
     def bound(self) -> bool:
+        if (
+            not self.senders
+            or self.module is None
+            or self.provider() is not self.module
+        ):
+            return False
+        if self.bot:
+            return bool(self.module.bot.id == self.account)
         return (
-            self.module is not None
-            and door_telegram(self.visit.hass) is self.module
-            and self.account > 0
+            self.account > 0
             and getattr(self.module, "_user_id", None) == self.account
             and self.chat_id != str(self.account)
-            and self.chat_id.isdecimal()
-            and int(self.chat_id) > 0
+            and re.fullmatch(r"-?[1-9][0-9]{0,18}", self.chat_id) is not None
+        )
+
+    def listen(self) -> CALLBACK_TYPE:
+        if self.bot:
+            ext = import_module("telegram.ext")
+            app = self.module.app.application
+            handler = ext.TypeHandler(import_module("telegram").Update, self.bot_update)
+            app.add_handler(handler, group=-309)
+            return lambda: app.remove_handler(handler, group=-309)
+        if self.chat_id.startswith("-"):
+            from telethon import events
+
+            client = self.module._require_client()
+            client.add_event_handler(self.group_reply, events.NewMessage(incoming=True))
+            return lambda: client.remove_event_handler(self.group_reply)
+        return async_dispatcher_connect(
+            self.visit.hass, SIGNAL_MESSENGER_EVENT, self.receive
+        )
+
+    async def group_reply(self, event: Any) -> None:
+        """Use the original MTProto sender, never a group display name."""
+        msg = event.message
+        if (
+            str(event.chat_id) == self.chat_id
+            and not msg.out
+            and not msg.fwd_from
+            and not msg.edit_date
+            and not msg.media
+        ):
+            self.reply(msg.id, msg.reply_to_msg_id, str(event.sender_id), msg.message)
+
+    async def bot_update(self, update: Any, context: Any) -> None:
+        """Consume door responses before the HA bot forwards them to the bus."""
+        query = update.callback_query
+        msg = update.message
+        if query and isinstance(query.data, str) and query.data.startswith("ca-door/"):
+            if (
+                query.message
+                and str(query.message.chat_id) == self.chat_id
+                and query.message.message_id == self.message_id
+                and str(query.from_user.id) in self.senders
+                and query.id not in self.callbacks
+                and self.active()
+                and (text := self.buttons.get(query.data))
+            ):
+                self.callbacks.add(query.id)
+                self.visit.respond(text)
+            try:
+                await query.answer()
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug(
+                    "Door callback failed (%s)",
+                    redact_sensitive_text(type(err).__name__),
+                )
+        elif (
+            msg
+            and str(msg.chat_id) == self.chat_id
+            and msg.reply_to_message
+            and msg.reply_to_message.message_id == self.message_id
+        ):
+            if (
+                msg.from_user
+                and not msg.sender_chat
+                and not msg.forward_origin
+                and msg.text
+            ):
+                self.reply(
+                    msg.message_id, self.message_id, str(msg.from_user.id), msg.text
+                )
+        else:
+            return
+        raise import_module("telegram.ext").ApplicationHandlerStop
+
+    def active(self) -> bool:
+        return (
+            self.visit.chat is self
+            and self.visit.manager.visit is self.visit
+            and self.unsubscribe is not None
+            and not self.failed
+            and self.bound()
+            and self.sent_quick == self.visit.quick
         )
 
     @callback
@@ -739,7 +861,6 @@ class DoorChat:
         mid = msg.get("id")
         if (
             not self.message_id
-            or not self.bound()
             or chat.get("kind") != "user"
             or chat.get("id") != self.chat_id
             or msg.get("chat_id") != self.chat_id
@@ -749,14 +870,25 @@ class DoorChat:
             or msg.get("edited_at")
             or msg.get("deleted")
             or msg.get("media")
+        ):
+            return
+        self.reply(
+            mid, (msg.get("reply") or {}).get("id"), self.chat_id, msg.get("text")
+        )
+
+    def reply(self, mid: Any, parent: Any, sender: str, value: Any) -> None:
+        if (
+            not self.message_id
+            or parent != self.message_id
+            or sender not in self.senders
             or not isinstance(mid, int)
             or mid <= self.message_id
             or mid in self.seen
-            or (msg.get("reply") or {}).get("id") != self.message_id
+            or not self.active()
         ):
             return
         self.seen.add(mid)
-        text = str(msg.get("text") or "").strip()
+        text = str(value or "").strip()
         if text.isdecimal():
             if len(text) > 2 or not 1 <= int(text) <= len(self.visit.quick):
                 return
@@ -776,19 +908,40 @@ class DoorChat:
         if not visit.words or not visit.lines or not visit.introduced:
             return
         if not final and not self.unsubscribe:
-            self.unsubscribe = async_dispatcher_connect(
-                visit.hass, SIGNAL_MESSENGER_EVENT, self.receive
-            )
+            try:
+                self.unsubscribe = self.listen()
+            except Exception as err:  # noqa: BLE001 - disconnected provider
+                self.failed = True
+                _LOGGER.warning(
+                    "Door replies unavailable (%s)",
+                    redact_sensitive_text(type(err).__name__),
+                )
+                visit.publish()
+                return
+        include_request = self.first_line <= visit.request_line
         title = visit.title()
-        if visit.request and not self.first_line:
+        if visit.request and include_request:
             title += "\n" + visit.request
-        # Telegram user accounts cannot attach bot keyboards.
-        footer = visit.words["closed"] if final else visit.words["reply"]
-        if not final:
-            footer += "".join(f"\n{i}. {line}" for i, line in enumerate(visit.quick, 1))
-        body = "\n".join(visit.lines[self.first_line :])
-        budget = 3900 - len(title) - len(footer)
-        self.pending = f"{title}\n{body[-budget:]}\n\n{footer}"
+        if not self.task:
+            if visit.snapshot and not visit.request and not final:
+                return
+            self.photo = bool(visit.image and include_request)
+        self.pending_quick = [] if final else list(visit.quick)
+        footer = visit.words["closed" if final else "reply"]
+        limit = 1024 if self.photo else 4096
+        if not self.bot and self.pending_quick:
+            # Leave room for every number, even with twelve long answers.
+            width = (limit // 2 // len(self.pending_quick) - 5) * 2
+            for index, line in enumerate(self.pending_quick, 1):
+                raw = line.encode("utf-16-le")
+                if len(raw) > width:
+                    line = raw[:width - 2].decode("utf-16-le", "ignore") + "…"
+                footer += f"\n{index}. {line}"
+        body = "\n".join(visit.lines[self.first_line :]).encode("utf-16-le")
+        # Telegram counts UTF-16 units. Preserve the title and most recent turns.
+        budget = limit * 2 - len((title + footer).encode("utf-16-le")) - 6
+        tail = body[-budget:].decode("utf-16-le", "ignore") if budget > 0 else ""
+        self.pending = f"{title}\n{tail}\n\n{footer}"
         if not self.task or self.task.done():
             self.task = visit.hass.async_create_background_task(
                 self.flush(), "ChatAssistant door chat", eager_start=False
@@ -797,18 +950,69 @@ class DoorChat:
             tasks.add(self.task)
             self.task.add_done_callback(tasks.discard)
 
+    async def send_bot(self, text: str, quick: list[str]) -> None:
+        api = import_module("telegram")
+        buttons = {f"ca-door/{uuid.uuid4().hex}": line for line in quick}
+        markup = (
+            api.InlineKeyboardMarkup(
+                [
+                    [api.InlineKeyboardButton(line, callback_data=token)]
+                    for token, line in buttons.items()
+                ]
+            )
+            if buttons
+            else None
+        )
+        bot = self.module.bot
+        kwargs: dict[str, Any] = {"chat_id": int(self.chat_id), "reply_markup": markup}
+        if self.message_id:
+            if self.photo:
+                await bot.edit_message_caption(
+                    message_id=self.message_id, caption=text, **kwargs
+                )
+            else:
+                await bot.edit_message_text(
+                    message_id=self.message_id, text=text, **kwargs
+                )
+        else:
+            if self.photo:
+                sent = await bot.send_photo(
+                    photo=self.visit.image, caption=text, **kwargs
+                )
+            else:
+                sent = await bot.send_message(text=text, **kwargs)
+            if str(sent.chat_id) != self.chat_id or sent.message_id <= 0:
+                raise ValueError
+            self.message_id = sent.message_id
+        self.buttons = buttons
+
     async def flush(self) -> None:
         try:
             with _private_analysis_logs():
                 while self.pending and self.bound():
                     text, self.pending = self.pending, ""
                     async with asyncio.timeout(15):
-                        if self.message_id:
+                        quick = self.pending_quick
+                        if text == self.last_text and quick == self.sent_quick:
+                            continue
+                        if self.bot:
+                            await self.send_bot(text, quick)
+                        elif self.message_id:
                             await self.module.async_edit_message(
                                 self.chat_id, str(self.message_id), text
                             )
                         else:
-                            sent = await self.module.async_send_text(self.chat_id, text)
+                            if self.photo:
+                                media = OutgoingMedia(
+                                    self.visit.image, "door.jpg", "image/jpeg", "photo"
+                                )
+                                sent = await self.module.async_send_media(
+                                    self.chat_id, media, text
+                                )
+                            else:
+                                sent = await self.module.async_send_text(
+                                    self.chat_id, text
+                                )
                             if (
                                 sent.get("chat_id") != self.chat_id
                                 or sent.get("out") is not True
@@ -817,15 +1021,19 @@ class DoorChat:
                             ):
                                 raise ValueError
                             self.message_id = sent["id"]
+                        self.last_text = text
+                        self.sent_quick = quick
         except Exception as err:  # noqa: BLE001 - never log provider payloads
             self.failed = True
             _LOGGER.warning(
                 "Door chat unavailable (%s)", redact_sensitive_text(type(err).__name__)
             )
-            if self.visit.manager.visit is self.visit:
+            if self.visit.manager.visit is self.visit and self.visit.peer is None:
                 self.visit.publish()
             elif self.visit.manager.keep and self.visit.lines:
-                self.visit.manager.notify(self.visit.title(), self.visit.summary())
+                self.visit.manager.notify(
+                    self.visit.title(), self.visit.summary(), self.visit.image
+                )
 
 
 class DoorVisit:
@@ -847,6 +1055,12 @@ class DoorVisit:
         self.targets = profile.target_stations
         self.watchers: dict[object, Callable[[dict[str, Any]], None]] = {}
         self.owner: object | None = None
+        self.peer: object | None = None
+        self.speaker: object | None = None
+        self.snapshot = False
+        self.image = b""
+        self.auto_station = ""
+        self.auto = self.hass.loop.call_later(15, self.automatic)
         self.chat: DoorChat | None = None
         self.queue: list[str] = []
         self.resident = False
@@ -855,10 +1069,44 @@ class DoorVisit:
         self.phase = "ready"
         self.lines: list[str] = []
         self.request = ""
+        self.request_line = 0
         self.words: dict[str, str] = {}
         self.quick: list[str] = []
         self.knowledge: list[str] = []
         self.deadline = self.hass.loop.call_later(profile.timeout_s, self.stop)
+
+    @callback
+    def automatic(self) -> None:
+        if self.manager.visit is self and self.phase == "ready" and self.auto_station:
+            for key, send in self.watchers.items():
+                if isinstance(key, tuple) and key[1] == self.auto_station:
+                    send({"automatic": True})
+                    break
+
+    def takeover(self, key: object) -> None:
+        """End AI processing before opening a private half-duplex link."""
+        if self.task:
+            self.task.cancel()
+            self.task = None
+        self.queue.clear()
+        self.peer = key
+        self.speaker = self.owner
+        self.phase = "intercom"
+        self.finish_summary()
+        self.chat = None
+        self.publish()
+
+    def relay(self, key: object, pcm: str) -> bool:
+        if key != self.speaker or not self.peer or not 0 < len(pcm) <= 8192:
+            return False
+        try:
+            if len(base64.b64decode(pcm, validate=True)) != 4096:
+                return False
+        except ValueError:
+            return False
+        target = self.peer if key == self.owner else self.owner
+        self.watchers[target]({"pcm": pcm})
+        return True
 
     def publish(self, audio: bytes | None = None) -> None:
         """Only the initiating station receives audio."""
@@ -866,6 +1114,11 @@ class DoorVisit:
             data: dict[str, Any] = {
                 "phase": self.phase,
                 "owner": key == self.owner,
+                "peer": key == self.peer,
+                "speaking": key == self.speaker,
+                "can_talk": self.owner is not None
+                and key != self.owner
+                and self.peer is None,
                 "lines": list(self.lines),
                 "quick": self.quick,
                 "kind": self.kind,
@@ -884,12 +1137,17 @@ class DoorVisit:
         if self.manager.visit is not self:
             return
         self.manager.visit = None
+        self.auto.cancel()
         self.deadline.cancel()
         if self.task and self.task is not asyncio.current_task():
             self.task.cancel()
         self.phase = phase
         self.publish()
         self.watchers.clear()
+        if self.peer is None:
+            self.finish_summary()
+
+    def finish_summary(self) -> None:
         if self.chat:
             self.chat.update(final=True)
         if (
@@ -898,7 +1156,7 @@ class DoorVisit:
             and self.manager.keep
             and (not self.chat or self.chat.failed or not self.chat.bound())
         ):
-            self.manager.notify(self.title(), self.summary())
+            self.manager.notify(self.title(), self.summary(), self.image)
 
     def summary(self) -> list[str]:
         return [self.request, "", *self.lines] if self.request else self.lines
@@ -906,6 +1164,8 @@ class DoorVisit:
     def start(self, key: object, settings: dict[str, Any]) -> bool:
         if self.phase != "ready" or not settings.get("enabled"):
             return False
+        self.auto.cancel()
+        self.snapshot = settings.get("snapshot", False)
         self.profiles = {
             k: v
             for k, v in settings.get("visits", {}).items()
@@ -916,7 +1176,11 @@ class DoorVisit:
             or any(p.get("route") == "chat" for p in self.profiles.values())
         ):
             self.dialog = DoorChat(
-                self, settings["chat_id"], settings.get("account", 0)
+                self,
+                settings["chat_id"],
+                settings.get("account", 0),
+                settings.get("bot", ""),
+                tuple(settings.get("senders", [])),
             )
             if not self.profiles:
                 self.chat = self.dialog
@@ -1001,7 +1265,7 @@ class DoorVisit:
 
     def respond(self, reply: str) -> None:
         """Never interrupt the disclosure or another resident's playback."""
-        if self.manager.visit is not self:
+        if self.manager.visit is not self or self.peer is not None:
             return
         if self.phase in ("notice", "play") or self.resident:
             if len(self.queue) < 10:
@@ -1062,6 +1326,27 @@ class DoorVisit:
             if self.current():
                 self.stop("failed")
 
+    async def capture(self) -> None:
+        """Only after disclosure and a first non-stop utterance."""
+        try:
+            from homeassistant.components.camera import async_get_image
+
+            async with asyncio.timeout(4):
+                image = await async_get_image(
+                    self.hass, self.profile.camera_entity, width=640
+                )
+            if (
+                image.content_type == "image/jpeg"
+                and image.content.startswith(b"\xff\xd8")
+                and len(image.content) <= 512_000
+                and self.current()
+            ):
+                self.image = image.content
+        except Exception as err:  # noqa: BLE001 - text fallback
+            _LOGGER.debug(
+                "Door image unavailable (%s)", redact_sensitive_text(type(err).__name__)
+            )
+
     async def process(self, pcm: bytes, reply: str) -> None:
         from homeassistant.components.assist_pipeline.pipeline import async_get_pipeline
         from homeassistant.components.tts.const import DATA_COMPONENT
@@ -1089,6 +1374,7 @@ class DoorVisit:
                 k: texts[f"component.{DOMAIN}.common.door_{k}"]
                 for k in (
                     "notice",
+                    "snapshot",
                     "greeting",
                     "fallback",
                     "visit",
@@ -1108,6 +1394,8 @@ class DoorVisit:
                 )
             }
             message = self.words["notice"]
+            if self.snapshot and (self.dialog or self.manager.keep):
+                message += " " + self.words["snapshot"]
             if self.dialog and not self.dialog.bound():
                 self.dialog.failed = True
             if self.dialog and not self.dialog.failed:
@@ -1145,7 +1433,16 @@ class DoorVisit:
                 self.stop()
                 return
             question = question[:500]
+            if (
+                not self.request
+                and self.snapshot
+                and (self.dialog or self.manager.keep)
+            ):
+                await self.capture()
+                if not self.current():
+                    return
             if not self.request:
+                self.request_line = len(self.lines)
                 self.request = f"{self.words['request']}: {question[:160]}"
             self.lines.append(f"{self.words['guest']}: {question}")
             greeting = ""
@@ -1228,10 +1525,16 @@ class DoorbellManager:
         self.settings = Store[dict[str, Any]](hass, 1, f"{DOMAIN}.door", private=True)
         self.notifications: dict[str, asyncio.TimerHandle] = {}
 
-    def notify(self, title: str, lines: list[str]) -> None:
+    def notify(self, title: str, lines: list[str], image: bytes = b"") -> None:
         """HA keeps persistent notifications in RAM. Escape visitor Markdown."""
         key = f"{DOMAIN}_door_{uuid.uuid4().hex}"
         body = "\n".join("    " + line for line in lines)
+        if image:
+            body += (
+                "\n\n![](data:image/jpeg;base64,"
+                + base64.b64encode(image).decode("ascii")
+                + ")"
+            )
         persistent_notification.async_create(self.hass, body, title, key)
 
         def expire() -> None:

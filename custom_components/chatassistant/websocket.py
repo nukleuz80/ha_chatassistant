@@ -22,7 +22,7 @@ from homeassistant.components.websocket_api.decorators import (
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant
 
-from .doorbell import VISIT_TYPES, door_telegram
+from .doorbell import VISIT_TYPES, door_bots, door_telegram
 from .transcripts import _private_analysis_logs, read_transcript
 from .ws.calls import (
     ws_call_answer,
@@ -276,8 +276,14 @@ _VISITS = {
         vol.Optional("settings"): {
             vol.Required("enabled"): bool,
             vol.Optional("visits"): _VISITS,
+            vol.Optional("auto_station"): vol.All(str, vol.Length(max=128)),
+            vol.Optional("snapshot"): bool,
+            vol.Optional("bot"): vol.All(str, vol.Length(max=64)),
+            vol.Optional("senders"): vol.All(
+                [vol.All(str, vol.Match(r"^[1-9][0-9]{0,18}$"))], vol.Length(max=32)
+            ),
             vol.Optional("chat_id", default=""): vol.All(
-                str, vol.Match(r"^(?:[1-9][0-9]{0,18})?$")
+                str, vol.Match(r"^(?:-?[1-9][0-9]{0,18})?$")
             ),
             vol.Required("knowledge"): vol.All(str, vol.Length(max=2400)),
             vol.Required("quick"): vol.All(str, vol.Length(max=2400)),
@@ -305,7 +311,17 @@ async def ws_door_settings(
             ):
                 connection.send_error(msg["id"], "invalid_target", "Invalid target")
                 return
-        if chat_id := settings.get("chat_id"):
+        chat_id = settings.get("chat_id", "")
+        if chat_id.startswith("-") and not settings.get("senders"):
+            connection.send_error(msg["id"], "invalid_chat", "Missing senders")
+            return
+        if bot := settings.get("bot"):
+            service = door_bots(hass).get(f"{bot}/{chat_id}")
+            if not service:
+                connection.send_error(msg["id"], "invalid_chat", "Invalid chat")
+                return
+            settings = {**settings, "account": service.bot.id}
+        elif chat_id:
             module = door_telegram(hass)
             account = getattr(module, "_user_id", None)
             try:
@@ -319,7 +335,11 @@ async def ws_door_settings(
                 module is not door_telegram(hass)
                 or getattr(module, "_user_id", None) != account
                 or str(account) == chat_id
-                or not any(c["id"] == chat_id and c["kind"] == "user" for c in chats)
+                or not any(
+                    c["id"] == chat_id
+                    and c["kind"] == ("group" if chat_id.startswith("-") else "user")
+                    for c in chats
+                )
             ):
                 connection.send_error(msg["id"], "invalid_chat", "Invalid chat")
                 return
@@ -330,7 +350,16 @@ async def ws_door_settings(
     else:
         settings = await doors.settings.async_load() or {}
     public = {k: v for k, v in settings.items() if k != "account"}
-    connection.send_result(msg["id"], {**public, "available": bool(doors.pipeline)})
+    connection.send_result(
+        msg["id"],
+        {
+            **public,
+            "available": bool(doors.pipeline),
+            "bots": {
+                key: service.bot.username for key, service in door_bots(hass).items()
+            },
+        },
+    )
 
 
 @websocket_command(
@@ -339,7 +368,19 @@ async def ws_door_settings(
         vol.Required("station_id"): str,
         vol.Required("event_id"): str,
         vol.Required("action"): vol.In(
-            ("watch", "start", "played", "audio", "quick", "accept", "stop", "select")
+            (
+                "watch",
+                "start",
+                "played",
+                "audio",
+                "quick",
+                "accept",
+                "stop",
+                "select",
+                "talk",
+                "switch",
+                "relay",
+            )
         ),
         vol.Optional("index"): vol.All(int, vol.Range(min=0, max=11)),
         vol.Optional("kind"): vol.In(VISIT_TYPES),
@@ -375,10 +416,11 @@ async def ws_door_visit(
 
             def cancel() -> None:
                 visit.watchers.pop(key, None)
-                if visit.owner == key:
+                if key in (visit.owner, visit.peer):
                     visit.stop()
 
             connection.subscriptions[msg["id"]] = cancel
+            visit.auto_station = settings.get("auto_station", "")
             visit.watchers[key] = lambda data: connection.send_message(
                 event_message(msg["id"], data)
             )
@@ -386,8 +428,20 @@ async def ws_door_visit(
             visit.publish()
             return
         if key in visit.watchers:
-            if action in ("accept", "stop"):
+            if action == "stop" or (action == "accept" and visit.peer is None):
                 visit.stop("accepted" if action == "accept" else "ended")
+                valid = True
+            elif visit.peer is not None:
+                if action == "relay":
+                    valid = visit.relay(key, msg.get("pcm", ""))
+                elif action == "switch" and key == visit.peer:
+                    visit.speaker = (
+                        visit.peer if visit.speaker == visit.owner else visit.owner
+                    )
+                    visit.publish()
+                    valid = True
+            elif action == "talk" and visit.owner is not None and key != visit.owner:
+                visit.takeover(key)
                 valid = True
             elif action == "start":
                 settings = await doors.settings.async_load() or {}

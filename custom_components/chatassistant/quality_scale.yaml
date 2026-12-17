@@ -146,6 +146,9 @@ rules:
       die gerätespezifischen Lautstärkewerte unter announce_echo. Der Abschnitt
       Besuchsarten dokumentiert die Profile der Karte, die Signalpriorität,
       die ausgeschaltete Gesichtsauswertung und die Benachrichtigungswege.
+      Unter KI-Türassistent sind der ab Werk ausgeschaltete Timer und
+      Schnappschuss, die Telegram-Gruppenfreigabe, Kurztexte je Profil
+      und die Voraussetzungen für das Gegensprechen beschrieben.
   docs-installation-parameters:
     status: done
     comment: >-

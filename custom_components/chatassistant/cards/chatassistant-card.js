@@ -8112,11 +8112,21 @@ class ChatAssistantDock extends HTMLElement {
     const request = { type: 'chatassistant/door_visit', station_id, event_id };
     const send = (action, data = {}) => hass.callWS({ ...request, action, ...data });
     let disposed = false, unsubscribe, context, microphone, capture, source, phase;
-    const release = () => {
+    let player, nextAudio = 0, starting = false, transmitting = false;
+    const silence = () => {
+      if (player) {
+        player.onended = null;
+        player.stop();
+        player = null;
+      }
       capture?.disconnect();
       capture = null;
       source?.disconnect();
       source = null;
+      if (microphone) microphone.getAudioTracks()[0].enabled = false;
+    };
+    const release = () => {
+      silence();
       microphone?.getTracks().forEach(track => track.stop());
       microphone = null;
       context?.close().catch(() => {});
@@ -8139,15 +8149,21 @@ class ChatAssistantDock extends HTMLElement {
       dispose();
       caToast(this.shadowRoot, caT('Türassistent nicht verfügbar'), 'error');
     };
-    const start = async () => {
+    const start = async (talk = false) => {
+      // A manual tap can unlock audio if autoplay suspended the timer start.
+      if (starting) {
+        if (context?.state === 'suspended') await context.resume();
+        return;
+      }
+      starting = true;
       try {
         context = new AudioContext({ sampleRate: 16000 });
-        await context.resume();
+        await Promise.all([context.resume(), talk ? send('talk') : undefined]);
         if (disposed) return;
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, channelCount: 1 },
         });
-        if (disposed || phase !== 'ready') {
+        if (disposed || phase !== (talk ? 'intercom' : 'ready')) {
           stream.getTracks().forEach(track => track.stop());
           release();
           return;
@@ -8155,11 +8171,12 @@ class ChatAssistantDock extends HTMLElement {
         microphone = stream;
         microphone.getAudioTracks()[0].addEventListener('ended', fail, { once: true });
         microphone.getAudioTracks()[0].enabled = false;
-        await send('start');
+        if (!talk) await send('start');
+        else if (transmitting) listen(true);
       } catch { fail(); }
     };
-    const listen = () => {
-      const samples = new Int16Array(16000 * 6);
+    const listen = (live = false) => {
+      const samples = new Int16Array(live ? 2048 : 16000 * 6);
       let offset = 0;
       microphone.getAudioTracks()[0].enabled = true;
       source = context.createMediaStreamSource(microphone);
@@ -8171,6 +8188,12 @@ class ChatAssistantDock extends HTMLElement {
         for (const sample of event.inputBuffer.getChannelData(0)) {
           samples[offset++] = Math.max(-32768, Math.min(32767, sample * 32768));
           if (offset === samples.length) {
+            if (live) {
+              offset = 0;
+              send('relay', { pcm: caBytesToBase64(new Uint8Array(samples.buffer)) })
+                .catch(() => { if (transmitting) fail(); });
+              break;
+            }
             capture.disconnect();
             capture = null;
             source.disconnect();
@@ -8186,6 +8209,26 @@ class ChatAssistantDock extends HTMLElement {
     const update = async state => {
       if (disposed) return;
       try {
+        if (state.automatic) {
+          if (phase === 'ready') await start();
+          return;
+        }
+        if (state.pcm) {
+          if (phase !== 'intercom' || transmitting || !context) return;
+          const bytes = Uint8Array.from(atob(state.pcm), c => c.charCodeAt(0));
+          const samples = new Int16Array(bytes.buffer);
+          const buffer = context.createBuffer(1, samples.length, 16000);
+          const channel = buffer.getChannelData(0);
+          samples.forEach((value, i) => { channel[i] = value / 32768; });
+          if (nextAudio > context.currentTime + 0.5) return;
+          const chunk = context.createBufferSource();
+          chunk.buffer = buffer;
+          chunk.connect(context.destination);
+          nextAudio = Math.max(nextAudio, context.currentTime);
+          chunk.start(nextAudio);
+          nextAudio += buffer.duration;
+          return;
+        }
         const previous = phase;
         phase = state.phase;
         if (['ended', 'accepted', 'failed'].includes(phase)) {
@@ -8197,7 +8240,7 @@ class ChatAssistantDock extends HTMLElement {
         }
         if (phase !== 'ready') {
           clearTimeout(this._doorbellTimer);
-          if (!state.owner) release();
+          if (!state.owner && !state.peer) release();
         }
         host.replaceChildren();
         const log = document.createElement('div');
@@ -8221,6 +8264,16 @@ class ChatAssistantDock extends HTMLElement {
           };
           container.append(btn);
         };
+        if (phase === 'intercom') {
+          if (previous !== phase || transmitting !== state.speaking) {
+            silence();
+            transmitting = state.speaking;
+            if (transmitting && microphone) listen(true);
+          }
+          if (state.peer) button(transmitting ? caT('Zuhören') : caT('Sprechen'), () => send('switch'));
+          button(caT('Stoppen'), () => send('stop'));
+          return;
+        }
         if (phase === 'ready') button(caT('KI übernimmt'), start);
         if (state.route_failed) host.append(document.createTextNode(caT('Benachrichtigung fehlgeschlagen')));
         if (state.choices?.length && ['listen', 'play'].includes(phase) && state.lines.length > 1) {
@@ -8240,7 +8293,7 @@ class ChatAssistantDock extends HTMLElement {
         if (phase !== 'ready') {
           state.quick.forEach((text, index) => button(text, () => send('quick', { index })));
         }
-        button(caT('Annehmen'), () => send('accept'));
+        button(caT('Annehmen'), () => state.can_talk ? start(true) : send('accept'));
         button(caT('Stoppen'), () => send('stop'));
         if (!state.owner) return;
         if (phase !== 'listen' && capture) {
@@ -8252,11 +8305,11 @@ class ChatAssistantDock extends HTMLElement {
         if (state.audio) {
           const bytes = Uint8Array.from(atob(state.audio), c => c.charCodeAt(0));
           const buffer = await context.decodeAudioData(bytes.buffer);
-          if (disposed) return;
-          const player = context.createBufferSource();
+          if (disposed || phase !== 'play') return;
+          player = context.createBufferSource();
           player.buffer = buffer;
           player.connect(context.destination);
-          player.onended = () => { if (!disposed) send('played').catch(fail); };
+          player.onended = () => { player = null; if (!disposed) send('played').catch(() => { if (phase === 'play') fail(); }); };
           player.start();
         } else if (phase === 'listen' && previous !== phase) listen();
       } catch { fail(); }
@@ -18786,6 +18839,8 @@ class ChatAssistantCard extends HTMLElement {
       ${panel('door', `
         <form id="doorForm" class="ca-set-group" style="padding:12px" hidden>
           <label class="ca-set-row"><input type="checkbox" name="enabled" style="min-height:44px"> ${caT('KI-Türassistent')}</label>
+          <label class="ca-set-row"><input type="checkbox" name="automatic" style="min-height:44px"> ${caT('Hier nach 15 Sekunden automatisch übernehmen (Mikrofon und Lautsprecher)')}</label>
+          <label class="ca-set-row"><input type="checkbox" name="snapshot" style="min-height:44px"> ${caT('Kamerafoto in die Zusammenfassung aufnehmen (auch für Telegram)')}</label>
           <div id="defaultVisitFields">
           <label>${caT('Infos für die Tür')}
             <textarea class="form-input" name="knowledge" rows="5" maxlength="2400" placeholder="${caT('Pakete vor die Garage. Keine Werbung. Handwerker bitte anrufen unter …')}"></textarea>
@@ -18803,8 +18858,11 @@ class ChatAssistantCard extends HTMLElement {
               <option value="">${caT('Kein Versand')}</option>
             </select>
           </label>
-          <button type="button" class="chip-btn" name="loadChats" style="min-height:44px">${caT('Telegram-Einzelchats laden')}</button>
-          <p>${caT('Die Auswahl gibt Mitschrift und Kurztexte an Telegram weiter und erlaubt diesem Kontakt, an der Tür zu sprechen. Nur bei ausgeschaltetem Messenger-Archiv.')}</p>
+          <button type="button" class="chip-btn" name="loadChats" style="min-height:44px">${caT('Telegram-Chats laden')}</button>
+          <label>${caT('Freigegebene Telegram-Nutzer-IDs für Gruppen (kommagetrennt)')}
+            <input class="form-input" name="senders" style="min-height:44px">
+          </label>
+          <p>${caT('Alle im Chat sehen Mitschrift und Kurztexte. Im Einzelchat darf der Kontakt sprechen, in Gruppen nur freigegebene IDs. Für Benutzerkonten muss das Messenger-Archiv aus sein.')}</p>
           <button type="submit" class="chip-btn" style="min-height:44px">${caT('Speichern')}</button>
         </form>
         <p id="doorHint">${caT('Zuerst die lokale Pipeline in den Integrationsoptionen aktivieren.')}</p>
@@ -20354,18 +20412,32 @@ class ChatAssistantCard extends HTMLElement {
             return;
           }
           if (!data.available) return;
+          doorForm.elements.automatic.checked = !!data.auto_station && data.auto_station === this._stationId;
+          doorForm.elements.automatic.onchange = () => { doorForm.dataset.autoChanged = '1'; };
+          doorForm.dataset.autoStation = data.auto_station || '';
+          doorForm.elements.snapshot.checked = !!data.snapshot;
+          doorForm.elements.senders.value = (data.senders || []).join(', ');
           doorForm.elements.enabled.checked = !!data.enabled;
           doorForm.elements.knowledge.value = data.knowledge || '';
           doorForm.elements.quick.value = data.quick || '';
           const chat = doorForm.elements.chat_id;
-          if (data.chat_id) chat.add(new Option('Telegram · ' + data.chat_id, data.chat_id, true, true));
+          const selected = data.bot ? data.bot + '/' + data.chat_id : data.chat_id;
+          const addBots = chosen => {
+            for (const [key, name] of Object.entries(data.bots || {})) {
+              chat.add(new Option('@' + name + ' · ' + key.split('/')[1], key, false, key === chosen));
+            }
+          };
+          addBots(selected);
+          if (selected && !chat.value) chat.add(new Option('Telegram · ' + data.chat_id, selected, true, true));
+          chat.onchange = () => { doorForm.elements.senders.value = chat.value === selected ? (data.senders || []).join(', ') : ''; };
           doorForm.elements.loadChats.onclick = async () => {
             try {
               const result = await this._hass.callWS({ type: 'chatassistant/messenger/chats', module: 'telegram', limit: 100 });
               const chosen = chat.value;
               chat.length = 1;
+              addBots(chosen);
               for (const item of result.chats || []) {
-                if (item.kind === 'user' && /^[1-9]\d*$/.test(item.id)) {
+                if (['user', 'group'].includes(item.kind) && /^-?[1-9]\d*$/.test(item.id)) {
                   chat.add(new Option(item.name + ' · ' + item.id, item.id, false, item.id === chosen));
                 }
               }
@@ -20381,7 +20453,11 @@ class ChatAssistantCard extends HTMLElement {
         doorForm.onsubmit = async event => {
           event.preventDefault();
           const fields = doorForm.elements;
-          const settings = { enabled: fields.enabled.checked, chat_id: fields.chat_id.value, knowledge: fields.knowledge.value, quick: fields.quick.value, visits: readVisits() };
+          const [bot, chat_id] = fields.chat_id.value.includes('/') ? fields.chat_id.value.split('/') : ['', fields.chat_id.value];
+          const auto_station = doorForm.dataset.autoChanged
+            ? (fields.automatic.checked ? this._stationId : '') : doorForm.dataset.autoStation;
+          const senders = chat_id.startsWith('-') ? fields.senders.value.split(/[,\s]+/).filter(Boolean) : [];
+          const settings = { enabled: fields.enabled.checked, chat_id, bot, senders, auto_station, snapshot: fields.snapshot.checked, knowledge: fields.knowledge.value, quick: fields.quick.value, visits: readVisits() };
           for (const [kind, profile] of Object.entries(settings.visits)) {
             if ((['push', 'echo'].includes(profile.route) && !profile.target)
                 || (profile.route === 'chat' && !settings.chat_id)) {
@@ -27712,8 +27788,8 @@ function caEnTexts() {
     'Telegram nicht verfügbar': 'Telegram unavailable',
     'Zielchat und freigegebener Absender': 'Destination chat and authorized sender',
     'Kein Versand': 'Do not send',
-    'Telegram-Einzelchats laden': 'Load Telegram direct chats',
-    'Die Auswahl gibt Mitschrift und Kurztexte an Telegram weiter und erlaubt diesem Kontakt, an der Tür zu sprechen. Nur bei ausgeschaltetem Messenger-Archiv.': 'Selecting a contact sends the transcript and quick replies via Telegram and allows them to speak at the door. Requires messenger archiving to be off.',
+    'Telegram-Chats laden': 'Load Telegram chats',
+    'Alle im Chat sehen Mitschrift und Kurztexte. Im Einzelchat darf der Kontakt sprechen, in Gruppen nur freigegebene IDs. Für Benutzerkonten muss das Messenger-Archiv aus sein.': 'Everyone in the chat sees transcripts and quick replies. The direct contact or approved group IDs can speak. User accounts require messenger archiving to be off.',
     'Besuchsarten': 'Visit types',
     'Besuchsart': 'Visit type',
     'Termin/Physio': 'Appointment/physiotherapy',
@@ -27749,6 +27825,10 @@ function caEnTexts() {
     'Für eine kurze Paketmeldung Push und das Mobilgerät wählen.': 'For a brief parcel alert, select push and the mobile device.',
     'Besuchsart ändern': 'Change visit type',
     'Besuchsart konnte nicht geändert werden.': 'Could not change visit type.',
+    'Hier nach 15 Sekunden automatisch übernehmen (Mikrofon und Lautsprecher)': 'Take over here after 15 seconds (microphone and speaker)',
+    'Kamerafoto in die Zusammenfassung aufnehmen (auch für Telegram)': 'Include camera snapshot in summary (also for Telegram)',
+    'Freigegebene Telegram-Nutzer-IDs für Gruppen (kommagetrennt)': 'Approved Telegram user IDs for groups (comma-separated)',
+    'Zuhören': 'Listen',
     'KI-Türassistent': 'AI door assistant',
     'Infos für die Tür': 'Information for the door',
     'KI übernimmt': 'Let AI answer',

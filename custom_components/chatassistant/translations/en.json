@@ -14,6 +14,7 @@
     "door_retained": "If you continue, a transcript will be kept for up to 24 hours. Say stop to cancel.",
     "door_external": "If you continue, a transcript will be shared via Telegram. Say stop to cancel.",
     "door_request": "Request",
+    "door_snapshot": "If you continue, a photo will be taken for the summary.",
     "door_notice": "You are speaking with a digital assistant.",
     "door_greeting": "What message can I take?",
     "door_fallback": "I will pass that on.",

@@ -342,3 +342,75 @@ test("one click corrects the live visit type without speaking or unlocking", asy
   assert.ok(host.children.some(item => item.textContent === "Danke!"));
   dock._disposeVisit();
 });
+
+test("timer starts the door microphone once and takeover relays PCM in both directions", async () => {
+  class Element {
+    constructor() { this.children = []; }
+    append(item) { this.children.push(item); }
+    replaceChildren() { this.children = []; }
+    setAttribute() {}
+  }
+  const watch = source.slice(source.indexOf("  async _watchVisit("), source.indexOf("  _renderDoorbell() {"));
+  for (const owner of [true, false]) {
+    const calls = [], played = [];
+    let publish, processor, stopped = false;
+    const track = { addEventListener() {}, stop() { stopped = true; } };
+    const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
+    class AudioContext {
+      currentTime = 0;
+      async resume() {}
+      async close() {}
+      createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+      createScriptProcessor() { return processor = this.createMediaStreamSource(); }
+      createBuffer(_, length) { return { duration: length / 16000, getChannelData: () => new Float32Array(length) }; }
+      createBufferSource() { return { connect() {}, start() { played.push(this.buffer); } }; }
+    }
+    const dock = vm.runInNewContext("({" + watch + "})", {
+      AudioContext, clearTimeout, atob, caT: text => text,
+      caBytesToBase64: bytes => Buffer.from(bytes).toString("base64"),
+      document: { createElement: () => new Element() },
+      navigator: { mediaDevices: { getUserMedia: async () => stream } },
+      window: { addEventListener() {}, removeEventListener() {} },
+    });
+    const intercom = { phase: "intercom", owner, peer: !owner, speaking: owner, lines: [] };
+    const hass = {
+      user: { is_admin: true },
+      callWS: async message => {
+        calls.push(message);
+        if (message.action === "talk") await publish(intercom);
+      },
+      connection: { subscribeMessage: async update => { publish = update; return async () => {}; } },
+    };
+    dock._rt = { state: { _hass: hass, _stationId: "test" } };
+    dock._doorbell = { event_id: "visit" };
+    const host = new Element();
+    await dock._watchVisit(host);
+    await publish({ phase: "ready", lines: [] });
+    assert.equal(calls.length, 0);
+    if (owner) {
+      await publish({ automatic: true });
+      await publish({ automatic: true });
+      assert.deepEqual(calls.map(c => c.action), ["start"]);
+      await publish(intercom);
+    } else {
+      await publish({ phase: "listen", owner: false, can_talk: true, lines: [], quick: [] });
+      host.children.find(item => item.textContent === "Annehmen").onclick();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(calls[0].action, "talk");
+      host.children.find(item => item.textContent === "Sprechen").onclick();
+      assert.equal(calls.at(-1).action, "switch");
+      await publish({ ...intercom, speaking: true });
+    }
+    assert.equal(track.enabled, true);
+    processor.onaudioprocess({ target: processor, inputBuffer: { getChannelData: () => new Float32Array(2048).fill(0.5) } });
+    const { action, pcm } = calls.at(-1);
+    assert.equal(action, "relay");
+    assert.equal(Buffer.from(pcm, "base64").readInt16LE(), 16384);
+    await publish({ ...intercom, speaking: false });
+    assert.equal(track.enabled, false);
+    await publish({ pcm });
+    assert.equal(played.length, 1);
+    dock._disposeVisit();
+    assert.equal(stopped, true);
+  }
+});

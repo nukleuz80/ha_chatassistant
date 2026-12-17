@@ -14,6 +14,7 @@
     "door_retained": "Bei Fortsetzung wird das Gespräch bis zu 24 Stunden als Text gespeichert. Zum Abbrechen einfach Stopp sagen.",
     "door_external": "Bei Fortsetzung wird das Gespräch als Text über Telegram weitergegeben. Zum Abbrechen einfach Stopp sagen.",
     "door_request": "Anliegen",
+    "door_snapshot": "Bei Fortsetzung wird ein Foto für die Zusammenfassung aufgenommen.",
     "door_notice": "Sie sprechen mit einem digitalen Assistenten.",
     "door_greeting": "Was kann ich ausrichten?",
     "door_fallback": "Ich richte das aus.",
