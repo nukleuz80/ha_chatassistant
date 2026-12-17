@@ -226,9 +226,14 @@ def _idle_volume(state: State | None) -> float | None:
     return volume
 
 
-async def _speak(hass: HomeAssistant, entity: str, message: str) -> int:
+async def _speak_and_wait(
+    hass: HomeAssistant, entity: str, message: str, stopped: asyncio.Event
+) -> None:
     async with asyncio.timeout(3):
-        return await async_announce(hass, [entity], message, private_message=True)
+        sent = await async_announce(hass, [entity], message, private_message=True)
+    # Notify confirms submission only. Allow time for chime and speech.
+    if sent:
+        await _wait_for_speech(message, stopped)
 
 
 async def _temporary_volume(
@@ -250,7 +255,7 @@ async def _temporary_volume(
     if original is None:
         return
     if original == target:
-        await _speak(hass, entity, message)
+        await _speak_and_wait(hass, entity, message, stopped)
         return
 
     changed = asyncio.Event()
@@ -284,9 +289,8 @@ async def _temporary_volume(
     try:
         try:
             await write(target)
-            if not interrupted and allowed() and await _speak(hass, entity, message):
-                # Notify confirms submission only. Allow time for chime and speech.
-                await _wait_for_speech(message, stopped)
+            if not interrupted and allowed():
+                await _speak_and_wait(hass, entity, message, stopped)
         finally:
             if not interrupted and _idle_volume(hass.states.get(entity)) == target:
                 await write(original)

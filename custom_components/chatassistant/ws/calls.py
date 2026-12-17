@@ -57,6 +57,26 @@ def _screen_share_settings(
     }
 
 
+def _send_screen_share_settings(
+    hass: HomeAssistant, manager: SessionManager, station_id: str
+) -> None:
+    station = manager.get_station(station_id)
+    if station and station.connection and station.subscription_id is not None:
+        manager.send_to_station(
+            station_id,
+            {
+                "event_type": "screen_share_updated",
+                "screen_share": _screen_share_settings(hass, station.connection),
+            },
+        )
+
+
+def refresh_screen_share_settings(hass: HomeAssistant, manager: SessionManager) -> None:
+    """Refresh each connected card's own permissions before reloading."""
+    for station_id in manager._local_ids():
+        _send_screen_share_settings(hass, manager, station_id)
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/screen_share",
@@ -254,6 +274,8 @@ async def ws_subscribe_events(
 
     connection.subscriptions[sub_id] = on_unsubscribe
     connection.send_result(sub_id)
+    # Options may have changed between registration and subscription.
+    _send_screen_share_settings(hass, manager, station_id)
     for doorbell in manager.doorbell_payloads(station_id):
         manager.send_to_station(station_id, doorbell)
 
