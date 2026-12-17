@@ -14,7 +14,7 @@ Alle Möglichkeiten, über das eigene Heimnetz hinaus zu telefonieren: **Freunde
 
 ## Freunde (andere Home Assistants)
 
-Auf der Startseite der Karte gibt es den Bereich **Freunde** (z. B. Oma, Familie oder Kumpel mit eigenem Home Assistant). Einmal verbunden, reicht ein Tipp für Sprach- oder Videoanrufe inklusive Chat, Medien und Transkription.
+Im Reiter **Chat** der Karte gibt es den Bereich **Freunde** (z. B. Oma, Familie oder Kumpel mit eigenem Home Assistant). Einmal verbunden, reicht ein Tipp für Sprach- oder Videoanrufe inklusive Chat, Medien und Transkription.
 
 ### Einladen & Verbinden
 
@@ -44,14 +44,14 @@ Auf der Startseite der Karte gibt es den Bereich **Freunde** (z. B. Oma, Familie
 
 Mit dem Raum-Code verbindet ihr zwei ChatAssistant-Karten, ohne eure Home-Assistant-Adressen auszutauschen. Beide Seiten brauchen Zugriff auf eine Karte. Die Einladung enthält einen Code und die passende Seite. Der öffentliche Broker sowie verwendete STUN- und TURN-Server können Verbindungsdaten wie die öffentliche IP-Adresse sehen.
 
-1. Öffne **⚙️ Einstellungen → Freunde & Remote → Raum-Code** (oder tippe auf der Startseite auf **„Raum-Code beitreten oder erstellen“**).
+1. Öffne **⚙️ Einstellungen → Freunde & Remote → Raum-Code** (oder tippe im Reiter **Chat** auf **„Raum-Code beitreten oder erstellen“**).
 2. Vereinbare ein Codewort (z. B. `kumpel-chat-2026`) oder erzeuge per **`🎲 Neu`** einen Zufallscode (`ca-…`).
 3. Wähle **Seite 1** bzw. **Seite 2** und sende per **`📋 Einladung kopieren`** den Text an deinen Partner. *(Haben beide dieselbe Seite, reicht ein Tipp auf **`🔄 Tauschen`**.)*
 4. Sobald beide verbunden sind, leuchtet das Badge **`🟢 Raum Online`**. Die Verbindung wird über `0.peerjs.com` vermittelt. Bild und Ton bleiben per DTLS-SRTP verschlüsselt, auch wenn ein TURN-Relay vermittelt.
 
 ### Raum-Freunde speichern (seit v2.15.0)
 
-Steht ein aktiver Raum-Partner auf der Startseite, speichert ein Klick auf **`☆`** den Raum als **Raum-Freund** (privat oder gemeinsam) im geschützten Home-Assistant-Speicher (`.storage/chatassistant.friends`). Auf jedem deiner Geräte genügt danach ein Tipp auf **`🔗 Verbinden`**, um sofort wieder in diesen Raum zu wechseln.
+Steht ein aktiver Raum-Partner im Reiter **Chat**, speichert ein Klick auf **`☆`** den Raum als **Raum-Freund** (privat oder gemeinsam) im geschützten Home-Assistant-Speicher (`.storage/chatassistant.friends`). Auf jedem deiner Geräte genügt danach ein Tipp auf **`🔗 Verbinden`**, um sofort wieder in diesen Raum zu wechseln.
 
 ---
 

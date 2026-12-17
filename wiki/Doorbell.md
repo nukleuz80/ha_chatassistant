@@ -4,7 +4,7 @@ When the doorbell rings, every open ChatAssistant station shows the camera at on
 
 ## Setup
 
-Under **Settings → Devices & services → ChatAssistant → Configure → 🔔 Doorbell image & live view** you add one profile per doorbell. The wizard suggests cameras, matching ring entities and event images and says why. All fields are listed under [Settings → Doorbell](Settings#5--doorbell-image--live-view-doorbell).
+Under **Settings → Devices & services → ChatAssistant → Configure → 🔔 Doorbell image & live view** you add one profile per doorbell. The wizard suggests cameras, matching ring entities and event images and says why. All fields are listed under [Settings → Doorbell](Settings#7--doorbell-image--live-view-doorbell).
 
 ## Overlay in the card and on every page
 

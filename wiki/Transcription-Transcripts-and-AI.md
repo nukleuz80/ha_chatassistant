@@ -42,7 +42,7 @@ Live call captions, automatic messenger voice message transcription, saved call 
 When **Save call transcripts** is enabled under *Configure → Transcription*:
 * While transcribing, the **Verlauf** (history) button at the top of the call shows everything spoken so far by all participants.
 * Anyone leaving a house conference early keeps the portion recorded up to that point; at the end, everyone receives the complete transcript.
-* **"Protokolle" tab:** Accessible on every device that participated (administrators see all), with the newest transcript highlighted on the Start page and built-in search once 5+ transcripts exist.
+* **Transcripts tab:** Accessible on every device that participated (administrators see all), with the newest transcript highlighted on the **Chat** tab and built-in search once 5+ transcripts exist.
 * **Export:** Download as plain text (`.txt`), Markdown (`.md`), or WebVTT subtitles (`.vtt`).
 * **Storage:** Saved as text files in `/config/chatassistant/transcripts/` (max **200 files**, oldest auto-pruned) alongside an index in `.storage/chatassistant.call_transcripts`.
 

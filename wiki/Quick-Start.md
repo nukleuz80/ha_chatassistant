@@ -32,9 +32,9 @@ Use `layout: tile` for a compact single-row card on main dashboards, or `layout:
 
 <div align="center">
 
-| Start view (Desktop) | Start view (Mobile) |
+| Chat tab (Desktop) | Chat tab (Mobile) |
 | :---: | :---: |
-| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_start_desktop.png" alt="Desktop start view showing house conference, stations, and chat, audio, and video actions per contact" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_start_mobile.png" alt="Mobile start view showing compact contact rows with action menu for chat and calls" width="240"> |
+| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_start_desktop.png" alt="Desktop Chat tab showing house conference, stations, and chat, audio, and video actions per contact" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_start_mobile.png" alt="Mobile Chat tab showing compact contact rows with action menu for chat and calls" width="240"> |
 | <sub>Start a house conference, ring all stations, or tap to open a direct chat or call</sub> | <sub>Compact mobile layout: open ⋮ to start a chat, voice call, or video call</sub> |
 
 | E2EE Direct Chat (Desktop) | E2EE Direct Chat (Mobile) |

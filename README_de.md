@@ -74,3 +74,5 @@ Ton und Bild zwischen lokalen Stationen laufen normalerweise direkt zwischen dei
 ## Mehr im Wiki
 
 [Dashboard-Karte und Bedienung](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Karten-und-Bedienung) · [Dienste und Ereignisse](https://github.com/nukleuz80/ha_chatassistant/wiki/Dienste-und-Ereignisse) · [Freunde und Raum-Codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen) · [Protokolle und KI](https://github.com/nukleuz80/ha_chatassistant/wiki/Transkription-Protokolle-und-KI) · [FAQ und Fehlerbehebung](https://github.com/nukleuz80/ha_chatassistant/wiki/Fehlerbehebung-und-FAQ)
+
+**Hinweis zur Versionsnummer.** Die hohen 2.x-Versionsnummern stammen aus der privaten Entwicklungsphase. Mit ChatAssistant 3.0.0 startet das Projekt erstmals in der Community.

@@ -1,6 +1,6 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Einstellungen)
 
-The 20 sections under **Settings → Devices & services → ChatAssistant → Configure**. The tables show the defaults before you save a choice. When you reopen a form, saved values or detected devices may be prefilled.
+The 21 sections under **Settings → Devices & services → ChatAssistant → Configure**. The tables show the defaults before you save a choice. When you reopen a form, saved values or detected devices may be prefilled.
 
 **🌍 Leaves your home** marks settings that can send data outside your home. [Privacy & GDPR](Privacy-and-GDPR)
 
@@ -10,24 +10,25 @@ The 20 sections under **Settings → Devices & services → ChatAssistant → Co
 | ---: | :--- | :--- |
 | 1 | 🧩 Show the card (sidebar page or dashboard) | `card` |
 | 2 | Reachability on all HA pages | `reachability` |
-| 3 | 📱 Push to phones (with reply buttons) | `push` |
-| 4 | 📢 Echo announcements & user names | `announce` |
-| 5 | 🔊 Read aloud (voice & speakers) | `read_aloud` |
-| 6 | 🔔 Doorbell image & live view | `doorbell` |
-| 7 | Cameras | `cameras` |
-| 8 | 📝 Transcription (captions & voice messages) | `transcription` |
-| 9 | 🤖 AI assistant (summaries & protocols) | `ai` |
-| 10 | Weekly review | `weekly_review` |
-| 11 | 📊 Call log & statistics | `statistics` |
-| 12 | ✈️ Messenger: Telegram (your own account) | `telegram` |
-| 13 | 🟢 Messenger: WhatsApp (linked device) | `whatsapp` |
-| 14 | 💬 Messenger: Signal (new number or linked device) | `signal` |
-| 15 | 🟩 Messenger: Matrix (any homeserver, also bridges) | `matrix` |
-| 16 | 🎮 Messenger: Discord (your own bot) | `discord` |
-| 17 | Xplora sharing | `xplora_access` |
-| 18 | ☎️ Landline (FRITZ!Box via the Telefon app) | `phone` |
-| 19 | 🌐 Remote connection & room code (advanced) | `remote` |
-| 20 | 🛡️ Privacy & data retention | `privacy` |
+| 3 | Screen sharing | `screen_share` |
+| 4 | 📱 Push to phones (with reply buttons) | `push` |
+| 5 | 📢 Echo announcements & user names | `announce` |
+| 6 | 🔊 Read aloud (voice & speakers) | `read_aloud` |
+| 7 | 🔔 Doorbell image & live view | `doorbell` |
+| 8 | Cameras | `cameras` |
+| 9 | 📝 Transcription (captions & voice messages) | `transcription` |
+| 10 | 🤖 AI assistant (summaries & protocols) | `ai` |
+| 11 | Weekly review | `weekly_review` |
+| 12 | 📊 Call log & statistics | `statistics` |
+| 13 | ✈️ Messenger: Telegram (your own account) | `telegram` |
+| 14 | 🟢 Messenger: WhatsApp (linked device) | `whatsapp` |
+| 15 | 💬 Messenger: Signal (new number or linked device) | `signal` |
+| 16 | 🟩 Messenger: Matrix (any homeserver, also bridges) | `matrix` |
+| 17 | 🎮 Messenger: Discord (your own bot) | `discord` |
+| 18 | Xplora sharing | `xplora_access` |
+| 19 | ☎️ Landline (FRITZ!Box via the Telefon app) | `phone` |
+| 20 | 🌐 Remote connection & room code (advanced) | `remote` |
+| 21 | 🛡️ Privacy & data retention | `privacy` |
 
 ## 1. 🧩 Show the card (sidebar page or dashboard) (`card`)
 
@@ -45,9 +46,25 @@ The 20 sections under **Settings → Devices & services → ChatAssistant → Co
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
-| **Allow ChatAssistant on pages without the card** (`global_reachability`) | On | Allows the browser runtime to keep a station reachable even on Home Assistant pages without the ChatAssistant card. Configure device-specific reachability in the card. |
+| **Automatically register devices as stations when Home Assistant opens** (`auto_register`) | Off | Shows the device once on the **Chat** tab even with several HA tabs open. Registration alone does not enable calls or access the microphone. |
+| **Allow ChatAssistant on pages without the card** (`global_reachability`) | On | To receive calls there, also enable **On all HA pages** in the card settings on each device that should ring. |
 
-## 3. 📱 Push to phones (with reply buttons) (`push`)
+Under **On all HA pages**, you can also enable **New messages** per device. Pages without the card then show the sender and first line. Tap the notification to open the chat. Previews are off by default.
+
+## 3. Screen sharing (`screen_share`)
+
+Home Assistant checks permission each time you share. When you [share from the call bar](Dashboard-Card-and-Usage#share-your-screen), choose what to show in your browser.
+
+| Field | Default | Effect and prerequisites |
+| --- | --- | --- |
+| **House calls** (`local`) | On | Allows sharing within your home. |
+| **Calls with external friends and guests** (`external`) | On | 🌍 Allows sharing with people outside your home. |
+| **Who can share?** (`access`) | Everyone | Restrict sharing to **Admins only** or **Selected HA users**. |
+| **Selected HA users** (`users`) | None | Choose which accounts can share when you select this restriction. |
+| **Quality** (`quality`) | Sharp (1080p, 15 fps) | Choose **Sharp (1080p, 15 fps)** for text or **Smooth (720p, 30 fps)** for motion. |
+| **Share audio** (`audio`) | Off | Allows audio in desktop Chromium. Share a different tab from the call to avoid feedback. |
+
+## 4. 📱 Push to phones (with reply buttons) (`push`)
 
 Tapping a call notification opens ChatAssistant. A quick reply sends text and declines the call. Missed-call notifications offer **Call back**. Android shows up to three buttons. On iOS, press and hold the notification to see all buttons.
 
@@ -58,7 +75,7 @@ Tapping a call notification opens ChatAssistant. A quick reply sends text and de
 | **Push on** (`push_events`) | **Incoming call** and **Missed call** | Controls when an alert is sent. Missed-call alerts require the call log. |
 | **Reply buttons (one per line)** (`push_replies`) | “Geht gerade nicht”, “Bin einkaufen”, “Bin unterwegs”, “Rufe gleich zurück” (German) | Sets the quick replies. Up to 10 lines, each with a maximum of 60 characters. |
 
-## 4. 📢 Echo announcements & user names (`announce`)
+## 5. 📢 Echo announcements & user names (`announce`)
 
 Both announcement templates accept `{anrufer}` (caller), `{ziel}` (target device or everyone) and `{art}` (call type) as placeholders.
 
@@ -70,8 +87,23 @@ Both announcement templates accept `{anrufer}` (caller), `{ziel}` (target device
 | **Text for the house conference** (`announce_conference_text`) | `{anrufer} startet eine Hauskonferenz` (German) | Sets the Echo announcement when a house conference starts. An empty field restores the template. |
 | **Quiet time from** (`announce_quiet_from`) | Empty | Starts the period when announcements and reading aloud on Echo devices and speakers are paused. Quiet time requires both a start and an end time. |
 | **Quiet time until** (`announce_quiet_to`) | Empty | Ends quiet time. The period can span midnight. |
+| **Schedule announcement volume** (`announce_volume_enabled`) | Off | Temporarily adjusts the volume for announcements on the selected Echo devices. 🌍 Amazon receives the volume commands. |
 
-## 5. 🔊 Read aloud (voice & speakers) (`read_aloud`)
+### Announcements & names → Schedule announcement volume
+
+Enable the option and continue to the preview. Choose **Edit schedule** to make changes, then select **Save**.
+
+| Field | Default | Effect and prerequisites |
+| --- | --- | --- |
+| **Daytime volume** (`announce_volume_day`) | 6 | Daytime level on the Echo scale up to 10. |
+| **Minimum volume** (`announce_volume_min`) | 3 | Lower limit for announcements. Cannot exceed the daytime level. |
+| **First decrease at** (`announce_volume_start`) | 18:00 | Choose a time outside quiet hours. Volume drops one level then and every hour after that until it reaches the minimum. |
+
+With these defaults, announcements play at level 5 from 6 pm, 4 from 7 pm and 3 from 8 pm. Announcements pause during quiet hours. Without quiet hours, daytime volume resumes at midnight.
+
+With scheduling enabled, only idle, unmuted individual speakers with volume control and a volume above zero receive announcements. ChatAssistant restores the previous volume afterwards. If the connection drops, the volume may stay changed.
+
+## 6. 🔊 Read aloud (voice & speakers) (`read_aloud`)
 
 You can also read unread chats and individual messages aloud on the device where the card is open.
 
@@ -85,7 +117,7 @@ You can also read unread chats and individual messages aloud on the device where
 
 <a name="5--doorbell-image--live-view-doorbell"></a>
 
-## 6. 🔔 Doorbell image & live view (`doorbell`)
+## 7. 🔔 Doorbell image & live view (`doorbell`)
 
 Set up one profile per doorbell. The wizard can suggest a ring signal, event image and provider profile based on the camera.
 
@@ -121,7 +153,7 @@ Set up one profile per doorbell. The wizard can suggest a ring signal, event ima
 | **"Open door" button in the push** (`notify_unlock`) | Off | Adds a door-release button to the push notification. Requires a push destination and a door-release script. The action is valid only while ringing, up to three minutes. iOS requires the device to be unlocked. |
 | **Delete this profile** (`delete`) | Off | Appears for an existing profile and removes that profile when you save. |
 
-## 7. Cameras (`cameras`)
+## 8. Cameras (`cameras`)
 
 Adds existing Home Assistant cameras as tabs in the card. **Edit or remove a camera** appears once a camera tab exists. [Camera tabs](Doorbell#camera-tabs)
 
@@ -148,7 +180,7 @@ Adds existing Home Assistant cameras as tabs in the card. **Edit or remove a cam
 | **go2rtc stream name (optional)** (`stream`) | Saved stream name or empty | Changes the go2rtc stream for this tab. Empty uses the Home Assistant camera directly. |
 | **Remove this tab** (`delete`) | Off | Removes the tab when you save. The camera remains available in Home Assistant. |
 
-## 8. 📝 Transcription (captions & voice messages) (`transcription`)
+## 9. 📝 Transcription (captions & voice messages) (`transcription`)
 
 The form shows the available speech recognition engine and its language. Open saved transcripts from **Transcript** in the call history. This also applies to landline calls with transcription enabled.
 
@@ -160,7 +192,7 @@ The form shows the available speech recognition engine and its language. Open sa
 | **Transcribe incoming voice messages automatically** (`voice_auto_transcribe`) | On | Transcribes incoming voice messages using the configured speech recognition engine. With automatic transcription off, start it from the message. |
 | **Save call transcripts** (`save_transcripts`) | On | Saves available call transcripts as text under `/config/chatassistant/transcripts` (up to 200 files, subject to retention). Audio is excluded from transcripts. When automatic AI summaries are enabled, the assistant can analyze the text even with storage off. |
 
-## 9. 🤖 AI assistant (summaries & protocols) (`ai`)
+## 10. 🤖 AI assistant (summaries & protocols) (`ai`)
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
@@ -169,7 +201,7 @@ The form shows the available speech recognition engine and its language. Open sa
 | **Find Brainstorm suggestions automatically after saving conversations** (`brainstorm_auto_suggestions`) | Off | Automatically looks for Brainstorm suggestions after saving. The field appears when the Brainstorm integration and a supported assistant are available. Requires Brainstorm privacy mode and consent to automatic analysis. Accepting suggestions requires a private, unsynchronized category. Room calls are excluded. 🌍 With cloud AI, call data and Brainstorm categories go to the provider. |
 | **Instruction for the summary** (`ai_prompt`) | German summary in 1–3 sentences, including a door visitor's reason | Sets the instruction for automatic call summaries. `{transcript}` stands for the transcript. An empty field restores the default instruction. |
 
-## 10. Weekly review (`weekly_review`)
+## 11. Weekly review (`weekly_review`)
 
 The review summarizes saved call transcripts from the last seven days on demand or on a schedule. 🌍 A cloud assistant sends the selected transcripts to its provider. [Weekly review](Transcription-Transcripts-and-AI#weekly-review)
 
@@ -180,7 +212,7 @@ The review summarizes saved call transcripts from the last seven days on demand 
 | **Time** (`weekly_review_time`) | 18:00 | Sets the time for the automatic review in Home Assistant's time zone. |
 | **AI assistant** (`weekly_review_agent`) | No selection | Selects the assistant for this review. The list offers supported assistants without device control. |
 
-## 11. 📊 Call log & statistics (`statistics`)
+## 12. 📊 Call log & statistics (`statistics`)
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
@@ -191,7 +223,7 @@ The review summarizes saved call transcripts from the last seven days on demand 
 | **Statistics sensors** (`stats_sensors`) | Off | Creates sensors for call time and missed calls. With message counting enabled, it also creates a sensor for today's messages. |
 | **Delete all saved entries now** (`call_log_clear`) | Off | Clears the call log and messenger message statistics once when you save. |
 
-## 12. ✈️ Messenger: Telegram (your own account) (`telegram`)
+## 13. ✈️ Messenger: Telegram (your own account) (`telegram`)
 
 This module shows chats from your own Telegram account in the card. Get the API ID and hash under **API development tools** in the Telegram portal. [Telegram portal](https://my.telegram.org)
 
@@ -215,7 +247,7 @@ This module shows chats from your own Telegram account in the card. Get the API 
 | --- | --- | --- |
 | **Password** (`password`) | Empty | Confirms login with the Telegram cloud password when the account requires two-step verification. |
 
-## 13. 🟢 Messenger: WhatsApp (linked device) (`whatsapp`)
+## 14. 🟢 Messenger: WhatsApp (linked device) (`whatsapp`)
 
 The local **WAHA WhatsApp (ChatAssistant)** app provides the connection. After saving, the messenger tab shows the pairing QR code. In WhatsApp, open **Settings → Linked devices → Link a device**. WAHA uses the unofficial WhatsApp Web protocol.
 
@@ -227,7 +259,7 @@ The local **WAHA WhatsApp (ChatAssistant)** app provides the connection. After s
 | **Subscribe to contact typing and presence** (`waha_subscribe_presence`) | Off | Subscribes to typing and presence updates. 🌍 This may cause your own account to appear online on WhatsApp. |
 | **Log out of WhatsApp (unlink)** (`wa_logout`) | Off | Unlinks the account through the reachable WAHA app and disables the module. |
 
-## 14. 💬 Messenger: Signal (new number or linked device) (`signal`)
+## 15. 💬 Messenger: Signal (new number or linked device) (`signal`)
 
 The local **Signal (ChatAssistant)** app provides the connection. Registering a number signs out any Signal app already using that number. When linking, the messenger tab shows a QR code after saving. Open **Settings → Linked devices** in Signal. Chat history starts with the connection.
 
@@ -252,7 +284,7 @@ The local **Signal (ChatAssistant)** app provides the connection. Registering a 
 | **Profile name (visible to your contacts)** (`profile_name`) | Home Assistant | Sets the registered account's profile name visible to contacts. |
 | **Signal PIN (optional, 4–20 characters)** (`pin`) | Empty | Optionally sets a 4–20 character Signal PIN to help protect the number from being registered again by someone else. |
 
-## 15. 🟩 Messenger: Matrix (any homeserver, also bridges) (`matrix`)
+## 16. 🟩 Messenger: Matrix (any homeserver, also bridges) (`matrix`)
 
 This module shows rooms from your own account, including bridged rooms. The card cannot read or send messages in end-to-end encrypted rooms.
 
@@ -265,7 +297,7 @@ This module shows rooms from your own account, including bridged rooms. The card
 | **Access token (instead of a password)** (`matrix_token`) | Empty | Signs in with an existing access token, for example with single sign-on. Home Assistant keeps the token in private storage. |
 | **Log out (remove this device from the account)** (`mx_logout`) | Off | Logs out this device, removes the stored session and disables the module. |
 
-## 16. 🎮 Messenger: Discord (your own bot) (`discord`)
+## 17. 🎮 Messenger: Discord (your own bot) (`discord`)
 
 Create a bot in the Discord Developer Portal and invite it to your server. Enable **Message Content Intent** and grant the bot access to the channels you want. For full functionality, give it permission to view channels, send messages, read message history and attach files. [Discord Developer Portal](https://discord.com/developers)
 
@@ -275,7 +307,7 @@ Create a bot in the Discord Developer Portal and invite it to your server. Enabl
 | **Bot token** (`discord_token`) | Empty | Supplies the token from the Discord Developer Portal. Empty retains the saved token and current bot. Home Assistant keeps the token in private storage. |
 | **Forget the bot token** (`discord_forget`) | Off | Deletes the stored bot token from Home Assistant and disables the module. |
 
-## 17. Xplora sharing (`xplora_access`)
+## 18. Xplora sharing (`xplora_access`)
 
 Sharing requires a configured Xplora integration with an enabled message sensor in Home Assistant. Entity permissions still apply. [Xplora Watch](Xplora-Watch)
 
@@ -289,7 +321,7 @@ Sharing requires a configured Xplora integration with an enabled message sensor 
 | --- | --- | --- |
 | **Home Assistant users** (`users`) | No additional access granted | Shares the selected watch chat with chosen active, non-system users without administrator rights. Saving an empty selection removes additional access to that watch. |
 
-## 18. ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`)
+## 19. ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`)
 
 The **Telefon (ChatAssistant)** app registers with the FRITZ!Box as an IP phone. First configure the app with your FRITZ!Box login. [Landline via FRITZ!Box](Landline-via-FRITZBox)
 
@@ -308,7 +340,7 @@ The **Telefon (ChatAssistant)** app registers with the FRITZ!Box as an IP phone.
 | **CardDAV user / email** (`carddav_user`) | Empty | Username or email address for the CardDAV account. |
 | **CardDAV password / app password** (`carddav_password`) | Empty | Password or app-specific password required by the CardDAV provider. Empty retains the saved password. |
 
-## 19. 🌐 Remote connection & room code (advanced) (`remote`)
+## 20. 🌐 Remote connection & room code (advanced) (`remote`)
 
 For fixed partner connections, fixed room codes and your own TURN server. You can create friend invitations directly in the card. [Friends and remote connections](Friends-and-Remote-Connections)
 
@@ -370,7 +402,7 @@ These fields use existing Home Assistant services for call alerts and visitor ph
 | **Signal recipient or group** (`signal_recipient`) | Empty | Sets the recipient or group, if required, in the format expected by the Signal notify service. |
 | **Send visitor photo to Signal** (`signal_send_snapshot`) | On | 🌍 Sends an available visitor photo when Signal alerts are enabled. |
 
-## 20. 🛡️ Privacy & data retention (`privacy`)
+## 21. 🛡️ Privacy & data retention (`privacy`)
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |

@@ -4,7 +4,7 @@ Local 1:1 intercom calls, ring-all, WebRTC Full-Mesh house conferences, door rel
 
 ## 1:1 Calls & Mutual Consent
 
-1. Every open dashboard automatically registers over Home Assistant's WebSocket and appears on the **Start** tab.
+1. Open the **Chat** tab to see stations. An [automatically registered station](Settings#2-reachability-on-all-ha-pages-reachability) can appear even when it cannot receive calls.
 2. Tap **📹 Video** or **🎙️ Audio** on a station (or **📢 Ring All** for a simultaneous broadcast call — first-to-answer wins).
 3. The target rings for up to **45 seconds** (`CALL_RING_TIMEOUT`). Camera and microphone stay off until the callee taps *Accept with Video* or *Accept Audio Only* (mutual consent).
 
