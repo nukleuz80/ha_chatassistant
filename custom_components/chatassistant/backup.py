@@ -1,6 +1,8 @@
-"""Backup platform for ChatAssistant (flushes stores, pauses and checkpoints the SQLite archive)."""
+"""Flush stores and pause the SQLite archive during Home Assistant backups."""
+
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 from weakref import WeakKeyDictionary
@@ -8,19 +10,24 @@ from weakref import WeakKeyDictionary
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
 
+from .archive import MessageArchive
 from .flush_store import async_flush_all
+from .privacy import redact_sensitive_text
 from .runtime_data import get_runtime_data
 
 _LOGGER = logging.getLogger(__name__)
 
 BACKUP_TIMEOUT_SECONDS = 30 * 60
-_BACKUP_TIMERS: WeakKeyDictionary[HomeAssistant, CALLBACK_TYPE] = WeakKeyDictionary()
+_ACTIVE_BACKUPS: WeakKeyDictionary[
+    HomeAssistant, tuple[MessageArchive, CALLBACK_TYPE]
+] = WeakKeyDictionary()
 
 
-def _cancel_timer(hass: HomeAssistant) -> None:
-    unsub = _BACKUP_TIMERS.pop(hass, None)
-    if unsub is not None:
-        unsub()
+def _log_failure(action: str, err: Exception) -> None:
+    """Avoid logging message content or storage paths from exceptions."""
+    _LOGGER.warning(
+        "Backup could not %s (%s)", action, redact_sensitive_text(type(err).__name__)
+    )
 
 
 async def async_pre_backup(hass: HomeAssistant) -> None:
@@ -29,34 +36,45 @@ async def async_pre_backup(hass: HomeAssistant) -> None:
     if runtime_data is None:
         return
 
-    await async_flush_all(hass)
-    hub = runtime_data.messenger_hub
-    if hub is not None and getattr(hub, "archive", None) is not None:
-        await hub.archive.async_begin_backup()
+    try:
+        await async_flush_all(hass)
+    except Exception as err:  # noqa: BLE001 - still checkpoint the archive
+        _log_failure("flush pending stores", err)
 
-    _cancel_timer(hass)
+    archive = getattr(runtime_data.messenger_hub, "archive", None)
+    if archive is None or not archive.enabled or hass in _ACTIVE_BACKUPS:
+        return
 
     @callback
     def _on_timeout(_now: Any) -> None:
-        _BACKUP_TIMERS.pop(hass, None)
         _LOGGER.warning(
-            "ChatAssistant backup did not finish within %s seconds; releasing archive lock",
+            "Backup did not finish within %s seconds, releasing archive lock",
             BACKUP_TIMEOUT_SECONDS,
         )
         hass.async_create_task(async_post_backup(hass))
 
-    _BACKUP_TIMERS[hass] = async_call_later(
-        hass, BACKUP_TIMEOUT_SECONDS, _on_timeout
-    )
+    # Keep the paused instance even if the entry is unloaded during the backup.
+    cancel = async_call_later(hass, BACKUP_TIMEOUT_SECONDS, _on_timeout)
+    _ACTIVE_BACKUPS[hass] = (archive, cancel)
+    try:
+        await archive.async_begin_backup()
+    except asyncio.CancelledError:
+        await async_post_backup(hass)
+        raise
+    except Exception as err:  # noqa: BLE001 - release even on unexpected errors
+        _log_failure("checkpoint archive", err)
+        await async_post_backup(hass)
 
 
 async def async_post_backup(hass: HomeAssistant) -> None:
-    """Release archive backup lock and flush any buffered messages."""
-    _cancel_timer(hass)
-    runtime_data = get_runtime_data(hass)
-    if runtime_data is None:
+    """Release the paused archive and flush any buffered messages."""
+    active = _ACTIVE_BACKUPS.pop(hass, None)
+    if active is None:
         return
 
-    hub = runtime_data.messenger_hub
-    if hub is not None and getattr(hub, "archive", None) is not None:
-        await hub.archive.async_end_backup()
+    archive, cancel = active
+    cancel()
+    try:
+        await archive.async_end_backup()
+    except Exception as err:  # noqa: BLE001 - keep HA backup independent
+        _log_failure("flush archive buffer", err)

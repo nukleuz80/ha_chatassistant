@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 import logging
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import (
@@ -17,16 +19,23 @@ from custom_components.chatassistant.backup import (
     async_post_backup,
     async_pre_backup,
 )
-from custom_components.chatassistant.const import DOMAIN
+from custom_components.chatassistant.const import CONF_ARCHIVE_ENABLED, DOMAIN
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
 
-async def _setup_loaded_entry(hass: HomeAssistant) -> MockConfigEntry:
+async def _setup_loaded_entry(
+    hass: HomeAssistant, *, enabled: bool = True
+) -> MockConfigEntry:
     assert await async_setup_component(hass, "http", {})
-    entry = MockConfigEntry(domain=DOMAIN, data={}, options={}, unique_id=DOMAIN)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={},
+        options={CONF_ARCHIVE_ENABLED: enabled},
+        unique_id=DOMAIN,
+    )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
@@ -161,3 +170,89 @@ async def test_backup_without_loaded_entry_is_noop(hass: HomeAssistant) -> None:
     await async_pre_backup(hass)
     await async_post_backup(hass)
     assert not archive_path.exists()
+
+
+async def test_disabled_archive_is_skipped(hass: HomeAssistant) -> None:
+    """Neither hook touches a disabled archive."""
+    entry = await _setup_loaded_entry(hass, enabled=False)
+    archive = entry.runtime_data.messenger_hub.archive
+    with (
+        patch.object(archive, "async_begin_backup") as begin,
+        patch.object(archive, "async_end_backup") as end,
+    ):
+        await async_pre_backup(hass)
+        await async_post_backup(hass)
+        begin.assert_not_awaited()
+        end.assert_not_awaited()
+
+
+async def test_checkpoint_error_releases_buffer(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A failed checkpoint must not strand writes or leak error details."""
+    entry = await _setup_loaded_entry(hass)
+    archive = entry.runtime_data.messenger_hub.archive
+
+    begin = archive.async_begin_backup
+
+    async def fail_after_pause() -> None:
+        await begin()
+        await archive.async_record({"module": "signal", "chat_id": "1", "id": "m1"})
+        raise OSError("private detail")
+
+    with patch.object(archive, "async_begin_backup", side_effect=fail_after_pause):
+        await async_pre_backup(hass)
+    assert not archive._backup_paused
+    messages = await archive.async_get_messages("signal", "1", limit=10)
+    assert [message["id"] for message in messages] == ["m1"]
+    assert "checkpoint archive (OSError)" in caplog.text
+    assert "private detail" not in caplog.text
+    await async_post_backup(hass)
+
+
+async def test_backup_flush_errors_are_independent(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Store and archive errors do not abort Home Assistant's backup."""
+    entry = await _setup_loaded_entry(hass)
+    archive = entry.runtime_data.messenger_hub.archive
+    with patch(
+        "custom_components.chatassistant.backup.async_flush_all",
+        side_effect=OSError("private detail"),
+    ):
+        await async_pre_backup(hass)
+    assert archive._backup_paused
+    await archive.async_record({"module": "signal", "chat_id": "1", "id": "m1"})
+    with patch.object(
+        archive, "_flush_backup_sync", side_effect=OSError("private detail")
+    ):
+        await async_post_backup(hass)
+    assert not archive._backup_paused
+    assert "flush pending stores" in caplog.text
+    assert "flush archive buffer" in caplog.text
+    assert "private detail" not in caplog.text
+
+
+async def test_cancelled_checkpoint_resumes_archive(hass: HomeAssistant) -> None:
+    """Propagate cancellation only after releasing the pause."""
+    entry = await _setup_loaded_entry(hass)
+    archive = entry.runtime_data.messenger_hub.archive
+    with (
+        patch.object(archive, "_checkpoint_sync", side_effect=asyncio.CancelledError),
+        pytest.raises(asyncio.CancelledError),
+    ):
+        await async_pre_backup(hass)
+    assert not archive._backup_paused
+
+
+async def test_post_backup_after_unload(hass: HomeAssistant) -> None:
+    """The original archive remains reachable until the buffer has been saved."""
+    entry = await _setup_loaded_entry(hass)
+    archive = entry.runtime_data.messenger_hub.archive
+    await async_pre_backup(hass)
+    await archive.async_record({"module": "signal", "chat_id": "1", "id": "m1"})
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await async_post_backup(hass)
+    assert not archive._backup_paused
+    messages = await archive.async_get_messages("signal", "1", limit=10)
+    assert [message["id"] for message in messages] == ["m1"]
