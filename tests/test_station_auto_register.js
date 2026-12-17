@@ -28,6 +28,7 @@ const bootstrap = [
 
 async function openTab(settings, storage = new Map(), locks) {
   const registrations = [];
+  const listeners = {};
   const hass = {
     user: {},
     callWS: async (msg) => {
@@ -44,6 +45,7 @@ async function openTab(settings, storage = new Map(), locks) {
   };
   const context = {
     window: {
+      addEventListener(type, handler) { listeners[type] = handler; },
       localStorage: {
         getItem: (key) => storage.get(key),
         setItem: (key, value) => storage.set(key, value),
@@ -57,7 +59,7 @@ async function openTab(settings, storage = new Map(), locks) {
   };
   vm.runInNewContext(bootstrap, context);
   await new Promise(setImmediate);
-  return { storage, registrations, context };
+  return { storage, registrations, context, listeners };
 }
 
 test("disabled or older integration leaves a new HA browser untouched", async () => {
@@ -120,4 +122,43 @@ test("blocked storage does not create transient duplicate stations", async () =>
   const storage = { get() { throw Error(); }, set() { throw Error(); } };
   const { registrations } = await openTab({ auto_register: true }, storage);
   assert.deepEqual(registrations, []);
+});
+
+test.todo("#262 passive tab follows a manual rename in another tab", async () => {
+  const { storage, registrations, listeners } = await openTab({ auto_register: true });
+  const original = registrations[0];
+  for (const [key, newValue] of [
+    ["chatassistant_station_name", "Tablet"],
+    ["chatassistant_station_name_auto", ""],
+    ["chatassistant_station_name_manual", "1"],
+  ]) {
+    storage.set(key, newValue);
+    listeners.storage({ key, newValue });
+  }
+  listeners.focus();
+  await new Promise(setImmediate);
+  assert.deepEqual(registrations.at(-1), { ...original, name: "Tablet" });
+});
+
+test.todo("#263 two passive stations alone do not enable ring-all", () => {
+  const method = section("  _startTabHtml(localStations) {", "  _rowMoreCls(key) {");
+  const card = vm.runInNewContext(`({${method}})`, {
+    window: {}, caT: (text) => text, caVersionChip: () => "",
+  });
+  const empty = () => "";
+  Object.assign(card, {
+    _roomFriends: () => [], _roomVersionCompat: empty, _selfVersionNote: empty,
+    _stationState: () => ({ cls: "offline", text: "Offline" }),
+    _isContactMuted: () => false, _stationVersionCompat: empty,
+    _escape: (text) => text, _rowMoreCls: empty, _rowMoreBtn: empty,
+    _contactChatBtn: empty, _contactCallBtn: empty, _friendsHtml: empty,
+    _lastTranscriptHtml: empty,
+  });
+  card._stations = ["one", "two"].map((name) => ({
+    station_id: name, name, is_remote: false, status: "offline", online: false,
+  }));
+  const html = card._startTabHtml(card._stations);
+  assert.match(html, /one/);
+  assert.match(html, /two/);
+  assert.equal(html.includes('id="btnBroadcastCall"'), false);
 });
