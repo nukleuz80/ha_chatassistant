@@ -1451,6 +1451,10 @@
     }
   },
   "issues": {
+    "friend_external_url": {
+      "title": "Missing or invalid address for friends",
+      "description": "For friends to reach your Home Assistant, check the external URL under Settings → System → Network or remote access through Home Assistant Cloud. In the ChatAssistant options under Remote connection & room code → Own addresses, check that your address is valid. Leave the field blank for automatic detection."
+    },
     "telefon_ami_unreachable": {
       "title": "Telefon add-on (AMI) unreachable",
       "description": "Home Assistant cannot reach the Telefon add-on via AMI ({host}:{port}). Please check the add-on status, enable the Watchdog in the add-on settings, and restart the Telefon add-on if needed."
