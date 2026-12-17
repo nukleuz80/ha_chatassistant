@@ -180,12 +180,11 @@ rules:
       tests/ha/test_s_a5_reauth_matrix_discord.py und
       tests/ha/test_s_a6_reauth_waha_signal_fritz.py prüfen alle sechs Wege.
   test-coverage:
-    status: todo
+    status: done
     comment: >-
-      Die lokale Messung mit tests/ha und den Coverage-Optionen aus
-      .github/workflows/ci.yml ergibt 95,23 % Zeilenabdeckung. 26 von 87 Modulen
-      verfehlen die geforderten mehr als 95 % pro Modul, darunter
-      websocket_xplora.py (83,23 %) und presence.py (85,50 %).
+      CI-Lauf 50119506439 zu PR #300 mit tests/ha und pytest-cov belegt
+      97,34 % Zeilenabdeckung (21 288 von 21 869 ausführbaren Zeilen).
+      Alle 87 Module liegen einzeln über 95 %.
 
   # Gold
   devices:
@@ -302,15 +301,26 @@ rules:
 
   # Platinum
   async-dependency:
-    status: todo
+    status: exempt
     comment: >-
-      Abhängigkeiten wie fritzconnection/telethon auf strikte Async-Nutzung
-      ohne Blockierung prüfen.
+      Projektausnahme für das optionale FRITZ!Box-Telefonbuch. FritzPhonebook
+      aus fritzconnection bietet nur synchrone TR-064-Aufrufe. phonebook.py
+      führt read_phonebooks bei Prüfung und Abgleich über async_add_executor_job
+      aus. Telethon nutzt asyncio mit StringSession (messenger/telegram_user.py).
+      Segno erzeugt QR-Codes lokal ohne Netzwerk im Executor (ws/friends.py).
   inject-websession:
-    status: todo
+    status: done
     comment: >-
-      Alle HTTP-Clients konsequent über async_get_clientsession(hass) führen.
+      Alle direkten HTTP-Zugriffe nutzen async_get_clientsession (Freunde,
+      CardDAV, Messenger, Remote-Link und Views) oder async_create_clientsession
+      (link_preview.py mit DummyCookieJar und detach). test_link_preview.py
+      prüft die Bindung an validierte IPs, Weiterleitungen und Sitzungsfreigabe.
+      Die interne TR-064-Kommunikation von fritzconnection ist von der
+      Projektausnahme unter async-dependency erfasst.
   strict-typing:
     status: todo
     comment: >-
-      Vollständige mypy-/pyright-Prüfung ohne Any-Lücken aktivieren.
+      CI prüft die in mypy.ini aufgeführten 31 von 87 Modulen mit mypy --strict,
+      darunter link_preview.py. Für die übrigen 56 Module bleiben insbesondere
+      Mixin-Attribute, WebSocket-Schemas und fehlende Bibliothekstypen offen.
+      Vollprüfung mit mypy --strict custom_components/chatassistant.
