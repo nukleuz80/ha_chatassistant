@@ -14,7 +14,7 @@ ChatAssistant bringt fünf Messenger als **eigene Reiter** in die Karte (**Teleg
 | ✈️ **Telegram** | MTProto-API (Telethon), eigenes Konto | Nein | Login-Code (+ optional 2FA), Serversuche & Medienfilter |
 | 🟢 **WhatsApp** | Gekoppeltes Gerät via WAHA (GOWS) | Ja (`addon/waha`) | QR-Code in der Karte; am besten Zweitnummer |
 | 💬 **Signal** | `signal-cli-rest-api` (json-rpc) | Ja (`addon/signal`) | Neue Nummer registrieren oder mit Handy koppeln; lokaler Verlauf (max. 500/Chat) |
-| 🟩 **Matrix** **🧪 Experimentell** | Beliebiger Homeserver (`matrix.org` o. a.) | Nein | Passwort oder Access-Token; auch Bridges (nur unverschlüsselte Räume) |
+| 🟩 **Matrix** | Beliebiger Homeserver (`matrix.org` o. a.) | Nein | Passwort oder Access-Token; auch Bridges (nur unverschlüsselte Räume) |
 | 🎮 **Discord** **🧪 Experimentell** | Eigener Discord-Bot | Nein | Server-Textkanäle & DMs; Message Content Intent nötig |
 
 ---

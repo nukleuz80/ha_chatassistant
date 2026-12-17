@@ -14,7 +14,7 @@ ChatAssistant brings five messenger clients as **dedicated tabs** inside the car
 | ✈️ **Telegram** | Official MTProto API (Telethon), own account | No | Code login (+ optional 2FA password), server search & media filters |
 | 🟢 **WhatsApp** | Linked device via WAHA (GOWS) | Yes (`addon/waha`) | QR pairing inside the card; a secondary number is safest |
 | 💬 **Signal** | `signal-cli-rest-api` (json-rpc) | Yes (`addon/signal`) | Register a new number or link your phone; local history (max 500/chat) |
-| 🟩 **Matrix** **🧪 Experimental** | Any homeserver (`matrix.org` or custom) | No | Password or access token; supports bridges (unencrypted rooms) |
+| 🟩 **Matrix** | Any homeserver (`matrix.org` or custom) | No | Password or access token; supports bridges (unencrypted rooms) |
 | 🎮 **Discord** **🧪 Experimental** | Dedicated Discord bot | No | Server text channels & DMs; requires Message Content Intent |
 
 ---

@@ -301,8 +301,6 @@ The local **Signal (ChatAssistant)** app provides the connection. Registering a 
 
 ## 16. 🟩 Messenger: Matrix (any homeserver, also bridges) (`matrix`)
 
-**🧪 Experimental** · Matrix
-
 This module shows rooms from your own account, including bridged rooms. The card cannot read or send messages in end-to-end encrypted rooms.
 
 | Field | Default | Effect and prerequisites |

@@ -23,7 +23,7 @@ Diese Funktionen liefen in Tests, sind aber auf echten Geräten noch nicht breit
 - **Passive Stationen.** Unter **Erreichbarkeit auf allen HA-Seiten** kannst du Geräte schon beim Öffnen von Home Assistant als Station anzeigen lassen. Das aktiviert weder Anrufe noch das Mikrofon. Damit es auch auf Seiten ohne Karte klingelt, schalte **Auf allen HA-Seiten** am jeweiligen Gerät ein. Browser-Benachrichtigungen und Vorschauen für **Neue Nachrichten** auf Seiten ohne Karte sind optional.
 - Unter **Bildschirmfreigabe** legst du getrennt für Hausanrufe und externe Gespräche fest, ob Teilen erlaubt ist. Wähle, wer teilen darf und ob Schärfe oder flüssige Bewegung wichtiger ist. Teilen geht nur über HTTPS im Desktop-Browser (Chrome, Edge, Firefox oder Safari), auch mit Freunden. Ton ist nur in Chrome am PC möglich und ab Werk aus. In der HA-App für iOS und Android sowie im Handy-Browser kannst du nur zuschauen. Die HA-App am Mac ist ungetestet.
 - Unter **Ansagen & Namen → Lautstärke nach Uhrzeit** kannst du Echo-Ansagen abends leiser stellen. Der vorgeschlagene Zeitplan beginnt tagsüber bei Stufe 6 und senkt ab 18 Uhr stündlich um eine Stufe bis auf 3. Nach jeder Ansage stellt ChatAssistant die vorherige Gerätelautstärke wieder her. Die Option ist ab Werk aus. Unter **Ausnahmen** können einzelne Ansagearten abends die Tageslautstärke behalten. Die Ruhezeit gilt weiterhin.
-- Auch die Messenger-Module **Matrix** und **Discord** sind experimentell.
+- Auch das **Discord**-Modul ist experimentell.
 
 **Fernsteuerung (G7)** ist ein experimentelles Konzept und in 3.0.0 nicht enthalten.
 
@@ -60,7 +60,7 @@ These features worked in tests but have yet to be tried on a wide range of real 
 - **Passive stations.** Under **Reachability on all HA pages**, you can show devices as stations as soon as Home Assistant opens. This alone does not enable calls or access the microphone. To receive calls on pages without the card, enable **On all HA pages** on each device that should ring. Browser notifications and **New messages** previews on pages without the card are optional.
 - Under **Screen sharing**, allow sharing separately for house calls and external calls. Choose who can share and whether to prioritize detail or smooth motion. Sharing, including with friends, requires desktop Chrome, Edge, Firefox or Safari over HTTPS. Audio sharing is only available in Chrome on a PC and is off by default. The HA app on iOS and Android and mobile browsers are view-only. The HA app on Mac is untested.
 - Under **Announcements & names → Schedule announcement volume**, you can make Echo announcements quieter in the evening. The suggested schedule starts at level 6 during the day and drops one level every hour from 6 pm to a minimum of 3. ChatAssistant restores the previous volume after each announcement. Scheduling is off by default. Under **Exceptions**, selected announcements can keep their daytime volume in the evening. Quiet hours still apply.
-- The **Matrix** and **Discord** messenger modules are also experimental.
+- The **Discord** module is also experimental.
 
 **Remote control (G7)** is an experimental concept and is not included in 3.0.0.
 

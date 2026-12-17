@@ -301,8 +301,6 @@ Die lokale App **Signal (ChatAssistant)** stellt die Verbindung her. Registriers
 
 ## 16. 🟩 Messenger: Matrix (beliebiger Homeserver, auch Bridges) (`matrix`)
 
-**🧪 Experimentell** · Matrix
-
 Das Modul zeigt Räume des eigenen Kontos an, auch Räume von Bridges. Ende-zu-Ende-verschlüsselte Räume lassen sich in der Karte weder lesen noch beschreiben.
 
 | Feld | Standard | Wirkung und Voraussetzungen |
