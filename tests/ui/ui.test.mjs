@@ -2417,6 +2417,10 @@ for (const [size, viewport] of Object.entries(viewports)) {
         const comparisons = [];
         await run(page, async (view) => {
           const name = `${view}-${size}-${theme}`;
+          // Keep the badge and its layout visible across releases.
+          await page.$$eval(inCard('.ca-version'), (badges) => {
+            for (const badge of badges) badge.textContent = 'v3.0.0-beta.3';
+          });
           const screenshot = await capture(page);
           if (update) {
             screenshots.set(name, screenshot);
