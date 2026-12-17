@@ -607,6 +607,7 @@ async def _async_announce_xplora(
     if scheduled:
         scheduled.submit(
             echos, message, lambda: _message_sensor(hass, sensor) is not None,
+            kind="xplora",
             summary=summary,
         )
     else:

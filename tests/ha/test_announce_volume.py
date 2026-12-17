@@ -89,6 +89,7 @@ async def test_schedule_flow(hass: HomeAssistant) -> None:
     assert list(review["menu_options"]) == [
         "announce_save",
         "announce_schedule",
+        "announce_exceptions",
         "announce",
     ]
     assert "announce_volume_enabled" not in entry.options
@@ -117,6 +118,8 @@ async def test_schedule_flow(hass: HomeAssistant) -> None:
 @pytest.mark.parametrize(
     ("scenario", "expected"),
     [
+        ("conference", [0.5, "notify", 0.237]),
+        ("ordinary", [0.3, "notify", 0.237]),
         ("normal", [0.4, "notify", 0.237]),
         ("manual", [0.4, "notify"]),
         ("music_started", [0.4, "notify"]),
@@ -187,6 +190,14 @@ async def test_automatic_volume(
     hass.services.async_register("media_player", "volume_set", volume_set)
     hass.services.async_register("notify", "alexa_media", notify)
     options = OPTIONS if scenario != "disabled" else {}
+    if scenario in ("conference", "ordinary"):
+        options = {
+            **OPTIONS,
+            "announce_volume_exceptions": ["conference"],
+            "announce_volume_echos": {
+                ECHO: {"announce_volume_day": 5, "announce_volume_min": 2}
+            },
+        }
     entry = await _setup(hass, announce_echos=[ECHO], **options)
     manager = entry.runtime_data.session_manager
     update(0.4 if scenario == "same" else 0.237)
@@ -195,10 +206,12 @@ async def test_automatic_volume(
     if scenario == "answered":
         manager._sessions["test"] = SimpleNamespace(state="ringing")
         manager.announce_call("A", "B", "audio", session_id="test")
+    elif scenario in ("conference", "ordinary"):
+        manager.announce_call("A", "B", "video", conference=scenario == "conference")
     elif scenario == "burst":
         for _ in range(4):
             manager.scheduled_announcements.submit(
-                [ECHO, ECHO], "text", lambda: True, summary="summary"
+                [ECHO, ECHO], "text", lambda: True, kind="xplora", summary="summary"
             )
     else:
         manager.announce_call("A", "B", "audio")
@@ -209,3 +222,65 @@ async def test_automatic_volume(
         await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     assert calls == expected
+
+
+def test_echo_levels_and_daytime_exceptions() -> None:
+    options = {
+        **OPTIONS,
+        "announce_volume_exceptions": ["video", "xplora"],
+        "announce_volume_echos": {
+            ECHO: {"announce_volume_day": 4, "announce_volume_min": 1},
+            "bad": {"announce_volume_day": 2, "announce_volume_min": 3},
+        },
+    }
+    plan = VolumePlan.from_options(options)
+    assert plan
+    now = datetime(2026, 1, 1, 21)
+    assert plan.level(now, entity=ECHO, kind="audio") == 1
+    assert plan.level(now, entity=ECHO, kind="conference") == 1
+    assert plan.level(now, entity="bad", kind="audio") == 3
+    for kind in ("video", "xplora"):
+        assert plan.level(now, kind=kind) == 6
+        assert plan.level(now, entity=ECHO, kind=kind) == 4
+        assert plan.level(now.replace(hour=22), entity=ECHO, kind=kind) is None
+    assert VolumePlan.from_options(dict(options, announce_volume_enabled=False)) is None
+
+
+async def test_exceptions_flow(hass: HomeAssistant) -> None:
+    entry = await _setup(hass, announce_echos=[ECHO], **OPTIONS)
+    flows = hass.config_entries.options
+    flow = await flows.async_init(entry.entry_id)
+
+    async def submit(**data):
+        return await flows.async_configure(flow["flow_id"], data)
+
+    await submit(next_step_id="announce")
+    await submit(show_user_name=True, announce_volume_enabled=True)
+    form = await submit(next_step_id="announce_exceptions")
+    assert form["data_schema"]({}) == {"announce_volume_exceptions": []}
+    form = await submit(announce_volume_exceptions=["conference"], echo=ECHO)
+    assert form["data_schema"]({})["custom"] is False
+    for day in (1, 3.5):
+        result = await submit(
+            custom=True, announce_volume_day=day, announce_volume_min=2
+        )
+        assert result["errors"]
+    pair = {"announce_volume_day": 4, "announce_volume_min": 2}
+    await submit(custom=True, **pair)
+    assert "announce_volume_echos" not in entry.options
+    await submit(next_step_id="announce_save")
+    assert entry.options["announce_volume_echos"] == {ECHO: pair}
+    assert entry.options["announce_volume_exceptions"] == ["conference"]
+    await hass.async_block_till_done()
+    flow = await flows.async_init(entry.entry_id)
+    await submit(next_step_id="announce")
+    await submit(show_user_name=True, announce_volume_enabled=True)
+    await submit(next_step_id="announce_exceptions")
+    form = await submit(announce_volume_exceptions=[], echo=ECHO)
+    assert form["data_schema"]({}) == {"custom": True, **pair}
+    await submit(custom=False)
+    await submit(next_step_id="announce_save")
+    assert entry.options["announce_volume_echos"] == {}
+    assert entry.options["announce_volume_exceptions"] == []
+    await hass.async_block_till_done()
+    await hass.config_entries.async_unload(entry.entry_id)

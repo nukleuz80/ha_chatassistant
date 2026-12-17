@@ -26,13 +26,18 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from ..announce import (
+    ANNOUNCEMENT_KINDS,
     CONF_XPLORA_ANNOUNCE,
     VOLUME_DAY,
     VOLUME_DEFAULTS,
+    VOLUME_ECHOS,
     VOLUME_ENABLED,
+    VOLUME_EXCEPTIONS,
     VOLUME_MIN,
     VOLUME_START,
     VolumePlan,
+    echo_levels,
+    volume_exceptions,
 )
 from ..const import (
     CONF_ANNOUNCE_CONFERENCE_TEXT,
@@ -69,6 +74,19 @@ PHONEBOOK_OFF = "off"
 PHONEBOOK_MANUAL = "manual"
 
 
+def _validate_levels(values: dict[str, Any]) -> dict[str, str]:
+    """Normalize whole numbers returned by HA's number selectors."""
+    errors = {}
+    for key in (VOLUME_DAY, VOLUME_MIN):
+        if values[key] != int(values[key]):
+            errors[key] = "announce_volume_integer"
+        else:
+            values[key] = int(values[key])
+    if not errors and values[VOLUME_MIN] > values[VOLUME_DAY]:
+        errors[VOLUME_MIN] = "announce_volume_invalid"
+    return errors
+
+
 class AnnounceOptionsMixin:
     """Options flow steps for announcements, read-aloud, and push notifications."""
 
@@ -101,6 +119,12 @@ class AnnounceOptionsMixin:
                 or "",
                 CONF_ANNOUNCE_QUIET_TO: user_input.get(CONF_ANNOUNCE_QUIET_TO) or "",
                 CONF_XPLORA_ANNOUNCE: bool(user_input.get(CONF_XPLORA_ANNOUNCE)),
+            }
+            self._announcement[VOLUME_EXCEPTIONS] = volume_exceptions(current)
+            self._announcement[VOLUME_ECHOS] = {
+                entity: pair
+                for entity, pair in echo_levels(current).items()
+                if entity in self._announcement[CONF_ANNOUNCE_ECHOS]
             }
             current.update(self._announcement)
             if bool(current[CONF_ANNOUNCE_QUIET_FROM]) != bool(
@@ -196,6 +220,12 @@ class AnnounceOptionsMixin:
                 or plan.quiet_from == plan.quiet_to
             ):
                 lines.append(translated("midnight"))
+            if plan.exceptions or plan.echos:
+                lines.append(
+                    translated(
+                        "exceptions", kinds=len(plan.exceptions), echos=len(plan.echos)
+                    )
+                )
             level = plan.level(dt_util.now())
             if level is None:
                 lines.append(translated("quiet", end=str(plan.quiet_to)[:5]))
@@ -209,7 +239,12 @@ class AnnounceOptionsMixin:
         """Review pending changes before committing them together."""
         return self.async_show_menu(
             step_id="announce_review",
-            menu_options=["announce_save", "announce_schedule", "announce"],
+            menu_options=[
+                "announce_save",
+                "announce_schedule",
+                "announce_exceptions",
+                "announce",
+            ],
             description_placeholders=await self._volume_preview(self._announcement),
         )
 
@@ -225,15 +260,9 @@ class AnnounceOptionsMixin:
         errors = {}
         if user_input is not None:
             current.update(user_input)
-            for key in (VOLUME_DAY, VOLUME_MIN):
-                if current[key] != int(current[key]):
-                    errors[key] = "announce_volume_integer"
-                else:
-                    current[key] = int(current[key])
+            errors = _validate_levels(current)
             if not errors:
-                if current[VOLUME_MIN] > current[VOLUME_DAY]:
-                    errors[VOLUME_MIN] = "announce_volume_invalid"
-                elif not VolumePlan.from_options(current):
+                if not VolumePlan.from_options(current):
                     errors[VOLUME_START] = "announce_volume_time"
                 else:
                     self._announcement = current
@@ -254,6 +283,75 @@ class AnnounceOptionsMixin:
             data_schema=schema,
             errors=errors,
             description_placeholders=await self._volume_preview(current),
+        )
+
+    async def async_step_announce_exceptions(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Choose daytime announcements and optionally edit one selected Echo."""
+        draft = self._announcement
+        echos = draft[CONF_ANNOUNCE_ECHOS]
+        if user_input is not None:
+            draft[VOLUME_EXCEPTIONS] = volume_exceptions(user_input)
+            if user_input.get("echo") in echos:
+                self._volume_echo = user_input["echo"]
+                return await self.async_step_announce_echo()
+            return await self.async_step_announce_review()
+
+        fields = {
+            vol.Required(
+                VOLUME_EXCEPTIONS, default=draft[VOLUME_EXCEPTIONS]
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=list(ANNOUNCEMENT_KINDS),
+                    multiple=True,
+                    mode=SelectSelectorMode.LIST,
+                    translation_key=VOLUME_EXCEPTIONS,
+                )
+            )
+        }
+        if echos:
+            fields[vol.Optional("echo")] = EntitySelector(
+                EntitySelectorConfig(include_entities=echos)
+            )
+        return self.async_show_form(
+            step_id="announce_exceptions", data_schema=vol.Schema(fields)
+        )
+
+    async def async_step_announce_echo(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Set a pair of levels or restore inheritance for this Echo."""
+        overrides = self._announcement[VOLUME_ECHOS]
+        entity = self._volume_echo
+        current = overrides.get(entity, self._announcement)
+        errors = {}
+        if user_input is not None:
+            if not user_input["custom"]:
+                overrides.pop(entity, None)
+                return await self.async_step_announce_review()
+            current = user_input
+            errors = _validate_levels(current)
+            if not errors:
+                overrides[entity] = {
+                    key: current[key] for key in (VOLUME_DAY, VOLUME_MIN)
+                }
+                return await self.async_step_announce_review()
+
+        number = NumberSelector(NumberSelectorConfig(min=1, max=10, step=1))
+        return self.async_show_form(
+            step_id="announce_echo",
+            description_placeholders={"echo": entity},
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        "custom", default=current.get("custom", entity in overrides)
+                    ): bool,
+                    vol.Required(VOLUME_DAY, default=current[VOLUME_DAY]): number,
+                    vol.Required(VOLUME_MIN, default=current[VOLUME_MIN]): number,
+                }
+            ),
+            errors=errors,
         )
 
     async def async_step_read_aloud(

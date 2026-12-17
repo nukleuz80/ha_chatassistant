@@ -10,6 +10,7 @@
     "xplora_notify_emoticon": "🙂 Sticker",
     "xplora_notify_reply": "Antworten",
     "announce_volume_summary": "Tagsüber Stufe {day} von 10, ab {start} Uhr stündlich eine Stufe leiser bis Stufe {minimum}.",
+    "announce_volume_exceptions": "Die Vorschau zeigt den Standard. Tageslautstärke für {kinds} Ansagearten, eigene Werte für {echos} Echo-Geräte.",
     "announce_volume_now": "Jetzt gilt Stufe {level} von 10.",
     "announce_volume_quiet": "Ruhezeit bis {end}. Keine reguläre Ansage.",
     "announce_volume_empty": "Ohne ausgewählte Echo-Geräte erfolgt keine Ansage.",
@@ -720,8 +721,26 @@
         "description": "{volume}",
         "menu_options": {
           "announce_save": "Speichern",
+          "announce_exceptions": "Ausnahmen & Echo-Lautstärke",
           "announce_schedule": "Zeitplan ändern",
           "announce": "Ansagen & Namen"
+        }
+      },
+      "announce_exceptions": {
+        "title": "Ausnahmen",
+        "description": "Die ausgewählten Ansagearten behalten abends die Tageslautstärke des jeweiligen Echos. Die Ruhezeit gilt weiterhin. Wähle optional ein Echo, um seine Werte zu ändern.",
+        "data": {
+          "announce_volume_exceptions": "Immer mit Tageslautstärke",
+          "echo": "Echo bearbeiten"
+        }
+      },
+      "announce_echo": {
+        "title": "Echo-Lautstärke",
+        "description": "{echo} verwendet dieselbe Startzeit wie alle anderen Geräte. Schalte eigene Werte aus, um wieder die gemeinsamen Werte zu verwenden.",
+        "data": {
+          "custom": "Eigene Werte verwenden",
+          "announce_volume_day": "Lautstärke am Tag",
+          "announce_volume_min": "Niedrigste Lautstärke"
         }
       },
       "announce_schedule": {
@@ -904,6 +923,14 @@
       "options": {
         "own": "Jeder sieht nur die eigenen Anrufe",
         "all": "Alle sehen alle Anrufe im Haushalt"
+      }
+    },
+    "announce_volume_exceptions": {
+      "options": {
+        "audio": "Audioanrufe",
+        "video": "Videoanrufe",
+        "conference": "Hauskonferenzen",
+        "xplora": "Xplora-Nachrichten"
       }
     },
     "push_events": {
