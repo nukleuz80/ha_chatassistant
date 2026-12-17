@@ -112,7 +112,36 @@ VOLUME_ENABLED = "announce_volume_enabled"
 VOLUME_DAY = "announce_volume_day"
 VOLUME_MIN = "announce_volume_min"
 VOLUME_START = "announce_volume_start"
+VOLUME_EXCEPTIONS = "announce_volume_exceptions"
+VOLUME_ECHOS = "announce_volume_echos"
+ANNOUNCEMENT_KINDS = ("audio", "video", "conference", "xplora")
 VOLUME_DEFAULTS = {VOLUME_DAY: 6, VOLUME_MIN: 3, VOLUME_START: "18:00:00"}
+
+
+def _valid_levels(day: Any, minimum: Any) -> bool:
+    return type(day) is int and type(minimum) is int and 1 <= minimum <= day <= 10
+
+
+def volume_exceptions(options: Mapping[str, Any]) -> list[str]:
+    """Keep only explicitly selected announcement kinds."""
+    kinds = options.get(VOLUME_EXCEPTIONS)
+    if not isinstance(kinds, list):
+        return []
+    return [kind for kind in ANNOUNCEMENT_KINDS if kind in kinds]
+
+
+def echo_levels(options: Mapping[str, Any]) -> dict[str, dict[str, int]]:
+    """Ignore invalid pairs without losing the shared schedule."""
+    levels = options.get(VOLUME_ECHOS)
+    if not isinstance(levels, Mapping):
+        return {}
+    return {
+        entity: {VOLUME_DAY: pair[VOLUME_DAY], VOLUME_MIN: pair[VOLUME_MIN]}
+        for entity, pair in levels.items()
+        if isinstance(entity, str)
+        and isinstance(pair, Mapping)
+        and _valid_levels(pair.get(VOLUME_DAY), pair.get(VOLUME_MIN))
+    }
 
 
 def _seconds(value: dt_time) -> int:
@@ -128,6 +157,8 @@ class VolumePlan:
     start: dt_time
     quiet_from: dt_time | None
     quiet_to: dt_time | None
+    exceptions: frozenset[str]
+    echos: dict[str, dict[str, int]]
 
     @classmethod
     def from_options(cls, options: Mapping[str, Any]) -> VolumePlan | None:
@@ -137,31 +168,39 @@ class VolumePlan:
         day, minimum = options.get(VOLUME_DAY), options.get(VOLUME_MIN)
         raw_start = options.get(VOLUME_START)
         start = _parse_time(raw_start) if isinstance(raw_start, str) else None
-        if (
-            type(day) is not int
-            or type(minimum) is not int
-            or not 1 <= minimum <= day <= 10
-            or start is None
-        ):
+        if not _valid_levels(day, minimum) or start is None:
             return None
         begin = _parse_time(options.get(CONF_ANNOUNCE_QUIET_FROM))
         end = _parse_time(options.get(CONF_ANNOUNCE_QUIET_TO))
         if in_quiet_time(begin, end, datetime.combine(datetime.min, start)):
             return None
-        return cls(day, minimum, start, begin, end)
+        return cls(
+            day,
+            minimum,
+            start,
+            begin,
+            end,
+            frozenset(volume_exceptions(options)),
+            echo_levels(options),
+        )
 
-    def level(self, now: datetime) -> int | None:
+    def level(self, now: datetime, *, entity: str = "", kind: str = "") -> int | None:
         """Return no level during quiet hours."""
         if in_quiet_time(self.quiet_from, self.quiet_to, now):
             return None
+        levels = self.echos.get(entity, {})
+        day = levels.get(VOLUME_DAY, self.day)
+        minimum = levels.get(VOLUME_MIN, self.minimum)
+        if kind in self.exceptions:
+            return day
         reset = 0
         if self.quiet_from and self.quiet_to and self.quiet_from != self.quiet_to:
             reset = _seconds(self.quiet_to)
         current = (_seconds(now.time()) - reset) % 86400
         start = (_seconds(self.start) - reset) % 86400
         if current < start:
-            return self.day
-        return max(self.minimum, self.day - 1 - (current - start) // 3600)
+            return day
+        return max(minimum, day - 1 - (current - start) // 3600)
 
 
 def _idle_volume(state: State | None) -> float | None:
@@ -268,6 +307,7 @@ class _Announcement:
     message: str
     allowed: Callable[[], bool]
     summary: str | None
+    kind: str
 
 
 class ScheduledAnnouncements:
@@ -287,6 +327,7 @@ class ScheduledAnnouncements:
         message: str,
         allowed: Callable[[], bool],
         *,
+        kind: str,
         summary: str | None = None,
     ) -> None:
         """Keep one waiting item per speaker, coalescing bursts of watch messages."""
@@ -295,7 +336,7 @@ class ScheduledAnnouncements:
         for entity in dict.fromkeys(entities):
             if not entity.startswith("media_player."):
                 continue
-            job = _Announcement(message, allowed, summary)
+            job = _Announcement(message, allowed, summary, kind)
             if entity in self._workers:
                 waiting = self._pending.get(entity)
                 if waiting and summary:
@@ -326,7 +367,10 @@ class ScheduledAnnouncements:
             self._pending.pop(entity, None)
 
     async def _deliver(self, entity: str, job: _Announcement) -> None:
-        level = self.plan.level(dt_util.now())
+        def current_level() -> int | None:
+            return self.plan.level(dt_util.now(), entity=entity, kind=job.kind)
+
+        level = current_level()
         if self._stopped.is_set() or level is None or not job.allowed():
             return
         await _temporary_volume(
@@ -337,7 +381,7 @@ class ScheduledAnnouncements:
             lambda: (
                 not self._stopped.is_set()
                 and job.allowed()
-                and self.plan.level(dt_util.now()) == level
+                and current_level() == level
             ),
             self._stopped,
         )

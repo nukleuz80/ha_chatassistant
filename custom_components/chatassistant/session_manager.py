@@ -665,7 +665,12 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             return session is not None and session.state == STATUS_RINGING
 
         if self.scheduled_announcements:
-            self.scheduled_announcements.submit(self.announce_echos, message, allowed)
+            self.scheduled_announcements.submit(
+                self.announce_echos,
+                message,
+                allowed,
+                kind="conference" if conference else call_mode,
+            )
             return
 
         async def _run() -> None:

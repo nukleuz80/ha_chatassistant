@@ -10,6 +10,7 @@
     "xplora_notify_emoticon": "🙂 Sticker",
     "xplora_notify_reply": "Reply",
     "announce_volume_summary": "Daytime level {day} of 10. From {start}, decrease by one level every hour down to {minimum}.",
+    "announce_volume_exceptions": "Preview shows the default. Daytime volume for {kinds} announcement types, custom levels for {echos} Echo devices.",
     "announce_volume_now": "Current level is {level} of 10.",
     "announce_volume_quiet": "Quiet until {end}. No regular announcement.",
     "announce_volume_empty": "No announcements without selected Echo devices.",
@@ -720,8 +721,26 @@
         "description": "{volume}",
         "menu_options": {
           "announce_save": "Save",
+          "announce_exceptions": "Exceptions & Echo volume",
           "announce_schedule": "Edit schedule",
           "announce": "Announcements & names"
+        }
+      },
+      "announce_exceptions": {
+        "title": "Exceptions",
+        "description": "Selected announcements keep each Echo’s daytime volume in the evening. Quiet hours still apply. Optionally select an Echo to edit its levels.",
+        "data": {
+          "announce_volume_exceptions": "Always use daytime volume",
+          "echo": "Edit Echo"
+        }
+      },
+      "announce_echo": {
+        "title": "Echo volume",
+        "description": "{echo} shares the same start time as all other devices. Turn off custom levels to restore the shared levels.",
+        "data": {
+          "custom": "Use custom levels",
+          "announce_volume_day": "Daytime volume",
+          "announce_volume_min": "Minimum volume"
         }
       },
       "announce_schedule": {
@@ -904,6 +923,14 @@
       "options": {
         "own": "Everyone sees only their own calls",
         "all": "Everyone sees all calls of the household"
+      }
+    },
+    "announce_volume_exceptions": {
+      "options": {
+        "audio": "Audio calls",
+        "video": "Video calls",
+        "conference": "House conferences",
+        "xplora": "Xplora messages"
       }
     },
     "push_events": {
