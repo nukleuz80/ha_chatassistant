@@ -386,6 +386,9 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Bug** | Signal contacts without profile picture (12/16, Jan) | Integration + card | ✅ Done `v2.75.12` |
 | **P3 – UI** | Tab "Start" renamed to "Chat" (12/16, Jan) | Card | ✅ Done `v2.78.0-beta.2` |
 | **P2 – Feature** | Register the device as a station as soon as any HA page opens (configurable) – Codex #238, from 12/19 (12/16, Jan) | Integration + card | ✅ Done `v3.0.0-beta.1` |
+| **P2 – Feature** | Echo volume stage 2: exceptions per announcement type and own values per Echo – Codex #258 (12/17) | Integration | ✅ Done `v3.0.0-beta.2` |
+| **P1 – Bug** | Review 3.0.0-beta: revoked screen sharing stayed active in open cards, missing speaking pause, passive station names, broadcast counted passive stations – Codex #261–#265 (12/17) | Integration + card | ✅ Done `v3.0.0-beta.2` |
+| **P2 – Bug** | G1 did not end the station when switched off on pages without a card; WhatsApp polls missing after restart – Codex #250/#247 (12/17) | Integration + card | ✅ Done `v3.0.0-beta.2` |
 | **P2 – Feature** | Configurable screen sharing (on/off, who may, quality, audio) – Codex #239, from 12/19 after #238 (12/16, Jan) | Integration + card | ✅ Done `v2.78.0-beta.3` |
 | **P1 – Bug** | Doorbell pop-up: "Open door" did nothing, the prompt sat behind the pop-up and dropped the confirmation after "Close" (12/16, Jan) | Card | ✅ Done `v2.75.7` |
 | **P2 – Bug** | Xplora "Call" → "Phone app on this device" did nothing in the Companion app (12/16, Jan) | Card | ✅ Done `v2.75.6` |

@@ -4,6 +4,25 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [3.0.0-beta.2] - 2026-12-17
+
+### ✨ New
+- Echo volume exceptions (Options → "Announcements & names" → "Exceptions & Echo volume"): selected announcement types (audio and video calls, house conferences, Xplora messages) keep the daytime volume in the evening. Each Echo can get its own daytime and minimum values. Quiet hours still apply.
+
+### 🐛 Fixed
+- Revoking screen sharing now takes effect immediately in cards that are already open.
+- Echo announcements keep the speaking pause even when the volume does not change.
+- Passive stations pick up a renamed device; broadcast calls no longer count them as reachable.
+- Turning reachability off on a page without a ChatAssistant card now really ends the station there.
+- WhatsApp polls show up again from the archive after a restart.
+- Messenger archive: deleted polls disappear, expired messages are no longer copied or shown, votes during a backup are no longer lost.
+- Signal: view-once and expiry are kept, contacts and avatars are refreshed.
+
+### 📝 Docs
+- README, wiki and draft release notes for 3.0.0 updated; concept for remote control in house calls (docs/KONZEPT_fernsteuerung.md).
+
+---
+
 ## [3.0.0-beta.1] - 2026-12-16
 
 ### ✨ New

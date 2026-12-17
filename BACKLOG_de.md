@@ -392,6 +392,9 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Fehler** | Signal-Kontakte ohne Profilbild (16.12., Jan) | Integration + Karte | ✅ Erledigt `v2.75.12` |
 | **P3 – Oberfläche** | Reiter „Start“ heißt „Chat“ (16.12., Jan) | Karte | ✅ Erledigt `v2.78.0-beta.2` |
 | **P2 – Funktion** | Station automatisch anmelden, sobald eine HA-Seite geöffnet wird (einstellbar) – Codex #238, Start ab 19.12. (16.12., Jan) | Integration + Karte | ✅ Erledigt `v3.0.0-beta.1` |
+| **P2 – Funktion** | Echo-Lautstärke Stufe 2: Ausnahmen je Ansageart und eigene Werte je Echo – Codex #258 (17.12.) | Integration | ✅ Erledigt `v3.0.0-beta.2` |
+| **P1 – Fehler** | Review 3.0.0-beta: entzogene Bildschirmfreigabe wirkte in offenen Karten weiter, fehlende Sprechpause, Name passiver Stationen, Rundruf zählte passive Stationen – Codex #261–#265 (17.12.) | Integration + Karte | ✅ Erledigt `v3.0.0-beta.2` |
+| **P2 – Fehler** | G1 beendete die Station beim Ausschalten auf Seiten ohne Karte nicht; WhatsApp-Umfragen nach Neustart fehlten – Codex #250/#247 (17.12.) | Integration + Karte | ✅ Erledigt `v3.0.0-beta.2` |
 | **P2 – Funktion** | Bildschirmfreigabe konfigurierbar (an/aus, wer darf, Qualität, Ton) – Codex #239, ab 19.12. nach #238 (16.12., Jan) | Integration + Karte | ✅ Erledigt `v2.78.0-beta.3` |
 | **P1 – Fehler** | Klingel-Pop-up: „Tür öffnen“ tat nichts, Abfrage lag hinter dem Pop-up und verwarf die Bestätigung nach „Schließen“ (16.12., Jan) | Karte | ✅ Erledigt `v2.75.7` |
 | **P2 – Fehler** | Xplora „Anrufen“ → „Telefon-App auf diesem Gerät“ tat in der Companion-App nichts (16.12., Jan) | Karte | ✅ Erledigt `v2.75.6` |

@@ -4,6 +4,25 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [3.0.0-beta.2] - 2026-12-17
+
+### ✨ Neu
+- Echo-Lautstärke mit Ausnahmen (Optionen → „Ansagen & Namen“ → „Ausnahmen & Echo-Lautstärke“): Ausgewählte Ansagearten (Audio- und Videoanrufe, Hauskonferenzen, Xplora-Nachrichten) bleiben abends auf der Tageslautstärke. Jedes Echo kann eigene Werte für Tag und Minimum bekommen. Die Ruhezeit gilt weiterhin.
+
+### 🐛 Behoben
+- Eine entzogene Bildschirmfreigabe gilt sofort auch in bereits offenen Karten.
+- Echo-Ansagen halten die Sprechpause auch ein, wenn sich die Lautstärke nicht ändert.
+- Passive Stationen übernehmen einen geänderten Gerätenamen; beim Rundruf zählen sie nicht als erreichbare Gegenstelle.
+- Wer die Erreichbarkeit auf einer Seite ohne ChatAssistant-Karte ausschaltet, beendet die Station dort wirklich.
+- WhatsApp-Umfragen erscheinen auch nach einem Neustart wieder aus dem Archiv.
+- Messenger-Archiv: Gelöschte Umfragen verschwinden, abgelaufene Nachrichten werden nicht mehr kopiert oder angezeigt, Stimmen während einer Sicherung gehen nicht verloren.
+- Signal: Einmalansicht und Ablaufzeit bleiben erhalten, Kontakte und Profilbilder werden aufgefrischt.
+
+### 📝 Doku
+- README, Wiki und Entwurf der Release-Notes für 3.0.0 aktualisiert; Konzept für Fernsteuerung im Hausanruf (docs/KONZEPT_fernsteuerung.md).
+
+---
+
 ## [3.0.0-beta.1] - 2026-12-16
 
 ### ✨ Neu
