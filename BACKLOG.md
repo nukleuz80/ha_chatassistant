@@ -387,8 +387,8 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – UI** | Tab "Start" renamed to "Chat" (12/16, Jan) | Card | ✅ Done `v2.78.0-beta.2` |
 | **P2 – Feature** | Register the device as a station as soon as any HA page opens (configurable) – Codex #238, from 12/19 (12/16, Jan) | Integration + card | ✅ Done `v3.0.0-beta.1` |
 | **P2 – Feature** | Echo volume stage 2: exceptions per announcement type and own values per Echo – Codex #258 (12/17) | Integration | ✅ Done `v3.0.0-beta.2` |
-| **P3 – UI** | Screen sharing on unsupported devices (HA app, iPhone, phones): button greyed out instead of hidden, hint on hover, small popup with the reason on tap (12/17, Jan) | Card | 🔄 Codex |
-| **P2 – Docs** | Docs: screen sharing per device, call for real-world feedback, mark untested features as experimental (12/17, Jan) | Docs | 🔄 Codex |
+| **P3 – UI** | Screen sharing on unsupported devices (HA app, iPhone, phones): button greyed out instead of hidden, hint on hover, small popup with the reason on tap (12/17, Jan) | Card | ✅ Done `v3.0.0-beta.3` |
+| **P2 – Docs** | Docs: screen sharing per device, call for real-world feedback, mark untested features as experimental (12/17, Jan) | Docs | ✅ Done `v3.0.0-beta.3` |
 | **P1 – Bug** | Review 3.0.0-beta: revoked screen sharing stayed active in open cards, missing speaking pause, passive station names, broadcast counted passive stations – Codex #261–#265 (12/17) | Integration + card | ✅ Done `v3.0.0-beta.2` |
 | **P2 – Bug** | G1 did not end the station when switched off on pages without a card; WhatsApp polls missing after restart – Codex #250/#247 (12/17) | Integration + card | ✅ Done `v3.0.0-beta.2` |
 | **P2 – Feature** | Configurable screen sharing (on/off, who may, quality, audio) – Codex #239, from 12/19 after #238 (12/16, Jan) | Integration + card | ✅ Done `v2.78.0-beta.3` |

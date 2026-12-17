@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [3.0.0-beta.3] - 2026-12-17
+
+### ✨ Changed
+- If a device cannot share its screen (HA app, phones, no HTTPS) or you lack permission, the button now stays visible but greyed out. A hover hint and a small dialog on tap explain why, tell you what to do and link to the wiki. If screen sharing is turned off entirely in the options, the button stays hidden.
+
+### 📝 Docs
+- New overview of which devices and browsers can share their screen or only watch.
+- Features that have only been tested automatically are marked 🧪 Experimental: screen sharing, scheduled Echo volume with its exceptions, passive stations and Discord.
+- Call for feedback on devices, browsers and apps.
+
+---
+
 ## [3.0.0-beta.2] - 2026-12-17
 
 ### ✨ New

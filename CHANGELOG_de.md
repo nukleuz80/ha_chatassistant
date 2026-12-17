@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [3.0.0-beta.3] - 2026-12-17
+
+### ✨ Geändert
+- Kann ein Gerät den Bildschirm nicht teilen (HA-App, Handy, ohne HTTPS) oder fehlt dir die Berechtigung, bleibt der Knopf ausgegraut sichtbar. Ein Hinweis beim Drüberfahren und ein kleines Fenster beim Antippen nennen den Grund, sagen, was du tun kannst, und verlinken das Wiki. Ist die Bildschirmfreigabe in den Optionen ganz aus, bleibt der Knopf weiter unsichtbar.
+
+### 📝 Doku
+- Neue Übersicht, welche Geräte und Browser den Bildschirm teilen oder nur zuschauen können.
+- Funktionen, die bisher nur in Tests liefen, sind als 🧪 Experimentell gekennzeichnet: Bildschirmfreigabe, Echo-Lautstärke nach Uhrzeit samt Ausnahmen, passive Stationen und Discord.
+- Aufruf, Erfahrungen mit Gerät, Browser und App zu melden.
+
+---
+
 ## [3.0.0-beta.2] - 2026-12-17
 
 ### ✨ Neu
