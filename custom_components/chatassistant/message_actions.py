@@ -146,8 +146,7 @@ async def async_ask_ai(hass: HomeAssistant, agent: str, action: str, text: str) 
     """Summarise, translate or suggest a reply for one message."""
     if agent.strip() in _BUILTIN_AGENTS:
         raise HomeAssistantError(
-            "Dafür braucht es einen KI-Assistenten (z. B. Google AI, OpenAI, Anthropic) "
-            "in den ChatAssistant-Optionen."
+            translation_domain=DOMAIN, translation_key="ai_agent_builtin"
         )
     res = await hass.services.async_call(
         "conversation",
@@ -165,5 +164,9 @@ async def async_ask_ai(hass: HomeAssistant, agent: str, action: str, text: str) 
     response = res.get("response", {}) if isinstance(res, dict) else {}
     answer = str(response.get("speech", {}).get("plain", {}).get("speech", "")).strip()
     if response.get("response_type") == "error" or not answer:
-        raise HomeAssistantError(answer or "Der KI-Assistent hat keine Antwort geliefert.")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="ai_agent_failed" if answer else "ai_agent_empty",
+            translation_placeholders={"agent": agent},
+        )
     return answer

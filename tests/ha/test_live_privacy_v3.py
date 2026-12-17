@@ -21,6 +21,7 @@ from custom_components.chatassistant.snapshots import snapshot_dir
 from custom_components.chatassistant.transcripts import transcript_dir
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.setup import async_setup_component
 
@@ -170,6 +171,14 @@ async def test_summary_sensor_privacy_hides_text(
 ) -> None:
     """When summary_sensor_privacy is enabled, the summary sensor hides caller/summary."""
     entry = await _setup(hass, summary_sensor_privacy=True)
+    registry = er.async_get(hass)
+    entity_id = "sensor.chatassistant_hub_last_ai_call_summary"
+    registered = registry.async_get(entity_id)
+    assert registered.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    assert hass.states.get(entity_id) is None
+    registry.async_update_entity(entity_id, disabled_by=None)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
     manager = hass.data[DOMAIN]["session_manager"]
     manager.last_call_summary = {
         "summary": "Sensibler Gesprächsinhalt",
@@ -181,7 +190,7 @@ async def test_summary_sensor_privacy_hides_text(
     async_dispatcher_send(hass, SIGNAL_SUMMARY_UPDATED)
     await hass.async_block_till_done()
 
-    state = hass.states.get("sensor.chatassistant_hub_last_ai_call_summary")
+    state = hass.states.get(entity_id)
     assert state is not None
     assert state.state == "unknown"
     assert "Sensibler" not in str(state.attributes)
@@ -193,7 +202,7 @@ async def test_summary_sensor_privacy_hides_text(
         options={**entry.options, "summary_sensor_privacy": False},
     )
     await hass.async_block_till_done()
-    state2 = hass.states.get("sensor.chatassistant_hub_last_ai_call_summary")
+    state2 = hass.states.get(entity_id)
     assert state2 is not None
     assert "Sensibler" in state2.state
 

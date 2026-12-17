@@ -16,6 +16,8 @@ from homeassistant.components.lovelace.const import LOVELACE_DATA, ConfigNotFoun
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
+from .const import DOMAIN
+
 _LOGGER = logging.getLogger(__name__)
 
 CARD_TYPE = "custom:chatassistant-card"
@@ -64,13 +66,22 @@ async def async_list_dashboards(hass: HomeAssistant) -> dict[str, str]:
 async def _load(hass: HomeAssistant, key: str) -> tuple[Any, dict[str, Any]]:
     dash = _lookup(hass, key)
     if dash is None or getattr(dash, "mode", "") != "storage":
-        raise HomeAssistantError("dashboard_gone")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="dashboard_gone",
+        )
     try:
         config = await dash.async_load(False)
     except ConfigNotFound as err:
-        raise HomeAssistantError("dashboard_gone") from err
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="dashboard_gone",
+        ) from err
     if not isinstance(config, dict) or not isinstance(config.get("views"), list):
-        raise HomeAssistantError("dashboard_gone")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="dashboard_gone",
+        )
     return dash, config
 
 
@@ -114,16 +125,25 @@ async def async_add_card(hass: HomeAssistant, key: str, view_index: int) -> None
     dash, config = await _load(hass, key)
     views = config["views"]
     if not 0 <= view_index < len(views) or not isinstance(views[view_index], dict):
-        raise HomeAssistantError("view_gone")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="view_gone",
+        )
     view = views[view_index]
     if _has_card(view):
-        raise HomeAssistantError("card_exists")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="card_exists",
+        )
     card: dict[str, Any] = {"type": CARD_TYPE}
     if view.get("type") == "sections" or "sections" in view:
         view.setdefault("sections", []).insert(0, {"type": "grid", "cards": [card]})
     elif view.get("type") == "panel":
         if view.get("cards"):
-            raise HomeAssistantError("panel_full")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="panel_full",
+            )
         view["cards"] = [{**card, "layout": "panel"}]
     else:
         view.setdefault("cards", []).insert(0, card)

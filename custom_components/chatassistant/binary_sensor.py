@@ -8,6 +8,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -147,6 +148,7 @@ class FriendOnlineBinarySensor(ChatAssistantEntity, BinarySensorEntity):
     """
 
     _attr_translation_key = "friend_online"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_should_poll = False
 
@@ -219,6 +221,7 @@ class PhoneConnectedBinarySensor(ChatAssistantEntity, BinarySensorEntity):
     """Landline ready: the app answers and is registered at the FRITZ!Box (v2.32.0)."""
 
     _attr_translation_key = "phone_connected"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
 
     def __init__(self, manager: SessionManager, entry_id: str) -> None:

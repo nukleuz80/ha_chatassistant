@@ -161,7 +161,7 @@ class _CardPlacementMixin:
             try:
                 await _cf.async_add_card(self.hass, key, int(user_input["view"]))
             except HomeAssistantError as err:
-                reason = str(err)
+                reason = err.translation_key or str(err)
                 errors["base"] = (
                     reason
                     if reason in ("card_exists", "panel_full", "view_gone")

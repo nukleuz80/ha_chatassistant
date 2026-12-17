@@ -978,6 +978,51 @@
     }
   },
   "exceptions": {
+    "no_external_url": {
+      "message": "Set up remote access using Nabu Casa or an external URL first."
+    },
+    "invalid_code": {
+      "message": "This invitation code is invalid."
+    },
+    "pin_required": {
+      "message": "Enter the PIN for this invitation code."
+    },
+    "invalid_pin": {
+      "message": "The PIN does not match this invitation code."
+    },
+    "own_code": {
+      "message": "This invitation came from your own Home Assistant instance."
+    },
+    "unreachable": {
+      "message": "The other Home Assistant instance is currently unreachable."
+    },
+    "invite_refused": {
+      "message": "The invitation has expired or has already been used."
+    },
+    "too_many_friends": {
+      "message": "You have already saved 100 friends."
+    },
+    "phone_call_not_found": {
+      "message": "The transcript could not be matched to an active phone call."
+    },
+    "xplora_schedule_unavailable": {
+      "message": "The schedule list is unavailable."
+    },
+    "xplora_schedule_unverified": {
+      "message": "The schedule change could not be verified."
+    },
+    "dashboard_gone": {
+      "message": "This dashboard can no longer be changed."
+    },
+    "view_gone": {
+      "message": "This view no longer exists."
+    },
+    "card_exists": {
+      "message": "This view already contains the ChatAssistant card."
+    },
+    "panel_full": {
+      "message": "This view is in panel mode and already shows a card. Choose another view."
+    },
     "messenger_delete_unavailable": {
       "message": "Deleting messages for everyone is unavailable in this conversation."
     },

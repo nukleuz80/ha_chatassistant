@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -79,6 +80,7 @@ class QuietSwitch(ChatAssistantEntity, SwitchEntity):
     """On: calls reach the station without ringtone, announcement or push sound."""
 
     _attr_translation_key = "quiet"
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_should_poll = False
 
     def __init__(

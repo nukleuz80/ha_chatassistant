@@ -978,6 +978,51 @@
     }
   },
   "exceptions": {
+    "no_external_url": {
+      "message": "Kein Zugang von außen (Nabu Casa oder externe URL) eingerichtet."
+    },
+    "invalid_code": {
+      "message": "Das ist kein gültiger Einladungscode."
+    },
+    "pin_required": {
+      "message": "Dieser Einladungscode ist geschützt – bitte gib den zugehörigen PIN ein."
+    },
+    "invalid_pin": {
+      "message": "Der PIN passt nicht zu diesem Einladungscode."
+    },
+    "own_code": {
+      "message": "Das ist eine Einladung von diesem Home Assistant."
+    },
+    "unreachable": {
+      "message": "Der andere Home Assistant ist gerade nicht erreichbar."
+    },
+    "invite_refused": {
+      "message": "Die Einladung ist abgelaufen oder wurde schon benutzt."
+    },
+    "too_many_friends": {
+      "message": "Es sind schon 100 Freunde gespeichert."
+    },
+    "phone_call_not_found": {
+      "message": "Das Transkript konnte keinem aktiven Telefonat zugeordnet werden."
+    },
+    "xplora_schedule_unavailable": {
+      "message": "Die Liste der Zeitpläne ist nicht verfügbar."
+    },
+    "xplora_schedule_unverified": {
+      "message": "Die Änderung am Zeitplan konnte nicht bestätigt werden."
+    },
+    "dashboard_gone": {
+      "message": "Dieses Dashboard lässt sich nicht mehr ändern."
+    },
+    "view_gone": {
+      "message": "Diese Ansicht gibt es nicht mehr."
+    },
+    "card_exists": {
+      "message": "In dieser Ansicht ist die ChatAssistant-Karte schon."
+    },
+    "panel_full": {
+      "message": "Diese Ansicht ist im Panel-Modus und zeigt schon eine Karte. Bitte eine andere Ansicht wählen."
+    },
     "messenger_delete_unavailable": {
       "message": "In diesem Chat ist das Löschen für alle nicht verfügbar."
     },
