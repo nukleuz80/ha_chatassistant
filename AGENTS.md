@@ -71,6 +71,13 @@ Es gelten die offiziellen Richtlinien von
   Übersetzung in der Sprachtabelle.
 - **Karte:** Theme-Variablen (`var(--primary-color)` usw.) für Hell/Dunkel, mobil nutzbar
   (Touch-Ziele ≥ 44 px), Barrierefreiheit (`aria-label`, Tastatur).
+- **Integration Quality Scale:** Bronze und Silber sind Pflicht und dürfen nicht
+  rückfallen, Gold ist das Ziel
+  ([Regeln](https://developers.home-assistant.io/docs/core/integration-quality-scale/rules)).
+  Jede Änderung hält die Regeln ein (z. B. neue Entität mit `EntityCategory`/`device_class`,
+  neue Ausnahme mit `translation_key`, neue Option dokumentiert, Abdeckung ≥ 95 %). Wird
+  eine Regel dadurch neu erfüllt oder berührt, `quality_scale.yaml` mit Beleg (`comment:`)
+  anpassen; eine Regel, die nicht mehr erfüllt ist, im PR melden statt still auf `todo`.
 
 ## 5. Tests
 
