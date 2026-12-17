@@ -7669,7 +7669,8 @@ class ChatAssistantDock extends HTMLElement {
         .doorbell-panel {
           pointer-events: auto;
           width: min(760px, 96vw);
-          overflow: hidden;
+          max-height: 94dvh;
+          overflow: auto;
           border: 1px solid rgba(255, 255, 255, 0.18);
           border-radius: 20px;
           background: #0f172a;
@@ -7733,6 +7734,14 @@ class ChatAssistantDock extends HTMLElement {
           padding: 0 22px; display: inline-flex; align-items: center; justify-content: center;
           gap: 8px; color: #fff; font: inherit; font-weight: 700; cursor: pointer;
           --mdc-icon-size: 22px;
+        }
+        #doorVisit:not(:empty) { padding: 8px; }
+        #doorVisit [role=log] {
+          max-height: 20dvh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+        }
+        #doorVisit button {
+          min-height: 44px; margin: 3px; border: 0; border-radius: 12px; padding: 8px;
+          color: var(--text-primary-color); background: var(--primary-color); cursor: pointer;
         }
         .doorbell-btn.open { background: #10b981; }
         .doorbell-btn.close { background: #ef4444; }
@@ -7948,6 +7957,7 @@ class ChatAssistantDock extends HTMLElement {
 
   showDoorbell(event) {
     if (!event || !event.event_id) return;
+    if (event.ongoing_visit && event.ongoing_visit === this._doorbell?.event_id) return;
     if (!this._doorbellEvents) this._doorbellEvents = new Map();
     const profileId = event.profile_id || event.event_id;
     const previous = this._doorbellEvents.get(profileId);
@@ -7980,6 +7990,148 @@ class ChatAssistantDock extends HTMLElement {
     if (this._rt) this._rt.state._doorbell = this._doorbell;
   }
 
+  async _watchVisit(host) {
+    const { _hass: hass, _stationId: station_id } = this._rt.state;
+    const event_id = this._doorbell.event_id;
+    if (!hass?.user?.is_admin) return;
+    const request = { type: 'chatassistant/door_visit', station_id, event_id };
+    const send = (action, data = {}) => hass.callWS({ ...request, action, ...data });
+    let disposed = false, unsubscribe, context, microphone, capture, source, phase;
+    const release = () => {
+      capture?.disconnect();
+      capture = null;
+      source?.disconnect();
+      source = null;
+      microphone?.getTracks().forEach(track => track.stop());
+      microphone = null;
+      context?.close().catch(() => {});
+      context = null;
+    };
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      hass.connection.removeEventListener?.('disconnected', dispose);
+      window.removeEventListener('pagehide', dispose);
+      release();
+      unsubscribe?.().catch(() => {});
+      host.replaceChildren();
+    };
+    this._disposeVisit = dispose;
+    hass.connection.addEventListener?.('disconnected', dispose);
+    window.addEventListener('pagehide', dispose);
+    const fail = () => {
+      if (disposed) return;
+      dispose();
+      caToast(this.shadowRoot, caT('Türassistent nicht verfügbar'), 'error');
+    };
+    const start = async () => {
+      try {
+        context = new AudioContext({ sampleRate: 16000 });
+        await context.resume();
+        if (disposed) return;
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, channelCount: 1 },
+        });
+        if (disposed || phase !== 'ready') {
+          stream.getTracks().forEach(track => track.stop());
+          release();
+          return;
+        }
+        microphone = stream;
+        microphone.getAudioTracks()[0].addEventListener('ended', fail, { once: true });
+        microphone.getAudioTracks()[0].enabled = false;
+        await send('start');
+      } catch { fail(); }
+    };
+    const listen = () => {
+      const samples = new Int16Array(16000 * 6);
+      let offset = 0;
+      microphone.getAudioTracks()[0].enabled = true;
+      source = context.createMediaStreamSource(microphone);
+      capture = context.createScriptProcessor(2048, 1, 1);
+      source.connect(capture);
+      capture.connect(context.destination);
+      capture.onaudioprocess = event => {
+        if (event.target !== capture || disposed) return;
+        for (const sample of event.inputBuffer.getChannelData(0)) {
+          samples[offset++] = Math.max(-32768, Math.min(32767, sample * 32768));
+          if (offset === samples.length) {
+            capture.disconnect();
+            capture = null;
+            source.disconnect();
+            source = null;
+            microphone.getAudioTracks()[0].enabled = false;
+            send('audio', { pcm: caBytesToBase64(new Uint8Array(samples.buffer)) })
+              .catch(() => { if (phase === 'listen') fail(); });
+            break;
+          }
+        }
+      };
+    };
+    const update = async state => {
+      if (disposed) return;
+      try {
+        const previous = phase;
+        phase = state.phase;
+        if (['ended', 'accepted', 'failed'].includes(phase)) {
+          if (phase === 'failed') fail();
+          else dispose();
+          if (phase === 'ended') this.closeDoorbell();
+          else this._doorbellTimer = setTimeout(() => this.closeDoorbell(), 45000);
+          return;
+        }
+        if (phase !== 'ready') {
+          clearTimeout(this._doorbellTimer);
+          if (!state.owner) release();
+        }
+        host.replaceChildren();
+        const log = document.createElement('div');
+        log.setAttribute('role', 'log');
+        log.textContent = state.lines.join('\n');
+        host.append(log);
+        log.scrollTop = log.scrollHeight;
+        const button = (label, action) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = label;
+          btn.onclick = () => {
+            btn.disabled = true;
+            action().catch(fail);
+          };
+          host.append(btn);
+        };
+        if (phase === 'ready') button(caT('KI übernimmt'), start);
+        if (state.chat_failed) host.append(document.createTextNode(caT('Telegram nicht verfügbar')));
+        if (phase !== 'ready') {
+          state.quick.forEach((text, index) => button(text, () => send('quick', { index })));
+        }
+        button(caT('Annehmen'), () => send('accept'));
+        button(caT('Stoppen'), () => send('stop'));
+        if (!state.owner) return;
+        if (phase !== 'listen' && capture) {
+          microphone.getAudioTracks()[0].enabled = false;
+          capture.disconnect();
+          source.disconnect();
+          capture = source = null;
+        }
+        if (state.audio) {
+          const bytes = Uint8Array.from(atob(state.audio), c => c.charCodeAt(0));
+          const buffer = await context.decodeAudioData(bytes.buffer);
+          if (disposed) return;
+          const player = context.createBufferSource();
+          player.buffer = buffer;
+          player.connect(context.destination);
+          player.onended = () => { if (!disposed) send('played').catch(fail); };
+          player.start();
+        } else if (phase === 'listen' && previous !== phase) listen();
+      } catch { fail(); }
+    };
+    try {
+      unsubscribe = await hass.connection.subscribeMessage(update, { ...request, action: 'watch' });
+      if (disposed) await unsubscribe();
+    } catch { dispose(); }
+  }
+
   _renderDoorbell() {
     const layer = this.shadowRoot.getElementById('dockDoorbell');
     if (!layer || !this._doorbell) return;
@@ -7996,6 +8148,7 @@ class ChatAssistantDock extends HTMLElement {
           <div class="doorbell-player"></div>
           ${caCameraStatusHtml()}
         </div>
+        <div id="doorVisit"></div>
         <div class="doorbell-actions">
           <button type="button" class="doorbell-btn open" id="doorbellOpen">
             <ha-icon icon="mdi:door-open"></ha-icon> ${caT('Tür öffnen')}
@@ -8006,6 +8159,9 @@ class ChatAssistantDock extends HTMLElement {
         </div>
       </div>`;
     layer.hidden = false;
+    if (this._doorbell.door_assistant && !this._doorbell.test) {
+      void this._watchVisit(layer.querySelector('#doorVisit'));
+    }
     layer.querySelector('#doorbellClose').onclick = () => this.closeDoorbell();
     layer.querySelector('#doorbellOpen').onclick = () => this._unlockDoorbell();
     if (!this._doorbell.unlock_script) {
@@ -8101,6 +8257,8 @@ class ChatAssistantDock extends HTMLElement {
   }
 
   _stopDoorbellPlayer() {
+    this._disposeVisit?.();
+    this._disposeVisit = null;
     clearTimeout(this._doorbellTimer);
     this._doorbellTimer = null;
     this._doorbellVideoSession?.stop();
@@ -18445,6 +18603,9 @@ class ChatAssistantCard extends HTMLElement {
       { id: 'remote', icon: 'mdi:account-network-outline', label: caT('Freunde & Remote') },
       { id: 'privacy', icon: 'mdi:shield-account-outline', label: caT('Datenschutz') },
     ];
+    if (this._doorAvailable && this._hass?.user?.is_admin) {
+      tabs.push({ id: 'door', icon: 'mdi:doorbell', label: caT('Türklingel') });
+    }
     let cur = safeGetStorage(CA_SETTINGS_TAB_KEY, 'device');
     if (!tabs.some((t) => t.id === cur)) cur = 'device';
     const panel = (id, html) => `<div class="ca-set-panel" id="setPanel-${id}" role="tabpanel" aria-labelledby="setTab-${id}" ${cur === id ? '' : 'hidden'}>${html}</div>`;
@@ -18461,6 +18622,27 @@ class ChatAssistantCard extends HTMLElement {
       <div class="ca-subtabs" role="tablist" aria-label="${caT('Einstellungen')}">
         ${tabs.map((t) => `<button type="button" class="ca-subtab ${cur === t.id ? 'active' : ''}" id="setTab-${t.id}" role="tab" data-set-tab="${t.id}" aria-selected="${cur === t.id}" aria-controls="setPanel-${t.id}" tabindex="${cur === t.id ? '0' : '-1'}"><ha-icon icon="${t.icon}"></ha-icon><span>${caEscape(t.label)}</span></button>`).join('')}
       </div>
+      ${panel('door', `
+        <form id="doorForm" class="ca-set-group" style="padding:12px" hidden>
+          <label class="ca-set-row"><input type="checkbox" name="enabled" style="min-height:44px"> ${caT('KI-Türassistent')}</label>
+          <label>${caT('Infos für die Tür')}
+            <textarea class="form-input" name="knowledge" rows="5" maxlength="2400" placeholder="${caT('Pakete vor die Garage. Keine Werbung. Handwerker bitte anrufen unter …')}"></textarea>
+          </label>
+          <label>${caT('Kurztexte')}
+            <textarea class="form-input" name="quick" rows="4" maxlength="2400"></textarea>
+          </label>
+          <p>${caT('Nur öffentliche Antworten. Pro Zeile ein Satz, maximal 12 Zeilen mit je 200 Zeichen.')}</p>
+          <label>${caT('Zielchat und freigegebener Absender')}
+            <select class="form-input" name="chat_id" style="min-height:44px">
+              <option value="">${caT('Kein Versand')}</option>
+            </select>
+          </label>
+          <button type="button" class="chip-btn" name="loadChats" style="min-height:44px">${caT('Telegram-Einzelchats laden')}</button>
+          <p>${caT('Die Auswahl gibt Mitschrift und Kurztexte an Telegram weiter und erlaubt diesem Kontakt, an der Tür zu sprechen. Nur bei ausgeschaltetem Messenger-Archiv.')}</p>
+          <button type="submit" class="chip-btn" style="min-height:44px">${caT('Speichern')}</button>
+        </form>
+        <p id="doorHint">${caT('Zuerst die lokale Pipeline in den Integrationsoptionen aktivieren.')}</p>
+      `)}
       ${panel('device', `
       <div class="ca-set-group">
         <div class="ca-set-row">
@@ -19993,6 +20175,50 @@ class ChatAssistantCard extends HTMLElement {
         };
       });
 
+      const doorForm = this.shadowRoot.getElementById('doorForm');
+      if (doorForm && this._hass?.user?.is_admin) {
+        const type = 'chatassistant/door_settings';
+        const failed = () => caToast(this.shadowRoot, caT('Türassistent nicht verfügbar'), 'error');
+        this._hass.callWS({ type }).then(data => {
+          if (!doorForm.isConnected) return;
+          if (!!data.available !== !!this._doorAvailable) {
+            this._doorAvailable = !!data.available;
+            this._updateView();
+            return;
+          }
+          if (!data.available) return;
+          doorForm.elements.enabled.checked = !!data.enabled;
+          doorForm.elements.knowledge.value = data.knowledge || '';
+          doorForm.elements.quick.value = data.quick || '';
+          const chat = doorForm.elements.chat_id;
+          if (data.chat_id) chat.add(new Option('Telegram · ' + data.chat_id, data.chat_id, true, true));
+          doorForm.elements.loadChats.onclick = async () => {
+            try {
+              const result = await this._hass.callWS({ type: 'chatassistant/messenger/chats', module: 'telegram', limit: 100 });
+              const chosen = chat.value;
+              chat.length = 1;
+              for (const item of result.chats || []) {
+                if (item.kind === 'user' && /^[1-9]\d*$/.test(item.id)) {
+                  chat.add(new Option(item.name + ' · ' + item.id, item.id, false, item.id === chosen));
+                }
+              }
+              if (chat.length === 1) failed();
+              chat.focus();
+            } catch { failed(); }
+          };
+          doorForm.hidden = false;
+          this.shadowRoot.getElementById('doorHint').hidden = true;
+        }).catch(failed);
+        doorForm.onsubmit = async event => {
+          event.preventDefault();
+          const fields = doorForm.elements;
+          const settings = { enabled: fields.enabled.checked, chat_id: fields.chat_id.value, knowledge: fields.knowledge.value, quick: fields.quick.value };
+          try {
+            await this._hass.callWS({ type, settings });
+            caToast(this.shadowRoot, caT('Gespeichert'), 'success');
+          } catch { failed(); }
+        };
+      }
       const subtabs = [...this.shadowRoot.querySelectorAll('[data-set-tab]')];
       const showSetTab = (id, focus = false) => {
         safeSetStorage(CA_SETTINGS_TAB_KEY, id);
@@ -27257,6 +27483,20 @@ function caEnTexts() {
     'Kumpel (Raum)': 'Buddy (room)',
     'Hauskonferenz': 'House conference',
     'ChatAssistant Festnetz': 'ChatAssistant landline',
+    'Telegram nicht verfügbar': 'Telegram unavailable',
+    'Zielchat und freigegebener Absender': 'Destination chat and authorized sender',
+    'Kein Versand': 'Do not send',
+    'Telegram-Einzelchats laden': 'Load Telegram direct chats',
+    'Die Auswahl gibt Mitschrift und Kurztexte an Telegram weiter und erlaubt diesem Kontakt, an der Tür zu sprechen. Nur bei ausgeschaltetem Messenger-Archiv.': 'Selecting a contact sends the transcript and quick replies via Telegram and allows them to speak at the door. Requires messenger archiving to be off.',
+    'KI-Türassistent': 'AI door assistant',
+    'Infos für die Tür': 'Information for the door',
+    'KI übernimmt': 'Let AI answer',
+    'Türassistent nicht verfügbar': 'Door assistant unavailable',
+    'Pakete vor die Garage. Keine Werbung. Handwerker bitte anrufen unter …': 'Parcels in front of the garage. No advertising. Contractors please call …',
+    'Nur öffentliche Antworten. Pro Zeile ein Satz, maximal 12 Zeilen mit je 200 Zeichen.': 'Public replies only. One sentence per line, up to 12 lines of 200 characters each.',
+    'Zuerst die lokale Pipeline in den Integrationsoptionen aktivieren.': 'Enable the local pipeline in integration options first.',
+    'Stoppen': 'Stop',
+    'Gespeichert': 'Saved',
     'Türklingel': 'Doorbell',
     'Aktives Gespräch': 'Active call',
     'Gesprächsfenster': 'Call window',

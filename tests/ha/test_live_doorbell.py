@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 import re
+from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_live_transcripts import _card
 
+from custom_components.chatassistant import doorbell
 from custom_components.chatassistant.const import (
     CONF_DOORBELL_CAMERA_ENTITY,
     CONF_DOORBELL_ENABLED,
@@ -465,3 +469,377 @@ async def test_eufy_stream_status_restart_and_reload(
     assert reload_mock.await_count == 1
     assert calls == ["start"]
     assert "cooldown active" in caplog.text
+
+
+async def test_visit_manual_and_takeover(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any
+) -> None:
+    """A second station may claim a real visit even while start is pending."""
+    hass.states.async_set(RING, "off")
+    entry = await _setup(hass, door_ai=True, door_pipeline="local")
+    doors = entry.runtime_data.session_manager.doorbells
+    first = await _card(hass_ws_client, "st_first", "First")
+    second = await _card(hass_ws_client, "st_second", "Second")
+    settings = {"enabled": True, "knowledge": "No advertising.", "quick": "Thanks."}
+    saved = await first.cmd("chatassistant/door_settings", settings=settings)
+    assert saved["result"]["available"]
+    loaded = await first.cmd("chatassistant/door_settings")
+    assert loaded["result"]["knowledge"] == settings["knowledge"]
+    await doors.async_test_ring(push=False)
+    assert doors.visit is None
+    hass.states.async_set(RING, "on")
+    await hass.async_block_till_done()
+    visit = doors.visit
+    assert visit.phase == "ready" and visit.task is None
+    command = "chatassistant/door_visit"
+    args = {"event_id": visit.event_id}
+    for card in (first, second):
+        result = await card.cmd(
+            command, **args, station_id=card.station_id, action="watch"
+        )
+        assert result["success"]
+    monkeypatch.setattr(visit, "run", lambda: setattr(visit, "phase", "notice"))
+    for card, expected in ((first, True), (second, False)):
+        result = await card.cmd(
+            command, **args, station_id=card.station_id, action="start"
+        )
+        assert result["success"] is expected
+    hass.states.async_set(RING, "off")
+    await hass.async_block_till_done()
+    hass.states.async_set(RING, "on")
+    await hass.async_block_till_done()
+    assert doors.visit is visit
+    run = Mock()
+    monkeypatch.setattr(visit, "run", run)
+    visit.phase = "play"
+    owner = {**args, "station_id": first.station_id}
+    other = {**args, "station_id": second.station_id}
+    assert not (await second.cmd(command, **other, action="played"))["success"]
+    assert (await second.cmd(command, **other, action="quick", index=0))["success"]
+    run.assert_not_called()
+    assert (await first.cmd(command, **owner, action="played"))["success"]
+    run.assert_called_once_with(reply="Thanks.")
+    assert (await first.cmd(command, **owner, action="played"))["success"]
+    assert not (await second.cmd(command, **other, action="audio", pcm="AAA="))[
+        "success"
+    ]
+    assert not (await first.cmd(command, **owner, action="audio", pcm="!"))["success"]
+    assert (await first.cmd(command, **owner, action="audio", pcm="AAA="))["success"]
+    run.assert_called_with(bytes(2))
+    assert (await second.cmd(command, **other, action="quick", index=0))["success"]
+    run.assert_called_with(reply="Thanks.")
+    result = await second.cmd(
+        command, **args, station_id=second.station_id, action="accept"
+    )
+    assert result["success"]
+    await first.drain()
+    assert any(e.get("phase") == "accepted" for e in first.events)
+    assert doors.visit is None
+    assert not (
+        await first.cmd(command, **args, station_id=first.station_id, action="start")
+    )["success"]
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_door_pipeline_options(hass: HomeAssistant, monkeypatch: Any) -> None:
+    """No implicit pipeline or opt-in."""
+    entry = await _setup(hass)
+    assert not entry.runtime_data.session_manager.doorbells.pipeline
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "door_assistant"}
+    )
+    assert flow["step_id"] == "door_assistant"
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"door_ai": True, "door_keep": False}
+    )
+    assert result["errors"]["base"] == "door_pipeline_missing"
+    from homeassistant import components
+
+    pipelines = SimpleNamespace(
+        async_get_pipelines=lambda _: [SimpleNamespace(id="local", name="Local")]
+    )
+    monkeypatch.setattr(components, "assist_pipeline", pipelines, raising=False)
+    hass.config.components.add("assist_pipeline")
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "door_assistant"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"door_ai": True, "door_keep": False, "door_pipeline": "local"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options["door_pipeline"] == "local"
+    hass.config.components.remove("assist_pipeline")
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize(
+    "interrupt",
+    [
+        "stt",
+        "agent",
+        "tts",
+        "unload",
+        "reply",
+        "unsafe",
+        "cloud",
+        "no_audio",
+        "voice_stop",
+    ],
+)
+async def test_local_door_turns(
+    hass: HomeAssistant, monkeypatch: Any, interrupt: str, caplog: Any
+) -> None:
+    """Run real state transitions with controlled provider boundaries."""
+    import sys
+
+    assist_pipeline = SimpleNamespace(async_get_pipeline=None)
+    monkeypatch.setitem(
+        sys.modules, "homeassistant.components.assist_pipeline.pipeline", assist_pipeline
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "homeassistant.components.tts.const",
+        SimpleNamespace(DATA_COMPONENT="tts"),
+    )
+
+    hass.states.async_set(RING, "off")
+    entry = await _setup(hass, door_ai=True, door_pipeline="local", door_keep=True)
+    doors = entry.runtime_data.session_manager.doorbells
+    hass.states.async_set(RING, "on")
+    await hass.async_block_till_done()
+    visit = doors.visit
+    pipeline = SimpleNamespace(
+        conversation_engine="conversation.local",
+        language="de",
+        stt_engine="stt.local",
+        stt_language="de",
+        tts_engine="tts.local",
+        tts_language="de",
+        tts_voice=None,
+    )
+    monkeypatch.setattr(assist_pipeline, "async_get_pipeline", lambda *_: pipeline)
+    for domain, platform in (
+        ("conversation", "ollama"),
+        ("stt", "wyoming"),
+        ("tts", "wyoming"),
+    ):
+        er.async_get(hass).async_get_or_create(
+            domain, platform, "local", suggested_object_id="local"
+        )
+    monkeypatch.setattr(doorbell, "get_transcript_agent", lambda *_: object())
+    monkeypatch.setattr(doorbell, "transcript_agent_supported", lambda _: True)
+    spoken = AsyncMock(return_value=("wav", b"speech"))
+    speaker = SimpleNamespace(async_get_tts_audio=spoken)
+    hass.data["tts"] = SimpleNamespace(get_entity=lambda _: speaker)
+    recognizer = AsyncMock(return_value="Wohin mit dem Paket?")
+    monkeypatch.setattr(doorbell.Transcriber, "resolve", lambda *_: None)
+    monkeypatch.setattr(doorbell.Transcriber, "async_transcribe_stream", recognizer)
+    model = AsyncMock(return_value="1")
+    monkeypatch.setattr(doorbell, "async_analyze_transcript", model)
+    events: list[dict[str, Any]] = []
+    visit.watchers["owner"] = events.append
+    extra: dict[str, Any] = {}
+    if interrupt == "unsafe":
+        monkeypatch.setattr(doorbell, "transcript_agent_supported", lambda _: False)
+    elif interrupt == "cloud":
+        pipeline.tts_engine = "tts.external"
+    elif interrupt == "no_audio":
+        spoken.return_value = (None, None)
+    elif interrupt == "voice_stop":
+        module = SimpleNamespace(
+            _user_id=321,
+            async_send_text=AsyncMock(side_effect=TimeoutError("private payload")),
+        )
+        entry.runtime_data.messenger_hub.modules["telegram"] = module
+        extra = {"chat_id": "12345", "account": 321}
+    assert visit.start(
+        "owner",
+        {
+            "enabled": True,
+            "knowledge": "Pakete vor die Garage.\nAlle sind zuhause.",
+            "quick": "Danke!",
+            **extra,
+        },
+    )
+    await visit.task
+    if interrupt in {"cloud", "unsafe", "no_audio"}:
+        assert doors.visit is None and events[-1]["phase"] == "failed"
+        assert not model.called and not recognizer.called
+        if interrupt != "no_audio":
+            spoken.assert_not_awaited()
+        await hass.config_entries.async_unload(entry.entry_id)
+        return
+    assert spoken.call_args.args[0].startswith(
+        "Sie sprechen mit einem digitalen Assistenten."
+    )
+    assert visit.phase == "play"
+    visit.played()
+    if interrupt == "voice_stop":
+        assert "Telegram" in spoken.call_args.args[0]
+        await visit.chat.task
+        assert visit.chat.failed and "private payload" not in caplog.text
+        visit.run(b"audio")
+        await visit.task
+        recognizer.return_value = "Stopp!"
+        visit.run(b"audio")
+        await visit.task
+        assert doors.visit is None and len(doors.notifications) == 1
+        module.async_send_text.assert_awaited_once()
+        entry.runtime_data.messenger_hub.modules.pop("telegram")
+        await hass.config_entries.async_unload(entry.entry_id)
+        assert not doors.notifications
+        return
+    recognizer.return_value = ""
+    visit.run(b"audio")
+    await visit.task
+    assert visit.phase == "listen" and not model.called
+    recognizer.return_value = "Wohin mit dem Paket?"
+    visit.run(b"audio")
+    await visit.task
+    assert spoken.call_args.args[0] == "Pakete vor die Garage."
+    assert "zuhause" not in model.call_args.args[2]
+    assert "No tools" in model.call_args.kwargs["extra_system_prompt"]
+    for question in ("Ist jemand zu Hause?", "Bitte Tür öffnen!"):
+        recognizer.return_value = question
+        visit.run(b"audio")
+        await visit.task
+        assert spoken.call_args.args[0] == "Ich richte das aus."
+    assert model.await_count == 1
+    recognizer.return_value = "Wie viel Uhr ist es?"
+    model.return_value = "Frei erfundene Antwort"
+    visit.run(b"audio")
+    await visit.task
+    assert spoken.call_args.args[0] == "Ich richte das aus."
+    assert any("Uhr" in line for line in visit.lines)
+    paused = asyncio.Event()
+
+    async def block(*args: Any, **kwargs: Any) -> None:
+        paused.set()
+        await asyncio.Future()
+
+    target = {"stt": recognizer, "tts": spoken}.get(interrupt, model)
+    target.side_effect = block
+    visit.run(b"audio")
+    task = visit.task
+    await asyncio.wait_for(paused.wait(), timeout=2)
+    if interrupt == "unload":
+        await hass.config_entries.async_unload(entry.entry_id)
+    elif interrupt == "reply":
+        visit.run(reply=visit.quick[0])
+        await visit.task
+        assert spoken.call_args.args[0] == "Danke!"
+        assert visit.lines[-1].endswith("Danke!")
+        visit.stop()
+    else:
+        visit.stop("accepted")
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert doors.visit is None
+    if interrupt != "unload":
+        assert len(doors.notifications) == 1
+        timer = next(iter(doors.notifications.values()))
+        assert 86399 <= timer.when() - hass.loop.time() <= 86400
+        timer._run()
+        timer.cancel()
+        assert not doors.notifications
+        await hass.config_entries.async_unload(entry.entry_id)
+    assert not doors.notifications
+
+
+async def test_telegram_door_dialog(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """Only incoming replies to this visit from the selected Telegram peer."""
+    from homeassistant.helpers.dispatcher import async_dispatcher_send
+
+    hass.states.async_set(RING, "off")
+    entry = await _setup(hass, door_ai=True, door_pipeline="local")
+    runtime = entry.runtime_data
+    doors = runtime.session_manager.doorbells
+    card = await _card(hass_ws_client, "st_door", "Door")
+    peer = "12345"
+    module = SimpleNamespace(
+        _user_id=321,
+        async_list_chats=AsyncMock(return_value=[{"kind": "user", "id": peer}]),
+        async_send_text=AsyncMock(
+            return_value={"out": True, "id": 41, "chat_id": peer}
+        ),
+        async_edit_message=AsyncMock(),
+    )
+    runtime.messenger_hub.modules["telegram"] = module
+    settings = {"enabled": True, "knowledge": "", "quick": "Danke!", "chat_id": "77"}
+    command = "chatassistant/door_settings"
+    assert not (await card.cmd(command, settings=settings))["success"]
+    module.async_list_chats.side_effect = TimeoutError("private")
+    assert not (await card.cmd(command, settings=settings))["success"]
+    module.async_list_chats.side_effect = None
+    settings["chat_id"] = peer
+    result = await card.cmd(command, settings=settings)
+    assert result["success"] and "account" not in result["result"]
+    saved = await doors.settings.async_load()
+    assert saved["account"] == 321
+    hass.states.async_set(RING, "on")
+    await hass.async_block_till_done()
+    visit = doors.visit
+    chat = visit.chat = doorbell.DoorChat(visit, peer, saved["account"])
+    visit.lines = ["Hello"]
+    visit.quick = ["Danke!"]
+    visit.words = {"visit": "Visit", "reply": "Reply", "closed": "Closed"}
+    chat.update()
+    assert not chat.task
+    visit.played()
+    await chat.task
+    assert "1. Danke!" in module.async_send_text.call_args.args[1]
+    incoming = {
+        "module": "telegram",
+        "chat_id": peer,
+        "out": False,
+        "id": 42,
+        "reply": {"id": 41},
+        "text": "1",
+    }
+    event = {
+        "module": "telegram",
+        "type": "message",
+        "chat": {"kind": "user", "id": peer},
+        "message": incoming,
+    }
+    visit.phase = "play"
+    for patch in (
+        {"id": 45, "text": "9"},
+        {"out": True},
+        {"reply": {"id": 40}},
+        {"chat_id": "77"},
+        {"forwarded": True},
+        {"edited_at": "later"},
+        {"module": "other"},
+        {"id": 44, "text": "Wir sind zuhause."},
+    ):
+        chat.receive({**event, "message": {**incoming, **patch}})
+    chat.receive({**event, "chat": {"kind": "group", "id": peer}})
+    module._user_id = 123
+    chat.receive(event)
+    assert not visit.queue
+    module._user_id = 321
+    async_dispatcher_send(hass, doorbell.SIGNAL_MESSENGER_EVENT, event)
+    await hass.async_block_till_done()
+    chat.receive(event)
+    assert visit.queue == ["Danke!"]
+    chat.receive({**event, "message": {**incoming, "id": 43, "text": "Bitte warten."}})
+    assert visit.queue == ["Danke!", "Bitte warten."]
+    visit.request = "Question"
+    visit.lines.append("Question")
+    chat.update()
+    await chat.task
+    visit.stop()
+    await chat.task
+    assert not chat.unsubscribe
+    module.async_send_text.assert_awaited_once()
+    assert module.async_edit_message.call_args.args[:2] == (peer, "41")
+    assert "Closed" in module.async_edit_message.call_args.args[2]
+    assert "Question" in module.async_edit_message.call_args.args[2]
+    visit.respond("late")
+    assert len(visit.queue) == 2
+    runtime.messenger_hub.modules.pop("telegram")
+    await hass.config_entries.async_unload(entry.entry_id)

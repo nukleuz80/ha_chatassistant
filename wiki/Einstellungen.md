@@ -158,6 +158,34 @@ Richte für jede Türklingel ein Profil ein. Der Assistent kann das Klingelsigna
 | --- | --- | --- |
 | **Türklingel zum Einrichten** (`profile_action`) | **➕ Türklingel hinzufügen** | Öffnet die Kameraauswahl für ein neues Profil oder direkt das Formular eines vorhandenen Profils. |
 
+### KI-Türassistent (lokaler Pilot)
+
+| Einstellung | Standard | Wirkung |
+| --- | --- | --- |
+| Aktiviert (`door_ai`) | Aus | Schaltet den Bereich Türklingel in den Karteneinstellungen für Administratoren frei. |
+| Assist-Pipeline (`door_pipeline`) | Keine | Wählt die lokale Sprachverarbeitung. Ohne passende Pipeline kann kein Gespräch starten. |
+| Mitschrift (`door_keep`) | Aus | Zeigt die lokale Ersatzbenachrichtigung für höchstens 24 Stunden. Telegram wird separat freigegeben. |
+
+1. Wähle in den Integrationsoptionen **KI-Türassistent** und eine eigene lokale Assist-Pipeline. Sie braucht Wyoming für Erkennung und Ausgabe sowie Ollama ohne Gerätezugriff oder Werkzeuge. Prüfe, dass alle drei Dienste lokal laufen. Aktiviere den Assistenten ausdrücklich.
+2. Öffne als Administrator in der Karte **Einstellungen → Türklingel**. Trage unter **Infos für die Tür** pro Zeile eine vollständige öffentliche Antwort ein. Lege ebenso die **Kurztexte** fest. Beide Listen erlauben je zwölf Zeilen mit höchstens 200 Zeichen. Aktiviere den Schalter und speichere. Die Einstellungen gelten für alle Klingelprofile.
+3. Tippe bei echtem Klingeln an der Station **direkt an der Tür** auf **KI übernimmt** und erlaube den Mikrofonzugriff. Die Karte verwendet das Mikrofon und den Lautsprecher dieses Browsers. Halte die Karte offen. Eine Kamera allein stellt keinen Rückkanal bereit.
+
+Beispiele für **Infos für die Tür**
+
+```text
+Pakete bitte vor die Garage stellen.
+Bitte keine Werbung einwerfen.
+Handwerker bitte anrufen unter …
+```
+
+Der Assistent nennt sich zuerst, hört dann jeweils sechs Sekunden lang zu und wählt eine passende Zeile. Bei unbekannten Anliegen sagt er zu, sie auszurichten. Gib nur Inhalte ein, die jeder Besucher hören darf. Der Wortfilter kann indirekte Hinweise auf Anwesenheit übersehen. Ein Kurztext ersetzt eine ausstehende KI-Antwort. **Annehmen** beendet die KI auf allen Stationen und lässt das Kamerabild offen. **Stoppen** beendet den Besuch. Für ein eigenes Gespräch brauchst du eine separate Gegensprechanlage. Ein Besuch endet spätestens nach drei Minuten.
+
+Beide Schalter und die Aufbewahrung sind ab Werk aus. Nur angemeldete Admin-Stationen im Zielkreis sehen die laufende Mitschrift. Ohne Zielchat und mit aktivierter Aufbewahrung erscheint sie nach dem Besuch als HA-Benachrichtigung für alle Nutzer mit Zugriff auf diese Benachrichtigungen. Sie verschwindet nach 24 Stunden, beim Neuladen oder beim Neustart, je nachdem, was zuerst eintritt. ChatAssistant speichert keinen Ton. Der Pilot versendet keine Fotos.
+
+**Telegram optional freigeben.** Lade unter **Türklingel** die Telegram-Einzelchats, prüfe Name und ID und wähle den gewünschten Kontakt. Speichern erlaubt genau diesem Kontakt, an der Tür zu sprechen, und sendet die Mitschrift und die Kurztexte über das verbundene Telegram-Konto. Dafür muss das lokale Messenger-Archiv ausgeschaltet sein. Die Begrüßung weist auf Telegram hin. Bei **Kein Versand** bleibt alles lokal.
+
+Der Assistent aktualisiert eine einzelne Nachricht. Nutze während des Besuchs in Telegram **Antworten** auf genau diese Nachricht und sende eine Nummer oder einen kurzen Satz. Das Benutzerkonto unterstützt keine Bot-Schaltflächen. Nummern entsprechen den Kurztexten der Karte. Gruppen, weitergeleitete Nachrichten und bearbeitete Antworten sind ausgeschlossen. Telegram hat eine eigene Aufbewahrung. Die lokale Löschung entfernt die Nachricht dort nicht.
+
 ### Kamera auswählen (`doorbell_camera`)
 
 | Feld | Standard | Wirkung und Voraussetzungen |

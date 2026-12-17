@@ -1,5 +1,17 @@
 {
   "common": {
+    "door_closed": "Besuch beendet.",
+    "door_reply": "Zum Vorlesen auf diese Nachricht mit Text oder Nummer antworten.",
+    "door_retained": "Bei Fortsetzung wird das Gespräch bis zu 24 Stunden als Text gespeichert. Zum Abbrechen einfach Stopp sagen.",
+    "door_external": "Bei Fortsetzung wird das Gespräch als Text über Telegram weitergegeben. Zum Abbrechen einfach Stopp sagen.",
+    "door_request": "Anliegen",
+    "door_notice": "Sie sprechen mit einem digitalen Assistenten.",
+    "door_greeting": "Was kann ich ausrichten?",
+    "door_fallback": "Ich richte das aus.",
+    "door_visit": "Besuch an der Tür",
+    "door_guest": "Besucher",
+    "door_resident": "Bewohner",
+    "door_bot": "Assistent",
     "brainstorm_push_one": "1 Vorschlag aus dem Gespräch",
     "brainstorm_push_many": "{count} Vorschläge aus dem Gespräch",
     "xplora_notify_generic": "Neue Xplora-Nachricht",
@@ -170,6 +182,7 @@
           "push": "📱 Push aufs Handy (mit Antwort-Knöpfen)",
           "cameras": "Kameras",
           "xplora_access": "Xplora-Freigaben",
+          "door_assistant": "KI-Türassistent",
           "doorbell": "🔔 Türklingel-Bild & Liveansicht",
           "phone": "☎️ Festnetz (FRITZ!Box über die App Telefon)",
           "read_aloud": "🔊 Vorlesen (Stimme & Lautsprecher)"
@@ -248,6 +261,15 @@
         "data_description": {
           "name": "Ohne eigenen Namen wird der Name der Kamera in Home Assistant verwendet.",
           "stream": "Gib den lokalen Streamnamen ein oder lass das Feld leer, um die HA-Kamera direkt zu nutzen."
+        }
+      },
+      "door_assistant": {
+        "title": "KI-Türassistent",
+        "description": "Nur manuell an der Türstation. Eine lokale Pipeline mit Wyoming für Sprache und Ollama ohne Werkzeuge wählen. Infos und Kurztexte unter Türklingel in der Karte einrichten.",
+        "data": {
+          "door_ai": "Aktiviert",
+          "door_pipeline": "Assist-Pipeline",
+          "door_keep": "Mitschrift als HA-Benachrichtigung für bis zu 24 Stunden anzeigen"
         }
       },
       "doorbell": {
@@ -792,6 +814,7 @@
       "phone_invalid_auth": "Die App lehnt das Geheimnis ab. Es muss dasselbe sein wie in den App-Optionen.",
       "camera_stream_name": "Gib einen lokalen go2rtc-Streamnamen ein, zum Beispiel eingang_hd.",
       "camera_entity_invalid": "Wähle eine Kamera-Entität aus.",
+      "door_pipeline_missing": "Bitte eine Assist-Pipeline auswählen.",
       "doorbell_incomplete": "Ein aktives Profil braucht mindestens Name, Klingel-Entität und Kamera. Ereignisbild, go2rtc und Öffnen bleiben optional.",
       "phonebook_auth": "Die FRITZ!Box lehnt Benutzer oder Kennwort für das Telefonbuch ab.",
       "phonebook_failed": "Das Telefonbuch ließ sich nicht lesen: Stimmt die Adresse und ist TR-064 an (Heimnetz → Netzwerk → Netzwerkeinstellungen → Zugriff für Anwendungen zulassen)?",

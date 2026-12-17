@@ -84,6 +84,11 @@ def test_sections_translated_everywhere() -> None:
 def test_german_uses_du_and_no_jargon_titles() -> None:
     """German texts say 'du' throughout; old jargon titles are gone."""
     text = (COMPONENT / "translations/de.json").read_text(encoding="utf-8")
+    # The mandatory spoken disclosure addresses visitors, not the HA user.
+    translations = json.loads(text)
+    notice = translations["common"].pop("door_notice")
+    assert notice == "Sie sprechen mit einem digitalen Assistenten."
+    text = json.dumps(translations, ensure_ascii=False)
     assert not re.search(r"\b(Sie|Ihre?[mnrs]?|Ihnen)\b", text)
     assert "Multi-Provider Federation" not in text
     assert "(DSGVO)" not in text

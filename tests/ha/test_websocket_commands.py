@@ -42,6 +42,8 @@ EXPECTED_WEBSOCKET_COMMANDS = [
     "chatassistant/direct_chat_history",
     "chatassistant/direct_chat_meta",
     "chatassistant/direct_chat_save",
+    "chatassistant/door_settings",
+    "chatassistant/door_visit",
     "chatassistant/friends/accept",
     "chatassistant/friends/add_room",
     "chatassistant/friends/invite",
@@ -101,7 +103,7 @@ EXPECTED_WEBSOCKET_COMMANDS = [
 async def test_async_setup_websocket_registers_exact_commands(
     hass: HomeAssistant,
 ) -> None:
-    """All 83 commands from websocket.py remain registered after splitting into ws/."""
+    """All commands from websocket.py remain registered after splitting into ws/."""
     assert await async_setup_component(hass, "websocket_api", {})
     async_setup_websocket(hass)
 

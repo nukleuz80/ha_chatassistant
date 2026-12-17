@@ -158,6 +158,34 @@ Set up one profile per doorbell. The wizard can suggest a ring signal, event ima
 | --- | --- | --- |
 | **Doorbell to configure** (`profile_action`) | **➕ Türklingel hinzufügen** (add doorbell) | Opens the camera picker for a new profile or goes directly to the form for an existing profile. |
 
+### AI door assistant (local pilot)
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| Enabled (`door_ai`) | Off | Makes the Doorbell section in card settings available to administrators. |
+| Assist pipeline (`door_pipeline`) | None | Selects local speech processing. Visits require a compatible pipeline. |
+| Transcript (`door_keep`) | Off | Shows the local fallback notification for up to 24 hours. Telegram requires separate authorization. |
+
+1. In the integration options, select **AI door assistant** and a dedicated local Assist pipeline. Use Wyoming for recognition and speech output and Ollama with device control and tools disabled. Check that all three services run locally. Enable the assistant explicitly.
+2. As an administrator, open **Settings → Doorbell** in the card. Under **Information for the door**, enter one complete public answer per line. Set up **Quick replies** the same way. Each list accepts twelve lines of up to 200 characters each. Enable the switch and save. These settings apply to all doorbells.
+3. When the doorbell rings, tap **Let AI answer** on the station **at the door** and allow microphone access. Keep the card open. It uses this browser’s microphone and speaker. A camera alone cannot provide two-way audio.
+
+Examples for **Information for the door**
+
+```text
+Please leave parcels in front of the garage.
+No advertising, please.
+Contractors, please call …
+```
+
+The assistant introduces itself, listens in six-second intervals and selects a matching line. For unknown requests it offers to pass the message on. Only enter public information. The word filter can miss indirect clues about occupancy. A quick reply replaces a pending AI response. **Answer** stops the assistant on all stations and keeps the camera view open. **Stop** ends the visit. Use a separate intercom to speak to the visitor yourself. Visits end after three minutes at most.
+
+Both switches and retention default to off. Only registered admin stations targeted by the doorbell see the live transcript. Without a destination chat and with retention enabled, the transcript appears in an HA notification visible to users with notification access. It expires after 24 hours or on reload or restart, whichever comes first. ChatAssistant does not save audio. This pilot does not send pictures.
+
+**Optional Telegram access.** Under **Doorbell**, load Telegram direct chats, verify the name and ID, and select the contact. Saving authorizes only this contact to speak at the door and sends the transcript and quick replies via the connected Telegram account. Local messenger archiving must be off. The introduction mentions Telegram. Select **Do not send** to keep visits local.
+
+The assistant updates a single message. During the visit, use Telegram’s **Reply** on that exact message to send a number or a short sentence. User accounts cannot attach bot buttons. Numbers correspond to quick replies in the card. Groups, forwards and edited replies are excluded. Telegram has its own retention. Local deletion does not delete the Telegram message.
+
 ### Choose the camera (`doorbell_camera`)
 
 | Field | Default | Effect and prerequisites |

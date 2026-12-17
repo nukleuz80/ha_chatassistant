@@ -1,5 +1,17 @@
 {
   "common": {
+    "door_closed": "Visit ended.",
+    "door_reply": "Reply to this message with text or a number to have it read aloud.",
+    "door_retained": "If you continue, a transcript will be kept for up to 24 hours. Say stop to cancel.",
+    "door_external": "If you continue, a transcript will be shared via Telegram. Say stop to cancel.",
+    "door_request": "Request",
+    "door_notice": "You are speaking with a digital assistant.",
+    "door_greeting": "What message can I take?",
+    "door_fallback": "I will pass that on.",
+    "door_visit": "Door visit",
+    "door_guest": "Visitor",
+    "door_resident": "Resident",
+    "door_bot": "Assistant",
     "brainstorm_push_one": "1 suggestion from the conversation",
     "brainstorm_push_many": "{count} suggestions from the conversation",
     "xplora_notify_generic": "New Xplora message",
@@ -170,6 +182,7 @@
           "push": "📱 Push to phones (with reply buttons)",
           "cameras": "Cameras",
           "xplora_access": "Xplora sharing",
+          "door_assistant": "AI door assistant",
           "doorbell": "🔔 Doorbell image & live view",
           "phone": "☎️ Landline (FRITZ!Box via the Telefon app)",
           "read_aloud": "🔊 Read aloud (voice & speakers)"
@@ -248,6 +261,15 @@
         "data_description": {
           "name": "Leave blank to use the camera name in Home Assistant.",
           "stream": "Enter the local stream name or leave blank to use the Home Assistant camera directly."
+        }
+      },
+      "door_assistant": {
+        "title": "AI door assistant",
+        "description": "Manual start at the door station only. Choose a local pipeline with Wyoming speech and tool-free Ollama. Configure information and quick replies under Doorbell in the card.",
+        "data": {
+          "door_ai": "Enabled",
+          "door_pipeline": "Assist pipeline",
+          "door_keep": "Show transcript in an HA notification for up to 24 hours"
         }
       },
       "doorbell": {
@@ -792,6 +814,7 @@
       "phone_invalid_auth": "The app rejects the secret. It must be the same as in the app options.",
       "camera_stream_name": "Enter a local go2rtc stream name, for example entrance_hd.",
       "camera_entity_invalid": "Select a camera entity.",
+      "door_pipeline_missing": "Please select an Assist pipeline.",
       "doorbell_incomplete": "An enabled profile requires a name, ring entity and camera. Event image, go2rtc stream and unlock remain optional.",
       "phonebook_auth": "The FRITZ!Box rejects the user or password for the phone book.",
       "phonebook_failed": "The phone book could not be read: is the address right and TR-064 (Home Network → Network → Network Settings → Allow access for applications) switched on?",
