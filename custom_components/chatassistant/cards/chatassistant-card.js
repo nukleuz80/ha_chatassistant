@@ -17701,7 +17701,7 @@ class ChatAssistantCard extends HTMLElement {
           <span class="ca-quick-title">${caT('Hauskonferenz')}</span>
           <span class="ca-quick-sub" id="confBannerSub">${n > 0 ? caT('{0} im Gespräch · beitreten', n) : caT('Alle Stationen zusammen')}</span>
         </button>
-        ${localStations.length >= 2 ? `
+        ${localStations.filter((s) => s.status !== 'offline' && s.online !== false).length >= 2 ? `
           <button class="ca-quick-tile ring" id="btnBroadcastCall">
             <span class="ca-quick-icon"><ha-icon icon="mdi:bullhorn-outline"></ha-icon></span>
             <span class="ca-quick-title">${caT('Rundruf')}</span>
@@ -26713,8 +26713,8 @@ function caScheduleGlobalDoorbellRuntime(attempt = 0) {
 caScheduleGlobalDoorbellRuntime();
 if (typeof window !== 'undefined') {
   window.addEventListener?.('storage', (ev) => {
-    // HTTP origins may lack Web Locks. Follow the winning tab's stored ID.
-    if (ev.key === 'chatassistant_station_id' && ev.newValue) {
+    // Follow the winning ID on origins without Web Locks and renames in other tabs.
+    if ((ev.key === 'chatassistant_station_id' && ev.newValue) || ev.key === 'chatassistant_station_name') {
       const hass = caGlobalFrontendHass();
       if (caPassiveTabs.has(hass?.connection)) void caStartGlobalDoorbellRuntime(hass);
     }
@@ -26723,8 +26723,11 @@ if (typeof window !== 'undefined') {
     }
   });
   window.addEventListener?.('focus', () => {
-    if (window.__caRuntime?.booted || caGlobalReachability().enabled === true) {
-      void caStartGlobalDoorbellRuntime();
+    const hass = caGlobalFrontendHass();
+    const passive = caPassiveTabs.get(hass?.connection);
+    if (window.__caRuntime?.booted || caGlobalReachability().enabled === true ||
+        (passive && passive.name !== caStationIdentity()._stationName)) {
+      void caStartGlobalDoorbellRuntime(hass);
     }
   });
   window.addEventListener?.('location-changed', () => {
