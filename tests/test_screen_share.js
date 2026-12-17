@@ -337,3 +337,34 @@ test("simultaneous sharing and a later restart use the same second audio line", 
   assert.equal(first.sender.track, fresh.sound);
   assert.equal(audioLines(caller.pc.localDescription), 2);
 });
+
+test("revoking room sharing stops capture even with the picker open and blocks retries", async () => {
+  const start = source.indexOf("  _applyScreenSettings(settings) {");
+  const end = source.indexOf("\n  }", source.indexOf("  _onSignalingEvent(event) {", start));
+  const Card = vm.runInNewContext(`(class { ${source.slice(start, end)} } })`);
+  for (const pending of [true, false]) {
+    const { rtc, add, video, camera, calls } = setup();
+    const peer = add("p2p_default", false);
+    const card = new Card();
+    card._call = { is_room: true };
+    card._webrtc = rtc;
+    card._screenSettings = rtc.screenSettings;
+    const capture = rtc.toggleScreenShare();
+    if (!pending) {
+      await capture;
+      assert.equal(peer.videoSender.track, video);
+    }
+    card._onSignalingEvent({
+      event_type: "screen_share_updated",
+      screen_share: { ...rtc.screenSettings, external: false },
+    });
+    await capture;
+    await peer.videoUpdate;
+    assert.equal(video.readyState, "ended");
+    assert.equal(peer.videoSender.track, camera);
+    assert.equal(card._screenSettings.external, false);
+    assert.equal(rtc.canShareScreen(), false);
+    await rtc.toggleScreenShare();
+    assert.equal(calls.length, 1);
+  }
+});

@@ -9319,8 +9319,24 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  _applyScreenSettings(settings) {
+    if (!settings || Object.keys(settings).every((key) => settings[key] === this._screenSettings?.[key])) return;
+    this._screenSettings = settings;
+    const rtc = this._webrtc;
+    if (!rtc) return;
+    rtc.screenSettings = settings;
+    rtc.screenAudio = settings.audio;
+    if (rtc.screenStream || rtc.screenSharePending) {
+      rtc.stopScreenShare().catch(rtc.onScreenShareError);
+    } else if (this._call) this._renderScreenShareUi();
+  }
+
   _onSignalingEvent(event) {
     switch (event.event_type) {
+      case 'screen_share_updated':
+        this._applyScreenSettings(event.screen_share);
+        break;
+
       case 'init_info':
         // Device name with the Home Assistant user, e.g. "Windows-PC (Alex)" (v2.13.0)
         this._myLabel = event.my_label || '';
@@ -9335,18 +9351,7 @@ class ChatAssistantCard extends HTMLElement {
         this._autoSnapshotOnCall = Boolean(event.auto_snapshot_on_call);
         this._icePrivacyMode = event.ice_privacy_mode || 'no_google';
         this._userMutes = event.mutes || { contacts: {}, chats: {} };
-        if (event.screen_share && Object.keys(event.screen_share).some(
-          (key) => event.screen_share[key] !== this._screenSettings?.[key]
-        )) {
-          this._screenSettings = event.screen_share;
-          if (this._webrtc) {
-            this._webrtc.screenSettings = event.screen_share;
-            this._webrtc.screenAudio = event.screen_share.audio;
-            if (this._webrtc.screenStream || this._webrtc.screenSharePending) {
-              this._webrtc.stopScreenShare().catch(this._webrtc.onScreenShareError);
-            } else if (this._call) this._renderScreenShareUi();
-          }
-        }
+        this._applyScreenSettings(event.screen_share);
         this._initialIceServers = event.ice_servers;
         if (event.ice_servers) this._webrtc?.setIceServers(event.ice_servers);
         if (event.room_id && !this._roomId) {

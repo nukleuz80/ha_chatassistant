@@ -56,6 +56,7 @@ from .views import (
     ChatAssistantSnapshotView,
 )
 from .weekly_review import WeeklyReview
+from .ws.calls import refresh_screen_share_settings
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -256,6 +257,7 @@ async def _async_cleanup_entry_runtime(
 
 async def async_reload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> None:
     """Reload ChatAssistant entry when options change."""
+    refresh_screen_share_settings(hass, entry.runtime_data.session_manager)
     await hass.config_entries.async_reload(entry.entry_id)
 
 

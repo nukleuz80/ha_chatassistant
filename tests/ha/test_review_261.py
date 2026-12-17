@@ -14,7 +14,6 @@ from homeassistant.components.media_player import MediaPlayerEntityFeature
 from homeassistant.core import HomeAssistant, ServiceCall
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="#264 speech interval")
 async def test_same_level_serializes_announcements(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -44,12 +43,11 @@ async def test_same_level_serializes_announcements(
         },
     )
     for message in ("first", "second"):
-        queue.submit([ECHO], message, lambda: True)
+        queue.submit([ECHO], message, lambda: True, kind="audio")
     await hass.async_block_till_done()
     assert events[:3] == ["first", "wait first", "second"]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="#265 room permissions")
 async def test_open_card_receives_external_revocation(
     hass: HomeAssistant, hass_ws_client: Any
 ) -> None:
@@ -63,6 +61,6 @@ async def test_open_card_receives_external_revocation(
     )
     await hass.async_block_till_done()
     await card.drain()
-    assert any(
-        event.get("screen_share", {}).get("external") is False for event in card.events
-    )
+    assert [event["screen_share"] for event in card.of("screen_share_updated")] == [
+        {"local": True, "external": False, "quality": "sharp", "audio": False}
+    ]
