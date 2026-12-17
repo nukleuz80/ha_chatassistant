@@ -182,9 +182,25 @@ Der Assistent nennt sich zuerst, hört dann jeweils sechs Sekunden lang zu und w
 
 Beide Schalter und die Aufbewahrung sind ab Werk aus. Nur angemeldete Admin-Stationen im Zielkreis sehen die laufende Mitschrift. Ohne Zielchat und mit aktivierter Aufbewahrung erscheint sie nach dem Besuch als HA-Benachrichtigung für alle Nutzer mit Zugriff auf diese Benachrichtigungen. Sie verschwindet nach 24 Stunden, beim Neuladen oder beim Neustart, je nachdem, was zuerst eintritt. ChatAssistant speichert keinen Ton. Der Pilot versendet keine Fotos.
 
-**Telegram optional freigeben.** Lade unter **Türklingel** die Telegram-Einzelchats, prüfe Name und ID und wähle den gewünschten Kontakt. Speichern erlaubt genau diesem Kontakt, an der Tür zu sprechen, und sendet die Mitschrift und die Kurztexte über das verbundene Telegram-Konto. Dafür muss das lokale Messenger-Archiv ausgeschaltet sein. Die Begrüßung weist auf Telegram hin. Bei **Kein Versand** bleibt alles lokal.
+**Telegram optional freigeben.** Lade unter **Türklingel** die Telegram-Einzelchats, prüfe Name und ID und wähle den gewünschten Kontakt. Wähle in den gewünschten Besuchsarten **Telegram-Zielchat**. Speichern erlaubt für diese Profile genau diesem Kontakt, an der Tür zu sprechen, und sendet die Mitschrift und die Kurztexte über das verbundene Telegram-Konto. Dafür muss das lokale Messenger-Archiv ausgeschaltet sein. Die Begrüßung weist auf Telegram hin. Bei **Kein Versand** bleibt Telegram aus. Push und Echo haben eigene Ziele.
 
 Der Assistent aktualisiert eine einzelne Nachricht. Nutze während des Besuchs in Telegram **Antworten** auf genau diese Nachricht und sende eine Nummer oder einen kurzen Satz. Das Benutzerkonto unterstützt keine Bot-Schaltflächen. Nummern entsprechen den Kurztexten der Karte. Gruppen, weitergeleitete Nachrichten und bearbeitete Antworten sind ausgeschlossen. Telegram hat eine eigene Aufbewahrung. Die lokale Löschung entfernt die Nachricht dort nicht.
+
+#### Besuchsarten
+
+Unter **Einstellungen → Türklingel → Besuchsarten** gelten die bisherigen Infos und Kurztexte für **Unbekannt**. Ein bisheriger Telegram-Zielchat bleibt dafür vorausgewählt. Aktiviere weitere Profile einzeln und trage jeweils eigene öffentliche Infos und Kurztexte ein. Bei der ersten passenden Aussage wählt der Assistent ein Profil. Im laufenden Gespräch steht die Besuchsart über der Mitschrift. Tippe auf eine andere aktive Besuchsart, um die Wahl für diesen Besuch festzulegen. Bereits verschickte Meldungen bleiben bestehen.
+
+| Profil | Erkennung und Reaktion |
+| --- | --- |
+| Termin/Physio | Wähle einen Kalender und trage Stichwörter durch Kommas getrennt ein. Dasselbe Stichwort muss im Gespräch und im Titel eines Termins mit Beginn innerhalb von ±30 Minuten vorkommen. Ganztägige Termine zählen nicht. Nach „Einen Moment, ich sage Bescheid“ kann eine Echo-Ansage folgen. |
+| Paket | Nenne Paketdienste als Stichwörter. Ein gesprochenes Paketstichwort hat Vorrang vor einem passenden Termin. Optional genügt ein passendes Frigate-Label oder ein Sendungssensor mit `on`, `heute`, `today` oder dem heutigen ISO-Datum. Trage einen öffentlichen Satz zum Ablageort ein und wähle für eine kurze Meldung Push. |
+| Einkaufsdienst | Ein Stichwort oder das tägliche Lieferfenster in HA-Ortszeit genügt. Beide Uhrzeiten angeben, auch über Mitternacht. |
+| Privatbesuch | Bei einer Vorstellung wie „Ich bin …“ vergleicht der Assistent den Namen mit HA-Personen und Telefonbuchkontakten. Er begrüßt passende Gäste mit Namen und lässt standardmäßig die Zielstationen erneut klingeln. |
+| Unbekannt | Ohne Treffer gelten die allgemeinen öffentlichen Antworten. Verwende keine Angaben zur Anwesenheit. |
+
+Gesprochene Hinweise haben Vorrang vor Sensoren und Zeitfenstern. Für Frigate wähle einen HA-Sensor, dessen Zustand das aktuelle Label bzw. den angelernten Namen enthält. Nur die letzten 90 Sekunden zählen. Für Gesichter zusätzlich **Frigate-Gesicht als Hinweis verwenden** aktivieren und die erlaubten angelernten Namen durch Kommas getrennt eintragen. Das ist ab Werk aus. Bei einem Gesichtshinweis bleibt die Begrüßung namenlos. Es gibt keine Stimmerkennung. Keine Zuordnung öffnet die Tür.
+
+Externe Wege sind ab Werk aus. Push über die Companion App und Echo über Alexa Media Player senden nur die Besuchsart mit einem festen Titel. Wähle jeweils ein Ziel. Bei Wechsel zum Telegram-Chat beginnt die Weitergabe mit der auslösenden Aussage, bei manueller Wahl mit dem nächsten Gesprächsteil. Ein Wechsel weg vom Chat beendet die Weitergabe. Die Besuchsart steht auch im Titel der jeweiligen Zusammenfassung.
 
 ### Kamera auswählen (`doorbell_camera`)
 

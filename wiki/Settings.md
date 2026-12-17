@@ -182,9 +182,25 @@ The assistant introduces itself, listens in six-second intervals and selects a m
 
 Both switches and retention default to off. Only registered admin stations targeted by the doorbell see the live transcript. Without a destination chat and with retention enabled, the transcript appears in an HA notification visible to users with notification access. It expires after 24 hours or on reload or restart, whichever comes first. ChatAssistant does not save audio. This pilot does not send pictures.
 
-**Optional Telegram access.** Under **Doorbell**, load Telegram direct chats, verify the name and ID, and select the contact. Saving authorizes only this contact to speak at the door and sends the transcript and quick replies via the connected Telegram account. Local messenger archiving must be off. The introduction mentions Telegram. Select **Do not send** to keep visits local.
+**Optional Telegram access.** Under **Doorbell**, load Telegram direct chats, verify the name and ID, and select the contact. Choose **Selected Telegram chat** for the relevant visit types. For those profiles, saving authorizes only this contact to speak at the door and sends the transcript and quick replies via the connected Telegram account. Local messenger archiving must be off. The introduction mentions Telegram. Select **Do not send** to disable Telegram. Push and Echo have separate targets.
 
 The assistant updates a single message. During the visit, use Telegram’s **Reply** on that exact message to send a number or a short sentence. User accounts cannot attach bot buttons. Numbers correspond to quick replies in the card. Groups, forwards and edited replies are excluded. Telegram has its own retention. Local deletion does not delete the Telegram message.
+
+#### Visit types
+
+Under **Settings → Doorbell → Visit types**, **Unknown** keeps your existing information, quick replies and any selected Telegram chat. Enable other profiles individually and give each its own public information and quick replies. The assistant selects a profile on the first match. The current type appears above the live transcript. Tap another enabled type to override the choice for this visit. Alerts already sent cannot be recalled.
+
+| Profile | Detection and response |
+| --- | --- |
+| Appointment/physiotherapy | Choose a calendar and enter comma-separated keywords. A keyword must occur both in speech and in the title of an appointment starting within 30 minutes either side of now. All-day events are excluded. The assistant asks the visitor to wait. Select Echo for an announcement. |
+| Parcel | Enter courier names as keywords. Spoken parcel keywords take priority over an appointment. An optional matching Frigate label or a shipment sensor showing `on`, `today`, `heute` or today’s ISO date also qualifies. Enter public delivery instructions and select push for a short alert. |
+| Grocery delivery | A keyword or the daily delivery window in HA local time is sufficient. Set both times. The window can span midnight. |
+| Personal visit | When visitors introduce themselves with “I am …” or similar, the assistant checks HA person names and phonebook contacts. It greets matches by name and rings the target stations again by default. |
+| Unknown | Without a match, the general public replies apply. Avoid any indication of occupancy. |
+
+Speech takes priority over sensors and time windows. For Frigate, choose an HA sensor whose state contains the current label or trained name. Only updates within 90 seconds count. For faces, also enable **Use Frigate face recognition as a hint** and list allowed trained names separated by commas. This defaults to off. A face hint alone gets a greeting without a name. There is no voice recognition. No profile opens the door.
+
+External routes default to off. Companion App push and Alexa Media Player announcements only send the visit type with a fixed title. Choose a target for each. Telegram sharing starts with the triggering utterance, or the next turn after a manual selection. Switching away stops sharing. The summary title also includes the visit type.
 
 ### Choose the camera (`doorbell_camera`)
 

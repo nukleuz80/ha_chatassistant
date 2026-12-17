@@ -143,7 +143,9 @@ rules:
       Wirkung und Voraussetzungen aller 172 OptionsFlow-Felder (161 verschiedene
       Schlüssel). Der Abgleich mit options.step in strings.json und translations/de.json
       sowie translations/en.json umfasst auch die Abschnitte unter remote und
-      die gerätespezifischen Lautstärkewerte unter announce_echo.
+      die gerätespezifischen Lautstärkewerte unter announce_echo. Der Abschnitt
+      Besuchsarten dokumentiert die Profile der Karte, die Signalpriorität,
+      die ausgeschaltete Gesichtsauswertung und die Benachrichtigungswege.
   docs-installation-parameters:
     status: done
     comment: >-

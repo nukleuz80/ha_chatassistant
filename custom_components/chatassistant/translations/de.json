@@ -1,5 +1,14 @@
 {
   "common": {
+    "door_unknown": "Unbekannt",
+    "door_appointment": "Termin/Physio",
+    "door_parcel": "Paket",
+    "door_shopping": "Einkaufsdienst",
+    "door_private": "Privatbesuch",
+    "door_wait": "Einen Moment, ich sage Bescheid.",
+    "door_welcome": "Herzlich willkommen!",
+    "door_personal": "Hallo {name}!",
+    "door_alert": "Die Besuchsart kann an externe Dienste gemeldet werden.",
     "door_closed": "Besuch beendet.",
     "door_reply": "Zum Vorlesen auf diese Nachricht mit Text oder Nummer antworten.",
     "door_retained": "Bei Fortsetzung wird das Gespräch bis zu 24 Stunden als Text gespeichert. Zum Abbrechen einfach Stopp sagen.",

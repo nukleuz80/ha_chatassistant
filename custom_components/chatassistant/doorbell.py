@@ -6,6 +6,7 @@ import asyncio
 import base64
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field, replace
+from datetime import timedelta
 import json
 import logging
 import re
@@ -21,7 +22,9 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
+from homeassistant.util import dt as dt_util
 
+from .announce import async_announce
 from .const import (
     CONF_DOORBELL_CAMERA_ENTITY,
     CONF_DOORBELL_ENABLED,
@@ -558,6 +561,121 @@ def door_lines(text: str) -> list[str]:
     ][:12]
 
 
+VISIT_TYPES = ("unknown", "appointment", "parcel", "shopping", "private")
+
+
+def _terms(value: str) -> list[str]:
+    return [word.strip().casefold() for word in value.split(",") if word.strip()]
+
+
+def _mentions(text: str, word: str) -> bool:
+    return bool(re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", text.casefold()))
+
+
+def _signal(hass: HomeAssistant, entity: str, *, fresh: bool = False) -> str:
+    state = hass.states.get(entity) if entity else None
+    if not state or state.state in ("unknown", "unavailable", "off"):
+        return ""
+    if fresh and dt_util.utcnow() - state.last_updated > timedelta(seconds=90):
+        return ""
+    return state.state.strip().casefold()
+
+
+async def _appointment(hass: HomeAssistant, calendar: str, words: list[str]) -> bool:
+    """Match a timed start, including both boundaries and overlapping events."""
+    if not calendar or not words:
+        return False
+    now = dt_util.utcnow()
+    margin = timedelta(minutes=30)
+    try:
+        async with asyncio.timeout(4):
+            result = await hass.services.async_call(
+                "calendar",
+                "get_events",
+                {
+                    "entity_id": calendar,
+                    "start_date_time": now - margin,
+                    "end_date_time": now + margin + timedelta(seconds=1),
+                },
+                blocking=True,
+                return_response=True,
+            )
+        for event in (result or {}).get(calendar, {}).get("events", []):
+            value = str(event.get("start", ""))
+            if len(value) <= 10:
+                continue
+            start = dt_util.parse_datetime(value)
+            if (
+                start
+                and abs(dt_util.as_utc(start) - now) <= margin
+                and any(_mentions(event.get("summary", ""), word) for word in words)
+            ):
+                return True
+    except (HomeAssistantError, TimeoutError, ValueError):
+        _LOGGER.debug("Door calendar unavailable")
+    return False
+
+
+async def visit_type(
+    hass: HomeAssistant, profiles: dict[str, Any], question: str
+) -> tuple[str, str]:
+    """Speech beats indirect hints. Only return a name the visitor actually said."""
+    parcel = profiles.get("parcel", {})
+    if any(_mentions(question, w) for w in _terms(parcel.get("keywords", ""))):
+        return "parcel", ""
+    appointment = profiles.get("appointment", {})
+    words = [
+        w for w in _terms(appointment.get("keywords", "")) if _mentions(question, w)
+    ]
+    if await _appointment(hass, appointment.get("calendar", ""), words):
+        return "appointment", ""
+    shopping = profiles.get("shopping", {})
+    if any(_mentions(question, w) for w in _terms(shopping.get("keywords", ""))):
+        return "shopping", ""
+    if private := profiles.get("private"):
+        intro = re.search(
+            r"\b(?:ich bin|hier ist|mein name ist|ich heiße|this is|i am|my name is|i'm)\s+",
+            question,
+            re.IGNORECASE,
+        )
+        if intro:
+            names = [state.name for state in hass.states.async_all("person")]
+            if runtime := get_runtime_data(hass):
+                names.extend(
+                    c.name for c in runtime.session_manager.phone.phonebook.contacts
+                )
+            spoken = question[intro.end() :].casefold()
+            matches = [
+                name
+                for name in names
+                if name
+                and spoken.startswith(name.casefold())
+                and re.match(re.escape(name.casefold()) + r"(?!\w)", spoken)
+                and door_lines(name) == [name]
+            ]
+            if matches:
+                return "private", max(matches, key=len)
+    label = _signal(hass, parcel.get("label_sensor", ""), fresh=True)
+    shipment = _signal(hass, parcel.get("shipment", ""))
+    if label in _terms(parcel.get("labels", "")) or shipment in (
+        "on",
+        "today",
+        "heute",
+        dt_util.now().date().isoformat(),
+    ):
+        return "parcel", ""
+    if private and private.get("faces"):
+        face = _signal(hass, private.get("face_sensor", ""), fresh=True)
+        if face in _terms(private.get("trained", "")):
+            return "private", ""
+    start, end = shopping.get("start", ""), shopping.get("end", "")
+    if start and end:
+        clock = dt_util.now().strftime("%H:%M")
+        if start <= clock <= end or (start > end and (clock >= start or clock <= end)):
+            return "shopping", ""
+    return "unknown", ""
+
+
 def door_telegram(hass: HomeAssistant) -> Any:
     """Door messages must not enter the optional long-term local archive."""
     runtime = get_runtime_data(hass)
@@ -574,6 +692,7 @@ class DoorChat:
         self.chat_id = chat_id
         self.account = account
         self.module = door_telegram(visit.hass)
+        self.first_line = 0
         self.message_id = 0
         self.seen: set[int] = set()
         self.pending = ""
@@ -642,14 +761,14 @@ class DoorChat:
             self.unsubscribe = async_dispatcher_connect(
                 visit.hass, SIGNAL_MESSENGER_EVENT, self.receive
             )
-        title = visit.words["visit"]
-        if visit.request:
+        title = visit.title()
+        if visit.request and not self.first_line:
             title += "\n" + visit.request
         # Telegram user accounts cannot attach bot keyboards.
         footer = visit.words["closed"] if final else visit.words["reply"]
         if not final:
             footer += "".join(f"\n{i}. {line}" for i, line in enumerate(visit.quick, 1))
-        body = "\n".join(visit.lines)
+        body = "\n".join(visit.lines[self.first_line :])
         budget = 3900 - len(title) - len(footer)
         self.pending = f"{title}\n{body[-budget:]}\n\n{footer}"
         if not self.task or self.task.done():
@@ -688,9 +807,7 @@ class DoorChat:
             if self.visit.manager.visit is self.visit:
                 self.visit.publish()
             elif self.visit.manager.keep and self.visit.lines:
-                self.visit.manager.notify(
-                    self.visit.words["visit"], self.visit.summary()
-                )
+                self.visit.manager.notify(self.visit.title(), self.visit.summary())
 
 
 class DoorVisit:
@@ -702,6 +819,13 @@ class DoorVisit:
         self.manager = manager
         self.hass = manager.hass
         self.event_id = event_id
+        self.profile = profile
+        self.profiles: dict[str, Any] = {}
+        self.kind = "unknown"
+        self.manual = False
+        self.routed: set[str] = set()
+        self.route_failed = False
+        self.dialog: DoorChat | None = None
         self.targets = profile.target_stations
         self.watchers: dict[object, Callable[[dict[str, Any]], None]] = {}
         self.owner: object | None = None
@@ -726,6 +850,9 @@ class DoorVisit:
                 "owner": key == self.owner,
                 "lines": list(self.lines),
                 "quick": self.quick,
+                "kind": self.kind,
+                "choices": list(self.profiles),
+                "route_failed": self.route_failed,
                 "chat_failed": bool(
                     self.chat and (self.chat.failed or not self.chat.bound())
                 ),
@@ -753,7 +880,7 @@ class DoorVisit:
             and self.manager.keep
             and (not self.chat or self.chat.failed or not self.chat.bound())
         ):
-            self.manager.notify(self.words["visit"], self.summary())
+            self.manager.notify(self.title(), self.summary())
 
     def summary(self) -> list[str]:
         return [self.request, "", *self.lines] if self.request else self.lines
@@ -761,15 +888,98 @@ class DoorVisit:
     def start(self, key: object, settings: dict[str, Any]) -> bool:
         if self.phase != "ready" or not settings.get("enabled"):
             return False
-        if settings.get("chat_id"):
-            self.chat = DoorChat(self, settings["chat_id"], settings.get("account", 0))
+        self.profiles = {
+            k: v
+            for k, v in settings.get("visits", {}).items()
+            if k == "unknown" or v.get("enabled")
+        }
+        if settings.get("chat_id") and (
+            not self.profiles
+            or any(p.get("route") == "chat" for p in self.profiles.values())
+        ):
+            self.dialog = DoorChat(
+                self, settings["chat_id"], settings.get("account", 0)
+            )
+            if not self.profiles:
+                self.chat = self.dialog
         self.owner = key
         self.knowledge = door_lines(settings.get("knowledge", ""))
         self.quick = door_lines(settings.get("quick", ""))
+        if self.profiles:
+            self.profiles["unknown"] = {
+                **self.profiles["unknown"],
+                "knowledge": settings.get("knowledge", ""),
+                "quick": settings.get("quick", ""),
+            }
         self.deadline.cancel()
         self.deadline = self.hass.loop.call_later(180, self.stop)
         self.run()
         return True
+
+    def title(self) -> str:
+        title = self.words["visit"]
+        if self.profiles:
+            title += " · " + self.words[self.kind]
+        return title
+
+    def select(self, kind: str, *, manual: bool = False) -> None:
+        """Pin a correction and never repeat an already sent notification."""
+        self.manual |= manual
+        profile = self.profiles[kind]
+        route = profile.get("route", "")
+        if self.chat and route != "chat":
+            self.chat.update(final=True)
+            self.chat = None
+        self.kind = kind
+        self.knowledge = door_lines(profile.get("knowledge", ""))
+        self.quick = door_lines(profile.get("quick", ""))
+        if route == "chat":
+            if self.chat is None and self.dialog:
+                # A switch must not export previous, local-only turns.
+                self.dialog.first_line = (
+                    len(self.lines) if manual else max(0, len(self.lines) - 1)
+                )
+            self.chat = self.dialog
+            if self.chat:
+                self.chat.update()
+        if kind not in self.routed:
+            self.routed.add(kind)
+            self.route_failed = False
+            if route == "ring":
+                self.manager._deliver(self.profile, {"event_type": "visit_ring"})
+            elif route in ("push", "echo"):
+                task = self.hass.async_create_background_task(
+                    self.alert(kind, route, profile["target"]),
+                    "Door visit alert",
+                    eager_start=False,
+                )
+                tasks = self.manager.chat_tasks
+                tasks.add(task)
+                task.add_done_callback(tasks.discard)
+        self.publish()
+
+    async def alert(self, kind: str, route: str, target: str) -> None:
+        """Only fixed translations leave HA. Never forward speech or contact names."""
+        if self.manager.visit is not self or self.kind != kind:
+            return
+        try:
+            async with asyncio.timeout(10):
+                if route == "echo":
+                    if not await async_announce(
+                        self.hass, [target], self.title(), private_message=True
+                    ):
+                        raise HomeAssistantError
+                else:
+                    await self.hass.services.async_call(
+                        "notify", target, {"message": self.title()}, blocking=True
+                    )
+        except Exception as err:  # noqa: BLE001 - third-party notify providers
+            _LOGGER.warning(
+                "Door alert failed (%s)", redact_sensitive_text(type(err).__name__)
+            )
+            if self.manager.visit is self and self.kind == kind:
+                self.route_failed = True
+                self.publish()
 
     def respond(self, reply: str) -> None:
         """Never interrupt the disclosure or another resident's playback."""
@@ -872,15 +1082,24 @@ class DoorVisit:
                     "external",
                     "retained",
                     "request",
+                    *VISIT_TYPES,
+                    "wait",
+                    "welcome",
+                    "personal",
+                    "alert",
                 )
             }
             message = self.words["notice"]
-            if self.chat and not self.chat.bound():
-                self.chat.failed = True
-            if self.chat and not self.chat.failed:
+            if self.dialog and not self.dialog.bound():
+                self.dialog.failed = True
+            if self.dialog and not self.dialog.failed:
                 message += " " + self.words["external"]
-            elif self.manager.keep:
+            if self.manager.keep and (
+                self.profiles or not self.chat or self.chat.failed
+            ):
                 message += " " + self.words["retained"]
+            if any(p.get("route") in ("push", "echo") for p in self.profiles.values()):
+                message += " " + self.words["alert"]
             message += " " + self.words["greeting"]
         elif reply:
             message = reply
@@ -911,10 +1130,38 @@ class DoorVisit:
             if not self.request:
                 self.request = f"{self.words['request']}: {question[:160]}"
             self.lines.append(f"{self.words['guest']}: {question}")
-            self.publish()
-            if self.chat:
-                self.chat.update()
-            message = await self.answer(agent, question)
+            greeting = ""
+            name = ""
+            if self.profiles and not self.manual and self.kind == "unknown":
+                kind, name = await visit_type(self.hass, self.profiles, question)
+                if not self.current():
+                    return
+                self.select(kind)
+                if kind == "appointment":
+                    greeting = self.words["wait"]
+                elif kind == "private":
+                    greeting = (
+                        self.words["personal"].replace("{name}", name)
+                        if name
+                        else self.words["welcome"]
+                    )
+                elif kind == "parcel":
+                    lines = door_lines(self.profiles[kind].get("dropoff", ""))
+                    greeting = lines[0] if lines else ""
+            else:
+                self.publish()
+                if self.chat:
+                    self.chat.update()
+            # Allow the self-introduction only for a matching personal greeting.
+            check = (
+                re.sub(r"\bich bin ", "", question, flags=re.IGNORECASE)
+                if name
+                else question
+            )
+            if _PRIVATE.search(check):
+                message = self.words["fallback"]
+            else:
+                message = greeting or await self.answer(agent, question)
         if not self.current():
             return
         # Direct Wyoming synthesis bypasses HA media URLs and disk caches.

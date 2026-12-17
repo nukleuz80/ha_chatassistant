@@ -179,6 +179,121 @@ function caDoorbellDelays(timeoutSeconds) {
   return { fallback, giveUp };
 }
 
+function caVisitNames() {
+  return {
+    unknown: caT('Unbekannt'), appointment: caT('Termin/Physio'),
+    parcel: caT('Paket'), shopping: caT('Einkaufsdienst'), private: caT('Privatbesuch'),
+  };
+}
+
+function caVisitEditor(host, hass, data, defaultFields) {
+  const entities = Object.keys(hass.states || {}).sort();
+  const sensors = entities.filter(id => /^(binary_)?sensor\./.test(id));
+  const push = Object.keys(hass.services?.notify || {}).filter(id => id.startsWith('mobile_app_'));
+  const echo = entities.filter(id => id.startsWith('media_player.'));
+  const groups = {};
+  host.replaceChildren();
+  for (const [kind, title] of Object.entries(caVisitNames())) {
+    const saved = data.visits?.[kind] || {};
+    const fields = groups[kind] = {};
+    const section = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.style.cssText = 'line-height:44px;cursor:pointer;font-weight:600';
+    summary.textContent = title;
+    section.append(summary);
+    host.append(section);
+    if (kind === 'unknown' && defaultFields) {
+      section.append(defaultFields);
+      section.open = true;
+    }
+    const field = (key, text, type = 'text', initial = '') => {
+      const label = document.createElement('label');
+      label.style.cssText = 'display:block;margin-bottom:8px;min-height:44px';
+      const choices = Array.isArray(type);
+      const input = fields[key] = document.createElement(choices ? 'select' : type === 'textarea' ? 'textarea' : 'input');
+      const value = key === 'target' && fields.route.value !== saved.route
+        ? '' : saved[key] ?? initial;
+      if (type === 'checkbox') {
+        input.type = type;
+        input.checked = !!value;
+        input.style.minHeight = '44px';
+        label.append(input, ' ' + text);
+      } else {
+        input.className = 'form-input';
+        input.style.cssText = 'display:block;width:100%;min-height:44px';
+        if (choices) {
+          input.add(new Option('—', ''));
+          for (const item of type) {
+            const [id, name] = Array.isArray(item) ? item : [item, item];
+            input.add(new Option(name, id));
+          }
+          if (value && ![...input.options].some(o => o.value === value)) input.add(new Option(value, value));
+        } else {
+          if (type !== 'textarea') input.type = type;
+          input.maxLength = type === 'textarea' ? 2400 : key === 'dropoff' ? 200 : 500;
+        }
+        input.value = value;
+        label.append(text, input);
+      }
+      section.append(label);
+      return input;
+    };
+    if (kind === 'appointment' || kind === 'parcel') {
+      const hint = document.createElement('p');
+      hint.textContent = kind === 'appointment'
+        ? caT('Für eine Ansage Echo und das gewünschte Gerät wählen.')
+        : caT('Für eine kurze Paketmeldung Push und das Mobilgerät wählen.');
+      section.append(hint);
+    }
+    if (kind !== 'unknown') field('enabled', caT('Profil aktiv'), 'checkbox');
+    if (kind === 'appointment') {
+      field('calendar', caT('Kalender (Terminbeginn ±30 Minuten)'), entities.filter(id => id.startsWith('calendar.')));
+      field('keywords', caT('Stichwörter in Termin und Gespräch'), 'text', caT('Physio, Physiotherapie'));
+    } else if (kind === 'parcel') {
+      field('keywords', caT('Stichwörter, mit Komma trennen'), 'text', caT('Paket, DHL, Hermes, DPD, GLS, UPS, Amazon, FedEx'));
+      field('dropoff', caT('Öffentliche Ansage zum Ablageort'));
+      field('label_sensor', caT('Frigate-Label-Sensor'), sensors);
+      field('labels', caT('Labels, mit Komma trennen'), 'text', 'package, dhl, hermes, dpd, gls, ups, amazon');
+      field('shipment', caT('Sendung heute erwartet'), sensors);
+    } else if (kind === 'shopping') {
+      field('keywords', caT('Stichwörter, mit Komma trennen'), 'text', caT('Einkauf, Einkaufsdienst, Lieferdienst'));
+      field('start', caT('Lieferung ab'), 'time');
+      field('end', caT('Lieferung bis'), 'time');
+    } else if (kind === 'private') {
+      field('faces', caT('Frigate-Gesicht als Hinweis verwenden'), 'checkbox');
+      field('face_sensor', caT('Frigate-Namenssensor'), sensors);
+      field('trained', caT('Angelernte Namen, mit Komma trennen'));
+    }
+    if (kind !== 'unknown') {
+      field('knowledge', caT('Infos für die Tür'), 'textarea');
+      field('quick', caT('Kurztexte'), 'textarea');
+    }
+    const route = field('route', caT('Benachrichtigung'), [
+      ['chat', caT('Telegram-Zielchat')], ['push', caT('Push ans Mobilgerät')],
+      ['echo', caT('Echo-Ansage')], ['ring', caT('Stationen klingeln lassen')],
+    ], kind === 'private' ? 'ring' : kind === 'unknown' && !data.visits && data.chat_id ? 'chat' : '');
+    const updateTarget = () => {
+      fields.target?.parentNode.remove();
+      delete fields.target;
+      if (route.value === 'push' || route.value === 'echo') {
+        field('target', caT('Benachrichtigungsziel'), route.value === 'push' ? push : echo);
+      }
+    };
+    route.onchange = updateTarget;
+    updateTarget();
+  }
+  return () => {
+    const result = {};
+    for (const [kind, fields] of Object.entries(groups)) {
+      result[kind] = {};
+      for (const [key, input] of Object.entries(fields)) {
+        result[kind][key] = input.type === 'checkbox' ? input.checked : input.value;
+      }
+    }
+    return result;
+  };
+}
+
 function caChatMid() {
   const bytes = new Uint8Array(8);
   crypto.getRandomValues(bytes);
@@ -8087,10 +8202,16 @@ class ChatAssistantDock extends HTMLElement {
         host.replaceChildren();
         const log = document.createElement('div');
         log.setAttribute('role', 'log');
+        if (state.choices?.length) {
+          const names = caVisitNames();
+          const title = document.createElement('strong');
+          title.textContent = caT('Besuchsart') + ' · ' + names[state.kind];
+          host.append(title);
+        }
         log.textContent = state.lines.join('\n');
         host.append(log);
         log.scrollTop = log.scrollHeight;
-        const button = (label, action) => {
+        const button = (label, action, container = host) => {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.textContent = label;
@@ -8098,9 +8219,23 @@ class ChatAssistantDock extends HTMLElement {
             btn.disabled = true;
             action().catch(fail);
           };
-          host.append(btn);
+          container.append(btn);
         };
         if (phase === 'ready') button(caT('KI übernimmt'), start);
+        if (state.route_failed) host.append(document.createTextNode(caT('Benachrichtigung fehlgeschlagen')));
+        if (state.choices?.length && ['listen', 'play'].includes(phase) && state.lines.length > 1) {
+          const names = caVisitNames();
+          const choices = document.createElement('div');
+          choices.setAttribute('role', 'group');
+          choices.setAttribute('aria-label', caT('Besuchsart ändern'));
+          for (const kind of state.choices) {
+            if (kind === state.kind) continue;
+            button(names[kind], () => send('select', { kind }).catch(() => {
+              if (!disposed) caToast(this.shadowRoot, caT('Besuchsart konnte nicht geändert werden.'), 'error');
+            }), choices);
+          }
+          host.append(choices);
+        }
         if (state.chat_failed) host.append(document.createTextNode(caT('Telegram nicht verfügbar')));
         if (phase !== 'ready') {
           state.quick.forEach((text, index) => button(text, () => send('quick', { index })));
@@ -9735,6 +9870,12 @@ class ChatAssistantCard extends HTMLElement {
         if (event.target_station_id === this._stationId && !this._isDnd && !this._call && !this._isConference
             && (!this._rt || this._rt.allowsIncoming('phone'))) {
           caToast(this.shadowRoot, caT('Anruf wird von {0} weitergeleitet …', event.from_name || caT('einer Station')), 'info', 5000);
+        }
+        break;
+
+      case 'visit_ring':
+        if (this._rt?.allowsIncoming('doorbell') && !this._quiet && !this._isDnd) {
+          this._audioSynth?.playRingChime(caRingtonePref('call'), true);
         }
         break;
 
@@ -18625,13 +18766,18 @@ class ChatAssistantCard extends HTMLElement {
       ${panel('door', `
         <form id="doorForm" class="ca-set-group" style="padding:12px" hidden>
           <label class="ca-set-row"><input type="checkbox" name="enabled" style="min-height:44px"> ${caT('KI-Türassistent')}</label>
+          <div id="defaultVisitFields">
           <label>${caT('Infos für die Tür')}
             <textarea class="form-input" name="knowledge" rows="5" maxlength="2400" placeholder="${caT('Pakete vor die Garage. Keine Werbung. Handwerker bitte anrufen unter …')}"></textarea>
           </label>
           <label>${caT('Kurztexte')}
             <textarea class="form-input" name="quick" rows="4" maxlength="2400"></textarea>
           </label>
+          </div>
           <p>${caT('Nur öffentliche Antworten. Pro Zeile ein Satz, maximal 12 Zeilen mit je 200 Zeichen.')}</p>
+          <h3>${caT('Besuchsarten')}</h3>
+          <p>${caT('Push und Echo senden die Besuchsart an externe Dienste. Für Telegram im Profil den Zielchat wählen.')}</p>
+          <div id="visitEditor"></div>
           <label>${caT('Zielchat und freigegebener Absender')}
             <select class="form-input" name="chat_id" style="min-height:44px">
               <option value="">${caT('Kein Versand')}</option>
@@ -20179,6 +20325,7 @@ class ChatAssistantCard extends HTMLElement {
       if (doorForm && this._hass?.user?.is_admin) {
         const type = 'chatassistant/door_settings';
         const failed = () => caToast(this.shadowRoot, caT('Türassistent nicht verfügbar'), 'error');
+        let readVisits;
         this._hass.callWS({ type }).then(data => {
           if (!doorForm.isConnected) return;
           if (!!data.available !== !!this._doorAvailable) {
@@ -20206,13 +20353,22 @@ class ChatAssistantCard extends HTMLElement {
               chat.focus();
             } catch { failed(); }
           };
+          readVisits = caVisitEditor(doorForm.querySelector('#visitEditor'), this._hass, data,
+            doorForm.querySelector('#defaultVisitFields'));
           doorForm.hidden = false;
           this.shadowRoot.getElementById('doorHint').hidden = true;
         }).catch(failed);
         doorForm.onsubmit = async event => {
           event.preventDefault();
           const fields = doorForm.elements;
-          const settings = { enabled: fields.enabled.checked, chat_id: fields.chat_id.value, knowledge: fields.knowledge.value, quick: fields.quick.value };
+          const settings = { enabled: fields.enabled.checked, chat_id: fields.chat_id.value, knowledge: fields.knowledge.value, quick: fields.quick.value, visits: readVisits() };
+          for (const [kind, profile] of Object.entries(settings.visits)) {
+            if ((['push', 'echo'].includes(profile.route) && !profile.target)
+                || (profile.route === 'chat' && !settings.chat_id)) {
+              caToast(this.shadowRoot, caT('Bitte ein Ziel für {0} auswählen.', caVisitNames()[kind]), 'error');
+              return;
+            }
+          }
           try {
             await this._hass.callWS({ type, settings });
             caToast(this.shadowRoot, caT('Gespeichert'), 'success');
@@ -27488,6 +27644,41 @@ function caEnTexts() {
     'Kein Versand': 'Do not send',
     'Telegram-Einzelchats laden': 'Load Telegram direct chats',
     'Die Auswahl gibt Mitschrift und Kurztexte an Telegram weiter und erlaubt diesem Kontakt, an der Tür zu sprechen. Nur bei ausgeschaltetem Messenger-Archiv.': 'Selecting a contact sends the transcript and quick replies via Telegram and allows them to speak at the door. Requires messenger archiving to be off.',
+    'Besuchsarten': 'Visit types',
+    'Besuchsart': 'Visit type',
+    'Termin/Physio': 'Appointment/physiotherapy',
+    'Paket': 'Parcel',
+    'Einkaufsdienst': 'Grocery delivery',
+    'Privatbesuch': 'Personal visit',
+    'Profil aktiv': 'Enable profile',
+    'Kalender (Terminbeginn ±30 Minuten)': 'Calendar (start time ±30 minutes)',
+    'Stichwörter in Termin und Gespräch': 'Keywords in appointment and conversation',
+    'Stichwörter, mit Komma trennen': 'Keywords, separated by commas',
+    'Paket, DHL, Hermes, DPD, GLS, UPS, Amazon, FedEx': 'Parcel, package, DHL, Hermes, DPD, GLS, UPS, Amazon, FedEx',
+    'Öffentliche Ansage zum Ablageort': 'Public delivery instructions',
+    'Frigate-Label-Sensor': 'Frigate label sensor',
+    'Labels, mit Komma trennen': 'Labels, separated by commas',
+    'Sendung heute erwartet': 'Shipment expected today',
+    'Einkauf, Einkaufsdienst, Lieferdienst': 'Groceries, grocery delivery, shopping',
+    'Lieferung ab': 'Delivery from',
+    'Lieferung bis': 'Delivery until',
+    'Frigate-Gesicht als Hinweis verwenden': 'Use Frigate face recognition as a hint',
+    'Frigate-Namenssensor': 'Frigate name sensor',
+    'Angelernte Namen, mit Komma trennen': 'Trained names, separated by commas',
+    'Benachrichtigung': 'Notification',
+    'Telegram-Zielchat': 'Selected Telegram chat',
+    'Push ans Mobilgerät': 'Mobile push',
+    'Echo-Ansage': 'Echo announcement',
+    'Stationen klingeln lassen': 'Ring stations',
+    'Benachrichtigungsziel': 'Notification target',
+    'Benachrichtigung fehlgeschlagen': 'Notification failed',
+    'Push und Echo senden die Besuchsart an externe Dienste. Für Telegram im Profil den Zielchat wählen.': 'Push and Echo share the visit type with external services. For Telegram, select the chat in the profile.',
+    'Physio, Physiotherapie': 'Physio, physiotherapy',
+    'Bitte ein Ziel für {0} auswählen.': 'Select a target for {0}.',
+    'Für eine Ansage Echo und das gewünschte Gerät wählen.': 'For an announcement, select Echo and the desired device.',
+    'Für eine kurze Paketmeldung Push und das Mobilgerät wählen.': 'For a brief parcel alert, select push and the mobile device.',
+    'Besuchsart ändern': 'Change visit type',
+    'Besuchsart konnte nicht geändert werden.': 'Could not change visit type.',
     'KI-Türassistent': 'AI door assistant',
     'Infos für die Tür': 'Information for the door',
     'KI übernimmt': 'Let AI answer',
