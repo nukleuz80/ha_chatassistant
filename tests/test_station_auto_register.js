@@ -162,3 +162,70 @@ test.todo("#263 two passive stations alone do not enable ring-all", () => {
   assert.match(html, /two/);
   assert.equal(html.includes('id="btnBroadcastCall"'), false);
 });
+
+function stationRuntime() {
+  const prefs = { enabled: false, call: false, phone: false, conference: false, doorbell: false };
+  const events = [];
+  const Runtime = vm.runInNewContext(
+    section("class ChatAssistantRuntime {", "function caGetRuntime(") + "\nChatAssistantRuntime",
+    { caMakeInitialState: () => ({ _modulesReady: true }), caGlobalReachability: () => prefs, navigator: {} },
+  );
+  const runtime = new Runtime();
+  runtime.globalAllowed = true;
+  runtime.booted = true;
+  runtime.syncModuleNeeds = () => {};
+  runtime.engine = { _startStation: () => events.push("start") };
+  runtime.dock = {
+    isConnected: true,
+    clearMessage() {},
+    closeDoorbell() {},
+    sync() {},
+    remove() {
+      this.isConnected = false;
+      events.push("remove");
+    },
+  };
+  return { runtime, prefs, events };
+}
+
+test("turning off global reachability without a card stops the station and blocks late rings", () => {
+  for (const coordinated of [true, false]) {
+    const { runtime, prefs, events } = stationRuntime();
+    prefs.enabled = true;
+    runtime.updateStationTabs();
+    if (coordinated) runtime.tabs = { stop: () => events.push("stop tabs") };
+    prefs.enabled = false;
+    runtime.updateStationTabs();
+    assert.deepEqual(events, coordinated ? ["start", "stop tabs", "remove"] : ["start", "remove"]);
+    for (const kind of ["call", "phone", "conference", "doorbell"]) {
+      assert.equal(runtime.allowsIncoming(kind), false);
+    }
+  }
+});
+
+test("disabling global reachability preserves an active call until it ends", () => {
+  const { runtime, events } = stationRuntime();
+  runtime.state._call = { state: "connected" };
+  runtime.updateStationTabs();
+  assert.deepEqual(events, []);
+  assert.equal(runtime.allowsIncoming("phone"), false);
+  runtime.state._call = null;
+  runtime.syncDock();
+  assert.deepEqual(events, ["remove"]);
+});
+
+test("a card station keeps ringing across view changes until global mode is enabled and switched off", () => {
+  const { runtime, prefs, events } = stationRuntime();
+  runtime.cards.add({ isConnected: true });
+  runtime.updateStationTabs();
+  runtime.cards.clear();
+  runtime.syncDock();
+  assert.equal(runtime.allowsIncoming("call"), true);
+  prefs.enabled = true;
+  runtime.updateStationTabs();
+  assert.equal(runtime.allowsIncoming("call"), false);
+  prefs.enabled = false;
+  runtime.updateStationTabs();
+  assert.equal(runtime.allowsIncoming("call"), false);
+  assert.deepEqual(events, ["start", "start", "remove"]);
+});
