@@ -4,6 +4,22 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [3.0.0-beta.4] - 2026-12-17
+
+### ✨ Neu
+- Freunde einladen per QR-Code funktioniert jetzt in jedem Browser: mit der Kamera scannen oder ein Foto des Codes hochladen. Der QR-Code enthält einen Link, der direkt zur Einladung führt.
+
+### 🛠 Verbessert
+- Diagnose- und Einstellungs-Entitäten sind jetzt richtig eingeordnet, selten genutzte sind ab Werk ausgeblendet. Bestehende Entitäts-IDs bleiben gleich.
+- Fehlermeldungen der Integration erscheinen übersetzt auf Deutsch und Englisch.
+- Backup: Ein abgeschaltetes Nachrichtenarchiv wird übersprungen. Nach einem Fehler beim Backup schreibt das Archiv sofort weiter.
+- WAHA-App: Anleitung zum Aktualisieren ergänzt.
+
+### 📝 Doku
+- README und Wiki beschreiben alle Optionen, Entitäten, Beispiele und bekannte Grenzen vollständig (Integration Quality Scale: Silber-Belege, Gold-Doku).
+
+---
+
 ## [3.0.0-beta.3] - 2026-12-17
 
 ### ✨ Geändert
