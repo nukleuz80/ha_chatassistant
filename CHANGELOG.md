@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [3.0.0-rc.4] - 2026-12-18
+
+### 🐞 Report a bug
+- New **“Report a bug”** button (admins only): report with an editable preview, personal data redacted, handed over as a prefilled GitHub issue only on your own click – no telemetry.
+- In the logs (calls, landline, transcripts, doorbell events) each entry has **“Report this bug”** with up to two context lines before and after.
+
+### ⚙️ Tidier settings
+- **Calls & sound › “On all HA pages”** is now a row with a short status and an **“Open”** button; the individual options (doorbell, calls, landline, broadcast, messages, call on other pages) live in the dialog. Saved settings are kept.
+
+---
+
 ## [3.0.0-rc.3] - 2026-12-18
 
 ### ✨ New

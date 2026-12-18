@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [3.0.0-rc.4] - 2026-12-18
+
+### 🐞 Fehler melden
+- Neuer Knopf **„Fehler melden“** (nur Admins): Bericht mit bearbeitbarer Vorschau, persönliche Daten werden geschwärzt, Übergabe als vorausgefülltes GitHub-Issue nur auf eigenen Klick – keine Telemetrie.
+- In den Protokollen (Anrufe, Festnetz, Gesprächsprotokolle, Klingel-Ereignisse) pro Eintrag **„Diesen Fehler melden“** mit bis zu zwei Kontextzeilen davor und danach.
+
+### ⚙️ Einstellungen übersichtlicher
+- **Anrufe & Ton › „Auf allen HA-Seiten“** ist jetzt eine Zeile mit Kurzstand und Knopf **„Öffnen“**; die Einzel-Optionen (Türklingel, Anrufe, Festnetz, Rundruf, Nachrichten, Anruf auf anderen Seiten) stehen im Dialog. Gespeicherte Einstellungen bleiben erhalten.
+
+---
+
 ## [3.0.0-rc.3] - 2026-12-18
 
 ### ✨ Neu
