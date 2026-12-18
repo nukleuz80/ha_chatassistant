@@ -3333,6 +3333,58 @@ test('friend QR link on page load and local camera fallback', async () => {
 });
 
 for (const [size, viewport] of Object.entries(viewports)) {
+  test(`Kopieren im Nachrichtenmenü / ${size}`, async (t) => {
+    const page = await openMessengerChat(t, 'telegram', 'light', viewport, 'deletions');
+    await mockVoiceMessage(page);
+    const trigger = inMessenger('.msg.out .msg-actions');
+    const copy = inMessenger('.msg-menu [data-act="copy"]');
+    const activate = (selector) => viewport.hasTouch ? page.tap(selector) : page.click(selector);
+    await activate(trigger);
+    assert.equal(await page.$(copy), null);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true, value: { writeText: async (text) => { window.copied = text; } },
+      });
+    });
+    const check = async (message, expected) => {
+      await page.$eval(trigger, (el, data) => {
+        const chat = el.getRootNode().host;
+        chat._messages[1] = { ...chat._messages[1], ...data };
+        if (data.transcript) chat._hiddenTranscripts.add(chat._messages[1]);
+        chat._renderMessages(true);
+        window.copied = null;
+      }, message);
+      await activate(trigger);
+      assert.equal(await page.$eval(copy, (el) => el.textContent.trim()), 'Kopieren');
+      await activate(copy);
+      const toast = await page.waitForSelector(inMessenger('.ca-toast.info span'), { visible: true });
+      assert.equal(await toast.evaluate((el) => el.textContent), 'Kopiert');
+      assert.equal(await page.evaluate(() => window.copied), expected);
+      assert.ok(await page.$eval(trigger, (el) => el.getRootNode().activeElement === el));
+      await page.click(inMessenger('.ca-toast.info button'));
+    };
+    const text = '  Erste Zeile\n\n' + 'Weiter 📝 '.repeat(60) + '\nEnde  ';
+    await check({ media: null, text }, text);
+    await check({ media: 'photo', text: 'Am See' }, 'Am See');
+    await check({ text: '', link: { url: 'https://example.org/bild' } }, 'https://example.org/bild');
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: undefined });
+      document.addEventListener('copy', (event) => {
+        event.preventDefault();
+        window.copied = window.getSelection().toString();
+      }, { once: true });
+    });
+    await check({ media: 'voice', link: null, text: 'Audio', transcript: 'Bin\ngleich da.' },
+      'Bin\ngleich da.');
+    assert.equal(await page.$('body > textarea'), null);
+    await page.evaluate(() => { document.execCommand = () => false; });
+    await activate(trigger);
+    await activate(copy);
+    await page.waitForSelector(inMessenger('.ca-toast.error'), { visible: true });
+    assert.equal(await page.$(inMessenger('.ca-toast.info')), null);
+  });
+
   test(`Nachrichtenmenü für Sprachnachrichten / ${size}`, async (t) => {
     const page = await openMessengerChat(t, 'telegram', 'light', viewport, 'deletions');
     await mockVoiceMessage(page);

@@ -358,6 +358,8 @@ async function caCopyText(text) {
       return true;
     }
   } catch (_err) { /* fall back below */ }
+  let focused = document.activeElement;
+  while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement;
   const area = document.createElement('textarea');
   area.value = text;
   area.setAttribute('readonly', '');
@@ -367,6 +369,7 @@ async function caCopyText(text) {
   let ok = false;
   try { ok = document.execCommand('copy'); } catch (_err) { ok = false; }
   area.remove();
+  focused?.focus({ preventScroll: true });
   return ok;
 }
 
@@ -22554,6 +22557,15 @@ class ChatAssistantMessenger extends HTMLElement {
     return String(m.text || transcript || file || '').trim();
   }
 
+  _messageCopyText(m) {
+    // Preserve whitespace and prefer even a collapsed voice transcript.
+    const transcript = typeof m.transcript === 'string' ? m.transcript : '';
+    if (m.media === 'voice' && transcript.trim()) return transcript;
+    if (m.text?.trim()) return m.text;
+    if (transcript.trim()) return transcript;
+    return caMsgLinksOf(m).join('\n') || m.file?.name || '';
+  }
+
   _canStar(m) {
     return !!m && !m.deleted && m.id != null && String(m.id) !== '';
   }
@@ -22679,7 +22691,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const m = this._msgById(el.dataset.id);
     if (!m || m.deleted) return;
     const canRead = !m.out && !!caReadDescribe(m, 0);
-    const canCopy = !!this._messageText(m);
+    const canCopy = !!this._messageCopyText(m);
     const canReact = this._canReact(m);
     const canEdit = this._canEdit(m);
     const canDelete = this._canDelete(m);
@@ -22805,8 +22817,8 @@ class ChatAssistantMessenger extends HTMLElement {
     else if (act === 'forward') await this._forwardMessage(m);
     else if (act === 'delete') await this._deleteMessage(m);
     else if (act === 'copy') {
-      const ok = await caCopyText(this._messageText(m));
-      this._toast(ok ? caT('Nachricht kopiert.') : caT('Kopieren ging nicht.'), ok);
+      const ok = await caCopyText(this._messageCopyText(m));
+      this._toast(ok ? caT('Kopiert') : caT('Kopieren ging nicht.'), ok);
     }
   }
 
@@ -29231,7 +29243,7 @@ function caEnTexts() {
     'eine neue Nachricht': 'one new message',
     '{0} neue Nachrichten': '{0} new messages',
     'Das waren alle ungelesenen Nachrichten.': 'Those were all unread messages.',
-    'Nachricht kopiert.': 'Message copied.',
+    'Kopiert': 'Copied',
     'Kopieren ging nicht.': 'Copying did not work.',
     'Vorlesen auf': 'Read aloud on',
     'Wird auf {0} vorgelesen.': 'Reading aloud on {0}.',
