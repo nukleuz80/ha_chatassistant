@@ -3624,3 +3624,177 @@ test('Mehrfachauswahl begrenzt auf 50 und prüft Löschereignisse vor Bestätigu
   await page.locator(inMessenger('.chat[data-module="telegram"]')).click();
   assert.equal(await page.$eval(inMessenger('.selection-bar'), (bar) => bar.hidden), true);
 });
+
+test('Chromium erzeugt vier unterscheidbare Sprachbitraten mit einem synthetischen Mikrofon', async (t) => {
+  const page = await openMessengerChat(t, 'discord');
+  const results = await page.$eval(inCard('chatassistant-messenger'), async (chat) => {
+    const audio = new AudioContext({ sampleRate: 48000 });
+    await audio.resume();
+    const signal = audio.createBuffer(2, audio.sampleRate, audio.sampleRate);
+    let seed = 42;
+    for (const channel of [0, 1]) {
+      const samples = signal.getChannelData(channel);
+      for (let i = 0; i < samples.length; i++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const phase = 2 * Math.PI * i / audio.sampleRate;
+        samples[i] = 0.2 * Math.sin((220 + channel * 11) * phase + 12 * Math.sin(phase * 5))
+          + 0.1 * Math.sin(phase * 830) + (seed / 2 ** 32 - 0.5) * 0.05;
+      }
+    }
+    const source = audio.createBufferSource();
+    source.buffer = signal;
+    source.loop = true;
+    source.start();
+    const dest = audio.createMediaStreamDestination();
+    source.connect(dest);
+    navigator.mediaDevices.getUserMedia = async () => dest.stream.clone();
+    const results = [];
+    for (const rate of [24000, 32000, 64000, 128000]) {
+      localStorage.setItem('ca_voice_quality_' + chat._hass.user.id, String(rate));
+      const uploaded = new Promise((resolve) => { chat._upload = resolve; });
+      await chat._startRec();
+      await new Promise((resolve) => setTimeout(resolve, 6000));
+      chat._stopRec(false);
+      const file = await uploaded;
+      const decoded = await audio.decodeAudioData(await file.arrayBuffer());
+      results.push({ rate, duration: decoded.duration, bytes: file.size,
+        bps: Math.round(file.size * 8 / decoded.duration), type: file.type });
+    }
+    await audio.close();
+    return results;
+  });
+  t.diagnostic(JSON.stringify(results));
+  for (const [i, row] of results.entries()) {
+    // Includes WebM framing, variable bitrate and partial first/last Opus frames.
+    assert.ok(row.duration > 5.5);
+    assert.ok(Math.abs(row.bps / row.rate - 1) < 0.20);
+    if (i) {
+      assert.ok(row.bps > results[i - 1].bps * 1.1);
+      assert.ok(row.bytes > results[i - 1].bytes);
+    }
+  }
+});
+
+test('Matrix-Limit steuert Dateivorschau, Farbschwellen und Stopp nach gemessenen Chunks', async (t) => {
+  const page = await openMessengerChat(t, 'matrix', 'dark', viewports.mobile, 'messenger-gruppe-anlegen');
+  const result = await page.$eval(inCard('chatassistant-messenger'), async (chat) => {
+    const root = chat.shadowRoot;
+    chat._modules.find((m) => m.key === 'matrix').capabilities.push('media_send', 'voice_send');
+    chat._open.upload_max_bytes = 100000;
+    const previews = [74000, 75000, 88000, 100000, 100001].map((size) => {
+      chat._setAttach(new File([new Uint8Array(size)], 'test.pdf'));
+      const bar = root.querySelector('.attach-bar [role=progressbar]');
+      return [bar.firstElementChild.style.background, root.querySelector('.send').disabled, bar.ariaLabel];
+    });
+    chat._setAttach(null);
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    window.MediaRecorder = class {
+      static isTypeSupported() { return true; }
+      start(slice) { this.slice = slice; this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable({ data: new Blob([new Uint8Array(10000)]) });
+        this.onstop();
+      }
+    };
+    let sent = 0;
+    chat._upload = (file) => { sent = file.size; };
+    await chat._startRec();
+    const rec = chat._rec;
+    const readings = [];
+    for (let i = 1; i <= 9; i++) {
+      rec.start = performance.now() - i * 1000;
+      rec.recorder.ondataavailable({ data: new Blob([new Uint8Array(10000)]) });
+      readings.push(root.querySelector('.rec-time').textContent.trim());
+      if (!chat._rec) break;
+    }
+    return { previews, readings, sent, slice: rec.recorder.slice, hidden: root.querySelector('.rec-bar').hidden };
+  });
+  assert.deepEqual(result.previews.map(([color]) => color.match(/--(\w+)-color/)[1]),
+    ['primary', 'warning', 'error', 'error', 'error']);
+  assert.deepEqual(result.previews.map(([, disabled]) => disabled), [false, false, false, false, true]);
+  assert.match(result.previews.at(-1)[2], /Zu groß/);
+  assert.match(result.readings[0], /Noch ca. 0:08/);
+  assert.equal(result.slice, 1000);
+  assert.equal(result.sent, 100000);
+  assert.equal(result.hidden, true);
+});
+
+test('Direktchat zeigt Restzeit und prüft verschlüsselte Medien vor dem Senden', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile, '');
+  await page.click(inCard(peerActions));
+  await page.click(inCard(peerChat));
+  await page.waitForSelector(inCard('#chatDrawer.open'));
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    window.MediaRecorder = class {
+      static isTypeSupported() { return true; }
+      start() { this.state = 'recording'; }
+      stop() { this.state = 'inactive'; this.onstop(); }
+    };
+  });
+  await page.click(inCard('#btnVoice'));
+  const progress = inCard('#callVoiceMeter [role=progressbar]');
+  await page.waitForSelector(progress, { visible: true });
+  assert.match(await page.$eval(progress, (bar) => bar.ariaLabel), /Noch ca. (3:00|2:59)/);
+  await page.click(inCard('#btnVoice'));
+  await page.waitForSelector(progress, { hidden: true });
+  const limits = await page.$eval(card, (el) => {
+    const target = el._chatTarget();
+    const local = el._callMediaLimit();
+    const station = el._stations.find((item) => item.station_id === target.id);
+    station.is_remote = true;
+    const remote = el._callMediaLimit();
+    target.room = true;
+    const room = el._callMediaLimit();
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(room + 1)], 'clip.mp4', { type: 'video/mp4' }));
+    const input = el.shadowRoot.getElementById('fileInput');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change'));
+    return [local, remote, room];
+  });
+  assert.deepEqual(limits, [20, 8, 1.5].map((n) => n * 1024 ** 2 - 16));
+  const preview = inCard('.ca-dialog .ca-upload-meter');
+  await page.waitForSelector(preview, { visible: true });
+  assert.match(await page.$eval(preview, (el) => el.textContent), /Zu groß/);
+  assert.equal(await page.$eval(inCard('.ca-dialog [data-act=ok]'), (el) => el.textContent), 'Schließen');
+});
+
+test('Matrix blocks an oversized image and a delayed final recording chunk before upload', async (t) => {
+  const page = await openMessengerChat(t, 'matrix', 'light', viewports.mobile, 'messenger-gruppe-anlegen-en');
+  const result = await page.$eval(inCard('chatassistant-messenger'), async (chat) => {
+    chat._modules.find((m) => m.key === 'matrix').capabilities.push('media_send', 'voice_send');
+    chat._open.upload_max_bytes = 65536;
+    const root = chat.shadowRoot;
+    const file = new File([new Uint8Array(65537)], 'photo.jpg', { type: 'image/jpeg' });
+    chat._setAttach(file);
+    const preview = root.querySelector('.attach-bar [role=progressbar]').ariaLabel;
+    chat._setAttach(null);
+    const errors = [];
+    let requests = 0;
+    chat._toast = (message) => errors.push(message);
+    chat._hass.fetchWithAuth = async () => { requests++; };
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    window.MediaRecorder = class {
+      static isTypeSupported() { return true; }
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable({ data: new Blob([new Uint8Array(65537)]) });
+        this.onstop();
+      }
+    };
+    await chat._startRec();
+    const label = root.querySelector('.rec-time [role=progressbar]').ariaLabel;
+    chat._stopRec(false);
+    return { preview, label, errors, requests };
+  });
+  assert.match(result.preview, /Too large.*64 KB/);
+  assert.match(result.label, /About .* left/);
+  assert.equal(result.requests, 0);
+  assert.deepEqual(result.errors, ['The file is too large (at most 64 KB).']);
+});

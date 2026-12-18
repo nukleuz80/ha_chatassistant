@@ -155,9 +155,21 @@ Unter **Einstellungen → Anrufe & Ton → Mikrofon & Ton** wählst du die Quali
 
 Standard entspricht der bisherigen Signal-Einstellung. Sparsam senkt die Datenmenge um ein Viertel. Hoch verdoppelt die Bitrate für mehr Klangdetails.
 
-HD nutzt die vierfache Standardbitrate. Die Karte stoppt die Aufnahme im Messenger nach fünf Minuten (ca. 4,8 MB in HD), im Anruf-Chat nach drei Minuten (ca. 2,9 MB). Nimmt der Browser mit deutlich höherer Bitrate auf, können lange HD-Nachrichten das Upload-Limit von 15 MB überschreiten. Das gilt auch für Signal.
+### Restzeit und Dateigröße
 
-Die Größen sind Schätzwerte ohne Containerdaten. Manche Browser, insbesondere unter iOS, können die Zielbitrate ignorieren. Lehnt der Browser die Vorgabe ab, versucht die Karte die Aufnahme mit der Browser-Voreinstellung. Vor dem Hochladen prüft sie die tatsächliche Dateigröße. Der Messenger kann die Aufnahme beim Versand erneut komprimieren.
+Der Balken zeigt, wie viel der verfügbaren Aufnahme bereits verbraucht ist. Bei **75 %** wird er orange, bei **88 %** rot. Die Aufnahme endet automatisch, sobald die Zeit oder der Platz knapp wird. Im Messenger sind höchstens fünf Minuten möglich, im Anruf-, Direkt- und Raum-Chat drei Minuten. Bei Bildern und Dateien siehst du vor dem Senden die Größe im Verhältnis zur Grenze. Zu große Anhänge kannst du entfernen und durch kleinere ersetzen.
+
+Die Tabelle enthält Schätzwerte ohne Containerdaten. Anfangs rechnet die Karte mit der gewählten Bitrate plus 5 % für den Container. Safari, insbesondere unter iOS, kann `audioBitsPerSecond` ignorieren oder ablehnen. Dann gilt die Browser-Voreinstellung. Die Karte fordert jede Sekunde einen Datenblock an und berechnet die Rate aus allen empfangenen Bytes einschließlich Container und der verstrichenen Zeit. Sie hält Platz für einen weiteren Block und 1 KiB Abschlussdaten frei. Bei verspäteten Blöcken kann die Restzeit springen. Vor dem Upload prüft die Karte die fertige Datei erneut. Die Messenger können Audio beim Versand umwandeln.
+
+| Versandweg | Grenze und Quelle |
+| --- | --- |
+| Signal, Telegram, WhatsApp, Discord | 15 MiB pro Datei (`MESSENGER_UPLOAD_MAX_BYTES` in `const.py`, geprüft in `views.py`). Auch das [Standardlimit von Discord](https://docs.discord.com/developers/reference#uploading-files) liegt darüber. |
+| Matrix | Der kleinere Wert aus 15 MiB und [`m.upload.size`](https://spec.matrix.org/latest/client-server-api/#get_matrixclientv1mediaconfig). `messenger/matrix.py` fragt zuerst `/_matrix/client/v1/media/config`, dann bei Bedarf `/_matrix/media/v3/config` ab. Das Ergebnis gilt eine Stunde. Ohne Antwort gilt der letzte Wert oder zunächst 15 MiB. Nach fünf Minuten ist eine neue Abfrage möglich. |
+| Anruf und Direktchat | Audio und Video lokal 20 MiB, remote 8 MiB (`CALL_MEDIA_MAX_BYTES` und `CALL_MEDIA_REMOTE_MAX_BYTES` in `call_media.py`). |
+| Raum-Chat über das Relay | Audio und Video 1,5 MiB (`CA_CALL_MEDIA_MAX.room` in `chatassistant-card.js`). Bei verschlüsseltem Audio und Video zieht die Karte auf allen Wegen 16 Byte für den AES-GCM-Tag ab. |
+| Fotos im eigenen Chat | Die Vorschau zählt die Zeichen des verkleinerten JPEG als Base64-Daten-URL. Die Karte verwendet die Grenze von 3 MiB aus `remote_payload.py` (`_MAX_IMAGE_LENGTH`). |
+
+Ein vorgeschalteter Proxy oder Dienst kann kleinere Grenzen setzen, die der Karte unbekannt sind.
 
 ## Nicht stören, Lautlos & Deine Adressen
 

@@ -1351,6 +1351,9 @@
     "messenger_sticker_format": {
       "message": "Choose a WebP or TGS sticker supported by this messenger."
     },
+    "messenger_upload_too_large": {
+      "message": "The file exceeds the server upload limit."
+    },
     "messenger_sticker_invalid": {
       "message": "The sticker file is invalid or too large."
     },

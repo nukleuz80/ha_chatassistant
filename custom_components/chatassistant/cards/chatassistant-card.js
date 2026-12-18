@@ -904,6 +904,8 @@ const CA_UI_CSS = `
   .ca-choice-list small { color: var(--secondary-text-color); }
   .ca-choice-dialog button:disabled { opacity: .5; cursor: default; }
   .ca-dialog:has(.ca-dialog-pre) { width: min(100%, 560px); }
+  .ca-dialog:has(.ca-upload-meter) { max-height: 90dvh; overflow: auto; overflow-wrap: anywhere; }
+  .ca-dialog:has(.ca-upload-meter) .ca-dialog-actions button { min-height: 44px; }
   .ca-dialog:has(.ca-dialog-img) { width: min(100%, 720px); }
   .ca-dialog-img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 8px; object-fit: contain; }
   .ca-dialog-pre { margin: 0; max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-word;
@@ -1241,7 +1243,7 @@ function caToast(root, message, kind = 'info', timeout = 4500) {
  */
 function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelText = caT('Abbrechen'),
   danger = false, focusCancel = false, input = null, options = null, choices = null,
-  pre = null, image = null, wikiPage = null } = {}) {
+  pre = null, image = null, upload = null, wikiPage = null } = {}) {
   return new Promise((resolve) => {
     if (root && root.host && typeof root.host._uiRoot === 'function') {
       root = root.host._uiRoot() || root;
@@ -1253,6 +1255,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     back.innerHTML = `<div class="ca-dialog${choices ? ' ca-choice-dialog' : ''}" role="dialog" aria-modal="true" aria-label="${caEscape(title || caT('Dialog'))}" tabindex="-1"${input?.multiline ? ' data-multiline' : ''}>
       ${title ? `<h3>${caEscape(title)}</h3>` : ''}
       ${message ? `<p>${caEscape(message)}</p>` : ''}
+      ${upload ? caFileMeter(upload.size, upload.limit) : ''}
       ${pre !== null ? `<pre class="ca-dialog-pre" tabindex="0">${caEscape(pre)}</pre>` : ''}
       ${image ? `<img class="ca-dialog-img" src="${caEscape(image)}" alt="${caEscape(title || caT('Bild'))}" />` : ''}
       ${options ? `<select>${options.map((o) => `<option value="${caEscape(o.value)}">${caEscape(o.label)}</option>`).join('')}</select>` : ''}
@@ -1441,6 +1444,79 @@ function caVoiceRecorder(stream, hass) {
     // Some browsers reject the bitrate option. Keep the preferred container.
     return { type, recorder: new MediaRecorder(stream, options) };
   }
+}
+
+// The recorder emits container bytes, including headers. Until the first
+// timeslice allow 5% for framing, then use measured throughput (also on iOS).
+function caTrackVoice(rec, hass, getLimit, maxSeconds, render, stop) {
+  const initialRate = caVoiceBitrate(hass) / 8 * 1.05;
+  let bytes = 0;
+  let measuredAt = 0;
+  let lastSize = 0;
+  const tick = () => {
+    if (rec.recorder.state === 'inactive') return;
+    const limit = getLimit();
+    const elapsed = (performance.now() - rec.start) / 1000;
+    const rate = measuredAt ? bytes / measuredAt : initialRate;
+    // Leave room for one final timeslice and the container trailer.
+    const reserve = Math.max(lastSize, rate) + 1024;
+    const projected = bytes + rate * Math.max(0, elapsed - measuredAt);
+    const remaining = Math.max(0, Math.min(maxSeconds - elapsed, (limit - projected - reserve) / rate));
+    const used = Math.max(elapsed / maxSeconds, projected / Math.max(1, limit - reserve));
+    render(Math.floor(elapsed), caUploadMeter(used, caT('Noch ca. {0}', caVoiceTime(Math.ceil(remaining)))));
+    if (!remaining) stop();
+  };
+  rec.recorder.ondataavailable = ({ data }) => {
+    if (!data?.size) return;
+    rec.chunks.push(data);
+    bytes += data.size;
+    lastSize = data.size;
+    measuredAt = Math.max(0.001, (performance.now() - rec.start) / 1000);
+    tick();
+  };
+  try {
+    rec.recorder.start(1000);
+  } catch {
+    rec.cancel = true;
+    rec.recorder.onstop();
+    return false;
+  }
+  rec.timer = setInterval(tick, 500);
+  tick();
+  return true;
+}
+
+function caVoiceTime(seconds) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function caUploadMeter(used, label) {
+  const color = used >= 0.88 ? 'var(--error-color, #db4437)'
+    : used >= 0.75 ? 'var(--warning-color, #ff9800)' : 'var(--primary-color)';
+  const percent = Math.min(100, Math.round(100 * used));
+  return `<div class="ca-upload-meter" style="font-size:var(--ca-fs-xs);font-variant-numeric:tabular-nums">
+    ${caEscape(label)}
+    <div role="progressbar" aria-label="${caEscape(label)}" aria-valuenow="${percent}"
+      style="height:5px;border-radius:4px;overflow:hidden;background:var(--divider-color, #8885)">
+      <div style="height:100%;width:${percent}%;background:${color}"></div>
+    </div></div>`;
+}
+
+const caUploadFormats = new Map();
+function caUploadSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  const mb = bytes >= 1024 ** 2;
+  const amount = bytes / (mb ? 1024 ** 2 : 1024);
+  const locale = caLocale();
+  if (!caUploadFormats.has(locale)) {
+    caUploadFormats.set(locale, new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }));
+  }
+  return `${caUploadFormats.get(locale).format(amount)} ${mb ? 'MB' : 'KB'}`;
+}
+
+function caFileMeter(size, limit) {
+  const sizes = `${caUploadSize(size)} / ${caUploadSize(limit)}`;
+  return caUploadMeter(size / limit, size > limit ? caT('Zu groß · {0}', sizes) : sizes);
 }
 
 function caExistingStationId() {
@@ -12782,6 +12858,7 @@ class ChatAssistantCard extends HTMLElement {
           <button type="button" role="menuitem" id="btnDictateMenu"><ha-icon icon="mdi:microphone-outline"></ha-icon><span>${caT('Diktieren (Sprache zu Text)')}</span></button>
           ${allowCamera ? `<button type="button" role="menuitem" id="btnLiveCamMenu"><ha-icon icon="mdi:camera-flip-outline"></ha-icon><span>${caT('Kamera-Foto (Live)')}</span></button>` : ''}
         </div>
+        <div id="callVoiceMeter" style="margin:0 12px" hidden></div>
         <div class="chat-bottom wa" id="chatBottom">
           <input type="file" id="fileInput" accept="image/*,video/*,audio/*" style="display: none;" />
           <button type="button" id="btnChatPlus" class="chat-round ghost" title="${caT('Anhängen')}" aria-label="${caT('Anhängen')}" aria-haspopup="menu" aria-expanded="false"><ha-icon icon="mdi:plus"></ha-icon></button>
@@ -12888,26 +12965,21 @@ class ChatAssistantCard extends HTMLElement {
     }
     const dictateMenu = root.getElementById('btnDictateMenu');
     if (dictateMenu) dictateMenu.onclick = () => this._toggleDictation();
+    const capture = async () => {
+      const target = this._chatTarget();
+      const photo = await caCaptureCameraPhoto(this._uiRoot() || root);
+      if (photo) this._previewChatFile(target, null, photo);
+    };
     const liveCamMenu = root.getElementById('btnLiveCamMenu');
-    if (liveCamMenu) {
-      liveCamMenu.onclick = async () => {
-        const photo = await caCaptureCameraPhoto(this._uiRoot() || root);
-        if (photo) this._sendChatMessage(null, photo, { via: 'camera' });
-      };
-    }
+    if (liveCamMenu) liveCamMenu.onclick = capture;
     this._syncChatSendState();
     const liveCamBtn = root.getElementById('btnLiveCam');
-    if (liveCamBtn) {
-      liveCamBtn.onclick = async () => {
-        const photo = await caCaptureCameraPhoto(this._uiRoot() || root);
-        if (photo) this._sendChatMessage(null, photo, { via: 'camera' });
-      };
-    }
+    if (liveCamBtn) liveCamBtn.onclick = capture;
     const photoBtn = root.getElementById('btnPhoto');
     if (photoBtn) {
       photoBtn.onclick = () => {
         const snapshot = this._chat.captureSnapshot(root.getElementById('localVideo'));
-        if (snapshot) this._sendChatMessage(null, snapshot, { via: 'camera' });
+        if (snapshot) this._previewChatFile(this._chatTarget(), null, snapshot);
       };
     }
     const voiceBtn = root.getElementById('btnVoice');
@@ -12918,12 +12990,11 @@ class ChatAssistantCard extends HTMLElement {
         const file = e.target.files[0];
         e.target.value = '';
         if (!file) return;
-        if (/^(video|audio)\//.test(file.type)) {
-          this._sendChatMedia(file);
-          return;
-        }
+        const target = this._chatTarget();
+        if (!target) return;
         try {
-          this._sendChatMessage(null, await caImageToJpeg(file));
+          const image = /^(video|audio)\//.test(file.type) ? null : await caImageToJpeg(file);
+          await this._previewChatFile(target, file, image);
         } catch (err) {
           caToast(this.shadowRoot, caT('Diese Datei kann nicht gesendet werden. Bilder als JPG oder PNG, Videos als MP4 oder WebM.'), 'error');
         }
@@ -13258,12 +13329,28 @@ class ChatAssistantCard extends HTMLElement {
   // ---- videos and voice messages in the call chat (v2.12.0) --------------
   // Room calls send the file through the relay (small), everything else
   // uploads it to Home Assistant and only sends the id.
+  async _previewChatFile(target, file, image) {
+    if (!target || this._chatTarget()?.id !== target.id) return;
+    // Inline JPEG data URLs use the ASCII length cap in remote_payload.py.
+    const size = image ? image.length : file.size;
+    const limit = image ? 3 * 1024 * 1024 : this._callMediaLimit();
+    const ok = await caDialog(this.shadowRoot, {
+      title: file?.name || caT('Foto'), image, upload: { size, limit },
+      confirmText: size > limit ? caT('Schließen') : caT('Senden'),
+      cancelText: size > limit ? '' : caT('Abbrechen'),
+    });
+    if (!ok || size > limit || this._chatTarget()?.id !== target.id) return;
+    if (image) this._sendChatMessage(null, image, file ? {} : { via: 'camera' });
+    else this._sendChatMedia(file);
+  }
+
   _callMediaLimit() {
     const target = this._chatTarget();
-    if (target && target.room) return CA_CALL_MEDIA_MAX.room;
-    if (!target || this._isConference) return CA_CALL_MEDIA_MAX.local;
-    const station = (this._stations || []).find((item) => item.station_id === target.id);
-    return station && station.is_remote ? CA_CALL_MEDIA_MAX.remote : CA_CALL_MEDIA_MAX.local;
+    // call_media.py limits the ciphertext. AES-GCM appends a 128-bit tag.
+    const tag = target && (target.direct || !this._isConference) ? 16 : 0;
+    if (target?.room) return CA_CALL_MEDIA_MAX.room - tag;
+    const station = (this._stations || []).find((item) => item.station_id === target?.id);
+    return (station?.is_remote ? CA_CALL_MEDIA_MAX.remote : CA_CALL_MEDIA_MAX.local) - tag;
   }
 
   async _sendChatMedia(blob, { voice = false, duration = null, fwd = false } = {}) {
@@ -13582,6 +13669,8 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _swapVoiceBtn() {
+    const meter = this.shadowRoot.getElementById('callVoiceMeter');
+    if (meter) meter.hidden = !this._callRec;
     const old = this.shadowRoot.getElementById('btnVoice');
     if (!old) return;
     old.outerHTML = this._callVoiceBtnHtml();
@@ -13599,11 +13688,16 @@ class ChatAssistantCard extends HTMLElement {
       caToast(this.shadowRoot, caT('Dieser Browser kann keine Sprachnachrichten aufnehmen.'), 'error');
       return;
     }
+    const targetId = this._chatTarget()?.id;
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
       caToast(this.shadowRoot, caT('Kein Zugriff aufs Mikrofon.'), 'error');
+      return;
+    }
+    if (this._callRec || this._chatTarget()?.id !== targetId) {
+      stream.getTracks().forEach((track) => track.stop());
       return;
     }
     let recording;
@@ -13615,30 +13709,28 @@ class ChatAssistantCard extends HTMLElement {
       return;
     }
     const { recorder, type } = recording;
-    const rec = { recorder, stream, chunks: [], start: Date.now(), cancel: false };
-    recorder.ondataavailable = (e) => { if (e.data && e.data.size) rec.chunks.push(e.data); };
+    const rec = { recorder, stream, chunks: [], start: performance.now(), cancel: false };
     recorder.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
       clearInterval(rec.timer);
       if (this._callRec === rec) this._callRec = null;
       this._sendChatActivity('idle');
       this._swapVoiceBtn();
-      const duration = (Date.now() - rec.start) / 1000;
-      if (rec.cancel || duration < 0.8 || !rec.chunks.length) return;
+      const duration = (performance.now() - rec.start) / 1000;
+      if (rec.cancel || this._chatTarget()?.id !== targetId || duration < 0.8 || !rec.chunks.length) return;
       const mime = (recorder.mimeType || type || 'audio/webm').split(';')[0];
       this._sendChatMedia(new Blob(rec.chunks, { type: mime }), { voice: true, duration: Math.round(duration * 10) / 10 });
     };
-    this._sendChatActivity('speaking');
-    rec.timer = setInterval(() => {
-      const sec = Math.floor((Date.now() - rec.start) / 1000);
+    this._callRec = rec;
+    this._swapVoiceBtn();
+    const started = caTrackVoice(rec, this._hass, () => this._callMediaLimit(), CA_CALL_VOICE_MAX_S, (sec, html) => {
       this._sendChatActivity('speaking');
       const clock = this.shadowRoot.getElementById('recClock');
-      if (clock) clock.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-      if (sec >= CA_CALL_VOICE_MAX_S) this._stopCallVoice(false);
-    }, 500);
-    this._callRec = rec;
-    recorder.start(1000);
-    this._swapVoiceBtn();
+      if (clock) clock.textContent = caVoiceTime(sec);
+      const meter = this.shadowRoot.getElementById('callVoiceMeter');
+      if (meter) { meter.hidden = false; meter.innerHTML = html; }
+    }, () => this._stopCallVoice(false));
+    if (!started) caToast(this.shadowRoot, caT('Aufnahme konnte nicht gestartet werden.'), 'error');
   }
 
   // ---- Message menu (v2.51.0) ----------------------------------------------
@@ -20165,7 +20257,7 @@ class ChatAssistantCard extends HTMLElement {
                   <option value="64000">${caT('Hoch')} · 64 kbit/s</option>
                   <option value="128000">${caT('HD')} · 128 kbit/s</option>
                 </select>
-                <div class="ca-dev-hint" id="voiceQualityHint">${caT('Pro Minute etwa 180 kB (Sparsam), 240 kB (Standard), 480 kB (Hoch) oder 960 kB (HD). Nimmt der Browser mit höherer Bitrate auf, können lange HD-Aufnahmen das Upload-Limit von 15 MB überschreiten.')}</div>
+                <div class="ca-dev-hint" id="voiceQualityHint">${caT('Pro Minute etwa 180 kB (Sparsam), 240 kB (Standard), 480 kB (Hoch) oder 960 kB (HD). Die Restzeit berücksichtigt das Upload-Limit (maximal 15 MB im Messenger) und die gemessene Datenrate.')}</div>
               </div>
 
               <div class="ca-dev-box ca-ring-box">
@@ -22176,7 +22268,13 @@ class ChatAssistantMessenger extends HTMLElement {
       this._errors = res.errors || {};
       for (const chat of this._chats) {
         this._setTyping(chat.module, chat.id, chat.typing_remaining_ms);
-        if (this._isOpen(chat.module, chat.id)) this._open.presence = chat.presence;
+        if (this._isOpen(chat.module, chat.id)) {
+          this._open.presence = chat.presence;
+          if (chat.upload_max_bytes && chat.upload_max_bytes !== this._open.upload_max_bytes) {
+            this._open.upload_max_bytes = chat.upload_max_bytes;
+            if (this._attach) this._setAttach(this._attach);
+          }
+        }
       }
     } catch (err) {
       this._errors = { all: (err && err.message) || caT('Fehler') };
@@ -23263,12 +23361,20 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
+  _uploadLimit() {
+    // const.py MESSENGER_UPLOAD_MAX_BYTES, capped by Matrix media config.
+    if (this._open?.module !== 'matrix') return CA_MSG_UPLOAD_MAX;
+    const server = this._open.upload_max_bytes
+      || this._chats.find((chat) => chat.module === 'matrix' && chat.upload_max_bytes)?.upload_max_bytes;
+    return server > 0 ? Math.min(server, CA_MSG_UPLOAD_MAX) : CA_MSG_UPLOAD_MAX;
+  }
+
   async _upload(file, { caption = '', voice = false, reportError } = {}) {
     const chat = this._open;
     if (!chat || !file || !this._supports(voice ? 'voice_send' : 'media_send')) return false;
     const error = reportError || ((text) => this._toast(text));
-    if (file.size > CA_MSG_UPLOAD_MAX) {
-      error(caT('Die Datei ist zu groß (höchstens 15 MB).'));
+    if (file.size > this._uploadLimit()) {
+      error(caT('Die Datei ist zu groß (höchstens {0}).', caUploadSize(this._uploadLimit())));
       return false;
     }
     const reply = this._reply;
@@ -23351,11 +23457,11 @@ class ChatAssistantMessenger extends HTMLElement {
     if (!bar) return;
     bar.hidden = !file;
     if (!file) { bar.innerHTML = ''; this._renderComposer(); return; }
-    const isImage = /^image\/(jpeg|png|webp|gif)$/.test(file.type);
+    const isImage = file.size <= this._uploadLimit() && /^image\/(jpeg|png|webp|gif)$/.test(file.type);
     if (isImage) this._attachUrl = URL.createObjectURL(file);
     bar.innerHTML = `
       ${isImage ? `<img class="thumb" alt="" src="${caEscape(this._attachUrl)}">` : '<span class="file-icon"><ha-icon class="ca-i" icon="mdi:paperclip"></ha-icon></span>'}
-      <div class="bar-text"><strong>${caEscape(file.name || caT('Bild'))}</strong><span>${caT('{0} · Text wird als Bildunterschrift gesendet', caEscape(caMsgSize(file.size)))}</span></div>
+      <div class="bar-text"><strong>${caEscape(file.name || caT('Bild'))}</strong>${caFileMeter(file.size, this._uploadLimit())}<span>${caT('Text wird als Bildunterschrift gesendet')}</span></div>
       <button type="button" class="icon-btn" data-act="cancel-attach" aria-label="${caT('Anhang entfernen')}"><ha-icon icon="mdi:close"></ha-icon></button>`;
     this._renderComposer();
   }
@@ -23380,7 +23486,7 @@ class ChatAssistantMessenger extends HTMLElement {
     send.dataset.mode = mic ? 'mic' : 'send';
     send.innerHTML = this._sending ? '…' : `<ha-icon icon="mdi:${mic ? 'microphone' : 'send'}"></ha-icon>`;
     send.setAttribute('aria-label', mic ? caT('Sprachnachricht aufnehmen') : caT('Senden'));
-    send.disabled = this._sending || readOnly;
+    send.disabled = this._sending || readOnly || this._attach?.size > this._uploadLimit();
     const attach = root.querySelector('.attach');
     const hasMenu = this._hasAttachmentMenu();
     attach.hidden = !this._supports('media_send') && !hasMenu;
@@ -23650,6 +23756,15 @@ class ChatAssistantMessenger extends HTMLElement {
       </form>`;
     const form = dialog.querySelector('form');
     dialog.setAttribute('aria-labelledby', 'rich-attachment-title');
+    if (kind === 'animation') {
+      const preview = document.createElement('div');
+      form.querySelector('fieldset').append(preview);
+      form.elements.file.onchange = () => {
+        const file = form.elements.file.files[0];
+        preview.innerHTML = file ? caFileMeter(file.size, this._uploadLimit()) : '';
+        form.querySelector('[type=submit]').disabled = file?.size > this._uploadLimit();
+      };
+    }
     if (kind === 'contact') this._loadContactChoices(form);
     if (kind === 'poll') this._wirePollFields(form);
     form.querySelector('[data-cancel]').onclick = () => dialog.close();
@@ -23759,8 +23874,8 @@ class ChatAssistantMessenger extends HTMLElement {
         reportError(caT('Wähle eine Datei in einem der angegebenen Formate.'));
         return;
       }
-      if (file.size > CA_MSG_UPLOAD_MAX) {
-        reportError(caT('Die Datei ist zu groß (höchstens 15 MB).'));
+      if (file.size > this._uploadLimit()) {
+        reportError(caT('Die Datei ist zu groß (höchstens {0}).', caUploadSize(this._uploadLimit())));
         return;
       }
       command = 'send_sticker';
@@ -24036,11 +24151,16 @@ class ChatAssistantMessenger extends HTMLElement {
   async _startRec() {
     if (this._rec || this._sending || !this._open || !this._supports('voice_send')) return;
     if (!this._canRecord()) { this._toast(caT('Aufnehmen wird von diesem Browser nicht unterstützt.')); return; }
+    const chat = this._open;
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
       this._toast(caT('Kein Zugriff auf das Mikrofon (Freigabe im Browser/der App erlauben).'));
+      return;
+    }
+    if (this._rec || this._open !== chat) {
+      stream.getTracks().forEach((track) => track.stop());
       return;
     }
     let recording;
@@ -24052,9 +24172,7 @@ class ChatAssistantMessenger extends HTMLElement {
       return;
     }
     const { recorder, type } = recording;
-    const chat = this._open;
-    const rec = { recorder, stream, chunks: [], start: Date.now(), cancel: false, timer: null };
-    recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size) rec.chunks.push(ev.data); };
+    const rec = { recorder, stream, chunks: [], start: performance.now(), cancel: false, timer: null };
     recorder.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
       clearInterval(rec.timer);
@@ -24066,17 +24184,12 @@ class ChatAssistantMessenger extends HTMLElement {
       this._upload(new File(rec.chunks, `voice.${ext}`, { type: mime }), { voice: true });
     };
     this._rec = rec;
-    const clock = this.shadowRoot.querySelector('.rec-time');
-    const tick = () => {
-      const ms = Date.now() - rec.start;
-      const sec = Math.floor(ms / 1000);
-      clock.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-      if (ms >= CA_MSG_REC_MAX_MS) this._stopRec(false);
-    };
-    tick();
-    rec.timer = setInterval(tick, 500);
-    recorder.start(1000);
     this._renderComposer();
+    const started = caTrackVoice(rec, this._hass, () => this._uploadLimit(), CA_MSG_REC_MAX_MS / 1000, (sec, html) => {
+      const clock = this.shadowRoot.querySelector('.rec-time');
+      if (clock) clock.innerHTML = caVoiceTime(sec) + html;
+    }, () => this._stopRec(false));
+    if (!started) this._toast(caT('Aufnahme konnte nicht gestartet werden.'));
   }
 
   _stopRec(cancel) {
@@ -24085,7 +24198,6 @@ class ChatAssistantMessenger extends HTMLElement {
     rec.cancel = cancel;
     try {
       if (rec.recorder.state !== 'inactive') rec.recorder.stop();
-      else rec.recorder.onstop();
     } catch (err) {
       rec.stream.getTracks().forEach((t) => t.stop());
       clearInterval(rec.timer);
@@ -25718,7 +25830,7 @@ class ChatAssistantMessenger extends HTMLElement {
           <div class="rec-bar" hidden>
             <button type="button" class="icon-btn" data-act="rec-cancel" aria-label="${caT('Aufnahme verwerfen')}"><ha-icon icon="mdi:delete-outline"></ha-icon></button>
             <span class="rec-dot"></span>
-            <span class="rec-time">0:00</span>
+            <div class="rec-time">0:00</div>
             <button type="button" class="rec-send" data-act="rec-send" aria-label="${caT('Sprachnachricht senden')}"><ha-icon icon="mdi:send"></ha-icon></button>
           </div>
           <form class="composer">
@@ -28557,7 +28669,7 @@ function caEnTexts() {
     'Standard': 'Standard',
     'Hoch': 'High',
     'HD': 'HD',
-    'Pro Minute etwa 180 kB (Sparsam), 240 kB (Standard), 480 kB (Hoch) oder 960 kB (HD). Nimmt der Browser mit höherer Bitrate auf, können lange HD-Aufnahmen das Upload-Limit von 15 MB überschreiten.': 'About 180 kB (Economy), 240 kB (Standard), 480 kB (High) or 960 kB (HD) per minute. If the browser records at a higher bitrate, long HD recordings may exceed the 15 MB upload limit.',
+    'Pro Minute etwa 180 kB (Sparsam), 240 kB (Standard), 480 kB (Hoch) oder 960 kB (HD). Die Restzeit berücksichtigt das Upload-Limit (maximal 15 MB im Messenger) und die gemessene Datenrate.': 'About 180 kB (Economy), 240 kB (Standard), 480 kB (High) or 960 kB (HD) per minute. Time remaining reflects the upload limit (up to 15 MB in messengers) and the measured data rate.',
     'Standard des Systems': 'System default',
     'Keine Geräte gefunden': 'No devices found',
     'Gespeichertes Gerät': 'Saved device',
@@ -29258,10 +29370,12 @@ function caEnTexts() {
     'Keine Berechtigung zum Hochladen. Bitte prüfe deine Anmeldung.': 'Upload permission denied. Please check that you are signed in.',
     'Zeitüberschreitung beim Senden. Bitte prüfe den Chat vor einem erneuten Versuch.': 'Sending timed out. Please check the chat before trying again.',
     'Der Server hat den Upload abgelehnt. Bitte prüfe die Verbindung und die Servereinstellungen.': 'The server rejected the upload. Please check the connection and server settings.',
-    'Die Datei ist zu groß (höchstens 15 MB).': 'The file is too large (at most 15 MB).',
+    'Die Datei ist zu groß (höchstens {0}).': 'The file is too large (at most {0}).',
+    'Noch ca. {0}': 'About {0} left',
+    'Zu groß · {0}': 'Too large · {0}',
     'Sprachnachricht wird gesendet …': 'Sending voice message …',
     'Antwort': 'Reply',
-    '{0} · Text wird als Bildunterschrift gesendet': '{0} · text is sent as the caption',
+    'Text wird als Bildunterschrift gesendet': 'Text will be sent as the caption',
     'Anhang entfernen': 'Remove attachment',
     '1 geplante Nachricht': '1 scheduled message',
     '{0} geplante Nachrichten': '{0} scheduled messages',
