@@ -33,14 +33,14 @@ Live-Untertitel im Gespräch, automatische Abschrift von Sprachnachrichten, Gesp
 
 ## 3. Sprachnachrichten abschreiben
 
-* Eingehende Sprachnachrichten in **Telegram**, **WhatsApp**, **Signal** und **Matrix** werden (sofern unter *Konfigurieren → Transkription* aktiviert) automatisch abgeschrieben und unter der Sprechblase angezeigt.
+* Eingehende Sprachnachrichten in **Telegram**, **WhatsApp**, **Signal** und **Matrix** werden (sofern unter *Konfigurieren → 🤖 KI & Mitschrift → Transkription* aktiviert) automatisch abgeschrieben und unter der Sprechblase angezeigt.
 * Ist die Automatik aus, startet ein Tipp auf **`📝 Text`** die Abschrift bei Bedarf.
 * Auch mehrminütige Sprachnachrichten werden in Abschnitten vollständig transkribiert.
 * **Cache & Datenschutz:** Abgeschriebene Sprachnachrichten liegen zwischengespeichert in `.storage/chatassistant.transcripts` (maximal **3000 Einträge**) und sind nur für Administratoren sichtbar.
 
 ## 4. Gesprächsprotokolle & Reiter „Protokolle“ (seit v2.11.0 / v2.11.51)
 
-Ist unter *Konfigurieren → Transkription* **Gesprächsprotokolle speichern** aktiv:
+Ist unter *Konfigurieren → 🤖 KI & Mitschrift → Transkription* **Gesprächsprotokolle speichern** aktiv:
 * Während des Mitschreibens öffnet der Knopf **Verlauf** oben im Gespräch den bisherigen Text aller Teilnehmer.
 * Verlässt jemand eine Konferenz früher, erhält er den Teil bis zum Verlassen; am Ende bekommen alle das vollständige Protokoll.
 * **Reiter „Protokolle“:** Jeder Teilnehmer sieht seine Protokolle auf allen eigenen Geräten (Administratoren sehen alle), inklusive Vorschau des neuesten Protokolls im Reiter **Chat** und Suchfunktion ab 5 Protokollen.
@@ -51,7 +51,7 @@ Ist unter *Konfigurieren → Transkription* **Gesprächsprotokolle speichern** a
 
 ### Automatische KI-Gesprächszusammenfassung (seit v1.8)
 
-* Unter *Konfigurieren → 🤖 KI-Assistent* wählst du den Assistenten aus der Liste der installierten (OpenAI, Google AI, Anthropic, Ollama …) und schaltest **Anrufe automatisch zusammenfassen** ein. Ab Werk ist das aus; Installationen vor v2.61.11 behalten ihre bisherige Einstellung.
+* Unter *Konfigurieren → 🤖 KI & Mitschrift → 🤖 KI-Assistent* wählst du den Assistenten aus der Liste der installierten (OpenAI, Google AI, Anthropic, Ollama …) und schaltest **Anrufe automatisch zusammenfassen** ein. Ab Werk ist das aus; Installationen vor v2.61.11 behalten ihre bisherige Einstellung.
 * 🌍 Verlässt das Haus: Ist der Assistent ein Cloud-Dienst, geht die ganze Mitschrift dorthin.
 * Das Ergebnis (1–3 Sätze) erscheint im Reiter **Anrufe**, im Sensor `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung` (das Attribut `transcript` wird aus Datenschutzgründen **nicht** im Recorder gespeichert) und löst das Event `chatassistant_ai_summary_ready` aus.
 
@@ -76,7 +76,7 @@ Ist die Integration [Brainstorm](https://github.com/nukleuz80/ha_brainstorm) ins
 * Was in Brainstorm schon offen ist, steht grau mit „schon offen in …“ da. In der Protokoll-Liste zeigt 💡 mit Zahl, wie viele Einträge übernommen wurden.
 
 
-Die automatische Auswertung braucht einen unterstützten Conversation-Agenten **ohne Zugriff auf die Gerätesteuerung**. Wähle ihn unter **Konfigurieren → KI-Assistent**. Aktiviere unter **Transkription** das Speichern von Protokollen. Für Brainstorm brauchst du außerdem die [Brainstorm-Integration](https://github.com/nukleuz80/ha_brainstorm) mit aktivem Datenschutzmodus und eine private Kategorie ohne Synchronisierung.
+Die automatische Auswertung braucht einen unterstützten Conversation-Agenten **ohne Zugriff auf die Gerätesteuerung**. Wähle ihn unter **Konfigurieren → 🤖 KI & Mitschrift → KI-Assistent**. Aktiviere unter **Transkription** das Speichern von Protokollen. Für Brainstorm brauchst du außerdem die [Brainstorm-Integration](https://github.com/nukleuz80/ha_brainstorm) mit aktivem Datenschutzmodus und eine private Kategorie ohne Synchronisierung.
 
 ### Automatische Brainstorm-Vorschläge
 
@@ -89,7 +89,7 @@ Wenn keine Vorschläge erscheinen, prüfe, ob das Gespräch gespeichert wurde, a
 
 ## Wochenrückblick
 
-Unter **Konfigurieren → Wochenrückblick** kannst du eine Auswertung gespeicherter Gesprächsprotokolle der letzten sieben Tage einschalten. Wähle Wochentag, Uhrzeit und einen unterstützten KI-Assistenten ohne Gerätesteuerung. Die Uhrzeit gilt in der Zeitzone von Home Assistant. Standard ist Sonntag, 18 Uhr.
+Unter **Konfigurieren → 🤖 KI & Mitschrift → Wochenrückblick** kannst du eine Auswertung gespeicherter Gesprächsprotokolle der letzten sieben Tage einschalten. Wähle Wochentag, Uhrzeit und einen unterstützten KI-Assistenten ohne Gerätesteuerung. Die Uhrzeit gilt in der Zeitzone von Home Assistant. Standard ist Sonntag, 18 Uhr.
 
 Als Administrator kannst du die Auswertung zusätzlich mit [`chatassistant.weekly_review`](Dienste-und-Ereignisse#chatassistantweekly_review) abrufen. Die Antwort enthält Zeitraum, Anzahl der Protokolle, Zusammenfassung und offene Punkte. Sind passende offene Einträge in Brainstorm vorhanden, werden sie gekennzeichnet. Die letzte Auswertung liegt lokal im Home-Assistant-Speicher. Der Rückblick bezieht die lokal gespeicherten Protokolle ein. Aktiviere ihn nur, wenn du diese Protokolle an den gewählten Assistenten geben darfst. Wenn der Rückblick leer ist, prüfe, ob in den letzten sieben Tagen Protokolle gespeichert wurden.
 

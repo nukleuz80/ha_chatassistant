@@ -6,7 +6,7 @@ Die 22 Einstellungsseiten findest du unter **Einstellungen → Geräte & Dienste
 
 ## Hauptmenü
 
-Wähle einen Bereich und dann eine Seite. **Telefon** und **Freunde & Fernzugriff** öffnen direkt ein Formular. ✅ bedeutet aktiv oder eingerichtet, – bedeutet aus oder nicht eingerichtet.
+Wähle einen der acht Bereiche anhand seines Symbols und dann eine Seite. **Telefon** und **Freunde & Fernzugriff** öffnen direkt ein Formular. ✅ bedeutet aktiv oder eingerichtet, – bedeutet aus oder nicht eingerichtet.
 
 **↩ Zurück** im Untermenü führt zum Hauptmenü. Im Formular ist der Schalter standardmäßig aus. Schalte ihn ein, um nach dem Speichern im Menü zu bleiben. Ohne den Schalter endet der Dialog nach dem Speichern. Schließe mehrstufige Eingaben wie die Telegram-Anmeldung zuerst ab. **✅ Fertig** beendet den Dialog. Bereits gespeicherte Änderungen bleiben erhalten.
 
@@ -49,6 +49,8 @@ Unter **Erweitert** findest du die Mitschrift des Türassistenten, den Ansagetex
 
 Unter **Auf allen HA-Seiten** kannst du pro Gerät auch **Neue Nachrichten** einschalten. Dann erscheinen auf Seiten ohne Karte der Absender und die erste Zeile. Tippe auf den Hinweis, um den Chat zu öffnen. Die Vorschau ist standardmäßig aus.
 
+Eine passive Station nimmt auch am Rundruf nicht teil. Änderungen am Gerätenamen erscheinen in der Stationsliste.
+
 <a name="3-bildschirmfreigabe-screen_share"></a>
 
 ## 3. 🖥️ Bildschirmfreigabe (`screen_share`)
@@ -62,7 +64,7 @@ Unter **Auf allen HA-Seiten** kannst du pro Gerät auch **Neue Nachrichten** ein
 | HA-App für iOS oder Android, Handy-Browser | Nur zuschauen | Nein |
 | HA-App am Mac | Ungetestet | Ungetestet |
 
-Nach Umsetzung von [#275](https://github.com/nukleuz80/ha_chatassistant/issues/275) bleibt der Knopf auf Mobilgeräten ausgegraut. Ein Hinweis erklärt, warum du nur zuschauen kannst.
+Ist die Freigabe eingeschaltet, bleibt der Knopf bei fehlender Berechtigung, unsicherer Verbindung oder ungeeignetem Gerät ausgegraut. Tippe darauf, um den Grund und Hinweise zur Abhilfe zu sehen. Bei vollständig ausgeschalteter Freigabe ist der Knopf ausgeblendet.
 
 Home Assistant prüft vor jeder Freigabe die Berechtigung. Was du zeigst, wählst du beim [Teilen in der Anrufleiste](Dashboard-Karten-und-Bedienung#bildschirm-teilen) im Browser aus.
 

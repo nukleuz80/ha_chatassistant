@@ -19,7 +19,8 @@ ChatAssistant runs locally in your Home Assistant. Audio and video between your 
 | Announcements and read aloud on Echo | Announcement text with names to Amazon | off |
 | Messenger modules | Your messages to the respective service (as in the app) | off |
 | Share location in a messenger | Coordinates and, for a zone, its name go to the messenger chat. Opening a location card passes coordinates to OpenStreetMap. | Only when used |
-| Local link previews (v2.74.2) | On request, Home Assistant contacts the public site directly to fetch preview details. It skips addresses on the home network. | Option on. Display of these previews in the card will follow in a later release. |
+| [Local link previews](Messenger-Modules#local-link-previews) | Home Assistant contacts the public site directly while you type and when a message comes into view. Images also go through Home Assistant. Home network addresses are skipped. | on |
+| AI door assistant | With local processing, speech and replies stay in the home. Approved Telegram chats receive the transcript and optionally a photo. Push and Echo can share the visit type. | off |
 | Xplora watch | Messages, media and synced changes to Xplora | Only when used |
 | Read receipts and typing indicators | Whether you have read a chat or are typing | off |
 | Room code | Room code and connection details to 0.peerjs.com | only when used |

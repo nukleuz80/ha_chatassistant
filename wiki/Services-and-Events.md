@@ -83,7 +83,7 @@ data:
 
 ### `chatassistant.read_unread`
 
-Reads unread messenger chats on an Echo or speaker and marks them as read afterwards (only locally without read receipts). Administrators only. Voice and speakers: *Configure → 🔊 Read aloud*.
+Reads unread messenger chats on an Echo or speaker and marks them as read afterwards (only locally without read receipts). Administrators only. Voice and speakers: *Configure → 🔔 Notifications & announcements → 🔊 Read aloud*.
 
 | Field | Required | Description |
 | :--- | :--- | :--- |
@@ -211,11 +211,11 @@ Fired on intercom call lifecycle events and saved transcripts:
 
 ### `chatassistant_phone_event`
 
-Fired since **v2.32.0** for FRITZ!Box landline calls:
+This event reports calls and connection issues. If the Telefon app is unreachable via AMI for two minutes, ChatAssistant emits `ami_unreachable` as both `action` and `reason` and creates a repair issue. Reconnection triggers `ami_recovered`. These events omit call details.
 
 | Field | Values / Example |
 | :--- | :--- |
-| `action` | `incoming`, `outgoing`, `answered`, `ended`, `hold`, `unhold`, `transferred`, `transferred_in`, `fritz_unreachable`, `fritz_recovered` |
+| `action` | `incoming`, `outgoing`, `answered`, `ended`, `hold`, `unhold`, `transferred`, `transferred_in`, `fritz_unreachable`, `fritz_recovered`, `ami_unreachable`, `ami_recovered` |
 | `direction` | `in` or `out` |
 | `number` | Phone number |
 | `name` | Contact name (from FRITZ!Box phone book or caller ID) |
@@ -263,8 +263,6 @@ Returns metadata, mute/pin state, media/document/link counts, and optional membe
 
 Response: `{name, kind, avatar?, description?, members?: [{id, name, admin?}], muted, pinned, counts: {media, documents, links}}`. `kind` is `direct`, `group`, or `channel`. `members` is omitted when the module does not provide it.
 
-## Messenger WebSocket Commands
-
 ### `chatassistant/messenger/search_all`
 
 Searches all enabled messenger modules and the local SQLite archive in parallel (admin users only). Slow or failing modules do not block other results and are reported under `errors[module]`. Live and archive hits are merged without duplicates, newest first.
@@ -278,3 +276,15 @@ Searches all enabled messenger modules and the local SQLite archive in parallel 
 | `before` | No | – | Paging cursor (`next_before` from previous response or timestamp) |
 
 Response: `{messages, has_more, next_before, errors}`. Each hit includes `module`, `chat_id`, `chat_name`, `message_id`, `ts`, `sender`, `kind`, `snippet` (`{text, matches: [{start, end}]}` without HTML), plus existing `media`, `file`, `link`, `links`, and `anchor` fields when present.
+
+### `chatassistant/messenger/messages`
+
+As an administrator, supply `module`, `chat_id` and the archive hit ID as `archive_context_id`. The `messages` field returns the hit with up to 20 messages on each side in chronological order.
+
+### Multiple messages and groups
+
+These WebSocket commands require administrator privileges and support from the relevant module.
+
+* `chatassistant/messenger/delete_many` deletes messages from one chat. Supply `module`, `chat_id` and a list of 1 to 50 IDs in `message_ids`.
+* `chatassistant/messenger/forward_many` forwards the selection. Add `target_module` and `target_chat_id`. For both commands, check `ok` and, on failure, `error` for each ID in `results`.
+* `chatassistant/messenger/group_member_tag` takes `module`, `chat_id`, `member_id` and a `tag` of up to 32 characters. An empty string clears the tag. The messenger reports group changes internally as `group_changed` with details in `group_event`.

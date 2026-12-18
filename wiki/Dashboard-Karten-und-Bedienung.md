@@ -66,12 +66,12 @@ cards:
 ## Reiter der Karte (`layout: detail`)
 
 * **Chat:** Hauskonferenz (`👥 Hauskonferenz`), Rundruf (`📢 Alle anrufen`), letztes Gesprächsprotokoll, verbundene Stationen (inkl. Benutzername und Status wie *Bereit*, *Bereit · lautlos*, *Klingelt*, *Im Gespräch*), **Freunde** und aktiver **Raum-Code**.
-* **Protokolle:** Gespeicherte Gesprächsmitschriften (ab fünf Protokollen mit Suchfeld), Vorschau und Export als Text (`.txt`), Markdown (`.md`) oder Untertitel (`.vtt`) sowie KI-Assistent (siehe [Transkription, Protokolle & KI](Transkription-Protokolle-und-KI)).
+* **Protokolle:** Gespeicherte Gesprächsmitschriften (ab fünf Protokollen mit Suchfeld), Vorschau und Export als Text (`.txt`), Markdown (`.md`) oder Untertitel (`.vtt`) sowie KI-Assistent (siehe [Transkription, Protokolle & KI](Transkription-Protokolle-und-KI)). Die Zahl zeigt neue Protokolle seit dem letzten Öffnen. Öffnen setzt sie für dein HA-Profil auf allen Geräten zurück.
 * **Anrufe:** Haushaltsweites Anrufbuch mit Status (*Angenommen*, *Verpasst*, *Abgelehnt*), Schnappschuss-Lightbox und KI-Zusammenfassung.
 * **Statistik:** Auswertung von Gesprächszeiten, Annahmequote, Top-Kontakten, Wochentag × Uhrzeit und (für Admins mit aktiviertem Zähler) Messenger-Nachrichten. Pro Gerät unter **⚙️ Einstellungen** ausblendbar.
 * **Telefon:** Erscheint, sobald [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox) aktiviert ist (Wählfeld, Kontakt-Suche, letzte Festnetz-Anrufe, `*43` Echo-Test).
-* **Messenger-Reiter:** Eigene Reiter für jedes aktive Modul (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, **Discord**), nur für Administratoren sichtbar (und über `show_chats: false` pro Karte ausblendbar).
-* **⚙️ Einstellungen:** Gerätename, Nicht stören, Lautlos, Mikrofon & Ton (Geräteauswahl, Audio-DSP, Test, Klingeltöne), [Türklingel auf allen HA-Seiten](Türklingel), Transkription testen, Raum-Code, Remote und *Deine Adressen*.
+* **Messenger-Reiter:** Eigene Reiter für jedes aktive Modul (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**), nur für Administratoren sichtbar (und über `show_chats: false` pro Karte ausblendbar).
+* **⚙️ Einstellungen:** Gerätename, Nicht stören, Lautlos, Mikrofon & Ton (Geräteauswahl, Audio-DSP, Test, Klingeltöne), [🧪 Auf allen HA-Seiten → Türklingel](Türklingel), Transkription testen, Raum-Code, Remote und *Deine Adressen*.
 
 * **Kameras:** Eine eigene Ansicht je eingerichteter Kamera oder Türklingel. Siehe [Kamera-Reiter](Türklingel#kamera-reiter).
 * **Xplora:** Chat und weitere Ansichten je freigegebener Uhr. Siehe [Xplora-Uhr](Xplora-Uhr).
@@ -86,13 +86,13 @@ cards:
 ## Anrufliste und eigene Seite
 
 * Der Reiter **Anrufe** zeigt zuerst die letzten 50 Anrufe; **„Ältere Anrufe anzeigen“** lädt weitere dazu.
-* Unter *Konfigurieren → 🧩 Karte anzeigen* legt ChatAssistant eine eigene Seite in der Seitenleiste an (Adresse `/chatassistant-app`) oder fügt die Karte oben in eine Ansicht eines deiner Dashboards ein. Ein selbst angelegtes Dashboard `/chatassistant` bleibt unberührt.
+* Unter *Konfigurieren → 🏠 Hausfunk & Karte → 🧩 Karte anzeigen* legt ChatAssistant eine eigene Seite in der Seitenleiste an (Adresse `/chatassistant-app`) oder fügt die Karte oben in eine Ansicht eines deiner Dashboards ein. Ein selbst angelegtes Dashboard `/chatassistant` bleibt unberührt.
 
 ## Gerätename & Benutzernamen
 
 * Ohne `station_name` vergibt die Karte einen Gerätenamen (`iPhone`, `iPad`, `Windows-PC`, `Android-Tablet` …) und nummeriert bei Gleichstand automatisch hoch (`iPhone 2`).
 * Ein Tipp auf **✏️** oben rechts ändert den Namen **nur für dieses eine Gerät** und hat Vorrang vor `station_name`.
-* Ist unter *Konfigurieren → 📢 Ansagen auf Echo & Benutzernamen* **Benutzernamen neben dem Gerätenamen zeigen** aktiv, steht der angemeldete HA-Benutzer in Klammern dahinter, z. B. `Windows-PC (Demo)`.
+* Ist unter *Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 📢 Ansagen auf Echo & Benutzernamen* **Benutzernamen neben dem Gerätenamen zeigen** aktiv, steht der angemeldete HA-Benutzer in Klammern dahinter, z. B. `Windows-PC (Demo)`.
 
 ## Aufgeräumte Anrufleiste (`⋯`) & Stumm-Erkennung
 
@@ -146,10 +146,10 @@ Unter **⚙️ Einstellungen → Anrufe & Ton → Mikrofon & Ton**:
 
 * **Lautlos-Modus (⚙️ → Lautlos):** Anrufe erscheinen auf dem Bildschirm, klingeln aber ohne Ton, ohne Echo-Ansage und mit stiller Push (`1 Stunde`, `8 Stunden`, `Bis 7 Uhr`, `Bis zum Ausschalten`). Siehe auch [Anrufbuch, Statistik & Push](Anrufbuch-Statistik-und-Push).
 * **Nicht stören (DND):** Lehnt Anrufe ab und schließt die Station aus Rundrufen aus – ebenfalls mit Laufzeit (`1 Stunde`, `8 Stunden`, `Bis 7 Uhr`, `Bis zum Ausschalten`).
-* **Deine Adressen (⚙️):** Zeigt alle erkannten URLs deines Home Assistant zum Kopieren (Nabu Casa, Tailscale MagicDNS/100er-IP/Serve/Funnel, Cloudflare Tunnel, DuckDNS, interne/externe HA-Netzwerkadressen sowie eigene Einträge aus *Konfigurieren → 🌐 Fernverbindung & Raum-Code*). Die Übersicht ist Administratoren vorbehalten.
+* **Deine Adressen (⚙️):** Zeigt alle erkannten URLs deines Home Assistant zum Kopieren (Nabu Casa, Tailscale MagicDNS/100er-IP/Serve/Funnel, Cloudflare Tunnel, DuckDNS, interne/externe HA-Netzwerkadressen sowie eigene Einträge aus *Konfigurieren → 🌍 Freunde & Fernzugriff*). Die Übersicht ist Administratoren vorbehalten.
 
 ## Fehlerbehebung
 
-- **Karte fehlt.** Prüfe den unter **Konfigurieren → Karte anzeigen** ausgewählten Ort. Bei einem YAML-Dashboard prüfe Kartentyp und Ansicht. Siehe [Installation und Einrichtung](Installation-und-Einrichtung).
+- **Karte fehlt.** Prüfe den unter **Konfigurieren → 🏠 Hausfunk & Karte → Karte anzeigen** ausgewählten Ort. Bei einem YAML-Dashboard prüfe Kartentyp und Ansicht. Siehe [Installation und Einrichtung](Installation-und-Einrichtung).
 - **Reiter fehlt.** Prüfe, ob die Funktion eingeschaltet ist und dein Home-Assistant-Benutzer Zugriff hat. Kamera-Reiter und Statistik lassen sich je Gerät ausblenden.
 - **Anrufsteuerung fehlt.** Prüfe, ob dein Browser Mikrofon und Kamera freigibt. Siehe [Fehlerbehebung](Fehlerbehebung-und-FAQ).

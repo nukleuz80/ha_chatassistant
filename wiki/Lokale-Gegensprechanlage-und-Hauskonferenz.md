@@ -11,6 +11,8 @@ Lokale 1:1-Gespräche, Rundrufe, WebRTC Full-Mesh-Hauskonferenzen, Türöffner u
 > [!NOTE]
 > Über **HTTP** (ohne HTTPS) ist ein Kamerazugriff im Browser blockiert. ChatAssistant fällt dann automatisch in den Zuhören-Modus (`recvonly`), damit du zumindest zuhören kannst. Für volle Gegensprechfunktion immer **HTTPS** oder `localhost` nutzen.
 
+Bei mehreren offenen HA-Tabs klingelt pro Gerät ein Tab. Auch in den anderen kannst du den Anruf annehmen, ablehnen oder beantworten. Im Hintergrund blinkt der Tab-Titel. Über **Browser-Benachrichtigungen erlauben** kannst du zusätzlich einen Hinweis einschalten.
+
 ## Bildschirmfreigabe
 
 **🧪 Experimentell** · Im Videoanruf oder in der Hauskonferenz kannst du über die Anrufleiste teilen, wenn die [Bildschirmfreigabe](Einstellungen#3-bildschirmfreigabe-screen_share) für Hausanrufe erlaubt ist.
@@ -22,7 +24,7 @@ Lokale 1:1-Gespräche, Rundrufe, WebRTC Full-Mesh-Hauskonferenzen, Türöffner u
 | HA-App für iOS oder Android, Handy-Browser | Nur zuschauen | Nein |
 | HA-App am Mac | Ungetestet | Ungetestet |
 
-Nach Umsetzung von [#275](https://github.com/nukleuz80/ha_chatassistant/issues/275) bleibt der Knopf auf Mobilgeräten ausgegraut. Ein Hinweis erklärt, warum du nur zuschauen kannst.
+Ist die Freigabe eingeschaltet, bleibt der Knopf bei fehlender Berechtigung, unsicherer Verbindung oder ungeeignetem Gerät ausgegraut. Tippe darauf, um den Grund und Hinweise zur Abhilfe zu sehen. Bei vollständig ausgeschalteter Freigabe ist der Knopf ausgeblendet.
 
 **Fernsteuerung (G7)** ist ein experimentelles Konzept und bisher nicht umgesetzt. Wer zuschaut, kann weder Maus noch Tastatur steuern.
 
@@ -63,7 +65,7 @@ Ein Erfolgs-Toast (`🔓 Haustür entriegelt! ✓`) bestätigt die Auslösung. Z
 
 ## Besucher-Schnappschüsse & DSGVO-Archiv
 
-* **Schnappschüsse.** Nutze **`⋯ → 📸`** im Videoanruf. Wenn du zusätzlich beim Annehmen eines Videoanrufs ein Standbild speichern möchtest, schalte automatische Schnappschüsse unter **Konfigurieren → Datenschutz & Speicherdauer** ein. Die Option ist ab Werk aus.
+* **Schnappschüsse.** Nutze **`⋯ → 📸`** im Videoanruf. Wenn du zusätzlich beim Annehmen eines Videoanrufs ein Standbild speichern möchtest, schalte automatische Schnappschüsse unter **Konfigurieren → 🔒 Datenschutz & Statistik → Datenschutz & Speicherdauer** ein. Die Option ist ab Werk aus.
 * **Geschützter Speicherort:** Bilder liegen unter `/config/chatassistant/snapshots/` (nicht öffentlich in `/config/www/`!) und werden ausschließlich angemeldeten Home-Assistant-Nutzern über `/api/chatassistant/snapshot/<dateiname>` ausgeliefert.
 * **Auto-Pruning:** Maximal **50 Schnappschüsse** (max. 5 MB pro Bild); standardmäßig werden Bilder nach 14 Tagen gelöscht. Die Frist lässt sich unter Datenschutz ändern.
 * **Lightbox im Reiter „Anrufe“:** Klick auf ein Vorschaubild öffnet Zoom, Download (`⬇️ Speichern`) und sofortige DSGVO-Löschung (`🗑️ Löschen`).

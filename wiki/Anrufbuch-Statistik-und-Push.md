@@ -6,19 +6,19 @@ Haushaltsweites Anrufbuch, Statistik-Reiter, Messenger-Zähler, Push aufs Handy 
 
 * **Zentral in Home Assistant:** Jeder Anruf (lokal, Rundruf, Hauskonferenz, Freunde, Raum-Code, Festnetz) wird mit Teilnehmern, Klingel- und Gesprächsdauer sowie Status (*Angenommen*, *Verpasst*, *Abgelehnt*) gespeichert (`.storage/chatassistant.call_log`, max. **10.000 Einträge**).
 * **Synchron auf allen Geräten:** Der Reiter **Anrufe** nutzt den zentralen Verlauf entsprechend der gewählten Sichtbarkeit. Frühere lokale Browser-Verläufe können einmalig übernommen werden.
-* **Sichtbarkeit & Aufbewahrung:** Einstellbar unter *Konfigurieren → Anrufbuch & Statistik* (Standard: **90 Tage**, `0` = unbegrenzt; Sichtbarkeit: *Nur eigene Anrufe* oder *Alle im Haushalt* – Administratoren sehen immer alle, mit Umschalter „Ich / Haushalt“).
+* **Sichtbarkeit & Aufbewahrung:** Einstellbar unter *Konfigurieren → 🔒 Datenschutz & Statistik → Anrufbuch & Statistik* (Standard: **90 Tage**, `0` = unbegrenzt; Sichtbarkeit: *Nur eigene Anrufe* oder *Alle im Haushalt* – Administratoren sehen immer alle, mit Umschalter „Ich / Haushalt“).
 * **Statistik-Reiter:** Gesprächszeit im Vergleich zum Vorzeitraum, Anrufe, Verpasste, Annahmequote, Rangliste *„Mit wem du sprichst“* (mit direktem Anruf-Knopf), Verlauf pro Tag/Monat, Heatmap Wochentag × Uhrzeit, Anrufarten, Geräte, Rekorde und *„Lange nicht gesprochen“* (> 14 Tage). Pro Gerät unter **⚙️ Einstellungen** ausblendbar.
 
 ## 2. Messenger-Zähler & Statistik-Sensoren (seit v2.23.0)
 
-Unter *Konfigurieren → Anrufbuch & Statistik* lassen sich zwei optionale Erweiterungen aktivieren (beide standardmäßig aus):
+Unter *Konfigurieren → 🔒 Datenschutz & Statistik → Anrufbuch & Statistik* lassen sich zwei optionale Erweiterungen aktivieren (beide standardmäßig aus):
 
 * **Messenger-Nachrichten zählen:** Zählt ab dem Einschalten empfangene und gesendete Nachrichten pro Chat und Tag über alle fünf Messenger-Module. Gespeichert werden ausschließlich Zahlen und Chatnamen – **niemals Nachrichtentexte** (`.storage/chatassistant.message_stats`). Sichtbar für Administratoren im Reiter **Statistik**.
 * **Statistik-Sensoren:** Legt am Hub-Gerät Sensoren für *Gesprächszeit heute*, *Gesprächszeit diesen Monat*, *Anrufe heute*, *Verpasste Anrufe heute* (mit Attribut `last_caller`) und – bei aktivem Zähler – *Nachrichten heute* (`received`, `sent`) an. Alle Tageszähler springen um Mitternacht auf `0`.
 
 ## 3. Push aufs Handy mit Antwort-Knöpfen (seit v2.25.0)
 
-Unter *Konfigurieren → 📱 Push aufs Handy*:
+Unter *Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 📱 Push aufs Handy*:
 * **Handys (`push_targets`):** Wähle eines oder mehrere Geräte mit Home-Assistant-Companion-App.
 * **Personenbezogen (`push_own_user_only`):** Ist dies aktiv *(Standard)*, klingelt bei Anrufen auf eine bestimmte Station nur das Handy des dort angemeldeten HA-Benutzers. Wandtablets ohne Benutzer und Rundumrufe benachrichtigen weiterhin alle gewählten Handys. Gilt auch für Partner-, Freundes- und Festnetzanrufe.
 * **Antwort-Knöpfe (`push_replies`):** Bis zu **10 Schnellantworten** (je max. 60 Zeichen; Vorgabe: *Geht gerade nicht*, *Bin einkaufen*, *Bin unterwegs*, *Rufe gleich zurück*).
@@ -38,10 +38,12 @@ Unter *Konfigurieren → 📱 Push aufs Handy*:
 
 ## 5. Ansagen auf Echo-Geräten (seit v2.13.0)
 
-Unter *Konfigurieren → 📢 Ansagen auf Echo & Benutzernamen* (benötigt die Integration **Alexa Media Player**):
+Unter *Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 📢 Ansagen auf Echo & Benutzernamen* (benötigt die Integration **Alexa Media Player**):
 * Wähle ein oder mehrere Echo-`media_player`-Geräte.
 * Passe die Texte getrennt für **Anrufe** und **Hauskonferenz** an. Verfügbare Platzhalter: `{anrufer}`, `{ziel}` und `{art}` (*„Anruf“* oder *„Videoanruf“*).
 * **Ruhezeit:** Optionales Zeitfenster (darf über Mitternacht gehen, z. B. `22:00` bis `07:00`), in dem keine Echo-Ansagen abgespielt werden.
+
+🧪 **Lautstärke nach Uhrzeit** ist experimentell und ab Werk aus. Mit den [Standardeinstellungen](Einstellungen) sinkt die Lautstärke von 6 ab 18 Uhr stündlich um eine Stufe bis auf 3. Nach jeder Ansage stellt ChatAssistant die vorherige Lautstärke wieder her. Unter **Ausnahmen & Echo-Lautstärke** legst du Tageswert und Minimum pro Echo fest. Audioanrufe, Videoanrufe, Hauskonferenzen und Xplora-Nachrichten können einzeln auf Tageslautstärke bleiben. Die Ruhezeit gilt auch für Ausnahmen.
 
 ## Fehlerbehebung
 

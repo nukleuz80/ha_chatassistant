@@ -32,14 +32,14 @@ Live call captions, automatic messenger voice message transcription, saved call 
 
 ## 3. Voice Message Transcription
 
-* Incoming voice messages in **Telegram**, **WhatsApp**, **Signal**, and **Matrix** can be transcribed automatically (configurable under *Configure → Transcription*) and displayed directly beneath the audio player.
+* Incoming voice messages in **Telegram**, **WhatsApp**, **Signal**, and **Matrix** can be transcribed automatically (configurable under *Configure → 🤖 AI & transcription → Transcription*) and displayed directly beneath the audio player.
 * When auto-transcribe is off, tap **`📝 Text`** on any voice message to transcribe it on demand.
 * Multi-minute voice messages are split and transcribed completely.
 * **Caching & privacy:** Transcripts are cached in `.storage/chatassistant.transcripts` (latest **3000 entries** only) and visible to administrators only.
 
 ## 4. Call Transcripts & "Protokolle" Tab (since v2.11.0 / v2.11.51)
 
-When **Save call transcripts** is enabled under *Configure → Transcription*:
+When **Save call transcripts** is enabled under *Configure → 🤖 AI & transcription → Transcription*:
 * While transcribing, the **Verlauf** (history) button at the top of the call shows everything spoken so far by all participants.
 * Anyone leaving a house conference early keeps the portion recorded up to that point; at the end, everyone receives the complete transcript.
 * **Transcripts tab:** Accessible on every device that participated (administrators see all), with the newest transcript highlighted on the **Chat** tab and built-in search once 5+ transcripts exist.
@@ -50,7 +50,7 @@ When **Save call transcripts** is enabled under *Configure → Transcription*:
 
 ### Automatic AI Call Summary (since v1.8)
 
-* Under *Configure → 🤖 AI assistant* pick the assistant from the list of installed ones (OpenAI, Google AI, Anthropic, Ollama …) and turn on **Summarize calls automatically**. It is off by default; installs from before v2.61.11 keep their previous setting.
+* Under *Configure → 🤖 AI & transcription → 🤖 AI assistant* pick the assistant from the list of installed ones (OpenAI, Google AI, Anthropic, Ollama …) and turn on **Summarize calls automatically**. It is off by default; installs from before v2.61.11 keep their previous setting.
 * 🌍 Leaves your home: if the assistant is a cloud service, the whole transcript goes there.
 * The 1–3 sentence summary appears in the **Anrufe** tab, updates `sensor.chatassistant_hub_last_ai_call_summary` (the `transcript` attribute is excluded from the recorder for privacy), and fires `chatassistant_ai_summary_ready`.
 
@@ -74,7 +74,7 @@ With the [Brainstorm](https://github.com/nukleuz80/ha_brainstorm) integration in
 * Entries already open in Brainstorm are greyed out with "already open in …". In the transcript list 💡 with a number shows how many entries were taken over.
 
 
-Automatic analysis requires a supported conversation agent **with device control disabled**. Select it under **Configure → AI assistant**. Turn on saving transcripts in **Transcription**. Brainstorm also requires the [Brainstorm integration](https://github.com/nukleuz80/ha_brainstorm) with privacy mode enabled and a private category with sync disabled.
+Automatic analysis requires a supported conversation agent **with device control disabled**. Select it under **Configure → 🤖 AI & transcription → AI assistant**. Turn on saving transcripts in **Transcription**. Brainstorm also requires the [Brainstorm integration](https://github.com/nukleuz80/ha_brainstorm) with privacy mode enabled and a private category with sync disabled.
 
 ### Automatic Brainstorm suggestions
 
@@ -87,7 +87,7 @@ If suggestions are missing, check that the call was saved, all participants cons
 
 ## Weekly review
 
-Under **Configure → Weekly review**, you can enable analysis of saved call transcripts from the previous seven days. Pick a day, time and supported AI assistant with device control disabled. The time uses Home Assistant's time zone. The default is Sunday at 6 p.m.
+Under **Configure → 🤖 AI & transcription → Weekly review**, you can enable analysis of saved call transcripts from the previous seven days. Pick a day, time and supported AI assistant with device control disabled. The time uses Home Assistant's time zone. The default is Sunday at 6 p.m.
 
 Administrators can also run [`chatassistant.weekly_review`](Services-and-Events#chatassistantweekly_review) on demand. The response includes the date range, transcript count, summary and open points. Matching open items in Brainstorm are flagged. The latest review is stored locally in Home Assistant. The weekly review analyses records that were saved locally, so enable it only for transcripts you may share with the selected assistant. If the review is empty, check whether any transcripts were saved in the past seven days.
 

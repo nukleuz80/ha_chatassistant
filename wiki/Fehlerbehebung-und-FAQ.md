@@ -10,13 +10,13 @@ ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale 
 - **[Freunde & Raum-Codes](Freunde-und-Remote-Verbindungen)**. Anrufe und Chats zwischen Home-Assistant-Installationen, PIN-geschützte Freundeseinladungen, Raum-Codes mit QR-Einladung und optionaler TURN-Relay.
 - **[Festnetz & SIP](Festnetz-ueber-die-FRITZBox)**. Ein- und ausgehende Anrufe über FRITZ!Box oder einen SIP-Anbieter, Telefonbuchabgleich per FRITZ!Box oder CardDAV, Kontaktauswahl in unterstützten Handy-Browsern, Leitungswahl, Halten und Weitervermitteln.
 - **[Messenger-Konten](Messenger-Module)**. Telegram, WhatsApp (WAHA), Signal, 🧪 Discord und Matrix. Anhänge, Sprachnachrichten, Suche, Mediengalerie, optionales lokales Archiv, WhatsApp-Verlaufsimport, geplante Nachrichten und Vorlesen.
-- **[Messenger-Unterhaltungen](Messenger-Module)**. Antworten, Reaktionen, Bearbeiten, Löschen, Weiterleiten, Lesebestätigungen, Tipp- und Online-Status, @Erwähnungen, Standorte senden und anzeigen, Entwürfe pro Chat, Chatlisten-Filter, Emoji-Auswahl und Sternmarkierungen (v2.74.0). Die Verfügbarkeit hängt vom Dienst und Chat ab.
-- **[Xplora-Uhr](Xplora-Uhr)**. Chat mit Medien und Sprachnachrichten, geräteübergreifende Kurztexte im Home-Assistant-Profil (v2.74.1), Uhrenfreigaben, Anrufe, Messwerte, Standortverlauf, Uhrensteuerung, Schulzeiten und Erinnerungen.
+- **[Messenger-Unterhaltungen](Messenger-Module)**. Antworten, Reaktionen, Bearbeiten, Löschen, Weiterleiten, Lesebestätigungen, Tipp- und Online-Status, @Erwähnungen, Standorte senden und anzeigen, Entwürfe pro Chat, Chatlisten-Filter, Emoji-Auswahl und Sternmarkierungen. Die Verfügbarkeit hängt vom Dienst und Chat ab.
+- **[Xplora-Uhr](Xplora-Uhr)**. Chat mit Medien und Sprachnachrichten, geräteübergreifende Kurztexte im Home-Assistant-Profil, Uhrenfreigaben, Anrufe, Messwerte, Standortverlauf, Uhrensteuerung, Schulzeiten und Erinnerungen.
 - **[Untertitel, Protokolle & KI](Transkription-Protokolle-und-KI)**. Live-Untertitel, Transkription von Sprachnachrichten und Festnetzgesprächen, durchsuchbare Gesprächsprotokolle mit Export, KI-Zusammenfassungen und -Auswertung, KI-Antwortvorschläge und Übersetzungen im Direktchat, Brainstorm-Vorschläge und Wochenrückblick.
 - **[Anrufbuch, Statistik & Benachrichtigungen](Anrufbuch-Statistik-und-Push)**. Anrufverlauf, Anruf- und Messenger-Statistik, Push mit Aktionsschaltflächen, Echo-Ansagen, Präsenz, einzelne Kontakte oder Chats stummschalten, Ruhezeiten, Lautlos und Nicht stören.
 - **[Automationen](Automationen-und-Beispiele) · [Datenschutz und Diagnose](Datenschutz-und-DSGVO)**. Automationsvorlagen und -aktionen, Ereignisse und Sensoren für eigene Automationen, Speicherdauer, Export eigener Daten und Diagnose-Downloads.
 
-**Neu in v2.74.2.** Die Option **Lokale Linkvorschau abrufen** ist verfügbar. Home Assistant ruft die Vorschau bei Bedarf selbst ab. Die Anzeige dieser Vorschauen in der Karte folgt in einer späteren Version.
+**Wo sehe ich Linkvorschauen?** In [Messenger-Chats](Messenger-Module#lokale-linkvorschau) zeigt die Karte beim Schreiben und beim Lesen eine Vorschau zum ersten öffentlichen Link.
 
 **Funktionswünsche sind ausdrücklich willkommen!** Fehlt dir etwas in ChatAssistant? [Eröffne ein neues Issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) und erzähl uns, was dir helfen würde.
 
@@ -68,11 +68,11 @@ Lokale Anrufe brauchen keine Änderung am Router. Raum-Codes nutzen einen öffen
 ## Keine Bild-/Tonverbindung bei Freunden oder über Mobilfunk (CGNAT / Firewall)
 
 * Wenn zwei Netze hinter striktem symmetrischem NAT liegen, blockieren Firewalls direkte UDP-Pakete.
-* **Abhilfe:** Hinterlege unter *Konfigurieren → 🌐 Fernverbindung & Raum-Code → TURN-Server & schwierige Netze* einen eigenen `coturn` **TURN-Server** (empfohlen mit `turn_secret` / `use-auth-secret`) und aktiviere bei einseitigem CGNAT **Asymmetrische Signalisierung**.
+* **Abhilfe:** Hinterlege unter *Konfigurieren → 🌍 Freunde & Fernzugriff → TURN-Server & schwierige Netze* einen eigenen `coturn` **TURN-Server** (empfohlen mit `turn_secret` / `use-auth-secret`) und aktiviere bei einseitigem CGNAT **Asymmetrische Signalisierung**.
 
 ## Festnetz: Reiter „Telefon“ zeigt „Verbindet …“ oder Telefonbuch lädt nicht
 
-* **App läuft nicht / falsches Geheimnis:** Prüfe `binary_sensor.chatassistant_hub_festnetz_verbunden` und dessen Attribute (`app_connected`, `registered`, `error`). Das `secret` in den Add-on-Optionen muss exakt mit dem in *ChatAssistant → Konfigurieren → ☎️ Festnetz* übereinstimmen (mind. 16 Zeichen).
+* **App läuft nicht / falsches Geheimnis:** Prüfe `binary_sensor.chatassistant_hub_festnetz_verbunden` und dessen Attribute (`app_connected`, `registered`, `error`). Das `secret` in den Add-on-Optionen muss exakt mit dem in *ChatAssistant → Konfigurieren → 📞 Telefon* übereinstimmen (mind. 16 Zeichen).
 * **Telefonbuch-Fehler (`phonebook_error`):**
   * In der FRITZ!Box muss **TR-064** aktiv sein (*Heimnetz → Netzwerk → Netzwerkeinstellungen → Zugriff für Anwendungen zulassen*).
   * Der FRITZ!Box-Benutzer benötigt mindestens das Recht *Sprachnachrichten, Faxnachrichten, FRITZ!App Fon und Anrufliste* (oder *FRITZ!Box Einstellungen*).

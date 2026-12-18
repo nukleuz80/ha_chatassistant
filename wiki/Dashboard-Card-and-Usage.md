@@ -66,12 +66,12 @@ cards:
 ## Card Tabs (`layout: detail`)
 
 * **Chat:** House conference (`👥 Hauskonferenz`), ring-all (`📢`), latest transcript, online stations (with user name and status such as *Bereit*, *Bereit · lautlos*, *Klingelt*, *Im Gespräch*), **Friends**, and active **Room-Code**.
-* **Protokolle:** Saved call transcripts (searchable from five transcripts onwards), preview, export as `.txt`, `.md`, or `.vtt`, and AI assistant (see [Transcription, Transcripts & AI](Transcription-Transcripts-and-AI)).
-* **Anrufe:** Household call log with status (answered, missed, declined), snapshot lightbox, and AI summary callout.
-* **Statistik:** Talk time charts, answer rate, top contacts, weekday × hour heatmap, and (for admins with counter enabled) messenger statistics. Can be hidden per device in card settings.
-* **Telefon:** Shown whenever [Landline via FRITZ!Box](Landline-via-FRITZBox) is enabled (dial pad, contact search, recent landline calls, `*43` echo test).
-* **Messenger Tabs:** Dedicated tabs for each active module (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, **Discord**), visible to administrators only (and hidable per card via `show_chats: false`).
-* **⚙️ Settings:** Station name, Do Not Disturb, Quiet mode, Microphone & sound (device choice, DSP, loopback test, ringtones), [Doorbell on all HA pages](Doorbell), test transcription, Room-Code, Remote, and *Your addresses*.
+* **Transcripts:** Saved call transcripts (searchable from five transcripts onwards), preview, export as `.txt`, `.md`, or `.vtt`, and AI assistant (see [Transcription, Transcripts & AI](Transcription-Transcripts-and-AI)). The count shows new transcripts since your last visit. Opening the tab clears it on every device using your HA profile.
+* **Calls:** Household call log with status (answered, missed, declined), snapshot lightbox, and AI summary callout.
+* **Statistics:** Talk time charts, answer rate, top contacts, weekday × hour heatmap, and (for admins with counter enabled) messenger statistics. Can be hidden per device in card settings.
+* **Phone:** Shown whenever [Landline via FRITZ!Box](Landline-via-FRITZBox) is enabled (dial pad, contact search, recent landline calls, `*43` echo test).
+* **Messenger Tabs:** Dedicated tabs for each active module (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**), visible to administrators only (and hidable per card via `show_chats: false`).
+* **⚙️ Settings:** Station name, Do Not Disturb, Quiet mode, Microphone & sound (device choice, DSP, loopback test, ringtones), [🧪 On all HA pages → Doorbell](Doorbell), test transcription, Room-Code, Remote, and *Your addresses*.
 
 * **Cameras:** A dedicated tab for each configured camera or doorbell. See [camera tabs](Doorbell#camera-tabs).
 * **Xplora:** Chat and other views for each shared watch. See [Xplora watch](Xplora-Watch).
@@ -86,13 +86,13 @@ cards:
 ## Call list and own page
 
 * The **Anrufe** tab shows the last 50 calls first; **"Show older calls"** loads more.
-* Under *Configure → 🧩 Show the card* ChatAssistant adds its own page to the sidebar (address `/chatassistant-app`) or puts the card at the top of a view in one of your dashboards. A dashboard of your own at `/chatassistant` is left alone.
+* Under *Configure → 🏠 Intercom & card → 🧩 Show the card* ChatAssistant adds its own page to the sidebar (address `/chatassistant-app`) or puts the card at the top of a view in one of your dashboards. A dashboard of your own at `/chatassistant` is left alone.
 
 ## Station Naming & User Names
 
 * Without `station_name`, the card automatically chooses a device name (`iPhone`, `iPad`, `Windows-PC`, `Android-Tablet`, …) and adds a suffix on ties (`iPhone 2`).
 * Tapping **✏️** in the top right changes the name **for that device only** and overrides `station_name`.
-* When **Show user names next to device names** is enabled under *Configure → Echo announcements & user names*, the signed-in Home Assistant user appears in parentheses, e.g., `Windows-PC (Demo)`.
+* When **Show user names next to device names** is enabled under *Configure → 🔔 Notifications & announcements → Echo announcements & user names*, the signed-in Home Assistant user appears in parentheses, e.g., `Windows-PC (Demo)`.
 
 ## Clean Call Bar (`⋯`) & Mute Detection
 
@@ -146,10 +146,10 @@ Under **⚙️ Settings → Calls & sound → Microphone & sound**:
 
 * **Quiet mode (⚙️ → Quiet):** Calls still appear on screen without ringtone, Echo announcement, or push sound (`1h`, `8h`, `until 7 am`, `until turned off`). See [Call Log, Statistics & Push](Call-Log-Statistics-and-Push).
 * **Do Not Disturb (DND):** Declines calls and skips the station during ring-all — also supports timed durations (`1h`, `8h`, `until 7 am`, `until turned off`).
-* **Your addresses (⚙️):** Lists all detected Home Assistant URLs with one-tap copy (Nabu Casa, Tailscale MagicDNS/100.x/serve/funnel, Cloudflare Tunnel, DuckDNS, HA network URLs, plus custom entries from *Configure → 🌐 Remote connection & room code*). Visible to your own Home Assistant users only.
+* **Your addresses (⚙️):** Lists all detected Home Assistant URLs with one-tap copy (Nabu Casa, Tailscale MagicDNS/100.x/serve/funnel, Cloudflare Tunnel, DuckDNS, HA network URLs, plus custom entries from *Configure → 🌍 Friends & remote access*). Visible to your own Home Assistant users only.
 
 ## Troubleshoot
 
-- **Card missing.** Check the location selected under **Configure → Show the card**. If you use YAML, check the card type and the dashboard view. See [installation and setup](Installation-and-Setup).
+- **Card missing.** Check the location selected under **Configure → 🏠 Intercom & card → Show the card**. If you use YAML, check the card type and the dashboard view. See [installation and setup](Installation-and-Setup).
 - **Tab missing.** Check whether that feature is enabled and whether your Home Assistant user has access. Camera tabs and statistics can be hidden on individual devices.
 - **Call controls missing.** Check the browser's microphone and camera permissions. See [troubleshooting](Troubleshooting-and-FAQ).

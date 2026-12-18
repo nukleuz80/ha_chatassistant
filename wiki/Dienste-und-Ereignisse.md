@@ -83,7 +83,7 @@ data:
 
 ### `chatassistant.read_unread`
 
-Liest ungelesene Messenger-Chats auf einem Echo oder Lautsprecher vor und markiert sie danach als gelesen (ohne Lesebestätigung nur lokal). Nur für Administratoren. Stimme und Lautsprecher: *Konfigurieren → 🔊 Vorlesen*.
+Liest ungelesene Messenger-Chats auf einem Echo oder Lautsprecher vor und markiert sie danach als gelesen (ohne Lesebestätigung nur lokal). Nur für Administratoren. Stimme und Lautsprecher: *Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 🔊 Vorlesen*.
 
 | Feld | Pflicht | Beschreibung |
 | :--- | :--- | :--- |
@@ -211,11 +211,11 @@ Wird bei Anrufereignissen und gespeicherten Protokollen ausgelöst:
 
 ### `chatassistant_phone_event`
 
-Seit **v2.32.0** bei Festnetz-Anrufen über die FRITZ!Box:
+Das Ereignis meldet Anrufe und Verbindungsprobleme. Ist die Telefon-App über AMI zwei Minuten lang nicht erreichbar, meldet ChatAssistant `ami_unreachable` als `action` und `reason` und legt einen Reparaturhinweis an. Bei Wiederverbindung folgt `ami_recovered`. Die Anruffelder entfallen bei diesen Meldungen.
 
 | Feld | Werte / Beispiel |
 | :--- | :--- |
-| `action` | `incoming`, `outgoing`, `answered`, `ended`, `hold`, `unhold`, `transferred`, `transferred_in`, `fritz_unreachable`, `fritz_recovered` |
+| `action` | `incoming`, `outgoing`, `answered`, `ended`, `hold`, `unhold`, `transferred`, `transferred_in`, `fritz_unreachable`, `fritz_recovered`, `ami_unreachable`, `ami_recovered` |
 | `direction` | `in` oder `out` |
 | `number` | Rufnummer |
 | `name` | Kontaktname (aus FRITZ!Box-Telefonbuch bzw. Caller-ID) |
@@ -263,8 +263,6 @@ Liefert Metadaten, Stummschaltungs-/Anpinn-Status, Zähler (`media`, `documents`
 
 Antwort: `{name, kind, avatar?, description?, members?: [{id, name, admin?}], muted, pinned, counts: {media, documents, links}}`. `kind` ist `direct`, `group` oder `channel`. `members` wird weggelassen, wenn das Modul keine Mitglieder liefert.
 
-## Messenger-WebSocket-Befehle
-
 ### `chatassistant/messenger/search_all`
 
 Durchsucht parallel alle eingeschalteten Messenger-Module sowie das lokale SQLite-Archiv (nur Administratoren). Langsame oder fehlerhafte Module blockieren nicht, sondern erscheinen unter `errors[modul]`. Live- und Archiv-Treffer werden ohne Doppelte zusammengeführt, neueste zuerst.
@@ -278,3 +276,15 @@ Durchsucht parallel alle eingeschalteten Messenger-Module sowie das lokale SQLit
 | `before` | Nein | – | Paging-Cursor (`next_before` aus vorheriger Antwort oder Zeitstempel) |
 
 Antwort: `{messages, has_more, next_before, errors}`. Jeder Treffer enthält `module`, `chat_id`, `chat_name`, `message_id`, `ts`, `sender`, `kind`, `snippet` (`{text, matches: [{start, end}]}` ohne HTML) sowie vorhandene `media`-, `file`-, `link`-, `links`- und `anchor`-Felder.
+
+### `chatassistant/messenger/messages`
+
+Übergebe als Administrator neben `module` und `chat_id` die ID eines Archivtreffers als `archive_context_id`. Das Feld `messages` enthält den Treffer mit bis zu 20 Nachrichten davor und danach in zeitlicher Reihenfolge.
+
+### Mehrere Nachrichten und Gruppen
+
+Diese WebSocket-Befehle erfordern Administratorrechte und die Unterstützung des jeweiligen Moduls.
+
+* `chatassistant/messenger/delete_many` löscht Nachrichten aus einem Chat. Gib `module`, `chat_id` und eine Liste `message_ids` mit 1 bis 50 IDs an.
+* `chatassistant/messenger/forward_many` leitet die Auswahl weiter. Ergänze `target_module` und `target_chat_id`. Prüfe bei beiden Befehlen für jede ID in `results` das Feld `ok` und bei Fehlern `error`.
+* `chatassistant/messenger/group_member_tag` setzt mit `module`, `chat_id`, `member_id` und `tag` eine Mitgliederkennzeichnung mit bis zu 32 Zeichen. Ein leerer Text entfernt sie. Gruppenänderungen meldet der Messenger intern als `group_changed` mit Details in `group_event`.

@@ -40,7 +40,7 @@ Since **v2.32.0**, your ChatAssistant card doubles as a landline phone on your F
 
 ### 3. Enable in ChatAssistant
 
-1. Go to **Settings → Devices & services → ChatAssistant → Configure → ☎️ Landline**.
+1. Go to **Settings → Devices & services → ChatAssistant → Configure → 📞 Phone**.
 2. Toggle **Use landline** on.
 3. Keep the prefilled local **App address** when the app is on the same host, or enter its address on your home network and the exact same **secret**. Default ports: AMI `5038`, WebSocket `8188`.
 4. Saving immediately verifies connectivity to the add-on.
@@ -56,15 +56,19 @@ In the same configuration step under **Phone book from**:
 * Google or iCloud contacts synced by your FRITZ!Box are included automatically.
 * **Without a FRITZ!Box phone book:** Enter a **CardDAV URL** with user and password, e.g. `https://contacts.icloud.com` (iCloud with an app password) or a Nextcloud or Synology CardDAV link.
 
+FRITZ!Box and CardDAV share a limit of 5,000 contacts.
+
 ## Everyday Usage
 
-* **Incoming calls:** All open cards ring with caller name and number. *Do Not Disturb* declines; *Quiet mode* rings silently. Mobile push notifications (*Open* / *Decline*), Echo announcements, and call log entries trigger automatically. Unanswered calls emit a *Missed call* push with **Call back**.
+* **Incoming calls:** All open cards show the caller’s name and number. One card per browser tab registers with the phone app. You can control the call from any card. *Do Not Disturb* declines; *Quiet mode* rings silently. Mobile push notifications (*Open* / *Decline*), Echo announcements, and call log entries trigger automatically. Unanswered calls emit a *Missed call* push with **Call back**.
 * **Outgoing calls ("Telefon" tab):** Dial pad, instant search by name or digits in the phone book (Enter / *Call* dials the top match), recent landline history for one-tap redial, plus the **`*43` echo test** to test audio without involving the FRITZ!Box.
 * **During a call:** Mute, **DTMF keypad** for tone dialing (IVR menus), hang up, and optionally **Protocol**. Landline transcription stores only text labelled `Ich`/`Gegenstelle`; the required prompt asks whether the other party was informed and consented. No call audio is stored.
 * **Dedicated ringtone (v2.34.0):** Under **⚙️ Settings → Microphone & sound**, pick a separate ringtone for **Landline** (including custom uploaded audio files).
 * **Auto-reconnect (v2.33.1):** Returning the Companion app from background automatically refreshes credentials.
 - **Hold or transfer a call.** Use **Hold** to pause the call or **Transfer** to send it to another available local station. The target station must have access to the phone app.
 - **Two lines.** Configure an optional second SIP provider with the `sip2_*` app options. The **Line** control in the phone tab lets you choose which line to dial from.
+
+- **Missed calls.** The **Phone** tab counts missed calls from the last seven days at most. Opening it clears the count across all devices using your profile.
 
 ## Internal Assist extension (`*44`)
 
@@ -105,5 +109,7 @@ Incomplete, invalid or late entries receive no response. Three incorrect PINs bl
 The add-on uses `host_network: true`, but binds SIP (`5070/UDP`), WebSocket (`8188`), AMI (`5038`), and RTP (`10000–10200`) to the loopback interface while `listen_lan` is `false`. Never expose these ports to the internet. Cards only receive ephemeral credentials derived from `secret`; the secret itself never leaves Home Assistant.
 
 ## Troubleshoot
+
+Select **↻** on the **Phone** tab to retry registration immediately. If the app rejects the secret, follow the Home Assistant prompt to sign in again.
 
 If **Phone** stays on **Connecting**, check the app status, address, ports and shared secret. If the app connects but a line fails to register, check its provider settings and credentials. If calls connect but have no audio from outside your home network, check TURN in the [troubleshooting guide](Troubleshooting-and-FAQ).

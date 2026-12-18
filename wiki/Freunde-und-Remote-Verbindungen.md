@@ -27,7 +27,7 @@ Im Reiter **Chat** der Karte gibt es den Bereich **Freunde** (z. B. Oma, Familie
 | HA-App für iOS oder Android, Handy-Browser | Nur zuschauen | Nein |
 | HA-App am Mac | Ungetestet | Ungetestet |
 
-Nach Umsetzung von [#275](https://github.com/nukleuz80/ha_chatassistant/issues/275) bleibt der Knopf auf Mobilgeräten ausgegraut. Ein Hinweis erklärt, warum du nur zuschauen kannst.
+Ist die Freigabe eingeschaltet, bleibt der Knopf bei fehlender Berechtigung, unsicherer Verbindung oder ungeeignetem Gerät ausgegraut. Tippe darauf, um den Grund und Hinweise zur Abhilfe zu sehen. Bei vollständig ausgeschalteter Freigabe ist der Knopf ausgeblendet.
 
 ### Einladen & Verbinden
 
@@ -38,6 +38,8 @@ Nach Umsetzung von [#275](https://github.com/nukleuz80/ha_chatassistant/issues/2
 3. Dein Freund wählt in seiner eigenen Karte **Freunde → Hinzufügen → QR-Code scannen** und dann **Kamera starten** oder **Bild auswählen** für ein Foto oder einen Screenshot. Die Karte liest das Bild lokal. Unter **Einladungscode eingeben** kann er auch den Code oder Link einfügen.
 
 Mit externer HA-URL enthält der QR-Code einen Link zur Karte des Einladenden. Dort öffnet sich **Einladung annehmen** mit vorausgefülltem Code. Für die Verbindung zwischen zwei Haushalten den QR-Code in der eigenen Karte scannen, da der Link zum anderen Haushalt führt. Ohne externe HA-URL enthält der QR-Code nur den Code.
+
+Fehlt bei gespeicherten HA-Freunden deine eigene Rückadresse, zeigt Home Assistant unter **Reparaturen** einen Hinweis. Prüfe die externe Adresse unter **Konfigurieren → 🌍 Freunde & Fernzugriff → Eigene Adressen**. Sobald die Adresse gültig ist, verschwindet der Hinweis.
 
 ### Verwaltung & Online-Sensoren
 
@@ -72,7 +74,7 @@ Steht ein aktiver Raum-Partner im Reiter **Chat**, speichert ein Klick auf **`�
 
 ## Multi-Provider Federation & TURN-Relay (optional)
 
-Für fortgeschrittene Setups oder ältere v1.1-Kopplungen steht unter *Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🌐 Fernverbindung & Raum-Code (für Fortgeschrittene)* die direkte Instanz-Federation (`/api/chatassistant/remote_signal`) bereit:
+Für fortgeschrittene Setups oder ältere v1.1-Kopplungen steht unter *Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🌍 Freunde & Fernzugriff* die direkte Instanz-Federation (`/api/chatassistant/remote_signal`) bereit:
 
 * **Provider:** `Nabu Casa`, `Cloudflare Tunnel` (mit optionalem Access Service Token `CF-Access-Client-Id` / `CF-Access-Client-Secret`), `Tailscale` oder `Eigene URL`.
 * **Asymmetrische Signalisierung (Polling-Modus):** Wenn eine Seite hinter striktem CGNAT ohne eingehende URL sitzt, pollt sie aktiv die Gegenseite (`POLL_QUEUE_MAX = 100`, `POLL_QUEUE_TTL = 30s`).
@@ -91,7 +93,7 @@ Ohne eigene Domain und ohne Router-Portfreigabe verbindet Tailscale zwei Home-As
 3. **Endpunkt freigeben (Serve / Funnel oder geteiltes Tailnet):**
    * *Im selben Tailnet oder per Node-Sharing:* Die `https://<node>.<tailnet>.ts.net`-Adresse (Proxy auf `localhost:8123`) reicht direkt für Ende-zu-Ende-verschlüsselten Zugriff ohne öffentliches Internet.
    * *Für Freunde außerhalb deines Tailnets:* **Tailscale Funnel** für diesen Host freigeben – dann ist dein Home Assistant unter `https://<node>.<tailnet>.ts.net` auch per Freundes-Einladung (`CAF2.…`) erreichbar.
-4. **Adresse in ChatAssistant prüfen:** Als Administrator in der Karte auf *Einstellungen → Deine Adressen* prüfen – die erkannte Tailscale-URL erscheint dort automatisch und kann mit einem Tipp kopiert werden (alternativ unter *Konfigurieren → 🌐 Fernverbindung & Raum-Code → Eigene Adressen* bei *Weitere eigene Adressen* eintragen).
+4. **Adresse in ChatAssistant prüfen:** Als Administrator in der Karte auf *Einstellungen → Deine Adressen* prüfen – die erkannte Tailscale-URL erscheint dort automatisch und kann mit einem Tipp kopiert werden (alternativ unter *Konfigurieren → 🌍 Freunde & Fernzugriff → Eigene Adressen* bei *Weitere eigene Adressen* eintragen).
 5. **Freund per `CAF2.`-Code + PIN verbinden:** Unter *Freunde → Einladen* einen neuen verschlüsselten `CAF2.`-Code erzeugen und Code sowie 6-stelligen Einmal-PIN auf zwei getrennten Wegen weitergeben. ChatAssistant speichert die Adresse verschlüsselt und maskiert sie in allen Logs als `[tailscale#…]`.
 
 ---
