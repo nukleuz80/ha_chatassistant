@@ -32,6 +32,17 @@ Für die erste passende Nachricht spricht Alexa Media Player die Begrüßung. Di
 
 Home Assistant speichert Texte und die ersten 15 Sekunden jeder Aufnahme lokal. Beim Abspielen erhält Alexa den Uhrnamen und die Ansagetexte. Der Lautsprecher muss die Home-Assistant-Adresse erreichen und WAV abspielen können. Der zufällige Abruflink gilt nur für den aktuellen Abruf. Eine erfolgreiche Alexa-Übergabe bzw. der Abruf der Aufnahme entfernt einmalige Einträge. Das bestätigt keine hörbare Wiedergabe. Bei Fehlern bleiben die Einträge erhalten. Lösche abgelaufene oder nicht mehr benötigte Einträge in der Liste.
 
+### „Bin unterwegs“ und Rückfrage
+
+Öffne **Ankunft zu Hause → Ankunft prüfen**. Diese Funktion ist pro Uhr ausgeschaltet und unabhängig von der Begrüßung. Wähle zwei verschiedene Elternkonten mit Zugriff auf diese Uhr. Trage für jeden gewünschten Wochentag eine Ankunftszeit in der Home-Assistant-Zeitzone ein. Lass freie Tage leer. Ein optionaler Ferienkalender setzt die planmäßige Prüfung aus, solange er aktiv ist. Aktiviere die Prüfung und speichere.
+
+- **Unterwegs** – Stelle den Text passend zur Schnellnachricht der Uhr ein. Beide Eltern sehen die Abfahrtszeit im Uhrenchat. Bei eingestellter Wegzeit sehen sie auch die voraussichtliche Ankunft. Die Prüfung verschiebt sich auf Meldezeit plus Wegzeit plus Puffer (standardmäßig 15 Minuten). Mit Wegzeit 0 bleibt der Tagesplan maßgeblich. Ein optionaler Echo sagt den Namen über Alexa nur an, wenn mindestens eine Person zu Hause ist und keine Ruhezeit gilt.
+- **Rückfrage** – Fehlt „Bin da“ bei Ablauf des Puffers, erhält die Uhr den einstellbaren Fragetext über Xplora. Meldet der Tracker bereits Zuhause, erhalten nur die Eltern einen Hinweis zur Ankunft. Nach weiteren 10 Minuten ohne Ankunft sehen beide Eltern den letzten verfügbaren Standort, Akkustand und Meldezeitpunkt gemäß ihren Leserechten. Über **Anrufen** öffnest du mit Steuerberechtigung die vorhandenen Anrufoptionen.
+- **Ohne Zeitplan** – An freien Tagen, bei aktivem Kalender oder nach der Tagesfrist startet „Bin unterwegs“ nur die Höchstdauer (standardmäßig 60 Minuten). Es gibt keine Ansage und keine Frage an die Uhr. Bleibt die Ankunft aus, erhalten beide Eltern den Hinweis.
+- **Angekommen** – „Bin da“ oder die Heimkehr des Trackers beendet den Ablauf auch während der Ruhezeit. Nach einem Elternhinweis folgt die Entwarnung.
+
+Die Prüfung läuft alle 30 Sekunden und setzt nach einem Neustart an der gespeicherten Stufe fort. Die letzten 20 persönlichen Hinweise je Uhr bleiben zusammen lokal gespeichert. Ausschalten oder Wechsel der Elternkonten löscht diese Hinweise. Für zusätzliche normale Push-Mitteilungen richte die Xplora-Ziele beider Eltern ein. Die Anonymisierung gilt auch hier. Ohne aktuelle Uhrdaten können Angaben fehlen oder veraltet sein.
+
 ## Grenzen
 
 Mit reinen Leserechten kannst du den zuletzt geladenen Chatverlauf sehen. Für den Abruf neuer Chatnachrichten, den Versand und Änderungen an Schulzeiten oder Erinnerungen brauchst du Steuerungsrechte. Cloud-Kurztexte, Medienversand und das Anlegen von Schulzeiten oder Erinnerungen setzen entsprechende Funktionen in HA Xplora Watch voraus. Xplora erhält Nachrichten, Medien und mit der Uhr synchronisierte Änderungen über die Xplora-Anbindung.

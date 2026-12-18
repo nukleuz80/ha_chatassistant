@@ -42,6 +42,7 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
 )
 from homeassistant.core import (
+    CALLBACK_TYPE,
     Context,
     Event,
     EventStateChangedData,
@@ -59,6 +60,7 @@ from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
 )
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.http import HomeAssistantView
 from homeassistant.helpers.network import get_url
 from homeassistant.helpers.storage import Store
@@ -349,6 +351,7 @@ def async_track_xplora_messages(hass: HomeAssistant, entry: ConfigEntry) -> None
     arrivals = _Arrivals(hass, entry, options, scheduled)
     hass.data[_ARRIVALS] = arrivals
     entry.async_on_unload(arrivals.stop)
+    entry.async_create_task(hass, arrivals.restore())
     echos = list(options.get(CONF_ANNOUNCE_ECHOS) or [])
     if not options.get(CONF_XPLORA_ANNOUNCE):
         echos.clear()
@@ -400,22 +403,22 @@ def async_track_xplora_messages(hass: HomeAssistant, entry: ConfigEntry) -> None
                         "timestamp_ms": timestamp_ms,
                     },
                 )
-        if in_quiet_time(
-            options.get(CONF_ANNOUNCE_QUIET_FROM), options.get(CONF_ANNOUNCE_QUIET_TO)
-        ):
-            return
         history = {message["id"]: message for message in _chat_messages(state)}
-        for message_id, _, kind in new:
+        for message_id, timestamp_ms, kind in new:
             message = history.get(message_id)
             if message is None:
                 continue
-            if push is not None:
+            handled = notified = False
+            if kind == "text":
+                if _ARRIVED.fullmatch(message["text"].strip()):
+                    handled, notified = await arrivals.trigger(sensor, pressed=True)
+                elif await arrivals.depart(sensor, message["text"], timestamp_ms):
+                    continue
+            if arrivals.quiet():
+                continue
+            if push is not None and not notified:
                 await push.async_notify(sensor, kind, message)
-            if (
-                kind == "text"
-                and re.fullmatch(r"bin\s+da[.!]?", message["text"].strip(), re.IGNORECASE)
-                and await arrivals.trigger(sensor)
-            ):
+            if handled:
                 continue
             if echos and kind == "text":
                 await _async_announce_xplora(
@@ -1391,16 +1394,22 @@ def ws_call_target(
     if entry is None or not _is_message_entry(entry) or state is None:
         connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
         return
+    number = _watch_number(hass, entry, state)
+    if not number:
+        connection.send_error(msg["id"], "not_found", "xplora_call_number_missing")
+        return
+    connection.send_result(msg["id"], {"number": number})
+
+
+def _watch_number(hass: HomeAssistant, entry: er.RegistryEntry, state: State) -> str:
+    """Check the cached contact without putting the number in a notice."""
     coordinator = hass.data.get(_XPLORA, {}).get(entry.config_entry_id)
     lookup = getattr(getattr(coordinator, "controller", None), "getWatchUserPhoneNumbers", None)
     raw = lookup(state.attributes["wuid"], ignoreError=True) if lookup else None
     number = re.sub(r"[\s().-]", "", raw) if isinstance(raw, str) else ""
     if number.startswith("00"):
         number = "+" + number[2:]
-    if not re.fullmatch(r"\+?[0-9]{5,15}", number):
-        connection.send_error(msg["id"], "not_found", "xplora_call_number_missing")
-        return
-    connection.send_result(msg["id"], {"number": number})
+    return number if re.fullmatch(r"\+?[0-9]{5,15}", number) else ""
 
 
 @ws_decorators.websocket_command(
@@ -1484,7 +1493,25 @@ async def ws_messages(
             connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
             return
 
-    connection.send_result(msg["id"], {"messages": _chat_messages(state)})
+    messages = _chat_messages(state)
+    manager: _Arrivals | None = hass.data.get(_ARRIVALS)
+    if manager and entry and user:
+        async with manager.lock:
+            rule = await manager.load(entry)
+            notes = [
+                {k: v for k, v in note.items() if k != "uid"}
+                for note in rule.get("notes", [])
+                if note["uid"] == user.id
+            ]
+        if any(note["call"] for note in notes) and (
+            not _can_access(hass, user, entry, POLICY_CONTROL)
+            or not _watch_number(hass, entry, state)
+        ):
+            for note in notes:
+                note["call"] = False
+        messages.extend(notes)
+        messages.sort(key=lambda row: row["timestamp_ms"] or 0)
+    connection.send_result(msg["id"], {"messages": messages})
 
 
 @ws_decorators.websocket_command(
@@ -1736,8 +1763,50 @@ async def ws_delete_message(
 
 
 _ARRIVALS = f"{DOMAIN}.xplora_arrivals"
+_ARRIVED = re.compile(r"bin\s+da[.!]?", re.IGNORECASE)
 _AUDIO_PATH = "/api/chatassistant/xplora/arrival"
 _CLOCK = vol.Any("", vol.Match(r"^(?:[01]\d|2[0-3]):[0-5]\d$"))
+_MINUTES = vol.All(int, vol.Range(min=1, max=1440))
+_CHECK = {
+    vol.Required("enabled"): bool,
+    vol.Optional("parents", default=list): vol.All([str], vol.Length(max=2)),
+    vol.Optional("plan", default=lambda: [""] * 7): vol.All(
+        [_CLOCK], vol.Length(min=7, max=7)
+    ),
+    vol.Optional("buffer", default=15): vol.All(int, vol.Range(min=0, max=1440)),
+    vol.Optional("travel", default=0): vol.All(int, vol.Range(min=0, max=1440)),
+    vol.Optional("delay", default=10): _MINUTES,
+    vol.Optional("limit", default=60): _MINUTES,
+    vol.Optional("calendar", default=""): vol.Any(
+        "", vol.All(cv.entity_id, vol.Match(r"^calendar\."))
+    ),
+    vol.Optional("echo", default=""): vol.Any(
+        "", vol.All(cv.entity_id, vol.Match(r"^media_player\."))
+    ),
+    vol.Optional("phrase", default=""): vol.All(str, str.strip, vol.Length(max=280)),
+    vol.Optional("question", default=""): vol.All(str, str.strip, vol.Length(max=280)),
+}
+
+
+async def _check_strings(hass: HomeAssistant, language: str) -> dict[str, str]:
+    strings = await async_get_translations(hass, language, "common", [DOMAIN])
+    prefix = f"component.{DOMAIN}.common.xplora_check_"
+    return {k[len(prefix) :]: v for k, v in strings.items() if k.startswith(prefix)}
+
+
+def _deadline(
+    hass: HomeAssistant, check: dict[str, Any], now: datetime
+) -> float | None:
+    clock = check["plan"][now.weekday()]
+    if not clock or (
+        check["calendar"] and hass.states.is_state(check["calendar"], "on")
+    ):
+        return None
+    hour, minute = map(int, clock.split(":"))
+    arrival = now.replace(hour=hour, minute=minute, second=0, microsecond=0, fold=0)
+    return arrival.timestamp() + int(check["buffer"]) * 60
+
+
 _ITEM = {
     vol.Required("player"): vol.All(cv.entity_id, vol.Match(r"^media_player\.")),
     vol.Optional("text", default=""): vol.All(str, vol.Length(max=280)),
@@ -1823,10 +1892,14 @@ class _Arrivals:
         self.last: dict[str, float] = {}
         self.clips: dict[str, tuple[bytes, asyncio.Event]] = {}
         self.stopped = asyncio.Event()
+        self.cancel: CALLBACK_TYPE | None = None
 
     @callback
     def stop(self) -> None:
         self.stopped.set()
+        if self.cancel:
+            self.cancel()
+            self.cancel = None
         for _, fetched in self.clips.values():
             fetched.set()
         self.clips.clear()
@@ -1846,18 +1919,304 @@ class _Arrivals:
             self.options.get(CONF_ANNOUNCE_QUIET_TO),
         )
 
-    async def trigger(self, sensor: er.RegistryEntry) -> bool:
+    async def restore(self) -> None:
+        async with self.lock:
+            if self.rules is None:
+                self.rules = await self.store.async_load() or {}
+            self.schedule()
+
+    def schedule(self) -> None:
+        active = any(
+            rule.get("check", {}).get("enabled") for rule in (self.rules or {}).values()
+        )
+        if active and not self.cancel and not self.stopped.is_set():
+            self.cancel = async_track_time_interval(
+                self.hass, self.tick, timedelta(seconds=30)
+            )
+        elif not active and self.cancel:
+            self.cancel()
+            self.cancel = None
+
+    async def save(self) -> None:
+        assert self.rules is not None
+        await self.store.async_save(self.rules)
+
+    def peer(self, sensor: er.RegistryEntry, role: str) -> State | None:
+        domain = "device_tracker" if role == "tracker" else "sensor"
+        peer = _watch_peer(er.async_get(self.hass), sensor, domain, role)
+        return (
+            self.hass.states.get(peer.entity_id) if peer and not peer.disabled else None
+        )
+
+    async def tick(self, utc_now: datetime) -> None:
+        """Advance at most one stage per watch, including after a restart."""
+        now = dt_util.as_local(utc_now)
+        for sensor in async_xplora_message_entries(self.hass):
+            async with self.lock:
+                rule = (self.rules or {}).get(sensor.id, {})
+                check = rule.get("check", {})
+                if self.stopped.is_set() or not check.get("enabled") or sensor.disabled:
+                    continue
+                await self.advance(sensor, rule, check, now)
+
+    async def advance(
+        self,
+        sensor: er.RegistryEntry,
+        rule: dict[str, Any],
+        check: dict[str, Any],
+        now: datetime,
+    ) -> None:
+        trip = rule.get("trip", {})
+        today = now.date().isoformat()
+        stage = trip.get("stage")
+        tracker = self.peer(sensor, "tracker")
+        home = tracker is not None and tracker.state == "home"
+        # A tracker restored directly to home emits no away-to-home transition.
+        if stage in ("asked", "late") and home:
+            await self.finish(sensor, rule, now, pressed=False)
+            return
+        if stage in ("done", "late"):
+            if trip["day"] == today:
+                return
+            trip = {}
+            stage = None
+        due = trip.get("due") if stage else _deadline(self.hass, check, now)
+        if due is None:
+            return
+        if now.timestamp() < due:
+            # Keep today's scheduled check if the buffer runs past local midnight.
+            if (
+                not stage
+                and now.timestamp() >= due - check["buffer"] * 60
+                and datetime.fromtimestamp(due, now.tzinfo).date() > now.date()
+            ):
+                rule["trip"] = {"day": today, "stage": "buffer", "due": due}
+                await self.save()
+            return
+        if home:
+            await self.finish(sensor, rule, now, pressed=False)
+            return
+        strings = await _check_strings(self.hass, self.hass.config.language)
+        if stage in ("asked", "outside"):
+            rule["trip"] = {"day": trip["day"], "stage": "late"}
+            await self.notice(sensor, rule, strings, "late", now)
+            return
+        rule["trip"] = {
+            "day": trip.get("day", today),
+            "stage": "asked",
+            "due": now.timestamp() + check["delay"] * 60,
+        }
+        await self.save()
+        try:
+            await _async_send_text(
+                self.hass,
+                sensor.entity_id,
+                check["question"] or strings["default_question"],
+                Context(),
+            )
+        except (HomeAssistantError, TimeoutError):
+            _LOGGER.warning("Could not deliver the Xplora arrival question")
+
+    async def depart(
+        self, sensor: er.RegistryEntry, text: str, timestamp_ms: int
+    ) -> bool:
         async with self.lock:
             rule = await self.load(sensor)
-            if not rule["enabled"] or self.quiet():
+            check = rule.get("check", {})
+            if not check.get("enabled") or self.stopped.is_set():
                 return False
+            strings = await _check_strings(self.hass, self.hass.config.language)
+            phrase = check["phrase"] or strings["default_phrase"]
+            if text.strip().rstrip(".!").casefold() != phrase.rstrip(".!").casefold():
+                return False
+            now = dt_util.as_local(dt_util.utc_from_timestamp(timestamp_ms / 1000))
+            due = _deadline(self.hass, check, now)
+            outside = due is None or due < now.timestamp()
+            travel = check["travel"]
+            if outside:
+                due = now.timestamp() + check["limit"] * 60
+            elif travel:
+                due = now.timestamp() + (travel + check["buffer"]) * 60
+            rule["trip"] = {
+                "day": now.date().isoformat(),
+                "due": due,
+                "stage": "outside" if outside else "away",
+            }
+            await self.notice(sensor, rule, strings, "away", now)
+            if check["echo"] and not outside and not self.quiet():
+                self.entry.async_create_task(
+                    self.hass, self.announce_trip(sensor, rule, strings["spoken"])
+                )
+            return True
+
+    async def announce_trip(
+        self, sensor: er.RegistryEntry, rule: dict[str, Any], template: str
+    ) -> None:
+        async with self.playing:
+            if rule.get("trip", {}).get("stage") == "away" and any(
+                p.state == "home" for p in self.hass.states.async_all("person")
+            ):
+                text = template.format(
+                    watch=async_xplora_thread_name(self.hass, sensor)
+                )
+                await self.play({"player": rule["check"]["echo"], "text": text})
+
+    async def finish(
+        self,
+        sensor: er.RegistryEntry,
+        rule: dict[str, Any],
+        now: datetime,
+        *,
+        pressed: bool,
+    ) -> bool:
+        check = rule.get("check", {})
+        if not check.get("enabled"):
+            return False
+        trip = rule.get("trip", {})
+        today = now.date().isoformat()
+        stage = trip.get("stage")
+        if stage == "done" and trip["day"] == today:
+            return False
+        if stage == "done":
+            stage = None
+        if not stage and _deadline(self.hass, check, now) is None:
+            return False
+        day = trip["day"] if stage else today
+        rule["trip"] = {"day": day, "stage": "done"}
+        if stage == "late" or not pressed:
+            strings = await _check_strings(self.hass, self.hass.config.language)
+            await self.notice(
+                sensor, rule, strings, "clear" if stage == "late" else "home", now
+            )
+            return True
+        await self.save()
+        return False
+
+    def details(
+        self, sensor: er.RegistryEntry, user: User, unknown: str
+    ) -> dict[str, str]:
+        def readable(role: str) -> State | None:
+            state = self.peer(sensor, role)
+            if state and user.permissions.check_entity(state.entity_id, POLICY_READ):
+                return state
+            return None
+
+        tracker = readable("tracker")
+        battery = readable("battery")
+        update = readable("last_update")
+        zone = unknown
+        if tracker and tracker.state not in ("unknown", STATE_UNAVAILABLE):
+            zone = tracker.state
+            if zone == "not_home":
+                zone = tracker.attributes.get("address") or unknown
+        stamp = update or tracker or self.hass.states.get(sensor.entity_id)
+        reported = update and update.attributes.get("last_update_time")
+        parsed = dt_util.parse_datetime(reported) if isinstance(reported, str) else None
+        when = (
+            parsed
+            if parsed and parsed.tzinfo
+            else stamp.last_updated
+            if stamp
+            else None
+        )
+        return {
+            "zone": zone,
+            "battery": f"{battery.state} %"
+            if battery and battery.state.isnumeric()
+            else unknown,
+            "time": dt_util.as_local(when).strftime("%d.%m. %H:%M")
+            if when
+            else unknown,
+        }
+
+    async def notice(
+        self,
+        sensor: er.RegistryEntry,
+        rule: dict[str, Any],
+        strings: dict[str, str],
+        kind: str,
+        now: datetime,
+    ) -> None:
+        check = rule["check"]
+        watch = async_xplora_thread_name(self.hass, sensor)
+        phones = (
+            xplora_phone_registrations(
+                self.hass, self.options.get(CONF_XPLORA_NOTIFY_TARGETS) or []
+            )
+            if self.options.get(CONF_XPLORA_NOTIFY)
+            else {}
+        )
+        notes = rule.setdefault("notes", [])
+        recipients: dict[str, str] = {}
+        for uid in check["parents"]:
+            user = await self.hass.auth.async_get_user(uid)
+            if (
+                not user
+                or not user.is_active
+                or not _can_access(self.hass, user, sensor, POLICY_READ)
+            ):
+                continue
+            fields = {"time": now.strftime("%H:%M")}
+            if kind == "late":
+                fields = self.details(sensor, user, strings["unknown"])
+            message = strings[kind].format(watch=watch, **fields)
+            if kind == "away" and check["travel"]:
+                eta = dt_util.utc_from_timestamp(now.timestamp() + check["travel"] * 60)
+                message += " " + strings["eta"].format(
+                    time=dt_util.as_local(eta).strftime("%H:%M")
+                )
+            notes.append(
+                {
+                    "uid": uid,
+                    "text": message,
+                    "timestamp_ms": int(now.timestamp() * 1000),
+                    "notice": True,
+                    "call": kind == "late",
+                    "outgoing": False,
+                }
+            )
+            recipients[uid] = message
+        del notes[:-20]
+        # Commit stage and local chat together before any external delivery.
+        await self.save()
+        async_dispatcher_send(self.hass, _SIGNAL_HISTORY, sensor)
+        if not phones:
+            return
+        if self.options.get(CONF_ANONYMIZE_NOTIFICATIONS):
+            translations = await async_get_translations(
+                self.hass, self.hass.config.language, "common", [DOMAIN]
+            )
+            generic = translations[f"component.{DOMAIN}.common.xplora_notify_generic"]
+            recipients = dict.fromkeys(recipients, generic)
+        path = await async_card_path(self.hass) or CARD_DASHBOARD_PATH
+        query = urlencode({"ca_tab": "xplora", "ca_xplora_watch": sensor.id})
+        link = f"{path}?{query}"
+        for webhook, phone in phones.items():
+            if content := recipients.get(phone.data.get("user_id", "")):
+                await async_send_xplora_push(
+                    self.hass,
+                    webhook,
+                    phone,
+                    content,
+                    {"url": link, "clickAction": link},
+                )
+
+    async def trigger(
+        self, sensor: er.RegistryEntry, *, pressed: bool = False
+    ) -> tuple[bool, bool]:
+        """Return whether playback and a separate parent notice handled the signal."""
+        async with self.lock:
+            rule = await self.load(sensor)
+            notified = await self.finish(sensor, rule, dt_util.now(), pressed=pressed)
+            if not rule["enabled"] or self.quiet():
+                return notified, notified
             if monotonic() - self.last.get(sensor.id, -300) < 120:
-                return True
+                return True, notified
             self.last[sensor.id] = monotonic()
             self.entry.async_create_task(
                 self.hass, self.deliver(sensor, rule), "xplora_arrival"
             )
-            return True
+            return True, notified
 
     async def deliver(self, sensor: er.RegistryEntry, rule: dict[str, Any]) -> None:
         async with self.playing:
@@ -2009,8 +2368,11 @@ class _Arrivals:
         vol.Required("type"): "chatassistant/xplora/arrivals",
         vol.Required("entity_id"): cv.entity_id,
         vol.Optional("action", default="list"): vol.In(
-            ["list", "enable", "disable", "add", "delete", "up", "down", "test"]
+            ("list", "enable", "disable", "add", "delete", "up", "down",
+             "test", "check")
         ),
+        vol.Optional("check"): _CHECK,
+        vol.Optional("language"): vol.In(["de", "en"]),
         vol.Optional("item"): _ITEM,
         vol.Optional("key"): str,
     }
@@ -2032,12 +2394,36 @@ async def ws_arrivals(
         connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
         return
     action = msg["action"]
+    parents = {
+        user.id: user.name or user.id
+        for user in await hass.auth.async_get_users()
+        if user.is_active and not user.system_generated
+        and _can_access(hass, user, sensor, POLICY_READ)
+    }
+    language = msg.get("language", hass.config.language)
+    labels = await _check_strings(hass, language)
     async with manager.lock:
         rule = await manager.load(sensor)
         items = rule["items"]
         item = next((i for i in items if i["key"] == msg.get("key")), None)
         try:
-            if action == "add":
+            if action == "check":
+                check = msg["check"]
+                if check["enabled"] and (
+                    len(set(check["parents"]) & parents.keys()) != 2
+                    or _ARRIVED.fullmatch(check["phrase"])
+                ):
+                    raise ValueError
+                if check["parents"] != rule.get("check", {}).get("parents"):
+                    rule.pop("notes", None)
+                if not check["enabled"]:
+                    rule.pop("notes", None)
+                buffered = rule.get("trip", {}).get("stage") == "buffer"
+                if not check["enabled"] or buffered:
+                    rule.pop("trip", None)
+                rule["check"] = check
+                manager.schedule()
+            elif action == "add":
                 item = msg["item"]
                 item["text"] = item["text"].strip()
                 if len(items) >= 20 or bool(item["text"]) == bool(item["audio"]):
@@ -2066,6 +2452,8 @@ async def ws_arrivals(
         if action not in ("list", "test"):
             assert manager.rules is not None
             await manager.store.async_save(manager.rules)
+    if action == "check":
+        async_dispatcher_send(hass, _SIGNAL_HISTORY, sensor)
     if action == "test":
         async with manager.playing:
             if item is None or item not in items or not await manager.play(item):
@@ -2075,6 +2463,9 @@ async def ws_arrivals(
         msg["id"],
         {
             "enabled": rule["enabled"],
+            "check": rule.get("check"),
+            "parents": parents,
+            "labels": labels,
             "items": [{k: v for k, v in i.items() if k != "audio"} for i in items],
         },
     )

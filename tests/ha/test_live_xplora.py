@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from itertools import count
 import sys
 from types import SimpleNamespace
@@ -1347,3 +1347,291 @@ async def test_arrival_audio(
     assert len(levels) == 2 and levels[0] > 0.17 and levels[1] == 0.17
     await ws.send_json(dict(request, id=3, action="delete", key=item["key"]))
     assert not (await ws.receive_json())["result"]["items"]
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "schedule",
+        "away",
+        "outside",
+        "home",
+        "holiday",
+        "quiet",
+        "empty",
+        "echo",
+        "private",
+        "local",
+        "overnight",
+    ],
+)
+async def test_arrival_check(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    scenario: str,
+) -> None:
+    """Exercise the per-watch schedule through chat, service and persisted deadlines."""
+    from custom_components.chatassistant import websocket_xplora as bridge
+    from homeassistant.auth.const import GROUP_ID_ADMIN
+    from homeassistant.util import dt as dt_util
+
+    other = await hass.auth.async_create_user("Other", group_ids=[GROUP_ID_ADMIN])
+    parents = [hass_admin_user.id, other.id]
+    phones = {
+        str(i): MockConfigEntry(
+            domain="mobile_app", data={"user_id": uid, "device_name": str(i)}
+        )
+        for i, uid in enumerate(parents)
+    }
+    targets = {"mobile_app_" + key: key for key in phones}
+    notify = AsyncMock()
+    hass.data["mobile_app"] = {
+        "config_entries": phones,
+        "notify": SimpleNamespace(
+            registered_targets=targets,
+            async_send_message=notify,
+        ),
+    }
+    assistant = MockConfigEntry(
+        domain="chatassistant",
+        data={},
+        options={
+            CONF_XPLORA_NOTIFY: scenario != "local",
+            bridge.CONF_ANONYMIZE_NOTIFICATIONS: scenario == "private",
+            CONF_XPLORA_NOTIFY_TARGETS: list(targets),
+        },
+    )
+    assistant.add_to_hass(hass)
+    xplora = MockConfigEntry(domain="xplora_watch", data={})
+    xplora.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=xplora.entry_id,
+        identifiers={("xplora_watch", "test")},
+        name="Watch",
+    )
+
+    def peer(role: str, domain: str = "sensor") -> str:
+        return (
+            er.async_get(hass)
+            .async_get_or_create(
+                domain,
+                "xplora_watch",
+                f"test_watch_{role}_account",
+                config_entry=xplora,
+                device_id=device.id,
+                original_name=role.title(),
+            )
+            .entity_id
+        )
+
+    sensor = peer("message")
+    tracker = peer("tracker", "device_tracker")
+    hass.states.async_set(tracker, "home" if scenario == "home" else "School")
+    hass.states.async_set(peer("battery"), "62")
+    hass.states.async_set("calendar.test", "on" if scenario == "holiday" else "off")
+    attrs = {
+        "entry_id": xplora.entry_id,
+        "wuid": "test",
+        "account_user_id": "account",
+        "list": [],
+    }
+    hass.states.async_set(sensor, "0", attrs)
+    send = AsyncMock()
+    hass.services.async_register("xplora_watch", "send_message", send)
+    assert await hass.config_entries.async_setup(assistant.entry_id)
+    await hass.async_block_till_done()
+    ws = await hass_ws_client()
+    ids = count(1)
+
+    async def command(endpoint: str = "arrivals", **kwargs: Any) -> Any:
+        await ws.send_json(
+            {
+                "id": next(ids),
+                "type": "chatassistant/xplora/" + endpoint,
+                "entity_id": sensor,
+                **kwargs,
+            }
+        )
+        result = await ws.receive_json()
+        assert result["success"], result
+        return result["result"]
+
+    if scenario == "schedule":
+        await ws.send_json(
+            {
+                "id": next(ids),
+                "type": "chatassistant/xplora/arrivals",
+                "entity_id": sensor,
+                "action": "check",
+                "check": {"enabled": True, "parents": [other.id, other.id]},
+            }
+        )
+        assert (await ws.receive_json())["error"]["code"] == "invalid_format"
+    assert (await command())["check"] is None
+    now = dt_util.now().replace(hour=13, minute=20, second=0, microsecond=0)
+    monkeypatch.setattr(dt_util, "now", lambda *args: now)
+    plan = [""] * 7
+    if scenario != "outside":
+        plan[now.weekday()] = "23:55" if scenario == "overnight" else "13:30"
+    result = await command(
+        action="check",
+        check={
+            "enabled": True,
+            "plan": plan,
+            "parents": parents,
+            "travel": 25,
+            "calendar": "calendar.test",
+            "phrase": "Leaving",
+            "echo": "media_player.test",
+        },
+        language="de",
+    )
+    assert result["labels"]["enable"] == "Ankunft prüfen"
+    assert result["check"]["buffer"] == 15
+
+    async def message(text: str) -> None:
+        row = {
+            "msgId": text,
+            "type": "TEXT",
+            "create": int(now.timestamp()),
+            "sender": {"id": "test"},
+            "data": {"text": text},
+        }
+        hass.states.async_set(sensor, "1", {**attrs, "list": [row]})
+        await hass.async_block_till_done()
+
+    async def tick(hour: int, minute: int) -> None:
+        nonlocal now
+        now = now.replace(hour=hour, minute=minute)
+        await hass.data[bridge._ARRIVALS].tick(dt_util.as_utc(now))
+        await hass.async_block_till_done()
+
+    if scenario == "overnight":
+        await tick(23, 55)
+        now += timedelta(days=1)
+        await tick(0, 9)
+        send.assert_not_called()
+        await tick(0, 10)
+        send.assert_awaited_once()
+        await tick(0, 20)
+        assert notify.await_count == 2
+        hass.states.async_set(tracker, STATE_UNAVAILABLE)
+        hass.states.async_set(tracker, "home")
+        await tick(0, 21)
+        assert notify.await_count == 4
+        assert "All clear" in notify.await_args.args[0]
+        await tick(0, 22)
+        assert notify.await_count == 4
+        await command(action="check", check={"enabled": False})
+        return
+
+    if scenario in ("private", "local"):
+        hass.states.async_set(tracker, "not_home", {"address": "Example"})
+        send.side_effect = bridge.HomeAssistantError("test")
+        await tick(13, 45)
+        await tick(13, 55)
+        send.assert_awaited_once()
+        if scenario == "local":
+            notify.assert_not_called()
+        else:
+            assert notify.await_count == 2
+            assert "Example" not in notify.await_args.args[0]
+            assert "Watch" not in notify.await_args.args[0]
+        notes = (await command("messages"))["messages"]
+        assert len(notes) == 1 and "Example" in notes[0]["text"]
+        await command(action="check", check={"enabled": False})
+        return
+
+    if scenario in ("quiet", "empty", "echo"):
+        manager = hass.data[bridge._ARRIVALS]
+        play = AsyncMock()
+        monkeypatch.setattr(manager, "play", play)
+        monkeypatch.setattr(bridge, "in_quiet_time", lambda *args: scenario == "quiet")
+        hass.states.async_set(
+            "person.test", "not_home" if scenario == "empty" else "home"
+        )
+        await message("Leaving!")
+        if scenario == "echo":
+            play.assert_awaited_once_with(
+                {"player": "media_player.test", "text": "Watch is on the way."}
+            )
+        else:
+            play.assert_not_called()
+        assert notify.await_count == 2
+        await tick(14, 0)
+        send.assert_awaited_once()
+        await message("Bin da!")
+        await tick(14, 15)
+        assert not any(
+            row.get("call") or "hasn’t" in row["text"]
+            for row in (await command("messages"))["messages"]
+        )
+        await command(action="check", check={"enabled": False})
+        assert not any(
+            row.get("notice") for row in (await command("messages"))["messages"]
+        )
+        return
+
+    if scenario in ("away", "outside"):
+        await message("Leaving!")
+        assert notify.await_count == 2
+        assert "13:45" in notify.await_args.args[0]
+        notify.reset_mock()
+    await tick(13, 44)
+    send.assert_not_called()
+    await tick(13, 45)
+    if scenario == "holiday":
+        send.assert_not_called()
+        notify.assert_not_called()
+    elif scenario == "home":
+        send.assert_not_called()
+        assert notify.await_count == 2
+        assert "without pressing" in notify.await_args.args[0]
+        await message("Bin da!")
+        notify.reset_mock()
+        now += timedelta(days=7)
+        await tick(13, 45)
+        assert notify.await_count == 2
+    else:
+        if scenario == "outside":
+            await tick(14, 19)
+            notify.assert_not_called()
+            await tick(14, 20)
+            send.assert_not_called()
+        else:
+            if scenario == "away":
+                send.assert_not_called()
+                await tick(14, 0)
+            send.assert_awaited_once()
+            assert "Bin da" in send.await_args.args[0].data["message"]
+            manager = hass.data[bridge._ARRIVALS]
+            assert await hass.config_entries.async_reload(assistant.entry_id)
+            await hass.async_block_till_done()
+            assert manager.cancel is None
+            await tick(*((14, 9) if scenario == "away" else (13, 54)))
+            notify.assert_not_called()
+            await tick(*((14, 10) if scenario == "away" else (13, 55)))
+            send.assert_awaited_once()
+        await tick(14, 21)
+        assert notify.await_count == 2
+        assert "School" in notify.await_args.args[0]
+        assert "62 %" in notify.await_args.args[0]
+        notes = (await command("messages"))["messages"]
+        assert not any(row.get("call") for row in notes)
+        controller = SimpleNamespace(
+            getWatchUserPhoneNumbers=lambda uid, ignoreError: "5550100"
+        )
+        hass.data["xplora_watch"] = {
+            xplora.entry_id: SimpleNamespace(controller=controller)
+        }
+        notes = (await command("messages"))["messages"]
+        assert sum(bool(row.get("call")) for row in notes) == 1
+        await message("Bin da!")
+        assert notify.await_count == 4
+        assert "All clear" in notify.await_args.args[0]
+        await tick(14, 30)
+        assert notify.await_count == 4
+    await command(action="check", check={"enabled": False})
+    assert hass.data[bridge._ARRIVALS].cancel is None
