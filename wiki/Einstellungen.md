@@ -47,6 +47,14 @@ Unter **Erweitert** findest du die Mitschrift des Türassistenten, den Ansagetex
 | **Geräte automatisch als Station anmelden, sobald Home Assistant geöffnet wird** (`auto_register`) | Aus | Zeigt das Gerät im Reiter **Chat**, sobald eine HA-Seite offen ist. Mehrere Tabs ergeben nur eine Station. Die Anmeldung allein aktiviert weder Anrufe noch das Mikrofon. |
 | **ChatAssistant auf Seiten ohne Karte erlauben** (`global_reachability`) | An | Damit es auch dort klingelt, aktiviere auf dem gewünschten Gerät in den Karteneinstellungen zusätzlich **Auf allen HA-Seiten**. |
 
+Gehe in der Karte zu **Einstellungen → Anrufe & Ton**. Tippe neben **Auf allen HA-Seiten** auf **Öffnen**. Die Zeile zeigt **Aus** oder **An** mit den ausgewählten Benachrichtigungen.
+
+Aktiviere **Auf diesem Gerät einschalten** und wähle, was auf Seiten ohne Karte erscheinen soll. **Festnetz** ist nur bei eingerichtetem Festnetz verfügbar. Unter **Anruf auf anderen Seiten** wechselst du zwischen der kleinen Karte oben rechts und Vollbild. Änderungen gelten sofort. Schließe den Dialog mit **×** oder **Esc**.
+
+| Anrufe & Ton | Auf allen HA-Seiten |
+| --- | --- |
+| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_calls_settings_mobile.png" alt="Die Zeile zeigt die aktive Auswahl und den Knopf Öffnen" width="300"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_reachability_mobile.png" alt="Geräteeinstellungen für Türklingel, Anrufe, Konferenzen und Nachrichten" width="300"> |
+
 Unter **Auf allen HA-Seiten** kannst du pro Gerät auch **Neue Nachrichten** einschalten. Dann erscheinen auf Seiten ohne Karte der Absender und die erste Zeile. Tippe auf den Hinweis, um den Chat zu öffnen. Die Vorschau ist standardmäßig aus.
 
 Eine passive Station nimmt auch am Rundruf nicht teil. Änderungen am Gerätenamen erscheinen in der Stationsliste.

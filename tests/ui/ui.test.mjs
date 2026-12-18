@@ -217,7 +217,15 @@ const scenarios = [
 
     await page.click(inCard('#setTab-calls'));
     await assertSettingsTab(page, 'calls');
+    assert.equal(await page.$eval(inCard('#globalRingSummary'), el => el.textContent), 'Aus');
     await shot('einstellungen-anrufe');
+    await page.focus(inCard('#btnOpenGlobalRing'));
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(inCard('#globalRingDialog[open]'), { visible: true });
+    await shot('einstellungen-alle-seiten');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector(inCard('#btnOpenGlobalRing:focus'));
+    await page.focus(inCard('#setTab-calls'));
 
     await page.keyboard.press('ArrowRight');
     await assertSettingsTab(page, 'remote', true);
@@ -591,6 +599,7 @@ test('G1 übernimmt die Türklingel und prüft Anrufe und Rundrufe getrennt', as
   await openMock(settings, 'dark', viewports.mobile, '');
   await settings.click(inCard('#tabSettings'));
   await settings.click(inCard('#setTab-calls'));
+  await settings.click(inCard('#btnOpenGlobalRing'));
   const choices = await settings.$$eval(inCard('[data-global-ring]'), (inputs) =>
     inputs.map((el) => [el.dataset.globalRing, el.checked, el.matches(':disabled'), el.labels[0].offsetHeight]));
   assert.deepEqual(choices.map(([kind, checked, disabled]) => [kind, checked, disabled]), [
@@ -666,6 +675,37 @@ test('G1 registriert eine neue Station auf einer Seite ohne Karte erst nach Zust
   await page.waitForSelector(inDock('#dockRing .ring-panel'), { visible: true });
 });
 
+test('On all HA pages keeps device choices and ring style after reload', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.setViewport(viewports.mobile);
+  await page.goto(`${origin}/?en`);
+  await waitForStart(page);
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('#setTab-calls'));
+  const label = id => page.$eval(inCard('#' + id), el => el.textContent.trim());
+  assert.equal(await label('globalRingLabel'), 'On all HA pages');
+  assert.equal(await label('globalRingSummary'), 'Off');
+  await page.click(inCard('#btnOpenGlobalRing'));
+  await page.click(globalRing('enabled'));
+  await page.locator(globalRing('doorbell')).click();
+  await page.click(inCard('#btnRingStyle'));
+  await page.locator(inCard('#btnCloseGlobalRing')).click();
+  const summary = 'On – Doorbell, Calls, House conference';
+  assert.equal(await label('globalRingSummary'), summary);
+  await page.reload();
+  await waitForStart(page);
+  await page.click(inCard('#tabSettings'));
+  assert.equal(await label('globalRingSummary'), summary);
+  await page.click(inCard('#btnOpenGlobalRing'));
+  assert.equal(await label('btnRingStyle'), 'Small card');
+  await page.click(globalRing('enabled'));
+  assert.equal(await page.$eval(globalRing('doorbell'), el => el.checked && el.matches(':disabled')), true);
+  await page.locator(inCard('#btnCloseGlobalRing')).click();
+  assert.equal(await label('globalRingSummary'), 'Off');
+});
+
 test('G1 filtert Festnetz und Konferenzeinladungen getrennt', async (t) => {
   const context = await browser.createBrowserContext();
   t.after(() => context.close());
@@ -674,11 +714,12 @@ test('G1 filtert Festnetz und Konferenzeinladungen getrennt', async (t) => {
   await waitForStart(settings);
   await settings.click(inCard('#tabSettings'));
   await settings.click(inCard('#setTab-calls'));
+  await settings.click(inCard('#btnOpenGlobalRing'));
   assert.equal(await settings.$eval(globalRing('enabled'), (el) => el.checked), false);
   assert.equal(await settings.$eval(globalRing('doorbell'), (el) => el.checked), false);
   await settings.click(globalRing('enabled'));
   assert.equal(await settings.$eval(globalRing('phone'), (el) => el.checked && !el.matches(':disabled')), true);
-  await settings.click(globalRing('conference'));
+  await settings.locator(globalRing('conference')).click();
 
   const dashboard = await context.newPage();
   await dashboard.evaluateOnNewDocument(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
@@ -698,7 +739,7 @@ test('G1 filtert Festnetz und Konferenzeinladungen getrennt', async (t) => {
   await settings.click(globalRing('phone'));
   assert.equal(await dashboard.evaluate(() => window.uiMock.ringPhone()), 486);
   await dashboard.waitForSelector(inDock('#dockRing[hidden]'));
-  await settings.click(globalRing('conference'));
+  await settings.locator(globalRing('conference')).click();
   await dashboard.evaluate(() => window.uiMock.inviteToConference());
   await dashboard.waitForSelector(inDock('.ca-dialog [data-act="ok"]'), { visible: true });
   await dashboard.click(inDock('.ca-dialog [data-act="cancel"]'));
@@ -778,6 +819,7 @@ test('G4-Admin-Schalter unterbindet den Start und beendet den Betrieb nach Karte
   await waitForStart(page);
   await page.click(inCard('#tabSettings'));
   await page.click(inCard('#setTab-calls'));
+  await page.click(inCard('#btnOpenGlobalRing'));
   await page.waitForSelector(inCard('[data-global-ring="enabled"]:disabled'));
   await page.evaluate(() => window.uiMock.leaveCard());
   await page.waitForSelector('chatassistant-dock', { hidden: true });
@@ -798,6 +840,7 @@ test('G4 zeigt bei aktivierten Nachrichten nur die erste Zeile und öffnet den D
   await waitForStart(page);
   await page.click(inCard('#tabSettings'));
   await page.click(inCard('#setTab-calls'));
+  await page.click(inCard('#btnOpenGlobalRing'));
   await page.click(globalRing('enabled'));
   await page.locator(globalRing('messages')).click();
   assert.equal(await page.$eval(globalRing('messages'), (el) => el.checked), true);
