@@ -142,6 +142,20 @@ Unter **⚙️ Einstellungen → Anrufe & Ton → Mikrofon & Ton**:
   * **8 eingebaute Töne:** *Klassisch*, *Telefonklingel*, *Ding-Dong*, *Marimba*, *Digital*, *Harfe*, *Sanft*, *Retro*.
   * **Eigene Töne hochladen:** MP3, M4A, WAV, OGG, FLAC, AAC oder WebM bis **3 MB** (maximal **40** Dateien in Home Assistant gespeichert, auf allen Geräten wählbar; löschen dürfen nur Uploader und Administratoren).
 
+### Sprachqualität für Sprachnachrichten
+
+Unter **Einstellungen → Anrufe & Ton → Mikrofon & Ton** wählst du die Qualität und tippst auf **Einstellungen speichern & Schließen**. Die Auswahl gilt für neue Aufnahmen in Signal, Telegram, WhatsApp, Matrix, Discord und im Anruf-Chat. Die Tonqualität laufender Anrufe bleibt gleich. Die Karte speichert die Wahl pro HA-Benutzer in diesem Browser, damit du zum Beispiel unterwegs kleinere Dateien aufnehmen kannst.
+
+| Stufe | Zielbitrate | Ungefähre Größe pro Minute |
+| --- | ---: | ---: |
+| Sparsam | 24 kbit/s | 180 kB |
+| Standard (Voreinstellung) | 32 kbit/s | 240 kB |
+| Hoch | 64 kbit/s | 480 kB |
+
+Standard entspricht der bisherigen Signal-Einstellung. Sparsam senkt die Datenmenge um ein Viertel. Hoch verdoppelt die Bitrate für mehr Klangdetails.
+
+Die Größen sind Schätzwerte ohne Containerdaten. Manche Browser, insbesondere unter iOS, können die Zielbitrate ignorieren. Lehnt der Browser die Vorgabe ab, versucht die Karte die Aufnahme mit der Browser-Voreinstellung. Vor dem Hochladen prüft sie die tatsächliche Dateigröße. Der Messenger kann die Aufnahme beim Versand erneut komprimieren.
+
 ## Nicht stören, Lautlos & Deine Adressen
 
 * **Lautlos-Modus (⚙️ → Lautlos):** Anrufe erscheinen auf dem Bildschirm, klingeln aber ohne Ton, ohne Echo-Ansage und mit stiller Push (`1 Stunde`, `8 Stunden`, `Bis 7 Uhr`, `Bis zum Ausschalten`). Siehe auch [Anrufbuch, Statistik & Push](Anrufbuch-Statistik-und-Push).

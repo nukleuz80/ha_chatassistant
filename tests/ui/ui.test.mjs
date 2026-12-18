@@ -2042,6 +2042,45 @@ test('Bildschirmfreigabe setzt bei einem Senderfehler alle Konferenz-Sender zur�
   }));
 });
 
+test('Sprachqualität gilt nach dem Speichern für Messenger und Anruf-Chat', async (t) => {
+  const page = await openMessengerChat(t, 'discord');
+  const settings = await page.browserContext().newPage();
+  await openMock(settings, 'light', viewports.mobile, '');
+  await settings.click(inCard('#tabSettings'));
+  await settings.click(inCard('#setTab-calls'));
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    window.voiceRates = [];
+    window.MediaRecorder = class {
+      static isTypeSupported(type) { return type.startsWith('audio/webm'); }
+      constructor(stream, options) {
+        window.voiceRates.push(options.audioBitsPerSecond);
+      }
+      start() {}
+      stop() { this.onstop(); }
+    };
+  });
+
+  let previous = '32000';
+  for (const rate of ['24000', '64000', '32000']) {
+    await settings.locator(inCard('#btnOpenAudioModal')).click();
+    const select = inCard('#selVoiceQuality');
+    assert.equal(await settings.$eval(select, (el) => el.value), previous);
+    await settings.select(select, rate);
+    await settings.locator(inCard('#btnSaveAudioDsp')).click();
+    previous = rate;
+    await page.$eval(inCard('chatassistant-messenger'), async (messenger) => {
+      await messenger._startRec();
+      messenger._stopRec(true);
+    });
+    await page.$eval(card, async (el) => {
+      await el._toggleCallVoice();
+      el._stopCallVoice(true);
+    });
+    assert.deepEqual(await page.evaluate(() => window.voiceRates.splice(0)), [Number(rate), Number(rate)]);
+  }
+});
+
 test('Signal nimmt MP4 mit Sprachbitrate auf und erklärt einen Upload-Abbruch ohne JSON', async (t) => {
   const page = await openMessengerChat(t, 'signal', 'light', viewports.mobile, 'forwards');
   await page.$eval(inCard('chatassistant-messenger'), (messenger) => {
@@ -2107,9 +2146,15 @@ test('Discord sendet eine Mikrofonaufnahme als Audioanhang', async (t) => {
   const page = await openMessengerChat(t, 'discord');
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    window.recorderAttempts = [];
     window.MediaRecorder = class {
       static isTypeSupported(type) {
         return type.startsWith('audio/webm');
+      }
+
+      constructor(stream, options) {
+        window.recorderAttempts.push(options);
+        if ('audioBitsPerSecond' in options) throw new TypeError('Unsupported bitrate');
       }
 
       state = 'inactive';
@@ -2137,6 +2182,10 @@ test('Discord sendet eine Mikrofonaufnahme als Audioanhang', async (t) => {
   await page.locator(inMessenger('.rec-send')).click();
   await page.waitForFunction(() => window.uiMessengerUpload);
   const { path, method, voice, type, size } = await page.evaluate(() => window.uiMessengerUpload);
+  assert.deepEqual(await page.evaluate(() => window.recorderAttempts), [
+    { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 32000 },
+    { mimeType: 'audio/webm;codecs=opus' },
+  ]);
   assert.equal(path, '/api/chatassistant/messenger/upload/discord/demo-chat');
   assert.equal(method, 'POST');
   assert.equal(voice, '1');
