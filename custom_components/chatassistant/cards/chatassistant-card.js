@@ -891,6 +891,9 @@ const CA_UI_CSS = `
     color: inherit; font-size: var(--ca-fs-md); font-family: inherit; }
   .ca-dialog input:focus, .ca-dialog select:focus, .ca-dialog textarea:focus { outline: none; box-shadow: var(--ca-focus); }
   .ca-dialog textarea { resize: vertical; }
+  .ca-dialog:has([data-copy]) { max-height: 85vh; overflow: auto; box-sizing: border-box; width: min(100%, 560px); }
+  .ca-dialog:has([data-copy]) textarea { min-height: 120px; }
+  .ca-toast button.ca-report, #btnErrorReport { min-height: 44px; min-width: 44px; }
   .ca-dialog[data-multiline] .ca-dialog-actions button { min-height: 44px; }
   .ca-choice-dialog { max-height: 90dvh; overflow: auto; }
   .ca-dialog.ca-choice-dialog input, .ca-dialog.ca-choice-dialog button { min-height: 44px; }
@@ -1210,6 +1213,78 @@ function caCleanRoomMedia(media) {
   };
 }
 
+// Page-local buffer. Never retain error messages, raw stacks, URLs or user agents.
+const caReportErrors = [];
+function caRecordError(event, rejection) {
+  try {
+    const error = rejection ? event.reason : event.error;
+    const frames = rejection ? String(error?.stack || '').slice(0, 4096).split('\n') : [event.filename];
+    const prefix = window.location.origin + '/chatassistant_card/';
+    const frame = frames.find((entry) => entry?.includes(prefix));
+    if (!frame) return;
+    const source = frame.slice(frame.indexOf(prefix) + prefix.length);
+    const match = /^(chatassistant-card|xplora-chat)\.js(?:\?[^\s:)]*)?(?::(\d{1,5}):\d+)?\)?$/.exec(source);
+    if (!match) return;
+    const line = rejection ? Number(match[2]) : event.lineno;
+    const kind = error?.name;
+    caReportErrors.push({
+      file: match[1],
+      line: Number.isInteger(line) && line > 0 && line < 100000 ? line : undefined,
+      kind: ['TypeError', 'SyntaxError', 'ReferenceError', 'RangeError', 'NetworkError'].includes(kind)
+        ? kind : 'Error',
+      event: rejection ? 'unhandledrejection' : 'error',
+    });
+    if (caReportErrors.length > 10) caReportErrors.shift();
+  } catch (_err) { /* A rejection may contain an object with throwing getters. */ }
+}
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('error', (event) => caRecordError(event, false));
+  window.addEventListener('unhandledrejection', (event) => caRecordError(event, true));
+}
+
+function caReportClient(ua) {
+  const match = /(?:Edg|Firefox|FxiOS|CriOS|Chrome|Version)\/\d{1,3}\b/g;
+  const versions = ua.match(match) || [];
+  const browser = versions.find((v) => v.startsWith('Edg/'))
+    || versions.find((v) => !v.startsWith('Version/')) || versions[0] || 'unknown';
+  return (/Home ?Assistant|Hass(Android|iOS)/i.test(ua) ? 'Companion App · ' : '')
+    + browser.replace('Version/', 'Safari/');
+}
+
+async function caErrorReport(root, hass) {
+  if (!hass?.user?.is_admin) return;
+  let data;
+  try {
+    data = await hass.callWS({ type: 'chatassistant/error_report' });
+  } catch (_err) {
+    caToast(root, caT('Fehlerbericht konnte nicht geladen werden.'), 'error');
+    return;
+  }
+  const title = caT('Fehler melden');
+  const report = { card: CA_VERSION, client: caReportClient(navigator.userAgent), ...data, js: caReportErrors };
+  const value = caT('Was ist passiert?') + '\n\n```json\n' + JSON.stringify(report, null, 2) + '\n```';
+  const base = 'https://github.com/nukleuz80/ha_chatassistant/issues/new';
+  await caDialog(root, {
+    title,
+    message: caT('Prüfe und bearbeite den Bericht. Beim Öffnen erhält GitHub den Text. Lange Berichte werden zum Einfügen kopiert.'),
+    input: { multiline: true, label: title, value, maxLength: 60000, copy: true },
+    confirmText: caT('Auf GitHub öffnen'),
+    onConfirm: async (body) => {
+      const url = base + '?' + new URLSearchParams({ title: 'ChatAssistant ' + CA_VERSION + ' – ' + title, body });
+      if (url.length <= 2000) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      } else {
+        if (!await caCopyText(body)) {
+          caToast(root, caT('Kopieren wird von diesem Browser blockiert.'), 'error');
+          return;
+        }
+        caToast(root, caT('Bericht kopiert. Bitte auf GitHub einfügen.'), 'success');
+        window.open(base, '_blank', 'noopener,noreferrer');
+      }
+    },
+  });
+}
+
 function caToast(root, message, kind = 'info', timeout = 4500) {
   if (root && root.host && typeof root.host._uiRoot === 'function') {
     root = root.host._uiRoot() || root;
@@ -1243,7 +1318,7 @@ function caToast(root, message, kind = 'info', timeout = 4500) {
  */
 function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelText = caT('Abbrechen'),
   danger = false, focusCancel = false, input = null, options = null, choices = null,
-  pre = null, image = null, upload = null, wikiPage = null } = {}) {
+  pre = null, image = null, upload = null, wikiPage = null, onConfirm = null } = {}) {
   return new Promise((resolve) => {
     if (root && root.host && typeof root.host._uiRoot === 'function') {
       root = root.host._uiRoot() || root;
@@ -1267,12 +1342,22 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
         : (input ? `<input type="${caEscape(input.type || 'text')}" placeholder="${caEscape(input.placeholder || '')}" value="${caEscape(input.value || '')}"${input.label ? ` aria-label="${caEscape(input.label)}"` : ''}${input.maxLength ? ` maxlength="${input.maxLength}"` : ''} />` : '')}
       <div class="ca-dialog-actions">
         ${wikiPage ? `<a class="ca-btn-text" href="https://github.com/nukleuz80/ha_chatassistant/wiki/${caEscape(wikiPage)}" target="_blank" rel="noopener noreferrer">${caT('Mehr dazu')}</a>` : ''}
+        ${input?.copy ? `<button type="button" class="ca-btn-text" data-copy>${caT('Kopieren')}</button>` : ''}
         ${cancelText ? `<button type="button" class="ca-btn-text" data-act="cancel">${caEscape(cancelText)}</button>` : ''}
         <button type="button" class="ca-btn-filled ${danger ? 'danger' : ''}" data-act="ok">${caEscape(confirmText)}</button>
       </div></div>`;
     const field = input?.multiline ? back.querySelector('textarea')
       : (back.querySelector('input') || back.querySelector('select'));
     const confirm = back.querySelector('[data-act="ok"]');
+    if (input?.copy) {
+      field.rows = 12;
+      field.spellcheck = false;
+      back.querySelector('[data-copy]').onclick = async () => {
+        const ok = await caCopyText(field.value);
+        if (!ok) field.select();
+        caToast(root, ok ? caT('Kopiert.') : caT('Kopieren wird von diesem Browser blockiert.'), ok ? 'success' : 'error');
+      };
+    }
     let selected = null;
     if (choices) {
       const list = back.querySelector('.ca-choice-list');
@@ -1323,7 +1408,8 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     back.addEventListener('click', (ev) => {
       if (ev.target === back) finish(false);
       const act = ev.target.closest('[data-act]');
-      if (act) finish(act.dataset.act === 'ok');
+      if (act === confirm && onConfirm) onConfirm(field.value);
+      else if (act) finish(act.dataset.act === 'ok');
     });
     back.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {
@@ -1338,7 +1424,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
           (ev.shiftKey ? enabled.at(-1) : enabled[0]).focus();
         }
       }
-      if (ev.key === 'Enter' && !focusCancel && !choices && !wikiPage && !ev.isComposing && ev.target.tagName !== 'BUTTON'
+      if (ev.key === 'Enter' && !onConfirm && !focusCancel && !choices && !wikiPage && !ev.isComposing && ev.target.tagName !== 'BUTTON'
         && !confirm.disabled && (!input?.multiline || ev.ctrlKey || ev.metaKey)) {
         if (input?.multiline) ev.preventDefault();
         finish(true);
@@ -19221,6 +19307,10 @@ class ChatAssistantCard extends HTMLElement {
             <ha-icon icon="mdi:cog-transfer-outline"></ha-icon>
             <div class="ca-set-text"><div>${caT('Einstellungen der Integration')}</div><small>${caT('Für alle Geräte: Messenger, Festnetz, Türklingel, KI, Fernverbindung')}</small></div>
             <button class="chip-btn" id="btnOpenIntegration">${caT('Öffnen')}</button>
+          </div>
+          <div class="ca-set-row">
+            <ha-icon icon="mdi:bug-outline"></ha-icon>
+            <button type="button" class="chip-btn" id="btnErrorReport">${caT('Fehler melden')}</button>
           </div>` : ''}
       </div>`)}`;
   }
@@ -20742,6 +20832,8 @@ class ChatAssistantCard extends HTMLElement {
           showSetTab(subtabs[(i + step + subtabs.length) % subtabs.length].dataset.setTab, true);
         };
       });
+      const report = this.shadowRoot.getElementById('btnErrorReport');
+      if (report) report.onclick = () => caErrorReport(this.shadowRoot, this._hass);
       const btnOpenIntegration = this.shadowRoot.getElementById('btnOpenIntegration');
       if (btnOpenIntegration) {
         btnOpenIntegration.onclick = () => {
@@ -23354,7 +23446,18 @@ class ChatAssistantMessenger extends HTMLElement {
         this._onEvent({ type: 'sent', module: chat.module, message: res.message });
       }
     } catch (err) {
-      this._toast(caT('Senden fehlgeschlagen: {0}', (err && err.message) || ''));
+      const toast = caToast(this.shadowRoot, caT('Senden fehlgeschlagen: {0}', err?.message || ''), 'error', 10000);
+      if (toast && this._hass?.user?.is_admin) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ca-report';
+        button.textContent = caT('Fehler melden');
+        button.onclick = () => {
+          toast.remove();
+          caErrorReport(this.shadowRoot, this._hass);
+        };
+        toast.appendChild(button);
+      }
     } finally {
       this._sending = false;
       this._renderComposer();
@@ -27965,6 +28068,12 @@ if (typeof window !== 'undefined') {
 // English texts for caT() (v2.61.9); generated, keep keys identical to the German source.
 function caEnTexts() {
   return {
+    'Fehler melden': 'Report a bug',
+    'Fehlerbericht konnte nicht geladen werden.': 'Could not load the bug report.',
+    'Was ist passiert?': 'What happened?',
+    'Auf GitHub öffnen': 'Open on GitHub',
+    'Bericht kopiert. Bitte auf GitHub einfügen.': 'Report copied. Paste it on GitHub.',
+    'Prüfe und bearbeite den Bericht. Beim Öffnen erhält GitHub den Text. Lange Berichte werden zum Einfügen kopiert.': 'Review and edit the report. Opening GitHub shares the text with GitHub. Long reports are copied for you to paste.',
     'Xplora-Chat konnte nicht geladen werden.': 'Could not load Xplora chat.',
     'Ungelesene Xplora-Nachrichten': 'Unread Xplora messages',
     'Neue Nachricht von {0}': 'New message from {0}',

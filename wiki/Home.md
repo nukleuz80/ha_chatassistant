@@ -43,6 +43,7 @@ ChatAssistant is a video and voice intercom, doorbell console and messenger for 
 | **Nachschlagen** | **Reference** |
 | 🎛️ [Einstellungen](Einstellungen) | 🎛️ [Settings](Settings) |
 | 🛡️ [Datenschutz & DSGVO](Datenschutz-und-DSGVO) | 🛡️ [Privacy & GDPR](Privacy-and-GDPR) |
+| [Fehler melden](Fehler-melden) | [Report a bug](Report-a-bug) |
 | 🛠️ [Dienste & Ereignisse](Dienste-und-Ereignisse) | 🛠️ [Services & Events](Services-and-Events) |
 | 🧩 [Entitäten & Speicher](Entitäten-und-Speicher) | 🧩 [Entities & Storage](Entities-and-Storage) |
 | **Hilfe** | **Help** |

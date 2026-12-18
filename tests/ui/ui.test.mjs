@@ -3798,3 +3798,103 @@ test('Matrix blocks an oversized image and a delayed final recording chunk befor
   assert.equal(result.requests, 0);
   assert.deepEqual(result.errors, ['The file is too large (at most 64 KB).']);
 });
+
+test('Fehler melden schützt die Vorschau und öffnet GitHub nur auf Wunsch', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.setUserAgent('Home Assistant/2026.1 (private) Chrome/133.0.0.1');
+  await openMock(page, 'dark', viewports.mobile, '');
+  await page.$eval(card, (el) => {
+    window.opened = [];
+    window.open = (url) => window.opened.push(url);
+    navigator.clipboard.writeText = async (text) => { window.copied = text; };
+    const call = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = (msg) => msg.type === 'chatassistant/error_report'
+      ? Promise.resolve({ ha_version: '2026.1', logs: [] }) : call(msg);
+    const filename = location.origin + '/chatassistant_card/chatassistant-card.js?token=private';
+    for (let i = 1; i <= 12; i++) {
+      dispatchEvent(new ErrorEvent('error', {
+        filename, lineno: i, error: new TypeError('private message +49123456789'),
+      }));
+    }
+    dispatchEvent(new ErrorEvent('error', { filename: 'other.js', lineno: 999 }));
+    const reason = new Error('private');
+    reason.stack = 'private\n    at send (' + filename + ':123:4)';
+    dispatchEvent(new PromiseRejectionEvent('unhandledrejection', { reason, promise: Promise.resolve() }));
+  });
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('#setTab-privacy'));
+  await page.click(inCard('#btnErrorReport'));
+  const field = inCard('.ca-dialog textarea');
+  await page.waitForSelector(field);
+  const preview = await page.$eval(field, (el) => el.value);
+  assert.doesNotMatch(preview, /private|49123456789|token|other.js/);
+  const data = JSON.parse(preview.split('```json')[1].split('```')[0]);
+  assert.equal(data.ha_version, '2026.1');
+  assert.equal(data.client, 'Companion App · Chrome/133');
+  assert.deepEqual(data.js.map((entry) => entry.line), [4, 5, 6, 7, 8, 9, 10, 11, 12, 123]);
+  assert.equal(data.js.at(-1).event, 'unhandledrejection');
+  await page.focus(field);
+  await page.keyboard.down('Control');
+  await page.keyboard.press('Enter');
+  await page.keyboard.up('Control');
+  await page.$eval(field, (el, text) => { el.value = text; }, preview);
+  await page.click(inCard('.ca-dialog [data-copy]'));
+  assert.equal(await page.evaluate(() => window.copied), preview);
+  assert.deepEqual(await page.evaluate(() => window.opened), []);
+  const open = inCard('.ca-dialog [data-act="ok"]');
+  await page.$eval(field, (el) => { el.value = 'Geändert & geprüft #1'; });
+  await page.click(open);
+  const url = new URL(await page.evaluate(() => window.opened[0]));
+  assert.equal(url.searchParams.get('body'), 'Geändert & geprüft #1');
+  assert.ok(url.searchParams.get('title'));
+  await page.$eval(field, (el) => { el.value = 'ü'.repeat(500); });
+  await page.click(open);
+  assert.equal(await page.evaluate(() => window.copied), 'ü'.repeat(500));
+  assert.equal(await page.evaluate(() => window.opened[1]), 'https://github.com/nukleuz80/ha_chatassistant/issues/new');
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new Error('blocked'); };
+    document.execCommand = () => false;
+  });
+  await page.click(open);
+  await page.waitForSelector(inCard('.ca-toast.error'));
+  assert.equal(await page.evaluate(() => window.opened.length), 2);
+  assert.equal(await page.$eval(field, (el) => el.value), 'ü'.repeat(500));
+});
+
+test('Fehler melden nach Sendefehler übernimmt weder Nachricht noch Fehlermeldung', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.mobile);
+  await page.$eval(inCard('chatassistant-messenger'), async (el) => {
+    window.reports = 0;
+    const call = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/messenger/send') throw new Error('privateToken');
+      if (msg.type === 'chatassistant/error_report') {
+        window.reports++;
+        return { logs: [] };
+      }
+      return call(msg);
+    };
+    el.shadowRoot.querySelector('textarea').value = 'privateMessage';
+    await el._send();
+  });
+  assert.equal(await page.evaluate(() => window.reports), 0);
+  await page.click(inMessenger('.ca-toast .ca-report'));
+  const field = await page.waitForSelector(inMessenger('.ca-dialog textarea'));
+  assert.doesNotMatch(await field.evaluate((el) => el.value), /privateToken|privateMessage/);
+  assert.equal(await page.evaluate(() => window.reports), 1);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$(inMessenger('.ca-dialog')), null);
+});
+
+test('Fehler melden ist nur für Administratoren sichtbar', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop, 'xplora-viewer');
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('#setTab-privacy'));
+  await page.waitForSelector(inCard('#btnOpenPrivacyModal'), { visible: true });
+  assert.equal(await page.$(inCard('#btnErrorReport')), null);
+});

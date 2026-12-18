@@ -44,6 +44,7 @@ EXPECTED_WEBSOCKET_COMMANDS = [
     "chatassistant/direct_chat_save",
     "chatassistant/door_settings",
     "chatassistant/door_visit",
+    "chatassistant/error_report",
     "chatassistant/friends/accept",
     "chatassistant/friends/add_room",
     "chatassistant/friends/invite",
