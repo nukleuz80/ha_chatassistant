@@ -582,8 +582,8 @@ class PhoneManager:
                 self._answered(call)
         elif name == "Hangup":
             uid = event.get("Uniqueid", "")
-            if task := self._media.get(uid):
-                task.cancel()
+            if media_task := self._media.get(uid):
+                media_task.cancel()
                 return
             call = self.calls.get(uid)
             pt = self._pending_transfer
