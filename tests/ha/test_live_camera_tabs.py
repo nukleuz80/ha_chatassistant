@@ -280,17 +280,27 @@ async def test_camera_history_is_filtered_and_bounded(
 ) -> None:
     """Expose the latest ten persisted actions for one allowed doorbell."""
     async_initialize_recorder(hass)
+    # Commit each event as it is processed. async_wait_recording_done can
+    # request a commit before the recorder has processed the first event.
     assert await async_setup_component(
         hass,
         "recorder",
-        {"recorder": {"db_url": f"sqlite:///{tmp_path / 'history.db'}"}},
+        {
+            "recorder": {
+                "db_url": f"sqlite:///{tmp_path / 'history.db'}",
+                "commit_interval": 0,
+            }
+        },
     )
     await _setup(hass, **{CONF_DOORBELL_PROFILES: [_profile(RESTRICTED)]})
     card = await _card(hass_ws_client, "st_demo_history", "Teststation")
+    # Equal timestamps exercise the event ID tie-breaker.
+    fired_at = 1_767_000_000.0
     for stations in range(12):
         hass.bus.async_fire(
             EVENT_DOORBELL,
             {"profile_id": RESTRICTED, "action": "ring", "stations": stations},
+            time_fired=fired_at,
         )
     for profile_id, action, extra in [
         ("other", "ring", {}),
@@ -308,7 +318,9 @@ async def test_camera_history_is_filtered_and_bounded(
         ),
     ]:
         hass.bus.async_fire(
-            EVENT_DOORBELL, {"profile_id": profile_id, "action": action, **extra}
+            EVENT_DOORBELL,
+            {"profile_id": profile_id, "action": action, **extra},
+            time_fired=fired_at,
         )
     await async_wait_recording_done(hass)
     response = await card.cmd(
@@ -323,7 +335,7 @@ async def test_camera_history_is_filtered_and_bounded(
     assert [event["stations"] for event in events[1:]] == [3, *range(11, 3, -1)]
     assert events[0]["ring_id"] == "demo"
     assert events[0]["result"] == "failed"
-    assert events[0]["timestamp"] > 0
+    assert all(event["timestamp"] == fired_at for event in events)
     assert "private" not in json.dumps(events)
 
 
