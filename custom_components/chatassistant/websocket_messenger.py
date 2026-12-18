@@ -289,6 +289,7 @@ async def ws_chats(
         vol.Required("module"): str,
         vol.Required("chat_id"): str,
         vol.Optional("limit", default=40): vol.All(int, vol.Range(min=1, max=100)),
+        vol.Optional("archive_context_id"): vol.All(str, vol.Length(min=1, max=512)),
         vol.Optional("before"): vol.Any(
             vol.All(int, vol.Range(min=1)), vol.All(str, vol.Length(max=200))
         ),
@@ -306,13 +307,21 @@ async def ws_messages(
     limit = msg["limit"]
     chat_id = msg["chat_id"]
     mod_name = msg["module"]
-    if isinstance(before, str) and before.startswith("arch:"):
-        messages = await hub.archive.async_get_messages(mod_name, chat_id, limit, before)
+    target = msg.get("archive_context_id")
+    if target or (isinstance(before, str) and before.startswith("arch:")):
+        if target:
+            messages = await hub.archive.async_context(mod_name, chat_id, target)
+        else:
+            messages = await hub.archive.async_get_messages(
+                mod_name, chat_id, limit, before
+            )
         await hub.async_recheck_archive(messages)
-        messages = [hub.visible_message(m) for m in messages]
         await _annotate_starred(
             hass, connection.user.id if connection.user else None, mod_name, chat_id, messages
         )
+        messages = [hub.visible_message(m) for m in messages]
+        if target and hub.is_deleted(mod_name, chat_id, target):
+            messages = []
         connection.send_result(msg["id"], {"messages": messages})
         return
     messages = []

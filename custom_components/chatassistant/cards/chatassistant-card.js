@@ -22778,8 +22778,10 @@ class ChatAssistantMessenger extends HTMLElement {
     this._renderList();
     this._renderMessages(true);
     this._renderSched();
-    await this._loadMessages(true);
-    if (this._open !== chat) return;
+    const loading = this._loadMessages(true);
+    const request = this._historyRequest;
+    await loading;
+    if (this._open !== chat || this._historyRequest !== request) return;
     if (!String(chat.id || '').startsWith('import_')) this._markRead(chat);
     if (searchHit) return this._jumpTo(searchHit, true);
     const input = this.shadowRoot.querySelector('textarea');
@@ -22787,6 +22789,8 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _resetChatState() {
+    this._historyRequest = null;
+    delete this.shadowRoot.querySelector('.msgs').dataset.loading;
     const input = this.shadowRoot.querySelector('textarea');
     if (input) { input.value = ''; this._autoGrow(input); }
     this._stopRec(true);
@@ -22827,6 +22831,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const box = this.shadowRoot.querySelector('.msgs');
     const revision = this._reactionRevision;
     const pollRevision = this._pollRevision;
+    const request = this._historyRequest = {};
     box.dataset.loading = '1';
     try {
       const res = await this._hass.callWS({
@@ -22835,7 +22840,7 @@ class ChatAssistantMessenger extends HTMLElement {
         chat_id: String(chat.id),
         limit: 40,
       });
-      if (this._open !== chat) return;
+      if (this._open !== chat || this._historyRequest !== request) return;
       this._messages = res.messages || [];
       this._applyMessageUpdates(this._messages, pollRevision);
       this._noMore = this._messages.length < 40;
@@ -22843,17 +22848,20 @@ class ChatAssistantMessenger extends HTMLElement {
       this._renderMessages(scrollToEnd);
       this._applyReactionUpdates(this._messages, revision);
     } catch (err) {
+      if (this._historyRequest !== request) return;
       this._toast(caT('Nachrichten konnten nicht geladen werden: {0}', (err && err.message) || ''));
     } finally {
-      delete box.dataset.loading;
+      if (this._historyRequest === request) delete box.dataset.loading;
     }
   }
 
   async _loadOlder() {
     const chat = this._open;
     if (!chat || this._loadingOlder || this._noMore || !this._messages.length) return;
-    this._loadingOlder = true;
     const box = this.shadowRoot.querySelector('.msgs');
+    if (box.dataset.loading) return;
+    this._loadingOlder = true;
+    const request = this._historyRequest;
     const prevHeight = box.scrollHeight;
     const revision = this._reactionRevision;
     const pollRevision = this._pollRevision;
@@ -22865,7 +22873,7 @@ class ChatAssistantMessenger extends HTMLElement {
         limit: 40,
         before: this._messages[0].cursor ?? this._messages[0].id,
       });
-      if (this._open !== chat) return;
+      if (this._open !== chat || this._historyRequest !== request) return;
       const older = (res.messages || []).filter((m) => !this._messages.some((x) => String(x.id) === String(m.id)));
       this._applyMessageUpdates(older, pollRevision);
       this._noMore = (res.messages || []).length < 40 || !older.length;
@@ -24677,45 +24685,43 @@ class ChatAssistantMessenger extends HTMLElement {
     if (!chat || !hit) return;
     this._search = null;
     this._renderResults();
-    if (this._msgById(hit.id)) { this._highlight(hit.id, focus); return; }
+    const before = hit.anchor ?? hit.cursor ?? hit.id;
+    const archived = hit.archived || String(before).startsWith('arch:');
+    if (!archived && this._msgById(hit.id)) { this._highlight(hit.id, focus); return; }
+    if (archived) focus = true;
     const box = this.shadowRoot.querySelector('.msgs');
     const revision = this._reactionRevision;
     const pollRevision = this._pollRevision;
+    const request = this._historyRequest = {};
     box.dataset.loading = '1';
     try {
-      let before = hit.anchor ?? hit.cursor ?? hit.id;
-      // SQLite's cursor is exclusive. Advance the row id to include the hit.
-      const archived = /^arch:(\d+)(?::(\d+))?$/.exec(before);
-      if (archived) {
-        before = archived[2] ? `arch:${archived[1]}:${BigInt(archived[2]) + 1n}` : `arch:${BigInt(archived[1]) + 1n}`;
-      }
       const res = await this._hass.callWS({
         type: 'chatassistant/messenger/messages',
         module: chat.module,
         chat_id: String(chat.id),
-        limit: 40,
-        before,
+        ...(archived ? { archive_context_id: String(hit.id), before } : { limit: 40, before }),
       });
-      if (this._open !== chat) return;
-      if (focus && !(res.messages || []).some((message) => String(message.id) === String(hit.id))) {
+      if (this._open !== chat || this._historyRequest !== request) return;
+      const messages = res.messages || [];
+      this._applyMessageUpdates(messages, pollRevision);
+      const index = messages.findIndex((m) => String(m.id) === String(hit.id) && !m.deleted);
+      if (focus && index < 0) {
         this.shadowRoot.querySelector('.info-toggle')?.focus();
         this._toast(caT('Die Nachricht konnte nicht geladen werden.'));
         return;
       }
-      this._messages = res.messages || [];
-      this._applyMessageUpdates(this._messages, pollRevision);
-      this._noMore = this._messages.length < 40;
+      this._messages = messages;
+      this._noMore = archived ? index < 20 : messages.length < 40;
       this._setJumped(true);
       this._renderMessages(false);
       this._applyReactionUpdates(this._messages, revision);
       this._highlight(hit.id, focus);
     } catch (err) {
-      if (this._open === chat) {
-        if (focus) this.shadowRoot.querySelector('.info-toggle')?.focus();
-        this._toast(caT('Die Nachricht konnte nicht geladen werden.'));
-      }
+      if (this._open !== chat || this._historyRequest !== request) return;
+      if (focus) this.shadowRoot.querySelector('.info-toggle')?.focus();
+      this._toast(caT('Die Nachricht konnte nicht geladen werden.'));
     } finally {
-      delete box.dataset.loading;
+      if (this._historyRequest === request) delete box.dataset.loading;
     }
   }
 
@@ -25441,7 +25447,10 @@ class ChatAssistantMessenger extends HTMLElement {
         return;
       }
       const chatRow = ev.target.closest('.arch-chat, .arch-hit');
-      if (chatRow) this._openArchivedChat(chatRow.dataset.module, chatRow.dataset.id, chatRow.dataset.name);
+      if (chatRow) {
+        const { module, id, name, messageId, anchor } = chatRow.dataset;
+        this._openArchivedChat(module, id, name, messageId ? { id: messageId, anchor, archived: true } : null);
+      }
     });
     root.querySelector('.arch-q').addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter') { ev.preventDefault(); this._runArchiveSearch(); }
@@ -26266,7 +26275,7 @@ class ChatAssistantMessenger extends HTMLElement {
       const msgs = (res?.messages || []).filter((m) => !m.deleted && !this._isMessageDeleted(m.module, m.chat_id, m.id));
       resEl.innerHTML = msgs.length ? msgs.map((m) => {
         const title = m.chat_name || m.chat_id;
-        return `<div class="arch-hit" data-module="${caEscape(m.module)}" data-id="${caEscape(m.chat_id)}" data-message-id="${caEscape(String(m.id))}" data-name="${caEscape(title)}" role="button" tabindex="0">
+        return `<div class="arch-hit" data-anchor="${caEscape(m.anchor)}" data-module="${caEscape(m.module)}" data-id="${caEscape(m.chat_id)}" data-message-id="${caEscape(String(m.id))}" data-name="${caEscape(title)}" role="button" tabindex="0">
           <div class="arch-meta"><strong>${caEscape(title)}${m.sender ? ` · ${caEscape(m.sender)}` : ''}</strong><span>${caEscape(caMsgTime(m.ts, true))}</span></div>
           <div class="arch-snip">${caMsgHighlight(this._msgPreview(m), q)}</div>
         </div>`;
@@ -26312,9 +26321,9 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
-  async _openArchivedChat(module, id, name) {
+  async _openArchivedChat(module, id, name, hit = null) {
     this._closeArchive();
-    await this._openChat(module, id, { id, module, name: name || id });
+    await this._openChat(module, id, { id, module, name: name || id }, hit);
   }
 
   async _toggleMuteChat(button) {
