@@ -169,17 +169,35 @@ bindaddr = $BIND
 bindport = $HTTP_PORT
 CONF
 
+if [ "$ASSIST_PASS" = "$SIP_PASSWORD" ]; then
+  ASSIST=false
+fi
+AMI_READ=call,system,user
+AMI_TIMESTAMPS=no
+if [ "$ASSIST" = true ]; then
+  AMI_READ=call,system,user,dtmf
+  AMI_TIMESTAMPS=yes
+fi
 cat > $C/manager.conf <<CONF
 [general]
 enabled = yes
+timestampevents = $AMI_TIMESTAMPS
 port = $AMI_PORT
 bindaddr = $BIND
 
 [chatassistant]
 secret = $SECRET
-read = call,system,user
+read = $AMI_READ
 write = call,system
 CONF
+if [ "$ASSIST" = true ]; then
+  # Asterisk 20.11 AudioSocket only relays voice. Forward non-DTMF events
+  # as before, plus completed keys from the dedicated endpoint only.
+  cat >> $C/manager.conf <<'CONF'
+eventfilter(method(regex)) = ^Event: ([^D]|D[^T])
+eventfilter(name(DTMFEnd),header(Channel),method(starts_with)) = PJSIP/caassist-
+CONF
+fi
 
 cat > $C/rtp.conf <<CONF
 [general]
@@ -319,7 +337,7 @@ if [ "$LINE2_ENABLED" = "yes" ]; then
     "$SIP2_USER" "$SIP2_AUTH_USER" "$SIP2_PASS" "$SIP2_REGISTRAR" "$SIP2_DOMAIN" \
     "$SIP2_REMOTE_PORT" "$SIP2_PROTO" "$SIP2_OUTBOUND_PROXY"
 fi
-if [ "$ASSIST" = true ] && [ "$ASSIST_PASS" != "$SIP_PASSWORD" ]; then
+if [ "$ASSIST" = true ]; then
   cat <<CONF
 
 [caassist]
@@ -339,6 +357,7 @@ transport = transport-udp
 auth = caassist
 aors = caassist
 context = ca-assist
+dtmf_mode = rfc4733
 deny = 0.0.0.0/0
 permit = 10.0.0.0/8
 permit = 172.16.0.0/12
@@ -348,8 +367,6 @@ allow_transfer = no
 disallow = all
 allow = alaw,ulaw
 CONF
-else
-  ASSIST=false
 fi
 } > $C/pjsip.conf
 

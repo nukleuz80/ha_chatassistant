@@ -458,3 +458,151 @@ async def test_empty_recognition_then_question(phone, local):
     assert await reader.read() == b""
     writer.close()
     await writer.wait_closed()
+
+
+def keys(phone, sequence, uid="1", *, offset=0, repeat=False, **changes):
+    for index, digit in enumerate(sequence, offset):
+        event = dict(request(uid), Event="DTMFEnd", Direction="Received", Digit=digit)
+        event.update(Timestamp=str(index))
+        event.update(changes)
+        phone._on_event(event)
+        if repeat:
+            phone._on_event(event.copy())
+
+
+@pytest.fixture
+def shortcut(hass, tmp_path, monkeypatch):
+    secret = tmp_path / "secrets.yaml"
+    secret.write_text('chatassistant_sun_pin: "070123"\n')
+    monkeypatch.setattr(hass.config, "config_dir", str(tmp_path))
+    return secret
+
+
+@pytest.mark.parametrize("state", ["above_horizon", "below_horizon", "unknown"])
+async def test_keypad_status_once(
+    phone, local, shortcut, hass, caplog, state, monkeypatch
+):
+    queries = []
+    original = type(hass.states).get
+
+    def track(states, entity_id):
+        if entity_id == "sun.sun":
+            queries.append(entity_id)
+        return original(states, entity_id)
+
+    monkeypatch.setattr(type(hass.states), "get", track)
+    if state != "unknown":
+        hass.states.async_set("sun.sun", state)
+    reader, writer = await start_dialog(phone, local)
+    phone._fire = MagicMock()
+    try:
+        keys(phone, "070123*1#", repeat=True)
+        keys(phone, "070123*1#")
+        assert await asyncio.wait_for(reader.readexactly(323), 2) == PLAYBACK
+        writer.write(QUESTION + bytes(3))
+        assert await reader.read() == b""
+        assert queries == ["sun.sun"]
+        assert local.speak.await_count == 2
+        expected = {
+            "above_horizon": "über",
+            "below_horizon": "unter",
+            "unknown": "unbekannt",
+        }
+        assert expected[state] in local.speak.await_args.args[0]
+        local.recognize.assert_not_called()
+        phone._fire.assert_not_called()
+        assert "070123" not in caplog.text
+    finally:
+        writer.close()
+        await writer.wait_closed()
+    assert not phone._keypads
+
+
+@pytest.mark.parametrize(
+    "sequence",
+    ["070123*1", "070123*2#", "1#", "070123*lock.open#", "07012", "070123*10#"],
+)
+async def test_keypad_invalid(phone, local, shortcut, sequence):
+    reader, writer = await start_dialog(phone, local)
+    keys(phone, sequence)
+    assert not phone._keypads["1"].authorized.is_set()
+    writer.write(bytes(3))
+    assert await reader.read() == b""
+    local.speak.assert_awaited_once()
+    assert not phone._pin_limit.failures
+    writer.close()
+    await writer.wait_closed()
+
+
+async def test_keypad_bound_to_call(phone, local, shortcut):
+    reader, writer = await start_dialog(phone, local)
+    for changes in (
+        {"uid": "2"},
+        {"Channel": "PJSIP/caassist-00000002"},
+        {"Context": "from-fritz"},
+        {"Direction": "Sent"},
+        {"Event": "DTMFBegin"},
+    ):
+        keys(phone, "070123*1#", **changes)
+    keypad = phone._keypads["1"]
+    assert not keypad.started
+    keys(phone, "070")
+    keypad._deadline = 0
+    keys(phone, "123*1#", offset=3)
+    assert not keypad.authorized.is_set()
+    phone._on_event({"Event": "Hangup", "Uniqueid": "1"})
+    keys(phone, "070123*1#")
+    assert await reader.read() == b""
+    local.speak.assert_awaited_once()
+    writer.close()
+    await writer.wait_closed()
+
+
+async def test_keypad_limit_across_calls(phone, local, shortcut):
+    for attempt in range(4):
+        local.speak.reset_mock()
+        reader, writer = await start_dialog(phone, local)
+        keys(phone, "070123*1#" if attempt == 3 else "000000*1#")
+        assert not phone._keypads["1"].authorized.is_set()
+        writer.write(bytes(3))
+        assert await reader.read() == b""
+        local.speak.assert_awaited_once()
+        writer.close()
+        await writer.wait_closed()
+    limit = phone._pin_limit
+    assert limit.blocked_until > 0
+    assert not limit.check("070123", "070123", limit.blocked_until - 1)
+    assert limit.check("070123", "070123", limit.blocked_until)
+
+
+def test_pin_disabled_by_default(tmp_path):
+    path = tmp_path / "secrets.yaml"
+    assert assist_media._read_pin(str(path)) is None
+    for value in ("123456", '"12345"', '"12345a"', "["):
+        path.write_text(f"chatassistant_sun_pin: {value}")
+        assert assist_media._read_pin(str(path)) is None
+
+
+async def test_pin_block_includes_already_open_call(phone, local, shortcut):
+    reader, writer = await start_dialog(phone, local)
+    keys(phone, "070123")
+    for uid in ("2", "3", "4"):
+        other, stream, key = await connect(phone, uid)
+        keys(phone, "070123*1#", uid)
+        assert not phone._keypads[uid].started
+        stream.write(key)
+        assert await asyncio.wait_for(other.readexactly(323), 2) == PLAYBACK
+        await asyncio.sleep(0.05)
+        keys(phone, "000000*1#", uid, repeat=True)
+        stream.write(bytes(3))
+        assert await other.read() == b""
+        stream.close()
+        await stream.wait_closed()
+    assert phone._pin_limit.blocked_until > 0
+    keys(phone, "*1#", offset=6)
+    assert not phone._keypads["1"].authorized.is_set()
+    await phone.async_stop()
+    assert await reader.read() == b""
+    assert not phone._keypads
+    writer.close()
+    await writer.wait_closed()

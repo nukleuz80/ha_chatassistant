@@ -23,7 +23,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
 
-from .assist_media import echo_call, internal_request
+from .assist_media import Keypad, PinLimit, echo_call, internal_request
 from .const import DOMAIN, MODE_AUDIO, SIGNAL_PHONE_UPDATED
 from .messenger.base import AvailabilityLogger
 from .phonebook import Phonebook
@@ -235,7 +235,11 @@ class AmiClient:
                     "Action": "Login",
                     "Username": AMI_USER,
                     "Secret": self._secret,
-                    "Events": "call,user,system",
+                    "Events": (
+                        "call,user,system,dtmf"
+                        if self.host == "127.0.0.1"
+                        else "call,user,system"
+                    ),
                     "ActionID": "login",
                 }
             )
@@ -309,6 +313,8 @@ class PhoneManager:
         self.ami_port = 5038
         self.ws_port = 8188
         self.secret = ""
+        self._pin_limit = PinLimit()
+        self._keypads: dict[str, Keypad] = {}
         self._media: dict[str, asyncio.Task[None]] = {}
         self._ami: AmiClient | None = None
         self.registered: bool | None = None
@@ -528,6 +534,11 @@ class PhoneManager:
     @callback
     def _on_event(self, event: dict[str, str]) -> None:
         name = event.get("Event")
+        if name == "DTMFEnd":
+            uid = event.get("Uniqueid", "")
+            if (keypad := self._keypads.get(uid)) and not self._media[uid].cancelling():
+                keypad.receive(event)
+            return
         if name == "UserEvent":
             kind = event.get("UserEvent")
             if kind == "CAAssist":
@@ -539,12 +550,19 @@ class PhoneManager:
                     and (uid := event["Uniqueid"]) not in self._media
                     and len(self._media) < 2
                 ):
+                    keypad = Keypad(event["Channel"], self._pin_limit)
+                    self._keypads[uid] = keypad
                     task = self._hass.async_create_background_task(
-                        echo_call(event["Channel"], self._ami.action),
+                        echo_call(keypad, self._ami.action),
                         name="chatassistant_assist_media",
                     )
                     self._media[uid] = task
-                    task.add_done_callback(lambda _: self._media.pop(uid, None))
+
+                    def cleanup(_: asyncio.Task[None]) -> None:
+                        self._keypads.pop(uid, None)
+                        self._media.pop(uid, None)
+
+                    task.add_done_callback(cleanup)
             elif kind == "CAIncoming":
                 self._incoming(event)
             elif kind == "CAOutgoing":

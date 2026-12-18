@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+from dataclasses import dataclass
 import hmac
 import io
 from ipaddress import ip_address
 import logging
 import re
 import socket
+import time
 from typing import TYPE_CHECKING, cast
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -17,8 +19,10 @@ import audioop
 
 from homeassistant.components import stt
 from homeassistant.core import Context, HomeAssistant, async_get_hass
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.translation import async_get_translations
+from homeassistant.util.yaml import load_yaml_dict
 
 from .const import DOMAIN
 from .transcripts import (
@@ -37,6 +41,89 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 CALL_SECONDS = 30
 Action = Callable[[dict[str, str]], Awaitable[dict[str, str]]]
+
+
+@dataclass
+class PinLimit:
+    """One budget for all calls on the authenticated internal endpoint."""
+
+    failures: int = 0
+    blocked_until: float = 0
+
+    def check(self, supplied: str, pin: str, now: float) -> bool:
+        if now < self.blocked_until:
+            return False
+        if hmac.compare_digest(supplied, pin):
+            self.failures = 0
+            return True
+        self.failures += 1
+        if self.failures >= 3:
+            self.blocked_until = now + 300
+            self.failures = 0
+        return False
+
+
+def _read_pin(path: str) -> str | None:
+    """Only a quoted six-digit secret explicitly enables the sun query."""
+    try:
+        value = load_yaml_dict(path).get("chatassistant_sun_pin")
+    except FileNotFoundError:
+        return None
+    except HomeAssistantError:
+        _LOGGER.debug("Phone shortcut unavailable")
+        return None
+    return (
+        value if isinstance(value, str) and re.fullmatch(r"[0-9]{6}", value) else None
+    )
+
+
+class Keypad:
+    """Accept one bounded PIN*1# sequence after the local notice."""
+
+    def __init__(self, channel: str, limit: PinLimit) -> None:
+        self.channel = channel
+        self.limit = limit
+        self.pin: str | None = None
+        self.started = False
+        self.authorized = asyncio.Event()
+        self._digits = ""
+        self._deadline = 0.0
+        self._seen: set[str] = set()
+
+    def receive(self, event: dict[str, str]) -> None:
+        if (
+            self.pin is None
+            or event.get("Channel") != self.channel
+            or event.get("Direction") != "Received"
+            or not internal_request(event)
+        ):
+            return
+        if timestamp := event.get("Timestamp"):
+            if timestamp in self._seen:
+                return
+            self._seen.add(timestamp)
+        now = time.monotonic()
+        if not self.started:
+            self.started = True
+            self._deadline = now + 10
+        digit = event.get("Digit", "")
+        if (
+            now >= self._deadline
+            or now < self.limit.blocked_until
+            or not re.fullmatch(r"[0-9*#]", digit)
+        ):
+            self.pin = None
+            self._digits = ""
+            return
+        self._digits += digit
+        if digit != "#" and len(self._digits) < 9:
+            return
+        pin, self.pin = self.pin, None
+        if re.fullmatch(r"[0-9]{6}[*]1#", self._digits) and self.limit.check(
+            self._digits[:6], pin, now
+        ):
+            self.authorized.set()
+        self._digits = ""
 
 
 def internal_request(event: dict[str, str]) -> bool:
@@ -62,7 +149,7 @@ async def _read(peer: socket.socket, size: int) -> bytes:
     return bytes(data)
 
 
-async def echo_call(channel: str, action: Action) -> None:
+async def echo_call(keypad: Keypad, action: Action) -> None:
     """Give one local AMI channel a single-use AudioSocket media session."""
     loop = asyncio.get_running_loop()
     token = uuid4()
@@ -77,7 +164,7 @@ async def echo_call(channel: str, action: Action) -> None:
                     result = await action(
                         {
                             "Action": "Setvar",
-                            "Channel": channel,
+                            "Channel": keypad.channel,
                             "Variable": "CA_MEDIA",
                             "Value": f"{token},127.0.0.1:{port}",
                         }
@@ -99,7 +186,7 @@ async def echo_call(channel: str, action: Action) -> None:
                         await _send(peer, pcm)
                 else:
                     with _private_analysis_logs():
-                        await _dialog(hass, pipeline, peer)
+                        await _dialog(hass, pipeline, peer, keypad)
     except (TimeoutError, EOFError, ConnectionError):
         return
     except OSError:
@@ -182,7 +269,9 @@ async def _speech(pcm: bytes) -> AsyncIterator[bytes]:
     yield audioop.ratecv(pcm, 2, 1, 8000, 16000, None)[0]
 
 
-async def _dialog(hass: HomeAssistant, pipeline: Pipeline, peer: socket.socket) -> None:
+async def _dialog(
+    hass: HomeAssistant, pipeline: Pipeline, peer: socket.socket, keypad: Keypad
+) -> None:
     """Read continuously, even while a provider is busy, to catch hangups."""
     from homeassistant.components.tts.const import DATA_COMPONENT
 
@@ -264,16 +353,37 @@ async def _dialog(hass: HomeAssistant, pipeline: Pipeline, peer: socket.socket) 
             extra_system_prompt=texts[f"component.{DOMAIN}.common.phone_prompt"],
         )
 
-    await _run_turns(
-        peer, texts[f"component.{DOMAIN}.common.phone_notice"], speak, answer
-    )
+    pin = await hass.async_add_executor_job(_read_pin, hass.config.path("secrets.yaml"))
+
+    async def announce() -> None:
+        await speak(texts[f"component.{DOMAIN}.common.phone_notice"])
+        keypad.pin = pin
+
+    async def shortcut() -> None:
+        await keypad.authorized.wait()
+        sun = hass.states.get("sun.sun")
+        status = (
+            sun.state
+            if sun and sun.state in {"above_horizon", "below_horizon"}
+            else "unknown"
+        )
+        await speak(texts[f"component.{DOMAIN}.common.phone_sun_{status}"])
+
+    async with asyncio.TaskGroup() as group:
+        status = group.create_task(shortcut())
+        try:
+            await _run_turns(peer, announce, speak, answer, keypad)
+        finally:
+            keypad.pin = None
+            status.cancel()
 
 
 async def _run_turns(
     peer: socket.socket,
-    notice: str,
+    announce: Callable[[], Coroutine[None, None, None]],
     speak: Callable[[str], Coroutine[None, None, None]],
     answer: Callable[[bytes], Awaitable[str]],
+    keypad: Keypad,
 ) -> None:
     """Only reply audio may be interrupted. Never transcribe over the notice."""
     interruptible = False
@@ -294,10 +404,10 @@ async def _run_turns(
     utterance = bytearray()
     voiced = quiet = 0
     async with asyncio.TaskGroup() as group:
-        task: asyncio.Task[None] = group.create_task(speak(notice))
+        task = group.create_task(announce())
         try:
             async for frame in _frames(peer):
-                if not task.done() and not interruptible:
+                if keypad.started or (not task.done() and not interruptible):
                     continue
                 if audioop.rms(frame, 2) >= 450:
                     voiced += len(frame)
@@ -312,6 +422,7 @@ async def _run_turns(
                     await asyncio.gather(task, return_exceptions=True)
                 if quiet >= 600 * bytes_per_ms or len(utterance) >= 8000 * bytes_per_ms:
                     if voiced >= 100 * bytes_per_ms:
+                        keypad.pin = None
                         task = group.create_task(respond(bytes(utterance)))
                     utterance.clear()
                     voiced = quiet = 0

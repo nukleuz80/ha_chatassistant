@@ -757,10 +757,10 @@ async def test_ami_reauth_checks_secret_against_server(
             assert _phone(hass).error is None
             assert _sensor(hass).state == "on"
             assert [a["Events"] for a in ami.actions if a["Action"] == "Login"] == [
-                "call,user,system",
+                "call,user,system,dtmf",
                 "off",
                 "off",
-                "call,user,system",
+                "call,user,system,dtmf",
             ]
         finally:
             assert await hass.config_entries.async_unload(entry.entry_id)
