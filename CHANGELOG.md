@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [3.0.0-rc.2] - 2026-12-18
+
+### ✨ New
+- **Selectable voice quality:** Settings offer four levels for voice messages – Economy (24 kbit/s), Standard (32 kbit/s), High (64 kbit/s) and HD (128 kbit/s). Applies to all messengers and the call chat; the setting shows the approximate size per minute.
+- **Doorbell live view:** Talk through the door station straight from the live view ("Talk"); camera sound is now labelled "Listen". The event log is a collapsible table that remembers whether it is open.
+
+### 🔧 Internal
+- Camera history test is now reliable (did not wait for the recorder).
+
+---
+
 ## [3.0.0-rc.1] - 2026-12-18
 
 ### 🐛 Fixed

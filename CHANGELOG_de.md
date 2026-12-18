@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [3.0.0-rc.2] - 2026-12-18
+
+### ✨ Neu
+- **Sprachqualität wählbar:** In den Einstellungen gibt es für Sprachnachrichten vier Stufen – Sparsam (24 kbit/s), Standard (32 kbit/s), Hoch (64 kbit/s) und HD (128 kbit/s). Gilt für alle Messenger und den Anruf-Chat; die Einstellung zeigt die ungefähre Größe pro Minute.
+- **Klingel-Live:** Aus der Live-Ansicht direkt über die Türstation sprechen („Sprechen“), Kameraton heißt jetzt „Zuhören“. Das Ereignis-Log ist eine einklappbare Tabelle und merkt sich, ob es offen ist.
+
+### 🔧 Intern
+- Kameraverlauf-Test läuft jetzt zuverlässig (wartete nicht auf den Recorder).
+
+---
+
 ## [3.0.0-rc.1] - 2026-12-18
 
 ### 🐛 Behoben
