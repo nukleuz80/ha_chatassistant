@@ -27,7 +27,7 @@ The card's **Chat** tab includes a **Friends** section (e.g., grandma or a buddy
 | HA app on iOS or Android, mobile browsers | View only | No |
 | HA app on Mac | Untested | Untested |
 
-Once [#275](https://github.com/nukleuz80/ha_chatassistant/issues/275) is implemented, mobile devices will show a greyed-out button with a message explaining why you can only watch.
+When sharing is enabled, the button appears greyed out if permission is missing, the connection is insecure or the device is unsupported. Tap it for the reason and possible solutions. Disabling sharing entirely hides the button.
 
 ### Inviting & Pairing
 
@@ -38,6 +38,8 @@ Once [#275](https://github.com/nukleuz80/ha_chatassistant/issues/275) is impleme
 3. In their own card, your friend selects **Friends → Add → Scan QR code**, then **Start camera** or **Choose image** for a photo or screenshot. The card reads the image locally. They can also paste the code or link under **Enter invite code**.
 
 With an external HA URL, the QR code links to the sender’s card and opens **Accept invitation** with the code filled in. To connect two households, scan the QR code in your own card, since the link points to the other household. Without an external HA URL, the QR code contains just the code.
+
+If you have saved HA friends but no valid return address, Home Assistant displays a warning under **Repairs**. Check your external address under **Configure → 🌍 Friends & remote access → Own addresses**. The warning clears when the address is valid.
 
 ### Management & Online Sensors
 
@@ -72,7 +74,7 @@ When a room partner is visible on the **Chat** tab, tapping **`☆`** saves that
 
 ## Multi-Provider Federation & TURN Relay (optional)
 
-For advanced setups or legacy v1.1 pairing, direct instance federation (`/api/chatassistant/remote_signal`) remains available under *Settings → Devices & services → ChatAssistant → Configure → 🌐 Remote connection & room code (advanced)*:
+For advanced setups or legacy v1.1 pairing, direct instance federation (`/api/chatassistant/remote_signal`) remains available under *Settings → Devices & services → ChatAssistant → Configure → 🌍 Friends & remote access*:
 
 * **Providers:** `Nabu Casa`, `Cloudflare Tunnel` (with optional Access service tokens `CF-Access-Client-Id` / `CF-Access-Client-Secret`), `Tailscale`, or `Custom URL`.
 * **Asymmetric Signaling (Polling Mode):** When one side sits behind strict CGNAT without a reachable incoming URL, it polls the remote partner actively (`POLL_QUEUE_MAX = 100`, `POLL_QUEUE_TTL = 30s`).
@@ -91,7 +93,7 @@ Connect two Home Assistant instances or your phone to ChatAssistant without a pu
 3. **Expose Home Assistant (Serve / Funnel or shared Tailnet):**
    * *Same Tailnet or Node Sharing:* `https://<node>.<tailnet>.ts.net` (proxied to `localhost:8123`) connects directly over WireGuard without exposing a public endpoint.
    * *Friends outside your Tailnet:* Enable **Tailscale Funnel** on the node so your friend can pair with an encrypted `CAF2.…` invite code.
-4. **Verify your address in ChatAssistant:** As an administrator, open *Settings → Your addresses* in the card — the detected Tailscale URL appears automatically for copying (or add it under *Configure → 🌐 Remote connection & room code → Own addresses*).
+4. **Verify your address in ChatAssistant:** As an administrator, open *Settings → Your addresses* in the card — the detected Tailscale URL appears automatically for copying (or add it under *Configure → 🌍 Friends & remote access → Own addresses*).
 5. **Pair via `CAF2.` code + PIN:** Generate an encrypted invite under *Friends → Invite* and share the code and 6-digit PIN over separate channels. ChatAssistant stores the friend URL encrypted at rest and masks it in logs as `[tailscale#…]`.
 
 ---

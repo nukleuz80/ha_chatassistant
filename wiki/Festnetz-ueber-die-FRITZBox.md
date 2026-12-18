@@ -40,7 +40,7 @@ Seit **v2.32.0** wird deine ChatAssistant-Karte zum vollwertigen Festnetztelefon
 
 ### 3. In ChatAssistant aktivieren
 
-1. Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → ☎️ Festnetz**.
+1. Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 📞 Telefon**.
 2. Aktiviere **Festnetz verwenden**.
 3. Trage als **Adresse der App** bei gemeinsamem Host die vorbelegte lokale Adresse ein (sonst die Adresse im Heimnetz) und exakt dasselbe **Geheimnis** (`secret`). Standardports: AMI `5038`, WebSocket `8188`.
 4. Beim Speichern prüft der Dialog sofort die Verbindung zur App.
@@ -56,15 +56,19 @@ Im selben Einstellungsdialog unter **Telefonbuch aus**:
 * Gleicht die FRITZ!Box Google- oder iCloud-Kontakte ab, stehen diese automatisch mit zur Verfügung.
 * **Ohne FRITZ!Box-Telefonbuch:** Trage eine **CardDAV-URL** mit Benutzer und Passwort ein, z. B. `https://contacts.icloud.com` (iCloud mit App-Passwort) oder einen Nextcloud- bzw. Synology-CardDAV-Link.
 
+FRITZ!Box und CardDAV teilen sich die Grenze von 5.000 Kontakten.
+
 ## Bedienung im Alltag
 
-* **Eingehende Anrufe:** Alle geöffneten Karten klingeln mit Name und Rufnummer. *Nicht stören* lehnt ab, *Lautlos* klingelt stumm. Dazu erfolgen Handy-Push (**Öffnen** / **Ablehnen**), optionale Echo-Ansage und ein Eintrag im Anrufbuch. Bleibt ein Anruf unbeantwortet, erscheint ein Push mit **Zurückrufen**.
+* **Eingehende Anrufe:** Alle geöffneten Karten zeigen Name und Rufnummer. Pro Browser-Tab meldet sich eine Karte an. Du kannst den Anruf in jeder Karte bedienen. *Nicht stören* lehnt ab, *Lautlos* klingelt stumm. Dazu erfolgen Handy-Push (**Öffnen** / **Ablehnen**), optionale Echo-Ansage und ein Eintrag im Anrufbuch. Bleibt ein Anruf unbeantwortet, erscheint ein Push mit **Zurückrufen**.
 * **Ausgehende Anrufe (Reiter „Telefon“):** Klassisches Wählfeld, Suche nach Name oder Ziffern im Telefonbuch (Enter / *Anrufen* wählt den ersten Treffer), Liste der letzten Festnetz-Anrufe zum direkten Rückruf sowie der **Echo-Test (`*43`)** zum Testen von Mikrofon und Ton ohne FRITZ!Box.
 * **Im Gespräch:** Stummschalten, **DTMF-Tastatur** für Tonwahl (z. B. bei Sprachmenüs), Auflegen und auf Wunsch **Protokoll**. Die Festnetz-Mitschrift schreibt nur Text mit `Ich`/`Gegenstelle`; der verpflichtende Hinweis fragt nach vorheriger Zustimmung der Gegenseite. Kein Gesprächsaudio wird gespeichert.
 * **Eigener Klingelton (v2.34.0):** Unter **⚙️ Einstellungen → Anrufe & Ton → Mikrofon & Ton** wählst du für das **Festnetz** einen eigenen Klingelton (getrennt von Hausanrufen), inklusive selbst hochgeladener Audiodateien.
 * **Auto-Reconnect (v2.33.1):** Kehrt die Companion-App aus dem Hintergrund zurück, holt sich die Karte automatisch frische Anmeldedaten.
 - **Anruf halten oder weiterleiten.** Über **Halten** pausierst du den Anruf. Über **Weiterleiten** gibst du ihn an eine andere erreichbare lokale Station mit Zugang zur Telefon-App weiter.
 - **Zwei Leitungen.** Richte einen optionalen zweiten SIP-Anbieter über die App-Optionen `sip2_*` ein. Im Reiter **Telefon** wählst du über **Leitung**, über welche Leitung du anrufst.
+
+- **Verpasste Anrufe.** Der Reiter **Telefon** zählt verpasste Anrufe aus höchstens sieben Tagen. Öffnen setzt die Zahl für dein Profil auf allen Geräten zurück.
 
 ## Interne Assist-Nebenstelle (`*44`)
 
@@ -107,5 +111,7 @@ Unvollständige, ungültige oder verspätete Eingaben bleiben ohne Antwort. Nach
 Die App nutzt `host_network: true`, bindet aber SIP (`5070/UDP`), WebSocket (`8188`), AMI (`5038`) und RTP (`10000–10200`) nur an das lokale Loopback-Interface, solange `listen_lan` ausgeschaltet ist. Gib diese Ports niemals ins Internet frei. Die Karten erhalten nur ein aus `secret` abgeleitetes temporäres Passwort; das eigentliche Geheimnis verlässt Home Assistant nicht.
 
 ## Fehlerbehebung
+
+Mit **↻** im Reiter **Telefon** startest du die Anmeldung sofort neu. Lehnt die App das Geheimnis ab, folge in Home Assistant der Aufforderung zur erneuten Anmeldung.
 
 Bleibt **Telefon** bei **Verbindet …**, prüfe App-Status, Adresse, Ports und das gemeinsame Geheimnis. Ist die App verbunden, aber eine Leitung registriert sich nicht, prüfe die Anbieter-Einstellungen und Zugangsdaten. Wenn unterwegs nach dem Verbindungsaufbau der Ton fehlt, prüfe TURN wie in der [Fehlerbehebung](Fehlerbehebung-und-FAQ) beschrieben.

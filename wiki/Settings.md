@@ -6,7 +6,7 @@ Open the 22 settings pages under **Settings → Devices & services → ChatAssis
 
 ## Main menu
 
-Choose a group, then a page. **Phone** and **Friends & remote access** open forms directly. ✅ means enabled or configured, – means off or unconfigured.
+Select one of the eight sections by its icon, then a page. **Phone** and **Friends & remote access** open forms directly. ✅ means enabled or configured, – means off or unconfigured.
 
 **↩ Back** in a submenu returns to the main menu. On forms the switch defaults to off. Turn it on to stay in the menu after saving. With the switch off, saving closes the dialog. Complete any required steps such as Telegram sign-in first. **✅ Done** closes the dialog and keeps all saved changes.
 
@@ -49,6 +49,8 @@ Expand **Advanced** for door assistant transcripts, the conference announcement 
 
 Under **On all HA pages**, you can also enable **New messages** per device. Pages without the card then show the sender and first line. Tap the notification to open the chat. Previews are off by default.
 
+Passive stations do not receive ring-all calls. Device name changes appear in the station list.
+
 <a name="3-screen-sharing-screen_share"></a>
 
 ## 3. 🖥️ Screen sharing (`screen_share`)
@@ -62,7 +64,7 @@ Under **On all HA pages**, you can also enable **New messages** per device. Page
 | HA app on iOS or Android, mobile browsers | View only | No |
 | HA app on Mac | Untested | Untested |
 
-Once [#275](https://github.com/nukleuz80/ha_chatassistant/issues/275) is implemented, mobile devices will show a greyed-out button with a message explaining why you can only watch.
+When sharing is enabled, the button appears greyed out if permission is missing, the connection is insecure or the device is unsupported. Tap it for the reason and possible solutions. Disabling sharing entirely hides the button.
 
 Home Assistant checks permission each time you share. When you [share from the call bar](Dashboard-Card-and-Usage#share-your-screen), choose what to show in your browser.
 

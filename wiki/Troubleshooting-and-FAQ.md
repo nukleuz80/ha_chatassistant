@@ -10,13 +10,13 @@ ChatAssistant is a video and voice intercom, doorbell console and messenger for 
 - **[Friends & room codes](Friends-and-Remote-Connections)**. Calls and chat between Home Assistant installations, PIN-protected friend invites, room codes with QR invitations, and optional TURN relay.
 - **[Landline & SIP](Landline-via-FRITZBox)**. Incoming and outgoing calls via FRITZ!Box or a SIP provider, FRITZ!Box or CardDAV phone book sync, mobile contact picker in supported browsers, line selection, hold and transfer.
 - **[Messenger accounts](Messenger-Modules)**. Telegram, WhatsApp (WAHA), Signal, 🧪 Discord and Matrix. Attachments, voice messages, search, media gallery, optional local archive, WhatsApp history import, scheduled messages and read-aloud.
-- **[Messenger conversations](Messenger-Modules)**. Replies, reactions, editing, deletion, forwarding, read receipts, typing and online status, @mentions, sending and viewing locations, per-chat drafts, chat filters, emoji picker and starred messages (v2.74.0). Availability varies by service and chat.
-- **[Xplora watch](Xplora-Watch)**. Chat with media and voice messages, quick phrases saved in your Home Assistant profile across devices (v2.74.1), watch sharing, calls, readings, location history, watch controls, school times and reminders.
+- **[Messenger conversations](Messenger-Modules)**. Replies, reactions, editing, deletion, forwarding, read receipts, typing and online status, @mentions, sending and viewing locations, per-chat drafts, chat filters, emoji picker and starred messages. Availability varies by service and chat.
+- **[Xplora watch](Xplora-Watch)**. Chat with media and voice messages, quick phrases saved in your Home Assistant profile across devices, watch sharing, calls, readings, location history, watch controls, school times and reminders.
 - **[Captions, transcripts & AI](Transcription-Transcripts-and-AI)**. Live captions, transcription of voice messages and landline calls, searchable call transcripts with export, AI summaries and analysis, AI replies and translation in direct chats, Brainstorm suggestions and weekly reviews.
 - **[Call log, statistics & alerts](Call-Log-Statistics-and-Push)**. Call history, call and messenger statistics, push with action buttons, Echo announcements, presence, muting individual contacts or chats, quiet hours, quiet mode and Do Not Disturb.
 - **[Automations](Automations-and-Examples) · [Privacy and diagnostics](Privacy-and-GDPR)**. Automation templates and actions, events and sensors for your own automations, retention settings, personal data export and diagnostics downloads.
 
-**New in v2.74.2.** The **Fetch local link previews** option is available. Home Assistant fetches the preview itself when requested. Display of these previews in the card will follow in a later release.
+**Where do link previews appear?** In [messenger chats](Messenger-Modules#local-link-previews), the card previews the first public link as you type or read a message.
 
 **Feature requests are welcome!** Is there something you’d like ChatAssistant to do? [Open a new issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) and tell us what would help.
 
@@ -68,11 +68,11 @@ Local calls need no router changes. Room-code calls use a public signaling broke
 ## No Audio/Video with Friends or on Cellular Networks (CGNAT / Firewall)
 
 * When both networks sit behind strict symmetric NAT, firewalls block direct UDP media packets.
-* **Fix:** Configure your own `coturn` **TURN server** under *Configure → 🌐 Remote connection & room code → TURN server & difficult networks* (preferably with `turn_secret` / `use-auth-secret`), and enable **Asymmetric signaling** if one side sits behind CGNAT.
+* **Fix:** Configure your own `coturn` **TURN server** under *Configure → 🌍 Friends & remote access → TURN server & difficult networks* (preferably with `turn_secret` / `use-auth-secret`), and enable **Asymmetric signaling** if one side sits behind CGNAT.
 
 ## Landline: "Telefon" Tab Stuck on "Verbindet …" or Phone Book Errors
 
-* **Add-on unreachable / wrong secret:** Check `binary_sensor.chatassistant_hub_landline_connected` and its attributes (`app_connected`, `registered`, `error`). The `secret` in the add-on options must match *ChatAssistant → Configure → ☎️ Landline* (at least 16 characters).
+* **Add-on unreachable / wrong secret:** Check `binary_sensor.chatassistant_hub_landline_connected` and its attributes (`app_connected`, `registered`, `error`). The `secret` in the add-on options must match *ChatAssistant → Configure → 📞 Phone* (at least 16 characters).
 * **Phone book errors (`phonebook_error`):**
   * Enable **TR-064** on the FRITZ!Box (*Home Network → Network → Network Settings → Allow access for applications*).
   * Ensure the FRITZ!Box user has permission for *Voice messages, faxes, FRITZ!App Fon and call list* (or *FRITZ!Box settings*).

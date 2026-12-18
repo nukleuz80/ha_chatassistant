@@ -48,7 +48,7 @@ Im Dialog **ChatAssistant-Karte anzeigen** wählst du unter **Ort** eine der fol
 - **📋 Dashboard** – Wähle den Namen eines Dashboards und im nächsten Schritt **Ansicht wählen** die gewünschte **Ansicht**. Die Karte erscheint oben, bei Abschnittsansichten in einem eigenen Abschnitt. Nur in der Oberfläche bearbeitete Dashboards stehen zur Auswahl. YAML-Dashboards und die automatische Übersicht bleiben unverändert.
 - **Nein, die Karte füge ich selbst ein** überspringt die Platzierung. Die [Anleitung zum manuellen Einfügen](Schnellstart#2-karte-ins-dashboard-einfügen) enthält auch ein YAML-Beispiel.
 
-Später kannst du unter **Konfigurieren → 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard)** die Seite in der Seitenleiste hinzufügen oder entfernen und die Karte in weitere Ansichten einfügen. Entferne Karten aus Dashboard-Ansichten direkt im Dashboard-Editor.
+Später kannst du unter **Konfigurieren → 🏠 Hausfunk & Karte → 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard)** die Seite in der Seitenleiste hinzufügen oder entfernen und die Karte in weitere Ansichten einfügen. Entferne Karten aus Dashboard-Ansichten direkt im Dashboard-Editor.
 
 ### Upgrade von v2.8.0 oder älter
 

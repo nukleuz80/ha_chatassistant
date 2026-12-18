@@ -11,6 +11,8 @@ Local 1:1 intercom calls, ring-all, WebRTC Full-Mesh house conferences, door rel
 > [!NOTE]
 > Over plain **HTTP** (without HTTPS), browsers block camera and microphone access. ChatAssistant automatically falls back to listen-only mode (`recvonly`) so you can still hear incoming audio. Always use **HTTPS** or `localhost` for full two-way intercom.
 
+When several HA tabs are open, one tab per device rings. You can also answer, decline or reply from the other tabs. The background tab title flashes. Select **Allow browser notifications** for an additional alert.
+
 ## Screen sharing
 
 **🧪 Experimental** · In a video call or house conference, use the call bar to share if [screen sharing](Settings#3-screen-sharing-screen_share) is enabled for house calls.
@@ -22,7 +24,7 @@ Local 1:1 intercom calls, ring-all, WebRTC Full-Mesh house conferences, door rel
 | HA app on iOS or Android, mobile browsers | View only | No |
 | HA app on Mac | Untested | Untested |
 
-Once [#275](https://github.com/nukleuz80/ha_chatassistant/issues/275) is implemented, mobile devices will show a greyed-out button with a message explaining why you can only watch.
+When sharing is enabled, the button appears greyed out if permission is missing, the connection is insecure or the device is unsupported. Tap it for the reason and possible solutions. Disabling sharing entirely hides the button.
 
 **Remote control (G7)** is an experimental concept and has not been implemented. Viewers cannot control your mouse or keyboard.
 
@@ -63,7 +65,7 @@ A floating toast confirms the unlock (`🔓 Door unlocked! ✓`). One-tap quick 
 
 ## Visitor Snapshots & GDPR Archive
 
-* **Snapshots.** Use **`⋯ → 📸`** during a video call. If you also want a snapshot when you answer a video call, turn on automatic snapshots under **Configure → Privacy & data retention**. The option is off by default.
+* **Snapshots.** Use **`⋯ → 📸`** during a video call. If you also want a snapshot when you answer a video call, turn on automatic snapshots under **Configure → 🔒 Privacy & statistics → Privacy & data retention**. The option is off by default.
 * **Protected storage:** Files live in `/config/chatassistant/snapshots/` (never exposed under `/config/www/`) and are served only to signed-in Home Assistant users via `/api/chatassistant/snapshot/<filename>`.
 * **Auto-pruning:** Keeps at most **50 snapshots** (max 5 MB per image); files older than 14 days are removed by default. Change the retention period in the privacy options.
 * **Lightbox in "Anrufe":** Tap any thumbnail for full-screen zoom, download (`⬇️`), or instant deletion (`🗑️`).

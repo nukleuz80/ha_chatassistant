@@ -64,9 +64,9 @@ Optionale Module findest du unter **Einstellungen → Geräte & Dienste → Chat
 | :--- | :--- | :--- |
 | **Freunde mit Home Assistant** | **Chat → Freunde → Hinzufügen → Einladungscode erstellen**. Wähle unter **Für wen?** die Sichtbarkeit und teile den Einmal-PIN getrennt vom Code oder QR-Code. | [Freunde & Remote-Verbindungen](Freunde-und-Remote-Verbindungen#freunde-andere-home-assistants) |
 | **Verbindung per Raum-Code** | **⚙️ Einstellungen → Freunde & Remote → Raum-Code → Einrichten**. Erzeuge mit **Neu** einen Code und wähle **Einladung kopieren** und **Speichern & Verbinden**. | [Freunde & Remote-Verbindungen](Freunde-und-Remote-Verbindungen#anonymer-raum-code--magic-invite) |
-| **FRITZ!Box-Festnetz** | **Telefon (ChatAssistant)** einrichten und starten. Unter **Konfigurieren → Festnetz** die Option **Festnetz verwenden** aktivieren und das Geheimnis eintragen. Danach **Telefon** öffnen. | [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox) |
-| **Xplora-Uhr** | HA Xplora Watch verbinden und als Administrator **Xplora** öffnen. Freigaben unter **Konfigurieren → Xplora-Freigaben** verwalten. | [Xplora-Uhr](Xplora-Uhr) |
-| **Telegram / WhatsApp / Signal / Matrix / Discord** | Unter **Konfigurieren** den passenden **Messenger**-Eintrag wählen und das Modul aktivieren. | [Messenger-Module](Messenger-Module) |
+| **FRITZ!Box-Festnetz** | **Telefon (ChatAssistant)** einrichten und starten. Unter **Konfigurieren → 📞 Telefon** die Option **Festnetz verwenden** aktivieren und das Geheimnis eintragen. Danach **Telefon** öffnen. | [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox) |
+| **Xplora-Uhr** | HA Xplora Watch verbinden und als Administrator **Xplora** öffnen. Freigaben unter **Konfigurieren → 💬 Messenger → Xplora-Freigaben** verwalten. | [Xplora-Uhr](Xplora-Uhr) |
+| **Telegram / WhatsApp / Signal / Matrix / Discord** | Unter **Konfigurieren** den passenden Eintrag unter **💬 Messenger** wählen und das Modul aktivieren. | [Messenger-Module](Messenger-Module) |
 
 ## Wie geht es weiter?
 

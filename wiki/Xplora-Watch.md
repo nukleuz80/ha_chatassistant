@@ -7,16 +7,19 @@ Use the Xplora tab to message a connected watch and check the watch data availab
 1. Install and connect [HA Xplora Watch](https://github.com/distante/ha-xplora-watch) 1.6.0 or later. Check that the watch appears in Home Assistant.
 2. As an administrator, open **Xplora** in the ChatAssistant card. Select the watch and add its chat. If its message sensor is disabled, choose **Enable message sensor and add chat**. Wait for Home Assistant to load the sensor.
 3. If there is exactly one watch with an active message sensor, its chat opens automatically for administrators. A saved selection takes priority.
-4. To share the watch, go to **Settings → Devices & services → ChatAssistant → Configure → Xplora sharing**. Select the watch under the correct account, then select the Home Assistant users. Sharing applies to that watch and works alongside Home Assistant permissions.
+4. To share the watch, go to **Settings → Devices & services → ChatAssistant → Configure → 💬 Messengers → Xplora sharing**. Select the watch under the correct account, then select the Home Assistant users. Sharing applies to that watch and works alongside Home Assistant permissions. Save an empty selection to revoke all additional access to this watch.
 
 ## Use the tab
 
-- **Chat.** Type a message or tap a quick phrase to send it immediately. Under **My quick messages**, you can save up to ten phrases per watch. From v2.74.1, your phrases are saved in your Home Assistant profile and are available on every device where you sign in with that profile. When you open the Xplora tab after updating, phrases saved in that browser are merged with the ones in your profile, up to ten per watch. **Suggestions** include built-in phrases and ones supplied by Xplora. Select **Refresh** to fetch new messages. Images and audio appear in the conversation. Pick a picture to see a JPEG preview or record a voice message. You can also pick an audio file. Only the first 15 seconds are sent.
-- **Statistics.** Battery level, charging, reachability, steps and other readings come from the watch's enabled entities in Home Assistant. Tap a reading to open its entity details.
+- **Quick messages.** Tap **Quick messages** beside the input field. Selecting a phrase sends it and closes the picker without clearing your draft. Under **My quick messages**, add or delete up to ten phrases per watch. Your HA profile makes them available across devices. **Suggestions** also includes phrases from Xplora.
+- **Media.** Select **Refresh** to fetch new messages. Pick an image for a JPEG preview, record a voice message or choose an audio file. The card converts audio to AMR and sends up to 15 seconds.
+- **Unread messages.** The tab counts unread messages for your HA profile. Each watch shows its own count. A dot in the card header and a banner indicate new messages. Tap the banner to open the chat. It disappears after ten seconds.
+- **Notifications.** Under **Notifications & announcements**, separately enable push with a chat link, reply action and protected image preview, or Echo announcements for text messages. Both are off by default and respect quiet hours.
+- **Statistics.** Battery level, charging, reachability, steps and other readings come from the watch's enabled entities in Home Assistant. Battery readings older than two hours appear in grey with their age. A charging icon appears in the header while the watch charges. Tap a reading to open its entity details.
 - **Watch controls.** Depending on the watch and your permissions, you can locate it, refresh its functions or check notifications. Reboot and shutdown are available to administrators.
 - **Map.** Pick one of the past three days or an archived day to see reported locations joined by a line. The most recent point pulses on today's map. The watch needs an active Xplora tracker and you need permission to read its history.
 - **School times and reminders.** With a supported Xplora management account, you can view, add, edit and toggle schedules or alarms by day of the week. These features may also work with the school times or alarm sensor disabled.
-- **Call.** Choose the phone app on your device. Administrators can also choose any configured FRITZ!Box or SIP line. The call goes to the watch's SIM.
+- **Call.** Choose the phone app on your device. The dialog keeps the number visible for manual dialing. Administrators can also choose any configured FRITZ!Box or SIP line. The call goes to the watch's SIM.
 - **Direct link.** Append `?ca_tab=xplora` to the URL of your ChatAssistant view (or `&ca_tab=xplora` if it already has a query). The card opens the tab if your user has access.
 
 ## Arrival at home
