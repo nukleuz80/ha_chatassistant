@@ -234,6 +234,23 @@ try {
     }
   }
 
+  // Device reachability, including the summary after closing the dialog.
+  for (const lang of (!only || only === 'reachability') ? ['de', 'en'] : []) {
+    const sub = lang === 'en' ? 'en/' : '';
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    await openDemo(page, viewports.mobile, lang);
+    await page.click(inCard('#tabSettings'));
+    await page.click(inCard('#setTab-calls'));
+    await page.click(inCard('#btnOpenGlobalRing'));
+    await page.click(inCard('[data-global-ring="enabled"]'));
+    await page.locator(inCard('[data-global-ring="doorbell"]')).click();
+    await saveShot(page, `${sub}doc_reachability_mobile`, 'mobile');
+    await page.locator(inCard('#btnCloseGlobalRing')).click();
+    await saveShot(page, `${sub}doc_calls_settings_mobile`, 'mobile');
+    await context.close();
+  }
+
   // 4. Screen sharing (desktop browser only), German and English:
   //    own view while sharing, and what the other side sees.
   for (const lang of (!only || only === 'screen-share') ? ['de', 'en'] : []) {

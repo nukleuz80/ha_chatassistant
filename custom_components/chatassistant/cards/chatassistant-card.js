@@ -16523,12 +16523,16 @@ class ChatAssistantCard extends HTMLElement {
           .ca-set-panel > .ca-section-title:first-child { margin-top: 0; }
           .ca-set-group { border-radius: var(--ca-r-md); background: var(--ca-surface-1); border: 1px solid var(--ca-border); overflow: hidden; }
           .ca-set-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 44px; }
-          .ca-set-row + .ca-set-row { border-top: 1px solid var(--ca-border); }
+          .ca-set-row + .ca-set-row, #globalRingDialog + .ca-set-row { border-top: 1px solid var(--ca-border); }
           .ca-set-row > ha-icon { color: var(--ca-subtext); --mdc-icon-size: 20px; flex-shrink: 0; }
           .ca-set-text { flex: 1; min-width: 0; font-size: 0.88rem; font-weight: 600; }
           .ca-set-text small { display: block; font-weight: 400; font-size: 0.74rem; color: var(--ca-subtext); margin-top: 1px; overflow-wrap: anywhere; }
           .ca-set-text small.mono { font-family: monospace; }
-          .ca-reachability { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+          #globalRingDialog:not([open]) { display: none; }
+          #globalRingDialog::backdrop { background: rgba(0, 0, 0, 0.78); backdrop-filter: blur(8px); }
+          #globalRingDialog { width: calc(100% - 32px); max-height: calc(100% - 32px); }
+          #btnOpenGlobalRing, #globalRingDialog button { min-width: 44px; min-height: 44px; }
+          .ca-reachability { border: 0; border-block: 1px solid var(--ca-border); padding: 0; margin: 0; min-inline-size: 0; }
           .ca-reachability-label { cursor: pointer; min-height: 48px; box-sizing: border-box; }
           .ca-reachability-label:has(input:disabled) { color: var(--ca-subtext); cursor: default; }
           .ca-reachability-label input { accent-color: var(--primary-color); margin: 0; width: 18px; height: 18px; flex-shrink: 0; }
@@ -19188,6 +19192,30 @@ class ChatAssistantCard extends HTMLElement {
       ${more ? `<button class="ca-link" id="btnHistoryMore" style="display:block;margin:10px auto;">${caT('Ältere Anrufe anzeigen ({0} weitere)', Math.min(all.length - shown, 100))}</button>` : ''}`;
   }
 
+  _globalRingOptions() {
+    return [
+      ['doorbell', caT('Türklingel'), true],
+      ['call', caT('Anrufe im Haus & von Freunden'), true, caT('Anrufe')],
+      ['phone', caT('Festnetz'), this._phoneTabShown || this._rt?.tabs?.phoneEnabled],
+      ['conference', caT('Hauskonferenz / Rundruf'), true, caT('Hauskonferenz')],
+      ['messages', caT('Neue Nachrichten'), true],
+    ];
+  }
+
+  _globalRingSummary(prefs) {
+    if (!prefs.enabled || this._rt?.globalAllowed === false) return caT('Aus');
+    const active = this._globalRingOptions()
+      .filter(([kind, , available]) => available && prefs[kind])
+      .map(([, label, , short = label]) => short);
+    return active.length ? caT('An – {0}', active.join(', ')) : caT('An');
+  }
+
+  _ringStyleDescription() {
+    return caRingStyle() === 'full'
+      ? caT('Vollbild – der Anruf deckt die Seite ab, bis du reagierst')
+      : caT('Kleine Karte oben rechts – die Seite bleibt bedienbar');
+  }
+
   // Settings in sub-tabs (07.12.2026): all panels are rendered, the tab bar
   // only shows one, so every button handler keeps finding its element
   _settingsTabHtml(remoteStations) {
@@ -19206,13 +19234,7 @@ class ChatAssistantCard extends HTMLElement {
     const panel = (id, html) => `<div class="ca-set-panel" id="setPanel-${id}" role="tabpanel" aria-labelledby="setTab-${id}" ${cur === id ? '' : 'hidden'}>${html}</div>`;
     const reachability = caGlobalReachability(this._stationId);
     const globalAllowed = this._rt?.globalAllowed !== false;
-    const ringOptions = [
-      ['doorbell', caT('Türklingel'), true],
-      ['call', caT('Anrufe im Haus & von Freunden'), true],
-      ['phone', caT('Festnetz'), this._phoneTabShown || this._rt?.tabs?.phoneEnabled],
-      ['conference', caT('Hauskonferenz / Rundruf'), true],
-      ['messages', caT('Neue Nachrichten'), true],
-    ];
+    const ringOptions = this._globalRingOptions();
     return `
       <div class="ca-subtabs" role="tablist" aria-label="${caT('Einstellungen')}">
         ${tabs.map((t) => `<button type="button" class="ca-subtab ${cur === t.id ? 'active' : ''}" id="setTab-${t.id}" role="tab" data-set-tab="${t.id}" aria-selected="${cur === t.id}" aria-controls="setPanel-${t.id}" tabindex="${cur === t.id ? '0' : '-1'}"><ha-icon icon="${t.icon}"></ha-icon><span>${caEscape(t.label)}</span></button>`).join('')}
@@ -19299,26 +19321,35 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-set-text"><div>${caT('Mikrofon & Ton')}</div><small>${caT('Klingeltöne, Echo- und Rauschunterdrückung, Mikrofontest')}</small></div>
           <button class="chip-btn" id="btnOpenAudioModal">${caT('Öffnen')}</button>
         </div>
-        <div class="ca-set-row" id="globalReachabilityTitle">
-          <ha-icon icon="mdi:monitor-dashboard"></ha-icon>
-          <div class="ca-set-text">${caT('Auf allen HA-Seiten')}</div>
-        </div>
-        <label class="ca-set-row ca-reachability-label">
-          <input type="checkbox" data-global-ring="enabled" ${reachability.enabled ? 'checked' : ''} ${globalAllowed ? '' : 'disabled'}>
-          <span class="ca-set-text">${caT('Auf diesem Gerät einschalten')}</span>
-        </label>
-        <fieldset class="ca-reachability" id="globalRingOptions" aria-labelledby="globalReachabilityTitle" ${reachability.enabled && globalAllowed ? '' : 'disabled'}>
-          ${ringOptions.map(([kind, label, available]) => `
-            <label class="ca-set-row ca-reachability-label">
-              <input type="checkbox" data-global-ring="${kind}" ${available && reachability[kind] ? 'checked' : ''} ${available ? '' : 'disabled'}>
-              <span class="ca-set-text">${caEscape(label)}</span>
-            </label>`).join('')}
-        </fieldset>
         <div class="ca-set-row">
-          <ha-icon icon="mdi:phone-ring-outline"></ha-icon>
-          <div class="ca-set-text"><div>${caT('Anruf auf anderen Seiten')}</div><small>${caRingStyle() === 'full' ? caT('Vollbild – der Anruf deckt die Seite ab, bis du reagierst') : caT('Kleine Karte oben rechts – die Seite bleibt bedienbar')}</small></div>
-          <button class="chip-btn" id="btnRingStyle">${caRingStyle() === 'full' ? caT('Kleine Karte') : caT('Vollbild')}</button>
+          <ha-icon icon="mdi:monitor-dashboard"></ha-icon>
+          <div class="ca-set-text"><div id="globalRingLabel">${caT('Auf allen HA-Seiten')}</div><small id="globalRingSummary">${caEscape(this._globalRingSummary(reachability))}</small></div>
+          <button class="chip-btn" id="btnOpenGlobalRing" aria-haspopup="dialog" aria-labelledby="btnOpenGlobalRing globalRingLabel" aria-describedby="globalRingSummary">${caT('Öffnen')}</button>
         </div>
+        <dialog class="modal-box" id="globalRingDialog" aria-labelledby="globalReachabilityTitle">
+          <div class="modal-title">
+            <span id="globalReachabilityTitle"><ha-icon class="ca-i" icon="mdi:monitor-dashboard"></ha-icon> ${caT('Auf allen HA-Seiten')}</span>
+            <button id="btnCloseGlobalRing" class="modal-close" aria-label="${caT('Schließen')}"><ha-icon icon="mdi:close"></ha-icon></button>
+          </div>
+          <div class="ca-set-group">
+            <label class="ca-set-row ca-reachability-label">
+              <input type="checkbox" data-global-ring="enabled" ${reachability.enabled ? 'checked' : ''} ${globalAllowed ? '' : 'disabled'}>
+              <span class="ca-set-text">${caT('Auf diesem Gerät einschalten')}</span>
+            </label>
+            <fieldset class="ca-reachability" id="globalRingOptions" aria-labelledby="globalReachabilityTitle" ${reachability.enabled && globalAllowed ? '' : 'disabled'}>
+              ${ringOptions.map(([kind, label, available]) => `
+                <label class="ca-set-row ca-reachability-label">
+                  <input type="checkbox" data-global-ring="${kind}" ${available && reachability[kind] ? 'checked' : ''} ${available ? '' : 'disabled'}>
+                  <span class="ca-set-text">${caEscape(label)}</span>
+                </label>`).join('')}
+            </fieldset>
+            <div class="ca-set-row">
+              <ha-icon icon="mdi:phone-ring-outline"></ha-icon>
+              <div class="ca-set-text"><div>${caT('Anruf auf anderen Seiten')}</div><small id="ringStyleDescription">${this._ringStyleDescription()}</small></div>
+              <button class="chip-btn" id="btnRingStyle">${caRingStyle() === 'full' ? caT('Kleine Karte') : caT('Vollbild')}</button>
+            </div>
+          </div>
+        </dialog>
         <div class="ca-set-row">
           <ha-icon icon="mdi:account-circle-outline"></ha-icon>
           <div class="ca-set-text"><div>${caT('Profilbild beim Anruf')}</div><small>${caRingPhotoEnabled() ? caT('An – das Bild der HA-Person des Anrufers, sonst Initialen') : caT('Aus – immer Initialen')}</small></div>
@@ -20322,6 +20353,9 @@ class ChatAssistantCard extends HTMLElement {
       const localStations = this._stations.filter((s) => !s.is_remote);
       const remoteStations = this._stations.filter((s) => s.is_remote && !s.friend_id);
 
+      // Enabling station tabs can redraw settings while the dialog is open.
+      const previousRingDialog = container.querySelector('#globalRingDialog[open]');
+      const ringFocus = previousRingDialog && this.shadowRoot.activeElement;
       this._setHomeContent(container, `
         ${this._homeHtml(localStations, remoteStations)}
 
@@ -20792,11 +20826,27 @@ class ChatAssistantCard extends HTMLElement {
           this._updateView();
         };
       }
+      const globalRingDialog = this.shadowRoot.getElementById('globalRingDialog');
+      if (globalRingDialog) {
+        const opener = this.shadowRoot.getElementById('btnOpenGlobalRing');
+        opener.onclick = () => globalRingDialog.showModal();
+        if (previousRingDialog) {
+          opener.focus({ preventScroll: true });
+          globalRingDialog.showModal();
+          const focus = ringFocus?.dataset.globalRing
+            ? globalRingDialog.querySelector(`[data-global-ring="${ringFocus.dataset.globalRing}"]`)
+            : this.shadowRoot.getElementById(ringFocus?.id);
+          focus?.focus({ preventScroll: true });
+          globalRingDialog.scrollTop = previousRingDialog.scrollTop;
+        }
+        this.shadowRoot.getElementById('btnCloseGlobalRing').onclick = () => globalRingDialog.close();
+      }
       this.shadowRoot.querySelectorAll('[data-global-ring]').forEach((checkbox) => {
         checkbox.onchange = () => {
           const prefs = caGlobalReachability(this._stationId);
           prefs[checkbox.dataset.globalRing] = checkbox.checked;
           safeSetStorage(CA_GLOBAL_REACHABILITY_KEY, JSON.stringify(prefs));
+          this.shadowRoot.getElementById('globalRingSummary').textContent = this._globalRingSummary(prefs);
           this.shadowRoot.getElementById('globalRingOptions').disabled = !prefs.enabled;
           this._rt?.updateStationTabs();
           if (prefs.enabled) void caStartGlobalDoorbellRuntime(this._hass);
@@ -20916,7 +20966,8 @@ class ChatAssistantCard extends HTMLElement {
       if (btnRingStyle) {
         btnRingStyle.onclick = () => {
           caSetRingStyle(caRingStyle() === 'full' ? 'card' : 'full');
-          this._updateView();
+          btnRingStyle.textContent = caRingStyle() === 'full' ? caT('Kleine Karte') : caT('Vollbild');
+          this.shadowRoot.getElementById('ringStyleDescription').textContent = this._ringStyleDescription();
         };
       }
 
@@ -29286,6 +29337,7 @@ function caEnTexts() {
     'Klingeltöne, Echo- und Rauschunterdrückung, Mikrofontest': 'Ringtones, echo and noise suppression, microphone test',
     'Öffnen': 'Open',
     'Sprechen oder tippen, zwischen bis zu 3 Personen wechseln und als Protokoll speichern': 'Speak or type, switch between up to 3 people and save as a transcript',
+    'An – {0}': 'On – {0}',
     'Auf allen HA-Seiten': 'On all HA pages',
     'Neue Nachrichten': 'New messages',
     'Chat mit {0} öffnen': 'Open chat with {0}',

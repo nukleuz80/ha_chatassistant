@@ -47,6 +47,14 @@ Expand **Advanced** for door assistant transcripts, the conference announcement 
 | **Automatically register devices as stations when Home Assistant opens** (`auto_register`) | Off | Shows the device once on the **Chat** tab even with several HA tabs open. Registration alone does not enable calls or access the microphone. |
 | **Allow ChatAssistant on pages without the card** (`global_reachability`) | On | To receive calls there, also enable **On all HA pages** in the card settings on each device that should ring. |
 
+In the card, go to **Settings → Calls & sound**. Tap **Open** next to **On all HA pages**. The row shows **Off** or **On** with the selected notifications.
+
+Select **Enable on this device** and choose what appears on pages without the card. **Landline** is available only if configured. Under **Calls on other pages**, switch between a small card in the top right and full screen. Changes take effect immediately. Close the dialog with **×** or **Esc**.
+
+| Calls & sound | On all HA pages |
+| --- | --- |
+| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_calls_settings_mobile.png" alt="The row shows the active choices and the Open button" width="300"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_reachability_mobile.png" alt="Device settings for doorbell, calls, conferences and messages" width="300"> |
+
 Under **On all HA pages**, you can also enable **New messages** per device. Pages without the card then show the sender and first line. Tap the notification to open the chat. Previews are off by default.
 
 Passive stations do not receive ring-all calls. Device name changes appear in the station list.
