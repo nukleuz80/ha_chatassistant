@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 from pathlib import Path
 from typing import Any
@@ -298,7 +299,12 @@ async def test_camera_history_is_filtered_and_bounded(
         (
             RESTRICTED,
             "push",
-            {"result": "failed", "error": "private", "target": "private"},
+            {
+                "result": "failed",
+                "error": "private",
+                "target": "private",
+                "ring_id": "demo",
+            },
         ),
     ]:
         hass.bus.async_fire(
@@ -315,6 +321,61 @@ async def test_camera_history_is_filtered_and_bounded(
     assert len(events) == 10
     assert [event["action"] for event in events] == ["push", "test_ring", *["ring"] * 8]
     assert [event["stations"] for event in events[1:]] == [3, *range(11, 3, -1)]
+    assert events[0]["ring_id"] == "demo"
     assert events[0]["result"] == "failed"
     assert events[0]["timestamp"] > 0
     assert "private" not in json.dumps(events)
+
+
+async def test_live_speech_without_ring(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """Only the configured door speaker receives audio, never the reverse."""
+    entry = await _setup(
+        hass,
+        door_ai=True,
+        door_pipeline="local",
+        **{CONF_DOORBELL_PROFILES: [_profile(RESTRICTED)]},
+    )
+    doors = entry.runtime_data.session_manager.doorbells
+    caller = await _card(hass_ws_client, "st_caller", "Caller")
+    speaker = await _card(hass_ws_client, "st_speaker", "Speaker")
+    other = await _card(hass_ws_client, "st_other", "Other")
+    event_id = ""
+
+    async def act(card: Card, action: str, **data: str) -> bool:
+        reply = await card.cmd(
+            "chatassistant/door_visit",
+            station_id=card.station_id,
+            event_id=event_id,
+            action=action,
+            **data,
+        )
+        return bool(reply["success"])
+
+    assert not (await _cameras(caller))[0].get("can_talk")
+    assert not await act(caller, "live", profile_id=RESTRICTED)
+    await doors.settings.async_save(
+        {"enabled": True, "auto_station": speaker.station_id}
+    )
+    assert (await _cameras(caller))[0]["can_talk"]
+    assert not (await _cameras(speaker))[0].get("can_talk")
+    assert not await act(caller, "live", profile_id="unknown")
+    assert await act(caller, "live", profile_id=RESTRICTED)
+    assert not await act(other, "live", profile_id=RESTRICTED)
+    await speaker.drain()
+    event_id = speaker.of("door_speaker")[0]["event_id"]
+    assert not speaker.of("doorbell_incoming")
+    assert not await act(other, "watch")
+    assert await act(speaker, "watch")
+    await caller.drain()
+    assert caller.events[-1]["event_id"] == event_id
+    assert caller.events[-1]["speaking"]
+    pcm = base64.b64encode(bytes(4096)).decode()
+    assert not await act(caller, "switch")
+    assert not await act(speaker, "relay", pcm=pcm)
+    assert await act(caller, "relay", pcm=pcm)
+    await speaker.drain()
+    assert speaker.events[-1] == {"pcm": pcm}
+    assert await act(caller, "stop")
+    assert doors.visit is None
