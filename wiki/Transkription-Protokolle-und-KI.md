@@ -34,7 +34,7 @@ Live-Untertitel im Gespräch, automatische Abschrift von Sprachnachrichten, Gesp
 ## 3. Sprachnachrichten abschreiben
 
 * Eingehende Sprachnachrichten in **Telegram**, **WhatsApp**, **Signal** und **Matrix** werden (sofern unter *Konfigurieren → 🤖 KI & Mitschrift → Transkription* aktiviert) automatisch abgeschrieben und unter der Sprechblase angezeigt.
-* Ist die Automatik aus, startet ein Tipp auf **`📝 Text`** die Abschrift bei Bedarf.
+* Ist die Automatik aus, startet ein Tipp auf **⋯ → Transkript anzeigen** die Abschrift bei Bedarf.
 * Auch mehrminütige Sprachnachrichten werden in Abschnitten vollständig transkribiert.
 * **Cache & Datenschutz:** Abgeschriebene Sprachnachrichten liegen zwischengespeichert in `.storage/chatassistant.transcripts` (maximal **3000 Einträge**) und sind nur für Administratoren sichtbar.
 

@@ -101,7 +101,7 @@ def test_messenger_reads_aloud_with_ha_tts() -> None:
     assert "!(skipMuted && c.muted)" in card
     assert "chatItems[chatItems.length - 1].done = () => this._markRead(chat);" in card
     assert 'class="icon-btn read-unread"' in card
-    assert "speak-btn" in card
+    assert 'data-act="read"' in card
 
 
 def test_card_long_press_reads_and_finger_sized_button() -> None:
@@ -114,9 +114,8 @@ def test_card_long_press_reads_and_finger_sized_button() -> None:
     assert "this._openMsgMenu(press.el)" in card
     assert 'data-act="copy"' in card and "caCopyText(this._messageText(m))" in card
     assert "msgs.addEventListener('pointerup'" in card
-    # v2.61.5: reply and read side by side, 40 px each on touch screens
-    assert '<span class="msg-acts">' in card
-    assert ".msg .reply-btn { width: 40px; height: 40px;" in card
+    assert 'class="msg-actions" aria-haspopup="menu"' in card
+    assert "transform: translateY(-50%); width: 44px; height: 44px;" in card
     assert "-webkit-touch-callout: none" in card
     # v2.58.3: the silent unlock clip must not end the reading
     assert "if (this.active && !this._isSilent()) this._next();" in card
