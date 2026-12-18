@@ -98,7 +98,7 @@ def _upload(mime="audio/ogg", **fields):
     return request
 
 
-async def test_malformed_uploads(hass, monkeypatch):
+async def test_malformed_uploads(hass, monkeypatch, caplog):
     messenger = views.ChatAssistantMessengerUploadView(hass)
     call = views.ChatAssistantCallMediaUploadView(hass)
     tone = views.ChatAssistantRingtoneUploadView(hass)
@@ -118,6 +118,17 @@ async def test_malformed_uploads(hass, monkeypatch):
     monkeypatch.setattr(views, "MESSENGER_UPLOAD_MAX_BYTES", 1)
     monkeypatch.setattr(call_media, "CALL_MEDIA_MAX_BYTES", 1)
     assert (await messenger.post(_upload(), "test", "chat")).status == 413
+    assert "status=413 file_bytes=4" in caplog.text
+    assert "mime=audio/ogg" in caplog.messages[-1]
+    assert "test.ogg" not in caplog.text
+    request = _upload("audio/mp4; private=secret")
+    request.content_length = 123456
+    part = await request.multipart.return_value.next()
+    part.read.side_effect = views.web.HTTPRequestEntityTooLarge(1024, 123456)
+    request.multipart.return_value.next.side_effect = [part]
+    assert (await messenger.post(request, "test", "chat")).status == 413
+    assert "request_bytes=123456 mime=audio/mp4" in caplog.messages[-1]
+    assert "secret" not in caplog.text
     assert (await call.post(_upload())).status == 413
 
 

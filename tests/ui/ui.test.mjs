@@ -2011,6 +2011,67 @@ test('Bildschirmfreigabe setzt bei einem Senderfehler alle Konferenz-Sender zur�
   }));
 });
 
+test('Signal nimmt MP4 mit Sprachbitrate auf und erklärt einen Upload-Abbruch ohne JSON', async (t) => {
+  const page = await openMessengerChat(t, 'signal', 'light', viewports.mobile, 'forwards');
+  await page.$eval(inCard('chatassistant-messenger'), (messenger) => {
+    messenger._modules.find((m) => m.key === 'signal').capabilities.push('voice_send');
+    messenger._renderComposer();
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    window.MediaRecorder = class {
+      static isTypeSupported(type) { return type === 'audio/mp4'; }
+      constructor(stream, options) {
+        window.recordingOptions = options;
+        this.mimeType = options.mimeType;
+      }
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable({ data: new Blob([new Uint8Array(720000)]) });
+        this.onstop();
+      }
+    };
+    messenger._hass.fetchWithAuth = async (path, { body }) => {
+      const file = body.get('file');
+      window.voiceUpload = [path, file.name, file.type, file.size, body.get('voice')];
+      return new Response('Request Entity Too Large', { status: 413 });
+    };
+  });
+  await page.locator(inMessenger('.send[data-mode="mic"]')).click();
+  await page.locator(inMessenger('.rec-send')).click();
+  await page.waitForFunction(() => window.voiceUpload);
+  assert.deepEqual(await page.evaluate(() => window.recordingOptions), {
+    mimeType: 'audio/mp4', audioBitsPerSecond: 32000,
+  });
+  assert.deepEqual(await page.evaluate(() => window.voiceUpload), [
+    '/api/chatassistant/messenger/upload/signal/demo-chat', 'voice.m4a', 'audio/mp4', 720000, '1',
+  ]);
+  const notice = await page.$eval(inMessenger('.ca-toast'), (el) => el.textContent);
+  assert.match(notice, /703 KB.*zu groß.*kürze die Aufnahme/);
+  assert.doesNotMatch(notice, /HTTP|413/);
+});
+
+test('Messenger erklärt unbekannte Statuscodes und prüft das Dateilimit vor dem Upload', async (t) => {
+  const page = await openMessengerChat(t, 'discord');
+  const errors = await page.$eval(inCard('chatassistant-messenger'), async (messenger) => {
+    const messages = [];
+    let requests = 0;
+    messenger._hass.fetchWithAuth = async () => {
+      requests++;
+      return Response.json({ message: 'HTTPS 433' }, { status: 433 });
+    };
+    for (const size of [100, 15 * 1024 * 1024 + 1]) {
+      await messenger._upload(new File([new Uint8Array(size)], 'voice.webm'), {
+        voice: true, reportError: (message) => messages.push(message),
+      });
+    }
+    return { messages, requests };
+  });
+  assert.equal(errors.requests, 1);
+  assert.match(errors.messages[0], /Upload abgelehnt/);
+  assert.doesNotMatch(errors.messages[0], /HTTP|433/);
+  assert.match(errors.messages[1], /höchstens 15 MB/);
+});
+
 test('Discord sendet eine Mikrofonaufnahme als Audioanhang', async (t) => {
   const page = await openMessengerChat(t, 'discord');
   await page.evaluate(() => {

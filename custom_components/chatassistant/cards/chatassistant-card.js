@@ -23099,7 +23099,16 @@ class ChatAssistantMessenger extends HTMLElement {
       );
       let res = null;
       try { res = await resp.json(); } catch (err) { res = null; }
-      if (!resp.ok) throw new Error((res && res.message) || `HTTP ${resp.status}`);
+      if (!resp.ok) {
+        const detail = typeof res?.message === 'string' ? res.message.trim() : '';
+        if (resp.status === 413) {
+          throw new Error(caT('Die Datei ({0}) ist für den Server zu groß. Bitte kürze die Aufnahme oder wähle eine kleinere Datei.', caMsgSize(file.size)));
+        }
+        if ([401, 403].includes(resp.status)) throw new Error(caT('Keine Berechtigung zum Hochladen. Bitte prüfe deine Anmeldung.'));
+        if ([408, 504].includes(resp.status)) throw new Error(caT('Zeitüberschreitung beim Senden. Bitte prüfe den Chat vor einem erneuten Versuch.'));
+        if (detail && !/^https?\s+\d{3}\b/i.test(detail)) throw new Error(detail);
+        throw new Error(caT('Der Server hat den Upload abgelehnt. Bitte prüfe die Verbindung und die Servereinstellungen.'));
+      }
       if (!reportError) this._hideToast();
       if (this._open === chat && this._reply === reply) this._setReply(null);
       if (res && res.message && res.message.id != null) {
@@ -23107,6 +23116,7 @@ class ChatAssistantMessenger extends HTMLElement {
       }
       return true;
     } catch (err) {
+      if (!reportError) this._hideToast();
       error(caT('Senden fehlgeschlagen: {0}', (err && err.message) || ''));
       return false;
     } finally {
@@ -23846,9 +23856,19 @@ class ChatAssistantMessenger extends HTMLElement {
       return;
     }
     const type = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+    const options = type ? { mimeType: type } : {};
     let recorder;
     try {
-      recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      if (this._open?.module === 'signal') {
+        // Aim for ~720 kB in three minutes, before multipart/container overhead.
+        try {
+          recorder = new MediaRecorder(stream, { ...options, audioBitsPerSecond: 32000 });
+        } catch {
+          recorder = new MediaRecorder(stream, options);
+        }
+      } else {
+        recorder = new MediaRecorder(stream, options);
+      }
     } catch (err) {
       stream.getTracks().forEach((t) => t.stop());
       this._toast(caT('Aufnahme konnte nicht gestartet werden.'));
@@ -29059,6 +29079,10 @@ function caEnTexts() {
     'Die Bildunterschrift ist zu lang: {0} von höchstens {1} Zeichen.': 'The caption is too long: {0} of at most {1} characters.',
     'Die Nachricht ist zu lang: {0} von höchstens {1} Zeichen. Teile sie bitte auf.': 'The message is too long: {0} of at most {1} characters. Please split it up.',
     'Senden fehlgeschlagen: {0}': 'Sending failed: {0}',
+    'Die Datei ({0}) ist für den Server zu groß. Bitte kürze die Aufnahme oder wähle eine kleinere Datei.': 'The file ({0}) is too large for the server. Please shorten the recording or choose a smaller file.',
+    'Keine Berechtigung zum Hochladen. Bitte prüfe deine Anmeldung.': 'Upload permission denied. Please check that you are signed in.',
+    'Zeitüberschreitung beim Senden. Bitte prüfe den Chat vor einem erneuten Versuch.': 'Sending timed out. Please check the chat before trying again.',
+    'Der Server hat den Upload abgelehnt. Bitte prüfe die Verbindung und die Servereinstellungen.': 'The server rejected the upload. Please check the connection and server settings.',
     'Die Datei ist zu groß (höchstens 15 MB).': 'The file is too large (at most 15 MB).',
     'Sprachnachricht wird gesendet …': 'Sending voice message …',
     'Antwort': 'Reply',
