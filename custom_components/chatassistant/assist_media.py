@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 import hmac
 import io
 from ipaddress import ip_address
@@ -31,6 +31,8 @@ from .transcripts import (
 if TYPE_CHECKING:
     from homeassistant.components.assist_pipeline import Pipeline
     from homeassistant.components.ollama.conversation import OllamaConversationEntity
+    from homeassistant.components.wyoming.stt import WyomingSttProvider
+    from homeassistant.components.wyoming.tts import WyomingTtsProvider
 
 _LOGGER = logging.getLogger(__name__)
 CALL_SECONDS = 30
@@ -184,28 +186,29 @@ async def _dialog(hass: HomeAssistant, pipeline: Pipeline, peer: socket.socket) 
     """Read continuously, even while a provider is busy, to catch hangups."""
     from homeassistant.components.tts.const import DATA_COMPONENT
 
+    if (
+        not pipeline.conversation_engine
+        or not pipeline.stt_engine
+        or not pipeline.tts_engine
+    ):
+        raise ValueError
     registry = er.async_get(hass)
     for entity, provider in (
         (pipeline.conversation_engine, "ollama"),
         (pipeline.stt_engine, "wyoming"),
         (pipeline.tts_engine, "wyoming"),
     ):
-        if (
-            not entity
-            or getattr(registry.async_get(entity), "platform", None) != provider
-        ):
+        if getattr(registry.async_get(entity), "platform", None) != provider:
             raise ValueError
     agent = _local_agent(hass, pipeline)
     listener = stt.async_get_speech_to_text_entity(hass, pipeline.stt_engine)
     speaker = hass.data[DATA_COMPONENT].get_entity(pipeline.tts_engine)
-    if (
-        not listener
-        or not speaker
-        or not pipeline.stt_language
-        or not pipeline.tts_language
-    ):
+    tts_language = pipeline.tts_language
+    if not listener or not speaker or not pipeline.stt_language or not tts_language:
         raise ValueError
-    if not all(_local(engine.service.host) for engine in (listener, speaker)):
+    if not _local(cast("WyomingSttProvider", listener).service.host) or not _local(
+        cast("WyomingTtsProvider", speaker).service.host
+    ):
         raise ValueError
     metadata = stt.SpeechMetadata(
         language=pipeline.stt_language,
@@ -233,9 +236,7 @@ async def _dialog(hass: HomeAssistant, pipeline: Pipeline, peer: socket.socket) 
     options = {"voice": pipeline.tts_voice} if pipeline.tts_voice else {}
 
     async def speak(message: str) -> None:
-        kind, audio = await speaker.async_get_tts_audio(
-            message, pipeline.tts_language, options
-        )
+        kind, audio = await speaker.async_get_tts_audio(message, tts_language, options)
         if kind != "wav" or not audio:
             raise ValueError
         pcm = await hass.async_add_executor_job(_telephone_audio, audio)
@@ -271,7 +272,7 @@ async def _dialog(hass: HomeAssistant, pipeline: Pipeline, peer: socket.socket) 
 async def _run_turns(
     peer: socket.socket,
     notice: str,
-    speak: Callable[[str], Awaitable[None]],
+    speak: Callable[[str], Coroutine[None, None, None]],
     answer: Callable[[bytes], Awaitable[str]],
 ) -> None:
     """Only reply audio may be interrupted. Never transcribe over the notice."""
@@ -293,7 +294,7 @@ async def _run_turns(
     utterance = bytearray()
     voiced = quiet = 0
     async with asyncio.TaskGroup() as group:
-        task = group.create_task(speak(notice))
+        task: asyncio.Task[None] = group.create_task(speak(notice))
         try:
             async for frame in _frames(peer):
                 if not task.done() and not interruptible:

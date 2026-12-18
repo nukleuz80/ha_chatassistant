@@ -354,7 +354,8 @@ async def test_cancel_provider(phone, local, phase):
         "alias",
         "cloud",
         "remote",
-        "missing",
+        "missing_stt",
+        "missing_tts",
         "ambiguous",
         "external",
         "wrong_key",
@@ -376,7 +377,9 @@ async def test_dialog_denied(phone, local, reason):
         local.agent.subentry.data["model"] = "test:cloud"
     elif reason == "remote":
         local.agent.entry.options["url"] = "https://example.org"
-    elif reason == "missing":
+    elif reason == "missing_stt":
+        local.pipelines[0].stt_engine = None
+    elif reason == "missing_tts":
         local.pipelines[0].tts_engine = None
     elif reason == "ambiguous":
         local.pipelines *= 2
