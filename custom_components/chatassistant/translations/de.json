@@ -15,7 +15,7 @@
     "door_external": "Bei Fortsetzung wird das Gespräch als Text über Telegram weitergegeben. Zum Abbrechen einfach Stopp sagen.",
     "door_request": "Anliegen",
     "door_snapshot": "Bei Fortsetzung wird ein Foto für die Zusammenfassung aufgenommen.",
-    "phone_notice": "Lokaler Sprachassistent. Ihre Sprache wird lokal verarbeitet. Bitte stellen Sie eine kurze Frage.",
+    "phone_notice": "Du sprichst mit einem digitalen Assistenten. Deine Sprache wird lokal verarbeitet. Stell eine kurze Frage.",
     "phone_prompt": "Antworte auf Deutsch in einem kurzen Satz zum Vorlesen.",
     "door_notice": "Sie sprechen mit einem digitalen Assistenten.",
     "door_greeting": "Was kann ich ausrichten?",
