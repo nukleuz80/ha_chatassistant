@@ -3,14 +3,13 @@ name: Release ZIP & GitHub Release
 # Builds chatassistant.zip and attaches it to GitHub releases.
 # HACS installs and updates download this file (zip_release: true in hacs.json).
 #
-# Every tag becomes a pre-release, which the Marketplace (HACS) offers only to
-# people who turned on beta versions. A tag whose message contains "[stable]"
-# becomes a normal release that everyone is offered (v2.61.18). An existing
-# pre-release can also be promoted later:
+# By default, HACS offers pre-releases only to people who enabled beta versions.
+# A vX.Y.Z tag marked "[stable]" in its message becomes a normal release.
+# An existing vX.Y.Z pre-release can also be promoted later:
 #   gh release edit vX.Y.Z --prerelease=false --latest
 #
-# Beta branch: tags like vX.Y.Z-beta.N come from the branch "beta" and are
-# always pre-releases, even with "[stable]" in the message.
+# Beta and RC tags (vX.Y.Z-beta.N and vX.Y.Z-rc.N) come from the beta branch.
+# They always remain pre-releases, even with "[stable]" or manual promotion.
 
 on:
   push:
@@ -64,8 +63,9 @@ jobs:
           # checkout can leave the tag lightweight; fetch it again to read its message
           git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG" || true
           # Stable: "[stable]" in the tag message, or a release already promoted by hand.
-          # Beta tags (vX.Y.Z-beta.N) are never stable.
-          if [[ "$TAG" == *-beta* ]]; then
+          # Beta and RC tags are never stable.
+          if [[ "$TAG" == *-beta* || "$TAG" == *-rc* ]]; then
+            echo "force_prerelease=true" >> "$GITHUB_OUTPUT"
             echo "stable=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -229,11 +229,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
           STABLE: ${{ steps.meta.outputs.stable }}
+          FORCE_PRERELEASE: ${{ steps.meta.outputs.force_prerelease }}
         run: |
           if [ "$STABLE" = "true" ]; then KIND="--prerelease=false --latest"; else KIND="--prerelease"; fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists, updating notes and asset..."
-            gh release edit "$TAG" --title "ChatAssistant $TAG" --notes-file release_notes.md
+            edit_flags=()
+            if [ "$FORCE_PRERELEASE" = "true" ]; then edit_flags+=(--prerelease); fi
+            gh release edit "$TAG" --title "ChatAssistant $TAG" --notes-file release_notes.md "${edit_flags[@]}"
             gh release upload "$TAG" chatassistant.zip --clobber
           else
             echo "Creating GitHub Release $TAG ($KIND)..."

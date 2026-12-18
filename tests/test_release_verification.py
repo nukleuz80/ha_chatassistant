@@ -67,17 +67,18 @@ class ReleaseVerificationTests(unittest.TestCase):
                 0,
             )
 
-    def test_valid_beta_release(self) -> None:
-        """Valid beta tag matches manifest, CA_VERSION, and ZIP."""
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            integ = _make_synthetic_repo(
-                root, manifest_version="2.65.9-beta.10", card_version="2.65.9-beta.10"
-            )
-            zip_path = root / "chatassistant.zip"
-            _build_zip(integ, zip_path)
+    def test_valid_prerelease(self) -> None:
+        """Beta and RC tags match manifest, CA_VERSION, and ZIP."""
+        for version in ("2.65.9-beta.10", "3.0.0-rc.1"):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                integ = _make_synthetic_repo(
+                    root, manifest_version=version, card_version=version
+                )
+                zip_path = root / "chatassistant.zip"
+                _build_zip(integ, zip_path)
 
-            verify_release(root, "v2.65.9-beta.10", zip_path)
+                verify_release(root, f"v{version}", zip_path)
 
     def test_version_mismatch_manifest_or_card(self) -> None:
         """Mismatched manifest version or CA_VERSION fails with concrete error."""
