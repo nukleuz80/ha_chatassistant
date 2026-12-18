@@ -1251,7 +1251,18 @@ function caReportClient(ua) {
     + browser.replace('Version/', 'Safari/');
 }
 
-async function caErrorReport(root, hass) {
+// Never copy a log record, transcript line or rendered text into the report.
+function caReportCall(entry) {
+  const statuses = ['answered', 'connected', 'missed', 'declined', 'rejected', 'no_answer', 'quick_reply', 'claimed'];
+  return {
+    status: statuses.includes(entry.status) ? entry.status : 'unknown',
+    video: entry.mode === 'video',
+    outgoing: typeof entry.outgoing === 'boolean' ? entry.outgoing
+      : ['in', 'out'].includes(entry.direction) ? entry.direction === 'out' : undefined,
+  };
+}
+
+async function caErrorReport(root, hass, context) {
   if (!hass?.user?.is_admin) return;
   let data;
   try {
@@ -1261,7 +1272,7 @@ async function caErrorReport(root, hass) {
     return;
   }
   const title = caT('Fehler melden');
-  const report = { card: CA_VERSION, client: caReportClient(navigator.userAgent), ...data, js: caReportErrors };
+  const report = { card: CA_VERSION, client: caReportClient(navigator.userAgent), context, ...data, js: caReportErrors };
   const value = caT('Was ist passiert?') + '\n\n```json\n' + JSON.stringify(report, null, 2) + '\n```';
   const base = 'https://github.com/nukleuz80/ha_chatassistant/issues/new';
   await caDialog(root, {
@@ -16153,6 +16164,9 @@ class ChatAssistantCard extends HTMLElement {
             letter-spacing: 0.04em;
             text-transform: none;
           }
+          .ca-link:is(.ca-report-list, .ca-report-entry) {
+            min-height: 44px; min-width: 44px; cursor: pointer; border: 0;
+          }
           .ca-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
           @container (max-width: 380px) {
             /* Smaller icons instead of none on phones (v2.58.5) */
@@ -17227,6 +17241,7 @@ class ChatAssistantCard extends HTMLElement {
           <button class="chip-btn" id="phEcho" ${ready ? '' : 'disabled'} title="${caT('Ruft den Echo-Test der App an: du hörst dich selbst')}"><ha-icon icon="mdi:headset"></ha-icon> ${caT('Echo-Test')}</button>
         </div>
       </div>
+      ${this._reportButton()}
       <div class="ca-section-title"><span>${caT('Letzte Festnetz-Anrufe')}</span><span>${recent.length}</span></div>
       <div class="ca-list">
         ${recent.length ? recent.map((r) => {
@@ -17238,6 +17253,7 @@ class ChatAssistantCard extends HTMLElement {
               <div class="ca-row-name"><ha-icon class="ca-i" icon="${icon}"></ha-icon> ${caEscape(r.name)}</div>
               <div class="ca-row-sub">${caMsgDayLabel(d)} ${caFmt({ hour: '2-digit', minute: '2-digit' }).format(d)} · ${statusLabel[r.status] || r.status}${r.talk ? ` · ${caDuration(Math.round(r.talk))}` : ''}${r.name !== r.number && r.number ? ` · ${caEscape(r.number)}` : ''}</div>
             </div>
+            ${this._reportEntry('phone', caReportCall(r), true)}
             ${r.number ? `<div class="ca-row-actions"><button class="ca-icon-btn" data-phone-dial="${caEscape(r.number)}" ${ready ? '' : 'disabled'} title="${caT('Zurückrufen')}" aria-label="${caT('{0} anrufen', caEscape(r.name))}"><ha-icon icon="mdi:phone"></ha-icon></button></div>` : ''}
           </div>`;
         }).join('') : `<div class="ca-empty"><ha-icon icon="mdi:phone-classic"></ha-icon><div>${caT('Noch keine Festnetz-Anrufe.')}</div></div>`}
@@ -17444,6 +17460,7 @@ class ChatAssistantCard extends HTMLElement {
       </div>
       ${camera.kind === 'doorbell' ? `<details class="ca-camera-history" ${safeGetStorage(this._cameraHistoryKey(camera), '') === '1' ? 'open' : ''}>
         <summary id="cameraHistoryTitle">${caT('Letzte Klingel-Ereignisse')} <span></span></summary>
+        ${this._reportButton()}
         <div class="ca-camera-history-status" role="status"></div>
         <table class="ca-camera-events" aria-labelledby="cameraHistoryTitle"></table>
       </details>` : ''}
@@ -17658,7 +17675,7 @@ class ChatAssistantCard extends HTMLElement {
         const ring = rings.find(r => push.ring_id ? r.ring_id === push.ring_id
           : !r.ring_id && (r.action === 'test_ring') === !!push.test
             && r.timestamp <= push.timestamp && push.timestamp - r.timestamp <= 60);
-        if (ring) ring.pushes.push(results[push.result] || caT('Push-Ergebnis unbekannt'));
+        if (ring) ring.pushes.push(typeof push.result === 'string' && Object.hasOwn(results, push.result) ? push.result : 'unknown');
       }
       const days = new Map();
       for (const ring of rings) {
@@ -17668,8 +17685,8 @@ class ChatAssistantCard extends HTMLElement {
         days.get(day).push(`<tr>
           <td><time datetime="${date.toISOString()}" title="${caEscape(formatDate.format(date))}">${formatTime.format(date)}</time></td>
           <td>${ring.action === 'test_ring' ? caT('Testklingeln') : caT('Klingeln')}</td>
-          <td>${ring.pushes.map(caEscape).join('<br>') || '–'}</td>
-          <td>${Number(ring.stations)}</td></tr>`);
+          <td>${ring.pushes.map(result => caEscape(results[result] || caT('Push-Ergebnis unbekannt'))).join('<br>') || '–'}</td>
+          <td>${Number(ring.stations)}${this._reportButton(true, true)}</td></tr>`);
       }
       view.root.querySelector('#cameraHistoryTitle span').textContent = `(${rings.length})`;
       table.innerHTML = rings.length ? `<thead><tr>
@@ -17677,6 +17694,9 @@ class ChatAssistantCard extends HTMLElement {
         <th scope="col">${caT('Push')}</th><th scope="col">${caT('Stationen')}</th>
         </tr></thead>` + [...days].map(([day, rows]) =>
         `<tbody><tr><th scope="rowgroup" colspan="4">${caEscape(day)}</th></tr>${rows.join('')}</tbody>`).join('') : '';
+      this._bindReportEntries(table, 'doorbell', rings.map(ring => ({
+        action: ring.action, pushes: ring.pushes.slice(0, 10),
+      })));
       status.textContent = rings.length
         ? caT('„Stationen“ zählt offene ChatAssistant-Stationen. „Push“ zeigt die Übergabe an Home Assistant. Der Empfang am Handy wird nicht bestätigt.')
         : caT('Keine Klingel-Ereignisse im Logbuch');
@@ -18110,6 +18130,7 @@ class ChatAssistantCard extends HTMLElement {
     if (tab === 'automations' && (!this._hass || !this._hass.user || !this._hass.user.is_admin)) {
       this._currentTab = 'stations';
     }
+    this._reportContext = null;
     let body;
     if (tab.startsWith('chat:') && this._messengerAvailable) {
       if (this._messengerEl) this._messengerEl.module = tab.slice(5);
@@ -19022,6 +19043,10 @@ class ChatAssistantCard extends HTMLElement {
           const i = line.indexOf(': ');
           return i > 0 ? `<div><b>${this._escape(line.slice(0, i))}:</b> ${this._escape(line.slice(i + 2))}</div>` : `<div>${this._escape(line)}</div>`;
         }).join('')}</div>` : ''}
+        ${this._reportEntry('transcripts', {
+          partial: !!item.partial, conference: !!item.conference, test: !!item.test,
+          lines: Number.isInteger(item.lines) && item.lines >= 0 && item.lines <= 100000 ? item.lines : null,
+        })}
         ${count ? `<button type="button" class="ca-subtab ca-tx-suggestions">${count === 1 ? caT('1 Vorschlag') : caT('{0} Vorschläge', count)}</button>` : ''}
       </div>`;
   }
@@ -19029,7 +19054,7 @@ class ChatAssistantCard extends HTMLElement {
   _lastTranscriptHtml() {
     const last = (this._transcripts || [])[0];
     if (!last) return '';
-    return `<div class="ca-section-title"><span>${caT('Letztes Protokoll')}</span><button class="ca-link" id="btnAllTranscripts">${caT('Alle anzeigen')}</button></div>${this._txItemHtml(last, true)}`;
+    return `${this._reportButton()}<div class="ca-section-title"><span>${caT('Letztes Protokoll')}</span><button class="ca-link" id="btnAllTranscripts">${caT('Alle anzeigen')}</button></div>${this._txItemHtml(last, true)}`;
   }
 
   _transcriptsTabHtml() {
@@ -19037,12 +19062,41 @@ class ChatAssistantCard extends HTMLElement {
     const q = (this._txFilter || '').trim().toLowerCase();
     const list = q ? all.filter((t) => [t.title, ...(t.names || []), ...(t.preview || [])].join(' ').toLowerCase().includes(q)) : all;
     return `
+      ${this._reportButton()}
       <div class="ca-note"><ha-icon icon="mdi:closed-caption-outline"></ha-icon><span>${caT('Im Gespräch auf')} <b>CC</b> ${caT('tippen: Nach Zustimmung aller wird mitgeschrieben. Jedes Protokoll lässt sich hier ansehen, herunterladen (Text, Markdown, Untertitel) und vom KI-Assistenten auswerten.')}</span></div>
       ${all.length > 4 ? `<input type="search" class="ca-search" id="txSearch" placeholder="${caT('Protokolle durchsuchen …')}" aria-label="${caT('Protokolle durchsuchen')}" value="${this._escape(this._txFilter || '')}" />` : ''}
       <div class="ca-list">
         ${this._transcriptsLoaded === false ? `<div class="ca-empty"><ha-icon icon="mdi:timer-sand"></ha-icon><div>${caT('Lädt …')}</div></div>` : ''}
         ${list.length ? list.map((t) => this._txItemHtml(t)).join('') : (this._transcriptsLoaded !== false ? `<div class="ca-empty"><ha-icon icon="mdi:text-box-outline"></ha-icon><div>${q ? caT('Nichts gefunden.') : caT('Noch keine Protokolle.')}</div></div>` : '')}
       </div>`;
+  }
+
+  // Collect only safe metadata while rendering, in the same order as the buttons.
+  _reportEntry(source, entry, compact = false) {
+    if (!this._hass?.user?.is_admin) return '';
+    this._reportContext ??= { source, entries: [] };
+    this._reportContext.entries.push(entry);
+    return this._reportButton(true, compact);
+  }
+
+  _reportButton(entry = false, compact = false) {
+    if (!this._hass?.user?.is_admin) return '';
+    const label = entry ? caT('Diesen Fehler melden') : caT('Fehler melden');
+    const content = compact ? '<ha-icon icon="mdi:bug-outline"></ha-icon>' : label;
+    return `<button type="button" class="ca-link ${entry ? 'ca-report-entry' : 'ca-report-list'}" title="${label}" aria-label="${label}">${content}</button>`;
+  }
+
+  _bindReportEntries(container, source, entries) {
+    // Keep the displayed order, including filters, when the list refreshes.
+    container.querySelectorAll('.ca-report-entry').forEach((button, index) => {
+      button.onclick = () => {
+        const start = Math.max(0, index - 2);
+        const rows = entries.slice(start, index + 3).map((entry, offset) => ({
+          ...entry, selected: start + offset === index,
+        }));
+        caErrorReport(this.shadowRoot, this._hass, { source, rows });
+      };
+    });
   }
 
   _historyTabHtml() {
@@ -19055,6 +19109,7 @@ class ChatAssistantCard extends HTMLElement {
     const more = all.length > shown;
     const title = server ? (this._callLog.everything ? caT('Anrufe im Haushalt') : caT('Deine Anrufe auf allen Geräten')) : caT('Anrufe auf diesem Gerät');
     return `
+      ${this._reportButton()}
       <div class="ca-section-title"><span>${title}</span>${count && !server ? `<button class="ca-link" id="btnClearHistory">${caT('Leeren')}</button>` : ''}</div>
       <div class="station-list">
             ${count === 0 ? `
@@ -19117,6 +19172,7 @@ class ChatAssistantCard extends HTMLElement {
                       ` : ''}
                     </div>
                   </div>
+                  ${this._reportEntry('calls', caReportCall(h))}
                   ${h.summary ? `
                     <div class="ca-summary-box">
                       <div class="ca-summary-header">
@@ -20007,6 +20063,14 @@ class ChatAssistantCard extends HTMLElement {
       this.shadowRoot.getElementById(next.id)?.focus();
     };
     this._bindCameraView(container);
+    container.querySelectorAll('.ca-report-list').forEach(button => {
+      button.onclick = () => caErrorReport(this.shadowRoot, this._hass);
+    });
+    if (this._reportContext) {
+      const { source, entries } = this._reportContext;
+      this._bindReportEntries(container, source, entries);
+      this._reportContext = null;
+    }
     container.querySelectorAll('[data-camera-setting]').forEach((button) => {
       button.onclick = () => {
         const camera = this._rt.cameras.find((item) => item.id === button.dataset.cameraSetting);
@@ -28069,6 +28133,7 @@ if (typeof window !== 'undefined') {
 function caEnTexts() {
   return {
     'Fehler melden': 'Report a bug',
+    'Diesen Fehler melden': 'Report this error',
     'Fehlerbericht konnte nicht geladen werden.': 'Could not load the bug report.',
     'Was ist passiert?': 'What happened?',
     'Auf GitHub öffnen': 'Open on GitHub',

@@ -127,6 +127,7 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
     return request.abort();
   });
   const sceneQuery = {
+    'report-logs': '&cameras&phone',
     kameras: '&cameras', 'tuerklingel-dock': '&doorbell',
     messenger: '&messengers', reactions: '&messengers&reactions',
     'reaction-poll': '&messengers&reaction_poll', activity: '&messengers&activity',
@@ -3897,4 +3898,79 @@ test('Fehler melden ist nur für Administratoren sichtbar', async (t) => {
   await page.click(inCard('#setTab-privacy'));
   await page.waitForSelector(inCard('#btnOpenPrivacyModal'), { visible: true });
   assert.equal(await page.$(inCard('#btnErrorReport')), null);
+  await page.$eval(card, el => {
+    el._callHistory = [{ timestamp: Date.now(), mode: 'audio', status: 'missed' }];
+  });
+  await page.click(inCard('#tabHistory'));
+  await waitForCard(page, '.history-item');
+  assert.equal(await page.$(inCard('.ca-report-list, .ca-report-entry')), null);
+});
+
+test('Fehler melden aus Anrufen, Protokollen und Klingel-Ereignissen schwärzt auch den Kontext', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile, 'report-logs');
+  await page.$eval(card, (el) => {
+    const call = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = (msg) => msg.type === 'chatassistant/error_report'
+      ? Promise.resolve({ logs: [] }) : call(msg);
+    el._callHistory = ['connected', 'missed', 'private', 'rejected', 'claimed', 'no_answer', 'connected']
+      .map((status, i) => ({
+        status, timestamp: Date.now() - i * 1000, id: 'private' + i, mode: 'audio',
+        peerName: 'private', summary: 'secret +49123456789', snapshotUrl: '',
+      }));
+  });
+  const preview = async (selector) => {
+    await page.click(inCard(selector));
+    const field = inCard('.ca-dialog textarea');
+    await page.waitForSelector(field, { visible: true });
+    const text = await page.$eval(field, el => el.value);
+    assert.doesNotMatch(text, /private|secret|49123456789|demo_front|Testgespräch/);
+    await page.click(inCard('.ca-dialog [data-act="cancel"]'));
+    return JSON.parse(text.split('```json')[1].split('```')[0]).context;
+  };
+  await page.click(inCard('#tabHistory'));
+  assert.equal(await preview('.ca-report-list'), undefined);
+  const calls = await preview('.history-item:nth-child(4) .ca-report-entry');
+  assert.equal(calls.source, 'calls');
+  assert.deepEqual(calls.rows.map(row => [row.status, row.selected]), [
+    ['missed', false], ['unknown', false], ['rejected', true], ['claimed', false], ['no_answer', false],
+  ]);
+  await page.click(inCard('#tabPhone'));
+  await page.$eval(card, el => {
+    el._callLog = { enabled: true, records: [{
+      kind: 'phone', started: 1767225600, direction: 'out', status: 'answered',
+      participants: [{ id: 'tel:private', number: '+49123456789', name: 'secret' }],
+    }] };
+    el._updateView();
+  });
+  assert.deepEqual(await preview('.ca-report-entry'), {
+    source: 'phone', rows: [{ status: 'answered', video: false, outgoing: true, selected: true }],
+  });
+  await page.click(inCard('#tabTranscripts'));
+  await page.$eval(card, el => {
+    el._transcripts = Array.from({ length: 6 }, (_, i) => ({
+      filename: 'private' + i, title: i % 2 ? 'Testgespräch' : 'private',
+      lines: i + 1, preview: ['secret: +49123456789'],
+    }));
+    el._txFilter = 'Testgespräch';
+    el._updateView();
+  });
+  const transcripts = await preview('.ca-tx-item:last-child .ca-report-entry');
+  assert.equal(transcripts.source, 'transcripts');
+  assert.deepEqual(transcripts.rows.map(row => [row.lines, row.selected]), [[2, false], [4, false], [6, true]]);
+  await page.click(inCard('#tabStations'));
+  const latest = await preview('.ca-tx-item .ca-report-entry');
+  assert.deepEqual(latest.rows.map(row => [row.lines, row.selected]), [[1, true]]);
+  await page.click(inCard('[id="cam:demo_front"]'));
+  await page.click(inCard('#cameraHistoryTitle'));
+  await page.waitForSelector(inCard('.ca-camera-events .ca-report-entry'), { visible: true });
+  assert.equal(await preview('.ca-camera-history .ca-report-list'), undefined);
+  assert.deepEqual(await preview('.ca-camera-events .ca-report-entry'), {
+    source: 'doorbell', rows: [
+      { action: 'ring', pushes: ['sent'], selected: true },
+      { action: 'ring', pushes: ['failed'], selected: false },
+    ],
+  });
 });
