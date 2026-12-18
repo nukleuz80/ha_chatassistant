@@ -146,6 +146,35 @@ def _msg(**overrides: Any) -> SimpleNamespace:
     return SimpleNamespace(**defaults)
 
 
+def test_photo_album_identity(telegram_module: TelegramUserModule) -> None:
+    """Group by peer and exact Telegram ID, never by display name."""
+    photo = _msg(media=SimpleNamespace(), photo=True, grouped_id=2**60, sender_id=42)
+
+    def message(chat: str = "200") -> dict[str, Any]:
+        return telegram_module._message(photo, chat).to_dict()
+
+    album = message()["album_id"]
+    photo.id += 1
+    assert message()["album_id"] == album
+    assert message("201")["album_id"] != album
+    photo.grouped_id += 1
+    assert message()["album_id"] != album
+    photo.grouped_id -= 1
+    photo.sender_id = 43
+    assert message()["album_id"] != album
+    photo.sender_id = None
+    assert "album_id" not in message()
+    photo.sender_id = 42
+    photo.media = SimpleNamespace(ttl_seconds=10)
+    assert "album_id" not in message()
+    photo.media = SimpleNamespace()
+    photo.photo = None
+    assert "album_id" not in message()
+    photo.photo = True
+    photo.grouped_id = None
+    assert "album_id" not in message()
+
+
 def test_media_links_preview_and_reply_helpers() -> None:
     """Test pure Telegram message helper functions."""
     dt = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)

@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime
+from hashlib import blake2s
 import io
 import logging
 from time import monotonic
@@ -300,6 +301,20 @@ class TelegramLogin:
             await client.disconnect()
 
 
+@dataclass(kw_only=True)
+class _TelegramMessage(MessengerMessage):
+    """Keep Telethon album metadata local to the Telegram adapter."""
+
+    album_id: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Only expose the opaque grouping key on visible photos."""
+        message = super().to_dict()
+        if self.album_id and message.get("media") == "photo":
+            message["album_id"] = self.album_id
+        return message
+
+
 class TelegramUserModule(MessengerModule):
     """The user's Telegram account."""
 
@@ -572,7 +587,16 @@ class TelegramUserModule(MessengerModule):
                 ephemeral = ephemeral_dict(ttl_seconds, ts=msg_ts)
         elif isinstance(ttl_period, int) and ttl_period > 0:
             ephemeral = ephemeral_dict(ttl_period, ts=msg_ts)
-        return MessengerMessage(
+        # Telethon uses 64-bit grouped_id. Scope it to the actual peer, even
+        # when display names coincide, without sending sender IDs to the card.
+        group = getattr(msg, "grouped_id", None)
+        sender = getattr(msg, "sender_id", None)
+        album_id = None
+        if media_kind == "photo" and not view_once and group and sender:
+            key = f"{chat_id}:{sender}:{group}".encode()
+            album_id = blake2s(key, digest_size=16).hexdigest()
+        return _TelegramMessage(
+            album_id=album_id,
             module=KEY,
             chat_id=chat_id,
             id=msg.id,
