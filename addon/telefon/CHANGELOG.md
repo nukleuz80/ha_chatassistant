@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.9
+- Assist-Nebenstelle `*44`: Sprachdialog mit lokalem Assist und DTMF-Kurzbefehl (Sonnenstand per PIN), angepasste Optionstexte.
+
 ## 2026.12.8
 - Optionale interne Assist-Nebenstelle `*44` (`assist_enabled`, `assist_password` ≥ 20 Zeichen): eigenes PJSIP-Konto `caassist`, nur private Netze, lokaler AudioSocket-Echotest. Ab Werk aus.
 

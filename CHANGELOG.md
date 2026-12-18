@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [3.0.0-beta.8] - 2026-12-18
+
+### ✨ New
+- **Call HA and ask:** Via the internal extension `*44` you ask a local Assist (Ollama, its own pipeline named `*44`) a short question. The answer plays only on the handset, call content stays out of the log. Without a matching pipeline the echo test remains.
+- **Keypad shortcuts:** `PIN*1#` announces the sun position (PIN in `secrets.yaml` as `chatassistant_sun_pin`). After repeated wrong entries the extension is locked for 5 minutes, across calls. Opening the door or other services is not possible this way.
+
+---
+
 ## [3.0.0-beta.7] - 2026-12-18
 
 ### ✨ New

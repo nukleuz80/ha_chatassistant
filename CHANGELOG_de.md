@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [3.0.0-beta.8] - 2026-12-18
+
+### ✨ Neu
+- **HA anrufen und fragen:** Über die interne Nebenstelle `*44` stellst du eine kurze Frage an einen lokalen Assist (Ollama, eigene Pipeline namens `*44`). Die Antwort hörst du nur am Hörer, Gesprächsinhalte landen nicht im Log. Ohne passende Pipeline bleibt es beim Echo-Test.
+- **Kurzbefehle per Telefontasten:** `PIN*1#` sagt den Sonnenstand an (PIN in `secrets.yaml` als `chatassistant_sun_pin`). Nach mehreren falschen Eingaben ist die Nebenstelle 5 Minuten gesperrt, auch für den nächsten Anruf. Türöffnen und andere Dienste gehen darüber nicht.
+
+---
+
 ## [3.0.0-beta.7] - 2026-12-18
 
 ### ✨ Neu
