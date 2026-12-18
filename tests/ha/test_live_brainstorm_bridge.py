@@ -323,6 +323,9 @@ async def test_auto_brainstorm_options(
     hass.states.async_set("conversation.test_brainstorm", "unknown")
     entry = await _brainstorm_entry(hass)
     flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "intelligence"}
+    )
     form = await hass.config_entries.options.async_configure(
         flow["flow_id"], {"next_step_id": "ai"}
     )

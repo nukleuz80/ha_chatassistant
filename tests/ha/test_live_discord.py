@@ -262,6 +262,9 @@ async def test_discord_options(hass: HomeAssistant, hass_ws_client: Any, hass_st
 
             async def step(data: dict[str, Any]) -> Any:
                 flow = await hass.config_entries.options.async_init(entry.entry_id)
+                flow = await hass.config_entries.options.async_configure(
+                    flow["flow_id"], {"next_step_id": "messengers"}
+                )
                 page = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "discord"})
                 assert page["type"] is FlowResultType.FORM
                 return await hass.config_entries.options.async_configure(page["flow_id"], data)

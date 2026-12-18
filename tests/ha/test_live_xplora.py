@@ -48,6 +48,9 @@ async def test_xplora_notification_options(hass: HomeAssistant) -> None:
     hass.services.async_register("notify", phone, AsyncMock())
 
     flow = await hass.config_entries.options.async_init(assistant.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "notifications"}
+    )
     form = await hass.config_entries.options.async_configure(
         flow["flow_id"], {"next_step_id": "push"}
     )
@@ -60,6 +63,9 @@ async def test_xplora_notification_options(hass: HomeAssistant) -> None:
     assert assistant.options[CONF_XPLORA_NOTIFY_TARGETS] == [phone]
 
     flow = await hass.config_entries.options.async_init(assistant.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "notifications"}
+    )
     form = await hass.config_entries.options.async_configure(
         flow["flow_id"], {"next_step_id": "announce"}
     )
@@ -768,6 +774,9 @@ async def test_xplora_per_watch_sharing(
 
     async def share_with(users: list[str]) -> None:
         flow = await hass.config_entries.options.async_init(assistant.entry_id)
+        flow = await hass.config_entries.options.async_configure(
+            flow["flow_id"], {"next_step_id": "messengers"}
+        )
         configure = hass.config_entries.options.async_configure
         form = await configure(flow["flow_id"], {"next_step_id": "xplora_access"})
         assert form["step_id"] == "xplora_access"

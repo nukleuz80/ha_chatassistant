@@ -73,6 +73,9 @@ async def test_card_placement(hass: HomeAssistant, hass_ws_client: Any) -> None:
     # Options: section view gets a section; a second time is refused
     async def options(*steps: dict[str, Any]) -> dict[str, Any]:
         res = await hass.config_entries.options.async_init(entry.entry_id)
+        res = await hass.config_entries.options.async_configure(
+            res["flow_id"], {"next_step_id": "house"}
+        )
         res = await hass.config_entries.options.async_configure(res["flow_id"], {"next_step_id": "card"})
         for step in steps:
             res = await hass.config_entries.options.async_configure(res["flow_id"], step)

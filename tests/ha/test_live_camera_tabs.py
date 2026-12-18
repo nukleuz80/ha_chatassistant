@@ -61,6 +61,9 @@ async def test_camera_options_round_trip(
 
     async def open_cameras() -> str:
         flow = await hass.config_entries.options.async_init(entry.entry_id)
+        flow = await hass.config_entries.options.async_configure(
+            flow["flow_id"], {"next_step_id": "house"}
+        )
         flow_id = flow["flow_id"]
         menu = await configure(flow_id, {"next_step_id": "cameras"})
         assert menu["step_id"] == "cameras"

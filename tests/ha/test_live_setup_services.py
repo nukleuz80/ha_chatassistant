@@ -45,6 +45,11 @@ async def test_setup_options_services_entities(hass: HomeAssistant, hass_ws_clie
     # options: WashData-like menu, every page opens
     for step in ("remote", "transcription", "ai", "telegram", "whatsapp", "signal", "matrix", "discord"):
         flow = await hass.config_entries.options.async_init(entry.entry_id)
+        if step != "remote":
+            group = "intelligence" if step in ("transcription", "ai") else "messengers"
+            flow = await hass.config_entries.options.async_configure(
+                flow["flow_id"], {"next_step_id": group}
+            )
         assert flow["type"] is FlowResultType.MENU and step in flow["menu_options"], flow
         page = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": step})
         assert page["type"] is FlowResultType.FORM, (step, page)

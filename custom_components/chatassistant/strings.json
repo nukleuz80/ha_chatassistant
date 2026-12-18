@@ -196,30 +196,83 @@
     "step": {
       "init": {
         "title": "ChatAssistant options",
-        "description": "What would you like to set up? Every messenger is a module of its own and can be switched on and off separately.",
+        "description": "✅ Enabled or configured · – Off or not configured. Select Back to save and stay in the menu.",
+        "menu_options": {
+          "house": "🏠 Intercom & card",
+          "notifications": "🔔 Notifications & announcements",
+          "doors": "🚪 Doorbell",
+          "messengers": "💬 Messengers",
+          "phone": "📞 Phone",
+          "remote": "🌍 Friends & remote access",
+          "intelligence": "🤖 AI & transcription",
+          "data_privacy": "🔒 Privacy & statistics",
+          "finish": "✅ Done"
+        },
+        "menu_option_descriptions": {
+          "house": "Reachability {reachability} · Cameras {cameras}",
+          "notifications": "Push {push} · Announcements {announce} · Read aloud {read_aloud}",
+          "doors": "Doorbell {doorbell} · AI assistant {door_assistant}",
+          "messengers": "Telegram {telegram} · Signal {signal} · WhatsApp {whatsapp} · Matrix {matrix} · Discord {discord}",
+          "phone": "Landline {phone}",
+          "remote": "Remote connection {remote}",
+          "intelligence": "AI summary {ai} · Save transcripts {transcription}",
+          "data_privacy": "Call log {statistics}"
+        }
+      },
+      "house": {
+        "title": "🏠 Intercom & card",
         "menu_options": {
           "card": "🧩 Show the card (sidebar page or dashboard)",
-          "remote": "🌐 Remote connection & room code (advanced)",
+          "reachability": "Reachability on all HA pages",
+          "screen_share": "Screen sharing",
+          "cameras": "Cameras",
+          "init": "↩ Back"
+        }
+      },
+      "notifications": {
+        "title": "🔔 Notifications & announcements",
+        "menu_options": {
+          "push": "📱 Push to phones (with reply buttons)",
           "announce": "📢 Echo announcements & user names",
-          "transcription": "📝 Transcription (captions & voice messages)",
-          "weekly_review": "Weekly review",
-          "ai": "🤖 AI assistant (summaries & protocols)",
+          "read_aloud": "🔊 Read aloud (voice & speakers)",
+          "init": "↩ Back"
+        }
+      },
+      "doors": {
+        "title": "🚪 Doorbell",
+        "menu_options": {
+          "doorbell": "🔔 Doorbell image & live view",
+          "door_assistant": "AI door assistant",
+          "init": "↩ Back"
+        }
+      },
+      "messengers": {
+        "title": "💬 Messengers",
+        "menu_options": {
           "telegram": "✈️ Messenger: Telegram (your own account)",
           "whatsapp": "🟢 Messenger: WhatsApp (linked device)",
           "signal": "💬 Messenger: Signal (new number or linked device)",
           "matrix": "🟩 Messenger: Matrix (any homeserver, also bridges)",
           "discord": "🎮 Messenger: Discord (your own bot)",
-          "statistics": "📊 Call log & statistics",
-          "privacy": "🛡️ Privacy & data retention",
-          "screen_share": "Screen sharing",
-          "reachability": "Reachability on all HA pages",
-          "push": "📱 Push to phones (with reply buttons)",
-          "cameras": "Cameras",
           "xplora_access": "Xplora sharing",
-          "door_assistant": "AI door assistant",
-          "doorbell": "🔔 Doorbell image & live view",
-          "phone": "☎️ Landline (FRITZ!Box via the Telefon app)",
-          "read_aloud": "🔊 Read aloud (voice & speakers)"
+          "init": "↩ Back"
+        }
+      },
+      "intelligence": {
+        "title": "🤖 AI & transcription",
+        "menu_options": {
+          "transcription": "📝 Transcription (captions & voice messages)",
+          "ai": "🤖 AI assistant (summaries & protocols)",
+          "weekly_review": "Weekly review",
+          "init": "↩ Back"
+        }
+      },
+      "data_privacy": {
+        "title": "🔒 Privacy & statistics",
+        "menu_options": {
+          "privacy": "🛡️ Privacy & data retention",
+          "statistics": "📊 Call log & statistics",
+          "init": "↩ Back"
         }
       },
       "screen_share": {
@@ -230,7 +283,8 @@
           "access": "Who can share?",
           "users": "Selected HA users",
           "quality": "Quality",
-          "audio": "Share audio"
+          "audio": "Share audio",
+          "back": "↩ Back"
         },
         "data_description": {
           "audio": "Desktop Chromium only. Share a different tab from the call to avoid feedback."
@@ -241,21 +295,24 @@
         "description": "Automatically registered devices are visible. Calls on pages without the card also require reachability to be enabled on the device.",
         "data": {
           "auto_register": "Automatically register devices as stations when Home Assistant opens",
-          "global_reachability": "Allow ChatAssistant on pages without the card"
+          "global_reachability": "Allow ChatAssistant on pages without the card",
+          "back": "↩ Back"
         }
       },
       "xplora_access": {
         "title": "Xplora sharing",
         "description": "Choose the Xplora watch and account whose chat you want to share.",
         "data": {
-          "watch": "Watch and Xplora account"
+          "watch": "Watch and Xplora account",
+          "back": "↩ Back"
         }
       },
       "xplora_users": {
         "title": "Users for {watch}",
         "description": "Selected users can see this watch chat. Its Xplora message sensor must be enabled. Home Assistant entity permissions still apply.",
         "data": {
-          "users": "Home Assistant users"
+          "users": "Home Assistant users",
+          "back": "↩ Back"
         }
       },
       "cameras": {
@@ -263,7 +320,8 @@
         "description": "Add cameras as tabs in the ChatAssistant card.",
         "menu_options": {
           "camera_add": "Add camera",
-          "camera_choose": "Edit or remove a camera"
+          "camera_choose": "Edit or remove a camera",
+          "house": "↩ Back"
         }
       },
       "camera_add": {
@@ -271,7 +329,8 @@
         "data": {
           "camera_entity": "Camera",
           "name": "Tab name (optional)",
-          "stream": "go2rtc stream name (optional)"
+          "stream": "go2rtc stream name (optional)",
+          "back": "↩ Back"
         },
         "data_description": {
           "name": "Leave blank to use the camera name in Home Assistant.",
@@ -281,7 +340,8 @@
       "camera_choose": {
         "title": "Edit or remove a camera",
         "data": {
-          "camera_id": "Camera tab"
+          "camera_id": "Camera tab",
+          "back": "↩ Back"
         }
       },
       "camera_choose_edit": {
@@ -290,7 +350,8 @@
           "camera_entity": "Camera",
           "name": "Tab name (optional)",
           "stream": "go2rtc stream name (optional)",
-          "delete": "Remove this tab"
+          "delete": "Remove this tab",
+          "back": "↩ Back"
         },
         "data_description": {
           "name": "Leave blank to use the camera name in Home Assistant.",
@@ -303,21 +364,31 @@
         "data": {
           "door_ai": "Enabled",
           "door_pipeline": "Assist pipeline",
-          "door_keep": "Show transcript in an HA notification for up to 24 hours"
+          "back": "↩ Back"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced",
+            "data": {
+              "door_keep": "Show transcript in an HA notification for up to 24 hours"
+            }
+          }
         }
       },
       "doorbell": {
         "title": "Doorbells in ChatAssistant",
         "description": "Add one profile per doorbell. ChatAssistant can automatically discover cameras, matching ring entities, event images and provider adapters.",
         "data": {
-          "profile_action": "Doorbell to configure"
+          "profile_action": "Doorbell to configure",
+          "back": "↩ Back"
         }
       },
       "doorbell_camera": {
         "title": "Choose the camera",
         "description": "Detected camera devices are ranked first. A camera can be used directly by Home Assistant; go2rtc is an optional faster path.",
         "data": {
-          "doorbell_camera_entity": "Camera"
+          "doorbell_camera_entity": "Camera",
+          "back": "↩ Back"
         }
       },
       "doorbell_edit": {
@@ -340,7 +411,8 @@
           "target_stations": "Only these stations (empty = all open stations)",
           "delete": "Delete this profile",
           "notify_targets": "Push to phones (Companion app)",
-          "notify_unlock": "\"Open door\" button in the push"
+          "notify_unlock": "\"Open door\" button in the push",
+          "back": "↩ Back"
         },
         "data_description": {
           "trigger_entity": "Prefer an event entity. Binary sensors work when they change to the selected ring state.",
@@ -364,7 +436,8 @@
           "remote_provider": "Connection type",
           "remote_name": "Partner name",
           "remote_url": "Partner address",
-          "shared_secret": "Shared key"
+          "shared_secret": "Shared key",
+          "back": "↩ Back"
         },
         "data_description": {
           "remote_enabled": "Only needed for a fixed connection without an invite code.",
@@ -459,7 +532,8 @@
           "stt_engine": "Speech-to-text engine",
           "stt_language": "Language",
           "voice_auto_transcribe": "Transcribe incoming voice messages automatically",
-          "save_transcripts": "Save call transcripts"
+          "save_transcripts": "Save call transcripts",
+          "back": "↩ Back"
         },
         "data_description": {
           "call_transcription": "“Home Assistant only”: subtitles only with a speech-to-text engine set up, otherwise off. “Automatic” and “Browser” otherwise use the browser's speech recognition. 🌍 Leaves your home: Chrome and Edge send the microphone audio to Google or Microsoft for this.",
@@ -476,7 +550,8 @@
           "weekly_review_enabled": "Enable weekly review",
           "weekly_review_day": "Day of the week",
           "weekly_review_time": "Time",
-          "weekly_review_agent": "AI assistant"
+          "weekly_review_agent": "AI assistant",
+          "back": "↩ Back"
         }
       },
       "ai": {
@@ -486,7 +561,8 @@
           "conversation_agent": "AI assistant",
           "ai_summary_enabled": "Summarise calls automatically",
           "brainstorm_auto_suggestions": "Find Brainstorm suggestions automatically after saving conversations",
-          "ai_prompt": "Instruction for the summary"
+          "ai_prompt": "Instruction for the summary",
+          "back": "↩ Back"
         },
         "data_description": {
           "conversation_agent": "Preselected in the transcript dialog and used for summaries. 🌍 Leaves your home: the transcript goes to this assistant. With a cloud service (e.g. Google AI, OpenAI) it ends up there; “Home Assistant” stays local.",
@@ -503,24 +579,34 @@
           "tg_api_id": "API ID",
           "tg_api_hash": "API hash",
           "tg_phone": "Phone number (with country code, e.g. +49…)",
-          "tg_logout": "Log out and delete the session"
+          "back": "↩ Back"
         },
-        "data_description": {
-          "tg_logout": "Removes the login from this Home Assistant and switches the module off. In Telegram under Settings → Devices the session is shown as \"Home Assistant\"."
+        "sections": {
+          "advanced": {
+            "name": "Advanced",
+            "data": {
+              "tg_logout": "Log out and delete the session"
+            },
+            "data_description": {
+              "tg_logout": "Removes the login from this Home Assistant and switches the module off. In Telegram under Settings → Devices the session is shown as \"Home Assistant\"."
+            }
+          }
         }
       },
       "telegram_code": {
         "title": "Telegram login code",
         "description": "Telegram sent you a code – usually as a message from the \"Telegram\" account in the app. Enter it here.",
         "data": {
-          "code": "Login code"
+          "code": "Login code",
+          "back": "↩ Back"
         }
       },
       "telegram_password": {
         "title": "Two-step verification",
         "description": "Your account is protected with an additional password. Enter your Telegram cloud password.",
         "data": {
-          "password": "Password"
+          "password": "Password",
+          "back": "↩ Back"
         }
       },
       "whatsapp": {
@@ -531,7 +617,8 @@
           "waha_url": "WAHA app address",
           "waha_api_key": "WAHA app API key",
           "waha_subscribe_presence": "Subscribe to contact typing and presence",
-          "wa_logout": "Log out of WhatsApp (unlink)"
+          "wa_logout": "Log out of WhatsApp (unlink)",
+          "back": "↩ Back"
         },
         "data_description": {
           "waha_url": "Local app: http://local-waha:3000",
@@ -545,7 +632,8 @@
           "messenger_signal_enabled": "Signal module enabled",
           "signal_url": "Address of the Signal app",
           "signal_number": "Phone number (+49…)",
-          "signal_action": "Action"
+          "signal_action": "Action",
+          "back": "↩ Back"
         },
         "data_description": {
           "signal_url": "Local app: http://local-signal:8080",
@@ -556,7 +644,8 @@
         "title": "Signal: captcha",
         "description": "Signal wants to make sure a human registers **{number}**.\n\n1. Open {captcha_url} and solve the captcha.\n2. Right-click (or long-press) the link **“Open Signal”** and copy it – it starts with `signalcaptcha://`.\n3. Paste it here. The link is valid for about one minute.",
         "data": {
-          "captcha": "Captcha link"
+          "captcha": "Captcha link",
+          "back": "↩ Back"
         }
       },
       "signal_verify": {
@@ -565,7 +654,8 @@
         "data": {
           "code": "Verification code",
           "profile_name": "Profile name (visible to your contacts)",
-          "pin": "Signal PIN (optional, 4–20 characters)"
+          "pin": "Signal PIN (optional, 4–20 characters)",
+          "back": "↩ Back"
         },
         "data_description": {
           "pin": "Protects the number against re-registration by others. Keep it safe."
@@ -580,7 +670,8 @@
           "matrix_user": "Matrix ID or user name",
           "matrix_password": "Password (only for logging in)",
           "matrix_token": "Access token (instead of a password)",
-          "mx_logout": "Log out (remove this device from the account)"
+          "mx_logout": "Log out (remove this device from the account)",
+          "back": "↩ Back"
         },
         "data_description": {
           "matrix_homeserver": "e.g. matrix.org – can stay empty if you enter a full Matrix ID like @name:matrix.org",
@@ -594,21 +685,31 @@
           "show_user_name": "Show the user name next to the device name",
           "announce_echos": "Echo devices for announcements",
           "announce_text": "Text for calls",
-          "announce_conference_text": "Text for the house conference",
           "announce_quiet_from": "Quiet time from",
           "announce_quiet_to": "Quiet time until",
           "xplora_announce": "Announce Xplora text messages",
-          "announce_volume_enabled": "Schedule announcement volume"
+          "announce_volume_enabled": "Schedule announcement volume",
+          "back": "↩ Back"
         },
         "data_description": {
           "show_user_name": "Shows e.g. \"Windows-PC (Alex)\" in the station list, on calls, in the chat and in transcripts. The name is the logged-in Home Assistant user.",
           "announce_echos": "Empty = no announcements. Announced while ringing; answering or declining earlier interrupts nothing. 🌍 Leaves your home: the announcement text with the caller's name goes to Amazon.",
           "announce_text": "Built-in German template: `{art} von {anrufer} für {ziel}`",
-          "announce_conference_text": "Said when someone starts the house conference as the first one.",
           "announce_quiet_from": "No announcements in this window. Empty = no quiet time.",
           "announce_quiet_to": "May run past midnight, e.g. 22:00 to 07:00.",
           "xplora_announce": "Reads new Xplora watch texts on the selected Echo devices during the allowed hours. 🌍 The watch name and message text may go to Amazon. Hide these details in Privacy.",
           "announce_volume_enabled": "Continue to review or edit the schedule. Only idle, unmuted individual speakers with volume control and a nonzero volume receive announcements. 🌍 Amazon receives volume commands. The volume changes briefly and may stay changed if the connection drops."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced",
+            "data": {
+              "announce_conference_text": "Text for the house conference"
+            },
+            "data_description": {
+              "announce_conference_text": "Said when someone starts the house conference as the first one."
+            }
+          }
         }
       },
       "discord": {
@@ -617,7 +718,8 @@
         "data": {
           "messenger_discord_enabled": "Discord module enabled",
           "discord_token": "Bot token",
-          "discord_forget": "Forget the bot token"
+          "discord_forget": "Forget the bot token",
+          "back": "↩ Back"
         },
         "data_description": {
           "discord_token": "Leave empty to keep the current bot."
@@ -632,7 +734,8 @@
           "call_log_visibility": "Who sees which calls",
           "message_stats_enabled": "Count messenger messages",
           "stats_sensors": "Statistics sensors",
-          "call_log_clear": "Delete all saved entries now"
+          "call_log_clear": "Delete all saved entries now",
+          "back": "↩ Back"
         },
         "data_description": {
           "call_log_enabled": "Off: nothing is saved and the Statistics tab disappears on all devices.",
@@ -664,7 +767,8 @@
           "direct_chat_history": "Save direct chat history on Home Assistant",
           "direct_chat_e2ee_default": "Request strict end-to-end encryption by default",
           "link_preview": "Fetch local link previews",
-          "clear_direct_chats_now": "Delete all saved direct chat histories now"
+          "clear_direct_chats_now": "Delete all saved direct chat histories now",
+          "back": "↩ Back"
         },
         "data_description": {
           "ice_privacy_mode": "🌍 Leaves your home: for calls over the internet, STUN servers learn your public IP address, nothing else. Default uses Cloudflare instead of Google. “Local only / own TURN” uses no public servers; calls from outside then only work with your own TURN server.",
@@ -696,7 +800,8 @@
           "push_events": "Push on",
           "push_replies": "Reply buttons (one per line)",
           "xplora_notify": "Notify about Xplora messages",
-          "xplora_notify_targets": "Phones for Xplora messages"
+          "xplora_notify_targets": "Phones for Xplora messages",
+          "back": "↩ Back"
         },
         "data_description": {
           "push_targets": "Devices with the Home Assistant app. None selected = no push. 🌍 Leaves your home: caller and device names go to the phone through Apple's or Google's push service. Without names: Privacy → anonymize.",
@@ -714,33 +819,44 @@
           "phone_enabled": "Use the landline",
           "phone_host": "Address of the app",
           "phone_secret": "Secret (as in the app)",
-          "phone_ami_port": "Manager port (AMI)",
-          "phone_ws_port": "WebSocket port",
           "phonebook_entry": "Phone book from",
           "phonebook_host": "FRITZ!Box address (✏️ only)",
           "phonebook_user": "FRITZ!Box user (✏️ only)",
           "phonebook_password": "FRITZ!Box password (✏️ only)",
           "carddav_url": "CardDAV URL (without FRITZ!Box)",
           "carddav_user": "CardDAV user / email",
-          "carddav_password": "CardDAV password / app password"
+          "carddav_password": "CardDAV password / app password",
+          "back": "↩ Back"
         },
         "data_description": {
           "phone_host": "127.0.0.1 when the app runs on this Home Assistant, otherwise its IP address (then switch on listen_lan in the app).",
           "phone_secret": "At least 16 characters. Leave empty to keep the stored one.",
-          "phone_ami_port": "Default 5038.",
-          "phone_ws_port": "Default 8188.",
           "phonebook_entry": "Read every 6 hours and kept for when the FRITZ!Box does not answer.",
           "phonebook_host": "e.g. 192.168.178.1 or fritz.box",
           "phonebook_password": "Leave empty to keep the stored one.",
           "carddav_url": "e.g. contacts.icloud.com (iCloud with app-specific password) or your Nextcloud/Synology CardDAV URL.",
           "carddav_password": "Leave empty to keep the stored one."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced",
+            "data": {
+              "phone_ami_port": "Manager port (AMI)",
+              "phone_ws_port": "WebSocket port"
+            },
+            "data_description": {
+              "phone_ami_port": "Default 5038.",
+              "phone_ws_port": "Default 8188."
+            }
+          }
         }
       },
       "card": {
         "title": "Show the ChatAssistant card",
         "description": "Where should the card appear? An own page in the sidebar is the easiest way. You can also add the card to the top of a view of one of your {count} dashboards. Only dashboards edited in the UI are listed; YAML dashboards and the automatic overview stay untouched. You can change this later in the options.",
         "data": {
-          "place": "Place"
+          "place": "Place",
+          "back": "↩ Back"
         },
         "data_description": {
           "place": "Choose the sidebar page, one of your UI dashboards, or skip placing the card for now."
@@ -750,7 +866,8 @@
         "title": "Choose the view",
         "description": "The card is added at the top of this view (as its own section in section views).",
         "data": {
-          "view": "View"
+          "view": "View",
+          "back": "↩ Back"
         },
         "data_description": {
           "view": "Select the dashboard view where the ChatAssistant card will be inserted at the top."
@@ -764,7 +881,8 @@
           "read_targets": "Echos and speakers for reading aloud",
           "read_long_chars": "Long message from",
           "read_sender": "Name the sender in groups",
-          "read_skip_muted": "Skip muted chats"
+          "read_skip_muted": "Skip muted chats",
+          "back": "↩ Back"
         },
         "data_description": {
           "read_tts_engine": "Empty = Home Assistant Cloud (Nabu Casa), otherwise the first TTS service. For a local voice set up Piper (Wyoming) and pick it here. Echos always speak with the Alexa voice. 🌍 Leaves your home: messages read aloud go to Nabu Casa with Home Assistant Cloud, to Amazon on Echos; Piper stays local.",
@@ -779,7 +897,8 @@
           "announce_save": "Save",
           "announce_exceptions": "Exceptions & Echo volume",
           "announce_schedule": "Edit schedule",
-          "announce": "Announcements & names"
+          "announce": "Announcements & names",
+          "announce_back": "↩ Back"
         }
       },
       "announce_exceptions": {
@@ -787,7 +906,8 @@
         "description": "Selected announcements keep each Echo’s daytime volume in the evening. Quiet hours still apply. Optionally select an Echo to edit its levels.",
         "data": {
           "announce_volume_exceptions": "Always use daytime volume",
-          "echo": "Edit Echo"
+          "echo": "Edit Echo",
+          "back": "↩ Back"
         }
       },
       "announce_echo": {
@@ -796,7 +916,8 @@
         "data": {
           "custom": "Use custom levels",
           "announce_volume_day": "Daytime volume",
-          "announce_volume_min": "Minimum volume"
+          "announce_volume_min": "Minimum volume",
+          "back": "↩ Back"
         }
       },
       "announce_schedule": {
@@ -805,7 +926,8 @@
         "data": {
           "announce_volume_day": "Daytime volume",
           "announce_volume_min": "Minimum volume",
-          "announce_volume_start": "First decrease at"
+          "announce_volume_start": "First decrease at",
+          "back": "↩ Back"
         }
       }
     },

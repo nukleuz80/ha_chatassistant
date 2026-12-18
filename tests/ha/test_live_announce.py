@@ -4,12 +4,12 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from test_live_transcripts import DOMAIN, _card
+
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-
-from test_live_transcripts import DOMAIN, _card
 
 SDP = {"type": "offer", "sdp": "v=0\r\n"}
 
@@ -103,12 +103,15 @@ async def test_announcement_quiet_and_no_user(hass: HomeAssistant, hass_ws_clien
 async def test_options_step(hass: HomeAssistant) -> None:
     entry = await _setup(hass)
     flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "notifications"}
+    )
     assert "announce" in flow["menu_options"]
     flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "announce"})
     assert flow["type"] is FlowResultType.FORM and flow["step_id"] == "announce"
     done = await hass.config_entries.options.async_configure(
         flow["flow_id"],
-        {"show_user_name": False, "announce_echos": [], "announce_text": "  ", "announce_conference_text": "Konferenz"},
+        {"show_user_name": False, "announce_echos": [], "announce_text": "  ", "advanced": {"announce_conference_text": "Konferenz"}},
     )
     assert done["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options["show_user_name"] is False

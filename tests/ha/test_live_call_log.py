@@ -207,6 +207,9 @@ async def test_call_log_options_step(hass: HomeAssistant, hass_ws_client: Any) -
     assert len(manager.call_log.records(None, None, True)) == 1
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "data_privacy"}
+    )
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "statistics"})
     assert result["step_id"] == "statistics"
     result = await hass.config_entries.options.async_configure(
@@ -336,6 +339,9 @@ async def test_message_counter_and_sensors(
     # Clearing in the options step removes the counts as well; switching
     # the sensors off removes them from the registry
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "data_privacy"}
+    )
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "statistics"})
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],

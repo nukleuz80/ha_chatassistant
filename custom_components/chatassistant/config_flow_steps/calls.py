@@ -66,6 +66,7 @@ class CallsOptionsMixin(_OptionsBase):
     ) -> ConfigFlowResult:
         """Allow the global browser runtime on pages without the card."""
         if user_input is not None:
+            self._read_form(user_input)
             return self._save(user_input)
         return self.async_show_form(
             step_id="reachability",
@@ -89,10 +90,14 @@ class CallsOptionsMixin(_OptionsBase):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Choose whether to add or edit a camera tab."""
+        return self._menu("cameras")
+
+    def _camera_menu(self) -> ConfigFlowResult:
+        """Refresh edit availability after adding or removing a camera."""
         choices = ["camera_add"]
         if self.config_entry.options.get(CONF_CAMERAS):
             choices.append("camera_choose")
-        return self.async_show_menu(step_id="cameras", menu_options=choices)
+        return self.async_show_menu(step_id="cameras", menu_options=[*choices, "house"])
 
     async def async_step_camera_choose(
         self, user_input: dict[str, Any] | None = None
@@ -102,6 +107,9 @@ class CallsOptionsMixin(_OptionsBase):
         if not cameras:
             return await self.async_step_cameras()
         if user_input is not None:
+            self._read_form(user_input)
+            if self._back:
+                return await self.async_step_cameras()
             self._camera_id = user_input["camera_id"]
             return await self._async_camera_form("camera_choose_edit", None)
         return self.async_show_form(
@@ -146,6 +154,7 @@ class CallsOptionsMixin(_OptionsBase):
             return await self.async_step_cameras()
         errors: dict[str, str] = {}
         if user_input is not None:
+            self._read_form(user_input)
             if selected and user_input.get("delete"):
                 cameras.remove(selected)
                 return self._save({CONF_CAMERAS: cameras})
@@ -203,6 +212,9 @@ class CallsOptionsMixin(_OptionsBase):
             or migrate_legacy_doorbell(current)
         ]
         if user_input is not None:
+            self._read_form(user_input)
+            if self._back:
+                return self._menu("doors")
             choice = str(user_input["profile_action"])
             if choice == "add":
                 self._doorbell_profile = None
@@ -266,6 +278,9 @@ class CallsOptionsMixin(_OptionsBase):
             if entity_id not in existing
         )
         if user_input is not None:
+            self._read_form(user_input)
+            if self._back:
+                return self._menu("doors")
             camera_entity = str(user_input[CONF_DOORBELL_CAMERA_ENTITY])
             suggestion = self._doorbell_suggestions.get(camera_entity, {})
             camera_state = self.hass.states.get(camera_entity)
@@ -336,6 +351,7 @@ class CallsOptionsMixin(_OptionsBase):
         model = DoorbellProfile.from_dict(profile)
         errors: dict[str, str] = {}
         if user_input is not None:
+            self._read_form(user_input)
             updated = {
                 "id": model.id,
                 "enabled": bool(user_input["enabled"]),

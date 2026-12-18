@@ -101,6 +101,7 @@ class TranscriptionOptionsMixin(_OptionsBase):
         """Speech-to-text for live captions and voice messages."""
         current = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
+            self._read_form(user_input)
             return self._save(
                 {
                     CONF_CALL_TRANSCRIPTION: user_input[CONF_CALL_TRANSCRIPTION],
@@ -170,6 +171,7 @@ class TranscriptionOptionsMixin(_OptionsBase):
         auto_key = brainstorm_bridge.CONF_BRAINSTORM_AUTO
         errors: dict[str, str] = {}
         if user_input is not None:
+            self._read_form(user_input)
             agent = user_input.get(CONF_CONVERSATION_AGENT) or ""
             auto = bool(user_input.get(auto_key))
             if (agent or user_input[CONF_AI_SUMMARY_ENABLED] or auto) and (
@@ -225,6 +227,7 @@ class TranscriptionOptionsMixin(_OptionsBase):
         choices = _cf._transcript_agent_choices(self.hass)
         errors: dict[str, str] = {}
         if user_input is not None:
+            self._read_form(user_input)
             agent = user_input.get(CONF_WEEKLY_REVIEW_AGENT) or ""
             if (agent or user_input[CONF_WEEKLY_REVIEW_ENABLED]) and agent not in choices:
                 errors[CONF_WEEKLY_REVIEW_AGENT] = "weekly_review_agent_required"
@@ -267,6 +270,7 @@ class TranscriptionOptionsMixin(_OptionsBase):
         """Call log in Home Assistant and the statistics tab (v2.22.0)."""
         current = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
+            self._read_form(user_input)
             if user_input.get(CONF_CALL_LOG_CLEAR):
                 runtime_data = self._runtime_data()
                 manager = (
@@ -341,6 +345,7 @@ class TranscriptionOptionsMixin(_OptionsBase):
         """GDPR privacy & retention controls (v2.35.3)."""
         current = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
+            self._read_form(user_input)
             runtime_data = self._runtime_data()
             manager = (
                 runtime_data.session_manager

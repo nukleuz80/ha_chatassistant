@@ -176,7 +176,7 @@ async def test_phonebook_options(hass: HomeAssistant, socket_enabled: None) -> N
         with patch(READ, side_effect=fake_read):
             entry = await _setup(hass)
             base = {"phone_enabled": True, "phone_host": "127.0.0.1",
-                    "phone_ami_port": ami.port, "phone_ws_port": 8188,
+                    "advanced": {"phone_ami_port": ami.port, "phone_ws_port": 8188},
                     "phone_secret": SECRET}
 
             async def step(values: dict[str, Any]) -> dict[str, Any]:

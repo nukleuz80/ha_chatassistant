@@ -294,7 +294,7 @@ async def test_phone_options_step(hass: HomeAssistant, socket_enabled: None) -> 
         flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "phone"})
         assert flow["step_id"] == "phone"
         base = {"phone_enabled": True, "phone_host": "127.0.0.1",
-                "phone_ami_port": ami.port, "phone_ws_port": 8188}
+                "advanced": {"phone_ami_port": ami.port, "phone_ws_port": 8188}}
         res = await hass.config_entries.options.async_configure(
             flow["flow_id"], {**base, "phone_secret": "kurz"}
         )
@@ -304,7 +304,7 @@ async def test_phone_options_step(hass: HomeAssistant, socket_enabled: None) -> 
         )
         assert res["errors"] == {"base": "phone_invalid_auth"}
         res = await hass.config_entries.options.async_configure(
-            flow["flow_id"], {**base, "phone_ami_port": 1, "phone_secret": SECRET}
+            flow["flow_id"], {**base, "advanced": {"phone_ami_port": 1}, "phone_secret": SECRET}
         )
         assert res["errors"] == {"base": "phone_cannot_connect"}
         res = await hass.config_entries.options.async_configure(

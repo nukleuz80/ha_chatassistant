@@ -36,6 +36,13 @@ def _add_entry(hass: HomeAssistant, **options: Any) -> MockConfigEntry:
 async def _open_step(hass: HomeAssistant, entry_id: str, step_id: str) -> Any:
     init_res = await hass.config_entries.options.async_init(entry_id)
     assert init_res["type"] is FlowResultType.MENU
+    if step_id not in init_res["menu_options"]:
+        parent = next(
+            key for key, steps in config_flow._MENUS.items() if step_id in steps
+        )
+        init_res = await hass.config_entries.options.async_configure(
+            init_res["flow_id"], {"next_step_id": parent}
+        )
     return await hass.config_entries.options.async_configure(
         init_res["flow_id"], {"next_step_id": step_id}
     )
@@ -162,7 +169,7 @@ async def test_options_cameras_and_doorbell_flows(hass: HomeAssistant) -> None:
     hass.states.async_set("binary_sensor.door", "off")
 
     cam_menu = await _open_step(hass, entry.entry_id, "cameras")
-    assert cam_menu["menu_options"] == ["camera_add"]
+    assert cam_menu["menu_options"] == ["camera_add", "house"]
     cam_form = await hass.config_entries.options.async_configure(
         cam_menu["flow_id"], {"next_step_id": "camera_add"}
     )
@@ -232,8 +239,7 @@ async def test_options_phone_ai_review_and_media_steps(hass: HomeAssistant) -> N
         c.CONF_PHONE_ENABLED: True,
         c.CONF_PHONE_HOST: "127.0.0.1",
         c.CONF_PHONE_SECRET: "0123456789abcdef",
-        c.CONF_PHONE_AMI_PORT: 5038,
-        c.CONF_PHONE_WS_PORT: 8089,
+        "advanced": {c.CONF_PHONE_AMI_PORT: 5038, c.CONF_PHONE_WS_PORT: 8089},
         c.CONF_PHONEBOOK_ENTRY: config_flow.PHONEBOOK_OFF,
     }
     pf = await _open_step(hass, entry.entry_id, "phone")
@@ -269,7 +275,7 @@ async def test_options_phone_ai_review_and_media_steps(hass: HomeAssistant) -> N
         assert p_ok["type"] is FlowResultType.CREATE_ENTRY
 
     for step_id, payload in (
-        ("announce", {c.CONF_SHOW_USER_NAME: False, c.CONF_ANNOUNCE_ECHOS: [], c.CONF_ANNOUNCE_TEXT: "", c.CONF_ANNOUNCE_CONFERENCE_TEXT: "", c.CONF_ANNOUNCE_QUIET_FROM: "22:00:00", c.CONF_ANNOUNCE_QUIET_TO: "07:00:00"}),
+        ("announce", {c.CONF_SHOW_USER_NAME: False, c.CONF_ANNOUNCE_ECHOS: [], c.CONF_ANNOUNCE_TEXT: "", "advanced": {c.CONF_ANNOUNCE_CONFERENCE_TEXT: ""}, c.CONF_ANNOUNCE_QUIET_FROM: "22:00:00", c.CONF_ANNOUNCE_QUIET_TO: "07:00:00"}),
         ("read_aloud", {c.CONF_READ_TARGETS: [], c.CONF_READ_LONG: 250, c.CONF_READ_SENDER: True, c.CONF_READ_SKIP_MUTED: True}),
         ("push", {c.CONF_PUSH_TARGETS: ["mobile_app_phone"], c.CONF_PUSH_OWN_USER_ONLY: True, c.CONF_PUSH_EVENTS: [c.PUSH_EVENT_INCOMING], c.CONF_PUSH_REPLIES: "Ok\nJa"}),
         ("transcription", {c.CONF_CALL_TRANSCRIPTION: c.CALL_TRANSCRIPTION_HA, c.CONF_STT_LANGUAGE: "de", c.CONF_VOICE_AUTO_TRANSCRIBE: True, c.CONF_SAVE_TRANSCRIPTS: False}),
@@ -359,7 +365,7 @@ async def test_options_messengers_and_remote(hass: HomeAssistant) -> None:
         assert done["type"] is FlowResultType.CREATE_ENTRY
         tg_save.assert_awaited_once_with(hass, "tg_sess")
         tg_out = await _open_step(hass, entry.entry_id, "telegram")
-        assert (await hass.config_entries.options.async_configure(tg_out["flow_id"], {c.CONF_MSG_TELEGRAM_ENABLED: True, "tg_logout": True}))["type"] is FlowResultType.CREATE_ENTRY
+        assert (await hass.config_entries.options.async_configure(tg_out["flow_id"], {c.CONF_MSG_TELEGRAM_ENABLED: True, "advanced": {"tg_logout": True}}))["type"] is FlowResultType.CREATE_ENTRY
         tg_rm.assert_awaited_once()
 
     waha_cli = MagicMock()
