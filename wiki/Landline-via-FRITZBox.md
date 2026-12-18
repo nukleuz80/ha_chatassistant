@@ -66,9 +66,9 @@ In the same configuration step under **Phone book from**:
 - **Hold or transfer a call.** Use **Hold** to pause the call or **Transfer** to send it to another available local station. The target station must have access to the phone app.
 - **Two lines.** Configure an optional second SIP provider with the `sip2_*` app options. The **Line** control in the phone tab lets you choose which line to dial from.
 
-## Testing the internal Assist extension (`*44`)
+## Internal Assist extension (`*44`)
 
-The **local echo test** is off by default. It returns incoming audio to the same handset for up to 30 seconds without an open card. It uses no speech recognition, recording or cloud service.
+The extension is off by default and works without an open card. Once enabled, it echoes your audio. Assign a dedicated Assist pipeline to ask short questions instead. Each call lasts up to 30 seconds.
 
 **Assist stays blocked on FRITZ!Box and both provider lines.** Internal and external calls can look identical there. Caller ID cannot prove their origin. Both lines keep ringing as usual.
 
@@ -76,6 +76,14 @@ The **local echo test** is off by default. It returns incoming audio to the same
 2. Enable `assist_enabled` in the app. Set `assist_password` to a separate random password of at least 20 characters from `A–Z a–z 0–9 _ -`. Invalid passwords, LAN access to AMI or debug mode keep the extension locked. Restart the app to apply the options.
 3. Register an internal SIP phone directly with the app at its local address using `caassist` and that password (UDP 5070, G.711). Use a trusted private IPv4 network without port forwarding. SIP and RTP are unencrypted here. Keep external call forwarding away from this account.
 4. Dial `*44` on this account and play a test tone. Hanging up or reloading ends the session. For each call ChatAssistant briefly opens a separate loopback port and passes a single-use AudioSocket identifier to Asterisk over the authenticated AMI connection.
+
+### Local questions on the handset
+
+1. Under **Settings → Voice assistants**, create exactly one assistant named `*44`. This name enables questions on the next call. Rename the assistant to restore the echo test.
+2. Choose local Wyoming services for speech recognition and synthesis (for example Whisper and Piper) and a local Ollama conversation agent with no tools or Home Assistant control. Use a downloaded model and disable cloud features on the server. Use private IP addresses, loopback or the Wyoming app names `core-whisper`, `core-speech-to-phrase` and `core-piper`. Use only trusted local services that do not forward or log content themselves.
+3. Dial `*44` and wait for the spoken notice to finish. Ask a question (up to eight seconds), then pause briefly. Only the handset plays the answer. You can interrupt it by asking the next question. Each question is processed independently without conversation history.
+
+If the name is ambiguous, a local engine is missing or the model is unsuitable, the call ends without a cloud fallback. ChatAssistant does not store the conversation or include questions or replies in phone events or logs. Hanging up stops processing.
 
 ## Sensors & Automations
 

@@ -72,8 +72,8 @@ configuration:
     name: Debug logging
     description: Enable verbose Asterisk/PJSIP diagnostics.
   assist_enabled:
-    name: Internal Assist extension (*44, echo test)
-    description: Only for an internal SIP phone registered directly with the app. FRITZ!Box and provider lines remain blocked because internal and external calls may look identical. Disable debug and LAN access to AMI.
+    name: Internal Assist extension (*44)
+    description: Only for an internal SIP phone registered directly with the app. An Assist pipeline named *44 enables local questions. Otherwise you hear an echo. FRITZ!Box and provider lines remain blocked because internal and external calls may look identical. Disable debug and LAN access to AMI.
   assist_password:
     name: Separate password for caassist
     description: Use at least 20 random characters (A–Z, a–z, 0–9, _ or -). The extension stays locked without a valid separate password.

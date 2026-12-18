@@ -15,6 +15,8 @@
     "door_external": "If you continue, a transcript will be shared via Telegram. Say stop to cancel.",
     "door_request": "Request",
     "door_snapshot": "If you continue, a photo will be taken for the summary.",
+    "phone_notice": "Local voice assistant. Your speech is processed locally. Please ask a short question.",
+    "phone_prompt": "Respond in English in one short sentence to be read aloud.",
     "door_notice": "You are speaking with a digital assistant.",
     "door_greeting": "What message can I take?",
     "door_fallback": "I will pass that on.",
@@ -829,7 +831,7 @@
           "back": "↩ Back"
         },
         "data_description": {
-          "phone_host": "127.0.0.1 when the app runs on this Home Assistant, otherwise its IP address (then switch on listen_lan in the app). The optional Assist echo test (*44) requires 127.0.0.1 and a SIP phone registered directly with the app. It stays blocked via FRITZ!Box because internal and external calls may look identical.",
+          "phone_host": "127.0.0.1 when the app runs on this Home Assistant, otherwise its IP address (then switch on listen_lan in the app). The optional Assist extension (*44, echo without a pipeline named *44) requires 127.0.0.1 and a SIP phone registered directly with the app. It stays blocked via FRITZ!Box because internal and external calls may look identical.",
           "phone_secret": "At least 16 characters. Leave empty to keep the stored one.",
           "phonebook_entry": "Read every 6 hours and kept for when the FRITZ!Box does not answer.",
           "phonebook_host": "e.g. 192.168.178.1 or fritz.box",
