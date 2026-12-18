@@ -55,6 +55,7 @@ function recipient() {
   const chat = { module: "whatsapp", id: "room" };
   Object.assign(messenger, {
     _chats: [chat],
+    _loadChats: test.mock.fn(),
     _scheduleChatInfoRefresh() {},
     _isMessageDeleted: () => false,
     _isOpen: () => false,
@@ -67,7 +68,7 @@ function recipient() {
     messenger._onEvent({ type: "message", module: chat.module, message });
     return shown.slice();
   }
-  return { receive, prefs, clock, chats, chat, runtime, updateMutes };
+  return { receive, prefs, clock, chats, chat, runtime, updateMutes, loadChats: messenger._loadChats };
 }
 
 for (const [kind, payload] of Object.entries({
@@ -95,16 +96,21 @@ for (const [kind, payload] of Object.entries({
     assert.deepEqual(b.receive(message), ["Test"]);
   });
 
-  test(`${kind}: expiry clears a personal mute cached by the chat list`, {
-    todo: "#324: mutes_updated leaves chat.muted set until the list reloads",
-  }, () => {
+  test(`${kind}: expiry clears a personal mute cached by the chat list`, () => {
     const user = recipient();
     user.updateMutes({ "whatsapp:room": user.clock.now / 1000 + 1 });
     Object.assign(user.chat, { ca_muted: true, muted: true });
     assert.deepEqual(user.receive(message), []);
     user.clock.now += 1000;
-    user.updateMutes({});
     assert.deepEqual(user.receive(message), ["Test"]);
+    assert.equal(user.loadChats.mock.callCount(), 0);
+    user.updateMutes({});
+    assert.equal(user.loadChats.mock.callCount(), 1);
+    assert.deepEqual(user.receive(message), ["Test"]);
+
+    // A provider mute can remain after the refreshed list drops the personal mute.
+    Object.assign(user.chat, { ca_muted: false, muted: true });
+    assert.deepEqual(user.receive(message), []);
   });
 
   test(`${kind}: notifications require permission, opt-in and an unmuted chat`, () => {
