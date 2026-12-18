@@ -136,6 +136,8 @@ rules:
       und stoppt in _async_cleanup_entry_runtime auch laufende Manager und Timer.
       tests/ha/test_s_a1_messenger_unload.py und tests/ha/test_s_a2_unload_cleanup.py
       prüfen langsamen Start, Setup-Abbruch und erneutes Laden.
+      tests/ha/test_assist_media.py prüft das Schließen lokaler AudioSockets
+      beim Entladen, bei Zeitablauf und beim Auflegen.
   docs-configuration-parameters:
     status: done
     comment: >-
@@ -149,6 +151,8 @@ rules:
       Unter KI-Türassistent sind der ab Werk ausgeschaltete Timer und
       Schnappschuss, die Telegram-Gruppenfreigabe, Kurztexte je Profil
       und die Voraussetzungen für das Gegensprechen beschrieben.
+      Die Festnetz-Wikiseiten (DE/EN) erklären assist_enabled und
+      assist_password der Telefon-App und die Sperre auf beiden Amtsleitungen.
   docs-installation-parameters:
     status: done
     comment: >-

@@ -34,6 +34,8 @@ options:
   stun_server: ""
   external_ip: ""
   secret: ""
+  assist_enabled: false
+  assist_password: ""
   listen_lan: false
   debug: false
 schema:
@@ -59,5 +61,7 @@ schema:
   stun_server: str?
   external_ip: str?
   secret: password
+  assist_enabled: bool?
+  assist_password: password?
   listen_lan: bool
   debug: bool
