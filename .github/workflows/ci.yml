@@ -173,3 +173,8 @@ jobs:
             tests/ha/coverage.md
             tests/ha/coverage.json
           if-no-files-found: error
+      - name: Check wiki navigation and links
+        if: ${{ !cancelled() }}
+        env:
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
+        run: python -m pytest tests/test_wiki.py -q -p no:cacheprovider
