@@ -112,7 +112,7 @@ def test_card_long_press_reads_and_finger_sized_button() -> None:
     ).read_text(encoding="utf-8")
     assert "const CA_READ_PRESS_MS = 450;" in card
     assert "this._openMsgMenu(press.el)" in card
-    assert 'data-act="copy"' in card and "caCopyText(this._messageText(m))" in card
+    assert 'data-act="copy"' in card and "caCopyText(this._messageCopyText(m))" in card
     assert "msgs.addEventListener('pointerup'" in card
     assert 'class="msg-actions" aria-haspopup="menu"' in card
     assert "transform: translateY(-50%); width: 44px; height: 44px;" in card
