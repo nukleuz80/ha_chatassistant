@@ -68,6 +68,8 @@ Im selben Einstellungsdialog unter **Telefonbuch aus**:
 
 ## Interne Assist-Nebenstelle (`*44`)
 
+[Schritt für Schritt einrichten und testen](Assist-Nebenstelle) – mit SIP-Kontodaten, Fehlersuche und Checkliste.
+
 Die Nebenstelle ist ab Werk aus und funktioniert ohne offene Karte. Nach dem Einschalten hörst du zunächst ein Echo. Mit einer eigenen Assist-Pipeline kannst du stattdessen kurze Fragen stellen. Jeder Anruf dauert höchstens 30 Sekunden.
 
 **Über die FRITZ!Box und beide Amtsleitungen bleibt Assist gesperrt.** Interne und externe Rufe können dort gleich aussehen. Auch die angezeigte Nummer ist kein Nachweis. Beide Leitungen klingeln wie gewohnt.
