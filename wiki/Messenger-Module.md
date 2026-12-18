@@ -128,6 +128,15 @@ Halte eine Nachricht gedrückt oder öffne das Menü per Rechtsklick bzw. **Umsc
 
 Tippe auf den Chatnamen, um die **Chat-Info** zu öffnen. Je nach Rechten kannst du dort Mitglieder und Gruppenbeschreibung bearbeiten. **Neue Gruppe** findest du in der Chatliste. Über das Anhangmenü kannst du Kontakte aus dem Telefonbuch teilen, Sticker oder GIFs senden und Umfragen erstellen. Zum Abstimmen tippst du im Chat auf eine Antwort.
 
+**Mehrfachauswahl.** Öffne als Home-Assistant-Admin das Nachrichtenmenü und tippe auf **Nachrichten auswählen**. Tippe auf weitere Nachrichten oder nutze die Leertaste auf einer fokussierten Nachricht. Bis zu 50 Nachrichten pro Chat sind möglich. Mit **Abbrechen** oder **Esc** beendest du die Auswahl.
+
+- **Weiterleiten** zeigt nur Ziele, die für die gesamte Auswahl infrage kommen. Prüfe Ziel und Versandart vor der Bestätigung. Die Reihenfolge im Chat bleibt erhalten.
+- **Für alle löschen** ist nur verfügbar, wenn du jede ausgewählte Nachricht noch löschen darfst. Bestätige die Rückfrage.
+
+Die Karte zeigt an, wie viele Nachrichten gelöscht oder weitergeleitet wurden. Bei Teilerfolg bleiben nur die Nachrichten ausgewählt, bei denen die Aktion fehlgeschlagen ist.
+
+**Mitglieds-Tags.** Öffne über den Chatnamen die **Chat-Info → Mitglieder**. Wenn du als Home-Assistant-Admin die Gruppe verwalten darfst und der Dienst Tags unterstützt, wähle **Mitglieds-Tag bearbeiten**. Gib bis zu 32 Zeichen ein und tippe auf **Speichern**. Zum Entfernen speichere das leere Feld. Bei Telegram sind diese Titel Admins in Supergruppen und Kanälen vorbehalten.
+
 | Modul | Reaktionen | Eigene Nachricht bearbeiten / für alle löschen | Weiterleiten | Gruppenverwaltung | Umfragen |
 | --- | --- | --- | --- | --- | --- |
 | Telegram | Ja | Wenn Telegram es zulässt | Nativ in Telegram, sonst als Kopie | Name, Beschreibung, Bild, Mitglieder, Adminrechte, Verlassen | Erstellen & abstimmen |

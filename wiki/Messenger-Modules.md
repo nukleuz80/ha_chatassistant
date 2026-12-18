@@ -128,6 +128,15 @@ Long-press a message or open its menu with a right-click or **Shift+F10**. Avail
 
 Tap the chat name to open **Chat info**. Depending on your permissions, you can manage members and edit the group description there. Find **New group** in the chat list. Use the attachment menu to share phone book contacts, send stickers or GIFs and create polls. Tap an answer in the chat to vote.
 
+**Select multiple messages.** As a Home Assistant admin, choose **Select messages** from the message menu. Tap other messages or focus a message and press Space. You can select up to 50 messages in one chat. Choose **Cancel** or press **Esc** to exit selection mode.
+
+- **Forward** lists destinations that support the entire selection. Check the recipient and forwarding mode before confirming. Messages keep their order in the chat.
+- **Delete for everyone** is available only if you can still delete every selected message. Confirm the prompt to proceed.
+
+The card shows how many messages were deleted or forwarded. If the action failed for some messages, only those remain selected.
+
+**Member tags.** Tap the chat name and open **Chat info → Members**. If you are a Home Assistant admin with group management rights and the service supports tags, choose **Edit member tag**. Enter up to 32 characters and tap **Save**. Save an empty field to remove the tag. Telegram restricts these titles to admins in supergroups and channels.
+
 | Module | Reactions | Edit or delete your own message for everyone | Forward | Group management | Polls |
 | --- | --- | --- | --- | --- | --- |
 | Telegram | Yes | When Telegram allows it | Native within Telegram, otherwise a copy | Name, description, photo, members, admin rights, leave | Create & vote |

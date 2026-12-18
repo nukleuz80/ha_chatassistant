@@ -133,6 +133,8 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
     edits: '&messengers&edits',
     deletions: '&messengers&deletions',
     forwards: '&messengers&forwards',
+    batch: '&messengers&batch',
+    tags: '&messengers&batch&search_info&en',
     'link-preview': '&messengers&link_previews=success',
     'link-preview-error': '&messengers&link_previews=error',
     'link-preview-disabled': '&messengers&link_previews=disabled',
@@ -3217,3 +3219,102 @@ for (const [size, viewport] of Object.entries(viewports)) {
     assert.ok(await page.$(reply));
   });
 }
+
+test('Mehrfachauswahl prüft Rechte, bestätigt Löschen und behält nur Fehlschläge', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'batch');
+  const row = (id) => inMessenger(`.msg[data-id="${id}"]`);
+  const remove = inMessenger('[data-batch="delete"]');
+  await page.waitForSelector(row('second'), { visible: true });
+  await page.focus(row('second'));
+  await page.keyboard.press('Enter');
+  await page.click(inMessenger('[data-act="select"]'));
+  await page.focus(row('foreign'));
+  await page.keyboard.press('Space');
+  assert.equal(await page.$eval(remove, (button) => button.disabled), true);
+  await page.keyboard.press('Space');
+  await page.click(row('first'));
+  await page.click(remove);
+  await page.click(inMessenger('.ca-dialog [data-act="cancel"]'));
+  assert.deepEqual(await page.evaluate(() => window.uiMock.deleteCommands), []);
+  await page.click(remove);
+  await page.click(inMessenger('.ca-dialog [data-act="ok"]'));
+  await page.waitForSelector(row('first') + '.deleted');
+  assert.deepEqual(await page.evaluate(() => window.uiMock.deleteCommands), [{
+    type: 'chatassistant/messenger/delete_many', module: 'telegram', chat_id: 'demo-chat',
+    message_ids: ['first', 'second'],
+  }]);
+  assert.equal(await page.$eval(row('second'), (el) => el.getAttribute('aria-checked')), 'true');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(inMessenger('.selection-bar'), { hidden: true });
+});
+
+test('Mehrfachauswahl leitet mobil in Verlaufsreihenfolge weiter', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'dark', viewports.mobile, 'batch');
+  const row = await page.waitForSelector(inMessenger('.msg[data-id="foreign"]'), { visible: true });
+  const point = await (await row.$('.msg-text')).clickablePoint();
+  await page.touchscreen.touchStart(point.x, point.y);
+  await page.waitForSelector(inMessenger('.msg.pressing'), { visible: true });
+  await page.touchscreen.touchEnd();
+  await page.tap(inMessenger('[data-act="select"]'));
+  await page.tap(inMessenger('.msg[data-id="first"]'));
+  await page.tap(inMessenger('[data-batch="forward"]'));
+  await page.type(inMessenger('.ca-choice-dialog input'), 'Discord');
+  await page.tap(inMessenger('.ca-choice-list button:not([hidden])'));
+  await page.tap(inMessenger('.ca-choice-dialog [data-act="ok"]'));
+  await page.waitForSelector(inMessenger('.selection-bar'), { hidden: true });
+  assert.deepEqual(await page.evaluate(() => window.uiMock.forwardCommands), [{
+    type: 'chatassistant/messenger/forward_many', module: 'telegram', chat_id: 'demo-chat',
+    message_ids: ['first', 'foreign'], target_module: 'discord', target_chat_id: 'demo-chat',
+  }]);
+});
+
+test('Mitglieds-Tag für Telegram-Admins setzen, sicher anzeigen und entfernen', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'dark', viewports.mobile, 'tags');
+  await page.locator(inMessenger('.info-toggle')).click();
+  await page.locator(inMessenger('#chatInfoPanel-members')).click();
+  const edit = inMessenger('[data-g="member-tag"]');
+  await page.waitForSelector(edit, { visible: true });
+  assert.equal((await page.$$(edit)).length, 1);
+  assert.equal(await page.$eval(edit, (el) => el.textContent), 'Edit member tag');
+  const input = inMessenger('.ca-dialog input');
+  const save = inMessenger('.ca-dialog [data-act="ok"]');
+  await page.click(edit);
+  assert.equal(await page.$eval(input, (el) => el.maxLength), 32);
+  await page.type(input, '<Team>');
+  await page.click(save);
+  const tag = inMessenger('.member-tag');
+  await page.waitForSelector(tag, { visible: true });
+  assert.equal(await page.$eval(tag, (el) => el.textContent), '<Team>');
+  assert.equal(await page.$(inMessenger('.msg[data-id="tag-event"]')), null);
+  await page.click(edit);
+  assert.equal(await page.$eval(input, (el) => el.value), '<Team>');
+  await page.locator(input).fill('');
+  await page.click(save);
+  await page.waitForSelector(tag, { hidden: true });
+  assert.deepEqual(await page.evaluate(() => window.uiMock.groupCommands), ['<Team>', ''].map((tag) => ({
+    type: 'chatassistant/messenger/group_member_tag', module: 'telegram', chat_id: 'demo-chat',
+    member_id: 'demo-admin', tag,
+  })));
+});
+
+test('Mehrfachauswahl begrenzt auf 50 und prüft Löschereignisse vor Bestätigung', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'batch');
+  const first = await page.waitForSelector(inMessenger('.msg[data-id="first"]'), { visible: true });
+  const selected = await first.evaluate((row) => {
+    const chat = row.getRootNode().host;
+    chat._messages = Array.from({ length: 51 }, (_, i) => ({ ...chat._messages[0], id: String(i) }));
+    chat._renderMessages(true);
+    chat._toggleSelection(chat._messages[0]);
+    const root = chat.shadowRoot;
+    for (const el of [...root.querySelectorAll('.msgs .msg')].slice(1)) el.click();
+    return root.querySelectorAll('.msg[aria-checked="true"]').length;
+  });
+  assert.equal(selected, 50);
+  await page.click(inMessenger('[data-batch="delete"]'));
+  await page.evaluate(() => window.uiMock.emitDelete('3'));
+  await page.click(inMessenger('.ca-dialog [data-act="ok"]'));
+  assert.deepEqual(await page.evaluate(() => window.uiMock.deleteCommands), []);
+  assert.equal((await page.$$(inMessenger('.msg[aria-checked="true"]'))).length, 49);
+  await page.locator(inMessenger('.chat[data-module="telegram"]')).click();
+  assert.equal(await page.$eval(inMessenger('.selection-bar'), (bar) => bar.hidden), true);
+});

@@ -14,6 +14,8 @@ const reactionPollEnabled = params.has('reaction_poll');
 const activityEnabled = params.has('activity');
 const editsEnabled = params.has('edits');
 const deletionsEnabled = params.has('deletions');
+const batchEnabled = params.has('batch');
+if (batchEnabled) messengers.find(({ key }) => key === 'telegram').capabilities = ['delete_for_all', 'forward', 'member_tags'];
 const forwardsEnabled = params.has('forwards');
 const searchInfoEnabled = params.has('search_info');
 const groupCreateEnabled = params.has('group_create');
@@ -431,6 +433,10 @@ async function callWS(message) {
       if (linkPreviewMode) return { messages: linkPreviewMessages.map((item) => ({
         module: message.module, chat_id: message.chat_id, ts: '2026-01-15T09:30:00Z', ...item,
       })) };
+      if (batchEnabled) return { messages: ['first', 'second', 'foreign'].map((id) => ({
+        id, module: message.module, chat_id: message.chat_id, text: id, ts: searchTime,
+        out: id !== 'foreign', delete_allowed: id !== 'foreign',
+      })) };
       if (forwardsEnabled) return { messages: [{
         id: 'incoming-forward', module: message.module, chat_id: message.chat_id,
         text: 'Datum für den Ausflug', ts: '2026-01-15T09:30:00Z', out: false,
@@ -522,6 +528,15 @@ async function callWS(message) {
         contact.module === message.module && contact.id === id)?.name || id })));
       return {};
     }
+    case 'chatassistant/messenger/group_member_tag':
+      groupCommands.push(message);
+      infoChats[message.module].members.find(({ id }) => id === message.member_id).tag = message.tag;
+      subscriptions.get('chatassistant/messenger/subscribe')({
+        type: 'message', module: message.module,
+        message: { id: 'tag-event', module: message.module, chat_id: message.chat_id, text: '', out: true,
+          group_event: { type: 'member_tag_changed', target: message.member_id, value: message.tag } },
+      });
+      return { tag: message.tag };
     case 'chatassistant/messenger/group_admin':
       groupCommands.push(message);
       infoChats[message.module].members.find(({ id }) => id === message.member_id).admin = message.admin;
@@ -577,6 +592,12 @@ async function callWS(message) {
       };
       return { message: richMessage(message.module, 'sent-poll', 11, { out: true, poll }) };
     }
+    case 'chatassistant/messenger/delete_many':
+      deleteCommands.push(message);
+      return { results: message.message_ids.map((id) => ({ id, ok: id !== 'second' })) };
+    case 'chatassistant/messenger/forward_many':
+      forwardCommands.push(message);
+      return { results: message.message_ids.map((id) => ({ id, ok: true })) };
     case 'chatassistant/messenger/delete_for_all':
       deleteCommands.push(message);
       emitDelete(message.message_id);
