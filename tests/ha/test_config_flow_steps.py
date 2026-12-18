@@ -308,3 +308,23 @@ async def test_back_saves_before_finish(hass: HomeAssistant) -> None:
     api.async_abort(flow_id)
     assert entry.options["door_keep"] is True
     assert entry.options["global_reachability"] is False
+
+
+async def test_back_from_doorbell_camera(hass: HomeAssistant) -> None:
+    """Leaving camera selection must not create a partial doorbell profile."""
+    entry = MockConfigEntry(domain=DOMAIN, options={"door_keep": True})
+    entry.add_to_hass(hass)
+    hass.states.async_set("camera.test", "idle")
+    api = hass.config_entries.options
+    flow = await api.async_init(entry.entry_id)
+    flow_id = flow["flow_id"]
+    await api.async_configure(flow_id, {"next_step_id": "doors"})
+    await api.async_configure(flow_id, {"next_step_id": "doorbell"})
+    form = await api.async_configure(flow_id, {"profile_action": "add"})
+    assert form["step_id"] == "doorbell_camera"
+    result = await api.async_configure(
+        flow_id, {c.CONF_DOORBELL_CAMERA_ENTITY: "camera.test", "back": True}
+    )
+    assert result["step_id"] == "doors"
+    assert entry.options == {"door_keep": True}
+    api.async_abort(flow_id)
