@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [3.0.0-rc.1] - 2026-12-18
+
+### 🐛 Behoben
+- **Lange Signal-Sprachnachrichten:** Sprachnachrichten an Signal werden jetzt platzsparend aufgenommen (32 kbit/s, 3 Minuten ≈ 0,8 MB statt über 4 MB). Ist eine Datei trotzdem zu groß, erscheint eine verständliche Meldung statt eines rohen Fehlercodes; HA protokolliert die Ablehnung mit Größe und Typ.
+
+### 🔧 Intern
+- Release-Kandidaten (`-rc.N`) werden wie Betas immer als Pre-release veröffentlicht.
+
+---
+
 ## [3.0.0-beta.9] - 2026-12-18
 
 ### ✨ Neu

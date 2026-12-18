@@ -135,6 +135,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P3 – Telephony** | **SIP telephony stage 3: sipgate and other SIP providers, landline on the go (TURN for Asterisk)** | Telephony | `v2.42.0` | ✅ Done `v2.42.0` |
 | **P2 – Telephony** | **Assist extension `*44`** (from analysis #315): internal extension with echo test (#331), call HA and ask local Assist (#332), DTMF shortcut with PIN lockout (#333) | Telephony, phone app | `v3.0.0-beta.8` | ✅ Done `v3.0.0-beta.8` |
 | **P2 – Messenger** | **Multi-select (delete/forward) and group member tags in the card** (#347), fix expired mute (#346), wiki refresh (#342/#343) | Card, docs | `v3.0.0-beta.9` | ✅ Done `v3.0.0-beta.9` |
+| **P2 – Messenger** | **Long Signal voice messages (413)**: recorded at 32 kbit/s, clear error message, logging (#351); rc tags as pre-release (#350) | Card, backend, CI | `v3.0.0-rc.1` | ✅ Done `v3.0.0-rc.1` |
 | **P2 – Calls** | **Quiet mode per station (no ringtone/announcement/push sound) with duration, also for do-not-disturb; switch + service `chatassistant.set_quiet`** | Calls | – | ✅ Done `v2.31.0` |
 | **P2 – Calls** | **Mute contacts and messenger chats (8 h/1 week/always), 🔕 in the list, per user** | Calls/Messenger | `v2.35.5` | ✅ Done `v2.35.5` |
 | **P3 – Calls** | **House conference: turn down/mute a participant for me, host "mute everyone else"** | Conference | `v2.35.5` | ✅ Done `v2.35.5` |

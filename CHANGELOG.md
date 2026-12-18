@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [3.0.0-rc.1] - 2026-12-18
+
+### 🐛 Fixed
+- **Long Signal voice messages:** Voice messages to Signal are now recorded compactly (32 kbit/s, 3 minutes ≈ 0.8 MB instead of over 4 MB). If a file is still too large, a clear message replaces the raw error code; HA logs the rejection with size and type.
+
+### 🔧 Internal
+- Release candidates (`-rc.N`) are always published as pre-releases, like betas.
+
+---
+
 ## [3.0.0-beta.9] - 2026-12-18
 
 ### ✨ New
