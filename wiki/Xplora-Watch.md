@@ -32,6 +32,17 @@ Alexa Media Player greets the child before the first matching item. Playback fol
 
 Home Assistant stores text and the first 15 seconds of each recording locally. During playback Alexa receives the watch name and announcement text. The speaker must be able to reach the Home Assistant URL and play WAV audio. A random link is valid only for the current fetch. One-time items are removed after Alexa accepts the announcement or the speaker fetches the recording. Neither confirms audible playback. Failed items remain available. Delete expired or unwanted items in the list.
 
+### On the way and arrival checks
+
+Open **Arrival at home → Check arrival**. This option starts off for each watch and works independently of the greeting. Choose two different parent accounts with watch access. Enter an arrival time for each relevant weekday in the Home Assistant time zone. Leave days off blank. An optional holiday calendar suspends scheduled checks while active. Enable the check and save.
+
+- **On the way** – Match the text to the watch’s quick message. Both parents see the departure time in the watch chat. If you enter a travel time, they also see the estimated arrival. The check moves to the message time plus travel time plus a buffer (15 minutes by default). A travel time of 0 keeps the scheduled time. An optional Echo announces the name via Alexa only when someone is home and quiet hours are inactive.
+- **Check-in** – If “Bin da” is missing when the buffer expires, Xplora sends the configurable question to the watch. If the tracker already shows home, only the parents receive an arrival note. After another 10 minutes without an arrival, both parents see the latest available location, battery and report time subject to their read permissions. With control permission, **Call** opens the existing calling options.
+- **Outside the schedule** – On days off, during an active calendar event or after the daily deadline, the quick message starts only the maximum wait (60 minutes by default). There is no announcement or question to the watch. Both parents receive a notice if the child has yet to check in.
+- **Arrived** – “Bin da” or the tracker returning home ends the check even during quiet hours. If parents already received a late notice, they get an all-clear.
+
+Checks run every 30 seconds and resume from the saved stage after a restart. Home Assistant stores the last 20 personal notices per watch locally across both accounts. Disabling checks or changing parent accounts clears these notices. For additional ordinary push notifications, configure both parents’ Xplora targets. Notification anonymization also applies here. If the watch has stopped reporting, details may be missing or out of date.
+
 ## Limits
 
 Users with read-only permissions can see the last loaded chat history. Fetching new chat messages, sending messages and changing schedules or alarms require control permissions. Cloud phrases, media uploads and creating schedules or alarms require the corresponding features in HA Xplora Watch. Xplora receives messages, media and changes synced to the watch through the Xplora connection.

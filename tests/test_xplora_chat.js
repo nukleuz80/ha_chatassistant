@@ -496,7 +496,10 @@ test('marks only rendered incoming messages as read for the visible watch', asyn
   const reads = [];
   const histories = {
     [first]: [message('first-in', 'First'), message('first-out', 'Own', { outgoing: true, timestamp: now + 1 })],
-    [second]: [message('second-in', 'Second', { timestamp: now + 2 })],
+    [second]: [
+      message('second-in', 'Second', { timestamp: now + 2 }),
+      { notice: true, text: 'Watch', timestamp_ms: now + 3 },
+    ],
   };
   const controller = chat((action, data) => {
     if (action === 'threads') return { threads: threadList };
@@ -593,4 +596,61 @@ test('arrival import waits for the selected watch and survives another render', 
   watch.syncArrivals(second);
   assert.equal(watch.arrivals.open, true);
   assert.deepEqual(imported, [clip]);
+});
+
+test('arrival check editor saves both parents and one local time per weekday for this watch', async () => {
+  const code = readFileSync(require.resolve('../custom_components/chatassistant/cards/xplora-chat.js'), 'utf8');
+  let Watch;
+  const nodes = [];
+  const document = {
+    createElement(tag) {
+      const node = {
+        tag, style: {}, children: [], append(child) { this.children.push(child); },
+        replaceChildren() { this.children = []; }, contains: () => true,
+        setAttribute() {}, removeAttribute() {}, add() {},
+      };
+      nodes.push(node);
+      return node;
+    },
+  };
+  runInNewContext(code.replace(/^export /gm, '').replaceAll('import.meta.url', '"http://example.test/"'), {
+    customElements: { get: () => false, define: (_, element) => { Watch = element; } },
+    HTMLElement: class {}, document, Option: class {},
+  });
+  const watch = Object.create(Watch.prototype);
+  const calls = [];
+  watch.arrivalWatch = second;
+  watch.locale = 'de-DE';
+  watch.texts = {};
+  watch.arrivals = { querySelector: () => document.createElement('div') };
+  watch.getHass = () => ({ states: {} });
+  watch.controller = { command(action, fields) {
+    calls.push({ action, ...fields });
+    return { items: [], parents: { a: 'A', b: 'B' }, labels: {
+      default_phrase: 'Bin unterwegs', default_question: 'Schon da?',
+    } };
+  } };
+  watch.buildArrivals();
+  await Promise.resolve();
+  const editor = nodes.filter(node => node.tag === 'form')[1];
+  const fields = editor.children.flatMap(child => child.children);
+  assert.equal(fields[0].checked, false);
+  fields[0].checked = true;
+  fields[1].value = 'a';
+  fields[2].value = 'b';
+  nodes.filter(node => node.type === 'time').slice(-7)[2].value = '15:00';
+  await editor.onsubmit({ preventDefault() {} });
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[1])), {
+    action: 'check', entity_id: second, language: 'de',
+    check: { enabled: true, parents: ['a', 'b'], plan: ['', '', '15:00', '', '', '', ''],
+      buffer: 15, delay: 10, limit: 60, travel: 0, phrase: 'Bin unterwegs',
+      question: 'Schon da?', calendar: '', echo: '' },
+  });
+  let called = false;
+  watch.openCallOptions = () => { called = true; };
+  const notice = { text: 'Watch', notice: true, call: true };
+  watch.bubble(notice, false).children[0].onclick();
+  assert.equal(called, true);
+  watch.controller.room = { readOnly: true };
+  assert.equal(watch.bubble(notice, false).children.length, 0);
 });

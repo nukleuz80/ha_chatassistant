@@ -256,7 +256,7 @@ export class XploraChatController {
     const room = this.room;
     if (!visible || !room || room.markingRead || room.readMessages === room.messages) return;
     const messages = room.messages;
-    const incoming = messages.filter((message) => !message.outgoing && message.timestamp_ms > 0);
+    const incoming = messages.filter((message) => !message.notice && !message.outgoing && message.timestamp_ms > 0);
     const timestamp = Math.max(0, ...incoming.map((message) => message.timestamp_ms));
     const ids = incoming.filter((message) => message.timestamp_ms === timestamp)
       .map((message) => message.id).sort();
@@ -733,6 +733,11 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             gap: .375rem;
             max-inline-size: min(88%, 54ch);
           }
+          li.notice {
+            align-self: center; flex-wrap: wrap; justify-content: center;
+            text-align: center; overflow-wrap: anywhere; color: var(--secondary-text-color);
+          }
+          li.notice button { min-block-size: 44px; }
           li.outgoing {
             align-self: flex-end;
             flex-direction: row-reverse;
@@ -1428,14 +1433,15 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       };
       const states = this.getHass().states;
       const name = id => states[id]?.attributes.friendly_name || id;
-      const choices = (label, domain, extra) => {
-        const select = add(add(form, 'label', label), 'select');
+      const choices = (label, domain, extra, parent = form) => {
+        const select = add(add(parent, 'label', label), 'select');
         extra.forEach(([text, value]) => select.add(new Option(text, value)));
         for (const id of Object.keys(states).filter(id => id.startsWith(domain + '.')).sort()) {
           select.add(new Option(name(id), id));
         }
         return select;
       };
+      const checkPanel = add(root, 'div');
       add(root, 'p', t.arrivalHint);
       const enabled = input(root, t.arrivalEnable, 'checkbox');
       const list = add(root, 'div', '', 'arrival-items');
@@ -1478,6 +1484,59 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       const labels = Array.from({ length: 7 }, (_, i) =>
         new Date(2024, 0, 1 + i).toLocaleDateString(this.locale, { weekday: 'short' }));
       const checks = labels.map(label => input(days, label, 'checkbox'));
+      const buildCheck = ({ check, parents, labels: l }) => {
+        checkPanel.replaceChildren();
+        const editor = add(checkPanel, 'form');
+        const active = input(editor, l.enable, 'checkbox');
+        active.checked = !!check?.enabled;
+        add(editor, 'small', l.hint);
+        const users = [0, 1].map(i => {
+          const label = l.parent + ' ' + (i + 1);
+          const select = add(add(editor, 'label', label), 'select');
+          select.add(new Option('—', ''));
+          for (const [id, name] of Object.entries(parents)) select.add(new Option(name, id));
+          select.value = check?.parents[i] || '';
+          return select;
+        });
+        const week = add(editor, 'fieldset', '', 'arrival-row');
+        add(week, 'legend', l.plan);
+        const plan = labels.map((label, i) => {
+          const field = input(week, label, 'time');
+          field.value = check?.plan[i] || '';
+          return field;
+        });
+        const fields = {};
+        for (const [key, initial] of Object.entries({ buffer: 15, travel: 0, delay: 10, limit: 60 })) {
+          const field = fields[key] = input(editor, l[key], 'number');
+          field.min = ['delay', 'limit'].includes(key) ? 1 : 0;
+          field.max = 1440;
+          field.required = true;
+          field.value = check?.[key] ?? initial;
+        }
+        for (const key of ['phrase', 'question']) {
+          const field = fields[key] = input(editor, l[key], 'text');
+          field.maxLength = 280;
+          field.value = check?.[key] || l['default_' + key];
+        }
+        for (const [key, domain] of [['calendar', 'calendar'], ['echo', 'media_player']]) {
+          const field = fields[key] = choices(l[key], domain, [['—', '']], editor);
+          const value = check?.[key] || '';
+          if (value && !states[value]) field.add(new Option(value, value));
+          field.value = value;
+        }
+        add(editor, 'button', t.scheduleSave).type = 'submit';
+        editor.onsubmit = event => {
+          event.preventDefault();
+          const data = {
+            enabled: active.checked, parents: users.map(field => field.value).filter(Boolean),
+            plan: plan.map(field => field.value),
+          };
+          for (const [key, field] of Object.entries(fields)) {
+            data[key] = field.type === 'number' ? Number(field.value) : field.value;
+          }
+          return run('check', { check: data });
+        };
+      };
       const expires = input(form, t.arrivalExpires, 'date');
       const repeat = input(form, t.arrivalRepeat, 'checkbox');
       const save = add(form, 'button', t.scheduleSave);
@@ -1491,8 +1550,9 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         status.textContent = t.loading;
         enabled.disabled = save.disabled = true;
         try {
-          const result = await this.controller.command('arrivals', { entity_id: watch, action, ...fields });
+          const result = await this.controller.command('arrivals', { entity_id: watch, action, language: this.locale?.startsWith('de') ? 'de' : 'en', ...fields });
           if (!root.contains(form)) return;
+          if (result.labels && (action === 'list' || action === 'check')) buildCheck(result);
           enabled.checked = result.enabled;
           list.replaceChildren();
           result.items.forEach((item, index) => {
@@ -2448,6 +2508,18 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
 
     bubble(message, pending) {
       const entry = document.createElement('li');
+      if (message.notice) {
+        entry.className = 'notice';
+        entry.textContent = message.text;
+        if (message.call && !this.controller.room?.readOnly) {
+          const call = document.createElement('button');
+          call.type = 'button';
+          call.textContent = this.texts.callWatch;
+          call.onclick = () => void this.openCallOptions();
+          entry.append(call);
+        }
+        return entry;
+      }
       if (message.outgoing) entry.classList.add('outgoing');
       const box = document.createElement('div');
       box.className = 'bubble-box';
