@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from typing import Any
+from unittest.mock import Mock, patch
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_live_transcripts import DOMAIN, Card
@@ -93,5 +94,60 @@ async def test_diagnostics_requires_admin_and_scrubs_secrets(
     ):
         assert forbidden not in serialized
 
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_error_report(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_access_token: Any,
+) -> None:
+    """Only admins can collect the bounded, public projection of diagnostics."""
+    entry = await _setup(hass)
+    command = "chatassistant/error_report"
+    user = Card(await hass_ws_client(hass, hass_read_only_access_token), "st_user")
+    assert (await user.cmd(command))["error"]["code"] == "unauthorized"
+    admin = Card(await hass_ws_client(), "st_admin")
+    prefix = "custom_components.chatassistant"
+    log = Mock()
+    log.records.to_list.return_value = [
+        {
+            "name": name,
+            "level": "ERROR",
+            "source": ("/private/PrivateName.py", index),
+            "message": [
+                (
+                    "PrivateName +49123456789 chat_id=99887766 privateMessage "
+                    "https://private.example/?token=privateToken"
+                )
+            ],
+            "exception": "TimeoutError: privateMessage",
+            "count": 2,
+        }
+        for index, name in enumerate(
+            [prefix + "_other", "other", prefix] + [prefix + ".websocket"] * 12
+        )
+    ]
+    modules = entry.runtime_data.messenger_hub.modules
+    with (
+        patch.dict(hass.data, {"system_log": log}),
+        patch.dict(modules, {"signal": Mock(status="connected"), "private": Mock()}),
+    ):
+        report = (await admin.cmd(command))["result"]
+        again = (await admin.cmd(command))["result"]
+    assert report["version"] and report["ha_version"]
+    assert report["options"]["remote_enabled"] is True
+    assert "phone" in report["modules"]
+    assert report["modules"]["signal"] == {"enabled": True, "connected": True}
+    with patch.dict(hass.data, {"system_log": None}):
+        assert (await admin.cmd(command))["result"]["logs"] == []
+    logs = report["logs"]
+    assert [row["line"] for row in logs] == list(range(2, 12))
+    assert logs[0]["category"] == "TimeoutError"
+    assert logs[0]["chat_hash"] == logs[1]["chat_hash"]
+    assert logs[0]["chat_hash"] != again["logs"][0]["chat_hash"]
+    for value in ("private", "49123456789", "99887766", "secret", "https", "tail1234"):
+        assert value not in json.dumps(report).lower()
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()

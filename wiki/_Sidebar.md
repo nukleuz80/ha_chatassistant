@@ -23,6 +23,7 @@
 **Nachschlagen**
 - [Einstellungen](Einstellungen)
 - [Datenschutz & DSGVO](Datenschutz-und-DSGVO)
+- [Fehler melden](Fehler-melden)
 - [Dienste & Ereignisse](Dienste-und-Ereignisse)
 - [Entitäten & Speicher](Entitäten-und-Speicher)
 
@@ -54,6 +55,7 @@
 **Reference**
 - [Settings](Settings)
 - [Privacy & GDPR](Privacy-and-GDPR)
+- [Report a bug](Report-a-bug)
 - [Services & Events](Services-and-Events)
 - [Entities & Storage](Entities-and-Storage)
 

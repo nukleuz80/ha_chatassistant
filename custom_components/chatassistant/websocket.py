@@ -61,6 +61,7 @@ from .ws.calls import (
     ws_subscribe_events,
 )
 from .ws.common import _get_manager, _get_stt_bridge, _require_station
+from .ws.error_report import ws_error_report
 from .ws.friends import (
     ws_conference_decline_friend,
     ws_conference_invite_friend,
@@ -187,6 +188,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_privacy_overview,
         ws_privacy_export_my_data,
         ws_privacy_diagnostics,
+        ws_error_report,
         ws_mutes_list,
         ws_mutes_set,
         ws_conference_mute_all,

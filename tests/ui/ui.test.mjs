@@ -127,6 +127,7 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
     return request.abort();
   });
   const sceneQuery = {
+    'report-logs': '&cameras&phone',
     kameras: '&cameras', 'tuerklingel-dock': '&doorbell',
     messenger: '&messengers', reactions: '&messengers&reactions',
     'reaction-poll': '&messengers&reaction_poll', activity: '&messengers&activity',
@@ -3797,4 +3798,179 @@ test('Matrix blocks an oversized image and a delayed final recording chunk befor
   assert.match(result.label, /About .* left/);
   assert.equal(result.requests, 0);
   assert.deepEqual(result.errors, ['The file is too large (at most 64 KB).']);
+});
+
+test('Fehler melden schützt die Vorschau und öffnet GitHub nur auf Wunsch', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.setUserAgent('Home Assistant/2026.1 (private) Chrome/133.0.0.1');
+  await openMock(page, 'dark', viewports.mobile, '');
+  await page.$eval(card, (el) => {
+    window.opened = [];
+    window.open = (url) => window.opened.push(url);
+    navigator.clipboard.writeText = async (text) => { window.copied = text; };
+    const call = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = (msg) => msg.type === 'chatassistant/error_report'
+      ? Promise.resolve({ ha_version: '2026.1', logs: [] }) : call(msg);
+    const filename = location.origin + '/chatassistant_card/chatassistant-card.js?token=private';
+    for (let i = 1; i <= 12; i++) {
+      dispatchEvent(new ErrorEvent('error', {
+        filename, lineno: i, error: new TypeError('private message +49123456789'),
+      }));
+    }
+    dispatchEvent(new ErrorEvent('error', { filename: 'other.js', lineno: 999 }));
+    const reason = new Error('private');
+    reason.stack = 'private\n    at send (' + filename + ':123:4)';
+    dispatchEvent(new PromiseRejectionEvent('unhandledrejection', { reason, promise: Promise.resolve() }));
+  });
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('#setTab-privacy'));
+  await page.click(inCard('#btnErrorReport'));
+  const field = inCard('.ca-dialog textarea');
+  await page.waitForSelector(field);
+  const preview = await page.$eval(field, (el) => el.value);
+  assert.doesNotMatch(preview, /private|49123456789|token|other.js/);
+  const data = JSON.parse(preview.split('```json')[1].split('```')[0]);
+  assert.equal(data.ha_version, '2026.1');
+  assert.equal(data.client, 'Companion App · Chrome/133');
+  assert.deepEqual(data.js.map((entry) => entry.line), [4, 5, 6, 7, 8, 9, 10, 11, 12, 123]);
+  assert.equal(data.js.at(-1).event, 'unhandledrejection');
+  await page.focus(field);
+  await page.keyboard.down('Control');
+  await page.keyboard.press('Enter');
+  await page.keyboard.up('Control');
+  await page.$eval(field, (el, text) => { el.value = text; }, preview);
+  await page.click(inCard('.ca-dialog [data-copy]'));
+  assert.equal(await page.evaluate(() => window.copied), preview);
+  assert.deepEqual(await page.evaluate(() => window.opened), []);
+  const open = inCard('.ca-dialog [data-act="ok"]');
+  await page.$eval(field, (el) => { el.value = 'Geändert & geprüft #1'; });
+  await page.click(open);
+  const url = new URL(await page.evaluate(() => window.opened[0]));
+  assert.equal(url.searchParams.get('body'), 'Geändert & geprüft #1');
+  assert.ok(url.searchParams.get('title'));
+  await page.$eval(field, (el) => { el.value = 'ü'.repeat(500); });
+  await page.click(open);
+  assert.equal(await page.evaluate(() => window.copied), 'ü'.repeat(500));
+  assert.equal(await page.evaluate(() => window.opened[1]), 'https://github.com/nukleuz80/ha_chatassistant/issues/new');
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new Error('blocked'); };
+    document.execCommand = () => false;
+  });
+  await page.click(open);
+  await page.waitForSelector(inCard('.ca-toast.error'));
+  assert.equal(await page.evaluate(() => window.opened.length), 2);
+  assert.equal(await page.$eval(field, (el) => el.value), 'ü'.repeat(500));
+});
+
+test('Fehler melden nach Sendefehler übernimmt weder Nachricht noch Fehlermeldung', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.mobile);
+  await page.$eval(inCard('chatassistant-messenger'), async (el) => {
+    window.reports = 0;
+    const call = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/messenger/send') throw new Error('privateToken');
+      if (msg.type === 'chatassistant/error_report') {
+        window.reports++;
+        return { logs: [] };
+      }
+      return call(msg);
+    };
+    el.shadowRoot.querySelector('textarea').value = 'privateMessage';
+    await el._send();
+  });
+  assert.equal(await page.evaluate(() => window.reports), 0);
+  await page.click(inMessenger('.ca-toast .ca-report'));
+  const field = await page.waitForSelector(inMessenger('.ca-dialog textarea'));
+  assert.doesNotMatch(await field.evaluate((el) => el.value), /privateToken|privateMessage/);
+  assert.equal(await page.evaluate(() => window.reports), 1);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$(inMessenger('.ca-dialog')), null);
+});
+
+test('Fehler melden ist nur für Administratoren sichtbar', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop, 'xplora-viewer');
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('#setTab-privacy'));
+  await page.waitForSelector(inCard('#btnOpenPrivacyModal'), { visible: true });
+  assert.equal(await page.$(inCard('#btnErrorReport')), null);
+  await page.$eval(card, el => {
+    el._callHistory = [{ timestamp: Date.now(), mode: 'audio', status: 'missed' }];
+  });
+  await page.click(inCard('#tabHistory'));
+  await waitForCard(page, '.history-item');
+  assert.equal(await page.$(inCard('.ca-report-list, .ca-report-entry')), null);
+});
+
+test('Fehler melden aus Anrufen, Protokollen und Klingel-Ereignissen schwärzt auch den Kontext', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile, 'report-logs');
+  await page.$eval(card, (el) => {
+    const call = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = (msg) => msg.type === 'chatassistant/error_report'
+      ? Promise.resolve({ logs: [] }) : call(msg);
+    el._callHistory = ['connected', 'missed', 'private', 'rejected', 'claimed', 'no_answer', 'connected']
+      .map((status, i) => ({
+        status, timestamp: Date.now() - i * 1000, id: 'private' + i, mode: 'audio',
+        peerName: 'private', summary: 'secret +49123456789', snapshotUrl: '',
+      }));
+  });
+  const preview = async (selector) => {
+    await page.click(inCard(selector));
+    const field = inCard('.ca-dialog textarea');
+    await page.waitForSelector(field, { visible: true });
+    const text = await page.$eval(field, el => el.value);
+    assert.doesNotMatch(text, /private|secret|49123456789|demo_front|Testgespräch/);
+    await page.click(inCard('.ca-dialog [data-act="cancel"]'));
+    return JSON.parse(text.split('```json')[1].split('```')[0]).context;
+  };
+  await page.click(inCard('#tabHistory'));
+  assert.equal(await preview('.ca-report-list'), undefined);
+  const calls = await preview('.history-item:nth-child(4) .ca-report-entry');
+  assert.equal(calls.source, 'calls');
+  assert.deepEqual(calls.rows.map(row => [row.status, row.selected]), [
+    ['missed', false], ['unknown', false], ['rejected', true], ['claimed', false], ['no_answer', false],
+  ]);
+  await page.click(inCard('#tabPhone'));
+  await page.$eval(card, el => {
+    el._callLog = { enabled: true, records: [{
+      kind: 'phone', started: 1767225600, direction: 'out', status: 'answered',
+      participants: [{ id: 'tel:private', number: '+49123456789', name: 'secret' }],
+    }] };
+    el._updateView();
+  });
+  assert.deepEqual(await preview('.ca-report-entry'), {
+    source: 'phone', rows: [{ status: 'answered', video: false, outgoing: true, selected: true }],
+  });
+  await page.click(inCard('#tabTranscripts'));
+  await page.$eval(card, el => {
+    el._transcripts = Array.from({ length: 6 }, (_, i) => ({
+      filename: 'private' + i, title: i % 2 ? 'Testgespräch' : 'private',
+      lines: i + 1, preview: ['secret: +49123456789'],
+    }));
+    el._txFilter = 'Testgespräch';
+    el._updateView();
+  });
+  const transcripts = await preview('.ca-tx-item:last-child .ca-report-entry');
+  assert.equal(transcripts.source, 'transcripts');
+  assert.deepEqual(transcripts.rows.map(row => [row.lines, row.selected]), [[2, false], [4, false], [6, true]]);
+  await page.click(inCard('#tabStations'));
+  const latest = await preview('.ca-tx-item .ca-report-entry');
+  assert.deepEqual(latest.rows.map(row => [row.lines, row.selected]), [[1, true]]);
+  await page.click(inCard('[id="cam:demo_front"]'));
+  await page.click(inCard('#cameraHistoryTitle'));
+  await page.waitForSelector(inCard('.ca-camera-events .ca-report-entry'), { visible: true });
+  assert.equal(await preview('.ca-camera-history .ca-report-list'), undefined);
+  assert.deepEqual(await preview('.ca-camera-events .ca-report-entry'), {
+    source: 'doorbell', rows: [
+      { action: 'ring', pushes: ['sent'], selected: true },
+      { action: 'ring', pushes: ['failed'], selected: false },
+    ],
+  });
 });

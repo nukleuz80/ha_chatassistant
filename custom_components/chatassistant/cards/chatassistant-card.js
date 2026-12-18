@@ -891,6 +891,9 @@ const CA_UI_CSS = `
     color: inherit; font-size: var(--ca-fs-md); font-family: inherit; }
   .ca-dialog input:focus, .ca-dialog select:focus, .ca-dialog textarea:focus { outline: none; box-shadow: var(--ca-focus); }
   .ca-dialog textarea { resize: vertical; }
+  .ca-dialog:has([data-copy]) { max-height: 85vh; overflow: auto; box-sizing: border-box; width: min(100%, 560px); }
+  .ca-dialog:has([data-copy]) textarea { min-height: 120px; }
+  .ca-toast button.ca-report, #btnErrorReport { min-height: 44px; min-width: 44px; }
   .ca-dialog[data-multiline] .ca-dialog-actions button { min-height: 44px; }
   .ca-choice-dialog { max-height: 90dvh; overflow: auto; }
   .ca-dialog.ca-choice-dialog input, .ca-dialog.ca-choice-dialog button { min-height: 44px; }
@@ -1210,6 +1213,89 @@ function caCleanRoomMedia(media) {
   };
 }
 
+// Page-local buffer. Never retain error messages, raw stacks, URLs or user agents.
+const caReportErrors = [];
+function caRecordError(event, rejection) {
+  try {
+    const error = rejection ? event.reason : event.error;
+    const frames = rejection ? String(error?.stack || '').slice(0, 4096).split('\n') : [event.filename];
+    const prefix = window.location.origin + '/chatassistant_card/';
+    const frame = frames.find((entry) => entry?.includes(prefix));
+    if (!frame) return;
+    const source = frame.slice(frame.indexOf(prefix) + prefix.length);
+    const match = /^(chatassistant-card|xplora-chat)\.js(?:\?[^\s:)]*)?(?::(\d{1,5}):\d+)?\)?$/.exec(source);
+    if (!match) return;
+    const line = rejection ? Number(match[2]) : event.lineno;
+    const kind = error?.name;
+    caReportErrors.push({
+      file: match[1],
+      line: Number.isInteger(line) && line > 0 && line < 100000 ? line : undefined,
+      kind: ['TypeError', 'SyntaxError', 'ReferenceError', 'RangeError', 'NetworkError'].includes(kind)
+        ? kind : 'Error',
+      event: rejection ? 'unhandledrejection' : 'error',
+    });
+    if (caReportErrors.length > 10) caReportErrors.shift();
+  } catch (_err) { /* A rejection may contain an object with throwing getters. */ }
+}
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('error', (event) => caRecordError(event, false));
+  window.addEventListener('unhandledrejection', (event) => caRecordError(event, true));
+}
+
+function caReportClient(ua) {
+  const match = /(?:Edg|Firefox|FxiOS|CriOS|Chrome|Version)\/\d{1,3}\b/g;
+  const versions = ua.match(match) || [];
+  const browser = versions.find((v) => v.startsWith('Edg/'))
+    || versions.find((v) => !v.startsWith('Version/')) || versions[0] || 'unknown';
+  return (/Home ?Assistant|Hass(Android|iOS)/i.test(ua) ? 'Companion App · ' : '')
+    + browser.replace('Version/', 'Safari/');
+}
+
+// Never copy a log record, transcript line or rendered text into the report.
+function caReportCall(entry) {
+  const statuses = ['answered', 'connected', 'missed', 'declined', 'rejected', 'no_answer', 'quick_reply', 'claimed'];
+  return {
+    status: statuses.includes(entry.status) ? entry.status : 'unknown',
+    video: entry.mode === 'video',
+    outgoing: typeof entry.outgoing === 'boolean' ? entry.outgoing
+      : ['in', 'out'].includes(entry.direction) ? entry.direction === 'out' : undefined,
+  };
+}
+
+async function caErrorReport(root, hass, context) {
+  if (!hass?.user?.is_admin) return;
+  let data;
+  try {
+    data = await hass.callWS({ type: 'chatassistant/error_report' });
+  } catch (_err) {
+    caToast(root, caT('Fehlerbericht konnte nicht geladen werden.'), 'error');
+    return;
+  }
+  const title = caT('Fehler melden');
+  const report = { card: CA_VERSION, client: caReportClient(navigator.userAgent), context, ...data, js: caReportErrors };
+  const value = caT('Was ist passiert?') + '\n\n```json\n' + JSON.stringify(report, null, 2) + '\n```';
+  const base = 'https://github.com/nukleuz80/ha_chatassistant/issues/new';
+  await caDialog(root, {
+    title,
+    message: caT('Prüfe und bearbeite den Bericht. Beim Öffnen erhält GitHub den Text. Lange Berichte werden zum Einfügen kopiert.'),
+    input: { multiline: true, label: title, value, maxLength: 60000, copy: true },
+    confirmText: caT('Auf GitHub öffnen'),
+    onConfirm: async (body) => {
+      const url = base + '?' + new URLSearchParams({ title: 'ChatAssistant ' + CA_VERSION + ' – ' + title, body });
+      if (url.length <= 2000) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      } else {
+        if (!await caCopyText(body)) {
+          caToast(root, caT('Kopieren wird von diesem Browser blockiert.'), 'error');
+          return;
+        }
+        caToast(root, caT('Bericht kopiert. Bitte auf GitHub einfügen.'), 'success');
+        window.open(base, '_blank', 'noopener,noreferrer');
+      }
+    },
+  });
+}
+
 function caToast(root, message, kind = 'info', timeout = 4500) {
   if (root && root.host && typeof root.host._uiRoot === 'function') {
     root = root.host._uiRoot() || root;
@@ -1243,7 +1329,7 @@ function caToast(root, message, kind = 'info', timeout = 4500) {
  */
 function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelText = caT('Abbrechen'),
   danger = false, focusCancel = false, input = null, options = null, choices = null,
-  pre = null, image = null, upload = null, wikiPage = null } = {}) {
+  pre = null, image = null, upload = null, wikiPage = null, onConfirm = null } = {}) {
   return new Promise((resolve) => {
     if (root && root.host && typeof root.host._uiRoot === 'function') {
       root = root.host._uiRoot() || root;
@@ -1267,12 +1353,22 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
         : (input ? `<input type="${caEscape(input.type || 'text')}" placeholder="${caEscape(input.placeholder || '')}" value="${caEscape(input.value || '')}"${input.label ? ` aria-label="${caEscape(input.label)}"` : ''}${input.maxLength ? ` maxlength="${input.maxLength}"` : ''} />` : '')}
       <div class="ca-dialog-actions">
         ${wikiPage ? `<a class="ca-btn-text" href="https://github.com/nukleuz80/ha_chatassistant/wiki/${caEscape(wikiPage)}" target="_blank" rel="noopener noreferrer">${caT('Mehr dazu')}</a>` : ''}
+        ${input?.copy ? `<button type="button" class="ca-btn-text" data-copy>${caT('Kopieren')}</button>` : ''}
         ${cancelText ? `<button type="button" class="ca-btn-text" data-act="cancel">${caEscape(cancelText)}</button>` : ''}
         <button type="button" class="ca-btn-filled ${danger ? 'danger' : ''}" data-act="ok">${caEscape(confirmText)}</button>
       </div></div>`;
     const field = input?.multiline ? back.querySelector('textarea')
       : (back.querySelector('input') || back.querySelector('select'));
     const confirm = back.querySelector('[data-act="ok"]');
+    if (input?.copy) {
+      field.rows = 12;
+      field.spellcheck = false;
+      back.querySelector('[data-copy]').onclick = async () => {
+        const ok = await caCopyText(field.value);
+        if (!ok) field.select();
+        caToast(root, ok ? caT('Kopiert.') : caT('Kopieren wird von diesem Browser blockiert.'), ok ? 'success' : 'error');
+      };
+    }
     let selected = null;
     if (choices) {
       const list = back.querySelector('.ca-choice-list');
@@ -1323,7 +1419,8 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     back.addEventListener('click', (ev) => {
       if (ev.target === back) finish(false);
       const act = ev.target.closest('[data-act]');
-      if (act) finish(act.dataset.act === 'ok');
+      if (act === confirm && onConfirm) onConfirm(field.value);
+      else if (act) finish(act.dataset.act === 'ok');
     });
     back.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {
@@ -1338,7 +1435,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
           (ev.shiftKey ? enabled.at(-1) : enabled[0]).focus();
         }
       }
-      if (ev.key === 'Enter' && !focusCancel && !choices && !wikiPage && !ev.isComposing && ev.target.tagName !== 'BUTTON'
+      if (ev.key === 'Enter' && !onConfirm && !focusCancel && !choices && !wikiPage && !ev.isComposing && ev.target.tagName !== 'BUTTON'
         && !confirm.disabled && (!input?.multiline || ev.ctrlKey || ev.metaKey)) {
         if (input?.multiline) ev.preventDefault();
         finish(true);
@@ -16067,6 +16164,9 @@ class ChatAssistantCard extends HTMLElement {
             letter-spacing: 0.04em;
             text-transform: none;
           }
+          .ca-link:is(.ca-report-list, .ca-report-entry) {
+            min-height: 44px; min-width: 44px; cursor: pointer; border: 0;
+          }
           .ca-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
           @container (max-width: 380px) {
             /* Smaller icons instead of none on phones (v2.58.5) */
@@ -17141,6 +17241,7 @@ class ChatAssistantCard extends HTMLElement {
           <button class="chip-btn" id="phEcho" ${ready ? '' : 'disabled'} title="${caT('Ruft den Echo-Test der App an: du hörst dich selbst')}"><ha-icon icon="mdi:headset"></ha-icon> ${caT('Echo-Test')}</button>
         </div>
       </div>
+      ${this._reportButton()}
       <div class="ca-section-title"><span>${caT('Letzte Festnetz-Anrufe')}</span><span>${recent.length}</span></div>
       <div class="ca-list">
         ${recent.length ? recent.map((r) => {
@@ -17152,6 +17253,7 @@ class ChatAssistantCard extends HTMLElement {
               <div class="ca-row-name"><ha-icon class="ca-i" icon="${icon}"></ha-icon> ${caEscape(r.name)}</div>
               <div class="ca-row-sub">${caMsgDayLabel(d)} ${caFmt({ hour: '2-digit', minute: '2-digit' }).format(d)} · ${statusLabel[r.status] || r.status}${r.talk ? ` · ${caDuration(Math.round(r.talk))}` : ''}${r.name !== r.number && r.number ? ` · ${caEscape(r.number)}` : ''}</div>
             </div>
+            ${this._reportEntry('phone', caReportCall(r), true)}
             ${r.number ? `<div class="ca-row-actions"><button class="ca-icon-btn" data-phone-dial="${caEscape(r.number)}" ${ready ? '' : 'disabled'} title="${caT('Zurückrufen')}" aria-label="${caT('{0} anrufen', caEscape(r.name))}"><ha-icon icon="mdi:phone"></ha-icon></button></div>` : ''}
           </div>`;
         }).join('') : `<div class="ca-empty"><ha-icon icon="mdi:phone-classic"></ha-icon><div>${caT('Noch keine Festnetz-Anrufe.')}</div></div>`}
@@ -17358,6 +17460,7 @@ class ChatAssistantCard extends HTMLElement {
       </div>
       ${camera.kind === 'doorbell' ? `<details class="ca-camera-history" ${safeGetStorage(this._cameraHistoryKey(camera), '') === '1' ? 'open' : ''}>
         <summary id="cameraHistoryTitle">${caT('Letzte Klingel-Ereignisse')} <span></span></summary>
+        ${this._reportButton()}
         <div class="ca-camera-history-status" role="status"></div>
         <table class="ca-camera-events" aria-labelledby="cameraHistoryTitle"></table>
       </details>` : ''}
@@ -17572,7 +17675,7 @@ class ChatAssistantCard extends HTMLElement {
         const ring = rings.find(r => push.ring_id ? r.ring_id === push.ring_id
           : !r.ring_id && (r.action === 'test_ring') === !!push.test
             && r.timestamp <= push.timestamp && push.timestamp - r.timestamp <= 60);
-        if (ring) ring.pushes.push(results[push.result] || caT('Push-Ergebnis unbekannt'));
+        if (ring) ring.pushes.push(typeof push.result === 'string' && Object.hasOwn(results, push.result) ? push.result : 'unknown');
       }
       const days = new Map();
       for (const ring of rings) {
@@ -17582,8 +17685,8 @@ class ChatAssistantCard extends HTMLElement {
         days.get(day).push(`<tr>
           <td><time datetime="${date.toISOString()}" title="${caEscape(formatDate.format(date))}">${formatTime.format(date)}</time></td>
           <td>${ring.action === 'test_ring' ? caT('Testklingeln') : caT('Klingeln')}</td>
-          <td>${ring.pushes.map(caEscape).join('<br>') || '–'}</td>
-          <td>${Number(ring.stations)}</td></tr>`);
+          <td>${ring.pushes.map(result => caEscape(results[result] || caT('Push-Ergebnis unbekannt'))).join('<br>') || '–'}</td>
+          <td>${Number(ring.stations)}${this._reportButton(true, true)}</td></tr>`);
       }
       view.root.querySelector('#cameraHistoryTitle span').textContent = `(${rings.length})`;
       table.innerHTML = rings.length ? `<thead><tr>
@@ -17591,6 +17694,9 @@ class ChatAssistantCard extends HTMLElement {
         <th scope="col">${caT('Push')}</th><th scope="col">${caT('Stationen')}</th>
         </tr></thead>` + [...days].map(([day, rows]) =>
         `<tbody><tr><th scope="rowgroup" colspan="4">${caEscape(day)}</th></tr>${rows.join('')}</tbody>`).join('') : '';
+      this._bindReportEntries(table, 'doorbell', rings.map(ring => ({
+        action: ring.action, pushes: ring.pushes.slice(0, 10),
+      })));
       status.textContent = rings.length
         ? caT('„Stationen“ zählt offene ChatAssistant-Stationen. „Push“ zeigt die Übergabe an Home Assistant. Der Empfang am Handy wird nicht bestätigt.')
         : caT('Keine Klingel-Ereignisse im Logbuch');
@@ -18024,6 +18130,7 @@ class ChatAssistantCard extends HTMLElement {
     if (tab === 'automations' && (!this._hass || !this._hass.user || !this._hass.user.is_admin)) {
       this._currentTab = 'stations';
     }
+    this._reportContext = null;
     let body;
     if (tab.startsWith('chat:') && this._messengerAvailable) {
       if (this._messengerEl) this._messengerEl.module = tab.slice(5);
@@ -18936,6 +19043,10 @@ class ChatAssistantCard extends HTMLElement {
           const i = line.indexOf(': ');
           return i > 0 ? `<div><b>${this._escape(line.slice(0, i))}:</b> ${this._escape(line.slice(i + 2))}</div>` : `<div>${this._escape(line)}</div>`;
         }).join('')}</div>` : ''}
+        ${this._reportEntry('transcripts', {
+          partial: !!item.partial, conference: !!item.conference, test: !!item.test,
+          lines: Number.isInteger(item.lines) && item.lines >= 0 && item.lines <= 100000 ? item.lines : null,
+        })}
         ${count ? `<button type="button" class="ca-subtab ca-tx-suggestions">${count === 1 ? caT('1 Vorschlag') : caT('{0} Vorschläge', count)}</button>` : ''}
       </div>`;
   }
@@ -18943,7 +19054,7 @@ class ChatAssistantCard extends HTMLElement {
   _lastTranscriptHtml() {
     const last = (this._transcripts || [])[0];
     if (!last) return '';
-    return `<div class="ca-section-title"><span>${caT('Letztes Protokoll')}</span><button class="ca-link" id="btnAllTranscripts">${caT('Alle anzeigen')}</button></div>${this._txItemHtml(last, true)}`;
+    return `${this._reportButton()}<div class="ca-section-title"><span>${caT('Letztes Protokoll')}</span><button class="ca-link" id="btnAllTranscripts">${caT('Alle anzeigen')}</button></div>${this._txItemHtml(last, true)}`;
   }
 
   _transcriptsTabHtml() {
@@ -18951,12 +19062,41 @@ class ChatAssistantCard extends HTMLElement {
     const q = (this._txFilter || '').trim().toLowerCase();
     const list = q ? all.filter((t) => [t.title, ...(t.names || []), ...(t.preview || [])].join(' ').toLowerCase().includes(q)) : all;
     return `
+      ${this._reportButton()}
       <div class="ca-note"><ha-icon icon="mdi:closed-caption-outline"></ha-icon><span>${caT('Im Gespräch auf')} <b>CC</b> ${caT('tippen: Nach Zustimmung aller wird mitgeschrieben. Jedes Protokoll lässt sich hier ansehen, herunterladen (Text, Markdown, Untertitel) und vom KI-Assistenten auswerten.')}</span></div>
       ${all.length > 4 ? `<input type="search" class="ca-search" id="txSearch" placeholder="${caT('Protokolle durchsuchen …')}" aria-label="${caT('Protokolle durchsuchen')}" value="${this._escape(this._txFilter || '')}" />` : ''}
       <div class="ca-list">
         ${this._transcriptsLoaded === false ? `<div class="ca-empty"><ha-icon icon="mdi:timer-sand"></ha-icon><div>${caT('Lädt …')}</div></div>` : ''}
         ${list.length ? list.map((t) => this._txItemHtml(t)).join('') : (this._transcriptsLoaded !== false ? `<div class="ca-empty"><ha-icon icon="mdi:text-box-outline"></ha-icon><div>${q ? caT('Nichts gefunden.') : caT('Noch keine Protokolle.')}</div></div>` : '')}
       </div>`;
+  }
+
+  // Collect only safe metadata while rendering, in the same order as the buttons.
+  _reportEntry(source, entry, compact = false) {
+    if (!this._hass?.user?.is_admin) return '';
+    this._reportContext ??= { source, entries: [] };
+    this._reportContext.entries.push(entry);
+    return this._reportButton(true, compact);
+  }
+
+  _reportButton(entry = false, compact = false) {
+    if (!this._hass?.user?.is_admin) return '';
+    const label = entry ? caT('Diesen Fehler melden') : caT('Fehler melden');
+    const content = compact ? '<ha-icon icon="mdi:bug-outline"></ha-icon>' : label;
+    return `<button type="button" class="ca-link ${entry ? 'ca-report-entry' : 'ca-report-list'}" title="${label}" aria-label="${label}">${content}</button>`;
+  }
+
+  _bindReportEntries(container, source, entries) {
+    // Keep the displayed order, including filters, when the list refreshes.
+    container.querySelectorAll('.ca-report-entry').forEach((button, index) => {
+      button.onclick = () => {
+        const start = Math.max(0, index - 2);
+        const rows = entries.slice(start, index + 3).map((entry, offset) => ({
+          ...entry, selected: start + offset === index,
+        }));
+        caErrorReport(this.shadowRoot, this._hass, { source, rows });
+      };
+    });
   }
 
   _historyTabHtml() {
@@ -18969,6 +19109,7 @@ class ChatAssistantCard extends HTMLElement {
     const more = all.length > shown;
     const title = server ? (this._callLog.everything ? caT('Anrufe im Haushalt') : caT('Deine Anrufe auf allen Geräten')) : caT('Anrufe auf diesem Gerät');
     return `
+      ${this._reportButton()}
       <div class="ca-section-title"><span>${title}</span>${count && !server ? `<button class="ca-link" id="btnClearHistory">${caT('Leeren')}</button>` : ''}</div>
       <div class="station-list">
             ${count === 0 ? `
@@ -19031,6 +19172,7 @@ class ChatAssistantCard extends HTMLElement {
                       ` : ''}
                     </div>
                   </div>
+                  ${this._reportEntry('calls', caReportCall(h))}
                   ${h.summary ? `
                     <div class="ca-summary-box">
                       <div class="ca-summary-header">
@@ -19221,6 +19363,10 @@ class ChatAssistantCard extends HTMLElement {
             <ha-icon icon="mdi:cog-transfer-outline"></ha-icon>
             <div class="ca-set-text"><div>${caT('Einstellungen der Integration')}</div><small>${caT('Für alle Geräte: Messenger, Festnetz, Türklingel, KI, Fernverbindung')}</small></div>
             <button class="chip-btn" id="btnOpenIntegration">${caT('Öffnen')}</button>
+          </div>
+          <div class="ca-set-row">
+            <ha-icon icon="mdi:bug-outline"></ha-icon>
+            <button type="button" class="chip-btn" id="btnErrorReport">${caT('Fehler melden')}</button>
           </div>` : ''}
       </div>`)}`;
   }
@@ -19917,6 +20063,14 @@ class ChatAssistantCard extends HTMLElement {
       this.shadowRoot.getElementById(next.id)?.focus();
     };
     this._bindCameraView(container);
+    container.querySelectorAll('.ca-report-list').forEach(button => {
+      button.onclick = () => caErrorReport(this.shadowRoot, this._hass);
+    });
+    if (this._reportContext) {
+      const { source, entries } = this._reportContext;
+      this._bindReportEntries(container, source, entries);
+      this._reportContext = null;
+    }
     container.querySelectorAll('[data-camera-setting]').forEach((button) => {
       button.onclick = () => {
         const camera = this._rt.cameras.find((item) => item.id === button.dataset.cameraSetting);
@@ -20742,6 +20896,8 @@ class ChatAssistantCard extends HTMLElement {
           showSetTab(subtabs[(i + step + subtabs.length) % subtabs.length].dataset.setTab, true);
         };
       });
+      const report = this.shadowRoot.getElementById('btnErrorReport');
+      if (report) report.onclick = () => caErrorReport(this.shadowRoot, this._hass);
       const btnOpenIntegration = this.shadowRoot.getElementById('btnOpenIntegration');
       if (btnOpenIntegration) {
         btnOpenIntegration.onclick = () => {
@@ -23354,7 +23510,18 @@ class ChatAssistantMessenger extends HTMLElement {
         this._onEvent({ type: 'sent', module: chat.module, message: res.message });
       }
     } catch (err) {
-      this._toast(caT('Senden fehlgeschlagen: {0}', (err && err.message) || ''));
+      const toast = caToast(this.shadowRoot, caT('Senden fehlgeschlagen: {0}', err?.message || ''), 'error', 10000);
+      if (toast && this._hass?.user?.is_admin) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ca-report';
+        button.textContent = caT('Fehler melden');
+        button.onclick = () => {
+          toast.remove();
+          caErrorReport(this.shadowRoot, this._hass);
+        };
+        toast.appendChild(button);
+      }
     } finally {
       this._sending = false;
       this._renderComposer();
@@ -27965,6 +28132,13 @@ if (typeof window !== 'undefined') {
 // English texts for caT() (v2.61.9); generated, keep keys identical to the German source.
 function caEnTexts() {
   return {
+    'Fehler melden': 'Report a bug',
+    'Diesen Fehler melden': 'Report this error',
+    'Fehlerbericht konnte nicht geladen werden.': 'Could not load the bug report.',
+    'Was ist passiert?': 'What happened?',
+    'Auf GitHub öffnen': 'Open on GitHub',
+    'Bericht kopiert. Bitte auf GitHub einfügen.': 'Report copied. Paste it on GitHub.',
+    'Prüfe und bearbeite den Bericht. Beim Öffnen erhält GitHub den Text. Lange Berichte werden zum Einfügen kopiert.': 'Review and edit the report. Opening GitHub shares the text with GitHub. Long reports are copied for you to paste.',
     'Xplora-Chat konnte nicht geladen werden.': 'Could not load Xplora chat.',
     'Ungelesene Xplora-Nachrichten': 'Unread Xplora messages',
     'Neue Nachricht von {0}': 'New message from {0}',
