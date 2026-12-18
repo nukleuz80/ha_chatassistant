@@ -701,6 +701,44 @@ class MessageArchive:
             return 0
         return await self._hass.async_add_executor_job(self._record_sync, messages, chat_name)
 
+    def _context_sync(
+        self, module: str, chat_id: str, message_id: str
+    ) -> list[dict[str, Any]]:
+        if not self._path.exists():
+            return []
+        with self._lock, self._connect() as conn:
+            self._purge_expired(conn)
+            hit = conn.execute(
+                """SELECT * FROM messages
+                   WHERE module = ? AND chat_id = ? AND msg_id = ? AND deleted = 0""",
+                (module, chat_id, message_id),
+            ).fetchone()
+            if hit is None:
+                return []
+            # Use the same total order as archive pagination, even within a second.
+            key = (module, chat_id, hit["ts"], hit["pk"])
+            older = conn.execute(
+                """SELECT * FROM messages
+                   WHERE module = ? AND chat_id = ? AND (ts, pk) < (?, ?)
+                   ORDER BY ts DESC, pk DESC LIMIT 20""",
+                key,
+            ).fetchall()
+            newer = conn.execute(
+                """SELECT * FROM messages
+                   WHERE module = ? AND chat_id = ? AND (ts, pk) > (?, ?)
+                   ORDER BY ts, pk LIMIT 20""",
+                key,
+            ).fetchall()
+        return [self._row_to_msg(row) for row in [*reversed(older), hit, *newer]]
+
+    async def async_context(
+        self, module: str, chat_id: str, message_id: str
+    ) -> list[dict[str, Any]]:
+        """Read a local hit and up to 20 neighbours on each side, oldest first."""
+        return await self._hass.async_add_executor_job(
+            self._context_sync, module, chat_id, message_id
+        )
+
     def _get_messages_sync(
         self, module: str, chat_id: str, limit: int, before: str | float | None,
         deleted_only: bool = False,
