@@ -1059,6 +1059,7 @@ class DoorVisit:
         self.speaker: object | None = None
         self.snapshot = False
         self.image = b""
+        self.live_station = ""
         self.auto_station = ""
         self.auto = self.hass.loop.call_later(15, self.automatic)
         self.chat: DoorChat | None = None
@@ -1128,6 +1129,8 @@ class DoorVisit:
                     self.chat and (self.chat.failed or not self.chat.bound())
                 ),
             }
+            if self.live_station:
+                data["event_id"] = self.event_id
             if audio and key == self.owner:
                 data["audio"] = base64.b64encode(audio).decode("ascii")
             send(data)
@@ -1624,11 +1627,13 @@ class DoorbellManager:
             if self.visit is None:
                 self.visit = DoorVisit(self, profile, payload["event_id"])
                 payload["door_assistant"] = True
+        ring_id = uuid.uuid4().hex if profile.notify_targets else ""
         stations = int(self._deliver(profile, payload) or 0)
         self.hass.bus.async_fire(
             EVENT_DOORBELL,
             {
                 "action": "test_ring" if test else "ring",
+                **({"ring_id": ring_id} if ring_id else {}),
                 "profile_id": profile.id,
                 "profile_name": profile.name,
                 "adapter": profile.adapter,
@@ -1652,7 +1657,7 @@ class DoorbellManager:
         if not profile.notify_targets:
             return stations, None
         return stations, self.hass.async_create_task(
-            self._async_push(profile, test=test),
+            self._async_push(profile, ring_id, test=test),
             name=f"chatassistant_doorbell_push_{profile.id}",
         )
 
@@ -1689,7 +1694,7 @@ class DoorbellManager:
         return {"profile": profile.id, "stations": stations, "push": results}
 
     async def _async_push(
-        self, profile: DoorbellProfile, *, test: bool = False
+        self, profile: DoorbellProfile, ring_id: str, *, test: bool = False
     ) -> list[dict[str, str]]:
         """Phone push for when no HA page is open (v2.56.0).
 
@@ -1726,6 +1731,7 @@ class DoorbellManager:
                 EVENT_DOORBELL,
                 {
                     "action": "push",
+                    "ring_id": ring_id,
                     "profile_id": profile.id,
                     "profile_name": profile.name,
                     "target": target,

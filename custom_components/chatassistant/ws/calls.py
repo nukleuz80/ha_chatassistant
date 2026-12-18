@@ -308,6 +308,29 @@ def _camera_stream_name(stream: str) -> str:
     return stream if re.fullmatch(CAMERA_STREAM_NAME_PATTERN, stream) else ""
 
 
+async def live_door_station(
+    manager: SessionManager, connection: ActiveConnection, station_id: str
+) -> str:
+    """Only the opted-in, connected door station can play live speech."""
+    doors = manager.doorbells
+    if not connection.user.is_admin or not doors.pipeline:
+        return ""
+    settings = await doors.settings.async_load() or {}
+    target = str(settings.get("auto_station") or "")
+    station = manager.get_station(target)
+    if (
+        settings.get("enabled")
+        and target != station_id
+        and station
+        and not station.is_remote
+        and station.connection
+        and station.connection.user.is_admin
+        and station.subscription_id is not None
+    ):
+        return target
+    return ""
+
+
 @ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/cameras", vol.Required("station_id"): str}
 )
@@ -321,10 +344,17 @@ async def ws_cameras(
     """List cameras available to the authenticated station."""
     manager = _get_manager(hass)
     can_access = connection.user.permissions.check_entity
+    target = await live_door_station(manager, connection, msg["station_id"])
     cameras = [
         {
             "id": profile.id,
             "kind": "doorbell",
+            **(
+                {"can_talk": True}
+                if target
+                and (not profile.target_stations or target in profile.target_stations)
+                else {}
+            ),
             "name": profile.name,
             "camera_entity": profile.camera_entity,
             "image_entity": profile.image_entity
@@ -465,6 +495,8 @@ def _camera_history(hass: HomeAssistant, profile_id: str) -> list[dict[str, Any]
         for timestamp, raw in session.execute(query):
             event = json.loads(raw)
             row = {"timestamp": timestamp, "action": event["action"]}
+            if isinstance(event.get("ring_id"), str):
+                row["ring_id"] = event["ring_id"]
             if event["action"] == "push":
                 result = event.get("result")
                 row["result"] = (

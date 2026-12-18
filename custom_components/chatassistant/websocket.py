@@ -6,6 +6,7 @@ import asyncio
 import base64
 import re
 from typing import TYPE_CHECKING, Any
+import uuid
 
 if TYPE_CHECKING:
     import probatio as vol
@@ -22,9 +23,11 @@ from homeassistant.components.websocket_api.decorators import (
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant
 
-from .doorbell import VISIT_TYPES, door_bots, door_telegram
+from .doorbell import VISIT_TYPES, DoorVisit, door_bots, door_telegram
 from .transcripts import _private_analysis_logs, read_transcript
 from .ws.calls import (
+    _camera_profiles,
+    live_door_station,
     ws_call_answer,
     ws_call_end,
     ws_call_offer,
@@ -370,6 +373,7 @@ async def ws_door_settings(
         vol.Required("action"): vol.In(
             (
                 "watch",
+                "live",
                 "start",
                 "played",
                 "audio",
@@ -382,6 +386,7 @@ async def ws_door_settings(
                 "relay",
             )
         ),
+        vol.Optional("profile_id"): str,
         vol.Optional("index"): vol.All(int, vol.Range(min=0, max=11)),
         vol.Optional("kind"): vol.In(VISIT_TYPES),
         vol.Optional("pcm"): vol.All(str, vol.Length(max=320000)),
@@ -394,25 +399,60 @@ async def ws_door_visit(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Only registered local admin stations targeted by this ring may participate."""
-    doors = _get_manager(hass).doorbells
-    visit = doors.visit
+    manager = _get_manager(hass)
+    doors = manager.doorbells
     action = msg["action"]
     key = (connection, msg["station_id"])
+    visit = doors.visit
+    if action == "live":
+        target = await live_door_station(manager, connection, key[1])
+        profile = next(
+            (
+                p
+                for p in _camera_profiles(manager, connection, key[1])
+                if p.id == msg.get("profile_id")
+                and (not p.target_stations or target in p.target_stations)
+            ),
+            None,
+        )
+        if not target or not profile or doors.visit:
+            connection.send_error(msg["id"], "invalid_visit", "Invalid visit")
+            return
+        visit = doors.visit = DoorVisit(doors, profile, uuid.uuid4().hex)
+        visit.live_station = target
+        visit.phase = "connecting"
+        visit.peer = key
+        visit.targets = [target, key[1]]
+        manager.send_to_station(
+            target, {"event_type": "door_speaker", "event_id": visit.event_id}
+        )
     valid = False
     if (
         visit
-        and visit.event_id == msg["event_id"]
+        and (action == "live" or visit.event_id == msg["event_id"])
         and (not visit.targets or msg["station_id"] in visit.targets)
     ):
-        if action == "watch" and key not in visit.watchers:
-            settings = await doors.settings.async_load() or {}
-            if (
-                not settings.get("enabled")
-                or doors.visit is not visit
-                or key in visit.watchers
-            ):
-                connection.send_error(msg["id"], "invalid_visit", "Invalid visit")
-                return
+        if action in ("live", "watch") and key not in visit.watchers:
+            if visit.live_station:
+                # The initiator was authorized above. Only the assigned speaker
+                # may join, and it can never transmit microphone audio.
+                if action == "watch":
+                    if key[1] != visit.live_station or visit.owner is not None:
+                        connection.send_error(msg["id"], "invalid_visit", "Invalid visit")
+                        return
+                    visit.owner = key
+                    visit.speaker = visit.peer
+                    visit.phase = "intercom"
+            else:
+                settings = await doors.settings.async_load() or {}
+                if (
+                    not settings.get("enabled")
+                    or doors.visit is not visit
+                    or key in visit.watchers
+                ):
+                    connection.send_error(msg["id"], "invalid_visit", "Invalid visit")
+                    return
+                visit.auto_station = settings.get("auto_station", "")
 
             def cancel() -> None:
                 visit.watchers.pop(key, None)
@@ -420,7 +460,6 @@ async def ws_door_visit(
                     visit.stop()
 
             connection.subscriptions[msg["id"]] = cancel
-            visit.auto_station = settings.get("auto_station", "")
             visit.watchers[key] = lambda data: connection.send_message(
                 event_message(msg["id"], data)
             )
@@ -434,7 +473,7 @@ async def ws_door_visit(
             elif visit.peer is not None:
                 if action == "relay":
                     valid = visit.relay(key, msg.get("pcm", ""))
-                elif action == "switch" and key == visit.peer:
+                elif action == "switch" and key == visit.peer and not visit.live_station:
                     visit.speaker = (
                         visit.peer if visit.speaker == visit.owner else visit.owner
                     )

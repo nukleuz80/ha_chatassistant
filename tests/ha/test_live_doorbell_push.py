@@ -104,6 +104,7 @@ async def test_ring_and_push_land_in_logbook(hass: HomeAssistant) -> None:
     assert ring["stations"] == 0
     assert ring["push_targets"] == ["mobile_app_iphonejb"]
     push = [e for e in events if e["action"] == "push"]
+    assert push[0]["ring_id"] == ring["ring_id"]
     assert [(e["target"], e["result"]) for e in push] == [
         ("mobile_app_iphonejb", "sent")
     ]

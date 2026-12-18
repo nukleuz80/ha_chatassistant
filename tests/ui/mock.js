@@ -220,7 +220,7 @@ const stations = [
 ];
 const doorbell = {
   id: 'demo_front', kind: 'doorbell', name: 'Haustür', camera_entity: 'camera.demo_front',
-  image_entity: 'image.demo_ring', stream: 'demo_front', has_unlock: true,
+  image_entity: 'image.demo_ring', stream: 'demo_front', has_unlock: true, can_talk: true,
 };
 const yard = { id: 'demo_yard', kind: 'camera', name: 'Hof', camera_entity: 'camera.demo_yard' };
 let cameras = params.has('cameras') ? [doorbell, yard] : [];
@@ -624,9 +624,16 @@ async function callWS(message) {
       return {
         42: { reactions: { '👍': ['Mika', 'Noah', 'Kim'] }, reaction_counts: { '👍': 3 }, own_reactions: [] },
       };
+    case 'chatassistant/door_visit':
+      if (message.action === 'relay') {
+        window.uiRelay = { id: message.event_id, size: atob(message.pcm).length };
+      }
+      return {};
     case 'chatassistant/camera_history':
       return { events: [
-        { timestamp: Date.UTC(2026, 0, 14, 23, 24) / 1000, action: 'push', result: 'sent' },
+        { timestamp: Date.UTC(2026, 0, 14, 23, 26) / 1000, action: 'push', result: 'sent', ring_id: 'a' },
+        { timestamp: Date.UTC(2026, 0, 14, 23, 24) / 1000, action: 'ring', stations: 0, ring_id: 'a' },
+        { timestamp: Date.UTC(2026, 0, 14, 17, 24, 1) / 1000, action: 'push', result: 'failed' },
         { timestamp: Date.UTC(2026, 0, 14, 17, 24) / 1000, action: 'ring', stations: 2 },
       ] };
     case 'chatassistant/camera_prepare':
@@ -668,8 +675,12 @@ const hass = {
   connection: Object.assign(new EventTarget(), {
     sendMessagePromise: callWS,
     async subscribeMessage(callback, message) {
+      if (message.type === 'chatassistant/door_visit' && message.action === 'live') {
+        window.uiLiveProfile = message.profile_id;
+        callback({ phase: 'intercom', event_id: 'demo', speaking: true });
+      }
       subscriptions.set(message.type, callback);
-      return () => subscriptions.delete(message.type);
+      return async () => subscriptions.delete(message.type);
     },
   }),
 };
@@ -793,6 +804,10 @@ window.uiMock = {
     this.emitActivity({ type: 'status', ...module });
   },
   xploraCalls,
+  disableTalk() {
+    cameras = [{ ...doorbell, can_talk: false }, yard];
+    emit({ event_type: 'cameras_updated' });
+  },
   updateCameras(ids, reconnect = false) {
     cameras = [doorbell, yard].filter((item) => ids.includes(item.id));
     if (reconnect) hass.connection.dispatchEvent(new Event('ready'));

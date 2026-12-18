@@ -277,11 +277,39 @@ const scenarios = [
     await page.click(inCard(doorbell));
     assert.equal(await page.$eval(inCard(doorbell), (tab) => tab.getAttribute('aria-controls')), 'caHomePanel');
     assert.equal(await page.$eval(inCard('#caHomePanel'), (pane) => pane.getAttribute('aria-labelledby')), 'cam:demo_front');
-    await page.waitForSelector(inCard('.ca-camera-events li'), { visible: true });
-    assert.deepEqual(await page.$$eval(inCard('.ca-camera-events li span'), (rows) => rows.map((row) => row.textContent)),
-      ['Push an Home Assistant übergeben', 'Angezeigt auf 2 Geräten']);
-    assert.deepEqual(await page.$$eval(inCard('.ca-camera-events time'), (times) => times.map((time) => time.textContent)),
-      ['00:24', '14.01. 18:24']);
+    const history = inCard('#cameraHistoryTitle');
+    await waitForCard(page, '.ca-camera-events time');
+    assert.equal(await page.$eval(history, el => el.textContent), 'Letzte Klingel-Ereignisse (2)');
+    assert.equal(await page.$eval(inCard('.ca-camera-history'), el => el.open), false);
+    await page.click(history);
+    assert.deepEqual(await page.$$eval(inCard('.ca-camera-events tbody tr:has(td)'), rows =>
+      rows.map(row => [...row.cells].map(cell => cell.textContent))), [
+      ['00:24', 'Klingeln', 'Übergeben', '0'], ['18:24', 'Klingeln', 'Push fehlgeschlagen', '2'],
+    ]);
+    assert.deepEqual(await page.$$eval(inCard('th[scope=rowgroup]'), rows => rows.map(row => row.textContent)),
+      ['Heute', '14.01.26']);
+    assert.ok(await page.$eval(inCard('.ca-camera-history'), el => el.scrollWidth <= el.clientWidth));
+    await page.click(inCard(camera));
+    assert.equal(await page.$(inCard('#cameraTalk')), null);
+    await page.click(inCard(doorbell));
+    await page.waitForSelector(inCard('.ca-camera-history[open] td'), { visible: true });
+    await page.click(history);
+    const talk = inCard('#cameraTalk');
+    assert.equal(await page.$eval(talk, el => el.textContent.trim()), 'Sprechen');
+    await page.evaluate(() => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        const stream = new AudioContext().createMediaStreamDestination().stream;
+        window.uiMic = stream.getAudioTracks()[0];
+        return stream;
+      };
+    });
+    await page.click(talk);
+    await waitForCard(page, '#cameraTalk[aria-pressed="true"]');
+    assert.equal(await page.evaluate(() => window.uiLiveProfile), 'demo_front');
+    await page.waitForFunction(() => window.uiRelay);
+    assert.deepEqual(await page.evaluate(() => window.uiRelay), { id: 'demo', size: 4096 });
+    await page.click(talk);
+    assert.equal(await page.evaluate(() => window.uiMic.readyState), 'ended');
     await page.waitForFunction(() => document.querySelector('chatassistant-card').shadowRoot
       .querySelector('.doorbell-poster')?.naturalWidth > 0);
     await waitForCard(page, '.doorbell-media[data-phase="poster"] webrtc-camera');
@@ -294,7 +322,7 @@ const scenarios = [
     await page.click(inCard('#cameraUnlock'));
     await page.waitForSelector(inCard('.ca-dialog [data-act="cancel"]'), { visible: true });
     await page.click(inCard('.ca-dialog [data-act="cancel"]'));
-    assert.equal(await page.evaluate(() => window.uiMock.cameraCommands.length), 1);
+    assert.equal(await page.evaluate(() => window.uiMock.cameraCommands.length), 2);
 
     const first = await page.$(inCard('.doorbell-player webrtc-camera'));
     await page.evaluate(() => { window.uiClockOffset = 16000; });
@@ -429,6 +457,9 @@ const scenarios = [
     await page.waitForSelector(inCard(`${doorbell}.ca-camera-ringing`));
     await page.waitForSelector(inDock('#dockDoorbell[hidden]'));
     assert.ok(await dockPlayer.evaluate((player) => !player.isConnected && player.closed));
+    await page.waitForSelector(inCard('#cameraTalk'));
+    await page.evaluate(() => window.uiMock.disableTalk());
+    await page.waitForSelector(inCard('#cameraTalk'), { hidden: true });
     const tabPlayer = await page.waitForSelector(inCard('.doorbell-player webrtc-camera'));
     await page.$eval(card, (el) => el.remove());
     assert.ok(await tabPlayer.evaluate((player) => !player.isConnected && player.closed));

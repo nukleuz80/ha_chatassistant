@@ -42,9 +42,18 @@ Approved residents can intervene via Telegram with a quick reply or their own te
 ## Camera tabs
 
 1. As an administrator, go to **Settings → Devices & services → ChatAssistant → Configure → 🏠 Intercom & card → Cameras**. Add a `camera.*` entity and give the tab a name. If you have go2rtc, you can enter its stream name. Use the same menu to edit or remove a camera.
-2. Open the camera icon in the card. Doorbell profiles with a camera also appear here. A doorbell tab shows recent rings and push delivery status. Where configured, the door control asks before running the unlock script.
-3. Use **Live**, the sound control or full screen in the player. The camera view pauses after two minutes or when you leave it. Use the play button to reopen the live view.
+2. Open the camera icon in the card. Doorbell profiles with a camera also appear here. A doorbell tab shows recent rings and push handoff status. Where configured, the door control asks before running the unlock script.
+3. Use **Live**, **Listen** or full screen in the player. The camera view pauses after two minutes or when you leave it. Use the play button to reopen the live view.
 4. To hide a tab on one device, go to **Settings → Device → Cameras** in the card and choose **Hide** next to the camera.
+
+**Listen** turns on camera audio. Tap **Speak** to talk to the door even before anyone rings. Tap **Stop** to turn off your microphone. Pausing or leaving the view also ends transmission.
+
+**Speak** appears on a second admin station with microphone access when the door assistant is enabled and the admin station configured for automatic takeover at the door is connected. Both stations must be allowed by the doorbell profile. Keep the card open at the door and allow audio playback. Speech plays through that station’s speaker. Its microphone stays off. An existing door conversation takes priority.
+
+**Recent doorbell events** initially shows only the count. Tap the heading to expand the table. The card remembers this choice per device and doorbell. Rings appear newest first, grouped by day, with all associated push results in the same row.
+
+* **Stations** counts the open ChatAssistant stations that were sent the event. Passive directory entries and push destinations are excluded.
+* **Push** shows the handoff to Home Assistant for each destination. **Handed over** can appear even with **0** stations. The card cannot confirm whether a phone displayed the notification. A dash means no matching push result is available.
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_camera_desktop.png" alt="Doorbell camera tab and recent rings on desktop" width="640">
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_camera_mobile.png" alt="Doorbell camera and its controls on a phone" width="300">

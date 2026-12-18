@@ -46,8 +46,17 @@ Freigegebene Bewohner können per Telegram mit Kurztexten oder einer eigenen Ant
 
 1. Öffne als Administrator **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🏠 Hausfunk & Karte → Kameras**. Füge eine `camera.*`-Entität hinzu und gib dem Reiter einen Namen. Wenn du go2rtc verwendest, kannst du dessen Stream-Namen eintragen. Im selben Menü bearbeitest oder entfernst du eine Kamera.
 2. Tippe in der Karte auf das Kamerasymbol. Türklingelprofile mit Kamera erscheinen ebenfalls als Reiter. Ein Türklingel-Reiter zeigt die letzten Klingelereignisse und den Push-Status. Ist ein Türöffner eingerichtet, fragt die Karte nach, bevor sie das Skript startet.
-3. Nutze **Live**, den Tonschalter oder Vollbild im Player. Das Livebild pausiert nach zwei Minuten oder wenn du die Ansicht verlässt. Starte es mit der Wiedergabetaste erneut.
+3. Nutze **Live**, **Zuhören** oder Vollbild im Player. Das Livebild pausiert nach zwei Minuten oder wenn du die Ansicht verlässt. Starte es mit der Wiedergabetaste erneut.
 4. Um den Reiter nur an einem Gerät auszublenden, wähle in der Karte **Einstellungen → Gerät → Kameras** und tippe bei der Kamera auf **Ausblenden**.
+
+**Zuhören** schaltet den Kameraton ein. Mit **Sprechen** kannst du auch ohne vorheriges Klingeln zur Tür sprechen. Tippe auf **Stoppen**, um dein Mikrofon auszuschalten. Beim Verlassen oder Pausieren der Ansicht endet die Übertragung ebenfalls.
+
+**Sprechen** erscheint auf einer zweiten Admin-Station mit Mikrofonzugriff, wenn der Türassistent aktiviert und die für die automatische Übernahme eingerichtete Admin-Station an der Tür verbunden ist. Beide Stationen müssen für das Klingelprofil freigegeben sein. Die Türstation braucht eine offene Karte mit erlaubter Tonwiedergabe. Die Sprache kommt aus ihrem Lautsprecher. Ihr Mikrofon bleibt aus. Ein laufendes Türgespräch hat Vorrang.
+
+**Letzte Klingel-Ereignisse** zeigt zunächst nur die Anzahl. Tippe auf die Überschrift, um die Tabelle zu öffnen. Die Karte merkt sich die Auswahl pro Gerät und Klingel. Die neuesten Einträge stehen oben, gruppiert nach Tag. Jede Zeile enthält ein Klingeln und die zugehörigen Push-Ergebnisse.
+
+* **Stationen** zählt die offenen ChatAssistant-Stationen, an die das Ereignis gesendet wurde. Passive Einträge im Geräteverzeichnis und Push-Ziele zählen nicht mit.
+* **Push** zeigt je Ziel die Übergabe an Home Assistant. Auch bei **0** Stationen kann dort **Übergeben** stehen. Ob das Handy die Nachricht angezeigt hat, erfährt die Karte nicht. Ein Strich bedeutet, dass kein zugehöriges Push-Ergebnis vorliegt.
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_camera_desktop.png" alt="Türklingel-Reiter mit Kamera und letzten Klingelereignissen am Desktop" width="640">
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_camera_mobile.png" alt="Türklingelkamera und Bedienelemente auf einem Handy" width="300">

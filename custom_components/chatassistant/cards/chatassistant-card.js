@@ -8105,10 +8105,10 @@ class ChatAssistantDock extends HTMLElement {
     if (this._rt) this._rt.state._doorbell = this._doorbell;
   }
 
-  async _watchVisit(host) {
+  async _watchVisit(host, live = null) {
     const { _hass: hass, _stationId: station_id } = this._rt.state;
-    const event_id = this._doorbell.event_id;
-    if (!hass?.user?.is_admin) return;
+    const event_id = live ? live.event_id || '' : this._doorbell.event_id;
+    if (!hass?.user?.is_admin) return live?.onEnd?.();
     const request = { type: 'chatassistant/door_visit', station_id, event_id };
     const send = (action, data = {}) => hass.callWS({ ...request, action, ...data });
     let disposed = false, unsubscribe, context, microphone, capture, source, phase;
@@ -8139,15 +8139,35 @@ class ChatAssistantDock extends HTMLElement {
       window.removeEventListener('pagehide', dispose);
       release();
       unsubscribe?.().catch(() => {});
-      host.replaceChildren();
+      if (live) {
+        clearTimeout(live.timer);
+        live.onEnd?.();
+      } else host.replaceChildren();
     };
-    this._disposeVisit = dispose;
+    if (live) {
+      live.dispose = dispose;
+      live.timer = setTimeout(() => fail(), 12000);
+    } else this._disposeVisit = dispose;
     hass.connection.addEventListener?.('disconnected', dispose);
     window.addEventListener('pagehide', dispose);
     const fail = () => {
       if (disposed) return;
       dispose();
       caToast(this.shadowRoot, caT('Türassistent nicht verfügbar'), 'error');
+    };
+    const openMicrophone = async expectedPhase => {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, channelCount: 1 },
+      });
+      if (disposed || phase !== expectedPhase) {
+        stream.getTracks().forEach(track => track.stop());
+        release();
+        return false;
+      }
+      microphone = stream;
+      microphone.getAudioTracks()[0].addEventListener('ended', fail, { once: true });
+      microphone.getAudioTracks()[0].enabled = false;
+      return true;
     };
     const start = async (talk = false) => {
       // A manual tap can unlock audio if autoplay suspended the timer start.
@@ -8160,23 +8180,13 @@ class ChatAssistantDock extends HTMLElement {
         context = new AudioContext({ sampleRate: 16000 });
         await Promise.all([context.resume(), talk ? send('talk') : undefined]);
         if (disposed) return;
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, channelCount: 1 },
-        });
-        if (disposed || phase !== (talk ? 'intercom' : 'ready')) {
-          stream.getTracks().forEach(track => track.stop());
-          release();
-          return;
-        }
-        microphone = stream;
-        microphone.getAudioTracks()[0].addEventListener('ended', fail, { once: true });
-        microphone.getAudioTracks()[0].enabled = false;
+        if (!await openMicrophone(talk ? 'intercom' : 'ready')) return;
         if (!talk) await send('start');
         else if (transmitting) listen(true);
       } catch { fail(); }
     };
-    const listen = (live = false) => {
-      const samples = new Int16Array(live ? 2048 : 16000 * 6);
+    const listen = (relay = false) => {
+      const samples = new Int16Array(relay ? 2048 : 16000 * 6);
       let offset = 0;
       microphone.getAudioTracks()[0].enabled = true;
       source = context.createMediaStreamSource(microphone);
@@ -8188,7 +8198,7 @@ class ChatAssistantDock extends HTMLElement {
         for (const sample of event.inputBuffer.getChannelData(0)) {
           samples[offset++] = Math.max(-32768, Math.min(32767, sample * 32768));
           if (offset === samples.length) {
-            if (live) {
+            if (relay) {
               offset = 0;
               send('relay', { pcm: caBytesToBase64(new Uint8Array(samples.buffer)) })
                 .catch(() => { if (transmitting) fail(); });
@@ -8209,6 +8219,20 @@ class ChatAssistantDock extends HTMLElement {
     const update = async state => {
       if (disposed) return;
       try {
+        if (live && !state.pcm) {
+          request.event_id = state.event_id;
+          phase = state.phase;
+          if (phase === 'connecting') return;
+          if (phase !== 'intercom') return dispose();
+          clearTimeout(live.timer);
+          if (live.profile_id && state.speaking && !transmitting) {
+            transmitting = true;
+            if (!await openMicrophone('intercom')) return;
+            listen(true);
+            live.onAir();
+          }
+          return;
+        }
         if (state.automatic) {
           if (phase === 'ready') await start();
           return;
@@ -8315,9 +8339,19 @@ class ChatAssistantDock extends HTMLElement {
       } catch { fail(); }
     };
     try {
-      unsubscribe = await hass.connection.subscribeMessage(update, { ...request, action: 'watch' });
+      if (live) {
+        context = new AudioContext({ sampleRate: 16000 });
+        await context.resume();
+        if (disposed) return;
+      }
+      const action = live?.profile_id
+        ? { action: 'live', profile_id: live.profile_id } : { action: 'watch' };
+      unsubscribe = await hass.connection.subscribeMessage(update, { ...request, ...action });
       if (disposed) await unsubscribe();
-    } catch { dispose(); }
+    } catch {
+      if (live) fail();
+      else dispose();
+    }
   }
 
   _renderDoorbell() {
@@ -9932,6 +9966,13 @@ class ChatAssistantCard extends HTMLElement {
         }
         break;
 
+      case 'door_speaker':
+        // Playback only. The door microphone is never opened by a live request.
+        if (this._rt?.allowsIncoming('doorbell') && !this._call && !this._isDnd && !this._quiet) {
+          void this._rt.dock?._watchVisit(null, { event_id: event.event_id });
+        }
+        break;
+
       case 'visit_ring':
         if (this._rt?.allowsIncoming('doorbell') && !this._quiet && !this._isDnd) {
           this._audioSynth?.playRingChime(caRingtonePref('call'), true);
@@ -9961,7 +10002,12 @@ class ChatAssistantCard extends HTMLElement {
         const stationsKey = JSON.stringify(event.stations || []);
         const stationsChanged = stationsKey !== this._stationsKey;
         this._stationsKey = stationsKey;
+        const previousCount = this._stations.length;
         this._stations = (event.stations || []).filter((s) => s.station_id !== this._stationId);
+        if (previousCount !== this._stations.length
+            && this._rt?.uiCards().some(card => card._cameraView?.camera.kind === 'doorbell')) {
+          this._rt.refreshCameras();
+        }
         this._ensureUniqueName();
         this._stations.filter((s) => s.friend_id).forEach((s) => this._warnCriticalVersion(this._stationVersionCompat(s), s.station_id));
         // The call views do not show the station list; rebuilding them would
@@ -15871,9 +15917,12 @@ class ChatAssistantCard extends HTMLElement {
           .ca-camera-actions { display: flex; flex-wrap: wrap; gap: 8px; }
           .ca-camera-actions button[hidden] { display: none; }
           .ca-camera-actions button, .ca-camera-setting button { min-height: 44px; min-width: 44px; }
-          .ca-camera-view h3 { margin: 4px 0; font-size: var(--ca-fs-sm); }
-          .ca-camera-events { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
-          .ca-camera-events li { display: flex; flex-wrap: wrap; gap: 3px 12px; }
+          .ca-camera-history summary { cursor: pointer; min-height: 44px; line-height: 44px; font-weight: 600; }
+          .ca-camera-events { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+          .ca-camera-events :is(th, td) { text-align: start; padding: 6px 3px; overflow-wrap: anywhere; }
+          .ca-camera-events th[scope=rowgroup] { background: var(--secondary-background-color); }
+          .ca-camera-events td { border-bottom: 1px solid var(--divider-color); }
+          .ca-camera-events time { white-space: nowrap; }
           .ca-camera-events time, .ca-camera-history-status { color: var(--ca-subtext); }
           .ca-section-title {
             display: flex;
@@ -17159,6 +17208,15 @@ class ChatAssistantCard extends HTMLElement {
     if (!this._call && !this._directChat) this._updateView();
   }
 
+  _cameraViewKey(camera) {
+    // A speaker connecting or leaving must not interrupt the video.
+    return camera && JSON.stringify({ ...camera, can_talk: undefined });
+  }
+
+  _cameraHistoryKey(camera) {
+    return `chatassistant_camera_history:${this._stationId}:${camera.id}`;
+  }
+
   _cameraTabHtml(camera) {
     return `<section class="ca-camera-view">
       <div class="doorbell-media" data-phase="poster">
@@ -17168,15 +17226,18 @@ class ChatAssistantCard extends HTMLElement {
       </div>
       <div class="ca-camera-actions">
         <button type="button" class="chip-btn" id="cameraFullscreen"><ha-icon icon="mdi:fullscreen"></ha-icon> ${caT('Vollbild')}</button>
-        <button type="button" class="chip-btn" id="cameraSound" aria-pressed="false" disabled><ha-icon icon="mdi:volume-off"></ha-icon> ${caT('Ton')}</button>
+        <button type="button" class="chip-btn" id="cameraSound" aria-pressed="false" disabled><ha-icon icon="mdi:volume-off"></ha-icon> ${caT('Zuhören')}</button>
+        ${camera.kind === 'doorbell' && this._rt?.dock && this._hass?.user?.is_admin
+          && window.AudioContext && navigator.mediaDevices?.getUserMedia
+          ? `<button type="button" class="chip-btn" id="cameraTalk" aria-pressed="false" ${camera.can_talk ? '' : 'hidden'}><ha-icon icon="mdi:microphone"></ha-icon> <span>${caT('Sprechen')}</span></button>` : ''}
         <button type="button" class="chip-btn" id="cameraResume" hidden><ha-icon icon="mdi:play"></ha-icon> ${caT('Weiter ansehen')}</button>
         ${camera.has_unlock ? `<button type="button" class="chip-btn" id="cameraUnlock"><ha-icon icon="mdi:door-open"></ha-icon> ${caT('Tür öffnen')}</button>` : ''}
       </div>
-      ${camera.kind === 'doorbell' ? `<section aria-labelledby="cameraHistoryTitle">
-        <h3 id="cameraHistoryTitle">${caT('Letzte Klingel-Ereignisse')}</h3>
+      ${camera.kind === 'doorbell' ? `<details class="ca-camera-history" ${safeGetStorage(this._cameraHistoryKey(camera), '') === '1' ? 'open' : ''}>
+        <summary id="cameraHistoryTitle">${caT('Letzte Klingel-Ereignisse')} <span></span></summary>
         <div class="ca-camera-history-status" role="status"></div>
-        <ul class="ca-camera-events"></ul>
-      </section>` : ''}
+        <table class="ca-camera-events" aria-labelledby="cameraHistoryTitle"></table>
+      </details>` : ''}
     </section>`;
   }
 
@@ -17186,10 +17247,15 @@ class ChatAssistantCard extends HTMLElement {
     const previousTabs = container.querySelector('.ca-tabs');
     const focusedTab = previousTabs?.contains(this.shadowRoot.activeElement)
       ? this.shadowRoot.activeElement.id : null;
-    if (!view || view.key !== JSON.stringify(camera) || !view.root.isConnected) {
+    if (!view || view.key !== this._cameraViewKey(camera) || !view.root.isConnected) {
       this._disposeCameraView();
       container.innerHTML = html;
     } else {
+      const talk = view.root.querySelector('#cameraTalk');
+      if (talk) {
+        talk.hidden = !camera.can_talk;
+        if (talk.hidden) view.live?.dispose();
+      }
       // Keep the live player connected while the surrounding home view updates.
       const pane = view.root.parentElement;
       const template = document.createElement('template');
@@ -17213,7 +17279,7 @@ class ChatAssistantCard extends HTMLElement {
     const root = container.querySelector('.ca-camera-view');
     const camera = this._cameraForTab();
     if (!root || !camera || this._cameraView?.root === root) return;
-    const view = { root, camera, key: JSON.stringify(camera) };
+    const view = { root, camera, key: this._cameraViewKey(camera) };
     this._cameraView = view;
     const fullscreen = root.querySelector('#cameraFullscreen');
     const sound = root.querySelector('#cameraSound');
@@ -17245,12 +17311,37 @@ class ChatAssistantCard extends HTMLElement {
       sound.setAttribute('aria-pressed', String(!soundOn));
       sound.querySelector('ha-icon').setAttribute('icon', soundOn ? 'mdi:volume-off' : 'mdi:volume-high');
     };
+    const history = root.querySelector('.ca-camera-history');
+    if (history) history.ontoggle = () => safeSetStorage(this._cameraHistoryKey(camera), history.open ? '1' : '0');
+    const talk = root.querySelector('#cameraTalk');
+    if (talk) talk.onclick = () => {
+      if (view.live) return view.live.dispose();
+      const label = talk.querySelector('span');
+      label.textContent = caT('Abbrechen');
+      view.live = {
+        profile_id: camera.id,
+        onAir: () => {
+          talk.setAttribute('aria-pressed', 'true');
+          label.textContent = caT('Stoppen');
+        },
+        onEnd: () => {
+          view.live = null;
+          talk.setAttribute('aria-pressed', 'false');
+          label.textContent = caT('Sprechen');
+        },
+      };
+      void this._rt.dock._watchVisit(null, view.live);
+    };
     const unlock = root.querySelector('#cameraUnlock');
     if (unlock) unlock.onclick = () => this._unlockCameraView(view, unlock);
     if (camera.kind === 'doorbell') this._rt?.transferDoorbellToCamera(this, camera.id);
     if (this._cameraPaused || document.hidden) this._pauseCameraView();
     else this._startCameraView(view);
-    if (camera.kind === 'doorbell') this._loadCameraHistory(view);
+    if (camera.kind === 'doorbell') {
+      this._loadCameraHistory(view);
+      // The speaker may have connected since the camera list was loaded.
+      this._rt?.refreshCameras();
+    }
   }
 
   _cameraCommand(type, view) {
@@ -17263,6 +17354,8 @@ class ChatAssistantCard extends HTMLElement {
     if (document.hidden || view !== this._cameraView || view.player) return;
     this._cameraPaused = false;
     view.root.querySelector('#cameraResume').hidden = true;
+    const talk = view.root.querySelector('#cameraTalk');
+    if (talk) talk.disabled = false;
     view.player = new CaCameraPlayer(view.root, view.camera, () => this._hass, true);
     view.player.onLive = () => { view.root.querySelector('#cameraSound').disabled = false; };
     view.player.onAutoMute = () => {
@@ -17294,6 +17387,9 @@ class ChatAssistantCard extends HTMLElement {
     sound.disabled = true;
     sound.setAttribute('aria-pressed', 'false');
     sound.querySelector('ha-icon').setAttribute('icon', 'mdi:volume-off');
+    view.live?.dispose();
+    const talk = view.root.querySelector('#cameraTalk');
+    if (talk) talk.disabled = true;
     view.root.querySelector('#cameraResume').hidden = false;
   }
 
@@ -17333,34 +17429,48 @@ class ChatAssistantCard extends HTMLElement {
 
   async _loadCameraHistory(view) {
     const status = view.root.querySelector('.ca-camera-history-status');
-    const list = view.root.querySelector('.ca-camera-events');
+    const table = view.root.querySelector('.ca-camera-events');
     try {
       const { events = [] } = await this._cameraCommand('history', view);
       if (view !== this._cameraView) return;
       const today = new Date();
       const formatTime = caFmt({ timeStyle: 'short' });
       const formatDate = caFmt({ dateStyle: 'short', timeStyle: 'short' });
-      const formatDay = caFmt({ day: '2-digit', month: '2-digit' });
+      const formatDay = caFmt({ dateStyle: 'short' });
       const results = {
-        sent: caT('Push an Home Assistant übergeben'),
+        sent: caT('Übergeben'),
         missing: caT('Push-Dienst fehlt'),
         failed: caT('Push fehlgeschlagen'),
       };
-      list.innerHTML = events.slice(0, 10).map((event) => {
-        const date = new Date(event.timestamp * 1000);
-        const time = formatTime.format(date);
-        const label = date.toDateString() === today.toDateString() ? time
-          : date.getFullYear() === today.getFullYear() ? `${formatDay.format(date)} ${time}`
-          : formatDate.format(date);
-        const description = event.action === 'push'
-          ? (results[event.result] || caT('Push-Ergebnis unbekannt'))
-          : (event.action === 'test_ring'
-            ? caT('Testklingeln · angezeigt auf {0} Geräten', event.stations)
-            : caT('Angezeigt auf {0} Geräten', event.stations));
-        return `<li><time datetime="${date.toISOString()}" title="${caEscape(formatDate.format(date))}">${caEscape(label)}</time>
-          <span>${caEscape(event.action === 'push' && event.test ? caT('{0} (Test)', description) : description)}</span></li>`;
-      }).join('');
-      status.textContent = events.length ? '' : caT('Keine Klingel-Ereignisse im Logbuch');
+      const rings = events.filter(e => e.action === 'ring' || e.action === 'test_ring')
+        .sort((a, b) => b.timestamp - a.timestamp).map(event => ({ ...event, pushes: [] }));
+      for (const push of events.filter(e => e.action === 'push')) {
+        // Old logbook entries lack an ID. Match only a recent ring of the same kind.
+        const ring = rings.find(r => push.ring_id ? r.ring_id === push.ring_id
+          : !r.ring_id && (r.action === 'test_ring') === !!push.test
+            && r.timestamp <= push.timestamp && push.timestamp - r.timestamp <= 60);
+        if (ring) ring.pushes.push(results[push.result] || caT('Push-Ergebnis unbekannt'));
+      }
+      const days = new Map();
+      for (const ring of rings) {
+        const date = new Date(ring.timestamp * 1000);
+        const day = date.toDateString() === today.toDateString() ? caT('Heute') : formatDay.format(date);
+        if (!days.has(day)) days.set(day, []);
+        days.get(day).push(`<tr>
+          <td><time datetime="${date.toISOString()}" title="${caEscape(formatDate.format(date))}">${formatTime.format(date)}</time></td>
+          <td>${ring.action === 'test_ring' ? caT('Testklingeln') : caT('Klingeln')}</td>
+          <td>${ring.pushes.map(caEscape).join('<br>') || '–'}</td>
+          <td>${Number(ring.stations)}</td></tr>`);
+      }
+      view.root.querySelector('#cameraHistoryTitle span').textContent = `(${rings.length})`;
+      table.innerHTML = rings.length ? `<thead><tr>
+        <th scope="col">${caT('Zeit')}</th><th scope="col">${caT('Ereignis')}</th>
+        <th scope="col">${caT('Push')}</th><th scope="col">${caT('Stationen')}</th>
+        </tr></thead>` + [...days].map(([day, rows]) =>
+        `<tbody><tr><th scope="rowgroup" colspan="4">${caEscape(day)}</th></tr>${rows.join('')}</tbody>`).join('') : '';
+      status.textContent = rings.length
+        ? caT('„Stationen“ zählt offene ChatAssistant-Stationen. „Push“ zeigt die Übergabe an Home Assistant. Der Empfang am Handy wird nicht bestätigt.')
+        : caT('Keine Klingel-Ereignisse im Logbuch');
     } catch {
       if (view === this._cameraView) status.textContent = caT('Klingel-Ereignisse konnten nicht geladen werden.');
     }
@@ -28133,14 +28243,17 @@ function caEnTexts() {
     'Weiter ansehen': 'Keep watching',
     'Livebild pausiert': 'Live view paused',
     'Vollbild ist auf diesem Gerät nicht verfügbar.': 'Full screen is unavailable on this device.',
+    'Zeit': 'Time',
+    'Ereignis': 'Event',
+    'Push': 'Push',
+    'Übergeben': 'Handed over',
+    'Klingeln': 'Ring',
+    'Testklingeln': 'Test ring',
+    '„Stationen“ zählt offene ChatAssistant-Stationen. „Push“ zeigt die Übergabe an Home Assistant. Der Empfang am Handy wird nicht bestätigt.': '“Stations” counts open ChatAssistant stations. “Push” shows handoff to Home Assistant. Phone receipt is unconfirmed.',
     'Letzte Klingel-Ereignisse': 'Recent doorbell events',
-    'Angezeigt auf {0} Geräten': 'Shown on {0} devices',
-    'Testklingeln · angezeigt auf {0} Geräten': 'Test ring · shown on {0} devices',
-    'Push an Home Assistant übergeben': 'Push handed to Home Assistant',
     'Push-Dienst fehlt': 'Push service missing',
     'Push fehlgeschlagen': 'Push failed',
     'Push-Ergebnis unbekannt': 'Unknown push result',
-    '{0} (Test)': '{0} (test)',
     'Keine Klingel-Ereignisse im Logbuch': 'No doorbell events in the logbook',
     'Klingel-Ereignisse konnten nicht geladen werden.': 'Could not load doorbell events.',
     'Kamera-Reiter': 'Camera tab',
