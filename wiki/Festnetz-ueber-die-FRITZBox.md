@@ -85,6 +85,16 @@ Die Nebenstelle ist ab Werk aus und funktioniert ohne offene Karte. Nach dem Ein
 
 Bei mehrdeutiger Zuordnung, fehlender lokaler Engine oder ungeeignetem Modell endet der Anruf ohne Cloud-Ausweichweg. ChatAssistant speichert das Gespräch nicht und gibt weder Fragen noch Antworten über Telefonereignisse oder Logs aus. Auflegen beendet die Verarbeitung.
 
+### Sonnenstand per Telefontaste
+
+Der Kurzbefehl ist ab Werk aus. Er liest ausschließlich den Zustand von `sun.sun` und sagt am Hörer an, ob die Sonne über oder unter dem Horizont steht oder der Zustand unbekannt ist. Türöffnen, andere Entitäten und Dienstaufrufe sind gesperrt.
+
+1. Nutze die oben beschriebene lokale `*44`-Pipeline und die Telefon-App mit DTMF-Unterstützung. Stelle am SIP-Telefon DTMF nach RFC 4733 ein.
+2. Lege in der `secrets.yaml` von Home Assistant den Schlüssel `chatassistant_sun_pin` mit einer eigenen zufälligen sechsstelligen PIN in Anführungszeichen an. Verwende diese PIN nirgendwo sonst. Wer den unverschlüsselten RTP-Verkehr im Netz mitlesen kann, kann auch die Tasten erkennen. Entferne den Schlüssel zum Abschalten. Änderungen gelten ab dem nächsten Anruf.
+3. Wähle `*44` und warte den Hinweis ab. Gib vor der ersten Sprachfrage die sechs Ziffern und direkt danach `*1#` ein. Ab der ersten Taste hast du zehn Sekunden. Pro Anruf gibt es einen Versuch. Lege nach der Ansage auf.
+
+Unvollständige, ungültige oder verspätete Eingaben bleiben ohne Antwort. Nach drei falschen PINs ist die Abfrage fünf Minuten für die gesamte Nebenstelle gesperrt, auch bei parallelen und neuen Anrufen. Die Sperre gilt bis zum Ablauf oder bis die Integration neu geladen wird. Sprachfragen bleiben bei einem neuen Anruf möglich.
+
 ## Sensoren & Automationen
 
 * **`binary_sensor.chatassistant_hub_festnetz_verbunden`** (`phone_connected`): `on`, wenn die App verbunden und eine SIP-Leitung registriert ist. Attribute: `app_connected`, `registered`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`.

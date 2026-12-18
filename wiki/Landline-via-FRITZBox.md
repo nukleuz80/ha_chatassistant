@@ -85,6 +85,16 @@ The extension is off by default and works without an open card. Once enabled, it
 
 If the name is ambiguous, a local engine is missing or the model is unsuitable, the call ends without a cloud fallback. ChatAssistant does not store the conversation or include questions or replies in phone events or logs. Hanging up stops processing.
 
+### Check the sun position from the keypad
+
+This shortcut is off by default. It only reads `sun.sun`. The handset announces whether the sun is above or below the horizon or its position is unknown. The keypad cannot unlock doors, query other entities or call services.
+
+1. Set up the local `*44` pipeline above and use the phone app with DTMF support. Select RFC 4733 for DTMF on your SIP phone.
+2. In Home Assistant’s `secrets.yaml`, set `chatassistant_sun_pin` to a random six-digit PIN in quotes. Use a unique PIN. Anyone who can monitor unencrypted RTP traffic on the network can also see the keys. Remove the key to disable the shortcut. Changes apply from the next call.
+3. Dial `*44` and wait for the notice to finish. Before asking a voice question, enter the six digits followed immediately by `*1#`. You have ten seconds from the first key and one attempt per call. Hang up after the announcement.
+
+Incomplete, invalid or late entries receive no response. Three incorrect PINs block the shortcut for five minutes across the entire extension, including concurrent and new calls. The block ends when the timer expires or the integration reloads. Voice questions remain available on a new call.
+
 ## Sensors & Automations
 
 * **`binary_sensor.chatassistant_hub_landline_connected`** (`phone_connected`): `on` when the add-on responds and is registered with the FRITZ!Box. Attributes: `app_connected`, `registered`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`.
