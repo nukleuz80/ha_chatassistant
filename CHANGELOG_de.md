@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [3.0.0-beta.9] - 2026-12-18
+
+### ✨ Neu
+- **Mehrfachauswahl im Chat:** Mehrere Nachrichten auf einmal auswählen und löschen oder weiterleiten.
+- **Mitglieder markieren:** In der Gruppenverwaltung lassen sich Mitglieder mit Tags versehen.
+
+### 🐛 Behoben
+- Eine abgelaufene persönliche Stummschaltung wirkte im Chat weiter. Jetzt meldet der Chat wieder wie gewohnt.
+
+### 📚 Doku
+- Neue Wiki-Seite „Assist-Nebenstelle“ mit Schritt-für-Schritt-Test für `*44`.
+- Wiki auf den aktuellen Stand gebracht: veraltete Hinweise korrigiert, neue Funktionen bis beta.8 ergänzt.
+
+---
+
 ## [3.0.0-beta.8] - 2026-12-18
 
 ### ✨ Neu

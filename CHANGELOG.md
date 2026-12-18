@@ -4,6 +4,21 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [3.0.0-beta.9] - 2026-12-18
+
+### ✨ New
+- **Multi-select in chats:** select several messages at once and delete or forward them.
+- **Member tags:** group management lets you tag members.
+
+### 🐛 Fixed
+- An expired personal mute kept a chat silent. The chat notifies again as usual.
+
+### 📚 Docs
+- New wiki page "Assist extension" with a step-by-step test for `*44`.
+- Wiki brought up to date: outdated notes corrected, features up to beta.8 added.
+
+---
+
 ## [3.0.0-beta.8] - 2026-12-18
 
 ### ✨ New
