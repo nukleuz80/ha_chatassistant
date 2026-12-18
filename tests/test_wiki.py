@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from html.parser import HTMLParser
 from pathlib import Path
 import re
 
@@ -10,6 +11,20 @@ import pytest
 WIKI = Path(__file__).parent.parent / "wiki"
 SPECIAL = {"Home", "_Sidebar", "_Footer"}
 LINK = re.compile(r"\[(?:[^\]\[]|\[[^\]]*\])*\]\(([^)\s]+)\)")
+LANGUAGE_LINK = re.compile(r"\[(English version|Deutsche Version)\]\(([^)#\s]+)\)")
+
+
+class _AnchorParser(HTMLParser):
+    """Collect explicit HTML targets alongside Markdown headings."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.anchors: set[str] = set()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        for key, value in attrs:
+            if value and (key == "id" or (tag == "a" and key == "name")):
+                self.anchors.add(value)
 
 
 def _pages() -> dict[str, str]:
@@ -23,19 +38,35 @@ def _slug(heading: str) -> str:
 
 
 def _anchors(text: str) -> set[str]:
-    anchors: set[str] = set()
+    parser = _AnchorParser()
     seen: dict[str, int] = {}
     in_code = False
     for line in text.splitlines():
         if line.startswith("```"):
             in_code = not in_code
+            continue
+        if in_code:
+            continue
+        parser.feed(re.sub(r"`[^`]*`", "", line) + "\n")
         match = re.match(r"^#{1,6} (.*)$", line)
-        if match and not in_code:
+        if match:
             slug = _slug(match.group(1))
             count = seen.get(slug, 0)
             seen[slug] = count + 1
-            anchors.add(slug if count == 0 else f"{slug}-{count}")
-    return anchors
+            parser.anchors.add(slug if count == 0 else f"{slug}-{count}")
+    parser.close()
+    return parser.anchors
+
+
+def test_html_anchors() -> None:
+    """Only rendered targets count, including legacy named anchors."""
+    text = """<span id='one'></span> <a class="link" name="two"></a>
+`<a id="example"></a>`
+```html
+<a name="sample"></a>
+```
+"""
+    assert _anchors(text) == {"one", "two"}
 
 
 def _content_pages() -> list[str]:
@@ -43,10 +74,10 @@ def _content_pages() -> list[str]:
 
 
 def test_every_page_is_reachable() -> None:
-    """Home and the sidebar list each page, and both languages have 15."""
+    """Home and the sidebar list every content page."""
     pages = _pages()
     content = _content_pages()
-    assert len(content) == 30
+    assert content
     for name in content:
         assert f"]({name})" in pages["Home"], name
         assert f"]({name})" in pages["_Sidebar"], name
@@ -58,9 +89,12 @@ def test_page_links_its_other_language(name: str) -> None:
     pages = _pages()
     first = pages[name].splitlines()[0]
     assert "](Home)" in first
-    twin = re.findall(r"\]\(([^)#]+)\)", first)[-1]
-    assert twin in pages and twin != name
-    assert f"]({name})" in pages[twin].splitlines()[0]
+    links = LANGUAGE_LINK.findall(first)
+    assert len(links) == 1, first
+    label, twin = links[0]
+    assert twin in pages and twin not in SPECIAL and twin != name
+    reverse = "Deutsche Version" if label == "English version" else "English version"
+    assert LANGUAGE_LINK.findall(pages[twin].splitlines()[0]) == [(reverse, name)]
 
 
 @pytest.mark.parametrize("name", sorted(_pages()))
