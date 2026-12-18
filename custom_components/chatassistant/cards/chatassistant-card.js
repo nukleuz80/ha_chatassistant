@@ -22135,6 +22135,7 @@ class ChatAssistantMessenger extends HTMLElement {
       }
       if (mod.status === 'pairing' && this._qrTimer) this._fetchQr();
       if (this._open?.module === mod.key) {
+        if (this._selection) this._syncSelection();
         this._renderComposer();
         if (this._attachPop) {
           if (this._hasAttachmentMenu()) this._openAttachPop();
@@ -22175,7 +22176,8 @@ class ChatAssistantMessenger extends HTMLElement {
       if (event.type === 'message') this._scheduleChatInfoRefresh(
         event.chat?.module || msg?.module || event.module, event.chat?.id ?? msg?.chat_id
       );
-      if (!msg) return;
+      // A member tag change refreshes chat info above, but has no message body.
+      if (!msg || msg.group_event?.type === 'member_tag_changed') return;
       const module = msg.module || event.module;
       if (msg.deleted || this._isMessageDeleted(module, msg.chat_id, msg.id)) {
         this._messageDeletions.add(this._deletionKey(module, msg.chat_id, msg.id));
@@ -22318,6 +22320,7 @@ class ChatAssistantMessenger extends HTMLElement {
     box.insertAdjacentHTML('beforeend', html);
     const el = box.lastElementChild;
     if (msg.album_id) this._joinAlbum(el);
+    if (this._selection) this._syncSelection();
     this._loadMessageMedia(el);
     if (atBottom || this._stick) box.scrollTop = box.scrollHeight;
     this._observeMessageLinks(el);
@@ -22396,6 +22399,123 @@ class ChatAssistantMessenger extends HTMLElement {
     return !!m && !m.deleted && m.id != null && String(m.id) !== '';
   }
 
+  _canSelectMessage(m) {
+    return this._hass?.user?.is_admin && this._canStar(m) && !m.group_event
+      && (this._canDelete(m) || this._canForward(m));
+  }
+
+  _toggleSelection(m) {
+    if (!this._canSelectMessage(m) || this._selection?.busy) return;
+    if (!this._selection) {
+      this._closeSearch();
+      this._selection = { ids: new Set(), busy: false };
+    }
+    const selection = this._selection;
+    const id = String(m.id);
+    if (!selection.ids.delete(id)) {
+      if (selection.ids.size >= 50) {
+        this._toast(caT('Du kannst höchstens 50 Nachrichten auswählen.'));
+        return;
+      }
+      selection.ids.add(id);
+    }
+    this._syncSelection();
+  }
+
+  _syncSelection() {
+    const bar = this.shadowRoot.querySelector('.selection-bar');
+    const selection = this._selection;
+    if (!selection && bar.hidden) return;
+    const selectable = new Map();
+    if (selection) {
+      for (const m of this._messages) {
+        if (this._canSelectMessage(m)) selectable.set(String(m.id), m);
+      }
+    }
+    const messages = selection ? [...selection.ids].map((id) => selectable.get(id)).filter(Boolean) : [];
+    if (!messages.length) this._selection = null;
+    bar.hidden = !this._selection;
+    if (this._selection) {
+      selection.ids = new Set(messages.map((m) => String(m.id)));
+      bar.querySelector('[role="status"]').textContent = caT('{0} ausgewählt', messages.length);
+      bar.querySelector('[data-batch="delete"]').disabled = selection.busy || !messages.every((m) => this._canDelete(m));
+      bar.querySelector('[data-batch="forward"]').disabled = selection.busy || !messages.every((m) => this._canForward(m));
+      bar.querySelector('[data-batch="cancel"]').disabled = selection.busy;
+    }
+    for (const row of this.shadowRoot.querySelectorAll('.msgs .msg[data-id]')) {
+      if (this._selection && selectable.has(row.dataset.id)) {
+        row.setAttribute('role', 'checkbox');
+        row.setAttribute('aria-checked', String(selection.ids.has(row.dataset.id)));
+        row.removeAttribute('aria-haspopup');
+        row.setAttribute('aria-keyshortcuts', 'Space Enter');
+      } else if (row.hasAttribute('aria-checked')) {
+        row.removeAttribute('role');
+        row.removeAttribute('aria-checked');
+        row.setAttribute('aria-haspopup', 'menu');
+        row.setAttribute('aria-keyshortcuts', 'Shift+F10');
+      }
+    }
+  }
+
+  async _batchAction(action) {
+    const selection = this._selection;
+    if (!selection || selection.busy) return;
+    const chat = this._open;
+    // Send in conversation order, independent of the order of the taps.
+    const ids = [...new Set(this._messages.map((m) => String(m.id)).filter((id) => selection.ids.has(id)))];
+    const deleting = action === 'delete';
+    const allowed = () => this._selection === selection && this._open === chat && ids.length
+      && ids.every((id) => {
+        const m = this._msgById(id);
+        return this._canSelectMessage(m) && (deleting ? this._canDelete(m) : this._canForward(m));
+      });
+    selection.busy = true;
+    try {
+      if (action === 'cancel') {
+        this._selection = null;
+        return;
+      }
+      if (!allowed()) {
+        if (deleting) this._toast(caT('Diese Nachricht kann nicht mehr für alle gelöscht werden.'));
+        return;
+      }
+      const choice = deleting ? await caDialog(this.shadowRoot, {
+        title: caT('Ausgewählte Nachrichten für alle löschen? ({0})', ids.length),
+        confirmText: caT('Für alle löschen'), danger: true, focusCancel: true,
+      }) : await this._chooseForwardTarget(ids.map((id) => this._msgById(id)));
+      if (!choice) return;
+      if (!allowed()) {
+        if (this._open === chat) this._toast(caT('Die Auswahl hat sich geändert. Bitte prüfe sie erneut.'));
+        return;
+      }
+      this._syncSelection();
+      const { results } = await this._hass.callWS({
+        type: deleting ? 'chatassistant/messenger/delete_many' : 'chatassistant/messenger/forward_many',
+        module: chat.module, chat_id: String(chat.id), message_ids: ids,
+        ...(deleting ? {} : { target_module: choice.target.module, target_chat_id: String(choice.target.id) }),
+      });
+      const done = new Set(results.filter((item) => item.ok).map((item) => String(item.id)));
+      for (const id of ids) {
+        if (!done.has(id)) continue;
+        selection.ids.delete(id);
+        if (deleting) this._onMessageDelete({ module: chat.module, chat_id: String(chat.id), message_id: id });
+      }
+      if (this._open === chat) {
+        this._toast(deleting ? caT('{0} von {1} gelöscht.', done.size, ids.length)
+          : caT('{0} von {1} weitergeleitet.', done.size, ids.length), done.size === ids.length);
+      }
+    } catch {
+      if (this._open === chat) this._toast(caT('Aktion fehlgeschlagen. Prüfe den Chat vor einem erneuten Versuch.'));
+    } finally {
+      selection.busy = false;
+      if (this._open === chat && (!this._selection || this._selection === selection)) {
+        this._syncSelection();
+        const id = this._selection?.ids.values().next().value ?? ids[0];
+        this.shadowRoot.querySelector(`.msg[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+      }
+    }
+  }
+
   _openMsgMenu(el) {
     const m = this._msgById(el.dataset.id);
     if (!m || m.deleted) return;
@@ -22419,6 +22539,7 @@ class ChatAssistantMessenger extends HTMLElement {
       ${canEdit ? `<button type="button" tabindex="-1" role="menuitem" data-act="edit"><ha-icon icon="mdi:pencil-outline"></ha-icon>${caT('Bearbeiten')}</button>` : ''}
       ${canForward ? `<button type="button" tabindex="-1" role="menuitem" data-act="forward"><ha-icon icon="mdi:share-outline"></ha-icon>${caT('Weiterleiten')}</button>` : ''}
       ${canStar ? `<button type="button" tabindex="-1" role="menuitem" data-act="star"><ha-icon icon="${m.starred ? 'mdi:star-off-outline' : 'mdi:star-outline'}"></ha-icon>${m.starred ? caT('Markierung entfernen') : caT('Markieren')}</button>` : ''}
+      ${this._canSelectMessage(m) ? `<button type="button" tabindex="-1" role="menuitem" data-act="select"><ha-icon icon="mdi:checkbox-multiple-marked-outline"></ha-icon>${caT('Nachrichten auswählen')}</button>` : ''}
       ${canCopy ? `<button type="button" tabindex="-1" role="menuitem" data-act="copy"><ha-icon icon="mdi:content-copy"></ha-icon>${caT('Kopieren')}</button>` : ''}
       ${canDelete ? `<button type="button" tabindex="-1" role="menuitem" data-act="delete"><ha-icon icon="mdi:delete-outline"></ha-icon>${caT('Für alle löschen')}</button>` : ''}
     </div>`;
@@ -22495,7 +22616,8 @@ class ChatAssistantMessenger extends HTMLElement {
     const m = this._menuMsg;
     this._closeMsgMenu(true);
     if (!m) return;
-    if (act === 'read') this._readMessage(m);
+    if (act === 'select') this._toggleSelection(m);
+    else if (act === 'read') this._readMessage(m);
     else if (act === 'star') await this._toggleStarMessage(m);
     else if (act === 'edit') await this._editMessage(m);
     else if (act === 'forward') await this._forwardMessage(m);
@@ -22550,10 +22672,8 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
-  async _forwardMessage(m) {
-    if (!this._canForward(m) || this._forwardingMessage) return;
+  async _chooseForwardTarget(messages) {
     const chat = this._open;
-    const row = this.shadowRoot.activeElement;
     const modules = new Map(this._modules.filter(({ status }) => status === 'connected')
       .map((module) => [module.key, module]));
     const native = modules.get(chat.module).capabilities?.includes('forward');
@@ -22561,7 +22681,7 @@ class ChatAssistantMessenger extends HTMLElement {
       const module = modules.get(target.module);
       if (!module || String(target.id).startsWith('import_')) return false;
       if (native && target.module === chat.module) return true;
-      return m.media ? module.capabilities?.includes('media_send') : !!m.text;
+      return messages.every((m) => m.media ? module.capabilities?.includes('media_send') : !!m.text);
     }).map((target) => {
       const mode = native && target.module === chat.module ? 'native' : 'copy';
       return {
@@ -22570,20 +22690,28 @@ class ChatAssistantMessenger extends HTMLElement {
         detail: mode === 'native' ? caT('Wird nativ weitergeleitet.') : caT('Wird als neue Nachricht gesendet.'),
       };
     });
+    const selected = await caDialog(this.shadowRoot, {
+      title: caT('Weiterleiten an'),
+      confirmText: caT('Weiterleiten'),
+      choices: {
+        label: caT('Zielchat'),
+        search: caT('Chats suchen'),
+        empty: caT('Keine passenden Zielchats.'),
+        items: targets,
+      },
+    });
+    return targets[selected];
+  }
+
+  async _forwardMessage(m) {
+    if (!this._canForward(m) || this._forwardingMessage) return;
+    const chat = this._open;
+    const row = this.shadowRoot.activeElement;
     this._forwardingMessage = true;
     try {
-      const selected = await caDialog(this.shadowRoot, {
-        title: caT('Weiterleiten an'),
-        confirmText: caT('Weiterleiten'),
-        choices: {
-          label: caT('Zielchat'),
-          search: caT('Chats suchen'),
-          empty: caT('Keine passenden Zielchats.'),
-          items: targets,
-        },
-      });
-      if (selected === null || this._open !== chat || !this._canForward(m)) return;
-      const { target, mode } = targets[selected];
+      const choice = await this._chooseForwardTarget([m]);
+      if (!choice || this._open !== chat || !this._canForward(m)) return;
+      const { target, mode } = choice;
       await this._hass.callWS({
         type: 'chatassistant/messenger/forward', module: chat.module, chat_id: String(chat.id),
         message_id: String(m.id), target_module: target.module, target_chat_id: String(target.id), mode,
@@ -22790,6 +22918,8 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _resetChatState() {
+    this._selection = null;
+    this._syncSelection();
     this._historyRequest = null;
     delete this.shadowRoot.querySelector('.msgs').dataset.loading;
     const input = this.shadowRoot.querySelector('textarea');
@@ -23981,6 +24111,12 @@ class ChatAssistantMessenger extends HTMLElement {
       && data.can_manage === true && data.is_admin === true;
   }
 
+  _canTagMember(info, member) {
+    return this._canManageChat(info) && member?.id
+      && (info.chat.module !== 'telegram' || member.admin)
+      && this._modules.some((mod) => mod.key === info.chat.module && mod.capabilities?.includes('member_tags'));
+  }
+
   _renderChatInfo() {
     const info = this._chatInfo;
     if (!info) return;
@@ -24011,8 +24147,9 @@ class ChatAssistantMessenger extends HTMLElement {
         + (data.members.length ? `<ul class="g-members">${data.members.map((member) => {
           const label = member.name || member.id;
           const grant = member.admin ? caT('Adminrechte entziehen') : caT('Adminrechte vergeben');
-          return `<li><div class="g-member-name">${caEscape(label)}${member.admin ? ` <small>${caEscape(caT('Admin'))}</small>` : ''}</div>
+          return `<li><div class="g-member-name">${caEscape(label)}${member.tag ? ` <small class="member-tag">${caEscape(member.tag)}</small>` : ''}${member.admin ? ` <small>${caEscape(caT('Admin'))}</small>` : ''}</div>
             ${canManage && member.id ? `<div class="g-actions">
+              ${this._canTagMember(info, member) ? action('member-tag', caT('Mitglieds-Tag bearbeiten'), member) : ''}
               ${action('member-admin', grant, member)}
               ${action('member-remove', caT('Mitglied entfernen'), member)}
             </div>` : ''}</li>`;
@@ -24104,6 +24241,12 @@ class ChatAssistantMessenger extends HTMLElement {
       command = 'group_members';
       dialog = { ...dialog, message: caT('Möchtest du „{0}“ entfernen?', member.name || member.id), danger: true, focusCancel: true };
       payload = () => ({ action: 'remove', member_ids: [String(member.id)] });
+    } else if (action === 'member-tag' && this._canTagMember(info, member)) {
+      command = 'group_member_tag';
+      dialog = { title, confirmText: caT('Speichern'), message: member.name || member.id,
+        input: { label: caT('Mitglieds-Tag'), value: member.tag, maxLength: 32,
+          placeholder: caT('Zum Entfernen leer lassen'), allowEmpty: true } };
+      payload = (tag) => ({ member_id: String(member.id), tag });
     } else if (member?.id && action === 'member-admin') {
       command = 'group_admin';
       dialog = { ...dialog, message: member.name || member.id, focusCancel: true };
@@ -24118,6 +24261,7 @@ class ChatAssistantMessenger extends HTMLElement {
       if (this._chatInfo !== info || !this._canManageChat(info)) return;
       if (member) {
         const current = info.data.members?.find(({ id }) => String(id) === String(member.id));
+        if (action === 'member-tag' && (!this._canTagMember(info, current) || current.tag !== member.tag)) return;
         if (!current || (action === 'member-admin' && Boolean(current.admin) !== Boolean(member.admin))) return;
       }
       const fields = payload(result);
@@ -24574,7 +24718,8 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _openSearch() {
-    if (!this._open) return;
+    if (!this._open || this._selection?.busy) return;
+    if (this._selection) this._batchAction('cancel');
     const bar = this.shadowRoot.querySelector('.search-bar');
     bar.hidden = false;
     const input = bar.querySelector('input');
@@ -24921,6 +25066,15 @@ class ChatAssistantMessenger extends HTMLElement {
         .info-toggle { display: flex; align-items: center; gap: 10px; min-height: 48px; flex: 1; min-width: 0;
           background: none; border: 0; padding: 0; text-align: start; color: inherit; font: inherit; cursor: pointer; }
         .info-toggle .name, .info-toggle .sub { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        .selection-bar:not([hidden]) { display: flex; align-items: center; padding-inline: 10px; }
+        .selection-bar span { flex: 1; }
+        .selection-bar .icon-btn { min-width: 48px; min-height: 48px; }
+        .selection-bar button:disabled { opacity: .4; cursor: default; }
+        .msgs .msg[aria-checked] { cursor: pointer; min-height: 44px; min-width: 44px; }
+        .msgs .msg[aria-checked="true"] { outline: 3px solid var(--primary-color); outline-offset: -2px; }
+        .msgs .msg[aria-checked="true"]::before { content: '✓'; font-weight: bold; margin-inline-end: 6px; }
+        .msgs .msg[aria-checked] .msg-acts { display: none; }
+        .msgs .msg[aria-checked]:focus-visible { box-shadow: 0 0 0 3px var(--primary-text-color); }
         .msgs { flex: 1; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 3px; }
         .day { align-self: center; margin: 10px 0 6px; padding: 3px 10px; border-radius: var(--ca-r-md); font-size: var(--ca-fs-xs);
           background: rgba(127,127,127,.18); color: var(--ca-sub, var(--secondary-text-color)); }
@@ -25349,6 +25503,12 @@ class ChatAssistantMessenger extends HTMLElement {
             <input class="msg-search" type="search" placeholder="${caT('Im Chat suchen – Enter')}" aria-label="${caT('Im Chat suchen')}" enterkeyhint="search">
             <button type="button" class="icon-btn search-close" aria-label="${caT('Suche schließen')}"><ha-icon icon="mdi:close"></ha-icon></button>
           </div>
+          <div class="selection-bar" hidden>
+            <span role="status"></span>
+            ${[['forward', 'mdi:share-outline', caT('Weiterleiten')], ['delete', 'mdi:delete-outline', caT('Für alle löschen')],
+              ['cancel', 'mdi:close', caT('Abbrechen')]].map(([action, icon, label]) =>
+              `<button type="button" class="icon-btn" data-batch="${action}" title="${caEscape(label)}" aria-label="${caEscape(label)}"><ha-icon icon="${icon}"></ha-icon></button>`).join('')}
+          </div>
           <div class="msgs"></div>
           <div class="msg-menu" hidden></div>
           <div class="results" hidden></div>
@@ -25664,7 +25824,23 @@ class ChatAssistantMessenger extends HTMLElement {
       this._savedTop = msgs.scrollTop;
       if (msgs.scrollTop < 60 && msgs.scrollHeight > msgs.clientHeight + 60) this._loadOlder();
     });
+    root.querySelector('.selection-bar').addEventListener('click', (ev) => {
+      const button = ev.target.closest('[data-batch]');
+      if (button) this._batchAction(button.dataset.batch);
+    });
+    root.querySelector('.chat-pane').addEventListener('keydown', (ev) => {
+      if (this._selection && ev.key === 'Escape' && !this._selection.busy) {
+        ev.stopPropagation();
+        this._batchAction('cancel');
+      }
+    });
     msgs.addEventListener('click', (ev) => {
+      if (this._selection) {
+        ev.preventDefault();
+        const row = ev.target.closest('.msg[data-id]');
+        if (row) this._toggleSelection(this._msgById(row.dataset.id));
+        return;
+      }
       const call = ev.target.closest('.contact-call');
       if (call) {
         if (this.canDialContact?.()) this.onDialContact?.(call.dataset.number);
@@ -25715,6 +25891,7 @@ class ChatAssistantMessenger extends HTMLElement {
     };
     msgs.addEventListener('pointerdown', (ev) => {
       pressEnd();
+      if (this._selection) return;
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
       const el = ev.target.closest('.msg[data-id]');
       if (!el || ev.target.closest('a, button, audio, video, img.photo, .msg-reaction')) return;
@@ -25751,6 +25928,7 @@ class ChatAssistantMessenger extends HTMLElement {
       else if (ev.target.classList.contains('msg-menu')) this._closeMsgMenu();
     });
     msgs.addEventListener('contextmenu', (ev) => {
+      if (this._selection) { ev.preventDefault(); return; }
       if (press.el || press.swallow) ev.preventDefault();
       const el = ev.target.closest('.msg[data-id]');
       if (ev.button !== 2 || !el || ev.target.closest('a, button, audio, video, img.photo, .msg-reaction')) return;
@@ -25759,6 +25937,13 @@ class ChatAssistantMessenger extends HTMLElement {
     });
     msgs.addEventListener('keydown', (ev) => {
       const el = ev.target;
+      if (this._selection) {
+        if (el.matches('.msg[aria-checked]') && ['Enter', ' '].includes(ev.key)) {
+          ev.preventDefault();
+          this._toggleSelection(this._msgById(el.dataset.id));
+        }
+        return;
+      }
       if (!el.matches('.msg[aria-haspopup]')) return;
       if (ev.key !== 'Enter' && ev.key !== 'ContextMenu' && !(ev.shiftKey && ev.key === 'F10')) return;
       ev.preventDefault();
@@ -25776,6 +25961,7 @@ class ChatAssistantMessenger extends HTMLElement {
       if (press.swallow) { ev.stopPropagation(); ev.preventDefault(); press.swallow = false; }
     }, true);
     msgs.addEventListener('dblclick', (ev) => {
+      if (this._selection) return;
       const el = ev.target.closest('.msg[data-id]');
       if (el && !ev.target.closest('a, button, audio, video, .msg-reaction') && this._open && this._open.kind !== 'channel') {
         this._setReply(this._msgById(el.dataset.id));
@@ -26658,6 +26844,7 @@ class ChatAssistantMessenger extends HTMLElement {
           if (text) text.textContent = caT('Nachricht gelöscht');
         }
       }
+      if (this._selection && !this._selection.busy) this._syncSelection();
       this._trQueue = this._trQueue.filter((m) => !m.deleted);
       if (this._search?.indexResults) {
         this._search.indexResults = this._search.indexResults.filter((m) => !deleted(m));
@@ -27137,6 +27324,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (this._open.module === 'telegram') {
       box.querySelectorAll('.msg[data-album]').forEach((row) => this._joinAlbum(row));
     }
+    if (this._selection) this._syncSelection();
     this._loadMessageMedia(box);
     if (scrollToEnd) this._stick = true;
     if (scrollToEnd || atBottom || this._stick) box.scrollTop = box.scrollHeight;
@@ -27791,6 +27979,17 @@ function caEnTexts() {
     'Gegenstelle': 'Other side',
     'Antworten': 'Reply',
     'Kopieren': 'Copy',
+    'Die Auswahl hat sich geändert. Bitte prüfe sie erneut.': 'The selection changed. Please review it again.',
+    'Nachrichten auswählen': 'Select messages',
+    '{0} ausgewählt': '{0} selected',
+    'Du kannst höchstens 50 Nachrichten auswählen.': 'You can select up to 50 messages.',
+    'Ausgewählte Nachrichten für alle löschen? ({0})': 'Delete selected messages for everyone? ({0})',
+    '{0} von {1} gelöscht.': 'Deleted {0} of {1}.',
+    '{0} von {1} weitergeleitet.': 'Forwarded {0} of {1}.',
+    'Aktion fehlgeschlagen. Prüfe den Chat vor einem erneuten Versuch.': 'Action failed. Check the chat before trying again.',
+    'Mitglieds-Tag bearbeiten': 'Edit member tag',
+    'Mitglieds-Tag': 'Member tag',
+    'Zum Entfernen leer lassen': 'Leave empty to remove',
     'Weiterleiten': 'Forward',
     'Speichern': 'Save',
     'Bearbeiten': 'Edit',
