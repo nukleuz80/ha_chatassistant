@@ -1419,6 +1419,27 @@ function safeSetStorage(key, val) {
   } catch (e) {}
 }
 
+function caVoiceQualityKey(hass) {
+  return `ca_voice_quality_${hass?.user?.id || 'anon'}`;
+}
+
+function caVoiceBitrate(hass) {
+  const rate = Number(safeGetStorage(caVoiceQualityKey(hass), '32000'));
+  return [24000, 32000, 64000, 128000].includes(rate) ? rate : 32000;
+}
+
+function caVoiceRecorder(stream, hass) {
+  const type = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4']
+    .find((t) => MediaRecorder.isTypeSupported(t)) || '';
+  const options = type ? { mimeType: type } : {};
+  try {
+    return { type, recorder: new MediaRecorder(stream, { ...options, audioBitsPerSecond: caVoiceBitrate(hass) }) };
+  } catch {
+    // Some browsers reject the bitrate option. Keep the preferred container.
+    return { type, recorder: new MediaRecorder(stream, options) };
+  }
+}
+
 function caExistingStationId() {
   return safeGetStorage('chatassistant_station_id', '');
 }
@@ -13582,8 +13603,15 @@ class ChatAssistantCard extends HTMLElement {
       caToast(this.shadowRoot, caT('Kein Zugriff aufs Mikrofon.'), 'error');
       return;
     }
-    const type = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
-    const recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    let recording;
+    try {
+      recording = caVoiceRecorder(stream, this._hass);
+    } catch (err) {
+      stream.getTracks().forEach((t) => t.stop());
+      caToast(this.shadowRoot, caT('Aufnahme konnte nicht gestartet werden.'), 'error');
+      return;
+    }
+    const { recorder, type } = recording;
     const rec = { recorder, stream, chunks: [], start: Date.now(), cancel: false };
     recorder.ondataavailable = (e) => { if (e.data && e.data.size) rec.chunks.push(e.data); };
     recorder.onstop = () => {
@@ -20126,6 +20154,17 @@ class ChatAssistantCard extends HTMLElement {
                 </div>
               </div>
 
+              <div class="ca-dev-box">
+                <label class="dsp-label" for="selVoiceQuality">${caT('Sprachqualität für Sprachnachrichten')}</label>
+                <select id="selVoiceQuality" class="ca-dev-select" style="min-height:44px" aria-describedby="voiceQualityHint">
+                  <option value="24000">${caT('Sparsam')} · 24 kbit/s</option>
+                  <option value="32000" selected>${caT('Standard')} · 32 kbit/s</option>
+                  <option value="64000">${caT('Hoch')} · 64 kbit/s</option>
+                  <option value="128000">${caT('HD')} · 128 kbit/s</option>
+                </select>
+                <div class="ca-dev-hint" id="voiceQualityHint">${caT('Pro Minute etwa 180 kB (Sparsam), 240 kB (Standard), 480 kB (Hoch) oder 960 kB (HD). Nimmt der Browser mit höherer Bitrate auf, können lange HD-Aufnahmen das Upload-Limit von 15 MB überschreiten.')}</div>
+              </div>
+
               <div class="ca-dev-box ca-ring-box">
                 <div class="dsp-label"><ha-icon class="ca-i" icon="mdi:bell-ring-outline"></ha-icon> ${caT('Klingeltöne auf diesem Gerät')}</div>
                 <label class="ca-dev-row ca-ring-row"><ha-icon icon="mdi:phone-in-talk"></ha-icon><span>${caT('Anrufe')}</span><select id="selRingCall" class="ca-ring-select ca-dev-select"></select><button type="button" class="ca-ring-play" data-ring-play="selRingCall" title="${caT('Probehören')}" aria-label="${caT('Klingelton für Anrufe probehören')}"><ha-icon icon="mdi:play"></ha-icon></button></label>
@@ -20660,7 +20699,8 @@ class ChatAssistantCard extends HTMLElement {
 
       if (this._isAudioModalOpen) {
         this._fillDeviceSelects();
-        this.shadowRoot.querySelectorAll('.ca-dev-select').forEach((sel) => {
+        this.shadowRoot.getElementById('selVoiceQuality').value = String(caVoiceBitrate(this._hass));
+        this.shadowRoot.querySelectorAll('.ca-dev-select:not(#selVoiceQuality)').forEach((sel) => {
           sel.onchange = () => {
             sel.dataset.touched = '1';
             if (this._devPreview && sel.id !== 'selOut') this._startDevicePreview();
@@ -20711,6 +20751,8 @@ class ChatAssistantCard extends HTMLElement {
             const opt = sel.selectedOptions[0];
             caSetDevicePref(kind, sel.value, opt ? opt.textContent.replace(/ \(nicht angeschlossen\)$/, '') : '');
           }
+          const quality = this.shadowRoot.getElementById('selVoiceQuality');
+          safeSetStorage(caVoiceQualityKey(this._hass), quality.value);
           const checkAec = this.shadowRoot.getElementById('checkAec');
           const checkNs = this.shadowRoot.getElementById('checkNs');
           const checkAgc = this.shadowRoot.getElementById('checkAgc');
@@ -23965,25 +24007,15 @@ class ChatAssistantMessenger extends HTMLElement {
       this._toast(caT('Kein Zugriff auf das Mikrofon (Freigabe im Browser/der App erlauben).'));
       return;
     }
-    const type = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
-    const options = type ? { mimeType: type } : {};
-    let recorder;
+    let recording;
     try {
-      if (this._open?.module === 'signal') {
-        // Aim for ~720 kB in three minutes, before multipart/container overhead.
-        try {
-          recorder = new MediaRecorder(stream, { ...options, audioBitsPerSecond: 32000 });
-        } catch {
-          recorder = new MediaRecorder(stream, options);
-        }
-      } else {
-        recorder = new MediaRecorder(stream, options);
-      }
+      recording = caVoiceRecorder(stream, this._hass);
     } catch (err) {
       stream.getTracks().forEach((t) => t.stop());
       this._toast(caT('Aufnahme konnte nicht gestartet werden.'));
       return;
     }
+    const { recorder, type } = recording;
     const chat = this._open;
     const rec = { recorder, stream, chunks: [], start: Date.now(), cancel: false, timer: null };
     recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size) rec.chunks.push(ev.data); };
@@ -28496,6 +28528,12 @@ function caEnTexts() {
     'Kamera gewechselt': 'Camera switched',
     'Kamera lässt sich nicht wechseln': 'Camera cannot be switched',
     'Mikrofon, Kamera, Lautsprecher wechseln': 'Switch microphone, camera, speaker',
+    'Sprachqualität für Sprachnachrichten': 'Voice message quality',
+    'Sparsam': 'Economy',
+    'Standard': 'Standard',
+    'Hoch': 'High',
+    'HD': 'HD',
+    'Pro Minute etwa 180 kB (Sparsam), 240 kB (Standard), 480 kB (Hoch) oder 960 kB (HD). Nimmt der Browser mit höherer Bitrate auf, können lange HD-Aufnahmen das Upload-Limit von 15 MB überschreiten.': 'About 180 kB (Economy), 240 kB (Standard), 480 kB (High) or 960 kB (HD) per minute. If the browser records at a higher bitrate, long HD recordings may exceed the 15 MB upload limit.',
     'Standard des Systems': 'System default',
     'Keine Geräte gefunden': 'No devices found',
     'Gespeichertes Gerät': 'Saved device',

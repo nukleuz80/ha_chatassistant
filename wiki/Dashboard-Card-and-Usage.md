@@ -142,6 +142,23 @@ Under **⚙️ Settings → Calls & sound → Microphone & sound**:
   * **8 built-in tones:** *Klassisch*, *Telefonklingel*, *Ding-Dong*, *Marimba*, *Digital*, *Harfe*, *Sanft*, *Retro*.
   * **Custom uploads:** MP3, M4A, WAV, OGG, FLAC, AAC, or WebM up to **3 MB** (max **40** stored in Home Assistant, selectable on every device; removable by uploader or admins).
 
+### Voice message quality
+
+Go to **Settings → Calls & sound → Microphone & sound**, choose a quality level and tap **Save settings & close**. This applies to new recordings in Signal, Telegram, WhatsApp, Matrix, Discord and in-call chat. Live call audio is unchanged. The card saves your choice for your HA account in this browser so you can use smaller files on mobile, for example.
+
+| Level | Target bitrate | Approximate size per minute |
+| --- | ---: | ---: |
+| Economy | 24 kbit/s | 180 kB |
+| Standard (default) | 32 kbit/s | 240 kB |
+| High | 64 kbit/s | 480 kB |
+| HD | 128 kbit/s | 960 kB |
+
+Standard matches the previous Signal setting. Economy cuts data use by a quarter. High doubles the bitrate to capture more detail.
+
+HD uses four times the standard bitrate. The card stops recording after five minutes in messengers (about 4.8 MB in HD) or three minutes in in-call chat (about 2.9 MB). If your browser records at a much higher bitrate, long HD messages may exceed the 15 MB upload limit, including on Signal.
+
+Estimates exclude container overhead. Some browsers, particularly on iOS, may ignore the target bitrate. If the browser rejects it, the card retries with the browser default. The card checks the actual file size before uploading. The messaging service may recompress the recording.
+
 ## Do Not Disturb, Quiet Mode & Your Addresses
 
 * **Quiet mode (⚙️ → Quiet):** Calls still appear on screen without ringtone, Echo announcement, or push sound (`1h`, `8h`, `until 7 am`, `until turned off`). See [Call Log, Statistics & Push](Call-Log-Statistics-and-Push).
