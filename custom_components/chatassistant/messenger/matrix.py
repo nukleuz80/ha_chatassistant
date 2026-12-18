@@ -32,6 +32,7 @@ from ..const import (
     MATRIX_SESSION_STORE_KEY,
     MATRIX_SESSION_STORE_VERSION,
     MESSENGER_MEDIA_MAX_BYTES,
+    MESSENGER_UPLOAD_MAX_BYTES,
 )
 from .base import (
     STATUS_CONNECTED,
@@ -506,6 +507,9 @@ class MatrixModule(MessengerModule):
         self._hub = hub
         self._client = MatrixClient(hass, session["homeserver"], session["access_token"])
         self.user_id = str(session.get("user_id") or "")
+        self._upload_limit = MESSENGER_UPLOAD_MAX_BYTES
+        self._limit_expires = 0.0
+        self._limit_lock = asyncio.Lock()
         self._rooms: dict[str, _Room] = {}
         self._direct: dict[str, list[str]] = {}
         self._events: OrderedDict[str, dict[str, Any]] = OrderedDict()
@@ -1215,6 +1219,7 @@ class MatrixModule(MessengerModule):
         return {
             "module": KEY,
             "id": room_id,
+            "upload_max_bytes": self._upload_limit,
             "name": name,
             "unread": 1 if room.invite else room.unread,
             "last_text": INVITE_TEXT if room.invite else self._preview(last),
@@ -1384,9 +1389,29 @@ class MatrixModule(MessengerModule):
     def _r(room_id: str) -> str:
         return quote(room_id, safe="")
 
+    async def _refresh_upload_limit(self) -> None:
+        """Cache Matrix media config per account, including legacy homeservers."""
+        async with self._limit_lock:
+            if self._stopping or time.monotonic() < self._limit_expires:
+                return
+            for path in ("/_matrix/client/v1/media/config", "/_matrix/media/v3/config"):
+                try:
+                    config = await self._client.request("GET", path, timeout=3)
+                except (MessengerError, ValueError):
+                    continue
+                size = config.get("m.upload.size") if isinstance(config, dict) else None
+                if type(size) is int and size > 0:
+                    self._upload_limit = min(size, MESSENGER_UPLOAD_MAX_BYTES)
+                    self._limit_expires = time.monotonic() + 3600
+                    return
+            # Keep the last known bound on transient failures.
+            _LOGGER.debug("Matrix upload limit unavailable, retrying in five minutes")
+            self._limit_expires = time.monotonic() + 300
+
     async def async_list_chats(self, limit: int) -> list[dict[str, Any]]:
         """Return the rooms, invites first, then by last message."""
         self._require_connected()
+        await self._refresh_upload_limit()
         chats = [self._chat_dict(room_id, room) for room_id, room in self._rooms.items()]
         chats.sort(key=lambda c: (c["last_text"] == INVITE_TEXT, c["last_ts"] or ""), reverse=True)
         return chats[:limit]
@@ -1793,9 +1818,16 @@ class MatrixModule(MessengerModule):
         self._require_connected()
         await self._ensure_joined(chat_id)
         self._check_writable(chat_id)
+        await self._refresh_upload_limit()
+        if len(media.data) > self._upload_limit:
+            raise messenger_action_error("messenger_upload_too_large")
         if media.kind == "voice":
             converted = await async_convert_voice(self.hass, media, "ogg")
-            media = converted or replace(media, kind="audio")
+            media = (
+                converted
+                if converted and len(converted.data) <= self._upload_limit
+                else replace(media, kind="audio")
+            )
         upload = await self._client.request(
             "POST",
             "/_matrix/media/v3/upload",
@@ -2005,6 +2037,7 @@ class MatrixModule(MessengerModule):
         user_id = address.strip()
         if not USER_ID_RE.match(user_id):
             raise MessengerError("Use a Matrix ID like @name:matrix.org")
+        await self._refresh_upload_limit()
         for room_id in self._direct.get(user_id, []):
             room = self._rooms.get(room_id)
             if room is not None and not room.invite:

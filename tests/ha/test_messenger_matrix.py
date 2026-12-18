@@ -877,6 +877,7 @@ async def test_matrix_actions_media_groups_search_polls_and_errors() -> None:
     with patch("custom_components.chatassistant.messenger.matrix.async_convert_voice", AsyncMock(side_effect=[None, ogg])):
         mod._client.request = AsyncMock(
             side_effect=[
+                {"m.upload.size": 1024},
                 {"content_uri": "mxc://example.org/u1"},
                 {"event_id": "$sent_v1"},
                 {"content_uri": "mxc://example.org/u2"},
@@ -988,3 +989,31 @@ async def test_matrix_actions_media_groups_search_polls_and_errors() -> None:
         await mod.async_vote_poll("!unknown:example.org", "$p", ["0"])
     with pytest.raises(PollUnsupportedError):
         await mod.async_vote_poll(enc_id, "$p", ["0"])
+
+
+@pytest.mark.parametrize(
+    ("responses", "limit"),
+    [
+        ([{"m.upload.size": 1024}], 1024),
+        ([MessengerError("legacy"), {"m.upload.size": 512}], 512),
+        ([{"m.upload.size": 2**30}], 15 * 1024**2),
+        ([{"m.upload.size": True}, ValueError()], 15 * 1024**2),
+    ],
+)
+async def test_matrix_upload_limit(responses: list[Any], limit: int) -> None:
+    """Expose the cached bound to the card and enforce it before POST."""
+    mod, _ = _make_module()
+    mod.status = STATUS_CONNECTED
+    mod._room("!room:example.org")
+    request = mod._client.request = AsyncMock(side_effect=responses)
+    for _ in range(2):
+        assert (await mod.async_list_chats(1))[0]["upload_max_bytes"] == limit
+    if limit <= 1024:
+        media = OutgoingMedia(bytes(limit + 1), "x.jpg", "image/jpeg", "photo")
+        with pytest.raises(HomeAssistantError) as exc:
+            await mod.async_send_media("!room:example.org", media, "")
+        assert exc.value.translation_key == "messenger_upload_too_large"
+    paths = ["/_matrix/client/v1/media/config", "/_matrix/media/v3/config"]
+    assert [c.args for c in request.await_args_list] == [
+        ("GET", path) for path in paths[: len(responses)]
+    ]

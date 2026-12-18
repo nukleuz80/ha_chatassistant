@@ -155,9 +155,21 @@ Go to **Settings → Calls & sound → Microphone & sound**, choose a quality le
 
 Standard matches the previous Signal setting. Economy cuts data use by a quarter. High doubles the bitrate to capture more detail.
 
-HD uses four times the standard bitrate. The card stops recording after five minutes in messengers (about 4.8 MB in HD) or three minutes in in-call chat (about 2.9 MB). If your browser records at a much higher bitrate, long HD messages may exceed the 15 MB upload limit, including on Signal.
+### Recording time and file size
 
-Estimates exclude container overhead. Some browsers, particularly on iOS, may ignore the target bitrate. If the browser rejects it, the card retries with the browser default. The card checks the actual file size before uploading. The messaging service may recompress the recording.
+The bar shows how much recording capacity you have used. It turns orange at **75%** and red at **88%**. Recording stops automatically when time or space runs low. The maximum is five minutes in messengers and three minutes in call, direct and room chats. Before sending a picture or file, compare its size with the limit. Remove oversized attachments and choose smaller ones.
+
+The table estimates exclude container data. Initially the card uses the selected bitrate plus 5% for container overhead. Safari, particularly on iOS, may ignore or reject `audioBitsPerSecond` and use the browser default. The card requests a chunk every second and calculates the rate from all bytes received, including the container, and elapsed time. It reserves one more chunk and 1 KiB for finalization. Delayed chunks can cause jumps in the estimate. The card checks the finished file again before uploading. Messaging services may convert audio during delivery.
+
+| Route | Limit and source |
+| --- | --- |
+| Signal, Telegram, WhatsApp, Discord | 15 MiB per file (`MESSENGER_UPLOAD_MAX_BYTES` in `const.py`, enforced by `views.py`). The [Discord default limit](https://docs.discord.com/developers/reference#uploading-files) is higher. |
+| Matrix | The lower of 15 MiB and [`m.upload.size`](https://spec.matrix.org/latest/client-server-api/#get_matrixclientv1mediaconfig). `messenger/matrix.py` checks `/_matrix/client/v1/media/config`, then `/_matrix/media/v3/config` if needed. Results are cached for one hour. If unavailable, the last known value or initially 15 MiB applies, with a retry after five minutes. |
+| Calls and direct chats | Audio and video up to 20 MiB locally or 8 MiB remotely (`CALL_MEDIA_MAX_BYTES` and `CALL_MEDIA_REMOTE_MAX_BYTES` in `call_media.py`). |
+| Room chat via relay | 1.5 MiB for audio and video (`CA_CALL_MEDIA_MAX.room` in `chatassistant-card.js`). The card subtracts 16 bytes for the AES-GCM tag on all encrypted audio and video routes. |
+| Photos in built-in chats | The preview counts the resized JPEG as a Base64 data URL. The card uses the 3 MiB cap from `remote_payload.py` (`_MAX_IMAGE_LENGTH`). |
+
+A proxy or service may impose lower limits unknown to the card.
 
 ## Do Not Disturb, Quiet Mode & Your Addresses
 
