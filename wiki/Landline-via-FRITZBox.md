@@ -66,6 +66,17 @@ In the same configuration step under **Phone book from**:
 - **Hold or transfer a call.** Use **Hold** to pause the call or **Transfer** to send it to another available local station. The target station must have access to the phone app.
 - **Two lines.** Configure an optional second SIP provider with the `sip2_*` app options. The **Line** control in the phone tab lets you choose which line to dial from.
 
+## Testing the internal Assist extension (`*44`)
+
+The **local echo test** is off by default. It returns incoming audio to the same handset for up to 30 seconds without an open card. It uses no speech recognition, recording or cloud service.
+
+**Assist stays blocked on FRITZ!Box and both provider lines.** Internal and external calls can look identical there. Caller ID cannot prove their origin. Both lines keep ringing as usual.
+
+1. Run the phone app on the same HA system. Set the app address in ChatAssistant to `127.0.0.1`. Leave `listen_lan` and `debug` off.
+2. Enable `assist_enabled` in the app. Set `assist_password` to a separate random password of at least 20 characters from `A–Z a–z 0–9 _ -`. Invalid passwords, LAN access to AMI or debug mode keep the extension locked. Restart the app to apply the options.
+3. Register an internal SIP phone directly with the app at its local address using `caassist` and that password (UDP 5070, G.711). Use a trusted private IPv4 network without port forwarding. SIP and RTP are unencrypted here. Keep external call forwarding away from this account.
+4. Dial `*44` on this account and play a test tone. Hanging up or reloading ends the session. For each call ChatAssistant briefly opens a separate loopback port and passes a single-use AudioSocket identifier to Asterisk over the authenticated AMI connection.
+
 ## Sensors & Automations
 
 * **`binary_sensor.chatassistant_hub_landline_connected`** (`phone_connected`): `on` when the add-on responds and is registered with the FRITZ!Box. Attributes: `app_connected`, `registered`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`.

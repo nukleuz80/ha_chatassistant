@@ -66,6 +66,17 @@ Im selben Einstellungsdialog unter **Telefonbuch aus**:
 - **Anruf halten oder weiterleiten.** Über **Halten** pausierst du den Anruf. Über **Weiterleiten** gibst du ihn an eine andere erreichbare lokale Station mit Zugang zur Telefon-App weiter.
 - **Zwei Leitungen.** Richte einen optionalen zweiten SIP-Anbieter über die App-Optionen `sip2_*` ein. Im Reiter **Telefon** wählst du über **Leitung**, über welche Leitung du anrufst.
 
+## Interne Assist-Nebenstelle testen (`*44`)
+
+Der **lokale Echotest** ist ab Werk aus. Er funktioniert ohne offene Karte und spielt den empfangenen Ton bis zu 30 Sekunden am selben Hörer zurück. Es gibt keine Spracherkennung, Aufzeichnung oder Cloud-Verbindung.
+
+**Über die FRITZ!Box und beide Amtsleitungen bleibt Assist gesperrt.** Interne und externe Rufe können dort gleich aussehen. Auch die angezeigte Nummer ist kein Nachweis. Beide Leitungen klingeln wie gewohnt.
+
+1. Nutze die Telefon-App auf demselben HA-System mit der App-Adresse `127.0.0.1` in ChatAssistant. Lass `listen_lan` und `debug` aus.
+2. Aktiviere in der App `assist_enabled` und setze für `assist_password` ein eigenes zufälliges Passwort mit mindestens 20 Zeichen aus `A–Z a–z 0–9 _ -`. Bei ungültigem Passwort, aktiviertem LAN-Zugriff auf AMI oder Debug bleibt der Zugang gesperrt. Übernimm die Optionen durch Neustart der App.
+3. Melde ein internes SIP-Telefon direkt mit dem Konto `caassist` und diesem Passwort an der lokalen Adresse der App an (UDP 5070, G.711). Nutze dafür ein vertrauenswürdiges privates IPv4-Netz ohne Portfreigabe. SIP und RTP sind hier unverschlüsselt. Richte keine Rufumleitung von außen auf dieses Konto ein.
+4. Wähle auf diesem Konto `*44` und spiele einen Testton ein. Beim Auflegen oder Neuladen endet die Verbindung. Für jeden Ruf öffnet ChatAssistant kurz einen eigenen Loopback-Port und übergibt Asterisk über die angemeldete AMI-Verbindung eine einmalige AudioSocket-Kennung.
+
 ## Sensoren & Automationen
 
 * **`binary_sensor.chatassistant_hub_festnetz_verbunden`** (`phone_connected`): `on`, wenn die App verbunden und eine SIP-Leitung registriert ist. Attribute: `app_connected`, `registered`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`.

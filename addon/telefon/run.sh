@@ -37,6 +37,18 @@ EXTERNAL_IP=$(opt external_ip)
 SECRET=$(opt secret)
 LISTEN_LAN=$(opt listen_lan)
 DEBUG=$(opt debug)
+ASSIST=$(opt assist_enabled)
+ASSIST_PASS=$(opt assist_password)
+# Never infer internal origin from a trunk, dialled number or SIP header.
+# Only a separate, authenticated endpoint may enter the media context.
+case "$ASSIST_PASS" in
+  *[!a-zA-Z0-9_-]*|"") ASSIST=false ;;
+esac
+if [ "${#ASSIST_PASS}" -lt 20 ] || [ "$ASSIST_PASS" = "$SECRET" ] ||
+   [ "$ASSIST_PASS" = "$SIP_PASS" ] || [ "$ASSIST_PASS" = "$SIP2_PASS" ] ||
+   [ "$LISTEN_LAN" = true ] || [ "$DEBUG" = true ]; then
+  ASSIST=false
+fi
 SIP_PORT=${SIP_PORT:-5070}
 HTTP_PORT=${HTTP_PORT:-8188}
 AMI_PORT=${AMI_PORT:-5038}
@@ -307,6 +319,38 @@ if [ "$LINE2_ENABLED" = "yes" ]; then
     "$SIP2_USER" "$SIP2_AUTH_USER" "$SIP2_PASS" "$SIP2_REGISTRAR" "$SIP2_DOMAIN" \
     "$SIP2_REMOTE_PORT" "$SIP2_PROTO" "$SIP2_OUTBOUND_PROXY"
 fi
+if [ "$ASSIST" = true ] && [ "$ASSIST_PASS" != "$SIP_PASSWORD" ]; then
+  cat <<CONF
+
+[caassist]
+type = auth
+auth_type = userpass
+username = caassist
+password = $ASSIST_PASS
+
+[caassist]
+type = aor
+max_contacts = 1
+remove_existing = yes
+
+[caassist]
+type = endpoint
+transport = transport-udp
+auth = caassist
+aors = caassist
+context = ca-assist
+deny = 0.0.0.0/0
+permit = 10.0.0.0/8
+permit = 172.16.0.0/12
+permit = 192.168.0.0/16
+direct_media = no
+allow_transfer = no
+disallow = all
+allow = alaw,ulaw
+CONF
+else
+  ASSIST=false
+fi
 } > $C/pjsip.conf
 
 DEFAULT_TRUNK="$TRUNK_ID"
@@ -368,8 +412,27 @@ exten => _[0-9+*#].,1,Set(REQ_LINE=${PJSIP_HEADER(read,X-CA-Line)})
  same => n,Hangup()
 CONF
 
+if [ "$ASSIST" = true ]; then
+  cat >> $C/extensions.conf <<'CONF'
+
+[ca-assist]
+exten => *44,1,Set(TIMEOUT(absolute)=35)
+ same => n,Set(CA_MEDIA=)
+ same => n,UserEvent(CAAssist)
+ same => n,Set(TRIES=0)
+ same => n(wait),Wait(0.1)
+ same => n,GotoIf($["${CA_MEDIA}" != ""]?ready)
+ same => n,Set(TRIES=$[${TRIES} + 1])
+ same => n,GotoIf($[${TRIES} < 30]?wait)
+ same => n,Hangup()
+ same => n(ready),Answer()
+ same => n,AudioSocket(${CA_MEDIA})
+ same => n,Hangup()
+CONF
+fi
+
 sed -i -e "s/__TRUNK_ID__/$TRUNK_ID/g" -e "s/__DEFAULT_TRUNK__/$DEFAULT_TRUNK/g" -e "s/__TRUNK1_TARGET__/$TRUNK1_TARGET/g" -e "s/__TRUNK2_TARGET__/$TRUNK2_TARGET/g" $C/extensions.conf
-[ "$LINE1_ENABLED" = "no" ] && [ "$LINE2_ENABLED" = "no" ] && echo "[telefon] Kein SIP-/FRITZ!Box-Benutzer gesetzt: nur der Echo-Test (*43) geht."
+[ "$LINE1_ENABLED" = "no" ] && [ "$LINE2_ENABLED" = "no" ] && [ "$ASSIST" != true ] && echo "[telefon] Kein SIP-/FRITZ!Box-Benutzer gesetzt: nur der Echo-Test (*43) geht."
 echo "[telefon] Asterisk startet (Leitung 1: $SIP_PROVIDER/$LINE1_ENABLED -> $SIP_REGISTRAR, Leitung 2: $SIP2_PROVIDER/$LINE2_ENABLED -> $SIP2_REGISTRAR, Manager $BIND:$AMI_PORT, WebSocket $BIND:$HTTP_PORT/ws)"
 : > /var/log/asterisk/messages.log
 asterisk -f &

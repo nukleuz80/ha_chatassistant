@@ -23,6 +23,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
 
+from .assist_media import echo_call, internal_request
 from .const import DOMAIN, MODE_AUDIO, SIGNAL_PHONE_UPDATED
 from .messenger.base import AvailabilityLogger
 from .phonebook import Phonebook
@@ -288,9 +289,12 @@ class AmiClient:
         action_id = f"ca{self._action_id}"
         future: asyncio.Future[dict[str, str]] = asyncio.get_running_loop().create_future()
         self._pending[action_id] = future
-        self._writer.write(self._encode({**fields, "ActionID": action_id}))
-        await self._writer.drain()
-        return await asyncio.wait_for(future, timeout)
+        try:
+            self._writer.write(self._encode({**fields, "ActionID": action_id}))
+            await self._writer.drain()
+            return await asyncio.wait_for(future, timeout)
+        finally:
+            self._pending.pop(action_id, None)
 
 
 class PhoneManager:
@@ -305,6 +309,7 @@ class PhoneManager:
         self.ami_port = 5038
         self.ws_port = 8188
         self.secret = ""
+        self._media: dict[str, asyncio.Task[None]] = {}
         self._ami: AmiClient | None = None
         self.registered: bool | None = None
         self.fritz_reachable: bool | None = None
@@ -337,6 +342,7 @@ class PhoneManager:
         )
         if not changed:
             return
+        self._cancel_media()
         old, self._ami = self._ami, None
         if old is not None:
             self._hass.async_create_task(old.stop())
@@ -348,11 +354,17 @@ class PhoneManager:
             self._clear_ami_issue()
         self._changed()
 
+    def _cancel_media(self) -> None:
+        for task in self._media.values():
+            task.cancel()
+
     async def async_stop(self) -> None:
         """Entry unload: close the manager connection."""
         if self._ami is not None:
             await self._ami.stop()
             self._ami = None
+        self._cancel_media()
+        await asyncio.gather(*self._media.values(), return_exceptions=True)
         self._clear_ami_issue()
         self._availability.reset()
         self.phonebook.async_stop()
@@ -466,6 +478,7 @@ class PhoneManager:
                 self._fire_line_health("ami_recovered", "ami")
             self._hass.async_create_task(self._async_check_registration())
         else:
+            self._cancel_media()
             self.registered = None
             self.fritz_reachable = None
             self.fritz_error = None
@@ -517,7 +530,22 @@ class PhoneManager:
         name = event.get("Event")
         if name == "UserEvent":
             kind = event.get("UserEvent")
-            if kind == "CAIncoming":
+            if kind == "CAAssist":
+                if (
+                    self.host == "127.0.0.1"
+                    and self._ami is not None
+                    and self._ami.connected
+                    and internal_request(event)
+                    and (uid := event["Uniqueid"]) not in self._media
+                    and len(self._media) < 2
+                ):
+                    task = self._hass.async_create_background_task(
+                        echo_call(event["Channel"], self._ami.action),
+                        name="chatassistant_assist_media",
+                    )
+                    self._media[uid] = task
+                    task.add_done_callback(lambda _: self._media.pop(uid, None))
+            elif kind == "CAIncoming":
                 self._incoming(event)
             elif kind == "CAOutgoing":
                 self._outgoing(event)
@@ -554,6 +582,9 @@ class PhoneManager:
                 self._answered(call)
         elif name == "Hangup":
             uid = event.get("Uniqueid", "")
+            if media_task := self._media.get(uid):
+                media_task.cancel()
+                return
             call = self.calls.get(uid)
             pt = self._pending_transfer
             if call is not None:
