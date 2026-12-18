@@ -9397,7 +9397,8 @@ class ChatAssistantCard extends HTMLElement {
   _showMessengerMessage(message, chat) {
     const rt = this._rt;
     const target = `${chat.module}:${chat.id}`;
-    if (chat.muted || this._isMutedTarget('chats', target)) return;
+    // The list folds personal mutes into muted. Check their live deadline instead.
+    if ((chat.muted && !chat.ca_muted) || this._isMutedTarget('chats', target)) return;
     rt?.showMessage(message.sender || chat.name || caT('Partner'), message.text, () => {
       if (rt.hasActiveSession() || this._isMutedTarget('chats', target)) return;
       const messenger = this._messengerEl;
@@ -9897,6 +9898,11 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'mutes_updated':
         this._userMutes = event.mutes || { contacts: {}, chats: {} };
+        // Refresh the badge and unread counts, retaining any provider mute.
+        if (this._messengerEl?._chats?.some((chat) =>
+          chat.ca_muted && !this._isMutedTarget('chats', `${chat.module}:${chat.id}`))) {
+          void this._messengerEl._loadChats();
+        }
         if (!this._call) this._updateView();
         else this._rt?.tabs?.syncRing();
         break;
