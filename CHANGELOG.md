@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [3.0.0-rc.3] - 2026-12-18
+
+### ✨ New
+- **Message menu:** A ⋯ button next to each message bundles all actions – reply, forward, **copy**, transcript, use for arrival, delete. The bubble only shows the content.
+- **Copy:** Copies the whole message (the transcript for voice messages) to the clipboard, confirmed with "Copied".
+- **Remaining time while recording:** A bar shows how long you can keep talking – computed from the upload limit and quality level, orange from ~75 %, red near the end; recording stops cleanly at the limit.
+- **Size before sending:** Images and files show their size relative to the limit.
+- **Matrix:** The homeserver's upload limit is queried and respected.
+
+### 🔧 Internal
+- Wiki tests updated and added to CI; two missing links added to the wiki home page.
+
+---
+
 ## [3.0.0-rc.2] - 2026-12-18
 
 ### ✨ New

@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [3.0.0-rc.3] - 2026-12-18
+
+### ✨ Neu
+- **Nachrichten-Menü:** Ein ⋯-Knopf neben jeder Nachricht bündelt alle Aktionen – Antworten, Weiterleiten, **Kopieren**, Transkript, Für Ankunft übernehmen, Löschen. Die Blase zeigt nur noch den Inhalt.
+- **Kopieren:** Übernimmt die komplette Nachricht (bei Sprachnachrichten das Transkript) in die Zwischenablage, mit Bestätigung „Kopiert“.
+- **Restzeit beim Aufnehmen:** Ein Balken zeigt während der Sprachaufnahme, wie lange du noch sprechen kannst – berechnet aus Upload-Limit und Qualitätsstufe, orange ab ~75 %, rot kurz vor Schluss; am Limit endet die Aufnahme sauber.
+- **Größe vor dem Senden:** Bilder und Dateien zeigen ihre Größe im Verhältnis zum Limit.
+- **Matrix:** Das Upload-Limit des eigenen Servers wird abgefragt und berücksichtigt.
+
+### 🔧 Intern
+- Wiki-Tests aktualisiert und in die CI aufgenommen; zwei fehlende Links auf der Wiki-Startseite ergänzt.
+
+---
+
 ## [3.0.0-rc.2] - 2026-12-18
 
 ### ✨ Neu
