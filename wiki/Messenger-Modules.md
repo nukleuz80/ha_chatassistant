@@ -101,8 +101,9 @@ Discord runs through a **bot of your own** (Discord forbids automating user acco
 ## Chat Features Across All Messengers
 
 * **📎 Attachments:** Pick photos, videos, or files up to **15 MB**, or paste images with **Ctrl+V** (input text becomes the caption). Executable file types are offered as downloads only.
-* **🎤 Voice messages:** When the input field is empty, the send button turns into a microphone. Tap to record, **➤** to send, or **🗑️** to discard (max **5 minutes**, requires HTTPS or the Companion app). `ffmpeg` converts audio to Opus (Telegram/WhatsApp) or AAC (Signal). Incoming voice messages are transcribed automatically or on tap (`📝 Text`).
-* **↩ Replies:** Tap `↩` next to a message (desktop: double-click). Clicking a quote jumps to the original message.
+* **🎤 Voice messages:** When the input field is empty, the send button turns into a microphone. Tap to record, **➤** to send, or **🗑️** to discard (max **5 minutes**, requires HTTPS or the Companion app). `ffmpeg` converts audio to Opus (Telegram/WhatsApp) or AAC (Signal). Choose **⋯ → Show transcript** to display the text in the bubble. Automatic transcription of incoming messages remains optional.
+* **Message menu** – Tap **⋯** next to a message, long-press the bubble or right-click. Depending on the message, you can reply, read aloud, forward, select multiple messages or delete. Press **Shift+F10** to open the menu, use the arrow keys to navigate and press **Esc** to close it. Double-click to reply directly.
+* **⋯ → Copy** copies the entire message, including line breaks. For voice messages, it copies the transcript if available, even when collapsed. For media, it copies the caption or link. **Copied** briefly confirms success.
 * **🖼️ Media, documents & links (since v2.21.0):** The gallery button in the chat header opens a monthly overview with a full-screen viewer (swipe, arrow keys, download, *Show in chat*).
 * **⏰ Scheduled messages (since v2.24.0):** Type text, tap the **clock icon** next to Send, and choose a preset (*In 1 hour*, *Today at 6 p.m.*, *Tomorrow at 7 a.m.*, …) or any date and time. A bar above the input lets you *Send now* or *Delete*.
   * Survives restarts (`.storage/chatassistant.scheduled`).
@@ -166,7 +167,7 @@ When you read a chat, the card loads previews as messages come into view. Select
 ## 🔊 Read aloud
 
 * **Read unread:** The button at the top of each messenger tab reads all unread chats one after another. Muted chats are skipped. Every chat with unread messages also has its own 🔊 in the chat list.
-* **Single message:** The 🔊 next to a received message reads it completely, long texts in parts. Voice messages are read from their transcript; photos, documents and links are named briefly. In the batch reading long messages are only started.
+* **Single message:** **⋯ → Read aloud** on a received message reads it completely, long texts in parts. Voice messages are read from their transcript; photos, documents and links are named briefly. In the batch reading long messages are only started.
 * **Bar while reading** with pause, next chat and stop. A chat read to the end counts as read.
 * **Echo and speakers:** Under *Configure → 🔔 Notifications & announcements → 🔊 Read aloud* you pick the voice and speakers. "Read unread" then asks for the target (this device or an Echo/speaker), remembered per device. Echos and speakers follow the quiet hours from "Announcements".
 * **For automations:** service [`chatassistant.read_unread`](Services-and-Events#chatassistantread_unread), e.g. in the kitchen when you get home.

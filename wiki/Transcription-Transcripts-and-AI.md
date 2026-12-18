@@ -33,7 +33,7 @@ Live call captions, automatic messenger voice message transcription, saved call 
 ## 3. Voice Message Transcription
 
 * Incoming voice messages in **Telegram**, **WhatsApp**, **Signal**, and **Matrix** can be transcribed automatically (configurable under *Configure → 🤖 AI & transcription → Transcription*) and displayed directly beneath the audio player.
-* When auto-transcribe is off, tap **`📝 Text`** on any voice message to transcribe it on demand.
+* When auto-transcribe is off, tap **⋯ → Show transcript** on any voice message to transcribe it on demand.
 * Multi-minute voice messages are split and transcribed completely.
 * **Caching & privacy:** Transcripts are cached in `.storage/chatassistant.transcripts` (latest **3000 entries** only) and visible to administrators only.
 

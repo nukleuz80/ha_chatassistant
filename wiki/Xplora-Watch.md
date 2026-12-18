@@ -26,7 +26,7 @@ Use the Xplora tab to message a connected watch and check the watch data availab
 
 Arrivals are off by default for each watch. As an administrator, open the watch's **Xplora** chat and expand **Arrival at home** below the message composer.
 
-1. Choose an Echo for greetings and text. If you choose another speaker for a recording, the first configured Echo handles the greeting. Enter text or record a voice message. In Messenger, **Use for arrival** opens a voice message as a draft in the Xplora tab. Check the selected watch before saving.
+1. Choose an Echo for greetings and text. If you choose another speaker for a recording, the first configured Echo handles the greeting. Enter text or record a voice message. In Messenger, **⋯ → Use for arrival** opens a voice message as a draft in the Xplora tab. Check the selected watch before saving.
 2. Optionally select a person, a time window, weekdays and an expiry date. No weekday selection means every day. Windows include the start and exclude the end. Overnight windows use the current local weekday. The expiry date is inclusive. **Nobody home** requires at least one configured person and a known state away from home for every person.
 3. Save up to 20 items per watch and move them into playback order. **Test playback** plays one saved item on the selected device even when automatic playback is off. It ignores item conditions, respects quiet hours and keeps one-time items.
 4. Turn on **Play on “Bin da” or arrival at home**. A new incoming “Bin da” text or the matching Xplora tracker changing from a known away state to home triggers playback. Signals within two minutes count as one arrival per watch.

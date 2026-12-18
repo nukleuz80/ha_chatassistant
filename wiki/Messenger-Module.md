@@ -101,8 +101,9 @@ Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierun
 ## Chat-Funktionen in allen Messengern
 
 * **📎 Dateianhänge:** Fotos, Videos oder Dateien bis **15 MB** auswählen oder Bilder direkt per **Strg+V** einfügen (Eingabetext wird Bildunterschrift). Ausführbare Dateien werden aus Sicherheitsgründen nur als Download angeboten.
-* **🎤 Sprachnachrichten:** Bei leerem Eingabefeld wird der Senden-Knopf zum Mikrofon. Aufnahme starten, mit **➤** senden oder **🗑️** verwerfen (max. **5 Minuten**, erfordert HTTPS/Companion-App). `ffmpeg` wandelt passend in Opus (Telegram/WhatsApp) bzw. AAC (Signal) um. Eingehende Sprachnachrichten werden automatisch oder per **`📝 Text`** transkribiert.
-* **↩ Antworten:** Auf `↩` klicken (am Desktop auch Doppelklick auf die Nachricht). Zitate springen beim Anklicken zum Original.
+* **🎤 Sprachnachrichten:** Bei leerem Eingabefeld wird der Senden-Knopf zum Mikrofon. Aufnahme starten, mit **➤** senden oder **🗑️** verwerfen (max. **5 Minuten**, erfordert HTTPS/Companion-App). `ffmpeg` wandelt passend in Opus (Telegram/WhatsApp) bzw. AAC (Signal) um. Mit **⋯ → Transkript anzeigen** lässt sich die Abschrift in der Blase einblenden. Die automatische Transkription eingehender Nachrichten bleibt optional.
+* **Nachrichtenmenü** – Tippe auf **⋯** neben der Nachricht, halte die Blase gedrückt oder klicke mit der rechten Maustaste. Je nach Nachricht kannst du antworten, vorlesen, weiterleiten, mehrere Nachrichten auswählen oder löschen. Mit **Umschalt+F10** öffnest du das Menü, mit den Pfeiltasten wählst du eine Aktion und mit **Esc** schließt du es. Ein Doppelklick antwortet direkt.
+* **⋯ → Kopieren** kopiert den vollständigen Text mit allen Zeilenumbrüchen. Bei Sprachnachrichten wird das vorhandene Transkript auch im eingeklappten Zustand kopiert, bei Medien die Beschriftung oder der Link. Nach erfolgreichem Kopieren erscheint kurz **Kopiert**.
 * **🖼️ Medien, Dokumente & Links (seit v2.21.0):** Der Bilder-Knopf im Chat-Kopf öffnet eine Monatsübersicht mit Vollbild-Viewer (Wischen, Pfeiltasten, Download, *„Im Chat zeigen“*).
 * **⏰ Geplante Nachrichten (seit v2.24.0):** Text tippen, auf das **Uhr-Symbol** neben Senden klicken und Schnellwahl (*In 1 Std.*, *Heute 18:00*, *Morgen 07:00* …) oder beliebigen Zeitpunkt wählen. Eine Leiste über dem Eingabefeld erlaubt *Jetzt senden* und *Löschen*.
   * Übersteht Home-Assistant-Neustarts (`.storage/chatassistant.scheduled`).
@@ -166,7 +167,7 @@ Beim Lesen lädt die Karte die Vorschau, sobald die Nachricht sichtbar wird. Tip
 ## 🔊 Vorlesen
 
 * **Ungelesene vorlesen:** Der Knopf oben in jedem Messenger-Reiter liest alle ungelesenen Chats nacheinander vor. Stummgeschaltete Chats werden übersprungen. Jeder Chat mit ungelesenen Nachrichten hat zusätzlich einen eigenen 🔊 in der Chatliste.
-* **Einzelne Nachricht:** Der 🔊 neben einer empfangenen Nachricht liest sie komplett vor, lange Texte abschnittsweise. Sprachnachrichten werden über ihre Abschrift gelesen, Fotos, Dokumente und Links kurz genannt. In der Sammel-Ansage werden lange Nachrichten nur angelesen.
+* **Einzelne Nachricht:** **⋯ → Vorlesen** bei einer empfangenen Nachricht liest sie komplett vor, lange Texte abschnittsweise. Sprachnachrichten werden über ihre Abschrift gelesen, Fotos, Dokumente und Links kurz genannt. In der Sammel-Ansage werden lange Nachrichten nur angelesen.
 * **Leiste beim Vorlesen** mit Pause, nächster Chat und Stopp. Ein fertig vorgelesener Chat gilt als gelesen.
 * **Echo und Lautsprecher:** Unter *Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 🔊 Vorlesen* wählst du Stimme und Lautsprecher. Dann fragt „Ungelesene vorlesen“ nach dem Ziel (dieses Gerät oder ein Echo/Lautsprecher), gemerkt pro Gerät. Für Echos und Lautsprecher gilt die Ruhezeit aus „Ansagen“.
 * **Für Automationen:** Dienst [`chatassistant.read_unread`](Dienste-und-Ereignisse#chatassistantread_unread), z. B. beim Heimkommen in der Küche.

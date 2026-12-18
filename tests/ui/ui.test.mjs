@@ -131,7 +131,7 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
     messenger: '&messengers', reactions: '&messengers&reactions',
     'reaction-poll': '&messengers&reaction_poll', activity: '&messengers&activity',
     edits: '&messengers&edits',
-    deletions: '&messengers&deletions',
+    deletions: '&messengers&deletions', 'messenger-sprachnachricht': '&messengers&deletions',
     forwards: '&messengers&forwards',
     batch: '&messengers&batch',
     tags: '&messengers&batch&search_info&en',
@@ -506,6 +506,15 @@ const scenarios = [
     await page.click(`${dialog} .group-create-contact:has([value="demo-contact"])`);
     await shot('messenger-gruppe-anlegen');
   }],
+  ['messenger-sprachnachricht', async (page, shot) => {
+    await page.locator(inCard('#tabChat_telegram')).click();
+    await page.locator(inMessenger('.chat[data-module="telegram"]')).click();
+    await mockVoiceMessage(page);
+    await shot('messenger-sprachnachricht');
+    await page.click(inMessenger('.msg.out .msg-actions'));
+    await page.waitForSelector(inMessenger('.msg-menu [data-act="arrival"]'), { visible: true });
+    await shot('messenger-nachrichtenmenue');
+  }],
   ['messenger-anhaenge', async (page, shot) => {
     await page.locator(inCard('#tabChat_telegram')).click();
     await page.locator(inMessenger('.chat[data-module="telegram"]')).click();
@@ -515,7 +524,16 @@ const scenarios = [
       return [...root.querySelectorAll('.msgs img.photo')].every((img) => img.naturalWidth > 0)
         && root.querySelector('video.msg-gif')?.readyState >= 2;
     }, {}, card);
+    // Freeze the looping clip and its fading playback controls for the screenshots.
+    await page.$eval(inMessenger('video.msg-gif'), async (video) => {
+      video.pause();
+      const ready = new Promise((resolve) => video.addEventListener('seeked', resolve, { once: true }));
+      video.currentTime = 0;
+      await ready;
+    });
     await page.$eval(inMessenger('.msgs'), (box) => { box.scrollTop = 0; });
+    assert.ok(await page.$$eval(inMessenger('.msgs .msg'), (rows) =>
+      rows.every((row) => row.scrollHeight <= row.clientHeight + 1)), 'Inhalte müssen in die Blase passen');
     await shot('messenger-anhaenge-nachrichten');
     await page.click(inMessenger('.attach'));
     await page.click(inMessenger('[data-loc="contact"]'));
@@ -1009,6 +1027,21 @@ async function openMessengerChat(t, module, theme = 'light', viewport = viewport
   await page.locator(inCard(`#tabChat_${module}`)).click();
   await page.locator(inMessenger(`.chat[data-module="${module}"]`)).click();
   return page;
+}
+
+async function mockVoiceMessage(page) {
+  const own = await page.waitForSelector(inMessenger('.msg[data-id="own"]'));
+  await own.evaluate((row) => {
+    const chat = row.getRootNode().host;
+    chat.getRootNode().host._xploraTabAvailable = () => true;
+    chat._stt = { available: true };
+    const base = { module: 'telegram', chat_id: chat._open.id, ts: '2026-01-08T09:30:00Z' };
+    chat._messages = [
+      { ...base, id: 'question', text: 'Wann bist du zu Hause?', out: false },
+      { ...base, id: 'voice', text: '', media: 'voice', out: true, delete_allowed: true },
+    ];
+    chat._renderMessages(true);
+  });
 }
 
 async function openNewGroup(page, module) {
@@ -1689,6 +1722,7 @@ for (const [source, target, mode, size] of [
     assert.ok(await action.evaluate((el) => el.offsetHeight >= 44 && el.offsetWidth >= 44));
     if (size === 'mobile') await action.tap();
     else if (mode === 'native') {
+      await page.keyboard.press('ArrowDown');
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('Enter');
     } else await action.click();
@@ -2650,7 +2684,7 @@ for (const [size, viewport] of Object.entries(viewports)) {
       }
       const deleted = await page.waitForSelector(`${own}.deleted`, { visible: true });
       assert.equal(await deleted.$eval('.msg-text', (el) => el.textContent), 'Nachricht gelöscht');
-      assert.equal(await deleted.$('.file, .reply-btn'), null);
+      assert.equal(await deleted.$('.file, .msg-actions'), null);
       if (!viewport.hasTouch) assert.equal(await deleted.evaluate((el) => el.getRootNode().activeElement === el), true);
       assert.deepEqual(await page.evaluate(() => window.uiMock.deleteCommands), [{
         type: 'chatassistant/messenger/delete_for_all', module: 'telegram', chat_id: 'demo-chat', message_id: 'own',
@@ -3299,11 +3333,135 @@ test('friend QR link on page load and local camera fallback', async () => {
 });
 
 for (const [size, viewport] of Object.entries(viewports)) {
+  test(`Kopieren im Nachrichtenmenü / ${size}`, async (t) => {
+    const page = await openMessengerChat(t, 'telegram', 'light', viewport, 'deletions');
+    await mockVoiceMessage(page);
+    const trigger = inMessenger('.msg.out .msg-actions');
+    const copy = inMessenger('.msg-menu [data-act="copy"]');
+    const activate = (selector) => viewport.hasTouch ? page.tap(selector) : page.click(selector);
+    await activate(trigger);
+    assert.equal(await page.$(copy), null);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true, value: { writeText: async (text) => { window.copied = text; } },
+      });
+    });
+    const check = async (message, expected) => {
+      await page.$eval(trigger, (el, data) => {
+        const chat = el.getRootNode().host;
+        chat._messages[1] = { ...chat._messages[1], ...data };
+        if (data.transcript) chat._hiddenTranscripts.add(chat._messages[1]);
+        chat._renderMessages(true);
+        window.copied = null;
+      }, message);
+      await activate(trigger);
+      assert.equal(await page.$eval(copy, (el) => el.textContent.trim()), 'Kopieren');
+      await activate(copy);
+      const toast = await page.waitForSelector(inMessenger('.ca-toast.info span'), { visible: true });
+      assert.equal(await toast.evaluate((el) => el.textContent), 'Kopiert');
+      assert.equal(await page.evaluate(() => window.copied), expected);
+      assert.ok(await page.$eval(trigger, (el) => el.getRootNode().activeElement === el));
+      await page.click(inMessenger('.ca-toast.info button'));
+    };
+    const text = '  Erste Zeile\n\n' + 'Weiter 📝 '.repeat(60) + '\nEnde  ';
+    await check({ media: null, text }, text);
+    await check({ media: 'photo', text: 'Am See' }, 'Am See');
+    await check({ text: '', link: { url: 'https://example.org/bild' } }, 'https://example.org/bild');
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: undefined });
+      document.addEventListener('copy', (event) => {
+        event.preventDefault();
+        window.copied = window.getSelection().toString();
+      }, { once: true });
+    });
+    await check({ media: 'voice', link: null, text: 'Audio', transcript: 'Bin\ngleich da.' },
+      'Bin\ngleich da.');
+    assert.equal(await page.$('body > textarea'), null);
+    await page.evaluate(() => { document.execCommand = () => false; });
+    await activate(trigger);
+    await activate(copy);
+    await page.waitForSelector(inMessenger('.ca-toast.error'), { visible: true });
+    assert.equal(await page.$(inMessenger('.ca-toast.info')), null);
+  });
+
+  test(`Nachrichtenmenü für Sprachnachrichten / ${size}`, async (t) => {
+    const page = await openMessengerChat(t, 'telegram', 'light', viewport, 'deletions');
+    await mockVoiceMessage(page);
+    const trigger = inMessenger('.msg.out .msg-actions');
+    const menu = inMessenger('.msg-menu');
+    const transcript = inMessenger('.msg.out .transcript');
+    const open = async () => {
+      if (viewport.hasTouch) await page.tap(trigger);
+      else {
+        await page.focus(trigger);
+        await page.keyboard.press('Space');
+      }
+      await page.waitForSelector(menu, { visible: true });
+    };
+    const choose = async (act) => {
+      const selector = `${menu} [data-act="${act}"]`;
+      if (viewport.hasTouch) await page.tap(selector);
+      else {
+        await page.focus(selector);
+        await page.keyboard.press('Enter');
+      }
+    };
+    assert.deepEqual(await page.$$eval(inMessenger('.msg.out button'), (buttons) =>
+      buttons.map((el) => el.className)), ['play', 'msg-actions']);
+    assert.ok(await page.$eval(trigger, (el) => {
+      const r = el.getBoundingClientRect();
+      return r.width >= 44 && r.height >= 44 && r.right <= el.closest('.msg').getBoundingClientRect().left
+        && el.getAttribute('aria-label') === 'Nachrichtenmenü';
+    }));
+    await open();
+    assert.ok(await page.$$eval(`${menu} button`, (buttons) =>
+      buttons.every((el) => el.offsetWidth >= 44 && el.offsetHeight >= 44)));
+    await page.keyboard.press('Escape');
+    assert.ok(await page.$eval(trigger, (el) => el.getRootNode().activeElement === el
+      && el.getAttribute('aria-expanded') === 'false'));
+    await page.$eval(trigger, (el) => {
+      const chat = el.getRootNode().host;
+      const hass = chat._hass;
+      window.attempts = 0;
+      chat._hass = { ...hass, callWS: async (req) => {
+        if (req.type !== 'chatassistant/messenger/transcribe') return hass.callWS(req);
+        if (++window.attempts === 1) throw new Error('test');
+        return { text: 'In zehn Minuten.' };
+      } };
+    });
+    await open();
+    await choose('transcript');
+    await page.waitForSelector(transcript + '.error');
+    await open();
+    assert.equal(await page.$eval(menu + ' [data-act="transcript"]', (el) => el.textContent.trim()),
+      'Transkription erneut versuchen');
+    await choose('transcript');
+    for (const visible of [true, false]) {
+      if (visible) assert.equal(await page.$eval(transcript, (el) => el.textContent.trim()), 'In zehn Minuten.');
+      else assert.equal(await page.$(transcript), null);
+      await open();
+      await choose('transcript');
+    }
+    await page.waitForSelector(transcript, { visible: true });
+    assert.equal(await page.evaluate(() => window.attempts), 2);
+    await open();
+    await choose('arrival');
+    await page.waitForFunction(() => window.uiMock.xploraCalls.some((req) => req.type === 'chatassistant/xplora/threads'));
+    await page.$eval(trigger, (el) => {
+      const chat = el.getRootNode().host;
+      chat._hass = { ...chat._hass, user: { is_admin: false } };
+      chat._open.kind = 'channel';
+    });
+    await open();
+    assert.equal(await page.$(menu + ' [data-act="arrival"], .msg-menu [data-act="reply"]'), null);
+  });
+
   test(`Telegram-Fotoalbum über Seitengrenze / ${size}`, async (t) => {
     const page = await openMessengerChat(t, 'telegram', 'light', viewport, 'deletions');
     const own = await page.waitForSelector(inMessenger('.msg[data-id="own"]'));
     const ids = () => page.$$eval(inMessenger('.album .msg'), (rows) => rows.map((row) => row.dataset.id));
-    const reply = inMessenger('.msg[data-id="3"] .reply-btn:not(.album-actions)');
+    const reply = inMessenger('.msg[data-id="3"] .msg-actions');
     await own.evaluate(async (row) => {
       const chat = row.getRootNode().host;
       const photo = (id, album_id = 'series') => ({
@@ -3334,7 +3492,7 @@ for (const [size, viewport] of Object.entries(viewports)) {
     assert.deepEqual(await ids(), ['2', '3', '4']);
     const buttons = await page.$$eval(inMessenger('.album button'), (nodes) =>
       nodes.map((el) => [el.offsetWidth, el.offsetHeight]));
-    assert.equal(buttons.length, 9);
+    assert.equal(buttons.length, 6);
     assert.ok(buttons.every(([w, h]) => w >= 44 && h >= 44));
     const activate = async (selector) => {
       if (viewport.hasTouch) await page.tap(selector);
@@ -3347,8 +3505,9 @@ for (const [size, viewport] of Object.entries(viewports)) {
     await activate(inMessenger('.msg[data-id="3"] .album-photo'));
     assert.match(await page.evaluate(() => window.openedPhoto), /camera-poster\.png$/);
     await activate(reply);
+    await activate(inMessenger('.msg-menu [data-act="reply"]'));
     assert.equal(await page.$eval(reply, (el) => el.getRootNode().host._reply.id), 3);
-    await activate(inMessenger('.msg[data-id="4"] .album-actions'));
+    await activate(inMessenger('.msg[data-id="4"] .msg-actions'));
     await activate(inMessenger('.msg-menu [data-act="delete"]'));
     const ok = inMessenger('.ca-dialog [data-act="ok"]');
     await page.waitForSelector(ok, { visible: true });
@@ -3370,9 +3529,11 @@ test('Mehrfachauswahl prüft Rechte, bestätigt Löschen und behält nur Fehlsch
   const row = (id) => inMessenger(`.msg[data-id="${id}"]`);
   const remove = inMessenger('[data-batch="delete"]');
   await page.waitForSelector(row('second'), { visible: true });
-  await page.focus(row('second'));
+  await page.focus(row('second') + ' .msg-actions');
   await page.keyboard.press('Enter');
   await page.click(inMessenger('[data-act="select"]'));
+  assert.ok(await page.$eval(row('second'), (el) => el.getRootNode().activeElement === el));
+  await page.waitForSelector(row('second') + ' .msg-actions', { hidden: true });
   await page.focus(row('foreign'));
   await page.keyboard.press('Space');
   assert.equal(await page.$eval(remove, (button) => button.disabled), true);
