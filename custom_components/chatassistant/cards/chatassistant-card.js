@@ -22317,6 +22317,7 @@ class ChatAssistantMessenger extends HTMLElement {
     html += this._msgHtml(msg, this._open.kind === 'group');
     box.insertAdjacentHTML('beforeend', html);
     const el = box.lastElementChild;
+    if (msg.album_id) this._joinAlbum(el);
     this._loadMessageMedia(el);
     if (atBottom || this._stick) box.scrollTop = box.scrollHeight;
     this._observeMessageLinks(el);
@@ -22537,7 +22538,7 @@ class ChatAssistantMessenger extends HTMLElement {
       if (row) {
         this._linkPreviewObserver?.unobserve(row);
         row.insertAdjacentHTML('beforebegin', this._msgHtml(m, chat.kind === 'group'));
-        if (m.kind || m.media === 'sticker') this._loadMessageMedia(row.previousElementSibling);
+        if (m.kind || m.album_id || m.media === 'sticker') this._loadMessageMedia(row.previousElementSibling);
         this._observeMessageLinks(row.previousElementSibling);
         row.remove();
       }
@@ -25081,6 +25082,18 @@ class ChatAssistantMessenger extends HTMLElement {
           .msg { max-width: min(70%, 520px); }
           .msg { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
         }
+        .album { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+          gap: 3px; width: min(100%, 480px); align-self: flex-start; }
+        .album.out { align-self: flex-end; }
+        .album .msg { box-sizing: border-box; min-width: 0; max-width: none; padding: 5px; align-self: stretch; }
+        .album .msg .msg-acts { position: static; transform: none; display: flex; flex-wrap: wrap; clear: both; }
+        .album .msg .reply-btn { width: 44px; height: 44px; opacity: 1; }
+        .album-photo { display: block; padding: 0; border: 0; background: transparent; cursor: pointer; min-width: 44px; min-height: 44px; max-width: 100%; }
+        .album .album-photo, .album .msg img.photo { width: 100%; }
+        .album .msg img.photo { aspect-ratio: 1; object-fit: cover; min-width: 44px; }
+        .album .msg:focus-visible, .album button:focus-visible, .album-photo:focus-visible { outline: 2px solid var(--primary-color); }
+        .msg .album-actions { display: none; }
+        .album .album-actions { display: inline-flex; }
         .msg-menu { position: absolute; inset: 0; z-index: 8; background: rgba(0,0,0,.18); }
         .msg-menu[hidden] { display: none; }
         .msg-menu-box { position: absolute; display: flex; flex-direction: column; min-width: 190px; padding: 6px; border-radius: var(--ca-r-md);
@@ -25671,7 +25684,9 @@ class ChatAssistantMessenger extends HTMLElement {
         }
         return;
       }
-      const img = ev.target.closest('img.photo');
+      const actions = ev.target.closest('.album-actions');
+      if (actions) { this._openMsgMenu(actions.closest('.msg')); return; }
+      const img = ev.target.closest('img.photo') || ev.target.closest('.album-photo')?.querySelector('img');
       if (img && img.src) { window.open(img.src, '_blank', 'noopener'); return; }
       const speakBtn = ev.target.closest('.speak-btn');
       if (speakBtn) { this._readMessage(this._msgById(speakBtn.closest('.msg').dataset.id)); return; }
@@ -26628,7 +26643,14 @@ class ChatAssistantMessenger extends HTMLElement {
           const focused = row.contains(root.activeElement);
           row.querySelectorAll('audio, video').forEach((el) => el.pause());
           this._linkPreviewObserver?.unobserve(row);
+          const album = row.closest('.album');
           row.outerHTML = this._msgHtml(m, open.kind === 'group');
+          if (album) {
+            // Keep the deletion marker in sequence, preserving loaded images.
+            const rows = [...album.children];
+            album.replaceWith(...rows);
+            rows.forEach((item) => this._joinAlbum(item));
+          }
           if (focused) root.querySelector(`.msg[data-id="${CSS.escape(String(m.id))}"]`)?.focus({ preventScroll: true });
         } else if (m.reply && this._isMessageDeleted(m.module, m.chat_id, m.reply.id)) {
           m.reply = { ...m.reply, deleted: true, text: '' };
@@ -27031,8 +27053,32 @@ class ChatAssistantMessenger extends HTMLElement {
         </a>`;
   }
 
+  // Only consecutive photos can share a grid. Day dividers and deletion
+  // markers stay in their original positions. The adapter scopes album_id
+  // to the sender's numeric ID, independently of the visible display name.
+  _joinAlbum(row) {
+    const prev = row.previousElementSibling;
+    if (!row.dataset.album || !prev) return;
+    let album = prev.matches('.album') ? prev : null;
+    const last = album ? album.lastElementChild : prev;
+    if (last.dataset.album !== row.dataset.album || last.dataset.chat !== row.dataset.chat
+        || last.classList.contains('out') !== row.classList.contains('out')) return;
+    if (!album) {
+      album = document.createElement('div');
+      album.className = last.classList.contains('out') ? 'album out' : 'album';
+      album.setAttribute('role', 'group');
+      album.setAttribute('aria-label', caT('Fotoalbum'));
+      last.before(album);
+      album.append(last);
+    }
+    album.append(row);
+  }
+
   // One message bubble; shared by the full render and by appending (D9)
   _msgHtml(m, showSender) {
+    const albumId = m.module === 'telegram' && m.chat_id != null && m.media === 'photo'
+      && !m.deleted && !m.view_once && !m.kind && m.album_id;
+    const group = albumId ? ` data-album="${caEscape(albumId)}" data-chat="${caEscape(String(m.chat_id))}"` : '';
     const media = m.contact ? this._contactHtml(m.contact) : this._mediaHtml(m);
     const sticker = !m.deleted && (m.media === 'sticker' || m.kind === 'sticker');
     const text = m.poll && m.text === m.poll.question ? '' : m.text;
@@ -27043,11 +27089,11 @@ class ChatAssistantMessenger extends HTMLElement {
     const canReply = !m.deleted && this._open.kind !== 'channel';
     const ticks = m.out ? (m.read ? ' <span class="read">✓✓</span>' : ' ✓') : '';
     return `
-        <div class="msg ${m.out ? 'out' : ''}${m.deleted ? ' deleted' : ''}${sticker ? ' sticker-message' : ''}${m.mentioned_me && !m.deleted ? ' mentioned-me' : ''}" data-id="${caEscape(String(m.id))}"${m.deleted ? ' tabindex="-1"' : this._canReact(m) || this._canEdit(m) || this._canDelete(m) || this._canForward(m) || this._canStar(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
+        <div class="msg ${m.out ? 'out' : ''}${m.deleted ? ' deleted' : ''}${sticker ? ' sticker-message' : ''}${m.mentioned_me && !m.deleted ? ' mentioned-me' : ''}" data-id="${caEscape(String(m.id))}"${group}${m.deleted ? ' tabindex="-1"' : this._canReact(m) || this._canEdit(m) || this._canDelete(m) || this._canForward(m) || this._canStar(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
           ${showSender && !m.out && m.sender ? `<div class="sender" style="color:color-mix(in srgb, ${caMsgAvatarColor(m.sender)} 70%, var(--primary-text-color))">${caEscape(m.sender)}</div>` : ''}
           ${quote}
           ${m.forwarded && !m.deleted ? `<div class="edited forwarded">${caT('Weitergeleitet')}</div>` : ''}
-          ${media}
+          ${albumId ? `<button type="button" class="album-photo">${media}</button>` : media}
           ${m.poll ? this._pollHtml(m) : ''}
           ${this._msgLocationHtml(m)}
           <span class="msg-text"${text || m.deleted ? '' : ' hidden'}>${m.deleted ? caEscape(caT('Nachricht gelöscht')) : caMsgFormatMentions(text, m.links, m.mentions)}</span>
@@ -27056,6 +27102,7 @@ class ChatAssistantMessenger extends HTMLElement {
           <div class="msg-reactions">${this._reactionBar(m)}</div>
           ${(() => {
             const acts = (canReply ? `<button type="button" class="reply-btn" title="${caT('Antworten')}" aria-label="${caT('Antworten')}"><ha-icon icon="mdi:reply"></ha-icon></button>` : '')
+              + (albumId ? `<button type="button" class="reply-btn album-actions" aria-haspopup="menu" aria-label="${caT('Aktionen')}"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>` : '')
               + (!m.out && !m.deleted && caReadDescribe(m, 0) ? `<button type="button" class="reply-btn speak-btn" title="${caT('Vorlesen')}" aria-label="${caT('Vorlesen')}"><ha-icon icon="mdi:volume-high"></ha-icon></button>` : '');
             return acts ? `<span class="msg-acts">${acts}</span>` : '';
           })()}
@@ -27087,6 +27134,9 @@ class ChatAssistantMessenger extends HTMLElement {
       parts.push(this._msgHtml(m, showSender));
     }
     box.innerHTML = parts.join('') || `<div class="empty">${caT('Noch keine Nachrichten.')}</div>`;
+    if (this._open.module === 'telegram') {
+      box.querySelectorAll('.msg[data-album]').forEach((row) => this._joinAlbum(row));
+    }
     this._loadMessageMedia(box);
     if (scrollToEnd) this._stick = true;
     if (scrollToEnd || atBottom || this._stick) box.scrollTop = box.scrollHeight;
@@ -28432,6 +28482,7 @@ function caEnTexts() {
     'Kontakt stummschalten': 'Mute contact',
     'Stummschaltung für {0}': 'Mute for {0}',
     'Weniger': 'Less',
+    'Fotoalbum': 'Photo album',
     'Aktionen': 'Actions',
     'Aktionen schließen': 'Close actions',
     '{0} für {1}': '{0} for {1}',

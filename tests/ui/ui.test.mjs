@@ -3150,3 +3150,70 @@ test('friend QR link on page load and local camera fallback', async () => {
     await page.close();
   }
 });
+
+for (const [size, viewport] of Object.entries(viewports)) {
+  test(`Telegram-Fotoalbum über Seitengrenze / ${size}`, async (t) => {
+    const page = await openMessengerChat(t, 'telegram', 'light', viewport, 'deletions');
+    const own = await page.waitForSelector(inMessenger('.msg[data-id="own"]'));
+    const ids = () => page.$$eval(inMessenger('.album .msg'), (rows) => rows.map((row) => row.dataset.id));
+    const reply = inMessenger('.msg[data-id="3"] .reply-btn:not(.album-actions)');
+    await own.evaluate(async (row) => {
+      const chat = row.getRootNode().host;
+      const photo = (id, album_id = 'series') => ({
+        module: 'telegram', chat_id: chat._open.id, id, sort: id, text: '', out: true,
+        album_id, media: 'photo', delete_allowed: true,
+      });
+      chat._signedMedia = async () => '/assets/camera-poster.png';
+      chat._messages = [photo(3)];
+      chat._noMore = false;
+      chat._renderMessages(true);
+      const hass = chat._hass;
+      chat._hass = { ...hass, callWS: async (req) => {
+        if (req.before !== 3) throw new Error('Unerwarteter Cursor');
+        return { messages: [photo(-2, null), photo(-1, null), photo(0, 'other'),
+          { ...photo(1), chat_id: 'other-chat' }, photo(2), photo(3)] };
+      } };
+      try {
+        await chat._loadOlder();
+      } finally {
+        chat._hass = hass;
+      }
+    });
+    assert.deepEqual(await ids(), ['2', '3']);
+    await page.$eval(inMessenger('.msgs'), (box) => {
+      const chat = box.getRootNode().host;
+      chat._appendMessage({ ...chat._messages.at(-1), id: 4, sort: 4 });
+    });
+    assert.deepEqual(await ids(), ['2', '3', '4']);
+    const buttons = await page.$$eval(inMessenger('.album button'), (nodes) =>
+      nodes.map((el) => [el.offsetWidth, el.offsetHeight]));
+    assert.equal(buttons.length, 9);
+    assert.ok(buttons.every(([w, h]) => w >= 44 && h >= 44));
+    const activate = async (selector) => {
+      if (viewport.hasTouch) await page.tap(selector);
+      else {
+        await page.focus(selector);
+        await page.keyboard.press('Enter');
+      }
+    };
+    await page.evaluate(() => { window.open = (url) => { window.openedPhoto = url; }; });
+    await activate(inMessenger('.msg[data-id="3"] .album-photo'));
+    assert.match(await page.evaluate(() => window.openedPhoto), /camera-poster\.png$/);
+    await activate(reply);
+    assert.equal(await page.$eval(reply, (el) => el.getRootNode().host._reply.id), 3);
+    await activate(inMessenger('.msg[data-id="4"] .album-actions'));
+    await activate(inMessenger('.msg-menu [data-act="delete"]'));
+    const ok = inMessenger('.ca-dialog [data-act="ok"]');
+    await page.waitForSelector(ok, { visible: true });
+    await activate(ok);
+    await page.waitForSelector(inMessenger('.msg[data-id="4"].deleted'));
+    assert.deepEqual(await ids(), ['2', '3']);
+    assert.deepEqual(await page.evaluate(() => window.uiMock.deleteCommands.map((m) => m.message_id)), ['4']);
+    await page.$eval(reply, (el) => {
+      const chat = el.getRootNode().host;
+      chat._onMessageDelete({ module: 'telegram', chat_id: chat._open.id, message_id: 2 });
+    });
+    assert.deepEqual(await ids(), []);
+    assert.ok(await page.$(reply));
+  });
+}
