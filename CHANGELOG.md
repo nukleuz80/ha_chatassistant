@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [3.0.0-beta.7] - 2026-12-18
+
+### ✨ New
+- **Door assistant complete:** optional 15-second timer before the AI takes over, camera snapshot of the visit, quick replies as Telegram buttons per visit type, groups as senders and talk-back for residents.
+- **Kids watch "On my way":** When the watch reports "On my way", ChatAssistant remembers the travel time. If the child isn't home in time, the watch gets a gentle check-back and both parents get a notice.
+- **Archive search with context:** A hit opens the chat with up to 20 messages before and after.
+- **Telegram albums:** Photos sent together appear as one album.
+- **Internal Assist extension `*44`** (phone app, off by default): its own secured SIP account, home network only, trunk lines stay blocked. First step with an echo test, voice dialogue follows.
+
+### 🎨 Improved
+- **Settings reorganised** into 8 areas like Brainstorm: every page has a "Back" toggle that saves, status lines and collapsible "Advanced" sections. Every menu entry now has an icon.
+
+### 🧪 Tests & docs
+- New tests for leaving a conference with two guests and muting per message type.
+- Analyses of HA_SIP_Service and chat-server-addon in `docs/`.
+
+---
+
 ## [3.0.0-beta.6] - 2026-12-17
 
 ### ✨ New

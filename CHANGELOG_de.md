@@ -4,6 +4,24 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [3.0.0-beta.7] - 2026-12-18
+
+### ✨ Neu
+- **Türassistent komplett:** optionaler 15-Sekunden-Timer, bevor die KI übernimmt, Kamerabild zum Besuch, Kurztexte als Telegram-Knöpfe je Besuchsart, Gruppen als Absender und Gegensprechen für Bewohner.
+- **Kinderuhr „Bin unterwegs“:** Meldet die Uhr „Bin unterwegs“, merkt sich ChatAssistant die Wegzeit. Ist das Kind nicht rechtzeitig zu Hause, kommt eine sanfte Rückfrage an die Uhr und ein Hinweis an beide Eltern.
+- **Archivsuche mit Verlauf:** Ein Treffer öffnet den Chat mit bis zu 20 Nachrichten davor und danach.
+- **Telegram-Alben:** Zusammen gesendete Fotos erscheinen als ein Album.
+- **Interne Assist-Nebenstelle `*44`** (Telefon-App, ab Werk aus): eigenes, gesichertes SIP-Konto nur im Heimnetz, Amtsleitungen bleiben gesperrt. Erster Schritt mit Echo-Test, Sprachdialog folgt.
+
+### 🎨 Verbessert
+- **Einstellungen neu geordnet** in 8 Bereiche wie bei Brainstorm: jede Seite mit „Zurück“, das speichert, Statuszeilen und aufklappbare „Erweitert“-Abschnitte. Jeder Menüeintrag hat jetzt ein Symbol.
+
+### 🧪 Tests & Doku
+- Neue Tests für Konferenzaustritt mit zwei Gästen und Stummschaltung je Nachrichtentyp.
+- Analysen zu HA_SIP_Service und chat-server-addon im Ordner `docs/`.
+
+---
+
 ## [3.0.0-beta.6] - 2026-12-17
 
 ### ✨ Neu
