@@ -14,13 +14,13 @@ Expand **Advanced** for door assistant transcripts, the conference announcement 
 
 | Main menu | Pages and step IDs |
 | --- | --- |
-| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · Reachability on all HA pages (`reachability`) · Screen sharing (`screen_share`) · Cameras (`cameras`) |
+| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 📷 Cameras (`cameras`) |
 | 🔔 Notifications & announcements | 📱 Push to phones (with reply buttons) (`push`) · 📢 Echo announcements & user names (`announce`) · 🔊 Read aloud (voice & speakers) (`read_aloud`) |
-| 🚪 Doorbell | 🔔 Doorbell image & live view (`doorbell`) · AI door assistant (`door_assistant`) |
-| 💬 Messengers | ✈️ Messenger: Telegram (your own account) (`telegram`) · 🟢 Messenger: WhatsApp (linked device) (`whatsapp`) · 💬 Messenger: Signal (new number or linked device) (`signal`) · 🟩 Messenger: Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Messenger: Discord (your own bot) (`discord`) · Xplora sharing (`xplora_access`) |
+| 🚪 Doorbell | 🔔 Doorbell image & live view (`doorbell`) · 🤖 AI door assistant (`door_assistant`) |
+| 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · ⌚ Xplora sharing (`xplora_access`) |
 | 📞 Phone | ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`) |
 | 🌍 Friends & remote access | 🌐 Remote connection & room code (advanced) (`remote`) |
-| 🤖 AI & transcription | 📝 Transcription (captions & voice messages) (`transcription`) · 🤖 AI assistant (summaries & protocols) (`ai`) · Weekly review (`weekly_review`) |
+| 🤖 AI & transcription | 📝 Transcription (captions & voice messages) (`transcription`) · 🤖 AI assistant (summaries & protocols) (`ai`) · 📅 Weekly review (`weekly_review`) |
 | 🔒 Privacy & statistics | 🛡️ Privacy & data retention (`privacy`) · 📊 Call log & statistics (`statistics`) |
 | ✅ Done | — |
 
@@ -36,7 +36,9 @@ Expand **Advanced** for door assistant transcripts, the conference announcement 
 | --- | --- | --- |
 | **View** (`view`) | First available view | Appears after you choose a dashboard. Inserts the card at the top of the selected view, in its own section if the view uses sections. |
 
-## 2. Reachability on all HA pages (`reachability`)
+<a name="2-reachability-on-all-ha-pages-reachability"></a>
+
+## 2. 🌐 Reachability on all HA pages (`reachability`)
 
 **🧪 Experimental** · Passive stations and reachability on all HA pages
 
@@ -47,7 +49,9 @@ Expand **Advanced** for door assistant transcripts, the conference announcement 
 
 Under **On all HA pages**, you can also enable **New messages** per device. Pages without the card then show the sender and first line. Tap the notification to open the chat. Previews are off by default.
 
-## 3. Screen sharing (`screen_share`)
+<a name="3-screen-sharing-screen_share"></a>
+
+## 3. 🖥️ Screen sharing (`screen_share`)
 
 **🧪 Experimental** · The same requirements apply to house calls and video calls with friends.
 
@@ -99,11 +103,11 @@ Both announcement templates accept `{anrufer}` (caller), `{ziel}` (target device
 | **Announce Xplora text messages** (`xplora_announce`) | Off | Reads new Xplora watch texts aloud on the selected Echo devices outside quiet hours. 🌍 The watch name and message text may go to Amazon. Turn on anonymization under **Privacy** to hear a generic alert instead. |
 | **Schedule announcement volume** (`announce_volume_enabled`) | Off | Temporarily adjusts the volume for announcements on the selected Echo devices. 🌍 Amazon receives the volume commands. |
 
-### Announcements & names → Schedule announcement volume
+### 📢 Announcements & names → Schedule announcement volume
 
-**🧪 Experimental** · Enable the option and continue to the preview. You can edit the schedule and exceptions there. Select **Save** when you’re done.
+**🧪 Experimental** · Enable the option and continue to the preview. You can edit the schedule and exceptions there. Select **💾 Save** when you’re done.
 
-#### Edit schedule (`announce_schedule`)
+#### 🕒 Edit schedule (`announce_schedule`)
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
@@ -115,7 +119,7 @@ With these defaults, announcements play at level 5 from 6 pm, 4 from 7 pm and 3 
 
 With scheduling enabled, only idle, unmuted individual speakers with volume control and a volume above zero receive announcements. ChatAssistant restores the previous volume afterwards. If the connection drops, the volume may stay changed.
 
-#### Exceptions & Echo volume (`announce_exceptions`)
+#### 🔕 Exceptions & Echo volume (`announce_exceptions`)
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
@@ -152,7 +156,7 @@ Set up one profile per doorbell. The wizard can suggest a ring signal, event ima
 | --- | --- | --- |
 | **Doorbell to configure** (`profile_action`) | **➕ Türklingel hinzufügen** (add doorbell) | Opens the camera picker for a new profile or goes directly to the form for an existing profile. |
 
-### AI door assistant (local pilot) (`door_assistant`)
+### 🤖 AI door assistant (local pilot) (`door_assistant`)
 
 | Setting | Default | Effect |
 | --- | --- | --- |
@@ -160,7 +164,7 @@ Set up one profile per doorbell. The wizard can suggest a ring signal, event ima
 | Assist pipeline (`door_pipeline`) | None | Selects local speech processing. Visits require a compatible pipeline. |
 | Transcript (`door_keep`) | Off | Shows the local fallback notification for up to 24 hours. Telegram requires separate authorization. |
 
-1. In the integration options, select **AI door assistant** and a dedicated local Assist pipeline. Use Wyoming for recognition and speech output and Ollama with device control and tools disabled. Check that all three services run locally. Enable the assistant explicitly.
+1. In the integration options, select **🤖 AI door assistant** and a dedicated local Assist pipeline. Use Wyoming for recognition and speech output and Ollama with device control and tools disabled. Check that all three services run locally. Enable the assistant explicitly.
 2. As an administrator, open **Settings → Doorbell** in the card. Under **Information for the door**, enter one complete public answer per line. Set up **Quick replies** the same way. Each list accepts twelve lines of up to 200 characters each. Enable the switch and save. These settings apply to all doorbells.
 3. When the doorbell rings, tap **Let AI answer** on the station **at the door** and allow microphone access. Keep the card open. It uses this browser’s microphone and speaker. A camera alone cannot provide two-way audio.
 
@@ -228,11 +232,11 @@ External routes default to off. Companion App push and Alexa Media Player announ
 | **"Open door" button in the push** (`notify_unlock`) | Off | Adds a door-release button to the push notification. Requires a push destination and a door-release script. The action is valid only while ringing, up to three minutes. iOS requires the device to be unlocked. |
 | **Delete this profile** (`delete`) | Off | Appears for an existing profile and removes that profile when you save. |
 
-## 8. Cameras (`cameras`)
+## 8. 📷 Cameras (`cameras`)
 
-Adds existing Home Assistant cameras as tabs in the card. **Edit or remove a camera** appears once a camera tab exists. [Camera tabs](Doorbell#camera-tabs)
+Adds existing Home Assistant cameras as tabs in the card. **✏️ Edit or remove a camera** appears once a camera tab exists. [Camera tabs](Doorbell#camera-tabs)
 
-### Add camera (`camera_add`)
+### ➕ Add camera (`camera_add`)
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
@@ -240,7 +244,7 @@ Adds existing Home Assistant cameras as tabs in the card. **Edit or remove a cam
 | **Tab name (optional)** (`name`) | Empty | Sets a custom tab name. Empty uses the camera name. |
 | **go2rtc stream name (optional)** (`stream`) | Empty | Uses an existing go2rtc stream. Empty uses the Home Assistant camera directly. |
 
-### Edit or remove a camera (`camera_choose`)
+### ✏️ Edit or remove a camera (`camera_choose`)
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
@@ -276,7 +280,7 @@ The form shows the available speech recognition engine and its language. Open sa
 | **Find Brainstorm suggestions automatically after saving conversations** (`brainstorm_auto_suggestions`) | Off | Automatically looks for Brainstorm suggestions after saving. The field appears when the Brainstorm integration and a supported assistant are available. Requires Brainstorm privacy mode and consent to automatic analysis. Accepting suggestions requires a private, unsynchronized category. Room calls are excluded. 🌍 With cloud AI, call data and Brainstorm categories go to the provider. |
 | **Instruction for the summary** (`ai_prompt`) | German summary in 1–3 sentences, including a door visitor's reason | Sets the instruction for automatic call summaries. `{transcript}` stands for the transcript. An empty field restores the default instruction. |
 
-## 11. Weekly review (`weekly_review`)
+## 11. 📅 Weekly review (`weekly_review`)
 
 The review summarizes saved call transcripts from the last seven days on demand or on a schedule. 🌍 A cloud assistant sends the selected transcripts to its provider. [Weekly review](Transcription-Transcripts-and-AI#weekly-review)
 
@@ -298,7 +302,7 @@ The review summarizes saved call transcripts from the last seven days on demand 
 | **Statistics sensors** (`stats_sensors`) | Off | Creates sensors for call time and missed calls. With message counting enabled, it also creates a sensor for today's messages. |
 | **Delete all saved entries now** (`call_log_clear`) | Off | Clears the call log and messenger message statistics once when you save. |
 
-## 13. ✈️ Messenger: Telegram (your own account) (`telegram`)
+## 13. ✈️ Telegram (your own account) (`telegram`)
 
 This module shows chats from your own Telegram account in the card. Get the API ID and hash under **API development tools** in the Telegram portal. [Telegram portal](https://my.telegram.org)
 
@@ -322,7 +326,7 @@ This module shows chats from your own Telegram account in the card. Get the API 
 | --- | --- | --- |
 | **Password** (`password`) | Empty | Confirms login with the Telegram cloud password when the account requires two-step verification. |
 
-## 14. 🟢 Messenger: WhatsApp (linked device) (`whatsapp`)
+## 14. 🟢 WhatsApp (linked device) (`whatsapp`)
 
 The local **WAHA WhatsApp (ChatAssistant)** app provides the connection. After saving, the messenger tab shows the pairing QR code. In WhatsApp, open **Settings → Linked devices → Link a device**. WAHA uses the unofficial WhatsApp Web protocol.
 
@@ -334,7 +338,7 @@ The local **WAHA WhatsApp (ChatAssistant)** app provides the connection. After s
 | **Subscribe to contact typing and presence** (`waha_subscribe_presence`) | Off | Subscribes to typing and presence updates. 🌍 This may cause your own account to appear online on WhatsApp. |
 | **Log out of WhatsApp (unlink)** (`wa_logout`) | Off | Unlinks the account through the reachable WAHA app and disables the module. |
 
-## 15. 💬 Messenger: Signal (new number or linked device) (`signal`)
+## 15. 💬 Signal (new number or linked device) (`signal`)
 
 The local **Signal (ChatAssistant)** app provides the connection. Registering a number signs out any Signal app already using that number. When linking, the messenger tab shows a QR code after saving. Open **Settings → Linked devices** in Signal. Chat history starts with the connection.
 
@@ -359,7 +363,7 @@ The local **Signal (ChatAssistant)** app provides the connection. Registering a 
 | **Profile name (visible to your contacts)** (`profile_name`) | Home Assistant | Sets the registered account's profile name visible to contacts. |
 | **Signal PIN (optional, 4–20 characters)** (`pin`) | Empty | Optionally sets a 4–20 character Signal PIN to help protect the number from being registered again by someone else. |
 
-## 16. 🟩 Messenger: Matrix (any homeserver, also bridges) (`matrix`)
+## 16. 🟩 Matrix (any homeserver, also bridges) (`matrix`)
 
 This module shows rooms from your own account, including bridged rooms. The card cannot read or send messages in end-to-end encrypted rooms.
 
@@ -372,7 +376,7 @@ This module shows rooms from your own account, including bridged rooms. The card
 | **Access token (instead of a password)** (`matrix_token`) | Empty | Signs in with an existing access token, for example with single sign-on. Home Assistant keeps the token in private storage. |
 | **Log out (remove this device from the account)** (`mx_logout`) | Off | Logs out this device, removes the stored session and disables the module. |
 
-## 17. 🎮 Messenger: Discord (your own bot) (`discord`)
+## 17. 🎮 Discord (your own bot) (`discord`)
 
 **🧪 Experimental** · Discord
 
@@ -384,7 +388,7 @@ Create a bot in the Discord Developer Portal and invite it to your server. Enabl
 | **Bot token** (`discord_token`) | Empty | Supplies the token from the Discord Developer Portal. Empty retains the saved token and current bot. Home Assistant keeps the token in private storage. |
 | **Forget the bot token** (`discord_forget`) | Off | Deletes the stored bot token from Home Assistant and disables the module. |
 
-## 18. Xplora sharing (`xplora_access`)
+## 18. ⌚ Xplora sharing (`xplora_access`)
 
 Sharing requires a configured Xplora integration with an enabled message sensor in Home Assistant. Entity permissions still apply. [Xplora Watch](Xplora-Watch)
 

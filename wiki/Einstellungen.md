@@ -14,13 +14,13 @@ Unter **Erweitert** findest du die Mitschrift des Türassistenten, den Ansagetex
 
 | Hauptmenü | Seiten und Schritt-IDs |
 | --- | --- |
-| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · Erreichbarkeit auf allen HA-Seiten (`reachability`) · Bildschirmfreigabe (`screen_share`) · Kameras (`cameras`) |
+| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 📷 Kameras (`cameras`) |
 | 🔔 Benachrichtigungen & Ansagen | 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`) · 📢 Ansagen auf Echo & Benutzernamen (`announce`) · 🔊 Vorlesen (Stimme & Lautsprecher) (`read_aloud`) |
-| 🚪 Türklingel | 🔔 Türklingel-Bild & Liveansicht (`doorbell`) · KI-Türassistent (`door_assistant`) |
-| 💬 Messenger | ✈️ Messenger: Telegram (eigenes Konto) (`telegram`) · 🟢 Messenger: WhatsApp (gekoppeltes Gerät) (`whatsapp`) · 💬 Messenger: Signal (neue Nummer oder gekoppeltes Gerät) (`signal`) · 🟩 Messenger: Matrix (beliebiger Homeserver, auch Bridges) (`matrix`) · 🎮 Messenger: Discord (eigener Bot) (`discord`) · Xplora-Freigaben (`xplora_access`) |
+| 🚪 Türklingel | 🔔 Türklingel-Bild & Liveansicht (`doorbell`) · 🤖 KI-Türassistent (`door_assistant`) |
+| 💬 Messenger | ✈️ Telegram (eigenes Konto) (`telegram`) · 🟢 WhatsApp (gekoppeltes Gerät) (`whatsapp`) · 💬 Signal (neue Nummer oder gekoppeltes Gerät) (`signal`) · 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`) · 🎮 Discord (eigener Bot) (`discord`) · ⌚ Xplora-Freigaben (`xplora_access`) |
 | 📞 Telefon | ☎️ Festnetz (FRITZ!Box über die App Telefon) (`phone`) |
 | 🌍 Freunde & Fernzugriff | 🌐 Fernverbindung & Raum-Code (für Fortgeschrittene) (`remote`) |
-| 🤖 KI & Mitschrift | 📝 Transkription (Untertitel & Sprachnachrichten) (`transcription`) · 🤖 KI-Assistent (Zusammenfassung & Protokolle) (`ai`) · Wochenrückblick (`weekly_review`) |
+| 🤖 KI & Mitschrift | 📝 Transkription (Untertitel & Sprachnachrichten) (`transcription`) · 🤖 KI-Assistent (Zusammenfassung & Protokolle) (`ai`) · 📅 Wochenrückblick (`weekly_review`) |
 | 🔒 Datenschutz & Statistik | 🛡️ Datenschutz & Speicherdauer (`privacy`) · 📊 Anrufbuch & Statistik (`statistics`) |
 | ✅ Fertig | — |
 
@@ -36,7 +36,9 @@ Unter **Erweitert** findest du die Mitschrift des Türassistenten, den Ansagetex
 | --- | --- | --- |
 | **Ansicht** (`view`) | Erste verfügbare Ansicht | Erscheint nach Auswahl eines Dashboards. Fügt die Karte oben in der gewählten Ansicht ein, bei einer Abschnittsansicht als eigenen Abschnitt. |
 
-## 2. Erreichbarkeit auf allen HA-Seiten (`reachability`)
+<a name="2-erreichbarkeit-auf-allen-ha-seiten-reachability"></a>
+
+## 2. 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`)
 
 **🧪 Experimentell** · Passive Stationen und Erreichbarkeit auf allen HA-Seiten
 
@@ -47,7 +49,9 @@ Unter **Erweitert** findest du die Mitschrift des Türassistenten, den Ansagetex
 
 Unter **Auf allen HA-Seiten** kannst du pro Gerät auch **Neue Nachrichten** einschalten. Dann erscheinen auf Seiten ohne Karte der Absender und die erste Zeile. Tippe auf den Hinweis, um den Chat zu öffnen. Die Vorschau ist standardmäßig aus.
 
-## 3. Bildschirmfreigabe (`screen_share`)
+<a name="3-bildschirmfreigabe-screen_share"></a>
+
+## 3. 🖥️ Bildschirmfreigabe (`screen_share`)
 
 **🧪 Experimentell** · Für Hausanrufe und Videoanrufe mit Freunden gelten dieselben Voraussetzungen.
 
@@ -99,11 +103,11 @@ Für beide Ansagetexte stehen `{anrufer}` (Anrufer), `{ziel}` (Zielgerät oder a
 | **Xplora-Textnachrichten ansagen** (`xplora_announce`) | Aus | Liest neue Textnachrichten von Xplora-Uhren außerhalb der Ruhezeit auf den ausgewählten Echos vor. 🌍 Uhrenname und Nachrichtentext können an Amazon gehen. Unter **Datenschutz** kannst du beides durch einen allgemeinen Hinweis ersetzen. |
 | **Lautstärke nach Uhrzeit** (`announce_volume_enabled`) | Aus | Passt die Lautstärke für Ansagen auf den ausgewählten Echos vorübergehend an. 🌍 Amazon erhält die Lautstärkebefehle. |
 
-### Ansagen & Namen → Lautstärke nach Uhrzeit
+### 📢 Ansagen & Namen → Lautstärke nach Uhrzeit
 
-**🧪 Experimentell** · Aktiviere die Option und gehe auf **Weiter**. In der Vorschau kannst du den Zeitplan und die Ausnahmen bearbeiten. Bestätige deine Änderungen am Ende mit **Speichern**.
+**🧪 Experimentell** · Aktiviere die Option und gehe auf **Weiter**. In der Vorschau kannst du den Zeitplan und die Ausnahmen bearbeiten. Bestätige deine Änderungen am Ende mit **💾 Speichern**.
 
-#### Zeitplan ändern (`announce_schedule`)
+#### 🕒 Zeitplan ändern (`announce_schedule`)
 
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
@@ -115,7 +119,7 @@ Mit diesen Werten hörst du Ansagen ab 18 Uhr auf Stufe 5, ab 19 Uhr auf 4 und a
 
 Mit Zeitplan erhalten nur inaktive, nicht stummgeschaltete Einzelgeräte mit regelbarer Lautstärke über null Ansagen. Danach stellt ChatAssistant die vorherige Lautstärke wieder her. Bei Verbindungsabbruch kann der geänderte Pegel bestehen bleiben.
 
-#### Ausnahmen & Echo-Lautstärke (`announce_exceptions`)
+#### 🔕 Ausnahmen & Echo-Lautstärke (`announce_exceptions`)
 
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
@@ -152,7 +156,7 @@ Richte für jede Türklingel ein Profil ein. Der Assistent kann das Klingelsigna
 | --- | --- | --- |
 | **Türklingel zum Einrichten** (`profile_action`) | **➕ Türklingel hinzufügen** | Öffnet die Kameraauswahl für ein neues Profil oder direkt das Formular eines vorhandenen Profils. |
 
-### KI-Türassistent (lokaler Pilot) (`door_assistant`)
+### 🤖 KI-Türassistent (lokaler Pilot) (`door_assistant`)
 
 | Einstellung | Standard | Wirkung |
 | --- | --- | --- |
@@ -160,7 +164,7 @@ Richte für jede Türklingel ein Profil ein. Der Assistent kann das Klingelsigna
 | Assist-Pipeline (`door_pipeline`) | Keine | Wählt die lokale Sprachverarbeitung. Ohne passende Pipeline kann kein Gespräch starten. |
 | Mitschrift (`door_keep`) | Aus | Zeigt die lokale Ersatzbenachrichtigung für höchstens 24 Stunden. Telegram wird separat freigegeben. |
 
-1. Wähle in den Integrationsoptionen **KI-Türassistent** und eine eigene lokale Assist-Pipeline. Sie braucht Wyoming für Erkennung und Ausgabe sowie Ollama ohne Gerätezugriff oder Werkzeuge. Prüfe, dass alle drei Dienste lokal laufen. Aktiviere den Assistenten ausdrücklich.
+1. Wähle in den Integrationsoptionen **🤖 KI-Türassistent** und eine eigene lokale Assist-Pipeline. Sie braucht Wyoming für Erkennung und Ausgabe sowie Ollama ohne Gerätezugriff oder Werkzeuge. Prüfe, dass alle drei Dienste lokal laufen. Aktiviere den Assistenten ausdrücklich.
 2. Öffne als Administrator in der Karte **Einstellungen → Türklingel**. Trage unter **Infos für die Tür** pro Zeile eine vollständige öffentliche Antwort ein. Lege ebenso die **Kurztexte** fest. Beide Listen erlauben je zwölf Zeilen mit höchstens 200 Zeichen. Aktiviere den Schalter und speichere. Die Einstellungen gelten für alle Klingelprofile.
 3. Tippe bei echtem Klingeln an der Station **direkt an der Tür** auf **KI übernimmt** und erlaube den Mikrofonzugriff. Die Karte verwendet das Mikrofon und den Lautsprecher dieses Browsers. Halte die Karte offen. Eine Kamera allein stellt keinen Rückkanal bereit.
 
@@ -228,11 +232,11 @@ Externe Wege sind ab Werk aus. Push über die Companion App und Echo über Alexa
 | **Knopf „Tür öffnen“ in der Push-Nachricht** (`notify_unlock`) | Aus | Fügt der Push-Meldung einen Türöffner-Knopf hinzu. Benötigt ein Push-Ziel und ein Türöffner-Skript. Die Aktion gilt nur während des Klingelns, höchstens drei Minuten. iOS verlangt vorher das Entsperren. |
 | **Dieses Profil löschen** (`delete`) | Aus | Erscheint bei einem gespeicherten Profil und entfernt es beim Speichern. |
 
-## 8. Kameras (`cameras`)
+## 8. 📷 Kameras (`cameras`)
 
-Fügt vorhandene Home-Assistant-Kameras als Reiter in der Karte hinzu. **Kamera bearbeiten oder entfernen** erscheint erst, wenn ein Reiter eingerichtet ist. [Kamera-Reiter](Türklingel#kamera-reiter)
+Fügt vorhandene Home-Assistant-Kameras als Reiter in der Karte hinzu. **✏️ Kamera bearbeiten oder entfernen** erscheint erst, wenn ein Reiter eingerichtet ist. [Kamera-Reiter](Türklingel#kamera-reiter)
 
-### Kamera hinzufügen (`camera_add`)
+### ➕ Kamera hinzufügen (`camera_add`)
 
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
@@ -240,7 +244,7 @@ Fügt vorhandene Home-Assistant-Kameras als Reiter in der Karte hinzu. **Kamera 
 | **Name des Reiters (optional)** (`name`) | Leer | Vergibt einen eigenen Reiternamen. Leer übernimmt den Namen der Kamera. |
 | **go2rtc-Streamname (optional)** (`stream`) | Leer | Verwendet einen vorhandenen go2rtc-Stream. Leer nutzt direkt die Home-Assistant-Kamera. |
 
-### Kamera bearbeiten oder entfernen (`camera_choose`)
+### ✏️ Kamera bearbeiten oder entfernen (`camera_choose`)
 
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
@@ -276,7 +280,7 @@ Das Formular zeigt die verfügbare Spracherkennung und ihre Sprache. Gespeichert
 | **Nach dem Speichern von Gesprächen automatisch Brainstorm-Vorschläge suchen** (`brainstorm_auto_suggestions`) | Aus | Sucht nach dem Speichern automatisch nach Brainstorm-Vorschlägen. Das Feld erscheint bei verfügbarer Brainstorm-Integration und unterstütztem Assistenten. Benötigt den Brainstorm-Datenschutzmodus und die Zustimmung zur automatischen Auswertung. Für die Übernahme wird eine private, unsynchronisierte Kategorie benötigt. Raum-Anrufe sind ausgeschlossen. 🌍 Bei Cloud-KI gehen Gesprächsdaten und Brainstorm-Kategorien an den Anbieter. |
 | **Anweisung für die Zusammenfassung** (`ai_prompt`) | Deutsche Zusammenfassung in 1–3 Sätzen, bei Türbesuch mit Anliegen | Legt die Anweisung für automatische Anrufzusammenfassungen fest. `{transcript}` steht für die Mitschrift. Ein leeres Feld stellt die Standardanweisung wieder her. |
 
-## 11. Wochenrückblick (`weekly_review`)
+## 11. 📅 Wochenrückblick (`weekly_review`)
 
 Der Rückblick fasst gespeicherte Gesprächsprotokolle der letzten sieben Tage auf Abruf oder nach Zeitplan zusammen. 🌍 Bei einem Cloud-Assistenten gehen die ausgewählten Protokolle an den Anbieter. [Wochenrückblick](Transkription-Protokolle-und-KI#wochenrückblick)
 
@@ -298,7 +302,7 @@ Der Rückblick fasst gespeicherte Gesprächsprotokolle der letzten sieben Tage a
 | **Statistik-Sensoren** (`stats_sensors`) | Aus | Legt Sensoren für Anrufzeiten und verpasste Anrufe an. Bei aktivierter Nachrichtenzählung gibt es auch einen Sensor für heutige Nachrichten. |
 | **Alle gespeicherten Einträge jetzt löschen** (`call_log_clear`) | Aus | Löscht beim Speichern einmalig das Anrufbuch und die Messenger-Nachrichtenstatistik. |
 
-## 13. ✈️ Messenger: Telegram (eigenes Konto) (`telegram`)
+## 13. ✈️ Telegram (eigenes Konto) (`telegram`)
 
 Das Modul zeigt Chats des eigenen Telegram-Kontos in der Karte. API-ID und API-Hash erhältst du im Telegram-Portal unter **API development tools**. [Telegram-Portal](https://my.telegram.org)
 
@@ -322,7 +326,7 @@ Das Modul zeigt Chats des eigenen Telegram-Kontos in der Karte. API-ID und API-H
 | --- | --- | --- |
 | **Passwort** (`password`) | Leer | Bestätigt die Anmeldung mit dem Telegram-Cloud-Passwort, wenn das Konto zweistufige Bestätigung verlangt. |
 
-## 14. 🟢 Messenger: WhatsApp (gekoppeltes Gerät) (`whatsapp`)
+## 14. 🟢 WhatsApp (gekoppeltes Gerät) (`whatsapp`)
 
 Die lokale App **WAHA WhatsApp (ChatAssistant)** stellt die Verbindung her. Nach dem Speichern zeigt der Messenger-Reiter den Kopplungs-QR-Code. Öffne in WhatsApp **Einstellungen → Verknüpfte Geräte → Gerät hinzufügen**. WAHA nutzt das inoffizielle WhatsApp-Web-Protokoll.
 
@@ -334,7 +338,7 @@ Die lokale App **WAHA WhatsApp (ChatAssistant)** stellt die Verbindung her. Nach
 | **Tipp-Anzeige und Präsenz von Kontakten abonnieren** (`waha_subscribe_presence`) | Aus | Fragt Tippstatus und Präsenz an. 🌍 Dabei kann dein eigenes Konto in WhatsApp als online erscheinen. |
 | **WhatsApp abmelden (Kopplung aufheben)** (`wa_logout`) | Aus | Hebt die Kopplung über die erreichbare WAHA-App auf und schaltet das Modul aus. |
 
-## 15. 💬 Messenger: Signal (neue Nummer oder gekoppeltes Gerät) (`signal`)
+## 15. 💬 Signal (neue Nummer oder gekoppeltes Gerät) (`signal`)
 
 Die lokale App **Signal (ChatAssistant)** stellt die Verbindung her. Registrierst du eine Nummer neu, wird eine Signal-App, die dieselbe Nummer bereits nutzt, abgemeldet. Beim Koppeln zeigt der Messenger-Reiter nach dem Speichern einen QR-Code. Öffne in Signal **Einstellungen → Gekoppelte Geräte**. Der Chatverlauf beginnt mit der Verbindung.
 
@@ -359,7 +363,7 @@ Die lokale App **Signal (ChatAssistant)** stellt die Verbindung her. Registriers
 | **Profilname (für deine Kontakte sichtbar)** (`profile_name`) | Home Assistant | Legt den Profilnamen des registrierten Kontos fest, den Kontakte sehen. |
 | **Signal-PIN (optional, 4–20 Zeichen)** (`pin`) | Leer | Hinterlegt optional eine Signal-PIN mit 4–20 Zeichen, um die Nummer vor einer erneuten Registrierung durch Dritte zu schützen. |
 
-## 16. 🟩 Messenger: Matrix (beliebiger Homeserver, auch Bridges) (`matrix`)
+## 16. 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`)
 
 Das Modul zeigt Räume des eigenen Kontos an, auch Räume von Bridges. Ende-zu-Ende-verschlüsselte Räume lassen sich in der Karte weder lesen noch beschreiben.
 
@@ -372,7 +376,7 @@ Das Modul zeigt Räume des eigenen Kontos an, auch Räume von Bridges. Ende-zu-E
 | **Zugangstoken (statt Passwort)** (`matrix_token`) | Leer | Meldet dich mit einem bestehenden Zugangstoken an, etwa bei Single Sign-on. Home Assistant speichert das Token im privaten Speicher. |
 | **Abmelden (dieses Gerät aus dem Konto entfernen)** (`mx_logout`) | Aus | Meldet dieses Gerät ab, entfernt die gespeicherte Sitzung und schaltet das Modul aus. |
 
-## 17. 🎮 Messenger: Discord (eigener Bot) (`discord`)
+## 17. 🎮 Discord (eigener Bot) (`discord`)
 
 **🧪 Experimentell** · Discord
 
@@ -384,7 +388,7 @@ Erstelle im Discord Developer Portal einen Bot und lade ihn auf deinen Server ei
 | **Bot-Token** (`discord_token`) | Leer | Hinterlegt das Token aus dem Discord Developer Portal. Leer behält das vorhandene Token und den bisherigen Bot. Home Assistant speichert das Token im privaten Speicher. |
 | **Bot-Token vergessen** (`discord_forget`) | Aus | Löscht das gespeicherte Bot-Token aus Home Assistant und schaltet das Modul aus. |
 
-## 18. Xplora-Freigaben (`xplora_access`)
+## 18. ⌚ Xplora-Freigaben (`xplora_access`)
 
 Die Freigabe setzt eine in Home Assistant eingerichtete Xplora-Integration mit aktivem Nachrichtensensor voraus. Entitätsrechte gelten weiterhin. [Xplora-Uhr](Xplora-Uhr)
 

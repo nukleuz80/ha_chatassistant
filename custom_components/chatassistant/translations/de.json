@@ -223,9 +223,9 @@
         "title": "🏠 Hausfunk & Karte",
         "menu_options": {
           "card": "🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard)",
-          "reachability": "Erreichbarkeit auf allen HA-Seiten",
-          "screen_share": "Bildschirmfreigabe",
-          "cameras": "Kameras",
+          "reachability": "🌐 Erreichbarkeit auf allen HA-Seiten",
+          "screen_share": "🖥️ Bildschirmfreigabe",
+          "cameras": "📷 Kameras",
           "init": "↩ Zurück"
         }
       },
@@ -242,19 +242,19 @@
         "title": "🚪 Türklingel",
         "menu_options": {
           "doorbell": "🔔 Türklingel-Bild & Liveansicht",
-          "door_assistant": "KI-Türassistent",
+          "door_assistant": "🤖 KI-Türassistent",
           "init": "↩ Zurück"
         }
       },
       "messengers": {
         "title": "💬 Messenger",
         "menu_options": {
-          "telegram": "✈️ Messenger: Telegram (eigenes Konto)",
-          "whatsapp": "🟢 Messenger: WhatsApp (gekoppeltes Gerät)",
-          "signal": "💬 Messenger: Signal (neue Nummer oder gekoppeltes Gerät)",
-          "matrix": "🟩 Messenger: Matrix (beliebiger Homeserver, auch Bridges)",
-          "discord": "🎮 Messenger: Discord (eigener Bot)",
-          "xplora_access": "Xplora-Freigaben",
+          "telegram": "✈️ Telegram (eigenes Konto)",
+          "whatsapp": "🟢 WhatsApp (gekoppeltes Gerät)",
+          "signal": "💬 Signal (neue Nummer oder gekoppeltes Gerät)",
+          "matrix": "🟩 Matrix (beliebiger Homeserver, auch Bridges)",
+          "discord": "🎮 Discord (eigener Bot)",
+          "xplora_access": "⌚ Xplora-Freigaben",
           "init": "↩ Zurück"
         }
       },
@@ -263,7 +263,7 @@
         "menu_options": {
           "transcription": "📝 Transkription (Untertitel & Sprachnachrichten)",
           "ai": "🤖 KI-Assistent (Zusammenfassung & Protokolle)",
-          "weekly_review": "Wochenrückblick",
+          "weekly_review": "📅 Wochenrückblick",
           "init": "↩ Zurück"
         }
       },
@@ -319,8 +319,8 @@
         "title": "Kameras",
         "description": "Füge Kameras als Reiter in der ChatAssistant-Karte hinzu.",
         "menu_options": {
-          "camera_add": "Kamera hinzufügen",
-          "camera_choose": "Kamera bearbeiten oder entfernen",
+          "camera_add": "➕ Kamera hinzufügen",
+          "camera_choose": "✏️ Kamera bearbeiten oder entfernen",
           "house": "↩ Zurück"
         }
       },
@@ -894,10 +894,10 @@
         "title": "Ansagen & Namen",
         "description": "{volume}",
         "menu_options": {
-          "announce_save": "Speichern",
-          "announce_exceptions": "Ausnahmen & Echo-Lautstärke",
-          "announce_schedule": "Zeitplan ändern",
-          "announce": "Ansagen & Namen",
+          "announce_save": "💾 Speichern",
+          "announce_exceptions": "🔕 Ausnahmen & Echo-Lautstärke",
+          "announce_schedule": "🕒 Zeitplan ändern",
+          "announce": "📢 Ansagen & Namen",
           "announce_back": "↩ Zurück"
         }
       },
