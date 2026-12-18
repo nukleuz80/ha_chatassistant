@@ -68,6 +68,8 @@ In the same configuration step under **Phone book from**:
 
 ## Internal Assist extension (`*44`)
 
+[Set up and test the extension step by step](Assist-Extension) with SIP account settings, troubleshooting and a checklist.
+
 The extension is off by default and works without an open card. Once enabled, it echoes your audio. Assign a dedicated Assist pipeline to ask short questions instead. Each call lasts up to 30 seconds.
 
 **Assist stays blocked on FRITZ!Box and both provider lines.** Internal and external calls can look identical there. Caller ID cannot prove their origin. Both lines keep ringing as usual.
