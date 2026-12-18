@@ -1425,7 +1425,7 @@ function caVoiceQualityKey(hass) {
 
 function caVoiceBitrate(hass) {
   const rate = Number(safeGetStorage(caVoiceQualityKey(hass), '32000'));
-  return [24000, 32000, 64000].includes(rate) ? rate : 32000;
+  return [24000, 32000, 64000, 128000].includes(rate) ? rate : 32000;
 }
 
 function caVoiceRecorder(stream, hass) {
@@ -20160,8 +20160,9 @@ class ChatAssistantCard extends HTMLElement {
                   <option value="24000">${caT('Sparsam')} · 24 kbit/s</option>
                   <option value="32000" selected>${caT('Standard')} · 32 kbit/s</option>
                   <option value="64000">${caT('Hoch')} · 64 kbit/s</option>
+                  <option value="128000">${caT('HD')} · 128 kbit/s</option>
                 </select>
-                <div class="ca-dev-hint" id="voiceQualityHint">${caT('Pro Minute etwa 180 kB (Sparsam), 240 kB (Standard) oder 480 kB (Hoch). Manche Browser ignorieren die Bitrate.')}</div>
+                <div class="ca-dev-hint" id="voiceQualityHint">${caT('Pro Minute etwa 180 kB (Sparsam), 240 kB (Standard), 480 kB (Hoch) oder 960 kB (HD). Nimmt der Browser mit höherer Bitrate auf, können lange HD-Aufnahmen das Upload-Limit von 15 MB überschreiten.')}</div>
               </div>
 
               <div class="ca-dev-box ca-ring-box">
@@ -28531,7 +28532,8 @@ function caEnTexts() {
     'Sparsam': 'Economy',
     'Standard': 'Standard',
     'Hoch': 'High',
-    'Pro Minute etwa 180 kB (Sparsam), 240 kB (Standard) oder 480 kB (Hoch). Manche Browser ignorieren die Bitrate.': 'About 180 kB (Economy), 240 kB (Standard) or 480 kB (High) per minute. Some browsers ignore the bitrate.',
+    'HD': 'HD',
+    'Pro Minute etwa 180 kB (Sparsam), 240 kB (Standard), 480 kB (Hoch) oder 960 kB (HD). Nimmt der Browser mit höherer Bitrate auf, können lange HD-Aufnahmen das Upload-Limit von 15 MB überschreiten.': 'About 180 kB (Economy), 240 kB (Standard), 480 kB (High) or 960 kB (HD) per minute. If the browser records at a higher bitrate, long HD recordings may exceed the 15 MB upload limit.',
     'Standard des Systems': 'System default',
     'Keine Geräte gefunden': 'No devices found',
     'Gespeichertes Gerät': 'Saved device',

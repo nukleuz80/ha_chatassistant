@@ -2062,11 +2062,15 @@ test('Sprachqualität gilt nach dem Speichern für Messenger und Anruf-Chat', as
   });
 
   let previous = '32000';
-  for (const rate of ['24000', '64000', '32000']) {
+  for (const rate of ['24000', '64000', '128000', '32000']) {
     await settings.locator(inCard('#btnOpenAudioModal')).click();
     const select = inCard('#selVoiceQuality');
     assert.equal(await settings.$eval(select, (el) => el.value), previous);
     await settings.select(select, rate);
+    if (rate === '128000') {
+      assert.match(await settings.$eval(select, (el) => el.selectedOptions[0].textContent), /HD.*128 kbit\/s/);
+      assert.match(await settings.$eval(inCard('#voiceQualityHint'), (el) => el.textContent), /960 kB .*HD.*15 MB/);
+    }
     await settings.locator(inCard('#btnSaveAudioDsp')).click();
     previous = rate;
     await page.$eval(inCard('chatassistant-messenger'), async (messenger) => {

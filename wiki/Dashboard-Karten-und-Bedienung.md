@@ -151,8 +151,11 @@ Unter **Einstellungen → Anrufe & Ton → Mikrofon & Ton** wählst du die Quali
 | Sparsam | 24 kbit/s | 180 kB |
 | Standard (Voreinstellung) | 32 kbit/s | 240 kB |
 | Hoch | 64 kbit/s | 480 kB |
+| HD | 128 kbit/s | 960 kB |
 
 Standard entspricht der bisherigen Signal-Einstellung. Sparsam senkt die Datenmenge um ein Viertel. Hoch verdoppelt die Bitrate für mehr Klangdetails.
+
+HD nutzt die vierfache Standardbitrate. Die Karte stoppt die Aufnahme im Messenger nach fünf Minuten (ca. 4,8 MB in HD), im Anruf-Chat nach drei Minuten (ca. 2,9 MB). Nimmt der Browser mit deutlich höherer Bitrate auf, können lange HD-Nachrichten das Upload-Limit von 15 MB überschreiten. Das gilt auch für Signal.
 
 Die Größen sind Schätzwerte ohne Containerdaten. Manche Browser, insbesondere unter iOS, können die Zielbitrate ignorieren. Lehnt der Browser die Vorgabe ab, versucht die Karte die Aufnahme mit der Browser-Voreinstellung. Vor dem Hochladen prüft sie die tatsächliche Dateigröße. Der Messenger kann die Aufnahme beim Versand erneut komprimieren.
 
