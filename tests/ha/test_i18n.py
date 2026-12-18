@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 import pytest
+import regex
 import yaml
 
 from custom_components.chatassistant.const import DEFAULT_ANNOUNCE_TEXT
@@ -48,6 +49,28 @@ def test_translation_keys_and_placeholders(catalogs: dict[str, dict[str, Any]]) 
             assert sorted(_PLACEHOLDER.findall(translated[key])) == sorted(
                 _PLACEHOLDER.findall(original)
             ), f"{name}: placeholders differ at {key}"
+
+
+def test_menu_icons(catalogs: dict[str, dict[str, Any]]) -> None:
+    """Each menu uses distinct emoji, consistent across languages."""
+    prefix = regex.compile(
+        r"(\p{Extended_Pictographic})\uFE0F? (?=[^\s\p{Extended_Pictographic}])"
+    )
+    for name, catalog in catalogs.items():
+        for flow in ("config", "options"):
+            for step, data in catalog[flow]["step"].items():
+                seen = set()
+                for key, label in data.get("menu_options", {}).items():
+                    path = f"{name}: {flow}.step.{step}.menu_options.{key}"
+                    match = prefix.match(label)
+                    assert match, f"{path}: expected one leading emoji in {label!r}"
+                    icon = match[1]
+                    assert icon not in seen, f"{path}: duplicate {icon}"
+                    seen.add(icon)
+                    source = catalogs["strings.json"][flow]["step"][step]
+                    assert source["menu_options"][key].startswith(match[0]), path
+                    if step == "messengers":
+                        assert "Messenger: " not in label, path
 
 
 def test_service_translations(catalogs: dict[str, dict[str, Any]]) -> None:

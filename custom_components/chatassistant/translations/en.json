@@ -223,9 +223,9 @@
         "title": "🏠 Intercom & card",
         "menu_options": {
           "card": "🧩 Show the card (sidebar page or dashboard)",
-          "reachability": "Reachability on all HA pages",
-          "screen_share": "Screen sharing",
-          "cameras": "Cameras",
+          "reachability": "🌐 Reachability on all HA pages",
+          "screen_share": "🖥️ Screen sharing",
+          "cameras": "📷 Cameras",
           "init": "↩ Back"
         }
       },
@@ -242,19 +242,19 @@
         "title": "🚪 Doorbell",
         "menu_options": {
           "doorbell": "🔔 Doorbell image & live view",
-          "door_assistant": "AI door assistant",
+          "door_assistant": "🤖 AI door assistant",
           "init": "↩ Back"
         }
       },
       "messengers": {
         "title": "💬 Messengers",
         "menu_options": {
-          "telegram": "✈️ Messenger: Telegram (your own account)",
-          "whatsapp": "🟢 Messenger: WhatsApp (linked device)",
-          "signal": "💬 Messenger: Signal (new number or linked device)",
-          "matrix": "🟩 Messenger: Matrix (any homeserver, also bridges)",
-          "discord": "🎮 Messenger: Discord (your own bot)",
-          "xplora_access": "Xplora sharing",
+          "telegram": "✈️ Telegram (your own account)",
+          "whatsapp": "🟢 WhatsApp (linked device)",
+          "signal": "💬 Signal (new number or linked device)",
+          "matrix": "🟩 Matrix (any homeserver, also bridges)",
+          "discord": "🎮 Discord (your own bot)",
+          "xplora_access": "⌚ Xplora sharing",
           "init": "↩ Back"
         }
       },
@@ -263,7 +263,7 @@
         "menu_options": {
           "transcription": "📝 Transcription (captions & voice messages)",
           "ai": "🤖 AI assistant (summaries & protocols)",
-          "weekly_review": "Weekly review",
+          "weekly_review": "📅 Weekly review",
           "init": "↩ Back"
         }
       },
@@ -319,8 +319,8 @@
         "title": "Cameras",
         "description": "Add cameras as tabs in the ChatAssistant card.",
         "menu_options": {
-          "camera_add": "Add camera",
-          "camera_choose": "Edit or remove a camera",
+          "camera_add": "➕ Add camera",
+          "camera_choose": "✏️ Edit or remove a camera",
           "house": "↩ Back"
         }
       },
@@ -894,10 +894,10 @@
         "title": "Announcements & names",
         "description": "{volume}",
         "menu_options": {
-          "announce_save": "Save",
-          "announce_exceptions": "Exceptions & Echo volume",
-          "announce_schedule": "Edit schedule",
-          "announce": "Announcements & names",
+          "announce_save": "💾 Save",
+          "announce_exceptions": "🔕 Exceptions & Echo volume",
+          "announce_schedule": "🕒 Edit schedule",
+          "announce": "📢 Announcements & names",
           "announce_back": "↩ Back"
         }
       },
