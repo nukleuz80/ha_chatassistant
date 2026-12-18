@@ -3,20 +3,23 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from io import BytesIO
 import json
 from pathlib import Path
 import time
 from typing import Any, Self
 from unittest.mock import AsyncMock, MagicMock, call, patch
+import wave
 
 import aiohttp
 import pytest
+from test_live_messengers import _attach_runtime_data
 
 from custom_components.chatassistant.const import (
     MESSENGER_MEDIA_MAX_BYTES,
     SIGNAL_HISTORY_MAX_CHATS,
 )
-from custom_components.chatassistant.messenger import signal_cli
+from custom_components.chatassistant.messenger import MessengerHub, signal_cli
 from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
     STATUS_ERROR,
@@ -43,6 +46,9 @@ from custom_components.chatassistant.messenger.signal_cli import (
     user_chat_id,
     valid_phone,
 )
+from custom_components.chatassistant.views import ChatAssistantMessengerUploadView
+from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
 
 UUID_ALICE = "11111111-1111-1111-1111-111111111111"
 UUID_BOB = "22222222-2222-2222-2222-222222222222"
@@ -1177,3 +1183,48 @@ async def test_contact_avatar() -> None:
     assert mod._client.request.await_args.args[1].endswith(f"/{UUID_BOB}/avatar")
     with pytest.raises(MessengerError):
         await mod.async_get_media(f"u:{UUID_BOB}", "avatar-" + "0" * 24)
+
+
+async def test_signal_large_voice_upload(hass: HomeAssistant, hass_client: Any) -> None:
+    """Pass three minutes of synthetic audio through HA and the Signal client."""
+    assert await async_setup_component(hass, "http", {})
+    hub = MessengerHub(hass)
+    _attach_runtime_data(hass, messenger_hub=hub)
+    hass.http.register_view(ChatAssistantMessengerUploadView(hass))
+    mod = SignalModule(hass, hub, "https://signal.invalid", PHONE_ALICE)
+    mod.account = PHONE_ALICE
+    mod.status = STATUS_CONNECTED
+    hub.modules["signal"] = mod
+    audio = BytesIO()
+    with wave.open(audio, "wb") as wav:
+        wav.setparams((1, 2, 8000, 0, "NONE", ""))
+        wav.writeframes(bytes(180 * 8000 * 2))
+    form = aiohttp.FormData()
+    form.add_field(
+        "file", audio.getvalue(), filename="voice.wav", content_type="audio/wav"
+    )
+    form.add_field("voice", "1")
+    client = await hass_client()
+    # Exercise the largest payload (original audio when ffmpeg is unavailable).
+    with (
+        patch.object(signal_cli, "async_convert_voice", return_value=None) as convert,
+        patch.object(signal_cli, "async_get_clientsession") as session,
+        patch.object(mod, "_write_sent"),
+        patch.object(mod, "_save"),
+    ):
+        gateway = session.return_value.request
+        reply = gateway.return_value.__aenter__.return_value
+        reply.status = 201
+        reply.text = AsyncMock(return_value='{"timestamp": 1800000000000}')
+        response = await client.post(
+            f"/api/chatassistant/messenger/upload/signal/u:{UUID_BOB}", data=form
+        )
+    assert response.status == 200
+    convert.assert_awaited_once()
+    assert convert.await_args.args[2] == "aac"
+    assert gateway.call_args.args == ("POST", "https://signal.invalid/v2/send")
+    assert gateway.call_args.kwargs["timeout"].total == 120
+    (attachment,) = gateway.call_args.kwargs["json"]["base64_attachments"]
+    header, encoded = attachment.split(",", 1)
+    assert header == "data:audio/wav;filename=voice.wav;base64"
+    assert base64.b64decode(encoded, validate=True) == audio.getvalue()

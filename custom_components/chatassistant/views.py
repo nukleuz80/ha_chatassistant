@@ -287,17 +287,33 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
             messenger_action_error,
         )
 
+        data = b""
+        mime = "application/octet-stream"
+
+        def reject(message: str | None, *, status_code: int) -> web.Response:
+            # Multipart parsing may fail before the file size is known.
+            safe_mime = mime if _UPLOAD_MIME_RE.fullmatch(mime) else "unknown"
+            _LOGGER.warning(
+                "Messenger upload rejected: status=%d file_bytes=%s "
+                "request_bytes=%s mime=%s",
+                status_code,
+                len(data) if data else "unknown",
+                getattr(request, "content_length", None),
+                safe_mime,
+            )
+            if message is None:
+                return web.Response(status=status_code)
+            return self.json_message(message, status_code=status_code)
+
         user = request.get("hass_user")
         if user is None or not user.is_admin:
-            return web.Response(status=403)
+            return reject(None, status_code=403)
         if not _MEDIA_CHAT_RE.match(chat_id):
-            return web.Response(status=404)
+            return reject(None, status_code=404)
         if not request.content_type.startswith("multipart/"):
-            return self.json_message("Expected multipart/form-data", status_code=400)
+            return reject("Expected multipart/form-data", status_code=400)
         fields: dict[str, str] = {}
-        data = b""
         filename = "file"
-        mime = "application/octet-stream"
         try:
             reader = await request.multipart()
             while (raw_part := await reader.next()) is not None:
@@ -309,7 +325,7 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
                     mime = (part.headers.get("Content-Type") or mime).split(";")[0].lower()
                     data = await part.read(decode=False)
                     if len(data) > MESSENGER_UPLOAD_MAX_BYTES:
-                        return self.json_message("File too large", status_code=413)
+                        return reject("File too large", status_code=413)
                 elif part.name is not None and part.name in (
                     "caption",
                     "reply_to",
@@ -317,26 +333,28 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
                     "view_once",
                 ):
                     fields[part.name] = (await part.text())[:_MAX_CAPTION]
+        except web.HTTPRequestEntityTooLarge:
+            return reject("File too large", status_code=413)
         except ValueError:
-            return self.json_message("Invalid upload", status_code=400)
+            return reject("Invalid upload", status_code=400)
         if not data:
-            return self.json_message("No file", status_code=400)
+            return reject("No file", status_code=400)
         if not _UPLOAD_MIME_RE.match(mime):
             mime = "application/octet-stream"
         kind = "voice" if fields.get("voice") == "1" else media_kind_for_mime(mime)
         view_once = fields.get("view_once", "").strip().lower() in ("1", "true", "yes")
         reply_to = fields.get("reply_to") or None
         if reply_to is not None and not _MEDIA_ID_RE.match(reply_to):
-            return self.json_message("Invalid reply", status_code=400)
+            return reject("Invalid reply", status_code=400)
         runtime_data = get_runtime_data(self.hass)
         if runtime_data is None or runtime_data.messenger_hub is None:
-            return self.json_message("ChatAssistant is not loaded", status_code=503)
+            return reject("ChatAssistant is not loaded", status_code=503)
         hub = runtime_data.messenger_hub
         try:
             target = hub.get(module)
             if view_once:
                 if "view_once" not in target.capabilities:
-                    return self.json_message(
+                    return reject(
                         await async_error_text(
                             self.hass,
                             messenger_action_error("messenger_view_once_unsupported"),
@@ -344,7 +362,7 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
                         status_code=400,
                     )
                 if kind not in ("photo", "video", "voice", "audio"):
-                    return self.json_message(
+                    return reject(
                         await async_error_text(
                             self.hass,
                             messenger_action_error("messenger_view_once_media_only"),
@@ -367,18 +385,15 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
                 180,
             )
         except HomeAssistantError as err:
-            return self.json_message(
+            return reject(
                 await async_error_text(self.hass, err), status_code=400
             )
         except MessengerError as err:
-            return self.json_message(redact_sensitive_text(str(err)), status_code=400)
+            return reject(redact_sensitive_text(str(err)), status_code=400)
         except TimeoutError:
-            return self.json_message("Messenger did not answer", status_code=504)
+            return reject("Messenger did not answer", status_code=504)
         except Exception as err:  # noqa: BLE001 - library errors (flood wait, …)
-            _LOGGER.warning(
-                "Messenger upload to %s failed (%s)", module, type(err).__name__
-            )
-            return self.json_message(type(err).__name__, status_code=502)
+            return reject(type(err).__name__, status_code=502)
         if sent.get("id") is not None:
             hub.emit({"type": "sent", "module": target.key, "message": sent})
             sent = hub.visible_message({
