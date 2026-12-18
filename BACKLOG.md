@@ -137,6 +137,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Messenger** | **Multi-select (delete/forward) and group member tags in the card** (#347), fix expired mute (#346), wiki refresh (#342/#343) | Card, docs | `v3.0.0-beta.9` | ✅ Done `v3.0.0-beta.9` |
 | **P2 – Messenger** | **Long Signal voice messages (413)**: recorded at 32 kbit/s, clear error message, logging (#351); rc tags as pre-release (#350) | Card, backend, CI | `v3.0.0-rc.1` | ✅ Done `v3.0.0-rc.1` |
 | **P2 – Messenger** | **Selectable voice quality** (Economy/Standard/High/HD, #356/#357); **doorbell live view** talk, listen, collapsible event table (#354/#355) | Card, backend | `v3.0.0-rc.2` | ✅ Done `v3.0.0-rc.2` |
+| **P3 – Messenger** | **Idea: remaining-time bar while recording voice** – computed from the messenger's exact upload limit and chosen quality level; orange from ~75 %, red at 10–15 % left. Same size indicator for images/files | Card | – | 💡 Idea |
 | **P2 – Calls** | **Quiet mode per station (no ringtone/announcement/push sound) with duration, also for do-not-disturb; switch + service `chatassistant.set_quiet`** | Calls | – | ✅ Done `v2.31.0` |
 | **P2 – Calls** | **Mute contacts and messenger chats (8 h/1 week/always), 🔕 in the list, per user** | Calls/Messenger | `v2.35.5` | ✅ Done `v2.35.5` |
 | **P3 – Calls** | **House conference: turn down/mute a participant for me, host "mute everyone else"** | Conference | `v2.35.5` | ✅ Done `v2.35.5` |
