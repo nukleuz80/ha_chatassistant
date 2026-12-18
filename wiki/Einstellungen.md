@@ -1,34 +1,28 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Settings)
 
-Die 21 Bereiche unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren**. Die Tabellen zeigen die Voreinstellungen ohne gespeicherte Auswahl. Beim erneuten Öffnen können gespeicherte Werte oder erkannte Geräte vorausgewählt sein.
+Die 22 Einstellungsseiten findest du unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren**. Die Tabellen zeigen die Voreinstellungen ohne gespeicherte Auswahl. Beim erneuten Öffnen können gespeicherte Werte oder erkannte Geräte vorausgewählt sein.
 
 **🌍 Verlässt das Haus** kennzeichnet Einstellungen, bei denen Daten nach außen gehen können. [Datenschutz & DSGVO](Datenschutz-und-DSGVO)
 
 ## Hauptmenü
 
-| | Menüpunkt | Schritt-ID |
-| ---: | :--- | :--- |
-| 1 | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) | `card` |
-| 2 | Erreichbarkeit auf allen HA-Seiten | `reachability` |
-| 3 | Bildschirmfreigabe | `screen_share` |
-| 4 | 📱 Push aufs Handy (mit Antwort-Knöpfen) | `push` |
-| 5 | 📢 Ansagen auf Echo & Benutzernamen | `announce` |
-| 6 | 🔊 Vorlesen (Stimme & Lautsprecher) | `read_aloud` |
-| 7 | 🔔 Türklingel-Bild & Liveansicht | `doorbell` |
-| 8 | Kameras | `cameras` |
-| 9 | 📝 Transkription (Untertitel & Sprachnachrichten) | `transcription` |
-| 10 | 🤖 KI-Assistent (Zusammenfassung & Protokolle) | `ai` |
-| 11 | Wochenrückblick | `weekly_review` |
-| 12 | 📊 Anrufbuch & Statistik | `statistics` |
-| 13 | ✈️ Messenger: Telegram (eigenes Konto) | `telegram` |
-| 14 | 🟢 Messenger: WhatsApp (gekoppeltes Gerät) | `whatsapp` |
-| 15 | 💬 Messenger: Signal (neue Nummer oder gekoppeltes Gerät) | `signal` |
-| 16 | 🟩 Messenger: Matrix (beliebiger Homeserver, auch Bridges) | `matrix` |
-| 17 | 🎮 Messenger: Discord (eigener Bot) | `discord` |
-| 18 | Xplora-Freigaben | `xplora_access` |
-| 19 | ☎️ Festnetz (FRITZ!Box über die App Telefon) | `phone` |
-| 20 | 🌐 Fernverbindung & Raum-Code (für Fortgeschrittene) | `remote` |
-| 21 | 🛡️ Datenschutz & Speicherdauer | `privacy` |
+Wähle einen Bereich und dann eine Seite. **Telefon** und **Freunde & Fernzugriff** öffnen direkt ein Formular. ✅ bedeutet aktiv oder eingerichtet, – bedeutet aus oder nicht eingerichtet.
+
+**↩ Zurück** im Untermenü führt zum Hauptmenü. Im Formular ist der Schalter standardmäßig aus. Schalte ihn ein, um nach dem Speichern im Menü zu bleiben. Ohne den Schalter endet der Dialog nach dem Speichern. Schließe mehrstufige Eingaben wie die Telegram-Anmeldung zuerst ab. **✅ Fertig** beendet den Dialog. Bereits gespeicherte Änderungen bleiben erhalten.
+
+Unter **Erweitert** findest du die Mitschrift des Türassistenten, den Ansagetext für Konferenzen, die Telefon-Ports und die Telegram-Abmeldung.
+
+| Hauptmenü | Seiten und Schritt-IDs |
+| --- | --- |
+| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · Erreichbarkeit auf allen HA-Seiten (`reachability`) · Bildschirmfreigabe (`screen_share`) · Kameras (`cameras`) |
+| 🔔 Benachrichtigungen & Ansagen | 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`) · 📢 Ansagen auf Echo & Benutzernamen (`announce`) · 🔊 Vorlesen (Stimme & Lautsprecher) (`read_aloud`) |
+| 🚪 Türklingel | 🔔 Türklingel-Bild & Liveansicht (`doorbell`) · KI-Türassistent (`door_assistant`) |
+| 💬 Messenger | ✈️ Messenger: Telegram (eigenes Konto) (`telegram`) · 🟢 Messenger: WhatsApp (gekoppeltes Gerät) (`whatsapp`) · 💬 Messenger: Signal (neue Nummer oder gekoppeltes Gerät) (`signal`) · 🟩 Messenger: Matrix (beliebiger Homeserver, auch Bridges) (`matrix`) · 🎮 Messenger: Discord (eigener Bot) (`discord`) · Xplora-Freigaben (`xplora_access`) |
+| 📞 Telefon | ☎️ Festnetz (FRITZ!Box über die App Telefon) (`phone`) |
+| 🌍 Freunde & Fernzugriff | 🌐 Fernverbindung & Raum-Code (für Fortgeschrittene) (`remote`) |
+| 🤖 KI & Mitschrift | 📝 Transkription (Untertitel & Sprachnachrichten) (`transcription`) · 🤖 KI-Assistent (Zusammenfassung & Protokolle) (`ai`) · Wochenrückblick (`weekly_review`) |
+| 🔒 Datenschutz & Statistik | 🛡️ Datenschutz & Speicherdauer (`privacy`) · 📊 Anrufbuch & Statistik (`statistics`) |
+| ✅ Fertig | — |
 
 ## 1. 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`)
 
@@ -158,7 +152,7 @@ Richte für jede Türklingel ein Profil ein. Der Assistent kann das Klingelsigna
 | --- | --- | --- |
 | **Türklingel zum Einrichten** (`profile_action`) | **➕ Türklingel hinzufügen** | Öffnet die Kameraauswahl für ein neues Profil oder direkt das Formular eines vorhandenen Profils. |
 
-### KI-Türassistent (lokaler Pilot)
+### KI-Türassistent (lokaler Pilot) (`door_assistant`)
 
 | Einstellung | Standard | Wirkung |
 | --- | --- | --- |

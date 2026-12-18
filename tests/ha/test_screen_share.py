@@ -35,11 +35,14 @@ async def test_screen_options(hass: HomeAssistant, hass_admin_user: Any) -> None
     }
     for previous, value in [(defaults, custom), (custom, defaults)]:
         menu = await flow.async_init(entry.entry_id)
+        menu = await flow.async_configure(
+            menu["flow_id"], {"next_step_id": "house"}
+        )
         assert "screen_share" in menu["menu_options"]
         form = await flow.async_configure(
             menu["flow_id"], {"next_step_id": "screen_share"}
         )
-        assert form["data_schema"]({}) == previous
+        assert form["data_schema"]({}) == {**previous, "back": False}
         result = await flow.async_configure(form["flow_id"], value)
         assert result["type"] is FlowResultType.CREATE_ENTRY
         assert entry.options["screen_share"] == value

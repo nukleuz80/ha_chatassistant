@@ -73,6 +73,7 @@ class MessengerOptionsMixin(_OptionsBase):
         current = {**self.config_entry.data, **self.config_entry.options}
 
         if user_input is not None:
+            self._read_form(user_input)
             if user_input.get("tg_logout"):
                 await _cf.async_remove_session(self.hass)
                 return self._save({CONF_MSG_TELEGRAM_ENABLED: False})
@@ -142,6 +143,7 @@ class MessengerOptionsMixin(_OptionsBase):
         current = {**self.config_entry.data, **self.config_entry.options}
 
         if user_input is not None:
+            self._read_form(user_input)
             url = (
                 str(user_input.get(CONF_WAHA_URL) or DEFAULT_WAHA_URL)
                 .strip()
@@ -212,6 +214,7 @@ class MessengerOptionsMixin(_OptionsBase):
         current = {**self.config_entry.data, **self.config_entry.options}
 
         if user_input is not None:
+            self._read_form(user_input)
             homeserver = str(user_input.get(CONF_MATRIX_HOMESERVER) or "").strip()
             user = str(user_input.get(CONF_MATRIX_USER) or "").strip()
             password = str(user_input.get("matrix_password") or "")
@@ -287,6 +290,7 @@ class MessengerOptionsMixin(_OptionsBase):
         session = await _cf.async_load_discord_session(self.hass)
 
         if user_input is not None:
+            self._read_form(user_input)
             enabled = bool(user_input[CONF_MSG_DISCORD_ENABLED])
             token = str(user_input.get("discord_token") or "").strip()
             if user_input.get("discord_forget"):
@@ -340,6 +344,7 @@ class MessengerOptionsMixin(_OptionsBase):
         current = {**self.config_entry.data, **self.config_entry.options}
 
         if user_input is not None:
+            self._read_form(user_input)
             url = (
                 str(user_input.get(CONF_SIGNAL_URL) or DEFAULT_SIGNAL_URL)
                 .strip()
@@ -414,6 +419,7 @@ class MessengerOptionsMixin(_OptionsBase):
         """Paste the captcha link and request the verification code."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            self._read_form(user_input)
             captcha = str(user_input.get("captcha") or "").strip()
             if not captcha.startswith("signalcaptcha://"):
                 errors["captcha"] = "signal_captcha"
@@ -445,6 +451,7 @@ class MessengerOptionsMixin(_OptionsBase):
         """Enter the code from the SMS or call and set name and PIN."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            self._read_form(user_input)
             number = self._signal_input[CONF_SIGNAL_NUMBER]
             code = str(user_input.get("code") or "").replace("-", "").replace(" ", "")
             pin = str(user_input.get("pin") or "").strip()
@@ -493,6 +500,7 @@ class MessengerOptionsMixin(_OptionsBase):
         """Enter the login code Telegram sent to the app."""
         errors: dict[str, str] = {}
         if user_input is not None and self._tg_login is not None:
+            self._read_form(user_input)
             try:
                 done = await self._tg_login.async_sign_in_code(user_input["code"])
             except Exception as err:  # noqa: BLE001 - mapped to a form error
@@ -513,6 +521,7 @@ class MessengerOptionsMixin(_OptionsBase):
         """Enter the two-step verification password."""
         errors: dict[str, str] = {}
         if user_input is not None and self._tg_login is not None:
+            self._read_form(user_input)
             try:
                 await self._tg_login.async_sign_in_password(user_input["password"])
             except Exception as err:  # noqa: BLE001 - mapped to a form error

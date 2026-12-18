@@ -45,10 +45,10 @@ async def test_remote_step_sections_store_flat(hass: HomeAssistant) -> None:
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     flow = await hass.config_entries.options.async_init(entry.entry_id)
-    assert flow["menu_options"][-2:] == ["remote", "privacy"]
+    assert flow["menu_options"][-2:] == ["data_privacy", "finish"]
     page = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "remote"})
     keys = {str(k) for k in page["data_schema"].schema}
-    assert keys == {"remote_enabled", "remote_provider", "remote_name", "remote_url", "shared_secret", *SECTIONS}
+    assert keys == {"back", "remote_enabled", "remote_provider", "remote_name", "remote_url", "shared_secret", *SECTIONS}
     done = await hass.config_entries.options.async_configure(
         page["flow_id"],
         {
@@ -92,3 +92,25 @@ def test_german_uses_du_and_no_jargon_titles() -> None:
     assert not re.search(r"\b(Sie|Ihre?[mnrs]?|Ihnen)\b", text)
     assert "Multi-Provider Federation" not in text
     assert "(DSGVO)" not in text
+
+
+def test_navigation_translations() -> None:
+    """The same menu, form switches and advanced fields exist in all catalogs."""
+    from custom_components.chatassistant.config_flow import _ADVANCED_FIELDS, _MENUS
+
+    for name in ("strings.json", "translations/de.json", "translations/en.json"):
+        steps = _load(name)["options"]["step"]
+        for menu, choices in _MENUS.items():
+            expected = choices if menu == "init" else [*choices, "init"]
+            assert list(steps[menu]["menu_options"]) == expected
+        assert set(steps["init"]["menu_option_descriptions"]) == set(
+            _MENUS["init"][:-1]
+        )
+        for step in steps.values():
+            if "data" in step:
+                assert step["data"]["back"]
+        for page, keys in _ADVANCED_FIELDS.items():
+            advanced = steps[page]["sections"]["advanced"]
+            assert advanced["name"]
+            assert set(advanced["data"]) == keys
+            assert not keys & steps[page]["data"].keys()

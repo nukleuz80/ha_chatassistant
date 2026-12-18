@@ -63,6 +63,7 @@ class PhoneOptionsMixin(_OptionsBase):
         current = {**self.config_entry.data, **self.config_entry.options}
         errors: dict[str, str] = {}
         if user_input is not None:
+            self._read_form(user_input)
             host = str(user_input.get(CONF_PHONE_HOST) or "").strip()
             secret = str(user_input.get(CONF_PHONE_SECRET) or "").strip() or str(
                 current.get(CONF_PHONE_SECRET) or ""
@@ -212,6 +213,9 @@ class PhoneOptionsMixin(_OptionsBase):
         if not entries:
             return self.async_abort(reason="xplora_no_watches")
         if user_input is not None:
+            self._read_form(user_input)
+            if self._back:
+                return self._menu("messengers")
             self._xplora_entry_id = user_input["watch"]
             return await self.async_step_xplora_users()
         choices: list[SelectOptionDict] = [
@@ -251,6 +255,7 @@ class PhoneOptionsMixin(_OptionsBase):
         }
         grants = dict(self.config_entry.options.get(CONF_XPLORA_ACCESS) or {})
         if user_input is not None:
+            self._read_form(user_input)
             permitted = [user_id for user_id in user_input["users"] if user_id in users]
             if permitted:
                 grants[entry.id] = permitted

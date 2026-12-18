@@ -28,12 +28,16 @@ async def test_global_reachability_option(
     browser = await _card(hass_ws_client, "test_station", "Teststation")
     for enabled in (False, True):
         menu = await hass.config_entries.options.async_init(entry.entry_id)
+        menu = await hass.config_entries.options.async_configure(
+            menu["flow_id"], {"next_step_id": "house"}
+        )
         assert "reachability" in menu["menu_options"]
         form = await hass.config_entries.options.async_configure(
             menu["flow_id"], {"next_step_id": "reachability"}
         )
         assert form["type"] is FlowResultType.FORM
         assert form["data_schema"]({}) == {
+            "back": False,
             "global_reachability": not enabled,
             "auto_register": False,
         }
@@ -63,6 +67,9 @@ async def test_passive_station(hass: HomeAssistant, hass_ws_client: Any) -> None
 
     async def configure(enabled: bool) -> None:
         menu = await hass.config_entries.options.async_init(entry.entry_id)
+        menu = await hass.config_entries.options.async_configure(
+            menu["flow_id"], {"next_step_id": "house"}
+        )
         form = await hass.config_entries.options.async_configure(
             menu["flow_id"], {"next_step_id": "reachability"}
         )

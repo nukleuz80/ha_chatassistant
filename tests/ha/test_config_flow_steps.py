@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.chatassistant import const as c
+from custom_components.chatassistant.config_flow import ChatAssistantOptionsFlow
 from custom_components.chatassistant.config_flow_steps import (
     AnnounceOptionsMixin,
     CallsOptionsMixin,
@@ -23,7 +25,6 @@ from homeassistant.data_entry_flow import FlowResultType
 
 def test_options_flow_mixins_present() -> None:
     """ChatAssistantOptionsFlow is composed from area-grouped mixins."""
-    from custom_components.chatassistant.config_flow import ChatAssistantOptionsFlow
 
     for mixin in (
         CallsOptionsMixin,
@@ -42,6 +43,9 @@ async def test_all_options_steps_reachable_and_save(hass: HomeAssistant) -> None
 
     # Init menu reachable
     init = await hass.config_entries.options.async_init(entry.entry_id)
+    init = await hass.config_entries.options.async_configure(
+        init["flow_id"], {"next_step_id": "house"}
+    )
     assert init["type"] is FlowResultType.MENU
     assert "reachability" in init["menu_options"]
 
@@ -73,6 +77,14 @@ async def test_all_options_steps_reachable_and_save(hass: HomeAssistant) -> None
     ]
     for step_id, payload, check_key, expected in simple_steps:
         flow = await hass.config_entries.options.async_init(entry.entry_id)
+        group = "notifications"
+        if step_id in ("ai", "weekly_review"):
+            group = "intelligence"
+        elif step_id == "statistics":
+            group = "data_privacy"
+        flow = await hass.config_entries.options.async_configure(
+            flow["flow_id"], {"next_step_id": group}
+        )
         form = await hass.config_entries.options.async_configure(
             flow["flow_id"], {"next_step_id": step_id}
         )
@@ -84,6 +96,9 @@ async def test_all_options_steps_reachable_and_save(hass: HomeAssistant) -> None
 
     # 3. privacy
     flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "data_privacy"}
+    )
     p_form = await hass.config_entries.options.async_configure(
         flow["flow_id"], {"next_step_id": "privacy"}
     )
@@ -96,6 +111,9 @@ async def test_all_options_steps_reachable_and_save(hass: HomeAssistant) -> None
 
     # 4. transcription
     flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "intelligence"}
+    )
     t_form = await hass.config_entries.options.async_configure(
         flow["flow_id"], {"next_step_id": "transcription"}
     )
@@ -109,6 +127,11 @@ async def test_all_options_steps_reachable_and_save(hass: HomeAssistant) -> None
     # 5. cameras, doorbell, xplora_access, phone, whatsapp, telegram, matrix, discord, signal (menu/form reachable)
     for menu_or_form in ("cameras", "doorbell", "phone"):
         flow = await hass.config_entries.options.async_init(entry.entry_id)
+        if menu_or_form != "phone":
+            group = "house" if menu_or_form == "cameras" else "doors"
+            flow = await hass.config_entries.options.async_configure(
+                flow["flow_id"], {"next_step_id": group}
+            )
         with patch("custom_components.chatassistant.config_flow.discovery_candidates", return_value=[]):
             res = await hass.config_entries.options.async_configure(
                 flow["flow_id"], {"next_step_id": menu_or_form}
@@ -116,6 +139,9 @@ async def test_all_options_steps_reachable_and_save(hass: HomeAssistant) -> None
         assert res["step_id"] == menu_or_form
 
     flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "messengers"}
+    )
     with patch("custom_components.chatassistant.config_flow.async_xplora_message_entries", return_value=[]):
         xplora_res = await hass.config_entries.options.async_configure(
             flow["flow_id"], {"next_step_id": "xplora_access"}
@@ -125,6 +151,9 @@ async def test_all_options_steps_reachable_and_save(hass: HomeAssistant) -> None
 
     for msg_step in ("whatsapp", "telegram", "matrix", "discord", "signal"):
         flow = await hass.config_entries.options.async_init(entry.entry_id)
+        flow = await hass.config_entries.options.async_configure(
+            flow["flow_id"], {"next_step_id": "messengers"}
+        )
         with (
             patch("custom_components.chatassistant.config_flow.async_load_matrix_session", AsyncMock(return_value=None)),
             patch("custom_components.chatassistant.config_flow.async_load_discord_session", AsyncMock(return_value=None)),
@@ -134,3 +163,148 @@ async def test_all_options_steps_reachable_and_save(hass: HomeAssistant) -> None
             )
         assert res["type"] is FlowResultType.FORM
         assert res["step_id"] == msg_step
+
+
+async def test_options_menu_round_trip(hass: HomeAssistant) -> None:
+    """Visit all pages in one flow and keep navigation out of saved options."""
+    groups = {
+        "house": ["card", "reachability", "screen_share", "cameras"],
+        "notifications": ["push", "announce", "read_aloud"],
+        "doors": ["doorbell", "door_assistant"],
+        "messengers": [
+            "telegram",
+            "whatsapp",
+            "signal",
+            "matrix",
+            "discord",
+            "xplora_access",
+        ],
+        "intelligence": ["transcription", "ai", "weekly_review"],
+        "data_privacy": ["privacy", "statistics"],
+    }
+    original = {
+        "door_keep": True,
+        "phone_ami_port": 5500,
+        "phone_ws_port": 8500,
+        "phone_secret": "fixture",
+        "announce_conference_text": "Test",
+        "tg_api_hash": "fixture",
+        "global_reachability": False,
+        "shared_secret": "fixture",
+        "doorbell_profiles": [{"id": "test", "enabled": False}],
+    }
+    entry = MockConfigEntry(domain=DOMAIN, options=original)
+    entry.add_to_hass(hass)
+    api = hass.config_entries.options
+    menu = await api.async_init(entry.entry_id)
+    assert menu["menu_options"] == [
+        "house",
+        "notifications",
+        "doors",
+        "messengers",
+        "phone",
+        "remote",
+        "intelligence",
+        "data_privacy",
+        "finish",
+    ]
+    assert set(menu["description_placeholders"].values()) == {"✅", "–"}
+    assert menu["description_placeholders"]["doorbell"] == "–"
+
+    async def submit(**data: Any) -> Any:
+        return await api.async_configure(menu["flow_id"], data)
+
+    with (
+        patch(
+            "custom_components.chatassistant.config_flow.async_list_dashboards",
+            return_value={},
+        ),
+        patch(
+            "custom_components.chatassistant.config_flow.async_xplora_message_entries",
+            return_value=[SimpleNamespace(id="watch")],
+        ),
+        patch(
+            "custom_components.chatassistant.config_flow.async_xplora_thread_name",
+            return_value="Watch",
+        ),
+    ):
+        for group, pages in groups.items():
+            submenu = await submit(next_step_id=group)
+            assert submenu["menu_options"] == [*pages, "init"]
+            for page in pages:
+                form = await submit(next_step_id=page)
+                assert form["step_id"] == page
+                if page == "cameras":
+                    await submit(next_step_id="camera_add")
+                    saved = await submit(camera_entity="camera.test", back=True)
+                    assert saved["step_id"] == "cameras"
+                    assert "camera_choose" in saved["menu_options"]
+                    await submit(next_step_id="camera_choose")
+                    camera_id = entry.options["cameras"][0]["id"]
+                    result = await submit(camera_id=camera_id, back=True)
+                    assert result["step_id"] == "cameras"
+                    assert (await submit(next_step_id="house"))["step_id"] == group
+                    continue
+                values = {"watch": "watch"} if page == "xplora_access" else {}
+                if page == "card":
+                    values = {"place": "none"}
+                assert form["data_schema"](values)["back"] is False
+                if page in ("door_assistant", "announce", "telegram"):
+                    assert form["data_schema"].schema["advanced"].options["collapsed"]
+                result = await submit(**values, back=True)
+                assert result["step_id"] == group, (page, result.get("errors"))
+                assert not {"back", "advanced"} & entry.options.keys()
+            assert (await submit(next_step_id="init"))["step_id"] == "init"
+
+    for direct in ("phone", "remote"):
+        form = await submit(next_step_id=direct)
+        sections = {}
+        if direct == "remote":
+            sections = {
+                key: {}
+                for key in (
+                    "own_addresses",
+                    "room",
+                    "cloudflare",
+                    "turn",
+                    "notify_bridges",
+                )
+            }
+        else:
+            assert form["data_schema"].schema["advanced"].options["collapsed"]
+        assert (await submit(**sections, back=True))["step_id"] == "init"
+
+    assert all(entry.options[key] == value for key, value in original.items())
+    assert "back" not in entry.options["screen_share"]
+    before = dict(entry.options)
+    assert (await submit(next_step_id="finish"))["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options == before
+
+
+async def test_back_saves_before_finish(hass: HomeAssistant) -> None:
+    """Reopen saved values and refresh status without closing the flow."""
+    entry = MockConfigEntry(domain=DOMAIN, options={"messenger_signal_enabled": True})
+    entry.add_to_hass(hass)
+    api = hass.config_entries.options
+    flow = await api.async_init(entry.entry_id)
+    assert flow["description_placeholders"]["signal"] == "✅"
+    flow_id = flow["flow_id"]
+    await api.async_configure(flow_id, {"next_step_id": "doors"})
+    await api.async_configure(flow_id, {"next_step_id": "door_assistant"})
+    result = await api.async_configure(
+        flow_id, {"back": True, "advanced": {"door_keep": True}}
+    )
+    assert result["step_id"] == "doors"
+    assert entry.options["door_keep"] is True
+    again = await api.async_configure(flow_id, {"next_step_id": "door_assistant"})
+    assert again["data_schema"]({})["advanced"] == {"door_keep": True}
+    await api.async_configure(flow_id, {"back": True})
+    await api.async_configure(flow_id, {"next_step_id": "init"})
+    await api.async_configure(flow_id, {"next_step_id": "house"})
+    await api.async_configure(flow_id, {"next_step_id": "reachability"})
+    await api.async_configure(flow_id, {"back": True, "global_reachability": False})
+    menu = await api.async_configure(flow_id, {"next_step_id": "init"})
+    assert menu["description_placeholders"]["reachability"] == "–"
+    api.async_abort(flow_id)
+    assert entry.options["door_keep"] is True
+    assert entry.options["global_reachability"] is False

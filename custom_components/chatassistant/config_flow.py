@@ -29,24 +29,39 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_AI_SUMMARY_ENABLED,
+    CONF_ANNOUNCE_CONFERENCE_TEXT,
+    CONF_ANNOUNCE_ECHOS,
     CONF_ASYMMETRIC_REVERSE,
+    CONF_CALL_LOG_ENABLED,
+    CONF_CAMERAS,
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
+    CONF_GLOBAL_REACHABILITY,
     CONF_MATRIX_HOMESERVER,
     CONF_MATRIX_USER,
+    CONF_MSG_DISCORD_ENABLED,
+    CONF_MSG_MATRIX_ENABLED,
+    CONF_MSG_SIGNAL_ENABLED,
+    CONF_MSG_TELEGRAM_ENABLED,
+    CONF_MSG_WHATSAPP_ENABLED,
     CONF_MY_EXTRA_URLS,
     CONF_MY_NABU_URL,
     CONF_NOTIFY_SERVICE,
     CONF_PHONE_AMI_PORT,
+    CONF_PHONE_ENABLED,
     CONF_PHONE_HOST,
     CONF_PHONE_SECRET,
     CONF_PHONE_WS_PORT,
+    CONF_PUSH_TARGETS,
+    CONF_READ_TARGETS,
     CONF_REMOTE_ENABLED,
     CONF_REMOTE_NAME,
     CONF_REMOTE_PROVIDER,
     CONF_REMOTE_URL,
     CONF_ROOM_ID,
     CONF_ROOM_NAME,
+    CONF_SAVE_TRANSCRIPTS,
     CONF_SHARED_SECRET,
     CONF_SIDEBAR_PANEL,
     CONF_SIGNAL_ENABLED,
@@ -83,7 +98,7 @@ from .const import (
     REMOTE_PROVIDER_TAILSCALE,
 )
 from .dashboard_setup import async_add_card, async_list_dashboards, async_list_views
-from .doorbell import discovery_candidates
+from .doorbell import discovery_candidates, migrate_legacy_doorbell
 from .messenger.base import MessengerError
 from .messenger.discord import (
     DiscordApiError,
@@ -604,6 +619,53 @@ class ChatAssistantConfigFlow(
             self.hass.async_create_task(self._async_close_tg_login())
 
 
+_MENUS = {
+    "init": [
+        "house",
+        "notifications",
+        "doors",
+        "messengers",
+        "phone",
+        "remote",
+        "intelligence",
+        "data_privacy",
+        "finish",
+    ],
+    "house": ["card", "reachability", "screen_share", "cameras"],
+    "notifications": ["push", "announce", "read_aloud"],
+    "doors": ["doorbell", "door_assistant"],
+    "messengers": [
+        "telegram",
+        "whatsapp",
+        "signal",
+        "matrix",
+        "discord",
+        "xplora_access",
+    ],
+    "intelligence": ["transcription", "ai", "weekly_review"],
+    "data_privacy": ["privacy", "statistics"],
+}
+
+_ADVANCED_FIELDS = {
+    "door_assistant": {"door_keep"},
+    "announce": {CONF_ANNOUNCE_CONFERENCE_TEXT},
+    "phone": {CONF_PHONE_AMI_PORT, CONF_PHONE_WS_PORT},
+    "telegram": {"tg_logout"},
+}
+
+
+def _with_back(step_id: str, schema: vol.Schema) -> vol.Schema:
+    """Group advanced fields without changing the saved option layout."""
+    fields = dict(schema.schema)
+    if keys := _ADVANCED_FIELDS.get(step_id):
+        advanced = {key: fields.pop(key) for key in list(fields) if str(key) in keys}
+        fields[vol.Required("advanced", default=dict)] = section(
+            vol.Schema(advanced), {"collapsed": True}
+        )
+    fields[vol.Optional("back", default=False)] = bool
+    return vol.Schema(fields)
+
+
 class ChatAssistantOptionsFlow(
     CallsOptionsMixin,
     PhoneOptionsMixin,
@@ -621,10 +683,13 @@ class ChatAssistantOptionsFlow(
     def _card_finish(self, panel: bool | None, added: bool) -> ConfigFlowResult:
         if panel is not None:
             return self._save({CONF_SIDEBAR_PANEL: panel})
+        if self._back:
+            return self._menu("house")
         return self.async_abort(reason="card_added" if added else "card_unchanged")
 
     def __init__(self) -> None:
         """Initialize the flow state."""
+        self._parent = "init"
         self._tg_login: TelegramLogin | None = None
         self._tg_input: dict[str, Any] = {}
         self._signal_input: dict[str, Any] = {}
@@ -656,8 +721,30 @@ class ChatAssistantOptionsFlow(
 
     def _save(self, changes: dict[str, Any]) -> ConfigFlowResult:
         """Store changed options without dropping the other sections."""
-        return self.async_create_entry(
-            title="", data={**self.config_entry.options, **changes}
+        options = {**self.config_entry.options, **changes}
+        if self._back:
+            self.hass.config_entries.async_update_entry(
+                self.config_entry, options=options
+            )
+            return self._menu(self._parent)
+        return self.async_create_entry(title="", data=options)
+
+    @callback
+    def async_show_form(
+        self,
+        *,
+        step_id: str | None = None,
+        data_schema: vol.Schema | None = None,
+        **kwargs: Any,
+    ) -> ConfigFlowResult:
+        """Add navigation only to options, leaving setup and reauth untouched."""
+        if kwargs.get("errors"):
+            # A corrected submission may choose a different navigation action.
+            self._back = False
+        if step_id and data_schema is not None:
+            data_schema = _with_back(step_id, data_schema)
+        return super().async_show_form(
+            step_id=step_id, data_schema=data_schema, **kwargs
         )
 
     async def async_step_door_assistant(
@@ -675,12 +762,11 @@ class ChatAssistantOptionsFlow(
         ]
         errors: dict[str, str] = {}
         if user_input is not None:
+            self._read_form(user_input)
             if not user_input["door_ai"] or any(
                 p.id == user_input.get("door_pipeline") for p in pipelines
             ):
-                return self.async_create_entry(
-                    title="", data={**options, **user_input}
-                )
+                return self._save(user_input)
             errors["base"] = "door_pipeline_missing"
         schema: dict[Any, Any] = {
             vol.Required("door_ai", default=options.get("door_ai", False)): bool,
@@ -703,6 +789,7 @@ class ChatAssistantOptionsFlow(
     ) -> ConfigFlowResult:
         """Configure display capture for local and external calls."""
         if user_input is not None:
+            self._read_form(user_input)
             return self._save({"screen_share": user_input})
 
         settings = self.config_entry.options.get("screen_share", {})
@@ -745,69 +832,94 @@ class ChatAssistantOptionsFlow(
             ),
         )
 
+    def _menu(self, step_id: str) -> ConfigFlowResult:
+        """Remember the immediate parent for saves from multi-step forms."""
+        self._parent = step_id
+        self._back = False
+        if step_id == "cameras":
+            return self._camera_menu()
+        if step_id != "init":
+            return self.async_show_menu(
+                step_id=step_id, menu_options=[*_MENUS[step_id], "init"]
+            )
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=_MENUS["init"],
+            description_placeholders=self._menu_status(),
+        )
+
+    def _menu_status(self) -> dict[str, str]:
+        """Only expose state indicators, never the underlying values."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        profiles = migrate_legacy_doorbell(current)
+        states = {
+            "reachability": current.get(CONF_GLOBAL_REACHABILITY, True),
+            "cameras": current.get(CONF_CAMERAS),
+            "push": current.get(CONF_PUSH_TARGETS),
+            "announce": current.get(CONF_ANNOUNCE_ECHOS),
+            "read_aloud": current.get(CONF_READ_TARGETS),
+            "doorbell": any(profile.get("enabled", True) for profile in profiles),
+            "door_assistant": current.get("door_ai"),
+            "telegram": current.get(CONF_MSG_TELEGRAM_ENABLED),
+            "signal": current.get(CONF_MSG_SIGNAL_ENABLED),
+            "whatsapp": current.get(CONF_MSG_WHATSAPP_ENABLED),
+            "matrix": current.get(CONF_MSG_MATRIX_ENABLED),
+            "discord": current.get(CONF_MSG_DISCORD_ENABLED),
+            "phone": current.get(CONF_PHONE_ENABLED),
+            "remote": current.get(CONF_REMOTE_ENABLED),
+            "ai": current.get(CONF_AI_SUMMARY_ENABLED),
+            "transcription": current.get(CONF_SAVE_TRANSCRIPTS, True),
+            "statistics": current.get(CONF_CALL_LOG_ENABLED, True),
+        }
+        return {key: "✅" if value else "–" for key, value in states.items()}
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Choose what to configure."""
-        return self.async_show_menu(
-            step_id="init",
-            menu_options=[
-                "card",
-                "reachability",
-                "screen_share",
-                "push",
-                "announce",
-                "read_aloud",
-                "doorbell",
-                "door_assistant",
-                "cameras",
-                "transcription",
-                "ai",
-                "weekly_review",
-                "statistics",
-                "telegram",
-                "whatsapp",
-                "signal",
-                "matrix",
-                "discord",
-                "xplora_access",
-                "phone",
-                "remote",
-                "privacy",
-            ],
-        )
+        """Show the init menu."""
+        return self._menu("init")
 
+    async def async_step_house(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the house menu."""
+        return self._menu("house")
 
+    async def async_step_notifications(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the notifications menu."""
+        return self._menu("notifications")
 
+    async def async_step_doors(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the doors menu."""
+        return self._menu("doors")
 
+    async def async_step_messengers(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the messengers menu."""
+        return self._menu("messengers")
 
+    async def async_step_intelligence(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the intelligence menu."""
+        return self._menu("intelligence")
 
+    async def async_step_data_privacy(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the data_privacy menu."""
+        return self._menu("data_privacy")
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    async def async_step_finish(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Close the flow with the latest saved values."""
+        return self.async_create_entry(title="", data=dict(self.config_entry.options))
 
     async def async_step_remote(
         self, user_input: dict[str, Any] | None = None
@@ -816,6 +928,7 @@ class ChatAssistantOptionsFlow(
         errors: dict[str, str] = {}
 
         if user_input is not None:
+            self._read_form(user_input)
             # Sections nest their fields; options stay flat (v2.61.10)
             flat: dict[str, Any] = {}
             for key, value in user_input.items():

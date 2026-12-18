@@ -199,6 +199,9 @@ async def test_default_off_and_options(
     assert "chatassistant.call_transcripts" not in hass_storage
 
     flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "intelligence"}
+    )
     form = await hass.config_entries.options.async_configure(
         flow["flow_id"], {"next_step_id": "weekly_review"}
     )

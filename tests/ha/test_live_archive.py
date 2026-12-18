@@ -9,12 +9,12 @@ import re
 import time
 import zipfile
 
+from test_live_call_log import _setup
+
 from custom_components.chatassistant.archive import (
     MessageArchive,
     parse_whatsapp_export,
 )
-from test_live_call_log import _setup
-
 from custom_components.chatassistant.const import (
     CONF_ARCHIVE_ENABLED,
     CONF_ARCHIVE_RETENTION_DAYS,
@@ -109,6 +109,9 @@ async def test_ws_archive_zip_import_pagination_search_and_privacy_opt_in(
     # Enable archiving via options privacy flow
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "data_privacy"}
+    )
     assert flow["type"] is FlowResultType.MENU
     step = await hass.config_entries.options.async_configure(
         flow["flow_id"], {"next_step_id": "privacy"}

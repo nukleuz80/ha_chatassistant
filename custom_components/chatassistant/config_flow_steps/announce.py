@@ -109,6 +109,7 @@ class AnnounceOptionsMixin(_OptionsBase):
         }
         errors = {}
         if user_input is not None:
+            self._read_form(user_input)
             self._announcement = {
                 **{key: current[key] for key in VOLUME_DEFAULTS},
                 VOLUME_ENABLED: user_input.get(VOLUME_ENABLED, False),
@@ -246,6 +247,8 @@ class AnnounceOptionsMixin(_OptionsBase):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Review pending changes before committing them together."""
+        if self._back:
+            return self._save(self._announcement)
         return self.async_show_menu(
             step_id="announce_review",
             menu_options=[
@@ -253,9 +256,17 @@ class AnnounceOptionsMixin(_OptionsBase):
                 "announce_schedule",
                 "announce_exceptions",
                 "announce",
+                "announce_back",
             ],
             description_placeholders=await self._volume_preview(self._announcement),
         )
+
+    async def async_step_announce_back(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Keep the reviewed draft when returning to notifications."""
+        self._back = True
+        return self._save(self._announcement)
 
     async def async_step_announce_save(
         self, user_input: dict[str, Any] | None = None
@@ -270,6 +281,7 @@ class AnnounceOptionsMixin(_OptionsBase):
         current = self._announcement.copy()
         errors = {}
         if user_input is not None:
+            self._read_form(user_input)
             current.update(user_input)
             errors = _validate_levels(current)
             if not errors:
@@ -303,6 +315,7 @@ class AnnounceOptionsMixin(_OptionsBase):
         draft = self._announcement
         echos = draft[CONF_ANNOUNCE_ECHOS]
         if user_input is not None:
+            self._read_form(user_input)
             draft[VOLUME_EXCEPTIONS] = volume_exceptions(user_input)
             if user_input.get("echo") in echos:
                 self._volume_echo = user_input["echo"]
@@ -338,6 +351,7 @@ class AnnounceOptionsMixin(_OptionsBase):
         current = overrides.get(entity, self._announcement)
         errors = {}
         if user_input is not None:
+            self._read_form(user_input)
             if not user_input["custom"]:
                 overrides.pop(entity, None)
                 return await self.async_step_announce_review()
@@ -371,6 +385,7 @@ class AnnounceOptionsMixin(_OptionsBase):
         """Voice and speakers for reading messenger chats aloud (v2.58.0)."""
         current = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
+            self._read_form(user_input)
             return self._save(
                 {
                     CONF_READ_ENGINE: str(user_input.get(CONF_READ_ENGINE) or ""),
@@ -423,6 +438,7 @@ class AnnounceOptionsMixin(_OptionsBase):
         """Pushes to the companion app with reply buttons (v2.25.0)."""
         current = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
+            self._read_form(user_input)
             reply_lines = [
                 line.strip()[:60]
                 for line in str(user_input.get(CONF_PUSH_REPLIES) or "").splitlines()

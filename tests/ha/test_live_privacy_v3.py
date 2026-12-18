@@ -278,6 +278,9 @@ async def test_options_flow_privacy_step(hass: HomeAssistant) -> None:
     """The options flow privacy step persists all v2.35.3 settings."""
     entry = await _setup(hass)
     flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "data_privacy"}
+    )
     assert flow["type"] is FlowResultType.MENU
     assert "privacy" in flow["menu_options"]
 

@@ -145,6 +145,9 @@ async def test_doorbell_options_and_frontend_contract(
     await hass.async_block_till_done()
 
     flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "doors"}
+    )
     assert "doorbell" in flow["menu_options"]
     flow = await hass.config_entries.options.async_configure(
         flow["flow_id"], {"next_step_id": "doorbell"}
@@ -550,11 +553,14 @@ async def test_door_pipeline_options(hass: HomeAssistant, monkeypatch: Any) -> N
     assert not entry.runtime_data.session_manager.doorbells.pipeline
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "doors"}
+    )
+    flow = await hass.config_entries.options.async_configure(
         flow["flow_id"], {"next_step_id": "door_assistant"}
     )
     assert flow["step_id"] == "door_assistant"
     result = await hass.config_entries.options.async_configure(
-        flow["flow_id"], {"door_ai": True, "door_keep": False}
+        flow["flow_id"], {"door_ai": True, "advanced": {"door_keep": False}}
     )
     assert result["errors"]["base"] == "door_pipeline_missing"
     from homeassistant import components
@@ -566,10 +572,13 @@ async def test_door_pipeline_options(hass: HomeAssistant, monkeypatch: Any) -> N
     hass.config.components.add("assist_pipeline")
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "doors"}
+    )
+    flow = await hass.config_entries.options.async_configure(
         flow["flow_id"], {"next_step_id": "door_assistant"}
     )
     result = await hass.config_entries.options.async_configure(
-        flow["flow_id"], {"door_ai": True, "door_keep": False, "door_pipeline": "local"}
+        flow["flow_id"], {"door_ai": True, "advanced": {"door_keep": False}, "door_pipeline": "local"}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()

@@ -142,6 +142,9 @@ async def test_options_step_read_aloud(hass: HomeAssistant) -> None:
     """Settings are saved in their own step."""
     entry = await _setup(hass)
     flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "notifications"}
+    )
     assert "read_aloud" in flow["menu_options"]
     flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "read_aloud"})
     assert flow["type"] is FlowResultType.FORM

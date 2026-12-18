@@ -1,34 +1,28 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Einstellungen)
 
-The 21 sections under **Settings → Devices & services → ChatAssistant → Configure**. The tables show the defaults before you save a choice. When you reopen a form, saved values or detected devices may be prefilled.
+Open the 22 settings pages under **Settings → Devices & services → ChatAssistant → Configure**. The tables show the defaults before you save a choice. When you reopen a form, saved values or detected devices may be prefilled.
 
 **🌍 Leaves your home** marks settings that can send data outside your home. [Privacy & GDPR](Privacy-and-GDPR)
 
 ## Main menu
 
-| | Menu item | Step ID |
-| ---: | :--- | :--- |
-| 1 | 🧩 Show the card (sidebar page or dashboard) | `card` |
-| 2 | Reachability on all HA pages | `reachability` |
-| 3 | Screen sharing | `screen_share` |
-| 4 | 📱 Push to phones (with reply buttons) | `push` |
-| 5 | 📢 Echo announcements & user names | `announce` |
-| 6 | 🔊 Read aloud (voice & speakers) | `read_aloud` |
-| 7 | 🔔 Doorbell image & live view | `doorbell` |
-| 8 | Cameras | `cameras` |
-| 9 | 📝 Transcription (captions & voice messages) | `transcription` |
-| 10 | 🤖 AI assistant (summaries & protocols) | `ai` |
-| 11 | Weekly review | `weekly_review` |
-| 12 | 📊 Call log & statistics | `statistics` |
-| 13 | ✈️ Messenger: Telegram (your own account) | `telegram` |
-| 14 | 🟢 Messenger: WhatsApp (linked device) | `whatsapp` |
-| 15 | 💬 Messenger: Signal (new number or linked device) | `signal` |
-| 16 | 🟩 Messenger: Matrix (any homeserver, also bridges) | `matrix` |
-| 17 | 🎮 Messenger: Discord (your own bot) | `discord` |
-| 18 | Xplora sharing | `xplora_access` |
-| 19 | ☎️ Landline (FRITZ!Box via the Telefon app) | `phone` |
-| 20 | 🌐 Remote connection & room code (advanced) | `remote` |
-| 21 | 🛡️ Privacy & data retention | `privacy` |
+Choose a group, then a page. **Phone** and **Friends & remote access** open forms directly. ✅ means enabled or configured, – means off or unconfigured.
+
+**↩ Back** in a submenu returns to the main menu. On forms the switch defaults to off. Turn it on to stay in the menu after saving. With the switch off, saving closes the dialog. Complete any required steps such as Telegram sign-in first. **✅ Done** closes the dialog and keeps all saved changes.
+
+Expand **Advanced** for door assistant transcripts, the conference announcement text, phone ports or Telegram sign-out.
+
+| Main menu | Pages and step IDs |
+| --- | --- |
+| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · Reachability on all HA pages (`reachability`) · Screen sharing (`screen_share`) · Cameras (`cameras`) |
+| 🔔 Notifications & announcements | 📱 Push to phones (with reply buttons) (`push`) · 📢 Echo announcements & user names (`announce`) · 🔊 Read aloud (voice & speakers) (`read_aloud`) |
+| 🚪 Doorbell | 🔔 Doorbell image & live view (`doorbell`) · AI door assistant (`door_assistant`) |
+| 💬 Messengers | ✈️ Messenger: Telegram (your own account) (`telegram`) · 🟢 Messenger: WhatsApp (linked device) (`whatsapp`) · 💬 Messenger: Signal (new number or linked device) (`signal`) · 🟩 Messenger: Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Messenger: Discord (your own bot) (`discord`) · Xplora sharing (`xplora_access`) |
+| 📞 Phone | ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`) |
+| 🌍 Friends & remote access | 🌐 Remote connection & room code (advanced) (`remote`) |
+| 🤖 AI & transcription | 📝 Transcription (captions & voice messages) (`transcription`) · 🤖 AI assistant (summaries & protocols) (`ai`) · Weekly review (`weekly_review`) |
+| 🔒 Privacy & statistics | 🛡️ Privacy & data retention (`privacy`) · 📊 Call log & statistics (`statistics`) |
+| ✅ Done | — |
 
 ## 1. 🧩 Show the card (sidebar page or dashboard) (`card`)
 
@@ -158,7 +152,7 @@ Set up one profile per doorbell. The wizard can suggest a ring signal, event ima
 | --- | --- | --- |
 | **Doorbell to configure** (`profile_action`) | **➕ Türklingel hinzufügen** (add doorbell) | Opens the camera picker for a new profile or goes directly to the form for an existing profile. |
 
-### AI door assistant (local pilot)
+### AI door assistant (local pilot) (`door_assistant`)
 
 | Setting | Default | Effect |
 | --- | --- | --- |

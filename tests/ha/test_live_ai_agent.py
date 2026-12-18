@@ -224,6 +224,9 @@ async def test_provider_tools_block_analysis_and_agent_selection(
         ("weekly_review", "weekly_review_agent"),
     ):
         flow = await flow_api.async_init(entry.entry_id)
+        flow = await flow_api.async_configure(
+            flow["flow_id"], {"next_step_id": "intelligence"}
+        )
         form = await flow_api.async_configure(flow["flow_id"], {"next_step_id": step})
         selector = next(
             value
@@ -372,11 +375,14 @@ async def test_options_ai_step_saves_agent(
     _agents(hass, monkeypatch)
     hass.config_entries.async_update_entry(entry, options={**entry.options, "remote_name": "Oma"})
     flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "intelligence"}
+    )
     assert "ai" in flow["menu_options"]
     page = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "ai"})
     assert page["type"] is FlowResultType.FORM and page["step_id"] == "ai"
     keys = {str(k) for k in page["data_schema"].schema}
-    assert keys == {"conversation_agent", "ai_summary_enabled", "ai_prompt"}
+    assert keys == {"back", "conversation_agent", "ai_summary_enabled", "ai_prompt"}
     selector = next(
         value for key, value in page["data_schema"].schema.items()
         if str(key) == "conversation_agent"
@@ -397,6 +403,9 @@ async def test_options_ai_step_saves_agent(
     assert entry.options["ai_prompt"] == "Kurz"
     assert entry.options["remote_name"] == "Oma"
     flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "intelligence"}
+    )
     page = await hass.config_entries.options.async_configure(
         flow["flow_id"], {"next_step_id": "ai"}
     )

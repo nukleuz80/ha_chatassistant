@@ -104,13 +104,24 @@ def _signal_error(err: Exception) -> str:
     return "signal_failed"
 
 
+class _FormNavigation:
+    """Keep navigation state out of option values, including multi-step drafts."""
+
+    _back = False
+
+    def _read_form(self, user_input: dict[str, Any]) -> None:
+        """Consume UI-only fields before validation and persistence."""
+        self._back |= user_input.pop("back", False)
+        user_input.update(user_input.pop("advanced", {}))
+
+
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntryBaseFlow, OptionsFlow
 
     from ..messenger.telegram_user import TelegramLogin
     from ..runtime_data import ChatAssistantRuntimeData
 
-    class _OptionsBase(OptionsFlow):
+    class _OptionsBase(_FormNavigation, OptionsFlow):
         """State and hooks supplied by ChatAssistantOptionsFlow."""
 
         _tg_login: TelegramLogin | None
@@ -123,12 +134,14 @@ if TYPE_CHECKING:
 
         def _runtime_data(self) -> ChatAssistantRuntimeData | None: ...
         def _phonebook_status(self) -> str: ...
+        def _menu(self, step_id: str) -> ConfigFlowResult: ...
         def _save(self, changes: dict[str, Any]) -> ConfigFlowResult: ...
 else:
-    ConfigEntryBaseFlow = _OptionsBase = object
+    ConfigEntryBaseFlow = object
+    _OptionsBase = _FormNavigation
 
 
-class _CardPlacementMixin(ConfigEntryBaseFlow):
+class _CardPlacementMixin(_FormNavigation, ConfigEntryBaseFlow):
     """Steps "card" and "card_view": where the card should appear (v2.54.0)."""
 
     hass: Any
@@ -145,6 +158,7 @@ class _CardPlacementMixin(ConfigEntryBaseFlow):
     ) -> ConfigFlowResult:
         """Offer an own sidebar page, a dashboard or nothing."""
         if user_input is not None:
+            self._read_form(user_input)
             place = user_input["place"]
             if place.startswith("dash:"):
                 self._card_dashboard = place.removeprefix("dash:")
@@ -185,6 +199,7 @@ class _CardPlacementMixin(ConfigEntryBaseFlow):
         errors: dict[str, str] = {}
         key = self._card_dashboard or ""
         if user_input is not None:
+            self._read_form(user_input)
             try:
                 await _cf.async_add_card(self.hass, key, int(user_input["view"]))
             except HomeAssistantError as err:

@@ -76,6 +76,7 @@ async def test_schedule_flow(hass: HomeAssistant) -> None:
     async def submit(**data):
         return await flows.async_configure(flow["flow_id"], data)
 
+    await submit(next_step_id="notifications")
     form = await submit(next_step_id="announce")
     assert form["data_schema"]({})["announce_volume_enabled"] is False
     values = {
@@ -90,10 +91,11 @@ async def test_schedule_flow(hass: HomeAssistant) -> None:
         "announce_schedule",
         "announce_exceptions",
         "announce",
+        "announce_back",
     ]
     assert "announce_volume_enabled" not in entry.options
     form = await submit(next_step_id="announce_schedule")
-    assert form["data_schema"]({}) == VOLUME_DEFAULTS
+    assert form["data_schema"]({}) == {**VOLUME_DEFAULTS, "back": False}
     for key, value in [
         ("announce_volume_day", 2),
         ("announce_volume_start", "23:00:00"),
@@ -259,10 +261,11 @@ async def test_exceptions_flow(hass: HomeAssistant) -> None:
     async def submit(**data):
         return await flows.async_configure(flow["flow_id"], data)
 
+    await submit(next_step_id="notifications")
     await submit(next_step_id="announce")
     await submit(show_user_name=True, announce_volume_enabled=True)
     form = await submit(next_step_id="announce_exceptions")
-    assert form["data_schema"]({}) == {"announce_volume_exceptions": []}
+    assert form["data_schema"]({}) == {"announce_volume_exceptions": [], "back": False}
     form = await submit(announce_volume_exceptions=["conference"], echo=ECHO)
     assert form["data_schema"]({})["custom"] is False
     for day in (1, 3.5):
@@ -278,14 +281,44 @@ async def test_exceptions_flow(hass: HomeAssistant) -> None:
     assert entry.options["announce_volume_exceptions"] == ["conference"]
     await hass.async_block_till_done()
     flow = await flows.async_init(entry.entry_id)
+    await submit(next_step_id="notifications")
     await submit(next_step_id="announce")
     await submit(show_user_name=True, announce_volume_enabled=True)
     await submit(next_step_id="announce_exceptions")
     form = await submit(announce_volume_exceptions=[], echo=ECHO)
-    assert form["data_schema"]({}) == {"custom": True, **pair}
+    assert form["data_schema"]({}) == {"custom": True, **pair, "back": False}
     await submit(custom=False)
     await submit(next_step_id="announce_save")
     assert entry.options["announce_volume_echos"] == {}
     assert entry.options["announce_volume_exceptions"] == []
     await hass.async_block_till_done()
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("from_review", [True, False])
+async def test_back_keeps_volume_plan(hass: HomeAssistant, from_review: bool) -> None:
+    """Save from either the announcement form or its review and keep navigating."""
+    entry = await _setup(hass)
+    api = hass.config_entries.options
+    flow = await api.async_init(entry.entry_id)
+    flow_id = flow["flow_id"]
+    await api.async_configure(flow_id, {"next_step_id": "notifications"})
+    await api.async_configure(flow_id, {"next_step_id": "announce"})
+    result = await api.async_configure(
+        flow_id,
+        {
+            "announce_volume_enabled": True,
+            "advanced": {"announce_conference_text": "Test"},
+            "back": not from_review,
+        },
+    )
+    if from_review:
+        assert result["step_id"] == "announce_review"
+        result = await api.async_configure(flow_id, {"next_step_id": "announce_back"})
+    assert result["step_id"] == "notifications"
+    assert entry.options["announce_conference_text"] == "Test"
+    assert entry.options["announce_volume_enabled"] is True
+    await hass.async_block_till_done()
+    main = await api.async_configure(flow_id, {"next_step_id": "init"})
+    assert main["step_id"] == "init"
+    api.async_abort(flow_id)
