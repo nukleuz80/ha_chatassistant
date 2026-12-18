@@ -3,10 +3,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.core import HomeAssistant
-
+import pytest
 from test_live_friends import KEY, _setup
 from test_live_transcripts import DOMAIN, _card
+
+from homeassistant.core import HomeAssistant
 
 SDP = {"type": "offer", "sdp": "v=0\r\n"}
 URL = "/api/chatassistant/remote_signal"
@@ -30,8 +31,13 @@ def _friend(hass: HomeAssistant, name: str, url: str, secret: str) -> Any:
     return friend
 
 
+@pytest.mark.parametrize("departure", ["conf_leave", "remove_friend"])
 async def test_host_with_two_guests(
-    hass: HomeAssistant, hass_ws_client: Any, hass_client_no_auth: Any, aioclient_mock: Any
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_client_no_auth: Any,
+    aioclient_mock: Any,
+    departure: str,
 ) -> None:
     aioclient_mock.post(f"{B_URL}{URL}", json={"status": "ok"})
     aioclient_mock.post(f"{C_URL}{URL}", json={"status": "ok"})
@@ -155,11 +161,61 @@ async def test_host_with_two_guests(
 
     # the first guest leaves: locals and the other guest hear about it
     aioclient_mock.mock_calls.clear()
-    await http.post(URL, json={"action": "conf_leave", "from": "b1"}, headers=hb)
+    if departure == "conf_leave":
+        resp = await http.post(
+            URL, json={"action": "conf_leave", "from": "b1"}, headers=hb
+        )
+        assert (await resp.json())["status"] == "ok"
+    else:
+        removed = await a.cmd("chatassistant/friends/remove", friend_id=fb.friend_id)
+        assert removed["success"], removed
     await hass.async_block_till_done()
     await a.drain()
     assert a.of("conference_peer_left")[-1]["peer_id"] == vid_b
     assert _sent(aioclient_mock, "conf_peer_left", C_URL)[0]["peer"] == alias_b
+
+    # Only C receives new conference messages, on its own endpoint.
+    aioclient_mock.mock_calls.clear()
+    await a.cmd(
+        "chatassistant/chat_message",
+        sender_id="st_a",
+        target_id="conf",
+        text="Noch da?",
+        timestamp=6.0,
+    )
+    await a.cmd(
+        "chatassistant/transcription",
+        sender_id="st_a",
+        target_id="conf",
+        text="Weiter geht es",
+        is_final=True,
+    )
+    await hass.async_block_till_done()
+    for action, text in (("conf_chat", "Noch da?"), ("conf_tx", "Weiter geht es")):
+        sent = _sent(aioclient_mock, action)
+        assert [(m["to"], m["text"]) for m in sent] == [("c1", text)]
+        assert sent == _sent(aioclient_mock, action, C_URL)
+
+    # Late offers to local peers and C's alias, chat and subtitles all stop here.
+    for card in (a, x):
+        await card.drain()
+        card.events.clear()
+    aioclient_mock.mock_calls.clear()
+    alias_c = f"g-{fc.friend_id}-c1"
+    late_offers = (offer, {**offer, "to": "st_x"}, {**offer, "to": alias_c})
+    for payload in (*late_offers, msg, line):
+        resp = await http.post(URL, json=payload, headers=hb)
+        if departure == "conf_leave":
+            assert (await resp.json())["status"] == "unknown_peer"
+        else:
+            assert resp.status == 401
+    await hass.async_block_till_done()
+    for card in (a, x):
+        await card.drain()
+        for event in ("incoming_call", "chat_message", "transcription"):
+            assert not card.of(event)
+    for action in ("conf_signal", "conf_chat", "conf_tx"):
+        assert not _sent(aioclient_mock, action)
 
     # the last local device leaves: the conference ends for the guest
     aioclient_mock.mock_calls.clear()
@@ -265,8 +321,9 @@ async def test_invite_feedback(
 ) -> None:
     from datetime import timedelta
 
-    from homeassistant.util import dt as dt_util
     from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    from homeassistant.util import dt as dt_util
 
     d_url = "https://home-d.example"
     aioclient_mock.post(f"{B_URL}{URL}", json={"status": "ok"})
