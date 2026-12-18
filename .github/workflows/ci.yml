@@ -29,6 +29,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: hacs/action@main
+        # HACS entfernt „tags/“ auch am Ende von Zweignamen wie ci-rc-tags.
+        # Bei PRs den Head-Commit im Quellrepository prüfen.
+        env:
+          REPOSITORY_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         with:
           category: integration
           ignore: license

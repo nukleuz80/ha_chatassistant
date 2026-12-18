@@ -24,7 +24,8 @@ def _expected_version_from_tag(tag: str) -> str:
     match = _TAG_RE.match(tag.strip())
     if not match:
         raise ReleaseVerificationError(
-            f"Invalid release tag '{tag}': expected format 'vX.Y.Z' or 'vX.Y.Z-beta.N'."
+            f"Invalid release tag '{tag}': expected format 'vX.Y.Z', "
+            "'vX.Y.Z-beta.N' or 'vX.Y.Z-rc.N'."
         )
     return match.group(1)
 
