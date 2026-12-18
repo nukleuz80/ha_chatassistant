@@ -1,16 +1,25 @@
 from __future__ import annotations
 
 import asyncio
+import io
+import logging
 import math
 import struct
+import sys
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID
+import wave
 
 import pytest
 
-from custom_components.chatassistant import assist_media
+from custom_components.chatassistant import assist_media, transcripts
 from custom_components.chatassistant.telephony import PhoneManager
-from homeassistant.core import HomeAssistant
+from homeassistant.components import conversation, stt
+from homeassistant.const import CONF_LLM_HASS_API
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.intent import IntentResponse
 
 
 def request(uid: str) -> dict[str, str]:
@@ -155,3 +164,297 @@ async def test_ami_disconnect_during_setup(phone) -> None:
     assert not phone._media
     with pytest.raises(ConnectionRefusedError):
         await asyncio.open_connection("127.0.0.1", port)
+
+
+def voice(frames: int) -> tuple[str, bytes]:
+    data = io.BytesIO()
+    with wave.open(data, "wb") as wav:
+        wav.setparams((1, 2, 16000, 0, "NONE", ""))
+        wav.writeframes(b"\x01\x00" * 320 * frames)
+    return "wav", data.getvalue()
+
+
+class LocalAgent(conversation.ConversationEntity):
+    supported_languages = "*"
+
+    def __init__(self) -> None:
+        self.entry = SimpleNamespace(data={"url": "http://localhost"}, options={})
+        self.entry.runtime_data = SimpleNamespace(
+            show=AsyncMock(
+                return_value={"modelinfo": {"general.architecture": "local"}}
+            )
+        )
+        self.subentry = SimpleNamespace(data={"model": "local"})
+        self.questions = []
+
+    async def _async_handle_message(self, user_input, chat_log):
+        assert not chat_log.llm_api
+        assert len(chat_log.content) == 2
+        self.questions.append(user_input.text)
+        logging.getLogger(__name__).error(user_input.text)
+        response = IntentResponse(language="de")
+        response.async_set_speech(f"Private reply {len(self.questions)}")
+        return conversation.ConversationResult(response=response)
+
+
+@pytest.fixture
+def local(hass, monkeypatch):
+    pipeline = SimpleNamespace(
+        name="*44",
+        language="de",
+        conversation_engine="conversation.local",
+        stt_engine="stt.local",
+        stt_language="de",
+        tts_engine="tts.local",
+        tts_language="de",
+        tts_voice="test",
+    )
+    hass.config.components.add("assist_pipeline")
+    pipelines = [pipeline]
+    monkeypatch.setitem(
+        sys.modules,
+        "homeassistant.components.assist_pipeline.pipeline",
+        SimpleNamespace(async_get_pipelines=lambda _: pipelines),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "homeassistant.components.tts.const",
+        SimpleNamespace(DATA_COMPONENT="tts"),
+    )
+    for domain, platform in (
+        ("conversation", "ollama"),
+        ("stt", "wyoming"),
+        ("tts", "wyoming"),
+    ):
+        er.async_get(hass).async_get_or_create(
+            domain, platform, "local", suggested_object_id="local"
+        )
+    agent = LocalAgent()
+    monkeypatch.setattr(
+        LocalAgent._async_handle_message,
+        "__module__",
+        "homeassistant.components.ollama.conversation",
+    )
+    for module in (assist_media, transcripts):
+        monkeypatch.setattr(module, "get_transcript_agent", lambda *_: agent)
+    listener = MagicMock()
+    listener.service.host = "127.0.0.1"
+    listener.async_process_audio_stream = AsyncMock()
+    monkeypatch.setattr(stt, "async_get_speech_to_text_entity", lambda *_: listener)
+    speaker = MagicMock()
+    speaker.service.host = "core-piper"
+    speaker.async_get_tts_audio = AsyncMock(return_value=voice(1))
+    hass.data["tts"] = SimpleNamespace(get_entity=lambda _: speaker)
+    return SimpleNamespace(
+        agent=agent,
+        listener=listener,
+        pipelines=pipelines,
+        speak=speaker.async_get_tts_audio,
+        recognize=listener.async_process_audio_stream,
+    )
+
+
+QUESTION = tone(400) * 10 + tone(0) * 31
+PLAYBACK = b"\x10\x01\x40" + b"\x01\x00" * 160
+
+
+async def start_dialog(phone, local):
+    reader, writer, key = await connect(phone, "1")
+    writer.write(key + QUESTION)
+    assert await asyncio.wait_for(reader.readexactly(323), 3) == PLAYBACK
+    await asyncio.sleep(0.05)
+    local.speak.assert_awaited_once()
+    notice, language, options = local.speak.await_args.args
+    assert "lokal" in notice.lower()
+    assert language == "de" and options == {"voice": "test"}
+    local.recognize.assert_not_called()
+    return reader, writer
+
+
+@pytest.mark.parametrize("interrupt", [False, True])
+async def test_two_questions(phone, local, hass, caplog, interrupt):
+    events = []
+
+    @callback
+    def capture(event):
+        events.append(event.data)
+
+    remove = hass.bus.async_listen("*", capture)
+    phone._fire = MagicMock()
+
+    async def recognize(metadata, stream):
+        assert metadata.sample_rate == 16000
+        assert len(b"".join([part async for part in stream])) > 24000
+        return stt.SpeechResult(
+            f"Private question {local.recognize.await_count}",
+            stt.SpeechResultState.SUCCESS,
+        )
+
+    local.recognize.side_effect = recognize
+    local.speak.side_effect = [voice(1), voice(100 if interrupt else 1), voice(1)]
+    reader, writer = await start_dialog(phone, local)
+    try:
+        for _ in range(2):
+            writer.write(tone(0) + QUESTION)
+            assert await asyncio.wait_for(reader.readexactly(323), 2) == PLAYBACK
+            if not interrupt:
+                await asyncio.sleep(0.05)
+        assert local.agent.questions == ["Private question 1", "Private question 2"]
+        assert [c.args[0] for c in local.speak.await_args_list[1:]] == [
+            "Private reply 1",
+            "Private reply 2",
+        ]
+        writer.write(bytes(3))
+        assert await reader.read() == b""
+        phone._fire.assert_not_called()
+        assert "Private" not in caplog.text + repr(events)
+    finally:
+        remove()
+        writer.close()
+        await writer.wait_closed()
+
+
+@pytest.mark.parametrize("phase", ["stt", "tts"])
+async def test_cancel_provider(phone, local, phase):
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def block(*args):
+        started.set()
+        try:
+            await asyncio.Future()
+        finally:
+            cancelled.set()
+
+    reader, writer = await start_dialog(phone, local)
+    if phase == "stt":
+        local.recognize.side_effect = block
+    else:
+        local.recognize.return_value = stt.SpeechResult(
+            "Private", stt.SpeechResultState.SUCCESS
+        )
+        local.speak.side_effect = block
+    writer.write(QUESTION)
+    await asyncio.wait_for(started.wait(), 2)
+    if phase == "tts":
+        writer.write(QUESTION)
+        await asyncio.wait_for(cancelled.wait(), 2)
+    writer.write_eof()
+    await asyncio.wait_for(cancelled.wait(), 2)
+    assert await reader.read() == b""
+    writer.close()
+    await writer.wait_closed()
+    assert not phone._media
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "tools",
+        "alias",
+        "cloud",
+        "remote",
+        "missing_stt",
+        "missing_tts",
+        "ambiguous",
+        "external",
+        "wrong_key",
+        "public_ip",
+        "language",
+        "bad_format",
+        "no_weights",
+    ],
+)
+async def test_dialog_denied(phone, local, reason):
+    if reason == "tools":
+        local.agent.entry.data[CONF_LLM_HASS_API] = ["assist"]
+    elif reason == "alias":
+        local.agent.entry.runtime_data.show.return_value = {
+            "remote_host": "example.org",
+            "modelinfo": {"general.architecture": "test"},
+        }
+    elif reason == "cloud":
+        local.agent.subentry.data["model"] = "test:cloud"
+    elif reason == "remote":
+        local.agent.entry.options["url"] = "https://example.org"
+    elif reason == "missing_stt":
+        local.pipelines[0].stt_engine = None
+    elif reason == "missing_tts":
+        local.pipelines[0].tts_engine = None
+    elif reason == "ambiguous":
+        local.pipelines *= 2
+    elif reason == "public_ip":
+        local.listener.service.host = "2001:4860::1"
+    elif reason == "language":
+        local.pipelines[0].tts_language = None
+    elif reason == "bad_format":
+        local.listener.check_metadata.return_value = False
+    elif reason == "no_weights":
+        local.agent.entry.runtime_data.show.return_value = {}
+    elif reason == "external":
+        local.listener.service.host = "example.org"
+    reader, writer, key = await connect(phone, "1")
+    writer.write(key if reason != "wrong_key" else key[:3] + bytes(16))
+    assert await asyncio.wait_for(reader.read(), 2) == b""
+    local.speak.assert_not_called()
+    local.recognize.assert_not_called()
+    assert not local.agent.questions
+    writer.close()
+    await writer.wait_closed()
+
+
+@pytest.mark.parametrize(
+    "reason", ["tools", "changed_model", "stt", "provider", "tts", "empty_wav"]
+)
+async def test_failure_after_notice(phone, local, caplog, reason):
+    """No fallback or speech in logs when an engine fails or changes."""
+    reader, writer = await start_dialog(phone, local)
+    local.recognize.return_value = stt.SpeechResult(
+        "Private question", stt.SpeechResultState.SUCCESS
+    )
+    if reason == "tools":
+        local.agent.subentry.data[CONF_LLM_HASS_API] = ["assist"]
+    elif reason == "changed_model":
+        local.agent.subentry.data["model"] = "different"
+    elif reason == "stt":
+        local.recognize.return_value = stt.SpeechResult(
+            None, stt.SpeechResultState.ERROR
+        )
+    elif reason == "provider":
+        local.recognize.side_effect = RuntimeError("Private question")
+    elif reason == "tts":
+        local.speak.return_value = (None, None)
+    else:
+        local.speak.return_value = voice(0)
+    writer.write(QUESTION)
+    assert await asyncio.wait_for(reader.read(), 2) == b""
+    if reason in {"tools", "changed_model", "stt", "provider"}:
+        assert not local.agent.questions
+    assert "Private" not in caplog.text
+    writer.close()
+    await writer.wait_closed()
+
+
+async def test_empty_recognition_then_question(phone, local):
+    """Silence and empty results never reach the agent."""
+    pipeline = local.pipelines[0]
+    pipeline.language = pipeline.tts_language = pipeline.stt_language = "en"
+    local.recognize.side_effect = [
+        stt.SpeechResult(" ", stt.SpeechResultState.SUCCESS),
+        stt.SpeechResult("Private", stt.SpeechResultState.SUCCESS),
+    ]
+    reader, writer, key = await connect(phone, "1")
+    writer.write(key)
+    assert await asyncio.wait_for(reader.readexactly(323), 3) == PLAYBACK
+    notice, language, _ = local.speak.await_args.args
+    assert "locally" in notice and language == "en"
+    await asyncio.sleep(0.05)
+    writer.write(tone(0) * 40 + QUESTION)
+    await asyncio.sleep(0.05)
+    writer.write(QUESTION)
+    assert await asyncio.wait_for(reader.readexactly(323), 2) == PLAYBACK
+    assert local.agent.questions == ["Private"]
+    phone._on_event({"Event": "Hangup", "Uniqueid": "1"})
+    assert await reader.read() == b""
+    writer.close()
+    await writer.wait_closed()

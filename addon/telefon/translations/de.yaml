@@ -72,8 +72,8 @@ configuration:
     name: Debug-Protokoll
     description: Aktiviert ausführliche Asterisk-/PJSIP-Diagnoseausgaben.
   assist_enabled:
-    name: Interne Assist-Nebenstelle (*44, Echotest)
-    description: Nur für ein direkt angemeldetes internes SIP-Telefon. FRITZ!Box und Amtsleitungen bleiben gesperrt, weil interne und externe Rufe gleich aussehen können. Debug und LAN-Zugriff auf AMI müssen aus sein.
+    name: Interne Assist-Nebenstelle (*44)
+    description: Nur für ein direkt angemeldetes internes SIP-Telefon. Mit einer Assist-Pipeline namens *44 ist ein lokaler Sprachdialog möglich, sonst hörst du ein Echo. FRITZ!Box und Amtsleitungen bleiben gesperrt, weil interne und externe Rufe gleich aussehen können. Debug und LAN-Zugriff auf AMI müssen aus sein.
   assist_password:
     name: Eigenes Passwort für caassist
     description: Mindestens 20 zufällige Zeichen (A–Z, a–z, 0–9, _ oder -). Ohne gültiges eigenes Passwort bleibt die Nebenstelle gesperrt.

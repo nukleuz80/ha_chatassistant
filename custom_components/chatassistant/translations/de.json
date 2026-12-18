@@ -15,6 +15,8 @@
     "door_external": "Bei Fortsetzung wird das Gespräch als Text über Telegram weitergegeben. Zum Abbrechen einfach Stopp sagen.",
     "door_request": "Anliegen",
     "door_snapshot": "Bei Fortsetzung wird ein Foto für die Zusammenfassung aufgenommen.",
+    "phone_notice": "Du sprichst mit einem digitalen Assistenten. Deine Sprache wird lokal verarbeitet. Stell eine kurze Frage.",
+    "phone_prompt": "Antworte auf Deutsch in einem kurzen Satz zum Vorlesen.",
     "door_notice": "Sie sprechen mit einem digitalen Assistenten.",
     "door_greeting": "Was kann ich ausrichten?",
     "door_fallback": "Ich richte das aus.",
@@ -829,7 +831,7 @@
           "back": "↩ Zurück"
         },
         "data_description": {
-          "phone_host": "127.0.0.1, wenn die App auf diesem Home Assistant läuft, sonst ihre IP-Adresse (dann in der App listen_lan einschalten). Der optionale Assist-Echotest (*44) braucht 127.0.0.1 und ein direkt an der Telefon-App angemeldetes SIP-Telefon. Über die FRITZ!Box bleibt er gesperrt, da interne und externe Rufe gleich aussehen können.",
+          "phone_host": "127.0.0.1, wenn die App auf diesem Home Assistant läuft, sonst ihre IP-Adresse (dann in der App listen_lan einschalten). Der optionale Assist-Zugang (*44, Echo ohne Pipeline namens *44) braucht 127.0.0.1 und ein direkt an der Telefon-App angemeldetes SIP-Telefon. Über die FRITZ!Box bleibt er gesperrt, da interne und externe Rufe gleich aussehen können.",
           "phone_secret": "Mindestens 16 Zeichen. Leer lassen, um das gespeicherte zu behalten.",
           "phonebook_entry": "Wird alle 6 Stunden gelesen und gemerkt, falls die FRITZ!Box nicht antwortet.",
           "phonebook_host": "z. B. 192.168.178.1 oder fritz.box",

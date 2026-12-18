@@ -66,9 +66,9 @@ Im selben Einstellungsdialog unter **Telefonbuch aus**:
 - **Anruf halten oder weiterleiten.** Über **Halten** pausierst du den Anruf. Über **Weiterleiten** gibst du ihn an eine andere erreichbare lokale Station mit Zugang zur Telefon-App weiter.
 - **Zwei Leitungen.** Richte einen optionalen zweiten SIP-Anbieter über die App-Optionen `sip2_*` ein. Im Reiter **Telefon** wählst du über **Leitung**, über welche Leitung du anrufst.
 
-## Interne Assist-Nebenstelle testen (`*44`)
+## Interne Assist-Nebenstelle (`*44`)
 
-Der **lokale Echotest** ist ab Werk aus. Er funktioniert ohne offene Karte und spielt den empfangenen Ton bis zu 30 Sekunden am selben Hörer zurück. Es gibt keine Spracherkennung, Aufzeichnung oder Cloud-Verbindung.
+Die Nebenstelle ist ab Werk aus und funktioniert ohne offene Karte. Nach dem Einschalten hörst du zunächst ein Echo. Mit einer eigenen Assist-Pipeline kannst du stattdessen kurze Fragen stellen. Jeder Anruf dauert höchstens 30 Sekunden.
 
 **Über die FRITZ!Box und beide Amtsleitungen bleibt Assist gesperrt.** Interne und externe Rufe können dort gleich aussehen. Auch die angezeigte Nummer ist kein Nachweis. Beide Leitungen klingeln wie gewohnt.
 
@@ -76,6 +76,14 @@ Der **lokale Echotest** ist ab Werk aus. Er funktioniert ohne offene Karte und s
 2. Aktiviere in der App `assist_enabled` und setze für `assist_password` ein eigenes zufälliges Passwort mit mindestens 20 Zeichen aus `A–Z a–z 0–9 _ -`. Bei ungültigem Passwort, aktiviertem LAN-Zugriff auf AMI oder Debug bleibt der Zugang gesperrt. Übernimm die Optionen durch Neustart der App.
 3. Melde ein internes SIP-Telefon direkt mit dem Konto `caassist` und diesem Passwort an der lokalen Adresse der App an (UDP 5070, G.711). Nutze dafür ein vertrauenswürdiges privates IPv4-Netz ohne Portfreigabe. SIP und RTP sind hier unverschlüsselt. Richte keine Rufumleitung von außen auf dieses Konto ein.
 4. Wähle auf diesem Konto `*44` und spiele einen Testton ein. Beim Auflegen oder Neuladen endet die Verbindung. Für jeden Ruf öffnet ChatAssistant kurz einen eigenen Loopback-Port und übergibt Asterisk über die angemeldete AMI-Verbindung eine einmalige AudioSocket-Kennung.
+
+### Lokale Fragen am Hörer
+
+1. Richte unter **Einstellungen → Sprachassistenten** genau einen Assistenten mit dem Namen `*44` ein. Der Name schaltet den Dialog ab dem nächsten Anruf ein. Zum Echotest zurückkehren kannst du durch Umbenennen.
+2. Wähle für Spracherkennung und Ausgabe lokale Wyoming-Dienste (z. B. Whisper und Piper) und für die Unterhaltung einen lokalen Ollama-Agenten ohne Werkzeuge oder HA-Steuerung. Verwende ein heruntergeladenes Modell und deaktiviere Cloud-Funktionen auf dem Server. Verwende private IP-Adressen, Loopback oder für die Wyoming-Apps `core-whisper`, `core-speech-to-phrase` und `core-piper`. Nutze nur vertrauenswürdige lokale Dienste, die selbst keine Inhalte weiterleiten oder protokollieren.
+3. Wähle `*44` und warte den gesprochenen Hinweis ab. Stelle eine Frage (maximal acht Sekunden) und mache eine kurze Pause. Nur am Hörer hörst du die Antwort. Du kannst direkt die nächste Frage stellen und damit die Antwort unterbrechen. Jede Frage wird ohne den bisherigen Gesprächsverlauf bearbeitet.
+
+Bei mehrdeutiger Zuordnung, fehlender lokaler Engine oder ungeeignetem Modell endet der Anruf ohne Cloud-Ausweichweg. ChatAssistant speichert das Gespräch nicht und gibt weder Fragen noch Antworten über Telefonereignisse oder Logs aus. Auflegen beendet die Verarbeitung.
 
 ## Sensoren & Automationen
 

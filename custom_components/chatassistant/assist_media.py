@@ -1,12 +1,38 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 import hmac
+import io
+from ipaddress import ip_address
 import logging
 import re
 import socket
+from typing import TYPE_CHECKING, cast
+from urllib.parse import urlsplit
 from uuid import uuid4
+import wave
+
+import audioop
+
+from homeassistant.components import stt
+from homeassistant.core import Context, HomeAssistant, async_get_hass
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.translation import async_get_translations
+
+from .const import DOMAIN
+from .transcripts import (
+    _private_analysis_logs,
+    async_analyze_transcript,
+    get_transcript_agent,
+    transcript_agent_supported,
+)
+
+if TYPE_CHECKING:
+    from homeassistant.components.assist_pipeline import Pipeline
+    from homeassistant.components.ollama.conversation import OllamaConversationEntity
+    from homeassistant.components.wyoming.stt import WyomingSttProvider
+    from homeassistant.components.wyoming.tts import WyomingTtsProvider
 
 _LOGGER = logging.getLogger(__name__)
 CALL_SECONDS = 30
@@ -37,7 +63,7 @@ async def _read(peer: socket.socket, size: int) -> bytes:
 
 
 async def echo_call(channel: str, action: Action) -> None:
-    """Give one local AMI channel a single-use AudioSocket echo session."""
+    """Give one local AMI channel a single-use AudioSocket media session."""
     loop = asyncio.get_running_loop()
     token = uuid4()
     try:
@@ -66,14 +92,228 @@ async def echo_call(channel: str, action: Action) -> None:
                         return
                     if not hmac.compare_digest(await _read(peer, 16), token.bytes):
                         return
-                while True:
-                    header = await _read(peer, 3)
-                    size = int.from_bytes(header[1:])
-                    # Only signed linear 8 kHz mono, at most 100 ms per frame.
-                    if header[0] != 0x10 or not 0 < size <= 1600 or size % 2:
-                        return
-                    await loop.sock_sendall(peer, header + await _read(peer, size))
+                hass = async_get_hass()
+                pipeline = _phone_pipeline(hass)
+                if pipeline is None:
+                    async for pcm in _frames(peer):
+                        await _send(peer, pcm)
+                else:
+                    with _private_analysis_logs():
+                        await _dialog(hass, pipeline, peer)
     except (TimeoutError, EOFError, ConnectionError):
         return
     except OSError:
         _LOGGER.debug("AudioSocket unavailable")
+    except Exception:  # noqa: BLE001 - never log provider payloads or tracebacks
+        _LOGGER.debug("Local Assist call ended")
+
+
+def _phone_pipeline(hass: HomeAssistant) -> Pipeline | None:
+    """Keep the original echo unless explicitly assigned a unique pipeline."""
+    if "assist_pipeline" not in hass.config.components:
+        return None
+    from homeassistant.components.assist_pipeline.pipeline import async_get_pipelines
+
+    matches = [p for p in async_get_pipelines(hass) if p.name == "*44"]
+    if len(matches) > 1:
+        raise ValueError
+    return next(iter(matches), None)
+
+
+def _local(host: str | None) -> bool:
+    if host in {"localhost", "core-whisper", "core-piper", "core-speech-to-phrase"}:
+        return True
+    try:
+        address = ip_address(host or "")
+    except ValueError:
+        return False
+    return address.is_loopback or (
+        address.is_private and not address.is_unspecified and not address.is_reserved
+    )
+
+
+def _local_agent(hass: HomeAssistant, pipeline: Pipeline) -> OllamaConversationEntity:
+    """Require the tool-free HA Ollama implementation, including on later turns."""
+    agent = get_transcript_agent(hass, pipeline.conversation_engine)
+    if (
+        not transcript_agent_supported(agent)
+        or agent._async_handle_message.__module__
+        != "homeassistant.components.ollama.conversation"
+    ):
+        raise ValueError
+    agent = cast("OllamaConversationEntity", agent)
+    settings = {**agent.entry.data, **agent.entry.options}
+    model = agent.subentry.data["model"]
+    if (
+        not _local(urlsplit(settings["url"]).hostname)
+        or not model
+        or "cloud" in model.lower()
+    ):
+        raise ValueError
+    return agent
+
+
+async def _frames(peer: socket.socket) -> AsyncIterator[bytes]:
+    while True:
+        header = await _read(peer, 3)
+        size = int.from_bytes(header[1:])
+        if header[0] != 0x10 or not 0 < size <= 1600 or size % 2:
+            return
+        yield await _read(peer, size)
+
+
+async def _send(peer: socket.socket, pcm: bytes) -> None:
+    frame = b"\x10" + len(pcm).to_bytes(2) + pcm
+    await asyncio.get_running_loop().sock_sendall(peer, frame)
+
+
+def _telephone_audio(audio: bytes) -> bytes:
+    with wave.open(io.BytesIO(audio), "rb") as wav:
+        if wav.getnchannels() != 1 or wav.getsampwidth() != 2:
+            raise ValueError
+        rate = wav.getframerate()
+        pcm = wav.readframes(rate * 15)
+        if not pcm:
+            raise ValueError
+        return audioop.ratecv(pcm, 2, 1, rate, 8000, None)[0]
+
+
+async def _speech(pcm: bytes) -> AsyncIterator[bytes]:
+    yield audioop.ratecv(pcm, 2, 1, 8000, 16000, None)[0]
+
+
+async def _dialog(hass: HomeAssistant, pipeline: Pipeline, peer: socket.socket) -> None:
+    """Read continuously, even while a provider is busy, to catch hangups."""
+    from homeassistant.components.tts.const import DATA_COMPONENT
+
+    if (
+        not pipeline.conversation_engine
+        or not pipeline.stt_engine
+        or not pipeline.tts_engine
+    ):
+        raise ValueError
+    registry = er.async_get(hass)
+    for entity, provider in (
+        (pipeline.conversation_engine, "ollama"),
+        (pipeline.stt_engine, "wyoming"),
+        (pipeline.tts_engine, "wyoming"),
+    ):
+        if getattr(registry.async_get(entity), "platform", None) != provider:
+            raise ValueError
+    agent = _local_agent(hass, pipeline)
+    listener = stt.async_get_speech_to_text_entity(hass, pipeline.stt_engine)
+    speaker = hass.data[DATA_COMPONENT].get_entity(pipeline.tts_engine)
+    tts_language = pipeline.tts_language
+    if not listener or not speaker or not pipeline.stt_language or not tts_language:
+        raise ValueError
+    if not _local(cast("WyomingSttProvider", listener).service.host) or not _local(
+        cast("WyomingTtsProvider", speaker).service.host
+    ):
+        raise ValueError
+    metadata = stt.SpeechMetadata(
+        language=pipeline.stt_language,
+        format=stt.AudioFormats.WAV,
+        codec=stt.AudioCodecs.PCM,
+        bit_rate=stt.AudioBitRates.BITRATE_16,
+        sample_rate=stt.AudioSampleRates.SAMPLERATE_16000,
+        channel=stt.AudioChannels.CHANNEL_MONO,
+    )
+    if not listener.check_metadata(metadata):
+        raise ValueError
+    # A local Ollama server can also serve aliases for hosted models.
+    model = agent.subentry.data["model"]
+    info = await agent.entry.runtime_data.show(model)
+    metadata_fields = info.get("modelinfo") or info.get("model_info") or {}
+    if (
+        info.get("remote_host")
+        or info.get("remote_model")
+        or not metadata_fields.get("general.architecture")
+    ):
+        raise ValueError
+    texts = await async_get_translations(
+        hass, pipeline.language.split("-")[0], "common", [DOMAIN]
+    )
+    options = {"voice": pipeline.tts_voice} if pipeline.tts_voice else {}
+
+    async def speak(message: str) -> None:
+        kind, audio = await speaker.async_get_tts_audio(message, tts_language, options)
+        if kind != "wav" or not audio:
+            raise ValueError
+        pcm = await hass.async_add_executor_job(_telephone_audio, audio)
+        for offset in range(0, len(pcm), 320):
+            await _send(peer, pcm[offset : offset + 320])
+            await asyncio.sleep(0.02)
+
+    async def answer(pcm: bytes) -> str:
+        result = await listener.async_process_audio_stream(metadata, _speech(pcm))
+        if result.result != stt.SpeechResultState.SUCCESS:
+            raise ValueError
+        if not result.text or not result.text.strip():
+            return ""
+        if (
+            _local_agent(hass, pipeline) is not agent
+            or agent.subentry.data["model"] != model
+        ):
+            raise ValueError
+        return await async_analyze_transcript(
+            hass,
+            pipeline.conversation_engine,
+            result.text,
+            Context(),
+            require_answer=True,
+            extra_system_prompt=texts[f"component.{DOMAIN}.common.phone_prompt"],
+        )
+
+    await _run_turns(
+        peer, texts[f"component.{DOMAIN}.common.phone_notice"], speak, answer
+    )
+
+
+async def _run_turns(
+    peer: socket.socket,
+    notice: str,
+    speak: Callable[[str], Coroutine[None, None, None]],
+    answer: Callable[[bytes], Awaitable[str]],
+) -> None:
+    """Only reply audio may be interrupted. Never transcribe over the notice."""
+    interruptible = False
+
+    async def respond(pcm: bytes) -> None:
+        nonlocal interruptible
+        if not (reply := await answer(pcm)):
+            return
+        interruptible = True
+        try:
+            await speak(reply[:300])
+        finally:
+            interruptible = False
+
+    # 8 kHz mono, signed 16-bit. Require 100 ms of speech to interrupt,
+    # end after 600 ms of silence and bound each question to eight seconds.
+    bytes_per_ms = 16
+    utterance = bytearray()
+    voiced = quiet = 0
+    async with asyncio.TaskGroup() as group:
+        task: asyncio.Task[None] = group.create_task(speak(notice))
+        try:
+            async for frame in _frames(peer):
+                if not task.done() and not interruptible:
+                    continue
+                if audioop.rms(frame, 2) >= 450:
+                    voiced += len(frame)
+                    quiet = 0
+                elif not utterance:
+                    continue
+                else:
+                    quiet += len(frame)
+                utterance.extend(frame)
+                if voiced >= 100 * bytes_per_ms and interruptible:
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+                if quiet >= 600 * bytes_per_ms or len(utterance) >= 8000 * bytes_per_ms:
+                    if voiced >= 100 * bytes_per_ms:
+                        task = group.create_task(respond(bytes(utterance)))
+                    utterance.clear()
+                    voiced = quiet = 0
+        finally:
+            task.cancel()
