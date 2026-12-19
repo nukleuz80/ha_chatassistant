@@ -1,5 +1,23 @@
 {
   "common": {
+    "menu_empty": "Nicht eingerichtet",
+    "menu_reachability": "Erreichbarkeit",
+    "menu_cameras": "Kamera-Reiter",
+    "menu_push": "Push",
+    "menu_announce": "Ansagen",
+    "menu_read_aloud": "Vorlesen",
+    "menu_doorbell": "Klingel",
+    "menu_door_assistant": "KI-Assistent",
+    "menu_telegram": "Telegram",
+    "menu_signal": "Signal",
+    "menu_whatsapp": "WhatsApp",
+    "menu_matrix": "Matrix",
+    "menu_discord": "Discord",
+    "menu_phone": "Festnetz",
+    "menu_remote": "Fernverbindung",
+    "menu_ai": "KI-Zusammenfassung",
+    "menu_transcription": "Mitschriften speichern",
+    "menu_statistics": "Anrufbuch",
     "dialog_who": "Hallo, hier ist der KI-Türassistent. Wer ist da? Bitte sprechen Sie jetzt.",
     "dialog_whom": "Zu wem möchten Sie?",
     "dialog_wait": "Bitte warten Sie einen Moment.",
@@ -225,7 +243,7 @@
     "step": {
       "init": {
         "title": "ChatAssistant-Optionen",
-        "description": "✅ Aktiv oder eingerichtet · – Aus oder nicht eingerichtet. Mit „Zurück“ speicherst du und bleibst im Menü.",
+        "description": "Mit „Zurück“ speicherst du und bleibst im Menü.",
         "menu_options": {
           "house": "🏠 Hausfunk & Karte",
           "notifications": "🔔 Benachrichtigungen & Ansagen",
@@ -235,17 +253,17 @@
           "remote": "🌍 Freunde & Fernzugriff",
           "intelligence": "🤖 KI & Mitschrift",
           "data_privacy": "🔒 Datenschutz & Statistik",
-          "finish": "✅ Fertig"
+          "finish": "🏁 Fertig"
         },
         "menu_option_descriptions": {
-          "house": "Erreichbarkeit {reachability} · Kameras {cameras}",
-          "notifications": "Push {push} · Ansagen {announce} · Vorlesen {read_aloud}",
-          "doors": "Klingel {doorbell} · KI-Assistent {door_assistant}",
-          "messengers": "Telegram {telegram} · Signal {signal} · WhatsApp {whatsapp} · Matrix {matrix} · Discord {discord}",
-          "phone": "Festnetz {phone}",
-          "remote": "Fernverbindung {remote}",
-          "intelligence": "KI-Zusammenfassung {ai} · Mitschriften speichern {transcription}",
-          "data_privacy": "Anrufbuch {statistics}"
+          "house": "{house}",
+          "notifications": "{notifications}",
+          "doors": "{doors}",
+          "messengers": "{messengers}",
+          "phone": "{phone}",
+          "remote": "{remote}",
+          "intelligence": "{intelligence}",
+          "data_privacy": "{data_privacy}"
         }
       },
       "house": {

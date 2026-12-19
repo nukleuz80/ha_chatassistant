@@ -1,5 +1,23 @@
 {
   "common": {
+    "menu_empty": "Not set up",
+    "menu_reachability": "Reachability",
+    "menu_cameras": "Camera tabs",
+    "menu_push": "Push",
+    "menu_announce": "Announcements",
+    "menu_read_aloud": "Read aloud",
+    "menu_doorbell": "Doorbell",
+    "menu_door_assistant": "AI assistant",
+    "menu_telegram": "Telegram",
+    "menu_signal": "Signal",
+    "menu_whatsapp": "WhatsApp",
+    "menu_matrix": "Matrix",
+    "menu_discord": "Discord",
+    "menu_phone": "Landline",
+    "menu_remote": "Remote connection",
+    "menu_ai": "AI summary",
+    "menu_transcription": "Save transcripts",
+    "menu_statistics": "Call log",
     "dialog_who": "Hello, this is the AI door assistant. Who is there? Please speak now.",
     "dialog_whom": "Who are you here to see?",
     "dialog_wait": "Please wait a moment.",
@@ -225,7 +243,7 @@
     "step": {
       "init": {
         "title": "ChatAssistant options",
-        "description": "✅ Enabled or configured · – Off or not configured. Select Back to save and stay in the menu.",
+        "description": "Select Back to save and stay in the menu.",
         "menu_options": {
           "house": "🏠 Intercom & card",
           "notifications": "🔔 Notifications & announcements",
@@ -235,17 +253,17 @@
           "remote": "🌍 Friends & remote access",
           "intelligence": "🤖 AI & transcription",
           "data_privacy": "🔒 Privacy & statistics",
-          "finish": "✅ Done"
+          "finish": "🏁 Done"
         },
         "menu_option_descriptions": {
-          "house": "Reachability {reachability} · Cameras {cameras}",
-          "notifications": "Push {push} · Announcements {announce} · Read aloud {read_aloud}",
-          "doors": "Doorbell {doorbell} · AI assistant {door_assistant}",
-          "messengers": "Telegram {telegram} · Signal {signal} · WhatsApp {whatsapp} · Matrix {matrix} · Discord {discord}",
-          "phone": "Landline {phone}",
-          "remote": "Remote connection {remote}",
-          "intelligence": "AI summary {ai} · Save transcripts {transcription}",
-          "data_privacy": "Call log {statistics}"
+          "house": "{house}",
+          "notifications": "{notifications}",
+          "doors": "{doors}",
+          "messengers": "{messengers}",
+          "phone": "{phone}",
+          "remote": "{remote}",
+          "intelligence": "{intelligence}",
+          "data_privacy": "{data_privacy}"
         }
       },
       "house": {
