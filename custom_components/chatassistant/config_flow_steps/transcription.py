@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     import probatio as vol
@@ -11,12 +11,12 @@ else:
     import voluptuous as vol
 
 from homeassistant.config_entries import ConfigFlowResult
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
-    EntitySelector,
-    EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -25,6 +25,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
     TimeSelector,
 )
+from homeassistant.helpers.translation import async_get_translations
 
 from .. import brainstorm_bridge
 from ..const import (
@@ -92,6 +93,23 @@ from .. import config_flow as _cf
 from .common import _OptionsBase, _transcript_agent_field
 
 
+def _stt_location(platform: str | None) -> str:
+    """Classify the integration, never a user-editable name or entity ID."""
+    if platform in {"wyoming", "vosk", "speech_to_phrase"}:
+        return "local"
+    if platform in {
+        "cloud",
+        "elevenlabs",
+        "google",
+        "google_cloud",
+        "google_generative_ai_conversation",
+        "openai",
+        "openai_conversation",
+    }:
+        return "cloud"
+    return "unknown"
+
+
 class TranscriptionOptionsMixin(_OptionsBase):
     """Options flow steps for transcription, AI summary, weekly review, statistics, and privacy."""
 
@@ -102,10 +120,11 @@ class TranscriptionOptionsMixin(_OptionsBase):
         current = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
             self._read_form(user_input)
+            selected = user_input.get(CONF_STT_ENGINE) or ""
             return self._save(
                 {
                     CONF_CALL_TRANSCRIPTION: user_input[CONF_CALL_TRANSCRIPTION],
-                    CONF_STT_ENGINE: user_input.get(CONF_STT_ENGINE) or "",
+                    CONF_STT_ENGINE: "" if selected == "auto" else selected,
                     CONF_STT_LANGUAGE: str(
                         user_input.get(CONF_STT_LANGUAGE) or ""
                     ).strip(),
@@ -118,14 +137,41 @@ class TranscriptionOptionsMixin(_OptionsBase):
         probe = Transcriber(self.hass)
         probe.update_options(current)
         info = probe.info()
-        engine = current.get(CONF_STT_ENGINE) or None
+        engine = current.get(CONF_STT_ENGINE) or "auto"
+        strings = await async_get_translations(
+            self.hass,
+            cast(str, self.context.get("language") or self.hass.config.language),
+            "common",
+            [DOMAIN],
+        )
+        prefix = f"component.{DOMAIN}.common.stt_"
+        registry = er.async_get(self.hass)
+
+        def label(entity_id: str, name: str) -> str:
+            entry = registry.async_get(entity_id)
+            location = _stt_location(entry.platform if entry else entity_id)
+            return f"{name} ({strings[prefix + location]})"
+
+        choices = [SelectOptionDict(value="auto", label=strings[prefix + "auto"])]
+        names = {
+            state.entity_id: state.name for state in self.hass.states.async_all("stt")
+        }
+        # Never silently replace a missing local engine with a cloud default.
+        if engine != "auto":
+            names.setdefault(engine, engine)
+        for entity_id, name in sorted(names.items()):
+            choices.append(
+                SelectOptionDict(value=entity_id, label=label(entity_id, name))
+            )
+        active = info.get("engine")
+        active_label = (
+            label(active, info.get("engine_name") or active) if active else "–"
+        )
         schema = vol.Schema(
             {
                 vol.Required(
                     CONF_CALL_TRANSCRIPTION,
-                    default=current.get(
-                        CONF_CALL_TRANSCRIPTION, CALL_TRANSCRIPTION_HA
-                    ),
+                    default=current.get(CONF_CALL_TRANSCRIPTION, CALL_TRANSCRIPTION_HA),
                 ): SelectSelector(
                     SelectSelectorConfig(
                         options=CALL_TRANSCRIPTION_MODES,
@@ -133,10 +179,11 @@ class TranscriptionOptionsMixin(_OptionsBase):
                         mode=SelectSelectorMode.LIST,
                     )
                 ),
-                vol.Optional(
-                    CONF_STT_ENGINE,
-                    description={"suggested_value": engine},
-                ): EntitySelector(EntitySelectorConfig(domain="stt")),
+                vol.Optional(CONF_STT_ENGINE, default=engine): SelectSelector(
+                    SelectSelectorConfig(
+                        options=choices, mode=SelectSelectorMode.DROPDOWN
+                    )
+                ),
                 vol.Optional(
                     CONF_STT_LANGUAGE,
                     default=current.get(CONF_STT_LANGUAGE, ""),
@@ -155,7 +202,7 @@ class TranscriptionOptionsMixin(_OptionsBase):
             step_id="transcription",
             data_schema=schema,
             description_placeholders={
-                "engine": info.get("engine_name") or info.get("engine") or "–",
+                "engine": active_label,
                 "language": info.get("language") or "–",
                 "status": "✅" if info["available"] else "⚠️",
             },

@@ -94,6 +94,16 @@ Before setup, check the [supported devices and known limitations](https://github
 
 Audio and video for calls between local stations normally travel directly between your devices over encrypted WebRTC. The default connection settings can contact Cloudflare STUN to discover your public IP address. Choose **Local / Own TURN** in the privacy options to disable the built-in public STUN servers. When you use friends, room codes, messenger accounts, Xplora or cloud services for speech, AI, push or Echo announcements, the relevant connection data or content goes to the other household or provider. [Privacy guide](https://github.com/nukleuz80/ha_chatassistant/wiki/Privacy-and-GDPR)
 
+## Fully local transcription
+
+ChatAssistant uses Home Assistant speech-to-text (STT). The engine you select determines whether audio leaves your home. Cloud engines such as Nabu Casa, Google and OpenAI send audio to the provider.
+
+1. Install the **Whisper** app in Home Assistant. For German, select `de` and the `small` or `medium-int8` model. Start the app.
+2. Under **Settings → Devices & services**, configure the discovered **Wyoming** integration for Whisper.
+3. In **ChatAssistant → Configure → AI & transcription → Transcription**, select **Whisper** explicitly and set captions to **Home Assistant only**. This prevents a fallback to browser speech recognition if Whisper fails.
+
+**Vosk** uses fewer resources but is generally less accurate for free speech. **Speech-to-Phrase** only handles predefined commands. **AI summaries** process the transcript separately. Leave them disabled or choose a local conversation agent such as Ollama running a local model.
+
 ## Support and community
 
 Ask questions and share tips in our public Matrix room [#chatassistant:matrix.org](https://matrix.to/#/#chatassistant:matrix.org).
