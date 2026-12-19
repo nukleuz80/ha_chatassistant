@@ -113,6 +113,8 @@ def prompt(step: Flow, english: dict[str, str] | None, retry: bool = False) -> s
     key = step["id"]
     if retry:
         return english["retry"]
+    if step.get("expect") == "message":
+        return english["message"]
     if key == "drop" and not step.get("requires_delivery"):
         return english["retry"]
     if key in (
@@ -126,6 +128,7 @@ def prompt(step: Flow, english: dict[str, str] | None, retry: bool = False) -> s
         "help",
         "end",
         "consent",
+        "record",
     ):
         return english[key]
     return english["end" if step["expect"] == "end" else "retry"]
@@ -200,6 +203,7 @@ def simulate(
     answer: str,
     repeated: bool,
     *,
+    presence: bool = True,
     count: int = 0,
     english: bool = False,
     translations: dict[str, str] | None = None,
@@ -208,15 +212,20 @@ def simulate(
     steps = {step["id"]: step for step in flow["steps"]}
     state = Repetitions(english, count, flow.get("auto_repeat", True))
     if current:
-        if current not in steps or steps[current]["expect"] == "end":
+        if current not in steps or steps[current]["expect"] in (
+            "end",
+            "presence",
+            "message",
+        ):
             raise ValueError
         reason = state.check(answer)
         if reason == "limit":
-            help_step = steps.get("help", {})
+            fallback = "help" if presence else "message"
+            help_step = steps.get(fallback, {})
             message = help_step.get("text", "")
             if state.english:
                 message = (translations or {}).get(
-                    "help", help_step.get("text_en", message)
+                    fallback, help_step.get("text_en", message)
                 )
             return {
                 "reason": reason,
@@ -238,9 +247,15 @@ def simulate(
     else:
         result = {"target": flow["start"], "reason": "start"}
     if result["reason"] not in ("repeat", "english", "retry"):
-        while result["target"] and steps[result["target"]].get("requires_delivery"):
-            result["blocked"] = True
-            result["target"] = steps[result["target"]]["blocked"]
+        while result["target"]:
+            branch = steps[result["target"]]
+            if branch["expect"] == "presence":
+                result["target"] = branch["yes" if presence else "no"]
+            elif branch.get("requires_delivery"):
+                result["blocked"] = True
+                result["target"] = branch["blocked"]
+            else:
+                break
     if state.english:
         result["english"] = True
     if result["target"] and (state.english or result["reason"] == "repeat"):
@@ -307,6 +322,8 @@ async def default_flow(hass: HomeAssistant, settings: Flow) -> Flow:
     # Include the English prompts in drafts for device-free simulation.
     english = await vocabulary(hass, "en")
     for step in flow["steps"]:
+        if step["expect"] == "presence":
+            continue
         step["text_en"] = english[step["id"]]
         if step.get("retry"):
             step["retry_en"] = english["retry"]
@@ -333,7 +350,7 @@ def standard(t: dict[str, str]) -> Flow:
     front = rule(FRONT, "liability")
     carrier = rule(CARRIERS, "signature")
     parcel = rule(PARCEL, "service")
-    return deepcopy(
+    flow = deepcopy(
         {
             "schema": 1,
             "start": "who",
@@ -387,6 +404,51 @@ def standard(t: dict[str, str]) -> Flow:
         }
     )
 
+    return migrate_presence(
+        flow, {"id": "message", "expect": "message", "text": t["message"]}
+    )
+
+
+def migrate_presence(flow: Flow, message: Flow) -> Flow:
+    """Guard legacy handoffs without changing custom prompts or stored revisions."""
+    if any(s["expect"] == "presence" for s in flow["steps"]):
+        return flow
+    handoffs = [
+        s["id"]
+        for s in flow["steps"]
+        if s["expect"] == "end" and (s["id"] in ("wait", "help") or s.get("decision"))
+    ]
+    if not handoffs:
+        return flow
+    flow = deepcopy(flow)
+    used = {s["id"] for s in flow["steps"]}
+
+    def unique(base: str) -> str:
+        key = base
+        suffix = 0
+        while key in used:
+            suffix += 1
+            key = f"{base}_{suffix}"
+        used.add(key)
+        return key
+
+    mailbox = unique("message")
+    guards = {key: unique("presence") for key in handoffs}
+    flow["start"] = guards.get(flow["start"], flow["start"])
+    for step in flow["steps"]:
+        for edge in ("next", "yes", "no", "timeout", "blocked", "ambiguous"):
+            if isinstance(step.get(edge), str) and step[edge] in guards:
+                step[edge] = guards[step[edge]]
+        for rule in step.get("rules", []):
+            if rule["next"] in guards:
+                rule["next"] = guards[rule["next"]]
+    for key, guard in guards.items():
+        flow["steps"].append(
+            {"id": guard, "expect": "presence", "yes": key, "no": mailbox}
+        )
+    flow["steps"].append({**message, "id": mailbox})
+    return flow
+
 
 class FlowError(ValueError):
     """Report only a field category and position, never private content."""
@@ -416,7 +478,13 @@ def validate(flow: Flow) -> None:
         or type(flow["schema"]) is not int
         or flow["schema"] != 1
         or not isinstance(flow["steps"], list)
-        or not 1 <= len(flow["steps"]) <= 40
+        # Up to 40 original steps plus one guard per handoff and a mailbox.
+        or not 1 <= len(flow["steps"]) <= 81
+        or sum(
+            isinstance(s, dict) and s.get("expect") not in ("presence", "message")
+            for s in flow["steps"]
+        )
+        > 40
     ):
         raise ValueError
     graph: dict[str, list[str]] = {}
@@ -433,8 +501,13 @@ def validate(flow: Flow) -> None:
             raise ValueError
         edges: list[Any] = []
         graph[key] = edges
-        _sentence(step.get("text"))
         kind = step.get("expect")
+        if kind == "presence":
+            if set(step) != {"id", "expect", "yes", "no"}:
+                raise ValueError
+            edges.extend([step["yes"], step["no"]])
+            return
+        _sentence(step.get("text"))
         allowed = {"id", "text", "text_en", "expect"}
         if "text_en" in step:
             _sentence(step["text_en"])
@@ -442,7 +515,7 @@ def validate(flow: Flow) -> None:
             allowed.add("decision")
             if type(step.get("decision", False)) is not bool:
                 raise ValueError
-        else:
+        elif kind != "message":
             allowed.update(
                 (
                     "seconds",
@@ -586,6 +659,12 @@ class DoorFlows:
             result = record.get("flow", default)
             if "flow" not in record:
                 validate(default)
+            else:
+                message = next(
+                    (s for s in default["steps"] if s["expect"] == "message"), None
+                )
+                if message:
+                    result = migrate_presence(result, message)
             return {
                 "revision": current,
                 "custom": "flow" in record,

@@ -263,6 +263,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         vol.Optional("repeated"): bool,
         vol.Optional("count"): vol.All(int, vol.Range(min=0, max=3)),
         vol.Optional("english"): bool,
+        vol.Optional("presence"): bool,
     }
 )
 @require_admin
@@ -337,11 +338,13 @@ async def ws_door_flow(
                 msg.get("repeated", False),
                 count=msg.get("count", 0),
                 english=msg.get("english", False),
+                presence=msg.get("presence", True),
                 translations=await vocabulary(hass, "en"),
             )
             if result["reason"] == "limit" and not result["text"]:
                 language = flow_language(hass, profile.assistant)
-                result["text"] = (await vocabulary(hass, language))["help"]
+                fallback = "help" if msg.get("presence", True) else "message"
+                result["text"] = (await vocabulary(hass, language))[fallback]
         elif action != "get" and "revision" not in msg:
             result = {"error": "revision"}
         else:
