@@ -190,13 +190,24 @@ class StationRegistry:
                 station.name = (
                     self._mgr.quiet.manual_name(station.station_id) or station.name
                 )
-                self._mgr.quiet.seen(station.station_id, station.name)
+                self._mgr.quiet.seen(
+                    station.station_id, station.name, label=station.label
+                )
+
+    @callback
+    def maintain_quiet_stations(self) -> None:
+        """Refresh long-lived connections before pruning offline stations."""
+        for station in self._mgr._stations.values():
+            if not station.is_remote and station.connection is not None:
+                self._remember_station(station.station_id, station.name)
+        self._mgr.quiet.prune()
 
     def _remember_station(
         self, station_id: str, name: str, *, manual: bool | None = None
     ) -> None:
+        station = self._mgr._stations[station_id]
         if self._mgr.quiet.loaded and self._mgr.quiet.seen(
-            station_id, name, manual=manual
+            station_id, name, label=station.label, manual=manual
         ):
             async_dispatcher_send(self._mgr.hass, SIGNAL_QUIET_STATIONS)
 
@@ -337,6 +348,8 @@ class StationRegistry:
             if station.current_peer_id:
                 self._mgr.end_call(station_id, reason="peer_disconnected")
             self._mgr._phone_transcript_consents.pop(station_id, None)
+            # A disconnect is not a deletion. Keep offline quiet mode available.
+            self._remember_station(station_id, station.name)
             del self._mgr._stations[station_id]
             self._mgr._held_events.pop(station_id, None)
             _LOGGER.debug("Station unregistered: %s", station_id)
