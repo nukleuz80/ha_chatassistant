@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [3.0.0-rc.6] - 2026-12-19
+
+### 🚪 Autonomer Türassistent (neu, Vorschau)
+- Neuer **Modus pro Türstation**: aus / assistiert / **autonom**. Im autonomen Modus begrüßt die Klingel Besucher selbst, fragt, wer da ist und zu wem er möchte, und meldet jede Antwort sofort an Echos, Lautsprecher und Handys. Standard ist „aus“ – für bestehende Installationen ändert sich nichts.
+- **Gesprächsablauf frei gestaltbar**: Im neuen Flow-Editor (Einstellungen der Türstation) jeden Satz und jede Frage selbst formulieren, Regeln mit Stichwörtern (z. B. Paketdienste, Nachnahme, Unterschrift), Zeitlimits und Wiederholungen festlegen. Mit dem **Probelauf** eine Besucherantwort eintippen und sehen, welcher Schritt greift.
+- Mitgelieferte Vorlage: Begrüßung, Paketdienste mit Ablagehinweis (nur wenn freigegeben), Haftungshinweis bei Ablage vor der Tür, sonst „Bitte warten Sie, ich hole jemanden.“
+- **Die Tür wird nie automatisch geöffnet.** Die Entscheidung bleibt bei den Bewohnern.
+- Erste Unterstützung für **Eufy-Klingeln** (über eufy-security-ws, getestet mit T8200). Sprache über die eigene Assist-Pipeline.
+- Hinweis: Noch nicht im Alltag erprobt – Rückmeldungen willkommen.
+
+---
+
 ## [3.0.0-rc.5] - 2026-12-19
 
 ### 🆘 Hilfe & Kontakt

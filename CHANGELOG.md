@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [3.0.0-rc.6] - 2026-12-19
+
+### 🚪 Autonomous door assistant (new, preview)
+- New **mode per door station**: off / assisted / **autonomous**. In autonomous mode the doorbell greets visitors itself, asks who is there and whom they want to see, and sends every answer right away to Echos, speakers and phones. Default is "off" – nothing changes for existing setups.
+- **Fully customizable conversation**: in the new flow editor (door station settings) write every sentence and question yourself, set keyword rules (e.g. parcel services, cash on delivery, signature), time limits and retries. Use the **test run** to type a visitor answer and see which step follows.
+- Built-in template: greeting, parcel services with drop-off hint (only if allowed), liability notice for leaving parcels at the door, otherwise "Please wait, I'll get someone."
+- **The door is never opened automatically.** The decision stays with the residents.
+- First support for **Eufy doorbells** (via eufy-security-ws, tested with T8200). Speech via your own Assist pipeline.
+- Note: not yet field-tested – feedback welcome.
+
+---
+
 ## [3.0.0-rc.5] - 2026-12-19
 
 ### 🆘 Help & contact
