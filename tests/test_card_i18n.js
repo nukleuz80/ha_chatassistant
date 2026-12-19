@@ -225,3 +225,18 @@ test('transcription test dialog shows the raw recognition service name', async (
   await new Promise(setImmediate);
   assert.equal(elements.get('.ca-txt-status').textContent, 'Recognition: Local speech engine');
 });
+
+test('Help & contact links to the Matrix room and hides Discord in both languages', () => {
+  const { ChatAssistantCard, caSetLang } = loadTranslations();
+  const card = Object.create(ChatAssistantCard.prototype);
+  for (const [language, title] of [['de', 'Matrix-Gruppe'], ['en', 'Matrix group']]) {
+    caSetLang({ locale: { language } });
+    const html = card._settingsTabHtml([]);
+    const help = html.split('id="setPanel-help"')[1];
+    assert.ok(help);
+    const row = help.split('class="ca-set-row"').find(part => part.includes(title));
+    assert.ok(row, title);
+    assert.ok(row.includes('href="https://matrix.to/#/#chatassistant:matrix.org"'));
+    assert.doesNotMatch(help, /discord/i);
+  }
+});
