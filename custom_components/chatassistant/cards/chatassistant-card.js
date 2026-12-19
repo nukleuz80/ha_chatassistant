@@ -2423,10 +2423,11 @@ class SignalingClient {
     try {
       const publicKey = this._publicKey ? await this._publicKey : null;
       if (this._destroyed) return false;
+      const requestedName = this._stationName;
       const reg = await this._hass.connection.sendMessagePromise({
         type: 'chatassistant/register',
         station_id: this._stationId,
-        name: this._stationName,
+        name: requestedName,
         dnd: !!this._dnd,
         resume: Boolean(this._hasActiveSession && this._hasActiveSession()),
         ...(publicKey ? { public_key: publicKey } : {}),
@@ -2434,8 +2435,12 @@ class SignalingClient {
         protocol: CA_PROTOCOL,
       });
 
+      // Ignore a stale registration reply if the user just edited the badge.
+      const manualName = requestedName === this._stationName ? reg.manual_name : undefined;
+      if (manualName) this._stationName = manualName;
       if (!this._destroyed) this._onEvent({
         event_type: 'init_info',
+        manual_name: manualName,
         my_nabu_url: reg.my_nabu_url,
         remote_enabled: reg.remote_enabled,
         remote_name: reg.remote_name,
@@ -2535,13 +2540,14 @@ class SignalingClient {
     }
   }
 
-  async rename(name) {
+  async rename(name, manual = true) {
     this._stationName = name;
     if (this._hass && this._hass.connection) {
       return this._hass.connection.sendMessagePromise({
         type: 'chatassistant/rename',
         station_id: this._stationId,
         name,
+        manual,
       });
     }
   }
@@ -6809,7 +6815,7 @@ const CA_SHARED_PROPS = [
 function caStationIdentity() {
   const stationId = safeGetStorage('chatassistant_station_id', `station_${Math.random().toString(36).substring(2, 8)}`);
   const storedName = safeGetStorage('chatassistant_station_name', '');
-  const manual = safeGetStorage('chatassistant_station_name_manual', '') === '1';
+  const manual = Boolean(storedName) && safeGetStorage('chatassistant_station_name_manual', '') === '1';
   let stationName;
   let stationAuto;
   if (!storedName || (storedName === 'Wandstation' && !manual)) {
@@ -6817,7 +6823,7 @@ function caStationIdentity() {
     stationAuto = true;
   } else {
     stationName = storedName;
-    stationAuto = safeGetStorage('chatassistant_station_name_auto', '') === '1';
+    stationAuto = !manual && safeGetStorage('chatassistant_station_name_auto', '') === '1';
   }
   return {
     _stationId: stationId,
@@ -7090,6 +7096,12 @@ class CaStationTabs {
   receive(message) {
     if (!message || message.station !== this.station || message.user !== this.user
         || this.abort.signal.aborted || (message.to && message.to !== this.id)) return;
+    if (message.type === 'station-name') {
+      // Only the leader owns the socket. Mirror the edit without relaying it again.
+      if (typeof message.name !== 'string' || !message.name || typeof message.manual !== 'boolean') return;
+      this.rt.engine._applyStationName(message.name, message.manual, 'tab');
+      return;
+    }
     if (message.type === 'hello' && this.leader && !this._yielding) {
       this.post('ring', { to: message.sender, ring: this.ring || null });
       if (this.stations) this.post('stations', { to: message.sender, event: this.stations });
@@ -10291,15 +10303,29 @@ class ChatAssistantCard extends HTMLElement {
     this._applyStationName(`${base} ${n}`, false);
   }
 
-  _applyStationName(name, manual) {
+  _restoreStationName(manualName) {
+    if (manualName) {
+      this._applyStationName(manualName, true, 'server');
+    } else if (manualName === null && this._stationNameManual) {
+      // Import a browser-only choice from an older card, unless another tab reset it.
+      const saved = caStationIdentity();
+      if (saved._stationNameManual && saved._stationName === this._stationName) {
+        this._applyStationName(this._stationName, true);
+      }
+    }
+  }
+
+  _applyStationName(name, manual, source = 'local') {
     this._stationName = name;
     this._stationNameAuto = !manual;
-    if (manual) this._stationNameManual = true;
+    this._stationNameManual = manual;
     safeSetStorage('chatassistant_station_name', name);
     safeSetStorage('chatassistant_station_name_auto', manual ? '' : '1');
-    if (manual) safeSetStorage('chatassistant_station_name_manual', '1');
-    if (this._signaling) {
-      this._signaling.rename(name).catch((err) =>
+    safeSetStorage('chatassistant_station_name_manual', manual ? '1' : '');
+    const tabs = this._rt?.tabs;
+    if (source !== 'tab') tabs?.post('station-name', { name, manual });
+    if (source !== 'server' && (!tabs || tabs.leader) && this._signaling) {
+      this._signaling.rename(name, manual).catch((err) =>
         console.warn('[ChatAssistant] Rename failed:', err));
     }
     this._renderHeaderBadges();
@@ -10325,7 +10351,9 @@ class ChatAssistantCard extends HTMLElement {
       const name = (input.value || '').trim().slice(0, 40);
       box.remove();
       badge.style.display = '';
-      if (save && name && name !== this._stationName) {
+      if (save && !name) {
+        this._applyStationName(caDeviceName(), false);
+      } else if (save && name !== this._stationName) {
         this._applyStationName(name, true);
       } else {
         this._renderHeaderBadges();
@@ -10335,7 +10363,7 @@ class ChatAssistantCard extends HTMLElement {
       if (ev.key === 'Enter') finish(true);
       else if (ev.key === 'Escape') finish(false);
     };
-    input.onblur = () => setTimeout(() => finish(true), 150);
+    input.onblur = () => setTimeout(() => finish(Boolean(input.value.trim())), 150);
     input.onclick = (ev) => ev.stopPropagation();
     const save = box.querySelector('#stationNameSave');
     save.onmousedown = (ev) => ev.preventDefault();
@@ -10523,6 +10551,7 @@ class ChatAssistantCard extends HTMLElement {
       case 'init_info':
         // Device name with the Home Assistant user, e.g. "Windows-PC (Alex)" (v2.13.0)
         this._myLabel = event.my_label || '';
+        this._restoreStationName(event.manual_name);
         // Integration version: an older card in the browser cache asks for a reload (v2.49.0)
         this._integrationInfo = caCleanPeerVersion(event.integration);
         this._myNabuUrl = event.my_nabu_url || '';

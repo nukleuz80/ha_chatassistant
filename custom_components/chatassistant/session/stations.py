@@ -76,7 +76,7 @@ class StationRegistry:
         """Keep one directory entry per browser connection until disconnect."""
         station = StationInfo(
             station_id=station_id,
-            name=name,
+            name=self._mgr.quiet.manual_name(station_id) or name,
             user_name=connection.user.name,
             last_seen=time.time(),
             status="offline",
@@ -187,21 +187,29 @@ class StationRegistry:
             await self._mgr.quiet.async_load()
         for station in list(self._mgr._stations.values()):
             if not station.is_remote:
+                station.name = (
+                    self._mgr.quiet.manual_name(station.station_id) or station.name
+                )
                 self._mgr.quiet.seen(station.station_id, station.name)
 
-    def _remember_station(self, station_id: str, name: str) -> None:
-        if self._mgr.quiet.loaded and self._mgr.quiet.seen(station_id, name):
+    def _remember_station(
+        self, station_id: str, name: str, *, manual: bool | None = None
+    ) -> None:
+        if self._mgr.quiet.loaded and self._mgr.quiet.seen(
+            station_id, name, manual=manual
+        ):
             async_dispatcher_send(self._mgr.hass, SIGNAL_QUIET_STATIONS)
 
-    def rename_station(self, station_id: str, name: str) -> bool:
+    def rename_station(
+        self, station_id: str, name: str, *, manual: bool = True
+    ) -> bool:
         """Give a local station a new display name."""
         station = self._mgr._stations.get(station_id)
         if station is None or station.is_remote:
             return False
         station.name = name
-        self._mgr._remember_station(station_id, name)
+        self._remember_station(station_id, name, manual=manual)
         self._mgr.broadcast_station_list()
-        _LOGGER.debug("Station %s renamed to %s", station_id, name)
         return True
 
     def register_station(
@@ -219,6 +227,7 @@ class StationRegistry:
         protocol: int | None = None,
     ) -> StationInfo:
         """Register a new station or resume an interrupted active connection."""
+        name = self._mgr.quiet.manual_name(station_id) or name
         grace_unsub = self._mgr._disconnect_timers.pop(station_id, None)
         was_in_grace = grace_unsub is not None
         if grace_unsub is not None:

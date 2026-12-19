@@ -15,7 +15,6 @@ from typing import Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_point_in_utc_time
-from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
@@ -68,12 +67,12 @@ class QuietStore:
     def __init__(self, hass: HomeAssistant) -> None:
         """Prepare the store; call async_load before use."""
         self._hass = hass
-        self._store: Store[dict[str, Any]] = FlushableStore(
+        self._store = FlushableStore(
             hass, QUIET_STORE_VERSION, QUIET_STORE_KEY
         )
         # station_id -> end timestamp, or None for "until switched off"
         self.quiet: dict[str, float | None] = {}
-        # station_id -> {"name": str, "seen": float}
+        # station_id -> {"name": str, "seen": float, "manual": bool}
         self.stations: dict[str, dict[str, Any]] = {}
         self.loaded = False
         self.on_change: Callable[[], None] | None = None
@@ -87,7 +86,11 @@ class QuietStore:
             if until is None or isinstance(until, (int, float)):
                 self.quiet[str(station_id)] = until
         self.stations = {
-            str(k): {"name": str(v.get("name") or k)[:MAX_NAME], "seen": float(v.get("seen") or 0)}
+            str(k): {
+                "name": str(v.get("name") or k)[:MAX_NAME],
+                "seen": float(v.get("seen") or 0),
+                "manual": v.get("manual") is True,
+            }
             for k, v in (data.get("stations") or {}).items()
             if isinstance(v, dict)
         }
@@ -113,15 +116,34 @@ class QuietStore:
 
     # ----- stations -----
 
+    def manual_name(self, station_id: str) -> str | None:
+        """Return only explicit overrides, never a legacy last-seen name."""
+        known = self.stations.get(station_id)
+        return known["name"] if known and known.get("manual") else None
+
+    async def async_flush(self) -> None:
+        """Commit a rename before acknowledging it to the card."""
+        await self._store.async_flush()
+
     @callback
-    def seen(self, station_id: str, name: str) -> bool:
+    def seen(
+        self, station_id: str, name: str, *, manual: bool | None = None
+    ) -> bool:
         """Remember a local station; True when it is new or renamed."""
         name = (name or station_id).strip()[:MAX_NAME] or station_id
         known = self.stations.get(station_id)
+        was_manual = self.manual_name(station_id) is not None
+        if manual is None:
+            manual = was_manual
         now = time.time()
         changed = known is None or known["name"] != name
-        if known is None or changed or now - known["seen"] > 3600:
-            self.stations[station_id] = {"name": name, "seen": now}
+        if (
+            known is None
+            or changed
+            or manual != was_manual
+            or now - known["seen"] > 3600
+        ):
+            self.stations[station_id] = {"name": name, "seen": now, "manual": manual}
             self._save()
         return changed
 
