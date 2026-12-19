@@ -72,7 +72,13 @@ PIPELINE = SimpleNamespace(
 )
 def test_lab_rules(answer: str, expected: str) -> None:
     flow = door_flow.standard(Identity())
-    assert (door_flow.route(flow["steps"][0], answer) or "") == expected
+    if answer:
+        assert (
+            door_flow.simulate(flow, "who", answer, False, english=True)["target"]
+            == expected
+        )
+    else:
+        assert door_flow.route(flow["steps"][0], answer) is None
 
 
 class Identity(dict[str, str]):
@@ -196,6 +202,8 @@ async def test_dialog(
     profile["assistant"]["transcript"] = expected[0] == "consent"
     if expected[-1] == "wait":
         profile["assistant"]["flow"] = "custom"
+        profile["assistant"]["presence"] = ["person.example"]
+        hass.states.async_set("person.example", "home")
     manager = DoorbellManager(hass, lambda *_: 0)
     manager.save = AsyncMock()
     manager.configure({"doorbell_profiles": [profile]})
@@ -258,6 +266,7 @@ async def test_dialog(
     assert len(messages) == sum(bool(a) for a in answers) - sum(
         s["step"] == "repeat" for s in steps
     ) + int(expected[-1] == "wait")
+    assert all(step["presence"] is True for step in steps)
     assert "Geheim" not in repr([messages, steps, decisions])
     assert {"K", "B", "E", "F", "ended"} <= {s["step"] for s in steps}
     if expected[-1] == "wait":
@@ -561,6 +570,12 @@ async def test_profile_options(
         "dialog_serial": "test",
         "dialog_pipeline": "test",
         "dialog_targets": ["media_player.example"],
+        "dialog_presence": [
+            "person.example",
+            "zone.example",
+            "group.test",
+            "binary_sensor.test",
+        ],
         "dialog_flow": "custom",
     }
     bad = await submit(
@@ -570,6 +585,7 @@ async def test_profile_options(
     await submit(page["flow_id"], {**fields, "dialog_url": "ws://example.invalid"})
     saved = entry.options["doorbell_profiles"][0]["assistant"]
     assert saved["mode"] == "autonomous" and saved["flow"] == "custom"
+    assert saved["presence"] == fields["dialog_presence"]
     assert not saved["transcript"] and not saved["confirm_phone"]
     hass.config.components.remove("assist_pipeline")
 
@@ -823,6 +839,10 @@ async def test_editor(hass: HomeAssistant, hass_ws_client: Any) -> None:
         assert (await preview("who", "Stopp"))["target"] is None
         assert (await preview("signature", "nein"))["blocked"]
         assert (await preview("signature", "ja"))["target"] == "help"
+        absent = await call(
+            "simulate", flow=flow, current="signature", answer="ja", presence=False
+        )
+        assert absent["target"] == "message"
         assert (await preview("wait"))["error"] == "step"
         assert (await call("get"))["revision"] == 0
         assert (await call("set", flow=flow, revision=0))["custom"]
@@ -986,7 +1006,7 @@ def test_preview_repeats() -> None:
         flow, "signature", "repeat", False, count=3, english=True, translations=en
     )
     assert limit["target"] is None and limit["text"] == "Please wait."
-    flow["steps"][-2]["text_en"] = "Hold on."
+    next(s for s in flow["steps"] if s["id"] == "help")["text_en"] = "Hold on."
     assert (
         door_flow.simulate(flow, "who", "what?", False, count=3, english=True)["text"]
         == "Hold on."
@@ -1422,3 +1442,147 @@ async def test_closed_socket_during_playback(hass: HomeAssistant) -> None:
     ):
         async with device.stream("livestream"):
             await device.play(b"audio", MagicMock())
+
+
+@pytest.mark.parametrize(
+    ("entity", "value"),
+    [
+        ("person.test", "home"),
+        ("binary_sensor.test", "on"),
+        ("group.test", "home"),
+        ("zone.test", "2"),
+    ],
+)
+async def test_presence(hass: HomeAssistant, entity: str, value: str) -> None:
+    manager = DoorbellManager(hass, lambda *_: 0)
+    profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
+    dialog = door_dialog.Dialog(
+        SimpleNamespace(hass=hass, profile=profile, manager=manager)
+    )
+    assert dialog.presence
+    dialog.settings["presence"] = ["person.missing", entity]
+    hass.states.async_set(entity, "0" if entity.startswith("zone.") else "off")
+    assert not dialog.presence
+    hass.states.async_set(entity, value)
+    assert dialog.presence
+    await manager.unload()
+
+
+async def test_presence_migration(hass: HomeAssistant) -> None:
+    flows = door_flow.DoorFlows(hass)
+    legacy = {
+        "schema": 1,
+        "start": "message",
+        "steps": [{"id": "message", "text": "Test", "expect": "end", "decision": True}],
+    }
+    await flows.store.async_save({"front": legacy})
+    default = door_flow.standard(Identity())
+    flow = (await flows.access("front", default))["flow"]
+    door_flow.validate(flow)
+    assert door_flow.simulate(flow, "", "", False)["target"] == "message"
+    absent = door_flow.simulate(flow, "", "", False, presence=False)
+    assert absent["target"] != "message"
+    assert (await flows.access("front", default, "set", flow))["flow"] == flow
+    guard = next(s for s in flow["steps"] if s["expect"] == "presence")
+    guard["no"] = guard["id"]
+    with pytest.raises(door_flow.FlowError, match="cycle"):
+        door_flow.validate(flow)
+    del guard["no"]
+    with pytest.raises(door_flow.FlowError, match="step"):
+        door_flow.validate(flow)
+
+
+@pytest.mark.parametrize(
+    ("answers", "prompts", "saved"),
+    [
+        (["Zoll", "nein"], ["who", "message", "goodbye"], False),
+        (["Besuch", "oben", ""], ["who", "whom", "message", "goodbye"], False),
+        (["Zoll", "ja", ""], ["who", "message", "record", "goodbye"], False),
+        (["Zoll", "ja", "Privat"], ["who", "message", "record", "goodbye"], True),
+        (
+            ["Zoll", "wie bitte", "yes", "yes", "repeat", "Privat"],
+            ["who", "message", "message", "message", "record", "record", "goodbye"],
+            True,
+        ),
+        (["was"] * 4 + ["nein"], ["who"] * 4 + ["message", "goodbye"], False),
+    ],
+)
+async def test_leave_message(
+    hass: HomeAssistant,
+    answers: list[str],
+    prompts: list[str],
+    saved: bool,
+    tmp_path: Any,
+) -> None:
+    manager = DoorbellManager(hass, lambda *_: 0)
+    profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
+    profile.assistant["presence"] = ["person.test"]
+    hass.states.async_set("person.test", "not_home")
+    visit = SimpleNamespace(
+        hass=hass, profile=profile, manager=manager, stop=MagicMock()
+    )
+    dialog = manager.dialog = door_dialog.Dialog(visit)
+    logs = []
+
+    async def save(entries: Any, *args: Any, **kwargs: Any) -> None:
+        logs.extend(entries)
+
+    manager.save = save
+    events = []
+    hass.bus.async_listen("chatassistant_door_step", lambda e: events.append(e.data))
+    services = []
+    hass.services.async_register(
+        "notify", "mobile_app_example", lambda c: services.append(c.data)
+    )
+    notifier = SimpleNamespace(
+        registered_targets={"mobile_app_example": "test"},
+        async_send_message=AsyncMock(),
+    )
+    hass.data["mobile_app"] = {
+        "notify": notifier,
+        "config_entries": {"test": SimpleNamespace(data={"device_name": "Example"})},
+    }
+    audio = AsyncMock()
+    audio.listen.side_effect = [
+        (b"\x01\x00" if answer else b"", time.time()) for answer in answers
+    ]
+    speaker = MagicMock(supported_languages=["en"])
+    speaker.async_get_tts_audio = AsyncMock(return_value=("wav", b"test"))
+    with (
+        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
+        patch.object(door_dialog, "vocabulary", return_value=Identity()),
+        patch.object(door_dialog, "get_speaker", return_value=speaker),
+        patch.object(door_dialog, "open_audio") as transport,
+        patch.object(door_dialog, "Transcriber") as provider,
+        patch(
+            "custom_components.chatassistant.call_media.media_dir",
+            return_value=tmp_path,
+        ),
+    ):
+        transport.return_value.__aenter__.return_value = audio
+        provider.return_value.async_transcribe_stream = AsyncMock(
+            side_effect=[a for a in answers if a]
+        )
+        await dialog.run()
+        await hass.async_block_till_done()
+    assert [c.args[0] for c in speaker.async_get_tts_audio.await_args_list] == prompts
+    assert all(e["presence"] is False for e in events)
+    assert "Privat" not in repr([services, events])
+    assert dialog.decision is None
+    assert notifier.async_send_message.await_count == len(logs) == int(saved)
+    files = list(tmp_path.glob("*.voice.wav"))
+    assert len(files) == int(saved)
+    if saved:
+        call = notifier.async_send_message.await_args
+        assert call.args[0] == "voicemail\nPrivat"
+        assert logs[0]["text"] == "Privat"
+        assert call.kwargs["target"] == ["test"]
+        assert call.kwargs["data"]["attachment"]["url"].endswith(
+            files[0].name.split(".")[0]
+        )
+        assert audio.listen.await_args.args == (20,)
+        with wave.open(str(files[0])) as stream:
+            assert stream.getframerate() == door_audio.RATE
+            assert stream.readframes(1) == b"\x01\x00"
+    manager.dialog = None
+    await manager.unload()

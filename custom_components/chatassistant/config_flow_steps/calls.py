@@ -429,6 +429,7 @@ class CallsOptionsMixin(_OptionsBase):
                 "pipeline": user_input.get("dialog_pipeline", ""),
                 "targets": list(dict.fromkeys(user_input.get("dialog_targets", []))),
                 "flow": user_input.get("dialog_flow", "standard"),
+                "presence": list(dict.fromkeys(user_input.get("dialog_presence", []))),
                 "delivery": user_input.get("dialog_delivery", ""),
                 "transcript": user_input.get("dialog_transcript", False),
                 "rings": user_input.get("dialog_rings", False),
@@ -545,6 +546,14 @@ class CallsOptionsMixin(_OptionsBase):
                 ): SelectSelector(
                     SelectSelectorConfig(
                         options=["standard", "custom"], translation_key="dialog_flow"
+                    )
+                ),
+                vol.Optional(
+                    "dialog_presence", default=settings.get("presence", [])
+                ): EntitySelector(
+                    EntitySelectorConfig(
+                        domain=["person", "zone", "group", "binary_sensor"],
+                        multiple=True,
                     )
                 ),
                 vol.Optional(
