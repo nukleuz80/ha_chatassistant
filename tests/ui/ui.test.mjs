@@ -184,7 +184,7 @@ async function assertSettingsTab(page, active, keyboard = false) {
       focus: root.activeElement?.id,
     };
   });
-  const expected = ['device', 'calls', 'remote', 'privacy'];
+  const expected = ['device', 'calls', 'remote', 'privacy', 'help'];
   assert.deepEqual(state.tabs, expected.map((id) => ({
     id,
     selected: String(id === active),
@@ -222,6 +222,12 @@ const scenarios = [
     await page.focus(inCard('#btnOpenGlobalRing'));
     await page.keyboard.press('Enter');
     await page.waitForSelector(inCard('#globalRingDialog[open]'), { visible: true });
+    const close = inCard('#btnCloseGlobalRing');
+    assert.deepEqual(await page.$eval(close, el => {
+      const css = getComputedStyle(el);
+      return [el.offsetWidth, el.offsetHeight, css.borderRadius, css.padding, css.flexShrink,
+        el.matches(':focus-visible'), css.boxShadow !== 'none'];
+    }), [44, 44, '50%', '0px', '0', true, true]);
     await shot('einstellungen-alle-seiten');
     await page.keyboard.press('Escape');
     await page.waitForSelector(inCard('#btnOpenGlobalRing:focus'));
@@ -243,6 +249,15 @@ const scenarios = [
     await assertSettingsTab(page, 'privacy');
     await scrollSettingsTabIntoView(page, 'privacy');
     await shot('einstellungen-datenschutz');
+    await page.focus(inCard('#setTab-privacy'));
+    await page.keyboard.press('ArrowRight');
+    await assertSettingsTab(page, 'help', true);
+    await scrollSettingsTabIntoView(page, 'help');
+    assert.deepEqual(await page.$$eval(inCard('#setPanel-help a'), links =>
+      links.map(a => [a.href, a.target, a.rel])), [
+      ['https://github.com/nukleuz80/ha_chatassistant/issues/new/choose', '_blank', 'noopener noreferrer'],
+    ]);
+    await shot('einstellungen-hilfe');
   }],
   ['klingelkarte', async (page, shot) => {
     await page.evaluate(() => {
@@ -687,7 +702,8 @@ test('On all HA pages keeps device choices and ring style after reload', async (
   const label = id => page.$eval(inCard('#' + id), el => el.textContent.trim());
   assert.equal(await label('globalRingLabel'), 'On all HA pages');
   assert.equal(await label('globalRingSummary'), 'Off');
-  await page.click(inCard('#btnOpenGlobalRing'));
+  await page.tap(inCard('#btnOpenGlobalRing'));
+  assert.equal(await page.$eval(inCard('#btnCloseGlobalRing'), el => getComputedStyle(el).boxShadow), 'none');
   await page.click(globalRing('enabled'));
   await page.locator(globalRing('doorbell')).click();
   await page.click(inCard('#btnRingStyle'));
@@ -704,6 +720,9 @@ test('On all HA pages keeps device choices and ring style after reload', async (
   assert.equal(await page.$eval(globalRing('doorbell'), el => el.checked && el.matches(':disabled')), true);
   await page.locator(inCard('#btnCloseGlobalRing')).click();
   assert.equal(await label('globalRingSummary'), 'Off');
+  await page.locator(inCard('#setTab-help')).click();
+  assert.equal(await label('setTab-help'), 'Help & contact');
+  assert.equal(await label('btnErrorReport'), 'Report a bug');
 });
 
 test('G1 filtert Festnetz und Konferenzeinladungen getrennt', async (t) => {
@@ -3719,6 +3738,37 @@ test('Chromium erzeugt vier unterscheidbare Sprachbitraten mit einem synthetisch
   }
 });
 
+test('Signal zeigt bei gleicher Zeitgrenze den gemessenen Upload statt der Zielbitrate', async (t) => {
+  const page = await openMessengerChat(t, 'signal', 'light', viewports.mobile, 'forwards');
+  const readings = await page.$eval(inCard('chatassistant-messenger'), async chat => {
+    chat._modules.find(m => m.key === 'signal').capabilities.push('voice_send');
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    window.MediaRecorder = class {
+      static isTypeSupported(type) { return type === 'audio/mp4'; }
+      constructor(stream, options) { this.target = options.audioBitsPerSecond; }
+      start() { this.state = 'recording'; }
+      stop() { this.state = 'inactive'; this.onstop(); }
+    };
+    const results = [];
+    for (const size of [5000, 20000]) {
+      await chat._startRec();
+      const rec = chat._rec;
+      for (let second = 1; second <= 60; second++) {
+        rec.start = performance.now() - second * 1000;
+        rec.recorder.ondataavailable({ data: new Blob([new Uint8Array(size)]) });
+      }
+      const bar = chat.shadowRoot.querySelector('.rec-time [role=progressbar]');
+      results.push([rec.recorder.target, bar.ariaLabel, Number(bar.ariaValueNow)]);
+      chat._stopRec(true);
+    }
+    return results;
+  });
+  assert.deepEqual(readings, [
+    [32000, 'Noch ca. 4:00 · 40 kbit/s', 1.91],
+    [32000, 'Noch ca. 4:00 · 160 kbit/s', 7.64],
+  ]);
+});
+
 test('Matrix-Limit steuert Dateivorschau, Farbschwellen und Stopp nach gemessenen Chunks', async (t) => {
   const page = await openMessengerChat(t, 'matrix', 'dark', viewports.mobile, 'messenger-gruppe-anlegen');
   const result = await page.$eval(inCard('chatassistant-messenger'), async (chat) => {
@@ -3868,7 +3918,7 @@ test('Fehler melden schützt die Vorschau und öffnet GitHub nur auf Wunsch', as
     dispatchEvent(new PromiseRejectionEvent('unhandledrejection', { reason, promise: Promise.resolve() }));
   });
   await page.click(inCard('#tabSettings'));
-  await page.click(inCard('#setTab-privacy'));
+  await page.locator(inCard('#setTab-help')).click();
   await page.click(inCard('#btnErrorReport'));
   const field = inCard('.ca-dialog textarea');
   await page.waitForSelector(field);
@@ -3938,8 +3988,8 @@ test('Fehler melden ist nur für Administratoren sichtbar', async (t) => {
   const page = await context.newPage();
   await openMock(page, 'light', viewports.desktop, 'xplora-viewer');
   await page.click(inCard('#tabSettings'));
-  await page.click(inCard('#setTab-privacy'));
-  await page.waitForSelector(inCard('#btnOpenPrivacyModal'), { visible: true });
+  await page.locator(inCard('#setTab-help')).click();
+  await page.waitForSelector(inCard('#setPanel-help a'), { visible: true });
   assert.equal(await page.$(inCard('#btnErrorReport')), null);
   await page.$eval(card, el => {
     el._callHistory = [{ timestamp: Date.now(), mode: 'audio', status: 'missed' }];
@@ -3949,71 +3999,38 @@ test('Fehler melden ist nur für Administratoren sichtbar', async (t) => {
   assert.equal(await page.$(inCard('.ca-report-list, .ca-report-entry')), null);
 });
 
-test('Fehler melden aus Anrufen, Protokollen und Klingel-Ereignissen schwärzt auch den Kontext', async (t) => {
+test('Auch Admins sehen keine Meldelinks in Protokollen und Anruflisten', async (t) => {
   const context = await browser.createBrowserContext();
   t.after(() => context.close());
   const page = await context.newPage();
   await openMock(page, 'light', viewports.mobile, 'report-logs');
-  await page.$eval(card, (el) => {
-    const call = el._hass.callWS.bind(el._hass);
-    el._hass.callWS = (msg) => msg.type === 'chatassistant/error_report'
-      ? Promise.resolve({ logs: [] }) : call(msg);
-    el._callHistory = ['connected', 'missed', 'private', 'rejected', 'claimed', 'no_answer', 'connected']
-      .map((status, i) => ({
-        status, timestamp: Date.now() - i * 1000, id: 'private' + i, mode: 'audio',
-        peerName: 'private', summary: 'secret +49123456789', snapshotUrl: '',
-      }));
-  });
-  const preview = async (selector) => {
-    await page.click(inCard(selector));
-    const field = inCard('.ca-dialog textarea');
-    await page.waitForSelector(field, { visible: true });
-    const text = await page.$eval(field, el => el.value);
-    assert.doesNotMatch(text, /private|secret|49123456789|demo_front|Testgespräch/);
-    await page.click(inCard('.ca-dialog [data-act="cancel"]'));
-    return JSON.parse(text.split('```json')[1].split('```')[0]).context;
+  const check = async selector => {
+    await page.waitForSelector(inCard(selector), { visible: true });
+    assert.equal(await page.$(inCard('.ca-report-list, .ca-report-entry, [aria-label*="Fehler melden"]')), null);
   };
+  await page.$eval(card, el => {
+    el._callHistory = [{ timestamp: Date.now(), mode: 'audio', status: 'missed' }];
+  });
   await page.click(inCard('#tabHistory'));
-  assert.equal(await preview('.ca-report-list'), undefined);
-  const calls = await preview('.history-item:nth-child(4) .ca-report-entry');
-  assert.equal(calls.source, 'calls');
-  assert.deepEqual(calls.rows.map(row => [row.status, row.selected]), [
-    ['missed', false], ['unknown', false], ['rejected', true], ['claimed', false], ['no_answer', false],
-  ]);
+  await check('.history-item');
   await page.click(inCard('#tabPhone'));
   await page.$eval(card, el => {
     el._callLog = { enabled: true, records: [{
       kind: 'phone', started: 1767225600, direction: 'out', status: 'answered',
-      participants: [{ id: 'tel:private', number: '+49123456789', name: 'secret' }],
+      participants: [{ id: 'tel:demo', number: '123', name: 'Demo' }],
     }] };
     el._updateView();
   });
-  assert.deepEqual(await preview('.ca-report-entry'), {
-    source: 'phone', rows: [{ status: 'answered', video: false, outgoing: true, selected: true }],
-  });
+  await check('[data-phone-dial]');
   await page.click(inCard('#tabTranscripts'));
   await page.$eval(card, el => {
-    el._transcripts = Array.from({ length: 6 }, (_, i) => ({
-      filename: 'private' + i, title: i % 2 ? 'Testgespräch' : 'private',
-      lines: i + 1, preview: ['secret: +49123456789'],
-    }));
-    el._txFilter = 'Testgespräch';
+    el._transcripts = [{ filename: 'demo', title: 'Testgespräch', lines: 1, preview: [] }];
     el._updateView();
   });
-  const transcripts = await preview('.ca-tx-item:last-child .ca-report-entry');
-  assert.equal(transcripts.source, 'transcripts');
-  assert.deepEqual(transcripts.rows.map(row => [row.lines, row.selected]), [[2, false], [4, false], [6, true]]);
+  await check('.ca-tx-item');
   await page.click(inCard('#tabStations'));
-  const latest = await preview('.ca-tx-item .ca-report-entry');
-  assert.deepEqual(latest.rows.map(row => [row.lines, row.selected]), [[1, true]]);
+  await check('.ca-tx-item');
   await page.click(inCard('[id="cam:demo_front"]'));
   await page.click(inCard('#cameraHistoryTitle'));
-  await page.waitForSelector(inCard('.ca-camera-events .ca-report-entry'), { visible: true });
-  assert.equal(await preview('.ca-camera-history .ca-report-list'), undefined);
-  assert.deepEqual(await preview('.ca-camera-events .ca-report-entry'), {
-    source: 'doorbell', rows: [
-      { action: 'ring', pushes: ['sent'], selected: true },
-      { action: 'ring', pushes: ['failed'], selected: false },
-    ],
-  });
+  await check('.ca-camera-events td');
 });

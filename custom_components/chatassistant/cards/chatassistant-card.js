@@ -940,7 +940,15 @@ const CA_UI_CSS = `
   .ca-dialog .ca-dialog-actions { flex-wrap: wrap; align-items: center; }
   .ca-dialog .ca-tx-foot { justify-content: space-between; border-top: 1px solid var(--ca-border); padding-top: 12px; }
   .ca-tx-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .ca-dialog .ca-tx-x { background: none; color: var(--ca-subtext, var(--secondary-text-color)); width: 40px; min-height: 40px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+  button:is(.modal-close, .ca-tx-x, .emoji-close, .starred-copy-close, [data-g="vclose"], [data-cam="cancel"]) {
+    box-sizing: border-box; width: 44px; height: 44px; min-width: 44px; min-height: 44px;
+    aspect-ratio: 1; flex: none; padding: 0; border-radius: 50%; display: inline-flex;
+    align-items: center; justify-content: center; outline: none; box-shadow: none;
+  }
+  button:is(.modal-close, .ca-tx-x, .emoji-close, .starred-copy-close, [data-g="vclose"], [data-cam="cancel"]):focus-visible {
+    box-shadow: var(--ca-focus);
+  }
+  .ca-dialog .ca-tx-x { background: none; color: var(--ca-subtext, var(--secondary-text-color)); }
   .ca-tx-dl-group { display: inline-flex; gap: 8px; margin-left: auto; align-items: center; }
   .ca-dialog .ca-tx-dl-group select.ca-tx-format { width: auto; min-height: 40px; padding: 0 10px; }
   .ca-tx-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ca-subtext, var(--secondary-text-color)); margin-bottom: -4px; }
@@ -1252,17 +1260,7 @@ function caReportClient(ua) {
 }
 
 // Never copy a log record, transcript line or rendered text into the report.
-function caReportCall(entry) {
-  const statuses = ['answered', 'connected', 'missed', 'declined', 'rejected', 'no_answer', 'quick_reply', 'claimed'];
-  return {
-    status: statuses.includes(entry.status) ? entry.status : 'unknown',
-    video: entry.mode === 'video',
-    outgoing: typeof entry.outgoing === 'boolean' ? entry.outgoing
-      : ['in', 'out'].includes(entry.direction) ? entry.direction === 'out' : undefined,
-  };
-}
-
-async function caErrorReport(root, hass, context) {
+async function caErrorReport(root, hass) {
   if (!hass?.user?.is_admin) return;
   let data;
   try {
@@ -1272,7 +1270,7 @@ async function caErrorReport(root, hass, context) {
     return;
   }
   const title = caT('Fehler melden');
-  const report = { card: CA_VERSION, client: caReportClient(navigator.userAgent), context, ...data, js: caReportErrors };
+  const report = { card: CA_VERSION, client: caReportClient(navigator.userAgent), ...data, js: caReportErrors };
   const value = caT('Was ist passiert?') + '\n\n```json\n' + JSON.stringify(report, null, 2) + '\n```';
   const base = 'https://github.com/nukleuz80/ha_chatassistant/issues/new';
   await caDialog(root, {
@@ -1559,8 +1557,11 @@ function caTrackVoice(rec, hass, getLimit, maxSeconds, render, stop) {
     const reserve = Math.max(lastSize, rate) + 1024;
     const projected = bytes + rate * Math.max(0, elapsed - measuredAt);
     const remaining = Math.max(0, Math.min(maxSeconds - elapsed, (limit - projected - reserve) / rate));
-    const used = Math.max(elapsed / maxSeconds, projected / Math.max(1, limit - reserve));
-    render(Math.floor(elapsed), caUploadMeter(used, caT('Noch ca. {0}', caVoiceTime(Math.ceil(remaining)))));
+    // The duration cap can apply at every quality. Show upload usage independently.
+    const used = projected / Math.max(1, limit - reserve);
+    const time = caT('Noch ca. {0}', caVoiceTime(Math.ceil(remaining)));
+    const label = measuredAt ? caT('{0} · {1} kbit/s', time, Math.round(rate * 8 / 1000)) : time;
+    render(Math.floor(elapsed), caUploadMeter(used, label));
     if (!remaining) stop();
   };
   rec.recorder.ondataavailable = ({ data }) => {
@@ -1590,7 +1591,7 @@ function caVoiceTime(seconds) {
 function caUploadMeter(used, label) {
   const color = used >= 0.88 ? 'var(--error-color, #db4437)'
     : used >= 0.75 ? 'var(--warning-color, #ff9800)' : 'var(--primary-color)';
-  const percent = Math.min(100, Math.round(100 * used));
+  const percent = Math.min(100, Math.round(10000 * used) / 100);
   return `<div class="ca-upload-meter" style="font-size:var(--ca-fs-xs);font-variant-numeric:tabular-nums">
     ${caEscape(label)}
     <div role="progressbar" aria-label="${caEscape(label)}" aria-valuenow="${percent}"
@@ -1637,6 +1638,11 @@ function caGlobalReachability(stationId = caExistingStationId()) {
 }
 
 const CA_SETTINGS_TAB_KEY = 'chatassistant_settings_tab';
+const CA_COMMUNITY_LINKS = {
+  github: 'https://github.com/nukleuz80/ha_chatassistant/issues/new/choose',
+  matrix: '',
+  discord: '',
+};
 
 // G3: how an incoming call rings on a page without a ChatAssistant card,
 // per device: small card top right (default) or full screen
@@ -14926,9 +14932,6 @@ class ChatAssistantCard extends HTMLElement {
             border: none;
             color: var(--ca-subtext);
             cursor: pointer;
-            min-width: 36px;
-            min-height: 36px;
-            border-radius: 50%;
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -16164,8 +16167,9 @@ class ChatAssistantCard extends HTMLElement {
             letter-spacing: 0.04em;
             text-transform: none;
           }
-          .ca-link:is(.ca-report-list, .ca-report-entry) {
-            min-height: 44px; min-width: 44px; cursor: pointer; border: 0;
+          #setPanel-help .chip-btn {
+            display: inline-flex; align-items: center; box-sizing: border-box;
+            min-height: 44px; min-width: 44px; text-decoration: none; font-weight: 600;
           }
           .ca-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
           @container (max-width: 380px) {
@@ -17245,7 +17249,6 @@ class ChatAssistantCard extends HTMLElement {
           <button class="chip-btn" id="phEcho" ${ready ? '' : 'disabled'} title="${caT('Ruft den Echo-Test der App an: du hörst dich selbst')}"><ha-icon icon="mdi:headset"></ha-icon> ${caT('Echo-Test')}</button>
         </div>
       </div>
-      ${this._reportButton()}
       <div class="ca-section-title"><span>${caT('Letzte Festnetz-Anrufe')}</span><span>${recent.length}</span></div>
       <div class="ca-list">
         ${recent.length ? recent.map((r) => {
@@ -17257,7 +17260,6 @@ class ChatAssistantCard extends HTMLElement {
               <div class="ca-row-name"><ha-icon class="ca-i" icon="${icon}"></ha-icon> ${caEscape(r.name)}</div>
               <div class="ca-row-sub">${caMsgDayLabel(d)} ${caFmt({ hour: '2-digit', minute: '2-digit' }).format(d)} · ${statusLabel[r.status] || r.status}${r.talk ? ` · ${caDuration(Math.round(r.talk))}` : ''}${r.name !== r.number && r.number ? ` · ${caEscape(r.number)}` : ''}</div>
             </div>
-            ${this._reportEntry('phone', caReportCall(r), true)}
             ${r.number ? `<div class="ca-row-actions"><button class="ca-icon-btn" data-phone-dial="${caEscape(r.number)}" ${ready ? '' : 'disabled'} title="${caT('Zurückrufen')}" aria-label="${caT('{0} anrufen', caEscape(r.name))}"><ha-icon icon="mdi:phone"></ha-icon></button></div>` : ''}
           </div>`;
         }).join('') : `<div class="ca-empty"><ha-icon icon="mdi:phone-classic"></ha-icon><div>${caT('Noch keine Festnetz-Anrufe.')}</div></div>`}
@@ -17464,7 +17466,6 @@ class ChatAssistantCard extends HTMLElement {
       </div>
       ${camera.kind === 'doorbell' ? `<details class="ca-camera-history" ${safeGetStorage(this._cameraHistoryKey(camera), '') === '1' ? 'open' : ''}>
         <summary id="cameraHistoryTitle">${caT('Letzte Klingel-Ereignisse')} <span></span></summary>
-        ${this._reportButton()}
         <div class="ca-camera-history-status" role="status"></div>
         <table class="ca-camera-events" aria-labelledby="cameraHistoryTitle"></table>
       </details>` : ''}
@@ -17690,7 +17691,7 @@ class ChatAssistantCard extends HTMLElement {
           <td><time datetime="${date.toISOString()}" title="${caEscape(formatDate.format(date))}">${formatTime.format(date)}</time></td>
           <td>${ring.action === 'test_ring' ? caT('Testklingeln') : caT('Klingeln')}</td>
           <td>${ring.pushes.map(result => caEscape(results[result] || caT('Push-Ergebnis unbekannt'))).join('<br>') || '–'}</td>
-          <td>${Number(ring.stations)}${this._reportButton(true, true)}</td></tr>`);
+          <td>${Number(ring.stations)}</td></tr>`);
       }
       view.root.querySelector('#cameraHistoryTitle span').textContent = `(${rings.length})`;
       table.innerHTML = rings.length ? `<thead><tr>
@@ -17698,9 +17699,6 @@ class ChatAssistantCard extends HTMLElement {
         <th scope="col">${caT('Push')}</th><th scope="col">${caT('Stationen')}</th>
         </tr></thead>` + [...days].map(([day, rows]) =>
         `<tbody><tr><th scope="rowgroup" colspan="4">${caEscape(day)}</th></tr>${rows.join('')}</tbody>`).join('') : '';
-      this._bindReportEntries(table, 'doorbell', rings.map(ring => ({
-        action: ring.action, pushes: ring.pushes.slice(0, 10),
-      })));
       status.textContent = rings.length
         ? caT('„Stationen“ zählt offene ChatAssistant-Stationen. „Push“ zeigt die Übergabe an Home Assistant. Der Empfang am Handy wird nicht bestätigt.')
         : caT('Keine Klingel-Ereignisse im Logbuch');
@@ -18134,7 +18132,6 @@ class ChatAssistantCard extends HTMLElement {
     if (tab === 'automations' && (!this._hass || !this._hass.user || !this._hass.user.is_admin)) {
       this._currentTab = 'stations';
     }
-    this._reportContext = null;
     let body;
     if (tab.startsWith('chat:') && this._messengerAvailable) {
       if (this._messengerEl) this._messengerEl.module = tab.slice(5);
@@ -19047,10 +19044,6 @@ class ChatAssistantCard extends HTMLElement {
           const i = line.indexOf(': ');
           return i > 0 ? `<div><b>${this._escape(line.slice(0, i))}:</b> ${this._escape(line.slice(i + 2))}</div>` : `<div>${this._escape(line)}</div>`;
         }).join('')}</div>` : ''}
-        ${this._reportEntry('transcripts', {
-          partial: !!item.partial, conference: !!item.conference, test: !!item.test,
-          lines: Number.isInteger(item.lines) && item.lines >= 0 && item.lines <= 100000 ? item.lines : null,
-        })}
         ${count ? `<button type="button" class="ca-subtab ca-tx-suggestions">${count === 1 ? caT('1 Vorschlag') : caT('{0} Vorschläge', count)}</button>` : ''}
       </div>`;
   }
@@ -19058,7 +19051,7 @@ class ChatAssistantCard extends HTMLElement {
   _lastTranscriptHtml() {
     const last = (this._transcripts || [])[0];
     if (!last) return '';
-    return `${this._reportButton()}<div class="ca-section-title"><span>${caT('Letztes Protokoll')}</span><button class="ca-link" id="btnAllTranscripts">${caT('Alle anzeigen')}</button></div>${this._txItemHtml(last, true)}`;
+    return `<div class="ca-section-title"><span>${caT('Letztes Protokoll')}</span><button class="ca-link" id="btnAllTranscripts">${caT('Alle anzeigen')}</button></div>${this._txItemHtml(last, true)}`;
   }
 
   _transcriptsTabHtml() {
@@ -19066,7 +19059,6 @@ class ChatAssistantCard extends HTMLElement {
     const q = (this._txFilter || '').trim().toLowerCase();
     const list = q ? all.filter((t) => [t.title, ...(t.names || []), ...(t.preview || [])].join(' ').toLowerCase().includes(q)) : all;
     return `
-      ${this._reportButton()}
       <div class="ca-note"><ha-icon icon="mdi:closed-caption-outline"></ha-icon><span>${caT('Im Gespräch auf')} <b>CC</b> ${caT('tippen: Nach Zustimmung aller wird mitgeschrieben. Jedes Protokoll lässt sich hier ansehen, herunterladen (Text, Markdown, Untertitel) und vom KI-Assistenten auswerten.')}</span></div>
       ${all.length > 4 ? `<input type="search" class="ca-search" id="txSearch" placeholder="${caT('Protokolle durchsuchen …')}" aria-label="${caT('Protokolle durchsuchen')}" value="${this._escape(this._txFilter || '')}" />` : ''}
       <div class="ca-list">
@@ -19076,33 +19068,6 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   // Collect only safe metadata while rendering, in the same order as the buttons.
-  _reportEntry(source, entry, compact = false) {
-    if (!this._hass?.user?.is_admin) return '';
-    this._reportContext ??= { source, entries: [] };
-    this._reportContext.entries.push(entry);
-    return this._reportButton(true, compact);
-  }
-
-  _reportButton(entry = false, compact = false) {
-    if (!this._hass?.user?.is_admin) return '';
-    const label = entry ? caT('Diesen Fehler melden') : caT('Fehler melden');
-    const content = compact ? '<ha-icon icon="mdi:bug-outline"></ha-icon>' : label;
-    return `<button type="button" class="ca-link ${entry ? 'ca-report-entry' : 'ca-report-list'}" title="${label}" aria-label="${label}">${content}</button>`;
-  }
-
-  _bindReportEntries(container, source, entries) {
-    // Keep the displayed order, including filters, when the list refreshes.
-    container.querySelectorAll('.ca-report-entry').forEach((button, index) => {
-      button.onclick = () => {
-        const start = Math.max(0, index - 2);
-        const rows = entries.slice(start, index + 3).map((entry, offset) => ({
-          ...entry, selected: start + offset === index,
-        }));
-        caErrorReport(this.shadowRoot, this._hass, { source, rows });
-      };
-    });
-  }
-
   _historyTabHtml() {
     const server = Boolean(this._callLog && this._callLog.enabled);
     // A long call log costs seconds on a phone; show it in steps (D9)
@@ -19113,7 +19078,6 @@ class ChatAssistantCard extends HTMLElement {
     const more = all.length > shown;
     const title = server ? (this._callLog.everything ? caT('Anrufe im Haushalt') : caT('Deine Anrufe auf allen Geräten')) : caT('Anrufe auf diesem Gerät');
     return `
-      ${this._reportButton()}
       <div class="ca-section-title"><span>${title}</span>${count && !server ? `<button class="ca-link" id="btnClearHistory">${caT('Leeren')}</button>` : ''}</div>
       <div class="station-list">
             ${count === 0 ? `
@@ -19176,7 +19140,6 @@ class ChatAssistantCard extends HTMLElement {
                       ` : ''}
                     </div>
                   </div>
-                  ${this._reportEntry('calls', caReportCall(h))}
                   ${h.summary ? `
                     <div class="ca-summary-box">
                       <div class="ca-summary-header">
@@ -19229,6 +19192,13 @@ class ChatAssistantCard extends HTMLElement {
     if (this._doorAvailable && this._hass?.user?.is_admin) {
       tabs.push({ id: 'door', icon: 'mdi:doorbell', label: caT('Türklingel') });
     }
+    tabs.push({ id: 'help', icon: 'mdi:help-circle-outline', label: caT('Hilfe & Kontakt') });
+    const contact = (url, icon, title, description) => url ? `
+      <div class="ca-set-row">
+        <ha-icon icon="${icon}"></ha-icon>
+        <div class="ca-set-text"><div>${title}</div><small>${description}</small></div>
+        <a class="chip-btn" href="${caEscape(url)}" target="_blank" rel="noopener noreferrer" aria-label="${caT('Öffnen')} · ${description}">${caT('Öffnen')}</a>
+      </div>` : '';
     let cur = safeGetStorage(CA_SETTINGS_TAB_KEY, 'device');
     if (!tabs.some((t) => t.id === cur)) cur = 'device';
     const panel = (id, html) => `<div class="ca-set-panel" id="setPanel-${id}" role="tabpanel" aria-labelledby="setTab-${id}" ${cur === id ? '' : 'hidden'}>${html}</div>`;
@@ -19394,11 +19364,19 @@ class ChatAssistantCard extends HTMLElement {
             <ha-icon icon="mdi:cog-transfer-outline"></ha-icon>
             <div class="ca-set-text"><div>${caT('Einstellungen der Integration')}</div><small>${caT('Für alle Geräte: Messenger, Festnetz, Türklingel, KI, Fernverbindung')}</small></div>
             <button class="chip-btn" id="btnOpenIntegration">${caT('Öffnen')}</button>
-          </div>
+          </div>` : ''}
+      </div>`)}
+      ${panel('help', `
+      <div class="ca-set-group">
+        ${this._hass?.user?.is_admin ? `
           <div class="ca-set-row">
             <ha-icon icon="mdi:bug-outline"></ha-icon>
+            <div class="ca-set-text"><div>${caT('Fehler melden')}</div><small>${caT('Bericht vor dem Teilen prüfen und bearbeiten')}</small></div>
             <button type="button" class="chip-btn" id="btnErrorReport">${caT('Fehler melden')}</button>
           </div>` : ''}
+        ${contact(CA_COMMUNITY_LINKS.github, 'mdi:github', caT('Idee / Frage auf GitHub'), caT('Neues Issue in ChatAssistant'))}
+        ${contact(CA_COMMUNITY_LINKS.matrix, 'mdi:matrix', caT('Matrix-Gruppe'), caT('Matrix-Raum beitreten'))}
+        ${contact(CA_COMMUNITY_LINKS.discord, 'mdi:discord', caT('Discord'), caT('Discord-Server beitreten'))}
       </div>`)}`;
   }
 
@@ -20094,14 +20072,6 @@ class ChatAssistantCard extends HTMLElement {
       this.shadowRoot.getElementById(next.id)?.focus();
     };
     this._bindCameraView(container);
-    container.querySelectorAll('.ca-report-list').forEach(button => {
-      button.onclick = () => caErrorReport(this.shadowRoot, this._hass);
-    });
-    if (this._reportContext) {
-      const { source, entries } = this._reportContext;
-      this._bindReportEntries(container, source, entries);
-      this._reportContext = null;
-    }
     container.querySelectorAll('[data-camera-setting]').forEach((button) => {
       button.onclick = () => {
         const camera = this._rt.cameras.find((item) => item.id === button.dataset.cameraSetting);
@@ -20445,7 +20415,7 @@ class ChatAssistantCard extends HTMLElement {
                   <option value="64000">${caT('Hoch')} · 64 kbit/s</option>
                   <option value="128000">${caT('HD')} · 128 kbit/s</option>
                 </select>
-                <div class="ca-dev-hint" id="voiceQualityHint">${caT('Pro Minute etwa 180 kB (Sparsam), 240 kB (Standard), 480 kB (Hoch) oder 960 kB (HD). Die Restzeit berücksichtigt das Upload-Limit (maximal 15 MB im Messenger) und die gemessene Datenrate.')}</div>
+                <div class="ca-dev-hint" id="voiceQualityHint">${caT('Pro Minute etwa 180 kB (Sparsam), 240 kB (Standard), 480 kB (Hoch) oder 960 kB (HD). Der Balken zeigt die Upload-Auslastung (maximal 15 MB im Messenger) anhand der gemessenen Datenrate. Die Aufnahme endet spätestens nach 5 Minuten im Messenger oder 3 Minuten im Anruf-Chat.')}</div>
               </div>
 
               <div class="ca-dev-box ca-ring-box">
@@ -28184,7 +28154,13 @@ if (typeof window !== 'undefined') {
 function caEnTexts() {
   return {
     'Fehler melden': 'Report a bug',
-    'Diesen Fehler melden': 'Report this error',
+    'Hilfe & Kontakt': 'Help & contact',
+    'Bericht vor dem Teilen prüfen und bearbeiten': 'Review and edit the report before sharing',
+    'Idee / Frage auf GitHub': 'Idea / question on GitHub',
+    'Neues Issue in ChatAssistant': 'New issue in ChatAssistant',
+    'Matrix-Gruppe': 'Matrix group',
+    'Matrix-Raum beitreten': 'Join the Matrix room',
+    'Discord-Server beitreten': 'Join the Discord server',
     'Fehlerbericht konnte nicht geladen werden.': 'Could not load the bug report.',
     'Was ist passiert?': 'What happened?',
     'Auf GitHub öffnen': 'Open on GitHub',
@@ -28894,7 +28870,7 @@ function caEnTexts() {
     'Standard': 'Standard',
     'Hoch': 'High',
     'HD': 'HD',
-    'Pro Minute etwa 180 kB (Sparsam), 240 kB (Standard), 480 kB (Hoch) oder 960 kB (HD). Die Restzeit berücksichtigt das Upload-Limit (maximal 15 MB im Messenger) und die gemessene Datenrate.': 'About 180 kB (Economy), 240 kB (Standard), 480 kB (High) or 960 kB (HD) per minute. Time remaining reflects the upload limit (up to 15 MB in messengers) and the measured data rate.',
+    'Pro Minute etwa 180 kB (Sparsam), 240 kB (Standard), 480 kB (Hoch) oder 960 kB (HD). Der Balken zeigt die Upload-Auslastung (maximal 15 MB im Messenger) anhand der gemessenen Datenrate. Die Aufnahme endet spätestens nach 5 Minuten im Messenger oder 3 Minuten im Anruf-Chat.': 'About 180 kB (Economy), 240 kB (Standard), 480 kB (High) or 960 kB (HD) per minute. The bar shows upload usage (up to 15 MB in Messenger) based on the measured data rate. Recording stops after at most 5 minutes in Messenger or 3 minutes in call chat.',
     'Standard des Systems': 'System default',
     'Keine Geräte gefunden': 'No devices found',
     'Gespeichertes Gerät': 'Saved device',
@@ -29597,6 +29573,7 @@ function caEnTexts() {
     'Zeitüberschreitung beim Senden. Bitte prüfe den Chat vor einem erneuten Versuch.': 'Sending timed out. Please check the chat before trying again.',
     'Der Server hat den Upload abgelehnt. Bitte prüfe die Verbindung und die Servereinstellungen.': 'The server rejected the upload. Please check the connection and server settings.',
     'Die Datei ist zu groß (höchstens {0}).': 'The file is too large (at most {0}).',
+    '{0} · {1} kbit/s': '{0} · {1} kbit/s',
     'Noch ca. {0}': 'About {0} left',
     'Zu groß · {0}': 'Too large · {0}',
     'Sprachnachricht wird gesendet …': 'Sending voice message …',
