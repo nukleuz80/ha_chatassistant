@@ -1,5 +1,25 @@
 {
   "common": {
+    "dialog_who": "Hallo, hier ist der KI-Türassistent. Wer ist da? Bitte sprechen Sie jetzt.",
+    "dialog_whom": "Zu wem möchten Sie?",
+    "dialog_wait": "Bitte warten Sie einen Moment.",
+    "dialog_service": "Für welchen Paketdienst liefern Sie?",
+    "dialog_signature": "Brauchen Sie eine Unterschrift?",
+    "dialog_drop": "Sie können das Paket hinter dem Haus ablegen.",
+    "dialog_liability": "Bitte nicht vor der Tür abstellen. Klären Sie bei Verlust die Haftung mit Ihrem Dienst.",
+    "dialog_help": "Bitte warten Sie, ich hole jemanden.",
+    "dialog_end": "Danke. Das Gespräch endet jetzt.",
+    "dialog_retry": "Das habe ich nicht verstanden. Bitte wiederholen Sie Ihre Antwort.",
+    "dialog_open": "Soll die Tür geöffnet werden?",
+    "dialog_consent": "Hier ist der KI-Türassistent. Darf ich das folgende Gespräch als Text für die Administratoren von Home Assistant speichern? Bitte antworten Sie mit Ja oder Nein.",
+    "dialog_answered": "Besuch meldet sich an der Tür.",
+    "dialog_recipient": "Der Besuch hat ein Ziel genannt.",
+    "dialog_parcel": "Paketlieferung an der Tür.",
+    "dialog_needed": "An der Tür wird jemand benötigt.",
+    "dialog_placement": "Frage zur Paketablage an der Tür.",
+    "dialog_title": "Türgespräch",
+    "dialog_guest": "Besuch",
+    "dialog_bot": "Türassistent",
     "door_unknown": "Unbekannt",
     "door_appointment": "Termin/Physio",
     "door_parcel": "Paket",
@@ -400,6 +420,15 @@
         "title": "Türklingel-Profil",
         "description": "Nur die Fähigkeiten auswählen, die diese Türklingel wirklich hat. Standard ist eine HA-Kamera plus Event- oder Binärsensor als Klingelsignal.",
         "data": {
+          "dialog_mode": "Türassistent",
+          "dialog_rings": "Direkt auf Eufy-Klingeln hören (ersetzt den Entitätsauslöser im autonomen Betrieb)",
+          "dialog_url": "Eufy-WS-URL",
+          "dialog_serial": "Eufy-Klingel (Seriennummer)",
+          "dialog_pipeline": "Assist-Pipeline für autonomen Betrieb",
+          "dialog_targets": "Innenmeldungen nach jeder Antwort",
+          "dialog_delivery": "Freigabesensor für Paketablage",
+          "dialog_flow": "Gesprächsablauf",
+          "dialog_transcript": "Um Zustimmung zum Protokoll bitten",
           "enabled": "Profil aktiv",
           "name": "Name der Türklingel",
           "adapter": "Herstellerprofil",
@@ -420,6 +449,11 @@
           "back": "↩ Zurück"
         },
         "data_description": {
+          "dialog_mode": "Assistiert setzt den bisherigen Türassistenten mit aktivierter Pipeline voraus. Autonom startet bei echtem Klingeln mit FFmpeg und Eufy. Die Ja/Nein-Rückfrage öffnet keine Tür.",
+          "dialog_pipeline": "Nur mit STT und TTS. Cloud-Anbieter erhalten Sprache und Texte. Für lokale Verarbeitung lokale Anbieter wählen.",
+          "dialog_targets": "Nur Innenziele wählen. Echo und Push senden Kategorien an externe Dienste. Lautsprecher nur bei Anwesenheit. Ruhezeiten gelten.",
+          "dialog_delivery": "Nur bei heute erwarteter Sendung den Dienstnamen als Zustand setzen (maximal 30 Minuten alt). Sonst wird kein Ablageort genannt.",
+          "dialog_transcript": "Nur bei aktivierten Protokollen und ausdrücklichem Ja des Besuchs. Nur für Administratoren.",
           "trigger_entity": "Wenn möglich eine Event-Entität wählen. Binärsensoren reagieren auf den gewählten Klingelzustand.",
           "trigger_event_type": "Exakten Wert aus den event_types der Event-Entität übernehmen; nur für beliebiges Event leer lassen.",
           "camera_entity": "Universelle Livequelle. Der Player liest direkt die Home-Assistant-Kamera.",
@@ -976,6 +1010,7 @@
       "camera_stream_name": "Gib einen lokalen go2rtc-Streamnamen ein, zum Beispiel eingang_hd.",
       "camera_entity_invalid": "Wähle eine Kamera-Entität aus.",
       "door_pipeline_missing": "Bitte eine Assist-Pipeline auswählen.",
+      "dialog_invalid": "Gültige WS-URL, Seriennummer und Assist-Pipeline mit STT und TTS angeben.",
       "doorbell_incomplete": "Ein aktives Profil braucht mindestens Name, Klingel-Entität und Kamera. Ereignisbild, go2rtc und Öffnen bleiben optional.",
       "phonebook_auth": "Die FRITZ!Box lehnt Benutzer oder Kennwort für das Telefonbuch ab.",
       "phonebook_failed": "Das Telefonbuch ließ sich nicht lesen: Stimmt die Adresse und ist TR-064 an (Heimnetz → Netzwerk → Netzwerkeinstellungen → Zugriff für Anwendungen zulassen)?",
@@ -1055,6 +1090,19 @@
     }
   },
   "selector": {
+    "dialog_mode": {
+      "options": {
+        "off": "Aus",
+        "assisted": "Assistiert",
+        "autonomous": "Autonom"
+      }
+    },
+    "dialog_flow": {
+      "options": {
+        "standard": "Standard",
+        "custom": "Eigener Ablauf"
+      }
+    },
     "remote_provider": {
       "options": {
         "nabu_casa": "Nabu Casa",
@@ -1162,6 +1210,12 @@
     }
   },
   "exceptions": {
+    "invalid_door_flow": {
+      "message": "Profil, Ablauf oder Revision ungültig."
+    },
+    "invalid_door_decision": {
+      "message": "Keine passende offene Rückfrage."
+    },
     "no_external_url": {
       "message": "Kein Zugang von außen (Nabu Casa oder externe URL) eingerichtet."
     },
@@ -1458,6 +1512,62 @@
     }
   },
   "services": {
+    "door_flow_get": {
+      "name": "Türablauf lesen",
+      "description": "Liest den gespeicherten Ablauf oder die Standardvorlage und gibt flow, revision und custom zurück. Nur für Administratoren.",
+      "fields": {
+        "profile_id": {
+          "name": "Profil-ID",
+          "description": "Kennung des Klingelprofils aus dem Klingelereignis."
+        }
+      }
+    },
+    "door_flow_set": {
+      "name": "Türablauf speichern",
+      "description": "Prüft und speichert den Ablauf für künftige Gespräche. Im Profil muss Eigener Ablauf gewählt sein. Nur für Administratoren.",
+      "fields": {
+        "profile_id": {
+          "name": "Profil-ID",
+          "description": "Kennung des Klingelprofils aus dem Klingelereignis."
+        },
+        "revision": {
+          "name": "Erwartete Revision",
+          "description": "Revision aus door_flow_get. Verhindert das Überschreiben zwischenzeitlicher Änderungen."
+        },
+        "flow": {
+          "name": "Ablauf aus door_flow_get mit Schema 1",
+          "description": "Objekt mit schema 1, start und bis zu 40 Schritten in steps. Jeder Pfad muss ohne Schleife enden."
+        }
+      }
+    },
+    "door_flow_reset": {
+      "name": "Türablauf zurücksetzen",
+      "description": "Entfernt den eigenen Ablauf und gibt die Standardvorlage mit neuer Revision zurück. Nur für Administratoren.",
+      "fields": {
+        "profile_id": {
+          "name": "Profil-ID",
+          "description": "Kennung des Klingelprofils aus dem Klingelereignis."
+        },
+        "revision": {
+          "name": "Erwartete Revision",
+          "description": "Revision aus door_flow_get. Verhindert das Überschreiben zwischenzeitlicher Änderungen."
+        }
+      }
+    },
+    "door_decision": {
+      "name": "Türfrage beantworten",
+      "description": "Beantwortet eine offene Innenrückfrage einmalig innerhalb von 15 Sekunden. Die Tür bleibt geschlossen. Nur für Administratoren.",
+      "fields": {
+        "session": {
+          "name": "Offene Sitzung",
+          "description": "Wert session aus chatassistant_door_decision mit state requested."
+        },
+        "answer": {
+          "name": "Ja oder Nein",
+          "description": "Aktiviert bedeutet Ja. Die Antwort löst nur ein Ereignis aus."
+        }
+      }
+    },
     "call": {
       "name": "Anruf starten",
       "description": "Startet einen Sprach- oder Videoanruf an eine Station oder an alle Stationen.",

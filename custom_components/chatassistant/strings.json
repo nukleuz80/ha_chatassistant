@@ -1,5 +1,25 @@
 {
   "common": {
+    "dialog_who": "Hello, this is the AI door assistant. Who is there? Please speak now.",
+    "dialog_whom": "Who are you here to see?",
+    "dialog_wait": "Please wait a moment.",
+    "dialog_service": "Which carrier are you delivering for?",
+    "dialog_signature": "Do you need a signature?",
+    "dialog_drop": "You can leave the parcel behind the house.",
+    "dialog_liability": "Please do not leave it at the front door. Check liability for loss with your carrier.",
+    "dialog_help": "Please wait while I get someone.",
+    "dialog_end": "Thank you. The conversation is over.",
+    "dialog_retry": "I did not understand. Please repeat your answer.",
+    "dialog_open": "Should the door be opened?",
+    "dialog_consent": "This is the AI door assistant. May I save the following conversation as text for Home Assistant administrators? Please say yes or no.",
+    "dialog_answered": "A visitor is at the door.",
+    "dialog_recipient": "The visitor specified whom they want to see.",
+    "dialog_parcel": "Parcel delivery at the door.",
+    "dialog_needed": "Someone is needed at the door.",
+    "dialog_placement": "A visitor asked about parcel placement.",
+    "dialog_title": "Door conversation",
+    "dialog_guest": "Visitor",
+    "dialog_bot": "Door assistant",
     "door_unknown": "Unknown",
     "door_appointment": "Appointment",
     "door_parcel": "Parcel",
@@ -400,6 +420,15 @@
         "title": "Doorbell profile",
         "description": "Only choose the capabilities this doorbell actually provides. The default is an HA camera plus an event or binary ring sensor.",
         "data": {
+          "dialog_mode": "Door assistant",
+          "dialog_rings": "Listen for Eufy rings directly (replaces the entity trigger in autonomous mode)",
+          "dialog_url": "Eufy WS URL",
+          "dialog_serial": "Eufy doorbell serial number",
+          "dialog_pipeline": "Assist pipeline for autonomous mode",
+          "dialog_targets": "Indoor alerts after each reply",
+          "dialog_delivery": "Parcel placement approval sensor",
+          "dialog_flow": "Conversation flow",
+          "dialog_transcript": "Ask for transcript consent",
           "enabled": "Profile enabled",
           "name": "Doorbell name",
           "adapter": "Provider profile",
@@ -420,6 +449,11 @@
           "back": "↩ Back"
         },
         "data_description": {
+          "dialog_mode": "Assisted requires the existing assistant with its pipeline enabled. Autonomous starts on a real ring using FFmpeg and Eufy. The yes/no prompt cannot unlock doors.",
+          "dialog_pipeline": "Requires STT and TTS. Cloud providers receive audio and text. Choose local providers for local processing.",
+          "dialog_targets": "Indoor targets only. Echo and push send categories to external services. Speakers require someone at home. Quiet hours apply.",
+          "dialog_delivery": "Set the state to the carrier name only for a delivery expected today (maximum age 30 minutes). Otherwise no location is given.",
+          "dialog_transcript": "Requires enabled transcripts and explicit visitor consent. Administrators only.",
           "trigger_entity": "Prefer an event entity. Binary sensors work when they change to the selected ring state.",
           "trigger_event_type": "Read the exact value from the event entity's event_types; leave empty only for any event.",
           "camera_entity": "Universal live source. The player reads this directly from Home Assistant.",
@@ -976,6 +1010,7 @@
       "camera_stream_name": "Enter a local go2rtc stream name, for example entrance_hd.",
       "camera_entity_invalid": "Select a camera entity.",
       "door_pipeline_missing": "Please select an Assist pipeline.",
+      "dialog_invalid": "Specify a valid WS URL, serial number and Assist pipeline with STT and TTS.",
       "doorbell_incomplete": "An enabled profile requires a name, ring entity and camera. Event image, go2rtc stream and unlock remain optional.",
       "phonebook_auth": "The FRITZ!Box rejects the user or password for the phone book.",
       "phonebook_failed": "The phone book could not be read: is the address right and TR-064 (Home Network → Network → Network Settings → Allow access for applications) switched on?",
@@ -1055,6 +1090,19 @@
     }
   },
   "selector": {
+    "dialog_mode": {
+      "options": {
+        "off": "Off",
+        "assisted": "Assisted",
+        "autonomous": "Autonomous"
+      }
+    },
+    "dialog_flow": {
+      "options": {
+        "standard": "Default",
+        "custom": "Custom"
+      }
+    },
     "remote_provider": {
       "options": {
         "nabu_casa": "Nabu Casa",
@@ -1162,6 +1210,12 @@
     }
   },
   "exceptions": {
+    "invalid_door_flow": {
+      "message": "Invalid profile, flow or revision."
+    },
+    "invalid_door_decision": {
+      "message": "No matching pending question."
+    },
     "no_external_url": {
       "message": "Set up remote access using Nabu Casa or an external URL first."
     },
@@ -1458,6 +1512,62 @@
     }
   },
   "services": {
+    "door_flow_get": {
+      "name": "Read door flow",
+      "description": "Returns the saved flow or the default template, including flow, revision and custom. Administrators only.",
+      "fields": {
+        "profile_id": {
+          "name": "Profile ID",
+          "description": "Doorbell profile ID from the ring event."
+        }
+      }
+    },
+    "door_flow_set": {
+      "name": "Save door flow",
+      "description": "Validates and saves the flow for future conversations. Select Custom in the profile to use it. Administrators only.",
+      "fields": {
+        "profile_id": {
+          "name": "Profile ID",
+          "description": "Doorbell profile ID from the ring event."
+        },
+        "revision": {
+          "name": "Expected revision",
+          "description": "Revision from door_flow_get. Prevents overwriting concurrent changes."
+        },
+        "flow": {
+          "name": "Schema 1 flow from door_flow_get",
+          "description": "Object with schema 1, start and up to 40 steps in steps. Every path must end without loops."
+        }
+      }
+    },
+    "door_flow_reset": {
+      "name": "Reset door flow",
+      "description": "Removes the custom flow and returns the default template with a new revision. Administrators only.",
+      "fields": {
+        "profile_id": {
+          "name": "Profile ID",
+          "description": "Doorbell profile ID from the ring event."
+        },
+        "revision": {
+          "name": "Expected revision",
+          "description": "Revision from door_flow_get. Prevents overwriting concurrent changes."
+        }
+      }
+    },
+    "door_decision": {
+      "name": "Answer door question",
+      "description": "Answers a pending indoor question once within 15 seconds. The door stays locked. Administrators only.",
+      "fields": {
+        "session": {
+          "name": "Pending session",
+          "description": "The session value from chatassistant_door_decision with state requested."
+        },
+        "answer": {
+          "name": "Yes or no",
+          "description": "On means yes. The answer only emits an event."
+        }
+      }
+    },
     "call": {
       "name": "Start call",
       "description": "Starts a voice or video call to one station or to all stations.",
