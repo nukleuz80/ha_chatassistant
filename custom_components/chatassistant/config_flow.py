@@ -901,7 +901,7 @@ class ChatAssistantOptionsFlow(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Show the init menu."""
-        language = self.context.get("language") or self.hass.config.language
+        language = str(self.context.get("language") or self.hass.config.language)
         translations = await async_get_translations(
             self.hass, language, "common", [DOMAIN]
         )
