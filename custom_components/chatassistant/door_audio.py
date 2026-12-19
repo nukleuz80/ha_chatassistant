@@ -5,7 +5,7 @@ from __future__ import annotations
 from array import array
 import asyncio
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 import logging
 import sys
 import time
@@ -124,6 +124,10 @@ class Vad:
         return pcm.tobytes()
 
 
+class CommandRejected(ValueError):
+    """The device explicitly refused a command."""
+
+
 class Eufy:
     def __init__(
         self, hass: HomeAssistant, ws: ClientWebSocketResponse, serial: str
@@ -158,7 +162,7 @@ class Eufy:
             event = msg.get("event", {}).get("event")
             if msg.get("type") == "result" and msg["messageId"] == key:
                 if msg["success"] is not True:
-                    raise ValueError
+                    raise CommandRejected
                 result = msg["result"]
             elif event == wait:
                 wait = ""
@@ -189,8 +193,13 @@ class Eufy:
     @asynccontextmanager
     async def stream(self, kind: str, shared: bool = False) -> AsyncIterator[None]:
         try:
-            async with asyncio.timeout(3):
-                await self.request(f"device.start_{kind}", f"{kind} started")
+            try:
+                async with asyncio.timeout(3):
+                    await self.request(f"device.start_{kind}", f"{kind} started")
+            except CommandRejected:
+                # A busy device may belong to another client.
+                shared = True
+                raise
             yield
         finally:
             if not shared and not self.ws.closed:
@@ -276,11 +285,14 @@ class Eufy:
 async def connection(
     hass: HomeAssistant, settings: dict[str, Any]
 ) -> AsyncIterator[Eufy]:
-    async with async_get_clientsession(hass).ws_connect(
-        settings["url"], max_msg_size=16_000_000, heartbeat=15
-    ) as ws:
-        audio = Eufy(hass, ws, settings["serial"])
+    async with AsyncExitStack() as stack:
         async with asyncio.timeout(3):
+            ws = await stack.enter_async_context(
+                async_get_clientsession(hass).ws_connect(
+                    settings["url"], max_msg_size=16_000_000, heartbeat=15
+                )
+            )
+            audio = Eufy(hass, ws, settings["serial"])
             await audio.connect()
         yield audio
 
@@ -299,6 +311,9 @@ async def watch_rings(
                         ring()
                         delay = 1
         except Exception as err:  # noqa: BLE001 - reconnect on WS and protocol errors
+            task = asyncio.current_task()
+            if task and task.cancelling():
+                raise asyncio.CancelledError from None
             if delay == 1:
                 _LOGGER.warning(
                     "Door listener disconnected (%s)",

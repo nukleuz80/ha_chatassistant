@@ -1534,6 +1534,7 @@ class DoorbellManager:
         self._last_events: dict[str, str] = {}
         self._camera_prepared_at: dict[str, float] = {}
         self._camera_preparing: set[str] = set()
+        self._stop_unsub: CALLBACK_TYPE | None = None
         self._action_unsub: CALLBACK_TYPE | None = None
 
         self.options: dict[str, Any] = {}
@@ -1613,7 +1614,7 @@ class DoorbellManager:
         if any(
             p.enabled and p.assistant.get("mode") == "autonomous" for p in self.profiles
         ):
-            self._unsubs["stop_dialog"] = self.hass.bus.async_listen(
+            self._stop_unsub = self.hass.bus.async_listen(
                 EVENT_HOMEASSISTANT_STOP, self._shutdown
             )
         return self.profiles
@@ -1629,6 +1630,8 @@ class DoorbellManager:
         self.listeners.difference_update(tasks)
 
     def _direct_ring(self, profile: DoorbellProfile) -> None:
+        if not self._stop_unsub or not any(p is profile for p in self.profiles):
+            return
         if self.dialog and self.dialog.visit.profile is profile:
             return
         payload = _payload(profile, time.time(), uuid.uuid4().hex, "none")
@@ -1711,8 +1714,9 @@ class DoorbellManager:
             visit.task = self.hass.async_create_background_task(
                 self.dialog.run(), "door conversation"
             )
-            self.dialog_tasks.add(visit.task)
-            visit.task.add_done_callback(self.dialog_tasks.discard)
+            if not visit.task.done():
+                self.dialog_tasks.add(visit.task)
+                visit.task.add_done_callback(self.dialog_tasks.discard)
         elif mode == "assisted" and self.pipeline and not test:
             if self.visit and self.visit.phase != "ready":
                 payload["ongoing_visit"] = self.visit.event_id
@@ -1959,6 +1963,9 @@ class DoorbellManager:
         for unsub in self._unsubs.values():
             unsub()
         self._unsubs.clear()
+        if self._stop_unsub is not None:
+            self._stop_unsub()
+            self._stop_unsub = None
         if self._action_unsub is not None:
             self._action_unsub()
             self._action_unsub = None

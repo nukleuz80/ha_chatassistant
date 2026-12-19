@@ -601,10 +601,10 @@ async def test_pipeline_providers(
         SimpleNamespace(hass=hass, profile=profile, manager=manager)
     )
     audio = AsyncMock()
+    manager.dialog = dialog
     audio.listen.return_value = (b"", 0)
     assert not await dialog.hear(audio, 1)
     dialog.pipeline = PIPELINE
-    manager.dialog = dialog
     dialog.consent = False
 
     async def recognize(choice: Any, stream: AsyncIterator[bytes]) -> str:
@@ -1069,3 +1069,356 @@ def test_repeat_settings() -> None:
         door_flow.validate(flow)
     assert door_flow.Repetitions(english=True).check("hello") is None
     assert door_flow.Repetitions(english=True).check("what?") == "repeat"
+
+
+@pytest.mark.parametrize(
+    "damage", ["target", "cycle", "blank", "schema", "record", "root", "legacy"]
+)
+async def test_stored_flow_recovery(hass: HomeAssistant, damage: str) -> None:
+    flows = door_flow.DoorFlows(hass)
+    default = door_flow.standard(Identity())
+    flow = deepcopy(default)
+    step = flow["steps"][0]
+    step["text"] = "Custom"
+    if damage == "schema":
+        flow["schema"] = 0
+    elif damage == "cycle":
+        step["timeout"] = step["id"]
+    elif damage == "target":
+        step["next"] = "missing"
+    elif damage == "blank":
+        step["text"] = " "
+    record = {"revision": 7, "flow": flow}
+    data = {"front": record, "other": {"revision": 2}}
+    if damage == "legacy":
+        data["front"] = flow
+    elif damage == "record":
+        data["front"] = ["broken"]
+    await flows.store.async_save(["broken"] if damage == "root" else data)
+    result = await flows.access("front", default)
+    assert result["custom"] is (damage == "legacy")
+    assert result["flow"] == (flow if damage == "legacy" else default)
+    revision = 0 if damage in ("record", "root", "legacy") else 7
+    assert result["revision"] == revision
+    saved = await flows.access("front", default, "set", default, revision)
+    assert saved["revision"] == revision + 1
+    if damage != "root":
+        assert (await flows.store.async_load())["other"] == {"revision": 2}
+
+
+async def test_unreadable_store(hass: HomeAssistant) -> None:
+    flows = door_flow.DoorFlows(hass)
+    default = door_flow.standard(Identity())
+    with (
+        patch.object(flows.store, "async_load", side_effect=NotImplementedError),
+        patch.object(flows.store, "async_save") as save,
+    ):
+        assert (await flows.access("front", default))["flow"] == default
+        with pytest.raises(ValueError):
+            await flows.access("front", default, "reset")
+        save.assert_not_called()
+
+
+@pytest.mark.parametrize("kind", ["talkback", "livestream"])
+async def test_busy_stream(hass: HomeAssistant, kind: str) -> None:
+    ws = AsyncMock()
+    ws.closed = False
+    ws.receive_json.return_value = {
+        "type": "result",
+        "messageId": "1",
+        "success": False,
+    }
+    device = door_audio.Eufy(hass, ws, "test")
+    with pytest.raises(door_audio.CommandRejected):
+        async with device.stream(kind):
+            pytest.fail("Busy stream acquired")
+    assert ws.send_json.await_count == 1
+
+
+@pytest.mark.parametrize(
+    "reason", ["accept", "stop", "reload", "shutdown", "disconnect", "timeout"]
+)
+async def test_interrupt_talkback(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    reason: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from test_live_transcripts import _card
+
+    from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+
+    entry = await _setup(hass, doorbell_profiles=[PROFILE])
+    manager = entry.runtime_data.session_manager.doorbells
+    profile = manager.profiles[0]
+    if reason == "timeout":
+        profile.timeout_s = 0.1
+    speaking = asyncio.Event()
+    commands = []
+    device = door_audio.Eufy(hass, SimpleNamespace(closed=False), "test")
+
+    async def request(command: str, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        commands.append(command)
+        if command == "device.talkback_audio_data":
+            speaking.set()
+            if reason == "disconnect":
+                raise ConnectionError("private-error")
+            await asyncio.Future()
+        return {"livestreaming": False}
+
+    with (
+        patch.object(door_audio, "connection") as transport,
+        patch.object(device, "request", request),
+        patch.object(door_audio, "encode", return_value=[b"frame"]),
+        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
+        patch.object(door_dialog, "vocabulary", return_value=Identity()),
+        patch.object(door_dialog, "get_speaker", return_value=AsyncMock()) as speaker,
+    ):
+        transport.return_value.__aenter__.return_value = device
+        speaker.return_value.async_get_tts_audio.return_value = ("wav", b"speech")
+        try:
+            manager._ring(profile, {"event_id": "ring"}, test=False)
+            await asyncio.wait_for(speaking.wait(), 2)
+            if reason in ("accept", "stop"):
+                cards = [
+                    await _card(hass_ws_client, key, key) for key in ("first", "second")
+                ]
+                command = "chatassistant/door_visit"
+                for card in cards:
+                    assert (
+                        await card.cmd(
+                            command,
+                            station_id=card.station_id,
+                            action="watch",
+                            event_id="ring",
+                        )
+                    )["success"]
+                for card, expected in zip(cards, (True, False), strict=True):
+                    result = await card.cmd(
+                        command,
+                        station_id=card.station_id,
+                        action=reason,
+                        event_id="ring",
+                    )
+                    assert result["success"] is expected
+            elif reason == "reload":
+                assert await hass.config_entries.async_reload(entry.entry_id)
+                assert manager.profiles[0] is not profile
+                assert not manager.dialog_tasks
+            elif reason == "shutdown":
+                hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
+                await hass.async_block_till_done()
+            await asyncio.wait_for(
+                asyncio.gather(*manager.dialog_tasks, return_exceptions=True), 2
+            )
+            assert not manager.dialog_tasks and manager.visit is manager.dialog is None
+            assert commands[-2:] == ["device.stop_talkback", "device.stop_livestream"]
+            transport.return_value.__aexit__.assert_awaited_once()
+            assert "private-error" not in caplog.text
+            assert "Task was destroyed" not in caplog.text
+        finally:
+            await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize(
+    "failure", ["pipeline", "offline", "tts", "stt", "empty", "missing", "notify"]
+)
+async def test_provider_failure(
+    hass: HomeAssistant, failure: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    manager = DoorbellManager(hass, lambda *_: 0)
+    profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
+    profile.assistant["url"] = "ws://example.invalid"
+    steps = []
+
+    @callback
+    def track(event: Any) -> None:
+        steps.append(event.data["step"])
+
+    hass.bus.async_listen("chatassistant_door_step", track)
+    error = ConnectionError("private-error")
+    if failure == "notify":
+
+        async def fail(call: Any) -> None:
+            raise error
+
+        hass.services.async_register("notify", "mobile_app_example", fail)
+
+    audio = AsyncMock()
+    audio.listen.return_value = (b"pcm", time.time())
+    speaker = AsyncMock()
+    speaker.async_get_tts_audio.return_value = ("wav", b"speech")
+    if failure == "tts":
+        speaker.async_get_tts_audio.side_effect = error
+    with (
+        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE) as pipeline,
+        patch.object(door_dialog, "get_speaker", return_value=speaker),
+        patch.object(door_dialog, "vocabulary", return_value=Identity()),
+        patch.object(door_audio, "async_get_clientsession") as client,
+        patch.object(door_dialog, "Transcriber") as transcriber,
+        patch.object(door_dialog, "open_audio") as transport,
+    ):
+        if failure == "pipeline":
+            pipeline.side_effect = error
+        if failure == "offline":
+            transport.side_effect = door_audio.open_audio
+            client.return_value.ws_connect.return_value.__aenter__.side_effect = error
+        transport.return_value.__aenter__.return_value = audio
+        transcriber.return_value.async_transcribe_stream = AsyncMock(
+            side_effect=error
+            if failure == "stt"
+            else ([" ", ""] if failure == "empty" else ["DHL", "ja"])
+        )
+        manager._ring(profile, {"event_id": "ring"}, test=False)
+        await asyncio.wait_for(asyncio.gather(*manager.dialog_tasks), 2)
+        await hass.async_block_till_done()
+        assert steps[-1] == "ended"
+        assert ("failed" in steps) == (failure in ("pipeline", "offline", "tts", "stt"))
+        if failure in ("missing", "notify", "empty"):
+            assert audio.play.await_count == 3
+            assert ("delivery_failed" in steps) == (failure != "empty")
+        if failure not in ("pipeline", "offline"):
+            transport.return_value.__aexit__.assert_awaited_once()
+        assert "private-error" not in caplog.text
+        assert manager.visit is manager.dialog is None
+        await manager.unload()
+
+
+async def test_autonomous_permissions(
+    hass: HomeAssistant, hass_read_only_user: Any, hass_ws_client: Any
+) -> None:
+    from test_live_transcripts import _card
+
+    from custom_components.chatassistant.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+    from homeassistant.core import Context
+    from homeassistant.exceptions import Unauthorized
+
+    profile = deepcopy(PROFILE)
+    profile.update(actions={"unlock_script": "script.example"}, push={"unlock": True})
+    profile["assistant"]["serial"] = "private-serial"
+    entry = await _setup(hass, doorbell_profiles=[profile])
+    doors = entry.runtime_data.session_manager.doorbells
+    try:
+        assert (
+            not doors.profiles[0].unlock_script and not doors.profiles[0].notify_unlock
+        )
+        card = await _card(hass_ws_client, "indoor", "Indoor")
+        denied = await card.cmd(
+            "chatassistant/camera_unlock", station_id=card.station_id, profile_id="front"
+        )
+        assert denied["error"]["code"] == "unauthorized"
+        assert "private-serial" not in repr(
+            await async_get_config_entry_diagnostics(hass, entry)
+        )
+        for service, data in (
+            ("door_flow_get", {"profile_id": "front"}),
+            ("door_flow_reset", {"profile_id": "front"}),
+            ("door_flow_set", {"profile_id": "front", "flow": {}}),
+            ("door_decision", {"session": "old", "answer": True}),
+        ):
+            with pytest.raises(Unauthorized):
+                await hass.services.async_call(
+                    "chatassistant",
+                    service,
+                    data,
+                    blocking=True,
+                    return_response=True,
+                    context=Context(user_id=hass_read_only_user.id),
+                )
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_repeat_rings_and_late_audio(hass: HomeAssistant) -> None:
+    delivered = MagicMock(return_value=1)
+    manager = DoorbellManager(hass, delivered)
+    first, second = manager.configure(
+        {
+            "doorbell_profiles": [
+                {**PROFILE, "id": "stop_dialog"},
+                {
+                    **PROFILE,
+                    "id": "other",
+                    "trigger": {"entity_id": "binary_sensor.other"},
+                },
+            ]
+        }
+    )
+    audio = AsyncMock()
+    listening = asyncio.Event()
+
+    async def late(seconds: int) -> tuple[bytes, float]:
+        listening.set()
+        try:
+            await asyncio.Future()
+        except asyncio.CancelledError:
+            return b"pcm", time.time()
+
+    audio.listen.side_effect = late
+    with (
+        patch.object(door_dialog, "open_audio") as transport,
+        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
+        patch.object(door_dialog, "get_speaker", return_value=AsyncMock()) as speaker,
+        patch.object(door_dialog, "vocabulary", return_value=Identity()),
+        patch.object(door_dialog, "Transcriber") as transcriber,
+    ):
+        speaker.return_value.async_get_tts_audio.return_value = ("wav", b"speech")
+        transport.return_value.__aenter__.return_value = audio
+        for profile in (first, first, second):
+            hass.states.async_set(profile.trigger_entity, "off")
+            hass.states.async_set(profile.trigger_entity, "on")
+        await asyncio.wait_for(listening.wait(), 2)
+        await hass.async_block_till_done()
+        assert manager.visit.profile is first
+        assert delivered.call_count == 2 and transport.call_count == 1
+        await manager.unload()
+        transcriber.assert_not_called()
+        assert not manager.dialog_tasks
+        manager._direct_ring(first)
+        hass.states.async_set(first.trigger_entity, "off")
+        hass.states.async_set(first.trigger_entity, "on")
+        await hass.async_block_till_done()
+        assert delivered.call_count == 2
+
+
+async def test_listener_cancel_during_close(hass: HomeAssistant) -> None:
+    """A failed socket close during shutdown must not start a reconnect loop."""
+    ready = asyncio.Event()
+
+    async def receive() -> None:
+        ready.set()
+        await asyncio.Future()
+
+    with patch.object(door_audio, "connection") as connection:
+        connection.return_value.__aenter__.return_value.receive = receive
+        connection.return_value.__aexit__.side_effect = ConnectionError
+        task = hass.async_create_background_task(
+            door_audio.watch_rings(hass, {}, MagicMock()), "test ring listener"
+        )
+        await asyncio.wait_for(ready.wait(), 2)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(task, 2)
+        connection.assert_called_once()
+
+
+async def test_closed_socket_during_playback(hass: HomeAssistant) -> None:
+    ws = AsyncMock()
+    ws.closed = False
+    device = door_audio.Eufy(hass, ws, "test")
+
+    async def request(command: str, *args: Any, **kwargs: Any) -> None:
+        if command == "device.talkback_audio_data":
+            ws.closed = True
+            raise ConnectionError
+        assert command.startswith("device.start_")
+
+    with (
+        patch.object(device, "request", request),
+        patch.object(door_audio, "encode", return_value=[b"frame"]),
+        pytest.raises(ConnectionError),
+    ):
+        async with device.stream("livestream"):
+            await device.play(b"audio", MagicMock())
