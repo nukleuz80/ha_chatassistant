@@ -143,6 +143,16 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Qualität** | iPhone-Test rc.4 (#370/#371): **Hilfe & Kontakt** statt Fehler-melden-Links in Protokollen; Restzeit-Balken nach gemessener Datenrate; runde Schließen-Knöpfe | Karte, Wiki | `v3.0.0-rc.5` | ✅ Erledigt `v3.0.0-rc.5` |
 | **P1 – Türklingel** | **Autonomer Türassistent**: Modus aus/assistiert/autonom, frei gestaltbarer Gesprächsablauf mit Flow-Editor und Probelauf, Benachrichtigung nach jeder Antwort, Eufy-Talkback (Stereo 64k), nie automatisch öffnen (#373–#380) | Backend, Karte, Konzept | `v3.0.0-rc.6` | ✅ Erledigt `v3.0.0-rc.6` |
 | **P1 – Türklingel** | Türassistent: Hardware-Abnahme an der T8200 (20 Durchgänge, Go/No-Go-Schwellen aus dem Konzept) | Test | nach ersten Releases | ⏳ Offen |
+| **P3 – Türklingel** | Türassistent-Idee: Anwesenheit beachten: niemand zu Hause → „Nachricht hinterlassen?“, Sprachnachricht aufs Handy (Top 3) | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Schnellantworten im Push (Komme gleich / Bitte abstellen / Morgen wiederkommen) → sofort gesprochen (Top 3) | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Bekannte Gesichter (Kamera/Frigate) → persönliche Begrüßung ohne „Wer ist da?“ (Top 3) | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Erwartete Sendungen aus Sendungsverfolgung → passende Ablage-Ansage, Unbekanntes vorsichtiger | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Besuchs-Zusammenfassung im Protokoll in einem Satz, optional mit Foto | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Haustürgeschäfte/Werbung höflich abweisen, Handwerker ohne Termin als Warnung | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Nachtmodus/Ruhezeiten: keine Ansprache, Licht an, stille Meldung | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Weitere Sprachen nach Englisch (FR, TR, PL …) je nach Pipeline | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Stimme, Du/Sie und Varianten der Begrüßung pro Ablauf | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Optional KI-Freitext statt Stichwörter (Conversation-Pipeline wählt Schritt, Ablauf bleibt Grenze) | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
 | **P2 – Anrufe** | **Lautlos-Modus pro Station (ohne Klingelton/Ansage/Push-Ton) mit Dauer, auch für Nicht stören; Schalter + Dienst `chatassistant.set_quiet`** | Anrufe | – | ✅ Erledigt `v2.31.0` |
 | **P2 – Anrufe** | **Kontakte und Messenger-Chats stummschalten (8 h/1 Woche/immer), 🔕 in der Liste, pro Benutzer** | Anrufe/Messenger | `v2.35.5` | ✅ Erledigt `v2.35.5` |
 | **P3 – Anrufe** | **Hauskonferenz: Teilnehmer für mich leiser/stumm, Gastgeber „Alle anderen stummschalten“** | Konferenz | `v2.35.5` | ✅ Erledigt `v2.35.5` |

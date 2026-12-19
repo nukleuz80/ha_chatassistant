@@ -143,6 +143,16 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Quality** | iPhone test rc.4 (#370/#371): **Help & contact** instead of report links in logs; remaining-time bar from measured data rate; round close buttons | Card, wiki | `v3.0.0-rc.5` | ✅ Done `v3.0.0-rc.5` |
 | **P1 – Doorbell** | **Autonomous door assistant**: mode off/assisted/autonomous, customizable conversation with flow editor and test run, notification after every answer, Eufy talkback (stereo 64k), never opens automatically (#373–#380) | Backend, card, concept | `v3.0.0-rc.6` | ✅ Done `v3.0.0-rc.6` |
 | **P1 – Doorbell** | Door assistant: hardware acceptance on the T8200 (20 runs, go/no-go thresholds from the concept) | Test | after first releases | ⏳ Open |
+| **P3 – Türklingel** | Door assistant idea: Presence: nobody home → “leave a message?”, voice message to phone (Top 3) | Idee | nach 3.0.0 | 💡 after 3.0.0 |
+| **P3 – Türklingel** | Door assistant idea: Quick replies in push (coming / please leave it / come back tomorrow) → spoken at once (Top 3) | Idee | nach 3.0.0 | 💡 after 3.0.0 |
+| **P3 – Türklingel** | Door assistant idea: Known faces (camera/Frigate) → personal greeting without “who is there?” (Top 3) | Idee | nach 3.0.0 | 💡 after 3.0.0 |
+| **P3 – Türklingel** | Door assistant idea: Expected parcels from tracking → matching drop-off prompt, unknown ones more cautious | Idee | nach 3.0.0 | 💡 after 3.0.0 |
+| **P3 – Türklingel** | Door assistant idea: One-sentence visit summary in the log, optionally with photo | Idee | nach 3.0.0 | 💡 after 3.0.0 |
+| **P3 – Türklingel** | Door assistant idea: Politely decline door-to-door sales, warn about tradesmen without appointment | Idee | nach 3.0.0 | 💡 after 3.0.0 |
+| **P3 – Türklingel** | Door assistant idea: Night/quiet mode: no speech, light on, silent notice | Idee | nach 3.0.0 | 💡 after 3.0.0 |
+| **P3 – Türklingel** | Door assistant idea: More languages after English (FR, TR, PL …) depending on pipeline | Idee | nach 3.0.0 | 💡 after 3.0.0 |
+| **P3 – Türklingel** | Door assistant idea: Voice, formal/informal and greeting variants per flow | Idee | nach 3.0.0 | 💡 after 3.0.0 |
+| **P3 – Türklingel** | Door assistant idea: Optional AI free text instead of keywords (conversation pipeline picks the step, flow stays the limit) | Idee | nach 3.0.0 | 💡 after 3.0.0 |
 | **P2 – Calls** | **Quiet mode per station (no ringtone/announcement/push sound) with duration, also for do-not-disturb; switch + service `chatassistant.set_quiet`** | Calls | – | ✅ Done `v2.31.0` |
 | **P2 – Calls** | **Mute contacts and messenger chats (8 h/1 week/always), 🔕 in the list, per user** | Calls/Messenger | `v2.35.5` | ✅ Done `v2.35.5` |
 | **P3 – Calls** | **House conference: turn down/mute a participant for me, host "mute everyone else"** | Conference | `v2.35.5` | ✅ Done `v2.35.5` |
