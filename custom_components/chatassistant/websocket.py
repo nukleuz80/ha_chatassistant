@@ -23,7 +23,15 @@ from homeassistant.components.websocket_api.decorators import (
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant
 
-from .doorbell import VISIT_TYPES, DoorVisit, door_bots, door_telegram
+from .const import CONF_DOORBELL_PROFILES, DOMAIN
+from .door_flow import FlowError, default_flow, simulate, valid_assistant, validate
+from .doorbell import (
+    VISIT_TYPES,
+    DoorVisit,
+    door_bots,
+    door_telegram,
+    migrate_legacy_doorbell,
+)
 from .transcripts import _private_analysis_logs, read_transcript
 from .ws.calls import (
     _camera_profiles,
@@ -138,6 +146,7 @@ __all__ = [
 def async_setup_websocket(hass: HomeAssistant) -> None:
     """Register all ChatAssistant WebSocket commands."""
     commands = [
+        ws_door_flow,
         ws_door_settings,
         ws_door_visit,
         ws_register_station,
@@ -228,6 +237,110 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     ]
     for cmd in commands:
         websocket_api.async_register_command(hass, cmd)
+
+
+@websocket_command(
+    {
+        vol.Required("type"): "chatassistant/door_flow",
+        vol.Required("action"): vol.In(
+            ("list", "configure", "get", "set", "reset", "simulate")
+        ),
+        vol.Optional("profile_id"): str,
+        vol.Optional("mode"): vol.In(("off", "assisted", "autonomous")),
+        vol.Optional("source"): vol.In(("standard", "custom")),
+        vol.Optional("revision"): vol.All(int, vol.Range(min=0)),
+        vol.Optional("flow"): dict,
+        vol.Optional("current"): str,
+        vol.Optional("answer"): vol.All(str, vol.Length(max=500)),
+        vol.Optional("repeated"): bool,
+    }
+)
+@require_admin
+@async_response
+async def ws_door_flow(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Keep drafts and simulated replies off the service event bus."""
+    doors = _get_manager(hass).doorbells
+    action = msg["action"]
+    if action == "list":
+        fallback = "assisted" if doors.pipeline else "off"
+        connection.send_result(
+            msg["id"],
+            [
+                {
+                    "id": p.id,
+                    "name": p.name,
+                    "enabled": p.enabled,
+                    "mode": p.assistant.get("mode", fallback),
+                    "source": p.assistant.get("flow", "standard"),
+                }
+                for p in doors.profiles
+            ],
+        )
+        return
+    profile = next((p for p in doors.profiles if p.id == msg.get("profile_id")), None)
+    if not profile:
+        connection.send_result(msg["id"], {"error": "profile"})
+        return
+    if action == "configure":
+        entry = hass.config_entries.async_entries(DOMAIN)[0]
+        profiles = migrate_legacy_doorbell({**entry.data, **entry.options})
+        raw = next((p for p in profiles if p.get("id") == profile.id), None)
+        if raw is None or "mode" not in msg or "source" not in msg:
+            connection.send_result(msg["id"], {"error": "profile"})
+            return
+        settings = {
+            **(raw.get("assistant") or {}),
+            "mode": msg["mode"],
+            "flow": msg["source"],
+        }
+        if msg["mode"] == "autonomous":
+            pipelines = []
+            if "assist_pipeline" in hass.config.components:
+                from homeassistant.components.assist_pipeline import async_get_pipelines
+
+                pipelines = [
+                    p.id
+                    for p in async_get_pipelines(hass)
+                    if p.tts_engine and p.stt_engine
+                ]
+            if not valid_assistant(settings, pipelines):
+                connection.send_result(msg["id"], {"error": "setup"})
+                return
+        if msg["mode"] == "assisted" and not doors.pipeline:
+            connection.send_result(msg["id"], {"error": "pilot"})
+            return
+        profiles[profiles.index(raw)] = {**raw, "assistant": settings}
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, CONF_DOORBELL_PROFILES: profiles}
+        )
+        connection.send_result(msg["id"], {"saved": True})
+        return
+    try:
+        if action == "simulate":
+            validate(msg.get("flow", {}))
+            result = simulate(
+                msg["flow"],
+                msg.get("current", ""),
+                msg.get("answer", ""),
+                msg.get("repeated", False),
+            )
+        elif action != "get" and "revision" not in msg:
+            result = {"error": "revision"}
+        else:
+            result = await doors.flows.access(
+                profile.id,
+                await default_flow(hass, profile.assistant),
+                action,
+                msg.get("flow"),
+                msg.get("revision"),
+            )
+    except FlowError as error:
+        result = {"error": error.reason, "index": error.index}
+    except ValueError:
+        result = {"error": "revision" if action in ("set", "reset") else "step"}
+    connection.send_result(msg["id"], result)
 
 
 _SHORT = vol.All(str, vol.Length(max=500))

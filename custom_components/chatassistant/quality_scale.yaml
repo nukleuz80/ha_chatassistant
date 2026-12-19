@@ -206,7 +206,8 @@ rules:
       97,36 % Zeilenabdeckung (23 115 von 23 742 ausführbaren Zeilen).
       Alle damaligen 89 Module liegen einzeln über 95 %. Für door_audio.py,
       door_dialog.py und door_flow.py prüft test_door_dialog.py die Abläufe
-      mit simuliertem WebSocket und synthetischem Audiosignal.
+      mit simuliertem WebSocket und synthetischem Audiosignal sowie den
+      Karteneditor mit Revisionsschutz, Schrittfehlern und gerätefreiem Probelauf.
 
   # Gold
   devices:

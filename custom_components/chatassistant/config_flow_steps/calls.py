@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 import re
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlsplit
 import uuid
 
 if TYPE_CHECKING:
@@ -40,6 +39,7 @@ from ..const import (
     DEFAULT_DOORBELL_TIMEOUT,
     DOMAIN,
 )
+from ..door_flow import valid_assistant
 from ..doorbell import (
     ADAPTER_GENERIC,
     ADAPTERS,
@@ -438,24 +438,9 @@ class CallsOptionsMixin(_OptionsBase):
                 assistant["mode"] == "autonomous"
                 and updated["enabled"]
                 and not user_input.get("delete")
+                and not valid_assistant(assistant, [p["value"] for p in pipelines])
             ):
-                try:
-                    url = urlsplit(assistant["url"])
-                    if (
-                        url.scheme not in ("ws", "wss")
-                        or not url.hostname
-                        or url.username is not None
-                        or url.query
-                        or url.fragment
-                        or url.port == 0
-                        or not assistant["serial"]
-                        or not any(
-                            p["value"] == assistant["pipeline"] for p in pipelines
-                        )
-                    ):
-                        raise ValueError
-                except ValueError:
-                    errors["base"] = "dialog_invalid"
+                errors["base"] = "dialog_invalid"
             updated["assistant"] = assistant
             candidate = DoorbellProfile.from_dict(updated)
             if candidate.enabled and not candidate.valid:
