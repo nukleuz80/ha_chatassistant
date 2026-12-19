@@ -41,6 +41,14 @@ ChatAssistant is a video and voice intercom, doorbell console and messenger for 
 
 **How did it work for you?** [Open a new issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) to tell us what worked and what went wrong. Include your device and browser or app. Reports on experimental features are especially helpful.
 
+## Autonomous door assistant (preview)
+
+When someone rings, the assistant asks who’s there and can let you know when a parcel arrives. **It never opens the door automatically.**
+
+Choose **Off**, **Assisted** (via a station) or **Autonomous** (a conversation at the doorbell) for each doorbell. Autonomous mode requires an Eufy doorbell with two-way audio via `eufy-security-ws`, FFmpeg and an Assist pipeline with speech-to-text (STT) and text-to-speech (TTS). Audio was tested on the Eufy T8200. Everyday use remains untested.
+
+[Set up a station and test the conversation flow](https://github.com/nukleuz80/ha_chatassistant/wiki/Autonomous-Door-Assistant)
+
 ## Screenshots
 
 <img src="images/en/doc_start_desktop.png" alt="Start screen with stations and buttons for chat, voice and video calls" width="650">
