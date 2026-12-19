@@ -28,6 +28,10 @@ ChatAssistant läuft lokal in deinem Home Assistant. Bild und Ton zwischen deine
 
 Namen in Push und Ansagen lassen sich unter *Datenschutz → anonymisieren* weglassen.
 
+## Transkription komplett lokal
+
+[Whisper über Wyoming einrichten](Transkription-Protokolle-und-KI#transkription-komplett-lokal) und für Untertitel **Nur Home Assistant** wählen. Cloud-Spracherkennung (Nabu Casa, Google, OpenAI) sendet Audio an den Anbieter. Auch bei lokaler Transkription erhält ein Cloud-Agent für die KI-Zusammenfassung das Transkript. Lass die Zusammenfassung aus oder nutze einen lokalen Agenten wie Ollama.
+
 ## Grundsätze (Privacy by Design & Default)
 
 * **Selbst gehostet:** Lokale Daten bleiben auf deiner Home-Assistant-Instanz, wenn keine externe Funktion sie überträgt. Es gibt keine Entwickler-Telemetrie.

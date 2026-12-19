@@ -28,6 +28,10 @@ ChatAssistant runs locally in your Home Assistant. Audio and video between your 
 
 Names in push and announcements can be left out under *Privacy → anonymize*.
 
+## Fully local transcription
+
+[Set up Whisper via Wyoming](Transcription-Transcripts-and-AI#fully-local-transcription) and choose **Home Assistant only** for captions. Cloud speech recognition (Nabu Casa, Google, OpenAI) sends audio to the provider. Even with local transcription, a cloud agent receives the transcript for AI summaries. Leave summaries off or use a local agent such as Ollama.
+
 ## Core Principles (Privacy by Design & Default)
 
 * **Self-Hosted:** Local data stays on your Home Assistant instance unless a feature sends it to an external service. ChatAssistant has no developer telemetry.

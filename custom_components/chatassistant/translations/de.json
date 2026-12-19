@@ -1,5 +1,9 @@
 {
   "common": {
+    "stt_local": "lokal",
+    "stt_cloud": "Cloud",
+    "stt_unknown": "unbekannt",
+    "stt_auto": "Bevorzugte Assist-Pipeline oder HA-Standard",
     "menu_empty": "Nicht eingerichtet",
     "menu_reachability": "Erreichbarkeit",
     "menu_cameras": "Kamera-Reiter",
@@ -407,7 +411,7 @@
       },
       "door_assistant": {
         "title": "KI-Türassistent",
-        "description": "Nur manuell an der Türstation. Eine lokale Pipeline mit Wyoming für Sprache und Ollama ohne Werkzeuge wählen. Infos und Kurztexte unter Türklingel in der Karte einrichten.",
+        "description": "Manueller Start an der Türstation. Die Assist-Pipeline erfordert lokale Spracherkennung und Sprachausgabe über Wyoming (z. B. Whisper und Piper) sowie Ollama ohne Werkzeuge. Cloud-Pipelines werden nicht unterstützt. Infos und Kurztexte unter Türklingel in der Karte einrichten.",
         "data": {
           "door_ai": "Aktiviert",
           "door_pipeline": "Assist-Pipeline",
@@ -473,7 +477,7 @@
         },
         "data_description": {
           "dialog_mode": "Assistiert setzt den bisherigen Türassistenten mit aktivierter Pipeline voraus. Autonom startet bei echtem Klingeln mit FFmpeg und Eufy. Die Ja/Nein-Rückfrage öffnet keine Tür.",
-          "dialog_pipeline": "Nur mit STT und TTS. Cloud-Anbieter erhalten Sprache und Texte. Für lokale Verarbeitung lokale Anbieter wählen.",
+          "dialog_pipeline": "STT und TTS sind erforderlich. Für lokale Verarbeitung wähle lokale Dienste für Spracherkennung, Konversation und Sprachausgabe. 🌍 Cloud-Dienste erhalten je nach Schritt Audio oder Text.",
           "dialog_targets": "Nur Innenziele wählen. Echo und Push senden Kategorien an externe Dienste. Lautsprecher nur bei Anwesenheit. Ruhezeiten gelten.",
           "dialog_presence": "Leer lassen für den bisherigen Ablauf. Bei home, on oder einer belegten Zone gilt jemand als anwesend. Sonst kann der Besuch eine Nachricht hinterlassen. Bei Ja erhalten ausgewählte Companion-Apps den Text und einen geschützten Audiolink (24 Stunden). Ruhezeiten gelten. Mindestens ein Mobilziel wählen und genug Gesprächszeit einplanen.",
           "dialog_delivery": "Nur bei heute erwarteter Sendung den Dienstnamen als Zustand setzen (maximal 30 Minuten alt). Sonst wird kein Ablageort genannt.",
@@ -589,7 +593,7 @@
       },
       "transcription": {
         "title": "Transkription",
-        "description": "ChatAssistant schreibt mit, was gesagt wird: Live-Untertitel in Anrufen und den Text von Sprachnachrichten. Dafür nutzt es die Spracherkennung von Home Assistant (Home Assistant Cloud, Whisper …), dieselbe wie Assist.\n\n{status} Aktuell: **{engine}**, Sprache **{language}**.",
+        "description": "Für lokale Untertitel und Sprachnachrichten wähle Whisper über Wyoming im Heimnetz und „Nur Home Assistant“. Die Kennzeichnung beruht auf der Integration. Prüfe bei Wyoming den Server und bei „unbekannt“ den Anbieter.\n\n{status} Aktuell **{engine}**, Sprache **{language}**.",
         "data": {
           "call_transcription": "Untertitel in Anrufen",
           "stt_engine": "Spracherkennung",
@@ -600,7 +604,7 @@
         },
         "data_description": {
           "call_transcription": "„Nur Home Assistant“: Untertitel nur mit eingerichteter Spracherkennung, sonst aus. „Automatisch“ und „Browser“ nutzen sonst die Spracherkennung des Browsers. 🌍 Verlässt das Haus: Chrome und Edge schicken dafür das Mikrofon-Audio an Google bzw. Microsoft.",
-          "stt_engine": "Leer = die Spracherkennung deiner bevorzugten Assist-Pipeline. 🌍 Verlässt das Haus: Bei Home Assistant Cloud geht das Audio an Nabu Casa; Whisper bleibt lokal.",
+          "stt_engine": "Ohne feste Auswahl gilt die bevorzugte Assist-Pipeline, sonst der HA-Standard. 🌍 Bei Cloud-Engines geht das Audio an den Anbieter (z. B. Nabu Casa, Google oder OpenAI).",
           "stt_language": "z. B. de-DE. Leer = Sprache der Assist-Pipeline bzw. von Home Assistant.",
           "voice_auto_transcribe": "Der Text erscheint unter der Sprachnachricht. Aus: auf 📝 an der Sprachnachricht tippen.",
           "save_transcripts": "Was im Gespräch gesagt wurde, wird als Textdatei in /config/chatassistant/transcripts gespeichert (die neuesten 200), auch für bewusst eingeschaltete FRITZ!Box- und SIP-Festnetzgespräche. Audio wird nicht gespeichert. Im Anrufverlauf öffnet sich das Protokoll über „Protokoll“. Aus: der Text dient nur der KI-Zusammenfassung."

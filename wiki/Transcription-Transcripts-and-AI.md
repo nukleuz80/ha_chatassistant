@@ -2,6 +2,24 @@
 
 Live call captions, automatic messenger voice message transcription, saved call transcripts, and AI summaries via Home Assistant Assist / LLMs.
 
+## Fully local transcription
+
+ChatAssistant uses Home Assistant speech-to-text (STT). The engine you select determines whether audio leaves your home. Cloud engines such as Nabu Casa, Google and OpenAI send audio to the provider.
+
+1. Install the **Whisper** app in Home Assistant. For German, select `de` and the `small` or `medium-int8` model. Start the app.
+2. Under **Settings → Devices & services**, configure the discovered **Wyoming** integration for Whisper.
+3. In **ChatAssistant → Configure → AI & transcription → Transcription**, select **Whisper** explicitly and set captions to **Home Assistant only**. This prevents a fallback to browser speech recognition if Whisper fails.
+
+**Vosk** uses fewer resources but is generally less accurate for free speech. **Speech-to-Phrase** only handles predefined commands. **AI summaries** process the transcript separately. Leave them disabled or choose a local conversation agent such as Ollama running a local model.
+
+### Check your selection
+
+The list shows **local**, **Cloud** or **unknown** based on the integration. For [Wyoming](https://www.home-assistant.io/integrations/wyoming/), make sure the connected server also runs on your home network. For **unknown**, check where the provider processes audio before recording.
+
+Without a fixed selection, ChatAssistant uses your preferred Assist pipeline or, if it has no speech recognition configured, the Home Assistant default. This can be a cloud service. Check the current engine in the form after saving. If your card overrides the caption mode, use `transcription: ha` there.
+
+The door assistant has its own pipeline. Check its conversation agent and speech synthesis as well. Manual mode requires Wyoming (such as Whisper and Piper) and tool-free Ollama.
+
 ## 1. Live Call Captions (since v2.9.0)
 
 * **Consent-first (since v2.11.48):** Nothing is transcribed automatically during a call. Tapping **`⋯ → CC (Mitschreiben)`** asks the other party first; only the voices of participants who consent are transcribed, and anyone can stop it at any time.

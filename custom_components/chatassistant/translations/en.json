@@ -1,5 +1,9 @@
 {
   "common": {
+    "stt_local": "local",
+    "stt_cloud": "Cloud",
+    "stt_unknown": "unknown",
+    "stt_auto": "Preferred Assist pipeline or HA default",
     "menu_empty": "Not set up",
     "menu_reachability": "Reachability",
     "menu_cameras": "Camera tabs",
@@ -407,7 +411,7 @@
       },
       "door_assistant": {
         "title": "AI door assistant",
-        "description": "Manual start at the door station only. Choose a local pipeline with Wyoming speech and tool-free Ollama. Configure information and quick replies under Doorbell in the card.",
+        "description": "Start manually at the door station. The Assist pipeline requires local speech recognition and synthesis via Wyoming (e.g. Whisper and Piper) and tool-free Ollama. Cloud pipelines are unsupported. Configure information and quick replies under Doorbell in the card.",
         "data": {
           "door_ai": "Enabled",
           "door_pipeline": "Assist pipeline",
@@ -473,7 +477,7 @@
         },
         "data_description": {
           "dialog_mode": "Assisted requires the existing assistant with its pipeline enabled. Autonomous starts on a real ring using FFmpeg and Eufy. The yes/no prompt cannot unlock doors.",
-          "dialog_pipeline": "Requires STT and TTS. Cloud providers receive audio and text. Choose local providers for local processing.",
+          "dialog_pipeline": "STT and TTS are required. For local processing, use local services for speech recognition, conversation and speech synthesis. 🌍 Cloud services receive audio or text depending on the step.",
           "dialog_targets": "Indoor targets only. Echo and push send categories to external services. Speakers require someone at home. Quiet hours apply.",
           "dialog_presence": "Leave empty to keep the current flow. Home, on or an occupied zone indicates presence. Otherwise visitors can leave a message instead of a handoff. On consent, selected Companion Apps receive the text and a protected audio link (24 hours). Quiet hours apply. Select a mobile target and allow enough time for the conversation.",
           "dialog_delivery": "Set the state to the carrier name only for a delivery expected today (maximum age 30 minutes). Otherwise no location is given.",
@@ -589,7 +593,7 @@
       },
       "transcription": {
         "title": "Transcription",
-        "description": "ChatAssistant writes down what is said: live captions in calls and the text of voice messages. It uses the speech-to-text engines of Home Assistant (Home Assistant Cloud, Whisper, …), the same ones Assist uses.\n\n{status} Currently used: **{engine}**, language **{language}**.",
+        "description": "For local captions and voice messages, select Whisper via Wyoming on your home network and “Home Assistant only”. Labels are based on the integration. Check the server for Wyoming and the provider for “unknown”.\n\n{status} Current engine **{engine}**, language **{language}**.",
         "data": {
           "call_transcription": "Captions in calls",
           "stt_engine": "Speech-to-text engine",
@@ -600,7 +604,7 @@
         },
         "data_description": {
           "call_transcription": "“Home Assistant only”: subtitles only with a speech-to-text engine set up, otherwise off. “Automatic” and “Browser” otherwise use the browser's speech recognition. 🌍 Leaves your home: Chrome and Edge send the microphone audio to Google or Microsoft for this.",
-          "stt_engine": "Empty = the speech-to-text of your preferred Assist pipeline. 🌍 Leaves your home: with Home Assistant Cloud the audio goes to Nabu Casa; Whisper stays local.",
+          "stt_engine": "Without a fixed engine, the preferred Assist pipeline applies, falling back to the HA default. 🌍 Cloud engines send audio to the provider (e.g. Nabu Casa, Google or OpenAI).",
           "stt_language": "e.g. de-DE. Empty = the language of the Assist pipeline or of Home Assistant.",
           "voice_auto_transcribe": "The text appears below the voice message. Off: tap 📝 on a voice message.",
           "save_transcripts": "What was said in a call is saved as a text file in /config/chatassistant/transcripts (the newest 200), including opted-in FRITZ!Box and SIP landline calls. No call audio is stored. In the call history it opens with \"Transcript\". Off: the text is only used for the AI summary."

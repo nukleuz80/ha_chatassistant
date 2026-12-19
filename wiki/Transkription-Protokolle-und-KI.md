@@ -2,6 +2,24 @@
 
 Live-Untertitel im Gespräch, automatische Abschrift von Sprachnachrichten, Gesprächsprotokolle und KI-Zusammenfassungen via Home Assistant Assist / LLM.
 
+## Transkription komplett lokal
+
+ChatAssistant nutzt die Spracherkennung (STT) von Home Assistant. Die gewählte Engine entscheidet, ob Audio das Haus verlässt. Bei Cloud-Engines wie Nabu Casa, Google oder OpenAI erhält der Anbieter das Audio.
+
+1. Installiere die **Whisper**-App in Home Assistant. Wähle für Deutsch `de` und das Modell `small` oder `medium-int8`. Starte die App.
+2. Richte unter **Einstellungen → Geräte & Dienste** die entdeckte **Wyoming**-Integration für Whisper ein.
+3. Wähle in **ChatAssistant → Konfigurieren → KI & Mitschrift → Transkription** ausdrücklich **Whisper** und für Untertitel **Nur Home Assistant**. So springt bei einem Ausfall keine Browser-Spracherkennung ein.
+
+**Vosk** braucht weniger Ressourcen, erkennt freie Sprache aber meist weniger genau. **Speech-to-Phrase** eignet sich nur für feste Befehle. Die **KI-Zusammenfassung** verarbeitet das Transkript separat. Lass sie ausgeschaltet oder wähle einen lokalen Konversationsagenten wie Ollama mit einem lokal ausgeführten Modell.
+
+### Auswahl prüfen
+
+Die Liste zeigt **lokal**, **Cloud** oder **unbekannt** anhand der Integration. Bei [Wyoming](https://www.home-assistant.io/integrations/wyoming/) muss auch der verbundene Server im Heimnetz arbeiten. Prüfe bei **unbekannt** vor der ersten Aufnahme, wo der Anbieter Audio verarbeitet.
+
+Ohne feste Auswahl nutzt ChatAssistant die bevorzugte Assist-Pipeline oder, wenn dort keine Spracherkennung eingestellt ist, den HA-Standard. Dieser kann ein Cloud-Dienst sein. Prüfe nach dem Speichern die aktuelle Engine im Formular. Falls die Karte den Modus überschreibt, verwende dort `transcription: ha`.
+
+Der Türassistent hat eine eigene Pipeline. Prüfe dort auch Konversationsagent und Sprachausgabe. Für den manuellen Betrieb benötigst du Wyoming (etwa Whisper und Piper) und Ollama ohne Werkzeuge.
+
 ## 1. Live-Untertitel im Gespräch (seit v2.9.0)
 
 * **Nur mit Zustimmung (seit v2.11.48):** Im Anruf wird nichts heimlich mitgeschrieben. Ein Klick auf **`⋯ → CC (Mitschreiben)`** fragt die Gegenseite; nur wer zustimmt, dessen Stimme wird transkribiert. Jeder Teilnehmer kann das Mitschreiben jederzeit beenden.

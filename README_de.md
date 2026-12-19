@@ -94,6 +94,16 @@ Prüfe vor der Einrichtung die [unterstützten Geräte und bekannten Grenzen](ht
 
 Ton und Bild zwischen lokalen Stationen laufen normalerweise direkt zwischen deinen Geräten über verschlüsseltes WebRTC. Mit den Standardeinstellungen kann WebRTC Cloudflare STUN kontaktieren, um deine öffentliche IP-Adresse zu ermitteln. Unter **Datenschutz & Speicherdauer → Lokal / eigener TURN** kannst du die eingebauten öffentlichen STUN-Server abschalten. Wenn du Freunde, Raum-Codes, Messenger, Xplora oder Cloud-Dienste für Sprache, KI, Push oder Echo-Ansagen verwendest, gehen die jeweiligen Verbindungsdaten oder Inhalte an den anderen Haushalt oder Anbieter. [Datenschutz im Wiki](https://github.com/nukleuz80/ha_chatassistant/wiki/Datenschutz-und-DSGVO)
 
+## Transkription komplett lokal
+
+ChatAssistant nutzt die Spracherkennung (STT) von Home Assistant. Die gewählte Engine entscheidet, ob Audio das Haus verlässt. Bei Cloud-Engines wie Nabu Casa, Google oder OpenAI erhält der Anbieter das Audio.
+
+1. Installiere die **Whisper**-App in Home Assistant. Wähle für Deutsch `de` und das Modell `small` oder `medium-int8`. Starte die App.
+2. Richte unter **Einstellungen → Geräte & Dienste** die entdeckte **Wyoming**-Integration für Whisper ein.
+3. Wähle in **ChatAssistant → Konfigurieren → KI & Mitschrift → Transkription** ausdrücklich **Whisper** und für Untertitel **Nur Home Assistant**. So springt bei einem Ausfall keine Browser-Spracherkennung ein.
+
+**Vosk** braucht weniger Ressourcen, erkennt freie Sprache aber meist weniger genau. **Speech-to-Phrase** eignet sich nur für feste Befehle. Die **KI-Zusammenfassung** verarbeitet das Transkript separat. Lass sie ausgeschaltet oder wähle einen lokalen Konversationsagenten wie Ollama mit einem lokal ausgeführten Modell.
+
 ## Hilfe und Community
 
 Im öffentlichen Matrix-Raum [#chatassistant:matrix.org](https://matrix.to/#/#chatassistant:matrix.org) kannst du Fragen stellen und Tipps austauschen.
