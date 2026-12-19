@@ -21,7 +21,7 @@ from custom_components.chatassistant.config_flow_steps import (
 from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.weekly_review import CONF_WEEKLY_REVIEW_ENABLED
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResult, FlowResultType
 
 
 def test_options_flow_mixins_present() -> None:
@@ -391,3 +391,90 @@ async def test_back_from_doorbell_camera(hass: HomeAssistant) -> None:
     assert result["step_id"] == "doors"
     assert entry.options == {"door_keep": True}
     api.async_abort(flow_id)
+
+
+async def _open_advanced(
+    hass: HomeAssistant, entry: MockConfigEntry, menu: str | None, step: str
+) -> FlowResult:
+    """Start a fresh options flow for a page with advanced settings."""
+    api = hass.config_entries.options
+    flow = await api.async_init(entry.entry_id)
+    if menu:
+        await api.async_configure(flow["flow_id"], {"next_step_id": menu})
+    return await api.async_configure(flow["flow_id"], {"next_step_id": step})
+
+
+def _advanced_default(form: FlowResult) -> dict[str, Any]:
+    """Inspect the section default before validation fills in child fields."""
+    marker = next(key for key in form["data_schema"].schema if key == "advanced")
+    return marker.default()
+
+
+@pytest.mark.parametrize(
+    ("menu", "step", "values"),
+    [
+        ("doors", "door_assistant", {"door_keep": True}),
+        ("notifications", "announce", {c.CONF_ANNOUNCE_CONFERENCE_TEXT: "Test"}),
+        (None, "phone", {c.CONF_PHONE_AMI_PORT: 5040, c.CONF_PHONE_WS_PORT: 8090}),
+    ],
+)
+async def test_advanced_round_trip(
+    hass: HomeAssistant, menu: str | None, step: str, values: dict[str, Any]
+) -> None:
+    """Save with OK and reopen with both section and child defaults intact."""
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    api = hass.config_entries.options
+    form = await _open_advanced(hass, entry, menu, step)
+    result = await api.async_configure(form["flow_id"], {"advanced": values})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert "advanced" not in entry.options
+    assert values.items() <= entry.options.items()
+
+    again = await _open_advanced(hass, entry, menu, step)
+    assert _advanced_default(again) == values
+    assert again["data_schema"]({"advanced": {}})["advanced"] == values
+    api.async_abort(again["flow_id"])
+
+
+async def test_advanced_telegram_logout(hass: HomeAssistant) -> None:
+    """Logout is a one-shot action. Only the disabled state persists."""
+    entry = MockConfigEntry(domain=DOMAIN, options={c.CONF_MSG_TELEGRAM_ENABLED: True})
+    entry.add_to_hass(hass)
+    api = hass.config_entries.options
+    form = await _open_advanced(hass, entry, "messengers", "telegram")
+    remove_session = "custom_components.chatassistant.config_flow.async_remove_session"
+    with patch(remove_session) as rm:
+        await api.async_configure(form["flow_id"], {"advanced": {"tg_logout": True}})
+        rm.assert_awaited_once_with(hass)
+    assert entry.options == {c.CONF_MSG_TELEGRAM_ENABLED: False}
+    again = await _open_advanced(hass, entry, "messengers", "telegram")
+    assert again["data_schema"]({})[c.CONF_MSG_TELEGRAM_ENABLED] is False
+    assert _advanced_default(again) == {"tg_logout": False}
+    api.async_abort(again["flow_id"])
+
+
+async def test_advanced_migration(hass: HomeAssistant) -> None:
+    """Recover nested settings without overriding flat values or replaying logout."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        options={
+            c.CONF_PHONE_WS_PORT: 8091,
+            "advanced": {
+                "door_keep": True,
+                c.CONF_PHONE_AMI_PORT: 5040,
+                c.CONF_PHONE_WS_PORT: 8090,
+                "tg_logout": True,
+            },
+        },
+    )
+    entry.add_to_hass(hass)
+    api = hass.config_entries.options
+    form = await _open_advanced(hass, entry, "doors", "door_assistant")
+    assert _advanced_default(form) == {"door_keep": True}
+    assert form["data_schema"]({"advanced": {}})["advanced"] == {"door_keep": True}
+    await api.async_configure(form["flow_id"], {"advanced": {"door_keep": False}})
+    assert entry.options["door_keep"] is False
+    assert entry.options[c.CONF_PHONE_AMI_PORT] == 5040
+    assert entry.options[c.CONF_PHONE_WS_PORT] == 8091
+    assert not {"advanced", "tg_logout"} & entry.options.keys()
