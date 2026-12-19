@@ -54,6 +54,8 @@ def get_speaker(hass: HomeAssistant, entity: str) -> TextToSpeechEntity:
 
 
 class Dialog:
+    pipeline: Pipeline
+
     def __init__(self, visit: DoorVisit) -> None:
         self.visit = visit
         self.hass = visit.hass

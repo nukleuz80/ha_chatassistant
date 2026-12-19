@@ -106,9 +106,9 @@ def prompt(step: Flow, english: dict[str, str] | None, retry: bool = False) -> s
     """Keep custom wording where available and only use known dialog keys."""
     field = "retry" if retry else "text"
     if english is None:
-        return step[field]
+        return str(step[field])
     if step.get(f"{field}_en"):
-        return step[f"{field}_en"]
+        return str(step[f"{field}_en"])
     key = step["id"]
     if retry:
         return english["retry"]
@@ -244,8 +244,8 @@ def simulate(
         result["english"] = True
     if result["target"] and (state.english or result["reason"] == "repeat"):
         step = steps[result["target"]]
-        retry = result.get("repeated", result["reason"] == "retry") and bool(
-            step.get("retry")
+        retry = bool(step.get("retry")) and bool(
+            result.get("repeated", result["reason"] == "retry")
         )
         if state.english and translations is None:
             field = "retry" if retry else "text"
@@ -285,7 +285,7 @@ def valid_assistant(settings: Flow, pipelines: list[str]) -> bool:
         return False
 
 
-async def default_flow(hass: HomeAssistant, settings: Flow) -> Flow:
+def flow_language(hass: HomeAssistant, settings: Flow) -> str:
     language = hass.config.language
     if settings.get("pipeline") and "assist_pipeline" in hass.config.components:
         from homeassistant.components.assist_pipeline import async_get_pipelines
@@ -298,7 +298,11 @@ async def default_flow(hass: HomeAssistant, settings: Flow) -> Flow:
             ),
             language,
         )
-    flow = standard(await vocabulary(hass, language))
+    return language
+
+
+async def default_flow(hass: HomeAssistant, settings: Flow) -> Flow:
+    flow = standard(await vocabulary(hass, flow_language(hass, settings)))
     # Include the English prompts in drafts for device-free simulation.
     english = await vocabulary(hass, "en")
     for step in flow["steps"]:

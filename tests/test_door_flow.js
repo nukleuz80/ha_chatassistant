@@ -120,3 +120,64 @@ test("offer a new linked step only while the backend limit permits one", () => {
   assert.doesNotMatch(render(), /<option value="\+">/);
   assert.equal(new Set(flow.steps.map(step => step.id)).size, 40);
 });
+
+test("editor carries language, requests and retries separately until restart", async () => {
+  const dialog = { showModal() {} };
+  const input = { focus() {}, scrollIntoView() {} };
+  const main = { querySelector: selector => selector === "input" ? input : null };
+  const root = {
+    querySelector: key => ({ dialog, main })[key] ?? { setAttribute() {} },
+  };
+  const host = { attachShadow: () => root, isConnected: true };
+  const open = vm.runInNewContext(editor + "\ncaFlowEditor", {
+    document: { createElement: () => host, body: { append() {} } },
+    window: { addEventListener() {} },
+    caT: text => text,
+    caEscape: text => String(text).replaceAll("<", "&lt;"),
+  });
+  const calls = [];
+  const replies = [
+    { flow: draft(), revision: 0 },
+    { target: "ask", reason: "start" },
+    { target: "ask", reason: "start" },
+    { target: "ask", reason: "english", english: true, count: 1, text: "Hello?" },
+    { target: "ask", reason: "retry", english: true, count: 1, text: "Again?" },
+    { target: "ask", reason: "repeat", english: true, count: 2, repeated: true, text: "Again?" },
+    { target: "ask", reason: "repeat", english: true, count: 3, repeated: true, text: "Again?" },
+    { target: null, reason: "limit", text: "Wait <here>" },
+    { target: "ask", reason: "start" },
+  ];
+  open({ callWS: async msg => { calls.push(msg); return replies.shift(); } }, { id: "front" });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(main.innerHTML, /data-field="auto_repeat" checked/);
+  const toggle = checked => main.oninput({ target: { dataset: { field: "auto_repeat" }, checked } });
+  toggle(false);
+  const click = action => dialog.onclick({
+    target: { closest: () => ({ dataset: { do: action }, closest: () => null }) },
+  });
+  await click("run");
+  assert.equal(calls.at(-1).flow.auto_repeat, false);
+  await click("run");
+  assert.doesNotMatch(main.innerHTML, /data-field="auto_repeat" checked/);
+  toggle(true);
+  await click("run");
+  const answer = value => {
+    input.value = value;
+    return click("answer");
+  };
+  await answer("Hello");
+  assert.match(main.innerHTML, /Hello\?/);
+  await click("silent");
+  await answer("what?");
+  assert.match(main.innerHTML, /Again\?/);
+  await answer("again");
+  await answer("repeat");
+  assert.deepEqual(calls.slice(4).map(m => [m.english, m.count, m.repeated]), [
+    [true, 1, false], [true, 1, true], [true, 2, true], [true, 3, true],
+  ]);
+  assert.match(main.innerHTML, /Wait &lt;here>/);
+  await click("restart");
+  assert.equal(calls.at(-1).english, undefined);
+  assert.equal(calls.at(-1).count, undefined);
+  assert.doesNotMatch(main.innerHTML, /Again|Wait/);
+});

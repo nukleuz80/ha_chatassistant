@@ -764,6 +764,53 @@ async def test_editor(hass: HomeAssistant, hass_ws_client: Any) -> None:
         assert repeat["text"] == "Test?" and repeat["target"] == "who"
         switched = await preview("who", "hello")
         assert switched["english"] and switched["text"] == flow["steps"][0]["text_en"]
+
+        async def follow(state: dict[str, Any], answer: str) -> Any:
+            return await call(
+                "simulate",
+                flow=flow,
+                current=state["target"],
+                answer=answer,
+                repeated=state.get("repeated", state["reason"] == "retry"),
+                english=state["english"],
+                count=state.get("count", 0),
+            )
+
+        retry = await follow(switched, "")
+        assert retry["reason"] == "retry" and retry["count"] == 1
+        again = await follow(retry, "what?")
+        assert again["repeated"] and again["text"] == retry["text"]
+        third = await follow(again, "again")
+        assert third["count"] == 3
+        limit = await follow(third, "repeat")
+        assert limit["reason"] == "limit" and limit["target"] is None
+        en = await door_flow.vocabulary(hass, "en")
+        assert limit["text"] == en["help"]
+        signature = next(s for s in flow["steps"] if s["id"] == "signature")
+        del signature["text_en"]
+        following = await follow(third, "DHL")
+        assert following["english"] and following["text"] == en["signature"]
+        assert "count" not in following
+        minimal = {
+            "schema": 1,
+            "start": "ask",
+            "steps": [
+                {
+                    "id": "ask",
+                    "expect": "text",
+                    "text": "Test?",
+                    "seconds": 10,
+                    "timeout": "done",
+                    "next": "done",
+                    "rules": [],
+                },
+                {"id": "done", "expect": "end", "text": "Ende"},
+            ],
+        }
+        help_result = await call(
+            "simulate", flow=minimal, current="ask", answer="was", count=3
+        )
+        assert help_result["reason"] == "limit" and help_result["text"]
         assert await preview("who", "Hermez") == {
             "reason": "rule",
             "rule": 2,
