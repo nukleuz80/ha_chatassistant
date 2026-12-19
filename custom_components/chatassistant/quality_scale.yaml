@@ -97,6 +97,8 @@ rules:
     comment: >-
       Alle Entity-Klassen in sensor.py, binary_sensor.py, select.py und
       switch.py setzen _attr_has_entity_name = True mit _attr_translation_key.
+      test_live_quiet.py prüft eindeutige Stationsnamen, die Sichtbarkeit des
+      Benutzernamens und stabile Entitäts-IDs nach dem Neuladen.
   runtime-data:
     status: done
     comment: >-

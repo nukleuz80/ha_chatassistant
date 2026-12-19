@@ -4,7 +4,7 @@ A quiet station still receives calls, but nothing makes a sound: the card does
 not ring, the Echo announcement is skipped and the push arrives without sound.
 Quiet mode can last 1 hour, 8 hours, until 7 o'clock or until switched off;
 it is stored, so it survives a restart and works while the station is offline.
-The store also remembers every local station, so each one gets its switch.
+The store also remembers recent local stations, so each one gets its switch.
 """
 from __future__ import annotations
 
@@ -14,10 +14,11 @@ import time
 from typing import Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import DOMAIN, SIGNAL_QUIET_STATIONS
 from .flush_store import FlushableStore
 
 QUIET_STORE_KEY = f"{DOMAIN}.quiet"
@@ -72,7 +73,7 @@ class QuietStore:
         )
         # station_id -> end timestamp, or None for "until switched off"
         self.quiet: dict[str, float | None] = {}
-        # station_id -> {"name": str, "seen": float, "manual": bool}
+        # Keep the display label separate from the editable device name.
         self.stations: dict[str, dict[str, Any]] = {}
         self.loaded = False
         self.on_change: Callable[[], None] | None = None
@@ -88,18 +89,36 @@ class QuietStore:
         self.stations = {
             str(k): {
                 "name": str(v.get("name") or k)[:MAX_NAME],
+                "label": str(v.get("label") or v.get("name") or k)[: 2 * MAX_NAME + 3],
                 "seen": float(v.get("seen") or 0),
                 "manual": v.get("manual") is True,
             }
             for k, v in (data.get("stations") or {}).items()
             if isinstance(v, dict)
         }
-        cutoff = time.time() - FORGET_AFTER
-        for station_id in [k for k, v in self.stations.items() if v["seen"] < cutoff]:
-            self.stations.pop(station_id)
-            self.quiet.pop(station_id, None)
+        self.prune()
         self.loaded = True
         self._expire()
+
+    @callback
+    def prune(self) -> None:
+        """Remove expired stations and orphaned quiet settings in one batch."""
+        cutoff = time.time() - FORGET_AFTER
+        stale = {sid for sid, info in self.stations.items() if info["seen"] < cutoff}
+        self.forget(stale | (self.quiet.keys() - self.stations.keys()))
+
+    @callback
+    def forget(self, station_ids: set[str]) -> None:
+        """Delete stations permanently, including their switches and quiet times."""
+        if not station_ids:
+            return
+        for station_id in station_ids:
+            self.stations.pop(station_id, None)
+            self.quiet.pop(station_id, None)
+        self._save()
+        if self.loaded:
+            self._expire()
+            async_dispatcher_send(self._hass, SIGNAL_QUIET_STATIONS)
 
     def _data(self) -> dict[str, Any]:
         return {"quiet": self.quiet, "stations": self.stations}
@@ -127,7 +146,12 @@ class QuietStore:
 
     @callback
     def seen(
-        self, station_id: str, name: str, *, manual: bool | None = None
+        self,
+        station_id: str,
+        name: str,
+        *,
+        label: str | None = None,
+        manual: bool | None = None,
     ) -> bool:
         """Remember a local station; True when it is new or renamed."""
         name = (name or station_id).strip()[:MAX_NAME] or station_id
@@ -136,14 +160,19 @@ class QuietStore:
         if manual is None:
             manual = was_manual
         now = time.time()
-        changed = known is None or known["name"] != name
+        label = label or name
+        changed = (
+            known is None or known["name"] != name or known.get("label") != label
+        )
         if (
             known is None
             or changed
             or manual != was_manual
-            or now - known["seen"] > 3600
+            or now - known["seen"] >= 3600
         ):
-            self.stations[station_id] = {"name": name, "seen": now, "manual": manual}
+            self.stations[station_id] = {
+                "name": name, "label": label, "seen": now, "manual": manual
+            }
             self._save()
         return changed
 
