@@ -4,6 +4,29 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [3.0.0-rc.7] - 2026-12-20
+
+### 🚪 Door assistant
+- **Understands "pardon?":** If a visitor says "wie bitte", "didn't understand" or speaks English, the assistant repeats the last sentence right away – in English if English was spoken (at most three times).
+- **Nobody home?** Optionally the visitor can leave a message (up to 20 s). Selected phones get the text and a protected audio link (24 hours); quiet hours apply.
+- More robust: streams stop cleanly, late audio and stuck flows are handled.
+- New documentation in README and wiki.
+
+### 🧭 Reorder the navigation
+- Move card tabs by dragging (desktop) or long-press (phone); hide them under **Settings › Customize navigation**. Stored per HA user.
+
+### ⚙️ Options
+- The options menu lists only what is switched on per area, as calm text instead of many check marks.
+- Fix: settings under **"Advanced"** (e.g. "Show transcript as HA notification") are now saved.
+- Speech-to-text engines are marked **local** or **cloud**; new guide "Fully local transcription" (Whisper via Wyoming).
+
+### 🧹 Cleanup
+- Mute switches of devices offline for 30 days are removed automatically; devices with the same name get a short ID.
+- The name changed at the top right now survives a restart.
+- Matrix room **#chatassistant:matrix.org** under Help & contact.
+
+---
+
 ## [3.0.0-rc.6] - 2026-12-19
 
 ### 🚪 Autonomous door assistant (new, preview)

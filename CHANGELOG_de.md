@@ -4,6 +4,29 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [3.0.0-rc.7] - 2026-12-20
+
+### 🚪 Türassistent
+- **Nachfragen verstanden:** Sagt der Besucher „wie bitte“, „nicht verstanden“ oder spricht Englisch, wiederholt der Assistent sofort den letzten Satz – auf Englisch, wenn Englisch gesprochen wurde (höchstens dreimal).
+- **Niemand zu Hause?** Optional kann der Besuch eine Nachricht hinterlassen (bis 20 s). Ausgewählte Handys bekommen Text und einen geschützten Audiolink (24 Stunden); Ruhezeiten gelten.
+- Stabiler: Stream wird sauber beendet, verspätetes Audio und hängende Abläufe werden abgefangen.
+- Neue Doku im README und Wiki.
+
+### 🧭 Navigation selbst sortieren
+- Reiter der Karte per Ziehen (PC) oder langem Drücken (Handy) verschieben, unter **Einstellungen › Navigation anpassen** auch ausblenden. Gespeichert pro HA-Benutzer.
+
+### ⚙️ Optionen
+- Das Optionsmenü zeigt pro Bereich nur noch, was eingeschaltet ist, als ruhiger Text statt vieler Häkchen.
+- Fix: Einstellungen unter **„Erweitert“** (z. B. „Mitschrift als HA-Benachrichtigung“) werden jetzt gespeichert.
+- Spracherkennung wird als **lokal** oder **Cloud** gekennzeichnet; neue Anleitung „Transkription komplett lokal“ (Whisper über Wyoming).
+
+### 🧹 Aufgeräumt
+- Lautlos-Schalter von Geräten, die 30 Tage nicht online waren, verschwinden automatisch; gleich heißende Geräte bekommen eine Kurz-ID.
+- Der geänderte Name oben rechts bleibt nach einem Neustart erhalten.
+- Matrix-Raum **#chatassistant:matrix.org** unter Hilfe & Kontakt.
+
+---
+
 ## [3.0.0-rc.6] - 2026-12-19
 
 ### 🚪 Autonomer Türassistent (neu, Vorschau)
