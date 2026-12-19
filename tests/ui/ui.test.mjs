@@ -572,6 +572,92 @@ const scenarios = [
 
 const globalRing = (kind) => inCard(`[data-global-ring="${kind}"]`);
 
+test('Navigation sortieren lässt den Kamerastream verbunden und speichert das Benutzerprofil', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop, 'kameras');
+  const camera = '[data-home-tab="cam:demo_yard"]';
+  await page.click(inCard(camera));
+  const player = await page.waitForSelector(inCard('.doorbell-player ha-camera-stream'));
+  const box = (selector) => page.$eval(inCard(selector), (el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  });
+  const start = await box('#tabStations');
+  const end = await box('#tabHistory');
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x + 10, end.y, { steps: 6 });
+  await waitForCard(page, '.ca-insert');
+  await page.mouse.up();
+  const order = () => page.$$eval(inCard('[data-home-tab]'), tabs => tabs.map(tab => tab.dataset.homeTab));
+  const moved = await order();
+  assert.equal(moved.indexOf('stations'), moved.indexOf('history') + 1);
+  assert.equal(moved.at(-1), 'settings');
+  assert.ok(await player.evaluate(el => el.isConnected));
+  assert.ok(await page.$(inCard(camera + '[aria-selected="true"]')));
+
+  await page.click(inCard('#tabSettings'));
+  const up = '[data-nav-id="stations"] [data-nav="up"]';
+  await page.focus(inCard(up));
+  await page.keyboard.press('ArrowUp');
+  assert.equal((await order()).indexOf('stations'), moved.indexOf('stations') - 1);
+  assert.ok(await page.$eval(inCard(up), el => el.matches(':focus')));
+  assert.match(await page.$eval(inCard('.ca-nav-editor [aria-live]'), el => el.textContent), /Position/);
+  await page.click(inCard('[data-camera-setting="demo_front"]'));
+  const saved = await order();
+  assert.ok(!saved.includes('cam:demo_front'));
+  await page.reload();
+  await waitForStart(page);
+  await waitForCard(page, camera);
+  assert.deepEqual(await order(), saved);
+  await page.evaluate(() => window.uiMock.ringDoorbell());
+  await waitForCard(page, '[data-home-tab="cam:demo_front"].ca-temporary');
+  await page.focus(inCard('[data-home-tab="cam:demo_front"]'));
+  await page.keyboard.press('Enter');
+  await waitForCard(page, '.ca-camera-ringing.active');
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-nav="reset"]'));
+  assert.equal((await order())[0], 'stations');
+  assert.ok(await page.$(inCard('[data-camera-setting="demo_front"][aria-checked="true"]')));
+});
+
+test('Navigation sortieren per Long-Press lässt kurzes Wischen und Tippen zu', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'dark', { ...viewports.mobile, width: 320 }, 'kameras');
+  await waitForCard(page, '[data-home-tab="cam:demo_yard"]');
+  const bar = inCard('.ca-tabs');
+  const order = () => page.$$eval(inCard('[data-home-tab]'), tabs => tabs.map(tab => tab.dataset.homeTab));
+  const before = await order();
+  const { x, y, edge } = await page.$eval(bar, el => {
+    const first = el.firstElementChild.getBoundingClientRect();
+    return { x: first.x + first.width / 2, y: first.y + first.height / 2, edge: el.getBoundingClientRect().right - 6 };
+  });
+  const touch = page.touchscreen;
+  await touch.touchStart(x, y);
+  await waitForCard(page, '.ca-dragging');
+  await touch.touchMove(edge, y);
+  await page.waitForFunction(host => document.querySelector(host).shadowRoot.querySelector('.ca-tabs').scrollLeft > 0, {}, card);
+  await touch.touchEnd();
+  const moved = await order();
+  assert.notDeepEqual(moved, before);
+  assert.equal(moved.at(-1), 'settings');
+  assert.ok(await page.$(inCard('#tabStations.active')));
+
+  await page.$eval(bar, el => { el.scrollLeft = 0; });
+  await touch.touchStart(x + 170, y);
+  await touch.touchMove(x + 80, y);
+  await touch.touchMove(x, y);
+  await touch.touchEnd();
+  assert.ok(await page.$eval(bar, el => el.scrollLeft > 0));
+  assert.deepEqual(await order(), moved);
+  await page.tap(inCard('#tabHistory'));
+  await waitForCard(page, '#tabHistory.active');
+});
+
 test('G1 klingelt nach Ansichtswechsel bei ausgeschalteter Erreichbarkeit weiter', async (t) => {
   const context = await browser.createBrowserContext();
   t.after(() => context.close());
