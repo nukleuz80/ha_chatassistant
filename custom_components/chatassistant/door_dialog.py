@@ -14,9 +14,19 @@ from homeassistant.util import dt as dt_util
 from .announce import async_announce, in_quiet_time
 from .const import CONF_ANNOUNCE_QUIET_FROM, CONF_ANNOUNCE_QUIET_TO, DOMAIN
 from .door_audio import DoorAudio, open_audio
-from .door_flow import YES, Flow, carriers, standard, transition, vocabulary, words
+from .door_flow import (
+    YES,
+    Flow,
+    Repetitions,
+    carriers,
+    prompt,
+    standard,
+    transition,
+    vocabulary,
+    words,
+)
 from .privacy import redact_sensitive_text
-from .transcription import Transcriber
+from .transcription import Transcriber, pick_language
 
 if TYPE_CHECKING:
     from homeassistant.components.assist_pipeline.pipeline import Pipeline
@@ -44,6 +54,8 @@ def get_speaker(hass: HomeAssistant, entity: str) -> TextToSpeechEntity:
 
 
 class Dialog:
+    pipeline: Pipeline
+
     def __init__(self, visit: DoorVisit) -> None:
         self.visit = visit
         self.hass = visit.hass
@@ -52,6 +64,8 @@ class Dialog:
         self.decision: asyncio.Future[bool] | None = None
         self.entries: list[dict[str, Any]] = []
         self.t: dict[str, str] = {}
+        self.repetitions = Repetitions()
+        self.english: dict[str, str] | None = None
         self.first = True
         self.carrier = ""
         self.pending: dict[str, asyncio.Task[None]] = {}
@@ -148,10 +162,13 @@ class Dialog:
             raise ValueError
         speaker = get_speaker(self.hass, p.tts_engine)
         options = {"voice": p.tts_voice} if p.tts_voice else {}
+        language = p.tts_language
+        if self.english is not None:
+            tag = pick_language(list(speaker.supported_languages or []), ["en"])
+            if tag:
+                language, options = tag, {}
         async with asyncio.timeout(10):
-            _, data = await speaker.async_get_tts_audio(
-                message, p.tts_language, options
-            )
+            _, data = await speaker.async_get_tts_audio(message, language, options)
         if not data:
             raise ValueError
         self.ensure_active()
@@ -177,6 +194,10 @@ class Dialog:
         transcriber = Transcriber(self.hass)
         transcriber.engine_option = self.pipeline.stt_engine or ""
         choice = transcriber.resolve(self.pipeline.stt_language)
+        if self.english is not None:
+            tag = pick_language(list(choice.engine.supported_languages or []), ["en"])
+            if tag:
+                choice.language = tag
         async with asyncio.timeout(5):
             answer = (
                 await transcriber.async_transcribe_stream(choice, chunks())
@@ -197,13 +218,41 @@ class Dialog:
             and (dt_util.utcnow() - sensor.last_updated).total_seconds() <= 1800
         )
 
+    async def ask(
+        self, audio: DoorAudio, step: Flow, retry: bool = False
+    ) -> str | None:
+        """Repeat the active prompt without consuming a routing attempt."""
+        while True:
+            await self.say(audio, prompt(step, self.english, retry))
+            answer = await self.hear(audio, step["seconds"])
+            was_english = self.repetitions.english
+            reason = self.repetitions.check(answer)
+            if not reason:
+                return answer
+            if self.repetitions.english and not was_english:
+                self.english = await vocabulary(self.hass, "en")
+                self.event("language_en")
+            if reason == "limit":
+                self.event("repeat_limit")
+                self.notify("needed")
+                await self.say(audio, (self.english or self.t)["help"])
+                return None
+            self.event("repeat")
+
     async def converse(self, audio: DoorAudio, flow: Flow) -> bool:
         steps = {s["id"]: s for s in flow["steps"]}
         key = flow["start"]
+        self.repetitions = Repetitions(
+            english=self.pipeline.language.split("-")[0] == "en",
+            enabled=flow.get("auto_repeat", True),
+        )
         self.consent = False
         if self.settings.get("transcript") and self.visit.manager.save:
-            await self.say(audio, self.t["consent"])
-            reply = await self.hear(audio, 10)
+            reply = await self.ask(
+                audio, {"id": "consent", "text": self.t["consent"], "seconds": 10}
+            )
+            if reply is None:
+                return False
             self.consent = words(reply) in YES
             if reply:
                 self.notify("answered")
@@ -216,11 +265,14 @@ class Dialog:
                 continue
             self.step_number += 1
             self.event(step["expect"])
-            await self.say(audio, step["text"])
             if step["expect"] == "end":
+                await self.say(audio, prompt(step, self.english))
                 return bool(step.get("decision"))
+            self.repetitions.count = 0
             for attempt in range(2):
-                answer = await self.hear(audio, step["seconds"])
+                answer = await self.ask(audio, step, bool(attempt))
+                if answer is None:
+                    return False
                 dest, result = transition(step, answer, bool(attempt))
                 if answer:
                     found = carriers(words(answer))
@@ -245,7 +297,6 @@ class Dialog:
                 if result["reason"] != "retry":
                     key = dest or result["target"]
                     break
-                await self.say(audio, step["retry"])
 
     async def ask_inside(self) -> None:
         self.decision = self.hass.loop.create_future()

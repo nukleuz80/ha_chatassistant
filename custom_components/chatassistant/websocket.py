@@ -24,7 +24,15 @@ from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant
 
 from .const import CONF_DOORBELL_PROFILES, DOMAIN
-from .door_flow import FlowError, default_flow, simulate, valid_assistant, validate
+from .door_flow import (
+    FlowError,
+    default_flow,
+    flow_language,
+    simulate,
+    valid_assistant,
+    validate,
+    vocabulary,
+)
 from .doorbell import (
     VISIT_TYPES,
     DoorVisit,
@@ -253,6 +261,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         vol.Optional("current"): str,
         vol.Optional("answer"): vol.All(str, vol.Length(max=500)),
         vol.Optional("repeated"): bool,
+        vol.Optional("count"): vol.All(int, vol.Range(min=0, max=3)),
+        vol.Optional("english"): bool,
     }
 )
 @require_admin
@@ -325,7 +335,13 @@ async def ws_door_flow(
                 msg.get("current", ""),
                 msg.get("answer", ""),
                 msg.get("repeated", False),
+                count=msg.get("count", 0),
+                english=msg.get("english", False),
+                translations=await vocabulary(hass, "en"),
             )
+            if result["reason"] == "limit" and not result["text"]:
+                language = flow_language(hass, profile.assistant)
+                result["text"] = (await vocabulary(hass, language))["help"]
         elif action != "get" and "revision" not in msg:
             result = {"error": "revision"}
         else:

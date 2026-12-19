@@ -446,6 +446,8 @@ function caFlowEditor(hass, profile) {
     main.innerHTML = `<p>${profile.source === 'custom'
       ? caT('Gespeicherte Änderungen gelten ab dem nächsten autonomen Gespräch.')
       : caT('Die Vorlage bleibt aktiv. Nach dem Speichern „Eigener Ablauf“ an der Station wählen und übernehmen.')}</p>
+      <label class="row"><input type="checkbox" data-field="auto_repeat" ${flow.auto_repeat !== false ? 'checked' : ''}>
+        ${caT('Nachfragen werden automatisch beantwortet')}</label>
       <p>${caT('Schritt antippen zum Bearbeiten. Die Pfeile sortieren die Liste. Die Ziele bestimmen den Gesprächsverlauf.')}</p>
       ${flow.steps.map((s, i) => caFlowStep(flow, s, i, i === expanded, error)).join('')}
       <div class="row">${button('add', caT('Schritt hinzufügen'), flow.steps.length >= 40)}
@@ -458,13 +460,16 @@ function caFlowEditor(hass, profile) {
     const reason = ({
       start: caT('Start'), yes: caT('Ja'), no: caT('Nein'), next: caT('Ohne passende Regel'),
       rule: caT('Regel {0}', result.rule + 1), ambiguous: caT('Mehrere Paketdienste'),
+      repeat: caT('Nachfrage · Ansage wiederholt'), english: caT('Auf Englisch wiederholt'),
+      limit: caT('Drei Wiederholungen erreicht'),
       retry: caT('Wiederholung'), timeout: caT('Zeitlimit oder unklare Antwort'), stop: caT('Abgebrochen'),
     })[result.reason];
-    const repeated = result.reason === 'retry';
+    const repeated = result.repeated ?? (result.reason === 'retry');
+    const message = result.text ?? (repeated ? step?.retry : step?.text);
     const trace = previous?.trace || [];
     trace.push(`${previous ? caT('Schritt {0}', previous.number) + ' · ' : ''}${reason}${result.blocked ? ' · ' + caT('Keine Lieferfreigabe im Probelauf') : ''}`);
     const number = flow.steps.indexOf(step) + 1;
-    preview = { step, number, repeated, trace };
+    preview = { step, number, repeated, trace, count: result.count ?? 0, english: result.english ?? false };
     save.disabled = true;
     run.textContent = caT('Bearbeiten');
     run.setAttribute('aria-label', run.textContent);
@@ -472,7 +477,8 @@ function caFlowEditor(hass, profile) {
     main.innerHTML = `<p>${caT('Nur Text. Keine Geräte, Benachrichtigungen oder echten Sensordaten.')}</p>
       <section aria-live="polite">
         <p>${caEscape(trace.at(-1))}</p>
-        ${step ? `<b>${caT('Schritt {0}', number)}</b><p>${caEscape(repeated ? step.retry : step.text)}</p>` : ''}
+        ${step ? `<b>${caT('Schritt {0}', number)}</b>` : ''}
+        ${message ? `<p>${caEscape(message)}</p>` : ''}
         ${done ? `<b tabindex="-1">${caT('Gespräch beendet')}</b>` : `
           <label>${caT('Besucherantwort')}<input maxlength="500" autocomplete="off" data-field="answer"></label>
           <div class="row">${button('answer', caT('Antwort testen'))}${button('silent', caT('Stille'))}</div>`}
@@ -539,6 +545,11 @@ function caFlowEditor(hass, profile) {
     const input = event.target;
     const field = input.dataset.field;
     if (preview || !field || input.tagName === 'SELECT') return;
+    if (field === 'auto_repeat') {
+      flow.auto_repeat = input.checked;
+      changed();
+      return;
+    }
     if (field === 'terms') {
       if (pending && pending !== input) commitTerms();
       pending = input;
@@ -610,6 +621,7 @@ function caFlowEditor(hass, profile) {
     if (action === 'run' || action === 'restart') return request('simulate', { flow });
     if (action === 'answer' || action === 'silent') return request('simulate', {
       flow, current: preview.step.id, repeated: preview.repeated,
+      count: preview.count, english: preview.english,
       answer: action === 'silent' ? '' : main.querySelector('input').value,
     });
     let selector;
@@ -28701,6 +28713,10 @@ function caEnTexts() {
     'Die erste passende Regel hat Vorrang. Stichwörter mit Komma trennen.': 'The first matching rule takes priority. Separate keywords with commas.',
     'Regel hinzufügen': 'Add rule',
     'Probelauf': 'Test run',
+    'Nachfragen werden automatisch beantwortet': 'Automatically respond to requests for repetition',
+    'Nachfrage · Ansage wiederholt': 'Repeated on request',
+    'Auf Englisch wiederholt': 'Repeated in English',
+    'Drei Wiederholungen erreicht': 'Three repetitions reached',
     'Ungespeicherte Änderungen verwerfen?': 'Discard unsaved changes?',
     'Ungespeichert': 'Unsaved',
     'Gespeicherte Änderungen gelten ab dem nächsten autonomen Gespräch.': 'Saved changes apply to the next autonomous conversation.',
