@@ -181,6 +181,12 @@
     .examples button {
       font-size: 14px;
     }
+    details select {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      margin-top: 5px;
+    }
     aside section {
       position: sticky;
       top: 10px;
@@ -247,6 +253,7 @@
                 <option selected>Autonom</option>
               </select>
             </div>
+            <p class="notice">Eufy T8200 · Audiotest ausstehend<br>Autonom erst nach bestandener Prüfung</p>
             <div hidden id="delay">
               <label
                 >Wartezeit in Sekunden<input
@@ -256,7 +263,7 @@
                   max="60"
               /></label>
             </div>
-            <p class="hint" id="explain">Beim Klingeln sofort begrüßen.</p>
+            <p class="hint" id="explain">Sofort über die Klingel sprechen und zuhören · ohne Tablet.</p>
           </section>
           <section>
             <h2>Standard-Haushalt</h2>
@@ -282,8 +289,24 @@ Hallo, hier ist der KI-Türassistent. Wer ist da?</textarea>
               >Dienste, durch Komma getrennt<textarea id="services" rows="2">
 DHL, DPD, GLS, Hermes, UPS, Amazon</textarea>
             </label>
+            <label>Für dieses Profil
+              <select id="policy">
+                <option value="A">A · Bewohner entscheiden</option>
+                <option value="B">B · Sendung erwartet</option>
+                <option value="C">C · Sendung und Bildhinweis</option>
+              </select>
+            </label>
+            <label>Im Probelauf simulieren
+              <select id="evidence">
+                <option value="none">Kein sicherer Hinweis</option>
+                <option value="today">Passende Sendung heute</option>
+                <option value="both">Sendung + Frigate-Paket</option>
+              </select>
+            </label>
+            <label>Dienst erfragen<input id="carrier" value="Für welchen Dienst liefern Sie?"></label>
+            <label>Danach fragen<input id="signature" value="Brauchen Sie eine Unterschrift?"></label>
             <label
-              >Ablage anbieten<textarea id="drop" rows="2">
+              >Ablage nur nach Freigabe<textarea id="drop" rows="2">
 Sie können das Paket hinter dem Haus ablegen.</textarea>
             </label>
             <span class="tag">Weiter zuhören · 12 Sekunden</span>
@@ -328,7 +351,7 @@ Bitte nicht vor der Tür abstellen. Klären Sie bei Verlust die Haftung mit Ihre
               <h2>Probelauf</h2>
               <button id="restart">Neu starten</button>
             </div>
-            <p class="hint">So klingt es an der Tür · reine Textvorschau</p>
+            <p class="hint">Klingel ohne Tablet · reine Textvorschau</p>
             <div id="chat" role="log" aria-label="Gespräch"></div>
             <div id="inside" hidden>
               <button id="yes">Ja</button> <button id="no">Nein</button>
@@ -344,7 +367,7 @@ Bitte nicht vor der Tür abstellen. Klären Sie bei Verlust die Haftung mit Ihre
                 /><button class="primary">Senden</button>
               </form>
               <div class="examples">
-                <button>Privatbesuch</button><button>DHL</button
+                <button>Privatbesuch</button><button>Paket</button><button>DHL</button><button>Nein</button
                 ><button>Unterschrift nötig</button><button>Vor der Tür?</button
                 ><button>Stille</button>
               </div>
@@ -370,7 +393,7 @@ Bitte nicht vor der Tür abstellen. Klären Sie bei Verlust die Haftung mit Ihre
         controls("end");
       }
       el("yes").onclick = () =>
-        end("Persönliche Bestätigung nötig · Tür bleibt zu");
+        end("Am entsperrten Handy bestätigen · Tür bleibt zu");
       el("no").onclick = () => end("Abgelehnt · Tür bleibt zu");
       function line(text, css = "bubble") {
         const entry = document.createElement("p");
@@ -386,10 +409,15 @@ Bitte nicht vor der Tür abstellen. Klären Sie bei Verlust die Haftung mit Ihre
         el("reply").value = "";
         line(value("hello"));
       }
+      function handover() {
+        line(value("help"));
+        end("Bewohner rufen · Tür bleibt zu");
+      }
       function turn(text) {
         if (!text) return;
         if (state === "end" || state === "inside") return;
         if (text === "Stille") {
+          if (["carrier", "signature"].includes(state)) return handover();
           if (!retried && ["first", "second"].includes(state)) {
             retried = true;
             line(value("repeat"));
@@ -399,16 +427,17 @@ Bitte nicht vor der Tür abstellen. Klären Sie bei Verlust die Haftung mit Ihre
         retried = false;
         line(text, "bubble visitor");
         const words = text.toLowerCase().split(/[^\p{L}\p{N}]+/u);
-        const service = value("services")
-          .toLowerCase()
-          .split(",")
-          .some(
-            (s) =>
-              s.trim() &&
-              (" " + words.join(" ") + " ").includes(" " + s.trim() + " "),
-          );
+        const normalize = (s) =>
+          s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ");
+        const answer = normalize(text);
+        const services = value("services").split(",").map(normalize).filter(Boolean);
+        const service = services.some((s) => (" " + answer + " ").includes(" " + s + " "));
+        const certain = services.some((s) =>
+          [s, "ich bin von " + s, "ich bin vom " + s].includes(answer),
+        );
         const followup = ["parcel", "warning"].includes(state);
-        const parcel = followup || service;
+        const parcel = followup || service || words.includes("paket") ||
+          ["carrier", "signature"].includes(state);
         const help =
           /unterschrift|postident|nachnahme|zoll|unterschreiben/i.test(text);
         const front = /vor (der (haus)?tür|die (haus)?tür)/i.test(text);
@@ -425,25 +454,45 @@ Bitte nicht vor der Tür abstellen. Klären Sie bei Verlust die Haftung mit Ihre
           line(value("target") + " · " + route, "hint");
         if (followup && /^danke[.!]?$/i.test(text)) {
           end("Gespräch beendet · Tür bleibt zu");
-        } else if (
-          help ||
-          state === "warning" ||
-          (state === "parcel" && !front) ||
-          (/\b(kein|nicht|keine)\b/i.test(text) && service)
-        ) {
-          line(value("help"));
-          end("Bewohner rufen · Tür bleibt zu");
-        } else if (front || parcel) {
-          line(value(front ? "loss" : "drop"));
+        } else if (help || state === "warning") {
+          handover();
+        } else if (front) {
+          line(value("loss"));
           line("Weiter zuhören · 12 Sekunden", "hint");
-          state = front ? "warning" : "parcel";
+          state = "warning";
+        } else if (state === "parcel") {
+          handover();
+        } else if (state === "signature") {
+          const policy = value("policy");
+          const evidence = value("evidence");
+          const allowed = (policy === "B" && ["today", "both"].includes(evidence)) ||
+            (policy === "C" && evidence === "both");
+          if (answer !== "nein" || !allowed) {
+            line(answer !== "nein" ? "Klärung nötig" :
+              policy === "A" ? "Profil A · keine automatische Ablage" :
+              "Hinweise reichen nicht aus", "hint");
+            handover();
+          } else {
+            line("Profil " + policy + " · Hinweise passen", "hint");
+            line(value("drop"));
+            line("Weiter zuhören · 12 Sekunden", "hint");
+            state = "parcel";
+          }
+        } else if (certain) {
+          line(value("signature"));
+          state = "signature";
+        } else if (service || state === "carrier") {
+          handover();
+        } else if (parcel) {
+          line(value("carrier"));
+          state = "carrier";
         } else if (state === "first") {
           line(value("who"));
           state = "second";
         } else {
           line(value("wait"));
           line(
-            "Innen · " + value("question") + " Bestätigung erforderlich.",
+            "Innen-Echo · " + value("question") + " Ja erfordert Bestätigung am entsperrten Handy.",
             "notice",
           );
           state = "inside";
@@ -463,7 +512,7 @@ Bitte nicht vor der Tür abstellen. Klären Sie bei Verlust die Haftung mit Ihre
           "Kein Gespräch. Vorschau bleibt verfügbar.",
           "Erst nach „KI übernimmt“.",
           "Nur wenn niemand annimmt.",
-          "Beim Klingeln sofort begrüßen.",
+          "Sofort über die Klingel sprechen und zuhören · ohne Tablet.",
         ][index];
       };
       el("reset").onclick = () => location.reload();
