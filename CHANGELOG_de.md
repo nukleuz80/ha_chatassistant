@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [3.0.0-rc.5] - 2026-12-19
+
+### 🆘 Hilfe & Kontakt
+- Neuer Bereich **Einstellungen › Hilfe & Kontakt**: Link „Neues Issue auf GitHub“ für alle, **„Fehler melden“** (Vorschau mit Schwärzung) für Admins. Matrix- und Discord-Zeilen erscheinen, sobald die Community-Links eingetragen sind.
+- Die „Fehler melden“-Links in Protokollen, Anruflisten und Klingel-Ereignissen sind wieder entfernt.
+
+### 🎙️ Restzeit-Balken rechnet richtig
+- Der Balken bei Sprachaufnahmen richtet sich jetzt nach der **tatsächlich gemessenen Datenrate** und zeigt die kbit/s an. Vorher dominierte bei Signal die 5-Minuten-Grenze, sodass Standard und HD gleich aussahen.
+
+### 🎨 Feinschliff
+- Schließen-Knöpfe in allen Dialogen sind jetzt exakt rund (mind. 44 × 44 px); der Fokusring erscheint nur noch bei Tastaturbedienung.
+
+---
+
 ## [3.0.0-rc.4] - 2026-12-18
 
 ### 🐞 Fehler melden

@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [3.0.0-rc.5] - 2026-12-19
+
+### 🆘 Help & contact
+- New section **Settings › Help & contact**: “New issue on GitHub” link for everyone, **“Report a bug”** (preview with redaction) for admins. Matrix and Discord rows appear once the community links are set.
+- The “Report a bug” links in logs, call lists and doorbell events have been removed again.
+
+### 🎙️ Remaining-time bar calculates correctly
+- The bar while recording voice now follows the **actually measured data rate** and shows the kbit/s. Before, Signal's 5-minute limit dominated, so Standard and HD looked the same.
+
+### 🎨 Polish
+- Close buttons in all dialogs are now perfectly round (min. 44 × 44 px); the focus ring only shows for keyboard use.
+
+---
+
 ## [3.0.0-rc.4] - 2026-12-18
 
 ### 🐞 Report a bug
