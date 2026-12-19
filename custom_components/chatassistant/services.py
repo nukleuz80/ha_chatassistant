@@ -21,7 +21,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 
 from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO, PRESENCE_MODES
-from .door_flow import standard, vocabulary
+from .door_flow import default_flow
 from .messenger.base import MessengerError
 from .models import StationInfo
 from .privacy import redact_sensitive_text
@@ -386,22 +386,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             (p for p in doors.profiles if p.id == call.data["profile_id"]), None
         )
         if profile is not None:
-            language = hass.config.language
-            if (
-                profile.assistant.get("pipeline")
-                and "assist_pipeline" in hass.config.components
-            ):
-                from homeassistant.components.assist_pipeline import async_get_pipelines
-
-                language = next(
-                    (
-                        p.language
-                        for p in async_get_pipelines(hass)
-                        if p.id == profile.assistant["pipeline"]
-                    ),
-                    language,
-                )
-            default = standard(await vocabulary(hass, language))
+            default = await default_flow(hass, profile.assistant)
             try:
                 return await doors.flows.access(
                     profile.id,

@@ -7,6 +7,7 @@ from copy import deepcopy
 from difflib import get_close_matches
 import re
 from typing import Any
+from urllib.parse import urlsplit
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
@@ -67,25 +68,62 @@ def carriers(phrase: str) -> list[str]:
     return [key for key in CARRIERS if matches(phrase, key)]
 
 
-def route(step: Flow, answer: str) -> str | None:
+def _match(step: Flow, answer: str) -> tuple[str | None, str, int | None]:
     """None requests a bounded retry. Yes/no requires an unambiguous answer."""
     phrase = words(answer)
     if not phrase:
-        return None
-    for rule in step.get("rules", []):
+        return None, "timeout", None
+    for index, rule in enumerate(step.get("rules", [])):
         if any(matches(phrase, key) for key in rule["keywords"]):
             if (
                 "ambiguous" in step
                 and rule["keywords"] == CARRIERS
                 and len(carriers(phrase)) != 1
             ):
-                return str(step["ambiguous"])
-            return str(rule["next"])
+                return step["ambiguous"], "ambiguous", index
+            return rule["next"], "rule", index
     if step["expect"] == "yes_no":
         if phrase not in YES + NO:
-            return None
-        return str(step["yes"] if phrase in YES else step["no"])
-    return None if step["expect"] == "choice" else str(step["next"])
+            return None, "timeout", None
+        key = "yes" if phrase in YES else "no"
+        return step[key], key, None
+    if step["expect"] == "choice":
+        return None, "next", None
+    return step["next"], "next", None
+
+
+def route(step: Flow, answer: str) -> str | None:
+    return _match(step, answer)[0]
+
+
+def transition(
+    step: Flow, answer: str, repeated: bool
+) -> tuple[str | None, Flow]:
+    """Keep the original match for indoor notifications, then resolve fallback."""
+    match, reason, index = _match(step, answer)
+    if words(answer) in ("stop", "stopp", "abbrechen", "cancel"):
+        return match, {"reason": "stop", "target": None}
+    if match is not None:
+        return match, {"target": match, "reason": reason, "rule": index}
+    if not repeated and step.get("retry"):
+        return None, {"reason": "retry", "target": step["id"]}
+    reason = "next" if answer and step["expect"] == "choice" else "timeout"
+    return None, {"target": step[reason], "reason": reason}
+
+
+def simulate(flow: Flow, current: str, answer: str, repeated: bool) -> Flow:
+    """Traverse a validated draft without devices, events or live sensor data."""
+    steps = {step["id"]: step for step in flow["steps"]}
+    if current:
+        if current not in steps or steps[current]["expect"] == "end":
+            raise ValueError
+        _, result = transition(steps[current], answer, repeated)
+    else:
+        result = {"target": flow["start"], "reason": "start"}
+    while result["target"] and steps[result["target"]].get("requires_delivery"):
+        result["blocked"] = True
+        result["target"] = steps[result["target"]]["blocked"]
+    return result
 
 
 async def vocabulary(hass: HomeAssistant, language: str) -> dict[str, str]:
@@ -96,6 +134,40 @@ async def vocabulary(hass: HomeAssistant, language: str) -> dict[str, str]:
     return {
         k.removeprefix(prefix): v for k, v in strings.items() if k.startswith(prefix)
     }
+
+
+def valid_assistant(settings: Flow, pipelines: list[str]) -> bool:
+    """Apply the same prerequisites in the options flow and card."""
+    try:
+        url = urlsplit(settings.get("url", ""))
+        return bool(
+            url.scheme in ("ws", "wss")
+            and url.hostname
+            and url.username is None
+            and not url.query
+            and not url.fragment
+            and url.port != 0
+            and settings.get("serial")
+            and settings.get("pipeline") in pipelines
+        )
+    except ValueError:
+        return False
+
+
+async def default_flow(hass: HomeAssistant, settings: Flow) -> Flow:
+    language = hass.config.language
+    if settings.get("pipeline") and "assist_pipeline" in hass.config.components:
+        from homeassistant.components.assist_pipeline import async_get_pipelines
+
+        language = next(
+            (
+                p.language
+                for p in async_get_pipelines(hass)
+                if p.id == settings["pipeline"]
+            ),
+            language,
+        )
+    return standard(await vocabulary(hass, language))
 
 
 def standard(t: dict[str, str]) -> Flow:
@@ -173,6 +245,15 @@ def standard(t: dict[str, str]) -> Flow:
     )
 
 
+class FlowError(ValueError):
+    """Report only a field category and position, never private content."""
+
+    def __init__(self, reason: str, index: int = 0) -> None:
+        self.reason = reason
+        self.index = index
+        super().__init__(reason)
+
+
 def _sentence(value: Any, limit: int = 300) -> None:
     if (
         not isinstance(value, str)
@@ -180,7 +261,7 @@ def _sentence(value: Any, limit: int = 300) -> None:
         or len(value) > limit
         or re.search(r"[{}<>]|://|www\.|[\x00-\x1f]", value, re.IGNORECASE)
     ):
-        raise ValueError
+        raise FlowError("keyword" if limit == 60 else "sentence")
 
 
 def validate(flow: Flow) -> None:
@@ -195,7 +276,8 @@ def validate(flow: Flow) -> None:
     ):
         raise ValueError
     graph: dict[str, list[str]] = {}
-    for step in flow["steps"]:
+
+    def add_step(step: Flow) -> None:
         if not isinstance(step, dict) or not step:
             raise ValueError
         key = step.get("id")
@@ -219,7 +301,7 @@ def validate(flow: Flow) -> None:
                 ("seconds", "retry", "timeout", "requires_delivery", "blocked")
             )
             if type(step.get("seconds")) is not int or not 1 <= step["seconds"] <= 30:
-                raise ValueError
+                raise FlowError("seconds")
             if step.get("retry", "") != "":
                 _sentence(step["retry"])
             edges.append(step.get("timeout"))
@@ -245,33 +327,47 @@ def validate(flow: Flow) -> None:
                 or len(rules) > 20
                 or (kind == "choice" and not rules)
             ):
-                raise ValueError
+                raise FlowError("rules")
             for rule in rules:
                 if not isinstance(rule, dict) or set(rule) != {"keywords", "next"}:
                     raise ValueError
                 keys = rule["keywords"]
                 if not isinstance(keys, list) or not 1 <= len(keys) <= 24:
-                    raise ValueError
+                    raise FlowError("keyword")
                 for term in keys:
                     _sentence(term, 60)
                     if not words(term):
-                        raise ValueError
+                        raise FlowError("keyword")
                 edges.append(rule["next"])
         if set(step) - allowed:
             raise ValueError
+
+    for index, step in enumerate(flow["steps"]):
+        try:
+            add_step(step)
+        except FlowError as error:
+            error.index = index
+            raise
+        except ValueError:
+            raise FlowError("step", index) from None
+    positions = {key: i for i, key in enumerate(graph)}
     seen: set[str] = set()
 
-    def walk(node: str, path: set[str]) -> None:
-        if not isinstance(node, str) or node not in graph or node in path:
-            raise ValueError
+    def walk(node: str, path: set[str], source: int = 0) -> None:
+        if not isinstance(node, str) or node not in graph:
+            raise FlowError("target", source)
+        if node in path:
+            raise FlowError("cycle", source)
         if node not in seen:
             for dest in graph[node]:
-                walk(dest, path | {node})
+                walk(dest, path | {node}, positions[node])
             seen.add(node)
 
     walk(flow["start"], set())
     if seen != graph.keys():
-        raise ValueError
+        raise FlowError(
+            "unreachable", next(i for k, i in positions.items() if k not in seen)
+        )
 
 
 class DoorFlows:

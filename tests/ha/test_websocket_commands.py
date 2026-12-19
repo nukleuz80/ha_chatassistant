@@ -42,6 +42,7 @@ EXPECTED_WEBSOCKET_COMMANDS = [
     "chatassistant/direct_chat_history",
     "chatassistant/direct_chat_meta",
     "chatassistant/direct_chat_save",
+    "chatassistant/door_flow",
     "chatassistant/door_settings",
     "chatassistant/door_visit",
     "chatassistant/error_report",

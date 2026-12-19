@@ -14,7 +14,7 @@ from homeassistant.util import dt as dt_util
 from .announce import async_announce, in_quiet_time
 from .const import CONF_ANNOUNCE_QUIET_FROM, CONF_ANNOUNCE_QUIET_TO, DOMAIN
 from .door_audio import DoorAudio, open_audio
-from .door_flow import YES, Flow, carriers, route, standard, vocabulary, words
+from .door_flow import YES, Flow, carriers, standard, transition, vocabulary, words
 from .privacy import redact_sensitive_text
 from .transcription import Transcriber
 
@@ -221,7 +221,7 @@ class Dialog:
                 return bool(step.get("decision"))
             for attempt in range(2):
                 answer = await self.hear(audio, step["seconds"])
-                dest = route(step, answer)
+                dest, result = transition(step, answer, bool(attempt))
                 if answer:
                     found = carriers(words(answer))
                     if found:
@@ -240,17 +240,10 @@ class Dialog:
                         self.notify("parcel")
                     else:
                         self.notify("recipient" if key == "whom" else "answered")
-                    if words(answer) in ("stop", "stopp", "abbrechen", "cancel"):
+                    if result["reason"] == "stop":
                         return False
-                if dest:
-                    key = dest
-                    break
-                if attempt or not step.get("retry"):
-                    key = (
-                        step["next"]
-                        if answer and step["expect"] == "choice"
-                        else step["timeout"]
-                    )
+                if result["reason"] != "retry":
+                    key = dest or result["target"]
                     break
                 await self.say(audio, step["retry"])
 

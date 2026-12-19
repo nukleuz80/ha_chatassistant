@@ -713,3 +713,152 @@ async def test_ring_backoff(hass: HomeAssistant) -> None:
     ):
         await door_audio.watch_rings(hass, {}, MagicMock())
     assert [call.args[0] for call in sleep.await_args_list] == [1, 2]
+
+
+async def test_editor(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """Preview drafts with the real router, without changing the saved record."""
+    from test_live_transcripts import _card
+
+    entry = await _setup(hass, doorbell_profiles=[PROFILE])
+    card = await _card(hass_ws_client, "test", "Test")
+
+    async def call(action: str, **fields: Any) -> Any:
+        response = await card.cmd(
+            "chatassistant/door_flow", action=action, profile_id="front", **fields
+        )
+        assert response["success"], response
+        return response["result"]
+
+    try:
+        assert await call("list") == [
+            {
+                "id": "front",
+                "name": "Türklingel",
+                "mode": "autonomous",
+                "source": "standard",
+                "enabled": True,
+            }
+        ]
+        flow = (await call("get"))["flow"]
+        flow["steps"][0]["text"] = "Test?"
+
+        async def preview(
+            current: str = "", answer: str = "", repeated: bool = False
+        ) -> Any:
+            return await call(
+                "simulate", flow=flow, current=current, answer=answer, repeated=repeated
+            )
+
+        assert (await preview())["target"] == "who"
+        assert await preview("who", "Hermez") == {
+            "reason": "rule",
+            "rule": 2,
+            "target": "signature",
+        }
+        assert (await preview("who", "DHL mit Zoll"))["rule"] == 0
+        assert (await preview("who", "DHL UPS"))["reason"] == "ambiguous"
+        assert (await preview("who"))["reason"] == "retry"
+        assert (await preview("who", repeated=True))["target"] == "end"
+        assert (await preview("who", "Stopp"))["target"] is None
+        assert (await preview("signature", "nein"))["blocked"]
+        assert (await preview("signature", "ja"))["target"] == "help"
+        assert (await preview("wait"))["error"] == "step"
+        assert (await call("get"))["revision"] == 0
+        assert (await call("set", flow=flow, revision=0))["custom"]
+        assert (await call("reset", revision=0))["error"] == "revision"
+        assert (await call("reset"))["error"] == "revision"
+        assert not (await call("reset", revision=1))["custom"]
+        for field, value, reason in [
+            ("text", "", "sentence"),
+            ("seconds", 40, "seconds"),
+            ("next", "", "target"),
+            ("next", "who", "cycle"),
+            ("next", "help", "unreachable"),
+            ("expect", "wrong", "step"),
+            ("rules", [{"keywords": [], "next": "end"}], "keyword"),
+            ("rules", [{}] * 21, "rules"),
+        ]:
+            step = flow["steps"][1]
+            old = step[field]
+            step[field] = value
+            error = await preview()
+            assert error == {
+                "error": reason,
+                "index": 6 if reason == "unreachable" else 1,
+            }
+            step[field] = old
+        assert (await call("configure"))["error"] == "profile"
+        assert (await call("configure", mode="assisted", source="custom"))[
+            "error"
+        ] == "pilot"
+        assert (await call("configure", mode="autonomous", source="custom"))[
+            "error"
+        ] == "setup"
+        assert (await call("configure", mode="off", source="custom"))["saved"]
+        await hass.async_block_till_done()
+        assert entry.options["doorbell_profiles"][0]["assistant"] == {
+            **PROFILE["assistant"],
+            "mode": "off",
+            "flow": "custom",
+        }
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+
+
+def test_editor_choice_fallback() -> None:
+    flow = door_flow.standard(Identity())
+    step = flow["steps"][0]
+    step["expect"] = "choice"
+    assert door_flow.simulate(flow, "who", "Test", False)["reason"] == "retry"
+    # The fallback does not turn an unknown answer into a carrier notification.
+    assert door_flow.transition(step, "Test", True) == (
+        None,
+        {"target": "whom", "reason": "next"},
+    )
+    assert door_flow.simulate(flow, "who", "", True)["target"] == "end"
+
+
+async def test_editor_mode_and_permissions(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from test_live_transcripts import _card
+
+    profile = deepcopy(PROFILE)
+    profile["assistant"].update(mode="off", url="ws://example.invalid")
+    other = {**PROFILE, "id": "other", "assistant": {}}
+    entry = await _setup(hass, doorbell_profiles=[profile, other])
+    card = await _card(hass_ws_client, "test", "Test")
+    command = "chatassistant/door_flow"
+    hass.config.components.add("assist_pipeline")
+    monkeypatch.setitem(
+        sys.modules,
+        "homeassistant.components.assist_pipeline",
+        SimpleNamespace(async_get_pipelines=lambda _: [PIPELINE]),
+    )
+    try:
+        assert (await card.cmd(command, action="get"))["result"]["error"] == "profile"
+        assert (await card.cmd(command, action="get", profile_id="front"))["result"][
+            "flow"
+        ]
+        saved = await card.cmd(
+            command,
+            action="configure",
+            profile_id="front",
+            mode="autonomous",
+            source="custom",
+        )
+        assert saved["result"]["saved"]
+        await hass.async_block_till_done()
+        first, second = entry.options["doorbell_profiles"]
+        assert first["assistant"]["mode"] == "autonomous"
+        assert first["assistant"]["flow"] == "custom"
+        assert second == other
+        hass_admin_user.groups = []
+        hass_admin_user.is_owner = False
+        denied = await card.cmd(command, action="list")
+        assert not denied["success"]
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
