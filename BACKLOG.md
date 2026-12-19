@@ -153,6 +153,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P3 – Türklingel** | Door assistant idea: More languages after English (FR, TR, PL …) depending on pipeline | Idee | nach 3.0.0 | 💡 after 3.0.0 |
 | **P3 – Türklingel** | Door assistant idea: Voice, formal/informal and greeting variants per flow | Idee | nach 3.0.0 | 💡 after 3.0.0 |
 | **P3 – Türklingel** | Door assistant idea: Optional AI free text instead of keywords (conversation pipeline picks the step, flow stays the limit) | Idee | nach 3.0.0 | 💡 after 3.0.0 |
+| **P3 – Calls** | Browser Mod optional: link a station to a Browser Mod browser → on call/doorbell/door-assistant prompt turn screen on + navigate to CA view, then back (no dependency) | Codex | after #395 | ⏳ Open |
 | **P2 – Calls** | **Quiet mode per station (no ringtone/announcement/push sound) with duration, also for do-not-disturb; switch + service `chatassistant.set_quiet`** | Calls | – | ✅ Done `v2.31.0` |
 | **P2 – Calls** | **Mute contacts and messenger chats (8 h/1 week/always), 🔕 in the list, per user** | Calls/Messenger | `v2.35.5` | ✅ Done `v2.35.5` |
 | **P3 – Calls** | **House conference: turn down/mute a participant for me, host "mute everyone else"** | Conference | `v2.35.5` | ✅ Done `v2.35.5` |

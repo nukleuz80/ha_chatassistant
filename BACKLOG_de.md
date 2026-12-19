@@ -153,6 +153,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P3 – Türklingel** | Türassistent-Idee: Weitere Sprachen nach Englisch (FR, TR, PL …) je nach Pipeline | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
 | **P3 – Türklingel** | Türassistent-Idee: Stimme, Du/Sie und Varianten der Begrüßung pro Ablauf | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
 | **P3 – Türklingel** | Türassistent-Idee: Optional KI-Freitext statt Stichwörter (Conversation-Pipeline wählt Schritt, Ablauf bleibt Grenze) | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
+| **P3 – Anrufe** | Browser Mod optional: Station mit Browser-Mod-Browser verknüpfen → bei Anruf/Klingel/Türassistent-Rückfrage Bildschirm an + zur CA-Ansicht navigieren, danach zurück (keine Abhängigkeit) | Codex | nach #395 | ⏳ Offen |
 | **P2 – Anrufe** | **Lautlos-Modus pro Station (ohne Klingelton/Ansage/Push-Ton) mit Dauer, auch für Nicht stören; Schalter + Dienst `chatassistant.set_quiet`** | Anrufe | – | ✅ Erledigt `v2.31.0` |
 | **P2 – Anrufe** | **Kontakte und Messenger-Chats stummschalten (8 h/1 Woche/immer), 🔕 in der Liste, pro Benutzer** | Anrufe/Messenger | `v2.35.5` | ✅ Erledigt `v2.35.5` |
 | **P3 – Anrufe** | **Hauskonferenz: Teilnehmer für mich leiser/stumm, Gastgeber „Alle anderen stummschalten“** | Konferenz | `v2.35.5` | ✅ Erledigt `v2.35.5` |
