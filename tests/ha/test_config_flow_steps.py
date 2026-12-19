@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.chatassistant import const as c
@@ -165,6 +166,69 @@ async def test_all_options_steps_reachable_and_save(hass: HomeAssistant) -> None
         assert res["step_id"] == msg_step
 
 
+@pytest.mark.parametrize("language", ["de", "en"])
+@pytest.mark.parametrize("mode", ["off", "partial", "all"])
+async def test_options_menu_status(
+    hass: HomeAssistant, language: str, mode: str
+) -> None:
+    """Summarize only enabled features in the flow language."""
+    active = mode != "off"
+    full = mode == "all"
+    options = {
+        c.CONF_GLOBAL_REACHABILITY: full,
+        c.CONF_CAMERAS: [{"id": "test"}] if full else [],
+        c.CONF_PUSH_TARGETS: ["test"] if active else [],
+        c.CONF_ANNOUNCE_ECHOS: ["test"] if active else [],
+        c.CONF_READ_TARGETS: ["test"] if full else [],
+        "doorbell_profiles": [
+            {"id": "test", "enabled": active, "live": {"camera_entity": "camera.test"}}
+        ],
+        "door_ai": full,
+        c.CONF_MSG_TELEGRAM_ENABLED: active,
+        c.CONF_MSG_SIGNAL_ENABLED: active,
+        c.CONF_MSG_WHATSAPP_ENABLED: full,
+        c.CONF_MSG_MATRIX_ENABLED: active,
+        c.CONF_MSG_DISCORD_ENABLED: full,
+        c.CONF_PHONE_ENABLED: full,
+        c.CONF_REMOTE_ENABLED: full,
+        c.CONF_AI_SUMMARY_ENABLED: full,
+        c.CONF_SAVE_TRANSCRIPTS: full,
+        c.CONF_CALL_LOG_ENABLED: full,
+    }
+    entry = MockConfigEntry(domain=DOMAIN, options=options)
+    entry.add_to_hass(hass)
+    menu = await hass.config_entries.options.async_init(
+        entry.entry_id, context={"language": language}
+    )
+    de = language == "de"
+    empty = "Nicht eingerichtet" if de else "Not set up"
+    expected = dict.fromkeys(menu["menu_options"][:-1], empty)
+    if active:
+        expected.update(
+            notifications="Push, Ansagen" if de else "Push, Announcements",
+            doors="Klingel" if de else "Doorbell",
+            messengers="Telegram, Signal, Matrix",
+        )
+    if full:
+        expected.update(
+            house="Erreichbarkeit, Kamera-Reiter"
+            if de
+            else "Reachability, Camera tabs",
+            notifications="Push, Ansagen, Vorlesen"
+            if de
+            else "Push, Announcements, Read aloud",
+            doors="Klingel, KI-Assistent" if de else "Doorbell, AI assistant",
+            messengers="Telegram, Signal, WhatsApp, Matrix, Discord",
+            phone="Festnetz" if de else "Landline",
+            remote="Fernverbindung" if de else "Remote connection",
+            intelligence="KI-Zusammenfassung, Mitschriften speichern"
+            if de
+            else "AI summary, Save transcripts",
+            data_privacy="Anrufbuch" if de else "Call log",
+        )
+    assert menu["description_placeholders"] == expected
+
+
 async def test_options_menu_round_trip(hass: HomeAssistant) -> None:
     """Visit all pages in one flow and keep navigation out of saved options."""
     groups = {
@@ -208,8 +272,7 @@ async def test_options_menu_round_trip(hass: HomeAssistant) -> None:
         "data_privacy",
         "finish",
     ]
-    assert set(menu["description_placeholders"].values()) == {"✅", "–"}
-    assert menu["description_placeholders"]["doorbell"] == "–"
+    assert menu["description_placeholders"]["doors"] == "Not set up"
 
     async def submit(**data: Any) -> Any:
         return await api.async_configure(menu["flow_id"], data)
@@ -287,7 +350,7 @@ async def test_back_saves_before_finish(hass: HomeAssistant) -> None:
     entry.add_to_hass(hass)
     api = hass.config_entries.options
     flow = await api.async_init(entry.entry_id)
-    assert flow["description_placeholders"]["signal"] == "✅"
+    assert flow["description_placeholders"]["messengers"] == "Signal"
     flow_id = flow["flow_id"]
     await api.async_configure(flow_id, {"next_step_id": "doors"})
     await api.async_configure(flow_id, {"next_step_id": "door_assistant"})
@@ -304,7 +367,7 @@ async def test_back_saves_before_finish(hass: HomeAssistant) -> None:
     await api.async_configure(flow_id, {"next_step_id": "reachability"})
     await api.async_configure(flow_id, {"back": True, "global_reachability": False})
     menu = await api.async_configure(flow_id, {"next_step_id": "init"})
-    assert menu["description_placeholders"]["reachability"] == "–"
+    assert menu["description_placeholders"]["house"] == "Not set up"
     api.async_abort(flow_id)
     assert entry.options["door_keep"] is True
     assert entry.options["global_reachability"] is False

@@ -27,6 +27,7 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
+from homeassistant.helpers.translation import async_get_translations
 
 from .const import (
     CONF_AI_SUMMARY_ENABLED,
@@ -690,6 +691,7 @@ class ChatAssistantOptionsFlow(
     def __init__(self) -> None:
         """Initialize the flow state."""
         self._parent = "init"
+        self._menu_texts: dict[str, str] = {}
         self._tg_login: TelegramLogin | None = None
         self._tg_input: dict[str, Any] = {}
         self._signal_input: dict[str, Any] = {}
@@ -852,31 +854,63 @@ class ChatAssistantOptionsFlow(
         """Only expose state indicators, never the underlying values."""
         current = {**self.config_entry.data, **self.config_entry.options}
         profiles = migrate_legacy_doorbell(current)
-        states = {
-            "reachability": current.get(CONF_GLOBAL_REACHABILITY, True),
-            "cameras": current.get(CONF_CAMERAS),
-            "push": current.get(CONF_PUSH_TARGETS),
-            "announce": current.get(CONF_ANNOUNCE_ECHOS),
-            "read_aloud": current.get(CONF_READ_TARGETS),
-            "doorbell": any(profile.get("enabled", True) for profile in profiles),
-            "door_assistant": current.get("door_ai"),
-            "telegram": current.get(CONF_MSG_TELEGRAM_ENABLED),
-            "signal": current.get(CONF_MSG_SIGNAL_ENABLED),
-            "whatsapp": current.get(CONF_MSG_WHATSAPP_ENABLED),
-            "matrix": current.get(CONF_MSG_MATRIX_ENABLED),
-            "discord": current.get(CONF_MSG_DISCORD_ENABLED),
-            "phone": current.get(CONF_PHONE_ENABLED),
-            "remote": current.get(CONF_REMOTE_ENABLED),
-            "ai": current.get(CONF_AI_SUMMARY_ENABLED),
-            "transcription": current.get(CONF_SAVE_TRANSCRIPTS, True),
-            "statistics": current.get(CONF_CALL_LOG_ENABLED, True),
+        sections = {
+            "house": {
+                "reachability": current.get(CONF_GLOBAL_REACHABILITY, True),
+                "cameras": current.get(CONF_CAMERAS),
+            },
+            "notifications": {
+                "push": current.get(CONF_PUSH_TARGETS),
+                "announce": current.get(CONF_ANNOUNCE_ECHOS),
+                "read_aloud": current.get(CONF_READ_TARGETS),
+            },
+            "doors": {
+                "doorbell": any(profile.get("enabled", True) for profile in profiles),
+                "door_assistant": current.get("door_ai"),
+            },
+            "messengers": {
+                "telegram": current.get(CONF_MSG_TELEGRAM_ENABLED),
+                "signal": current.get(CONF_MSG_SIGNAL_ENABLED),
+                "whatsapp": current.get(CONF_MSG_WHATSAPP_ENABLED),
+                "matrix": current.get(CONF_MSG_MATRIX_ENABLED),
+                "discord": current.get(CONF_MSG_DISCORD_ENABLED),
+            },
+            "phone": {
+                "phone": current.get(CONF_PHONE_ENABLED),
+            },
+            "remote": {
+                "remote": current.get(CONF_REMOTE_ENABLED),
+            },
+            "intelligence": {
+                "ai": current.get(CONF_AI_SUMMARY_ENABLED),
+                "transcription": current.get(CONF_SAVE_TRANSCRIPTS, True),
+            },
+            "data_privacy": {
+                "statistics": current.get(CONF_CALL_LOG_ENABLED, True),
+            },
         }
-        return {key: "✅" if value else "–" for key, value in states.items()}
+        return {
+            section: ", ".join(
+                self._menu_texts[key] for key, active in states.items() if active
+            )
+            or self._menu_texts["empty"]
+            for section, states in sections.items()
+        }
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Show the init menu."""
+        language = str(self.context.get("language") or self.hass.config.language)
+        translations = await async_get_translations(
+            self.hass, language, "common", [DOMAIN]
+        )
+        prefix = f"component.{DOMAIN}.common.menu_"
+        self._menu_texts = {
+            key.removeprefix(prefix): value
+            for key, value in translations.items()
+            if key.startswith(prefix)
+        }
         return self._menu("init")
 
     async def async_step_house(
