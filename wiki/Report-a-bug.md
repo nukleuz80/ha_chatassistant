@@ -11,7 +11,7 @@ As an administrator, open **Settings → Help & contact → Report a bug** in th
 
 ## Help & contact
 
-In **Settings → Help & contact**, select **Idea / question on GitHub** to open a [new issue in ChatAssistant](https://github.com/nukleuz80/ha_chatassistant/issues/new/choose) in a new window. This does not send a bug report. The **Matrix group** and **Discord** links appear once invitations are available.
+In **Settings → Help & contact**, select **Idea / question on GitHub** to open a [new issue in ChatAssistant](https://github.com/nukleuz80/ha_chatassistant/issues/new/choose) in a new window. This does not send a bug report. Select **Matrix group** to join the public room [#chatassistant:matrix.org](https://matrix.to/#/#chatassistant:matrix.org).
 
 Only administrators see **Report a bug**. The report excludes call history, transcripts and doorbell events.
 

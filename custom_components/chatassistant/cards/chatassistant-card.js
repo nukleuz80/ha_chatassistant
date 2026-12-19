@@ -2118,7 +2118,7 @@ function caGlobalReachability(stationId = caExistingStationId()) {
 const CA_SETTINGS_TAB_KEY = 'chatassistant_settings_tab';
 const CA_COMMUNITY_LINKS = {
   github: 'https://github.com/nukleuz80/ha_chatassistant/issues/new/choose',
-  matrix: '',
+  matrix: 'https://matrix.to/#/#chatassistant:matrix.org',
   discord: '',
 };
 

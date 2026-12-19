@@ -94,6 +94,10 @@ Prüfe vor der Einrichtung die [unterstützten Geräte und bekannten Grenzen](ht
 
 Ton und Bild zwischen lokalen Stationen laufen normalerweise direkt zwischen deinen Geräten über verschlüsseltes WebRTC. Mit den Standardeinstellungen kann WebRTC Cloudflare STUN kontaktieren, um deine öffentliche IP-Adresse zu ermitteln. Unter **Datenschutz & Speicherdauer → Lokal / eigener TURN** kannst du die eingebauten öffentlichen STUN-Server abschalten. Wenn du Freunde, Raum-Codes, Messenger, Xplora oder Cloud-Dienste für Sprache, KI, Push oder Echo-Ansagen verwendest, gehen die jeweiligen Verbindungsdaten oder Inhalte an den anderen Haushalt oder Anbieter. [Datenschutz im Wiki](https://github.com/nukleuz80/ha_chatassistant/wiki/Datenschutz-und-DSGVO)
 
+## Hilfe und Community
+
+Im öffentlichen Matrix-Raum [#chatassistant:matrix.org](https://matrix.to/#/#chatassistant:matrix.org) kannst du Fragen stellen und Tipps austauschen.
+
 ## Mehr im Wiki
 
 [Dashboard-Karte und Bedienung](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Karten-und-Bedienung) · [Dienste und Ereignisse](https://github.com/nukleuz80/ha_chatassistant/wiki/Dienste-und-Ereignisse) · [Freunde und Raum-Codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen) · [Protokolle und KI](https://github.com/nukleuz80/ha_chatassistant/wiki/Transkription-Protokolle-und-KI) · [FAQ und Fehlerbehebung](https://github.com/nukleuz80/ha_chatassistant/wiki/Fehlerbehebung-und-FAQ)

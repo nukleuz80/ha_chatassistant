@@ -94,6 +94,10 @@ Before setup, check the [supported devices and known limitations](https://github
 
 Audio and video for calls between local stations normally travel directly between your devices over encrypted WebRTC. The default connection settings can contact Cloudflare STUN to discover your public IP address. Choose **Local / Own TURN** in the privacy options to disable the built-in public STUN servers. When you use friends, room codes, messenger accounts, Xplora or cloud services for speech, AI, push or Echo announcements, the relevant connection data or content goes to the other household or provider. [Privacy guide](https://github.com/nukleuz80/ha_chatassistant/wiki/Privacy-and-GDPR)
 
+## Support and community
+
+Ask questions and share tips in our public Matrix room [#chatassistant:matrix.org](https://matrix.to/#/#chatassistant:matrix.org).
+
 ## More in the wiki
 
 [Dashboard card and controls](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Card-and-Usage) · [Actions and events](https://github.com/nukleuz80/ha_chatassistant/wiki/Services-and-Events) · [Friends and room codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections) · [Transcripts and AI](https://github.com/nukleuz80/ha_chatassistant/wiki/Transcription-Transcripts-and-AI) · [FAQ and troubleshooting](https://github.com/nukleuz80/ha_chatassistant/wiki/Troubleshooting-and-FAQ)
