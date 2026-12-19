@@ -653,14 +653,48 @@ _ADVANCED_FIELDS = {
     "telegram": {"tg_logout"},
 }
 
+# Logout deletes a session and must never be restored as a preference.
+_ADVANCED_OPTIONS = set().union(*_ADVANCED_FIELDS.values()) - {"tg_logout"}
 
-def _with_back(step_id: str, schema: vol.Schema) -> vol.Schema:
+
+def _legacy_advanced(options: Mapping[str, Any]) -> dict[str, Any]:
+    """Recover only missing preferences, keeping canonical flat values."""
+    nested = options.get("advanced")
+    if not isinstance(nested, Mapping):
+        return {}
+    missing = _ADVANCED_OPTIONS - options.keys()
+    return {key: nested[key] for key in missing if key in nested}
+
+
+def _flat_options(options: Mapping[str, Any]) -> dict[str, Any]:
+    """Keep the UI section and one-shot actions out of stored options."""
+    flat = {**options, **_legacy_advanced(options)}
+    flat.pop("advanced", None)
+    flat.pop("tg_logout", None)
+    return flat
+
+
+def _with_back(
+    step_id: str, schema: vol.Schema, options: Mapping[str, Any]
+) -> vol.Schema:
     """Group advanced fields without changing the saved option layout."""
     fields = dict(schema.schema)
     if keys := _ADVANCED_FIELDS.get(step_id):
-        advanced = {key: fields.pop(key) for key in list(fields) if str(key) in keys}
-        fields[vol.Required("advanced", default=dict)] = section(
-            vol.Schema(advanced), {"collapsed": True}
+        legacy = _legacy_advanced(options)
+        advanced = {}
+        for key in list(fields):
+            name = str(key)
+            if name not in keys:
+                continue
+            validator = fields.pop(key)
+            if name in legacy:
+                key = type(key)(name, default=legacy[name])
+            advanced[key] = validator
+        child = vol.Schema(advanced)
+        # The frontend initializes the whole section from its outer default.
+        defaults = child({})
+        fields[vol.Required("advanced", default=defaults.copy)] = section(
+            child, {"collapsed": True}
         )
     fields[vol.Optional("back", default=False)] = bool
     return vol.Schema(fields)
@@ -721,7 +755,7 @@ class ChatAssistantOptionsFlow(
 
     def _save(self, changes: dict[str, Any]) -> ConfigFlowResult:
         """Store changed options without dropping the other sections."""
-        options = {**self.config_entry.options, **changes}
+        options = {**_flat_options(self.config_entry.options), **_flat_options(changes)}
         if self._back:
             self.hass.config_entries.async_update_entry(
                 self.config_entry, options=options
@@ -742,7 +776,7 @@ class ChatAssistantOptionsFlow(
             # A corrected submission may choose a different navigation action.
             self._back = False
         if step_id and data_schema is not None:
-            data_schema = _with_back(step_id, data_schema)
+            data_schema = _with_back(step_id, data_schema, self.config_entry.options)
         return super().async_show_form(
             step_id=step_id, data_schema=data_schema, **kwargs
         )
@@ -919,7 +953,9 @@ class ChatAssistantOptionsFlow(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Close the flow with the latest saved values."""
-        return self.async_create_entry(title="", data=dict(self.config_entry.options))
+        return self.async_create_entry(
+            title="", data=_flat_options(self.config_entry.options)
+        )
 
     async def async_step_remote(
         self, user_input: dict[str, Any] | None = None
