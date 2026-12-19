@@ -11,6 +11,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 
@@ -542,23 +543,51 @@ class DoorFlows:
         revision: int | None = None,
     ) -> Flow:
         async with self.lock:
-            data = await self.store.async_load() or {}
-            record = data.get(profile, {})
+            try:
+                data = await self.store.async_load()
+            except (
+                HomeAssistantError,
+                NotImplementedError,
+                KeyError,
+                TypeError,
+                ValueError,
+            ):
+                # Never overwrite an unreadable or unsupported store.
+                if action != "get":
+                    raise ValueError from None
+                data = None
+            if not isinstance(data, dict):
+                data = {}
+            record = data.get(profile)
+            if not isinstance(record, dict):
+                record = {}
+            # Accept a bare schema-1 flow until the next explicit save.
+            if "steps" in record and "flow" not in record:
+                record = {"flow": record}
             current = record.get("revision", 0)
+            if type(current) is not int or current < 0:
+                current = 0
             if action != "get":
                 if revision is not None and revision != current:
                     raise ValueError
-                record = {"revision": current + 1}
+                current += 1
+                record = {"revision": current}
                 if action == "set":
                     if flow is None:
                         raise ValueError
                     validate(flow)
                     record["flow"] = deepcopy(flow)
                 await self.store.async_save({**data, profile: record})
+            elif "flow" in record:
+                try:
+                    validate(record["flow"])
+                except ValueError:
+                    record = {"revision": current}
             result = record.get("flow", default)
-            validate(result)
+            if "flow" not in record:
+                validate(default)
             return {
-                "revision": record.get("revision", 0),
+                "revision": current,
                 "custom": "flow" in record,
                 "flow": deepcopy(result),
             }

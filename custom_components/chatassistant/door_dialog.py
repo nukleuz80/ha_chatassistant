@@ -74,7 +74,8 @@ class Dialog:
 
     def ensure_active(self) -> None:
         """Ignore late provider results even if a provider swallowed cancellation."""
-        if self.visit.manager.dialog is not self:
+        task = asyncio.current_task()
+        if self.visit.manager.dialog is not self or (task and task.cancelling()):
             raise asyncio.CancelledError
 
     def event(self, step: str, stamp: float | None = None) -> None:
@@ -173,6 +174,7 @@ class Dialog:
             raise ValueError
         self.ensure_active()
         await audio.play(data, self.mark)
+        self.ensure_active()
         self.record("bot", message)
 
     def record(self, role: str, text: str) -> None:
@@ -183,6 +185,7 @@ class Dialog:
 
     async def hear(self, audio: DoorAudio, seconds: int) -> str:
         pcm, stamp = await audio.listen(seconds)
+        self.ensure_active()
         if not pcm:
             return ""
         self.event("E", stamp)
@@ -339,7 +342,9 @@ class Dialog:
                             self.visit.profile.id, flow
                         )
                     )["flow"]
+                self.ensure_active()
                 async with open_audio(self.hass, self.settings) as audio:
+                    self.ensure_active()
                     ask = await self.converse(audio, flow)
                 await self.drain()
                 self.ensure_active()
@@ -347,6 +352,7 @@ class Dialog:
                     await self.visit.manager.save(
                         self.entries, set(), "", self.t["title"], set(), notify=False
                     )
+                self.ensure_active()
                 if ask:
                     await self.ask_inside()
                     await self.drain()
