@@ -194,9 +194,9 @@ rules:
   test-coverage:
     status: done
     comment: >-
-      CI-Lauf 50119506439 zu PR #300 mit tests/ha und pytest-cov belegt
-      97,34 % Zeilenabdeckung (21 288 von 21 869 ausführbaren Zeilen).
-      Alle 87 Module liegen einzeln über 95 %.
+      Das Artefakt ha-coverage aus CI-Lauf 50477062142 (dbbd729) belegt
+      97,36 % Zeilenabdeckung (23 115 von 23 742 ausführbaren Zeilen).
+      Alle 89 Module liegen einzeln über 95 %.
 
   # Gold
   devices:
@@ -332,7 +332,7 @@ rules:
   strict-typing:
     status: done
     comment: >-
-      CI prüft die gesamte Integration mit
-      mypy --strict custom_components/chatassistant (87 Module, 0 Fehler).
+      CI-Lauf 50477062142 (dbbd729) prüfte die gesamte Integration mit
+      mypy --strict custom_components/chatassistant (89 Module, 0 Fehler).
       mypy.ini liest die Annotationen von FritzConnection und ignoriert
       fehlende Typinformationen nur für Telethon.
