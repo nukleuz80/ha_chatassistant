@@ -19,6 +19,7 @@ TO_REDACT = {
     CONF_URL,
     "access_token",
     "ami_secret",
+    "assistant",
     "api_hash",
     "api_id",
     "bot_token",

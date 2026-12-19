@@ -1,0 +1,321 @@
+"""Half-duplex Eufy transport using the T8200 dialog lab settings."""
+
+from __future__ import annotations
+
+from array import array
+import asyncio
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+import logging
+import sys
+import time
+from typing import Any, Protocol
+
+from aiohttp import ClientWebSocketResponse
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from .privacy import redact_sensitive_text
+from .transcription import _ffmpeg_binary
+
+_LOGGER = logging.getLogger(__name__)
+RATE = 16000
+PIPE = asyncio.subprocess.PIPE
+
+
+class DoorAudio(Protocol):
+    async def play(self, audio: bytes, started: Callable[[], None]) -> None: ...
+    async def listen(self, seconds: int) -> tuple[bytes, float]: ...
+
+
+@asynccontextmanager
+async def ffmpeg(
+    hass: HomeAssistant, *args: str
+) -> AsyncIterator[asyncio.subprocess.Process]:
+    proc = await asyncio.create_subprocess_exec(
+        _ffmpeg_binary(hass),
+        "-v",
+        "error",
+        "-protocol_whitelist",
+        "pipe",
+        *args,
+        "pipe:1",
+        stdin=PIPE,
+        stdout=PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    try:
+        yield proc
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+            await proc.communicate()
+
+
+async def encode(hass: HomeAssistant, audio: bytes) -> list[bytes]:
+    async with ffmpeg(
+        hass,
+        "-i",
+        "pipe:0",
+        "-t",
+        "31",
+        "-af",
+        "volume=1.5,alimiter=limit=0.95:level=false:latency=true",
+        "-ar",
+        "16000",
+        "-ac",
+        "2",
+        "-c:a",
+        "aac",
+        "-profile:a",
+        "aac_low",
+        "-b:a",
+        "64k",
+        "-f",
+        "adts",
+    ) as proc:
+        data, _ = await proc.communicate(audio)
+        if proc.returncode:
+            raise ValueError
+    frames = []
+    pos = 0
+    while pos < len(data):
+        size = (int.from_bytes(data[pos + 3 : pos + 6]) >> 5) & 8191
+        if data[pos] != 255 or size < 7 or pos + size > len(data):
+            raise ValueError
+        frames.append(data[pos : pos + size])
+        pos += size
+    if not 0 < len(frames) <= 30 * RATE // 1024:
+        raise ValueError
+    return frames
+
+
+class Vad:
+    """Track the last active frame and normalize only after speech ends."""
+
+    def __init__(self) -> None:
+        self.end = 0.0
+        self.quiet = 0
+        self.audio = bytearray()
+
+    def feed(self, chunk: bytes) -> bool:
+        self.audio.extend(chunk)
+        samples = array("f", chunk)
+        if sys.byteorder != "little":
+            samples.byteswap()
+        if sum(x * x for x in samples) >= len(samples) * 0.01**2:
+            self.end = time.time()
+            self.quiet = 0
+        else:
+            self.quiet += len(samples)
+        return bool(self.end and self.quiet >= 700 * RATE // 1000)
+
+    def normalized(self) -> bytes:
+        if not self.end:
+            return b""
+        audio = array("f", self.audio)
+        if sys.byteorder != "little":
+            audio.byteswap()
+        gain = 30000 / max(map(abs, audio))
+        pcm = array("h", (int(sample * gain) for sample in audio))
+        if sys.byteorder != "little":
+            pcm.byteswap()
+        return pcm.tobytes()
+
+
+class Eufy:
+    def __init__(
+        self, hass: HomeAssistant, ws: ClientWebSocketResponse, serial: str
+    ) -> None:
+        self.hass = hass
+        self.ws = ws
+        self.serial = serial
+        self.seq = 0
+
+    async def receive(self) -> dict[str, Any]:
+        msg: dict[str, Any] = await self.ws.receive_json()
+        event = msg.get("event", {})
+        if (
+            msg["type"] == "event"
+            and event.get("source") == "device"
+            and event.get("serialNumber") == self.serial
+        ):
+            return msg
+        return msg if msg["type"] != "event" else {}
+
+    async def request(
+        self, command: str, wait: str = "", **kwargs: Any
+    ) -> dict[str, Any]:
+        self.seq += 1
+        key = str(self.seq)
+        if command.startswith("device."):
+            kwargs["serialNumber"] = self.serial
+        await self.ws.send_json(dict(command=command, messageId=key, **kwargs))
+        result: dict[str, Any] | None = None
+        while result is None or wait:
+            msg = await self.receive()
+            event = msg.get("event", {}).get("event")
+            if msg.get("type") == "result" and msg["messageId"] == key:
+                if msg["success"] is not True:
+                    raise ValueError
+                result = msg["result"]
+            elif event == wait:
+                wait = ""
+            elif event in ("livestream stopped", "talkback stopped"):
+                raise ConnectionError
+        return result
+
+    async def connect(self) -> None:
+        version = await self.receive()
+        schema = min(21, version["maxSchemaVersion"])
+        if version["type"] != "version" or schema < max(
+            13, version["minSchemaVersion"]
+        ):
+            raise ValueError
+        await self.request("set_api_schema", schemaVersion=schema)
+        devices = (await self.request("start_listening"))["state"]["devices"]
+        if self.serial not in devices:
+            raise ValueError
+        commands = (await self.request("device.get_commands"))["commands"]
+        if not {
+            "start_livestream",
+            "stop_livestream",
+            "start_talkback",
+            "stop_talkback",
+        }.issubset(commands):
+            raise ValueError
+
+    @asynccontextmanager
+    async def stream(self, kind: str, shared: bool = False) -> AsyncIterator[None]:
+        try:
+            async with asyncio.timeout(3):
+                await self.request(f"device.start_{kind}", f"{kind} started")
+            yield
+        finally:
+            if not shared and not self.ws.closed:
+                async with asyncio.timeout(2):
+                    await self.request(f"device.stop_{kind}", f"{kind} stopped")
+
+    async def play(self, audio: bytes, started: Callable[[], None]) -> None:
+        frames = await encode(self.hass, audio)
+        async with self.stream("talkback"):
+            due = time.monotonic()
+            started()
+            for frame in frames:
+                if time.monotonic() - due > 1:
+                    raise TimeoutError
+                async with asyncio.timeout(2):
+                    await self.request("device.talkback_audio_data", buffer=list(frame))
+                due += 1024 / RATE
+                await asyncio.sleep(max(0, due - time.monotonic()))
+            await asyncio.sleep(0.3)
+        # Discard both buffered frames and the acoustic tail before listening.
+        pause = asyncio.timeout(0.3)
+        try:
+            async with pause:
+                while True:
+                    if (await self.receive()).get("event", {}).get(
+                        "event"
+                    ) == "livestream stopped":
+                        raise ConnectionError
+        except TimeoutError:
+            if not pause.expired():
+                raise
+
+    async def feed_audio(self, writer: asyncio.StreamWriter) -> None:
+        while True:
+            event = (await self.receive()).get("event", {})
+            if event.get("event") == "livestream stopped":
+                raise ConnectionError
+            if event.get("event") != "livestream audio data":
+                continue
+            if event["metadata"]["audioCodec"] not in ("AAC", "AAC_LC"):
+                raise ValueError
+            chunk = event["buffer"]["data"]
+            if not isinstance(chunk, list) or len(chunk) > 65536:
+                raise ValueError
+            writer.write(bytes(chunk))
+            await writer.drain()
+
+    async def listen(self, seconds: int) -> tuple[bytes, float]:
+        vad = Vad()
+        async with ffmpeg(
+            self.hass,
+            "-probesize",
+            "32",
+            "-analyzeduration",
+            "0",
+            "-f",
+            "aac",
+            "-i",
+            "pipe:0",
+            "-ar",
+            "16000",
+            "-ac",
+            "1",
+            "-f",
+            "f32le",
+            "-flush_packets",
+            "1",
+        ) as proc:
+            assert proc.stdin and proc.stdout
+            try:
+                async with asyncio.timeout(seconds), asyncio.TaskGroup() as group:
+                    feeder = group.create_task(self.feed_audio(proc.stdin))
+                    while len(vad.audio) < seconds * RATE * 4:
+                        if vad.feed(await proc.stdout.readexactly(4096)):
+                            break
+                    feeder.cancel()
+            except TimeoutError:
+                pass  # Return any speech captured before the window closed.
+        return await self.hass.async_add_executor_job(vad.normalized), vad.end
+
+
+@asynccontextmanager
+async def connection(
+    hass: HomeAssistant, settings: dict[str, Any]
+) -> AsyncIterator[Eufy]:
+    async with async_get_clientsession(hass).ws_connect(
+        settings["url"], max_msg_size=16_000_000, heartbeat=15
+    ) as ws:
+        audio = Eufy(hass, ws, settings["serial"])
+        async with asyncio.timeout(3):
+            await audio.connect()
+        yield audio
+
+
+async def watch_rings(
+    hass: HomeAssistant, settings: dict[str, Any], ring: Callable[[], None]
+) -> None:
+    """Optional Eufy push source. No media subscription while idle."""
+    delay = 1
+    while True:
+        try:
+            async with connection(hass, settings) as device:
+                while True:
+                    event = (await device.receive()).get("event", {})
+                    if event.get("event") == "rings" and event.get("state") is True:
+                        ring()
+                        delay = 1
+        except Exception as err:  # noqa: BLE001 - reconnect on WS and protocol errors
+            if delay == 1:
+                _LOGGER.warning(
+                    "Door listener disconnected (%s)",
+                    redact_sensitive_text(type(err).__name__),
+                )
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 60)
+
+
+@asynccontextmanager
+async def open_audio(
+    hass: HomeAssistant, settings: dict[str, Any]
+) -> AsyncIterator[DoorAudio]:
+    async with connection(hass, settings) as audio:
+        async with asyncio.timeout(3):
+            shared = (await audio.request("device.is_livestreaming"))["livestreaming"]
+            if type(shared) is not bool:
+                raise ValueError
+        async with audio.stream("livestream", shared):
+            yield audio

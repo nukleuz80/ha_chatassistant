@@ -201,3 +201,49 @@ test_doorbell:
       default: true
       selector:
         boolean:
+
+door_flow_get:
+  fields:
+    profile_id:
+      required: true
+      selector:
+        text:
+
+door_flow_set:
+  fields:
+    profile_id:
+      required: true
+      selector:
+        text:
+    revision:
+      selector:
+        number:
+          min: 0
+          mode: box
+    flow:
+      required: true
+      selector:
+        object:
+
+door_flow_reset:
+  fields:
+    profile_id:
+      required: true
+      selector:
+        text:
+    revision:
+      selector:
+        number:
+          min: 0
+          mode: box
+
+door_decision:
+  fields:
+    session:
+      required: true
+      selector:
+        text:
+    answer:
+      required: true
+      selector:
+        boolean:

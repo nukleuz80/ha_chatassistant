@@ -448,7 +448,7 @@ async def ws_door_visit(
             else:
                 settings = await doors.settings.async_load() or {}
                 if (
-                    not settings.get("enabled")
+                    (not settings.get("enabled") and visit.phase != "autonomous")
                     or doors.visit is not visit
                     or key in visit.watchers
                 ):

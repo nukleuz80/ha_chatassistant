@@ -41,6 +41,7 @@ from .const import (
     TRANSCRIPT_STORE_VERSION,
 )
 from .flush_store import FlushableStore
+from .privacy import redact_sensitive_text
 from .runtime_data import get_runtime_data, require_runtime_data
 
 _LOGGER = logging.getLogger(__name__)
@@ -363,7 +364,9 @@ class Transcriber:
         except TranscriptionError:
             raise
         except Exception as err:
-            _LOGGER.warning("Speech-to-text with %s failed: %s", choice.engine_id, err)
+            _LOGGER.warning(
+                "Speech-to-text failed (%s)", redact_sensitive_text(type(err).__name__)
+            )
             raise TranscriptionError("engine_failed", str(err)) from err
         if result.result != stt.SpeechResultState.SUCCESS:
             raise TranscriptionError("engine_failed", "Engine returned an error")

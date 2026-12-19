@@ -7,6 +7,7 @@ import base64
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
+from functools import partial
 from importlib import import_module
 import json
 import logging
@@ -16,6 +17,7 @@ from typing import Any, cast
 import uuid
 
 from homeassistant.components import frontend, persistent_notification
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import (
     CALLBACK_TYPE,
     Context,
@@ -46,6 +48,9 @@ from .const import (
     DOMAIN,
     SIGNAL_MESSENGER_EVENT,
 )
+from .door_audio import watch_rings
+from .door_dialog import Dialog
+from .door_flow import DoorFlows
 from .messenger.base import OutgoingMedia
 from .privacy import redact_sensitive_text
 from .runtime_data import get_runtime_data
@@ -119,6 +124,7 @@ class DoorbellProfile:
     target_stations: list[str] = field(default_factory=list)
     notify_targets: list[str] = field(default_factory=list)
     notify_unlock: bool = False
+    assistant: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DoorbellProfile:
@@ -176,12 +182,14 @@ class DoorbellProfile:
                 for item in push_targets
                 if str(item).strip().removeprefix("notify.").startswith("mobile_app_")
             ],
+            assistant=dict(data.get("assistant") or {}),
             notify_unlock=bool(push.get("unlock", False)),
         )
 
     def as_dict(self) -> dict[str, Any]:
         """Return the stored, HA-native shape."""
         return {
+            **({"assistant": self.assistant} if self.assistant else {}),
             "id": self.id,
             "enabled": self.enabled,
             "name": self.name,
@@ -213,6 +221,12 @@ class DoorbellProfile:
                 "unlock": self.notify_unlock,
             },
         }
+
+    @property
+    def direct_rings(self) -> bool:
+        return self.assistant.get("mode") == "autonomous" and bool(
+            self.assistant.get("rings")
+        )
 
     @property
     def valid(self) -> bool:
@@ -1140,6 +1154,7 @@ class DoorVisit:
         if self.manager.visit is not self:
             return
         self.manager.visit = None
+        self.manager.dialog = None
         self.auto.cancel()
         self.deadline.cancel()
         if self.task and self.task is not asyncio.current_task():
@@ -1521,6 +1536,12 @@ class DoorbellManager:
         self._camera_preparing: set[str] = set()
         self._action_unsub: CALLBACK_TYPE | None = None
 
+        self.options: dict[str, Any] = {}
+        self.flows = DoorFlows(hass)
+        self.dialog: Dialog | None = None
+        self.dialog_tasks: set[asyncio.Task[None]] = set()
+        self.listeners: set[asyncio.Task[None]] = set()
+        self.save: Callable[..., Any] | None = None
         self.visit: DoorVisit | None = None
         self.chat_tasks: set[asyncio.Task[None]] = set()
         self.pipeline = ""
@@ -1553,7 +1574,12 @@ class DoorbellManager:
             str(options.get("door_pipeline") or "") if options.get("door_ai") else ""
         )
         self.keep = bool(options.get("door_keep"))
+        self.options = options
         self.profiles = normalize_profiles(options)
+        for profile in self.profiles:
+            if profile.assistant.get("mode") == "autonomous":
+                profile.notify_unlock = False
+                profile.unlock_script = ""
         self._camera_prepared_at = {
             profile.id: self._camera_prepared_at[profile.id]
             for profile in self.profiles
@@ -1561,6 +1587,18 @@ class DoorbellManager:
         }
         for profile in self.profiles:
             if not profile.enabled:
+                continue
+            if profile.direct_rings:
+                task = self.hass.async_create_background_task(
+                    watch_rings(
+                        self.hass,
+                        profile.assistant,
+                        partial(self._direct_ring, profile),
+                    ),
+                    "door ring listener",
+                )
+                self.listeners.add(task)
+                task.add_done_callback(self.listeners.discard)
                 continue
             self._unsubs[profile.id] = async_track_state_change_event(
                 self.hass, [profile.trigger_entity], self._on_state
@@ -1572,7 +1610,30 @@ class DoorbellManager:
             self._action_unsub = self.hass.bus.async_listen(
                 MOBILE_ACTION_EVENT, self._on_push_action
             )
+        if any(
+            p.enabled and p.assistant.get("mode") == "autonomous" for p in self.profiles
+        ):
+            self._unsubs["stop_dialog"] = self.hass.bus.async_listen(
+                EVENT_HOMEASSISTANT_STOP, self._shutdown
+            )
         return self.profiles
+
+    async def _shutdown(self, event: Event) -> None:
+        await self.unload()
+
+    async def unload(self) -> None:
+        self.async_stop()
+        tasks = self.dialog_tasks | self.listeners
+        await asyncio.gather(*tasks, return_exceptions=True)
+        self.dialog_tasks.difference_update(tasks)
+        self.listeners.difference_update(tasks)
+
+    def _direct_ring(self, profile: DoorbellProfile) -> None:
+        if self.dialog and self.dialog.visit.profile is profile:
+            return
+        payload = _payload(profile, time.time(), uuid.uuid4().hex, "none")
+        self._active[profile.id] = payload
+        self._ring(profile, payload, test=False)
 
     @callback
     def _on_state(self, event: Event[EventStateChangedData]) -> None:
@@ -1582,7 +1643,22 @@ class DoorbellManager:
         if new_state is None or not entity_id:
             return
         for profile in self.profiles:
-            if not profile.enabled or profile.trigger_entity != entity_id:
+            if (
+                not profile.enabled
+                or profile.direct_rings
+                or (self.dialog and self.dialog.visit.profile is profile)
+                or profile.trigger_entity != entity_id
+            ):
+                continue
+            if profile.assistant.get("mode") == "autonomous" and (
+                old_state is None
+                or (
+                    profile.trigger_kind == TRIGGER_BINARY
+                    and old_state.state in ("unknown", "unavailable")
+                )
+                or new_state.state in ("unknown", "unavailable")
+                or old_state.state == new_state.state
+            ):
                 continue
             if profile.trigger_kind == TRIGGER_BINARY:
                 if new_state.state != profile.trigger_state:
@@ -1619,7 +1695,25 @@ class DoorbellManager:
         pages were open and which phones the push went to. A test ring
         fires action ``test_ring``, so automations on ``ring`` stay quiet.
         """
-        if self.pipeline and not test:
+        mode = profile.assistant.get("mode", "assisted" if self.pipeline else "off")
+        if (
+            mode == "autonomous"
+            and not test
+            and not self.visit
+            and not self.dialog_tasks
+        ):
+            visit = self.visit = DoorVisit(self, profile, payload["event_id"])
+            visit.auto.cancel()
+            visit.deadline.cancel()
+            visit.phase = "autonomous"
+            payload["door_assistant"] = True
+            self.dialog = Dialog(visit)
+            visit.task = self.hass.async_create_background_task(
+                self.dialog.run(), "door conversation"
+            )
+            self.dialog_tasks.add(visit.task)
+            visit.task.add_done_callback(self.dialog_tasks.discard)
+        elif mode == "assisted" and self.pipeline and not test:
             if self.visit and self.visit.phase != "ready":
                 payload["ongoing_visit"] = self.visit.event_id
             if self.visit and self.visit.phase == "ready":
@@ -1650,10 +1744,11 @@ class DoorbellManager:
             stations,
             ", ".join(profile.notify_targets) or "nobody",
         )
-        self.hass.async_create_task(
-            self._async_prepare(profile),
-            name=f"chatassistant_doorbell_prepare_{profile.id}",
-        )
+        if mode != "autonomous":
+            self.hass.async_create_task(
+                self._async_prepare(profile),
+                name=f"chatassistant_doorbell_prepare_{profile.id}",
+            )
         if not profile.notify_targets:
             return stations, None
         return stations, self.hass.async_create_task(
@@ -1840,7 +1935,7 @@ class DoorbellManager:
             if age > profile.timeout_s:
                 self._active.pop(profile.id, None)
                 continue
-            if profile.trigger_kind == TRIGGER_BINARY and (
+            if not profile.direct_rings and profile.trigger_kind == TRIGGER_BINARY and (
                 state is None or state.state != profile.trigger_state
             ):
                 self._active.pop(profile.id, None)
@@ -1852,6 +1947,8 @@ class DoorbellManager:
     def async_stop(self) -> None:
         if self.visit:
             self.visit.stop()
+        for task in self.listeners:
+            task.cancel()
         for task in self.chat_tasks:
             task.cancel()
         self.chat_tasks.clear()

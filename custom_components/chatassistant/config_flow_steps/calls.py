@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 import uuid
 
 if TYPE_CHECKING:
@@ -349,6 +350,35 @@ class CallsOptionsMixin(_OptionsBase):
         if profile is None:
             return await self.async_step_doorbell()
         model = DoorbellProfile.from_dict(profile)
+        settings = model.assistant
+        pipelines: list[SelectOptionDict] = []
+        if "assist_pipeline" in self.hass.config.components:
+            from homeassistant.components.assist_pipeline import async_get_pipelines
+
+            pipelines = [
+                {"value": p.id, "label": p.name}
+                for p in async_get_pipelines(self.hass)
+                if p.tts_engine and p.stt_engine
+            ]
+        legacy = current.get("door_ai") and any(
+            item.get("id") == model.id for item in raw_profiles
+        )
+        mode = settings.get("mode", "assisted" if legacy else "off")
+        players = self.hass.states.async_entity_ids("media_player")
+        targets = sorted(
+            {
+                *players,
+                *(f"echo:{player}" for player in players),
+                *(
+                    f"notify.{service}"
+                    for service in self.hass.services.async_services_for_domain(
+                        "notify"
+                    )
+                    if service.startswith("mobile_app_")
+                ),
+                *settings.get("targets", []),
+            }
+        )
         errors: dict[str, str] = {}
         if user_input is not None:
             self._read_form(user_input)
@@ -392,6 +422,41 @@ class CallsOptionsMixin(_OptionsBase):
                     "unlock": bool(user_input.get("notify_unlock", False)),
                 },
             }
+            assistant: dict[str, Any] = {
+                "mode": user_input.get("dialog_mode", mode),
+                "url": user_input.get("dialog_url", "").strip(),
+                "serial": user_input.get("dialog_serial", "").strip(),
+                "pipeline": user_input.get("dialog_pipeline", ""),
+                "targets": list(dict.fromkeys(user_input.get("dialog_targets", []))),
+                "flow": user_input.get("dialog_flow", "standard"),
+                "delivery": user_input.get("dialog_delivery", ""),
+                "transcript": user_input.get("dialog_transcript", False),
+                "rings": user_input.get("dialog_rings", False),
+                "confirm_phone": False,
+            }
+            if (
+                assistant["mode"] == "autonomous"
+                and updated["enabled"]
+                and not user_input.get("delete")
+            ):
+                try:
+                    url = urlsplit(assistant["url"])
+                    if (
+                        url.scheme not in ("ws", "wss")
+                        or not url.hostname
+                        or url.username is not None
+                        or url.query
+                        or url.fragment
+                        or url.port == 0
+                        or not assistant["serial"]
+                        or not any(
+                            p["value"] == assistant["pipeline"] for p in pipelines
+                        )
+                    ):
+                        raise ValueError
+                except ValueError:
+                    errors["base"] = "dialog_invalid"
+            updated["assistant"] = assistant
             candidate = DoorbellProfile.from_dict(updated)
             if candidate.enabled and not candidate.valid:
                 errors["base"] = "doorbell_incomplete"
@@ -477,6 +542,46 @@ class CallsOptionsMixin(_OptionsBase):
                 )
             ),
         }
+        schema_fields.update(
+            {
+                vol.Required("dialog_mode", default=mode): SelectSelector(
+                    SelectSelectorConfig(
+                        options=["off", "assisted", "autonomous"],
+                        translation_key="dialog_mode",
+                    )
+                ),
+                vol.Optional(
+                    "dialog_rings", default=settings.get("rings", False)
+                ): bool,
+                vol.Optional("dialog_url", default=settings.get("url", "")): str,
+                vol.Optional("dialog_serial", default=settings.get("serial", "")): str,
+                vol.Required(
+                    "dialog_flow", default=settings.get("flow", "standard")
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=["standard", "custom"], translation_key="dialog_flow"
+                    )
+                ),
+                vol.Optional(
+                    "dialog_delivery",
+                    description={"suggested_value": settings.get("delivery", "")},
+                ): EntitySelector(EntitySelectorConfig(domain="sensor")),
+                vol.Optional(
+                    "dialog_transcript", default=settings.get("transcript", False)
+                ): bool,
+            }
+        )
+        if pipelines:
+            schema_fields[
+                vol.Optional(
+                    "dialog_pipeline",
+                    description={"suggested_value": settings.get("pipeline", "")},
+                )
+            ] = SelectSelector(SelectSelectorConfig(options=pipelines))
+        if targets:
+            schema_fields[
+                vol.Optional("dialog_targets", default=settings.get("targets", []))
+            ] = SelectSelector(SelectSelectorConfig(options=targets, multiple=True))
         if station_options:
             schema_fields[
                 vol.Optional("target_stations", default=list(model.target_stations))
@@ -519,4 +624,3 @@ class CallsOptionsMixin(_OptionsBase):
             data_schema=vol.Schema(schema_fields),
             errors=errors,
         )
-

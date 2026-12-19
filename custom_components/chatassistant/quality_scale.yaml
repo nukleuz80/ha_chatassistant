@@ -3,7 +3,7 @@ rules:
   action-setup:
     status: done
     comment: >-
-      Alle Dienste inklusive chatassistant.weekly_review werden einmalig in
+      Alle Dienste einschließlich door_flow_get/set/reset und door_decision werden in
       async_setup() über async_setup_services() registriert (services.py) und
       werfen ohne geladenen ConfigEntry ServiceValidationError("not_loaded").
   appropriate-polling:
@@ -33,6 +33,7 @@ rules:
       tests/ha/test_config_flow_coverage.py deckt ConfigFlow (user, import,
       card/card_view, single_instance_allowed) sowie alle 19 OptionsFlow-Schritte
       inkl. Validierungs-, Fehler-, Abbruch- und Login-Unterpfade ab.
+      test_door_dialog.py prüft die autonome Konfiguration im Klingelprofil.
   config-flow:
     status: done
     comment: >-
@@ -48,10 +49,12 @@ rules:
   docs-actions:
     status: done
     comment: >-
-      Alle zehn Aktionen (inklusive test_doorbell und weekly_review) sowie
+      Die bisherigen zehn Aktionen (inklusive test_doorbell und weekly_review) sowie
       Bus-Ereignisse sind vollständig mit Feldern und Beispielen im Wiki unter
       wiki/Dienste-und-Ereignisse.md und wiki/Services-and-Events.md dokumentiert
       und in README.md/README_de.md verlinkt.
+      Die vier Türaktionen sind in services.yaml und den Übersetzungen beschrieben.
+      test_door_dialog.py zeigt Aufrufe mit Revision und Sitzungskennung.
   docs-conditions:
     status: exempt
     comment: >-
@@ -127,8 +130,9 @@ rules:
     comment: >-
       services.py unterscheidet ungültige Eingaben (ServiceValidationError)
       von Ausführungsfehlern (HomeAssistantError). tests/ha/test_action_exceptions.py
-      prüft alle zehn Aktionen, darunter Zustellfehler bei test_doorbell und
-      Lesefehler bei weekly_review.
+      prüft die bisherigen zehn Aktionen, darunter Zustellfehler bei test_doorbell und
+      Lesefehler bei weekly_review. test_door_dialog.py prüft ungültige Türabläufe,
+      Revisionskonflikte und abgelaufene Entscheidungen.
   config-entry-unloading:
     status: done
     comment: >-
@@ -139,11 +143,13 @@ rules:
       tests/ha/test_assist_media.py prüft das Schließen lokaler AudioSockets
       beim Entladen, bei Zeitablauf und beim Auflegen sowie das Entfernen
       der an den Ruf gebundenen DTMF-Eingabe.
+      test_door_dialog.py prüft Abbruch und Freigabe des Audiokanals bei
+      manueller Übernahme, Timeout, HA-Stopp und Entladen.
   docs-configuration-parameters:
     status: done
     comment: >-
       wiki/Einstellungen.md und wiki/Settings.md dokumentieren Standardwerte,
-      Wirkung und Voraussetzungen aller 172 OptionsFlow-Felder (161 verschiedene
+      Wirkung und Voraussetzungen der bisherigen 172 OptionsFlow-Felder (161 verschiedene
       Schlüssel). Der Abgleich mit options.step in strings.json und translations/de.json
       sowie translations/en.json umfasst auch die Abschnitte unter remote und
       die gerätespezifischen Lautstärkewerte unter announce_echo. Der Abschnitt
@@ -152,6 +158,8 @@ rules:
       Unter KI-Türassistent sind der ab Werk ausgeschaltete Timer und
       Schnappschuss, die Telegram-Gruppenfreigabe, Kurztexte je Profil
       und die Voraussetzungen für das Gegensprechen beschrieben.
+      Die autonomen Profiloptionen sind direkt im Optionsflow auf Deutsch und
+      Englisch erläutert, einschließlich Datenweitergabe und Ablagefreigabe.
       Die Festnetz-Wikiseiten (DE/EN) erklären assist_enabled und
       assist_password der Telefon-App und die Sperre auf beiden Amtsleitungen.
       Sie dokumentieren auch die optionale Freigabe des Sonnenstands über
@@ -196,7 +204,9 @@ rules:
     comment: >-
       Das Artefakt ha-coverage aus CI-Lauf 50477062142 (dbbd729) belegt
       97,36 % Zeilenabdeckung (23 115 von 23 742 ausführbaren Zeilen).
-      Alle 89 Module liegen einzeln über 95 %.
+      Alle damaligen 89 Module liegen einzeln über 95 %. Für door_audio.py,
+      door_dialog.py und door_flow.py prüft test_door_dialog.py die Abläufe
+      mit simuliertem WebSocket und synthetischem Audiosignal.
 
   # Gold
   devices:
@@ -207,7 +217,8 @@ rules:
     status: done
     comment: >-
       diagnostics.py implementiert async_get_config_entry_diagnostics mit
-      Redigierung sensibler Daten.
+      Redigierung sensibler Daten, einschließlich des gesamten Felds assistant
+      mit Eufy-Adresse, Seriennummer und Zielen.
   discovery-update-info:
     status: exempt
     comment: >-

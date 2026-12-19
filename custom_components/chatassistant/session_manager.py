@@ -436,6 +436,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.auto_snapshot_on_call = bool(
             options.get(CONF_AUTO_SNAPSHOT_ON_CALL, False)
         )
+        self.doorbells.save = (
+            self._async_save_transcript
+            if options.get(CONF_SAVE_TRANSCRIPTS, True)
+            else None
+        )
         self.doorbells.configure(options)
         self.cameras = list(options.get(CONF_CAMERAS) or [])
         for station_id in self._local_ids():
@@ -1393,7 +1398,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         if self._generic_msg_unsub:
             self._generic_msg_unsub()
             self._generic_msg_unsub = None
-        self.doorbells.async_stop()
+        await self.doorbells.unload()
 
         self._asymmetric_poll_queue.clear()
         self._stations.pop(REMOTE_PARTNER_ID, None)

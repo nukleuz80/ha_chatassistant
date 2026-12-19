@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import stat
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import probatio as vol
@@ -21,6 +21,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 
 from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO, PRESENCE_MODES
+from .door_flow import standard, vocabulary
 from .messenger.base import MessengerError
 from .models import StationInfo
 from .privacy import redact_sensitive_text
@@ -376,6 +377,80 @@ def async_setup_services(hass: HomeAssistant) -> None:
         SERVICE_READ_UNREAD,
         handle_read_unread,
         READ_UNREAD_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+
+    async def handle_flow(call: ServiceCall) -> ServiceResponse:
+        doors = _manager(hass).doorbells
+        profile = next(
+            (p for p in doors.profiles if p.id == call.data["profile_id"]), None
+        )
+        if profile is not None:
+            language = hass.config.language
+            if (
+                profile.assistant.get("pipeline")
+                and "assist_pipeline" in hass.config.components
+            ):
+                from homeassistant.components.assist_pipeline import async_get_pipelines
+
+                language = next(
+                    (
+                        p.language
+                        for p in async_get_pipelines(hass)
+                        if p.id == profile.assistant["pipeline"]
+                    ),
+                    language,
+                )
+            default = standard(await vocabulary(hass, language))
+            try:
+                return await doors.flows.access(
+                    profile.id,
+                    default,
+                    call.service.removeprefix("door_flow_"),
+                    call.data.get("flow"),
+                    call.data.get("revision"),
+                )
+            except ValueError:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="invalid_door_flow"
+                ) from None
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="invalid_door_flow"
+        )
+
+    for action in ("get", "set", "reset"):
+        fields: dict[Any, Any] = {vol.Required("profile_id"): str}
+        if action != "get":
+            fields[vol.Optional("revision")] = vol.All(int, vol.Range(min=0))
+        if action == "set":
+            fields[vol.Required("flow")] = dict
+        async_register_admin_service(
+            hass,
+            DOMAIN,
+            f"door_flow_{action}",
+            handle_flow,
+            vol.Schema(fields),
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    async def handle_decision(call: ServiceCall) -> ServiceResponse:
+        dialog = _manager(hass).doorbells.dialog
+        try:
+            if dialog is None:
+                raise ValueError
+            dialog.decide(call.data["session"], call.data["answer"])
+        except ValueError:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="invalid_door_decision"
+            ) from None
+        return {"accepted": True}
+
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        "door_decision",
+        handle_decision,
+        vol.Schema({vol.Required("session"): str, vol.Required("answer"): bool}),
         supports_response=SupportsResponse.OPTIONAL,
     )
 
