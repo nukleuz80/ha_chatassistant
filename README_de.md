@@ -41,6 +41,14 @@ ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale 
 
 **Wie läuft es bei dir?** [Berichte in einem neuen Issue](https://github.com/nukleuz80/ha_chatassistant/issues/new), was klappt und wo es hakt. Nenne bitte dein Gerät und den Browser oder die App. Besonders helfen uns Erfahrungen mit experimentellen Funktionen.
 
+## Autonomer Türassistent (Vorschau)
+
+Beim Klingeln fragt der Assistent, wer da ist, und meldet dir zum Beispiel eine Paketlieferung. **Er öffnet die Tür nie automatisch.**
+
+Wähle pro Türklingel **Aus**, **Assistiert** (über eine Station) oder **Autonom** (Gespräch direkt an der Klingel). Für den autonomen Betrieb brauchst du eine Eufy-Klingel mit Gegensprechen über `eufy-security-ws`, FFmpeg und eine Assist-Pipeline mit Spracherkennung (STT) und Sprachausgabe (TTS). Der Ton wurde an der Eufy T8200 getestet. Der Alltagstest steht noch aus.
+
+[Station einrichten und Gesprächsablauf testen](https://github.com/nukleuz80/ha_chatassistant/wiki/Autonomer-Türassistent)
+
 ## Bildschirmfotos
 
 <img src="images/doc_start_desktop.png" alt="Startansicht mit Stationen und Schaltflächen für Chat, Sprach- und Videoanrufe" width="650">
