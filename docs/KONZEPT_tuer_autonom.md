@@ -64,6 +64,58 @@ unset EUFY_SERIAL EUFY_WS_URL
 
 Die WAV entsteht mit eingeschränkten Dateirechten und ohne Überschreiben. Nur lokal anhören, lokal transkribieren, Treffer zählen und die Datei unmittelbar löschen. Kein synchronisierter Ordner. Der separate Prüfmitschnitt ist eine Ausnahme zum späteren flüchtigen Betrieb. Fehler wie „Stream belegt“ oder fehlende Audiobefehle zuerst klären, niemals automatisch Schalter ändern.
 
+### Stufe 2 · Zwei Ansagen in einem Livestream
+
+**Stand nach [Stufe 1](https://github.com/nukleuz80/ha_chatassistant/issues/373)** — Bei der T8200 war Mono mit 16 kbit/s verzerrt. Stereo mit 64 kbit/s bei 16 kHz klang verständlich. Bei getrennten Aufrufen dauerte es nach der Frage 1,7–1,8 s bis zur Aufnahmebereitschaft. Das [Dialoglabor](../tools/eufy_dialog_lab.py) hält deshalb einen Stream über beide Ansagen und die Antwort. Es bereitet alle festen Sätze vor dem ersten Auslöser als AAC-LC/ADTS vor (Stereo, 16 kHz, 64 kbit/s, Faktor 1,5 und Limiter 0,95). Die Einzelprobe oben behält ihre alten Einstellungen.
+
+**Nur beaufsichtigter Versuch durch den Betreiber.** Das Labor ist aktiv, auch mit `--manual`. Enter ersetzt nur den Klingeltaster. Einwilligung, freies Testfeld und Seriennummer wie oben prüfen. Keine weiteren Sprechclients zulassen. Das Labor öffnet keine Tür und benachrichtigt niemanden, auch wenn der Testsatz Hilfe ankündigt.
+
+#### Vorbereitung und Aufruf
+
+In der separaten Probe-Umgebung unter Linux mit FFmpeg die Zusatzpakete installieren. Die Tests erzeugen synthetische Töne und verwenden simulierte WebSockets und Sprachdienste. Sie brauchen keine Zugangsdaten.
+
+```bash
+python -m pip install numpy av
+python -m pytest tools/test_eufy_dialog_lab.py -q
+```
+
+Für lokale Sprache zusätzlich `python -m pip install 'piper-tts>=1.9' faster-whisper`. Deutsche Piper-Stimme als ONNX mit zugehöriger `.onnx.json` und ein faster-whisper-Modell vorher lokal bereitstellen. `--model` nimmt einen Modellordner oder eine bereits lokal verfügbare Größe wie `small`. Das Programm lädt das Modell einmal pro Serie und führt einen Warmlauf aus. Keine automatische Modellbeschaffung. Vor dem aktiven Versuch die beiden Eufy-Variablen erneut verdeckt setzen. Neue Dateinamen in einem privaten, unsynchronisierten Verzeichnis wählen.
+
+```bash
+read -rs -p 'WS-URL der App ' EUFY_WS_URL
+read -rs -p 'Seriennummer ' EUFY_SERIAL
+export EUFY_WS_URL EUFY_SERIAL
+python tools/eufy_dialog_lab.py --manual --observe --csv einzel.csv \
+  --voice stimme.onnx --model small
+```
+
+Für eine Reihe `--manual` weglassen und `--runs 20` ergänzen. Nach „Warte auf Klingeln“ genau einmal klingeln. Erst nach erneuter Bereitschaft wiederholen. K ist der Empfang des [Geräteereignisses](https://github.com/bropat/eufy-security-ws/blob/3.1.0/src/lib/forward.ts#L1251) `rings` mit `state=true` für die ausgewählte Seriennummer. Den physischen Tastendruck zusätzlich wie im Messblatt erfassen, damit der Verzug vor dem WS-Ereignis sichtbar bleibt.
+
+Optional lassen sich `--stt ha` und `--tts ha` einzeln oder zusammen wählen. Für lokale TTS weiter `--voice` angeben. Nur eine vorher geprüfte deutschsprachige Pipeline verwenden. Anbieter, Cloud-Wege, HA-Debugaufnahmen und Speicherung in Assist vorab prüfen. Die [Assist-Pipeline](https://developers.home-assistant.io/docs/voice/pipelines/) läuft je Aufruf ausschließlich von STT bis STT oder TTS bis TTS. Für die festen Ansagen holt das Labor den Audiostream am selben HA-Server ab. Kein Intent, kein Dienstaufruf. Für `HA_WS_URL` den vollständigen WebSocket-Pfad einschließlich `/api/websocket` verwenden, vorzugsweise über WSS.
+
+```bash
+read -rs -p 'HA-WebSocket ' HA_WS_URL
+read -rs -p 'HA-Token ' HA_TOKEN
+read -rs -p 'Pipeline-ID ' HA_PIPELINE
+export HA_WS_URL HA_TOKEN HA_PIPELINE
+python tools/eufy_dialog_lab.py --observe --runs 20 --csv reihe.csv \
+  --stt ha --tts ha --echo-ms 300 --silence-ms 700
+unset HA_WS_URL HA_TOKEN HA_PIPELINE EUFY_SERIAL EUFY_WS_URL
+```
+
+#### Beobachten und auswerten
+
+- Mit `--observe` im Terminal ohne Enter **B** bei der ersten hörbaren Silbe, **E** bei der letzten Besuchersilbe und **F** beim ersten hörbaren Folgeton drücken. Pro Taste zählt der erste Druck im Durchgang. Ohne Beobachter bleiben diese Felder leer.
+- Die Aufnahme beginnt nach bestätigtem Talkback-Stopp und Echopause. Die Pegelerkennung arbeitet auf Mono mit 16 kHz. Bei Straßenlärm die RMS-Schwelle `--threshold` (0,01) in Vorversuchen abstimmen und für die Reihe festhalten. Nach 700 ms Ruhe oder spätestens 8 s endet die Aufnahme. `limit=True` weist auf das Zeit- oder Samplelimit hin. Vollständigkeit gesondert beurteilen. Vor STT wird der Spitzenpegel normalisiert. Leise oder verrauschte Sprache kann trotzdem verloren gehen.
+- Einschränkungen wie Nachnahme, Nachname(n), Unterschrift, Postident und Zoll führen vorrangig zur Warteansage. „Vor/von der Tür abstellen“ führt zum Haftungshinweis. Bei erkanntem Dienst folgt die Unterschriftsfrage. „Hier“ kann ein falsch erkanntes „Hermes“ sein und löst wie ein Paket ohne Dienst eine Nachfrage aus. Sonst folgt die Zielfrage. Keine Ablagefreigabe. Die Regeln verstehen Verneinungen nur begrenzt.
+- Pro Versuch eine CSV-Zeile mit monotonen Sekunden ab Programmstart und zugehörigen UTC-Feldern. `K_stream`, `K_talk` und `K_first` messen bis zur Streambereitschaft, zum Sprechkanal und zum ersten Sendeframe. `last_listen` schließt das Auslaufen der Ansage und den Stopp ein, `stopped_listen` misst die Echopause. `speech_end` ist der letzte als aktiv erkannte Audioblock, `vad` die spätere Entscheidung. `speech_stt` enthält die Stillezeit, `stt_follow` die Zeit bis zum ersten Folgeframe. **`speech_follow`** misst beide Abschnitte zusammen. Für die akustische Abnahme **`K_B` und `E_F`** und das Messblatt unten verwenden. `hit` bedeutet nur, dass Text vorlag. Die Richtigkeit getrennt bewerten.
+- p50, p95 und Maximum je Differenz verwenden aufsteigende Ränge, fehlende Werte zählen als unendlich. Bei Fehler oder Strg+C endet die Reihe mit einer Fehlerzeile. Teilserien sind keine Freigabe. Nach Verbindungsabbruch Kanalzustand manuell prüfen.
+- CSV und optionale WAV werden exklusiv mit Modus 0600 angelegt. `--keep-text` schreibt zusätzlich die Mitschrift in die CSV. `--debug-wav antwort.wav` speichert die normalisierte Antwort eines einzelnen erfolgreichen Durchgangs. Beides nur mit gesonderter Einwilligung nutzen und zeitnah löschen.
+
+**Paralleltest mit HA** — In [eufy-security-ws 3.1.0](https://github.com/bropat/eufy-security-ws/blob/3.1.0/src/lib/device/message_handler.ts#L299-L372) erhält ein bloß verbundener Client [keine Audioframes](https://github.com/bropat/eufy-security-ws/blob/3.1.0/src/lib/forward.ts#L283-L304). Bei laufendem Stream meldet `device.start_livestream` den zweiten Zuschauer an. Das Labor sendet in diesem Fall keinen Stream-Stopp und trennt am Ende seinen WebSocket. Der [Server](https://github.com/bropat/eufy-security-ws/blob/3.1.0/src/lib/server.ts#L527-L550) entfernt den Zuschauer und kann den Stream beenden, wenn kein anderer registrierter Client bleibt. Für eigene Streams fordert das Labor den Stopp an. Talkback bleibt exklusiv.
+
+Zuerst ohne Zuschauer messen, danach das HA-Livebild vor K öffnen und bis nach dem Versuch offen halten. `shared=True`, Empfang der Antwort, beide hörbaren Ansagen und lückenloses Bild während und nach dem Dialog prüfen. Andere Zugriffswege wie RTSP können abweichen. Bei Störung abbrechen. Die gemeinsame Nutzung ist aus dem Protokoll abgeleitet und mit Mocks geprüft. Der Nachweis an der T8200 steht aus.
+
 ### Go/No-Go und Messblatt
 
 **Erste Hürde** — Je Gerät drei kurze Einzeltests für beide Richtungen. Testperson hört Anfang und Ende eines vorab festgelegten Satzes. Eine zweite Person spricht eine bekannte Antwort, etwa „Paket mit Zoll“. Lokale STT muss den entscheidenden Begriff erkennen. Bei stummem Gerät, fremdem Ton, hängendem Stream oder unbrauchbarem Codec sofort stoppen. Eine gelungene WAV-Runde erlaubt erst den nächsten Versuch.
