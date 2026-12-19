@@ -175,6 +175,14 @@ async def test_services(hass: HomeAssistant) -> None:
         (["DHL", "ja"], ["who", "signature", "help"], "dhl"),
         (["DHL", "nein oder ja"], ["who", "signature", "help"], "dhl"),
         (["Paket von DHL mit Nachnamen"], ["who", "help"], "dhl"),
+        (["", "wie bitte", ""], ["who", "retry", "retry", "end"], ""),
+        (["was"] * 4, ["who"] * 4 + ["help"], ""),
+        (["wie bitte", "nein", "Stopp"], ["consent", "consent", "who"], ""),
+        (
+            ["was"] * 3 + ["DHL", "was", "ja"],
+            ["who"] * 4 + ["signature"] * 2 + ["help"],
+            "",
+        ),
         (["", ""], ["who", "retry", "end"], ""),
         (["ja", "DHL", "ja"], ["consent", "who", "signature", "help"], ""),
         (["nein", "Stopp"], ["consent", "who"], ""),
@@ -247,7 +255,9 @@ async def test_dialog(
         await hass.async_block_till_done()
         transport.return_value.__aexit__.assert_awaited_once()
     assert played == expected
-    assert len(messages) == sum(bool(a) for a in answers) + int(expected[-1] == "wait")
+    assert len(messages) == sum(bool(a) for a in answers) - sum(
+        s["step"] == "repeat" for s in steps
+    ) + int(expected[-1] == "wait")
     assert "Geheim" not in repr([messages, steps, decisions])
     assert {"K", "B", "E", "F", "ended"} <= {s["step"] for s in steps}
     if expected[-1] == "wait":
@@ -750,6 +760,10 @@ async def test_editor(hass: HomeAssistant, hass_ws_client: Any) -> None:
             )
 
         assert (await preview())["target"] == "who"
+        repeat = await preview("who", "wie bitte")
+        assert repeat["text"] == "Test?" and repeat["target"] == "who"
+        switched = await preview("who", "hello")
+        assert switched["english"] and switched["text"] == flow["steps"][0]["text_en"]
         assert await preview("who", "Hermez") == {
             "reason": "rule",
             "rule": 2,
@@ -862,3 +876,149 @@ async def test_editor_mode_and_permissions(
         assert not denied["success"]
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Wie, bitte?",
+        "Wie bite",
+        "was",
+        "bitte?",
+        "nochmal",
+        "noch einmal",
+        "wiederholen",
+        "nicht verstanden",
+        "Hab ich nicht verstanden!",
+        "Entschuldigung?",
+        "sorry",
+        "pardon",
+        "what",
+        "again",
+        "repeat",
+        "I don't understand",
+        "excuse me",
+    ],
+)
+@pytest.mark.parametrize("kind", ["text", "choice", "yes_no"])
+def test_repeat_before_rules(answer: str, kind: str) -> None:
+    flow = door_flow.standard(Identity())
+    step = flow["steps"][3 if kind == "yes_no" else 0]
+    step["expect"] = kind
+    step["rules"].insert(0, {"keywords": [answer], "next": "help"})
+    door_flow.validate(flow)
+    result = door_flow.simulate(flow, step["id"], answer, False)
+    assert result["target"] == step["id"]
+    assert result["count"] == 1
+    assert result["reason"] in ("repeat", "english")
+    assert not result["repeated"]
+
+
+def test_preview_repeats() -> None:
+    flow = door_flow.standard(Identity())
+    step = flow["steps"][0]
+    step.update(text_en="Who's calling?", retry_en="Say that again?")
+    door_flow.validate(flow)
+    en = {"signature": "Signature?", "help": "Please wait."}
+    first = door_flow.simulate(flow, "who", "Hello", False, translations=en)
+    assert first["english"] and first["text"] == step["text_en"]
+    retry = door_flow.simulate(
+        flow, "who", "", False, count=1, english=True, translations=en
+    )
+    assert retry["count"] == 1 and retry["reason"] == "retry"
+    again = door_flow.simulate(
+        flow, "who", "what?", True, count=1, english=True, translations=en
+    )
+    assert again["repeated"] and again["text"] == step["retry_en"]
+    assert again["count"] == 2
+    next_step = door_flow.simulate(
+        flow, "who", "DHL", True, count=2, english=True, translations=en
+    )
+    assert next_step["text"] == "Signature?" and "count" not in next_step
+    limit = door_flow.simulate(
+        flow, "signature", "repeat", False, count=3, english=True, translations=en
+    )
+    assert limit["target"] is None and limit["text"] == "Please wait."
+    flow["steps"][-2]["text_en"] = "Hold on."
+    assert (
+        door_flow.simulate(flow, "who", "what?", False, count=3, english=True)["text"]
+        == "Hold on."
+    )
+    assert (
+        door_flow.simulate(flow, "who", "was", False, count=3, translations=en)["text"]
+        == "help"
+    )
+    assert door_flow.simulate(flow, "who", "DHL bitte", False)["target"] == "signature"
+    assert door_flow.simulate(flow, "drop", "wie bitte", False)["target"] == "drop"
+
+
+async def test_language_change(hass: HomeAssistant) -> None:
+    manager = DoorbellManager(hass, lambda *_: 0)
+    profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
+    dialog = door_dialog.Dialog(
+        SimpleNamespace(hass=hass, profile=profile, manager=manager)
+    )
+    dialog.t = Identity()
+    dialog.pipeline = PIPELINE
+    manager.dialog = dialog
+    audio = AsyncMock()
+    audio.listen.return_value = (b"pcm", time.time())
+    speaker = MagicMock(supported_languages=["de", "en-GB"])
+    speaker.async_get_tts_audio = AsyncMock(return_value=("wav", b"test"))
+    events = []
+    hass.bus.async_listen(
+        "chatassistant_door_step", lambda e: events.append(e.data["step"])
+    )
+    flow = door_flow.standard(Identity())
+    flow["steps"][0]["text_en"] = "Who is there?"
+    with (
+        patch.object(door_dialog, "get_speaker", return_value=speaker),
+        patch.object(
+            door_dialog,
+            "vocabulary",
+            return_value={"signature": "Signature?", "help": "Wait."},
+        ),
+        patch.object(door_dialog, "Transcriber") as provider,
+        patch.object(dialog, "notify") as notify,
+    ):
+        engine = SimpleNamespace(supported_languages=["de", "en-US"])
+        provider.return_value.resolve.side_effect = lambda _: SimpleNamespace(
+            engine=engine, language="de"
+        )
+        transcribe = provider.return_value.async_transcribe_stream = AsyncMock(
+            side_effect=["Hello, DHL", "DHL", "repeat", "yes"]
+        )
+        assert not await dialog.converse(audio, flow)
+        assert [c.args[0].language for c in transcribe.await_args_list] == [
+            "de",
+            "en-US",
+            "en-US",
+            "en-US",
+        ]
+        assert [c.args[:2] for c in speaker.async_get_tts_audio.await_args_list] == [
+            ("who", "de"),
+            ("Who is there?", "en-GB"),
+            ("Signature?", "en-GB"),
+            ("Signature?", "en-GB"),
+            ("Wait.", "en-GB"),
+        ]
+        assert notify.call_count == 2
+    await hass.async_block_till_done()
+    assert events.count("language_en") == 1 and events.count("repeat") == 2
+    manager.dialog = None
+    await manager.unload()
+
+
+def test_repeat_settings() -> None:
+    flow = door_flow.standard(Identity())
+    flow["auto_repeat"] = False
+    door_flow.validate(flow)
+    assert door_flow.simulate(flow, "who", "was", False)["target"] == "whom"
+    assert door_flow.simulate(flow, "who", "hello", False)["target"] == "whom"
+    with pytest.raises(ValueError):
+        door_flow.validate({**flow, "auto_repeat": 1})
+    flow["steps"][0]["text_en"] = "<invalid>"
+    with pytest.raises(door_flow.FlowError):
+        door_flow.validate(flow)
+    assert door_flow.Repetitions(english=True).check("hello") is None
+    assert door_flow.Repetitions(english=True).check("what?") == "repeat"

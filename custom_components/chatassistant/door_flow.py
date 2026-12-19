@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from copy import deepcopy
+from dataclasses import dataclass
 from difflib import get_close_matches
 import re
 from typing import Any
@@ -44,6 +45,89 @@ Flow = dict[str, Any]
 
 def words(text: str) -> str:
     return " ".join(re.findall(r"\w+", text.casefold().replace("ue", "ü")))
+
+
+_ENGLISH = re.compile(
+    r"\b(?:english|englisch|hello|hiya|please|yes|no|thanks?|parcel|package|"
+    r"delivery|signature|customs|courier|here|who|where|need|have|visiting|"
+    r"looking|leave|delivering|door|friend|neighbou?r|understand|speak|you|"
+    r"good|morning|evening|afternoon|my|help|postman|driver|i m|i am)\b"
+)
+_EN_REPEAT = re.compile(
+    r"\b(?:what|again|repeat|sorry|pardon|excuse me|say that again|"
+    r"(?:don t|dont|do not|didn t|didnt|did not) (?:understand|hear|catch))\b"
+)
+_DE_REPEAT = re.compile(
+    r"\b(?:wie ?bit+e|noch ?(?:ein ?)?mal|wieder ?hol\w*|"
+    r"nich(?:t|ts)? ?verstanden|entschuldigung)\b"
+)
+
+
+@dataclass
+class Repetitions:
+    """Track visitor requests independently of the ordinary timeout retry."""
+
+    english: bool = False
+    count: int = 0
+    enabled: bool = True
+
+    def request(self, answer: str) -> str | None:
+        phrase = words(answer)
+        english_request = _EN_REPEAT.search(phrase)
+        if not self.english and (english_request or _ENGLISH.search(phrase)):
+            self.english = True
+            return "english"
+        if (
+            english_request
+            or _DE_REPEAT.search(phrase)
+            or phrase in ("was", "bitte", "bitte was", "hä", "wie war das")
+            or get_close_matches(
+                phrase,
+                ("wie bitte", "entschuldigung", "wiederholen", "repeat"),
+                n=1,
+                cutoff=0.86,
+            )
+        ):
+            return "repeat"
+        return None
+
+    def check(self, answer: str) -> str | None:
+        if not self.enabled:
+            return None
+        reason = self.request(answer)
+        if reason:
+            if self.count >= 3:
+                return "limit"
+            self.count += 1
+        return reason
+
+
+def prompt(step: Flow, english: dict[str, str] | None, retry: bool = False) -> str:
+    """Keep custom wording where available and only use known dialog keys."""
+    field = "retry" if retry else "text"
+    if english is None:
+        return step[field]
+    if step.get(f"{field}_en"):
+        return step[f"{field}_en"]
+    key = step["id"]
+    if retry:
+        return english["retry"]
+    if key == "drop" and not step.get("requires_delivery"):
+        return english["retry"]
+    if key in (
+        "who",
+        "whom",
+        "service",
+        "signature",
+        "drop",
+        "liability",
+        "wait",
+        "help",
+        "end",
+        "consent",
+    ):
+        return english[key]
+    return english["end" if step["expect"] == "end" else "retry"]
 
 
 def matches(phrase: str, keyword: str) -> bool:
@@ -96,9 +180,7 @@ def route(step: Flow, answer: str) -> str | None:
     return _match(step, answer)[0]
 
 
-def transition(
-    step: Flow, answer: str, repeated: bool
-) -> tuple[str | None, Flow]:
+def transition(step: Flow, answer: str, repeated: bool) -> tuple[str | None, Flow]:
     """Keep the original match for indoor notifications, then resolve fallback."""
     match, reason, index = _match(step, answer)
     if words(answer) in ("stop", "stopp", "abbrechen", "cancel"):
@@ -111,18 +193,67 @@ def transition(
     return None, {"target": step[reason], "reason": reason}
 
 
-def simulate(flow: Flow, current: str, answer: str, repeated: bool) -> Flow:
+def simulate(
+    flow: Flow,
+    current: str,
+    answer: str,
+    repeated: bool,
+    *,
+    count: int = 0,
+    english: bool = False,
+    translations: dict[str, str] | None = None,
+) -> Flow:
     """Traverse a validated draft without devices, events or live sensor data."""
     steps = {step["id"]: step for step in flow["steps"]}
+    state = Repetitions(english, count, flow.get("auto_repeat", True))
     if current:
         if current not in steps or steps[current]["expect"] == "end":
             raise ValueError
-        _, result = transition(steps[current], answer, repeated)
+        reason = state.check(answer)
+        if reason == "limit":
+            help_step = steps.get("help", {})
+            message = help_step.get("text", "")
+            if state.english:
+                message = (translations or {}).get(
+                    "help", help_step.get("text_en", message)
+                )
+            return {
+                "reason": reason,
+                "target": None,
+                "english": state.english,
+                "text": message,
+            }
+        if reason:
+            result = {
+                "reason": reason,
+                "target": current,
+                "count": state.count,
+                "repeated": repeated,
+            }
+        else:
+            _, result = transition(steps[current], answer, repeated)
+            if result["reason"] == "retry" and count:
+                result["count"] = count
     else:
         result = {"target": flow["start"], "reason": "start"}
-    while result["target"] and steps[result["target"]].get("requires_delivery"):
-        result["blocked"] = True
-        result["target"] = steps[result["target"]]["blocked"]
+    if result["reason"] not in ("repeat", "english", "retry"):
+        while result["target"] and steps[result["target"]].get("requires_delivery"):
+            result["blocked"] = True
+            result["target"] = steps[result["target"]]["blocked"]
+    if state.english:
+        result["english"] = True
+    if result["target"] and (state.english or result["reason"] == "repeat"):
+        step = steps[result["target"]]
+        retry = result.get("repeated", result["reason"] == "retry") and bool(
+            step.get("retry")
+        )
+        if state.english and translations is None:
+            field = "retry" if retry else "text"
+            result["text"] = step.get(f"{field}_en", step.get(field, ""))
+        else:
+            result["text"] = prompt(
+                step, translations if state.english else None, retry
+            )
     return result
 
 
@@ -167,7 +298,14 @@ async def default_flow(hass: HomeAssistant, settings: Flow) -> Flow:
             ),
             language,
         )
-    return standard(await vocabulary(hass, language))
+    flow = standard(await vocabulary(hass, language))
+    # Include the English prompts in drafts for device-free simulation.
+    english = await vocabulary(hass, "en")
+    for step in flow["steps"]:
+        step["text_en"] = english[step["id"]]
+        if step.get("retry"):
+            step["retry_en"] = english["retry"]
+    return flow
 
 
 def standard(t: dict[str, str]) -> Flow:
@@ -268,7 +406,8 @@ def validate(flow: Flow) -> None:
     """Require a bounded DAG with an explicit destination on every branch."""
     if (
         not isinstance(flow, dict)
-        or set(flow) != {"schema", "steps", "start"}
+        or set(flow) - {"auto_repeat"} != {"schema", "steps", "start"}
+        or type(flow.get("auto_repeat", True)) is not bool
         or type(flow["schema"]) is not int
         or flow["schema"] != 1
         or not isinstance(flow["steps"], list)
@@ -291,19 +430,30 @@ def validate(flow: Flow) -> None:
         graph[key] = edges
         _sentence(step.get("text"))
         kind = step.get("expect")
-        allowed = {"id", "text", "expect"}
+        allowed = {"id", "text", "text_en", "expect"}
+        if "text_en" in step:
+            _sentence(step["text_en"])
         if kind == "end":
             allowed.add("decision")
             if type(step.get("decision", False)) is not bool:
                 raise ValueError
         else:
             allowed.update(
-                ("seconds", "retry", "timeout", "requires_delivery", "blocked")
+                (
+                    "seconds",
+                    "retry",
+                    "retry_en",
+                    "timeout",
+                    "requires_delivery",
+                    "blocked",
+                )
             )
             if type(step.get("seconds")) is not int or not 1 <= step["seconds"] <= 30:
                 raise FlowError("seconds")
             if step.get("retry", "") != "":
                 _sentence(step["retry"])
+            if "retry_en" in step:
+                _sentence(step["retry_en"])
             edges.append(step.get("timeout"))
             if type(step.get("requires_delivery", False)) is not bool:
                 raise ValueError
