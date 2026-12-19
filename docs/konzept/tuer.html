@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="de">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Türassistent · Interaktiver Entwurf</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f1f5f7;
+      color: #173044;
+      font:
+        16px/1.45 Arial,
+        sans-serif;
+    }
+    main,
+    header {
+      max-width: 1080px;
+      margin: auto;
+      padding: 16px 24px;
+    }
+    header,
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    header {
+      color: #496270;
+      font-size: 14px;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 28px;
+    }
+    h2 {
+      font-size: 19px;
+    }
+    small,
+    .hint {
+      color: #526774;
+      font-size: 14px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.28fr 1fr;
+      gap: 24px;
+      margin-top: 18px;
+    }
+    section,
+    details {
+      background: white;
+      border: 1px solid #d5e0e6;
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+    summary,
+    button,
+    select {
+      cursor: pointer;
+    }
+    summary {
+      font-weight: bold;
+      min-height: 44px;
+      line-height: 1.5;
+      padding: 10px 0;
+    }
+    button,
+    select,
+    input,
+    textarea {
+      font: inherit;
+      border: 1px solid #b5c8d1;
+      background: white;
+      color: inherit;
+      padding: 10px;
+      border-radius: 10px;
+      min-height: 44px;
+      max-width: 100%;
+    }
+    button {
+      color: #075d75;
+      font-weight: bold;
+    }
+    button:hover {
+      background: #e2f1f6;
+    }
+    .primary,
+    button.primary:hover {
+      background: #006b78;
+      color: white;
+      border-color: #006b78;
+    }
+    input,
+    textarea {
+      width: 100%;
+      margin-top: 5px;
+    }
+    textarea {
+      resize: vertical;
+      display: block;
+    }
+    label {
+      display: block;
+      font-weight: bold;
+      margin: 12px 0 6px;
+    }
+    label > * {
+      font-weight: normal;
+    }
+    .tag,
+    .num {
+      background: #d6f3eb;
+      color: #086050;
+      font-weight: bold;
+      font-size: 13px;
+      border-radius: 20px;
+      padding: 5px 10px;
+    }
+    .num {
+      margin-right: 8px;
+    }
+    nav {
+      display: flex;
+      border-bottom: 1px solid #ccdce3;
+      margin: 10px 0 14px;
+    }
+    nav button {
+      flex: 1;
+      background: none;
+      border: 0;
+      border-bottom: 3px solid transparent;
+      border-radius: 0;
+      color: #526774;
+    }
+    nav [aria-pressed="true"] {
+      color: #006b78;
+      border-color: #006b78;
+    }
+    nav {
+      display: none;
+    }
+    .bubble {
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: #edf3f7;
+      margin: 12px 24px 12px 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .visitor {
+      background: #d6f3eb;
+      margin: 12px 0 12px 24px;
+    }
+    .notice {
+      color: #784407;
+      background: #fff2d6;
+      padding: 10px;
+      border-radius: 10px;
+      font-size: 14px;
+      margin: 10px 0;
+    }
+    form input {
+      margin: 0;
+      min-width: 0;
+    }
+    .examples {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .examples button {
+      font-size: 14px;
+    }
+    details select {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      margin-top: 5px;
+    }
+    aside section {
+      position: sticky;
+      top: 10px;
+    }
+    :focus-visible {
+      outline: 3px solid #bc5100;
+      outline-offset: 2px;
+    }
+    @media (max-width: 760px) {
+      main,
+      header {
+        padding: 10px 14px;
+      }
+      header {
+        font-size: 13px;
+      }
+      h1 {
+        font-size: 23px;
+      }
+      .grid {
+        display: block;
+        margin: 0;
+      }
+      nav {
+        display: flex;
+      }
+      body[data-view="edit"] aside,
+      body[data-view="test"] article {
+        display: none;
+      }
+      section,
+      details {
+        padding: 13px;
+      }
+      select {
+        max-width: 58%;
+      }
+    }
+  </style>
+  <body data-view="edit">
+    <header>
+      ChatAssistant　/　Türklingel <span class="tag">Entwurf · offline</span>
+    </header>
+    <main>
+      <div class="row">
+        <h1>Türassistent</h1>
+        <button id="reset">Zurücksetzen</button>
+      </div>
+      <nav aria-label="Ansicht">
+        <button aria-pressed="true" id="edit">Ablauf</button
+        ><button aria-pressed="false" id="test">Probelauf</button>
+      </nav>
+      <div class="grid">
+        <article>
+          <section>
+            <div class="row">
+              <strong
+                ><label for="mode" style="margin: 0">Übernahme</label></strong
+              >
+              <select id="mode">
+                <option>Aus</option>
+                <option>Auf Abruf</option>
+                <option>Nach X Sekunden</option>
+                <option selected>Autonom</option>
+              </select>
+            </div>
+            <p class="notice">Eufy T8200 · Audiotest ausstehend<br>Autonom erst nach bestandener Prüfung</p>
+            <div hidden id="delay">
+              <label
+                >Wartezeit in Sekunden<input
+                  type="number"
+                  value="15"
+                  min="1"
+                  max="60"
+              /></label>
+            </div>
+            <p class="hint" id="explain">Sofort über die Klingel sprechen und zuhören · ohne Tablet.</p>
+          </section>
+          <section>
+            <h2>Standard-Haushalt</h2>
+            <label
+              ><span class="num">1</span>Wer steht vor der Tür?
+              <textarea id="hello" rows="2">
+Hallo, hier ist der KI-Türassistent. Wer ist da?</textarea>
+            </label>
+            <p class="hint">Danach zuhören · 10 Sekunden</p>
+            <label
+              ><span class="num">2</span>Wenn kein Paketdienst antwortet
+              <input id="who" value="Zu wem möchten Sie?"
+            /></label>
+            <label
+              ><span class="num">3</span>Nach der Antwort
+              <input id="wait" value="Bitte warten Sie einen Moment."
+            /></label>
+            <p class="hint">Im Haus nachfragen · Tür bleibt zu</p>
+          </section>
+          <details id="parcel">
+            <summary>Wenn ein Paketdienst antwortet</summary>
+            <label
+              >Dienste, durch Komma getrennt<textarea id="services" rows="2">
+DHL, DPD, GLS, Hermes, UPS, Amazon</textarea>
+            </label>
+            <label>Für dieses Profil
+              <select id="policy">
+                <option value="A">A · Bewohner entscheiden</option>
+                <option value="B">B · Sendung erwartet</option>
+                <option value="C">C · Sendung und Bildhinweis</option>
+              </select>
+            </label>
+            <label>Im Probelauf simulieren
+              <select id="evidence">
+                <option value="none">Kein sicherer Hinweis</option>
+                <option value="today">Passende Sendung heute</option>
+                <option value="both">Sendung + Frigate-Paket</option>
+              </select>
+            </label>
+            <label>Dienst erfragen<input id="carrier" value="Für welchen Dienst liefern Sie?"></label>
+            <label>Danach fragen<input id="signature" value="Brauchen Sie eine Unterschrift?"></label>
+            <label
+              >Ablage nur nach Freigabe<textarea id="drop" rows="2">
+Sie können das Paket hinter dem Haus ablegen.</textarea>
+            </label>
+            <span class="tag">Weiter zuhören · 12 Sekunden</span>
+            <label
+              >Bei Unterschrift, Postident, Nachnahme oder Zoll<textarea
+                id="help"
+                rows="2"
+              >
+Bitte warten Sie. Ich rufe jemanden.</textarea>
+            </label>
+            <label
+              >Bei „Vor der Tür abstellen?“<textarea id="loss" rows="3">
+Bitte nicht vor der Tür abstellen. Klären Sie bei Verlust die Haftung mit Ihrem Dienst.</textarea>
+            </label>
+          </details>
+          <details>
+            <summary>Nach jeder Antwort im Haus melden</summary>
+            <label
+              >Ziele im Probelauf<select id="target">
+                <option>Küche + Flur</option>
+                <option>Küche</option>
+                <option>Keine</option>
+              </select></label
+            >
+            <label
+              >Rückfrage innen<input id="question" value="Tür öffnen?"
+            /></label>
+            <label
+              >Bei Stille<input
+                id="repeat"
+                value="Könnten Sie das bitte wiederholen?"
+            /></label>
+            <p class="hint">Lokale Lautsprecher · ohne Namen</p>
+            <p class="notice">
+              Verlässt das Haus · Echo, Push und Telegram sind aus.
+            </p>
+          </details>
+        </article>
+        <aside>
+          <section>
+            <div class="row">
+              <h2>Probelauf</h2>
+              <button id="restart">Neu starten</button>
+            </div>
+            <p class="hint">Klingel ohne Tablet · reine Textvorschau</p>
+            <div id="chat" role="log" aria-label="Gespräch"></div>
+            <div id="inside" hidden>
+              <button id="yes">Ja</button> <button id="no">Nein</button>
+            </div>
+            <div id="outside">
+              <form class="row">
+                <input
+                  aria-label="Antwort des Besuchs"
+                  placeholder="Antwort eingeben"
+                  required
+                  maxlength="160"
+                  id="reply"
+                /><button class="primary">Senden</button>
+              </form>
+              <div class="examples">
+                <button>Privatbesuch</button><button>Paket</button><button>DHL</button><button>Nein</button
+                ><button>Unterschrift nötig</button><button>Vor der Tür?</button
+                ><button>Stille</button>
+              </div>
+            </div>
+            <p class="notice">
+              Nur Simulation · kein Mikrofon, kein Versand, kein Türöffner
+            </p>
+          </section>
+        </aside>
+      </div>
+    </main>
+    <script>
+      const el = (id) => document.getElementById(id),
+        value = (id) => el(id).value.trim();
+      let state, retried;
+      function controls(mode) {
+        el("inside").hidden = mode !== "inside";
+        el("outside").hidden = mode !== "outside";
+      }
+      function end(message) {
+        state = "end";
+        line(message, "notice");
+        controls("end");
+      }
+      el("yes").onclick = () =>
+        end("Am entsperrten Handy bestätigen · Tür bleibt zu");
+      el("no").onclick = () => end("Abgelehnt · Tür bleibt zu");
+      function line(text, css = "bubble") {
+        const entry = document.createElement("p");
+        entry.className = css;
+        entry.textContent = text;
+        el("chat").append(entry);
+      }
+      function start() {
+        controls("outside");
+        retried = false;
+        state = "first";
+        el("chat").replaceChildren();
+        el("reply").value = "";
+        line(value("hello"));
+      }
+      function handover() {
+        line(value("help"));
+        end("Bewohner rufen · Tür bleibt zu");
+      }
+      function turn(text) {
+        if (!text) return;
+        if (state === "end" || state === "inside") return;
+        if (text === "Stille") {
+          if (["carrier", "signature"].includes(state)) return handover();
+          if (!retried && ["first", "second"].includes(state)) {
+            retried = true;
+            line(value("repeat"));
+          } else end("Zeit abgelaufen · Ende, Tür bleibt zu");
+          return;
+        }
+        retried = false;
+        line(text, "bubble visitor");
+        const words = text.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+        const normalize = (s) =>
+          s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ");
+        const answer = normalize(text);
+        const services = value("services").split(",").map(normalize).filter(Boolean);
+        const service = services.some((s) => (" " + answer + " ").includes(" " + s + " "));
+        const certain = services.some((s) =>
+          [s, "ich bin von " + s, "ich bin vom " + s].includes(answer),
+        );
+        const followup = ["parcel", "warning"].includes(state);
+        const parcel = followup || service || words.includes("paket") ||
+          ["carrier", "signature"].includes(state);
+        const help =
+          /unterschrift|postident|nachnahme|zoll|unterschreiben/i.test(text);
+        const front = /vor (der (haus)?tür|die (haus)?tür)/i.test(text);
+        const route = help
+          ? "Hilfe nötig"
+          : front
+            ? "Ablagefrage"
+            : parcel
+              ? "Paketdienst"
+              : state === "first"
+                ? "Besuch gemeldet"
+                : "Ziel genannt";
+        if (value("target") !== "Keine")
+          line(value("target") + " · " + route, "hint");
+        if (followup && /^danke[.!]?$/i.test(text)) {
+          end("Gespräch beendet · Tür bleibt zu");
+        } else if (help || state === "warning") {
+          handover();
+        } else if (front) {
+          line(value("loss"));
+          line("Weiter zuhören · 12 Sekunden", "hint");
+          state = "warning";
+        } else if (state === "parcel") {
+          handover();
+        } else if (state === "signature") {
+          const policy = value("policy");
+          const evidence = value("evidence");
+          const allowed = (policy === "B" && ["today", "both"].includes(evidence)) ||
+            (policy === "C" && evidence === "both");
+          if (answer !== "nein" || !allowed) {
+            line(answer !== "nein" ? "Klärung nötig" :
+              policy === "A" ? "Profil A · keine automatische Ablage" :
+              "Hinweise reichen nicht aus", "hint");
+            handover();
+          } else {
+            line("Profil " + policy + " · Hinweise passen", "hint");
+            line(value("drop"));
+            line("Weiter zuhören · 12 Sekunden", "hint");
+            state = "parcel";
+          }
+        } else if (certain) {
+          line(value("signature"));
+          state = "signature";
+        } else if (service || state === "carrier") {
+          handover();
+        } else if (parcel) {
+          line(value("carrier"));
+          state = "carrier";
+        } else if (state === "first") {
+          line(value("who"));
+          state = "second";
+        } else {
+          line(value("wait"));
+          line(
+            "Innen-Echo · " + value("question") + " Ja erfordert Bestätigung am entsperrten Handy.",
+            "notice",
+          );
+          state = "inside";
+          controls("inside");
+        }
+      }
+      for (const id of ["edit", "test"])
+        el(id).onclick = () => {
+          document.body.dataset.view = id;
+          for (const tab of ["edit", "test"])
+            el(tab).setAttribute("aria-pressed", String(tab === id));
+        };
+      el("mode").onchange = () => {
+        const index = el("mode").selectedIndex;
+        el("delay").hidden = index !== 2;
+        el("explain").textContent = [
+          "Kein Gespräch. Vorschau bleibt verfügbar.",
+          "Erst nach „KI übernimmt“.",
+          "Nur wenn niemand annimmt.",
+          "Sofort über die Klingel sprechen und zuhören · ohne Tablet.",
+        ][index];
+      };
+      el("reset").onclick = () => location.reload();
+      el("restart").onclick = start;
+      document.querySelector("article").oninput = start;
+      document.querySelector("form").onsubmit = (e) => {
+        e.preventDefault();
+        turn(value("reply"));
+        el("reply").value = "";
+      };
+      document
+        .querySelectorAll(".examples button")
+        .forEach((b) => (b.onclick = () => turn(b.textContent)));
+      start();
+    </script>
+  </body>
+</html>
