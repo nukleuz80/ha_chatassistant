@@ -374,3 +374,35 @@ async def test_call_declines_unavailable_station_and_late_signals(
     assert manager.get_station(b.station_id).status == STATUS_IDLE
     assert not manager._sessions
     assert not manager._ring_timers
+
+
+async def test_manual_station_name_survives_reload(
+    hass: HomeAssistant, hass_ws_client: Callable[..., Awaitable[Any]]
+) -> None:
+    """A stale registration cannot replace an explicit name after a reload."""
+    entry = await _setup(hass, show_user_name=False)
+    card = await _card(hass_ws_client, "station_a", "Tablet")
+    renamed = await card.cmd(
+        "chatassistant/rename", station_id=card.station_id, name="Kitchen"
+    )
+    assert renamed["result"]["success"]
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    fresh = Card(await hass_ws_client(), card.station_id)
+    reg = await fresh.cmd(
+        "chatassistant/register", station_id=card.station_id, name="Tablet"
+    )
+    assert reg["result"]["my_label"] == "Kitchen"
+    assert reg["result"]["manual_name"] == "Kitchen"
+    known = entry.runtime_data.session_manager.quiet.stations
+    assert known[card.station_id]["name"] == "Kitchen"
+
+    reset = await fresh.cmd(
+        "chatassistant/rename", station_id=card.station_id, name="Tablet", manual=False
+    )
+    assert reset["result"]["success"]
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    reg = await fresh.cmd(
+        "chatassistant/register", station_id=card.station_id, name="Tablet 2"
+    )
+    assert reg["result"]["my_label"] == "Tablet 2"
+    assert reg["result"]["manual_name"] is None

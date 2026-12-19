@@ -619,8 +619,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
     def _remember_station(self, station_id: str, name: str) -> None:
         return self.stations._remember_station(station_id, name)
 
-    def rename_station(self, station_id: str, name: str) -> bool:
-        return self.stations.rename_station(station_id, name)
+    def rename_station(
+        self, station_id: str, name: str, *, manual: bool = True
+    ) -> bool:
+        return self.stations.rename_station(station_id, name, manual=manual)
 
     def announce_call(
         self,

@@ -246,3 +246,94 @@ test("a card station keeps ringing across view changes until global mode is enab
   assert.equal(runtime.allowsIncoming("call"), false);
   assert.deepEqual(events, ["start", "start", "remove"]);
 });
+
+test("#381 registration restores the manual badge across reloads and allows reset", async () => {
+  const { storage, context } = await openTab({ auto_register: true });
+  const commands = [];
+  const input = { focus() {}, select() {} };
+  const badge = { style: {}, insertAdjacentElement() {} };
+  context.document.createElement = () => ({ remove() {}, querySelector: () => ({}) });
+  const { Client, Card } = vm.runInNewContext(`
+    const CA_VERSION = 'test', CA_PROTOCOL = 1;
+    ${section("class SignalingClient {", "class RoomSignalingClient {")}
+    class Badge {
+      ${section("  _ensureUniqueName() {", "  _renderHeaderBadges() {")}
+      _renderHeaderBadges() {}
+      _escape(value) { return value; }
+    }
+    ({ Client: SignalingClient, Card: Badge })
+  `, context);
+  const card = Object.assign(new Card(), context.caStationIdentity());
+  const connection = {
+    async sendMessagePromise(msg) {
+      commands.push({ ...msg });
+      if (msg.type === "chatassistant/register") {
+        return { manual_name: "Kitchen", my_label: "Kitchen (User)" };
+      }
+    },
+    async subscribeMessage() { return () => {}; },
+    addEventListener() {},
+  };
+  card._signaling = new Client({ connection }, card._stationId, card._stationName,
+    (event) => {
+      if (event.event_type !== "init_info") return;
+      card._myLabel = event.my_label;
+      card._restoreStationName(event.manual_name);
+    });
+  assert.equal(await card._signaling.init(), true);
+  assert.equal(card._shownName(), "Kitchen (User)");
+  card._stations = [{ station_id: "a", device_name: "Kitchen" }];
+  card._ensureUniqueName();
+  assert.equal(commands.some((msg) => msg.type === "chatassistant/rename"), false);
+  const reloaded = await openTab({ auto_register: true }, storage);
+  assert.equal(reloaded.registrations[0].name, "Kitchen");
+  assert.equal(reloaded.context.caStationIdentity()._stationNameManual, true);
+
+  // Legacy stores have no manual marker. Only a browser with an explicit choice imports it.
+  card._restoreStationName(null);
+  assert.deepEqual(commands.at(-1), {
+    type: "chatassistant/rename", station_id: card._stationId, name: "Kitchen", manual: true,
+  });
+  card.shadowRoot = { getElementById: (id) => id === "stationBadge" ? badge : input };
+  card._startRename();
+  input.value = "";
+  input.onkeydown({ key: "Enter" });
+  assert.deepEqual(commands.at(-1), {
+    type: "chatassistant/rename", station_id: card._stationId, name: "iPad", manual: false,
+  });
+  assert.equal(context.caStationIdentity()._stationNameManual, false);
+  assert.equal(context.caStationIdentity()._stationNameAuto, true);
+});
+
+test("#381 an edit in a second tab reaches the station socket exactly once", async () => {
+  const { context } = await openTab({ auto_register: true });
+  const { Tabs, Badge } = vm.runInNewContext(`
+    ${section("class CaStationTabs {", "class ChatAssistantRuntime {")}
+    class Badge {
+      ${section("  _applyStationName(", "  // Tap the name chip")}
+      _renderHeaderBadges() {}
+    }
+    ({ Tabs: CaStationTabs, Badge })
+  `, context);
+  const sent = [];
+  function tab(leader) {
+    const engine = Object.assign(new Badge(), context.caStationIdentity());
+    const tabs = Object.assign(Object.create(Tabs.prototype), {
+      leader, station: engine._stationId, user: "test", abort: new AbortController(),
+      rt: { engine },
+    });
+    engine._rt = { tabs };
+    if (leader) engine._signaling = { async rename(...args) { sent.push(args); } };
+    return tabs;
+  }
+  const main = tab(true);
+  const other = tab(false);
+  main.channel = { postMessage: (msg) => other.receive(msg) };
+  other.channel = { postMessage: (msg) => main.receive(msg) };
+  other.rt.engine._applyStationName("Desk", true);
+  assert.equal(main.rt.engine._stationName, "Desk");
+  assert.deepEqual(sent, [["Desk", true]]);
+  main.rt.engine._applyStationName("iPad", false);
+  assert.equal(other.rt.engine._stationNameManual, false);
+  assert.deepEqual(sent, [["Desk", true], ["iPad", false]]);
+});

@@ -207,6 +207,7 @@ async def ws_register_station(
             "success": True,
             "station_id": station_id,
             "my_label": registered.label,
+            "manual_name": manager.quiet.manual_name(station_id),
             "stations": manager.list_stations(user.id if user is not None else None),
             "my_nabu_url": manager.get_my_nabu_url()
             if (user is not None and user.is_admin)
@@ -235,6 +236,7 @@ async def ws_register_station(
 @ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/rename",
+        vol.Optional("manual", default=True): bool,
         vol.Required("station_id"): cv.string,
         vol.Required("name"): vol.All(str, vol.Length(max=200)),
     }
@@ -251,7 +253,10 @@ async def ws_rename_station(
     if not name:
         connection.send_error(msg["id"], "invalid_name", "Name must not be empty")
         return
-    success = _get_manager(hass).rename_station(msg["station_id"], name)
+    manager = _get_manager(hass)
+    success = manager.rename_station(msg["station_id"], name, manual=msg["manual"])
+    if success:
+        await manager.quiet.async_flush()
     connection.send_result(msg["id"], {"success": success, "name": name})
 
 
