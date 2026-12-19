@@ -2,20 +2,18 @@
 
 # Fehler melden
 
-Als Administrator öffnest du in der Karte **Einstellungen → Datenschutz → Fehler melden**. Wenn das Senden einer Messenger-Textnachricht scheitert, findest du den Knopf auch direkt in der Fehlermeldung.
+Als Administrator öffnest du in der Karte **Einstellungen → Hilfe & Kontakt → Fehler melden**. Wenn das Senden einer Messenger-Textnachricht scheitert, findest du den Knopf auch direkt in der Fehlermeldung.
 
 1. Prüfe den vollständigen Bericht in der Vorschau. Ergänze oben, was du getan hast, was du erwartet hast und was passiert ist. Entferne Angaben, die du nicht teilen möchtest.
 2. **Kopieren** legt den bearbeiteten Text in die Zwischenablage. Du kannst die Vorschau auch einfach schließen.
 3. **Auf GitHub öffnen** überträgt den Text als Teil der Adresse an GitHub. Diese Adresse kann im Browserverlauf stehen. Bei mehr als 2.000 Zeichen in der fertigen Adresse kopiert die Karte den Text und öffnet ein leeres Issue. Füge den Text dort ein und ergänze einen Titel.
 4. Erst wenn du das Issue auf GitHub abschickst, wird es öffentlich. **Eigene Ergänzungen werden nicht geschwärzt.** Lass Namen, Nachrichten, Telefonnummern und Zugangsdaten weg.
 
-## Einen bestimmten Eintrag melden
+## Hilfe & Kontakt
 
-Unter **Anrufe**, **Letzte Festnetz-Anrufe**, **Protokolle** und **Letzte Klingel-Ereignisse** öffnet **Fehler melden** die allgemeine Vorschau. Für einen konkreten Eintrag wähle **Diesen Fehler melden** direkt in der Zeile. Bei Festnetz-Anrufen und Klingel-Ereignissen ist das der Knopf mit dem Käfer-Symbol.
+Unter **Einstellungen → Hilfe & Kontakt** kannst du mit **Idee / Frage auf GitHub** ein [neues Issue in ChatAssistant](https://github.com/nukleuz80/ha_chatassistant/issues/new/choose) in einem neuen Fenster öffnen. Dabei wird kein Fehlerbericht übertragen. Die Links zur **Matrix-Gruppe** und zu **Discord** erscheinen, sobald die Einladungslinks hinterlegt sind.
 
-Im Abschnitt `context` kennzeichnet `"selected": true` den gewählten Eintrag. Dazu kommen bis zu zwei sichtbare Einträge davor und danach in der angezeigten Reihenfolge. Ein Suchfilter bleibt berücksichtigt. Bei **Letztes Protokoll** auf der Startseite wird nur dieser eine Eintrag übernommen.
-
-Die Zeilen enthalten technische Angaben wie Anrufstatus, Push-Ergebnis oder Zeilenzahl. Namen, Rufnummern, Kennungen, Zeitstempel, Gesprächsinhalte und Zusammenfassungen bleiben außen vor.
+Nur Administratoren sehen **Fehler melden**. Einträge aus Anruflisten, Gesprächsprotokollen und Klingel-Ereignissen werden nicht in den Bericht übernommen.
 
 ## Was enthält die Vorschau?
 
