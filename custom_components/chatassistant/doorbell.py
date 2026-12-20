@@ -8,10 +8,12 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from functools import partial
+import hmac
 from importlib import import_module
 import json
 import logging
 import re
+import secrets
 import time
 from typing import Any, cast
 import uuid
@@ -53,6 +55,7 @@ from .door_dialog import REPLY_PREFIX, Dialog
 from .door_flow import DoorFlows
 from .messenger.base import OutgoingMedia
 from .privacy import redact_sensitive_text
+from .push import phone_targets
 from .runtime_data import get_runtime_data
 from .transcription import Transcriber
 from .transcripts import (
@@ -488,7 +491,9 @@ def normalize_profiles(options: dict[str, Any]) -> list[DoorbellProfile]:
     return [profile for profile in profiles if profile.valid]
 
 
-def push_data(hass: HomeAssistant, profile: DoorbellProfile) -> dict[str, Any]:
+def push_data(
+    hass: HomeAssistant, profile: DoorbellProfile, unlock_token: str | None
+) -> dict[str, Any]:
     """Companion-app notification: picture, live camera, buttons, time-sensitive."""
     image = (
         f"/api/image_proxy/{profile.image_entity}"
@@ -500,10 +505,10 @@ def push_data(hass: HomeAssistant, profile: DoorbellProfile) -> dict[str, Any]:
     actions: list[dict[str, Any]] = [
         {"action": "URI", "title": "Ansehen", "uri": open_url},
     ]
-    if profile.notify_unlock and profile.unlock_script:
+    if unlock_token:
         actions.append(
             {
-                "action": f"{PUSH_UNLOCK_PREFIX}{profile.id}",
+                "action": f"{PUSH_UNLOCK_PREFIX}{profile.id}_{unlock_token}",
                 "title": "Tür öffnen",
                 "destructive": True,
                 "authenticationRequired": True,
@@ -1531,6 +1536,7 @@ class DoorbellManager:
         self.profiles: list[DoorbellProfile] = []
         self._unsubs: dict[str, CALLBACK_TYPE] = {}
         self._active: dict[str, dict[str, Any]] = {}
+        self._unlocks: dict[str, tuple[str, asyncio.TimerHandle]] = {}
         self._last_events: dict[str, str] = {}
         self._camera_prepared_at: dict[str, float] = {}
         self._camera_preparing: set[str] = set()
@@ -1759,8 +1765,18 @@ class DoorbellManager:
             )
         if not profile.notify_targets:
             return stations, None
+        token = None
+        if not test and profile.notify_unlock and profile.unlock_script:
+            if previous := self._unlocks.pop(profile.id, None):
+                previous[1].cancel()
+            # Keep the separator unambiguous even for IDs containing underscores.
+            token = secrets.token_urlsafe(24).replace("_", ".")
+            expiry = self.hass.loop.call_later(
+                PUSH_UNLOCK_WINDOW_S, self._unlocks.pop, profile.id, None
+            )
+            self._unlocks[profile.id] = (token, expiry)
         return stations, self.hass.async_create_task(
-            self._async_push(profile, ring_id, test=test),
+            self._async_push(profile, ring_id, token, test=test),
             name=f"chatassistant_doorbell_push_{profile.id}",
         )
 
@@ -1797,14 +1813,19 @@ class DoorbellManager:
         return {"profile": profile.id, "stations": stations, "push": results}
 
     async def _async_push(
-        self, profile: DoorbellProfile, ring_id: str, *, test: bool = False
+        self,
+        profile: DoorbellProfile,
+        ring_id: str,
+        token: str | None,
+        *,
+        test: bool = False,
     ) -> list[dict[str, str]]:
         """Phone push for when no HA page is open (v2.56.0).
 
         Each result is fired as action ``push`` so the logbook shows whether
         Home Assistant accepted the notification (v2.64.1).
         """
-        data = push_data(self.hass, profile)
+        data = push_data(self.hass, profile, token)
         if test:
             data["title"] = f"{data['title']} (Test)"
         results: list[dict[str, str]] = []
@@ -1845,8 +1866,7 @@ class DoorbellManager:
             )
         return results
 
-    @callback
-    def _on_push_action(self, event: Event) -> None:
+    async def _on_push_action(self, event: Event) -> None:
         """Route a visit reply or a separate, time-limited ring unlock."""
         action = str(event.data.get("action") or "")
         # Only the manager listens between visits, to diagnose late actions.
@@ -1862,7 +1882,14 @@ class DoorbellManager:
             return
         if not action.startswith(PUSH_UNLOCK_PREFIX):
             return
-        profile_id = action.removeprefix(PUSH_UNLOCK_PREFIX)
+        profile_id, _, token = action.removeprefix(PUSH_UNLOCK_PREFIX).rpartition("_")
+        pending = self._unlocks.get(profile_id)
+        if (
+            pending is None
+            or not token.isascii()
+            or not hmac.compare_digest(token, pending[0])
+        ):
+            return
         profile = next((p for p in self.profiles if p.id == profile_id), None)
         if (
             profile is None
@@ -1871,14 +1898,23 @@ class DoorbellManager:
             or not profile.unlock_script
         ):
             return
+        user_id = event.context.user_id
+        if user_id is not None and not any(
+            phone.user_id == user_id and phone.service in profile.notify_targets
+            for phone in phone_targets(self.hass)
+        ):
+            user = await self.hass.auth.async_get_user(user_id)
+            if user is None or not user.is_admin:
+                return
+        # A newer ring, reload or another reply may have intervened during lookup.
+        if self._unlocks.get(profile_id) is not pending:
+            return
+        self._unlocks.pop(profile_id)
+        pending[1].cancel()
         payload = self._active.get(profile.id)
-        age = time.time() - float((payload or {}).get("ring_changed_at") or 0)
-        if payload is None or age > PUSH_UNLOCK_WINDOW_S:
-            _LOGGER.warning(
-                "Doorbell %s: push unlock ignored, ring is %.0f s old",
-                profile.name,
-                age,
-            )
+        if payload is None or not (
+            0 <= time.time() - payload["ring_changed_at"] < PUSH_UNLOCK_WINDOW_S
+        ):
             return
         _LOGGER.info("Doorbell %s: door opened from phone push", profile.name)
         self.hass.async_create_task(
@@ -1984,6 +2020,9 @@ class DoorbellManager:
         if self._action_unsub is not None:
             self._action_unsub()
             self._action_unsub = None
+        for _, expiry in self._unlocks.values():
+            expiry.cancel()
+        self._unlocks.clear()
         self._active.clear()
         self._last_events.clear()
 

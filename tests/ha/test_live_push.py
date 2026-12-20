@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from pytest_homeassistant_custom_component.common import (
@@ -219,3 +220,32 @@ async def test_push_ring_all_and_old_notify_option(
     assert b.of("call_claimed_by_peer") and c.of("call_claimed_by_peer")
     assert a.of("call_rejected")[-1]["reason"] == "all_declined"
     assert not a.of("chat_message")
+
+
+async def test_landline_push_token(
+    hass: HomeAssistant, phones: Phones, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The decline button is valid once for the current landline call."""
+    from custom_components.chatassistant.telephony import PhoneCall
+
+    await _setup(hass)
+    manager = hass.data[DOMAIN]["session_manager"]
+    phones.add("Test", "mobile_app_test", None, "Android")
+    manager.push.configure(["mobile_app_test"], False, ["incoming"], [])
+    hangup = AsyncMock()
+    monkeypatch.setattr(manager.phone, "async_hangup", hangup)
+    call = PhoneCall("test.1", "in", "", "", 0)
+    manager.push.phone_incoming(call, set())
+    await hass.async_block_till_done()
+    action = phones.pushes()[0]["data"]["actions"][-1]["action"]
+    base = f"CA_P|{call.key}"
+    assert action.startswith(base + "|")
+    for value in (base, base + "|x", base + "|other"):
+        await _press(hass, value)
+    hangup.assert_not_awaited()
+    await _press(hass, action)
+    await _press(hass, action)
+    hangup.assert_awaited_once_with(call.key)
+    manager.push.phone_done(call)
+    await hass.async_block_till_done()
+    assert len(phones.clears("mobile_app_test")) == 1

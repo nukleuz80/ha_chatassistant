@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.chatassistant.const import CONF_DOORBELL_PROFILES
 from custom_components.chatassistant.logbook import async_describe_events
-from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.core import Context, HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.setup import async_setup_component
 
@@ -151,3 +152,57 @@ async def test_test_doorbell_service(hass: HomeAssistant) -> None:
         await hass.services.async_call(
             DOMAIN, "test_doorbell", {"profile_id": "nope"}, blocking=True
         )
+
+
+@pytest.mark.parametrize("sender", ["recipient", "admin", None])
+async def test_unlock_once_per_ring(
+    hass: HomeAssistant, hass_admin_user: Any, sender: str | None
+) -> None:
+    """Only the current button is accepted, once, for an eligible sender."""
+    pushes, scripts = await _setup(hass, unlock=True)
+    service = _profile(True)["push"]["targets"][0]
+    MockConfigEntry(
+        domain="mobile_app",
+        data={
+            "device_name": service.removeprefix("notify.mobile_app_"),
+            "user_id": "recipient",
+        },
+    ).add_to_hass(hass)
+    hass.states.async_set(RING, "on")
+    await hass.async_block_till_done()
+    action = pushes[0].data["data"]["actions"][1]["action"]
+    base = "CA_DOOR_UNLOCK_doorbell_primary"
+    assert action.startswith(base + "_")
+    event = "mobile_app_notification_action"
+    for value in (base, base + "_other", base + "_ä"):
+        hass.bus.async_fire(event, {"action": value})
+    hass.bus.async_fire(event, {"action": action}, context=Context(user_id="other"))
+    await hass.async_block_till_done()
+    assert scripts == []
+    user_id = hass_admin_user.id if sender == "admin" else sender
+    for _ in range(2):
+        hass.bus.async_fire(event, {"action": action}, context=Context(user_id=user_id))
+    await hass.async_block_till_done()
+    assert len(scripts) == 1
+
+
+async def test_unlock_expiry_and_replacement(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A new ring replaces the previous button and starts a fresh window."""
+    pushes, scripts = await _setup(hass, unlock=True)
+    for state in ("on", "off", "on"):
+        hass.states.async_set(RING, state)
+        await hass.async_block_till_done()
+    first, second = [p.data["data"]["actions"][1]["action"] for p in pushes]
+    assert first != second
+    event = "mobile_app_notification_action"
+    hass.bus.async_fire(event, {"action": first})
+    await hass.async_block_till_done()
+    assert scripts == []
+    clock = Mock()
+    clock.time.return_value = hass.states.get(RING).last_changed.timestamp() + 180
+    monkeypatch.setattr("custom_components.chatassistant.doorbell.time", clock)
+    hass.bus.async_fire(event, {"action": second})
+    await hass.async_block_till_done()
+    assert scripts == []
