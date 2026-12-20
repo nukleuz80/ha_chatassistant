@@ -219,7 +219,10 @@ async def test_room_friends(
     lst = (await a.cmd("chatassistant/friends/list"))["result"]["friends"]
     assert [f["name"] for f in lst] == ["Max"], lst
 
-    shared = await b.cmd("chatassistant/friends/add_room", room_id="ca-zzzz-yyyy-xxxx", name="Oma", shared=True)
+    room = {"room_id": "ca-zzzz-yyyy-xxxx", "name": "Oma", "shared": True}
+    denied = await b.cmd("chatassistant/friends/add_room", **room)
+    assert denied["error"]["code"] == "unauthorized"
+    shared = await a.cmd("chatassistant/friends/add_room", **room)
     assert shared["success"]
     assert {f["name"] for f in (await a.cmd("chatassistant/friends/list"))["result"]["friends"]} == {"Max", "Oma"}
 

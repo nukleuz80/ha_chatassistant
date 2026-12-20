@@ -136,10 +136,14 @@ async def test_snapshot_validation_storage_and_bridge_dispatch(
             ("not base64", "Invalid base64 image"),
             ("dGVzdA==", "Not a JPEG image"),
         ):
-            result = await a.cmd("chatassistant/save_snapshot", image=image)
+            result = await a.cmd(
+                "chatassistant/save_snapshot", station_id=a.station_id, image=image
+            )
             assert result["error"] == {"code": "invalid_image", "message": message}
 
-    invalid = await a.cmd("chatassistant/delete_snapshot", filename="../fixture.jpg")
+    invalid = await a.cmd(
+        "chatassistant/delete_snapshot", station_id=a.station_id, filename="../fixture.jpg"
+    )
     assert invalid["error"]["code"] == "invalid_filename"
 
     jpeg = b"\xff\xd8\xff\xd9"
@@ -160,6 +164,7 @@ async def test_snapshot_validation_storage_and_bridge_dispatch(
     ):
         saved = await a.cmd(
             "chatassistant/save_snapshot",
+            station_id=a.station_id,
             image=f"data:image/jpeg;base64,{base64.b64encode(jpeg).decode()}",
             peer_name="Visitor",
         )
@@ -173,7 +178,9 @@ async def test_snapshot_validation_storage_and_bridge_dispatch(
             bridge.assert_awaited_once_with(str(path), "Visitor")
 
         for removed in (True, False):
-            deleted = await a.cmd("chatassistant/delete_snapshot", filename=filename)
+            deleted = await a.cmd(
+                "chatassistant/delete_snapshot", station_id=a.station_id, filename=filename
+            )
             assert deleted["result"] == {"success": removed}
 
 
