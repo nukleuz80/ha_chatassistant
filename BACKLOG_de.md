@@ -164,6 +164,8 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1** | Neustart der Versionsnummern bei 1.0.0 (alte Releases/Tags gesichert und entfernt, Changelog in docs/archive) | Jan 20.12. | `v1.0.0-rc.1` | ✅ Erledigt |
 | **P2** | Schnellantworten im Türklingel-Push (#391) | Jan | `v1.0.0-rc.1` | ✅ Erledigt |
 | **P1 – Sicherheit** | Sicherheitscheck durch Jans Arbeitskollegen mit dessen KI (Funde vertraulich melden) | Jan 20.12. | vor 1.0.0 | ⏳ Offen |
+| **P2 – Marketing** | Ankündigung „Versionsnummern neu ab 1.0.0“ (Discussion/angeheftetes Issue, Hinweis an Fork @DIAZGZA: Sync fork genügt) – Text liegt bereit | Jan 20.12. | 01.01.2027 mit stabilem 1.0.0, nur nach abgeschlossenem Sicherheitscheck | ⏳ Offen |
+| **P2 – Design** | Alle Chats (Messenger-Reiter + Anruf-Chat) im WhatsApp-Stil: Blasen links/rechts, Haken, Uhrzeit in der Blase, Kopf mit Avatar, Eingabeleiste unten, Chatliste mit Vorschau – ohne fremdes Logo/Name/Muster/Farben, Farben aus HA-Theme | Jan 20.12. | nach Jans Screenshots, Codex (Label karte) | ⏳ Wartet auf Screenshots |
 | **P2 – Anrufe** | **Lautlos-Modus pro Station (ohne Klingelton/Ansage/Push-Ton) mit Dauer, auch für Nicht stören; Schalter + Dienst `chatassistant.set_quiet`** | Anrufe | – | ✅ Erledigt `v2.31.0` |
 | **P2 – Anrufe** | **Kontakte und Messenger-Chats stummschalten (8 h/1 Woche/immer), 🔕 in der Liste, pro Benutzer** | Anrufe/Messenger | `v2.35.5` | ✅ Erledigt `v2.35.5` |
 | **P3 – Anrufe** | **Hauskonferenz: Teilnehmer für mich leiser/stumm, Gastgeber „Alle anderen stummschalten“** | Konferenz | `v2.35.5` | ✅ Erledigt `v2.35.5` |
