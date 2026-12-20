@@ -164,6 +164,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1** | Version numbers restarted at 1.0.0 (old releases/tags backed up and removed, changelog in docs/archive) | Jan 20.12. | `v1.0.0-rc.1` | ✅ Done |
 | **P2** | Quick replies in the doorbell push (#391) | Jan | `v1.0.0-rc.1` | ✅ Done |
 | **P1 – Security** | Security check by Jan's colleague with their own AI (report findings privately) | Jan 20.12. | before 1.0.0 | ⏳ Open |
+| **P2 – Marketing** | Announcement "version numbers restarted at 1.0.0" (Discussion/pinned issue, note to fork @DIAZGZA: Sync fork is enough) – text ready | Jan 20.12. | Jan 1, 2027 with stable 1.0.0, only after the security check is complete | ⏳ Open |
 | **P2 – Calls** | **Quiet mode per station (no ringtone/announcement/push sound) with duration, also for do-not-disturb; switch + service `chatassistant.set_quiet`** | Calls | – | ✅ Done `v2.31.0` |
 | **P2 – Calls** | **Mute contacts and messenger chats (8 h/1 week/always), 🔕 in the list, per user** | Calls/Messenger | `v2.35.5` | ✅ Done `v2.35.5` |
 | **P3 – Calls** | **House conference: turn down/mute a participant for me, host "mute everyone else"** | Conference | `v2.35.5` | ✅ Done `v2.35.5` |
