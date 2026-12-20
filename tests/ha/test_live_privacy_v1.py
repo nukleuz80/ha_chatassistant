@@ -113,7 +113,7 @@ async def test_encrypted_friend_url_storage_and_migration(hass: HomeAssistant) -
         ),
         ("https://geheim-freund.example:8123/ha", "custom", "GEHEIM-FREUND.EXAMPLE"),
         ("https://bücher.example", "custom", "XN--BCHER-KVA.EXAMPLE"),
-        ("https://[2001:db8::7]", "local", "[2001:0DB8:0:0:0:0:0:0007]"),
+        ("https://[2001:4860::7]", "custom", "[2001:4860:0:0:0:0:0:0007]"),
     ],
     ids=["nabu-casa", "custom", "idna", "ipv6"],
 )

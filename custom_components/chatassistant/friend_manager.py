@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import timedelta
 import ipaddress
 import logging
 import re
 import secrets
+import socket
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import aiohttp
 from yarl import URL
@@ -31,7 +34,12 @@ from .friends import (
     encode_invite_v2,
     generate_invite_pin,
 )
-from .link_preview import is_public_ip
+from .link_preview import (
+    LinkPreviewError,
+    _SSRFPinnedResolver,
+    _validate_and_pin_url,
+    is_public_ip,
+)
 from .messenger.base import AvailabilityLogger
 from .models import StationInfo
 from .privacy import redact_sensitive_text
@@ -73,6 +81,66 @@ def _friend_request_url(value: Any) -> str | None:
         return str(parsed.with_host(host))
     except ValueError:
         return None
+
+
+async def _async_friend_addresses(hass: HomeAssistant, url: URL) -> list[str]:
+    """Resolve once per request and return only the validated destinations."""
+    host = url.raw_host
+    if not host or not url.port:
+        raise LinkPreviewError("invalid_url")
+    resolver = _SSRFPinnedResolver()
+    try:
+        await _validate_and_pin_url(hass, str(url), resolver=resolver)
+        records = await resolver.resolve(host, url.port, socket.AF_UNSPEC)
+        return [record["host"] for record in records]
+    finally:
+        await resolver.close()
+
+
+@asynccontextmanager
+async def async_friend_post(
+    hass: HomeAssistant,
+    session: aiohttp.ClientSession,
+    base: str,
+    *,
+    json: dict[str, Any],
+    timeout: aiohttp.ClientTimeout,
+    headers: dict[str, str] | None = None,
+) -> AsyncIterator[aiohttp.ClientResponse]:
+    """Send only to freshly checked addresses, preserving the HTTPS hostname."""
+    checked = _friend_request_url(base)
+    if not checked:
+        raise LinkPreviewError("invalid_url")
+    url = URL(f"{checked}/api/chatassistant/remote_signal")
+    # _friend_request_url already requires a host.
+    request_headers = {
+        **(headers or {}),
+        "Host": cast(str, url.host_port_subcomponent),
+        "Connection": "close",
+    }
+    async with asyncio.timeout(timeout.total), AsyncExitStack() as stack:
+        addresses = await _async_friend_addresses(hass, url)
+        for index, address in enumerate(addresses):
+            try:
+                response = await stack.enter_async_context(
+                    session.post(
+                        url.with_host(address),
+                        server_hostname=url.raw_host,
+                        allow_redirects=False,
+                        json=json,
+                        timeout=timeout,
+                        headers=request_headers,
+                    )
+                )
+            except aiohttp.ClientSSLError:
+                raise
+            except aiohttp.ClientConnectorError:
+                if index + 1 == len(addresses):
+                    raise
+                continue
+            yield response
+            return
+    raise LinkPreviewError("dns_failed")
 
 
 if TYPE_CHECKING:
@@ -297,8 +365,10 @@ class FriendsMixin(_FriendsBase):
         session = async_get_clientsession(self.hass)
         result: Any = None
         try:
-            async with session.post(
-                f"{invite['url']}/api/chatassistant/remote_signal",
+            async with async_friend_post(
+                self.hass,
+                session,
+                invite["url"],
                 json={
                     "action": "friend_request",
                     "token": invite["token"],
@@ -306,11 +376,10 @@ class FriendsMixin(_FriendsBase):
                     "name": clean_name(my_name, "Home Assistant"),
                 },
                 timeout=aiohttp.ClientTimeout(total=15),
-                allow_redirects=False,
             ) as resp:
                 if resp.status == 200:
                     result = await resp.json()
-        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+        except (aiohttp.ClientError, LinkPreviewError, TimeoutError, ValueError) as err:
             _LOGGER.warning(
                 "Friend invite could not be redeemed: %s",
                 redact_sensitive_text(err, url=invite["url"]) or type(err).__name__,

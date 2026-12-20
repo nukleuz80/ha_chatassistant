@@ -1,6 +1,7 @@
 """Unit tests for FriendsMixin (friend_manager.py)."""
 from __future__ import annotations
 
+import socket
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -11,6 +12,11 @@ from custom_components.chatassistant.friends import (
     decode_invite,
     encode_invite,
 )
+from custom_components.chatassistant.session.remote_link import RemoteLink
+
+
+def _addresses(*ips: str) -> list[tuple]:
+    return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 443)) for ip in ips]
 
 
 class _DummyManager(FriendsMixin):
@@ -71,6 +77,9 @@ def test_friend_invite_request_and_permissions() -> None:
 async def test_accept_and_remove_friend() -> None:
     """Test accepting an invite with mocked HTTP and removing a friend cleanly."""
     mgr = _DummyManager()
+    # The fake scheduler does not run the background ping.
+    mgr.hass.async_create_task.side_effect = lambda coro: coro.close()
+    mgr.hass.async_add_executor_job = AsyncMock(return_value=_addresses("8.8.8.8"))
     session = MagicMock()
     resp = MagicMock()
     resp.status = 200
@@ -88,6 +97,10 @@ async def test_accept_and_remove_friend() -> None:
         friend = await mgr.async_accept_friend_invite(
             code, user_id="user-1", shared=False, my_name="Local"
         )
+    assert session.post.call_args.args[0].host == "8.8.8.8"
+    assert session.post.call_args.kwargs["server_hostname"] == "remote.example.org"
+    assert session.post.call_args.kwargs["headers"]["Host"] == "remote.example.org"
+    assert session.post.call_args.kwargs["allow_redirects"] is False
     assert friend.name == "Remote"
 
     await mgr.async_remove_friend(friend)
@@ -127,3 +140,36 @@ def test_friend_request_keeps_contact(owner: str | None) -> None:
     assert list(mgr.friends.friends.values()) == [friend]
     assert friend.secret == "old"
     assert mgr.friends.redeem_invite(token) is not None
+
+
+@pytest.mark.asyncio
+async def test_friend_addresses_checked_per_request() -> None:
+    """Only send when every address in the current lookup is public."""
+    mgr = MagicMock()
+    mgr.hass.async_add_executor_job = AsyncMock(
+        side_effect=[
+            _addresses("8.8.8.8"),
+            _addresses("192.168.1.1"),
+            _addresses("8.8.8.8", "192.168.1.1"),
+            OSError(),
+        ]
+    )
+    remote = RemoteLink(mgr)
+    url = "https://peer.example.org"
+    with patch(
+        "custom_components.chatassistant.session.remote_link.async_get_clientsession"
+    ) as client:
+        post = client.return_value.post
+        response = post.return_value.__aenter__.return_value
+        response.status = 200
+        response.json.return_value = {"status": "ok"}
+        assert await remote._async_post_remote(url, "key", "ping", {}, 8, False)
+        post.assert_called_once()
+        post.reset_mock()
+        for action in ("ping", "call_offer", "friend_removed"):
+            if action == "friend_removed":
+                mgr.friends.by_url.return_value = None
+            result = await remote._async_post_remote(url, "key", action, {}, 8, False)
+            assert result is None
+            post.assert_not_called()
+    assert mgr.hass.async_add_executor_job.await_count == 4

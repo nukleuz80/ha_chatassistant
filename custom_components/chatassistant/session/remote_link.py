@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from contextlib import AbstractAsyncContextManager
 import logging
 import time
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
-from aiohttp import ClientTimeout
+from aiohttp import ClientResponse, ClientTimeout
 
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -38,6 +39,7 @@ from ..const import (
     STATUS_IDLE,
     STATUS_RINGING,
 )
+from ..friend_manager import async_friend_post
 from ..friends import Friend
 from ..models import StationInfo
 from ..privacy import mask_url, redact_sensitive_text
@@ -210,12 +212,30 @@ class RemoteLink:
         masked_target = mask_url(url_base)
         session = async_get_clientsession(self._mgr.hass)
         try:
-            async with session.post(
-                endpoint,
-                json=body,
-                headers=headers,
-                timeout=ClientTimeout(total=timeout),
-            ) as resp:
+            request: AbstractAsyncContextManager[ClientResponse]
+            # A queued friend request may outlive its entry in the store.
+            if (
+                url_base != self._mgr.remote_url
+                or secret != self._mgr.shared_secret
+                or self._mgr.friends.by_url(url_base) is not None
+                or action == "friend_removed"
+            ):
+                request = async_friend_post(
+                    self._mgr.hass,
+                    session,
+                    url_base,
+                    json=body,
+                    headers=headers,
+                    timeout=ClientTimeout(total=timeout),
+                )
+            else:
+                request = session.post(
+                    endpoint,
+                    json=body,
+                    headers=headers,
+                    timeout=ClientTimeout(total=timeout),
+                )
+            async with request as resp:
                 if resp.status == 200:
                     response: dict[str, Any] = await resp.json()
                     return response
