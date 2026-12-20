@@ -1259,6 +1259,12 @@
     "invalid_door_flow": {
       "message": "Invalid profile, flow or revision."
     },
+    "talkback_unavailable": {
+      "message": "Select one enabled autonomous doorbell profile and wait for any active visit or test to finish."
+    },
+    "talkback_failed": {
+      "message": "Talkback test failed ({error}). Check the speech pipeline and doorbell connection."
+    },
     "invalid_door_decision": {
       "message": "No matching question or available quick reply."
     },
@@ -1779,6 +1785,24 @@
         "ignore_quiet": {
           "name": "Ignore quiet time",
           "description": "Read even during the quiet time from \"Announcements\"."
+        }
+      }
+    },
+    "door_talkback_test": {
+      "name": "Test doorbell speech",
+      "description": "Admin only. Plays text aloud outside using the configured speech pipeline without ringing or sending notifications.",
+      "fields": {
+        "text": {
+          "name": "Test phrase",
+          "description": "Up to 300 characters and 30 seconds."
+        },
+        "profile_id": {
+          "name": "Profile ID",
+          "description": "Required for multiple enabled autonomous profiles."
+        },
+        "variant": {
+          "name": "Variant",
+          "description": "Standard uses 16 kHz stereo at 20 kbit/s, one frame every 64 ms. Compare 2 or 4 extra initial frames, 8 kHz, pairs, no pacing, mono or 64 kbit/s without (lab) or with two extra frames (legacy)."
         }
       }
     },

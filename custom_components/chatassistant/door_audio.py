@@ -6,6 +6,7 @@ from array import array
 import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
+from dataclasses import dataclass
 import logging
 import re
 import sys
@@ -22,10 +23,33 @@ from .transcription import _ffmpeg_binary
 
 _LOGGER = logging.getLogger(__name__)
 RATE = 16000
-# eufy-security-client advances its P2P timestamp by 64 ms per WS buffer.
-FRAME_SECONDS = 1024 / RATE
-PREBUFFER_FRAMES = 2
 PIPE = asyncio.subprocess.PIPE
+
+
+@dataclass(frozen=True)
+class Talkback:
+    rate: int = RATE
+    frames: int = 1
+    prebuffer: int = 0
+    paced: bool = True
+    channels: int = 2
+    kbps: int = 20
+
+
+# Only the diagnostic service selects alternatives. The client increments
+# the P2P timestamp by 64 ms per write, even for 8 kHz or grouped frames.
+DEFAULT = Talkback()
+VARIANTS = {
+    "standard": DEFAULT,
+    "buffer_2": Talkback(prebuffer=2),
+    "buffer_4": Talkback(prebuffer=4),
+    "rate_8000": Talkback(rate=8000),
+    "pair": Talkback(frames=2),
+    "unpaced": Talkback(paced=False),
+    "mono": Talkback(channels=1),
+    "lab": Talkback(kbps=64),
+    "legacy": Talkback(kbps=64, prebuffer=2),
+}
 
 
 class DoorAudio(Protocol):
@@ -57,7 +81,9 @@ async def ffmpeg(
             await proc.communicate()
 
 
-async def encode(hass: HomeAssistant, audio: bytes) -> list[bytes]:
+async def encode(
+    hass: HomeAssistant, audio: bytes, variant: Talkback = DEFAULT
+) -> list[bytes]:
     async with ffmpeg(
         hass,
         "-i",
@@ -67,15 +93,15 @@ async def encode(hass: HomeAssistant, audio: bytes) -> list[bytes]:
         "-af",
         "volume=1.5,alimiter=limit=0.95:level=false:latency=true",
         "-ar",
-        "16000",
+        str(variant.rate),
         "-ac",
-        "2",
+        str(variant.channels),
         "-c:a",
         "aac",
         "-profile:a",
         "aac_low",
         "-b:a",
-        "64k",
+        f"{variant.kbps}k",
         "-f",
         "adts",
     ) as proc:
@@ -90,7 +116,7 @@ async def encode(hass: HomeAssistant, audio: bytes) -> list[bytes]:
             raise ValueError
         frames.append(data[pos : pos + size])
         pos += size
-    if not 0 < len(frames) <= 30 * RATE // 1024:
+    if not 0 < len(frames) <= 30 * variant.rate // 1024:
         raise ValueError
     return frames
 
@@ -287,25 +313,63 @@ class Eufy:
                         redact_sensitive_text(type(err).__name__),
                     )
 
-    async def play(self, audio: bytes, started: Callable[[], None]) -> None:
-        frames = await encode(self.hass, audio)
+    async def send_frames(self, frames: list[bytes], variant: Talkback) -> None:
+        """Pace from the sample clock, accounting for WS round trips."""
+        period = 1024 / variant.rate
+        start = end = previous = time.monotonic()
+        sent = gaps = 0
+        late = 0.0
+        try:
+            for index in range(0, len(frames), variant.frames):
+                chunk = frames[index : index + variant.frames]
+                due = max(start, end - variant.prebuffer * period)
+                if variant.paced:
+                    await asyncio.sleep(max(0, due - time.monotonic()))
+                now = time.monotonic()
+                late = max(late, now - due)
+                if index and now - previous > variant.frames * period + 0.020:
+                    gaps += 1
+                previous = now
+                # Preserve the absolute schedule across small wake-up delays.
+                # Rebase after a stall instead of replaying the entire backlog.
+                if now - end >= period:
+                    _LOGGER.debug("Eufy talkback buffer underrun")
+                    end = now
+                end += len(chunk) * period
+                async with asyncio.timeout(2):
+                    await self.request(
+                        "device.talkback_audio_data", buffer=list(b"".join(chunk))
+                    )
+                sent += len(chunk)
+        finally:
+            _LOGGER.debug(
+                "Eufy talkback rate=%d frames_per_message=%d prebuffer=%d "
+                "paced=%s channels=%d kbps=%d frames=%d/%d target_ms=%.1f actual_ms=%.1f "
+                "max_late_ms=%.1f gaps_gt_20ms=%d",
+                variant.rate,
+                variant.frames,
+                variant.prebuffer,
+                variant.paced,
+                variant.channels,
+                variant.kbps,
+                sent,
+                len(frames),
+                len(frames) * period * 1000,
+                (time.monotonic() - start) * 1000,
+                late * 1000,
+                gaps,
+            )
+        await asyncio.sleep(max(0, end - time.monotonic()) + 0.3)
+
+    async def play(
+        self, audio: bytes, started: Callable[[], None], *, variant: Talkback = DEFAULT
+    ) -> None:
+        frames = await encode(self.hass, audio, variant)
         if (delay := self.talkback_ready_at - time.monotonic()) > 0:
             await asyncio.sleep(delay)
         async with self.stream("talkback"):
-            # Send two extra frames up front. Pace by playback time, including
-            # WS round trips, and avoid a large catch-up burst after a stall.
-            end = time.monotonic()
             started()
-            for index, frame in enumerate(frames):
-                due = end - PREBUFFER_FRAMES * FRAME_SECONDS
-                await asyncio.sleep(max(0, due - time.monotonic()))
-                now = time.monotonic()
-                if index and now > end:
-                    _LOGGER.debug("Eufy talkback buffer underrun")
-                end = max(end, now) + FRAME_SECONDS
-                async with asyncio.timeout(2):
-                    await self.request("device.talkback_audio_data", buffer=list(frame))
-            await asyncio.sleep(max(0, end - time.monotonic()) + 0.3)
+            await self.send_frames(frames, variant)
         # Discard both buffered frames and the acoustic tail before listening.
         pause = asyncio.timeout(0.3)
         try:
@@ -413,7 +477,7 @@ async def watch_rings(
 @asynccontextmanager
 async def open_audio(
     hass: HomeAssistant, settings: dict[str, Any]
-) -> AsyncIterator[DoorAudio]:
+) -> AsyncIterator[Eufy]:
     async with connection(hass, settings) as audio:
         async with asyncio.timeout(3):
             shared = (await audio.request("device.is_livestreaming"))["livestreaming"]

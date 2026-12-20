@@ -540,7 +540,9 @@ async def test_talkback_frame_pacing(
         patch.object(door_audio, "time", SimpleNamespace(monotonic=lambda: now)),
         patch.object(door_audio.asyncio, "sleep", advance),
     ):
-        await door_audio.Eufy(hass, ws, "test").play(b"audio", MagicMock())
+        await door_audio.Eufy(hass, ws, "test").play(
+            b"audio", MagicMock(), variant=door_audio.VARIANTS["legacy"]
+        )
     assert [frame for _, frame in sent] == frames
     assert [stamp for stamp, _ in sent] == pytest.approx(
         [0, 0.005, 0.010, 0.100, 0.128, 0.192, 0.256]
@@ -548,6 +550,110 @@ async def test_talkback_frame_pacing(
         else [0, 0.005, 0.010, 1.210, 1.215, 1.220, 1.274]
     )
     assert ("buffer underrun" in caplog.text) == (delay > 1)
+    assert "frames=7/7 target_ms=448.0" in caplog.text
+    assert "gaps_gt_20ms=1" in caplog.text
+    assert ("max_late_ms=1146.0" if delay > 1 else "max_late_ms=36.0") in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("variant", "times"),
+    [
+        ("standard", [0, 64, 128, 192, 256]),
+        ("buffer_2", [0, 5, 10, 64, 128]),
+        ("buffer_4", [0, 5, 10, 15, 20]),
+        ("rate_8000", [0, 128, 256, 384, 512]),
+        ("pair", [0, 128, 256]),
+        ("unpaced", [0, 5, 10, 15, 20]),
+    ],
+)
+async def test_talkback_variants(
+    hass: HomeAssistant,
+    variant: str,
+    times: list[int],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("DEBUG", logger=door_audio.__name__)
+    device = door_audio.Eufy(hass, MagicMock(), "test")
+    now = 0.0
+    sent = []
+
+    async def advance(seconds: float) -> None:
+        nonlocal now
+        now += seconds
+
+    async def request(command: str, buffer: list[int]) -> None:
+        assert command == "device.talkback_audio_data"
+        sent.append((now * 1000, buffer))
+        await advance(0.005)
+
+    with (
+        patch.object(device, "request", request),
+        patch.object(door_audio, "time", SimpleNamespace(monotonic=lambda: now)),
+        patch.object(door_audio.asyncio, "sleep", advance),
+    ):
+        await device.send_frames(
+            [bytes([i]) for i in range(5)], door_audio.VARIANTS[variant]
+        )
+    assert [t for t, _ in sent] == pytest.approx(times)
+    assert [b for _, b in sent] == (
+        [[0, 1], [2, 3], [4]] if variant == "pair" else [[i] for i in range(5)]
+    )
+    assert now == pytest.approx(0.94 if variant == "rate_8000" else 0.62)
+    late = {"buffer_2": 10, "buffer_4": 20}.get(variant, 0)
+    assert f"max_late_ms={late}.0 gaps_gt_20ms=0" in caplog.text
+    assert f"actual_ms={times[-1] + 5}.0" in caplog.text
+    assert "channels=2 kbps=20" in caplog.text
+
+
+async def test_talkback_service(hass: HomeAssistant) -> None:
+    import voluptuous as vol
+
+    from homeassistant.exceptions import HomeAssistantError
+
+    entry = await _setup(hass, doorbell_profiles=[PROFILE])
+    doors = entry.runtime_data.session_manager.doorbells
+    speaker = MagicMock()
+    speaker.async_get_tts_audio = AsyncMock(return_value=("wav", b"audio"))
+    device = MagicMock(play=AsyncMock())
+
+    async def call(**data: Any) -> None:
+        await hass.services.async_call(
+            "chatassistant",
+            "door_talkback_test",
+            {"text": "Test", **data},
+            blocking=True,
+        )
+
+    try:
+        with (
+            patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
+            patch.object(door_dialog, "get_speaker", return_value=speaker),
+            patch.object(door_audio, "open_audio") as opened,
+        ):
+            opened.return_value.__aenter__.return_value = device
+            with pytest.raises(vol.Invalid):
+                await call(variant="unknown")
+            with pytest.raises(vol.Invalid):
+                await call(text="  ")
+            with pytest.raises(ServiceValidationError):
+                await call(profile_id="missing")
+            doors.visit = MagicMock()
+            with pytest.raises(ServiceValidationError):
+                await call()
+            doors.visit = None
+            opened.assert_not_called()
+            await call()
+            speaker.async_get_tts_audio.assert_awaited_once_with("Test", "de", {})
+            assert device.play.await_args.kwargs["variant"] == door_audio.DEFAULT
+            await call(profile_id="front", variant="pair")
+            assert device.play.await_args.kwargs["variant"].frames == 2
+            device.play.side_effect = ValueError("private")
+            with pytest.raises(HomeAssistantError) as exc:
+                await call()
+            assert "private" not in str(exc.value)
+            assert not doors.dialog_tasks and not doors.visit
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="requires FFmpeg")
@@ -562,6 +668,18 @@ async def test_audio(hass: HomeAssistant) -> None:
             )
             + bytes(64000)
         )
+    for name, frequency, channels in [
+        ("rate_8000", 11, 2),
+        ("mono", 8, 1),
+        ("legacy", 8, 2),
+    ]:
+        variant = door_audio.VARIANTS[name]
+        encoded = await door_audio.encode(hass, buf.getvalue(), variant)
+        assert all(
+            (frame[2] >> 2) & 15 == frequency and frame[3] >> 6 == channels
+            for frame in encoded
+        )
+        assert 2.5 <= len(encoded) * 1024 / variant.rate < 2.5 + 2048 / variant.rate
     frames = await door_audio.encode(hass, buf.getvalue())
     assert all(
         f[:2] == b"\xff\xf1"
@@ -1598,6 +1716,7 @@ async def test_autonomous_permissions(
             ("door_flow_reset", {"profile_id": "front"}),
             ("door_flow_set", {"profile_id": "front", "flow": {}}),
             ("door_decision", {"session": "old", "answer": True}),
+            ("door_talkback_test", {"text": "Test"}),
         ):
             with pytest.raises(Unauthorized):
                 await hass.services.async_call(
