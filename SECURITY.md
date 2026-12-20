@@ -1,17 +1,27 @@
 # Security policy
 
-If a bug could expose data or allow unauthorized access, [report it privately on GitHub](https://github.com/nukleuz80/ha_chatassistant/security/advisories/new). **Do not open a public issue for a vulnerability.** Include the affected version, steps to reproduce using dummy data and the possible impact. Leave out credentials and private logs.
+If a bug could expose data or allow unauthorized access, [report it privately on GitHub](https://github.com/nukleuz80/ha_chatassistant/security/advisories/new). **Please keep vulnerabilities out of public issues.** Include the affected version, steps to reproduce using dummy data and the possible impact. Leave out credentials and private logs.
 
-We support the **latest release**. We will acknowledge your report within **7 days**. If you would like credit in the changelog, tell us how to credit you.
+I support the **latest release**. I’ll acknowledge your report within **7 days**. With your permission, I’ll thank you in the changelog (“Thanks to …”). Let me know how you’d like to be credited.
 
 ## Review with us
 
-We develop ChatAssistant with AI assistance. Please review the [data flows](docs/DATA_FLOWS.md) and code yourself, including with your own AI tools. Every finding helps. Use [public issues](https://github.com/nukleuz80/ha_chatassistant/issues/new/choose) for ordinary bugs and the private channel above for security concerns.
+I built ChatAssistant for my own home and use AI to help me develop it. I’d love you to review the code and check whether it matches the documented [data flows](docs/DATA_FLOWS.md). I welcome automated AI scans too. Before reporting a finding, please take a moment to check that the affected code path is actually reachable.
+
+I handle reports about the ChatAssistant integration, the dashboard card and the apps in [`addon/`](addon/). For issues in Home Assistant itself or third-party services, please contact their maintainers directly. For ordinary ChatAssistant bugs, ideas and questions, [open a public issue](https://github.com/nukleuz80/ha_chatassistant/issues/new/choose).
 
 [CI](.github/workflows/ci.yml) runs strict mypy across the integration, Ruff on changed Python files, Hassfest, HACS validation, Node tests and Home Assistant tests. CodeQL, Bandit and pip-audit are planned for the second security phase.
 
 ## Sicherheit melden
 
-Bitte melde Sicherheitslücken [privat über GitHub](https://github.com/nukleuz80/ha_chatassistant/security/advisories/new), niemals in einem öffentlichen Issue. Wir unterstützen das neueste Release und bestätigen den Eingang innerhalb von **7 Tagen**. Auf Wunsch danken wir dir im Changelog.
+Wenn ein Fehler Daten offenlegen oder unbefugten Zugriff ermöglichen könnte, [melde ihn bitte vertraulich über GitHub](https://github.com/nukleuz80/ha_chatassistant/security/advisories/new). **Bitte veröffentliche Sicherheitslücken niemals in einem Issue.** Nenne die betroffene Version, beschreibe die möglichen Folgen und zeige mit Beispieldaten, wie sich der Fehler nachstellen lässt. Lass Zugangsdaten und private Protokolle weg.
 
-Wir entwickeln mit KI-Unterstützung. Prüfe gern auch mit deiner eigenen KI den Code und die [Datenflüsse](docs/DATENFLUSS.md). Jeder Fund hilft. Für gewöhnliche Fehler nutze bitte die [Issues](https://github.com/nukleuz80/ha_chatassistant/issues/new/choose).
+Ich unterstütze das **neueste Release** und bestätige den Eingang deiner Meldung innerhalb von **7 Tagen**. Mit deiner Erlaubnis danke ich dir im Changelog („Danke an …“). Sag mir gern, wie ich dich nennen darf.
+
+### Prüfe ChatAssistant mit mir
+
+Ich habe ChatAssistant für mein eigenes Zuhause gebaut und entwickle es mit KI-Unterstützung. Ich freue mich, wenn du den Code prüfst und mit den beschriebenen [Datenflüssen](docs/DATENFLUSS.md) vergleichst. Automatisierte KI-Scans sind willkommen – bitte prüfe vor dem Melden kurz, ob der Fund im Code wirklich erreichbar ist.
+
+Ich kümmere mich um Meldungen zur ChatAssistant-Integration, zur Dashboard-Karte und zu den Apps unter [`addon/`](addon/). Bei Problemen in Home Assistant selbst oder in fremden Diensten wende dich bitte direkt an die jeweiligen Entwickler. Für gewöhnliche Fehler in ChatAssistant, Ideen und Fragen [eröffne gern ein öffentliches Issue](https://github.com/nukleuz80/ha_chatassistant/issues/new/choose).
+
+Die [CI](.github/workflows/ci.yml) prüft die gesamte Integration mit mypy im strikten Modus und geänderte Python-Dateien mit Ruff. Dazu kommen Hassfest, die HACS-Validierung sowie Node- und Home-Assistant-Tests. Für die zweite Sicherheitsphase sind CodeQL, Bandit und pip-audit geplant.
