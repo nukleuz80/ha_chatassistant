@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from copy import deepcopy
 from io import BytesIO
 import math
@@ -315,8 +315,11 @@ async def test_abort(hass: HomeAssistant, reason: str) -> None:
         assert closed.is_set() and not manager.dialog_tasks
 
 
-@pytest.mark.parametrize("shared", [True, False])
-async def test_stream(hass: HomeAssistant, shared: bool) -> None:
+@pytest.mark.parametrize("shared,stops", [(False, 0), (True, 0), (True, 1), (True, 2)])
+async def test_stream(
+    hass: HomeAssistant, shared: bool, stops: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("DEBUG", logger=door_audio.__name__)
     ws = MagicMock()
     ws.closed = False
     messages: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
@@ -328,9 +331,14 @@ async def test_stream(hass: HomeAssistant, shared: bool) -> None:
 
     async def send(data: dict[str, Any]) -> None:
         command = data["command"]
+        if command == "device.start_talkback" and command in sent_at:
+            assert time.monotonic() - sent_at[command] >= 0.99
         sent_at[command] = time.monotonic()
         commands.append(command)
-        if command.startswith(("device.start_", "device.stop_")):
+        early_stop = (
+            command == "device.start_talkback" and commands.count(command) <= stops
+        )
+        if not early_stop and command.startswith(("device.start_", "device.stop_")):
             verb, kind = command[7:].split("_")
             for serial in ("other", "test"):
                 messages.put_nowait(
@@ -362,12 +370,30 @@ async def test_stream(hass: HomeAssistant, shared: bool) -> None:
             }
         )
 
+        if early_stop:
+            device = {"source": "device", "serialNumber": "test"}
+            if stops == 2:
+                event = {
+                    **device,
+                    "event": "command result",
+                    "command": "start_talkback",
+                    "returnCode": -114 if commands.count(command) == 1 else -106,
+                    "customData": "private-payload",
+                }
+                messages.put_nowait({"type": "event", "event": event})
+            messages.put_nowait(
+                {"type": "event", "event": {**device, "event": "talkback stopped"}}
+            )
+
     ws.send_json = send
     ws.receive_json = messages.get
     started = MagicMock()
     with (
         patch.object(door_audio, "async_get_clientsession") as client,
-        patch.object(door_audio, "encode", return_value=[b"frame"]),
+        patch.object(door_audio, "encode", return_value=[b"frame"]) as encode,
+        pytest.raises(door_audio.TalkbackStoppedBeforeStart)
+        if stops == 2
+        else nullcontext(),
     ):
         client.return_value.ws_connect.return_value.__aenter__.return_value = ws
         async with door_audio.open_audio(
@@ -376,6 +402,20 @@ async def test_stream(hass: HomeAssistant, shared: bool) -> None:
             await audio.play(b"audio", started)
     assert ("device.stop_livestream" in commands) is not shared
     assert commands.count("device.start_livestream") == 1
+    encode.assert_awaited_once()
+    assert commands.count("device.start_talkback") == (2 if stops else 1)
+    if stops:
+        assert caplog.text.count("retrying in 1 s") == 1
+    if stops == 2:
+        assert "outcome=busy" in caplog.text
+        assert "private-payload" not in caplog.text
+        assert "outcome=someone responding" in caplog.text
+        assert "talkback stopped before start twice" in caplog.text
+        assert "device.stop_talkback" not in commands
+        assert "device.talkback_audio_data" not in commands
+        started.assert_not_called()
+        return
+    assert commands.count("device.talkback_audio_data") == 1
     assert commands.count("device.stop_talkback") == 1
     assert sent_at["device.start_talkback"] - sent_at["device.start_livestream"] >= 0.49
     started.assert_called_once()

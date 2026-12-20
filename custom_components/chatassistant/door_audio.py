@@ -129,6 +129,10 @@ class CommandRejected(ValueError):
     """The device explicitly refused a command."""
 
 
+class TalkbackStoppedBeforeStart(ConnectionError):
+    """Eufy stopped talkback before confirming the start."""
+
+
 class Eufy:
     def __init__(
         self, hass: HomeAssistant, ws: ClientWebSocketResponse, serial: str
@@ -155,6 +159,20 @@ class Eufy:
                 "talkback stopped",
             ):
                 _LOGGER.debug("Eufy event %s", name)
+            elif name == "command result" and event.get("command") in (
+                "start_talkback",
+                "quick_response",
+            ):
+                # Only log known P2P outcomes, never the device's customData.
+                code = event.get("returnCode")
+                if type(code) is int:
+                    _LOGGER.debug(
+                        "Eufy P2P %s outcome=%s",
+                        event["command"],
+                        {0: "success", -106: "someone responding", -114: "busy"}.get(
+                            code, "other error"
+                        ),
+                    )
             return msg
         return msg if msg["type"] != "event" else {}
 
@@ -191,6 +209,8 @@ class Eufy:
                 result = msg["result"]
             elif event == wait:
                 wait = ""
+            elif event == "talkback stopped" and wait == "talkback started":
+                raise TalkbackStoppedBeforeStart(event)
             elif event in ("livestream stopped", "talkback stopped"):
                 raise ConnectionError(event)
         return result
@@ -218,8 +238,19 @@ class Eufy:
     @asynccontextmanager
     async def stream(self, kind: str, shared: bool = False) -> AsyncIterator[None]:
         # Both the result and the device event must confirm ownership.
-        async with asyncio.timeout(3):
-            await self.request(f"device.start_{kind}", f"{kind} started")
+        # A failed P2P start triggers an automatic stop in eufy-security-client.
+        # Retry only before playback, leaving any shared livestream intact.
+        for attempt in range(2):
+            try:
+                async with asyncio.timeout(3):
+                    await self.request(f"device.start_{kind}", f"{kind} started")
+                break
+            except TalkbackStoppedBeforeStart:
+                if attempt:
+                    _LOGGER.warning("Eufy talkback stopped before start twice")
+                    raise
+                _LOGGER.debug("Eufy talkback stopped before start, retrying in 1 s")
+                await asyncio.sleep(1)
         if kind == "livestream":
             # Let P2P settle while TTS and encoding run, including on a fresh join.
             self.talkback_ready_at = time.monotonic() + 0.5
