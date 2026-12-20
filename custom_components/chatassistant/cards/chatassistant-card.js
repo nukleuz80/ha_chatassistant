@@ -1881,7 +1881,10 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     }
     if (input?.multiline || input?.required) {
       if (input.multiline) field.value = input.value || '';
-      const validate = () => { confirm.disabled = !input.allowEmpty && !field.value.trim(); };
+      const validate = () => {
+        const value = field.value.trim();
+        confirm.disabled = input.pattern ? !input.pattern.test(value) : !input.allowEmpty && !value;
+      };
       field.addEventListener('input', validate);
       validate();
     }
@@ -19749,9 +19752,13 @@ class ChatAssistantCard extends HTMLElement {
         if (code.startsWith('CAF2.')) {
           pin = await caDialog(root, {
             title: caT('Einmal-PIN eingeben'),
-            message: caT('Dieser Einladungscode schützt die Verbindungsadresse. Gib den 6-stelligen PIN deines Freundes ein:'),
+            message: caT('Dieser Einladungscode schützt die Verbindungsadresse. Gib die 12-stellige PIN deines Freundes ein. Ältere PINs haben 6 Stellen.'),
             confirmText: caT('Freund speichern'),
-            input: { placeholder: caT('6-stelliger PIN') },
+            input: {
+              label: caT('Einmal-PIN eingeben'),
+              placeholder: caT('12-stellige PIN'),
+              maxLength: 12, required: true, pattern: /^\d{6}(?:\d{6})?$/,
+            },
           });
           if (!pin) return;
         }
@@ -29330,7 +29337,7 @@ function caEnTexts() {
     '1 Satz': '1 sentence',
     '{0} Sätze': '{0} sentences',
     'Taste {0}': 'Key {0}',
-    '6-stelliger PIN': '6-digit PIN',
+    '12-stellige PIN': '12-digit PIN',
     'verbunden': 'connected',
     'wartet': 'waiting',
     'Teil': 'Partial',
@@ -30144,7 +30151,7 @@ function caEnTexts() {
     'Code kopieren': 'Copy code',
     'CAF2.… (oder CAF1.…)': 'CAF2.… (or CAF1.…)',
     'Einmal-PIN eingeben': 'Enter one-time PIN',
-    'Dieser Einladungscode schützt die Verbindungsadresse. Gib den 6-stelligen PIN deines Freundes ein:': 'This invitation code protects the connection address. Enter your friend\'s 6-digit PIN:',
+    'Dieser Einladungscode schützt die Verbindungsadresse. Gib die 12-stellige PIN deines Freundes ein. Ältere PINs haben 6 Stellen.': 'This invitation code protects the connection address. Enter your friend\'s 12-digit PIN. Older PINs have 6 digits.',
     'Freund speichern': 'Save friend',
     'Umbenennen': 'Rename',
     'In gemeinsame Kontakte verschieben': 'Move to shared contacts',

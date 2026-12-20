@@ -4,8 +4,10 @@ from __future__ import annotations
 from collections.abc import Iterator
 from pathlib import Path
 import sys
+from typing import Any
 
 import pytest
+from yarl import URL
 
 # custom_components/ of this repository must be importable as a package
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -43,3 +45,23 @@ def isolate_test_storage() -> Iterator[None]:
         yield
     finally:
         _cleanup_test_storage()
+
+
+@pytest.fixture
+def aioclient_mock(aioclient_mock: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Keep simulated friends reachable by the names registered in the HTTP mock."""
+    from custom_components.chatassistant import friend_manager
+
+    resolve = friend_manager._async_friend_addresses
+
+    async def mock_addresses(hass: Any, url: URL) -> list[str]:
+        host = url.raw_host
+        if host and (
+            host.endswith(".example")
+            or host in {"geheim-freund.ui.nabu.casa", "partner-caf2.ui.nabu.casa"}
+        ):
+            return [host]
+        return await resolve(hass, url)
+
+    monkeypatch.setattr(friend_manager, "_async_friend_addresses", mock_addresses)
+    return aioclient_mock

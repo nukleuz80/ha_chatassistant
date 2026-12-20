@@ -38,6 +38,7 @@ from ..const import (
     STATUS_IDLE,
     STATUS_RINGING,
 )
+from ..friend_manager import async_friend_post
 from ..friends import Friend
 from ..models import StationInfo
 from ..privacy import mask_url, redact_sensitive_text
@@ -210,12 +211,29 @@ class RemoteLink:
         masked_target = mask_url(url_base)
         session = async_get_clientsession(self._mgr.hass)
         try:
-            async with session.post(
-                endpoint,
-                json=body,
-                headers=headers,
-                timeout=ClientTimeout(total=timeout),
-            ) as resp:
+            # A queued friend request may outlive its entry in the store.
+            if (
+                url_base != self._mgr.remote_url
+                or secret != self._mgr.shared_secret
+                or self._mgr.friends.by_url(url_base) is not None
+                or action == "friend_removed"
+            ):
+                request = async_friend_post(
+                    self._mgr.hass,
+                    session,
+                    url_base,
+                    json=body,
+                    headers=headers,
+                    timeout=ClientTimeout(total=timeout),
+                )
+            else:
+                request = session.post(
+                    endpoint,
+                    json=body,
+                    headers=headers,
+                    timeout=ClientTimeout(total=timeout),
+                )
+            async with request as resp:
                 if resp.status == 200:
                     response: dict[str, Any] = await resp.json()
                     return response

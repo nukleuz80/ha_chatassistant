@@ -83,3 +83,33 @@ test("input and confirmation dialogs retain their initial focus", async () => {
   confirm.confirm();
   assert.equal(await confirmResult, true);
 });
+
+test("invitation dialog accepts twelve digits and legacy six-digit PINs", async () => {
+  const start = source.indexOf("pin = await caDialog(root, {");
+  assert.ok(start >= 0);
+  const options = vm.runInNewContext(
+    "(" + source.slice(source.indexOf("{", start), source.indexOf(");", start)) + ")",
+    { caT: String },
+  );
+  for (const pin of ["012345678901", "012345"]) {
+    const ui = makeDialog();
+    let validate;
+    ui.input.addEventListener = (event, handler) => {
+      if (event === "input") validate = handler;
+    };
+    const result = ui.open(options);
+    assert.match(ui.html(), /maxlength="12"/);
+    assert.match(ui.html(), /placeholder="12-stellige PIN"/);
+    for (const value of ["", "12345", "1234567", "12345678901", "1234567890123", "12345a"]) {
+      ui.input.value = value;
+      validate();
+      assert.equal(ui.ok.disabled, true);
+      ui.key("Enter");
+    }
+    ui.input.value = pin;
+    validate();
+    assert.equal(ui.ok.disabled, false);
+    ui.key("Enter");
+    assert.equal(await result, pin);
+  }
+});
