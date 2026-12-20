@@ -5,6 +5,15 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.5] - 2026-12-20
+
+### 🐛 Fehlerbehebung
+- KI-Türassistent (Eufy): Beendet die Klingel die Sprechverbindung gleich nach dem Start, versucht der Assistent es einmal erneut; direkt nach einem vorigen Gespräch wartet er, bis der Sprechkanal frei ist.
+- Gleichmäßigere Sprachausgabe an der Tür (kleiner Vorpuffer, stabiler Takt) gegen abgehackte Ansagen.
+- Der Gesprächsabschluss (Speichern, Entscheidung, Meldung nach innen) hat eigene Zeitlimits; ein Timeout dort macht ein erfolgreiches Gespräch nicht mehr zum Fehler.
+
+---
+
 ## [1.0.0-rc.4] - 2026-12-20
 
 ### 🐛 Fehlerbehebung

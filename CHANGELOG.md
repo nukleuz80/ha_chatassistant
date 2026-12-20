@@ -5,6 +5,15 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.5] - 2026-12-20
+
+### 🐛 Bug fixes
+- AI door assistant (Eufy): if the doorbell ends the talkback right after it starts, the assistant retries once; right after a previous conversation it waits until the talk channel is free.
+- Smoother speech at the door (small pre-buffer, steady pacing) against choppy announcements.
+- Wrapping up a conversation (saving, decision, notification indoors) has its own time limits; a timeout there no longer turns a successful conversation into an error.
+
+---
+
 ## [1.0.0-rc.4] - 2026-12-20
 
 ### 🐛 Bug fixes
