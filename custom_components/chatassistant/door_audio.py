@@ -22,6 +22,9 @@ from .transcription import _ffmpeg_binary
 
 _LOGGER = logging.getLogger(__name__)
 RATE = 16000
+# eufy-security-client advances its P2P timestamp by 64 ms per WS buffer.
+FRAME_SECONDS = 1024 / RATE
+PREBUFFER_FRAMES = 2
 PIPE = asyncio.subprocess.PIPE
 
 
@@ -256,6 +259,16 @@ class Eufy:
             self.talkback_ready_at = time.monotonic() + 0.5
         completed = False
         try:
+            if kind == "livestream" and shared:
+                # The previous visitor's talkback may still be closing. Never
+                # stop another client's speaker or take over its livestream.
+                async with asyncio.timeout(3):
+                    while True:
+                        state = await self.request("device.is_talkback_ongoing")
+                        if state["talkbackOngoing"] is False:
+                            break
+                        _LOGGER.debug("Eufy shared livestream talkback still active")
+                        await asyncio.sleep(0.5)
             yield
             completed = True
         finally:
@@ -279,16 +292,20 @@ class Eufy:
         if (delay := self.talkback_ready_at - time.monotonic()) > 0:
             await asyncio.sleep(delay)
         async with self.stream("talkback"):
-            due = time.monotonic()
+            # Send two extra frames up front. Pace by playback time, including
+            # WS round trips, and avoid a large catch-up burst after a stall.
+            end = time.monotonic()
             started()
-            for frame in frames:
-                if time.monotonic() - due > 1:
-                    raise TimeoutError
+            for index, frame in enumerate(frames):
+                due = end - PREBUFFER_FRAMES * FRAME_SECONDS
+                await asyncio.sleep(max(0, due - time.monotonic()))
+                now = time.monotonic()
+                if index and now > end:
+                    _LOGGER.debug("Eufy talkback buffer underrun")
+                end = max(end, now) + FRAME_SECONDS
                 async with asyncio.timeout(2):
                     await self.request("device.talkback_audio_data", buffer=list(frame))
-                due += 1024 / RATE
-                await asyncio.sleep(max(0, due - time.monotonic()))
-            await asyncio.sleep(0.3)
+            await asyncio.sleep(max(0, end - time.monotonic()) + 0.3)
         # Discard both buffered frames and the acoustic tail before listening.
         pause = asyncio.timeout(0.3)
         try:

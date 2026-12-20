@@ -276,6 +276,58 @@ async def test_dialog(
     await manager.unload()
 
 
+@pytest.mark.parametrize("slow", ["decision", "drain", "save", "notify"])
+async def test_finish_after_conversation(
+    hass: HomeAssistant, slow: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    manager = DoorbellManager(hass, lambda *_: 0)
+    profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
+    profile.timeout_s = 0.05
+    steps = []
+    hass.bus.async_listen(
+        "chatassistant_door_step", callback(lambda e: steps.append(e.data["step"]))
+    )
+
+    async def talk(dialog: door_dialog.Dialog, *_: Any) -> bool:
+        dialog.entries.append({"text": "private"})
+        return True
+
+    async def decision() -> None:
+        # The indoor decision may legitimately outlast the visitor timeout.
+        await asyncio.sleep(0.08)
+
+    manager.save = AsyncMock(side_effect=TimeoutError if slow == "save" else None)
+    with (
+        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
+        patch.object(door_dialog, "vocabulary", return_value=Identity()),
+        patch.object(door_dialog, "open_audio"),
+        patch.object(door_dialog.Dialog, "interactive", talk),
+        patch.object(door_dialog.Dialog, "ask_inside", side_effect=decision) as ask,
+        patch.object(
+            door_dialog.Dialog,
+            "drain",
+            side_effect=[
+                TimeoutError if slow == "drain" else None,
+                TimeoutError if slow == "notify" else None,
+            ],
+        ) as drain,
+    ):
+        manager._ring(profile, {"event_id": "ring"}, test=False)
+        await asyncio.gather(*manager.dialog_tasks)
+        await hass.async_block_till_done()
+    assert steps[-1] == "ended" and "failed" not in steps
+    assert drain.await_count == 2
+    manager.save.assert_awaited_once()
+    ask.assert_awaited_once()
+    if slow == "decision":
+        assert "TimeoutError" not in caplog.text
+    else:
+        assert f"finish/{slow} (TimeoutError)" in caplog.text
+        assert ("save_failed" if slow == "save" else "delivery_failed") in steps
+    assert manager.visit is manager.dialog is None
+    await manager.unload()
+
+
 @pytest.mark.parametrize("reason", ["unload", "accept", "timeout"])
 async def test_abort(hass: HomeAssistant, reason: str) -> None:
     manager = DoorbellManager(hass, lambda *_: 0)
@@ -360,6 +412,8 @@ async def test_stream(
                 "result": {
                     "state": {"devices": ["test"]},
                     "livestreaming": shared,
+                    "talkbackOngoing": stops == 1
+                    and commands.count("device.is_talkback_ongoing") == 1,
                     "commands": [
                         "start_livestream",
                         "stop_livestream",
@@ -402,6 +456,13 @@ async def test_stream(
             await audio.play(b"audio", started)
     assert ("device.stop_livestream" in commands) is not shared
     assert commands.count("device.start_livestream") == 1
+    if stops == 1:
+        assert commands.count("device.is_talkback_ongoing") == 2
+        assert "talkback still active" in caplog.text
+        assert (
+            commands.index("device.start_talkback")
+            == commands.index("device.is_talkback_ongoing") + 2
+        )
     encode.assert_awaited_once()
     assert commands.count("device.start_talkback") == (2 if stops else 1)
     if stops:
@@ -421,6 +482,74 @@ async def test_stream(
     started.assert_called_once()
 
 
+@pytest.mark.parametrize("delay", [0.09, 1.2])
+async def test_talkback_frame_pacing(
+    hass: HomeAssistant, delay: float, caplog: pytest.LogCaptureFixture
+) -> None:
+    """One AAC-LC ADTS frame per WS command, with two frames of headroom."""
+    caplog.set_level("DEBUG", logger=door_audio.__name__)
+    # MPEG-4 AAC-LC, frequency index 8 (16 kHz), stereo, nine bytes per frame.
+    frames = [bytes.fromhex("fff16080013ffc") + bytes([i, 0]) for i in range(7)]
+    proc = MagicMock(returncode=0)
+    proc.communicate = AsyncMock(return_value=(b"".join(frames), b""))
+    now = 0.0
+    sent = []
+    ws = MagicMock(closed=False)
+    messages: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+    ws.receive_json = messages.get
+
+    async def advance(seconds: float) -> None:
+        nonlocal now
+        now += seconds
+
+    async def send(data: dict[str, Any]) -> None:
+        command = data["command"]
+        if command == "device.talkback_audio_data":
+            sent.append((now, bytes(data["buffer"])))
+            await advance(delay if len(sent) == 3 else 0.005)
+        else:
+            event = (
+                "talkback started"
+                if command == "device.start_talkback"
+                else "talkback stopped"
+            )
+            if event == "talkback stopped":
+                assert now == pytest.approx((0.448 if delay < 1 else 1.466) + 0.3)
+            messages.put_nowait(
+                {
+                    "type": "event",
+                    "event": {
+                        "source": "device",
+                        "serialNumber": "test",
+                        "event": event,
+                    },
+                }
+            )
+        messages.put_nowait(
+            {
+                "type": "result",
+                "messageId": data["messageId"],
+                "success": True,
+                "result": {},
+            }
+        )
+
+    ws.send_json = send
+    with (
+        patch.object(door_audio.asyncio, "create_subprocess_exec", return_value=proc),
+        patch.object(door_audio, "time", SimpleNamespace(monotonic=lambda: now)),
+        patch.object(door_audio.asyncio, "sleep", advance),
+    ):
+        await door_audio.Eufy(hass, ws, "test").play(b"audio", MagicMock())
+    assert [frame for _, frame in sent] == frames
+    assert [stamp for stamp, _ in sent] == pytest.approx(
+        [0, 0.005, 0.010, 0.100, 0.128, 0.192, 0.256]
+        if delay < 1
+        else [0, 0.005, 0.010, 1.210, 1.215, 1.220, 1.274]
+    )
+    assert ("buffer underrun" in caplog.text) == (delay > 1)
+
+
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="requires FFmpeg")
 async def test_audio(hass: HomeAssistant) -> None:
     """Loop a synthetic tone and silence through both codecs, entirely in memory."""
@@ -435,7 +564,12 @@ async def test_audio(hass: HomeAssistant) -> None:
         )
     frames = await door_audio.encode(hass, buf.getvalue())
     assert all(
-        f[0] == 255 and (f[2] >> 2) & 15 == 8 and (f[3] >> 6) == 2 for f in frames
+        f[:2] == b"\xff\xf1"
+        and f[2] >> 6 == 1  # AAC-LC
+        and (f[2] >> 2) & 15 == 8  # 16 kHz
+        and (f[3] >> 6) == 2  # Stereo
+        and f[6] & 3 == 0  # One raw data block per ADTS frame
+        for f in frames
     )
     ws = MagicMock()
     messages: asyncio.Queue[dict[str, Any]] = asyncio.Queue()

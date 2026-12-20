@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from io import BytesIO
 import logging
 import time
@@ -531,6 +532,22 @@ class Dialog:
             f"{DOMAIN}_door_decision", {"session": self.session, "state": state}
         )
 
+    @asynccontextmanager
+    async def finish_step(self, step: str) -> AsyncIterator[None]:
+        """Keep a slow delivery or save from failing the completed conversation."""
+        self.ensure_active()
+        self.stage = f"finish/{step}"
+        try:
+            async with asyncio.timeout(10):
+                yield
+        except TimeoutError:
+            _LOGGER.warning("Door dialog timed out at %s (TimeoutError)", self.stage)
+            self.event("delivery_failed" if step != "save" else "save_failed")
+            # A timed-out gather cancels its tasks. Do not chain the next
+            # notification to a cancelled predecessor.
+            if step != "save":
+                self.pending.clear()
+
     async def run(self) -> None:
         self.event("K", self.started)
         try:
@@ -556,16 +573,20 @@ class Dialog:
                 async with open_audio(self.hass, self.settings) as audio:
                     self.ensure_active()
                     ask = await self.interactive(audio, flow)
-                self.stage = "finish"
+            # The visitor conversation is over. Give delivery and the indoor
+            # decision their own deadlines, even after a long conversation.
+            async with self.finish_step("drain"):
                 await self.drain()
-                self.ensure_active()
-                if self.entries and self.visit.manager.save:
+            if self.entries and self.visit.manager.save:
+                async with self.finish_step("save"):
                     await self.visit.manager.save(
                         self.entries, set(), "", self.t["title"], set(), notify=False
                     )
+            if ask:
                 self.ensure_active()
-                if ask:
-                    await self.ask_inside()
+                self.stage = "finish/decision"
+                await self.ask_inside()
+                async with self.finish_step("notify"):
                     await self.drain()
         except Exception as err:  # noqa: BLE001 - contain provider errors
             _LOGGER.warning(
