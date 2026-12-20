@@ -5,6 +5,14 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.7] - 2026-12-20
+
+### ✨ New
+- Test service `chatassistant.door_talkback_test` has six optional settings: bitrate, mono/stereo, sample rate, prebuffer, chunk size and send pace. You can compare door announcement settings right at the doorbell without a new release.
+- Three new listening variants to compare: `fast`, `fast_buffer_4`, `mono_8000`.
+
+---
+
 ## [1.0.0-rc.6] - 2026-12-20
 
 ### 🐛 Bug fixes

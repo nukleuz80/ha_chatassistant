@@ -189,6 +189,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Fehler** | Türassistent bricht beim echten Klingeln (Eufy) nach ~1,3 s ab: abgelehntes Talkback-Stopp überdeckte die Ursache | #424 / PR #425 | Codex | ✅ Erledigt `v1.0.0-rc.4` (Gerätetest offen) |
 | **P1 – Fehler** | Türassistent (Eufy): Sprechverbindung bricht nach <1 s ab, Ansage abgehackt, Abschluss-Timeout | #426 / PR #427 | Codex | ✅ Erledigt `v1.0.0-rc.5` (Gerätetest offen) |
 | **P1 – Fehler** | Türassistent (Eufy): Ansage abgehackt – neuer Audio-Standard + Testdienst ohne Klingeln | #428 / PR #429 | Codex | ✅ Erledigt `v1.0.0-rc.6` (Hörtest offen) |
+| **P1 – Fehler** | Türassistent (Eufy): Mitte der Ansage noch abgehackt – Testdienst mit Stellschrauben + 3 Varianten | #430 / PR #431 | Codex | ✅ Erledigt `v1.0.0-rc.7` (Hörtest offen) |
 | **P2 – Einrichtung** | **Karte automatisch ins Dashboard** | Bei der Installation (und später in den Optionen) fragen, ob die Karte in ein Dashboard soll: Dashboard und Ansicht wählen oder ein eigenes Dashboard „ChatAssistant“ anlegen. Nur Dashboards im UI-Modus. | 06.12. | `v2.54.0` | ✅ Erledigt `v2.54.0` |
 | **P2 – Einrichtung** | **Apps per Docker auf anderem Rechner** | `docker/docker-compose.yml` für Telefon, Signal, WAHA plus Wiki-Anleitung. | 06.12. | `v2.54.1` | ✅ Erledigt `v2.54.1` |
 | **P2 – Türklingel** | **Overlay auf allen HA-Seiten** | Opt-in pro Gerät startet die Station ohne Karte; Kamera-Fallback (Copilot). | 06.12. | `v2.55.0` | ✅ Erledigt `v2.55.0` |

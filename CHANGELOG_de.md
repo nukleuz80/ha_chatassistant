@@ -5,6 +5,14 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.7] - 2026-12-20
+
+### ✨ Neu
+- Testdienst `chatassistant.door_talkback_test` mit sechs optionalen Stellschrauben: Bitrate, Mono/Stereo, Abtastrate, Vorpuffer, Stückgröße und Sendetempo. Damit lassen sich Einstellungen für die Türansage direkt an der Klingel vergleichen, ohne neue Version.
+- Drei neue Hörvarianten zum Vergleichen: `fast`, `fast_buffer_4`, `mono_8000`.
+
+---
+
 ## [1.0.0-rc.6] - 2026-12-20
 
 ### 🐛 Fehlerbehebung
