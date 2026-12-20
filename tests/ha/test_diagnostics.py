@@ -1,15 +1,17 @@
 """Unit tests for ChatAssistant diagnostics redaction (privacy-first)."""
+
 from __future__ import annotations
 
 import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
+
 from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.diagnostics import (
     async_get_config_entry_diagnostics,
 )
-import pytest
 
 SENSITIVE_SAMPLES = [
     "super-secret-token-xyz",
@@ -33,7 +35,9 @@ async def test_diagnostics_redacts_all_sensitive_fields() -> None:
     manager = SimpleNamespace(
         version="2.71.0",
         _stations={"st1": SimpleNamespace(name="Alice SecretName")},
-        friends=SimpleNamespace(friends={"f1": SimpleNamespace(name="Alice SecretName")}),
+        friends=SimpleNamespace(
+            friends={"f1": SimpleNamespace(name="Alice SecretName")}
+        ),
         _sessions={"s1": SimpleNamespace(transcript="Secret call transcript text")},
         phone=SimpleNamespace(
             enabled=True,
@@ -86,3 +90,60 @@ async def test_diagnostics_redacts_all_sensitive_fields() -> None:
     assert result["entry"]["options"]["archive_enabled"] is True
     assert result["external_url_provider"] == "nabu_casa"
     assert result["error_counts"] == {"messenger": 1, "phone": 1}
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_exports_only_reviewed_boolean_settings() -> None:
+    """Omit arbitrary keys, nested credentials, and invalid values of known flags."""
+    entry = SimpleNamespace(
+        data={
+            "remote_enabled": True,
+            "private-key": [{"session": "private-session"}],
+            "phone_enabled": "private-token",
+            "future_flag": True,
+        },
+        options={
+            "messenger_archive_enabled": False,
+            "remote_enabled": 1,
+            "assistant": {"serial": "private-serial"},
+            "future_credentials": "private-value",
+        },
+    )
+    hass = MagicMock(data={})
+    result = await async_get_config_entry_diagnostics(hass, entry)  # type: ignore[arg-type]
+    assert result["entry"]["data"] == {"remote_enabled": True}
+    assert result["entry"]["options"] == {"messenger_archive_enabled": False}
+    assert "private-" not in json.dumps(result)
+    assert entry.data["phone_enabled"] == "private-token"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("error", "category"),
+    [
+        ("private-provider-message", "error"),
+        (TimeoutError("private-session"), "timeout"),
+        (ConnectionError("private-token"), "connection"),
+    ],
+)
+async def test_diagnostics_omits_provider_messages(
+    error: object, category: str
+) -> None:
+    """Preserve error counts and categories without serializing error details."""
+    entry = SimpleNamespace(
+        data={},
+        options={},
+        runtime_data=SimpleNamespace(
+            session_manager=SimpleNamespace(phone=SimpleNamespace(error=lambda: error)),
+            messenger_hub=SimpleNamespace(
+                modules={"matrix": SimpleNamespace(error=error)}
+            ),
+        ),
+    )
+    result = await async_get_config_entry_diagnostics(MagicMock(), entry)  # type: ignore[arg-type]
+    assert result["last_error_categories"] == {
+        "messenger_matrix": category,
+        "phone": category,
+    }
+    assert result["error_counts"] == {"messenger": 1, "phone": 1}
+    assert "private-" not in json.dumps(result)

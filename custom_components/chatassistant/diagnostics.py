@@ -1,72 +1,47 @@
 """Diagnostics support for ChatAssistant with strict privacy redaction."""
+
 from __future__ import annotations
 
+from collections.abc import Mapping
 import re
 from typing import Any
 
-from homeassistant.components.diagnostics import async_redact_data
-from homeassistant.const import CONF_API_KEY, CONF_PASSWORD, CONF_TOKEN, CONF_URL
 from homeassistant.core import HomeAssistant
 
-from .const import DOMAIN
+from .const import (
+    CONF_ARCHIVE_ENABLED,
+    CONF_MSG_DISCORD_ENABLED,
+    CONF_MSG_MATRIX_ENABLED,
+    CONF_MSG_SIGNAL_ENABLED,
+    CONF_MSG_TELEGRAM_ENABLED,
+    CONF_MSG_WHATSAPP_ENABLED,
+    CONF_PHONE_ENABLED,
+    CONF_REMOTE_ENABLED,
+    DOMAIN,
+)
 from .privacy import redact_sensitive_text, url_provider
 from .runtime_data import ChatAssistantConfigEntry
 
-TO_REDACT = {
-    CONF_API_KEY,
-    CONF_PASSWORD,
-    CONF_TOKEN,
-    CONF_URL,
-    "access_token",
-    "ami_secret",
-    "assistant",
-    "api_hash",
-    "api_id",
-    "bot_token",
-    "cf_access_client_id",
-    "cf_access_client_secret",
-    "chat_id",
-    "device_id",
-    "entity_id",
-    "external_url",
-    "friend_id",
-    "friendly_name",
-    "homeserver",
-    "host",
-    "internal_url",
-    "last_text",
-    "message",
-    "nabu_casa",
-    "name",
-    "number",
-    "owner",
-    "peer",
-    "peer_id",
-    "peer_name",
-    "phone",
-    "push_token",
-    "recipient",
-    "room_id",
-    "secret",
-    "sender",
-    "sender_name",
-    "session",
-    "signal_recipient",
-    "sip_password",
-    "station_id",
-    "target",
-    "telegram_allowed_ids",
-    "telegram_chat_id",
-    "text",
-    "transcript",
-    "url",
-    "user_id",
-    "username",
-    "waha_api_key",
-    "waha_url",
-    "whatsapp_recipient",
-    "wuid",
-}
+_DIAGNOSTIC_FLAGS = (
+    "archive_enabled",
+    CONF_ARCHIVE_ENABLED,
+    CONF_PHONE_ENABLED,
+    CONF_REMOTE_ENABLED,
+    CONF_MSG_DISCORD_ENABLED,
+    CONF_MSG_MATRIX_ENABLED,
+    CONF_MSG_SIGNAL_ENABLED,
+    CONF_MSG_TELEGRAM_ENABLED,
+    CONF_MSG_WHATSAPP_ENABLED,
+)
+
+
+def _diagnostic_flags(settings: Mapping[str, Any]) -> dict[str, bool]:
+    """Only export reviewed boolean settings, never arbitrary keys or values."""
+    return {
+        key: value
+        for key in _DIAGNOSTIC_FLAGS
+        if isinstance(value := settings.get(key), bool)
+    }
 
 
 _PHONE_RE = re.compile(r"\+\d[\d\s()-]{5,}\d")
@@ -86,11 +61,13 @@ def _scrub_strings(value: Any) -> Any:
     return value
 
 
-def _error_category(err: Any) -> str | None:
-    if not err:
-        return None
-    text = redact_sensitive_text(str(err)).strip()
-    return text[:120] if text else type(err).__name__
+def _error_category(err: Any) -> str:
+    """Keep categories independent of provider messages and exception arguments."""
+    if isinstance(err, TimeoutError):
+        return "timeout"
+    if isinstance(err, ConnectionError):
+        return "connection"
+    return "error"
 
 
 async def async_get_config_entry_diagnostics(
@@ -125,8 +102,7 @@ async def async_get_config_entry_diagnostics(
         err = getattr(mod, "error", None)
         if err:
             error_counts["messenger"] += 1
-            if cat := _error_category(err):
-                last_errors[f"messenger_{key}"] = cat
+            last_errors[f"messenger_{key}"] = _error_category(err)
         messenger_states[str(key)] = {
             "enabled": True,
             "status": str(getattr(mod, "status", "unknown")),
@@ -138,8 +114,7 @@ async def async_get_config_entry_diagnostics(
         phone_err = phone_err()
     if phone_err:
         error_counts["phone"] = 1
-        if cat := _error_category(phone_err):
-            last_errors["phone"] = cat
+        last_errors["phone"] = _error_category(phone_err)
 
     external_url = (
         entry.options.get("external_url") or entry.data.get("external_url") or ""
@@ -149,8 +124,8 @@ async def async_get_config_entry_diagnostics(
         "version": str(getattr(manager, "version", "") or ""),
         "entry": {
             "title": "**REDACTED**",
-            "data": async_redact_data(dict(entry.data), TO_REDACT),
-            "options": async_redact_data(dict(entry.options), TO_REDACT),
+            "data": _diagnostic_flags(entry.data),
+            "options": _diagnostic_flags(entry.options),
         },
         "counts": {
             "stations": len(stations),
@@ -161,12 +136,18 @@ async def async_get_config_entry_diagnostics(
         "modules": {
             "telephony": {
                 "enabled": bool(getattr(phone, "enabled", False)) if phone else False,
-                "connected": bool(phone.connected()) if phone and callable(getattr(phone, "connected", None)) else False,
-                "registered": bool(getattr(phone, "registered", False)) if phone else False,
+                "connected": bool(phone.connected())
+                if phone and callable(getattr(phone, "connected", None))
+                else False,
+                "registered": bool(getattr(phone, "registered", False))
+                if phone
+                else False,
             },
             "messengers": messenger_states,
         },
-        "external_url_provider": url_provider(str(external_url)) if external_url else "none",
+        "external_url_provider": url_provider(str(external_url))
+        if external_url
+        else "none",
         "error_counts": error_counts,
         "last_error_categories": last_errors,
     }
