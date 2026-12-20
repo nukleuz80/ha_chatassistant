@@ -94,6 +94,14 @@ Prüfe vor der Einrichtung die [unterstützten Geräte und bekannten Grenzen](ht
 
 Ton und Bild zwischen lokalen Stationen laufen normalerweise direkt zwischen deinen Geräten über verschlüsseltes WebRTC. Mit den Standardeinstellungen kann WebRTC Cloudflare STUN kontaktieren, um deine öffentliche IP-Adresse zu ermitteln. Unter **Datenschutz & Speicherdauer → Lokal / eigener TURN** kannst du die eingebauten öffentlichen STUN-Server abschalten. Wenn du Freunde, Raum-Codes, Messenger, Xplora oder Cloud-Dienste für Sprache, KI, Push oder Echo-Ansagen verwendest, gehen die jeweiligen Verbindungsdaten oder Inhalte an den anderen Haushalt oder Anbieter. [Datenschutz im Wiki](https://github.com/nukleuz80/ha_chatassistant/wiki/Datenschutz-und-DSGVO)
 
+[Welche Daten wohin gehen und wie du Verbindungen abschaltest](docs/DATENFLUSS.md)
+
+## Sicherheit & KI-Entwicklung
+
+Wir entwickeln ChatAssistant mit KI-Unterstützung. Prüfe den Code gern selbst, auch mit deiner eigenen KI. Jeder Fund hilft. Melde gewöhnliche Fehler als [Issue](https://github.com/nukleuz80/ha_chatassistant/issues/new/choose) und Sicherheitslücken [ausschließlich privat](https://github.com/nukleuz80/ha_chatassistant/security/advisories/new). [Hinweise zur Meldung](SECURITY.md)
+
+Unsere [CI](.github/workflows/ci.yml) prüft die gesamte Integration mit mypy im strikten Modus und geänderte Python-Dateien mit Ruff. Dazu kommen Hassfest, HACS sowie Node- und Home-Assistant-Tests. Für die zweite Sicherheitsphase sind CodeQL, Bandit und pip-audit geplant.
+
 ## Transkription komplett lokal
 
 ChatAssistant nutzt die Spracherkennung (STT) von Home Assistant. Die gewählte Engine entscheidet, ob Audio das Haus verlässt. Bei Cloud-Engines wie Nabu Casa, Google oder OpenAI erhält der Anbieter das Audio.
