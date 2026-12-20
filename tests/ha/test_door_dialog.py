@@ -324,9 +324,11 @@ async def test_stream(hass: HomeAssistant, shared: bool) -> None:
         {"type": "version", "minSchemaVersion": 13, "maxSchemaVersion": 23}
     )
     commands = []
+    sent_at = {}
 
     async def send(data: dict[str, Any]) -> None:
         command = data["command"]
+        sent_at[command] = time.monotonic()
         commands.append(command)
         if command.startswith(("device.start_", "device.stop_")):
             verb, kind = command[7:].split("_")
@@ -375,6 +377,7 @@ async def test_stream(hass: HomeAssistant, shared: bool) -> None:
     assert ("device.stop_livestream" in commands) is not shared
     assert commands.count("device.start_livestream") == 1
     assert commands.count("device.stop_talkback") == 1
+    assert sent_at["device.start_talkback"] - sent_at["device.start_livestream"] >= 0.49
     started.assert_called_once()
 
 
@@ -471,6 +474,78 @@ async def test_alerts(hass: HomeAssistant) -> None:
     dialog.settings["delivery"] = ""
     assert not dialog.allowed()
     await manager.unload()
+
+
+@pytest.mark.parametrize("stop", ["rejected", "timeout", "disconnect"])
+async def test_late_talkback_and_failed_stop(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture, stop: str
+) -> None:
+    caplog.set_level("DEBUG", logger=door_audio.__name__)
+    ws = AsyncMock()
+    ws.closed = False
+    serial = "private-serial"
+    device = door_audio.Eufy(hass, ws, serial)
+    result = {"type": "result", "messageId": "1", "success": True, "result": {}}
+    started = {
+        "type": "event",
+        "event": {
+            "source": "device",
+            "serialNumber": serial,
+            "event": "talkback started",
+        },
+    }
+    rejected = {
+        "type": "result",
+        "messageId": "3",
+        "success": False,
+        "errorCode": "device_talkback_not_running",
+    }
+    ws.receive_json.side_effect = [
+        result,
+        {
+            "type": "event",
+            "event": {"source": "station", "event": "livestream stopped"},
+        },
+        {"type": "event", "event": {"source": "device", "event": "talkback stopped"}},
+        started,
+        {"type": "event", "event": {**started["event"], "event": "talkback stopped"}},
+        {"rejected": rejected, "timeout": TimeoutError(), "disconnect": OSError()}[
+            stop
+        ],
+    ]
+
+    def mark() -> None:
+        assert ws.receive_json.await_count == 4
+
+    with (
+        patch.object(door_audio, "encode", return_value=[b"secret"]),
+        pytest.raises(ConnectionError, match="talkback stopped"),
+    ):
+        await device.play(b"audio", mark)
+    assert [call.args[0]["command"] for call in ws.send_json.await_args_list] == [
+        "device.start_talkback",
+        "device.talkback_audio_data",
+        "device.stop_talkback",
+    ]
+    assert "Eufy event talkback started" in caplog.text
+    assert "Eufy stop talkback failed" in caplog.text
+    if stop == "rejected":
+        assert "success=False errorCode=device_talkback_not_running" in caplog.text
+    assert serial not in caplog.text
+    assert str(list(b"secret")) not in caplog.text
+
+
+async def test_unconfirmed_talkback(hass: HomeAssistant) -> None:
+    ws = AsyncMock()
+    ws.closed = False
+    ws.receive_json.side_effect = [
+        {"type": "result", "messageId": "1", "success": True, "result": {}},
+        TimeoutError(),
+    ]
+    with pytest.raises(TimeoutError):
+        async with door_audio.Eufy(hass, ws, "test").stream("talkback"):
+            pytest.fail("No start event")
+    assert ws.send_json.await_count == 1
 
 
 async def test_protocol_errors(hass: HomeAssistant) -> None:
@@ -1182,7 +1257,7 @@ async def test_interrupt_talkback(
     manager = entry.runtime_data.session_manager.doorbells
     profile = manager.profiles[0]
     if reason == "timeout":
-        profile.timeout_s = 0.1
+        profile.timeout_s = 0.9
     speaking = asyncio.Event()
     commands = []
     device = door_audio.Eufy(hass, SimpleNamespace(closed=False), "test")
@@ -1244,6 +1319,8 @@ async def test_interrupt_talkback(
             assert not manager.dialog_tasks and manager.visit is manager.dialog is None
             assert commands[-2:] == ["device.stop_talkback", "device.stop_livestream"]
             transport.return_value.__aexit__.assert_awaited_once()
+            if reason == "disconnect":
+                assert "greeting/talkback (ConnectionError)" in caplog.text
             assert "private-error" not in caplog.text
             assert "Task was destroyed" not in caplog.text
         finally:
