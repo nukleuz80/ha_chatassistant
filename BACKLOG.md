@@ -160,12 +160,12 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Options** | Fix: options under “Advanced” were not saved (#399) | Codex | rc.7 | ✅ Done `v3.0.0-rc.7` |
 | **P2 – Cleanup** | Removed stale/duplicate “mute” switches on the hub, duplicate names get a short ID (#401) | Codex | rc.7 | ✅ Done `v3.0.0-rc.7` |
 | **P2 – Docs** | Local transcription (Whisper/Wyoming) documented, engines labelled local/cloud (#402) | Codex | rc.7 | ✅ Done `v3.0.0-rc.7` |
-| **P1 – Security** | Security concept before 1.0.0: SECURITY.md (reporting), threat model, CI scans (CodeQL/Bandit/pip-audit), secret scanning+Dependabot, audit of all WS/HTTP endpoints, tests per finding | Codex | before 01.01. | ✅ Done `v1.0.0-rc.2` (#411, #415–#419; external review by colleague separate) |
-| **P1** | Version numbers restarted at 1.0.0 (old releases/tags backed up and removed, changelog in docs/archive) | Jan 20.12. | `v1.0.0-rc.1` | ✅ Done |
-| **P2** | Quick replies in the doorbell push (#391) | Jan | `v1.0.0-rc.1` | ✅ Done |
-| **P1 – Security** | Security check by Jan's colleague with their own AI (report findings privately) | Jan 20.12. | before 1.0.0 | ⏳ Open |
-| **P2 – Marketing** | Announcement "version numbers restarted at 1.0.0" (Discussion/pinned issue, note to fork @DIAZGZA: Sync fork is enough) – text ready | Jan 20.12. | Jan 1, 2027 with stable 1.0.0, only after the security check is complete | ⏳ Open |
-| **P2 – Design** | All chats (messenger tabs + call chat) in a WhatsApp-like style: bubbles left/right, ticks, time inside the bubble, header with avatar, input bar at the bottom, chat list with preview – no third-party logo/name/pattern/colours, colours from the HA theme | Jan 20.12. | after Jan's screenshots, Codex (label karte) | ⏳ Waiting for screenshots |
+| **P1 – Security** | Security concept before 1.0.0: SECURITY.md (reporting), threat model, CI scans (CodeQL/Bandit/pip-audit), secret scanning+Dependabot, audit of all WS/HTTP endpoints, tests per finding | Codex | before 01.01. | ✅ Done `v1.0.0-rc.2` (#411, #415–#419; external review tracked separately) |
+| **P1** | Version numbers restarted at 1.0.0 (old releases/tags backed up and removed, changelog in docs/archive) | Maintainer 20.12. | `v1.0.0-rc.1` | ✅ Done |
+| **P2** | Quick replies in the doorbell push (#391) | Maintainer | `v1.0.0-rc.1` | ✅ Done |
+| **P1 – Security** | External security check by a reviewer with their own AI (report findings privately) | Maintainer 20.12. | before 1.0.0 | ⏳ Open |
+| **P2 – Marketing** | Announcement "version numbers restarted at 1.0.0" (Discussion/pinned issue, note to fork @DIAZGZA: Sync fork is enough) – text ready | Maintainer 20.12. | Jan 1, 2027 with stable 1.0.0, only after the security check is complete | ⏳ Open |
+| **P2 – Design** | All chats (messenger tabs + call chat) in a WhatsApp-like style: bubbles left/right, ticks, time inside the bubble, header with avatar, input bar at the bottom, chat list with preview – no third-party logo/name/pattern/colours, colours from the HA theme | Maintainer 20.12. | after the maintainer's screenshots, Codex (label karte) | ⏳ Waiting for screenshots |
 | **P2 – Calls** | **Quiet mode per station (no ringtone/announcement/push sound) with duration, also for do-not-disturb; switch + service `chatassistant.set_quiet`** | Calls | – | ✅ Done `v2.31.0` |
 | **P2 – Calls** | **Mute contacts and messenger chats (8 h/1 week/always), 🔕 in the list, per user** | Calls/Messenger | `v2.35.5` | ✅ Done `v2.35.5` |
 | **P3 – Calls** | **House conference: turn down/mute a participant for me, host "mute everyone else"** | Conference | `v2.35.5` | ✅ Done `v2.35.5` |
@@ -184,7 +184,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Design** | **Chat input row like WhatsApp** | + menu, rounded field with emoji, camera, one mic/send button. | 12/06 | `v2.50.3` | ✅ Done `v2.50.3` |
 | **P2 – Chat** | **Context menu per message** | Long press / right click: reactions, reply, copy, forward, save, info, delete; stage 2 edit/delete for everyone; stage 3 read aloud on Echo, save as to-do/note, translate. | 12/06 | `v2.51.0` | ✅ Done: stage 1 `v2.51.0`, stage 2 `v2.52.0`, stage 3 `v2.53.0` |
 | **P2 – Design** | **Compact chat header** | Empty block above the chat and a separate title row with ✕ took much space; now one row ← name · encrypted. | 12/06 | `v2.51.1` | ✅ Done `v2.51.1` |
-| **P2 – Design** | Settings: move "Customize navigation" behind a button (row like Do not disturb/Silent, list in a dialog) | Jan 20.12. | Codex | ✅ Done `v1.0.0-rc.3` |
+| **P2 – Design** | Settings: move "Customize navigation" behind a button (row like Do not disturb/Silent, list in a dialog) | Maintainer 20.12. | Codex | ✅ Done `v1.0.0-rc.3` |
 | **P3 – Tests** | UI tests (Chromium): `assertSettingsTab` does not know the admin tab "Doorbell", 4 settings tests fail | PR #421 | Codex | ⏳ Open |
 | **P2 – Setup** | **Add the card to a dashboard automatically** | During installation (and later in the options) ask whether the card should go into a dashboard: pick dashboard and view, or create an own "ChatAssistant" dashboard. UI-mode dashboards only. | 12/06 | `v2.54.0` | ✅ Done `v2.54.0` |
 | **P2 – Setup** | **Apps via Docker on another machine** | `docker/docker-compose.yml` for phone, Signal, WAHA plus wiki guide. | 12/06 | `v2.54.1` | ✅ Done `v2.54.1` |
@@ -208,7 +208,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Bug** | **Device menu behind button bar** | During calls the mic/camera/speaker menu sat behind the “More” row (fixed height, z-index 8 < 10); now above the top visible bar. Reported 12/06. | 12/06 | 12/06 | ✅ Done `v2.61.2` |
 | **P3 – Bug** | **Rename button oval** | Check button next to the device name was oval (generic button rule: min-height 40px + padding); now 36×36, field same height. Reported 12/06. | 12/06 | 12/06 | ✅ Done `v2.61.3` |
 | **P3 – Feature** | **Protocol → Brainstorm automatic** | Create suggestions in the background after each saved conversation and push “3 tasks found”; nothing is added before confirming. | 12/06 | – | ✅ Done `v2.72.0` |
-| **P3 – Feature** | **Keep live during a call** | While a call is transcribed, show detected tasks/shopping items as chips; one tap sends them to Brainstorm. | 12/06 | – | ❌ Dropped (12/13, Jan) |
+| **P3 – Feature** | **Keep live during a call** | While a call is transcribed, show detected tasks/shopping items as chips; one tap sends them to Brainstorm. | 12/06 | – | ❌ Dropped (12/13, Maintainer) |
 | **P3 – Feature** | **Weekly review from protocols** | Weekly AI summary of all conversations with open points, checked against Brainstorm (done, missing). | 12/06 | – | ✅ Done `v2.64.0` → C5 |
 
 ---
@@ -259,13 +259,13 @@ Ideas for what makes ChatAssistant unique. Recommended for the marketing launch:
 | :--- | :--- | :--- | :--- |
 | 1 | **The house as a chat partner** | Ask in the family chat (WhatsApp/Signal/Telegram/Xplora watch) "Is the front door locked?" or "Kids' room light off", HA answers right there | 💡 Idea |
 | 2 | **Kids' watch as a family member** | "I'm home" on the watch: Echo greets, parents get a chat message; if it doesn't arrive by the expected time, a gentle check-in | 💡 Idea |
-| 3 | **One message, the right channel** | "Tell Lenja dinner is ready" goes to Echo, watch, phone or Fire TV depending on presence and quiet hours | 💡 Idea |
+| 3 | **One message, the right channel** | "Tell the kids dinner is ready" goes to Echo, watch, phone or Fire TV depending on presence and quiet hours | 💡 Idea |
 | 4 | **Grow the house-to-house network** | Grandma's doorbell rings through, shared shopping lists across homes, emergency button for elderly relatives | 💡 Idea |
 | 5 | **Conversation memory** | Ask about transcripts and chats ("What did the plumber say?"), send dates/tasks to Brainstorm or the calendar on request | 💡 Idea |
 | 6 | **Voice message without a phone** | Say "Send Dad a voice message" to an Echo → real WhatsApp/Signal voice message; replies are read aloud | 💡 Idea |
 | 7 | **Family daily recap** | Evening summary in the chat: who was home when, missed calls, unread watch messages, doorbell rings | 💡 Idea |
 | 8 | **Everything local (marketing)** | Chats, calls and transcripts stay in your own HA – highlight as a selling point for families | 💡 Idea |
-| 9 | **Friend QR: scanner in every browser** | Bundled scan library (e.g. jsQR) as a fallback without BarcodeDetector, so "Scan QR code" also shows on iPhone/iPad/PC; also read the code from an uploaded image (photo/screenshot) (12/17, Jan) | 💡 Idea |
+| 9 | **Friend QR: scanner in every browser** | Bundled scan library (e.g. jsQR) as a fallback without BarcodeDetector, so "Scan QR code" also shows on iPhone/iPad/PC; also read the code from an uploaded image (photo/screenshot) (12/17, Maintainer) | 💡 Idea |
 | 10 | **Friend QR as a link** | The QR code holds a link that opens the friend's HA app directly in "Accept invitation" with the code filled in (iPhone camera is enough) | 💡 Idea |
 
 ---
@@ -293,8 +293,8 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 
 | ID | Priority | When | Task | Description | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Z1 | **P1 – Release** | 12/14 | **Train 1 stable** | Current state goes stable (candidate `v2.75.1`, Jan decides): G3, settings tabs, messenger features F8–F14, Bronze quality, December fixes; quiet from 12/11 | 🔵 Running |
-| Z2 | **P1 – Release** | 12/28 | **Train 2 stable** | Small features chosen by Jan (G1 optional), docs quick-start walkthrough, R2 rest; go2rtc timeout (`v2.63.3`) and muting (`v2.35.5`) already shipped; quiet from 12/25 | 🟡 Planned |
+| Z1 | **P1 – Release** | 12/14 | **Train 1 stable** | Current state goes stable (candidate `v2.75.1`, Maintainer decides): G3, settings tabs, messenger features F8–F14, Bronze quality, December fixes; quiet from 12/11 | 🔵 Running |
+| Z2 | **P1 – Release** | 12/28 | **Train 2 stable** | Small features chosen by Maintainer (G1 optional), docs quick-start walkthrough, R2 rest; go2rtc timeout (`v2.63.3`) and muting (`v2.35.5`) already shipped; quiet from 12/25 | 🟡 Planned |
 | Z3 | **P1 – Release** | 01/11/2027 | **Train 3 stable + marketing start** | Publish marketing pack D18, D19 review, E1 on a branch; quiet from 01/08 | 🟡 Planned |
 | Z4 | **P2 – Release** | 01/25/2027 | **Train 4 stable** | First E1 parts if green; quiet from 01/22 | 🟡 Planned |
 | D1 | **P1 – Test** | KW50 | **Fix failing legacy tests** | Repair or justify removing archive, privacy_v3, mutes_conf, presence | ✅ Done (12/06: test bugs, all 127 green) |
@@ -322,7 +322,7 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | Q1 | **P1 – Quality** | KW51 | **Plan the Integration Quality Scale** | Check Bronze/Silver/Gold/Platinum from https://www.home-assistant.io/docs/quality_scale/ against the code, `quality_scale.yaml`, order of work; plan by Codex | 🟠 Bronze plan `v2.74.0` (agent2 #122), full plan Codex #121 (merged); Bronze ✅ complete `v2.75.1`; Silver open |
 | Q2 | **P1 – Quality** | KW51–KW52 | **Implement the Silver tier** | 7 open Silver rules in small pieces: Codex #193 measure coverage, #194 settings docs, #195 entities offline/unknown + `PARALLEL_UPDATES`, #196 action errors, then coverage packages; agent2 #197/#198 unloading, #199 log on outage/recovery, #200–#202 reauthentication per adapter; sign-off (yaml, 95 % gate in CI) by Claude | 🟠 12/14: #193–#202 merged (`v2.76.0-beta.2`); coverage packages #211–#216 merged, the 6 bugs they found fixed (`v2.76.0-beta.7`); open: sign-off |
 | Q3 | **P2 – Quality** | KW51 | **Start Gold tier** | Silver evidence in quality_scale.yaml (#279), Gold docs (#280), entity categories/classes + translated errors (#281); plus backup archive (#282), pinned WAHA (#283), friend QR in every browser + image upload + link (#284) | ✅ Done `v3.0.0-beta.4` (95 % coverage open, #279) |
-| X1 | **P2 – Independence** | from week 1 | **Xplora without a third-party integration** | Core Xplora features (read/send/delete chat, voice messages, location history, school times/alarms, contacts) built into ChatAssistant instead of going through `xplora_watch`; plan to follow | 🔵 Idea 12/14 (Jan), plan open |
+| X1 | **P2 – Independence** | from week 1 | **Xplora without a third-party integration** | Core Xplora features (read/send/delete chat, voice messages, location history, school times/alarms, contacts) built into ChatAssistant instead of going through `xplora_watch`; plan to follow | 🔵 Idea 12/14 (Maintainer), plan open |
 | X2 | **P1 – Bug** | now | **Xplora voice messages arrive on the watch** | Watch plays only AMR, HA's FFmpeg cannot encode AMR → card converts the recording itself (opencore-amr worker) | ✅ Done `v2.76.0-beta.8` |
 | X3 | **P1 – Feature** | week 51 | **Xplora: unread counter and notifications** | Counter on the tab and per watch, push to the phone with a reply action, optional Echo announcement (Codex #230, PR #232) | ✅ Done `v2.76.0-beta.8` |
 | X4 | **P2 – Usability** | week 51 | **Xplora: quick texts as pop-up** | Quick texts no longer fixed below the chat but as a pop-up at the message field (Codex #231, after #230) | ✅ Done `v2.76.0-beta.9` (PR #234) |
@@ -367,11 +367,11 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | F23 | **P4 – Messenger** | 2027 · E7 | **Calls via messengers** | Only where locally feasible | 🟡 Planned |
 | G1 | **P2 – Calls** | Z2 optional | **Reachable on every HA page: basics** | Idea 12/07: doorbell switch becomes “On all HA pages” with checkboxes (doorbell/calls/landline/conference/messages), station without visiting the card, unlock ringtone on first tap. Concept [`docs/PLAN_ueberall_erreichbar.md`](docs/PLAN_ueberall_erreichbar.md) (German) | ✅ Done `v2.75.2` |
 | G2 | **P2 – Calls** | 2027 | **Reachable: one tab takes over** | navigator.locks + BroadcastChannel against double ringing in several tabs; browser notification and tab title in the background | ✅ Done `v2.76.0-beta.1` |
-| G3 | **P2 – Calls** | 2027 | **Ringing overlay like the doorbell** | Ring card in the dock (_renderRing) for call/landline/room, small card top right (default, Jan 12/07), full screen selectable per device, quick replies, Esc minimises, HA person picture as avatar (can be turned off per device); engine dialogs/toasts visible on pages without a card (conference invite) | ✅ Done `v2.63.0` |
-| G4 | **P3 – Calls** | 2027 | **Reachable: messages, lightweight** | New messages as toast (optional, off by default), setting per device only (Jan 12/07), admin switch, only signalling without a card | ✅ Done `v2.76.0-beta.1` |
+| G3 | **P2 – Calls** | 2027 | **Ringing overlay like the doorbell** | Ring card in the dock (_renderRing) for call/landline/room, small card top right (default, Maintainer 12/07), full screen selectable per device, quick replies, Esc minimises, HA person picture as avatar (can be turned off per device); engine dialogs/toasts visible on pages without a card (conference invite) | ✅ Done `v2.63.0` |
+| G4 | **P3 – Calls** | 2027 | **Reachable: messages, lightweight** | New messages as toast (optional, off by default), setting per device only (Maintainer 12/07), admin switch, only signalling without a card | ✅ Done `v2.76.0-beta.1` |
 | G5 | **P3 – Calls** | 2027 | **Screen sharing in calls** | Idea 12/08: share the screen via getDisplayMedia, swap the video track with replaceTrack (check renegotiation for audio-only calls), then back to the camera. Sharing only in desktop browsers, Android/iOS can only view (hide the button there), HTTPS required. Test room, conference and friends too. No remote control of our own, at most a later button that opens RustDesk or similar | ✅ Done `v2.71.0` |
-| G6 | **P2 – Doorbell** | Train 3 | **Camera tabs with live view** | Idea Jan 12/09: one tab per camera at the top with a camera icon that shows the picture right away like the doorbell overlay (still image first, then live, unlock for doorbells, battery protection via auto stop). Every doorbell and every camera added in the settings gets a tab automatically | ✅ Done `v2.65.0` |
-| G7 | **P3 – Calls** | 2027 | **Remote control (remote desktop)** | Wish Jan 12/13: go beyond screen sharing (G5, `v2.71.0`) and also control the shared computer (mouse/keyboard), e.g. to help family. A browser cannot inject input into the OS, so this needs a small helper on the target PC (own tool or an existing one such as RustDesk) or an RDP/VNC gateway (e.g. a Guacamole app via ingress in the card). Write a plan, compare options | ⏸️ Deferred (12/13, Jan): plan in [`docs/PLAN_remote_desktop_en.md`](docs/PLAN_remote_desktop_en.md), revisit after market readiness |
+| G6 | **P2 – Doorbell** | Train 3 | **Camera tabs with live view** | Idea Maintainer 12/09: one tab per camera at the top with a camera icon that shows the picture right away like the doorbell overlay (still image first, then live, unlock for doorbells, battery protection via auto stop). Every doorbell and every camera added in the settings gets a tab automatically | ✅ Done `v2.65.0` |
+| G7 | **P3 – Calls** | 2027 | **Remote control (remote desktop)** | Wish Maintainer 12/13: go beyond screen sharing (G5, `v2.71.0`) and also control the shared computer (mouse/keyboard), e.g. to help family. A browser cannot inject input into the OS, so this needs a small helper on the target PC (own tool or an existing one such as RustDesk) or an RDP/VNC gateway (e.g. a Guacamole app via ingress in the card). Write a plan, compare options | ⏸️ Deferred (12/13, Maintainer): plan in [`docs/PLAN_remote_desktop_en.md`](docs/PLAN_remote_desktop_en.md), revisit after market readiness |
 | K1 | **P1 – Value** | 2027 | **AI door assistant („house secretary“)** | Idea 12/13: when the doorbell rings and nobody answers (or on „AI takes over“), a local HA Assist agent talks to the visitor (parcel? who? what for?), announcing „you are talking to an assistant“. Live transcript + photo as one message in the family messenger (Telegram/WhatsApp/Signal), replies typed in the chat are spoken at the door, take over into a real call any time. Rules: courier → tell drop-off place, known people (face recognition/calendar) → personal, strangers → never reveal whether anyone is home. Off by default, no audio recording without notice. Builds on doorbell, quick replies, transcription, messengers, transcripts | ✅ Done `v3.0.0-beta.7` |
 | D20 | **P2 – Polish** | KW51 | **Settings in tabs** | Idea 12/07: card settings in tabs Device / Calls & sound / Friends & remote / Privacy (pill tabs, arrow keys, remembered per device), admin button “Integration settings” | ✅ Done `v2.63.0` |
 | – | **P2 – Bug** | Train 2 | **Doorbell: don't drop the go2rtc live view after 8 s** | Eufy needs 6–10 s; HA camera joins after 15 s, first picture wins, a late picture still switches to live | ✅ Done `v2.63.3` |
@@ -412,24 +412,24 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Bug** | Doorbell view: still image looks live (poster refreshes every 1.8 s), video does not start on the device although go2rtc delivers (12/14); label the still image clearly, add player diagnosis, fix the cause (#159, #160) | Card | ✅ Done `v2.75.5` |
 | **P2 – Bug** | Xplora: watch switched off, card still showed online and an old battery level (issue #222; integration fix in fork v1.6.1-beta.3) | `xplora-chat.js`, `websocket_xplora.py` | ✅ Done `v2.76.0-beta.5` |
 | **P3 – Improvement** | Xplora: charging state in header and statistics; cloud never reports charging on X6S, integration derives it from the battery trend (fork v1.6.1-beta.4) | `xplora-chat.js`, `websocket_xplora.py` | ✅ Done `v2.76.0-beta.6` |
-| **P2 – Release** | Community launch as `v3.0.0` (release train 11 Jan): `beta` → `main`, note in README DE+EN (at the bottom) that the high version numbers grew out of private use and are not meant to impress | `README.md`, `README_de.md`, `manifest.json` | 🔲 Open |
-| **P2 – Improvement** | "Phone" tab: number of missed landline calls on the handset icon and highlight like the Xplora tab; read mark in the HA profile, opening clears it (12/16, Jan) | Card | ✅ Done `v2.77.0-beta.6` |
-| **P3 – Idea** | Concept: volume of Echo announcements in the settings, time-based (e.g. 6/10 during the day, quieter every hour from 6 pm until quiet hours, never inaudible) – concept by Codex (12/16, Jan) | Announcements | ✅ Done `v3.0.0-beta.1` |
-| **P2 – Bug** | Microphone & sound: level bar shows nothing on iPhone, picture runs (12/16, Jan) | Card | ✅ Done `v2.75.8` |
-| **P2 – Bug** | Signal linked but no chats/contacts; new chat only by number (12/16, Jan) | Integration + card | ✅ Done `v2.75.9` |
-| **P2 – Bug** | Signal contact picker also lists contacts without Signal (12/16, Jan) | Integration | ✅ Done `v2.75.10` |
-| **P2 – Bug** | Contact picker hid Signal contacts without a known ID (12/16, Jan) | Integration | ✅ Done `v2.75.11` |
-| **P2 – Bug** | Signal contacts without profile picture (12/16, Jan) | Integration + card | ✅ Done `v2.75.12` |
-| **P3 – UI** | Tab "Start" renamed to "Chat" (12/16, Jan) | Card | ✅ Done `v2.78.0-beta.2` |
-| **P2 – Feature** | Register the device as a station as soon as any HA page opens (configurable) – Codex #238, from 12/19 (12/16, Jan) | Integration + card | ✅ Done `v3.0.0-beta.1` |
+| **P2 – Release** | Community launch as `v3.0.0` (release train 11 Maintainer): `beta` → `main`, note in README DE+EN (at the bottom) that the high version numbers grew out of private use and are not meant to impress | `README.md`, `README_de.md`, `manifest.json` | 🔲 Open |
+| **P2 – Improvement** | "Phone" tab: number of missed landline calls on the handset icon and highlight like the Xplora tab; read mark in the HA profile, opening clears it (12/16, Maintainer) | Card | ✅ Done `v2.77.0-beta.6` |
+| **P3 – Idea** | Concept: volume of Echo announcements in the settings, time-based (e.g. 6/10 during the day, quieter every hour from 6 pm until quiet hours, never inaudible) – concept by Codex (12/16, Maintainer) | Announcements | ✅ Done `v3.0.0-beta.1` |
+| **P2 – Bug** | Microphone & sound: level bar shows nothing on iPhone, picture runs (12/16, Maintainer) | Card | ✅ Done `v2.75.8` |
+| **P2 – Bug** | Signal linked but no chats/contacts; new chat only by number (12/16, Maintainer) | Integration + card | ✅ Done `v2.75.9` |
+| **P2 – Bug** | Signal contact picker also lists contacts without Signal (12/16, Maintainer) | Integration | ✅ Done `v2.75.10` |
+| **P2 – Bug** | Contact picker hid Signal contacts without a known ID (12/16, Maintainer) | Integration | ✅ Done `v2.75.11` |
+| **P2 – Bug** | Signal contacts without profile picture (12/16, Maintainer) | Integration + card | ✅ Done `v2.75.12` |
+| **P3 – UI** | Tab "Start" renamed to "Chat" (12/16, Maintainer) | Card | ✅ Done `v2.78.0-beta.2` |
+| **P2 – Feature** | Register the device as a station as soon as any HA page opens (configurable) – Codex #238, from 12/19 (12/16, Maintainer) | Integration + card | ✅ Done `v3.0.0-beta.1` |
 | **P2 – Feature** | Echo volume stage 2: exceptions per announcement type and own values per Echo – Codex #258 (12/17) | Integration | ✅ Done `v3.0.0-beta.2` |
-| **P3 – UI** | Screen sharing on unsupported devices (HA app, iPhone, phones): button greyed out instead of hidden, hint on hover, small popup with the reason on tap (12/17, Jan) | Card | ✅ Done `v3.0.0-beta.3` |
-| **P2 – Docs** | Docs: screen sharing per device, call for real-world feedback, mark untested features as experimental (12/17, Jan) | Docs | ✅ Done `v3.0.0-beta.3` |
+| **P3 – UI** | Screen sharing on unsupported devices (HA app, iPhone, phones): button greyed out instead of hidden, hint on hover, small popup with the reason on tap (12/17, Maintainer) | Card | ✅ Done `v3.0.0-beta.3` |
+| **P2 – Docs** | Docs: screen sharing per device, call for real-world feedback, mark untested features as experimental (12/17, Maintainer) | Docs | ✅ Done `v3.0.0-beta.3` |
 | **P1 – Bug** | Review 3.0.0-beta: revoked screen sharing stayed active in open cards, missing speaking pause, passive station names, broadcast counted passive stations – Codex #261–#265 (12/17) | Integration + card | ✅ Done `v3.0.0-beta.2` |
 | **P2 – Bug** | G1 did not end the station when switched off on pages without a card; WhatsApp polls missing after restart – Codex #250/#247 (12/17) | Integration + card | ✅ Done `v3.0.0-beta.2` |
-| **P2 – Feature** | Configurable screen sharing (on/off, who may, quality, audio) – Codex #239, from 12/19 after #238 (12/16, Jan) | Integration + card | ✅ Done `v2.78.0-beta.3` |
-| **P1 – Bug** | Doorbell pop-up: "Open door" did nothing, the prompt sat behind the pop-up and dropped the confirmation after "Close" (12/16, Jan) | Card | ✅ Done `v2.75.7` |
-| **P2 – Bug** | Xplora "Call" → "Phone app on this device" did nothing in the Companion app (12/16, Jan) | Card | ✅ Done `v2.75.6` |
+| **P2 – Feature** | Configurable screen sharing (on/off, who may, quality, audio) – Codex #239, from 12/19 after #238 (12/16, Maintainer) | Integration + card | ✅ Done `v2.78.0-beta.3` |
+| **P1 – Bug** | Doorbell pop-up: "Open door" did nothing, the prompt sat behind the pop-up and dropped the confirmation after "Close" (12/16, Maintainer) | Card | ✅ Done `v2.75.7` |
+| **P2 – Bug** | Xplora "Call" → "Phone app on this device" did nothing in the Companion app (12/16, Maintainer) | Card | ✅ Done `v2.75.6` |
 ---
 
 ## 🚀 Detailed Feature Specifications
