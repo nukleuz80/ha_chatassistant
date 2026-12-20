@@ -1,0 +1,44 @@
+# Stand 58526bc. Pro Treffer eine Ausnahme für Regel, Pfad und SHA-256-Präfix des gemeldeten Codes.
+B324 custom_components/chatassistant/archive.py 730a7678b3d1ec41c0d7 # L145 SHA-1 als Nachrichten-ID, kein Sicherheitsnachweis
+B608 custom_components/chatassistant/archive.py 86a704712d5051675d72 # L670 Nur Platzhalter für die ID-Liste, Werte gebunden
+B608 custom_components/chatassistant/archive.py 3c3465c2cabe99542c7e # L764 Fester Löschfilter, Parameter gebunden
+B608 custom_components/chatassistant/archive.py 27fb4b8394a53a2b5df3 # L776 Fester Löschfilter vor Zeitgrenze, Parameter gebunden
+B608 custom_components/chatassistant/archive.py 67bc7a4443f25d1d416c # L787 Fester Löschfilter ohne Zeitgrenze, Parameter gebunden
+B608 custom_components/chatassistant/archive.py a732bbd644b543302c0f # L846 Vordefinierte Suchklauseln und Platzhalter, Suchwerte gebunden
+B608 custom_components/chatassistant/archive.py c276f5984de9883b688d # L874 Fester Modulfilter, Parameter gebunden
+B324 custom_components/chatassistant/archive.py 05b8aea079e236aa4fae # L922 SHA-1 als Import-ID, kein Sicherheitsnachweis
+B101 custom_components/chatassistant/config_flow.py 690e0a6b8932c1b1c584 # L601 Interner Login-Zustand, keine Zugriffskontrolle
+B101 custom_components/chatassistant/config_flow_steps/messenger.py 690e0a6b8932c1b1c584 # L538 Interner Login-Zustand im Messenger-Schritt
+B105 custom_components/chatassistant/const.py 478ae15c979ecd68ec09 # L61 Name des Konfigurationsfelds für das gemeinsame Geheimnis
+B105 custom_components/chatassistant/const.py 0478d18fc912bccaf7da # L114 Name des Konfigurationsfelds für Cloudflare
+B105 custom_components/chatassistant/const.py 9ed5b659a989edea69b7 # L117 Name des Konfigurationsfelds für das TURN-Passwort
+B105 custom_components/chatassistant/const.py 909ea770e13a1c11df54 # L119 Name des Konfigurationsfelds für das TURN-Geheimnis
+B105 custom_components/chatassistant/const.py 69061440723c26fbcd06 # L284 Name des Konfigurationsfelds für Telefonie
+B105 custom_components/chatassistant/const.py 33f0f4890e49cc9e17fc # L295 Name des Konfigurationsfelds für das Telefonbuch
+B105 custom_components/chatassistant/const.py 0f5d82e5e95aca1ae266 # L299 Name des Konfigurationsfelds für CardDAV
+B101 custom_components/chatassistant/direct_chat_store.py 78106809beab463136b1 # L151 Interne Invariante nach Thread-Erstellung
+B101 custom_components/chatassistant/door_audio.py 0814029edf31ee7055b2 # L271 Vorhandensein der angeforderten Prozess-Pipes
+B106 custom_components/chatassistant/friends.py 2b7309c290fe705c6046 # L365 Interne Invariante für Cache-Treffer
+B101 custom_components/chatassistant/link_preview.py c9ffab25226849fce075 # L465 Leeres Geheimnis für Raumkontakt ohne HA-Kopplung
+B311 custom_components/chatassistant/messenger/discord.py f18a6a8c690ff472b443 # L378 Zufällige Verzögerung beim Wiederverbinden
+B311 custom_components/chatassistant/messenger/discord.py 914901527f33a32b7d0e # L415 Zufällige Wartezeit nach Sitzungsabbruch
+B311 custom_components/chatassistant/messenger/discord.py ac235a49e5a0df1d6e1c # L448 Zufälliger Startzeitpunkt für Heartbeat
+B107 custom_components/chatassistant/messenger/matrix.py 977c4fb2db89f6e6d66d # L295 Leerer Standardwert vor Matrix-Anmeldung
+B101 custom_components/chatassistant/messenger/signal_cli.py 568fadd2b3558f9c898a # L471 Interner Kontostatus, keine Authentifizierungsprüfung
+B324 custom_components/chatassistant/messenger/signal_cli.py 1ff6d8017e8c4b340f2c # L495 SHA-1 nur für Avatar-Cache-Schlüssel
+B405 custom_components/chatassistant/phonebook.py 925185a804f421190a7a # L23 Bestehender ElementTree-Import für CardDAV, Parserhärtung separat prüfen
+B314 custom_components/chatassistant/phonebook.py d8be6c09b46f75461fde # L286 CardDAV-Verweise vom konfigurierten Server, XML-Risiko bleibt offen
+B314 custom_components/chatassistant/phonebook.py d8be6c09b46f75461fde # L300 CardDAV-Adressbücher vom konfigurierten Server, XML-Risiko bleibt offen
+B314 custom_components/chatassistant/phonebook.py d8be6c09b46f75461fde # L325 CardDAV-Kontakte vom konfigurierten Server, XML-Risiko bleibt offen
+B314 custom_components/chatassistant/phonebook.py 5b13b78e50a2480af01d # L371 CardDAV-PROPFIND des konfigurierten Servers, XML-Risiko bleibt offen
+B105 custom_components/chatassistant/push.py 7c45ce1798c5d20523d8 # L413 Löscht den Anruftoken
+B105 custom_components/chatassistant/telephony.py fa01bb44a6f756b889c2 # L315 Leerer Anfangswert für Telefonie
+B105 custom_components/chatassistant/telephony.py fa01bb44a6f756b889c2 # L379 Setzt das Telefoniegeheimnis zurück
+B105 custom_components/chatassistant/views.py be055fb45a6be7fb3293 # L160 Leerer Ersatzwert, kein festes Geheimnis
+B101 custom_components/chatassistant/websocket_xplora.py c894ff210cfa30143c23 # L1941 Interne Invariante für verfügbare Uhrenregeln
+B101 custom_components/chatassistant/websocket_xplora.py c894ff210cfa30143c23 # L2262 Interne Invariante für verfügbare Uhrenregeln beim Ereignis
+B101 custom_components/chatassistant/websocket_xplora.py dcbe0d8a7c146707d3b9 # L2453 Interne Invariante für Regeln des Managers
+B101 custom_components/chatassistant/ws/calls.py f34276147443c55e9957 # L103 Station bereits durch _require_station geprüft
+py/incomplete-url-substring-sanitization custom_components/chatassistant/session/calls.py bf4fa0ceec74895cd606 # L871 Ausschluss bekannter Google-STUN-Einträge aus HA, keine Freigabeliste. Varianten können unerkannt bleiben.
+py/incomplete-url-substring-sanitization custom_components/chatassistant/config_flow.py e24bcffa4cee08580a45 # L1036 Cloudflare nur als Vorschlag im Einrichtungsdialog, keine Prüfung der Vertrauenswürdigkeit.
+py/incomplete-url-substring-sanitization custom_components/chatassistant/config_flow.py b5079c5973cba4ab03aa # L1039 Tailscale nur als Vorschlag im Einrichtungsdialog, keine Prüfung der Vertrauenswürdigkeit.
