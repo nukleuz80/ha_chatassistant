@@ -22,6 +22,11 @@
     "menu_ai": "AI summary",
     "menu_transcription": "Save transcripts",
     "menu_statistics": "Call log",
+    "dialog_reply_coming": "I’ll be right there",
+    "dialog_reply_leave": "Please leave it here",
+    "dialog_reply_tomorrow": "Please come back tomorrow",
+    "dialog_reply_takeover": "I’ll take over",
+    "dialog_phone": "Phone reply",
     "dialog_who": "Hello, this is the AI door assistant. Who is there? Please speak now.",
     "dialog_whom": "Who are you here to see?",
     "dialog_wait": "Please wait a moment.",
@@ -451,6 +456,8 @@
           "dialog_url": "Eufy WS URL",
           "dialog_serial": "Eufy doorbell serial number",
           "dialog_pipeline": "Assist pipeline for autonomous mode",
+          "dialog_replies_de": "Quick replies (German)",
+          "dialog_replies_en": "Quick replies (English)",
           "dialog_targets": "Indoor alerts after each reply",
           "dialog_presence": "Presence entities",
           "dialog_delivery": "Parcel placement approval sensor",
@@ -478,6 +485,8 @@
         "data_description": {
           "dialog_mode": "Assisted requires the existing assistant with its pipeline enabled. Autonomous starts on a real ring using FFmpeg and Eufy. The yes/no prompt cannot unlock doors.",
           "dialog_pipeline": "STT and TTS are required. For local processing, use local services for speech recognition, conversation and speech synthesis. 🌍 Cloud services receive audio or text depending on the step.",
+          "dialog_replies_de": "One line per action (max. 100 characters), in order: coming, leave parcel (only if allowed), come back tomorrow, take over (silent). Missing lines use defaults. Push sends these texts to selected phones. Each reply ends the conversation.",
+          "dialog_replies_en": "One line per action (max. 100 characters), in order: coming, leave parcel (only if allowed), come back tomorrow, take over (silent). Missing lines use defaults. Push sends these texts to selected phones. Each reply ends the conversation.",
           "dialog_targets": "Indoor targets only. Echo and push send categories to external services. Speakers require someone at home. Quiet hours apply.",
           "dialog_presence": "Leave empty to keep the current flow. Home, on or an occupied zone indicates presence. Otherwise visitors can leave a message instead of a handoff. On consent, selected Companion Apps receive the text and a protected audio link (24 hours). Quiet hours apply. Select a mobile target and allow enough time for the conversation.",
           "dialog_delivery": "Set the state to the carrier name only for a delivery expected today (maximum age 30 minutes). Otherwise no location is given.",
@@ -1038,6 +1047,7 @@
       "camera_stream_name": "Enter a local go2rtc stream name, for example entrance_hd.",
       "camera_entity_invalid": "Select a camera entity.",
       "door_pipeline_missing": "Please select an Assist pipeline.",
+      "dialog_replies_invalid": "Enter up to four lines of 1 to 100 characters each.",
       "dialog_invalid": "Specify a valid WS URL, serial number and Assist pipeline with STT and TTS.",
       "doorbell_incomplete": "An enabled profile requires a name, ring entity and camera. Event image, go2rtc stream and unlock remain optional.",
       "phonebook_auth": "The FRITZ!Box rejects the user or password for the phone book.",
@@ -1118,6 +1128,14 @@
     }
   },
   "selector": {
+    "door_reply": {
+      "options": {
+        "coming": "I’ll be right there",
+        "leave": "Please leave it here",
+        "tomorrow": "Please come back tomorrow",
+        "takeover": "I’ll take over"
+      }
+    },
     "dialog_mode": {
       "options": {
         "off": "Off",
@@ -1242,7 +1260,7 @@
       "message": "Invalid profile, flow or revision."
     },
     "invalid_door_decision": {
-      "message": "No matching pending question."
+      "message": "No matching question or available quick reply."
     },
     "no_external_url": {
       "message": "Set up remote access using Nabu Casa or an external URL first."
@@ -1584,11 +1602,15 @@
     },
     "door_decision": {
       "name": "Answer door question",
-      "description": "Answers a pending indoor question once within 15 seconds. The door stays locked. Administrators only.",
+      "description": "Answer a pending door question with yes/no or end an active conversation with a quick reply. Admin only. Never opens a door.",
       "fields": {
         "session": {
           "name": "Pending session",
-          "description": "The session value from chatassistant_door_decision with state requested."
+          "description": "Session from chatassistant_door_step or chatassistant_door_decision."
+        },
+        "reply": {
+          "name": "Quick reply",
+          "description": "Use instead of yes/no. Taking over ends the conversation silently."
         },
         "answer": {
           "name": "Yes or no",

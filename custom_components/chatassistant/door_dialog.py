@@ -42,6 +42,10 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
+REPLY_PREFIX = "CHATASSISTANT_REPLY_"
+REPLIES = ("coming", "leave", "tomorrow", "takeover")
+
+
 def get_pipeline(hass: HomeAssistant, pipeline_id: str) -> Pipeline:
     from homeassistant.components.assist_pipeline.pipeline import async_get_pipeline
 
@@ -75,6 +79,8 @@ class Dialog:
         self.hass = visit.hass
         self.settings = visit.profile.assistant
         self.session = uuid.uuid4().hex
+        # The service session is public on the bus. Keep push IDs independent.
+        self.visit_id = uuid.uuid4().hex
         self.decision: asyncio.Future[bool] | None = None
         self.entries: list[dict[str, Any]] = []
         self.t: dict[str, str] = {}
@@ -85,6 +91,10 @@ class Dialog:
         self.pending: dict[str, asyncio.Task[None]] = {}
         self.started = time.time()
         self.step_number = 0
+        self.consent = False
+        self.conversation: asyncio.Task[bool] | None = None
+        self.reply: str | None = None
+        self.placement = False
 
     @property
     def presence(self) -> bool:
@@ -125,6 +135,74 @@ class Dialog:
             raise ValueError
         self.decision.set_result(answer)
 
+    def reply_text(self, key: str) -> str:
+        language = (
+            "en"
+            if self.english is not None or self.pipeline.language.startswith("en")
+            else "de"
+        )
+        configured = self.settings.get("replies", {}).get(language, [])
+        index = REPLIES.index(key)
+        if index < len(configured):
+            return str(configured[index])
+        return (self.english or self.t)[f"reply_{key}"]
+
+    def can_leave(self) -> bool:
+        """A valid sensor alone cannot skip the signature or liability steps."""
+        return self.placement and self.allowed()
+
+    def actions(self) -> list[dict[str, str]]:
+        if not self.conversation or self.conversation.done() or self.reply:
+            return []
+        return [
+            {
+                "action": f"{REPLY_PREFIX}{self.visit_id}_{key}",
+                "title": self.reply_text(key),
+            }
+            for key in REPLIES
+            if key != "leave" or self.can_leave()
+        ]
+
+    def respond(self, session: str, key: str) -> None:
+        """Claim this visit synchronously, before a second phone can answer."""
+        task = self.conversation
+        if (
+            session != self.session
+            or self.visit.manager.dialog is not self
+            or task is None
+            or task.done()
+            or task.cancelling()
+            or self.reply
+            or key not in REPLIES
+            or (key == "leave" and not self.can_leave())
+        ):
+            raise ValueError
+        self.reply = key
+        task.cancel()
+
+    async def interactive(self, audio: DoorAudio, flow: Flow) -> bool:
+        """Wait for talkback/listening cleanup before reusing the transport."""
+        self.conversation = self.hass.async_create_background_task(
+            self.converse(audio, flow), "door conversation audio", eager_start=False
+        )
+        try:
+            return await self.conversation
+        except asyncio.CancelledError:
+            self.ensure_active()
+            if not self.reply:
+                raise
+        finally:
+            self.conversation = None
+        if self.reply == "leave" and not self.can_leave():
+            return False
+        text = self.reply_text(self.reply)
+        if self.reply != "takeover":
+            await self.say(audio, text, role="phone")
+        else:
+            self.record("phone", text)
+        self.event("phone_reply")
+        return False
+
     def notify(self, key: str, *, transcript: str = "", path: str = "") -> None:
         for target in dict.fromkeys(self.settings.get("targets", [])):
             if path and not target.startswith("notify.mobile_app_"):
@@ -135,6 +213,37 @@ class Dialog:
                 self.send(target, message, self.pending.get(target), path),
                 "door notification",
             )
+
+    async def send_mobile(self, service: str, message: str, path: str) -> None:
+        """Keep transcripts and configurable button titles off the service bus."""
+        actions = [] if path else self.actions()
+        phones = xplora_phone_registrations(self.hass, [service])
+        if not phones:
+            if path:
+                raise ValueError
+            # A category-only legacy notify service has no verified recipient.
+            await self.hass.services.async_call(
+                "notify", service, {"message": message}, blocking=True
+            )
+            return
+        notifier = self.hass.data["mobile_app"]["notify"]
+        data: dict[str, Any] = {}
+        if path:
+            data = {
+                "url": path,
+                "clickAction": path,
+                "attachment": {"url": path, "content-type": "wav"},
+            }
+        elif actions:
+            phone = next(iter(phones.values()))
+            android = str(phone.data.get("os_name")).lower() == "android"
+            # Android displays at most three buttons per notification.
+            if android and len(actions) > 3:
+                await notifier.async_send_message(
+                    message, target=list(phones), data={"actions": [actions.pop(1)]}
+                )
+            data["actions"] = actions
+        await notifier.async_send_message(message, target=list(phones), data=data)
 
     async def send(
         self,
@@ -152,30 +261,8 @@ class Dialog:
             return
         try:
             async with asyncio.timeout(5):
-                if path:
-                    # Never put the visitor's message on the service event bus.
-                    phones = xplora_phone_registrations(
-                        self.hass, [target.split(".", 1)[1]]
-                    )
-                    if len(phones) != 1:
-                        raise ValueError
-                    await self.hass.data["mobile_app"]["notify"].async_send_message(
-                        message,
-                        target=list(phones),
-                        data={
-                            "url": path,
-                            "clickAction": path,
-                            "attachment": {"url": path, "content-type": "wav"},
-                        },
-                    )
-                    return
                 if target.startswith("notify.mobile_app_"):
-                    await self.hass.services.async_call(
-                        "notify",
-                        target.split(".", 1)[1],
-                        {"message": message},
-                        blocking=True,
-                    )
+                    await self.send_mobile(target.split(".", 1)[1], message, path)
                     return
                 if not self.presence or not any(
                     s.state == "home" for s in self.hass.states.async_all("person")
@@ -213,7 +300,7 @@ class Dialog:
         self.event("B" if self.first else "F")
         self.first = False
 
-    async def say(self, audio: DoorAudio, message: str) -> None:
+    async def say(self, audio: DoorAudio, message: str, *, role: str = "bot") -> None:
         p = self.pipeline
         if not p.tts_language or not p.tts_engine:
             raise ValueError
@@ -229,9 +316,11 @@ class Dialog:
         if not data:
             raise ValueError
         self.ensure_active()
+        if role == "phone" and self.reply == "leave" and not self.can_leave():
+            raise ValueError
         await audio.play(data, self.mark)
         self.ensure_active()
-        self.record("bot", message)
+        self.record(role, message)
 
     def record(self, role: str, text: str) -> None:
         if self.consent:
@@ -349,7 +438,6 @@ class Dialog:
             english=self.pipeline.language.split("-")[0] == "en",
             enabled=flow.get("auto_repeat", True),
         )
-        self.consent = False
         if self.settings.get("transcript") and self.visit.manager.save:
             reply = await self.ask(
                 audio, {"id": "consent", "text": self.t["consent"], "seconds": 10}
@@ -366,6 +454,7 @@ class Dialog:
             if step.get("requires_delivery") and not self.allowed():
                 key = step["blocked"]
                 continue
+            self.placement = bool(step.get("requires_delivery"))
             self.step_number += 1
             self.event(step["expect"])
             if step["expect"] == "presence":
@@ -399,6 +488,7 @@ class Dialog:
                     target = dest or step["timeout"]
                     if steps[target]["expect"] == "presence":
                         target = steps[target]["yes" if self.presence else "no"]
+                    self.placement = bool(steps[target].get("requires_delivery"))
                     if target == "help":
                         self.notify("needed")
                     elif dest == "liability":
@@ -457,7 +547,7 @@ class Dialog:
                 self.ensure_active()
                 async with open_audio(self.hass, self.settings) as audio:
                     self.ensure_active()
-                    ask = await self.converse(audio, flow)
+                    ask = await self.interactive(audio, flow)
                 await self.drain()
                 self.ensure_active()
                 if self.entries and self.visit.manager.save:

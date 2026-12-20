@@ -33,7 +33,8 @@ rules:
       tests/ha/test_config_flow_coverage.py deckt ConfigFlow (user, import,
       card/card_view, single_instance_allowed) sowie alle 19 OptionsFlow-Schritte
       inkl. Validierungs-, Fehler-, Abbruch- und Login-Unterpfade ab.
-      test_door_dialog.py prüft die autonome Konfiguration im Klingelprofil.
+      test_door_dialog.py prüft die autonome Konfiguration im Klingelprofil
+      einschließlich der zweisprachigen Schnellantworten und der Vier-Zeilen-Grenze.
   config-flow:
     status: done
     comment: >-
@@ -54,7 +55,8 @@ rules:
       wiki/Dienste-und-Ereignisse.md und wiki/Services-and-Events.md dokumentiert
       und in README.md/README_de.md verlinkt.
       Die vier Türaktionen sind in services.yaml und den Übersetzungen beschrieben.
-      test_door_dialog.py zeigt Aufrufe mit Revision und Sitzungskennung.
+      test_door_dialog.py zeigt Aufrufe mit Revision und Sitzungskennung
+      sowie die Schnellantwort über das optionale Feld reply von door_decision.
   docs-conditions:
     status: exempt
     comment: >-
@@ -146,7 +148,8 @@ rules:
       beim Entladen, bei Zeitablauf und beim Auflegen sowie das Entfernen
       der an den Ruf gebundenen DTMF-Eingabe.
       test_door_dialog.py prüft Abbruch und Freigabe des Audiokanals bei
-      manueller Übernahme, Timeout, HA-Stopp und Entladen.
+      manueller Übernahme, Timeout, HA-Stopp und Entladen. test_quick_reply
+      prüft konkurrierende und verspätete Aktionen sowie den Listener-Abbau.
   docs-configuration-parameters:
     status: done
     comment: >-

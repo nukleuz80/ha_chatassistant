@@ -582,10 +582,17 @@ async def test_profile_options(
         page["flow_id"], {**fields, "dialog_url": "https://example.invalid"}
     )
     assert bad["errors"] == {"base": "dialog_invalid"}
-    await submit(page["flow_id"], {**fields, "dialog_url": "ws://example.invalid"})
+    fields["dialog_url"] = "ws://example.invalid"
+    bad = await submit(
+        page["flow_id"], {**fields, "dialog_replies_de": "a\nb\nc\nd\ne"}
+    )
+    assert bad["errors"] == {"dialog_replies_de": "dialog_replies_invalid"}
+    fields.update(dialog_replies_de=" Gleich da ", dialog_replies_en="Coming")
+    await submit(page["flow_id"], fields)
     saved = entry.options["doorbell_profiles"][0]["assistant"]
     assert saved["mode"] == "autonomous" and saved["flow"] == "custom"
     assert saved["presence"] == fields["dialog_presence"]
+    assert saved["replies"] == {"de": ["Gleich da"], "en": ["Coming"]}
     assert not saved["transcript"] and not saved["confirm_phone"]
     hass.config.components.remove("assist_pipeline")
 
@@ -1027,6 +1034,8 @@ async def test_language_change(hass: HomeAssistant) -> None:
     )
     dialog.t = Identity()
     dialog.pipeline = PIPELINE
+    dialog.settings["replies"] = {"de": ["Gleich da"], "en": ["Coming now"]}
+    assert dialog.reply_text("coming") == "Gleich da"
     manager.dialog = dialog
     audio = AsyncMock()
     audio.listen.return_value = (b"pcm", time.time())
@@ -1070,6 +1079,7 @@ async def test_language_change(hass: HomeAssistant) -> None:
             ("Wait.", "en-GB"),
         ]
         assert notify.call_count == 2
+        assert dialog.reply_text("coming") == "Coming now"
     await hass.async_block_till_done()
     assert events.count("language_en") == 1 and events.count("repeat") == 2
     manager.dialog = None
@@ -1569,11 +1579,16 @@ async def test_leave_message(
     assert all(e["presence"] is False for e in events)
     assert "Privat" not in repr([services, events])
     assert dialog.decision is None
-    assert notifier.async_send_message.await_count == len(logs) == int(saved)
+    attachments = [
+        call
+        for call in notifier.async_send_message.await_args_list
+        if "attachment" in call.kwargs["data"]
+    ]
+    assert len(attachments) == len(logs) == int(saved)
     files = list(tmp_path.glob("*.voice.wav"))
     assert len(files) == int(saved)
     if saved:
-        call = notifier.async_send_message.await_args
+        call = attachments[0]
         assert call.args[0] == "voicemail\nPrivat"
         assert logs[0]["text"] == "Privat"
         assert call.kwargs["target"] == ["test"]
@@ -1586,3 +1601,141 @@ async def test_leave_message(
             assert stream.readframes(1) == b"\x01\x00"
     manager.dialog = None
     await manager.unload()
+
+
+@pytest.mark.parametrize("reply", ["coming", "takeover", "leave", "service"])
+async def test_quick_reply(
+    hass: HomeAssistant, reply: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Only one phone wins, even while the door is still speaking."""
+    profile = deepcopy(PROFILE)
+    profile["assistant"].update(
+        transcript=True,
+        targets=["notify.mobile_app_first", "notify.mobile_app_second"],
+        replies={"de": ["Gleich da"], "en": ["Coming now"]},
+    )
+    entry = await _setup(hass, doorbell_profiles=[profile])
+    manager = entry.runtime_data.session_manager.doorbells
+    hass.states.async_set("sensor.expected", "dhl")
+    notifier = SimpleNamespace(
+        registered_targets={"mobile_app_first": "a", "mobile_app_second": "b"},
+        async_send_message=AsyncMock(),
+    )
+    hass.data["mobile_app"] = {
+        "notify": notifier,
+        "config_entries": {
+            "a": SimpleNamespace(data={"device_name": "First", "os_name": "iOS"}),
+            "b": SimpleNamespace(data={"device_name": "Second", "os_name": "Android"}),
+        },
+    }
+    speaking = asyncio.Event()
+    played = []
+    interrupted = asyncio.Event()
+    logs = []
+
+    async def save(entries: Any, *args: Any, **kwargs: Any) -> None:
+        logs.extend(entries)
+
+    manager.save = save
+    audio = AsyncMock()
+    audio.listen.return_value = (b"pcm", time.time())
+    speaker = MagicMock(supported_languages=["de", "en-GB"])
+
+    async def synthesize(text: str, language: str, options: Any) -> tuple[str, bytes]:
+        return "wav", text.encode()
+
+    speaker.async_get_tts_audio = AsyncMock(side_effect=synthesize)
+
+    async def play(data: bytes, started: Callable[[], None]) -> None:
+        started()
+        played.append(data.decode())
+        if len(played) == 4:
+            speaking.set()
+            try:
+                await asyncio.Future()
+            finally:
+                await asyncio.sleep(0)
+                interrupted.set()
+        if len(played) > 4:
+            assert interrupted.is_set()
+
+    audio.play.side_effect = play
+    event = "mobile_app_notification_action"
+    caplog.set_level("DEBUG", logger="custom_components.chatassistant.doorbell")
+    with (
+        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
+        patch.object(door_dialog, "get_speaker", return_value=speaker),
+        patch.object(door_dialog, "open_audio") as transport,
+        patch.object(door_dialog, "Transcriber") as provider,
+    ):
+        transport.return_value.__aenter__.return_value = audio
+        provider.return_value.async_transcribe_stream = AsyncMock(
+            side_effect=["ja", "DHL", "nein"]
+        )
+        try:
+            manager._ring(manager.profiles[0], {"event_id": "ring"}, test=False)
+            await asyncio.wait_for(speaking.wait(), 5)
+            dialog = manager.dialog
+            await dialog.drain()
+            calls = notifier.async_send_message.await_args_list
+            ios = [
+                c.kwargs["data"]["actions"]
+                for c in calls
+                if c.kwargs["target"] == ["a"]
+            ]
+            android = [
+                c.kwargs["data"]["actions"]
+                for c in calls
+                if c.kwargs["target"] == ["b"]
+            ]
+            assert [a["title"] for a in ios[-1]] == [
+                "Gleich da",
+                "Bitte abstellen",
+                "Bitte morgen wiederkommen",
+                "Ich übernehme",
+            ]
+            assert all(len(batch) <= 3 for batch in android)
+            assert all(a in android[-1] + android[-2] for a in ios[-1])
+            assert len(ios[1]) == 3  # Still waiting for signature confirmation.
+            actions = {a["action"].split("_")[-1]: a["action"] for a in ios[-1]}
+            hass.bus.async_fire(
+                event, {"action": actions["coming"].replace(dialog.visit_id, "old")}
+            )
+            hass.states.async_set("sensor.expected", "other")
+            hass.bus.async_fire(event, {"action": actions["leave"]})
+            await hass.async_block_till_done()
+            assert dialog.reply is None
+            hass.states.async_set("sensor.expected", "dhl")
+            if reply == "service":
+                result = await hass.services.async_call(
+                    "chatassistant",
+                    "door_decision",
+                    {"session": dialog.session, "reply": "tomorrow"},
+                    blocking=True,
+                    return_response=True,
+                )
+                assert result == {"accepted": True}
+            else:
+                hass.bus.async_fire(event, {"action": actions[reply], "device_id": "a"})
+                hass.bus.async_fire(
+                    event, {"action": actions["tomorrow"], "device_id": "b"}
+                )
+            await asyncio.wait_for(asyncio.gather(*manager.dialog_tasks), 3)
+            assert interrupted.is_set() and manager.dialog is None
+            assert len(played) == (4 if reply == "takeover" else 5)
+            expected = ios[-1][
+                {"coming": 0, "leave": 1, "service": 2, "takeover": 3}[reply]
+            ]["title"]
+            if reply != "takeover":
+                assert played[-1] == expected
+            assert logs[-1]["sender"] == "Antwort per Handy"
+            assert logs[-1]["text"] == expected
+            caplog.clear()
+            hass.bus.async_fire(event, {"action": actions["coming"]})
+            await hass.async_block_till_done()
+            assert "Ignored stale" in caplog.text
+            assert "Gleich da" not in caplog.text
+            assert dialog.decision is None
+        finally:
+            await hass.config_entries.async_unload(entry.entry_id)
+            assert manager._action_unsub is None
