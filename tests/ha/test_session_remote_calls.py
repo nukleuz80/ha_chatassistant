@@ -601,3 +601,40 @@ async def test_partner_keys_follow_station_subscription_and_presence(
         "keys": {},
     }
     await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("action", ["chat_e2ee_consent", "transcript_consent"])
+async def test_friend_consent_label(
+    federation: SessionManager, stations: tuple[Card, Card], action: str
+) -> None:
+    """Both consent dialogs use the saved contact label."""
+    friend = federation.friends.add("Tablet", PARTNER_URL, SECRET, None)
+    federation.sync_friend_stations()
+    local = federation.get_station("station_a")
+    local.current_peer_id = friend.station_id
+    local.status = STATUS_CONNECTED
+    result = await federation.async_handle_remote_signal(
+        {
+            "action": action,
+            "consent": "request",
+            "request_id": "a" * 32,
+            "sender_name": "Mama",
+        },
+        friend,
+    )
+    assert result == {"status": "ok"}
+    event = await _wait_event(stations[0], action)
+    assert event["sender_name"] == "Tablet"
+
+
+def test_media_quota_per_station(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The rolling quota is independent for each remote station."""
+    link = remote_link.RemoteLink(SimpleNamespace())
+    clock = SimpleNamespace(monotonic=lambda: 0)
+    monkeypatch.setattr(remote_link, "time", clock)
+    for _ in range(remote_link.REMOTE_MEDIA_PER_HOUR):
+        assert link._reserve_media("first")
+    assert not link._reserve_media("first")
+    assert link._reserve_media("second")
+    clock.monotonic = lambda: 3600
+    assert link._reserve_media("first")

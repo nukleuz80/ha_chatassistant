@@ -88,8 +88,8 @@ def _hash(token: str) -> str:
 
 
 def generate_invite_pin() -> str:
-    """Return a 6-digit one-time PIN to protect a CAF2 invite code."""
-    return f"{secrets.randbelow(1_000_000):06d}"
+    """Return a 12-digit one-time PIN to protect a CAF2 invite code."""
+    return f"{secrets.randbelow(1_000_000_000_000):012d}"
 
 
 def _derive_invite_key(pin: str, salt: bytes) -> bytes:
@@ -109,7 +109,7 @@ def encode_invite(url: str, token: str, name: str) -> str:
 
 
 def encode_invite_v2(url: str, token: str, name: str, pin: str) -> str:
-    """PIN-encrypted CAF2 invite code; never exposes the URL without the PIN."""
+    """Encrypt the CAF2 payload with a key derived from the supplied PIN."""
     raw = json.dumps({"u": url, "t": token, "n": name}, separators=(",", ":")).encode(
         "utf-8"
     )

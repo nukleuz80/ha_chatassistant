@@ -7,20 +7,20 @@ the chat message only carries the id. Files expire after a day.
 from __future__ import annotations
 
 from dataclasses import dataclass
-import logging
 from pathlib import Path
 import re
 import secrets
+from threading import Lock
 import time
 
 from homeassistant.core import HomeAssistant
-
-_LOGGER = logging.getLogger(__name__)
 
 CALL_MEDIA_MAX_BYTES = 20 * 1024 * 1024
 # Partners on a paired Home Assistant get the file inline (base64 in JSON,
 # Home Assistant accepts 16 MB per request)
 CALL_MEDIA_REMOTE_MAX_BYTES = 8 * 1024 * 1024
+CALL_MEDIA_TOTAL_BYTES = 200 * 1024 * 1024
+_SAVE_LOCK = Lock()
 CALL_MEDIA_TTL = 24 * 3600
 CALL_MEDIA_KINDS = ("video", "voice", "audio")
 MEDIA_ID_RE = re.compile(r"^[A-Za-z0-9_-]{22}$")
@@ -73,14 +73,28 @@ def media_dir(hass: HomeAssistant) -> Path:
     return Path(hass.config.path("chatassistant", "call_media"))
 
 
-def _cleanup(folder: Path) -> None:
+def _cleanup(folder: Path, incoming: int) -> None:
+    """Expire files and make space for the next upload, oldest first."""
+    if incoming > CALL_MEDIA_TOTAL_BYTES:
+        raise ValueError("bad size")
     cutoff = time.time() - CALL_MEDIA_TTL
-    for path in folder.glob("*.*"):
-        try:
-            if path.stat().st_mtime < cutoff:
-                path.unlink()
-        except OSError as err:
-            _LOGGER.debug("Could not remove old call media %s: %s", path.name, err)
+    total = incoming
+    files = []
+    for path in folder.iterdir():
+        if path.is_symlink() or not path.is_file():
+            continue
+        stat = path.stat()
+        if stat.st_mtime < cutoff:
+            path.unlink()
+        else:
+            total += stat.st_size
+            files.append((stat.st_mtime, path, stat.st_size))
+    if total > CALL_MEDIA_TOTAL_BYTES:
+        for _, path, size in sorted(files):
+            path.unlink()
+            total -= size
+            if total <= CALL_MEDIA_TOTAL_BYTES:
+                break
 
 
 def save_media(hass: HomeAssistant, data: bytes, mime: str, kind: str) -> CallMedia:
@@ -92,9 +106,10 @@ def save_media(hass: HomeAssistant, data: bytes, mime: str, kind: str) -> CallMe
         raise ValueError("bad size")
     folder = media_dir(hass)
     folder.mkdir(parents=True, exist_ok=True)
-    _cleanup(folder)
     media_id = secrets.token_urlsafe(16)
-    (folder / f"{media_id}.{kind}.{_EXT_FOR_MIME[plain]}").write_bytes(data)
+    with _SAVE_LOCK:
+        _cleanup(folder, len(data))
+        (folder / f"{media_id}.{kind}.{_EXT_FOR_MIME[plain]}").write_bytes(data)
     return CallMedia(media_id, kind, plain, len(data))
 
 

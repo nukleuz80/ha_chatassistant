@@ -3,13 +3,14 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
+
 from custom_components.chatassistant.friend_manager import FriendsMixin
 from custom_components.chatassistant.friends import (
     FriendStore,
     decode_invite,
     encode_invite,
 )
-import pytest
 
 
 class _DummyManager(FriendsMixin):
@@ -92,3 +93,37 @@ async def test_accept_and_remove_friend() -> None:
     await mgr.async_remove_friend(friend)
     mgr.fconf.forget_friend.assert_called_once_with(friend)
     assert mgr.friends.by_station(friend.station_id) is None
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://peer.example.org",
+        "https://192.168.1.1",
+        "https://[::1]",
+        "https://localhost",
+        "https://peer.local",
+        "https://127.1",
+        "https://peer.example.org:99999",
+    ],
+)
+def test_friend_request_address(url: str) -> None:
+    """Only public HTTPS addresses are eligible for a friendship."""
+    mgr = _DummyManager()
+    token = mgr.friends.create_invite(None)
+    assert mgr.handle_friend_request({"token": token, "url": url}) is None
+    assert not mgr.friends.friends
+    assert mgr.friends.redeem_invite(token) is not None
+
+
+@pytest.mark.parametrize("owner", [None, "user-1"])
+def test_friend_request_keeps_contact(owner: str | None) -> None:
+    """An existing contact keeps its identity and settings."""
+    mgr = _DummyManager()
+    friend = mgr.friends.add("Tablet", "https://peer.example.org", "old", owner)
+    token = mgr.friends.create_invite(None)
+    request = {"token": token, "url": "https://PEER.example.org:443/"}
+    assert mgr.handle_friend_request(request) is None
+    assert list(mgr.friends.friends.values()) == [friend]
+    assert friend.secret == "old"
+    assert mgr.friends.redeem_invite(token) is not None

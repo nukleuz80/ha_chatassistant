@@ -67,7 +67,7 @@ async def test_ws_caf2_invite_accept_and_pin_errors(
     inv = await card.cmd("chatassistant/friends/invite", shared=False)
     assert inv["success"]
     assert inv["result"]["code"].startswith("CAF2.")
-    assert len(inv["result"]["pin"]) == 6
+    assert len(inv["result"]["pin"]) == 12
     assert "me.ui.nabu.casa" not in inv["result"]["qr"]
 
     code = encode_invite_v2(partner_url, "t" * 40, "Oma", "654321")
