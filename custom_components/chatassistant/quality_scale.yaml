@@ -223,8 +223,9 @@ rules:
     status: done
     comment: >-
       diagnostics.py implementiert async_get_config_entry_diagnostics mit
-      Redigierung sensibler Daten, einschließlich des gesamten Felds assistant
-      mit Eufy-Adresse, Seriennummer und Zielen.
+      einer Positivliste boolescher Einstellungen und festen Fehlerkategorien.
+      Das Feld assistant bleibt vollständig ausgeschlossen. Belege in
+      tests/ha/test_diagnostics.py und tests/ha/test_door_dialog.py.
   discovery-update-info:
     status: exempt
     comment: >-
