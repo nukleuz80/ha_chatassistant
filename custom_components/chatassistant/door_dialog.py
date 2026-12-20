@@ -86,6 +86,7 @@ class Dialog:
         self.t: dict[str, str] = {}
         self.repetitions = Repetitions()
         self.english: dict[str, str] | None = None
+        self.stage = "setup"
         self.first = True
         self.carrier = ""
         self.pending: dict[str, asyncio.Task[None]] = {}
@@ -301,6 +302,8 @@ class Dialog:
         self.first = False
 
     async def say(self, audio: DoorAudio, message: str, *, role: str = "bot") -> None:
+        phase = "greeting" if self.first else "reply"
+        self.stage = f"{phase}/tts"
         p = self.pipeline
         if not p.tts_language or not p.tts_engine:
             raise ValueError
@@ -318,7 +321,9 @@ class Dialog:
         self.ensure_active()
         if role == "phone" and self.reply == "leave" and not self.can_leave():
             raise ValueError
+        self.stage = f"{phase}/talkback"
         await audio.play(data, self.mark)
+        self.stage = "dialog"
         self.ensure_active()
         self.record(role, message)
 
@@ -331,7 +336,9 @@ class Dialog:
     async def hear(
         self, audio: DoorAudio, seconds: int, *, recording: bool = False
     ) -> str:
+        self.stage = "listen"
         pcm, stamp = await audio.listen(seconds)
+        self.stage = "transcription"
         if recording:
             self.last_pcm = pcm
         self.ensure_active()
@@ -545,9 +552,11 @@ class Dialog:
                         )
                     )["flow"]
                 self.ensure_active()
+                self.stage = "livestream"
                 async with open_audio(self.hass, self.settings) as audio:
                     self.ensure_active()
                     ask = await self.interactive(audio, flow)
+                self.stage = "finish"
                 await self.drain()
                 self.ensure_active()
                 if self.entries and self.visit.manager.save:
@@ -560,7 +569,9 @@ class Dialog:
                     await self.drain()
         except Exception as err:  # noqa: BLE001 - contain provider errors
             _LOGGER.warning(
-                "Door dialog stopped (%s)", redact_sensitive_text(type(err).__name__)
+                "Door dialog stopped at %s (%s)",
+                self.stage,
+                redact_sensitive_text(type(err).__name__),
             )
             self.event("failed")
         finally:

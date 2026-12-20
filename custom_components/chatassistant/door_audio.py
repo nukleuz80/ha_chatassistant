@@ -7,6 +7,7 @@ import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 import logging
+import re
 import sys
 import time
 from typing import Any, Protocol
@@ -136,6 +137,7 @@ class Eufy:
         self.ws = ws
         self.serial = serial
         self.seq = 0
+        self.talkback_ready_at = 0.0
 
     async def receive(self) -> dict[str, Any]:
         msg: dict[str, Any] = await self.ws.receive_json()
@@ -145,6 +147,14 @@ class Eufy:
             and event.get("source") == "device"
             and event.get("serialNumber") == self.serial
         ):
+            name = event.get("event")
+            if name in (
+                "livestream started",
+                "livestream stopped",
+                "talkback started",
+                "talkback stopped",
+            ):
+                _LOGGER.debug("Eufy event %s", name)
             return msg
         return msg if msg["type"] != "event" else {}
 
@@ -155,19 +165,34 @@ class Eufy:
         key = str(self.seq)
         if command.startswith("device."):
             kwargs["serialNumber"] = self.serial
+        _LOGGER.debug("Eufy send %s id=%s", command, key)
         await self.ws.send_json(dict(command=command, messageId=key, **kwargs))
         result: dict[str, Any] | None = None
         while result is None or wait:
             msg = await self.receive()
             event = msg.get("event", {}).get("event")
             if msg.get("type") == "result" and msg["messageId"] == key:
+                code = msg.get("errorCode")
+                if code is not None and (
+                    not isinstance(code, str)
+                    or not re.fullmatch(r"[a-z_]{1,64}", code)
+                    or self.serial in code
+                ):
+                    code = "unknown"
+                _LOGGER.debug(
+                    "Eufy result %s id=%s success=%s errorCode=%s",
+                    command,
+                    key,
+                    msg["success"] is True,
+                    code,
+                )
                 if msg["success"] is not True:
-                    raise CommandRejected
+                    raise CommandRejected(command, code)
                 result = msg["result"]
             elif event == wait:
                 wait = ""
             elif event in ("livestream stopped", "talkback stopped"):
-                raise ConnectionError
+                raise ConnectionError(event)
         return result
 
     async def connect(self) -> None:
@@ -192,22 +217,36 @@ class Eufy:
 
     @asynccontextmanager
     async def stream(self, kind: str, shared: bool = False) -> AsyncIterator[None]:
+        # Both the result and the device event must confirm ownership.
+        async with asyncio.timeout(3):
+            await self.request(f"device.start_{kind}", f"{kind} started")
+        if kind == "livestream":
+            # Let P2P settle while TTS and encoding run, including on a fresh join.
+            self.talkback_ready_at = time.monotonic() + 0.5
+        completed = False
         try:
-            try:
-                async with asyncio.timeout(3):
-                    await self.request(f"device.start_{kind}", f"{kind} started")
-            except CommandRejected:
-                # A busy device may belong to another client.
-                shared = True
-                raise
             yield
+            completed = True
         finally:
             if not shared and not self.ws.closed:
-                async with asyncio.timeout(2):
-                    await self.request(f"device.stop_{kind}", f"{kind} stopped")
+                try:
+                    async with asyncio.timeout(2):
+                        await self.request(f"device.stop_{kind}", f"{kind} stopped")
+                except Exception as err:
+                    if completed and not isinstance(
+                        err, (CommandRejected, TimeoutError)
+                    ):
+                        raise
+                    _LOGGER.debug(
+                        "Eufy stop %s failed (%s)",
+                        kind,
+                        redact_sensitive_text(type(err).__name__),
+                    )
 
     async def play(self, audio: bytes, started: Callable[[], None]) -> None:
         frames = await encode(self.hass, audio)
+        if (delay := self.talkback_ready_at - time.monotonic()) > 0:
+            await asyncio.sleep(delay)
         async with self.stream("talkback"):
             due = time.monotonic()
             started()
@@ -332,5 +371,7 @@ async def open_audio(
             shared = (await audio.request("device.is_livestreaming"))["livestreaming"]
             if type(shared) is not bool:
                 raise ValueError
+        # start_livestream also subscribes this socket to an existing stream.
+        _LOGGER.debug("Eufy livestream shared=%s", shared)
         async with audio.stream("livestream", shared):
             yield audio
