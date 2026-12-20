@@ -160,7 +160,10 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Options** | Fix: options under “Advanced” were not saved (#399) | Codex | rc.7 | ✅ Done `v3.0.0-rc.7` |
 | **P2 – Cleanup** | Removed stale/duplicate “mute” switches on the hub, duplicate names get a short ID (#401) | Codex | rc.7 | ✅ Done `v3.0.0-rc.7` |
 | **P2 – Docs** | Local transcription (Whisper/Wyoming) documented, engines labelled local/cloud (#402) | Codex | rc.7 | ✅ Done `v3.0.0-rc.7` |
-| **P1 – Security** | Security concept before 3.0.0: SECURITY.md (reporting), threat model, CI scans (CodeQL/Bandit/pip-audit), secret scanning+Dependabot, audit of all WS/HTTP endpoints, tests per finding | Codex | before 01.01. | ⏳ Open |
+| **P1 – Security** | Security concept before 1.0.0: SECURITY.md (reporting), threat model, CI scans (CodeQL/Bandit/pip-audit), secret scanning+Dependabot, audit of all WS/HTTP endpoints, tests per finding | Codex | before 01.01. | ⏳ Partial (SECURITY.md+data flows+Dependabot/secret scanning `v1.0.0-rc.1`; #408 CI scans, #409 audit open) |
+| **P1** | Version numbers restarted at 1.0.0 (old releases/tags backed up and removed, changelog in docs/archive) | Jan 20.12. | `v1.0.0-rc.1` | ✅ Done |
+| **P2** | Quick replies in the doorbell push (#391) | Jan | `v1.0.0-rc.1` | ✅ Done |
+| **P1 – Security** | Security check by Jan's colleague with their own AI (report findings privately) | Jan 20.12. | before 1.0.0 | ⏳ Open |
 | **P2 – Calls** | **Quiet mode per station (no ringtone/announcement/push sound) with duration, also for do-not-disturb; switch + service `chatassistant.set_quiet`** | Calls | – | ✅ Done `v2.31.0` |
 | **P2 – Calls** | **Mute contacts and messenger chats (8 h/1 week/always), 🔕 in the list, per user** | Calls/Messenger | `v2.35.5` | ✅ Done `v2.35.5` |
 | **P3 – Calls** | **House conference: turn down/mute a participant for me, host "mute everyone else"** | Conference | `v2.35.5` | ✅ Done `v2.35.5` |
