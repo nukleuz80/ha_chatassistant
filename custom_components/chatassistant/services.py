@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from pathlib import Path
 import stat
 from typing import TYPE_CHECKING, Any
@@ -454,6 +455,11 @@ def async_setup_services(hass: HomeAssistant) -> None:
         supports_response=SupportsResponse.OPTIONAL,
     )
 
+    def talkback_integer(value: Any) -> int:
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise vol.Invalid("expected integer")
+        return value
+
     async def handle_talkback_test(call: ServiceCall) -> None:
         doors = _manager(hass).doorbells
         profiles = [
@@ -469,6 +475,17 @@ def async_setup_services(hass: HomeAssistant) -> None:
             )
         settings = profiles[0].assistant
 
+        base = door_audio.VARIANTS[call.data["variant"]]
+        variant = replace(
+            base,
+            kbps=call.data.get("bitrate_kbps", base.kbps),
+            channels=call.data.get("channels", base.channels),
+            rate=call.data.get("sample_rate", base.rate),
+            prebuffer=call.data.get("prebuffer_frames", base.prebuffer),
+            frames=call.data.get("frames_per_message", base.frames),
+            pace_factor=call.data.get("pace_factor", base.pace_factor),
+        )
+
         async def play_test() -> None:
             async with asyncio.timeout(55):
                 pipeline = door_dialog.get_pipeline(hass, settings["pipeline"])
@@ -483,11 +500,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 if not audio:
                     raise ValueError
                 async with door_audio.open_audio(hass, settings) as device:
-                    await device.play(
-                        audio,
-                        lambda: None,
-                        variant=door_audio.VARIANTS[call.data["variant"]],
-                    )
+                    await device.play(audio, lambda: None, variant=variant)
 
         # Reserve the dialog slot and cancel the diagnostic on profile unload.
         task = asyncio.create_task(play_test())
@@ -520,6 +533,22 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 vol.Optional("profile_id"): str,
                 vol.Optional("variant", default="standard"): vol.In(
                     door_audio.VARIANTS
+                ),
+                vol.Optional("bitrate_kbps"): vol.All(
+                    talkback_integer, vol.Range(min=8, max=64)
+                ),
+                vol.Optional("channels"): vol.All(talkback_integer, vol.In((1, 2))),
+                vol.Optional("sample_rate"): vol.All(
+                    talkback_integer, vol.In((8000, 16000))
+                ),
+                vol.Optional("prebuffer_frames"): vol.All(
+                    talkback_integer, vol.Range(min=0, max=16)
+                ),
+                vol.Optional("frames_per_message"): vol.All(
+                    talkback_integer, vol.Range(min=1, max=4)
+                ),
+                vol.Optional("pace_factor"): vol.All(
+                    vol.Any(talkback_integer, float), vol.Range(min=0.5, max=1.0)
                 ),
             }
         ),

@@ -1802,7 +1802,31 @@
         },
         "variant": {
           "name": "Variant",
-          "description": "Standard uses 16 kHz stereo at 20 kbit/s, one frame every 64 ms. Compare 2 or 4 extra initial frames, 8 kHz, pairs, no pacing, mono or 64 kbit/s without (lab) or with two extra frames (legacy)."
+          "description": "Standard sends one frame every 64 ms at 16 kHz stereo and 20 kbit/s. fast shortens intervals by 10%, fast_buffer_4 also sends four extra frames up front. mono_8000 uses 8 kHz mono. Individual settings override the variant for this test only."
+        },
+        "bitrate_kbps": {
+          "name": "AAC bitrate",
+          "description": "Target bitrate for all channels combined."
+        },
+        "channels": {
+          "name": "Channels",
+          "description": "1 for mono, 2 for stereo."
+        },
+        "sample_rate": {
+          "name": "Sample rate",
+          "description": "At 8000 Hz a frame lasts 128 ms, twice the device timestamp step."
+        },
+        "prebuffer_frames": {
+          "name": "Extra initial frames",
+          "description": "Send this many extra frames immediately at the start."
+        },
+        "frames_per_message": {
+          "name": "Frames per message",
+          "description": "The client advances the timestamp by 64 ms per message regardless of frame count."
+        },
+        "pace_factor": {
+          "name": "Send interval factor",
+          "description": "1 sends in real time. At 0.9 the interval drops from 64 to 57.6 ms at 16 kHz with one frame per message."
         }
       }
     },

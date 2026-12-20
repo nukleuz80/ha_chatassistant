@@ -31,7 +31,7 @@ class Talkback:
     rate: int = RATE
     frames: int = 1
     prebuffer: int = 0
-    paced: bool = True
+    pace_factor: float = 1.0
     channels: int = 2
     kbps: int = 20
 
@@ -41,11 +41,14 @@ class Talkback:
 DEFAULT = Talkback()
 VARIANTS = {
     "standard": DEFAULT,
+    "fast": Talkback(pace_factor=0.9),
+    "fast_buffer_4": Talkback(pace_factor=0.9, prebuffer=4),
+    "mono_8000": Talkback(rate=8000, channels=1),
     "buffer_2": Talkback(prebuffer=2),
     "buffer_4": Talkback(prebuffer=4),
     "rate_8000": Talkback(rate=8000),
     "pair": Talkback(frames=2),
-    "unpaced": Talkback(paced=False),
+    "unpaced": Talkback(pace_factor=0),
     "mono": Talkback(channels=1),
     "lab": Talkback(kbps=64),
     "legacy": Talkback(kbps=64, prebuffer=2),
@@ -316,26 +319,31 @@ class Eufy:
     async def send_frames(self, frames: list[bytes], variant: Talkback) -> None:
         """Pace from the sample clock, accounting for WS round trips."""
         period = 1024 / variant.rate
-        start = end = previous = time.monotonic()
+        interval = period * (variant.pace_factor or 1.0)
+        start = send_end = playback_end = previous = time.monotonic()
         sent = gaps = 0
         late = 0.0
         try:
             for index in range(0, len(frames), variant.frames):
                 chunk = frames[index : index + variant.frames]
-                due = max(start, end - variant.prebuffer * period)
-                if variant.paced:
+                due = max(start, send_end - variant.prebuffer * interval)
+                if variant.pace_factor:
                     await asyncio.sleep(max(0, due - time.monotonic()))
                 now = time.monotonic()
                 late = max(late, now - due)
-                if index and now - previous > variant.frames * period + 0.020:
+                if index and now - previous > variant.frames * interval + 0.020:
                     gaps += 1
                 previous = now
                 # Preserve the absolute schedule across small wake-up delays.
                 # Rebase after a stall instead of replaying the entire backlog.
-                if now - end >= period:
+                if now - send_end >= interval:
+                    send_end = now
+                send_end += len(chunk) * interval
+                # Faster delivery must not shorten the speaker's drain time.
+                if now - playback_end >= period:
                     _LOGGER.debug("Eufy talkback buffer underrun")
-                    end = now
-                end += len(chunk) * period
+                    playback_end = now
+                playback_end += len(chunk) * period
                 async with asyncio.timeout(2):
                     await self.request(
                         "device.talkback_audio_data", buffer=list(b"".join(chunk))
@@ -344,12 +352,13 @@ class Eufy:
         finally:
             _LOGGER.debug(
                 "Eufy talkback rate=%d frames_per_message=%d prebuffer=%d "
-                "paced=%s channels=%d kbps=%d frames=%d/%d target_ms=%.1f actual_ms=%.1f "
+                "pace_factor=%g channels=%d kbps=%d frames=%d/%d "
+                "target_ms=%.1f actual_ms=%.1f "
                 "max_late_ms=%.1f gaps_gt_20ms=%d",
                 variant.rate,
                 variant.frames,
                 variant.prebuffer,
-                variant.paced,
+                variant.pace_factor,
                 variant.channels,
                 variant.kbps,
                 sent,
@@ -359,7 +368,7 @@ class Eufy:
                 late * 1000,
                 gaps,
             )
-        await asyncio.sleep(max(0, end - time.monotonic()) + 0.3)
+        await asyncio.sleep(max(0, playback_end - time.monotonic()) + 0.3)
 
     async def play(
         self, audio: bytes, started: Callable[[], None], *, variant: Talkback = DEFAULT

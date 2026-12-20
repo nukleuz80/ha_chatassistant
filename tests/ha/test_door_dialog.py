@@ -559,6 +559,8 @@ async def test_talkback_frame_pacing(
     ("variant", "times"),
     [
         ("standard", [0, 64, 128, 192, 256]),
+        ("fast", [0, 57.6, 115.2, 172.8, 230.4]),
+        ("fast_buffer_4", [0, 5, 10, 15, 20, 57.6]),
         ("buffer_2", [0, 5, 10, 64, 128]),
         ("buffer_4", [0, 5, 10, 15, 20]),
         ("rate_8000", [0, 128, 256, 384, 512]),
@@ -569,7 +571,7 @@ async def test_talkback_frame_pacing(
 async def test_talkback_variants(
     hass: HomeAssistant,
     variant: str,
-    times: list[int],
+    times: list[float],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level("DEBUG", logger=door_audio.__name__)
@@ -591,17 +593,17 @@ async def test_talkback_variants(
         patch.object(door_audio, "time", SimpleNamespace(monotonic=lambda: now)),
         patch.object(door_audio.asyncio, "sleep", advance),
     ):
-        await device.send_frames(
-            [bytes([i]) for i in range(5)], door_audio.VARIANTS[variant]
-        )
+        settings = door_audio.VARIANTS[variant]
+        count = 6 if variant == "fast_buffer_4" else 5
+        await device.send_frames([bytes([i]) for i in range(count)], settings)
     assert [t for t, _ in sent] == pytest.approx(times)
     assert [b for _, b in sent] == (
-        [[0, 1], [2, 3], [4]] if variant == "pair" else [[i] for i in range(5)]
+        [[0, 1], [2, 3], [4]] if variant == "pair" else [[i] for i in range(count)]
     )
-    assert now == pytest.approx(0.94 if variant == "rate_8000" else 0.62)
-    late = {"buffer_2": 10, "buffer_4": 20}.get(variant, 0)
+    assert now == pytest.approx(count * 1024 / settings.rate + 0.3)
+    late = settings.prebuffer * 5
     assert f"max_late_ms={late}.0 gaps_gt_20ms=0" in caplog.text
-    assert f"actual_ms={times[-1] + 5}.0" in caplog.text
+    assert f"actual_ms={times[-1] + 5:.1f}" in caplog.text
     assert "channels=2 kbps=20" in caplog.text
 
 
@@ -637,6 +639,20 @@ async def test_talkback_service(hass: HomeAssistant) -> None:
                 await call(text="  ")
             with pytest.raises(ServiceValidationError):
                 await call(profile_id="missing")
+            for key, value in [
+                ("channels", 3),
+                ("channels", True),
+                ("sample_rate", 44100),
+                ("bitrate_kbps", 0),
+                ("prebuffer_frames", -1),
+                ("frames_per_message", 0),
+                ("frames_per_message", 1.5),
+                ("pace_factor", 0),
+                ("pace_factor", 1.1),
+                ("pace_factor", float("nan")),
+            ]:
+                with pytest.raises(vol.Invalid):
+                    await call(**{key: value})
             doors.visit = MagicMock()
             with pytest.raises(ServiceValidationError):
                 await call()
@@ -647,6 +663,24 @@ async def test_talkback_service(hass: HomeAssistant) -> None:
             assert device.play.await_args.kwargs["variant"] == door_audio.DEFAULT
             await call(profile_id="front", variant="pair")
             assert device.play.await_args.kwargs["variant"].frames == 2
+            await call(variant="fast_buffer_4", channels=1)
+            assert device.play.await_args.kwargs["variant"] == door_audio.Talkback(
+                channels=1, prebuffer=4, pace_factor=0.9
+            )
+            await call(
+                variant="unpaced",
+                bitrate_kbps=16,
+                channels=1,
+                sample_rate=8000,
+                prebuffer_frames=3,
+                frames_per_message=2,
+                pace_factor=0.8,
+            )
+            assert device.play.await_args.kwargs["variant"] == door_audio.Talkback(
+                kbps=16, channels=1, rate=8000, prebuffer=3, frames=2, pace_factor=0.8
+            )
+            await call()
+            assert device.play.await_args.kwargs["variant"] == door_audio.Talkback()
             device.play.side_effect = ValueError("private")
             with pytest.raises(HomeAssistantError) as exc:
                 await call()
@@ -671,6 +705,7 @@ async def test_audio(hass: HomeAssistant) -> None:
     for name, frequency, channels in [
         ("rate_8000", 11, 2),
         ("mono", 8, 1),
+        ("mono_8000", 11, 1),
         ("legacy", 8, 2),
     ]:
         variant = door_audio.VARIANTS[name]

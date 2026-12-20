@@ -206,6 +206,9 @@ door_talkback_test:
         select:
           options:
             - standard
+            - fast
+            - fast_buffer_4
+            - mono_8000
             - buffer_2
             - buffer_4
             - rate_8000
@@ -214,6 +217,50 @@ door_talkback_test:
             - mono
             - lab
             - legacy
+    bitrate_kbps:
+      selector:
+        number:
+          min: 8
+          max: 64
+          step: 1
+          mode: box
+          unit_of_measurement: kbit/s
+    channels:
+      selector:
+        number:
+          min: 1
+          max: 2
+          step: 1
+          mode: box
+    sample_rate:
+      selector:
+        number:
+          min: 8000
+          max: 16000
+          step: 8000
+          mode: box
+          unit_of_measurement: Hz
+    prebuffer_frames:
+      selector:
+        number:
+          min: 0
+          max: 16
+          step: 1
+          mode: box
+    frames_per_message:
+      selector:
+        number:
+          min: 1
+          max: 4
+          step: 1
+          mode: box
+    pace_factor:
+      selector:
+        number:
+          min: 0.5
+          max: 1
+          step: 0.01
+          mode: box
 
 test_doorbell:
   fields:
