@@ -1259,6 +1259,12 @@
     "invalid_door_flow": {
       "message": "Profil, Ablauf oder Revision ungültig."
     },
+    "talkback_unavailable": {
+      "message": "Wähle ein aktiviertes autonomes Klingelprofil und warte, bis laufende Besuche oder Tests beendet sind."
+    },
+    "talkback_failed": {
+      "message": "Sprechtest fehlgeschlagen ({error}). Prüfe die Sprachpipeline und die Verbindung zur Klingel."
+    },
     "invalid_door_decision": {
       "message": "Keine passende offene Frage oder verfügbare Schnellantwort."
     },
@@ -1779,6 +1785,24 @@
         "ignore_quiet": {
           "name": "Ruhezeit ignorieren",
           "description": "Auch während der Ruhezeit aus „Ansagen“ vorlesen."
+        }
+      }
+    },
+    "door_talkback_test": {
+      "name": "Sprachausgabe an der Klingel testen",
+      "description": "Nur für Admins. Spricht den Text draußen über die konfigurierte Sprachpipeline, ohne Klingeln oder Benachrichtigung.",
+      "fields": {
+        "text": {
+          "name": "Testsatz",
+          "description": "Bis zu 300 Zeichen und 30 Sekunden."
+        },
+        "profile_id": {
+          "name": "Profil-ID",
+          "description": "Bei mehreren aktivierten autonomen Profilen erforderlich."
+        },
+        "variant": {
+          "name": "Variante",
+          "description": "Standard sendet bei 16 kHz Stereo und 20 kbit/s alle 64 ms einen Frame. Vergleiche 2 oder 4 Frames Vorpuffer, 8 kHz, Framepaare, Versand ohne Takt, Mono oder 64 kbit/s ohne (lab) oder mit zwei Frames Vorpuffer (legacy)."
         }
       }
     },

@@ -191,6 +191,30 @@ read_unread:
       selector:
         boolean:
 
+door_talkback_test:
+  fields:
+    text:
+      required: true
+      selector:
+        text:
+    profile_id:
+      selector:
+        text:
+    variant:
+      default: standard
+      selector:
+        select:
+          options:
+            - standard
+            - buffer_2
+            - buffer_4
+            - rate_8000
+            - pair
+            - unpaced
+            - mono
+            - lab
+            - legacy
+
 test_doorbell:
   fields:
     profile_id:

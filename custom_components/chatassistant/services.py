@@ -1,6 +1,7 @@
 """Service actions for ChatAssistant."""
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 import stat
 from typing import TYPE_CHECKING, Any
@@ -20,6 +21,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 
+from . import door_audio, door_dialog
 from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO, PRESENCE_MODES
 from .door_dialog import REPLIES
 from .door_flow import default_flow
@@ -450,6 +452,77 @@ def async_setup_services(hass: HomeAssistant) -> None:
             }
         ),
         supports_response=SupportsResponse.OPTIONAL,
+    )
+
+    async def handle_talkback_test(call: ServiceCall) -> None:
+        doors = _manager(hass).doorbells
+        profiles = [
+            p
+            for p in doors.profiles
+            if p.enabled
+            and p.assistant.get("mode") == "autonomous"
+            and call.data.get("profile_id", p.id) == p.id
+        ]
+        if len(profiles) != 1 or doors.visit or doors.dialog_tasks:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="talkback_unavailable"
+            )
+        settings = profiles[0].assistant
+
+        async def play_test() -> None:
+            async with asyncio.timeout(55):
+                pipeline = door_dialog.get_pipeline(hass, settings["pipeline"])
+                if not pipeline.tts_engine or not pipeline.tts_language:
+                    raise ValueError
+                speaker = door_dialog.get_speaker(hass, pipeline.tts_engine)
+                options = {"voice": pipeline.tts_voice} if pipeline.tts_voice else {}
+                async with asyncio.timeout(10):
+                    _, audio = await speaker.async_get_tts_audio(
+                        call.data["text"], pipeline.tts_language, options
+                    )
+                if not audio:
+                    raise ValueError
+                async with door_audio.open_audio(hass, settings) as device:
+                    await device.play(
+                        audio,
+                        lambda: None,
+                        variant=door_audio.VARIANTS[call.data["variant"]],
+                    )
+
+        # Reserve the dialog slot and cancel the diagnostic on profile unload.
+        task = asyncio.create_task(play_test())
+        doors.dialog_tasks.add(task)
+        doors.listeners.add(task)
+        try:
+            await task
+        except Exception as err:  # noqa: BLE001 - shield TTS and WS details
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="talkback_failed",
+                translation_placeholders={
+                    "error": redact_sensitive_text(type(err).__name__)
+                },
+            ) from None
+        finally:
+            doors.listeners.discard(task)
+            doors.dialog_tasks.discard(task)
+
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        "door_talkback_test",
+        handle_talkback_test,
+        vol.Schema(
+            {
+                vol.Required("text"): vol.All(
+                    str, vol.Strip, vol.Length(min=1, max=300)
+                ),
+                vol.Optional("profile_id"): str,
+                vol.Optional("variant", default="standard"): vol.In(
+                    door_audio.VARIANTS
+                ),
+            }
+        ),
     )
 
     async def handle_test_doorbell(call: ServiceCall) -> ServiceResponse:
