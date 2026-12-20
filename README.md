@@ -94,6 +94,14 @@ Before setup, check the [supported devices and known limitations](https://github
 
 Audio and video for calls between local stations normally travel directly between your devices over encrypted WebRTC. The default connection settings can contact Cloudflare STUN to discover your public IP address. Choose **Local / Own TURN** in the privacy options to disable the built-in public STUN servers. When you use friends, room codes, messenger accounts, Xplora or cloud services for speech, AI, push or Echo announcements, the relevant connection data or content goes to the other household or provider. [Privacy guide](https://github.com/nukleuz80/ha_chatassistant/wiki/Privacy-and-GDPR)
 
+[See where your data goes and how to disable each connection](docs/DATA_FLOWS.md)
+
+## Security & AI-assisted development
+
+We develop ChatAssistant with AI assistance. We welcome your review, including with your own AI tools. Every finding helps. Report ordinary bugs in [issues](https://github.com/nukleuz80/ha_chatassistant/issues/new/choose) and vulnerabilities [privately only](https://github.com/nukleuz80/ha_chatassistant/security/advisories/new). [Security policy](SECURITY.md)
+
+Our [CI](.github/workflows/ci.yml) runs strict mypy across the integration, Ruff on changed Python files, Hassfest, HACS validation, Node tests and Home Assistant tests. We plan to add CodeQL, Bandit and pip-audit in the second security phase.
+
 ## Fully local transcription
 
 ChatAssistant uses Home Assistant speech-to-text (STT). The engine you select determines whether audio leaves your home. Cloud engines such as Nabu Casa, Google and OpenAI send audio to the provider.
