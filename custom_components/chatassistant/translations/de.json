@@ -117,7 +117,13 @@
     "announce_volume_quiet": "Ruhezeit bis {end}. Keine reguläre Ansage.",
     "announce_volume_empty": "Ohne ausgewählte Echo-Geräte erfolgt keine Ansage.",
     "announce_volume_off": "Die Echo-Lautstärke bleibt unverändert.",
-    "announce_volume_midnight": "Ohne Ruhezeit gilt ab 00:00 Uhr wieder der Tageswert."
+    "announce_volume_midnight": "Ohne Ruhezeit gilt ab 00:00 Uhr wieder der Tageswert.",
+    "bridge_media_photo": "[Foto]",
+    "bridge_media_video": "[Video]",
+    "bridge_media_voice": "[Sprachnachricht]",
+    "bridge_media_audio": "[Audio]",
+    "bridge_media_document": "[Datei]",
+    "bridge_media_sticker": "[Sticker]"
   },
   "config": {
     "step": {
@@ -1561,6 +1567,9 @@
     },
     "doorbell_profile_missing": {
       "message": "Kein aktives Klingelprofil {profile} gefunden."
+    },
+    "bridge_not_found": {
+      "message": "Die Familiengruppe wurde nicht gefunden."
     }
   },
   "services": {

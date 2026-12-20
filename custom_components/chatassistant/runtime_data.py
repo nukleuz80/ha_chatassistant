@@ -13,6 +13,7 @@ from .const import DOMAIN
 if TYPE_CHECKING:
     from .link_preview import LinkPreviewCache
     from .messenger import MessengerHub
+    from .messenger.bridge import FamilyBridge
     from .ringtones import RingtoneStore
     from .scheduled import ScheduledMessages
     from .session_manager import SessionManager
@@ -36,6 +37,7 @@ class ChatAssistantRuntimeData:
     starred_store: StarredStore | None = None
     link_preview_cache: LinkPreviewCache | None = None
     ringtones: RingtoneStore | None = None
+    family_bridge: FamilyBridge | None = None
 
 
 ChatAssistantConfigEntry = ConfigEntry[ChatAssistantRuntimeData]

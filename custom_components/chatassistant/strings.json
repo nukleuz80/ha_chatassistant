@@ -117,7 +117,13 @@
     "announce_volume_quiet": "Quiet until {end}. No regular announcement.",
     "announce_volume_empty": "No announcements without selected Echo devices.",
     "announce_volume_off": "Echo volume stays unchanged.",
-    "announce_volume_midnight": "Without quiet hours, daytime volume resumes at midnight."
+    "announce_volume_midnight": "Without quiet hours, daytime volume resumes at midnight.",
+    "bridge_media_photo": "[Photo]",
+    "bridge_media_video": "[Video]",
+    "bridge_media_voice": "[Voice message]",
+    "bridge_media_audio": "[Audio]",
+    "bridge_media_document": "[File]",
+    "bridge_media_sticker": "[Sticker]"
   },
   "config": {
     "step": {
@@ -1561,6 +1567,9 @@
     },
     "doorbell_profile_missing": {
       "message": "No active doorbell profile {profile} found."
+    },
+    "bridge_not_found": {
+      "message": "The family group was not found."
     }
   },
   "services": {

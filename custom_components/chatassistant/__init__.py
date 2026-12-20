@@ -19,7 +19,13 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from . import websocket, websocket_messenger, websocket_stt, websocket_xplora
+from . import (
+    websocket,
+    websocket_bridge,
+    websocket_messenger,
+    websocket_stt,
+    websocket_xplora,
+)
 from .const import (
     CALL_TRANSCRIPTION_AUTO,
     CARD_URL_BASE,
@@ -38,6 +44,7 @@ from .const import (
 from .dashboard_setup import async_sync_panel
 from .doorbell import migrate_legacy_doorbell
 from .messenger import MessengerHub
+from .messenger.bridge import FamilyBridge
 from .runtime_data import ChatAssistantConfigEntry, ChatAssistantRuntimeData
 from .scheduled import ScheduledMessages
 from .services import async_setup_services
@@ -86,6 +93,7 @@ def _ensure_data(hass: HomeAssistant) -> None:
     }
     websocket.async_setup_websocket(hass)
     websocket_messenger.async_setup_messenger_websocket(hass)
+    websocket_bridge.async_setup_bridge_websocket(hass)
     websocket_stt.async_setup_stt_websocket(hass)
     websocket_xplora.async_setup_xplora_websocket(hass)
     hass.http.register_view(ChatAssistantRemoteSignalView(hass, manager))
@@ -208,6 +216,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
             await hass.data[DOMAIN]["messenger_hub"].async_start(options, entry=entry)
         except (HomeAssistantError, OSError, TimeoutError) as err:
             _LOGGER.warning("Messenger startup degraded; integration stays loaded: %s", err)
+        bridge = FamilyBridge(hass, hub)
+        await bridge.async_load()
+        bridge.async_start()
+        entry.runtime_data.family_bridge = bridge
 
         # Forward entry setups to platforms
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -252,6 +264,9 @@ async def _async_cleanup_entry_runtime(
     if runtime.weekly_review is not None:
         runtime.weekly_review.async_stop()
         runtime.weekly_review = None
+    if runtime.family_bridge is not None:
+        runtime.family_bridge.async_stop()
+        runtime.family_bridge = None
     runtime.transcriber.async_stop()
     runtime.scheduled.async_stop()
     await runtime.messenger_hub.async_stop()
