@@ -1802,7 +1802,31 @@
         },
         "variant": {
           "name": "Variante",
-          "description": "Standard sendet bei 16 kHz Stereo und 20 kbit/s alle 64 ms einen Frame. Vergleiche 2 oder 4 Frames Vorpuffer, 8 kHz, Framepaare, Versand ohne Takt, Mono oder 64 kbit/s ohne (lab) oder mit zwei Frames Vorpuffer (legacy)."
+          "description": "Standard sendet bei 16 kHz Stereo und 20 kbit/s alle 64 ms einen Frame. fast verkürzt den Abstand um 10 %, fast_buffer_4 sendet zusätzlich vier Frames vorab. mono_8000 nutzt 8 kHz Mono. Einzelwerte überschreiben die Variante nur für diesen Test."
+        },
+        "bitrate_kbps": {
+          "name": "AAC-Bitrate",
+          "description": "Zielbitrate für alle Kanäle zusammen."
+        },
+        "channels": {
+          "name": "Kanäle",
+          "description": "1 für Mono, 2 für Stereo."
+        },
+        "sample_rate": {
+          "name": "Abtastrate",
+          "description": "Bei 8000 Hz dauert ein Frame 128 ms, doppelt so lange wie der Zeitstempelschritt des Clients."
+        },
+        "prebuffer_frames": {
+          "name": "Vorpuffer in Frames",
+          "description": "So viele zusätzliche Frames gleich zu Beginn senden."
+        },
+        "frames_per_message": {
+          "name": "Frames pro Nachricht",
+          "description": "Der Client erhöht den Zeitstempel unabhängig von der Framezahl um 64 ms pro Nachricht."
+        },
+        "pace_factor": {
+          "name": "Faktor für das Sendeintervall",
+          "description": "1 sendet in Echtzeit. Bei 0,9 sinkt der Abstand bei 16 kHz und einem Frame pro Nachricht von 64 auf 57,6 ms."
         }
       }
     },
