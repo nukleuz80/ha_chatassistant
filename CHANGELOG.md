@@ -5,6 +5,17 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.4] - 2026-12-20
+
+### 🐛 Bug fixes
+- AI door assistant (autonomous): on a real ring at a Eufy doorbell the conversation stopped after about a second without a greeting. Talkback now starts only once the live stream is up; a rejected stop no longer hides the actual error.
+- More detailed debug logs for the door assistant (commands, doorbell replies, conversation step), without audio data or serial number.
+
+### 🧪 Tests
+- UI tests know the admin tab "Doorbell" again.
+
+---
+
 ## [1.0.0-rc.3] - 2026-12-20
 
 ### 🎨 Usability

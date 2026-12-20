@@ -5,6 +5,17 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.4] - 2026-12-20
+
+### 🐛 Fehlerbehebung
+- KI-Türassistent (autonom): Beim echten Klingeln an einer Eufy-Türklingel brach das Gespräch nach gut einer Sekunde ohne Begrüßung ab. Die Sprechverbindung startet jetzt erst, wenn das Livebild steht; ein abgelehntes Beenden überdeckt nicht mehr den eigentlichen Fehler.
+- Ausführlichere Debug-Logs für den Türassistenten (Befehle, Antworten der Klingel, Gesprächsschritt) – ohne Audiodaten und Seriennummer.
+
+### 🧪 Tests
+- UI-Tests kennen den Admin-Reiter „Türklingel“ wieder.
+
+---
+
 ## [1.0.0-rc.3] - 2026-12-20
 
 ### 🎨 Bedienung

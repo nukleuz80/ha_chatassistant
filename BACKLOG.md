@@ -185,7 +185,8 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Chat** | **Context menu per message** | Long press / right click: reactions, reply, copy, forward, save, info, delete; stage 2 edit/delete for everyone; stage 3 read aloud on Echo, save as to-do/note, translate. | 12/06 | `v2.51.0` | ✅ Done: stage 1 `v2.51.0`, stage 2 `v2.52.0`, stage 3 `v2.53.0` |
 | **P2 – Design** | **Compact chat header** | Empty block above the chat and a separate title row with ✕ took much space; now one row ← name · encrypted. | 12/06 | `v2.51.1` | ✅ Done `v2.51.1` |
 | **P2 – Design** | Settings: move "Customize navigation" behind a button (row like Do not disturb/Silent, list in a dialog) | Maintainer 20.12. | Codex | ✅ Done `v1.0.0-rc.3` |
-| **P3 – Tests** | UI tests (Chromium): `assertSettingsTab` does not know the admin tab "Doorbell", 4 settings tests fail | PR #421 | Codex | ⏳ Open |
+| **P3 – Tests** | UI tests (Chromium): `assertSettingsTab` does not know the admin tab "Doorbell", 4 settings tests fail | PR #423 | Codex | ✅ Done `v1.0.0-rc.4` |
+| **P1 – Bug** | Door assistant stops after ~1.3 s on a real (Eufy) ring: rejected talkback stop hid the cause | #424 / PR #425 | Codex | ✅ Done `v1.0.0-rc.4` (device test pending) |
 | **P2 – Setup** | **Add the card to a dashboard automatically** | During installation (and later in the options) ask whether the card should go into a dashboard: pick dashboard and view, or create an own "ChatAssistant" dashboard. UI-mode dashboards only. | 12/06 | `v2.54.0` | ✅ Done `v2.54.0` |
 | **P2 – Setup** | **Apps via Docker on another machine** | `docker/docker-compose.yml` for phone, Signal, WAHA plus wiki guide. | 12/06 | `v2.54.1` | ✅ Done `v2.54.1` |
 | **P2 – Doorbell** | **Overlay on all HA pages** | Per-device opt-in starts the station without a card; camera fallback (Copilot). | 12/06 | `v2.55.0` | ✅ Done `v2.55.0` |
