@@ -5,6 +5,17 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.6] - 2026-12-20
+
+### 🐛 Fehlerbehebung
+- KI-Türassistent (Eufy): Sprachausgabe an der Klingel neu abgestimmt (16 kHz Stereo, niedrigere Bitrate, gleichmäßiger Takt) gegen abgehackte Ansagen.
+
+### ✨ Neu
+- Admin-Dienst `chatassistant.door_talkback_test`: spielt einen Testsatz an der Türklingel ab – ohne Klingeln, Push oder Protokoll, mit wählbaren Klangvarianten zum Vergleichen.
+- Debug-Statistik pro Ansage (Sendedauer, Verspätungen, Lücken).
+
+---
+
 ## [1.0.0-rc.5] - 2026-12-20
 
 ### 🐛 Fehlerbehebung

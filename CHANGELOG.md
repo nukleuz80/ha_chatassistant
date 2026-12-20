@@ -5,6 +5,17 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.6] - 2026-12-20
+
+### 🐛 Bug fixes
+- AI door assistant (Eufy): speech output at the doorbell retuned (16 kHz stereo, lower bitrate, steady pacing) against choppy announcements.
+
+### ✨ New
+- Admin service `chatassistant.door_talkback_test`: plays a test sentence on the doorbell – no ring, push or log – with selectable sound variants to compare.
+- Debug statistics per announcement (send duration, delays, gaps).
+
+---
+
 ## [1.0.0-rc.5] - 2026-12-20
 
 ### 🐛 Bug fixes
