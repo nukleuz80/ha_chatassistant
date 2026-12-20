@@ -5,6 +5,13 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.8] - 2026-12-20
+
+### 🐛 Fehlerbehebung
+- Türassistent (Eufy): Die Ansage an der Klingel klingt deutlich flüssiger. Neuer Standard nach Hörtest an der Klingel: Stereo, 16 kbit/s, Vorpuffer und etwas schnelleres Senden. Der bisherige Standard bleibt als Testvariante `rc6`.
+
+---
+
 ## [1.0.0-rc.7] - 2026-12-20
 
 ### ✨ Neu

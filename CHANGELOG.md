@@ -5,6 +5,13 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.8] - 2026-12-20
+
+### 🐛 Bug fixes
+- Door assistant (Eufy): the announcement at the doorbell sounds much smoother. New default from a listening test at the doorbell: stereo, 16 kbit/s, prebuffer and slightly faster sending. The previous default stays available as test variant `rc6`.
+
+---
+
 ## [1.0.0-rc.7] - 2026-12-20
 
 ### ✨ New

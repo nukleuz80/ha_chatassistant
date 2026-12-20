@@ -190,6 +190,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Bug** | Door assistant (Eufy): talkback stops after <1 s, choppy speech, wrap-up timeout | #426 / PR #427 | Codex | ✅ Done `v1.0.0-rc.5` (device test pending) |
 | **P1 – Bug** | Door assistant (Eufy): choppy speech – new audio default + test service without ringing | #428 / PR #429 | Codex | ✅ Done `v1.0.0-rc.6` (listening test pending) |
 | **P1 – Bug** | Door assistant (Eufy): middle of announcement still choppy – configurable test service + 3 variants | #430 / PR #431 | Codex | ✅ Done `v1.0.0-rc.7` (listening test pending) |
+| **P1 – Bug** | Door assistant (Eufy): new audio default from listening test (stereo, 16 kbit/s, prebuffer 6, pace 0.9) | #432 / PR #433 | Codex | ✅ Done `v1.0.0-rc.8` (fine-tuning pending) |
 | **P2 – Setup** | **Add the card to a dashboard automatically** | During installation (and later in the options) ask whether the card should go into a dashboard: pick dashboard and view, or create an own "ChatAssistant" dashboard. UI-mode dashboards only. | 12/06 | `v2.54.0` | ✅ Done `v2.54.0` |
 | **P2 – Setup** | **Apps via Docker on another machine** | `docker/docker-compose.yml` for phone, Signal, WAHA plus wiki guide. | 12/06 | `v2.54.1` | ✅ Done `v2.54.1` |
 | **P2 – Doorbell** | **Overlay on all HA pages** | Per-device opt-in starts the station without a card; camera fallback (Copilot). | 12/06 | `v2.55.0` | ✅ Done `v2.55.0` |
