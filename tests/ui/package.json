@@ -10,6 +10,6 @@
     "@mdi/js": "7.4.47",
     "pixelmatch": "7.1.0",
     "pngjs": "7.0.0",
-    "puppeteer": "24.43.1"
+    "puppeteer": "26.3.0"
   }
 }
