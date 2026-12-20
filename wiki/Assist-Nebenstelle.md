@@ -6,7 +6,7 @@ Teste zuerst die Tonverbindung, dann eine lokale Sprachfrage und zuletzt den Son
 
 ## Vorbereitung
 
-Diese Anleitung gilt für **ChatAssistant 3.0.0-beta.8** und **Telefon (ChatAssistant) 2026.12.9** auf demselben Home-Assistant-System. Installiere die Telefon-App bei Bedarf wie in [Schritt 2 der Festnetz-Anleitung](Festnetz-ueber-die-FRITZBox) beschrieben. Für den Test kannst du beide Amtsleitungen leer lassen.
+Diese Anleitung gilt für **ChatAssistant 1.0.0** und **Telefon (ChatAssistant) 2026.12.9** auf demselben Home-Assistant-System. Installiere die Telefon-App bei Bedarf wie in [Schritt 2 der Festnetz-Anleitung](Festnetz-ueber-die-FRITZBox) beschrieben. Für den Test kannst du beide Amtsleitungen leer lassen.
 
 Die Nebenstelle ist ab Werk aus. Nur ein direkt an der App angemeldetes SIP-Telefon darf sie anrufen. Die FRITZ!Box kann das WLAN bereitstellen. Über ihre Telefonanlage oder eine Amtsleitung bleibt `*44` gesperrt, weil sich interne und externe Anrufer dort nicht zuverlässig unterscheiden lassen.
 

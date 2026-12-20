@@ -8,7 +8,7 @@ ChatAssistant is a video and voice intercom, doorbell console and messenger for 
 
 [![Open in the Marketplace](https://img.shields.io/badge/Marketplace-Open%20Repository-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Add Integration](https://img.shields.io/badge/Home%20Assistant-Add%20Integration-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.75.12-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v1.0.0--rc.1-blue.svg?style=flat-square)](CHANGELOG.md)
 [![Privacy](https://img.shields.io/badge/GDPR-Privacy%20Policy-green.svg?style=flat-square)](PRIVACY.md)
 [![Wiki](https://img.shields.io/badge/Docs-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections)
@@ -120,4 +120,3 @@ Ask questions and share tips in our public Matrix room [#chatassistant:matrix.or
 
 [Dashboard card and controls](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Card-and-Usage) · [Actions and events](https://github.com/nukleuz80/ha_chatassistant/wiki/Services-and-Events) · [Friends and room codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections) · [Transcripts and AI](https://github.com/nukleuz80/ha_chatassistant/wiki/Transcription-Transcripts-and-AI) · [FAQ and troubleshooting](https://github.com/nukleuz80/ha_chatassistant/wiki/Troubleshooting-and-FAQ)
 
-**A note on version numbers.** The high 2.x version numbers come from private development. ChatAssistant 3.0.0 is the first community release.

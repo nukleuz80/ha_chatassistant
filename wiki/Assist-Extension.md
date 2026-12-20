@@ -6,7 +6,7 @@ Start with an audio check, then ask a local voice assistant a question and final
 
 ## Before you start
 
-This guide covers **ChatAssistant 3.0.0-beta.8** and **Telefon (ChatAssistant) 2026.12.9** on the same Home Assistant system. If needed, install the phone app as described in [step 2 of the landline guide](Landline-via-FRITZBox). You can leave both provider lines unconfigured for this test.
+This guide covers **ChatAssistant 1.0.0** and **Telefon (ChatAssistant) 2026.12.9** on the same Home Assistant system. If needed, install the phone app as described in [step 2 of the landline guide](Landline-via-FRITZBox). You can leave both provider lines unconfigured for this test.
 
 The extension is off by default. Only a SIP phone registered directly with the app can call it. Your FRITZ!Box can provide Wi-Fi. Calls to `*44` through its phone system or either provider line are blocked because internal and external callers can look identical there.
 
