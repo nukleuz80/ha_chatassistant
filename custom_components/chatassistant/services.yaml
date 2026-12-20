@@ -206,6 +206,7 @@ door_talkback_test:
         select:
           options:
             - standard
+            - rc6
             - fast
             - fast_buffer_4
             - mono_8000
