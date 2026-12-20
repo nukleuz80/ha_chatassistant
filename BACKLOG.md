@@ -143,7 +143,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Quality** | iPhone test rc.4 (#370/#371): **Help & contact** instead of report links in logs; remaining-time bar from measured data rate; round close buttons | Card, wiki | `v3.0.0-rc.5` | ✅ Done `v3.0.0-rc.5` |
 | **P1 – Doorbell** | **Autonomous door assistant**: mode off/assisted/autonomous, customizable conversation with flow editor and test run, notification after every answer, Eufy talkback (stereo 64k), never opens automatically (#373–#380) | Backend, card, concept | `v3.0.0-rc.6` | ✅ Done `v3.0.0-rc.6` |
 | **P1 – Doorbell** | Door assistant: hardware acceptance on the T8200 (20 runs, go/no-go thresholds from the concept) | Test | after first releases | ⏳ Open |
-| **P3 – Türklingel** | Door assistant idea: Presence: nobody home → “leave a message?”, voice message to phone (Top 3) | Idee | nach 3.0.0 | 💡 after 3.0.0 |
+| **P3 – Türklingel** | Door assistant idea: Presence: nobody home → “leave a message?”, voice message to phone (Top 3) | Idee | rc.7 | ✅ Done `v3.0.0-rc.7` |
 | **P3 – Türklingel** | Door assistant idea: Quick replies in push (coming / please leave it / come back tomorrow) → spoken at once (Top 3) | Idee | nach 3.0.0 | 💡 after 3.0.0 |
 | **P3 – Türklingel** | Door assistant idea: Known faces (camera/Frigate) → personal greeting without “who is there?” (Top 3) | Idee | nach 3.0.0 | 💡 after 3.0.0 |
 | **P3 – Türklingel** | Door assistant idea: Expected parcels from tracking → matching drop-off prompt, unknown ones more cautious | Idee | nach 3.0.0 | 💡 after 3.0.0 |
@@ -154,6 +154,12 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P3 – Türklingel** | Door assistant idea: Voice, formal/informal and greeting variants per flow | Idee | nach 3.0.0 | 💡 after 3.0.0 |
 | **P3 – Türklingel** | Door assistant idea: Optional AI free text instead of keywords (conversation pipeline picks the step, flow stays the limit) | Idee | nach 3.0.0 | 💡 after 3.0.0 |
 | **P3 – Calls** | Browser Mod optional: link a station to a Browser Mod browser → on call/doorbell/door-assistant prompt turn screen on + navigate to CA view, then back (no dependency) | Codex | after #395 | ⏳ Open |
+| **P2 – Doorbell** | Door assistant repeats the last sentence on “pardon?”/not understood, in English for English speakers (#382 ff.) | Codex | rc.7 | ✅ Done `v3.0.0-rc.7` |
+| **P2 – Card** | Sort and hide navigation tabs via drag & drop/long press, per user (#395) | Codex | rc.7 | ✅ Done `v3.0.0-rc.7` |
+| **P2 – Options** | Calmer options menu: only active parts as text (#398) | Codex | rc.7 | ✅ Done `v3.0.0-rc.7` |
+| **P2 – Options** | Fix: options under “Advanced” were not saved (#399) | Codex | rc.7 | ✅ Done `v3.0.0-rc.7` |
+| **P2 – Cleanup** | Removed stale/duplicate “mute” switches on the hub, duplicate names get a short ID (#401) | Codex | rc.7 | ✅ Done `v3.0.0-rc.7` |
+| **P2 – Docs** | Local transcription (Whisper/Wyoming) documented, engines labelled local/cloud (#402) | Codex | rc.7 | ✅ Done `v3.0.0-rc.7` |
 | **P2 – Calls** | **Quiet mode per station (no ringtone/announcement/push sound) with duration, also for do-not-disturb; switch + service `chatassistant.set_quiet`** | Calls | – | ✅ Done `v2.31.0` |
 | **P2 – Calls** | **Mute contacts and messenger chats (8 h/1 week/always), 🔕 in the list, per user** | Calls/Messenger | `v2.35.5` | ✅ Done `v2.35.5` |
 | **P3 – Calls** | **House conference: turn down/mute a participant for me, host "mute everyone else"** | Conference | `v2.35.5` | ✅ Done `v2.35.5` |
