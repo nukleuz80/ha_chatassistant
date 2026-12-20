@@ -463,6 +463,14 @@ const scenarios = [
     await page.waitForSelector(inCard(camera), { visible: true });
 
     await page.click(inCard('#tabSettings'));
+    assert.equal(await page.$(inCard('.ca-nav-list')), null);
+    await page.click(inCard('#btnNavSettings'));
+    assert.ok(await page.$eval(inCard('.ca-nav-editor'), editor => {
+      const dialog = editor.closest('[role="dialog"]');
+      const buttons = [editor.getRootNode().getElementById('btnNavSettings'), ...dialog.querySelectorAll('button')];
+      return editor.scrollWidth <= editor.clientWidth && dialog.scrollWidth <= dialog.clientWidth
+        && buttons.every(button => button.offsetHeight >= 44 && button.offsetWidth >= 44);
+    }));
     const toggle = '[data-camera-setting="demo_yard"]';
     await page.click(inCard(`${toggle}[aria-checked="true"]`));
     await page.waitForSelector(inCard(`${toggle}[aria-checked="false"]`), { visible: true });
@@ -471,7 +479,10 @@ const scenarios = [
     await page.waitForSelector(inCard(doorbell), { visible: true });
     assert.equal(await page.$(inCard(camera)), null);
     await page.click(inCard('#tabSettings'));
+    await page.click(inCard('#btnNavSettings'));
     await page.click(inCard(`${toggle}[aria-checked="false"]`));
+    await page.keyboard.press('Escape');
+    assert.ok(await page.$eval(inCard('#btnNavSettings'), el => el.matches(':focus')));
     await page.waitForSelector(inCard(camera), { visible: true });
 
     await page.evaluate(() => window.uiMock.ringDoorbell());
@@ -599,6 +610,7 @@ test('Navigation sortieren lässt den Kamerastream verbunden und speichert das B
   assert.ok(await page.$(inCard(camera + '[aria-selected="true"]')));
 
   await page.click(inCard('#tabSettings'));
+  await page.click(inCard('#btnNavSettings'));
   const up = '[data-nav-id="stations"] [data-nav="up"]';
   await page.focus(inCard(up));
   await page.keyboard.press('ArrowUp');
@@ -618,6 +630,7 @@ test('Navigation sortieren lässt den Kamerastream verbunden und speichert das B
   await page.keyboard.press('Enter');
   await waitForCard(page, '.ca-camera-ringing.active');
   await page.click(inCard('#tabSettings'));
+  await page.click(inCard('#btnNavSettings'));
   await page.click(inCard('[data-nav="reset"]'));
   assert.equal((await order())[0], 'stations');
   assert.ok(await page.$(inCard('[data-camera-setting="demo_front"][aria-checked="true"]')));

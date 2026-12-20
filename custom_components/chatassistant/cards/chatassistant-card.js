@@ -1805,7 +1805,7 @@ function caToast(root, message, kind = 'info', timeout = 4500) {
  */
 function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelText = caT('Abbrechen'),
   danger = false, focusCancel = false, input = null, options = null, choices = null,
-  pre = null, image = null, upload = null, wikiPage = null, onConfirm = null } = {}) {
+  pre = null, image = null, upload = null, wikiPage = null, content = null, onConfirm = null } = {}) {
   return new Promise((resolve) => {
     if (root && root.host && typeof root.host._uiRoot === 'function') {
       root = root.host._uiRoot() || root;
@@ -1836,6 +1836,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     const field = input?.multiline ? back.querySelector('textarea')
       : (back.querySelector('input') || back.querySelector('select'));
     const confirm = back.querySelector('[data-act="ok"]');
+    if (content) back.querySelector('.ca-dialog-actions').before(content);
     if (input?.copy) {
       field.rows = 12;
       field.spellcheck = false;
@@ -1901,12 +1902,13 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
       if (act === confirm && onConfirm) onConfirm(field.value);
       else if (act) finish(act.dataset.act === 'ok');
     });
+    const trapFocus = input?.multiline || input?.label || focusCancel || choices || wikiPage || content;
     back.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {
-        if (input?.multiline || input?.label || focusCancel || choices || wikiPage) ev.stopPropagation();
+        if (trapFocus) ev.stopPropagation();
         finish(false);
       }
-      if ((input?.multiline || input?.label || focusCancel || choices || wikiPage) && ev.key === 'Tab') {
+      if (trapFocus && ev.key === 'Tab') {
         const enabled = [...back.querySelectorAll('a[href], textarea, input, select, button:not(:disabled):not([hidden])')];
         const boundary = ev.shiftKey ? enabled[0] : enabled.at(-1);
         if (ev.target === boundary) {
@@ -1921,7 +1923,8 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
       }
     });
     root.appendChild(back);
-    const initialFocus = focusCancel && back.querySelector('[data-act="cancel"]');
+    const initialFocus = content?.querySelector('button:enabled')
+      || (focusCancel && back.querySelector('[data-act="cancel"]'));
     (initialFocus || (input || choices ? field : options ? back.querySelector('.ca-dialog') : confirm)).focus();
   });
 }
@@ -16569,10 +16572,15 @@ class ChatAssistantCard extends HTMLElement {
             overflow-x: auto;
             scrollbar-width: none;
           }
-          .ca-nav-editor { padding: 12px; }
-          .ca-nav-editor h3 { margin: 0; font-size: 1rem; }
-          .ca-nav-editor p { color: var(--ca-subtext); font-size: .85rem; }
-          .ca-nav-list { padding: 0; }
+          #btnNavSettings { min-height: 44px; flex-shrink: 0; }
+          .ca-set-row:has(#btnNavSettings) .ca-set-text { overflow-wrap: anywhere; }
+          .ca-dialog:has(.ca-nav-editor) { box-sizing: border-box; width: min(100%, 520px); max-height: 100%; overflow: auto; }
+          .ca-dialog:has(.ca-nav-editor) .ca-dialog-actions button { min-height: 44px; }
+          .ca-nav-editor { overflow: auto; }
+          .ca-nav-list { padding: 0; margin: 0 0 8px; }
+          @media (max-width: 420px) {
+            .ca-dialog:has(.ca-nav-editor) { padding: 12px; }
+          }
           .ca-nav-list .ca-set-row { gap: 4px; padding: 4px 0; overflow-wrap: anywhere; }
           .ca-nav-editor .chip-btn { min-width: 44px; min-height: 44px; padding: 0 6px; }
           .ca-nav-editor [aria-checked=true] { color: var(--ca-primary-text); border-color: currentColor; }
@@ -18682,6 +18690,8 @@ class ChatAssistantCard extends HTMLElement {
         card._goHomeTab(card._firstVisibleTab(navigation));
       } else {
         card._refreshTabBar();
+        const summary = card.shadowRoot.querySelector('#navSummary');
+        if (summary) summary.textContent = card._navSummary(navigation);
         const list = card.shadowRoot.querySelector('.ca-nav-list');
         if (list) list.innerHTML = card._navRows();
       }
@@ -18706,6 +18716,11 @@ class ChatAssistantCard extends HTMLElement {
     if (focus) (this.shadowRoot.getElementById(focus) || bar.querySelector('.active'))?.focus();
   }
 
+  _navSummary({ tabs, hidden } = this._navigation()) {
+    const total = tabs.length + 1; // Settings is always visible.
+    return caT('{0} von {1} Reitern sichtbar', total - hidden.size, total);
+  }
+
   _navRows() {
     const { tabs, hidden } = this._navigation();
     return tabs.map(({ id, label, camera }, i) => {
@@ -18723,8 +18738,26 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _bindNavSettings(container) {
-    const editor = container.querySelector('.ca-nav-editor');
-    if (!editor) return;
+    const opener = container.querySelector('#btnNavSettings');
+    if (!opener) return;
+    opener.onclick = async () => {
+      const editor = document.createElement('section');
+      editor.className = 'ca-nav-editor';
+      editor.innerHTML = `
+        <ol class="ca-nav-list">${this._navRows()}</ol>
+        <button type="button" class="chip-btn" data-nav="reset">${caT('Standard wiederherstellen')}</button>
+        <div role="status" aria-live="polite"></div>`;
+      this._bindNavEditor(editor);
+      await caDialog(this.shadowRoot, {
+        title: caT('Navigation anpassen'),
+        message: caT('Reiter direkt ziehen, auf dem Handy vorher kurz gedrückt halten. In der Liste mit ↑ und ↓ verschieben.'),
+        content: editor, confirmText: caT('Schließen'), cancelText: '',
+      });
+      opener.focus();
+    };
+  }
+
+  _bindNavEditor(editor) {
     const change = (button, action) => {
       const { tabs, hidden } = this._navigation();
       const order = tabs.map((t) => t.id);
@@ -20085,13 +20118,11 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-set-text"><div>${caT('Lautlos')}</div><small>${this._quiet ? caT('An {0} – Anrufe kommen ohne Ton an', caUntilLabel(this._quietUntil)) : caT('Aus – Anrufe klingeln, Echo sagt an, Push mit Ton')}</small></div>
           <button class="chip-btn ${this._quiet ? 'dnd-active' : ''}" id="btnQuietSettings" aria-pressed="${this._quiet}">${this._quiet ? caT('Ausschalten') : caT('Einschalten')}</button>
         </div>
-        <section class="ca-nav-editor">
-          <h3>${caT('Navigation anpassen')}</h3>
-          <p>${caT('Reiter direkt ziehen, auf dem Handy vorher kurz gedrückt halten. In der Liste mit ↑ und ↓ verschieben.')}</p>
-          <ol class="ca-nav-list">${this._navRows()}</ol>
-          <button type="button" class="chip-btn" data-nav="reset">${caT('Standard wiederherstellen')}</button>
-          <div role="status" aria-live="polite"></div>
-        </section>
+        <div class="ca-set-row">
+          <ha-icon icon="mdi:tab"></ha-icon>
+          <div class="ca-set-text"><div>${caT('Navigation anpassen')}</div><small id="navSummary">${this._navSummary()}</small></div>
+          <button type="button" class="chip-btn" id="btnNavSettings" aria-haspopup="dialog" aria-label="${caT('Navigation anpassen')}">${caT('Anpassen')}</button>
+        </div>
       </div>`)}
       ${panel('calls', `
       <div class="ca-set-group">
@@ -28965,6 +28996,8 @@ if (typeof window !== 'undefined') {
 function caEnTexts() {
   return {
     'Navigation anpassen': 'Customize navigation',
+    'Anpassen': 'Customize',
+    '{0} von {1} Reitern sichtbar': '{0} of {1} tabs visible',
     'Reiter direkt ziehen, auf dem Handy vorher kurz gedrückt halten. In der Liste mit ↑ und ↓ verschieben.': 'Drag tabs directly. On a phone, press and hold first. Use ↑ and ↓ to move tabs in the list.',
     'Standard wiederherstellen': 'Restore defaults',
     'Standard wiederhergestellt': 'Defaults restored',

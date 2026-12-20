@@ -118,7 +118,7 @@ test('keyboard moves retain focus, announce position and enforce visibility limi
     dataset: { navId: id }, querySelector: () => ({ focus() { focus = id; } }),
   }));
   const editor = { querySelector: () => live, querySelectorAll: rows };
-  card._bindNavSettings({ querySelector: () => editor });
+  card._bindNavEditor(editor);
   const target = { closest: (selector) => selector === '[data-nav]' ? target : rows().find((row) => row.dataset.navId === 'phone'),
     dataset: { nav: 'toggle' } };
   const move = (key) => editor.onkeydown({ key, target, preventDefault() {} });
@@ -163,3 +163,70 @@ test('hidden start tab falls back to the first visible tab and a late Xplora gra
   card._xploraUnreadCount = () => 0;
   assert.ok(!ids(card).includes('xplora'));
 });
+
+test('English settings summarize visible tabs including the fixed settings tab', () => {
+  const { card, context } = fixture();
+  context.caSetLang({ language: 'en' });
+  card._saveNavigation([], ['history']);
+  const html = card._settingsTabHtml([]);
+  assert.match(html, /Customize navigation/);
+  assert.match(html, /5 of 6 tabs visible/);
+  assert.match(html, /id="btnNavSettings"[^>]*>Customize<\/button>/);
+  assert.doesNotMatch(html, /ca-nav-list/);
+});
+
+// The dependency-free Node suite also runs in CI without jsdom.
+let JSDOM;
+try {
+  ({ JSDOM } = require('jsdom'));
+} catch (error) {
+  if (error.code !== 'MODULE_NOT_FOUND') throw error;
+}
+
+test('navigation opens on demand, updates tabs immediately and restores focus and defaults',
+  { skip: !JSDOM && 'requires jsdom' }, async (t) => {
+    const { card, context } = fixture();
+    const { window } = new JSDOM('<div></div>');
+    t.after(() => window.close());
+    context.document = window.document;
+    const root = window.document.querySelector('div').attachShadow({ mode: 'open' });
+    card.shadowRoot = root;
+    card._currentTab = 'settings';
+    root.innerHTML = card._homeTabs() + `<div id="caHomePanel">${card._settingsTabHtml([])}</div>`;
+    card._bindNavSettings(root);
+
+    const find = (selector) => root.querySelector(selector);
+    const order = () => [...root.querySelectorAll('[data-home-tab]')].map(tab => tab.dataset.homeTab);
+    const initial = order();
+    const opener = find('.ca-set-row #btnNavSettings');
+    assert.match(opener.closest('.ca-set-row').textContent, /Navigation anpassen/);
+    assert.equal(find('.ca-nav-list'), null);
+    opener.click();
+    assert.ok(find('[role="dialog"] .ca-nav-list'));
+    const first = find('[data-nav="down"]');
+    assert.equal(root.activeElement, first);
+    const key = (key, shiftKey = false) => root.activeElement.dispatchEvent(
+      new window.KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }));
+    key('Tab', true);
+    assert.equal(root.activeElement, find('.ca-dialog [data-act="ok"]'));
+    key('Tab');
+    assert.equal(root.activeElement, first);
+    find('[data-nav-id="phone"] [data-nav="up"]').click();
+    assert.deepEqual(order(), ['phone', 'stations', ...initial.slice(2)]);
+    find('[data-nav-id="history"] [data-nav="toggle"]').click();
+    assert.ok(!order().includes('history'));
+    key('Escape');
+    await Promise.resolve();
+    assert.equal(find('.ca-nav-list'), null);
+    assert.equal(root.activeElement, opener);
+    assert.equal(find('#navSummary').textContent, '5 von 6 Reitern sichtbar');
+
+    opener.click();
+    find('[data-nav="reset"]').click();
+    assert.deepEqual(order(), initial);
+    find('.ca-dialog [data-act="ok"]').click();
+    await Promise.resolve();
+    assert.equal(find('.ca-nav-list'), null);
+    assert.equal(find('#navSummary').textContent, '6 von 6 Reitern sichtbar');
+    assert.equal(root.activeElement, opener);
+  });
