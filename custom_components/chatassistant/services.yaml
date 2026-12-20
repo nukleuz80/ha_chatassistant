@@ -244,6 +244,14 @@ door_decision:
       selector:
         text:
     answer:
-      required: true
       selector:
         boolean:
+    reply:
+      selector:
+        select:
+          translation_key: door_reply
+          options:
+            - coming
+            - leave
+            - tomorrow
+            - takeover

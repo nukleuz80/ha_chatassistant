@@ -22,6 +22,11 @@
     "menu_ai": "KI-Zusammenfassung",
     "menu_transcription": "Mitschriften speichern",
     "menu_statistics": "Anrufbuch",
+    "dialog_reply_coming": "Komme gleich",
+    "dialog_reply_leave": "Bitte abstellen",
+    "dialog_reply_tomorrow": "Bitte morgen wiederkommen",
+    "dialog_reply_takeover": "Ich übernehme",
+    "dialog_phone": "Antwort per Handy",
     "dialog_who": "Hallo, hier ist der KI-Türassistent. Wer ist da? Bitte sprechen Sie jetzt.",
     "dialog_whom": "Zu wem möchten Sie?",
     "dialog_wait": "Bitte warten Sie einen Moment.",
@@ -451,6 +456,8 @@
           "dialog_url": "Eufy-WS-URL",
           "dialog_serial": "Eufy-Klingel (Seriennummer)",
           "dialog_pipeline": "Assist-Pipeline für autonomen Betrieb",
+          "dialog_replies_de": "Schnellantworten (Deutsch)",
+          "dialog_replies_en": "Schnellantworten (Englisch)",
           "dialog_targets": "Innenmeldungen nach jeder Antwort",
           "dialog_presence": "Anwesenheitsentitäten",
           "dialog_delivery": "Freigabesensor für Paketablage",
@@ -478,6 +485,8 @@
         "data_description": {
           "dialog_mode": "Assistiert setzt den bisherigen Türassistenten mit aktivierter Pipeline voraus. Autonom startet bei echtem Klingeln mit FFmpeg und Eufy. Die Ja/Nein-Rückfrage öffnet keine Tür.",
           "dialog_pipeline": "STT und TTS sind erforderlich. Für lokale Verarbeitung wähle lokale Dienste für Spracherkennung, Konversation und Sprachausgabe. 🌍 Cloud-Dienste erhalten je nach Schritt Audio oder Text.",
+          "dialog_replies_de": "Eine Zeile je Aktion (max. 100 Zeichen). Reihenfolge: Komme gleich, Bitte abstellen (nur bei freigegebener Ablage), Bitte morgen wiederkommen, Ich übernehme (stumm). Fehlende Zeilen übernehmen den Standard. Push sendet die Texte an die gewählten Handys. Jede Antwort beendet den Dialog.",
+          "dialog_replies_en": "Eine Zeile je Aktion (max. 100 Zeichen). Reihenfolge: Komme gleich, Bitte abstellen (nur bei freigegebener Ablage), Bitte morgen wiederkommen, Ich übernehme (stumm). Fehlende Zeilen übernehmen den Standard. Push sendet die Texte an die gewählten Handys. Jede Antwort beendet den Dialog.",
           "dialog_targets": "Nur Innenziele wählen. Echo und Push senden Kategorien an externe Dienste. Lautsprecher nur bei Anwesenheit. Ruhezeiten gelten.",
           "dialog_presence": "Leer lassen für den bisherigen Ablauf. Bei home, on oder einer belegten Zone gilt jemand als anwesend. Sonst kann der Besuch eine Nachricht hinterlassen. Bei Ja erhalten ausgewählte Companion-Apps den Text und einen geschützten Audiolink (24 Stunden). Ruhezeiten gelten. Mindestens ein Mobilziel wählen und genug Gesprächszeit einplanen.",
           "dialog_delivery": "Nur bei heute erwarteter Sendung den Dienstnamen als Zustand setzen (maximal 30 Minuten alt). Sonst wird kein Ablageort genannt.",
@@ -1038,6 +1047,7 @@
       "camera_stream_name": "Gib einen lokalen go2rtc-Streamnamen ein, zum Beispiel eingang_hd.",
       "camera_entity_invalid": "Wähle eine Kamera-Entität aus.",
       "door_pipeline_missing": "Bitte eine Assist-Pipeline auswählen.",
+      "dialog_replies_invalid": "Bis zu vier Zeilen mit jeweils 1 bis 100 Zeichen eingeben.",
       "dialog_invalid": "Gültige WS-URL, Seriennummer und Assist-Pipeline mit STT und TTS angeben.",
       "doorbell_incomplete": "Ein aktives Profil braucht mindestens Name, Klingel-Entität und Kamera. Ereignisbild, go2rtc und Öffnen bleiben optional.",
       "phonebook_auth": "Die FRITZ!Box lehnt Benutzer oder Kennwort für das Telefonbuch ab.",
@@ -1118,6 +1128,14 @@
     }
   },
   "selector": {
+    "door_reply": {
+      "options": {
+        "coming": "Komme gleich",
+        "leave": "Bitte abstellen",
+        "tomorrow": "Bitte morgen wiederkommen",
+        "takeover": "Ich übernehme"
+      }
+    },
     "dialog_mode": {
       "options": {
         "off": "Aus",
@@ -1242,7 +1260,7 @@
       "message": "Profil, Ablauf oder Revision ungültig."
     },
     "invalid_door_decision": {
-      "message": "Keine passende offene Rückfrage."
+      "message": "Keine passende offene Frage oder verfügbare Schnellantwort."
     },
     "no_external_url": {
       "message": "Kein Zugang von außen (Nabu Casa oder externe URL) eingerichtet."
@@ -1584,11 +1602,15 @@
     },
     "door_decision": {
       "name": "Türfrage beantworten",
-      "description": "Beantwortet eine offene Innenrückfrage einmalig innerhalb von 15 Sekunden. Die Tür bleibt geschlossen. Nur für Administratoren.",
+      "description": "Beantwortet eine offene Türfrage mit Ja/Nein oder beendet einen laufenden Dialog per Schnellantwort. Nur für Administratoren. Öffnet keine Tür.",
       "fields": {
         "session": {
           "name": "Offene Sitzung",
-          "description": "Wert session aus chatassistant_door_decision mit state requested."
+          "description": "Sitzung aus chatassistant_door_step oder chatassistant_door_decision."
+        },
+        "reply": {
+          "name": "Schnellantwort",
+          "description": "Anstelle von Ja/Nein. Die Übernahme beendet den Dialog ohne Ansage."
         },
         "answer": {
           "name": "Ja oder Nein",

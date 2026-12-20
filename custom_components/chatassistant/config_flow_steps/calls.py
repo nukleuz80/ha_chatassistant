@@ -39,6 +39,7 @@ from ..const import (
     DEFAULT_DOORBELL_TIMEOUT,
     DOMAIN,
 )
+from ..door_dialog import REPLIES
 from ..door_flow import valid_assistant
 from ..doorbell import (
     ADAPTER_GENERIC,
@@ -442,6 +443,18 @@ class CallsOptionsMixin(_OptionsBase):
                 and not valid_assistant(assistant, [p["value"] for p in pipelines])
             ):
                 errors["base"] = "dialog_invalid"
+            replies = {}
+            for language in ("de", "en"):
+                field = f"dialog_replies_{language}"
+                lines = [line.strip() for line in user_input.get(field, "").splitlines()]
+                if len(lines) > len(REPLIES) or any(
+                    not line or len(line) > 100 for line in lines
+                ):
+                    errors[field] = "dialog_replies_invalid"
+                elif lines:
+                    replies[language] = lines
+            if replies:
+                assistant["replies"] = replies
             updated["assistant"] = assistant
             candidate = DoorbellProfile.from_dict(updated)
             if candidate.enabled and not candidate.valid:
@@ -565,6 +578,14 @@ class CallsOptionsMixin(_OptionsBase):
                 ): bool,
             }
         )
+        for language in ("de", "en"):
+            lines = settings.get("replies", {}).get(language, [])
+            schema_fields[
+                vol.Optional(
+                    f"dialog_replies_{language}",
+                    description={"suggested_value": "\n".join(lines)},
+                )
+            ] = TextSelector(TextSelectorConfig(multiline=True))
         if pipelines:
             schema_fields[
                 vol.Optional(

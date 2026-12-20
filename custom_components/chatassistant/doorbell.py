@@ -49,7 +49,7 @@ from .const import (
     SIGNAL_MESSENGER_EVENT,
 )
 from .door_audio import watch_rings
-from .door_dialog import Dialog
+from .door_dialog import REPLY_PREFIX, Dialog
 from .door_flow import DoorFlows
 from .messenger.base import OutgoingMedia
 from .privacy import redact_sensitive_text
@@ -1605,7 +1605,11 @@ class DoorbellManager:
                 self.hass, [profile.trigger_entity], self._on_state
             )
         if any(
-            profile.enabled and profile.notify_unlock and profile.unlock_script
+            profile.enabled
+            and (
+                (profile.notify_unlock and profile.unlock_script)
+                or profile.assistant.get("mode") == "autonomous"
+            )
             for profile in self.profiles
         ):
             self._action_unsub = self.hass.bus.async_listen(
@@ -1843,8 +1847,19 @@ class DoorbellManager:
 
     @callback
     def _on_push_action(self, event: Event) -> None:
-        """Open the door from the push, only during a ring that is still on."""
+        """Route a visit reply or a separate, time-limited ring unlock."""
         action = str(event.data.get("action") or "")
+        # Only the manager listens between visits, to diagnose late actions.
+        # DoorVisit.stop clears the dialog reference before cancelling audio.
+        if action.startswith(REPLY_PREFIX):
+            visit_id, _, key = action.removeprefix(REPLY_PREFIX).partition("_")
+            try:
+                if self.dialog is None or self.dialog.visit_id != visit_id:
+                    raise ValueError
+                self.dialog.respond(self.dialog.session, key)
+            except ValueError:
+                _LOGGER.debug("Ignored stale or unavailable door reply")
+            return
         if not action.startswith(PUSH_UNLOCK_PREFIX):
             return
         profile_id = action.removeprefix(PUSH_UNLOCK_PREFIX)

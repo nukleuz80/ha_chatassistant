@@ -21,6 +21,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 
 from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO, PRESENCE_MODES
+from .door_dialog import REPLIES
 from .door_flow import default_flow
 from .messenger.base import MessengerError
 from .models import StationInfo
@@ -423,7 +424,12 @@ def async_setup_services(hass: HomeAssistant) -> None:
         try:
             if dialog is None:
                 raise ValueError
-            dialog.decide(call.data["session"], call.data["answer"])
+            if ("reply" in call.data) == ("answer" in call.data):
+                raise ValueError
+            if "reply" in call.data:
+                dialog.respond(call.data["session"], call.data["reply"])
+            else:
+                dialog.decide(call.data["session"], call.data["answer"])
         except ValueError:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="invalid_door_decision"
@@ -435,7 +441,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN,
         "door_decision",
         handle_decision,
-        vol.Schema({vol.Required("session"): str, vol.Required("answer"): bool}),
+        vol.Schema(
+            {
+                vol.Required("session"): str,
+                vol.Optional("answer"): bool,
+                vol.Optional("reply"): vol.In(REPLIES),
+            }
+        ),
         supports_response=SupportsResponse.OPTIONAL,
     )
 
