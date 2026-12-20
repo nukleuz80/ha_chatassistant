@@ -22,6 +22,9 @@ from .transcription import _ffmpeg_binary
 
 _LOGGER = logging.getLogger(__name__)
 RATE = 16000
+# eufy-security-client advances its P2P timestamp by 64 ms per WS buffer.
+FRAME_SECONDS = 1024 / RATE
+PREBUFFER_FRAMES = 2
 PIPE = asyncio.subprocess.PIPE
 
 
@@ -129,6 +132,10 @@ class CommandRejected(ValueError):
     """The device explicitly refused a command."""
 
 
+class TalkbackStoppedBeforeStart(ConnectionError):
+    """Eufy stopped talkback before confirming the start."""
+
+
 class Eufy:
     def __init__(
         self, hass: HomeAssistant, ws: ClientWebSocketResponse, serial: str
@@ -155,6 +162,20 @@ class Eufy:
                 "talkback stopped",
             ):
                 _LOGGER.debug("Eufy event %s", name)
+            elif name == "command result" and event.get("command") in (
+                "start_talkback",
+                "quick_response",
+            ):
+                # Only log known P2P outcomes, never the device's customData.
+                code = event.get("returnCode")
+                if type(code) is int:
+                    _LOGGER.debug(
+                        "Eufy P2P %s outcome=%s",
+                        event["command"],
+                        {0: "success", -106: "someone responding", -114: "busy"}.get(
+                            code, "other error"
+                        ),
+                    )
             return msg
         return msg if msg["type"] != "event" else {}
 
@@ -191,6 +212,8 @@ class Eufy:
                 result = msg["result"]
             elif event == wait:
                 wait = ""
+            elif event == "talkback stopped" and wait == "talkback started":
+                raise TalkbackStoppedBeforeStart(event)
             elif event in ("livestream stopped", "talkback stopped"):
                 raise ConnectionError(event)
         return result
@@ -218,13 +241,34 @@ class Eufy:
     @asynccontextmanager
     async def stream(self, kind: str, shared: bool = False) -> AsyncIterator[None]:
         # Both the result and the device event must confirm ownership.
-        async with asyncio.timeout(3):
-            await self.request(f"device.start_{kind}", f"{kind} started")
+        # A failed P2P start triggers an automatic stop in eufy-security-client.
+        # Retry only before playback, leaving any shared livestream intact.
+        for attempt in range(2):
+            try:
+                async with asyncio.timeout(3):
+                    await self.request(f"device.start_{kind}", f"{kind} started")
+                break
+            except TalkbackStoppedBeforeStart:
+                if attempt:
+                    _LOGGER.warning("Eufy talkback stopped before start twice")
+                    raise
+                _LOGGER.debug("Eufy talkback stopped before start, retrying in 1 s")
+                await asyncio.sleep(1)
         if kind == "livestream":
             # Let P2P settle while TTS and encoding run, including on a fresh join.
             self.talkback_ready_at = time.monotonic() + 0.5
         completed = False
         try:
+            if kind == "livestream" and shared:
+                # The previous visitor's talkback may still be closing. Never
+                # stop another client's speaker or take over its livestream.
+                async with asyncio.timeout(3):
+                    while True:
+                        state = await self.request("device.is_talkback_ongoing")
+                        if state["talkbackOngoing"] is False:
+                            break
+                        _LOGGER.debug("Eufy shared livestream talkback still active")
+                        await asyncio.sleep(0.5)
             yield
             completed = True
         finally:
@@ -248,16 +292,20 @@ class Eufy:
         if (delay := self.talkback_ready_at - time.monotonic()) > 0:
             await asyncio.sleep(delay)
         async with self.stream("talkback"):
-            due = time.monotonic()
+            # Send two extra frames up front. Pace by playback time, including
+            # WS round trips, and avoid a large catch-up burst after a stall.
+            end = time.monotonic()
             started()
-            for frame in frames:
-                if time.monotonic() - due > 1:
-                    raise TimeoutError
+            for index, frame in enumerate(frames):
+                due = end - PREBUFFER_FRAMES * FRAME_SECONDS
+                await asyncio.sleep(max(0, due - time.monotonic()))
+                now = time.monotonic()
+                if index and now > end:
+                    _LOGGER.debug("Eufy talkback buffer underrun")
+                end = max(end, now) + FRAME_SECONDS
                 async with asyncio.timeout(2):
                     await self.request("device.talkback_audio_data", buffer=list(frame))
-                due += 1024 / RATE
-                await asyncio.sleep(max(0, due - time.monotonic()))
-            await asyncio.sleep(0.3)
+            await asyncio.sleep(max(0, end - time.monotonic()) + 0.3)
         # Discard both buffered frames and the acoustic tail before listening.
         pause = asyncio.timeout(0.3)
         try:
