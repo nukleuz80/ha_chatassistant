@@ -195,7 +195,12 @@ def ws_friends_update(
         connection.send_error(msg["id"], "not_found", "Freund nicht gefunden")
         return
     if not _may_manage(friend.owner is None or msg.get("shared", False), connection):
-        raise Unauthorized
+        connection.send_error(
+            msg["id"],
+            "unauthorized",
+            "Gemeinsame Kontakte ändern nur Administratoren",
+        )
+        return
     manager.update_friend(
         friend, msg.get("name"), msg.get("shared"), msg.get("visibility")
     )
