@@ -5,6 +5,13 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.3] - 2026-12-20
+
+### 🎨 Usability
+- "Customize navigation" in the settings is now a compact row with a "Customize" button (like "Do not disturb" and "Silent"). The tab list with ↑/↓, show and "Restore default" opens in a dialog; the row shows how many tabs are visible.
+
+---
+
 ## [1.0.0-rc.2] - 2026-12-20
 
 ### 🛡️ Security

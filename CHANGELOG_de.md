@@ -5,6 +5,13 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.3] - 2026-12-20
+
+### 🎨 Bedienung
+- „Navigation anpassen“ in den Einstellungen ist jetzt eine kompakte Zeile mit Knopf „Anpassen“ (wie „Nicht stören“ und „Lautlos“). Die Reiterliste mit ↑/↓, Anzeigen und „Standard wiederherstellen“ öffnet sich in einem Dialog; die Zeile zeigt, wie viele Reiter sichtbar sind.
+
+---
+
 ## [1.0.0-rc.2] - 2026-12-20
 
 ### 🛡️ Sicherheit
