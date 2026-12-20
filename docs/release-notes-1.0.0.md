@@ -1,10 +1,10 @@
-# ChatAssistant 3.0.0 · Entwurf / Draft
+# ChatAssistant 1.0.0 · Entwurf / Draft
 
 [Deutsch](#deutsch) · [English](#english)
 
 ## Deutsch
 
-Mit 3.0.0 startet ChatAssistant in der Community. Hier sind die wichtigsten Änderungen seit 2.75.1, zusammengefasst aus dem [Änderungsprotokoll](../CHANGELOG_de.md) bis einschließlich 3.0.0-beta.1.
+Mit Version 1.0.0 startet ChatAssistant in der Community. Hier findest du die wichtigsten Neuerungen. Alle Änderungen stehen im [Änderungsprotokoll](../CHANGELOG_de.md).
 
 ### Vor dem Update
 
@@ -25,7 +25,7 @@ Diese Funktionen liefen in Tests, sind aber auf echten Geräten noch nicht breit
 - Unter **Ansagen & Namen → Lautstärke nach Uhrzeit** kannst du Echo-Ansagen abends leiser stellen. Der vorgeschlagene Zeitplan beginnt tagsüber bei Stufe 6 und senkt ab 18 Uhr stündlich um eine Stufe bis auf 3. Nach jeder Ansage stellt ChatAssistant die vorherige Gerätelautstärke wieder her. Die Option ist ab Werk aus. Unter **Ausnahmen** können einzelne Ansagearten abends die Tageslautstärke behalten. Die Ruhezeit gilt weiterhin.
 - Auch das **Discord**-Modul ist experimentell.
 
-**Fernsteuerung (G7)** ist ein experimentelles Konzept und in 3.0.0 nicht enthalten.
+**Fernsteuerung (G7)** ist ein experimentelles Konzept und in 1.0.0 nicht enthalten.
 
 ### Messenger und Xplora
 
@@ -41,7 +41,7 @@ Diese Funktionen liefen in Tests, sind aber auf echten Geräten noch nicht breit
 
 ## English
 
-ChatAssistant 3.0.0 is the first community release. These highlights cover changes since 2.75.1 through 3.0.0-beta.1 in the [changelog](../CHANGELOG.md).
+ChatAssistant 1.0.0 is the first community release. Here are the highlights. See the [changelog](../CHANGELOG.md) for the full list of changes.
 
 ### Before updating
 
@@ -62,7 +62,7 @@ These features worked in tests but have yet to be tried on a wide range of real 
 - Under **Announcements & names → Schedule announcement volume**, you can make Echo announcements quieter in the evening. The suggested schedule starts at level 6 during the day and drops one level every hour from 6 pm to a minimum of 3. ChatAssistant restores the previous volume after each announcement. Scheduling is off by default. Under **Exceptions**, selected announcements can keep their daytime volume in the evening. Quiet hours still apply.
 - The **Discord** module is also experimental.
 
-**Remote control (G7)** is an experimental concept and is not included in 3.0.0.
+**Remote control (G7)** is an experimental concept and is not included in 1.0.0.
 
 ### Messengers and Xplora
 
