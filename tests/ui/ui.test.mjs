@@ -172,6 +172,7 @@ async function assertSettingsTab(page, active, keyboard = false) {
   const state = await page.$eval(card, (el) => {
     const root = el.shadowRoot;
     return {
+      isAdmin: el._hass.user.is_admin,
       tabs: [...root.querySelectorAll('[data-set-tab]')].map((tab) => ({
         id: tab.dataset.setTab,
         selected: tab.getAttribute('aria-selected'),
@@ -184,7 +185,9 @@ async function assertSettingsTab(page, active, keyboard = false) {
       focus: root.activeElement?.id,
     };
   });
-  const expected = ['device', 'calls', 'remote', 'privacy', 'help'];
+  const expected = ['device', 'calls', 'remote', 'privacy'];
+  if (state.isAdmin) expected.push('door');
+  expected.push('help');
   assert.deepEqual(state.tabs, expected.map((id) => ({
     id,
     selected: String(id === active),
@@ -251,11 +254,14 @@ const scenarios = [
     await shot('einstellungen-datenschutz');
     await page.focus(inCard('#setTab-privacy'));
     await page.keyboard.press('ArrowRight');
+    await assertSettingsTab(page, 'door', true);
+    await page.keyboard.press('ArrowRight');
     await assertSettingsTab(page, 'help', true);
     await scrollSettingsTabIntoView(page, 'help');
     assert.deepEqual(await page.$$eval(inCard('#setPanel-help a'), links =>
       links.map(a => [a.href, a.target, a.rel])), [
       ['https://github.com/nukleuz80/ha_chatassistant/issues/new/choose', '_blank', 'noopener noreferrer'],
+      ['https://matrix.to/#/#chatassistant:matrix.org', '_blank', 'noopener noreferrer'],
     ]);
     await shot('einstellungen-hilfe');
   }],
@@ -4087,7 +4093,9 @@ test('Fehler melden ist nur für Administratoren sichtbar', async (t) => {
   const page = await context.newPage();
   await openMock(page, 'light', viewports.desktop, 'xplora-viewer');
   await page.click(inCard('#tabSettings'));
-  await page.locator(inCard('#setTab-help')).click();
+  await page.focus(inCard('#setTab-privacy'));
+  await page.keyboard.press('ArrowRight');
+  await assertSettingsTab(page, 'help', true);
   await page.waitForSelector(inCard('#setPanel-help a'), { visible: true });
   assert.equal(await page.$(inCard('#btnErrorReport')), null);
   await page.$eval(card, el => {
