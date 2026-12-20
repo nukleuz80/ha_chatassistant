@@ -58,6 +58,7 @@ REMOTE_PARTNER_ID = f"{REMOTE_STATION_PREFIX}partner"
 DISCONNECT_GRACE_SECONDS = 30.0
 HELD_EVENT_SECONDS = 60.0
 HELD_EVENT_MAX = 200
+REMOTE_MEDIA_PER_HOUR = 20
 _RENEGOTIATE_TYPES = ("offer", "answer")
 _RENEGOTIATE_MAX_SDP = 32_000
 _MEDIA_LOG_LABEL = {"voice": "🎤 Sprachnachricht", "video": "🎬 Video", "audio": "🎵 Audio"}
@@ -70,6 +71,7 @@ class RemoteLink:
     def __init__(self, mgr: SessionManager) -> None:
         """Bind coordinator to the owning SessionManager."""
         self._mgr = mgr
+        self._media_times: dict[str, list[float]] = {}
 
     def _partner_polling(self) -> bool:
         """True while a partner behind CGNAT fetches its signals from us."""
@@ -619,27 +621,49 @@ class RemoteLink:
             pending.pop(outgoing, None)
         return delivered or action in ("accept", "disable")
 
+    @staticmethod
+    def _valid_media_payload(media: Any) -> bool:
+        """Check the envelope before looking for a recipient or decoding data."""
+        return (
+            isinstance(media, dict)
+            and media.get("kind") in CALL_MEDIA_KINDS
+            and isinstance(media.get("data"), str)
+            and 0 < len(media["data"]) <= CALL_MEDIA_REMOTE_MAX_BYTES * 4 // 3 + 8
+        )
+
+    def _reserve_media(self, rid: str) -> bool:
+        """Count attempts per remote station before yielding to the executor."""
+        now = time.monotonic()
+        for key, times in list(self._media_times.items()):
+            recent = [t for t in times if t > now - 3600]
+            if recent:
+                self._media_times[key] = recent
+            else:
+                del self._media_times[key]
+        times = self._media_times.setdefault(rid, [])
+        if len(times) >= REMOTE_MEDIA_PER_HOUR:
+            return False
+        times.append(now)
+        return True
+
     async def _async_store_remote_media(
         self, media: Any
     ) -> dict[str, Any] | str | None:
         """Save a file the partner sent inline; "bad" if it does not check out."""
         if media is None:
             return None
-        if not isinstance(media, dict) or media.get("kind") not in CALL_MEDIA_KINDS:
+        if not self._valid_media_payload(media):
             return "bad"
-        raw = media.get("data")
-        if (
-            not isinstance(raw, str)
-            or len(raw) > CALL_MEDIA_REMOTE_MAX_BYTES * 4 // 3 + 8
-        ):
-            return "bad"
+        raw = media["data"]
         try:
             data = base64.b64decode(raw, validate=True)
+            if len(data) > CALL_MEDIA_REMOTE_MAX_BYTES:
+                return "bad"
             stored = await self._mgr.hass.async_add_executor_job(
                 save_media, self._mgr.hass, data, str(media.get("mime") or ""), media["kind"]
             )
         except (ValueError, OSError) as err:
-            _LOGGER.debug("Partner media refused: %s", err)
+            _LOGGER.debug("Partner media refused: %s", type(err).__name__)
             return "bad"
         duration = media.get("duration")
         return {
@@ -996,15 +1020,13 @@ class RemoteLink:
         if action == "chat_message":
             text = data.get("text")
             image = data.get("image")
-            media = await self._mgr._async_store_remote_media(data.get("media"))
+            media = data.get("media")
             direct = data.get("direct") is True
             encrypted = data.get("encrypted")
             if direct and not isinstance(encrypted, dict):
                 return {"error": "bad_request"}
             if direct and ext_presence == PRESENCE_INVISIBLE:
                 return {"status": "offline"}
-            if media == "bad":
-                return {"error": "bad_request"}
             timestamp = data.get("timestamp", time.time())
             # The partner is trusted by secret, but its data still goes into
             # every card: only plain text and inline pictures of sane size
@@ -1023,17 +1045,34 @@ class RemoteLink:
             if not isinstance(timestamp, (int, float)) or isinstance(timestamp, bool):
                 timestamp = time.time()
             remote = self._mgr.get_station(rid)
-            for station in self._mgr._stations.values():
+
+            def recipient(station: StationInfo) -> bool:
                 if station.is_remote:
-                    continue
-                direct_recipient = (
-                    direct
-                    and remote is not None
-                    and remote.visible_to(station.user_id)
-                    and station.connection is not None
+                    return False
+                active = (
+                    station.connection is not None
                     and station.subscription_id is not None
                 )
-                if direct_recipient or station.current_peer_id == rid:
+                if direct:
+                    return active and remote is not None and remote.visible_to(
+                        station.user_id
+                    )
+                return station.current_peer_id == rid and (
+                    media is None or (active and station.status == STATUS_CONNECTED)
+                )
+
+            if media is not None:
+                if not self._valid_media_payload(media):
+                    return {"error": "bad_request"}
+                if not any(recipient(st) for st in self._mgr._stations.values()):
+                    return {"status": "offline"}
+                if not self._reserve_media(rid):
+                    return {"error": "rate_limited"}
+                media = await self._mgr._async_store_remote_media(media)
+                if media == "bad":
+                    return {"error": "bad_request"}
+            for station in self._mgr._stations.values():
+                if recipient(station):
                     if not direct and text and text.strip():
                         # Like local chat: the partner's lines belong in the transcript
                         self._mgr._session_transcripts.setdefault(
@@ -1074,7 +1113,11 @@ class RemoteLink:
             remote = self._mgr.get_station(rid)
             if remote is None:
                 return {"error": "unavailable"}
-            sender_name = str(data.get("sender_name") or "")[:80] or remote.label
+            sender_name = (
+                remote.label
+                if friend
+                else str(data.get("sender_name") or "")[:80] or remote.label
+            )
             pending = self._mgr._chat_consent_pending()
             await self._mgr.direct_chats.async_load()
             stations = [
@@ -1128,9 +1171,10 @@ class RemoteLink:
             consent = data.get("consent")
             if consent not in ("request", "accept", "decline", "stop"):
                 return {"error": "bad_request"}
-            remote = self._mgr.get_station(rid)
-            sender_name = str(data.get("sender_name") or "")[:80] or (
-                remote.label if remote else partner_name
+            sender_name = (
+                partner_name
+                if friend
+                else str(data.get("sender_name") or "")[:80] or partner_name
             )
             informed = data.get("analysis_notice") is True
             for station in self._mgr._stations.values():

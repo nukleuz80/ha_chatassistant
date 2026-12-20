@@ -7,12 +7,12 @@ import shutil
 from typing import Any
 
 import aiohttp
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from test_live_transcripts import DOMAIN, _card
 
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-
-from test_live_transcripts import DOMAIN, _card
 
 VOICE = b"OggS" + bytes(range(256)) * 40
 
@@ -100,10 +100,22 @@ async def test_call_media_remote(hass: HomeAssistant, hass_ws_client: Any) -> No
     a = await _card(hass_ws_client, "st_a", "iPhone")
     manager._stations[REMOTE_PARTNER_ID] = StationInfo(
         station_id=REMOTE_PARTNER_ID, name="Tom", is_remote=True,
-        remote_url="https://partner.example", current_peer_id="st_a", status="busy",
+        remote_url="https://partner.example", current_peer_id="st_a", status="connected",
     )
     st = manager.get_station("st_a")
-    st.current_peer_id, st.status = REMOTE_PARTNER_ID, "busy"
+    incoming = {
+        "action": "chat_message",
+        "media": {
+            "kind": "voice",
+            "mime": "audio/ogg",
+            "data": base64.b64encode(VOICE).decode(),
+        },
+    }
+    for _ in range(20):
+        assert await manager.async_handle_remote_signal(incoming) == {"status": "offline"}
+    folder = Path(hass.config.path("chatassistant", "call_media"))
+    assert not list(folder.glob("*"))
+    st.current_peer_id, st.status = REMOTE_PARTNER_ID, "connected"
 
     video = b"\x00\x00\x00\x18ftypmp42" + b"v" * 5000
     stored = await hass.async_add_executor_job(save_media, hass, video, "video/mp4", "video")
@@ -125,3 +137,41 @@ async def test_call_media_remote(hass: HomeAssistant, hass_ws_client: Any) -> No
     got = [e for e in a.of("chat_message") if e.get("media")]
     assert len(got) == 1 and got[0]["media"]["kind"] == "voice" and len(got[0]["media"]["id"]) == 22, a.events
     shutil.rmtree(Path(hass.config.path("chatassistant")), ignore_errors=True)
+
+
+def test_media_folder_limit(tmp_path: Path, monkeypatch: Any) -> None:
+    """The oldest file makes room for a new upload."""
+    import os
+    import time
+
+    from custom_components.chatassistant import call_media
+
+    monkeypatch.setattr(call_media, "media_dir", lambda hass: tmp_path)
+    monkeypatch.setattr(call_media, "CALL_MEDIA_TOTAL_BYTES", 8)
+    oldest = tmp_path / "old.voice.ogg"
+    oldest.write_bytes(b"1234")
+    os.utime(oldest, (time.time(), time.time() - 10))
+    recent = tmp_path / "recent.voice.ogg"
+    recent.write_bytes(b"5678")
+    call_media.save_media(None, b"abcd", "audio/ogg", "voice")
+    assert not oldest.exists()
+    assert recent.exists()
+    assert sum(p.stat().st_size for p in tmp_path.iterdir()) == 8
+
+
+def test_media_limit_when_cleanup_fails(tmp_path: Path, monkeypatch: Any) -> None:
+    """Files that cannot be removed still count toward the folder limit."""
+    from unittest.mock import patch
+
+    from custom_components.chatassistant import call_media
+
+    monkeypatch.setattr(call_media, "media_dir", lambda hass: tmp_path)
+    monkeypatch.setattr(call_media, "CALL_MEDIA_TOTAL_BYTES", 4)
+    existing = tmp_path / "existing.voice.ogg"
+    existing.write_bytes(b"1234")
+    with (
+        patch.object(Path, "unlink", side_effect=PermissionError),
+        pytest.raises(OSError, match="storage limit"),
+    ):
+        call_media.save_media(None, b"abcd", "audio/ogg", "voice")
+    assert list(tmp_path.iterdir()) == [existing]

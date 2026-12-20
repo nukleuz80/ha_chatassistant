@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import asyncio
 from datetime import timedelta
+import ipaddress
 import logging
+import re
 import secrets
 import time
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
+from yarl import URL
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
@@ -28,6 +31,7 @@ from .friends import (
     encode_invite_v2,
     generate_invite_pin,
 )
+from .link_preview import is_public_ip
 from .messenger.base import AvailabilityLogger
 from .models import StationInfo
 from .privacy import redact_sensitive_text
@@ -37,6 +41,38 @@ _LOGGER = logging.getLogger(__name__)
 
 
 REPAIR_FRIEND_URL = "friend_external_url"
+
+
+def _friend_request_url(value: Any) -> str | None:
+    """Accept HTTPS base URLs with a public IP or fully qualified host name."""
+    url = clean_url(value)
+    if not url or not url.startswith("https://"):
+        return None
+    try:
+        parsed = URL(url)
+        host = (parsed.raw_host or "").rstrip(".")
+        if parsed.user is not None or not parsed.port or "%" in host:
+            return None
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            labels = host.split(".")
+            if (
+                len(labels) < 2
+                or labels[-1] in {"localhost", "local", "internal", "lan", "home", "arpa"}
+                or not labels[-1][0:1].isalpha()
+                or any(
+                    not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                    for label in labels
+                )
+            ):
+                return None
+        else:
+            if not is_public_ip(host):
+                return None
+        return str(parsed.with_host(host))
+    except ValueError:
+        return None
 
 
 if TYPE_CHECKING:
@@ -306,8 +342,13 @@ class FriendsMixin(_FriendsBase):
     def handle_friend_request(self, data: dict[str, Any]) -> dict[str, Any] | None:
         """The other side redeems our invite: answer with the friendship secret."""
         token = data.get("token")
-        url = clean_url(data.get("url"))
+        url = _friend_request_url(data.get("url"))
         if not isinstance(token, str) or not url:
+            return None
+        if any(
+            friend.kind == "ha" and _friend_request_url(friend.url) == url
+            for friend in self.friends.friends.values()
+        ):
             return None
         invite = self.friends.redeem_invite(token)
         if invite is None:

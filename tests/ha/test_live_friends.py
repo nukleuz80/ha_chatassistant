@@ -77,7 +77,7 @@ async def test_invite_personal_friend(
     res = await a.cmd("chatassistant/friends/invite", shared=False)
     assert res["success"], res
     assert res["result"]["code"].startswith("CAF2.")
-    assert len(res["result"]["pin"]) == 6
+    assert len(res["result"]["pin"]) == 12
     invite = decode_invite(res["result"]["code"], pin=res["result"]["pin"])
     assert invite and invite["url"] == "https://home-a.example"
     assert res["result"]["qr"].startswith("data:image/svg+xml")
