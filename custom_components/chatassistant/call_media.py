@@ -7,6 +7,7 @@ the chat message only carries the id. Files expire after a day.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
 from pathlib import Path
 import re
 import secrets
@@ -14,6 +15,8 @@ from threading import Lock
 import time
 
 from homeassistant.core import HomeAssistant
+
+_LOGGER = logging.getLogger(__name__)
 
 CALL_MEDIA_MAX_BYTES = 20 * 1024 * 1024
 # Partners on a paired Home Assistant get the file inline (base64 in JSON,
@@ -84,17 +87,19 @@ def _cleanup(folder: Path, incoming: int) -> None:
         if path.is_symlink() or not path.is_file():
             continue
         stat = path.stat()
-        if stat.st_mtime < cutoff:
+        total += stat.st_size
+        files.append((stat.st_mtime, path, stat.st_size))
+    for modified, path, size in sorted(files):
+        if modified >= cutoff and total <= CALL_MEDIA_TOTAL_BYTES:
+            break
+        try:
             path.unlink()
+        except OSError as err:
+            _LOGGER.debug("Call media cleanup failed: %s", type(err).__name__)
         else:
-            total += stat.st_size
-            files.append((stat.st_mtime, path, stat.st_size))
-    if total > CALL_MEDIA_TOTAL_BYTES:
-        for _, path, size in sorted(files):
-            path.unlink()
             total -= size
-            if total <= CALL_MEDIA_TOTAL_BYTES:
-                break
+    if total > CALL_MEDIA_TOTAL_BYTES:
+        raise OSError("Call media storage limit reached")
 
 
 def save_media(hass: HomeAssistant, data: bytes, mime: str, kind: str) -> CallMedia:

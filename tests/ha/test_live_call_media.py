@@ -7,6 +7,7 @@ import shutil
 from typing import Any
 
 import aiohttp
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_live_transcripts import DOMAIN, _card
 
@@ -156,3 +157,21 @@ def test_media_folder_limit(tmp_path: Path, monkeypatch: Any) -> None:
     assert not oldest.exists()
     assert recent.exists()
     assert sum(p.stat().st_size for p in tmp_path.iterdir()) == 8
+
+
+def test_media_limit_when_cleanup_fails(tmp_path: Path, monkeypatch: Any) -> None:
+    """Files that cannot be removed still count toward the folder limit."""
+    from unittest.mock import patch
+
+    from custom_components.chatassistant import call_media
+
+    monkeypatch.setattr(call_media, "media_dir", lambda hass: tmp_path)
+    monkeypatch.setattr(call_media, "CALL_MEDIA_TOTAL_BYTES", 4)
+    existing = tmp_path / "existing.voice.ogg"
+    existing.write_bytes(b"1234")
+    with (
+        patch.object(Path, "unlink", side_effect=PermissionError),
+        pytest.raises(OSError, match="storage limit"),
+    ):
+        call_media.save_media(None, b"abcd", "audio/ogg", "voice")
+    assert list(tmp_path.iterdir()) == [existing]
