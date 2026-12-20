@@ -1,13 +1,13 @@
 # Marketing-Paket ChatAssistant (D18)
 
-Stand 07.12.2026, v2.62.0 (Release-Kandidat). Jan postet selbst, Claude bereitet Texte und Bilder vor.
+Community-Start mit Version 1.0.0 am 01.01.2027. Jan postet selbst, Claude bereitet Texte und Bilder vor.
 Kopierseite mit allen Texten: `/local/chatassistant_marketing/index.html` im echten HA.
 
 ## 1. Zeitplan
 
 | Schritt | Wann | Bedingung |
 | :--- | :--- | :--- |
-| v2.62.0 stabil freigeben | ab 14.12. | eine Woche ohne P1/P2-Befund (D17) |
+| Version 1.0.0 stabil freigeben | 01.01.2027 | eine Woche ohne P1/P2-Befund (D17) |
 | HA Community Forum (EN) + simon42 (DE) | Mo 11.01.2027 mit Zug 3 (stabil) | stabiles Release, README/Wiki aktuell |
 | Reddit r/homeassistant (EN) | 3–5 Tage nach dem Forum | erste Rückmeldungen eingearbeitet; nur **ein** Post (Regel 6) |
 | YouTube | offen | **Video nur nach Rückfrage bei Jan** |
@@ -155,7 +155,7 @@ Noch kein Video. Vorschlag für später (nur nach Jans OK): 60–90 s „Ein Abe
 
 ## 6. Vor dem Posten erledigen
 
-* [ ] v2.62.0 stabil freigegeben (Jan)
+* [ ] Version 1.0.0 stabil freigegeben (Jan)
 * [x] GitHub-Beschreibung nennt Discord und FRITZ!Box, Topics ergänzt (07.12.: whatsapp, signal, discord, fritzbox, doorbell, video-call)
 * [ ] Social-Preview-Bild im Repo gesetzt (Jan, nur über die GitHub-Weboberfläche)
 * [ ] Schnellstart im Wiki einmal auf einem frischen Test-HA nachgespielt
