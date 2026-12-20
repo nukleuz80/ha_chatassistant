@@ -11,7 +11,7 @@ import re
 import secrets
 import socket
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import aiohttp
 from yarl import URL
@@ -112,9 +112,10 @@ async def async_friend_post(
     if not checked:
         raise LinkPreviewError("invalid_url")
     url = URL(f"{checked}/api/chatassistant/remote_signal")
+    # _friend_request_url already requires a host.
     request_headers = {
         **(headers or {}),
-        "Host": url.host_port_subcomponent,
+        "Host": cast(str, url.host_port_subcomponent),
         "Connection": "close",
     }
     async with asyncio.timeout(timeout.total), AsyncExitStack() as stack:

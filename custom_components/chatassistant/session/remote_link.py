@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from contextlib import AbstractAsyncContextManager
 import logging
 import time
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
-from aiohttp import ClientTimeout
+from aiohttp import ClientResponse, ClientTimeout
 
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -211,6 +212,7 @@ class RemoteLink:
         masked_target = mask_url(url_base)
         session = async_get_clientsession(self._mgr.hass)
         try:
+            request: AbstractAsyncContextManager[ClientResponse]
             # A queued friend request may outlive its entry in the store.
             if (
                 url_base != self._mgr.remote_url
