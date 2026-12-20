@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterator
 import hashlib
 import json
 from pathlib import Path
@@ -18,7 +19,7 @@ def fingerprint(rule: str, path: str, start: int, end: int) -> str:
     return f"{rule} {path} {digest}"
 
 
-def findings(report: Path):
+def findings(report: Path) -> Iterator[tuple[str, str, int, int]]:
     data = json.loads(report.read_text(encoding="utf-8"))
     if report.suffix == ".json":
         if data["errors"] or not data["metrics"]["_totals"]["loc"]:
@@ -44,8 +45,10 @@ def findings(report: Path):
             )
 
 
-def main(reports: list[str]) -> int:
-    baseline = Path(__file__).with_name("security-baseline.txt")
+def main(
+    reports: list[str],
+    baseline: Path,
+) -> int:
     allowed = Counter(
         line.split(" # ", 1)[0]
         for line in baseline.read_text(encoding="utf-8").splitlines()
@@ -66,4 +69,4 @@ def main(reports: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main(sys.argv[1:], Path(__file__).with_name("security-baseline.txt")))

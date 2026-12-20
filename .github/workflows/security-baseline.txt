@@ -3,7 +3,7 @@ B324 custom_components/chatassistant/archive.py 730a7678b3d1ec41c0d7 # L145 SHA-
 B608 custom_components/chatassistant/archive.py 86a704712d5051675d72 # L670 Nur Platzhalter für die ID-Liste, Werte gebunden
 B608 custom_components/chatassistant/archive.py 3c3465c2cabe99542c7e # L764 Fester Löschfilter, Parameter gebunden
 B608 custom_components/chatassistant/archive.py 27fb4b8394a53a2b5df3 # L776 Fester Löschfilter vor Zeitgrenze, Parameter gebunden
-B608 custom_components/chatassistant/archive.py 67bc7a4443f25d1d416c # L787 Fester Löschfilter bei Seitenwechsel, Parameter gebunden
+B608 custom_components/chatassistant/archive.py 67bc7a4443f25d1d416c # L787 Fester Löschfilter ohne Zeitgrenze, Parameter gebunden
 B608 custom_components/chatassistant/archive.py a732bbd644b543302c0f # L846 Vordefinierte Suchklauseln und Platzhalter, Suchwerte gebunden
 B608 custom_components/chatassistant/archive.py c276f5984de9883b688d # L874 Fester Modulfilter, Parameter gebunden
 B324 custom_components/chatassistant/archive.py 05b8aea079e236aa4fae # L922 SHA-1 als Import-ID, kein Sicherheitsnachweis
@@ -39,3 +39,6 @@ B101 custom_components/chatassistant/websocket_xplora.py c894ff210cfa30143c23 # 
 B101 custom_components/chatassistant/websocket_xplora.py c894ff210cfa30143c23 # L2262 Interne Invariante für verfügbare Uhrenregeln beim Ereignis
 B101 custom_components/chatassistant/websocket_xplora.py dcbe0d8a7c146707d3b9 # L2453 Interne Invariante für Regeln des Managers
 B101 custom_components/chatassistant/ws/calls.py f34276147443c55e9957 # L103 Station bereits durch _require_station geprüft
+py/incomplete-url-substring-sanitization custom_components/chatassistant/session/calls.py bf4fa0ceec74895cd606 # L871 Ausschluss bekannter Google-STUN-Einträge aus HA, keine Freigabeliste. Varianten können unerkannt bleiben.
+py/incomplete-url-substring-sanitization custom_components/chatassistant/config_flow.py e24bcffa4cee08580a45 # L1036 Cloudflare nur als Vorschlag im Einrichtungsdialog, keine Prüfung der Vertrauenswürdigkeit.
+py/incomplete-url-substring-sanitization custom_components/chatassistant/config_flow.py b5079c5973cba4ab03aa # L1039 Tailscale nur als Vorschlag im Einrichtungsdialog, keine Prüfung der Vertrauenswürdigkeit.

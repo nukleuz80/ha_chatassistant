@@ -47,6 +47,8 @@ jobs:
         with:
           python-version: "3.14"
       - run: python -m pip install -r .github/workflows/requirements.txt
+      - name: Baseline-Vergleich testen
+        run: python .github/workflows/test_check_findings.py -b
       - name: Integration prüfen und neue Befunde melden
         run: |
           report="$RUNNER_TEMP/bandit.json"
