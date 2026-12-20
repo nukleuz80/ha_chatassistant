@@ -13,7 +13,7 @@ from homeassistant.components.http.auth import async_sign_path
 from homeassistant.components.websocket_api import decorators as ws_decorators
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
 
 from ..const import PHONE_WS_PATH
@@ -32,7 +32,22 @@ async def ws_phone_config(
     """Landline login for the card (v2.32.0): signed tunnel path and SIP account."""
     manager = _get_manager(hass)
     phone = manager.phone
-    result: dict[str, Any] = phone.status()
+    if connection.user.is_admin:
+        result = phone.status()
+    else:
+        if not manager.stations.owns_local_station(connection):
+            raise Unauthorized
+        result = {
+            "enabled": phone.enabled,
+            "connected": phone.connected,
+            "registered": phone.registered,
+            "fritz_reachable": phone.fritz_reachable,
+            "fritz_error": phone.fritz_error,
+            "lines": [
+                {key: line[key] for key in ("id", "trunk", "label", "registered", "error")}
+                for line in phone.lines_list()
+            ],
+        }
     result["save_transcripts"] = manager.save_transcripts
     if phone.enabled:
         user_id = connection.user.id if connection.user else None
@@ -161,10 +176,19 @@ async def ws_phone_contacts(
     msg: dict[str, Any],
 ) -> None:
     """FRITZ!Box phone book for search while dialling (v2.33.0)."""
-    phone = _get_manager(hass).phone
+    manager = _get_manager(hass)
+    phone = manager.phone
     book = phone.phonebook
-    contacts = [c.as_dict() for c in book.contacts] if (phone.enabled or book.enabled) else []
-    connection.send_result(msg["id"], {**book.status(), "contacts": contacts})
+    if connection.user.is_admin:
+        result = book.status()
+    elif phone.enabled and manager.stations.owns_local_station(connection):
+        result = {}
+    else:
+        raise Unauthorized
+    result["contacts"] = (
+        [c.as_dict() for c in book.contacts] if phone.enabled or book.enabled else []
+    )
+    connection.send_result(msg["id"], result)
 
 
 @ws_decorators.websocket_command(

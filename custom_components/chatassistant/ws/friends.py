@@ -12,7 +12,7 @@ else:
 from homeassistant.components.websocket_api import decorators as ws_decorators
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
 
 from ..const import FRIEND_VISIBILITIES
@@ -76,6 +76,8 @@ async def ws_friends_invite(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Create a one-time invite code."""
+    if not _may_manage(msg["shared"], connection):
+        raise Unauthorized
     manager = _get_manager(hass)
     try:
         result = manager.create_friend_invite(
@@ -121,6 +123,8 @@ async def ws_friends_accept(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Redeem an invite code from another Home Assistant."""
+    if not _may_manage(msg["shared"], connection):
+        raise Unauthorized
     manager = _get_manager(hass)
     try:
         friend = await manager.async_accept_friend_invite(
@@ -154,6 +158,8 @@ async def ws_friends_add_room(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Save a room partner as a friend (v2.15.0)."""
+    if not _may_manage(msg["shared"], connection):
+        raise Unauthorized
     manager = _get_manager(hass)
     try:
         friend = manager.add_room_friend(
@@ -188,9 +194,8 @@ def ws_friends_update(
     if friend is None:
         connection.send_error(msg["id"], "not_found", "Freund nicht gefunden")
         return
-    if not _may_manage(friend.owner is None, connection):
-        connection.send_error(msg["id"], "unauthorized", "Gemeinsame Kontakte ändern nur Administratoren")
-        return
+    if not _may_manage(friend.owner is None or msg.get("shared", False), connection):
+        raise Unauthorized
     manager.update_friend(
         friend, msg.get("name"), msg.get("shared"), msg.get("visibility")
     )

@@ -360,11 +360,12 @@ def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(
         DOMAIN, SERVICE_SET_PRESENCE, handle_set_presence, SET_PRESENCE_SCHEMA
     )
-    hass.services.async_register(
-        DOMAIN, SERVICE_BROADCAST, handle_broadcast, BROADCAST_SCHEMA
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_BROADCAST, handle_broadcast, BROADCAST_SCHEMA
     )
     hass.services.async_register(DOMAIN, SERVICE_SUMMARY, handle_summary, SUMMARY_SCHEMA)
-    hass.services.async_register(
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_TRANSCRIBE,
         handle_transcribe,

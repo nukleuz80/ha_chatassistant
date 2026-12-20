@@ -12069,6 +12069,7 @@ class ChatAssistantCard extends HTMLElement {
       const peerName = this._call ? this._call.peerName : caT('Besucher');
       this._hass.connection.sendMessagePromise({
         type: 'chatassistant/save_snapshot',
+        station_id: this._stationId,
         image: snap,
         timestamp: ts,
         peer_name: peerName,
@@ -12099,6 +12100,7 @@ class ChatAssistantCard extends HTMLElement {
       try {
         await this._hass.connection.sendMessagePromise({
           type: 'chatassistant/delete_snapshot',
+          station_id: this._stationId,
           filename: filename,
         });
       } catch (err) {

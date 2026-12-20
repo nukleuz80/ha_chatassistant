@@ -1018,12 +1018,14 @@ async def ws_ping_remote(
 @ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/save_snapshot",
+        vol.Required("station_id"): cv.string,
         vol.Required("image"): cv.string,
         vol.Optional("timestamp"): vol.Any(int, float),
         vol.Optional("peer_name"): cv.string,
     }
 )
 @ws_decorators.async_response
+@_require_station("station_id")
 async def ws_save_snapshot(
     hass: HomeAssistant,
     connection: ActiveConnection,
@@ -1046,6 +1048,10 @@ async def ws_save_snapshot(
         connection.send_error(msg["id"], "invalid_image", "Not a JPEG image")
         return
 
+    manager = _get_manager(hass)
+    if not manager.stations.allow_snapshot(connection.user.id):
+        connection.send_error(msg["id"], "rate_limited", "Too many requests")
+        return
     filename, filepath = await hass.async_add_executor_job(
         save_snapshot, hass, image_data
     )
@@ -1054,7 +1060,6 @@ async def ws_save_snapshot(
         {"success": True, "url": snapshot_url(filename), "filename": filename},
     )
 
-    manager = _get_manager(hass)
     peer_name = (msg.get("peer_name") or "Besucher")[:64]
     path = str(filepath)
     if manager.telegram_enabled and manager.telegram_send_snapshot:
@@ -1068,10 +1073,13 @@ async def ws_save_snapshot(
 @ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/delete_snapshot",
+        vol.Required("station_id"): cv.string,
         vol.Required("filename"): cv.string,
     }
 )
+@ws_decorators.require_admin
 @ws_decorators.async_response
+@_require_station("station_id")
 async def ws_delete_snapshot(
     hass: HomeAssistant,
     connection: ActiveConnection,

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.core import callback
+from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
 
@@ -58,6 +59,27 @@ class StationRegistry:
         self.auto_register = False
         # Directory only. Never expose passive tabs to signaling or ring-all.
         self._passive: dict[ActiveConnection, StationInfo] = {}
+
+        self._snapshot_times: dict[str, float] = {}
+
+    def allow_snapshot(self, user_id: str) -> bool:
+        """Allow one snapshot per user every two seconds across all stations."""
+        now = time.monotonic()
+        last = self._snapshot_times.get(user_id)
+        if last is not None and now - last < 2:
+            return False
+        self._snapshot_times[user_id] = now
+        return True
+
+    def owns_local_station(self, connection: ActiveConnection) -> bool:
+        """Check active registrations on this socket, excluding passive tabs."""
+        user = connection.user
+        return user is not None and any(
+            not station.is_remote
+            and station.connection is connection
+            and station.user_id == user.id
+            for station in self._mgr._stations.values()
+        )
 
     def set_auto_register(self, enabled: bool) -> None:
         """Remove passive entries immediately when the option is turned off."""
@@ -238,13 +260,23 @@ class StationRegistry:
         protocol: int | None = None,
     ) -> StationInfo:
         """Register a new station or resume an interrupted active connection."""
+        old = self._mgr._stations.get(station_id)
+        if (
+            old is not None
+            and not old.is_remote
+            and old.connection is not None
+            and old.user_id is not None
+            and old.user_id != user_id
+            and not (connection.user and connection.user.is_admin)
+        ):
+            raise Unauthorized
+
         name = self._mgr.quiet.manual_name(station_id) or name
         grace_unsub = self._mgr._disconnect_timers.pop(station_id, None)
         was_in_grace = grace_unsub is not None
         if grace_unsub is not None:
             grace_unsub()
 
-        old = self._mgr._stations.get(station_id)
         if old is not None and not old.is_remote:
             can_resume = (
                 (was_in_grace or resume)
