@@ -160,7 +160,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Optionen** | Fix: Optionen unter „Erweitert“ wurden nicht gespeichert (#399) | Codex | rc.7 | ✅ Erledigt `v3.0.0-rc.7` |
 | **P2 – Aufräumen** | Alte/doppelte „lautlos“-Schalter am Hub entfernt, doppelte Namen mit Kurz-ID (#401) | Codex | rc.7 | ✅ Erledigt `v3.0.0-rc.7` |
 | **P2 – Doku** | Transkription lokal (Whisper/Wyoming) dokumentiert, Engines als lokal/Cloud gekennzeichnet (#402) | Codex | rc.7 | ✅ Erledigt `v3.0.0-rc.7` |
-| **P1 – Sicherheit** | Sicherheitskonzept vor 1.0.0: SECURITY.md (Meldeweg), Bedrohungsmodell, CI-Scans (CodeQL/Bandit/pip-audit), Secret-Scanning+Dependabot, Audit aller WS-/HTTP-Endpunkte, Tests je Fund | Codex | vor 01.01. | ⏳ Teilweise (SECURITY.md+Datenflüsse+Dependabot/Secret-Scanning `v1.0.0-rc.1`; #408 CI-Scans, #409 Audit offen) |
+| **P1 – Sicherheit** | Sicherheitskonzept vor 1.0.0: SECURITY.md (Meldeweg), Bedrohungsmodell, CI-Scans (CodeQL/Bandit/pip-audit), Secret-Scanning+Dependabot, Audit aller WS-/HTTP-Endpunkte, Tests je Fund | Codex | vor 01.01. | ✅ Erledigt `v1.0.0-rc.2` (#411, #415–#419; Fremdprüfung durch Kollegen separat) |
 | **P1** | Neustart der Versionsnummern bei 1.0.0 (alte Releases/Tags gesichert und entfernt, Changelog in docs/archive) | Jan 20.12. | `v1.0.0-rc.1` | ✅ Erledigt |
 | **P2** | Schnellantworten im Türklingel-Push (#391) | Jan | `v1.0.0-rc.1` | ✅ Erledigt |
 | **P1 – Sicherheit** | Sicherheitscheck durch Jans Arbeitskollegen mit dessen KI (Funde vertraulich melden) | Jan 20.12. | vor 1.0.0 | ⏳ Offen |

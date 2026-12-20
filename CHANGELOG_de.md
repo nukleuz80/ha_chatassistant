@@ -5,6 +5,21 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.2] - 2026-12-20
+
+### 🛡️ Sicherheit
+- Der Türöffner-Knopf in der Push-Benachrichtigung gilt nur noch für genau dieses Klingeln, nur 3 Minuten lang und nur für Empfänger der Benachrichtigung oder Admins. Gleiches gilt für „Ablehnen“ bei Festnetzanrufen.
+- Strengere Rechte für Nicht-Admins: keine Übernahme fremder Stationen, gemeinsame Kontakte nur durch Admins, Rundsendung und Transkription nur als Admin-Dienst, kein SIP-Passwort und Telefonbuch nur mit eigener Station, Schnappschüsse begrenzt.
+- Kontakte und Medien von Freunden: Speicherlimit für empfangene Medien, Freundschaftsanfragen nur an öffentliche HTTPS-Adressen, im Zustimmungsdialog steht immer der gespeicherte Name.
+- Neue Einladungscodes nutzen eine 12-stellige PIN; ältere 6-stellige Codes funktionieren weiter.
+- Die Diagnose-Datei enthält keine Zugangsdaten mehr, nur geprüfte Schalter.
+- Automatische Sicherheitsscans (CodeQL, Bandit, pip-audit) in jedem Pull Request.
+
+### 📖 Doku
+- README, SECURITY.md und Wiki laden ausdrücklich dazu ein, ChatAssistant selbst zu prüfen – auch mit der eigenen KI. Datenfluss-Doku um gemeinsame Kontakte und Diagnose ergänzt.
+
+---
+
 ## [1.0.0-rc.1] - 2026-12-20
 
 ### 🎉 Neustart der Versionsnummern

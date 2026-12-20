@@ -5,6 +5,21 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.2] - 2026-12-20
+
+### 🛡️ Security
+- The unlock button in the push notification now only works for that exact ring, for 3 minutes, and only for notification recipients or admins. The same applies to "Decline" for landline calls.
+- Stricter permissions for non-admins: no taking over other users' stations, shared contacts only by admins, broadcast and transcription as admin services, no SIP password and phonebook only with an own station, rate-limited snapshots.
+- Friends and remote media: storage limit for received media, friend requests only to public HTTPS addresses, the consent dialog always shows the stored name.
+- New invite codes use a 12-digit PIN; older 6-digit codes keep working.
+- The diagnostics file no longer contains credentials, only reviewed switches.
+- Automatic security scans (CodeQL, Bandit, pip-audit) on every pull request.
+
+### 📖 Docs
+- README, SECURITY.md and the wiki explicitly invite everyone to review ChatAssistant – including with their own AI. Data-flow docs now cover shared contacts and diagnostics.
+
+---
+
 ## [1.0.0-rc.1] - 2026-12-20
 
 ### 🎉 Version numbers restarted
