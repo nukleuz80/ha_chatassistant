@@ -558,7 +558,8 @@ async def test_talkback_frame_pacing(
 @pytest.mark.parametrize(
     ("variant", "times"),
     [
-        ("standard", [0, 64, 128, 192, 256]),
+        ("standard", [0, 5, 10, 15, 20, 25, 30, 57.6, 115.2]),
+        ("rc6", [0, 64, 128, 192, 256]),
         ("fast", [0, 57.6, 115.2, 172.8, 230.4]),
         ("fast_buffer_4", [0, 5, 10, 15, 20, 57.6]),
         ("buffer_2", [0, 5, 10, 64, 128]),
@@ -594,7 +595,7 @@ async def test_talkback_variants(
         patch.object(door_audio.asyncio, "sleep", advance),
     ):
         settings = door_audio.VARIANTS[variant]
-        count = 6 if variant == "fast_buffer_4" else 5
+        count = 5 if variant == "pair" else len(times)
         await device.send_frames([bytes([i]) for i in range(count)], settings)
     assert [t for t, _ in sent] == pytest.approx(times)
     assert [b for _, b in sent] == (
@@ -604,7 +605,8 @@ async def test_talkback_variants(
     late = settings.prebuffer * 5
     assert f"max_late_ms={late}.0 gaps_gt_20ms=0" in caplog.text
     assert f"actual_ms={times[-1] + 5:.1f}" in caplog.text
-    assert "channels=2 kbps=20" in caplog.text
+    kbps = 16 if variant == "standard" else 20
+    assert f"channels=2 kbps={kbps}" in caplog.text
 
 
 async def test_talkback_service(hass: HomeAssistant) -> None:
@@ -660,7 +662,15 @@ async def test_talkback_service(hass: HomeAssistant) -> None:
             opened.assert_not_called()
             await call()
             speaker.async_get_tts_audio.assert_awaited_once_with("Test", "de", {})
-            assert device.play.await_args.kwargs["variant"] == door_audio.DEFAULT
+            standard = door_audio.Talkback(
+                rate=16000, channels=2, kbps=16, prebuffer=6, pace_factor=0.9, frames=1
+            )
+            assert door_audio.DEFAULT == standard
+            assert device.play.await_args.kwargs["variant"] == standard
+            await call(variant="rc6")
+            assert device.play.await_args.kwargs["variant"] == door_audio.Talkback(
+                rate=16000, channels=2, kbps=20, prebuffer=0, pace_factor=1.0, frames=1
+            )
             await call(profile_id="front", variant="pair")
             assert device.play.await_args.kwargs["variant"].frames == 2
             await call(variant="fast_buffer_4", channels=1)
@@ -679,8 +689,8 @@ async def test_talkback_service(hass: HomeAssistant) -> None:
             assert device.play.await_args.kwargs["variant"] == door_audio.Talkback(
                 kbps=16, channels=1, rate=8000, prebuffer=3, frames=2, pace_factor=0.8
             )
-            await call()
-            assert device.play.await_args.kwargs["variant"] == door_audio.Talkback()
+            await call(variant="standard")
+            assert device.play.await_args.kwargs["variant"] == standard
             device.play.side_effect = ValueError("private")
             with pytest.raises(HomeAssistantError) as exc:
                 await call()

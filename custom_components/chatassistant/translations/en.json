@@ -1802,7 +1802,7 @@
         },
         "variant": {
           "name": "Variant",
-          "description": "Standard sends one frame every 64 ms at 16 kHz stereo and 20 kbit/s. fast shortens intervals by 10%, fast_buffer_4 also sends four extra frames up front. mono_8000 uses 8 kHz mono. Individual settings override the variant for this test only."
+          "description": "standard uses 16 kHz stereo at 16 kbit/s and sends six extra frames up front, then one frame every 57.6 ms. rc6 uses 20 kbit/s with no prebuffer and a 64 ms interval. fast and fast_buffer_4 shorten that interval by 10%, and fast_buffer_4 sends four extra frames up front. mono_8000 uses 8 kHz mono. Individual settings override the variant for this test only."
         },
         "bitrate_kbps": {
           "name": "AAC bitrate",
