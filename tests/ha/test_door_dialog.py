@@ -1724,7 +1724,7 @@ async def test_autonomous_permissions(
                     service,
                     data,
                     blocking=True,
-                    return_response=True,
+                    return_response=service != "door_talkback_test",
                     context=Context(user_id=hass_read_only_user.id),
                 )
     finally:
