@@ -96,11 +96,14 @@ Ton und Bild zwischen lokalen Stationen laufen normalerweise direkt zwischen dei
 
 [Welche Daten wohin gehen und wie du Verbindungen abschaltest](docs/DATENFLUSS.md)
 
-## Sicherheit & KI-Entwicklung
+## Warum es ChatAssistant gibt – und warum du es prüfen sollst
 
-Wir entwickeln ChatAssistant mit KI-Unterstützung. Prüfe den Code gern selbst, auch mit deiner eigenen KI. Jeder Fund hilft. Melde gewöhnliche Fehler als [Issue](https://github.com/nukleuz80/ha_chatassistant/issues/new/choose) und Sicherheitslücken [ausschließlich privat](https://github.com/nukleuz80/ha_chatassistant/security/advisories/new). [Hinweise zur Meldung](SECURITY.md)
+Ich habe ChatAssistant für mein eigenes Zuhause gebaut. Ich wollte Gegensprechanlage, Türklingel und Messenger in einer Integration haben, ohne auf eine Cloud angewiesen zu sein. Bei mir läuft ChatAssistant jeden Tag. Vielleicht hilft es dir auch. Deshalb stelle ich es hier frei zur Verfügung. Ob du es nutzt, anpasst oder es lässt, entscheidest du selbst.
 
-Unsere [CI](.github/workflows/ci.yml) prüft die gesamte Integration mit mypy im strikten Modus und geänderte Python-Dateien mit Ruff. Dazu kommen Hassfest, HACS sowie Node- und Home-Assistant-Tests. Für die zweite Sicherheitsphase sind CodeQL, Bandit und pip-audit geplant.
+Ich entwickle ChatAssistant mit KI-Unterstützung und lade dich ausdrücklich ein, selbst hinzuschauen. **Schick deine eigene KI in dieses Repository.** Lass sie den Code prüfen, die beschriebenen [Datenflüsse](docs/DATENFLUSS.md) mit dem Code vergleichen und nach Schwachstellen suchen. Jeder Fund hilft mir, ChatAssistant für alle besser zu machen.
+
+- Hast du einen Fehler gefunden, eine Idee oder eine Frage? [Eröffne gern ein Issue](https://github.com/nukleuz80/ha_chatassistant/issues/new/choose).
+- Vermutest du eine Sicherheitslücke? Bitte [melde sie vertraulich](https://github.com/nukleuz80/ha_chatassistant/security/advisories/new), damit niemand gefährdet wird, bevor ich die Lücke schließen kann. Ich antworte dir innerhalb von 7 Tagen und danke dir auf Wunsch im Changelog. [Mehr zur Meldung](SECURITY.md#sicherheit-melden)
 
 ## Transkription komplett lokal
 

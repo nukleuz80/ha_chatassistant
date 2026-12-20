@@ -96,11 +96,14 @@ Audio and video for calls between local stations normally travel directly betwee
 
 [See where your data goes and how to disable each connection](docs/DATA_FLOWS.md)
 
-## Security & AI-assisted development
+## Why ChatAssistant exists – and why you should test it
 
-We develop ChatAssistant with AI assistance. We welcome your review, including with your own AI tools. Every finding helps. Report ordinary bugs in [issues](https://github.com/nukleuz80/ha_chatassistant/issues/new/choose) and vulnerabilities [privately only](https://github.com/nukleuz80/ha_chatassistant/security/advisories/new). [Security policy](SECURITY.md)
+I built ChatAssistant for my own home. I wanted an intercom, a doorbell and a messenger in one integration that could run without the cloud. I use it every day, and I’m sharing it freely in case you find it useful too. Whether you use it as it is, adapt it to your home or give it a pass is up to you.
 
-Our [CI](.github/workflows/ci.yml) runs strict mypy across the integration, Ruff on changed Python files, Hassfest, HACS validation, Node tests and Home Assistant tests. We plan to add CodeQL, Bandit and pip-audit in the second security phase.
+I use AI to help me develop ChatAssistant, and I’d love a second pair of eyes. **Bring your own AI tools to this repository.** Ask them to review the code, check it against the documented [data flows](docs/DATA_FLOWS.md) and look for vulnerabilities. Every finding helps me improve ChatAssistant for everyone.
+
+- Found a bug, have an idea or want to ask a question? [Open an issue](https://github.com/nukleuz80/ha_chatassistant/issues/new/choose).
+- Spotted a possible vulnerability? Please [report it privately](https://github.com/nukleuz80/ha_chatassistant/security/advisories/new) so users stay safe while I work on a fix. I’ll reply within 7 days and credit you in the changelog if you’d like. [How to report a vulnerability](SECURITY.md)
 
 ## Fully local transcription
 
