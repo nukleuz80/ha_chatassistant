@@ -1,0 +1,15 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: beta
+    schedule:
+      interval: weekly
+
+  # Die Scan-Werkzeuge haben eine pip-Datei. Die HA-Abhängigkeiten
+  # liest pip-audit in der CI direkt aus manifest.json.
+  - package-ecosystem: pip
+    directory: "/.github/workflows"
+    target-branch: beta
+    schedule:
+      interval: weekly

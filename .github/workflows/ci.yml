@@ -14,6 +14,60 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config: |
+            paths:
+              - custom_components/chatassistant
+      - uses: github/codeql-action/analyze@v4
+        with:
+          output: ${{ runner.temp }}/sarif
+          upload: never
+          upload-database: false
+      - name: Neue CodeQL-Befunde prüfen
+        run: python3 .github/workflows/check_findings.py "$RUNNER_TEMP"/sarif/*.sarif
+
+  bandit:
+    name: Bandit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: python -m pip install -r .github/workflows/requirements.txt
+      - name: Integration prüfen und neue Befunde melden
+        run: |
+          report="$RUNNER_TEMP/bandit.json"
+          # Exit 1 bedeutet Befunde. Der Vergleich prüft auch Scan-Fehler.
+          bandit -r custom_components/chatassistant -f json -o "$report" || test "$?" -eq 1
+          python .github/workflows/check_findings.py "$report"
+
+  pip-audit:
+    name: pip-audit (Manifest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: python -m pip install -r .github/workflows/requirements.txt
+      - name: Manifest einschließlich indirekter Abhängigkeiten prüfen
+        run: |
+          jq -er '.requirements[]' custom_components/chatassistant/manifest.json > "$RUNNER_TEMP/requirements.txt"
+          pip-audit --strict -r "$RUNNER_TEMP/requirements.txt"
+
   hassfest:
     name: Hassfest
     runs-on: ubuntu-latest
