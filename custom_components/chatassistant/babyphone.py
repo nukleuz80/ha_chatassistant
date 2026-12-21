@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from importlib import import_module
 import json
 import logging
@@ -21,6 +22,7 @@ from homeassistant.core import Event, EventStateChangedData
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 
@@ -34,6 +36,24 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 SIGNAL_MONITOR = f"{DOMAIN}_babyphone"
 CRY_THRESHOLDS = {"low": 0.30, "medium": 0.20, "high": 0.15}
+PROFILES = ("baby", "dog", "cat", "mouse", "alarm", "custom")
+DURATION = vol.All(vol.Coerce(int), vol.Range(min=1, max=30))
+COOLDOWN = vol.All(vol.Coerce(int), vol.Range(min=5, max=3600))
+LOCAL = {
+    vol.Optional("targets"): [cv.string],
+    vol.Optional("min_score"): vol.All(vol.Coerce(float), vol.Range(min=0.001, max=1)),
+    vol.Optional("duration"): DURATION,
+    vol.Optional("cooldown"): COOLDOWN,
+    vol.Optional("classes"): vol.All(
+        [vol.All(int, vol.Range(min=0, max=520))], vol.Length(min=1, max=521)
+    ),
+}
+EXTERNAL = {
+    vol.Optional("phones"): [vol.Match(r"^mobile_app_[a-z0-9_]+$")],
+    vol.Optional("echo"): [cv.entity_domain("media_player")],
+    vol.Optional("watch"): cv.entity_domain("sensor"),
+}
+PROFILE_KEY = vol.Optional("profiles", default=dict)
 OPTIONS: dict[str | vol.Marker, Any] = {
     vol.Optional("targets", default=list): [cv.string],
     vol.Optional("sensitivity", default=60): vol.All(
@@ -43,12 +63,13 @@ OPTIONS: dict[str | vol.Marker, Any] = {
     vol.Optional("cry_prefilter", default="auto"): vol.Any(
         "auto", vol.All(vol.Coerce(int), vol.Range(min=1, max=100))
     ),
-    vol.Optional("duration", default=2): vol.All(
-        vol.Coerce(int), vol.Range(min=1, max=30)
+    vol.Optional("duration", default=2): DURATION,
+    vol.Optional("cooldown", default=60): COOLDOWN,
+    vol.Optional("detect", default=lambda: ["baby"]): vol.All(
+        [vol.In(PROFILES)], vol.Length(min=1, max=len(PROFILES)), vol.Unique()
     ),
-    vol.Optional("cooldown", default=60): vol.All(
-        vol.Coerce(int), vol.Range(min=5, max=3600)
-    ),
+    vol.Optional("priority", default=list): vol.All([vol.In(PROFILES)], vol.Unique()),
+    PROFILE_KEY: {vol.In(PROFILES): LOCAL},
     vol.Optional("dark", default=False): cv.boolean,
 }
 SERVICE_SCHEMA = vol.Schema(
@@ -56,9 +77,15 @@ SERVICE_SCHEMA = vol.Schema(
         vol.Required("station_id"): cv.string,
         vol.Required("active"): cv.boolean,
         **OPTIONS,
-        vol.Optional("phones", default=list): [vol.Match(r"^mobile_app_[a-z0-9_]+$")],
-        vol.Optional("echo", default=list): [cv.entity_domain("media_player")],
-        vol.Optional("watch"): cv.entity_domain("sensor"),
+        **EXTERNAL,
+        PROFILE_KEY: {
+            vol.In(PROFILES): {
+                **LOCAL,
+                **EXTERNAL,
+                vol.Optional("frigate"): cv.entity_domain("binary_sensor"),
+                vol.Optional("mode"): vol.In(["trigger", "confirm", "off"]),
+            }
+        },
     }
 )
 
@@ -135,7 +162,18 @@ class Monitor:
     alert_id: str | None = None
     ticket: str | None = None
     label: bool = False
-    next_alert: float = 0
+    cooldowns: dict[str, float] = field(default_factory=dict)
+    hits: dict[str, dict[str, Any]] = field(default_factory=dict)
+    timers: dict[str, asyncio.TimerHandle] = field(default_factory=dict)
+    unsubscribe: Callable[[], None] | None = None
+
+    def settings(self, profile: str) -> dict[str, Any]:
+        """Inherit common routes and timing unless explicitly overridden."""
+        return {**self.options, **self.options["profiles"].get(profile, {})}
+
+    def can_train(self, station: str) -> bool:
+        """A viewer granted access only for pets cannot label baby audio."""
+        return station in self.targets and station in self.settings("baby")["targets"]
 
 
 class Babyphones:
@@ -242,7 +280,7 @@ class Babyphones:
                 if any(
                     p.user_id
                     and p.user_id == event.context.user_id
-                    and p.service in session.options.get("phones", [])
+                    and p.service in session.settings("baby").get("phones", [])
                     for p in phone_targets(self.manager.hass)
                 ):
                     self.feedback(source, session, choice == "yes", key)
@@ -253,16 +291,44 @@ class Babyphones:
         self.frigate_sensor = options.get("sensor", "")
         self.frigate_mode = options.get("mode", "off") if self.frigate_sensor else "off"
 
+    def frigate(self, session: Monitor, profile: str) -> tuple[str, str]:
+        """The existing entry setting applies only to baby monitoring."""
+        opts = session.settings(profile)
+        if sensor := opts.get("frigate"):
+            return sensor, opts.get("mode", "trigger")
+        if profile == "baby" and self.frigate_sensor:
+            return self.frigate_sensor, opts.get("mode", self.frigate_mode)
+        return "", "off"
+
     async def frigate_changed(self, event: Event[EventStateChangedData]) -> None:
-        """Only rising edges count, never attribute updates or restored states."""
-        old, new = event.data["old_state"], event.data["new_state"]
-        if not old or old.state != "off" or not new or new.state != "on":
-            return
+        """Handle the entry-wide trigger registered at setup."""
         await asyncio.gather(
             *(
-                self.alert(source, session, "frigate")
+                self._edge(event, source, session)
                 for source, session in self.sessions.items()
-                if session.ready or session.sleeping
+            )
+        )
+
+    async def _edge(
+        self, event: Event[EventStateChangedData], source: str, session: Monitor
+    ) -> None:
+        old, new = event.data["old_state"], event.data["new_state"]
+        if not (session.ready or session.sleeping) or not old or not new:
+            return
+        if old.state != "off" or new.state != "on":
+            return
+        hits = [
+            profile
+            for profile in session.options["detect"]
+            if self.frigate(session, profile) == (new.entity_id, "trigger")
+        ]
+        priority = session.options["priority"]
+        winner = next((name for name in priority if name in hits), None)
+        await asyncio.gather(
+            *(
+                self.alert(source, session, "frigate", profile)
+                for profile in hits
+                if profile not in priority or profile == winner
             )
         )
 
@@ -275,7 +341,17 @@ class Babyphones:
         self, source: str, options: dict[str, Any], token: str | None = None
     ) -> None:
         """Reserve a session. Only an admin service can set external routes."""
-        targets = set(options["targets"])
+        profiles = options["profiles"]
+        custom = profiles.get("custom", {})
+        if "custom" in options["detect"] and not custom.get("classes"):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="sound_classes_required"
+            )
+        targets = {
+            key
+            for profile in options["detect"]
+            for key in profiles.get(profile, {}).get("targets", options["targets"])
+        }
         for key in targets | {source}:
             station = self.manager.get_station(key)
             if (
@@ -304,8 +380,25 @@ class Babyphones:
             token or uuid4().hex,
             targets,
             options,
-            learning=not token or options.get("learning", False),
+            learning="baby" in options["detect"]
+            and (not token or options.get("learning", False)),
         )
+        sensors = {
+            sensor
+            for profile in options["detect"]
+            for sensor, mode in [self.frigate(session, profile)]
+            if mode == "trigger" and sensor
+        }
+        if self.frigate_mode == "trigger":
+            sensors.discard(self.frigate_sensor)
+        if sensors:
+
+            async def changed(event: Event[EventStateChangedData]) -> None:
+                await self._edge(event, source, session)
+
+            session.unsubscribe = async_track_state_change_event(
+                self.manager.hass, list(sensors), changed
+            )
         self.sessions[source] = session
         # Older cards and unanswered browser permission prompts never send ready.
         session.pending = self.manager.hass.loop.call_later(60, self.stop, source)
@@ -314,6 +407,16 @@ class Babyphones:
                 source,
                 "start",
                 token=session.token,
+                detect=options["detect"],
+                priority=options["priority"],
+                profiles={
+                    name: {
+                        k: v
+                        for k, v in config.items()
+                        if k in ("duration", "cooldown", "min_score", "classes")
+                    }
+                    for name, config in profiles.items()
+                },
                 **{
                     k: options[k]
                     for k in (
@@ -330,6 +433,10 @@ class Babyphones:
     def stop(self, source: str) -> None:
         """Revoke grants and close both ends, including pending captures."""
         if session := self.sessions.pop(source, None):
+            if session.unsubscribe:
+                session.unsubscribe()
+            for timer in session.timers.values():
+                timer.cancel()
             if session.pending:
                 session.pending.cancel()
             for key in session.targets | {source}:
@@ -345,8 +452,11 @@ class Babyphones:
         session = self.sessions.get(station)
         if (
             sleeping
-            and self.frigate_mode == "trigger"
             and session
+            and any(
+                self.frigate(session, p)[1] == "trigger"
+                for p in session.options["detect"]
+            )
             and (session.ready or session.sleeping)
         ):
             # Keep alert routes only. No stream access until a fresh start.
@@ -390,7 +500,7 @@ class Babyphones:
         if (
             session.ready
             and session.learning
-            and (sender == source or sender in session.targets)
+            and (sender == source or session.can_train(sender))
         ):
             if action == "missed":
                 return self.feedback(source, session, True, None)
@@ -441,22 +551,40 @@ class Babyphones:
                 return True
             if session.ready and action == "noise":
                 trigger = msg.get("trigger", "level")
+                profile = msg.get("profile", "baby")
+                if profile not in session.options["detect"]:
+                    return False
+                opts = session.settings(profile)
                 if trigger == "yamnet":
                     # The card reports non-overlapping hits in the last N+1
                     # seconds and their minimum score. Audio stays local.
-                    required = max(2, session.options["duration"])
-                    threshold = CRY_THRESHOLDS[session.options["cry_sensitivity"]]
+                    required = max(2 if profile == "baby" else 1, opts["duration"])
+                    threshold = opts.get(
+                        "min_score",
+                        CRY_THRESHOLDS[opts["cry_sensitivity"]]
+                        if profile == "baby"
+                        else 0.2,
+                    )
                     if not (
                         required <= msg.get("seconds", 0) <= required + 1
                         and threshold <= msg.get("score", 0) <= 1
                     ):
                         return False
-                if (
-                    self.frigate_mode == "confirm"
-                    and not self.manager.hass.states.is_state(self.frigate_sensor, "on")
+                elif profile != "baby":
+                    return False
+                sensor, mode = self.frigate(session, profile)
+                if mode == "confirm" and not self.manager.hass.states.is_state(
+                    sensor, "on"
                 ):
                     return "unconfirmed"
-                await self.alert(source, session, trigger)
+                await self.alert(
+                    source,
+                    session,
+                    trigger,
+                    profile,
+                    msg.get("score"),
+                    msg.get("seconds"),
+                )
                 return True
             peer = msg.get("peer", "")
             if not session.ready or peer not in session.targets or action != "offer":
@@ -467,7 +595,7 @@ class Babyphones:
             and action in ("watch", "answer", "leave")
         ):
             peer = source
-            if action == "watch" and session.learning:
+            if action == "watch" and session.learning and session.can_train(sender):
                 self._send(sender, "learning", token=token)
         else:
             return False
@@ -481,30 +609,64 @@ class Babyphones:
         self.noise_source = None
         async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
 
-    async def alert(self, source: str, session: Monitor, trigger: str) -> None:
-        """Apply cooldown before any await, independently per source."""
+    def _expire(self, session: Monitor, profile: str) -> None:
+        session.hits.pop(profile)
+        session.timers.pop(profile)
+        async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
+
+    async def alert(
+        self,
+        source: str,
+        session: Monitor,
+        trigger: str,
+        profile: str,
+        score: float | None = None,
+        seconds: int | None = None,
+    ) -> None:
+        """Refresh sustained sound independently of notification cooldown."""
         now = monotonic()
-        if self.sessions.get(source) is not session or now < session.next_alert:
+        if self.sessions.get(source) is not session:
             return
-        opts = session.options
-        session.next_alert = now + opts["cooldown"]
+        opts = session.settings(profile)
         hass = self.manager.hass
+        if trigger != "level":
+            if timer := session.timers.get(profile):
+                timer.cancel()
+            session.hits[profile] = {
+                "source": trigger,
+                "score": score,
+                "duration": seconds,
+            }
+            session.timers[profile] = hass.loop.call_later(
+                5, self._expire, session, profile
+            )
+        if now < session.cooldowns.get(profile, 0):
+            if trigger != "level":
+                async_dispatcher_send(hass, SIGNAL_MONITOR)
+            return
+        session.cooldowns[profile] = now + opts["cooldown"]
         if self.noise:
             self.noise.cancel()
         self.noise_source = trigger
         self.noise = hass.loop.call_later(5, self._clear_noise)
         async_dispatcher_send(hass, SIGNAL_MONITOR)
-        session.alert_id = None
-        if session.learning and session.ready and trigger == "yamnet":
-            session.alert_id = uuid4().hex
+        alert_id = None
+        if (
+            profile == "baby"
+            and session.learning
+            and session.ready
+            and trigger == "yamnet"
+        ):
+            session.alert_id = alert_id = uuid4().hex
             self._send(
                 source, "snapshot", token=session.token, alert_id=session.alert_id
             )
-        for key in session.targets:
+        for key in session.targets.intersection(opts["targets"]):
             self._send(
                 key,
                 "alert",
-                alert_id=session.alert_id,
+                profile=profile,
+                alert_id=alert_id,
                 source=source,
                 token=session.token,
                 trigger=trigger,
@@ -512,11 +674,16 @@ class Babyphones:
             )
         if not any(opts.get(k) for k in ("phones", "echo", "watch")):
             return
-        alert_id = session.alert_id
         strings = await async_get_translations(
             hass, hass.config.language, "common", [DOMAIN]
         )
-        message = strings[f"component.{DOMAIN}.common.babyphone_{trigger}"]
+        if profile == "baby" and trigger != "frigate":
+            message = strings[f"component.{DOMAIN}.common.babyphone_{trigger}"]
+        else:
+            origin = "Frigate" if trigger == "frigate" else "YAMNet"
+            message = (
+                strings[f"component.{DOMAIN}.common.sound_{profile}"] + f" ({origin})"
+            )
         payload: dict[str, Any] = {"message": message}
         if alert_id:
             payload["data"] = {
@@ -531,7 +698,7 @@ class Babyphones:
                 ]
             }
         routes: list[tuple[str, str, dict[str, Any]]] = [
-            ("notify", phone, payload) for phone in set(opts["phones"])
+            ("notify", phone, payload) for phone in set(opts.get("phones", []))
         ]
         if watch := opts.get("watch"):
             routes.append(
@@ -541,7 +708,7 @@ class Babyphones:
                     {"entity_id": [watch], "message": message},
                 )
             )
-        if opts["echo"]:
+        if opts.get("echo"):
             await async_announce(hass, opts["echo"], message)
         for domain, service, data in routes:
             try:

@@ -9932,13 +9932,13 @@ class CaCryDetector extends CaNoiseDetector {
     this.frames = [];
   }
 
-  classify(score, now) {
+  classify(score, now, checkOnly = false) {
     if (now - this.last > 1100) this.reset();
     this.last = now;
     const hit = Number.isFinite(score) && score >= this.cutoff && score <= 1;
     this.frames.unshift(hit ? score : 0);
     if (this.frames.length > 2 * this.required + 1) this.frames.pop();
-    if (!hit || now < this.next) return null;
+    if (!hit || (!checkOnly && now < this.next)) return null;
 
     // Greedily take the newest hit, then skip its overlapping neighbour.
     let seconds = 0, minimum = 1;
@@ -9949,7 +9949,7 @@ class CaCryDetector extends CaNoiseDetector {
       i++;
     }
     if (seconds < this.required) return null;
-    this.next = now + this.cooldown;
+    if (!checkOnly) this.next = now + this.cooldown;
     return { trigger: 'yamnet', score: minimum, seconds };
   }
 }
@@ -9989,13 +9989,68 @@ class CaCryBuffer {
   }
 }
 
+// Zero-based rows in the bundled yamnet_label_list.txt. Mouse means rodents.
+const caSoundClasses = {
+  baby: [], dog: [70, 72, 75, 74], cat: [78, 77, 79, 80],
+  mouse: [118], alarm: [393, 435, 437, 11], custom: [],
+};
+const caSoundNames = {
+  baby: 'Baby', dog: 'Hund', cat: 'Katze', mouse: 'Maus', alarm: 'Alarm', custom: 'Eigenes Geräusch',
+};
+
+class CaSoundProfiles {
+  constructor(options) {
+    this.priority = options.priority ?? [];
+    this.entries = (options.detect ?? ['baby']).map(profile => {
+      const settings = options.profiles?.[profile] ?? {};
+      const detector = new CaCryDetector({ ...options, ...settings });
+      if (profile !== 'baby') {
+        detector.required = settings.duration ?? options.duration;
+        detector.cutoff = 0.2;
+      }
+      detector.cutoff = settings.min_score ?? detector.cutoff;
+      const classes = profile === 'custom' ? settings.classes : caSoundClasses[profile];
+      return { profile, detector, classes, refresh: 0 };
+    });
+    this.classes = [...new Set(this.entries.flatMap(entry => entry.classes))];
+  }
+
+  reset() {
+    for (const { detector } of this.entries) detector.reset();
+  }
+
+  classify({ score, scores }, now) {
+    const hits = [];
+    for (const entry of this.entries) {
+      const value = entry.profile === 'baby' ? score : Math.max(...entry.classes.map(i => scores?.[i] ?? 0));
+      const evidence = entry.detector.classify(value, now, true);
+      if (evidence) hits.push({ entry, evidence });
+    }
+    // Resolve conflicts before applying cooldown, even while the winner is muted.
+    const winner = this.priority.find(name => hits.some(hit => hit.entry.profile === name));
+    const reports = [];
+    for (const { entry, evidence } of hits) {
+      const { detector, profile } = entry;
+      if (winner && winner !== profile && this.priority.includes(profile)) continue;
+      if (now < detector.next && now < entry.refresh) continue;
+      if (now >= detector.next) detector.next = now + detector.cooldown;
+      // Renew HA's five-second presence timer even during notification cooldown.
+      entry.refresh = now + 2000;
+      reports.push(profile === 'baby' ? evidence : { ...evidence, profile });
+    }
+    return reports;
+  }
+}
+
 // The worklet assembles uninterrupted mono samples. Only loud windows go to
 // the classifier worker. Never send PCM or recordings to a server.
 class CaCryMonitor {
   constructor(session, options, report, status) {
+    this.profiles = new CaSoundProfiles(options);
     this.detect = new CaCryDetector(options);
+    this.useBaby = (options.detect ?? ['baby']).includes('baby');
     this.buffer = new CaCryBuffer();
-    this.duration = options.duration;
+    this.duration = options.profiles?.baby?.duration ?? options.duration;
     this.session = session;
     this.report = report;
     this.status = status;
@@ -10016,6 +10071,7 @@ class CaCryMonitor {
         clearTimeout(this.deadline);
         if (data.ready) {
           try {
+            if (this.profiles.classes.length) worker.postMessage({ classes: this.profiles.classes });
             if (this.weights) worker.postMessage({ weights: this.weights });
             const pcm = this.pcm = new AudioWorkletNode(context, 'babyphone-pcm', {
               channelCount: 1, channelCountMode: 'explicit',
@@ -10032,13 +10088,13 @@ class CaCryMonitor {
         this.busy = false;
         const now = performance.now();
         if (context.state !== 'running' || this.skipped > 1 || now - this.sentAt > 1100) {
-          return this.detect.reset();
+          return this.profiles.reset();
         }
-        this.buffer.add(data.embedding, this.sentAt);
-        const evidence = this.detect.classify(data.score, now);
-        if (this.skipped) this.detect.classify(0, now);
-        if (evidence) {
-          this.alarmAt = this.sentAt;
+        if (this.useBaby) this.buffer.add(data.embedding, this.sentAt);
+        const reports = this.profiles.classify(data, now);
+        if (this.skipped) this.profiles.classify({}, now);
+        for (const evidence of reports) {
+          if (!evidence.profile) this.alarmAt = this.sentAt;
           this.report(evidence);
         }
       };
@@ -10061,7 +10117,7 @@ class CaCryMonitor {
     }
     if (!loud) {
       this.buffer.expire(performance.now());
-      this.detect.classify(0, performance.now());
+      this.profiles.classify({}, performance.now());
       return;
     }
     this.skipped = 0;
@@ -10113,6 +10169,7 @@ class CaBabyphone {
   constructor(card) {
     this.card = card;
     this.peers = new Map();
+    this.alerts = new Map();
     this.disconnect = () => this.close(false);
     this.hide = () => this.close();
   }
@@ -10130,7 +10187,7 @@ class CaBabyphone {
   panel(html, onClose = () => {}) {
     const d = document.createElement('dialog');
     d.className = 'ca-baby';
-    d.setAttribute('aria-label', caT('Babyphone (experimentell)'));
+    d.setAttribute('aria-label', caT('Babyphone und Geräuschwächter (experimentell)'));
     d.innerHTML = `<style>
       dialog.ca-baby {max-width:min(90vw,32rem);box-sizing:border-box;max-height:92dvh;
         border:0;border-radius:16px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#222)}
@@ -10140,12 +10197,17 @@ class CaBabyphone {
         background:var(--primary-color,#05689d);color:var(--text-primary-color,#fff);font:inherit}
       .ca-baby input {accent-color:var(--primary-color);max-width:40%;margin-left:auto}
       .ca-baby select,.ca-baby input[type=range] {min-height:44px;margin-left:auto}
-      .ca-baby input[type=number] {width:5em;min-height:44px}
+      .ca-baby input[type=number],.ca-baby input[name=classes] {width:6em;min-height:44px}
+      .ca-baby fieldset {min-width:0;border:1px solid var(--divider-color);border-radius:8px}
+      .ca-baby summary {cursor:pointer;min-height:44px;line-height:44px}
+      .ca-baby [hidden] {display:none}
+      .ca-baby .profile {border-bottom:1px solid var(--divider-color)}
+      .ca-baby .profile details {padding-inline-start:10px}
       .ca-baby video {width:100%;max-height:55dvh;background:black}
       .ca-baby.dark {background:black;color:#ddd}
       .ca-baby.dark::backdrop {background:black}
       .ca-baby.dark button {background:#292929;color:#ddd}
-    </style><strong>${caT('Babyphone (experimentell)')}</strong>${html}
+    </style><strong>${caT('Babyphone und Geräuschwächter (experimentell)')}</strong>${html}
       <button type="button" data-close>${caT('Schließen')}</button>`;
     document.body.appendChild(d);
     d.querySelector('[data-close]').onclick = () => d.close();
@@ -10167,24 +10229,42 @@ class CaBabyphone {
       sources = await this.send('list');
     } catch { this.error(); return; }
     if (this.session) return;
-    const stations = this.card._stations.filter(s => !s.is_remote && s.online !== false && s.status !== 'offline');
+    const stations = this.card._stations.filter(s => s.station_id !== this.card._stationId &&
+      !s.is_remote && s.online !== false && s.status !== 'offline');
+    const stationInputs = name => stations.map(s => `
+      <label>${caEscape(s.name)}<input type="checkbox" name="${name}" value="${caEscape(s.station_id)}"></label>`).join('');
     const d = this.panel(`
       ${Object.keys(sources).map(id => `<button data-watch="${caEscape(id)}">${caT('Ansehen und hören')} · ${caEscape(this.name(id))}</button>`).join('')}
       <form>
         <p>${caT('Kamera und Mikrofon hier einschalten. Diese Stationen dürfen zusehen und klingeln bei Geräuschen.')}</p>
-        ${stations.map(s => `<label>${caEscape(s.name)}<input type="checkbox" name="targets" value="${caEscape(s.station_id)}"></label>`).join('')}
-        <label>${caT('Weinerkennung')}<select name="cry_sensitivity">
+        ${stationInputs('targets')}
+        <fieldset><legend>${caT('Was soll erkannt werden?')}</legend>
+          ${Object.entries(caSoundNames).map(([id, name]) => `
+            <div class="profile"><label>${caT(name)}<input type="checkbox" name="detect" value="${id}" ${id === 'baby' ? 'checked' : ''}></label>
+            <div data-options>
+            ${id === 'custom' ? `<label>${caT('YAMNet-Klassen (0–520, mit Komma trennen)')}<input name="classes" placeholder="70, 78"></label>` : ''}
+            <details><summary>${caT('Einstellungen')} · ${caT(name)}</summary>
+              <label>${caT('Mindestscore')}<input type="number" name="min_score_${id}" min="0.001" max="1" step="0.001" placeholder="${id === 'baby' ? '–' : '0.2'}"></label>
+              <label>${caT('Mindestdauer (s)')}<input type="number" name="duration_${id}" min="${id === 'baby' ? 2 : 1}" max="30"></label>
+              <label>${caT('Alarmpause (s)')}<input type="number" name="cooldown_${id}" min="5" max="3600"></label>
+              ${stations.length ? `<label>${caT('Eigene Zielstationen')}<input type="checkbox" name="override_${id}"></label>
+                <div data-stations hidden>${stationInputs('targets_' + id)}</div>` : ''}
+            </details></div></div>
+          `).join('')}
+          <label data-baby>${caT('Baby hat Vorrang vor Katze')}<input type="checkbox" name="priority"></label>
+        </fieldset>
+        <label data-baby>${caT('Weinerkennung')}<select name="cry_sensitivity">
           <option value="low">${caT('Niedrig')}</option>
           <option value="medium" selected>${caT('Mittel')}</option>
           <option value="high">${caT('Hoch')}</option>
         </select></label>
         <label>${caT('Vorfilter automatisch einmessen (25 s)')}<input type="checkbox" name="auto" checked></label>
         <label>${caT('Vorfilter (höher erfasst leisere Töne)')}<input type="range" name="cry_prefilter" min="1" max="100" value="80" disabled></label>
-        <label>${caT('Empfindlichkeit bei Lautstärkealarm')}<input type="range" name="sensitivity" min="1" max="100" value="60"></label>
+        <label data-baby>${caT('Empfindlichkeit bei Lautstärkealarm')}<input type="range" name="sensitivity" min="1" max="100" value="60"></label>
         <label>${caT('Mindestdauer (s)')}<input required type="number" name="duration" min="1" max="30" value="2"></label>
         <label>${caT('Alarmpause (s)')}<input required type="number" name="cooldown" min="5" max="3600" value="60"></label>
         <label>${caT('Bildschirm abdunkeln')}<input type="checkbox" name="dark"></label>
-        <button type="submit">${caT('Babyphone starten')}</button>
+        <button type="submit">${caT('Geräuschwächter starten')}</button>
       </form>
       ${this.card._hass.user?.is_admin ? `<button data-reset>${caT('Gelerntes zurücksetzen')}</button>` : ''}`);
     const reset = d.querySelector('[data-reset]');
@@ -10195,6 +10275,22 @@ class CaBabyphone {
         d.close();
       } catch { this.error(); }
     };
+    for (const profile of d.querySelectorAll('.profile')) {
+      const detect = profile.querySelector('[name="detect"]');
+      const settings = profile.querySelector('[data-options]');
+      const override = profile.querySelector('[name^="override_"]');
+      const update = () => {
+        settings.hidden = !detect.checked;
+        if (detect.value === 'baby') {
+          for (const field of d.querySelectorAll('[data-baby]')) field.hidden = !detect.checked;
+        }
+        for (const input of settings.querySelectorAll('input')) input.disabled = !detect.checked;
+        if (override) profile.querySelector('[data-stations]').hidden = !override.checked;
+      };
+      detect.onchange = update;
+      if (override) override.onchange = update;
+      update();
+    }
     const auto = d.querySelector('[name="auto"]');
     auto.onchange = () => { d.querySelector('[name="cry_prefilter"]').disabled = auto.checked; };
     for (const b of d.querySelectorAll('[data-watch]')) b.onclick = () => {
@@ -10204,8 +10300,30 @@ class CaBabyphone {
     d.querySelector('form').onsubmit = e => {
       e.preventDefault();
       const f = new FormData(e.target);
+      const detect = f.getAll('detect');
+      const profiles = {};
+      for (const id of detect) {
+        const settings = {};
+        for (const key of ['min_score', 'duration', 'cooldown']) {
+          const value = f.get(key + '_' + id);
+          if (value) settings[key] = Number(value);
+        }
+        if (f.has('override_' + id)) settings.targets = f.getAll('targets_' + id);
+        if (Object.keys(settings).length) profiles[id] = settings;
+      }
+      const classes = String(f.get('classes')).split(',').map(v => v.trim());
+      if (!detect.length || (detect.includes('custom') && (classes.length > 521 ||
+          classes.some(v => !/^[0-9]+$/.test(v) || Number(v) > 520)))) {
+        const field = e.target.querySelector(detect.length ? '[name="classes"]' : '[name="detect"]');
+        field.setCustomValidity(caT('Profil wählen und eigene Klassen prüfen.'));
+        field.reportValidity();
+        field.setCustomValidity('');
+        return;
+      }
+      if (detect.includes('custom')) profiles.custom = { ...profiles.custom, classes: classes.map(Number) };
       d.close();
       this.start({
+        detect, profiles, priority: detect.includes('baby') && f.has('priority') ? ['baby', 'cat'] : [],
         targets: f.getAll('targets'), sensitivity: Number(f.get('sensitivity')),
         cry_sensitivity: f.get('cry_sensitivity'), cry_prefilter: f.has('auto') ? 'auto' : Number(f.get('cry_prefilter')),
         duration: Number(f.get('duration')), cooldown: Number(f.get('cooldown')), dark: f.has('dark'),
@@ -10312,7 +10430,8 @@ class CaBabyphone {
       mute.gain.value = 0;
       analyser.connect(mute).connect(ctx.destination);
       const samples = new Float32Array(analyser.fftSize);
-      const detector = new CaNoiseDetector(options);
+      const detect = options.detect ?? ['baby'];
+      const detector = new CaNoiseDetector({ ...options, ...options.profiles?.baby });
       const status = d.querySelector('p');
       const resume = document.createElement('button');
       resume.textContent = caT('Geräuscherkennung aktivieren');
@@ -10331,7 +10450,7 @@ class CaBabyphone {
       if (this.session !== session) return;
       const info = document.createElement('p');
       info.setAttribute('role', 'status');
-      info.textContent = caT('Lokale Weinerkennung lädt …');
+      info.textContent = caT('Lokale Geräuscherkennung lädt …');
       resume.after(info);
       const report = evidence => {
         this.send('noise', { token, ...evidence }).then(ok => {
@@ -10339,16 +10458,19 @@ class CaBabyphone {
           if (ok === 'unconfirmed') {
             // No alert was sent. Check again if the sound continues.
             detector.next = performance.now() + 1000;
-            session.cry.detect.next = detector.next;
+            const entry = session.cry.profiles.entries.find(item => item.profile === (evidence.profile ?? 'baby'));
+            if (entry) entry.refresh = detector.next;
           }
         }, () => this.fail(session));
       };
       session.cry = new CaCryMonitor(session, options, report, mode => {
         if (mode === 'yamnet') {
-          info.textContent = caT('Weinerkennung aktiv (YAMNet)');
+          info.textContent = 'YAMNet · ' + detect.map(id => caT(caSoundNames[id])).join(', ');
           return;
         }
-        info.textContent = caT('Weinerkennung nicht verfügbar. Alarm nach Lautstärke.');
+        info.textContent = caT('Geräuscherkennung nicht verfügbar.');
+        if (!detect.includes('baby')) return;
+        info.textContent += ' ' + caT('Nur Babyphone-Lautstärkealarm aktiv.');
         session.timer = setInterval(() => {
           if (ctx.state !== 'running') return;
           analyser.getFloatTimeDomainData(samples);
@@ -10360,7 +10482,7 @@ class CaBabyphone {
       session.rating = document.createElement('div');
       info.after(session.training, session.rating);
       void session.cry.start();
-      this.send('weights', { token }).then(result => {
+      if (detect.includes('baby')) this.send('weights', { token }).then(result => {
         if (!result || this.session !== session) return;
         session.cry.update(result.weights);
         this.missed(session);
@@ -10384,19 +10506,31 @@ class CaBabyphone {
 
   async event(e) {
     if (e.action === 'start') return this.start(e);
-    if (e.action === 'stop' && this.alertToken === e.token) this.alert?.close();
+    if (e.action === 'stop') {
+      for (const alert of this.alerts.values()) {
+        if (alert.token === e.token) alert.dialog.close();
+      }
+    }
     if (e.action === 'alert') {
-      this.alertToken = e.token;
+      const key = e.token + '/' + (e.profile ?? 'baby');
       this.card._audioSynth?.playRingChime(caRingtonePref('call'), true);
-      this.alert?.close();
-      const reason = e.trigger === 'frigate' ? caT('Audioalarm (Frigate)')
+      this.alerts.get(key)?.dialog.close();
+      const reason = e.profile && e.profile !== 'baby'
+        ? caT(caSoundNames[e.profile]) + ' · ' + (e.trigger === 'frigate' ? 'Frigate' : 'YAMNet')
+        : e.trigger === 'frigate' ? caT('Baby') + ' · ' + caT('Audioalarm (Frigate)')
         : e.trigger === 'yamnet' ? caT('Weinen erkannt (YAMNet)') : caT('Geräusch erkannt (Lautstärke)');
-      const d = this.alert = this.panel(`<p role="alert">${reason} · ${caEscape(this.name(e.source))}</p>
+      const d = this.panel(`<p role="alert">${reason} · ${caEscape(this.name(e.source))}</p>
         ${e.alert_id ? this.ratings() : ''}
-        ${this.session || e.live === false ? '' : `<button data-watch>${caT('Ansehen und hören')}</button>`}`);
+        ${this.session || e.live === false ? '' : `<button data-watch>${caT('Ansehen und hören')}</button>`}`, () => {
+        if (this.alerts.get(key)?.dialog === d) this.alerts.delete(key);
+      });
+      this.alerts.set(key, { token: e.token, dialog: d });
       if (e.alert_id) this.bindRatings(d, e, () => d.close());
       const watch = d.querySelector('[data-watch]');
-      if (watch) watch.onclick = () => { d.close(); this.watch(e.source, e.token); };
+      if (watch) watch.onclick = () => {
+        for (const alert of this.alerts.values()) alert.dialog.close();
+        this.watch(e.source, e.token);
+      };
       return;
     }
     const session = this.session;
@@ -20297,7 +20431,7 @@ class ChatAssistantCard extends HTMLElement {
       <div class="ca-quick">
         <button type="button" class="ca-quick-tile" id="btnBabyphone">
           <span class="ca-quick-icon"><ha-icon icon="mdi:baby-face-outline"></ha-icon></span>
-          <span class="ca-quick-title" style="white-space:normal;overflow-wrap:anywhere">${caT('Babyphone (experimentell)')}</span>
+          <span class="ca-quick-title" style="white-space:normal;overflow-wrap:anywhere">${caT('Babyphone und Geräuschwächter (experimentell)')}</span>
           <span class="ca-quick-sub">${caT('Senden oder zusehen')}</span>
         </button>
         <button class="ca-quick-tile conf ${n > 0 ? 'live' : ''}" id="btnJoinHauskonferenz">
@@ -30562,7 +30696,21 @@ if (typeof window !== 'undefined') {
 // English texts for caT() (v2.61.9); generated, keep keys identical to the German source.
 function caEnTexts() {
   return {
-    'Babyphone (experimentell)': 'Baby monitor (experimental)',
+    'Baby': 'Baby',
+    'Hund': 'Dog',
+    'Maus': 'Mouse',
+    'Alarm': 'Alarm',
+    'Eigenes Geräusch': 'Custom sound',
+    'Eigene Zielstationen': 'Override target stations',
+    'Was soll erkannt werden?': 'What should be detected?',
+    'YAMNet-Klassen (0–520, mit Komma trennen)': 'YAMNet classes (0–520, comma-separated)',
+    'Mindestscore': 'Minimum score',
+    'Baby hat Vorrang vor Katze': 'Prioritize baby over cat',
+    'Profil wählen und eigene Klassen prüfen.': 'Select a profile and check the custom classes.',
+    'Lokale Geräuscherkennung lädt …': 'Loading local sound detection …',
+    'Geräuscherkennung nicht verfügbar.': 'Sound detection unavailable.',
+    'Nur Babyphone-Lautstärkealarm aktiv.': 'Only baby monitor volume alerts are active.',
+    'Babyphone und Geräuschwächter (experimentell)': 'Baby and sound monitor (experimental)',
     'Senden oder zusehen': 'Broadcast or watch',
     'Ansehen und hören': 'Watch and listen',
     'Kamera und Mikrofon hier einschalten. Diese Stationen dürfen zusehen und klingeln bei Geräuschen.': 'Turn on this camera and microphone. Selected stations can watch and will ring when noise is detected.',
@@ -30585,7 +30733,7 @@ function caEnTexts() {
     'Training nicht verfügbar. NumPy fehlt.': 'Training unavailable. NumPy is missing.',
     'Weitere Rückmeldungen für die Prüfung nötig.': 'More feedback is needed for validation.',
     'Keine auswertbaren Fenster vorhanden.': 'No usable windows available.',
-    'Babyphone starten': 'Start baby monitor',
+    'Geräuschwächter starten': 'Start sound monitor',
     'Babyphone nicht verfügbar. Verbindung und Browserfreigaben prüfen.': 'Baby monitor unavailable. Check your connection and browser permissions.',
     'Kamera und Mikrofon werden angefordert …': 'Requesting camera and microphone …',
     'Dunkelmodus umschalten': 'Toggle dark mode',

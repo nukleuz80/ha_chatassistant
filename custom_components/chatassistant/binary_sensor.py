@@ -48,6 +48,37 @@ async def async_setup_entry(
         ]
     )
 
+    prefix_sound = f"{entry.entry_id}_sound_"
+    sounds: set[str] | None = None
+
+    @callback
+    def sync_sounds() -> None:
+        nonlocal sounds
+        selected = {
+            profile
+            for session in manager.babyphones.sessions.values()
+            if session.ready or session.sleeping
+            for profile in session.options["detect"]
+        }
+        if selected == sounds:
+            return
+        registry = er.async_get(hass)
+        for reg in er.async_entries_for_config_entry(registry, entry.entry_id):
+            if (
+                reg.unique_id.startswith(prefix_sound)
+                and reg.unique_id.removeprefix(prefix_sound) not in selected
+            ):
+                registry.async_remove(reg.entity_id)
+        if new_profiles := selected - (sounds or set()):
+            async_add_entities(
+                SoundSensor(manager, entry.entry_id, profile)
+                for profile in sorted(new_profiles)
+            )
+        sounds = selected
+
+    sync_sounds()
+    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_MONITOR, sync_sounds))
+
     # One "online" sensor per friend with its own Home Assistant (v2.20.0)
     prefix = f"{entry.entry_id}_friend_"
     known: dict[str, FriendOnlineBinarySensor] = {}
@@ -128,6 +159,28 @@ class BabyphoneSensor(ChatAssistantEntity, BinarySensorEntity):
         self.async_on_remove(
             async_dispatcher_connect(self.hass, SIGNAL_MONITOR, self.async_write_ha_state)
         )
+
+
+class SoundSensor(BabyphoneSensor):
+    """Combine active stations without exposing their identities."""
+
+    _attr_entity_registry_enabled_default = True
+
+    def __init__(self, manager: SessionManager, entry_id: str, profile: str) -> None:
+        super().__init__(manager, entry_id, f"sound_{profile}")
+        self._attr_device_class = BinarySensorDeviceClass.SOUND
+        self.profile = profile
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.extra_state_attributes)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        for session in self._manager.babyphones.sessions.values():
+            if self.profile in session.hits:
+                return session.hits[self.profile]
+        return {}
 
 
 class ChatAssistantRingingBinarySensor(ChatAssistantEntity, BinarySensorEntity):

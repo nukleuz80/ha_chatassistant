@@ -11,7 +11,7 @@ const code = source.slice(source.indexOf('class CaNoiseDetector'), source.indexO
 
 function load(globals = {}) {
   const ctx = { clearInterval, clearTimeout, setTimeout, CA_VERSION: "test", window: new EventTarget(), crypto: globalThis.crypto, ...globals };
-  vm.runInNewContext(code + '\nObject.assign(this, { CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor, CaCryBuffer });', ctx);
+  vm.runInNewContext(code + '\nObject.assign(this, { CaSoundProfiles, CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor, CaCryBuffer });', ctx);
   return ctx;
 }
 
@@ -183,7 +183,7 @@ test('a failed or cancelled worklet load cannot leave a classifier running', asy
   assert.deepEqual(modes, ['level']);
 });
 
-test('the classifier uses only the bundled, versioned cry model and its three classes', async () => {
+test('fallback keeps the three cry classes separate from other bundled scores', async () => {
   const script = fs.readFileSync(path.join(__dirname,
     '../custom_components/chatassistant/cards/babyphone/classifier.js'), 'utf8');
   const root = 'https://test.invalid/chatassistant_card/babyphone/';
@@ -197,11 +197,11 @@ test('the classifier uses only the bundled, versioned cry model and its three cl
         assert.equal(files.wasmLoaderPath, root + 'audio_wasm_nosimd_internal.js?v=fixture');
         assert.equal(files.wasmBinaryPath, root + 'audio_wasm_nosimd_internal.wasm?v=fixture');
         assert.equal(opts.baseOptions.modelAssetPath, root + 'yamnet.tflite?v=fixture');
-        assert.deepEqual([...opts.categoryAllowlist], ['Baby cry, infant cry', 'Crying, sobbing', 'Whimper']);
+        assert.equal(opts.categoryAllowlist, undefined);
         return { classify(samples, rate) {
           assert.equal(samples.length, 46800);
           assert.equal(rate, 48000);
-          return [{ classifications: [{ categories: [{ score: 0.3 }, { score: 0.5 }, { score: 0.7 }] }] }];
+          return [{ classifications: [{ categories: [{ index: 19, score: 0.3 }, { index: 20, score: 0.5 }, { index: 21, score: 0.7 }, { index: 118, score: 0.95 }] }] }];
         } };
       } } };
     },
@@ -210,6 +210,7 @@ test('the classifier uses only the bundled, versioned cry model and its three cl
   assert.equal(messages[0].ready, true);
   ctx.self.onmessage({ data: new Float32Array(48000) });
   assert.equal(messages[1].score, 0.7);
+  assert.equal(messages[1].scores[118], 0.95);
 });
 
 test('the PCM worklet preserves partial audio blocks across one-second boundaries', () => {
@@ -265,7 +266,7 @@ test('the worker exposes pooled features, applies private weights and falls back
                 ({ index, score: index === 0 ? 1 : 0 })).reverse();
               return [{ classifications: [{ categories }] }];
             }
-            return [{ classifications: [{ categories: [{ score: 0.6 }] }] }];
+            return [{ classifications: [{ categories: [{ index: 20, score: 0.6 }] }] }];
           } };
         } } };
       },
@@ -284,20 +285,23 @@ test('the worker exposes pooled features, applies private weights and falls back
       assert.equal(graph[3652], model[3652]);
     } else {
       assert.equal(baseOptions.modelAssetPath, root + 'yamnet.tflite?v=fixture');
-      assert.equal(categoryAllowlist.length, 3);
+      assert.equal(categoryAllowlist, undefined);
     }
+    ctx.self.onmessage({ data: { classes: [70, 118, 393] } });
     ctx.self.onmessage({ data: new Float32Array(16000) });
     assert.equal(runs, 1);
     if (scenario !== 'loaded') {
       assert.equal(messages[1].score, 0.6);
       continue;
     }
+    assert.deepEqual({ ...messages[1].scores }, { 70: 106 / 256, 118: 106 / 256, 393: 128 / 256 });
     assert.equal(messages[1].embedding[0], 1);
     assert.equal(messages[1].embedding[1023], 0);
     assert.equal(messages[1].score, 106 / 256);
     ctx.self.onmessage({ data: { weights: { ...head, bias: 30000 } } });
     ctx.self.onmessage({ data: new Float32Array(16000) });
     assert.ok(messages[2].score > 0.99);
+    assert.deepEqual(messages[2].scores, messages[1].scores);
     ctx.self.onmessage({ data: { weights: null } });
     ctx.self.onmessage({ data: new Float32Array(16000) });
     assert.equal(messages[3].score, messages[1].score);
@@ -486,4 +490,105 @@ test('overlapping feedback cannot submit the same feature twice', () => {
   buffer.add(new Float32Array(1024), 1000);
   buffer.expire(17000);
   assert.equal(buffer.frames.length, 0);
+});
+
+test('parallel profiles share scores, keep thresholds and cooldowns independent', () => {
+  const { CaSoundProfiles } = load();
+  const profiles = new CaSoundProfiles({
+    ...options, detect: ['dog', 'cat', 'mouse', 'alarm', 'custom'],
+    profiles: { dog: { min_score: 0.6, duration: 2 }, custom: { classes: [118, 11] } },
+  });
+  assert.deepEqual([...profiles.classes], [70, 72, 75, 74, 78, 77, 79, 80, 118, 393, 435, 437, 11]);
+  const frame = { score: 1, scores: { 70: 0.59, 80: 0.3, 118: 0.7, 393: 0.4 } };
+  const names = time => Array.from(profiles.classify(frame, time), hit => hit.profile);
+  assert.deepEqual(names(0), ['cat', 'mouse', 'alarm', 'custom']);
+  frame.scores[72] = 0.6;
+  assert.deepEqual(names(500), []);
+  assert.deepEqual(names(1000), []);
+  assert.deepEqual(names(1500), ['dog']);
+  assert.deepEqual(names(2000), ['cat', 'mouse', 'alarm', 'custom']);
+  assert.equal(profiles.entries[0].detector.next, 6500);
+  assert.equal(profiles.entries[1].detector.next, 5000);
+  profiles.reset();
+  assert.deepEqual(names(2500), []);
+});
+
+test('optional priority suppresses only conflicting profiles and preserves baby defaults', () => {
+  const { CaSoundProfiles } = load();
+  const frame = { score: 0.2, scores: { 78: 0.9, 70: 0.8 } };
+  for (const priority of [[], ['baby', 'cat'], ['cat', 'baby']]) {
+    const profiles = new CaSoundProfiles({ ...options, duration: 2, detect: ['baby', 'cat', 'dog'], priority });
+    assert.equal(profiles.classify(frame, 0).length, 0);
+    assert.equal(profiles.classify(frame, 500).length, 0);
+    assert.deepEqual(Array.from(profiles.classify(frame, 1000), hit => hit.profile ?? 'baby'),
+      priority.length ? [priority[0], 'dog'] : ['baby', 'cat', 'dog']);
+    assert.equal(profiles.classify(frame, 1500).length, 0);
+  }
+  const baby = new CaSoundProfiles(options);
+  assert.equal(baby.classes.length, 0);
+  assert.equal(baby.classify(frame, 0).length, 0);
+  assert.equal(baby.classify(frame, 500).length, 0);
+  assert.equal(baby.classify(frame, 1000)[0].score, 0.2);
+});
+
+test('card defaults to baby and submits only the selected profiles and overrides', async () => {
+  const values = {
+    detect: ['dog', 'mouse', 'custom'], classes: '70, 78', min_score_dog: '0.55',
+    override_dog: 'on', targets_dog: ['viewer'], duration_mouse: '3', cooldown_custom: '10',
+    duration: '2', cooldown: '60', targets: [], auto: 'on', sensitivity: '60', cry_sensitivity: 'medium',
+  };
+  const { CaBabyphone } = load({
+    caT: String, caEscape: String,
+    FormData: class {
+      getAll(key) { return values[key]; }
+      get(key) { return values[key] ?? null; }
+      has(key) { return key in values; }
+    },
+  });
+  const monitor = new CaBabyphone({
+    _stations: [{ name: 'Viewer', station_id: 'viewer' }], _hass: {},
+  });
+  const form = {};
+  let options;
+  monitor.panel = html => {
+    assert.equal((html.match(/name="detect"/g) ?? []).length, 6);
+    assert.deepEqual(html.match(/name="detect" value="\w+" checked/g), ['name="detect" value="baby" checked']);
+    return { querySelectorAll: () => [], querySelector: key => key === 'form' ? form : {}, close() {} };
+  };
+  monitor.send = async () => ({});
+  monitor.start = data => { options = data; };
+  await monitor.menu();
+  const submit = () => form.onsubmit({ preventDefault() {}, target: form });
+  submit();
+  assert.deepEqual(options.detect, ['dog', 'mouse', 'custom']);
+  assert.deepEqual(JSON.parse(JSON.stringify(options.profiles)), {
+    dog: { min_score: 0.55, targets: ['viewer'] }, mouse: { duration: 3 },
+    custom: { cooldown: 10, classes: [70, 78] },
+  });
+  let invalid = 0;
+  form.querySelector = () => ({ setCustomValidity() {}, reportValidity() { invalid++; } });
+  values.classes = '521';
+  submit();
+  values.detect = [];
+  submit();
+  assert.equal(invalid, 2);
+});
+
+test('simultaneous viewer alerts preserve baby feedback and close with their session', async () => {
+  const { CaBabyphone } = load({ caT: String, caEscape: String });
+  const monitor = new CaBabyphone({ _stations: [] });
+  const dialogs = [];
+  monitor.panel = (html, close) => {
+    dialogs.push(html);
+    return { close, querySelector: () => ({}) };
+  };
+  const event = { action: 'alert', source: 'cam', token: 'live', trigger: 'yamnet' };
+  await monitor.event({ ...event, profile: 'baby', alert_id: 'cry' });
+  await monitor.event({ ...event, profile: 'mouse' });
+  assert.equal(monitor.alerts.size, 2);
+  assert.match(dialogs[0], /Weinen erkannt/);
+  assert.match(dialogs[1], /Maus/);
+  assert.doesNotMatch(dialogs[1], /Fehlalarm/);
+  await monitor.event({ action: 'stop', token: 'live' });
+  assert.equal(monitor.alerts.size, 0);
 });
