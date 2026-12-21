@@ -371,6 +371,62 @@ class Eufy:
             )
         await asyncio.sleep(max(0, playback_end - time.monotonic()) + 0.3)
 
+    async def live(
+        self, pcm: asyncio.Queue[bytes], started: Callable[[], None]
+    ) -> None:
+        """Encode successive microphone packets in one continuous AAC stream."""
+        if (delay := self.talkback_ready_at - time.monotonic()) > 0:
+            await asyncio.sleep(delay)
+        async with (
+            self.stream("talkback"),
+            ffmpeg(
+                self.hass,
+                "-f",
+                "s16le",
+                "-ar",
+                str(RATE),
+                "-ac",
+                "1",
+                "-probesize",
+                "32",
+                "-analyzeduration",
+                "0",
+                "-i",
+                "pipe:0",
+                "-ac",
+                str(DEFAULT.channels),
+                "-c:a",
+                "aac",
+                "-b:a",
+                f"{DEFAULT.kbps}k",
+                "-flush_packets",
+                "1",
+                "-f",
+                "adts",
+            ) as proc,
+        ):
+            assert proc.stdout and proc.stdin
+            reader, writer = proc.stdout, proc.stdin
+
+            async def feed() -> None:
+                while True:
+                    writer.write(await asyncio.wait_for(pcm.get(), timeout=12))
+                    await writer.drain()
+
+            started()
+            async with asyncio.TaskGroup() as group:
+                group.create_task(feed())
+                while True:
+                    header = await reader.readexactly(7)
+                    size = (int.from_bytes(header[3:6]) >> 5) & 8191
+                    if header[0] != 255 or size <= 7:
+                        raise ValueError
+                    frame = header + await reader.readexactly(size - 7)
+                    async with asyncio.timeout(2):
+                        await self.request(
+                            "device.talkback_audio_data", buffer=list(frame)
+                        )
+
     async def play(
         self, audio: bytes, started: Callable[[], None], *, variant: Talkback = DEFAULT
     ) -> None:

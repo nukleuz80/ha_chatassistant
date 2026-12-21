@@ -1,12 +1,16 @@
 """ChatAssistant WebSocket handlers: calls."""
+
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 from collections.abc import Callable
 import json
+import logging
 import re
 from typing import TYPE_CHECKING, Any
+import uuid
 
 if TYPE_CHECKING:
     import probatio as vol
@@ -17,11 +21,13 @@ from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components.websocket_api import decorators as ws_decorators
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.components.websocket_api.const import WebSocketCommandHandler
+from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.recorder import DATA_INSTANCE, session_scope
 
+from .. import door_audio, door_dialog
 from ..addresses import async_my_addresses
 from ..call_media import CALL_MEDIA_KINDS, MEDIA_ID_RE, find_media
 from ..const import (
@@ -33,12 +39,16 @@ from ..const import (
     SNAPSHOT_MAX_BYTES,
     STATUS_CONNECTED,
 )
-from ..doorbell import EVENT_DOORBELL, DoorbellProfile
+from ..door_flow import vocabulary
+from ..doorbell import ADAPTER_EUFY, EVENT_DOORBELL, DoorbellProfile, DoorVisit
 from ..friend_conference import GUEST_CONF_PREFIX, is_virtual
+from ..privacy import redact_sensitive_text
 from ..session_manager import SessionManager
 from ..snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
 from ..versioning import clean_chat_meta, clean_version, own_version_info
 from .common import _get_manager, _require_station
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def _screen_share_settings(
@@ -313,6 +323,147 @@ def _camera_stream_name(stream: str) -> str:
     return stream if re.fullmatch(CAMERA_STREAM_NAME_PATTERN, stream) else ""
 
 
+def _talkback(profile: DoorbellProfile) -> bool:
+    settings = profile.assistant
+    return profile.adapter == ADAPTER_EUFY and bool(
+        settings.get("url") and settings.get("serial")
+    )
+
+
+async def _replies(hass: HomeAssistant, profile: DoorbellProfile) -> list[str]:
+    """Use the profile's translated phone replies, except conditional delivery."""
+    settings = profile.assistant
+    if not settings.get("pipeline"):
+        return []
+    try:
+        pipeline = door_dialog.get_pipeline(hass, settings["pipeline"])
+        if not pipeline.tts_engine or not pipeline.tts_language:
+            return []
+        language = "en" if pipeline.language.startswith("en") else "de"
+        configured = settings.get("replies", {}).get(language, [])
+        words = await vocabulary(hass, language)
+        return [
+            configured[i] if i < len(configured) else words[f"reply_{key}"]
+            for i, key in enumerate(door_dialog.REPLIES)
+            if key != "leave"
+        ]
+    except (HomeAssistantError, KeyError, ValueError) as err:
+        _LOGGER.debug(
+            "Door replies unavailable (%s)", redact_sensitive_text(type(err).__name__)
+        )
+        return []
+
+
+class _EufyVisit(DoorVisit):
+    """One local admin sends microphone packets or a fixed profile reply."""
+
+    packets: asyncio.Queue[bytes]
+
+    def relay(self, key: object, pcm: str) -> bool:
+        if key != self.speaker or len(pcm) > 8192:
+            return False
+        try:
+            packet = base64.b64decode(pcm, validate=True)
+        except ValueError:
+            return False
+        if len(packet) != 4096 or self.packets.full():
+            return False
+        self.packets.put_nowait(packet)
+        return True
+
+    def on_air(self) -> None:
+        self.phase = "intercom"
+        self.speaker = self.peer
+        self.publish()
+
+    async def stream(self, reply: str, previous: asyncio.Task[None] | None) -> None:
+        settings = self.profile.assistant
+        try:
+            if previous:
+                # The autonomous dialog owns the device until its cleanup finishes.
+                await asyncio.shield(asyncio.gather(previous, return_exceptions=True))
+            if reply:
+                pipeline = door_dialog.get_pipeline(self.hass, settings["pipeline"])
+                speaker = door_dialog.get_speaker(self.hass, pipeline.tts_engine)
+                options = {"voice": pipeline.tts_voice} if pipeline.tts_voice else {}
+                async with asyncio.timeout(10):
+                    _, data = await speaker.async_get_tts_audio(
+                        reply, pipeline.tts_language, options
+                    )
+                if not data:
+                    raise ValueError
+            if self.manager.visit is not self:
+                return
+            async with door_audio.open_audio(self.hass, settings) as audio:
+                if self.manager.visit is not self:
+                    return
+                if reply:
+                    await audio.play(data, lambda: None)
+                else:
+                    await audio.live(self.packets, self.on_air)
+        except Exception as err:  # noqa: BLE001 - contain provider errors
+            _LOGGER.warning(
+                "Door talkback failed (%s)", redact_sensitive_text(type(err).__name__)
+            )
+            self.stop("failed")
+        finally:
+            self.stop()
+
+
+async def _prepare_talkback(
+    manager: SessionManager,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+    profile: DoorbellProfile,
+) -> None:
+    if not connection.user.is_admin or not _talkback(profile):
+        raise Unauthorized
+    reply = ""
+    if msg["talkback"] == "quick":
+        replies = await _replies(manager.hass, profile)
+        index = msg.get("index", -1)
+        station = manager.get_station(msg["station_id"])
+        if (
+            not 0 <= index < len(replies)
+            or not station
+            or station.connection is not connection
+            or not any(p is profile for p in manager.doorbells.profiles)
+        ):
+            connection.send_error(msg["id"], "invalid_visit", "Invalid visit")
+            return
+        reply = replies[index]
+
+    doors = manager.doorbells
+    previous = None
+    if active := doors.visit:
+        if active.profile is not profile or active.phase not in ("autonomous", "ready"):
+            connection.send_error(msg["id"], "invalid_visit", "Invalid visit")
+            return
+        previous = active.task
+        active.stop("accepted")
+
+    visit = doors.visit = _EufyVisit(doors, profile, uuid.uuid4().hex)
+    visit.auto.cancel()
+    visit.packets = asyncio.Queue(maxsize=8)
+    visit.phase = "connecting"
+    # Restrict the existing door_visit relay to this subscription. The Eufy
+    # transport replaces the receiving station and consumes the PCM directly.
+    visit.live_station = msg["station_id"]
+    visit.targets = [msg["station_id"]]
+    visit.peer = (connection, msg["station_id"])
+    visit.watchers[visit.peer] = lambda data: connection.send_message(
+        event_message(msg["id"], data)
+    )
+    connection.subscriptions[msg["id"]] = visit.stop
+    connection.send_result(msg["id"])
+    visit.publish()
+    visit.task = doors.hass.async_create_background_task(
+        visit.stream(reply, previous), "Eufy talkback", eager_start=False
+    )
+    doors.dialog_tasks.add(visit.task)
+    visit.task.add_done_callback(doors.dialog_tasks.discard)
+
+
 async def live_door_station(
     manager: SessionManager, connection: ActiveConnection, station_id: str
 ) -> str:
@@ -355,7 +506,13 @@ async def ws_cameras(
             "id": profile.id,
             "kind": "doorbell",
             **(
-                {"can_talk": True}
+                {
+                    "can_talk": True,
+                    "talkback": True,
+                    "quick": await _replies(hass, profile),
+                }
+                if connection.user.is_admin and _talkback(profile)
+                else {"can_talk": True}
                 if target
                 and (not profile.target_stations or target in profile.target_stations)
                 else {}
@@ -414,7 +571,15 @@ def _get_camera_profile(
     return None
 
 
-@_camera_profile_command("chatassistant/camera_prepare")
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/camera_prepare",
+        vol.Required("station_id"): str,
+        vol.Required("profile_id"): str,
+        vol.Optional("talkback"): vol.In(("live", "quick")),
+        vol.Optional("index"): vol.All(int, vol.Range(min=0, max=11)),
+    }
+)
 @ws_decorators.async_response
 @_require_station("station_id")
 async def ws_camera_prepare(
@@ -425,6 +590,9 @@ async def ws_camera_prepare(
     """Prepare a doorbell live stream without simulating a ring."""
     manager = _get_manager(hass)
     if (profile := _get_camera_profile(manager, connection, msg)) is None:
+        return
+    if "talkback" in msg:
+        await _prepare_talkback(manager, connection, msg, profile)
         return
     prepare_entity = profile.prepare_script or profile.camera_entity
     if not connection.user.permissions.check_entity(prepare_entity, POLICY_CONTROL):

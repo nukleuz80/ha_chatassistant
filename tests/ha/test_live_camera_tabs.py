@@ -2,11 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from contextlib import asynccontextmanager
 import json
 from pathlib import Path
+import shutil
+from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockUser
 from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
@@ -14,12 +18,13 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 from test_live_doorbell import _setup
 from test_live_transcripts import Card, _card
 
+from custom_components.chatassistant import door_audio
 from custom_components.chatassistant.const import (
     CONF_CAMERAS,
     CONF_DOORBELL_PROFILES,
     DOMAIN,
 )
-from custom_components.chatassistant.doorbell import EVENT_DOORBELL
+from custom_components.chatassistant.doorbell import EVENT_DOORBELL, DoorVisit
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.recorder import async_initialize_recorder
@@ -391,3 +396,173 @@ async def test_live_speech_without_ring(
     assert speaker.events[-1] == {"pcm": pcm}
     assert await act(caller, "stop")
     assert doors.visit is None
+
+
+async def test_eufy_talkback(
+    hass: HomeAssistant, hass_ws_client: Any, hass_read_only_access_token: str
+) -> None:
+    """Direct admin audio works without a station and replaces the dialog."""
+    profile = _profile(
+        RESTRICTED,
+        adapter="eufy",
+        assistant={
+            "mode": "autonomous",
+            "serial": "demo-device",
+            "url": "ws://example.test",
+            "pipeline": "demo",
+            "replies": {"de": ["Einen Moment bitte"]},
+        },
+    )
+    entry = await _setup(hass, door_ai=False, **{CONF_DOORBELL_PROFILES: [profile]})
+    doors = entry.runtime_data.session_manager.doorbells
+    admin = await _card(hass_ws_client, "st_demo_admin", "Test")
+    guest = Card(
+        await hass_ws_client(access_token=hass_read_only_access_token), "st_guest"
+    )
+    assert (
+        await guest.cmd(
+            "chatassistant/register", station_id=guest.station_id, name="Gast"
+        )
+    )["success"]
+
+    async def prepare(card: Card, **data: Any) -> bool:
+        result = await card.cmd(
+            "chatassistant/camera_prepare",
+            station_id=card.station_id,
+            profile_id=RESTRICTED,
+            **data,
+        )
+        return bool(result["success"])
+
+    guest_camera = (await _cameras(guest))[0]
+    assert not guest_camera.get("can_talk")
+    assert "quick" not in guest_camera
+    with patch(
+        "custom_components.chatassistant.door_dialog.get_pipeline", side_effect=KeyError
+    ):
+        camera = (await _cameras(admin))[0]
+        assert camera["can_talk"] and not camera["quick"]
+        assert not await prepare(admin, talkback="quick", index=0)
+    assert not await prepare(guest, talkback="live")
+    assert not await prepare(guest, talkback="quick", index=0)
+    pipeline = SimpleNamespace(
+        language="de", tts_language="de-DE", tts_engine="demo", tts_voice="test"
+    )
+    speaker = AsyncMock()
+    speaker.async_get_tts_audio.return_value = ("wav", b"speech")
+    audio = AsyncMock()
+    ready = asyncio.Event()
+    packets = asyncio.Queue()
+
+    async def live(queue: Any, started: Any) -> None:
+        started()
+        ready.set()
+        while True:
+            packets.put_nowait(await queue.get())
+
+    audio.live.side_effect = live
+
+    @asynccontextmanager
+    async def opened(*args: Any) -> Any:
+        yield audio
+
+    releasing = asyncio.Event()
+    released = asyncio.Event()
+
+    async def dialog() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            releasing.set()
+            await released.wait()
+
+    root = "custom_components.chatassistant."
+    with (
+        patch(root + "door_dialog.get_pipeline", return_value=pipeline) as resolve,
+        patch(root + "door_dialog.get_speaker", return_value=speaker),
+        patch(root + "door_audio.open_audio", opened),
+    ):
+        camera = (await _cameras(admin))[0]
+        assert camera["can_talk"] and camera["talkback"]
+        assert "demo-device" not in json.dumps(camera)
+        assert camera["quick"][0] == "Einen Moment bitte"
+        assert not await prepare(admin, talkback="quick", index=11)
+        old = doors.visit = DoorVisit(doors, doors.profiles[0], "ring")
+        old.phase = "autonomous"
+        old.task = hass.async_create_background_task(dialog(), "dialog")
+        assert await prepare(admin, talkback="quick", index=0)
+        await asyncio.wait_for(releasing.wait(), 2)
+        speaker.async_get_tts_audio.assert_not_awaited()
+        audio.play.assert_not_awaited()
+        released.set()
+        await asyncio.gather(*doors.dialog_tasks)
+        assert old.task.cancelled()
+        assert doors.visit is None
+        resolve.assert_called_with(hass, "demo")
+        speaker.async_get_tts_audio.assert_awaited_once_with(
+            "Einen Moment bitte", "de-DE", {"voice": "test"}
+        )
+        assert audio.play.await_args.args[0] == b"speech"
+        assert await prepare(admin, talkback="live")
+        subscription = admin.next_id
+        await asyncio.wait_for(ready.wait(), 2)
+        assert not await prepare(admin, talkback="live")
+        await admin.drain()
+        event = admin.events[-1]
+        assert event["speaking"]
+        for packet in (b"bad", bytes(4096)):
+            result = await admin.cmd(
+                "chatassistant/door_visit",
+                station_id=admin.station_id,
+                event_id=event["event_id"],
+                action="relay",
+                pcm=base64.b64encode(packet).decode(),
+            )
+            assert result["success"] == (len(packet) == 4096)
+        assert await asyncio.wait_for(packets.get(), 2) == bytes(4096)
+        assert (await admin.cmd("unsubscribe_events", subscription=subscription))[
+            "success"
+        ]
+        assert doors.visit is None
+        speaker.async_get_tts_audio.return_value = ("wav", b"")
+        assert await prepare(admin, talkback="quick", index=0)
+        await asyncio.gather(*doors.dialog_tasks)
+        await admin.drain()
+        assert admin.events[-1]["phase"] == "failed"
+        assert doors.visit is None
+        assert audio.play.await_count == 1
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="requires FFmpeg")
+async def test_live_eufy_encoder(hass: HomeAssistant) -> None:
+    """One talkback session sends AAC before microphone capture finishes."""
+    device = door_audio.Eufy(hass, SimpleNamespace(closed=False), "demo")
+    packets: asyncio.Queue[bytes] = asyncio.Queue()
+    frames: asyncio.Queue[bytes] = asyncio.Queue()
+    started = asyncio.Event()
+
+    async def request(command: str, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        if command == "device.talkback_audio_data":
+            frames.put_nowait(bytes(kwargs["buffer"]))
+        return {}
+
+    with patch.object(device, "request", side_effect=request) as send:
+        task = hass.async_create_background_task(
+            device.live(packets, started.set), "live encoder"
+        )
+        try:
+            async with asyncio.timeout(5):
+                await started.wait()
+                for _ in range(5):
+                    packets.put_nowait(bytes(4096))
+                for _ in range(4):
+                    frame = await frames.get()
+                    assert frame[:2] == b"\xff\xf1"
+                    assert len(frame) == (int.from_bytes(frame[3:6]) >> 5) & 8191
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        assert task.cancelled()
+        commands = [call.args[0] for call in send.await_args_list]
+        assert commands.count("device.start_talkback") == 1
+        assert commands[-1] == "device.stop_talkback"
