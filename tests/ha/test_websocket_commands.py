@@ -13,6 +13,7 @@ EXPECTED_WEBSOCKET_COMMANDS = [
     "chatassistant/automations/list",
     "chatassistant/automations/mark",
     "chatassistant/automations/prepare",
+    "chatassistant/babyphone",
     "chatassistant/brainstorm/add",
     "chatassistant/brainstorm/extract",
     "chatassistant/brainstorm/suggestions",

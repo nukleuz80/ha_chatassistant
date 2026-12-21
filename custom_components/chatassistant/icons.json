@@ -1,5 +1,8 @@
 {
   "services": {
+    "babyphone": {
+      "service": "mdi:baby-face-outline"
+    },
     "call": {
       "service": "mdi:phone-outgoing"
     },

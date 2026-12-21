@@ -3,6 +3,8 @@ rules:
   action-setup:
     status: done
     comment: >-
+      Der Admin-Dienst babyphone und die optionalen Binärsensoren werden in
+      tests/ha/test_babyphone.py geprüft.
       Alle Dienste einschließlich door_flow_get/set/reset und door_decision werden in
       async_setup() über async_setup_services() registriert (services.py) und
       werfen ohne geladenen ConfigEntry ServiceValidationError("not_loaded").
@@ -50,7 +52,7 @@ rules:
   docs-actions:
     status: done
     comment: >-
-      Die bisherigen zehn Aktionen (inklusive test_doorbell und weekly_review) sowie
+      Die Aktionen (inklusive babyphone, test_doorbell und weekly_review) sowie
       Bus-Ereignisse sind vollständig mit Feldern und Beispielen im Wiki unter
       wiki/Dienste-und-Ereignisse.md und wiki/Services-and-Events.md dokumentiert
       und in README.md/README_de.md verlinkt.
@@ -282,13 +284,15 @@ rules:
   entity-device-class:
     status: done
     comment: >-
+      RUNNING und SOUND für die Babyphone-Sensoren (binary_sensor.py),
       CONNECTIVITY für Freunde und Festnetz, DURATION für Gesprächszeiten
       (test_common_entity.py). Für Zähler, Text und Klingeln gibt es keine
       passende Geräteklasse.
   entity-disabled-by-default:
     status: done
     comment: >-
-      Letzte KI-Zusammenfassung und private Freunde sind bei der Registrierung
+      Die beiden Babyphone-Sensoren (test_common_entity.py), die letzte
+      KI-Zusammenfassung und private Freunde sind bei der Registrierung
       deaktiviert. Statistik-Sensoren entstehen erst nach Aktivierung der Option
       (test_live_privacy_v3.py, test_live_friend_sensors.py, test_live_call_log.py).
   entity-translations:

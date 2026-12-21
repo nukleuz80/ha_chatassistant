@@ -1,5 +1,6 @@
 {
   "common": {
+    "babyphone_noise": "Baby monitor detected noise",
     "stt_local": "local",
     "stt_cloud": "Cloud",
     "stt_unknown": "unknown",
@@ -1129,6 +1130,12 @@
       }
     },
     "binary_sensor": {
+      "babyphone_active": {
+        "name": "Baby monitor active"
+      },
+      "babyphone_noise": {
+        "name": "Baby monitor detected noise"
+      },
       "ringing": {
         "name": "Call ringing"
       },
@@ -1596,6 +1603,52 @@
     }
   },
   "services": {
+    "babyphone": {
+      "name": "Baby monitor (experimental)",
+      "description": "Start or stop camera and microphone on an open station. Only selected online stations can watch. External alerts are optional. Administrators only.",
+      "fields": {
+        "station_id": {
+          "name": "Camera station ID",
+          "description": "Use the ID of an open local station."
+        },
+        "active": {
+          "name": "Start capturing (off to stop)",
+          "description": "The browser must allow camera and microphone access."
+        },
+        "targets": {
+          "name": "Viewer and alert station IDs",
+          "description": "Only selected connected stations can watch and receive rings."
+        },
+        "sensitivity": {
+          "name": "Sensitivity",
+          "description": "Higher values detect quieter sounds."
+        },
+        "duration": {
+          "name": "Minimum noise duration in seconds",
+          "description": "Sound must stay above the threshold for this long."
+        },
+        "cooldown": {
+          "name": "Alert cooldown in seconds",
+          "description": "Minimum interval between alerts from this station."
+        },
+        "dark": {
+          "name": "Dark screen",
+          "description": "Keep the status and stop button visible on a black screen."
+        },
+        "phones": {
+          "name": "Push services (mobile_app_… without notify.)",
+          "description": "Optional external notification without audio or video."
+        },
+        "echo": {
+          "name": "Echo announcements",
+          "description": "Optional announcement via Alexa Media Player."
+        },
+        "watch": {
+          "name": "Xplora message sensor",
+          "description": "Optional text alert via Xplora."
+        }
+      }
+    },
     "door_flow_get": {
       "name": "Read door flow",
       "description": "Returns the saved flow or the default template, including flow, revision and custom. Administrators only.",

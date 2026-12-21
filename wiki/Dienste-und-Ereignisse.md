@@ -1,6 +1,6 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Services-and-Events)
 
-Referenz der zehn Home-Assistant-Aktionen (`chatassistant.*`) und ihrer Bus-Ereignisse.
+Referenz der Home-Assistant-Aktionen (`chatassistant.*`) und ihrer Bus-Ereignisse.
 
 ## Dienste (`chatassistant.*`)
 
@@ -23,6 +23,34 @@ data:
 ```
 
 *(Hinweis: Ist `caller_id` offline, bereits im Gespräch oder gleich `target_id`, wird ein `ServiceValidationError` ausgelöst.)*
+
+---
+
+### `chatassistant.babyphone`
+
+**🧪 Experimentell** · Nur für Administratoren. Die lokale Station muss geöffnet sein und Kamera sowie Mikrofon zulassen. Zum Stoppen genügen `station_id` und `active: false`.
+
+| Feld | Pflicht | Standard | Beschreibung |
+| :--- | :--- | :--- | :--- |
+| `station_id` | Ja | – | ID der Kamerastation |
+| `active` | Ja | – | Starten oder stoppen |
+| `targets` | Nein | `[]` | Verbundene lokale Stationen für Bild, Ton und Klingeln |
+| `dark` | Nein | `false` | Anzeige bis auf Status und Bedienelemente abdunkeln |
+| `sensitivity` | Nein | 60 | 1–100, höher reagiert auf leisere Geräusche |
+| `duration` | Nein | 2 | Mindestdauer in Sekunden (1–30) |
+| `cooldown` | Nein | 60 | Alarmpause in Sekunden (5–3600) |
+| `phones` | Nein | `[]` | Liste externer Push-Dienste mit Präfix `mobile_app_` ohne `notify.` |
+| `echo` | Nein | `[]` | Liste von Mediaplayern für Alexa-Durchsagen |
+| `watch` | Nein | – | Xplora-Nachrichtensensor für eine Textmeldung |
+
+```yaml
+action: chatassistant.babyphone
+data:
+  station_id: nursery_tablet
+  active: true
+  targets: [parent_phone, living_room]
+  dark: true
+```
 
 ---
 

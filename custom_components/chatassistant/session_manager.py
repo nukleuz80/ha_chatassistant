@@ -25,6 +25,7 @@ from .announce import (
     in_quiet_time,
     render_text,
 )
+from .babyphone import Babyphones
 from .call_log import CallLog
 from .const import (
     AWAY_BEHAVIOR_REJECT,
@@ -343,6 +344,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._conference_members: dict[str, set[str]] = {}
         self._conference_users: dict[str, dict[str, set[str]]] = {}
         self._conferences_without_verified_consent: set[str] = set()
+        self.babyphones = Babyphones(self)
         self.stations = StationRegistry(self)
         self.conference = ConferenceCoordinator(self)
         self.calls = CallCoordinator(self)
@@ -1370,6 +1372,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         sessions and conferences are kept; the remote partner station is
         rebuilt from the new options by update_config().
         """
+        for source in list(self.babyphones.sessions):
+            self.babyphones.stop(source)
         self.brainstorm_auto_suggestions = False
         if self.scheduled_announcements:
             await self.scheduled_announcements.async_stop()

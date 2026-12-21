@@ -1,5 +1,6 @@
 {
   "common": {
+    "babyphone_noise": "Babyphone hat ein Geräusch erkannt",
     "stt_local": "lokal",
     "stt_cloud": "Cloud",
     "stt_unknown": "unbekannt",
@@ -1129,6 +1130,12 @@
       }
     },
     "binary_sensor": {
+      "babyphone_active": {
+        "name": "Babyphone aktiv"
+      },
+      "babyphone_noise": {
+        "name": "Babyphone hat ein Geräusch erkannt"
+      },
       "ringing": {
         "name": "Anruf klingelt"
       },
@@ -1596,6 +1603,52 @@
     }
   },
   "services": {
+    "babyphone": {
+      "name": "Babyphone (experimentell)",
+      "description": "Kamera und Mikrofon einer geöffneten Station starten oder stoppen. Nur ausgewählte Online-Stationen können zusehen. Externe Alarme sind optional. Nur für Administratoren.",
+      "fields": {
+        "station_id": {
+          "name": "ID der Kamerastation",
+          "description": "ID einer geöffneten lokalen Station angeben."
+        },
+        "active": {
+          "name": "Aufnahme starten (aus zum Stoppen)",
+          "description": "Der Browser muss Kamera und Mikrofon erlauben."
+        },
+        "targets": {
+          "name": "Stations-IDs für Empfang und Alarm",
+          "description": "Nur ausgewählte verbundene Stationen können zusehen und klingeln."
+        },
+        "sensitivity": {
+          "name": "Empfindlichkeit",
+          "description": "Höhere Werte erkennen leisere Geräusche."
+        },
+        "duration": {
+          "name": "Mindestdauer in Sekunden",
+          "description": "So lange muss der Pegel über der Schwelle bleiben."
+        },
+        "cooldown": {
+          "name": "Alarmpause in Sekunden",
+          "description": "Mindestabstand zwischen Alarmen dieser Station."
+        },
+        "dark": {
+          "name": "Dunkler Bildschirm",
+          "description": "Status und Stopptaste bleiben auf schwarzem Grund sichtbar."
+        },
+        "phones": {
+          "name": "Push-Dienste (mobile_app_… ohne notify.)",
+          "description": "Optionale externe Nachricht ohne Bild und Ton."
+        },
+        "echo": {
+          "name": "Echo-Durchsagen",
+          "description": "Optionale Ansage über Alexa Media Player."
+        },
+        "watch": {
+          "name": "Xplora-Nachrichtensensor",
+          "description": "Optionale Textmeldung über Xplora."
+        }
+      }
+    },
     "door_flow_get": {
       "name": "Türablauf lesen",
       "description": "Liest den gespeicherten Ablauf oder die Standardvorlage und gibt flow, revision und custom zurück. Nur für Administratoren.",

@@ -1,6 +1,6 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Dienste-und-Ereignisse)
 
-Reference for the ten Home Assistant actions (`chatassistant.*`) and their bus events.
+Reference for the Home Assistant actions (`chatassistant.*`) and their bus events.
 
 ## Services (`chatassistant.*`)
 
@@ -23,6 +23,34 @@ data:
 ```
 
 *(Note: Raises `ServiceValidationError` if `caller_id` is offline, already in a call/conference, or equals `target_id`.)*
+
+---
+
+### `chatassistant.babyphone`
+
+**🧪 Experimental** · Administrators only. The local station must be open with camera and microphone permission. To stop, send just `station_id` and `active: false`.
+
+| Field | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `station_id` | Yes | – | Camera station ID |
+| `active` | Yes | – | Start or stop |
+| `targets` | No | `[]` | Connected local stations for video, audio and ringing |
+| `dark` | No | `false` | Dim the display except for status and controls |
+| `sensitivity` | No | 60 | 1–100, higher detects quieter sounds |
+| `duration` | No | 2 | Minimum duration in seconds (1–30) |
+| `cooldown` | No | 60 | Alert interval in seconds (5–3600) |
+| `phones` | No | `[]` | List of external push services starting with `mobile_app_` without `notify.` |
+| `echo` | No | `[]` | List of media players for Alexa announcements |
+| `watch` | No | – | Xplora message sensor for a text alert |
+
+```yaml
+action: chatassistant.babyphone
+data:
+  station_id: nursery_tablet
+  active: true
+  targets: [parent_phone, living_room]
+  dark: true
+```
 
 ---
 

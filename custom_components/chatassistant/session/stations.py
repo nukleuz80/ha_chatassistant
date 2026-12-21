@@ -278,6 +278,7 @@ class StationRegistry:
             grace_unsub()
 
         if old is not None and not old.is_remote:
+            self._mgr.babyphones.disconnect(station_id)
             can_resume = (
                 (was_in_grace or resume)
                 and (old.current_peer_id is not None or old.conference_id is not None)
@@ -351,6 +352,7 @@ class StationRegistry:
             station = self._mgr._stations[station_id]
             if connection is not None and station.connection is not connection:
                 return
+            self._mgr.babyphones.disconnect(station_id)
             if not immediate and (
                 station.conference_id is not None or station.current_peer_id is not None
             ):

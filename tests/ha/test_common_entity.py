@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.chatassistant.binary_sensor import (
+    BabyphoneSensor,
     ChatAssistantRingingBinarySensor,
     FriendOnlineBinarySensor,
     PhoneConnectedBinarySensor,
@@ -42,6 +43,7 @@ def test_all_platform_entities_inherit_shared_base() -> None:
         ChatAssistantActiveCallsSensor,
         ChatAssistantLastCallSummarySensor,
         ChatAssistantStatsSensor,
+        BabyphoneSensor,
         ChatAssistantRingingBinarySensor,
         FriendOnlineBinarySensor,
         PhoneConnectedBinarySensor,
@@ -125,6 +127,12 @@ async def test_entity_ids_and_unique_ids_unchanged_after_base_refactor(
         f"{entry.entry_id}_calls_today": "sensor.chatassistant_hub_calls_today",
         f"{entry.entry_id}_missed_calls_today": "sensor.chatassistant_hub_missed_calls_today",
         f"{entry.entry_id}_messages_today": "sensor.chatassistant_hub_messages_today",
+        f"{entry.entry_id}_babyphone_active": (
+            "binary_sensor.chatassistant_hub_baby_monitor_active"
+        ),
+        f"{entry.entry_id}_babyphone_noise": (
+            "binary_sensor.chatassistant_hub_baby_monitor_detected_noise"
+        ),
         f"{entry.entry_id}_ringing": "binary_sensor.chatassistant_hub_call_ringing",
         f"{entry.entry_id}_phone_connected": "binary_sensor.chatassistant_hub_landline_connected",
         f"{entry.entry_id}_friend_alice": "binary_sensor.chatassistant_hub_alice_online",
@@ -142,7 +150,9 @@ async def test_entity_ids_and_unique_ids_unchanged_after_base_refactor(
         assert by_key[key].original_device_class == "connectivity"
     for key in ("talk_time_today", "talk_time_month"):
         assert by_key[key].original_device_class == "duration"
-    assert {key for key, reg in by_key.items() if reg.disabled} == {"last_call_summary"}
+    assert {key for key, reg in by_key.items() if reg.disabled} == {
+        "last_call_summary", "babyphone_active", "babyphone_noise"
+    }
 
     dev_reg = dr.async_get(hass)
     devices = dr.async_entries_for_config_entry(dev_reg, entry.entry_id)

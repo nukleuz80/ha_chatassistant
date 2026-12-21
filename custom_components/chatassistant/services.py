@@ -23,6 +23,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 
 from . import door_audio, door_dialog
+from .babyphone import SERVICE_SCHEMA as BABYPHONE_SCHEMA
 from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO, PRESENCE_MODES
 from .door_dialog import REPLIES
 from .door_flow import default_flow
@@ -141,6 +142,18 @@ def _local_station(manager: SessionManager, station_id: str) -> StationInfo:
 
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the service actions (once, in async_setup)."""
+
+    async def handle_babyphone(call: ServiceCall) -> None:
+        monitors = _manager(hass).babyphones
+        station = call.data["station_id"]
+        if call.data["active"]:
+            monitors.start(station, dict(call.data))
+        else:
+            monitors.stop(station)
+
+    async_register_admin_service(
+        hass, DOMAIN, "babyphone", handle_babyphone, BABYPHONE_SCHEMA
+    )
 
     async def handle_call(call: ServiceCall) -> None:
         """Ask a dashboard station to dial (WebRTC offers come from browsers)."""

@@ -23,6 +23,7 @@ from homeassistant.components.websocket_api.decorators import (
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant
 
+from .babyphone import OPTIONS as BABYPHONE_OPTIONS
 from .const import CONF_DOORBELL_PROFILES, DOMAIN
 from .door_flow import (
     FlowError,
@@ -151,6 +152,30 @@ __all__ = [
 ]
 
 
+@websocket_command(
+    {
+        vol.Required("type"): "chatassistant/babyphone",
+        vol.Required("station_id"): str,
+        vol.Required("action"): vol.In(
+            ["start", "stop", "ready", "list", "noise", "watch", "offer", "answer", "leave"]
+        ),
+        vol.Optional("source"): str,
+        vol.Optional("peer"): str,
+        vol.Optional("token"): vol.All(str, vol.Length(max=64)),
+        vol.Optional("sdp"): vol.All(str, vol.Length(max=65536)),
+        **BABYPHONE_OPTIONS,
+    }
+)
+@async_response
+@_require_station("station_id")
+async def ws_babyphone(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Forward local monitor commands only for the owning connection."""
+    result = await _get_manager(hass).babyphones.command(msg)
+    connection.send_result(msg["id"], result)
+
+
 def async_setup_websocket(hass: HomeAssistant) -> None:
     """Register all ChatAssistant WebSocket commands."""
     commands = [
@@ -170,6 +195,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_camera_prepare,
         ws_camera_unlock,
         ws_camera_history,
+        ws_babyphone,
         ws_call_offer,
         ws_renegotiate,
         ws_screen_share,
