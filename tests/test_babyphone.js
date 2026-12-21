@@ -285,3 +285,74 @@ test('the local cry head replaces only its YAMNet row and falls back on load err
     assert.equal(messages[1].score, 0.6);
   }
 });
+
+test('babyphone requests unprocessed mono and shows only reported settings', async () => {
+  const calls = [];
+  const stream = { getAudioTracks: () => [{ getSettings: () => ({
+    echoCancellation: true, noiseSuppression: false, channelCount: 2, deviceId: 'private',
+  }) }] };
+  const { CaBabyphone } = load({
+    navigator: { mediaDevices: { getUserMedia: async constraints => {
+      calls.push(constraints);
+      return stream;
+    } } },
+  });
+  const baby = new CaBabyphone({});
+  const session = baby.session = {};
+  session.stream = await baby.capture(session);
+  assert.deepEqual(structuredClone(calls), [{
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+    video: true,
+  }]);
+  assert.equal(baby.microphoneStatus(session),
+    'echoCancellation: true · noiseSuppression: false · autoGainControl: ? · channelCount: 2');
+});
+
+test('only an active overconstrained request retries and reports the reason', async () => {
+  const calls = [];
+  let name = 'OverconstrainedError';
+  const { CaBabyphone } = load({
+    caT: String,
+    navigator: { mediaDevices: { getUserMedia: async constraints => {
+      calls.push(constraints);
+      if (constraints.audio !== true) throw Object.assign(new Error(), { name });
+      return { getAudioTracks: () => [{}] };
+    } } },
+  });
+  const baby = new CaBabyphone({});
+  const session = baby.session = {};
+  session.stream = await baby.capture(session);
+  assert.deepEqual(structuredClone(calls[1]), { audio: true, video: true });
+  assert.match(baby.microphoneStatus(session), /OverconstrainedError/);
+  baby.session = null;
+  await assert.rejects(baby.capture(session), { name });
+  baby.session = {};
+  name = 'NotAllowedError';
+  await assert.rejects(baby.capture(baby.session), { name });
+  assert.equal(calls.length, 4);
+});
+
+test('auto gate uses 25 s of RMS, ignores outliers and stays fixed afterwards', () => {
+  const { CaCryDetector } = load();
+  for (const floor of [0.0005, 0.02]) {
+    const cry = new CaCryDetector(options);
+    const initial = cry.threshold;
+    for (let i = 0; i < 24; i++) {
+      cry.loud([0.3]);
+      cry.loud([0]);
+    }
+    assert.equal(cry.threshold, initial);
+    cry.loud([0, 0, 0, -2 * floor]);
+    assert.equal(cry.threshold, 2 * floor);
+    for (let i = 0; i < 60; i++) assert.equal(cry.loud([floor]), false);
+    assert.equal(cry.loud([2 * floor]), true);
+  }
+  const manual = new CaCryDetector({ ...options, cry_prefilter: 60 });
+  const auto = new CaCryDetector({ ...options, cry_prefilter: 'auto' });
+  for (let i = 0; i < 60; i++) {
+    manual.loud([0]);
+    assert.equal(auto.loud([0]), false);
+  }
+  assert.equal(manual.threshold, 0.01);
+  assert.equal(auto.loud([0.0005]), true);
+});

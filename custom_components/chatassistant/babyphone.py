@@ -35,8 +35,8 @@ OPTIONS: dict[str | vol.Marker, Any] = {
         vol.Coerce(int), vol.Range(min=1, max=100)
     ),
     vol.Optional("cry_sensitivity", default="medium"): vol.In(CRY_THRESHOLDS),
-    vol.Optional("cry_prefilter", default=80): vol.All(
-        vol.Coerce(int), vol.Range(min=1, max=100)
+    vol.Optional("cry_prefilter", default="auto"): vol.Any(
+        "auto", vol.All(vol.Coerce(int), vol.Range(min=1, max=100))
     ),
     vol.Optional("duration", default=2): vol.All(
         vol.Coerce(int), vol.Range(min=1, max=30)

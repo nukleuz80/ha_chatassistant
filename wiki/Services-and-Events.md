@@ -37,13 +37,17 @@ data:
 | `targets` | No | `[]` | Connected local stations for video, audio and ringing |
 | `dark` | No | `false` | Dim the display except for status and controls |
 | `sensitivity` | No | 60 | 1–100, volume alert sensitivity if YAMNet fails |
-| `cry_prefilter` | No | 80 | 1–100, higher values pass quieter sounds to YAMNet |
+| `cry_prefilter` | No | `auto` | 1–100, higher values pass quieter sounds to YAMNet |
 | `cry_sensitivity` | No | `medium` | Cry detection with `low` (0.30), `medium` (0.20) or `high` (0.15) |
 | `duration` | No | 2 | Minimum duration in seconds (1–30, at least 2 for YAMNet) |
 | `cooldown` | No | 60 | Alert interval in seconds (5–3600) |
 | `phones` | No | `[]` | List of external push services starting with `mobile_app_` without `notify.` |
 | `echo` | No | `[]` | List of media players for Alexa announcements |
 | `watch` | No | – | Xplora message sensor for a text alert |
+
+With `auto`, cry detection measures the first 25 seconds of audio. The pre-filter starts at 80, then stays at twice the median RMS (about 6 dB above ambient, minimum 0.0001 RMS). For a fixed value, disable automatic calibration in the card or set 1–100 in YAML. The volume alarm is independent.
+
+The baby monitor requests mono without echo cancellation, noise suppression or automatic gain control. The status shows the settings reported by the browser (`?` means unknown). On `OverconstrainedError` it retries with browser defaults.
 
 ```yaml
 action: chatassistant.babyphone

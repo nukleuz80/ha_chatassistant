@@ -63,7 +63,7 @@ async def test_monitor(hass: HomeAssistant, hass_ws_client: Any) -> None:
     await a.drain()
     start = a.of("babyphone")[-1]
     assert start["action"] == "start" and start["duration"] == 2
-    assert start["cry_sensitivity"] == "medium" and start["cry_prefilter"] == 80
+    assert start["cry_sensitivity"] == "medium" and start["cry_prefilter"] == "auto"
     token = start["token"]
     assert not active.is_on and not sound.is_on
     assert not await command(a, "noise", token=token)

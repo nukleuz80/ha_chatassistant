@@ -9877,10 +9877,14 @@ class CaNoiseDetector {
     this.next = 0;
   }
 
-  loud(samples) {
+  rms(samples) {
     let power = 0;
     for (const value of samples) power += value * value;
-    return Math.sqrt(power / samples.length) >= this.threshold;
+    return Math.sqrt(power / samples.length);
+  }
+
+  loud(samples) {
+    return this.rms(samples) >= this.threshold;
   }
 
   sample(samples, now) {
@@ -9901,10 +9905,27 @@ class CaNoiseDetector {
 // Allow one second of breathing space, never count overlapping hits twice.
 class CaCryDetector extends CaNoiseDetector {
   constructor(options) {
-    super({ ...options, sensitivity: options.cry_prefilter ?? 80 });
+    const prefilter = options.cry_prefilter ?? 'auto';
+    super({ ...options, sensitivity: prefilter === 'auto' ? 80 : prefilter });
+    this.levels = prefilter === 'auto' ? [] : null;
     this.required = Math.max(2, options.duration);
     this.cutoff = { low: 0.30, medium: 0.20, high: 0.15 }[options.cry_sensitivity] ?? 0.20;
     this.reset();
+  }
+
+  loud(samples) {
+    const rms = this.rms(samples);
+    if (this.levels) {
+      this.levels.push(rms);
+      // 49 overlapping windows cover 25 s. Double the median (+6 dB),
+      // keeping digital silence below the gate even after a muted start.
+      if (this.levels.length === 49) {
+        this.levels.sort((a, b) => a - b);
+        this.threshold = Math.max(0.0001, 2 * this.levels[24]);
+        this.levels = null;
+      }
+    }
+    return rms >= this.threshold;
   }
 
   reset() {
@@ -9984,12 +10005,13 @@ class CaCryMonitor {
 
   window(samples) {
     if (this.closed) return;
+    const loud = this.detect.loud(samples);
     if (this.busy) {
       // A slow worker can still analyse every other window without a queue.
       this.skipped++;
       return;
     }
-    if (!this.detect.loud(samples)) {
+    if (!loud) {
       this.detect.classify(0, performance.now());
       return;
     }
@@ -10106,13 +10128,16 @@ class CaBabyphone {
           <option value="medium" selected>${caT('Mittel')}</option>
           <option value="high">${caT('Hoch')}</option>
         </select></label>
-        <label>${caT('Vorfilter (höher erfasst leisere Töne)')}<input type="range" name="cry_prefilter" min="1" max="100" value="80"></label>
+        <label>${caT('Vorfilter automatisch einmessen (25 s)')}<input type="checkbox" name="auto" checked></label>
+        <label>${caT('Vorfilter (höher erfasst leisere Töne)')}<input type="range" name="cry_prefilter" min="1" max="100" value="80" disabled></label>
         <label>${caT('Empfindlichkeit bei Lautstärkealarm')}<input type="range" name="sensitivity" min="1" max="100" value="60"></label>
         <label>${caT('Mindestdauer (s)')}<input required type="number" name="duration" min="1" max="30" value="2"></label>
         <label>${caT('Alarmpause (s)')}<input required type="number" name="cooldown" min="5" max="3600" value="60"></label>
         <label>${caT('Bildschirm abdunkeln')}<input type="checkbox" name="dark"></label>
         <button type="submit">${caT('Babyphone starten')}</button>
       </form>`);
+    const auto = d.querySelector('[name="auto"]');
+    auto.onchange = () => { d.querySelector('[name="cry_prefilter"]').disabled = auto.checked; };
     for (const b of d.querySelectorAll('[data-watch]')) b.onclick = () => {
       d.close();
       this.watch(b.dataset.watch, sources[b.dataset.watch]);
@@ -10123,7 +10148,7 @@ class CaBabyphone {
       d.close();
       this.start({
         targets: f.getAll('targets'), sensitivity: Number(f.get('sensitivity')),
-        cry_sensitivity: f.get('cry_sensitivity'), cry_prefilter: Number(f.get('cry_prefilter')),
+        cry_sensitivity: f.get('cry_sensitivity'), cry_prefilter: f.has('auto') ? 'auto' : Number(f.get('cry_prefilter')),
         duration: Number(f.get('duration')), cooldown: Number(f.get('cooldown')), dark: f.has('dark'),
       });
     };
@@ -10138,6 +10163,27 @@ class CaBabyphone {
       if (this.session === session) this.close();
     });
     return session.panel;
+  }
+
+  async capture(session) {
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+        video: true,
+      });
+    } catch (error) {
+      if (error.name !== 'OverconstrainedError' || this.session !== session) throw error;
+      session.fallback = error.name;
+      return navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+    }
+  }
+
+  microphoneStatus(session) {
+    const settings = session.stream.getAudioTracks()[0]?.getSettings?.() ?? {};
+    const values = ['echoCancellation', 'noiseSuppression', 'autoGainControl', 'channelCount']
+      .map(key => key + ': ' + (settings[key] ?? '?'));
+    if (session.fallback) values.unshift(caT('Standardmikrofoneinstellungen') + ' (' + session.fallback + ')');
+    return values.join(' · ');
   }
 
   async start(options) {
@@ -10162,7 +10208,7 @@ class CaBabyphone {
       }
       if (!options.token && !await this.send('start', { ...options, token })) throw Error();
       if (this.session !== session) return;
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      const stream = await this.capture(session);
       if (this.session !== session) {
         stream.getTracks().forEach(t => t.stop());
         return;
@@ -10182,7 +10228,9 @@ class CaBabyphone {
       const resume = document.createElement('button');
       resume.textContent = caT('Geräuscherkennung aktivieren');
       resume.onclick = () => ctx.resume().catch(() => this.fail(session));
-      status.after(resume);
+      const mic = document.createElement('p');
+      mic.textContent = this.microphoneStatus(session);
+      status.after(resume, mic);
       const updateStatus = () => {
         resume.style.display = ctx.state === 'running' ? 'none' : 'flex';
         status.textContent = ctx.state === 'running' ? caT('🔴 Kamera und Mikrofon aktiv')
@@ -30392,6 +30440,8 @@ function caEnTexts() {
     'Weinerkennung': 'Crying detection',
     'Niedrig': 'Low',
     'Mittel': 'Medium',
+    'Vorfilter automatisch einmessen (25 s)': 'Calibrate pre-filter automatically (25 s)',
+    'Standardmikrofoneinstellungen': 'Default microphone settings',
     'Vorfilter (höher erfasst leisere Töne)': 'Pre-filter (higher picks up quieter sounds)',
     'Mindestdauer (s)': 'Minimum duration (s)',
     'Alarmpause (s)': 'Alert cooldown (s)',

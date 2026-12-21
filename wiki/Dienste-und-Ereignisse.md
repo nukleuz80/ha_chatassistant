@@ -37,13 +37,17 @@ data:
 | `targets` | Nein | `[]` | Verbundene lokale Stationen für Bild, Ton und Klingeln |
 | `dark` | Nein | `false` | Anzeige bis auf Status und Bedienelemente abdunkeln |
 | `sensitivity` | Nein | 60 | 1–100, Empfindlichkeit des Lautstärkealarms bei Ausfall von YAMNet |
-| `cry_prefilter` | Nein | 80 | 1–100, höhere Werte lassen leisere Geräusche zu YAMNet durch |
+| `cry_prefilter` | Nein | `auto` | 1–100, höhere Werte lassen leisere Geräusche zu YAMNet durch |
 | `cry_sensitivity` | Nein | `medium` | Weinerkennung mit `low` (0,30), `medium` (0,20) oder `high` (0,15) |
 | `duration` | Nein | 2 | Mindestdauer in Sekunden (1–30, bei YAMNet mindestens 2) |
 | `cooldown` | Nein | 60 | Alarmpause in Sekunden (5–3600) |
 | `phones` | Nein | `[]` | Liste externer Push-Dienste mit Präfix `mobile_app_` ohne `notify.` |
 | `echo` | Nein | `[]` | Liste von Mediaplayern für Alexa-Durchsagen |
 | `watch` | Nein | – | Xplora-Nachrichtensensor für eine Textmeldung |
+
+Mit `auto` misst die Weinerkennung die ersten 25 Sekunden Ton. Bis dahin gilt der Vorfilterwert 80. Danach bleibt die Schwelle beim doppelten RMS-Median (rund 6 dB über dem Ruhepegel, mindestens 0,0001 RMS). Für einen festen Wert die Automatik in der Karte abwählen oder in YAML 1–100 angeben. Der Lautstärkealarm bleibt unabhängig davon.
+
+Das Babyphone fordert Mono ohne Echounterdrückung, Rauschunterdrückung und automatische Verstärkung an. Der Status zeigt die vom Browser gemeldeten Einstellungen (`?` für unbekannt). Bei `OverconstrainedError` versucht es die Standardeinstellungen.
 
 ```yaml
 action: chatassistant.babyphone
