@@ -571,5 +571,5 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Feature** | Live translation can be turned off per chat (#447, Jan's request 12/21) | Integration + Card | 🧪 Testing `1.0.0-rc.9` |
 | **P1 – Bug** | Door assistant: "hier ist Tom" → parcel question, "hier" was a parcel keyword (#449) | Integration | 🧪 Testing `1.0.0-rc.9` |
 | **P1 – Docs** | Door assistant, family group, translation marked experimental (#450) | Options + Card + README | ✅ Done `v1.0.0-rc.9` |
-| **P2 – Design** | Xplora view: watch picker, refresh, call and integration link in one row, icons only when narrow (Jan 12/21) | Card | 🔜 Codex |
-| **P2 – Feature** | Arrival at home: respect school holidays and public holidays per state, form with short intro, groups and HA-style fields (Jan 12/21) | Integration + Card | 🔜 Codex |
+| **P2 – Design** | Xplora view: watch picker, refresh, call and integration link in one row, icons only when narrow (Jan 12/21) | Card | 🧪 Testing `1.0.0-rc.10` |
+| **P2 – Feature** | Arrival at home: respect school holidays and public holidays per state, form with short intro, groups and HA-style fields (Jan 12/21) | Integration + Card | 🧪 Testing `1.0.0-rc.10` |

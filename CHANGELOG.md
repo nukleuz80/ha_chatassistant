@@ -5,6 +5,16 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.10] - 2026-12-21
+
+### ✨ New
+- **Xplora – arrival at home:** New switch "Respect school holidays and public holidays" with a state selector. No arrival is expected on public holidays and – with a chosen school holiday calendar – during school breaks. The form has a short intro, groups and consistent fields.
+
+### 🎨 Design
+- **Xplora header:** Watch picker, refresh, call and integration link sit in one row. On a narrow card the buttons show icons only.
+
+---
+
 ## [1.0.0-rc.9] - 2026-12-21
 
 ### ✨ New

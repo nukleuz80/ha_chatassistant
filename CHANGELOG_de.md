@@ -5,6 +5,16 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.10] - 2026-12-21
+
+### ✨ Neu
+- **Xplora – Ankunft zu Hause:** Neuer Schalter „Ferien und Feiertage berücksichtigen“ mit Bundesland. An gesetzlichen Feiertagen und – mit einem gewählten Schulferien-Kalender – in den Ferien wird keine Ankunft erwartet. Das Formular hat eine kurze Einleitung, Gruppen und einheitliche Felder.
+
+### 🎨 Design
+- **Xplora-Kopfzeile:** Uhrauswahl, Aktualisieren, Anrufen und Integration stehen in einer Zeile. Bei schmaler Karte zeigen die Knöpfe nur Symbole.
+
+---
+
 ## [1.0.0-rc.9] - 2026-12-21
 
 ### ✨ Neu
