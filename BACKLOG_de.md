@@ -616,3 +616,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Fehler** | Sprechen und Kurztexte fehlen in der Kamera-Ansicht bei Eufy-Klingel mit Türassistent (#459) | Integration/Karte | 🧪 Test `1.0.0-rc.12` |
 | **P1 – Fehler** | Zuhören an der Eufy-Klingel ohne Ton (Integration liefert nur Video) (#462) | Integration/Karte | 🧪 Test `1.0.0-rc.13` |
 | **P1 – Fehler** | Türansage am Anfang abgeschnitten („Komme gleich“ → „gleich“) (#463) | Integration | 🧪 Test `1.0.0-rc.13` |
+| **P3 – Idee** | Babyphone lokal mit Weinerkennung (YAMNet mitgeliefert, Frigate optional) (#441) | Integration/Karte | 🚧 In Arbeit (PR #470) |
+| **P3 – Idee** | Geräuschwächter: Baby, Hund, Katze, Alarm parallel erkennen (#468) | Integration/Karte | 📋 Geplant |
+| **P2 – UI** | Kamera-/Klingel-Ansicht in Gruppen aufräumen (#469) | Karte | 📋 Geplant |
+| **P3 – Idee** | Layout-Vorlagen für ChatAssistant (Umfang offen) | Karte | 💡 Idee |
