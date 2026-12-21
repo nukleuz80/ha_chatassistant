@@ -92,7 +92,7 @@ data:
       duration: 1
 ```
 
-All six profiles have permanent binary sensors. Baby is enabled by default. The other sensors are enabled the first time a session starts with that profile. Manually disabled sensors stay disabled. Home Assistant may reload the integration after first activation and end a running session.
+All six profiles have permanent binary sensors enabled by default. Profile selection controls only sound detection. Manually disabled sensors stay disabled.
 
 An enabled sensor stays available and `off` when no session is running. During a session it stays `on` for five seconds after the last hit, independently of notification cooldown. Attributes show the source (`source`), minimum score (`score`) and matching seconds in the detection window (`duration`). Frigate provides only the source. Adapt the sensor ID for this example of five minutes of barking while nobody is home.
 

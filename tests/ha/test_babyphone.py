@@ -446,11 +446,12 @@ async def test_sound_profiles(hass: HomeAssistant, hass_ws_client: Any) -> None:
         assert entity_id
         return entity_id
 
-    original = {p: registry.async_get(entity(p)).id for p in babyphone.PROFILES}
-    assert hass.states.is_state(entity("baby"), "off")
-    for profile in ("dog", "cat", "mouse", "alarm", "custom"):
+    original = {}
+    for profile in babyphone.PROFILES:
         reg = registry.async_get(entity(profile))
-        assert reg and reg.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+        assert reg and reg.disabled_by is None
+        assert hass.states.is_state(reg.entity_id, "off")
+        original[profile] = reg.id
     calls = []
     hass.services.async_register("notify", "mobile_app_test", calls.append)
     sensor = "binary_sensor.test_audio"
@@ -487,9 +488,8 @@ async def test_sound_profiles(hass: HomeAssistant, hass_ws_client: Any) -> None:
     await hass.async_block_till_done()
 
     dog = entity("dog")
-    for profile in ("dog", "cat", "mouse", "custom", "baby"):
+    for profile in babyphone.PROFILES:
         assert hass.states.is_state(entity(profile), "off")
-    assert hass.states.get(entity("alarm")) is None
     assert not await command(a, "weights", token=token)
     assert not await command(a, "noise", token=token, profile="dog")
     hit = {"token": token, "trigger": "yamnet", "seconds": 1, "score": 0.6}
@@ -537,6 +537,9 @@ async def test_sound_profiles(hass: HomeAssistant, hass_ws_client: Any) -> None:
         assert registry.async_get(entity(profile)).id == uuid
         assert hass.states.is_state(entity(profile), "off")
     registry.async_update_entity(dog, disabled_by=er.RegistryEntryDisabler.USER)
+    # A previous installation may still have integration-disabled profiles.
+    cat = entity("cat")
+    registry.async_update_entity(cat, disabled_by=er.RegistryEntryDisabler.INTEGRATION)
     await hass.async_block_till_done()
     await service(
         detect=["dog", "cat", "mouse"],
@@ -552,6 +555,8 @@ async def test_sound_profiles(hass: HomeAssistant, hass_ws_client: Any) -> None:
     assert set(session.hits) == {"cat", "mouse"}
     assert registry.async_get(dog).disabled_by is er.RegistryEntryDisabler.USER
     assert hass.states.get(dog) is None
+    assert registry.async_get(cat).disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    assert hass.states.get(cat) is None
     assert len(calls) == 1
     assert await command(a, "stop", token=session.token)
     await hass.config_entries.async_reload(entry.entry_id)

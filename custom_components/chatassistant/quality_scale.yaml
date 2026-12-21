@@ -311,9 +311,11 @@ rules:
   entity-disabled-by-default:
     status: done
     comment: >-
-      Der Profilsensor Baby ist ab Werk aktiv. Die fünf übrigen Profile
-      werden beim ersten Start aktiviert, sofern nur die Integration sie
-      deaktiviert hat (test_babyphone.py, test_common_entity.py).
+      Alle sechs Geräusch-Profilsensoren sind standardmäßig aktiviert.
+      Sie sind leichtgewichtig, arbeiten ohne Polling und bleiben ohne
+      Sitzung verfügbar im Zustand off. Die Profilwahl ändert keine
+      Registry-Einträge und löst so keinen Reload laufender Babyphones aus
+      (test_babyphone.py, test_common_entity.py).
       Die beiden Babyphone-Sammelsensoren, die letzte
       KI-Zusammenfassung und private Freunde sind bei der Registrierung
       deaktiviert. Statistik-Sensoren entstehen erst nach Aktivierung der Option

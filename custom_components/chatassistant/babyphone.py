@@ -35,7 +35,6 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 SIGNAL_MONITOR = f"{DOMAIN}_babyphone"
-SIGNAL_PROFILES = f"{DOMAIN}_babyphone_profiles"
 CRY_THRESHOLDS = {"low": 0.30, "medium": 0.20, "high": 0.15}
 PROFILES = ("baby", "dog", "cat", "mouse", "alarm", "custom")
 DURATION = vol.All(vol.Coerce(int), vol.Range(min=1, max=30))
@@ -552,9 +551,6 @@ class Babyphones:
                 session.pending.cancel()
                 session.pending = None
                 session.ready = True
-                async_dispatcher_send(
-                    self.manager.hass, SIGNAL_PROFILES, session.options["detect"]
-                )
                 async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
                 return True
             if session.ready and action == "noise":

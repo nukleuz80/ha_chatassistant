@@ -160,8 +160,7 @@ async def test_entity_ids_and_unique_ids_unchanged_after_base_refactor(
     for key in ("talk_time_today", "talk_time_month"):
         assert by_key[key].original_device_class == "duration"
     assert {key for key, reg in by_key.items() if reg.disabled} == {
-        "last_call_summary", "babyphone_active", "babyphone_noise",
-        "sound_dog", "sound_cat", "sound_mouse", "sound_alarm", "sound_custom",
+        "last_call_summary", "babyphone_active", "babyphone_noise"
     }
 
     dev_reg = dr.async_get(hass)

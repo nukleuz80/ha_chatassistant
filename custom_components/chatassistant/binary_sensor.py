@@ -15,9 +15,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .babyphone import PROFILES, SIGNAL_MONITOR, SIGNAL_PROFILES
+from .babyphone import PROFILES, SIGNAL_MONITOR
 from .const import (
-    DOMAIN,
     SIGNAL_FRIENDS_UPDATED,
     SIGNAL_PHONE_UPDATED,
     SIGNAL_STATION_UPDATED,
@@ -48,27 +47,6 @@ async def async_setup_entry(
             BabyphoneSensor(manager, entry.entry_id, "babyphone_noise"),
             *(SoundSensor(manager, entry.entry_id, profile) for profile in PROFILES),
         ]
-    )
-
-    @callback
-    def enable_profiles(profiles: list[str]) -> None:
-        """Enable only integration defaults. Preserve user and device settings."""
-        registry = er.async_get(hass)
-        enabled: list[SoundSensor] = []
-        for profile in profiles:
-            entity_id = registry.async_get_entity_id(
-                "binary_sensor", DOMAIN, f"{entry.entry_id}_sound_{profile}"
-            )
-            reg = registry.async_get(entity_id) if entity_id else None
-            if reg and reg.disabled_by is er.RegistryEntryDisabler.INTEGRATION:
-                registry.async_update_entity(reg.entity_id, disabled_by=None)
-                # Publish immediately, before Core's delayed config entry reload.
-                enabled.append(SoundSensor(manager, entry.entry_id, profile))
-        if enabled:
-            async_add_entities(enabled)
-
-    entry.async_on_unload(
-        async_dispatcher_connect(hass, SIGNAL_PROFILES, enable_profiles)
     )
 
     # One "online" sensor per friend with its own Home Assistant (v2.20.0)
@@ -156,10 +134,11 @@ class BabyphoneSensor(ChatAssistantEntity, BinarySensorEntity):
 class SoundSensor(BabyphoneSensor):
     """Combine active stations without exposing their identities."""
 
+    _attr_entity_registry_enabled_default = True
+
     def __init__(self, manager: SessionManager, entry_id: str, profile: str) -> None:
         super().__init__(manager, entry_id, f"sound_{profile}")
         self._attr_device_class = BinarySensorDeviceClass.SOUND
-        self._attr_entity_registry_enabled_default = profile == "baby"
         self.profile = profile
 
     @property

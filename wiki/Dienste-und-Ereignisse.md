@@ -92,7 +92,7 @@ data:
       duration: 1
 ```
 
-Alle sechs Profile haben dauerhaft einen Binärsensor. Baby ist ab Werk aktiviert. Die übrigen Sensoren werden beim ersten Start mit dem jeweiligen Profil aktiviert. Manuell deaktivierte Sensoren bleiben deaktiviert. Home Assistant kann die Integration nach der ersten Aktivierung neu laden und dabei eine laufende Sitzung beenden.
+Alle sechs Profile haben dauerhaft einen standardmäßig aktivierten Binärsensor. Die Profilwahl steuert nur die Erkennung. Manuell deaktivierte Sensoren bleiben deaktiviert.
 
 Ein aktivierter Sensor bleibt ohne laufende Sitzung verfügbar und steht auf `off`. Während der Sitzung bleibt er unabhängig von der Alarmpause fünf Sekunden nach dem letzten Treffer auf `on`. Die Attribute zeigen Quelle (`source`), Mindestscore (`score`) und Treffersekunden im Prüfzeitfenster (`duration`). Frigate liefert nur die Quelle. Beispiel für fünf Minuten Bellen bei leerer Wohnung, Sensor-ID anpassen.
 
