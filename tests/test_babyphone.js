@@ -229,3 +229,59 @@ test('the PCM worklet preserves partial audio blocks across one-second boundarie
   }
   assert.deepEqual(chunks, [[0, 1, 2, 3, 4, 5], [3, 4, 5, 6, 7, 8], [6, 7, 8, 9, 10, 11]]);
 });
+
+test('the local cry head replaces only its YAMNet row and falls back on load errors', async () => {
+  const dir = path.join(__dirname, '../custom_components/chatassistant/cards/babyphone');
+  const script = fs.readFileSync(path.join(dir, 'classifier.js'), 'utf8');
+  const head = JSON.parse(fs.readFileSync(path.join(dir, 'cry.json')));
+  const model = fs.readFileSync(path.join(dir, 'yamnet.tflite'));
+  const root = 'https://test.invalid/babyphone/';
+  for (const scenario of ['loaded', 'missing', 'invalid', 'changed model', 'rejected']) {
+    const calls = [];
+    let runs = 0;
+    const messages = [];
+    const ctx = {
+      URL, AbortSignal, crypto: globalThis.crypto,
+      location: new URL(root + 'classifier.js?v=fixture'),
+      self: { postMessage: m => messages.push(m) },
+      fetch(url) {
+        if (url === root + 'cry.json?v=fixture') {
+          return { ok: scenario !== 'missing', json: () =>
+            scenario === 'invalid' ? { ...head, kernel: [1] } : head };
+        }
+        assert.equal(url, root + 'yamnet.tflite?v=fixture');
+        const bytes = Uint8Array.from(model);
+        if (scenario === 'changed model') bytes[100] ^= 1;
+        return { ok: true, arrayBuffer: () => bytes.buffer };
+      },
+      loadModule() {
+        return { AudioClassifier: { createFromOptions(files, opts) {
+          calls.push(opts);
+          if (scenario === 'rejected' && opts.baseOptions.modelAssetBuffer) throw Error();
+          return { classify() {
+            runs++;
+            return [{ classifications: [{ categories: [{ score: 0.6 }] }] }];
+          } };
+        } } };
+      },
+    };
+    await vm.runInNewContext(script.replace('await import(', 'await loadModule('), ctx);
+    assert.equal(messages[0].ready, true);
+    assert.equal(calls.length, scenario === 'rejected' ? 2 : 1);
+    const { categoryAllowlist, baseOptions } = calls.at(-1);
+    if (scenario === 'loaded') {
+      assert.deepEqual([...categoryAllowlist], ['Baby cry, infant cry']);
+      const expected = Buffer.from(model);
+      expected.set(head.kernel, 3652 + 20 * 1024);
+      expected.writeInt32LE(head.bias, 1556 + 20 * 4);
+      assert.ok(!expected.equals(model));
+      assert.ok(expected.equals(baseOptions.modelAssetBuffer));
+    } else {
+      assert.equal(baseOptions.modelAssetPath, root + 'yamnet.tflite?v=fixture');
+      assert.equal(categoryAllowlist.length, 3);
+    }
+    ctx.self.onmessage({ data: new Float32Array(16000) });
+    assert.equal(runs, 1);
+    assert.equal(messages[1].score, 0.6);
+  }
+});
