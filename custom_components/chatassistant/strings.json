@@ -311,7 +311,7 @@
         "title": "🚪 Doorbell",
         "menu_options": {
           "doorbell": "🔔 Doorbell image & live view",
-          "door_assistant": "🤖 AI door assistant",
+          "door_assistant": "🤖 AI door assistant (experimental)",
           "init": "↩ Back"
         }
       },
@@ -325,7 +325,8 @@
           "discord": "🎮 Discord (your own bot)",
           "xplora_access": "⌚ Xplora sharing",
           "init": "↩ Back"
-        }
+        },
+        "description": "Family group (experimental) – Use a bridge in the card to connect multiple chats. This feature is new and its behavior may change. Feedback via GitHub Issues is welcome."
       },
       "intelligence": {
         "title": "🤖 AI & transcription",
@@ -428,8 +429,8 @@
         }
       },
       "door_assistant": {
-        "title": "AI door assistant",
-        "description": "Start manually at the door station. The Assist pipeline requires local speech recognition and synthesis via Wyoming (e.g. Whisper and Piper) and tool-free Ollama. Cloud pipelines are unsupported. Configure information and quick replies under Doorbell in the card.",
+        "title": "AI door assistant (experimental)",
+        "description": "Start manually at the door station. The Assist pipeline requires local speech recognition and synthesis via Wyoming (e.g. Whisper and Piper) and tool-free Ollama. Cloud pipelines are unsupported. Configure information and quick replies under Doorbell in the card.\n\nThis feature is new and its behavior may change. Feedback via GitHub Issues is welcome.",
         "data": {
           "door_ai": "Enabled",
           "door_pipeline": "Assist pipeline",
@@ -464,7 +465,7 @@
         "title": "Doorbell profile",
         "description": "Only choose the capabilities this doorbell actually provides. The default is an HA camera plus an event or binary ring sensor.",
         "data": {
-          "dialog_mode": "Door assistant",
+          "dialog_mode": "Door assistant (experimental)",
           "dialog_rings": "Listen for Eufy rings directly (replaces the entity trigger in autonomous mode)",
           "dialog_url": "Eufy WS URL",
           "dialog_serial": "Eufy doorbell serial number",
@@ -474,7 +475,7 @@
           "dialog_targets": "Indoor alerts after each reply",
           "dialog_presence": "Presence entities",
           "dialog_delivery": "Parcel placement approval sensor",
-          "dialog_flow": "Conversation flow",
+          "dialog_flow": "Conversation flow (experimental)",
           "dialog_transcript": "Ask for transcript consent",
           "enabled": "Profile enabled",
           "name": "Doorbell name",
@@ -496,7 +497,7 @@
           "back": "↩ Back"
         },
         "data_description": {
-          "dialog_mode": "Assisted requires the existing assistant with its pipeline enabled. Autonomous starts on a real ring using FFmpeg and Eufy. The yes/no prompt cannot unlock doors.",
+          "dialog_mode": "Assisted requires the existing assistant with its pipeline enabled. Autonomous starts on a real ring using FFmpeg and Eufy. The yes/no prompt cannot unlock doors. This feature is new and its behavior may change. Feedback via GitHub Issues is welcome.",
           "dialog_pipeline": "STT and TTS are required. For local processing, use local services for speech recognition, conversation and speech synthesis. 🌍 Cloud services receive audio or text depending on the step.",
           "dialog_replies_de": "One line per action (max. 100 characters), in order: coming, leave parcel (only if allowed), come back tomorrow, take over (silent). Missing lines use defaults. Push sends these texts to selected phones. Each reply ends the conversation.",
           "dialog_replies_en": "One line per action (max. 100 characters), in order: coming, leave parcel (only if allowed), come back tomorrow, take over (silent). Missing lines use defaults. Push sends these texts to selected phones. Each reply ends the conversation.",
@@ -614,7 +615,7 @@
         }
       },
       "transcription": {
-        "title": "Transcription & translation",
+        "title": "Transcription & live translation (experimental)",
         "description": "For local captions and voice messages, select Whisper via Wyoming on your home network and “Home Assistant only”. Labels are based on the integration. Check the server for Wyoming and the provider for “unknown”.\n\n{status} Current engine **{engine}**, language **{language}**.",
         "data": {
           "call_transcription": "Captions in calls",
@@ -622,7 +623,7 @@
           "stt_language": "Language",
           "voice_auto_transcribe": "Transcribe incoming voice messages automatically",
           "save_transcripts": "Save call transcripts",
-          "translation_agent": "AI task for translation",
+          "translation_agent": "AI task for translation (experimental)",
           "translation_language": "Household language",
           "translation_auto": "Translate foreign-language messages automatically",
           "back": "↩ Back"
@@ -633,7 +634,7 @@
           "stt_language": "e.g. de-DE. Empty = the language of the Assist pipeline or of Home Assistant.",
           "voice_auto_transcribe": "The text appears below the voice message. Off: tap 📝 on a voice message.",
           "save_transcripts": "What was said in a call is saved as a text file in /config/chatassistant/transcripts (the newest 200), including opted-in FRITZ!Box and SIP landline calls. No call audio is stored. In the call history it opens with \"Transcript\". Off: the text is only used for the AI summary.",
-          "translation_agent": "Translates messenger messages and call captions. Empty = translation off. 🌍 With a cloud AI the texts are sent to its provider.",
+          "translation_agent": "Translates messenger messages and call captions. Empty = translation off. 🌍 With a cloud AI the texts are sent to its provider. This feature is new and its behavior may change. Feedback via GitHub Issues is welcome.",
           "translation_language": "e.g. de. Messages and captions are translated into this language. Empty = the language of Home Assistant.",
           "translation_auto": "Incoming texts that are not in the household language get a translation below them. Off: translate per message from the message menu."
         }

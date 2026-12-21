@@ -41,13 +41,31 @@ Aktiviere **Lokale Linkvorschau abrufen**, damit Home Assistant bei Bedarf Linkv
 
 **Wie läuft es bei dir?** [Berichte in einem neuen Issue](https://github.com/nukleuz80/ha_chatassistant/issues/new), was klappt und wo es hakt. Nenne bitte dein Gerät und den Browser oder die App. Besonders helfen uns Erfahrungen mit experimentellen Funktionen.
 
-## Autonomer Türassistent (Vorschau)
+## Autonomer Türassistent
+
+**🧪 Experimentell** · Diese Funktion ist neu und kann sich noch ändern. Wir freuen uns über [Rückmeldungen auf GitHub](https://github.com/nukleuz80/ha_chatassistant/issues/new).
 
 Beim Klingeln fragt der Assistent, wer da ist, und meldet dir zum Beispiel eine Paketlieferung. **Er öffnet die Tür nie automatisch.**
 
 Wähle pro Türklingel **Aus**, **Assistiert** (über eine Station) oder **Autonom** (Gespräch direkt an der Klingel). Für den autonomen Betrieb brauchst du eine Eufy-Klingel mit Gegensprechen über `eufy-security-ws`, FFmpeg und eine Assist-Pipeline mit Spracherkennung (STT) und Sprachausgabe (TTS). Der Ton wurde an der Eufy T8200 getestet. Der Alltagstest steht noch aus.
 
 [Station einrichten und Gesprächsablauf testen](https://github.com/nukleuz80/ha_chatassistant/wiki/Autonomer-Türassistent)
+
+## Familiengruppe
+
+**🧪 Experimentell** · Diese Funktion ist neu und kann sich noch ändern. Wir freuen uns über [Rückmeldungen auf GitHub](https://github.com/nukleuz80/ha_chatassistant/issues/new).
+
+Mit einer Brücke verbindest du zwei bis acht bestehende Chats, auch über verschiedene Messenger hinweg. Richte die Messenger ein und wähle als Administrator in der Karte **Brücke anlegen**. Nachrichten aus einem teilnehmenden Chat werden an die anderen weitergeleitet.
+
+Jeder eingeladene Chat hat sieben Tage Zeit, mit **JA** zuzustimmen oder mit **NEIN** abzulehnen. Erst nach der Zustimmung werden Nachrichten weitergeleitet. Mit **STOPP** kann ein Chat jederzeit aussteigen.
+
+## Live-Übersetzung
+
+**🧪 Experimentell** · Diese Funktion ist neu und kann sich noch ändern. Wir freuen uns über [Rückmeldungen auf GitHub](https://github.com/nukleuz80/ha_chatassistant/issues/new).
+
+Wähle in den Integrationsoptionen unter **Transkription & Live-Übersetzung** eine **KI-Aufgabe für Übersetzungen** und die **Haussprache**. Ohne KI-Aufgabe bleibt die Übersetzung aus. Bei einer Cloud-KI erhält der Anbieter die Texte.
+
+Wähle im Nachrichtenmenü **Übersetzen** oder aktiviere die automatische Übersetzung. Dann siehst du auch bei Anrufen die Übersetzung unter den fremdsprachigen Untertiteln der anderen, sobald alle der Mitschrift zugestimmt haben.
 
 ## Bildschirmfotos
 

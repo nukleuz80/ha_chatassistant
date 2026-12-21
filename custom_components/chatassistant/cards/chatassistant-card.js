@@ -1175,6 +1175,13 @@ function caRejectText(reason) {
   return caT('Anruf abgelehnt ({0}).', reason.slice(0, 80));
 }
 
+// Shared by the card, messenger and bridge shadow roots.
+function caExperimentalBadge() {
+  return `<small style="display:inline-block;white-space:nowrap;font-size:0.7rem;font-weight:600;line-height:1.5;
+    padding:0 6px;border-radius:1em;border:1px solid var(--warning-color);
+    background:color-mix(in srgb,var(--warning-color) 14%,transparent)">${caT('Experimentell')}</small>`;
+}
+
 function caEscape(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => CA_ESCAPE_MAP[c]);
 }
@@ -5678,7 +5685,7 @@ class TranscriptionEngine {
       <div class="transcript-line ${t.sender === 'Ich' ? 'me' : 'peer'}${t.final ? '' : ' live'}">
         <span class="transcript-sender">${this._escape(t.sender === 'Ich' ? caT('Ich') : t.sender)}:</span>
         <span class="transcript-text${t.translation ? ' original' : ''}">${this._escape(t.text)}</span>
-        ${t.translation ? `<div class="transcript-translation" title="${this._escape(caT('Automatisch übersetzt aus {0}', t.tlLang || ''))}"><ha-icon class="ca-i" icon="mdi:translate"></ha-icon> ${this._escape(t.translation)}</div>` : ''}
+        ${t.translation ? `<div class="transcript-translation" title="${this._escape(caT('Automatisch übersetzt aus {0}', t.tlLang || ''))}"><ha-icon class="ca-i" icon="mdi:translate"></ha-icon> ${this._escape(t.translation)} ${caExperimentalBadge()}</div>` : ''}
       </div>
     `).join('');
     if (showStatus && !['error', 'unavailable', 'muted'].includes(this.status)) {
@@ -18983,7 +18990,7 @@ class ChatAssistantCard extends HTMLElement {
         tabs.push({ id: `chat:${t.key}`, el: this._chatTabEl(t.key), icon: CA_MESSENGER_TAB_ICONS[t.key] || 'mdi:chat-outline', label: this._chatsTabLabel(t), count: (this._messengerUnread || {})[t.key] || 0 });
       }
       for (const b of this._bridges || []) {
-        tabs.push({ id: `chat:bridge:${b.id}`, el: this._chatTabEl(`bridge_${b.id}`), icon: 'mdi:account-group-outline', label: b.name });
+        tabs.push({ id: `chat:bridge:${b.id}`, el: this._chatTabEl(`bridge_${b.id}`), icon: 'mdi:account-group-outline', label: b.name, experimental: true });
       }
     }
     if (this._xploraTabAvailable()) {
@@ -19010,11 +19017,12 @@ class ChatAssistantCard extends HTMLElement {
       ${tabs.map((t) => {
         const selected = this._currentTab === t.id;
         const ringing = t.ringing;
+        const label = t.experimental ? `${t.label} (${caT('Experimentell')})` : t.label;
         const unreadXplora = t.id === 'xplora' && t.count;
         const missedPhone = t.id === 'phone' && t.count;
         return `<button type="button" class="ca-tab ${t.temporary ? 'ca-temporary ' : ''}${selected ? 'active' : ''}${t.id === 'settings' ? ' ca-tab-icon' : ''}${ringing ? ' ca-camera-ringing' : ''}${unreadXplora ? ' ca-xplora-unread' : ''}${missedPhone ? ' ca-phone-unread' : ''}"
           id="${caEscape(t.el)}" data-home-tab="${caEscape(t.id)}" ${t.camera ? 'data-camera-tab' : ''} role="tab" aria-selected="${selected}" aria-controls="caHomePanel" tabindex="${selected ? 0 : -1}"
-          title="${caEscape(t.label)}" aria-label="${caEscape(ringing ? caT('{0} klingelt', t.label) : t.label)}"><ha-icon icon="${t.icon}"></ha-icon>${t.id === 'settings' ? '' : `<span class="tab-label">${caEscape(t.label)}</span><span class="tab-count" aria-hidden="true">${caEscape(String(t.count || ''))}</span>`}</button>`;
+          title="${caEscape(label)}" aria-label="${caEscape(ringing ? caT('{0} klingelt', label) : label)}"><ha-icon icon="${t.icon}"></ha-icon>${t.id === 'settings' ? '' : `<span class="tab-label">${caEscape(t.label)}${t.experimental ? ` ${caExperimentalBadge()}` : ''}</span><span class="tab-count" aria-hidden="true">${caEscape(String(t.count || ''))}</span>`}</button>`;
       }).join('')}
     </div>`;
   }
@@ -20141,6 +20149,7 @@ class ChatAssistantCard extends HTMLElement {
       </div>
       ${panel('door', `
         <style>${CA_FLOW_STYLE}</style>
+        <h3>${caT('KI-Türassistent')} ${caExperimentalBadge()}</h3>
         <div id="doorFlows" class="flow"></div>
         <form id="doorForm" class="ca-set-group" style="padding:12px" hidden>
           <label class="ca-set-row"><input type="checkbox" name="enabled" style="min-height:44px"> ${caT('KI-Türassistent')}</label>
@@ -23948,7 +23957,7 @@ class ChatAssistantMessenger extends HTMLElement {
       ${canEdit ? `<button type="button" tabindex="-1" role="menuitem" data-act="edit"><ha-icon icon="mdi:pencil-outline"></ha-icon>${caT('Bearbeiten')}</button>` : ''}
       ${canReply ? `<button type="button" tabindex="-1" role="menuitem" data-act="reply"><ha-icon icon="mdi:reply"></ha-icon>${caT('Antworten')}</button>` : ''}
       ${transcript ? `<button type="button" tabindex="-1" role="menuitem" data-act="transcript"><ha-icon icon="mdi:text-box-outline"></ha-icon>${transcript}</button>` : ''}
-      ${translate ? `<button type="button" tabindex="-1" role="menuitem" data-act="translate"><ha-icon icon="mdi:translate"></ha-icon>${translate}</button>` : ''}
+      ${translate ? `<button type="button" tabindex="-1" role="menuitem" data-act="translate"><ha-icon icon="mdi:translate"></ha-icon>${translate} ${caExperimentalBadge()}</button>` : ''}
       ${arrival ? `<button type="button" tabindex="-1" role="menuitem" data-act="arrival"><ha-icon icon="mdi:map-marker-outline"></ha-icon>${caT('Für Ankunft übernehmen')}</button>` : ''}
       ${canForward ? `<button type="button" tabindex="-1" role="menuitem" data-act="forward"><ha-icon icon="mdi:share-outline"></ha-icon>${caT('Weiterleiten')}</button>` : ''}
       ${canStar ? `<button type="button" tabindex="-1" role="menuitem" data-act="star"><ha-icon icon="${m.starred ? 'mdi:star-off-outline' : 'mdi:star-outline'}"></ha-icon>${m.starred ? caT('Markierung entfernen') : caT('Markieren')}</button>` : ''}
@@ -24657,7 +24666,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (tlBtn) {
       tlBtn.hidden = readOnly || recording || !this._tl?.enabled || !tlLang
         || tlLang === this._tl.language || !(input.value || '').trim();
-      const label = caT('In {0} übersetzen', String(tlLang || '').toUpperCase());
+      const label = `${caT('In {0} übersetzen', String(tlLang || '').toUpperCase())} (${caT('Experimentell')})`;
       tlBtn.title = label;
       tlBtn.setAttribute('aria-label', label);
       tlBtn.disabled = this._sending || this._tlComposing;
@@ -29126,7 +29135,7 @@ async function caBridgeDialog(root, hass, bridge = null) {
     dialog.setAttribute('aria-labelledby', 'ca-bridge-title');
     dialog.innerHTML = `<style>${CA_BRIDGE_DIALOG_STYLE}</style>
       <form method="dialog">
-        <h3 id="ca-bridge-title">${bridge ? caT('Brücke bearbeiten') : caT('Brücke anlegen')}</h3>
+        <h3 id="ca-bridge-title">${bridge ? caT('Brücke bearbeiten') : caT('Brücke anlegen')} ${caExperimentalBadge()}</h3>
         <p class="help">${caT('Alle Mitglieder werden zuerst um Zustimmung gebeten. Erst nach dem Beitritt werden neue Nachrichten zwischen den aktiven Chats weitergeleitet.')}</p>
         <label class="field">${caT('Name')}
           <input type="text" name="name" maxlength="40" required value="${caEscape(bridge?.name || '')}" placeholder="${caT('z. B. Familie')}">
@@ -29389,6 +29398,7 @@ class ChatAssistantBridgeView extends HTMLElement {
         <div class="head">
           <ha-icon icon="mdi:account-group-outline" aria-hidden="true"></ha-icon>
           <span class="title">${caEscape(b.name)}</span>
+          ${caExperimentalBadge()}
           <button type="button" class="edit" title="${caT('Brücke bearbeiten')}" aria-label="${caT('Brücke bearbeiten')}"><ha-icon icon="mdi:cog-outline"></ha-icon></button>
         </div>
         <div class="members">${(b.members || []).map((m, i) => `<button type="button" class="member ${m.enabled === false ? 'off' : ''}" data-i="${i}"
@@ -30293,6 +30303,7 @@ function caEnTexts() {
     'Kamerafoto in die Zusammenfassung aufnehmen (auch für Telegram)': 'Include camera snapshot in summary (also for Telegram)',
     'Freigegebene Telegram-Nutzer-IDs für Gruppen (kommagetrennt)': 'Approved Telegram user IDs for groups (comma-separated)',
     'Zuhören': 'Listen',
+    'Experimentell': 'Experimental',
     'KI-Türassistent': 'AI door assistant',
     'Infos für die Tür': 'Information for the door',
     'KI übernimmt': 'Let AI answer',
