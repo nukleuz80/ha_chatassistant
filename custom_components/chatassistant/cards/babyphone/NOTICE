@@ -1,0 +1,21 @@
+ChatAssistant local baby monitor
+
+The third-party files below are distributed unmodified under the Apache
+License, Version 2.0. See LICENSE in this directory.
+
+YAMNet, TensorFlow Authors / Google
+MediaPipe Audio Classifier, float32 model version 1 (includes label list)
+https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite
+https://github.com/tensorflow/models/tree/master/research/audioset/yamnet
+SHA-256
+4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf  yamnet.tflite
+
+MediaPipe Tasks Audio, The MediaPipe Authors / Google
+@mediapipe/tasks-audio 0.10.14
+https://registry.npmjs.org/@mediapipe/tasks-audio/-/tasks-audio-0.10.14.tgz
+https://github.com/google-ai-edge/mediapipe/tree/v0.10.14
+The portable non-SIMD build is used for all browsers.
+SHA-256
+08a435796513c77e39286fd0aed9553b6b8aedb31f2d4a56d63679c7749b3a42  audio_bundle.mjs
+28d74026602e270a2899f2107e81c0f324dfdb9eebc0f32123c0987dbcd51cf4  audio_wasm_nosimd_internal.js
+bba4be65a4fa6986c0353244877b71f98ad758ff53f08b2ae7802151b7b7ff04  audio_wasm_nosimd_internal.wasm

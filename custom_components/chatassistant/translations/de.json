@@ -1,5 +1,8 @@
 {
   "common": {
+    "babyphone_level": "Babyphone meldet ein Geräusch (Lautstärke)",
+    "babyphone_yamnet": "Babyphone meldet Weinen (YAMNet)",
+    "babyphone_frigate": "Babyphone meldet einen Audioalarm (Frigate)",
     "babyphone_noise": "Babyphone hat ein Geräusch erkannt",
     "stt_local": "lokal",
     "stt_cloud": "Cloud",
@@ -303,6 +306,7 @@
         "menu_options": {
           "card": "🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard)",
           "reachability": "🌐 Erreichbarkeit auf allen HA-Seiten",
+          "babyphone": "👶 Babyphone (experimentell)",
           "screen_share": "🖥️ Bildschirmfreigabe",
           "cameras": "📷 Kameras",
           "init": "↩ Zurück"
@@ -353,6 +357,15 @@
           "privacy": "🛡️ Datenschutz & Speicherdauer",
           "statistics": "📊 Anrufbuch & Statistik",
           "init": "↩ Zurück"
+        }
+      },
+      "babyphone": {
+        "title": "Babyphone (experimentell)",
+        "description": "Optional für alle Babyphones. Beim Bestätigen muss der Sensor eingeschaltet sein. Eigenständige Alarme laufen bei Verbindungsabbruch weiter, bis die Kamera zurückkehrt, du per Dienst stoppst oder die Integration neu lädt.",
+        "data": {
+          "mode": "Frigate-Modus",
+          "sensor": "Audio-Binärsensor",
+          "back": "↩ Zurück"
         }
       },
       "screen_share": {
@@ -1075,6 +1088,7 @@
       "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht. Läuft sie?",
       "phone_invalid_auth": "Die App lehnt das Geheimnis ab. Es muss dasselbe sein wie in den App-Optionen.",
       "camera_stream_name": "Gib einen lokalen go2rtc-Streamnamen ein, zum Beispiel eingang_hd.",
+      "babyphone_sensor_required": "Wähle einen Audio-Binärsensor.",
       "camera_entity_invalid": "Wähle eine Kamera-Entität aus.",
       "door_pipeline_missing": "Bitte eine Assist-Pipeline auswählen.",
       "dialog_replies_invalid": "Bis zu vier Zeilen mit jeweils 1 bis 100 Zeichen eingeben.",
@@ -1225,6 +1239,13 @@
         "all": "Alle",
         "admins": "Nur Admins",
         "selected": "Ausgewählte HA-Benutzer"
+      }
+    },
+    "babyphone_mode": {
+      "options": {
+        "off": "Aus",
+        "confirm": "Browseralarme bestätigen",
+        "trigger": "Zusätzlich eigenständig auslösen"
       }
     },
     "screen_quality": {

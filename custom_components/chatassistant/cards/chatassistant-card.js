@@ -9877,12 +9877,16 @@ class CaNoiseDetector {
     this.next = 0;
   }
 
-  sample(samples, now) {
+  loud(samples) {
     let power = 0;
     for (const value of samples) power += value * value;
+    return Math.sqrt(power / samples.length) >= this.threshold;
+  }
+
+  sample(samples, now) {
     if (now - this.last > 500) this.since = null;
     this.last = now;
-    if (Math.sqrt(power / samples.length) < this.threshold) {
+    if (!this.loud(samples)) {
       this.since = null;
       return false;
     }
@@ -9890,6 +9894,109 @@ class CaNoiseDetector {
     if (now - this.since < this.duration || now < this.next) return false;
     this.next = now + this.cooldown;
     return true;
+  }
+}
+
+// Only consecutive, full seconds above the minimum score count.
+// Keep the lowest score so HA can check the same rule without receiving audio.
+class CaCryDetector extends CaNoiseDetector {
+  constructor(options) {
+    super(options);
+    this.required = Math.max(2, options.duration);
+    this.reset();
+  }
+
+  reset() {
+    this.seconds = 0;
+    this.minimum = 1;
+  }
+
+  classify(score, now) {
+    if (now - this.last > 1600) this.reset();
+    this.last = now;
+    if (!Number.isFinite(score) || score < 0.30) {
+      this.reset();
+      return null;
+    }
+    this.minimum = Math.min(this.minimum, score);
+    if (++this.seconds < this.required || now < this.next) return null;
+    this.next = now + this.cooldown;
+    return { trigger: 'yamnet', score: this.minimum, seconds: this.seconds };
+  }
+}
+
+// The worklet assembles uninterrupted mono samples. Only loud windows go to
+// the classifier worker. Never send PCM, recordings or labels to a server.
+class CaCryMonitor {
+  constructor(session, options, report, status) {
+    this.detect = new CaCryDetector(options);
+    this.session = session;
+    this.report = report;
+    this.status = status;
+  }
+
+  async start() {
+    const { context, input } = this.session;
+    const url = file => `/chatassistant_card/babyphone/${file}?v=${encodeURIComponent(CA_VERSION)}`;
+    const fallback = () => this.fallback();
+    try {
+      this.deadline = setTimeout(fallback, 20000);
+      await context.audioWorklet.addModule(url('pcm.js'));
+      if (this.closed) return;
+      const worker = this.worker = new Worker(url('classifier.js'));
+      worker.onerror = fallback;
+      worker.onmessage = ({ data }) => {
+        if (this.closed || data.failed) return fallback();
+        clearTimeout(this.deadline);
+        if (data.ready) {
+          try {
+            const pcm = this.pcm = new AudioWorkletNode(context, 'babyphone-pcm', {
+              channelCount: 1, channelCountMode: 'explicit',
+            });
+            pcm.onprocessorerror = fallback;
+            pcm.port.onmessage = event => this.window(event.data);
+            input.connect(pcm);
+            this.connected = true;
+            pcm.connect(context.destination); // output is silent
+            this.status('yamnet');
+          } catch { fallback(); }
+          return;
+        }
+        this.busy = false;
+        if (context.state !== 'running' || this.skip) return this.detect.reset();
+        const evidence = this.detect.classify(data.score, performance.now());
+        if (evidence) this.report(evidence);
+      };
+    } catch { fallback(); }
+  }
+
+  window(samples) {
+    if (this.closed) return;
+    if (this.busy || !this.detect.loud(samples)) {
+      this.skip = true;
+      this.detect.reset();
+      return;
+    }
+    this.skip = false;
+    this.busy = true;
+    this.deadline = setTimeout(() => this.fallback(), 5000);
+    this.worker.postMessage(samples, [samples.buffer]);
+  }
+
+  fallback() {
+    if (this.closed) return;
+    this.close();
+    this.status('level');
+  }
+
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    clearTimeout(this.deadline);
+    this.worker?.terminate();
+    this.pcm?.port.close();
+    this.pcm?.disconnect();
+    if (this.connected) this.session.input.disconnect(this.pcm);
   }
 }
 
@@ -10058,14 +10165,35 @@ class CaBabyphone {
       };
       ctx.onstatechange = updateStatus;
       updateStatus();
-      session.timer = setInterval(() => {
-        if (ctx.state !== 'running') return;
-        analyser.getFloatTimeDomainData(samples);
-        if (detector.sample(samples, performance.now())) {
-          this.send('noise', { token }).then(ok => { if (!ok) this.fail(session); }, () => this.fail(session));
+      if (!await this.send('ready', { token })) return this.fail(session);
+      if (this.session !== session) return;
+      const info = document.createElement('p');
+      info.setAttribute('role', 'status');
+      info.textContent = caT('Lokale Weinerkennung lädt …');
+      resume.after(info);
+      const report = evidence => {
+        this.send('noise', { token, ...evidence }).then(ok => {
+          if (!ok) this.fail(session);
+          if (ok === 'unconfirmed') {
+            // No alert was sent. Check again if the sound continues.
+            detector.next = performance.now() + 1000;
+            session.cry.detect.next = detector.next;
+          }
+        }, () => this.fail(session));
+      };
+      session.cry = new CaCryMonitor(session, options, report, mode => {
+        if (mode === 'yamnet') {
+          info.textContent = caT('Weinerkennung aktiv (YAMNet)');
+          return;
         }
-      }, 100);
-      if (!await this.send('ready', { token })) this.fail(session);
+        info.textContent = caT('Weinerkennung nicht verfügbar. Alarm nach Lautstärke.');
+        session.timer = setInterval(() => {
+          if (ctx.state !== 'running') return;
+          analyser.getFloatTimeDomainData(samples);
+          if (detector.sample(samples, performance.now())) report({ trigger: 'level' });
+        }, 100);
+      });
+      void session.cry.start();
       if (navigator.wakeLock && this.session === session) {
         navigator.wakeLock.request('screen').then(lock => {
           if (this.session === session) session.lock = lock;
@@ -10090,8 +10218,10 @@ class CaBabyphone {
       this.alertToken = e.token;
       this.card._audioSynth?.playRingChime(caRingtonePref('call'), true);
       this.alert?.close();
-      const d = this.alert = this.panel(`<p role="alert">${caT('Geräusch erkannt')} · ${caEscape(this.name(e.source))}</p>
-        ${this.session ? '' : `<button data-watch>${caT('Ansehen und hören')}</button>`}`);
+      const reason = e.trigger === 'frigate' ? caT('Audioalarm (Frigate)')
+        : e.trigger === 'yamnet' ? caT('Weinen erkannt (YAMNet)') : caT('Geräusch erkannt (Lautstärke)');
+      const d = this.alert = this.panel(`<p role="alert">${reason} · ${caEscape(this.name(e.source))}</p>
+        ${this.session || e.live === false ? '' : `<button data-watch>${caT('Ansehen und hören')}</button>`}`);
       const watch = d.querySelector('[data-watch]');
       if (watch) watch.onclick = () => { d.close(); this.watch(e.source, e.token); };
       return;
@@ -10159,6 +10289,7 @@ class CaBabyphone {
     clearTimeout(s.timeout);
     for (const peer of this.peers.keys()) this.drop(peer);
     s.stream?.getTracks().forEach(t => t.stop());
+    s.cry?.close();
     s.input?.disconnect();
     s.context?.close();
     s.lock?.release();
@@ -30243,7 +30374,12 @@ function caEnTexts() {
     'Geräuscherkennung aktivieren': 'Enable noise detection',
     '🔴 Kamera und Mikrofon aktiv': '🔴 Camera and microphone active',
     '🔴 Kamera und Mikrofon aktiv · Geräuscherkennung pausiert': '🔴 Camera and microphone active · Noise detection paused',
-    'Geräusch erkannt': 'Noise detected',
+    'Lokale Weinerkennung lädt …': 'Loading local crying detection …',
+    'Weinerkennung aktiv (YAMNet)': 'Crying detection active (YAMNet)',
+    'Weinerkennung nicht verfügbar. Alarm nach Lautstärke.': 'Crying detection unavailable. Using volume alerts.',
+    'Audioalarm (Frigate)': 'Audio alert (Frigate)',
+    'Weinen erkannt (YAMNet)': 'Crying detected (YAMNet)',
+    'Geräusch erkannt (Lautstärke)': 'Noise detected (volume)',
     'Navigation anpassen': 'Customize navigation',
     'Anpassen': 'Customize',
     '{0} von {1} Reitern sichtbar': '{0} of {1} tabs visible',

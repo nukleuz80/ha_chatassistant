@@ -163,6 +163,9 @@ __all__ = [
         vol.Optional("peer"): str,
         vol.Optional("token"): vol.All(str, vol.Length(max=64)),
         vol.Optional("sdp"): vol.All(str, vol.Length(max=65536)),
+        vol.Optional("trigger"): vol.In(["level", "yamnet"]),
+        vol.Optional("score"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
+        vol.Optional("seconds"): vol.All(int, vol.Range(min=1)),
         **BABYPHONE_OPTIONS,
     }
 )

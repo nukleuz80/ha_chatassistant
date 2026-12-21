@@ -10,8 +10,8 @@ const source = fs.readFileSync(path.join(__dirname,
 const code = source.slice(source.indexOf('class CaNoiseDetector'), source.indexOf('class ChatAssistantCard extends'));
 
 function load(globals = {}) {
-  const ctx = { clearInterval, clearTimeout, window: new EventTarget(), crypto: globalThis.crypto, ...globals };
-  vm.runInNewContext(code + '\nObject.assign(this, { CaNoiseDetector, CaBabyphone });', ctx);
+  const ctx = { clearInterval, clearTimeout, setTimeout, CA_VERSION: "test", window: new EventTarget(), crypto: globalThis.crypto, ...globals };
+  vm.runInNewContext(code + '\nObject.assign(this, { CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor });', ctx);
   return ctx;
 }
 
@@ -82,4 +82,127 @@ test('two viewers get separate local send-only connections and leaving closes on
   await monitor.event({ action: 'leave', token: 'live', peer: 'a' });
   assert.deepEqual(closed, [first]);
   assert.deepEqual([...monitor.peers.keys()], ['b']);
+});
+
+test('YAMNet requires consecutive scores, resets after pauses and limits repeat alerts', () => {
+  const { CaCryDetector } = load();
+  const cry = new CaCryDetector(options);
+  assert.equal(cry.classify(0.9, 0), null);
+  assert.equal(cry.classify(0.29, 1000), null);
+  assert.equal(cry.classify(0.85, 2000), null);
+  assert.equal(cry.classify(0.3, 5000), null);
+  const event = cry.classify(0.5, 6000);
+  assert.equal(event.trigger, 'yamnet');
+  assert.equal(event.score, 0.3);
+  assert.equal(event.seconds, 2);
+  for (let t = 7000; t < 11000; t += 1000) assert.equal(cry.classify(0.9, t), null);
+  assert.equal(cry.classify(0.9, 11000).trigger, 'yamnet');
+  const longer = new CaCryDetector({ ...options, duration: 3 });
+  assert.equal(longer.classify(1, 0), null);
+  assert.equal(longer.classify(1, 1000), null);
+  assert.equal(longer.classify(1, 2000).seconds, 3);
+});
+
+test('local classifier loads on start, prefilters silence and falls back once on failure', async () => {
+  const urls = [], sent = [], modes = [], events = [];
+  let worker, terminated = 0, disconnected = 0, time = 0;
+  const { CaCryMonitor } = load({
+    performance: { now: () => time },
+    Worker: class {
+      constructor(url) { urls.push(url); worker = this; }
+      postMessage(data) { sent.push(data); }
+      terminate() { terminated++; }
+    },
+    AudioWorkletNode: class {
+      constructor() { this.port = { close() {} }; }
+      connect() {}
+      disconnect() { disconnected++; }
+    },
+  });
+  const session = {
+    context: { state: 'running', audioWorklet: { addModule: url => urls.push(url) } },
+    input: { connect() {}, disconnect() {} },
+  };
+  const monitor = new CaCryMonitor(session, options, e => events.push(e), m => modes.push(m));
+  assert.equal(urls.length, 0);
+  await monitor.start();
+  assert.deepEqual(urls, ['/chatassistant_card/babyphone/pcm.js?v=test',
+    '/chatassistant_card/babyphone/classifier.js?v=test']);
+  worker.onmessage({ data: { ready: true } });
+  for (const sample of [0.1, 0, 0.1, 0.1]) {
+    time += 1000;
+    monitor.pcm.port.onmessage({ data: Float32Array.of(sample) });
+    if (sample) worker.onmessage({ data: { score: 0.8 } });
+  }
+  assert.equal(sent.length, 3);
+  assert.equal(events.length, 1);
+  assert.deepEqual(Object.keys(events[0]), ['trigger', 'score', 'seconds']);
+  worker.onmessage({ data: { failed: true } });
+  worker.onerror();
+  monitor.close();
+  assert.deepEqual(modes, ['yamnet', 'level']);
+  assert.equal(terminated, 1);
+  assert.equal(disconnected, 1);
+});
+
+test('a failed or cancelled worklet load cannot leave a classifier running', async () => {
+  const { CaCryMonitor } = load();
+  const modes = [];
+  const monitor = new CaCryMonitor({ context: {} }, options, null, m => modes.push(m));
+  await monitor.start();
+  assert.deepEqual(modes, ['level']);
+  const cancelled = new CaCryMonitor({
+    context: { audioWorklet: { addModule: async () => {} } },
+  }, options, null, m => modes.push(m));
+  const pending = cancelled.start();
+  cancelled.close();
+  await pending;
+  assert.deepEqual(modes, ['level']);
+});
+
+test('the classifier uses only the bundled, versioned cry model and its two classes', async () => {
+  const script = fs.readFileSync(path.join(__dirname,
+    '../custom_components/chatassistant/cards/babyphone/classifier.js'), 'utf8');
+  const root = 'https://test.invalid/chatassistant_card/babyphone/';
+  const messages = [];
+  const ctx = {
+    URL, location: new URL(root + 'classifier.js?v=fixture'),
+    self: { postMessage: m => messages.push(m) },
+    loadModule(url) {
+      assert.equal(url, root + 'audio_bundle.mjs?v=fixture');
+      return { AudioClassifier: { createFromOptions(files, opts) {
+        assert.equal(files.wasmLoaderPath, root + 'audio_wasm_nosimd_internal.js?v=fixture');
+        assert.equal(files.wasmBinaryPath, root + 'audio_wasm_nosimd_internal.wasm?v=fixture');
+        assert.equal(opts.baseOptions.modelAssetPath, root + 'yamnet.tflite?v=fixture');
+        assert.deepEqual([...opts.categoryAllowlist], ['Baby cry, infant cry', 'Crying, sobbing']);
+        return { classify(samples, rate) {
+          assert.equal(samples.length, 46800);
+          assert.equal(rate, 48000);
+          return [{ classifications: [{ categories: [{ score: 0.3 }, { score: 0.7 }] }] }];
+        } };
+      } } };
+    },
+  };
+  await vm.runInNewContext(script.replace('await import(', 'await loadModule('), ctx);
+  assert.equal(messages[0].ready, true);
+  ctx.self.onmessage({ data: new Float32Array(48000) });
+  assert.equal(messages[1].score, 0.7);
+});
+
+test('the PCM worklet preserves partial audio blocks across one-second boundaries', () => {
+  const script = fs.readFileSync(path.join(__dirname,
+    '../custom_components/chatassistant/cards/babyphone/pcm.js'), 'utf8');
+  const chunks = [];
+  let processor;
+  vm.runInNewContext(script, {
+    sampleRate: 5,
+    AudioWorkletProcessor: class {
+      constructor() { this.port = { postMessage: buffer => chunks.push([...buffer]) }; }
+    },
+    registerProcessor(name, Processor) { processor = new Processor(); },
+  });
+  for (let i = 0; i < 12; i += 3) {
+    processor.process([[Float32Array.of(i, i + 1, i + 2)]]);
+  }
+  assert.deepEqual(chunks, [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9]]);
 });

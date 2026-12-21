@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 else:
     import voluptuous as vol
 
+from homeassistant.core import Event, EventStateChangedData
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -61,6 +62,7 @@ class Monitor:
     options: dict[str, Any]
     pending: asyncio.TimerHandle | None = None
     ready: bool = False
+    sleeping: bool = False
     next_alert: float = 0
 
 
@@ -71,6 +73,28 @@ class Babyphones:
         self.manager = manager
         self.sessions: dict[str, Monitor] = {}
         self.noise: asyncio.TimerHandle | None = None
+
+        self.noise_source: str | None = None
+        self.frigate_mode = "off"
+        self.frigate_sensor = ""
+
+    def configure(self, options: dict[str, Any]) -> None:
+        """Read the optional Frigate settings on entry setup."""
+        self.frigate_sensor = options.get("sensor", "")
+        self.frigate_mode = options.get("mode", "off") if self.frigate_sensor else "off"
+
+    async def frigate_changed(self, event: Event[EventStateChangedData]) -> None:
+        """Only rising edges count, never attribute updates or restored states."""
+        old, new = event.data["old_state"], event.data["new_state"]
+        if not old or old.state != "off" or not new or new.state != "on":
+            return
+        await asyncio.gather(
+            *(
+                self.alert(source, session, "frigate")
+                for source, session in self.sessions.items()
+                if session.ready or session.sleeping
+            )
+        )
 
     def _send(self, station: str, action: str, **data: Any) -> None:
         self.manager.send_to_station(
@@ -128,11 +152,26 @@ class Babyphones:
             if not self.sessions and self.noise:
                 self.noise.cancel()
                 self.noise = None
+                self.noise_source = None
             async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
 
-    def disconnect(self, station: str) -> None:
+    def disconnect(self, station: str, *, sleeping: bool = False) -> None:
         """Never pass a viewing grant on to a replacement connection."""
-        self.stop(station)
+        session = self.sessions.get(station)
+        if (
+            sleeping
+            and self.frigate_mode == "trigger"
+            and session
+            and (session.ready or session.sleeping)
+        ):
+            # Keep alert routes only. No stream access until a fresh start.
+            session.sleeping = True
+            session.ready = False
+            for key in session.targets:
+                self._send(key, "stop", source=station, token=session.token)
+            async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
+        else:
+            self.stop(station)
         for source, session in self.sessions.items():
             if station in session.targets:
                 session.targets.remove(station)
@@ -157,7 +196,7 @@ class Babyphones:
             return True
         source = msg.get("source", sender)
         session = self.sessions.get(source)
-        if not session or session.token != token:
+        if not session or session.sleeping or session.token != token:
             return False
         if sender == source:
             if action == "stop":
@@ -170,7 +209,18 @@ class Babyphones:
                 async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
                 return True
             if session.ready and action == "noise":
-                await self.alert(source, session)
+                trigger = msg.get("trigger", "level")
+                if trigger == "yamnet" and (
+                    msg.get("score", 0) < 0.30
+                    or msg.get("seconds", 0) < max(2, session.options["duration"])
+                ):
+                    return False
+                if (
+                    self.frigate_mode == "confirm"
+                    and not self.manager.hass.states.is_state(self.frigate_sensor, "on")
+                ):
+                    return "unconfirmed"
+                await self.alert(source, session, trigger)
                 return True
             peer = msg.get("peer", "")
             if not session.ready or peer not in session.targets or action != "offer":
@@ -190,28 +240,37 @@ class Babyphones:
 
     def _clear_noise(self) -> None:
         self.noise = None
+        self.noise_source = None
         async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
 
-    async def alert(self, source: str, session: Monitor) -> None:
+    async def alert(self, source: str, session: Monitor, trigger: str) -> None:
         """Apply cooldown before any await, independently per source."""
         now = monotonic()
-        if now < session.next_alert:
+        if self.sessions.get(source) is not session or now < session.next_alert:
             return
         opts = session.options
         session.next_alert = now + opts["cooldown"]
         hass = self.manager.hass
         if self.noise:
             self.noise.cancel()
+        self.noise_source = trigger
         self.noise = hass.loop.call_later(5, self._clear_noise)
         async_dispatcher_send(hass, SIGNAL_MONITOR)
         for key in session.targets:
-            self._send(key, "alert", source=source, token=session.token)
+            self._send(
+                key,
+                "alert",
+                source=source,
+                token=session.token,
+                trigger=trigger,
+                live=session.ready,
+            )
         if not any(opts.get(k) for k in ("phones", "echo", "watch")):
             return
         strings = await async_get_translations(
             hass, hass.config.language, "common", [DOMAIN]
         )
-        message = strings[f"component.{DOMAIN}.common.babyphone_noise"]
+        message = strings[f"component.{DOMAIN}.common.babyphone_{trigger}"]
         routes: list[tuple[str, str, dict[str, Any]]] = [
             ("notify", phone, {"message": message}) for phone in set(opts["phones"])
         ]

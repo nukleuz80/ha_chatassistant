@@ -86,6 +86,7 @@ async def test_monitor(hass: HomeAssistant, hass_ws_client: Any) -> None:
             assert await command(a, "noise", token=token)
     await hass.async_block_till_done()
     assert sound.is_on
+    assert sound.extra_state_attributes == {"source": "level"}
     assert len(calls) == 6
     for card, count in ((b, 2), (c, 2), (d, 0)):
         await card.drain()
@@ -131,3 +132,121 @@ async def test_monitor_disconnect(hass: HomeAssistant, hass_ws_client: Any) -> N
     assert monitors.noise is None
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert not monitors.sessions
+
+
+@pytest.mark.parametrize("mode", ["confirm", "trigger"])
+async def test_frigate(hass: HomeAssistant, hass_ws_client: Any, mode: str) -> None:
+    sensor = "binary_sensor.test_audio"
+    hass.states.async_set(sensor, "off")
+    entry = await _setup(hass, babyphone={"sensor": sensor, "mode": mode})
+    manager = entry.runtime_data.session_manager
+    sound = BabyphoneSensor(manager, entry.entry_id, "babyphone_noise")
+    active = BabyphoneSensor(manager, entry.entry_id, "babyphone_active")
+    assert active.extra_state_attributes == {}
+    calls = []
+    hass.services.async_register("notify", "mobile_app_test", calls.append)
+    a = await _card(hass_ws_client, "st_a", "A")
+    b = await _card(hass_ws_client, "st_b", "B")
+    await hass.services.async_call(
+        "chatassistant",
+        "babyphone",
+        {
+            "station_id": "st_a",
+            "active": True,
+            "targets": ["st_b"],
+            "phones": ["mobile_app_test"],
+            "duration": 3,
+        },
+        blocking=True,
+    )
+    await a.drain()
+    token = a.of("babyphone")[-1]["token"]
+    assert await command(a, "ready", token=token)
+    detection = {"token": token, "trigger": "yamnet", "seconds": 3, "score": 0.30}
+    for bad in ({"score": 0.299}, {"seconds": 2}):
+        assert not await command(a, "noise", **(detection | bad))
+    assert not sound.is_on
+    if mode == "confirm":
+        assert await command(a, "noise", **detection) == "unconfirmed"
+        hass.states.async_set(sensor, "on")
+        await hass.async_block_till_done()
+        assert not sound.is_on
+        assert await command(a, "noise", **detection)
+        expected = "yamnet"
+    else:
+        hass.states.async_set(sensor, "off", {"test": True})
+        await hass.async_block_till_done()
+        assert not sound.is_on
+        manager.unregister_station("st_a")
+        assert not active.is_on and await command(b, "list") == {}
+        hass.states.async_set(sensor, "on")
+        await hass.async_block_till_done()
+        expected = "frigate"
+    assert sound.is_on and sound.extra_state_attributes == {"source": expected}
+    await b.drain()
+    alert = b.of("babyphone")[-1]
+    assert alert["trigger"] == expected and alert["live"] == (mode == "confirm")
+    assert expected in calls[0].data["message"].lower()
+    hass.states.async_set(sensor, "off")
+    hass.states.async_set(sensor, "on")
+    await hass.async_block_till_done()
+    assert len(calls) == 1
+    await hass.services.async_call(
+        "chatassistant",
+        "babyphone",
+        {"station_id": "st_a", "active": False},
+        blocking=True,
+    )
+    assert not sound.is_on and sound.extra_state_attributes == {"source": None}
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    hass.states.async_set(sensor, "off")
+    hass.states.async_set(sensor, "on")
+    await hass.async_block_till_done()
+    assert len(calls) == 1
+
+
+async def test_frigate_options(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    api = hass.config_entries.options
+    flow = await api.async_init(entry.entry_id)
+    key = flow["flow_id"]
+    await api.async_configure(key, {"next_step_id": "house"})
+    form = await api.async_configure(key, {"next_step_id": "babyphone"})
+    assert form["data_schema"]({})["mode"] == "off"
+    error = await api.async_configure(key, {"mode": "confirm"})
+    assert error["errors"] == {"sensor": "babyphone_sensor_required"}
+    settings = {"mode": "trigger", "sensor": "binary_sensor.test"}
+    await api.async_configure(key, settings)
+    await hass.async_block_till_done()
+    assert entry.options["babyphone"] == settings
+
+
+async def test_local_classifier_files(hass: HomeAssistant, hass_client: Any) -> None:
+    """The card's route serves the model and scripts with matching cache policy."""
+    await _setup(hass)
+    client = await hass_client()
+    root = "/chatassistant_card/"
+    card = await client.get(root + "chatassistant-card.js?v=test")
+    assert card.status == 200
+    await card.read()
+    for name in (
+        "classifier.js",
+        "pcm.js",
+        "audio_bundle.mjs",
+        "audio_wasm_nosimd_internal.js",
+        "audio_wasm_nosimd_internal.wasm",
+        "yamnet.tflite",
+        "LICENSE",
+        "NOTICE",
+    ):
+        response = await client.get(f"{root}babyphone/{name}?v=test")
+        assert response.status == 200
+        assert response.headers.get("Cache-Control") == card.headers.get("Cache-Control")
+        content = await response.read()
+        if name.endswith(".wasm"):
+            assert content.startswith(b"\0asm")
+        if name.endswith(".tflite"):
+            assert content[4:8] == b"TFL3" and b"Baby cry, infant cry" in content
+        if name.endswith((".js", ".mjs")):
+            assert "javascript" in response.content_type
+            assert b"https://" not in content

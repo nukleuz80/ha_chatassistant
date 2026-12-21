@@ -19,6 +19,8 @@ from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -632,7 +634,7 @@ _MENUS = {
         "data_privacy",
         "finish",
     ],
-    "house": ["card", "reachability", "screen_share", "cameras"],
+    "house": ["card", "reachability", "screen_share", "babyphone", "cameras"],
     "notifications": ["push", "announce", "read_aloud"],
     "doors": ["doorbell", "door_assistant"],
     "messengers": [
@@ -818,6 +820,35 @@ class ChatAssistantOptionsFlow(
             )
         return self.async_show_form(
             step_id="door_assistant", data_schema=vol.Schema(schema), errors=errors
+        )
+
+    async def async_step_babyphone(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Optionally confirm browser detections or trigger alerts via Frigate."""
+        settings = self.config_entry.options.get("babyphone", {})
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self._read_form(user_input)
+            if user_input["mode"] == "off" or user_input.get("sensor"):
+                return self._save({"babyphone": user_input})
+            errors["sensor"] = "babyphone_sensor_required"
+            settings = user_input
+        return self.async_show_form(
+            step_id="babyphone",
+            errors=errors,
+            data_schema=vol.Schema(
+                {
+                    vol.Required("mode", default=settings.get("mode", "off")):
+                        SelectSelector(SelectSelectorConfig(
+                            options=["off", "confirm", "trigger"],
+                            translation_key="babyphone_mode",
+                        )),
+                    vol.Optional(
+                        "sensor", description={"suggested_value": settings.get("sensor")}
+                    ): EntitySelector(EntitySelectorConfig(domain="binary_sensor")),
+                }
+            ),
         )
 
     async def async_step_screen_share(

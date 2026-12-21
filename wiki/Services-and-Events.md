@@ -37,7 +37,7 @@ data:
 | `targets` | No | `[]` | Connected local stations for video, audio and ringing |
 | `dark` | No | `false` | Dim the display except for status and controls |
 | `sensitivity` | No | 60 | 1–100, higher detects quieter sounds |
-| `duration` | No | 2 | Minimum duration in seconds (1–30) |
+| `duration` | No | 2 | Minimum duration in seconds (1–30, at least 2 for YAMNet) |
 | `cooldown` | No | 60 | Alert interval in seconds (5–3600) |
 | `phones` | No | `[]` | List of external push services starting with `mobile_app_` without `notify.` |
 | `echo` | No | `[]` | List of media players for Alexa announcements |

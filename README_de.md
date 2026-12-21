@@ -45,7 +45,9 @@ Aktiviere **Lokale Linkvorschau abrufen**, damit Home Assistant bei Bedarf Linkv
 
 Öffne die Karte auf beiden Geräten über HTTPS. Wähle auf der Kamerastation **Babyphone** und markiere die Stationen, die zusehen dürfen und bei Geräuschen klingeln sollen. Tippe auf **Babyphone starten** und erlaube Kamera und Mikrofon. Zum Zuschauen öffnest du auf einer ausgewählten Station **Babyphone → Ansehen und hören**. Bild und Ton laufen direkt über lokales WebRTC. Nach einem Verbindungsabbruch musst du die Station erneut freigeben, indem du das Babyphone neu startest.
 
-**Bildschirm abdunkeln** lässt Status und Stopptaste sichtbar. Lass die Seite im Vordergrund und das Gerät entsperrt. Prüfe vorab Ton und Alarm, besonders nach einem Dienststart. Browser können die Geräuscherkennung oder Wiedergabe bis zum Antippen pausieren. Die Erkennung reagiert auf Lautstärke und kann Weinen mit anderen Geräuschen verwechseln. Verlasse dich zur Aufsicht nicht allein darauf.
+**Bildschirm abdunkeln** lässt Status und Stopptaste sichtbar. Lass die Seite im Vordergrund und das Gerät entsperrt. Prüfe vorab Ton und Alarm, besonders nach einem Dienststart. Browser können die Geräuscherkennung oder Wiedergabe bis zum Antippen pausieren. Die Erkennung kann Weinen überhören oder andere Geräusche verwechseln. Verlasse dich zur Aufsicht nicht allein darauf.
+
+Beim Start lädt die Kamera das mitgelieferte YAMNet-Modell lokal. Laute Geräusche führen nur bei erkanntem Weinen über mindestens zwei Sekunden zum Alarm. Fällt die Erkennung aus, zeigt die Karte den Wechsel auf Lautstärke an. Unter **Hausfunk & Karte → Babyphone** kann ein Frigate-Binärsensor Alarme bestätigen oder zusätzlich selbst auslösen.
 
 Empfindlichkeit, Mindestdauer und Alarmpause sind einstellbar. Am Hub kannst du die Binärsensoren für Aktivität und Geräusch (5 Sekunden) einschalten. Über [`chatassistant.babyphone`](https://github.com/nukleuz80/ha_chatassistant/wiki/Dienste-und-Ereignisse#chatassistantbabyphone) können Administratoren starten, stoppen und optional eine allgemeine Meldung per Handy-Push, Xplora oder Echo senden. Diese externen Kanäle sind ab Werk aus.
 

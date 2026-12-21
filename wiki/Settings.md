@@ -1,6 +1,6 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Einstellungen)
 
-Open the 22 settings pages under **Settings → Devices & services → ChatAssistant → Configure**. The tables show the defaults before you save a choice. When you reopen a form, saved values or detected devices may be prefilled.
+Open the 23 settings pages under **Settings → Devices & services → ChatAssistant → Configure**. The tables show the defaults before you save a choice. When you reopen a form, saved values or detected devices may be prefilled.
 
 **🌍 Leaves your home** marks settings that can send data outside your home. [Privacy & GDPR](Privacy-and-GDPR)
 
@@ -14,7 +14,7 @@ Expand **Advanced** for door assistant transcripts, the conference announcement 
 
 | Main menu | Pages and step IDs |
 | --- | --- |
-| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 📷 Cameras (`cameras`) |
+| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 📷 Cameras (`cameras`) |
 | 🔔 Notifications & announcements | 📱 Push to phones (with reply buttons) (`push`) · 📢 Echo announcements & user names (`announce`) · 🔊 Read aloud (voice & speakers) (`read_aloud`) |
 | 🚪 Doorbell | 🔔 Doorbell image & live view (`doorbell`) · 🤖 AI door assistant (`door_assistant`) |
 | 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · ⌚ Xplora sharing (`xplora_access`) |
@@ -84,6 +84,17 @@ Home Assistant checks permission each time you share. When you [share from the c
 | **Selected HA users** (`users`) | None | Choose which accounts can share when you select this restriction. |
 | **Quality** (`quality`) | Sharp (1080p, 15 fps) | Choose **Sharp (1080p, 15 fps)** for text or **Smooth (720p, 30 fps)** for motion. |
 | **Share audio** (`audio`) | Off | Allows audio only in Chrome on a PC. Share a different tab from the call to avoid feedback. |
+
+### 👶 Baby monitor (experimental) (`babyphone`)
+
+YAMNet checks each sufficiently loud second in the browser for baby crying or sobbing. Each second must score at least 0.30 for at least two consecutive seconds. A longer configured minimum duration also applies here. Only a loading or processing failure switches to volume alerts. The model and runtime load from your own HA instance on start. Detection can confuse sounds or miss crying.
+
+| Field | Default | Effect and prerequisites |
+| --- | --- | --- |
+| **Frigate mode** (`mode`) | Off | **Confirm browser alerts** requires the sensor to be on at the time of detection. **Also trigger independently** also alerts on each off-to-on transition outside the shared cooldown. |
+| **Audio binary sensor** (`sensor`) | None | Both modes require a `binary_sensor` for the desired sound. The setting applies to all baby monitors. |
+
+In independent mode, only alert routes stay active when the camera disconnects. The video stream ends. Registering the camera station again, [stopping via the action](Services-and-Events#chatassistantbabyphone) or reloading the integration disarms those routes. Notifications and the optional noise sensor's `source` attribute identify the trigger during an alert (`yamnet`, `level` or `frigate`).
 
 ## 4. 📱 Push to phones (with reply buttons) (`push`)
 

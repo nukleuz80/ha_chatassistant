@@ -37,7 +37,7 @@ data:
 | `targets` | Nein | `[]` | Verbundene lokale Stationen für Bild, Ton und Klingeln |
 | `dark` | Nein | `false` | Anzeige bis auf Status und Bedienelemente abdunkeln |
 | `sensitivity` | Nein | 60 | 1–100, höher reagiert auf leisere Geräusche |
-| `duration` | Nein | 2 | Mindestdauer in Sekunden (1–30) |
+| `duration` | Nein | 2 | Mindestdauer in Sekunden (1–30, bei YAMNet mindestens 2) |
 | `cooldown` | Nein | 60 | Alarmpause in Sekunden (5–3600) |
 | `phones` | Nein | `[]` | Liste externer Push-Dienste mit Präfix `mobile_app_` ohne `notify.` |
 | `echo` | Nein | `[]` | Liste von Mediaplayern für Alexa-Durchsagen |

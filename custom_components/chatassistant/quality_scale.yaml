@@ -35,6 +35,7 @@ rules:
       tests/ha/test_config_flow_coverage.py deckt ConfigFlow (user, import,
       card/card_view, single_instance_allowed) sowie alle 19 OptionsFlow-Schritte
       inkl. Validierungs-, Fehler-, Abbruch- und Login-Unterpfade ab.
+      test_babyphone.py prüft zusätzlich die Frigate-Auswahl und Validierung.
       test_door_dialog.py prüft die autonome Konfiguration im Klingelprofil
       einschließlich der zweisprachigen Schnellantworten und der Vier-Zeilen-Grenze.
   config-flow:
@@ -49,6 +50,8 @@ rules:
       manifest.json deklariert alle PyPI- und HA-Abhängigkeiten; PyPI-,
       Upstream-Quellen und optionale Add-on-Container-Images sind in
       docs/dependencies.md dokumentiert.
+      Die lokalen Babyphone-Dateien sind dort mit Quelle und Lizenz verlinkt.
+      cards/babyphone/NOTICE enthält die Prüfsummen.
   docs-actions:
     status: done
     comment: >-
@@ -144,6 +147,7 @@ rules:
     comment: >-
       __init__.py entlädt die Plattformen, entfernt Listener über async_on_unload
       und stoppt in _async_cleanup_entry_runtime auch laufende Manager und Timer.
+      Der Frigate-Listener ist an den Eintrag gebunden (test_babyphone.py).
       tests/ha/test_s_a1_messenger_unload.py und tests/ha/test_s_a2_unload_cleanup.py
       prüfen langsamen Start, Setup-Abbruch und erneutes Laden.
       tests/ha/test_assist_media.py prüft das Schließen lokaler AudioSockets
@@ -155,6 +159,8 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Beide Einstellungsseiten erläutern auch die optionalen Babyphone-Felder
+      mode und sensor einschließlich der Alarmierung bei Verbindungsabbruch.
       wiki/Einstellungen.md und wiki/Settings.md dokumentieren Standardwerte,
       Wirkung und Voraussetzungen der bisherigen 172 OptionsFlow-Felder (161 verschiedene
       Schlüssel). Der Abgleich mit options.step in strings.json und translations/de.json
@@ -209,6 +215,8 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      test_babyphone.py deckt in babyphone.py 162 von 162 Zeilen ab,
+      einschließlich Alarmpause, Quelle und Frigate bei getrennter Kamera.
       Das Artefakt ha-coverage aus CI-Lauf 50477062142 (dbbd729) belegt
       97,36 % Zeilenabdeckung (23 115 von 23 742 ausführbaren Zeilen).
       Alle damaligen 89 Module liegen einzeln über 95 %. Für door_audio.py,

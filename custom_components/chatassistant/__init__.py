@@ -15,7 +15,10 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_interval,
+)
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
@@ -178,6 +181,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         if not manager.phone.phonebook.loaded:
             await manager.phone.phonebook.async_load()
         manager.update_config(options)
+        monitors = manager.babyphones
+        monitors.configure(options.get("babyphone", {}))
+        if monitors.frigate_mode == "trigger":
+            entry.async_on_unload(
+                async_track_state_change_event(
+                    hass, [monitors.frigate_sensor], monitors.frigate_changed
+                )
+            )
         await manager.call_log.async_load()
         hub.stats.configure(
             bool(options.get(CONF_MESSAGE_STATS_ENABLED, False)),

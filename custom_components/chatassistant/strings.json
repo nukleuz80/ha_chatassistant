@@ -1,5 +1,8 @@
 {
   "common": {
+    "babyphone_level": "Baby monitor detected noise (volume)",
+    "babyphone_yamnet": "Baby monitor detected crying (YAMNet)",
+    "babyphone_frigate": "Baby monitor audio alert (Frigate)",
     "babyphone_noise": "Baby monitor detected noise",
     "stt_local": "local",
     "stt_cloud": "Cloud",
@@ -303,6 +306,7 @@
         "menu_options": {
           "card": "🧩 Show the card (sidebar page or dashboard)",
           "reachability": "🌐 Reachability on all HA pages",
+          "babyphone": "👶 Baby monitor (experimental)",
           "screen_share": "🖥️ Screen sharing",
           "cameras": "📷 Cameras",
           "init": "↩ Back"
@@ -353,6 +357,15 @@
           "privacy": "🛡️ Privacy & data retention",
           "statistics": "📊 Call log & statistics",
           "init": "↩ Back"
+        }
+      },
+      "babyphone": {
+        "title": "Baby monitor (experimental)",
+        "description": "Optional for all baby monitors. Confirmation requires an active sensor. Independent alerts continue if the camera disconnects, until it reconnects, you stop via the action or the integration reloads.",
+        "data": {
+          "mode": "Frigate mode",
+          "sensor": "Audio binary sensor",
+          "back": "↩ Back"
         }
       },
       "screen_share": {
@@ -1075,6 +1088,7 @@
       "phone_cannot_connect": "The app does not answer at this address and port. Is it running?",
       "phone_invalid_auth": "The app rejects the secret. It must be the same as in the app options.",
       "camera_stream_name": "Enter a local go2rtc stream name, for example entrance_hd.",
+      "babyphone_sensor_required": "Select an audio binary sensor.",
       "camera_entity_invalid": "Select a camera entity.",
       "door_pipeline_missing": "Please select an Assist pipeline.",
       "dialog_replies_invalid": "Enter up to four lines of 1 to 100 characters each.",
@@ -1225,6 +1239,13 @@
         "all": "Everyone",
         "admins": "Admins only",
         "selected": "Selected HA users"
+      }
+    },
+    "babyphone_mode": {
+      "options": {
+        "off": "Off",
+        "confirm": "Confirm browser alerts",
+        "trigger": "Also trigger independently"
       }
     },
     "screen_quality": {

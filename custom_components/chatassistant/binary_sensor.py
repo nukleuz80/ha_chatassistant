@@ -117,6 +117,13 @@ class BabyphoneSensor(ChatAssistantEntity, BinarySensorEntity):
             return monitors.noise is not None
         return any(s.ready for s in monitors.sessions.values())
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Expose the current trigger without station IDs or audio."""
+        if self._attr_device_class == BinarySensorDeviceClass.SOUND:
+            return {"source": self._manager.babyphones.noise_source}
+        return {}
+
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(
             async_dispatcher_connect(self.hass, SIGNAL_MONITOR, self.async_write_ha_state)
