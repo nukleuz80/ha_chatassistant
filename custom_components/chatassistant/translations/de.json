@@ -118,7 +118,7 @@
     "announce_volume_empty": "Ohne ausgewählte Echo-Geräte erfolgt keine Ansage.",
     "announce_volume_off": "Die Echo-Lautstärke bleibt unverändert.",
     "announce_volume_midnight": "Ohne Ruhezeit gilt ab 00:00 Uhr wieder der Tageswert.",
-    "bridge_invite": "{inviter} möchte dich zur Gruppe „{group}“ hinzufügen. Mitglieder: {members}. Gruppennachrichten erscheinen in diesem Chat und deine Antworten gehen an alle. Antworte JA zum Beitreten oder NEIN zum Ablehnen. Bei mehreren Einladungen zitiere die gewünschte Einladung. Sie gilt 7 Tage. Mit STOPP kannst du jederzeit austreten.",
+    "bridge_invite": "{inviter} möchte dich zur Gruppe „{group}“ hinzufügen. Mitglieder: {members}. Gruppennachrichten erscheinen in diesem Chat und deine Antworten gehen an alle. Antworte JA zum Beitreten oder NEIN zum Ablehnen. Bei mehreren Einladungen zitiere die gewünschte Einladung. Die Einladung gilt 7 Tage. Mit STOPP kannst du jederzeit austreten.",
     "bridge_admin": "Die Gruppenleitung",
     "bridge_joined": "{name} ist beigetreten.",
     "bridge_left": "{name} hat die Gruppe verlassen.",
