@@ -192,3 +192,72 @@ async def test_caption_skip_native(hass: HomeAssistant, monkeypatch: pytest.Monk
     reply = await client.receive_json()
     assert reply["success"] and reply["result"]["language"] == "en"
     assert len(ai.calls) == 1
+
+
+async def test_chat_auto_preference(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ai = FakeAI()
+    translator = await _setup(hass, monkeypatch, ai)
+    await translator.async_set_chat_language("telegram", "c1", "pl")
+    await translator.async_set_chat_auto("telegram", "c1", False)
+    await translator._store.async_flush()
+    translator.async_stop()
+    restored = translation_mod.Translator(hass)
+    restored.update_options({"translation_agent": AGENT})
+    restored.async_start()
+    try:
+        assert not await restored.async_chat_auto("telegram", "c1")
+        assert await restored.async_chat_language("telegram", "c1") == "pl"
+        assert await restored.async_chat_auto("telegram", "c2")
+        assert await restored.async_chat_auto("matrix", "c1")
+        message = {"id": "1", "chat_id": "c1", "text": "Hello there"}
+        async_dispatcher_send(
+            hass, SIGNAL_MESSENGER_EVENT,
+            {"type": "message", "module": "telegram", "message": message},
+        )
+        await hass.async_block_till_done()
+        assert ai.calls == []
+        result = await restored.async_translate_message(
+            "telegram", "c1", "1", message["text"]
+        )
+        assert result["text"] == "[de] Hello there"
+        assert len(ai.calls) == 1
+        await restored.async_forget("telegram", "c1", "1")
+        assert not await restored.async_chat_auto("telegram", "c1")
+        async_dispatcher_send(
+            hass, SIGNAL_MESSENGER_EVENT,
+            {"type": "chat_deleted", "module": "telegram", "chat_id": "c1"},
+        )
+        await hass.async_block_till_done()
+        assert await restored.async_chat_auto("telegram", "c1")
+        await restored._async_auto("telegram", "c1", "2", "Good morning")
+        assert len(ai.calls) == 2
+    finally:
+        restored.async_stop()
+
+
+async def test_chat_auto_websocket(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_ws_client: Any,
+    hass_read_only_access_token: str,
+) -> None:
+    await _setup(hass, monkeypatch, FakeAI())
+    request = {
+        "type": "chatassistant/translate/chat_auto",
+        "module": "telegram",
+        "chat_id": "c1",
+    }
+    guest = await hass_ws_client(hass, hass_read_only_access_token)
+    for index, fields in enumerate(({}, {"auto": False}), 1):
+        await guest.send_json({"id": index, **request, **fields})
+        assert (await guest.receive_json())["error"]["code"] == "unauthorized"
+
+    client = await hass_ws_client(hass)
+    for index, (fields, expected) in enumerate(
+        (({}, True), ({"auto": False}, False), ({}, False), ({"auto": True}, True)),
+        1,
+    ):
+        await client.send_json({"id": index, **request, **fields})
+        assert (await client.receive_json())["result"] == {"auto": expected}
