@@ -38,7 +38,7 @@ class Talkback:
 
 # Only the diagnostic service selects alternatives. The client increments
 # the P2P timestamp by 64 ms per write, even for 8 kHz or grouped frames.
-DEFAULT = Talkback(kbps=16, prebuffer=6, pace_factor=0.9)
+DEFAULT = Talkback(kbps=16, prebuffer=6, pace_factor=0.8)
 VARIANTS = {
     "standard": DEFAULT,
     "rc6": Talkback(),
