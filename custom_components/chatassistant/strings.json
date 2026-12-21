@@ -1641,12 +1641,12 @@
           "description": "Only selected connected stations can watch and receive rings."
         },
         "sensitivity": {
-          "name": "Sensitivity",
-          "description": "Higher values detect quieter sounds."
+          "name": "Volume alert sensitivity",
+          "description": "Higher values detect quieter sounds if YAMNet fails. For cry detection, use the separate pre-filter (cry_prefilter, 1–100, default 80) and sensitivity (cry_sensitivity, low, medium or high, default medium) in the card or YAML."
         },
         "duration": {
           "name": "Minimum noise duration in seconds",
-          "description": "Sound must stay above the threshold for this long."
+          "description": "YAMNet requires at least two seconds of detected crying and allows one extra second for breathing pauses. Volume alerts require continuous sound above the threshold."
         },
         "cooldown": {
           "name": "Alert cooldown in seconds",

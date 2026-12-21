@@ -87,7 +87,9 @@ Home Assistant prüft vor jeder Freigabe die Berechtigung. Was du zeigst, wähls
 
 ### 👶 Babyphone (experimentell) (`babyphone`)
 
-YAMNet prüft im Browser jede ausreichend laute Sekunde auf Babyweinen oder Schluchzen. Der Mindestwert liegt bei 0,30 je Sekunde für mindestens zwei aufeinanderfolgende Sekunden. Eine längere eingestellte Mindestdauer gilt auch hier. Nur wenn das Laden oder die Auswertung scheitert, greift der reine Lautstärkealarm. Modell und Laufzeit kommen beim Start von der eigenen HA-Instanz. Die Erkennung kann Geräusche verwechseln oder Weinen überhören.
+Die Kamerastation prüft alle 0,5 Sekunden die letzte Sekunde Ton. Der Vorfilter (Standard 80 von 100) lässt bei höheren Werten auch leisere Geräusche durch. YAMNet wertet lokal den höchsten Wert für Babyweinen, Schluchzen oder Wimmern aus. Für die Empfindlichkeit gelten die Schwellen 0,30 (niedrig), 0,20 (mittel, Standard) und 0,15 (hoch).
+
+Für einen Alarm müssen standardmäßig zwei getrennte Sekunden innerhalb der letzten drei Sekunden die Schwelle erreichen. Überlappende Treffer zählen nur einmal. Die Mindestdauer beträgt mindestens zwei Sekunden und lässt jeweils eine weitere Sekunde für Atempausen zu. Nur wenn das Laden oder die Auswertung scheitert, greift der reine Lautstärkealarm. Modell und Laufzeit kommen beim Start von der eigenen HA-Instanz. Die Erkennung kann Geräusche verwechseln oder Weinen überhören.
 
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |

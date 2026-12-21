@@ -87,7 +87,9 @@ Home Assistant checks permission each time you share. When you [share from the c
 
 ### 👶 Baby monitor (experimental) (`babyphone`)
 
-YAMNet checks each sufficiently loud second in the browser for baby crying or sobbing. Each second must score at least 0.30 for at least two consecutive seconds. A longer configured minimum duration also applies here. Only a loading or processing failure switches to volume alerts. The model and runtime load from your own HA instance on start. Detection can confuse sounds or miss crying.
+Every half second the camera station checks the last second of audio. Higher pre-filter settings (default 80 out of 100) let quieter sounds through. YAMNet uses the highest local score for baby crying, sobbing or whimpering. Sensitivity thresholds are 0.30 (low), 0.20 (medium, default) and 0.15 (high).
+
+By default, two non-overlapping seconds in the last three must reach the threshold. Longer minimum durations apply in full. Detection always requires at least two seconds and allows one extra second for breathing pauses. Only a loading or processing failure switches to volume alerts. The model and runtime load from your own HA instance on start. Detection can confuse sounds or miss crying.
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |

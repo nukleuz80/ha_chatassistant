@@ -84,23 +84,35 @@ test('two viewers get separate local send-only connections and leaving closes on
   assert.deepEqual([...monitor.peers.keys()], ['b']);
 });
 
-test('YAMNet requires consecutive scores, resets after pauses and limits repeat alerts', () => {
+test('YAMNet allows a breath, expires old hits and never double-counts overlap', () => {
   const { CaCryDetector } = load();
   const cry = new CaCryDetector(options);
-  assert.equal(cry.classify(0.9, 0), null);
-  assert.equal(cry.classify(0.29, 1000), null);
-  assert.equal(cry.classify(0.85, 2000), null);
-  assert.equal(cry.classify(0.3, 5000), null);
-  const event = cry.classify(0.5, 6000);
-  assert.equal(event.trigger, 'yamnet');
-  assert.equal(event.score, 0.3);
-  assert.equal(event.seconds, 2);
-  for (let t = 7000; t < 11000; t += 1000) assert.equal(cry.classify(0.9, t), null);
-  assert.equal(cry.classify(0.9, 11000).trigger, 'yamnet');
-  const longer = new CaCryDetector({ ...options, duration: 3 });
-  assert.equal(longer.classify(1, 0), null);
-  assert.equal(longer.classify(1, 1000), null);
-  assert.equal(longer.classify(1, 2000).seconds, 3);
+  const sequence = [0.2, 0.9, 0, 0.19, 0.8];
+  const events = sequence.map((score, i) => cry.classify(score, i * 500));
+  assert.deepEqual(events.slice(0, 4), [null, null, null, null]);
+  assert.equal(events[4].trigger, 'yamnet');
+  assert.equal(events[4].score, 0.8);
+  assert.equal(events[4].seconds, 2);
+  for (let t = 2500; t < 7000; t += 500) assert.equal(cry.classify(0.9, t), null);
+  assert.equal(cry.classify(0.9, 7000).seconds, 3);
+  assert.equal(cry.classify(1, 15000), null);
+  for (const [i, score] of [0, NaN, 0, 0, 1].entries()) {
+    assert.equal(cry.classify(score, 15500 + i * 500), null);
+  }
+});
+
+test('YAMNet respects duration, each sensitivity boundary and the independent RMS gate', () => {
+  const { CaCryDetector } = load();
+  for (const [level, cutoff] of [['low', 0.3], ['medium', 0.2], ['high', 0.15]]) {
+    const cry = new CaCryDetector({ ...options, duration: 3, cry_sensitivity: level });
+    for (const [i, score] of [cutoff, 0, cutoff - 0.001, 0, cutoff, 1].entries()) {
+      assert.equal(cry.classify(score, i * 500), null);
+    }
+    assert.equal(cry.classify(cutoff, 3000).seconds, 3);
+    assert.ok(cry.loud([0.005]));
+  }
+  const strict = new CaCryDetector({ ...options, sensitivity: 100, cry_prefilter: 60 });
+  assert.equal(strict.loud([0.005]), false);
 });
 
 test('local classifier loads on start, prefilters silence and falls back once on failure', async () => {
@@ -129,14 +141,25 @@ test('local classifier loads on start, prefilters silence and falls back once on
   assert.deepEqual(urls, ['/chatassistant_card/babyphone/pcm.js?v=test',
     '/chatassistant_card/babyphone/classifier.js?v=test']);
   worker.onmessage({ data: { ready: true } });
-  for (const sample of [0.1, 0, 0.1, 0.1]) {
-    time += 1000;
+  for (const sample of [0.005, 0, 0, 0, 0.1]) {
+    time += 500;
     monitor.pcm.port.onmessage({ data: Float32Array.of(sample) });
     if (sample) worker.onmessage({ data: { score: 0.8 } });
   }
-  assert.equal(sent.length, 3);
+  assert.equal(sent.length, 2);
   assert.equal(events.length, 1);
   assert.deepEqual(Object.keys(events[0]), ['trigger', 'score', 'seconds']);
+  // Inference takes 600 ms. Skip the overlapping block without queuing it.
+  for (const start of [10000, 11000]) {
+    time = start;
+    monitor.window(Float32Array.of(0.1));
+    time += 500;
+    monitor.window(Float32Array.of(0.1));
+    time += 100;
+    worker.onmessage({ data: { score: 0.8 } });
+  }
+  assert.equal(sent.length, 4);
+  assert.equal(events.length, 2);
   worker.onmessage({ data: { failed: true } });
   worker.onerror();
   monitor.close();
@@ -160,7 +183,7 @@ test('a failed or cancelled worklet load cannot leave a classifier running', asy
   assert.deepEqual(modes, ['level']);
 });
 
-test('the classifier uses only the bundled, versioned cry model and its two classes', async () => {
+test('the classifier uses only the bundled, versioned cry model and its three classes', async () => {
   const script = fs.readFileSync(path.join(__dirname,
     '../custom_components/chatassistant/cards/babyphone/classifier.js'), 'utf8');
   const root = 'https://test.invalid/chatassistant_card/babyphone/';
@@ -174,11 +197,11 @@ test('the classifier uses only the bundled, versioned cry model and its two clas
         assert.equal(files.wasmLoaderPath, root + 'audio_wasm_nosimd_internal.js?v=fixture');
         assert.equal(files.wasmBinaryPath, root + 'audio_wasm_nosimd_internal.wasm?v=fixture');
         assert.equal(opts.baseOptions.modelAssetPath, root + 'yamnet.tflite?v=fixture');
-        assert.deepEqual([...opts.categoryAllowlist], ['Baby cry, infant cry', 'Crying, sobbing']);
+        assert.deepEqual([...opts.categoryAllowlist], ['Baby cry, infant cry', 'Crying, sobbing', 'Whimper']);
         return { classify(samples, rate) {
           assert.equal(samples.length, 46800);
           assert.equal(rate, 48000);
-          return [{ classifications: [{ categories: [{ score: 0.3 }, { score: 0.7 }] }] }];
+          return [{ classifications: [{ categories: [{ score: 0.3 }, { score: 0.5 }, { score: 0.7 }] }] }];
         } };
       } } };
     },
@@ -195,14 +218,14 @@ test('the PCM worklet preserves partial audio blocks across one-second boundarie
   const chunks = [];
   let processor;
   vm.runInNewContext(script, {
-    sampleRate: 5,
+    sampleRate: 6,
     AudioWorkletProcessor: class {
       constructor() { this.port = { postMessage: buffer => chunks.push([...buffer]) }; }
     },
     registerProcessor(name, Processor) { processor = new Processor(); },
   });
-  for (let i = 0; i < 12; i += 3) {
-    processor.process([[Float32Array.of(i, i + 1, i + 2)]]);
+  for (let i = 0; i < 12; i += 4) {
+    processor.process([[Float32Array.of(i, i + 1, i + 2, i + 3)]]);
   }
-  assert.deepEqual(chunks, [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9]]);
+  assert.deepEqual(chunks, [[0, 1, 2, 3, 4, 5], [3, 4, 5, 6, 7, 8], [6, 7, 8, 9, 10, 11]]);
 });

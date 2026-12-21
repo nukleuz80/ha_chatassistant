@@ -28,9 +28,14 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 SIGNAL_MONITOR = f"{DOMAIN}_babyphone"
+CRY_THRESHOLDS = {"low": 0.30, "medium": 0.20, "high": 0.15}
 OPTIONS: dict[str | vol.Marker, Any] = {
     vol.Optional("targets", default=list): [cv.string],
     vol.Optional("sensitivity", default=60): vol.All(
+        vol.Coerce(int), vol.Range(min=1, max=100)
+    ),
+    vol.Optional("cry_sensitivity", default="medium"): vol.In(CRY_THRESHOLDS),
+    vol.Optional("cry_prefilter", default=80): vol.All(
         vol.Coerce(int), vol.Range(min=1, max=100)
     ),
     vol.Optional("duration", default=2): vol.All(
@@ -140,7 +145,14 @@ class Babyphones:
                 token=session.token,
                 **{
                     k: options[k]
-                    for k in ("sensitivity", "duration", "dark", "cooldown")
+                    for k in (
+                        "sensitivity",
+                        "cry_sensitivity",
+                        "cry_prefilter",
+                        "duration",
+                        "dark",
+                        "cooldown",
+                    )
                 },
             )
 
@@ -212,11 +224,16 @@ class Babyphones:
                 return True
             if session.ready and action == "noise":
                 trigger = msg.get("trigger", "level")
-                if trigger == "yamnet" and (
-                    msg.get("score", 0) < 0.30
-                    or msg.get("seconds", 0) < max(2, session.options["duration"])
-                ):
-                    return False
+                if trigger == "yamnet":
+                    # The card reports non-overlapping hits in the last N+1
+                    # seconds and their minimum score. Audio stays local.
+                    required = max(2, session.options["duration"])
+                    threshold = CRY_THRESHOLDS[session.options["cry_sensitivity"]]
+                    if not (
+                        required <= msg.get("seconds", 0) <= required + 1
+                        and threshold <= msg.get("score", 0) <= 1
+                    ):
+                        return False
                 if (
                     self.frigate_mode == "confirm"
                     and not self.manager.hass.states.is_state(self.frigate_sensor, "on")

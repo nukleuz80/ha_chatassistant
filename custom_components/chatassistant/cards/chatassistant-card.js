@@ -9897,31 +9897,39 @@ class CaNoiseDetector {
   }
 }
 
-// Only consecutive, full seconds above the minimum score count.
-// Keep the lowest score so HA can check the same rule without receiving audio.
+// Each slot is a one-second window, advanced by half a second.
+// Allow one second of breathing space, never count overlapping hits twice.
 class CaCryDetector extends CaNoiseDetector {
   constructor(options) {
-    super(options);
+    super({ ...options, sensitivity: options.cry_prefilter ?? 80 });
     this.required = Math.max(2, options.duration);
+    this.cutoff = { low: 0.30, medium: 0.20, high: 0.15 }[options.cry_sensitivity] ?? 0.20;
     this.reset();
   }
 
   reset() {
-    this.seconds = 0;
-    this.minimum = 1;
+    this.frames = [];
   }
 
   classify(score, now) {
-    if (now - this.last > 1600) this.reset();
+    if (now - this.last > 1100) this.reset();
     this.last = now;
-    if (!Number.isFinite(score) || score < 0.30) {
-      this.reset();
-      return null;
+    const hit = Number.isFinite(score) && score >= this.cutoff && score <= 1;
+    this.frames.unshift(hit ? score : 0);
+    if (this.frames.length > 2 * this.required + 1) this.frames.pop();
+    if (!hit || now < this.next) return null;
+
+    // Greedily take the newest hit, then skip its overlapping neighbour.
+    let seconds = 0, minimum = 1;
+    for (let i = 0; i < this.frames.length; i++) {
+      if (!this.frames[i]) continue;
+      minimum = Math.min(minimum, this.frames[i]);
+      seconds++;
+      i++;
     }
-    this.minimum = Math.min(this.minimum, score);
-    if (++this.seconds < this.required || now < this.next) return null;
+    if (seconds < this.required) return null;
     this.next = now + this.cooldown;
-    return { trigger: 'yamnet', score: this.minimum, seconds: this.seconds };
+    return { trigger: 'yamnet', score: minimum, seconds };
   }
 }
 
@@ -9963,8 +9971,12 @@ class CaCryMonitor {
           return;
         }
         this.busy = false;
-        if (context.state !== 'running' || this.skip) return this.detect.reset();
-        const evidence = this.detect.classify(data.score, performance.now());
+        const now = performance.now();
+        if (context.state !== 'running' || this.skipped > 1 || now - this.sentAt > 1100) {
+          return this.detect.reset();
+        }
+        const evidence = this.detect.classify(data.score, now);
+        if (this.skipped) this.detect.classify(0, now);
         if (evidence) this.report(evidence);
       };
     } catch { fallback(); }
@@ -9972,12 +9984,17 @@ class CaCryMonitor {
 
   window(samples) {
     if (this.closed) return;
-    if (this.busy || !this.detect.loud(samples)) {
-      this.skip = true;
-      this.detect.reset();
+    if (this.busy) {
+      // A slow worker can still analyse every other window without a queue.
+      this.skipped++;
       return;
     }
-    this.skip = false;
+    if (!this.detect.loud(samples)) {
+      this.detect.classify(0, performance.now());
+      return;
+    }
+    this.skipped = 0;
+    this.sentAt = performance.now();
     this.busy = true;
     this.deadline = setTimeout(() => this.fallback(), 5000);
     this.worker.postMessage(samples, [samples.buffer]);
@@ -10050,6 +10067,7 @@ class CaBabyphone {
       .ca-baby button {cursor:pointer;padding:0 16px;margin:6px 0;border:0;border-radius:10px;
         background:var(--primary-color,#05689d);color:var(--text-primary-color,#fff);font:inherit}
       .ca-baby input {accent-color:var(--primary-color);max-width:40%;margin-left:auto}
+      .ca-baby select,.ca-baby input[type=range] {min-height:44px;margin-left:auto}
       .ca-baby input[type=number] {width:5em;min-height:44px}
       .ca-baby video {width:100%;max-height:55dvh;background:black}
       .ca-baby.dark {background:black;color:#ddd}
@@ -10083,7 +10101,13 @@ class CaBabyphone {
       <form>
         <p>${caT('Kamera und Mikrofon hier einschalten. Diese Stationen dürfen zusehen und klingeln bei Geräuschen.')}</p>
         ${stations.map(s => `<label>${caEscape(s.name)}<input type="checkbox" name="targets" value="${caEscape(s.station_id)}"></label>`).join('')}
-        <label>${caT('Empfindlichkeit')}<input type="range" name="sensitivity" min="1" max="100" value="60"></label>
+        <label>${caT('Weinerkennung')}<select name="cry_sensitivity">
+          <option value="low">${caT('Niedrig')}</option>
+          <option value="medium" selected>${caT('Mittel')}</option>
+          <option value="high">${caT('Hoch')}</option>
+        </select></label>
+        <label>${caT('Vorfilter (höher erfasst leisere Töne)')}<input type="range" name="cry_prefilter" min="1" max="100" value="80"></label>
+        <label>${caT('Empfindlichkeit bei Lautstärkealarm')}<input type="range" name="sensitivity" min="1" max="100" value="60"></label>
         <label>${caT('Mindestdauer (s)')}<input required type="number" name="duration" min="1" max="30" value="2"></label>
         <label>${caT('Alarmpause (s)')}<input required type="number" name="cooldown" min="5" max="3600" value="60"></label>
         <label>${caT('Bildschirm abdunkeln')}<input type="checkbox" name="dark"></label>
@@ -10099,6 +10123,7 @@ class CaBabyphone {
       d.close();
       this.start({
         targets: f.getAll('targets'), sensitivity: Number(f.get('sensitivity')),
+        cry_sensitivity: f.get('cry_sensitivity'), cry_prefilter: Number(f.get('cry_prefilter')),
         duration: Number(f.get('duration')), cooldown: Number(f.get('cooldown')), dark: f.has('dark'),
       });
     };
@@ -30363,7 +30388,11 @@ function caEnTexts() {
     'Senden oder zusehen': 'Broadcast or watch',
     'Ansehen und hören': 'Watch and listen',
     'Kamera und Mikrofon hier einschalten. Diese Stationen dürfen zusehen und klingeln bei Geräuschen.': 'Turn on this camera and microphone. Selected stations can watch and will ring when noise is detected.',
-    'Empfindlichkeit': 'Sensitivity',
+    'Empfindlichkeit bei Lautstärkealarm': 'Volume alert sensitivity',
+    'Weinerkennung': 'Crying detection',
+    'Niedrig': 'Low',
+    'Mittel': 'Medium',
+    'Vorfilter (höher erfasst leisere Töne)': 'Pre-filter (higher picks up quieter sounds)',
     'Mindestdauer (s)': 'Minimum duration (s)',
     'Alarmpause (s)': 'Alert cooldown (s)',
     'Bildschirm abdunkeln': 'Dim screen',

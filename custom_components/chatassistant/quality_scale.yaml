@@ -59,6 +59,7 @@ rules:
       Bus-Ereignisse sind vollständig mit Feldern und Beispielen im Wiki unter
       wiki/Dienste-und-Ereignisse.md und wiki/Services-and-Events.md dokumentiert
       und in README.md/README_de.md verlinkt.
+      Die Babyphone-Tabellen enthalten cry_prefilter und cry_sensitivity.
       Die vier Türaktionen sind in services.yaml und den Übersetzungen beschrieben.
       test_door_dialog.py zeigt Aufrufe mit Revision und Sitzungskennung
       sowie die Schnellantwort über das optionale Feld reply von door_decision.
@@ -215,8 +216,9 @@ rules:
   test-coverage:
     status: done
     comment: >-
-      test_babyphone.py deckt in babyphone.py 162 von 162 Zeilen ab,
-      einschließlich Alarmpause, Quelle und Frigate bei getrennter Kamera.
+      test_babyphone.py deckt in babyphone.py 166 von 166 Zeilen ab,
+      einschließlich Erkennungsfenster, Schwellen, Alarmpause, Quelle und
+      Frigate bei getrennter Kamera.
       Das Artefakt ha-coverage aus CI-Lauf 50477062142 (dbbd729) belegt
       97,36 % Zeilenabdeckung (23 115 von 23 742 ausführbaren Zeilen).
       Alle damaligen 89 Module liegen einzeln über 95 %. Für door_audio.py,
