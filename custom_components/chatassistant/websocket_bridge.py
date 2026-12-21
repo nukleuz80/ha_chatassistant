@@ -1,4 +1,5 @@
 """WebSocket commands for the family group bridges (#439)."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -20,11 +21,14 @@ _MEMBER = vol.Schema(
         vol.Required("chat_id"): str,
         vol.Optional("title", default=""): str,
         vol.Optional("enabled", default=True): bool,
+        vol.Optional("reinvite"): bool,
     }
 )
 
 
-def _bridge(hass: HomeAssistant, connection: ActiveConnection, msg_id: int) -> FamilyBridge | None:
+def _bridge(
+    hass: HomeAssistant, connection: ActiveConnection, msg_id: int
+) -> FamilyBridge | None:
     runtime = get_runtime_data(hass)
     if runtime is None or runtime.family_bridge is None:
         connection.send_error(msg_id, "not_loaded", "ChatAssistant is not loaded")
@@ -35,7 +39,9 @@ def _bridge(hass: HomeAssistant, connection: ActiveConnection, msg_id: int) -> F
 @ws_decorators.websocket_command({vol.Required("type"): "chatassistant/bridge/list"})
 @ws_decorators.require_admin
 @callback
-def ws_list(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+def ws_list(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """List the family group bridges."""
     if (bridge := _bridge(hass, connection, msg["id"])) is not None:
         connection.send_result(msg["id"], bridge.as_list())
@@ -53,7 +59,9 @@ def ws_list(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, An
 )
 @ws_decorators.require_admin
 @ws_decorators.async_response
-async def ws_save(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+async def ws_save(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Create or update a bridge."""
     if (bridge := _bridge(hass, connection, msg["id"])) is None:
         return
@@ -61,7 +69,9 @@ async def ws_save(hass: HomeAssistant, connection: ActiveConnection, msg: dict[s
     if msg.get("bridge_id"):
         data["id"] = msg["bridge_id"]
     try:
-        result = await bridge.async_set(data, connection.user.id if connection.user else None)
+        result = await bridge.async_set(
+            data, connection.user.id if connection.user else None
+        )
     except ValueError as err:
         connection.send_error(msg["id"], "invalid_format", str(err))
         return
@@ -69,11 +79,16 @@ async def ws_save(hass: HomeAssistant, connection: ActiveConnection, msg: dict[s
 
 
 @ws_decorators.websocket_command(
-    {vol.Required("type"): "chatassistant/bridge/delete", vol.Required("bridge_id"): str}
+    {
+        vol.Required("type"): "chatassistant/bridge/delete",
+        vol.Required("bridge_id"): str,
+    }
 )
 @ws_decorators.require_admin
 @ws_decorators.async_response
-async def ws_delete(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+async def ws_delete(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Remove a bridge."""
     if (bridge := _bridge(hass, connection, msg["id"])) is None:
         return
@@ -92,8 +107,10 @@ async def ws_delete(hass: HomeAssistant, connection: ActiveConnection, msg: dict
 )
 @ws_decorators.require_admin
 @ws_decorators.async_response
-async def ws_send(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Send a message from the card to every chat of a bridge."""
+async def ws_send(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send a message from the card to active chats of a bridge."""
     if (bridge := _bridge(hass, connection, msg["id"])) is None:
         return
     try:

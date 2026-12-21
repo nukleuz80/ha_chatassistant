@@ -28804,7 +28804,7 @@ const CA_BRIDGE_STYLE = `
   .head { display: flex; align-items: center; gap: 8px; padding: 8px 4px; border-bottom: 1px solid var(--divider-color); }
   .head .title { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .members { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 4px; }
-  .member { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 0 10px; border-radius: 16px; min-height: 32px; min-width: 0;
+  .member { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 0 10px; border-radius: 16px; min-height: 44px; min-width: 0; overflow-wrap: anywhere;
     background: var(--secondary-background-color); color: var(--secondary-text-color); }
   .member.off { opacity: .5; text-decoration: line-through; }
   .member ha-icon { --mdc-icon-size: 14px; }
@@ -28837,13 +28837,13 @@ const CA_BRIDGE_DIALOG_STYLE = `
   .ca-bridge-dialog .help { font-size: 12px; color: var(--secondary-text-color); margin: 0; }
   .ca-bridge-dialog .chats { display: flex; flex-direction: column; gap: 2px; max-height: 40vh; overflow-y: auto;
     border: 1px solid var(--divider-color); border-radius: 8px; padding: 4px; }
-  .ca-bridge-dialog .chat { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 6px; cursor: pointer; }
+  .ca-bridge-dialog .chat { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 6px; overflow-wrap: anywhere; cursor: pointer; }
   .ca-bridge-dialog .chat ha-icon { --mdc-icon-size: 18px; color: var(--secondary-text-color); }
   .ca-bridge-dialog .check { display: flex; align-items: center; gap: 8px; }
   .ca-bridge-dialog .error { color: var(--error-color); margin: 0; min-height: 1em; }
   .ca-bridge-dialog .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
   .ca-bridge-dialog .actions .delete { margin-right: auto; color: var(--error-color); }
-  .ca-bridge-dialog button { min-height: 40px; padding: 0 16px; border-radius: 20px; border: none; cursor: pointer; font: inherit;
+  .ca-bridge-dialog button { min-height: 44px; padding: 0 16px; border-radius: 20px; border: none; cursor: pointer; font: inherit;
     background: transparent; color: var(--ca-primary-text, var(--primary-color)); }
   .ca-bridge-dialog button.save { background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff); }
   .ca-bridge-dialog button:disabled { opacity: .5; cursor: default; }
@@ -28851,6 +28851,17 @@ const CA_BRIDGE_DIALOG_STYLE = `
 
 function caBridgeModuleName(key) {
   return (CA_MESSENGER_MODULES[key] || {}).label || key;
+}
+
+function caBridgeState(state) {
+  const [icon, label] = ({
+    invited: ['email-outline', caT('Eingeladen')],
+    active: ['check-circle-outline', caT('Aktiv')],
+    declined: ['close-circle-outline', caT('Abgelehnt')],
+    expired: ['clock-alert-outline', caT('Abgelaufen')],
+    left: ['exit-run', caT('Ausgetreten')],
+  })[state] || ['help-circle-outline', caT('Unbekannt')];
+  return `<ha-icon icon="mdi:${icon}" aria-hidden="true"></ha-icon> ${label}`;
 }
 
 // Opens the create/edit dialog. Resolves with the saved bridge, 'deleted' or null.
@@ -28881,7 +28892,7 @@ async function caBridgeDialog(root, hass, bridge = null) {
     dialog.innerHTML = `<style>${CA_BRIDGE_DIALOG_STYLE}</style>
       <form method="dialog">
         <h3 id="ca-bridge-title">${bridge ? caT('Brücke bearbeiten') : caT('Brücke anlegen')}</h3>
-        <p class="help">${caT('Eine Brücke verbindet Chats verschiedener Messenger. Neue Nachrichten erscheinen in allen anderen Chats mit dem Namen davor, z. B. „Oma: Hallo“.')}</p>
+        <p class="help">${caT('Alle Mitglieder werden zuerst um Zustimmung gebeten. Erst nach dem Beitritt werden neue Nachrichten zwischen den aktiven Chats weitergeleitet.')}</p>
         <label class="field">${caT('Name')}
           <input type="text" name="name" maxlength="40" required value="${caEscape(bridge?.name || '')}" placeholder="${caT('z. B. Familie')}">
         </label>
@@ -28894,10 +28905,15 @@ async function caBridgeDialog(root, hass, bridge = null) {
           <div class="chats">${loadError ? `<p class="error">${caEscape(loadError)}</p>` : chats.map((c) => {
             const key = `${c.module}|${c.id}`;
             const m = members.get(key);
-            return `<label class="chat"><input type="checkbox" name="chat" value="${caEscape(key)}" ${m ? 'checked' : ''}>
+            const retry = ['declined', 'expired', 'left'].includes(m?.state);
+            const limited = m?.reinvite_after * 1000 > Date.now();
+            return `<div><label class="chat"><input type="checkbox" name="chat" value="${caEscape(key)}" ${m ? 'checked' : ''}>
               <ha-icon icon="${CA_MESSENGER_TAB_ICONS[c.module] || 'mdi:chat-outline'}" aria-hidden="true"></ha-icon>
-              <span>${caEscape(c.name || String(c.id))} · ${caEscape(caBridgeModuleName(c.module))}</span>
-              ${m && m.enabled === false ? `<em>(${caT('pausiert')})</em>` : ''}</label>`;
+              <span>${caEscape(c.name || '')} · ${caEscape(caBridgeModuleName(c.module))} · ${caEscape(String(c.id))}
+                ${m ? `<br>${caBridgeState(m.state)}` : ''}
+                ${m?.enabled === false ? `<em>(${caT('pausiert')})</em>` : ''}</span></label>
+              ${retry ? `<label class="chat"><input type="checkbox" name="reinvite" value="${caEscape(key)}" ${limited ? 'disabled' : ''}>
+                ${limited ? caT('Nur eine erneute Einladung pro 24 Stunden.') : caT('Beim Speichern erneut einladen')}</label>` : ''}</div>`;
           }).join('') || `<p class="help">${caT('Noch keine Chats.')}</p>`}</div>
         </fieldset>
         <label class="check"><input type="checkbox" name="media" ${bridge?.media === false ? '' : 'checked'}> ${caT('Fotos und Videos mitschicken')}</label>
@@ -28938,12 +28954,13 @@ async function caBridgeDialog(root, hass, bridge = null) {
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       save.disabled = true;
+      const reinvite = new Set([...form.querySelectorAll('input[name=reinvite]:checked')].map((el) => el.value));
       const picked = [...form.querySelectorAll('input[name=chat]:checked')].map((el) => {
         const [module, ...rest] = el.value.split('|');
         const chatId = rest.join('|');
         const chat = chats.find((c) => c.module === module && String(c.id) === chatId);
         const old = members.get(el.value);
-        return { module, chat_id: chatId, title: (chat?.name || old?.title || '').slice(0, 80), enabled: old ? old.enabled !== false : true };
+        return { module, chat_id: chatId, reinvite: reinvite.has(el.value), title: (chat?.name || old?.title || '').slice(0, 80), enabled: old ? old.enabled !== false : true };
       });
       const req = {
         type: 'chatassistant/bridge/save',
@@ -28957,8 +28974,8 @@ async function caBridgeDialog(root, hass, bridge = null) {
         result = await hass.callWS(req);
         finish();
       } catch (err) {
-        error.textContent = (err && err.message) || caT('Fehler');
         update();
+        error.textContent = err?.message === 'bridge_cooldown' ? caT('Nur eine erneute Einladung pro 24 Stunden.') : err?.message || caT('Fehler');
       }
     });
     try {
@@ -28981,6 +28998,8 @@ class ChatAssistantBridgeView extends HTMLElement {
     this._items = new Map();
     this._unsub = null;
     this._loadToken = 0;
+    this._refreshToken = 0;
+    this._verified = false;
     this._sending = false;
     this.onEdit = null;
   }
@@ -28990,10 +29009,14 @@ class ChatAssistantBridgeView extends HTMLElement {
   }
 
   set bridge(bridge) {
-    const changed = JSON.stringify(bridge) !== JSON.stringify(this._bridge);
+    if (JSON.stringify(bridge) === JSON.stringify(this._bridge)) return;
+    const input = this._bridge?.id === bridge?.id && this.shadowRoot.querySelector('textarea');
+    ++this._loadToken;
+    this._items.clear();
     this._bridge = bridge;
-    if (changed && this.isConnected) {
+    if (this.isConnected) {
       this._render();
+      if (input && bridge && !this._sending) this.shadowRoot.querySelector('textarea').value = input.value;
       this._load();
     }
   }
@@ -29001,17 +29024,59 @@ class ChatAssistantBridgeView extends HTMLElement {
   connectedCallback() {
     this._render();
     this._subscribe();
-    this._load();
+    this._refresh(true);
+    this._timer = setInterval(() => this._refresh(), 30000);
   }
 
   disconnectedCallback() {
+    clearInterval(this._timer);
+    ++this._loadToken;
+    ++this._refreshToken;
+    this._verified = false;
     const unsub = this._unsub;
     this._unsub = null;
     unsub?.then((fn) => fn()).catch(() => {});
   }
 
+  async _refresh(load = false) {
+    const current = this._bridge;
+    if (!current) return;
+    // Invalidate pending history reads immediately on consent changes.
+    if (load) {
+      this._verified = false;
+      ++this._loadToken;
+      this._items.clear();
+      this._renderList(true);
+    }
+    const token = ++this._refreshToken;
+    try {
+      const bridges = await this._hass.callWS({ type: 'chatassistant/bridge/list' });
+      if (!this.isConnected || token !== this._refreshToken || current !== this._bridge) return;
+      const reload = !this._verified;
+      this._verified = true;
+      const next = bridges.find((b) => b.id === current.id);
+      if (!next) {
+        this.bridge = null;
+        return;
+      }
+      if (JSON.stringify(next) !== JSON.stringify(current)) {
+        this.bridge = next;
+        this.onChange?.(next);
+      } else if (reload) {
+        this._load();
+      }
+    } catch {
+      if (token === this._refreshToken && current === this._bridge) {
+        this._verified = false;
+        ++this._loadToken;
+        this._items.clear();
+        this._renderList(true);
+      }
+    }
+  }
+
   _members() {
-    return (this._bridge?.members || []).filter((m) => m.enabled !== false);
+    return (this._bridge?.members || []).filter((m) => m.state === 'active' && m.enabled !== false);
   }
 
   _member(module, chatId) {
@@ -29024,7 +29089,14 @@ class ChatAssistantBridgeView extends HTMLElement {
       (event) => {
         if (event?.type !== 'message' || !event.message) return;
         const m = event.message;
-        if (!this._member(m.module, m.chat_id)) return;
+        if (!this._bridge?.members.some((x) => x.module === m.module && x.chat_id === String(m.chat_id))) return;
+        const text = String(m.text || '').trim();
+        if (!m.out && !m.media && (/^stopp?$/i.test(text) ||
+            (!this._member(m.module, m.chat_id) && /^(ja|yes|ja bitte|ok|nein|no)$/i.test(text)))) {
+          this._refresh(true);
+          return;
+        }
+        if (!this._verified || !this._member(m.module, m.chat_id)) return;
         this._add(m);
         this._renderList(true);
       },
@@ -29034,6 +29106,8 @@ class ChatAssistantBridgeView extends HTMLElement {
   }
 
   _add(m) {
+    const member = this._member(m.module, m.chat_id);
+    if (!member?.active_since || caBridgeTs(m) < member.active_since * 1000) return;
     if (m.deleted || m.ephemeral || m.view_once || m.group_event) return;
     this._items.set(`${m.module}|${m.chat_id}|${m.id}`, m);
   }
@@ -29042,6 +29116,7 @@ class ChatAssistantBridgeView extends HTMLElement {
     const token = ++this._loadToken;
     this._items = new Map();
     this._renderList(true);
+    if (!this._verified) return;
     const results = await Promise.allSettled(this._members().map((m) => this._hass.callWS({
       type: 'chatassistant/messenger/messages', module: m.module, chat_id: m.chat_id, limit: 40,
     }).then((res) => (res.messages || []).map((msg) => ({ ...msg, module: m.module, chat_id: m.chat_id })))));
@@ -29082,8 +29157,8 @@ class ChatAssistantBridgeView extends HTMLElement {
           <button type="button" class="edit" title="${caT('Brücke bearbeiten')}" aria-label="${caT('Brücke bearbeiten')}"><ha-icon icon="mdi:cog-outline"></ha-icon></button>
         </div>
         <div class="members">${(b.members || []).map((m, i) => `<button type="button" class="member ${m.enabled === false ? 'off' : ''}" data-i="${i}"
-          aria-pressed="${m.enabled !== false}" title="${m.enabled === false ? caT('Weiterleiten fortsetzen') : caT('Weiterleiten pausieren')}">
-          <ha-icon icon="${CA_MESSENGER_TAB_ICONS[m.module] || 'mdi:chat-outline'}" aria-hidden="true"></ha-icon>${caEscape(m.title || m.chat_id)}</button>`).join('')}</div>
+          ${m.state !== 'active' ? 'disabled' : `aria-pressed="${m.enabled !== false}" title="${m.enabled === false ? caT('Weiterleiten fortsetzen') : caT('Weiterleiten pausieren')}"`}>
+          <ha-icon icon="${CA_MESSENGER_TAB_ICONS[m.module] || 'mdi:chat-outline'}" aria-hidden="true"></ha-icon>${caEscape(m.title || m.chat_id)} · ${caBridgeState(m.state)}</button>`).join('')}</div>
         <div class="list" role="log" aria-live="polite"></div>
         <form class="compose">
           <textarea rows="1" maxlength="4000" placeholder="${caT('An alle Chats schreiben …')}" aria-label="${caT('An alle Chats schreiben')}"></textarea>
@@ -29097,6 +29172,7 @@ class ChatAssistantBridgeView extends HTMLElement {
       if (chip) this._toggleMember(Number(chip.dataset.i));
     });
     const input = root.querySelector('textarea');
+    input.disabled = root.querySelector('.send').disabled = !this._members().length;
     input.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
         ev.preventDefault();
@@ -29113,7 +29189,7 @@ class ChatAssistantBridgeView extends HTMLElement {
   async _toggleMember(index) {
     const b = this._bridge;
     const member = b?.members?.[index];
-    if (!member) return;
+    if (member?.state !== 'active') return;
     const members = b.members.map((m, i) => ({
       module: m.module, chat_id: m.chat_id, title: m.title || '', enabled: i === index ? m.enabled === false : m.enabled !== false,
     }));
@@ -29133,11 +29209,11 @@ class ChatAssistantBridgeView extends HTMLElement {
     if (!list) return;
     const items = this._timeline();
     if (!items.length) {
-      list.innerHTML = `<div class="hint">${this._failed ? caT('Messenger nicht erreichbar.') : caT('Noch keine Nachrichten. Was hier geschrieben wird, geht an alle Chats der Brücke.')}</div>`;
+      list.innerHTML = `<div class="hint">${this._failed ? caT('Messenger nicht erreichbar.') : caT('Noch keine Nachrichten. Du schreibst nur an aktive Chats.')}</div>`;
       return;
     }
     list.innerHTML = items.slice(-200).map((m) => {
-      const member = this._member(m.module, m.chat_id) || (this._bridge.members || []).find((x) => x.module === m.module && x.chat_id === String(m.chat_id));
+      const member = this._member(m.module, m.chat_id);
       const who = m.out ? caT('Du') : (m.sender || member?.title || '');
       const body = m.text || (m.media ? caT('[Medien]') : '');
       return `<div class="msg ${m.out ? 'out' : ''}">
@@ -31077,12 +31153,17 @@ function caEnTexts() {
     'Die Gruppe konnte nicht geändert werden.': 'The group could not be updated.',
     'Die Gruppe konnte nicht geändert werden. {0}': 'The group could not be updated. {0}',
     'Neue Gruppe': 'New group',
+    'Eingeladen': 'Invited',
+    'Abgelaufen': 'Expired',
+    'Ausgetreten': 'Left',
+    'Beim Speichern erneut einladen': 'Re-invite when saving',
+    'Nur eine erneute Einladung pro 24 Stunden.': 'Only one re-invitation every 24 hours.',
     'Brücke anlegen': 'Create bridge',
     'Weiterleiten pausieren': 'Pause passing on',
     'Weiterleiten fortsetzen': 'Resume passing on',
     'Brücke bearbeiten': 'Edit bridge',
     'Brücke löschen?': 'Delete bridge?',
-    'Eine Brücke verbindet Chats verschiedener Messenger. Neue Nachrichten erscheinen in allen anderen Chats mit dem Namen davor, z. B. „Oma: Hallo“.': 'A bridge joins chats of different messengers. New messages appear in all other chats with the name in front, e.g. “Grandma: Hello”.',
+    'Alle Mitglieder werden zuerst um Zustimmung gebeten. Erst nach dem Beitritt werden neue Nachrichten zwischen den aktiven Chats weitergeleitet.': 'Members are asked for consent first. New messages are shared between active chats only after joining.',
     'z. B. Familie': 'e.g. Family',
     'Dein Name in den Chats (optional)': 'Your name in the chats (optional)',
     'z. B. Jan': 'e.g. Sam',
@@ -31094,7 +31175,7 @@ function caEnTexts() {
     'An alle Chats schreiben …': 'Write to all chats …',
     'An alle Chats schreiben': 'Write to all chats',
     '[Medien]': '[Media]',
-    'Noch keine Nachrichten. Was hier geschrieben wird, geht an alle Chats der Brücke.': 'No messages yet. What you write here goes to every chat of the bridge.',
+    'Noch keine Nachrichten. Du schreibst nur an aktive Chats.': 'No messages yet. You only send to active chats.',
     'An {0} von {1} Chats gesendet.': 'Sent to {0} of {1} chats.',
     'Messenger': 'Messenger',
     'Gruppe anlegen': 'Create group',
