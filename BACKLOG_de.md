@@ -609,3 +609,5 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Funktion** | Live-Übersetzung pro Chat ausschaltbar (#447, Wunsch Jan 21.12.) | Integration + Karte | 🧪 Test `1.0.0-rc.9` |
 | **P1 – Fehler** | Türassistent: „hier ist Tom“ → Paketfrage, „hier“ war Paket-Stichwort (#449) | Integration | 🧪 Test `1.0.0-rc.9` |
 | **P1 – Doku** | Türassistent, Familiengruppe, Übersetzung als experimentell gekennzeichnet (#450) | Optionen + Karte + README | ✅ Erledigt `v1.0.0-rc.9` |
+| **P2 – Design** | Xplora-Ansicht: Uhrauswahl, Aktualisieren, Anrufen und Integration-Link in einer Zeile, schmal nur Symbole (Jan 21.12.) | Karte | 🔜 Codex |
+| **P2 – Funktion** | Ankunft zu Hause: Ferien und Feiertage je Bundesland berücksichtigen, Formular mit Kurzbeschreibung, Gruppen und HA-Feldern (Jan 21.12.) | Integration + Karte | 🔜 Codex |
