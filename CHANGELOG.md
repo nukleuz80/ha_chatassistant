@@ -5,6 +5,15 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.17] - 2026-12-21
+
+### ✨ New
+- **Baby monitor learns:** After an alert, tap "Correct" or "False alarm" in the card or the push notification; "Crying was missed" marks the last ten seconds. Cry detection then adapts to your child and room. Only abstract features are stored, never audio, locally in Home Assistant (at most 2,000 examples).
+- **Automatic or on-demand training:** ChatAssistant retrains after 40 new examples, or call `chatassistant.babyphone_retrain`. If the result validates worse, the previous model stays active. `chatassistant.babyphone_reset` or "Reset learning" deletes everything learned.
+- **Permissions:** The shared model only applies to baby monitors started by an admin; approved viewers and configured phones may give feedback.
+
+---
+
 ## [1.0.0-rc.16] - 2026-12-21
 
 ### ✨ Improved

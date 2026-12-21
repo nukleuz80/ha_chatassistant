@@ -582,7 +582,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Important** | Baby monitor: improve cry detection (breathing pauses, classes, pre-filter threshold, measurement) (#471) | Card/Integration | ✅ Done `v1.0.0-rc.15` |
 | **P2 – Important** | Baby monitor: own cry classifier on YAMNet embeddings (after #471) (#472) | Card/Integration | ✅ Done `v1.0.0-rc.16` |
 | **P2 – Important** | Baby monitor: microphone without speech filters (NS/AGC/AEC off) + calibrate room noise floor (#474) | Card | ✅ Done `v1.0.0-rc.16` |
-| **P2 – Important** | Baby monitor: retrain with own feedback (correct/false alarm/missed, embeddings only, local in HA) – after #472 (#475) | Integration + Card | 📋 Planned |
+| **P2 – Important** | Baby monitor: retrain with own feedback (correct/false alarm/missed, embeddings only, local in HA) – after #472 (#475) | Integration + Card | ✅ Done `v1.0.0-rc.17` |
 | **P2 – Important** | USP: Grandparents network (remote babysitting + inactivity watch with video call) – after baby monitor (#476) | Integration + Card | 📋 Planned |
 | **P2 – Important** | USP: Safe messenger for kids without a phone – after baby monitor (#477) | Integration + Card | 📋 Planned |
 | **P2 – Important** | USP: Messenger by voice (Assist/Alexa) – after baby monitor (#478) | Integration + Card | 📋 Planned |

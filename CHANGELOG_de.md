@@ -5,6 +5,15 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.17] - 2026-12-21
+
+### ✨ Neu
+- **Babyphone lernt dazu:** Nach einem Alarm kannst du in der Karte oder im Push „Stimmt“ oder „Fehlalarm“ antippen, und „Weinen wurde übersehen“ markiert die letzten zehn Sekunden. Daraus passt sich die Weinerkennung an dein Kind und deinen Raum an. Gespeichert werden nur abstrakte Merkmale, nie Ton, lokal in Home Assistant (höchstens 2.000 Beispiele).
+- **Training automatisch oder per Dienst:** Nach 40 neuen Beispielen trainiert ChatAssistant selbst, oder du rufst `chatassistant.babyphone_retrain` auf. Wird das Ergebnis bei der Prüfung schlechter, bleibt das bisherige Modell aktiv. `chatassistant.babyphone_reset` oder „Gelerntes zurücksetzen“ löscht alles Gelernte.
+- **Rechte:** Das gemeinsame Modell gilt nur für Babyphones, die ein Admin gestartet hat; bewerten dürfen freigegebene Zuschauer und eingetragene Handys.
+
+---
+
 ## [1.0.0-rc.16] - 2026-12-21
 
 ### ✨ Verbessert
