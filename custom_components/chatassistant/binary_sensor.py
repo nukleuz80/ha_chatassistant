@@ -15,6 +15,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .babyphone import SIGNAL_MONITOR
 from .const import (
     SIGNAL_FRIENDS_UPDATED,
     SIGNAL_PHONE_UPDATED,
@@ -42,6 +43,8 @@ async def async_setup_entry(
         [
             ChatAssistantRingingBinarySensor(manager, entry.entry_id),
             PhoneConnectedBinarySensor(manager, entry.entry_id),
+            BabyphoneSensor(manager, entry.entry_id, "babyphone_active"),
+            BabyphoneSensor(manager, entry.entry_id, "babyphone_noise"),
         ]
     )
 
@@ -90,6 +93,41 @@ async def async_setup_entry(
     entry.async_on_unload(
         async_dispatcher_connect(hass, SIGNAL_FRIENDS_UPDATED, _sync_friends)
     )
+
+
+class BabyphoneSensor(ChatAssistantEntity, BinarySensorEntity):
+    """Optional aggregate state without station names or audio data."""
+
+    _attr_entity_registry_enabled_default = False
+    _attr_should_poll = False
+
+    def __init__(self, manager: SessionManager, entry_id: str, key: str) -> None:
+        super().__init__(manager, entry_id, key)
+        self._attr_translation_key = key
+        self._attr_device_class = (
+            BinarySensorDeviceClass.SOUND
+            if key == "babyphone_noise"
+            else BinarySensorDeviceClass.RUNNING
+        )
+
+    @property
+    def is_on(self) -> bool:
+        monitors = self._manager.babyphones
+        if self._attr_device_class == BinarySensorDeviceClass.SOUND:
+            return monitors.noise is not None
+        return any(s.ready for s in monitors.sessions.values())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Expose the current trigger without station IDs or audio."""
+        if self._attr_device_class == BinarySensorDeviceClass.SOUND:
+            return {"source": self._manager.babyphones.noise_source}
+        return {}
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(
+            async_dispatcher_connect(self.hass, SIGNAL_MONITOR, self.async_write_ha_state)
+        )
 
 
 class ChatAssistantRingingBinarySensor(ChatAssistantEntity, BinarySensorEntity):

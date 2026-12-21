@@ -41,6 +41,16 @@ Enable **Fetch local link previews** to let Home Assistant fetch previews on dem
 
 **How did it work for you?** [Open a new issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) to tell us what worked and what went wrong. Include your device and browser or app. Reports on experimental features are especially helpful.
 
+## Baby monitor (experimental)
+
+Open the card on both devices over HTTPS. On the camera station, select **Baby monitor** and choose which stations can watch and should ring on noise. Tap **Start baby monitor** and allow camera and microphone access. On a selected station, open **Baby monitor → Watch and listen**. Audio and video use direct local WebRTC. After a disconnect, restart the monitor to grant access again.
+
+**Dim screen** keeps the status and stop button visible. Keep the page in the foreground and the device unlocked. Test sound and alerts before use, especially after starting via an action. Browsers can pause detection or playback until you tap. Detection can miss crying or confuse it with other sounds. Do not rely on it as the sole means of supervision.
+
+On start, the camera station loads the bundled YAMNet model locally. Loud sounds only trigger an alert when crying is detected for at least two seconds. If detection fails, the card indicates that it switched to volume alerts. Under **Intercom & card → Baby monitor**, a Frigate binary sensor can confirm alerts or also trigger them independently.
+
+Adjust sensitivity, minimum duration and alert interval as needed. You can enable the active and noise (5 seconds) binary sensors on the hub. Administrators can use [`chatassistant.babyphone`](https://github.com/nukleuz80/ha_chatassistant/wiki/Services-and-Events#chatassistantbabyphone) to start and stop the monitor and optionally send a generic alert via phone push, Xplora or Echo. These external channels are off by default.
+
 ## Autonomous door assistant
 
 **🧪 Experimental** · This feature is new and its behavior may change. We welcome [feedback via GitHub Issues](https://github.com/nukleuz80/ha_chatassistant/issues/new).

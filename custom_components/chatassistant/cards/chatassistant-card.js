@@ -7313,6 +7313,7 @@ class CaStationTabs {
   }
 
   async _yieldTo({ sender, ringId, expires }) {
+    if (this.rt.engine?._babyphone?.session) return;
     const st = this.rt.state;
     const ring = this.ring;
     if (!Number.isFinite(expires) || expires <= Date.now() || (ringId
@@ -9866,6 +9867,439 @@ if (!customElements.get('chatassistant-dock')) {
   customElements.define('chatassistant-dock', ChatAssistantDock);
 }
 
+// A continuous run of loud samples triggers one alert per cooldown.
+// A suspended tab must not count the time between samples as noise.
+class CaNoiseDetector {
+  constructor({ sensitivity, duration, cooldown }) {
+    this.threshold = 10 ** ((-10 - sensitivity * 0.5) / 20);
+    this.duration = duration * 1000;
+    this.cooldown = cooldown * 1000;
+    this.next = 0;
+  }
+
+  loud(samples) {
+    let power = 0;
+    for (const value of samples) power += value * value;
+    return Math.sqrt(power / samples.length) >= this.threshold;
+  }
+
+  sample(samples, now) {
+    if (now - this.last > 500) this.since = null;
+    this.last = now;
+    if (!this.loud(samples)) {
+      this.since = null;
+      return false;
+    }
+    this.since ??= now;
+    if (now - this.since < this.duration || now < this.next) return false;
+    this.next = now + this.cooldown;
+    return true;
+  }
+}
+
+// Only consecutive, full seconds above the minimum score count.
+// Keep the lowest score so HA can check the same rule without receiving audio.
+class CaCryDetector extends CaNoiseDetector {
+  constructor(options) {
+    super(options);
+    this.required = Math.max(2, options.duration);
+    this.reset();
+  }
+
+  reset() {
+    this.seconds = 0;
+    this.minimum = 1;
+  }
+
+  classify(score, now) {
+    if (now - this.last > 1600) this.reset();
+    this.last = now;
+    if (!Number.isFinite(score) || score < 0.30) {
+      this.reset();
+      return null;
+    }
+    this.minimum = Math.min(this.minimum, score);
+    if (++this.seconds < this.required || now < this.next) return null;
+    this.next = now + this.cooldown;
+    return { trigger: 'yamnet', score: this.minimum, seconds: this.seconds };
+  }
+}
+
+// The worklet assembles uninterrupted mono samples. Only loud windows go to
+// the classifier worker. Never send PCM, recordings or labels to a server.
+class CaCryMonitor {
+  constructor(session, options, report, status) {
+    this.detect = new CaCryDetector(options);
+    this.session = session;
+    this.report = report;
+    this.status = status;
+  }
+
+  async start() {
+    const { context, input } = this.session;
+    const url = file => `/chatassistant_card/babyphone/${file}?v=${encodeURIComponent(CA_VERSION)}`;
+    const fallback = () => this.fallback();
+    try {
+      this.deadline = setTimeout(fallback, 20000);
+      await context.audioWorklet.addModule(url('pcm.js'));
+      if (this.closed) return;
+      const worker = this.worker = new Worker(url('classifier.js'));
+      worker.onerror = fallback;
+      worker.onmessage = ({ data }) => {
+        if (this.closed || data.failed) return fallback();
+        clearTimeout(this.deadline);
+        if (data.ready) {
+          try {
+            const pcm = this.pcm = new AudioWorkletNode(context, 'babyphone-pcm', {
+              channelCount: 1, channelCountMode: 'explicit',
+            });
+            pcm.onprocessorerror = fallback;
+            pcm.port.onmessage = event => this.window(event.data);
+            input.connect(pcm);
+            this.connected = true;
+            pcm.connect(context.destination); // output is silent
+            this.status('yamnet');
+          } catch { fallback(); }
+          return;
+        }
+        this.busy = false;
+        if (context.state !== 'running' || this.skip) return this.detect.reset();
+        const evidence = this.detect.classify(data.score, performance.now());
+        if (evidence) this.report(evidence);
+      };
+    } catch { fallback(); }
+  }
+
+  window(samples) {
+    if (this.closed) return;
+    if (this.busy || !this.detect.loud(samples)) {
+      this.skip = true;
+      this.detect.reset();
+      return;
+    }
+    this.skip = false;
+    this.busy = true;
+    this.deadline = setTimeout(() => this.fallback(), 5000);
+    this.worker.postMessage(samples, [samples.buffer]);
+  }
+
+  fallback() {
+    if (this.closed) return;
+    this.close();
+    this.status('level');
+  }
+
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    clearTimeout(this.deadline);
+    this.worker?.terminate();
+    this.pcm?.port.close();
+    this.pcm?.disconnect();
+    if (this.connected) this.session.input.disconnect(this.pcm);
+  }
+}
+
+// Send complete descriptions over the authenticated local station channel.
+// No STUN or TURN servers, even if configured for regular calls.
+async function caMonitorDescription(pc, description) {
+  await pc.setLocalDescription(description);
+  if (pc.iceGatheringState !== 'complete') {
+    await new Promise((resolve) => {
+      const finish = () => {
+        clearTimeout(timeout);
+        pc.onicegatheringstatechange = null;
+        resolve();
+      };
+      const timeout = setTimeout(finish, 4000);
+      pc.onicegatheringstatechange = () => {
+        if (pc.iceGatheringState === 'complete') finish();
+      };
+    });
+  }
+  return pc.localDescription.sdp;
+}
+
+class CaBabyphone {
+  constructor(card) {
+    this.card = card;
+    this.peers = new Map();
+    this.disconnect = () => this.close(false);
+    this.hide = () => this.close();
+  }
+
+  send(action, data = {}) {
+    return this.card._hass.callWS({
+      type: 'chatassistant/babyphone', station_id: this.card._stationId, action, ...data,
+    });
+  }
+
+  name(id) {
+    return this.card._stations.find(s => s.station_id === id)?.name || id;
+  }
+
+  panel(html, onClose = () => {}) {
+    const d = document.createElement('dialog');
+    d.className = 'ca-baby';
+    d.setAttribute('aria-label', caT('Babyphone (experimentell)'));
+    d.innerHTML = `<style>
+      dialog.ca-baby {max-width:min(90vw,32rem);box-sizing:border-box;max-height:92dvh;
+        border:0;border-radius:16px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#222)}
+      .ca-baby::backdrop {background:#0009}
+      .ca-baby label,.ca-baby button {display:flex;align-items:center;gap:8px;min-height:44px}
+      .ca-baby button {cursor:pointer;padding:0 16px;margin:6px 0;border:0;border-radius:10px;
+        background:var(--primary-color,#05689d);color:var(--text-primary-color,#fff);font:inherit}
+      .ca-baby input {accent-color:var(--primary-color);max-width:40%;margin-left:auto}
+      .ca-baby input[type=number] {width:5em;min-height:44px}
+      .ca-baby video {width:100%;max-height:55dvh;background:black}
+      .ca-baby.dark {background:black;color:#ddd}
+      .ca-baby.dark::backdrop {background:black}
+      .ca-baby.dark button {background:#292929;color:#ddd}
+    </style><strong>${caT('Babyphone (experimentell)')}</strong>${html}
+      <button type="button" data-close>${caT('Schließen')}</button>`;
+    document.body.appendChild(d);
+    d.querySelector('[data-close]').onclick = () => d.close();
+    d.onclose = () => { d.remove(); onClose(); };
+    d.showModal();
+    return d;
+  }
+
+  error() {
+    this.panel(`<p role="alert">${caT('Babyphone nicht verfügbar. Verbindung und Browserfreigaben prüfen.')}</p>`);
+  }
+
+  async menu() {
+    if (this.session) return;
+    let sources;
+    try {
+      const tabs = this.card._rt?.tabs;
+      if (tabs && !tabs.leader && !await tabs.take()) return this.error();
+      sources = await this.send('list');
+    } catch { this.error(); return; }
+    if (this.session) return;
+    const stations = this.card._stations.filter(s => !s.is_remote && s.online !== false && s.status !== 'offline');
+    const d = this.panel(`
+      ${Object.keys(sources).map(id => `<button data-watch="${caEscape(id)}">${caT('Ansehen und hören')} · ${caEscape(this.name(id))}</button>`).join('')}
+      <form>
+        <p>${caT('Kamera und Mikrofon hier einschalten. Diese Stationen dürfen zusehen und klingeln bei Geräuschen.')}</p>
+        ${stations.map(s => `<label>${caEscape(s.name)}<input type="checkbox" name="targets" value="${caEscape(s.station_id)}"></label>`).join('')}
+        <label>${caT('Empfindlichkeit')}<input type="range" name="sensitivity" min="1" max="100" value="60"></label>
+        <label>${caT('Mindestdauer (s)')}<input required type="number" name="duration" min="1" max="30" value="2"></label>
+        <label>${caT('Alarmpause (s)')}<input required type="number" name="cooldown" min="5" max="3600" value="60"></label>
+        <label>${caT('Bildschirm abdunkeln')}<input type="checkbox" name="dark"></label>
+        <button type="submit">${caT('Babyphone starten')}</button>
+      </form>`);
+    for (const b of d.querySelectorAll('[data-watch]')) b.onclick = () => {
+      d.close();
+      this.watch(b.dataset.watch, sources[b.dataset.watch]);
+    };
+    d.querySelector('form').onsubmit = e => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      d.close();
+      this.start({
+        targets: f.getAll('targets'), sensitivity: Number(f.get('sensitivity')),
+        duration: Number(f.get('duration')), cooldown: Number(f.get('cooldown')), dark: f.has('dark'),
+      });
+    };
+  }
+
+  open(session, html) {
+    this.session = session;
+    this.connection = this.card._hass.connection;
+    this.connection.addEventListener('disconnected', this.disconnect);
+    window.addEventListener('pagehide', this.hide);
+    session.panel = this.panel(html, () => {
+      if (this.session === session) this.close();
+    });
+    return session.panel;
+  }
+
+  async start(options) {
+    if (this.session) {
+      if (options.token && options.token !== this.session.token) {
+        await this.send('stop', { token: options.token }).catch(() => this.error());
+      }
+      return;
+    }
+    if (!options.token && !globalThis.crypto?.randomUUID) return this.error();
+    const token = options.token || crypto.randomUUID();
+    const session = { token };
+    const d = this.open(session, `<p role="status">${caT('Kamera und Mikrofon werden angefordert …')}</p>
+      <button data-dark>${caT('Dunkelmodus umschalten')}</button>`);
+    d.querySelector('[data-close]').textContent = caT('Stoppen');
+    d.querySelector('[data-dark]').onclick = () => d.classList.toggle('dark');
+    d.classList.toggle('dark', options.dark);
+    try {
+      const ctx = session.context = new AudioContext();
+      if (!options.token && ctx.state === 'suspended') {
+        void ctx.resume().catch(() => { /* offer manual activation below */ });
+      }
+      if (!options.token && !await this.send('start', { ...options, token })) throw Error();
+      if (this.session !== session) return;
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      if (this.session !== session) {
+        stream.getTracks().forEach(t => t.stop());
+        return;
+      }
+      session.stream = stream;
+      for (const track of stream.getTracks()) track.onended = () => this.fail(session);
+      const analyser = ctx.createAnalyser();
+      session.input = ctx.createMediaStreamSource(stream);
+      session.input.connect(analyser);
+      // Safari needs a connected output. Never feed microphone sound back.
+      const mute = ctx.createGain();
+      mute.gain.value = 0;
+      analyser.connect(mute).connect(ctx.destination);
+      const samples = new Float32Array(analyser.fftSize);
+      const detector = new CaNoiseDetector(options);
+      const status = d.querySelector('p');
+      const resume = document.createElement('button');
+      resume.textContent = caT('Geräuscherkennung aktivieren');
+      resume.onclick = () => ctx.resume().catch(() => this.fail(session));
+      status.after(resume);
+      const updateStatus = () => {
+        resume.style.display = ctx.state === 'running' ? 'none' : 'flex';
+        status.textContent = ctx.state === 'running' ? caT('🔴 Kamera und Mikrofon aktiv')
+          : caT('🔴 Kamera und Mikrofon aktiv · Geräuscherkennung pausiert');
+      };
+      ctx.onstatechange = updateStatus;
+      updateStatus();
+      if (!await this.send('ready', { token })) return this.fail(session);
+      if (this.session !== session) return;
+      const info = document.createElement('p');
+      info.setAttribute('role', 'status');
+      info.textContent = caT('Lokale Weinerkennung lädt …');
+      resume.after(info);
+      const report = evidence => {
+        this.send('noise', { token, ...evidence }).then(ok => {
+          if (!ok) this.fail(session);
+          if (ok === 'unconfirmed') {
+            // No alert was sent. Check again if the sound continues.
+            detector.next = performance.now() + 1000;
+            session.cry.detect.next = detector.next;
+          }
+        }, () => this.fail(session));
+      };
+      session.cry = new CaCryMonitor(session, options, report, mode => {
+        if (mode === 'yamnet') {
+          info.textContent = caT('Weinerkennung aktiv (YAMNet)');
+          return;
+        }
+        info.textContent = caT('Weinerkennung nicht verfügbar. Alarm nach Lautstärke.');
+        session.timer = setInterval(() => {
+          if (ctx.state !== 'running') return;
+          analyser.getFloatTimeDomainData(samples);
+          if (detector.sample(samples, performance.now())) report({ trigger: 'level' });
+        }, 100);
+      });
+      void session.cry.start();
+      if (navigator.wakeLock && this.session === session) {
+        navigator.wakeLock.request('screen').then(lock => {
+          if (this.session === session) session.lock = lock;
+          else lock.release();
+        }).catch(() => { /* screen wake lock is optional */ });
+      }
+    } catch { this.fail(session); }
+  }
+
+  watch(source, token) {
+    if (this.session) return;
+    const session = { source, token };
+    this.open(session, `<p>${caEscape(this.name(source))}</p><video autoplay playsinline controls></video>`);
+    session.timeout = setTimeout(() => this.fail(session), 20000);
+    this.send('watch', { source, token }).then(ok => { if (!ok) this.fail(session); }, () => this.fail(session));
+  }
+
+  async event(e) {
+    if (e.action === 'start') return this.start(e);
+    if (e.action === 'stop' && this.alertToken === e.token) this.alert?.close();
+    if (e.action === 'alert') {
+      this.alertToken = e.token;
+      this.card._audioSynth?.playRingChime(caRingtonePref('call'), true);
+      this.alert?.close();
+      const reason = e.trigger === 'frigate' ? caT('Audioalarm (Frigate)')
+        : e.trigger === 'yamnet' ? caT('Weinen erkannt (YAMNet)') : caT('Geräusch erkannt (Lautstärke)');
+      const d = this.alert = this.panel(`<p role="alert">${reason} · ${caEscape(this.name(e.source))}</p>
+        ${this.session || e.live === false ? '' : `<button data-watch>${caT('Ansehen und hören')}</button>`}`);
+      const watch = d.querySelector('[data-watch]');
+      if (watch) watch.onclick = () => { d.close(); this.watch(e.source, e.token); };
+      return;
+    }
+    const session = this.session;
+    if (!session || e.token !== session.token) return;
+    if (e.action === 'stop') return this.close(false);
+    const peer = e.peer;
+    if (session.source && session.source !== peer) return;
+    if (e.action === 'leave') return this.drop(peer);
+    try {
+      if (e.action === 'answer') {
+        await this.peers.get(peer)?.setRemoteDescription({ type: 'answer', sdp: e.sdp });
+        return;
+      }
+      if (e.action !== (session.source ? 'offer' : 'watch')) return;
+      this.drop(peer);
+      const pc = new RTCPeerConnection({ iceServers: [] });
+      this.peers.set(peer, pc);
+      pc.onconnectionstatechange = () => {
+        if (this.peers.get(peer) !== pc) return;
+        if (pc.connectionState === 'connected') clearTimeout(session.timeout);
+        if (pc.connectionState === 'failed') {
+          if (session.source) this.fail(session);
+          else this.drop(peer);
+        }
+      };
+      if (session.source) {
+        const video = session.panel.querySelector('video');
+        pc.ontrack = ev => { video.srcObject = ev.streams[0]; };
+        await pc.setRemoteDescription({ type: 'offer', sdp: e.sdp });
+        const sdp = await caMonitorDescription(pc, await pc.createAnswer());
+        if (this.peers.get(peer) === pc) await this.send('answer', { source: peer, token: e.token, sdp });
+      } else {
+        for (const track of session.stream.getTracks()) {
+          pc.addTransceiver(track, { direction: 'sendonly', streams: [session.stream] });
+        }
+        const sdp = await caMonitorDescription(pc, await pc.createOffer());
+        if (this.peers.get(peer) === pc) await this.send('offer', { peer, token: e.token, sdp });
+      }
+    } catch {
+      if (session.source) this.fail(session);
+      else this.drop(peer);
+    }
+  }
+
+  fail(session) {
+    if (this.session !== session) return;
+    this.close();
+    this.error();
+  }
+
+  drop(peer) {
+    this.peers.get(peer)?.close();
+    this.peers.delete(peer);
+  }
+
+  close(notify = true) {
+    const s = this.session;
+    if (!s) return;
+    this.session = null;
+    this.connection.removeEventListener('disconnected', this.disconnect);
+    window.removeEventListener('pagehide', this.hide);
+    clearInterval(s.timer);
+    clearTimeout(s.timeout);
+    for (const peer of this.peers.keys()) this.drop(peer);
+    s.stream?.getTracks().forEach(t => t.stop());
+    s.cry?.close();
+    s.input?.disconnect();
+    s.context?.close();
+    s.lock?.release();
+    s.panel.close();
+    if (notify) this.send(s.source ? 'leave' : 'stop', {
+      token: s.token, ...(s.source ? { source: s.source } : {}),
+    }).catch(() => { /* disconnect also clears the server session */ });
+  }
+}
+
 class ChatAssistantCard extends HTMLElement {
   constructor() {
     super();
@@ -10262,6 +10696,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _stopStation() {
+    this._babyphone?.close();
     const signaling = this._signaling;
     this._signaling = null;
     this._roomClient?.disconnect();
@@ -10813,8 +11248,17 @@ class ChatAssistantCard extends HTMLElement {
     } else if (this._call) this._renderScreenShareUi();
   }
 
+  _babyphoneController() {
+    const engine = this._rt?.engine || this;
+    return engine._babyphone ??= new CaBabyphone(engine);
+  }
+
   _onSignalingEvent(event) {
     switch (event.event_type) {
+      case 'babyphone':
+        void this._babyphoneController().event(event);
+        break;
+
       case 'screen_share_updated':
         this._applyScreenSettings(event.screen_share);
         break;
@@ -19648,6 +20092,11 @@ class ChatAssistantCard extends HTMLElement {
       ${this._selfVersionNote()}
       ${rejoinBanner}
       <div class="ca-quick">
+        <button type="button" class="ca-quick-tile" id="btnBabyphone">
+          <span class="ca-quick-icon"><ha-icon icon="mdi:baby-face-outline"></ha-icon></span>
+          <span class="ca-quick-title" style="white-space:normal;overflow-wrap:anywhere">${caT('Babyphone (experimentell)')}</span>
+          <span class="ca-quick-sub">${caT('Senden oder zusehen')}</span>
+        </button>
         <button class="ca-quick-tile conf ${n > 0 ? 'live' : ''}" id="btnJoinHauskonferenz">
           <span class="ca-quick-icon"><ha-icon icon="mdi:account-group"></ha-icon></span>
           <span class="ca-quick-title">${caT('Hauskonferenz')}</span>
@@ -21617,6 +22066,9 @@ class ChatAssistantCard extends HTMLElement {
       if (tabRow && (activeTab.offsetLeft < tabRow.scrollLeft || activeTab.offsetLeft + activeTab.offsetWidth > tabRow.scrollLeft + tabRow.clientWidth)) {
         tabRow.scrollLeft = activeTab.offsetLeft - (tabRow.clientWidth - activeTab.offsetWidth) / 2;
       }
+
+      const babyphone = this.shadowRoot.getElementById('btnBabyphone');
+      if (babyphone) babyphone.onclick = () => this._babyphoneController().menu();
 
       const btnBc = this.shadowRoot.getElementById('btnBroadcastCall');
       if (btnBc) {
@@ -29907,6 +30359,27 @@ if (typeof window !== 'undefined') {
 // English texts for caT() (v2.61.9); generated, keep keys identical to the German source.
 function caEnTexts() {
   return {
+    'Babyphone (experimentell)': 'Baby monitor (experimental)',
+    'Senden oder zusehen': 'Broadcast or watch',
+    'Ansehen und hören': 'Watch and listen',
+    'Kamera und Mikrofon hier einschalten. Diese Stationen dürfen zusehen und klingeln bei Geräuschen.': 'Turn on this camera and microphone. Selected stations can watch and will ring when noise is detected.',
+    'Empfindlichkeit': 'Sensitivity',
+    'Mindestdauer (s)': 'Minimum duration (s)',
+    'Alarmpause (s)': 'Alert cooldown (s)',
+    'Bildschirm abdunkeln': 'Dim screen',
+    'Babyphone starten': 'Start baby monitor',
+    'Babyphone nicht verfügbar. Verbindung und Browserfreigaben prüfen.': 'Baby monitor unavailable. Check your connection and browser permissions.',
+    'Kamera und Mikrofon werden angefordert …': 'Requesting camera and microphone …',
+    'Dunkelmodus umschalten': 'Toggle dark mode',
+    'Geräuscherkennung aktivieren': 'Enable noise detection',
+    '🔴 Kamera und Mikrofon aktiv': '🔴 Camera and microphone active',
+    '🔴 Kamera und Mikrofon aktiv · Geräuscherkennung pausiert': '🔴 Camera and microphone active · Noise detection paused',
+    'Lokale Weinerkennung lädt …': 'Loading local crying detection …',
+    'Weinerkennung aktiv (YAMNet)': 'Crying detection active (YAMNet)',
+    'Weinerkennung nicht verfügbar. Alarm nach Lautstärke.': 'Crying detection unavailable. Using volume alerts.',
+    'Audioalarm (Frigate)': 'Audio alert (Frigate)',
+    'Weinen erkannt (YAMNet)': 'Crying detected (YAMNet)',
+    'Geräusch erkannt (Lautstärke)': 'Noise detected (volume)',
     'Navigation anpassen': 'Customize navigation',
     'Anpassen': 'Customize',
     '{0} von {1} Reitern sichtbar': '{0} of {1} tabs visible',

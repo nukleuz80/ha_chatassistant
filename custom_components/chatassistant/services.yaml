@@ -335,3 +335,59 @@ door_decision:
             - leave
             - tomorrow
             - takeover
+
+babyphone:
+  fields:
+    station_id:
+      required: true
+      selector:
+        text:
+    active:
+      required: true
+      selector:
+        boolean:
+    targets:
+      selector:
+        text:
+          multiple: true
+    sensitivity:
+      default: 60
+      selector:
+        number:
+          min: 1
+          max: 100
+          step: 1
+    duration:
+      default: 2
+      selector:
+        number:
+          min: 1
+          max: 30
+          step: 1
+          unit_of_measurement: s
+    cooldown:
+      default: 60
+      selector:
+        number:
+          min: 5
+          max: 3600
+          step: 1
+          unit_of_measurement: s
+    dark:
+      default: false
+      selector:
+        boolean:
+    phones:
+      selector:
+        text:
+          multiple: true
+    echo:
+      selector:
+        entity:
+          domain: media_player
+          multiple: true
+    watch:
+      selector:
+        entity:
+          integration: xplora_watch
+          domain: sensor

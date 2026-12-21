@@ -1,6 +1,6 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Settings)
 
-Die 22 Einstellungsseiten findest du unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren**. Die Tabellen zeigen die Voreinstellungen ohne gespeicherte Auswahl. Beim erneuten Öffnen können gespeicherte Werte oder erkannte Geräte vorausgewählt sein.
+Die 23 Einstellungsseiten findest du unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren**. Die Tabellen zeigen die Voreinstellungen ohne gespeicherte Auswahl. Beim erneuten Öffnen können gespeicherte Werte oder erkannte Geräte vorausgewählt sein.
 
 **🌍 Verlässt das Haus** kennzeichnet Einstellungen, bei denen Daten nach außen gehen können. [Datenschutz & DSGVO](Datenschutz-und-DSGVO)
 
@@ -14,7 +14,7 @@ Unter **Erweitert** findest du die Mitschrift des Türassistenten, den Ansagetex
 
 | Hauptmenü | Seiten und Schritt-IDs |
 | --- | --- |
-| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 📷 Kameras (`cameras`) |
+| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 👶 Babyphone (experimentell) (`babyphone`) · 📷 Kameras (`cameras`) |
 | 🔔 Benachrichtigungen & Ansagen | 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`) · 📢 Ansagen auf Echo & Benutzernamen (`announce`) · 🔊 Vorlesen (Stimme & Lautsprecher) (`read_aloud`) |
 | 🚪 Türklingel | 🔔 Türklingel-Bild & Liveansicht (`doorbell`) · 🤖 KI-Türassistent (`door_assistant`) |
 | 💬 Messenger | ✈️ Telegram (eigenes Konto) (`telegram`) · 🟢 WhatsApp (gekoppeltes Gerät) (`whatsapp`) · 💬 Signal (neue Nummer oder gekoppeltes Gerät) (`signal`) · 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`) · 🎮 Discord (eigener Bot) (`discord`) · ⌚ Xplora-Freigaben (`xplora_access`) |
@@ -84,6 +84,17 @@ Home Assistant prüft vor jeder Freigabe die Berechtigung. Was du zeigst, wähls
 | **Ausgewählte HA-Benutzer** (`users`) | Keine | Wähle hier die Konten aus, die bei dieser Einschränkung teilen dürfen. |
 | **Qualität** (`quality`) | Scharf (1080p, 15 fps) | **Scharf (1080p, 15 fps)** eignet sich für Text, **Flüssig (720p, 30 fps)** für Bewegung. |
 | **Ton mitschicken** (`audio`) | Aus | Erlaubt Ton nur in Chrome am PC. Teile einen anderen Tab als den Anruf, um Rückkopplungen zu vermeiden. |
+
+### 👶 Babyphone (experimentell) (`babyphone`)
+
+YAMNet prüft im Browser jede ausreichend laute Sekunde auf Babyweinen oder Schluchzen. Der Mindestwert liegt bei 0,30 je Sekunde für mindestens zwei aufeinanderfolgende Sekunden. Eine längere eingestellte Mindestdauer gilt auch hier. Nur wenn das Laden oder die Auswertung scheitert, greift der reine Lautstärkealarm. Modell und Laufzeit kommen beim Start von der eigenen HA-Instanz. Die Erkennung kann Geräusche verwechseln oder Weinen überhören.
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Frigate-Modus** (`mode`) | Aus | **Browseralarme bestätigen** erfordert beim Browseralarm einen eingeschalteten Sensor. **Zusätzlich eigenständig auslösen** meldet auch jeden Wechsel von aus auf an außerhalb der gemeinsamen Alarmpause. |
+| **Audio-Binärsensor** (`sensor`) | Keiner | Wähle für beide Modi einen `binary_sensor` für das gewünschte Geräusch. Die Auswahl gilt für alle Babyphones. |
+
+Im eigenständigen Modus bleiben bei Verbindungsabbruch nur die Alarmwege aktiv. Es gibt dann keinen Videostream. Die erneute Anmeldung der Kamerastation, ein [Dienststopp](Dienste-und-Ereignisse#chatassistantbabyphone) oder das Neuladen beendet diese Alarmbereitschaft. Meldungen und das Attribut `source` des optionalen Geräuschsensors zeigen den Auslöser während des Alarms an (`yamnet`, `level` oder `frigate`).
 
 ## 4. 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`)
 

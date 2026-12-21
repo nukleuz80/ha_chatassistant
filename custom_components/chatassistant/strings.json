@@ -1,5 +1,9 @@
 {
   "common": {
+    "babyphone_level": "Baby monitor detected noise (volume)",
+    "babyphone_yamnet": "Baby monitor detected crying (YAMNet)",
+    "babyphone_frigate": "Baby monitor audio alert (Frigate)",
+    "babyphone_noise": "Baby monitor detected noise",
     "stt_local": "local",
     "stt_cloud": "Cloud",
     "stt_unknown": "unknown",
@@ -303,6 +307,7 @@
           "card": "🧩 Show the card (sidebar page or dashboard)",
           "reachability": "🌐 Reachability on all HA pages",
           "screen_share": "🖥️ Screen sharing",
+          "babyphone": "👶 Baby monitor (experimental)",
           "cameras": "📷 Cameras",
           "init": "↩ Back"
         }
@@ -352,6 +357,15 @@
           "privacy": "🛡️ Privacy & data retention",
           "statistics": "📊 Call log & statistics",
           "init": "↩ Back"
+        }
+      },
+      "babyphone": {
+        "title": "Baby monitor (experimental)",
+        "description": "Optional for all baby monitors. Confirmation requires an active sensor. Independent alerts continue if the camera disconnects, until it reconnects, you stop via the action or the integration reloads.",
+        "data": {
+          "mode": "Frigate mode",
+          "sensor": "Audio binary sensor",
+          "back": "↩ Back"
         }
       },
       "screen_share": {
@@ -1074,6 +1088,7 @@
       "phone_cannot_connect": "The app does not answer at this address and port. Is it running?",
       "phone_invalid_auth": "The app rejects the secret. It must be the same as in the app options.",
       "camera_stream_name": "Enter a local go2rtc stream name, for example entrance_hd.",
+      "babyphone_sensor_required": "Select an audio binary sensor.",
       "camera_entity_invalid": "Select a camera entity.",
       "door_pipeline_missing": "Please select an Assist pipeline.",
       "dialog_replies_invalid": "Enter up to four lines of 1 to 100 characters each.",
@@ -1129,6 +1144,12 @@
       }
     },
     "binary_sensor": {
+      "babyphone_active": {
+        "name": "Baby monitor active"
+      },
+      "babyphone_noise": {
+        "name": "Baby monitor detected noise"
+      },
       "ringing": {
         "name": "Call ringing"
       },
@@ -1218,6 +1239,13 @@
         "all": "Everyone",
         "admins": "Admins only",
         "selected": "Selected HA users"
+      }
+    },
+    "babyphone_mode": {
+      "options": {
+        "off": "Off",
+        "confirm": "Confirm browser alerts",
+        "trigger": "Also trigger independently"
       }
     },
     "screen_quality": {
@@ -1596,6 +1624,52 @@
     }
   },
   "services": {
+    "babyphone": {
+      "name": "Baby monitor (experimental)",
+      "description": "Start or stop camera and microphone on an open station. Only selected online stations can watch. External alerts are optional. Administrators only.",
+      "fields": {
+        "station_id": {
+          "name": "Camera station ID",
+          "description": "Use the ID of an open local station."
+        },
+        "active": {
+          "name": "Start capturing (off to stop)",
+          "description": "The browser must allow camera and microphone access."
+        },
+        "targets": {
+          "name": "Viewer and alert station IDs",
+          "description": "Only selected connected stations can watch and receive rings."
+        },
+        "sensitivity": {
+          "name": "Sensitivity",
+          "description": "Higher values detect quieter sounds."
+        },
+        "duration": {
+          "name": "Minimum noise duration in seconds",
+          "description": "Sound must stay above the threshold for this long."
+        },
+        "cooldown": {
+          "name": "Alert cooldown in seconds",
+          "description": "Minimum interval between alerts from this station."
+        },
+        "dark": {
+          "name": "Dark screen",
+          "description": "Keep the status and stop button visible on a black screen."
+        },
+        "phones": {
+          "name": "Push services (mobile_app_… without notify.)",
+          "description": "Optional external notification without audio or video."
+        },
+        "echo": {
+          "name": "Echo announcements",
+          "description": "Optional announcement via Alexa Media Player."
+        },
+        "watch": {
+          "name": "Xplora message sensor",
+          "description": "Optional text alert via Xplora."
+        }
+      }
+    },
     "door_flow_get": {
       "name": "Read door flow",
       "description": "Returns the saved flow or the default template, including flow, revision and custom. Administrators only.",

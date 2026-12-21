@@ -278,6 +278,7 @@ class StationRegistry:
             grace_unsub()
 
         if old is not None and not old.is_remote:
+            self._mgr.babyphones.disconnect(station_id)
             can_resume = (
                 (was_in_grace or resume)
                 and (old.current_peer_id is not None or old.conference_id is not None)
@@ -306,6 +307,7 @@ class StationRegistry:
                 self._mgr.leave_conference(station_id)
             if old.current_peer_id:
                 self._mgr.end_call(station_id, reason="peer_disconnected")
+        self._mgr.babyphones.stop(station_id)
         self._mgr._phone_transcript_consents.pop(station_id, None)
         if dnd and self._mgr.presence.loaded:
             self._mgr.presence.set_station(station_id, PRESENCE_DND)
@@ -351,6 +353,7 @@ class StationRegistry:
             station = self._mgr._stations[station_id]
             if connection is not None and station.connection is not connection:
                 return
+            self._mgr.babyphones.disconnect(station_id, sleeping=True)
             if not immediate and (
                 station.conference_id is not None or station.current_peer_id is not None
             ):
