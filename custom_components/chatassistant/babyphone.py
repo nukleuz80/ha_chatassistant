@@ -35,12 +35,15 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 SIGNAL_MONITOR = f"{DOMAIN}_babyphone"
+SIGNAL_PROFILES = f"{DOMAIN}_babyphone_profiles"
 CRY_THRESHOLDS = {"low": 0.30, "medium": 0.20, "high": 0.15}
 PROFILES = ("baby", "dog", "cat", "mouse", "alarm", "custom")
 DURATION = vol.All(vol.Coerce(int), vol.Range(min=1, max=30))
 COOLDOWN = vol.All(vol.Coerce(int), vol.Range(min=5, max=3600))
+ROUTE_LIMIT = vol.Length(max=20)
+TARGETS = vol.All(ROUTE_LIMIT, [cv.string])
 LOCAL = {
-    vol.Optional("targets"): [cv.string],
+    vol.Optional("targets"): TARGETS,
     vol.Optional("min_score"): vol.All(vol.Coerce(float), vol.Range(min=0.001, max=1)),
     vol.Optional("duration"): DURATION,
     vol.Optional("cooldown"): COOLDOWN,
@@ -49,13 +52,15 @@ LOCAL = {
     ),
 }
 EXTERNAL = {
-    vol.Optional("phones"): [vol.Match(r"^mobile_app_[a-z0-9_]+$")],
-    vol.Optional("echo"): [cv.entity_domain("media_player")],
+    vol.Optional("phones"): vol.All(
+        ROUTE_LIMIT, [vol.Match(r"^mobile_app_[a-z0-9_]+$")]
+    ),
+    vol.Optional("echo"): vol.All(ROUTE_LIMIT, [cv.entity_domain("media_player")]),
     vol.Optional("watch"): cv.entity_domain("sensor"),
 }
 PROFILE_KEY = vol.Optional("profiles", default=dict)
 OPTIONS: dict[str | vol.Marker, Any] = {
-    vol.Optional("targets", default=list): [cv.string],
+    vol.Optional("targets", default=list): TARGETS,
     vol.Optional("sensitivity", default=60): vol.All(
         vol.Coerce(int), vol.Range(min=1, max=100)
     ),
@@ -547,6 +552,9 @@ class Babyphones:
                 session.pending.cancel()
                 session.pending = None
                 session.ready = True
+                async_dispatcher_send(
+                    self.manager.hass, SIGNAL_PROFILES, session.options["detect"]
+                )
                 async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
                 return True
             if session.ready and action == "noise":

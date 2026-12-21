@@ -71,7 +71,7 @@ In der Karte die gewünschten Geräusche ankreuzen. Alle Profile teilen sich Vor
 
 Pro Profil gilt der höchste Klassenscore. `min_score` (0,001–1) ersetzt die Standardschwelle von 0,20 bzw. bei Baby die Einstellung `cry_sensitivity`. Die erste gleichzeitig erkannte Klasse in `priority` hat Vorrang vor den übrigen dort genannten Profilen. Alle anderen laufen parallel.
 
-`duration`, `cooldown`, `targets`, `phones`, `echo` und `watch` werden vom Dienst übernommen, sofern das Profil sie nicht überschreibt. Listen lassen sich mit `[]` leeren. Jede ausgewählte Zielstation darf Bild und Ton der Sitzung abrufen. Externe Ziele sind ab Werk aus. `frigate` wählt einen Audio-Binärsensor. `mode: trigger` (Standard mit Sensor) meldet die steigende Flanke auch bei schlafender Kamera. `confirm` verlangt für lokale Treffer den Zustand `on`, `off` deaktiviert Frigate. Die zentrale Frigate-Einstellung gilt nur für Baby.
+`duration`, `cooldown`, `targets`, `phones`, `echo` und `watch` werden vom Dienst übernommen, sofern das Profil sie nicht überschreibt. Für `targets`, `phones` und `echo` sind je Liste maximal 20 Einträge erlaubt. Mit `[]` lässt sich eine Liste leeren. Jede ausgewählte Zielstation darf Bild und Ton der Sitzung abrufen. Externe Ziele sind ab Werk aus. `frigate` wählt einen Audio-Binärsensor. `mode: trigger` (Standard mit Sensor) meldet die steigende Flanke auch bei schlafender Kamera. `confirm` verlangt für lokale Treffer den Zustand `on`, `off` deaktiviert Frigate. Die zentrale Frigate-Einstellung gilt nur für Baby.
 
 ```yaml
 action: chatassistant.babyphone
@@ -92,7 +92,9 @@ data:
       duration: 1
 ```
 
-Für jedes gewählte Profil gibt es bis zum Ende der letzten zugehörigen Sitzung einen Binärsensor. Er bleibt fünf Sekunden nach dem letzten Treffer aktiv, unabhängig von der Alarmpause. Die Attribute zeigen Quelle (`source`), Mindestscore (`score`) und Treffersekunden im Prüfzeitfenster (`duration`). Frigate liefert nur die Quelle. Beispiel für fünf Minuten Bellen bei leerer Wohnung, Sensor-ID anpassen.
+Alle sechs Profile haben dauerhaft einen Binärsensor. Baby ist ab Werk aktiviert. Die übrigen Sensoren werden beim ersten Start mit dem jeweiligen Profil aktiviert. Manuell deaktivierte Sensoren bleiben deaktiviert. Home Assistant kann die Integration nach der ersten Aktivierung neu laden und dabei eine laufende Sitzung beenden.
+
+Ein aktivierter Sensor bleibt ohne laufende Sitzung verfügbar und steht auf `off`. Während der Sitzung bleibt er unabhängig von der Alarmpause fünf Sekunden nach dem letzten Treffer auf `on`. Die Attribute zeigen Quelle (`source`), Mindestscore (`score`) und Treffersekunden im Prüfzeitfenster (`duration`). Frigate liefert nur die Quelle. Beispiel für fünf Minuten Bellen bei leerer Wohnung, Sensor-ID anpassen.
 
 ```yaml
 triggers:

@@ -133,6 +133,15 @@ async def test_entity_ids_and_unique_ids_unchanged_after_base_refactor(
         f"{entry.entry_id}_babyphone_noise": (
             "binary_sensor.chatassistant_hub_baby_monitor_detected_noise"
         ),
+        **{
+            f"{entry.entry_id}_sound_{profile}": (
+                f"binary_sensor.chatassistant_hub_{profile}_detected"
+            )
+            for profile in ("baby", "dog", "cat", "mouse", "alarm")
+        },
+        f"{entry.entry_id}_sound_custom": (
+            "binary_sensor.chatassistant_hub_custom_sound_detected"
+        ),
         f"{entry.entry_id}_ringing": "binary_sensor.chatassistant_hub_call_ringing",
         f"{entry.entry_id}_phone_connected": "binary_sensor.chatassistant_hub_landline_connected",
         f"{entry.entry_id}_friend_alice": "binary_sensor.chatassistant_hub_alice_online",
@@ -151,7 +160,8 @@ async def test_entity_ids_and_unique_ids_unchanged_after_base_refactor(
     for key in ("talk_time_today", "talk_time_month"):
         assert by_key[key].original_device_class == "duration"
     assert {key for key, reg in by_key.items() if reg.disabled} == {
-        "last_call_summary", "babyphone_active", "babyphone_noise"
+        "last_call_summary", "babyphone_active", "babyphone_noise",
+        "sound_dog", "sound_cat", "sound_mouse", "sound_alarm", "sound_custom",
     }
 
     dev_reg = dr.async_get(hass)

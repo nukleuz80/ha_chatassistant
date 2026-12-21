@@ -223,7 +223,7 @@ rules:
     status: done
     comment: >-
       test_babyphone.py deckt in babyphone.py 100 % der ausführbaren Zeilen ab,
-      einschließlich Profilauswahl, Sensorwechsel, Vorrang, Schwellen und
+      einschließlich Profilauswahl, Zielgrenzen, Vorrang, Schwellen und
       Frigate bei getrennter Kamera sowie Rückmeldungen, Speichergrenze,
       Rechte, Prüfung und Zurücksetzen.
       Das Artefakt ha-coverage aus CI-Lauf 50477062142 (dbbd729) belegt
@@ -303,7 +303,7 @@ rules:
   entity-device-class:
     status: done
     comment: >-
-      RUNNING und SOUND für Babyphone und dynamische Geräuschprofile
+      RUNNING und SOUND für Babyphone und dauerhafte Geräuschprofile
       (binary_sensor.py, test_babyphone.py),
       CONNECTIVITY für Freunde und Festnetz, DURATION für Gesprächszeiten
       (test_common_entity.py). Für Zähler, Text und Klingeln gibt es keine
@@ -311,7 +311,10 @@ rules:
   entity-disabled-by-default:
     status: done
     comment: >-
-      Die beiden Babyphone-Sensoren (test_common_entity.py), die letzte
+      Der Profilsensor Baby ist ab Werk aktiv. Die fünf übrigen Profile
+      werden beim ersten Start aktiviert, sofern nur die Integration sie
+      deaktiviert hat (test_babyphone.py, test_common_entity.py).
+      Die beiden Babyphone-Sammelsensoren, die letzte
       KI-Zusammenfassung und private Freunde sind bei der Registrierung
       deaktiviert. Statistik-Sensoren entstehen erst nach Aktivierung der Option
       (test_live_privacy_v3.py, test_live_friend_sensors.py, test_live_call_log.py).

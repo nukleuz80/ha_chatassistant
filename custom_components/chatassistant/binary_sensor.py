@@ -15,8 +15,9 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .babyphone import SIGNAL_MONITOR
+from .babyphone import PROFILES, SIGNAL_MONITOR, SIGNAL_PROFILES
 from .const import (
+    DOMAIN,
     SIGNAL_FRIENDS_UPDATED,
     SIGNAL_PHONE_UPDATED,
     SIGNAL_STATION_UPDATED,
@@ -45,39 +46,30 @@ async def async_setup_entry(
             PhoneConnectedBinarySensor(manager, entry.entry_id),
             BabyphoneSensor(manager, entry.entry_id, "babyphone_active"),
             BabyphoneSensor(manager, entry.entry_id, "babyphone_noise"),
+            *(SoundSensor(manager, entry.entry_id, profile) for profile in PROFILES),
         ]
     )
 
-    prefix_sound = f"{entry.entry_id}_sound_"
-    sounds: set[str] | None = None
-
     @callback
-    def sync_sounds() -> None:
-        nonlocal sounds
-        selected = {
-            profile
-            for session in manager.babyphones.sessions.values()
-            if session.ready or session.sleeping
-            for profile in session.options["detect"]
-        }
-        if selected == sounds:
-            return
+    def enable_profiles(profiles: list[str]) -> None:
+        """Enable only integration defaults. Preserve user and device settings."""
         registry = er.async_get(hass)
-        for reg in er.async_entries_for_config_entry(registry, entry.entry_id):
-            if (
-                reg.unique_id.startswith(prefix_sound)
-                and reg.unique_id.removeprefix(prefix_sound) not in selected
-            ):
-                registry.async_remove(reg.entity_id)
-        if new_profiles := selected - (sounds or set()):
-            async_add_entities(
-                SoundSensor(manager, entry.entry_id, profile)
-                for profile in sorted(new_profiles)
+        enabled: list[SoundSensor] = []
+        for profile in profiles:
+            entity_id = registry.async_get_entity_id(
+                "binary_sensor", DOMAIN, f"{entry.entry_id}_sound_{profile}"
             )
-        sounds = selected
+            reg = registry.async_get(entity_id) if entity_id else None
+            if reg and reg.disabled_by is er.RegistryEntryDisabler.INTEGRATION:
+                registry.async_update_entity(reg.entity_id, disabled_by=None)
+                # Publish immediately, before Core's delayed config entry reload.
+                enabled.append(SoundSensor(manager, entry.entry_id, profile))
+        if enabled:
+            async_add_entities(enabled)
 
-    sync_sounds()
-    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_MONITOR, sync_sounds))
+    entry.async_on_unload(
+        async_dispatcher_connect(hass, SIGNAL_PROFILES, enable_profiles)
+    )
 
     # One "online" sensor per friend with its own Home Assistant (v2.20.0)
     prefix = f"{entry.entry_id}_friend_"
@@ -164,11 +156,10 @@ class BabyphoneSensor(ChatAssistantEntity, BinarySensorEntity):
 class SoundSensor(BabyphoneSensor):
     """Combine active stations without exposing their identities."""
 
-    _attr_entity_registry_enabled_default = True
-
     def __init__(self, manager: SessionManager, entry_id: str, profile: str) -> None:
         super().__init__(manager, entry_id, f"sound_{profile}")
         self._attr_device_class = BinarySensorDeviceClass.SOUND
+        self._attr_entity_registry_enabled_default = profile == "baby"
         self.profile = profile
 
     @property

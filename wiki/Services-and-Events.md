@@ -71,7 +71,7 @@ Check the sounds to detect in the card. All profiles share the pre-filter and on
 
 Each profile uses its highest class score. `min_score` (0.001–1) overrides the default 0.20 threshold or the baby's `cry_sensitivity`. For simultaneous hits in `priority`, the first matching profile wins. Unlisted profiles run independently.
 
-Profiles inherit `duration`, `cooldown`, `targets`, `phones`, `echo` and `watch` unless overridden. Use `[]` to clear a list. Every selected target station can access the session's video and audio. External destinations are off by default. Set `frigate` to an audio binary sensor. With a sensor, `mode: trigger` defaults to alerting on a rising edge even when the camera sleeps. Use `confirm` to require an `on` state for local hits or `off` to disable Frigate. The integration-wide Frigate setting applies only to Baby.
+Profiles inherit `duration`, `cooldown`, `targets`, `phones`, `echo` and `watch` unless overridden. Each `targets`, `phones` or `echo` list accepts up to 20 entries. Use `[]` to clear a list. Every selected target station can access the session's video and audio. External destinations are off by default. Set `frigate` to an audio binary sensor. With a sensor, `mode: trigger` defaults to alerting on a rising edge even when the camera sleeps. Use `confirm` to require an `on` state for local hits or `off` to disable Frigate. The integration-wide Frigate setting applies only to Baby.
 
 ```yaml
 action: chatassistant.babyphone
@@ -92,7 +92,9 @@ data:
       duration: 1
 ```
 
-Each selected profile has a binary sensor until its last session ends. It stays on for five seconds after the last hit, independently of notification cooldown. Attributes show the source (`source`), minimum score (`score`) and matching seconds in the detection window (`duration`). Frigate provides only the source. Adapt the sensor ID for this example of five minutes of barking while nobody is home.
+All six profiles have permanent binary sensors. Baby is enabled by default. The other sensors are enabled the first time a session starts with that profile. Manually disabled sensors stay disabled. Home Assistant may reload the integration after first activation and end a running session.
+
+An enabled sensor stays available and `off` when no session is running. During a session it stays `on` for five seconds after the last hit, independently of notification cooldown. Attributes show the source (`source`), minimum score (`score`) and matching seconds in the detection window (`duration`). Frigate provides only the source. Adapt the sensor ID for this example of five minutes of barking while nobody is home.
 
 ```yaml
 triggers:
