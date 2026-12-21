@@ -19,3 +19,34 @@ SHA-256
 08a435796513c77e39286fd0aed9553b6b8aedb31f2d4a56d63679c7749b3a42  audio_bundle.mjs
 28d74026602e270a2899f2107e81c0f324dfdb9eebc0f32123c0987dbcd51cf4  audio_wasm_nosimd_internal.js
 bba4be65a4fa6986c0353244877b71f98ad758ff53f08b2ae7802151b7b7ff04  audio_wasm_nosimd_internal.wasm
+
+ChatAssistant cry.json
+The local worker substitutes a trained output row in a memory copy of
+YAMNet. The original model on disk is unchanged. Training used resampled
+audio windows and pooled embeddings. No recordings are distributed.
+
+This work uses data from the Donate-a-Cry corpus, made available under
+the Open Database License (ODbL 1.0). Individual contents are licensed
+under the Database Contents License (DbCL 1.0).
+https://github.com/gveres/donateacry-corpus/tree/6baf5aca0460964ad072653585837f968a87c2af
+https://opendatacommons.org/licenses/odbl/1-0/
+https://opendatacommons.org/licenses/dbcl/1-0/
+
+Mini Speech Commands, Google / Pete Warden, CC BY 4.0
+https://www.tensorflow.org/tutorials/audio/simple_audio
+https://creativecommons.org/licenses/by/4.0/
+
+ESC-10 subset, Karol J. Piczak and Freesound contributors, CC BY 3.0
+Training excludes dog, crying_baby, sources 40730 and 96460 (Sampling+)
+and all non-ESC-10 recordings. Sources shared with evaluation clips
+(131943 and 209698) are also excluded.
+Individual clip credits and sources:
+https://github.com/karolpiczak/ESC-50/blob/33c8ce9eb2cf0b1c2f8bcf322eb349b6be34dbb6/LICENSE
+https://creativecommons.org/licenses/by/3.0/
+
+FSD50K, Eduardo Fonseca et al. and Freesound contributors, CC BY 4.0
+Only individual recordings marked CC0 in the original metadata were
+selected (Meow, Bark, Cough, Music, Cat, Laughter), excluding ESC source IDs.
+https://doi.org/10.5281/zenodo.4060432
+https://creativecommons.org/licenses/by/4.0/
+https://creativecommons.org/publicdomain/zero/1.0/
