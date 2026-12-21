@@ -573,3 +573,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Docs** | Door assistant, family group, translation marked experimental (#450) | Options + Card + README | ✅ Done `v1.0.0-rc.9` |
 | **P2 – Design** | Xplora view: watch picker, refresh, call and integration link in one row, icons only when narrow (Jan 12/21) | Card | 🧪 Testing `1.0.0-rc.10` |
 | **P2 – Feature** | Arrival at home: respect school holidays and public holidays per state, form with short intro, groups and HA-style fields (Jan 12/21) | Integration + Card | 🧪 Testing `1.0.0-rc.10` |
+| **P2 – Design** | Doorbell popup and ring views in the standard HA look instead of the iPhone style; functions stay (Jan 12/21) | Card | 📋 Open |
