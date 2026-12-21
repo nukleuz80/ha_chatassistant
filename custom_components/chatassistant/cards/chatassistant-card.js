@@ -7961,6 +7961,14 @@ function caCameraStatusHtml() {
   </div>`;
 }
 
+function caCameraSoundHtml(doorbell, popup = false) {
+  return `<button type="button" class="${popup ? 'doorbell-btn' : 'chip-btn'}" id="cameraSound"
+      aria-pressed="false" disabled><ha-icon icon="mdi:volume-off"></ha-icon> ${caT('Zuhören')}
+      ${doorbell ? caExperimentalBadge() : ''}</button>
+    ${doorbell ? `<label style="display:inline-flex;align-items:center;min-height:44px">
+      <input type="checkbox" id="cameraHalfDuplex"> ${caT('Halb-Duplex')}</label>` : ''}`;
+}
+
 class CaCameraPlayer {
   constructor(root, event, getHass, nativeCamera = false) {
     this.shadowRoot = root;
@@ -8059,6 +8067,106 @@ class CaCameraPlayer {
     this._observeDoorbellVideo(player);
   }
 
+  bindSound(stationId, eufy) {
+    this._stationId = stationId;
+    this._eufy = eufy;
+    this._sound = this.shadowRoot.querySelector('#cameraSound');
+    this._half = this.shadowRoot.querySelector('#cameraHalfDuplex');
+    const options = { signal: this._playbackListeners.signal };
+    window.addEventListener('pagehide', () => this._stopSound(), options);
+    this._half?.addEventListener('change', () => this._syncSound(), options);
+    this._sound.addEventListener('click', () => {
+      if (this._listening) return this._stopSound();
+      this._listening = true;
+      if (!this._hasAudioTrack()) void this._listenEufy();
+      this._syncSound();
+    }, options);
+    this._syncSound();
+  }
+
+  _hasAudioTrack() {
+    const video = this.video;
+    const tracks = video?.srcObject?.getAudioTracks?.();
+    if (tracks) return tracks.some(track => track.readyState !== 'ended');
+    return !!(video?.audioTracks?.length || video?.mozHasAudio || video?.webkitAudioDecodedByteCount);
+  }
+
+  _syncSound() {
+    if (!this._sound || this._stopped) return;
+    const native = this._hasAudioTrack();
+    this._nativeAudio = native;
+    const available = native || (this._eufy && !!window.AudioContext);
+    const blocked = this.speaking && this._half?.checked;
+    if (!available || (!native && !this._monitor)) this._listening = false;
+    const active = !!this._listening;
+    const muted = !active || !!blocked || !!this._monitor || !native;
+    if (this._muted !== muted) this.setMuted(muted);
+    if (this._monitor) this._monitor.gain.gain.value = blocked ? 0 : 1;
+    this._sound.disabled = !available;
+    if (this._half) this._half.disabled = !available;
+    this._sound.title = available ? '' : caT('Kamera liefert keinen Ton');
+    this._sound.setAttribute('aria-pressed', String(active));
+    this._sound.querySelector('ha-icon').setAttribute('icon', active && !blocked ? 'mdi:volume-high' : 'mdi:volume-off');
+  }
+
+  _stopSound() {
+    const monitor = this._monitor;
+    this._monitor = null;
+    this._listening = false;
+    if (monitor) {
+      monitor.connection.removeEventListener?.('disconnected', monitor.failed);
+      monitor.unsubscribe?.().catch(() => {});
+      monitor.context.close().catch(() => {});
+    }
+    this._syncSound();
+  }
+
+  async _listenEufy() {
+    let monitor;
+    try {
+      const connection = this._getHass().connection;
+      const context = new AudioContext();
+      const gain = context.createGain();
+      gain.connect(context.destination);
+      const failed = () => {
+        if (this._monitor !== monitor) return;
+        this._eufy = false;
+        this._stopSound();
+      };
+      this._monitor = monitor = { context, connection, gain, failed };
+      connection.addEventListener?.('disconnected', failed);
+      await context.resume();
+      if (this._monitor !== monitor) return;
+      let next = 0;
+      const receive = ({ pcm }) => {
+        if (this._monitor !== monitor) return;
+        if (!pcm) return failed();
+        if (!gain.gain.value || next > context.currentTime + 0.35) return;
+        const samples = new Int16Array(Uint8Array.from(atob(pcm), c => c.charCodeAt(0)).buffer);
+        const buffer = context.createBuffer(1, samples.length, 16000);
+        const channel = buffer.getChannelData(0);
+        samples.forEach((value, i) => { channel[i] = value / 32768; });
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(gain);
+        if (next <= context.currentTime) next = context.currentTime + 0.08;
+        source.start(next);
+        next += buffer.duration;
+      };
+      monitor.unsubscribe = await connection.subscribeMessage(receive, {
+        type: 'chatassistant/camera_prepare', station_id: this._stationId,
+        profile_id: this._doorbell.profile_id || this._doorbell.id, listen: true,
+      });
+      if (this._monitor !== monitor) await monitor.unsubscribe();
+    } catch {
+      if (monitor) monitor.failed();
+      else {
+        this._eufy = false;
+        this._stopSound();
+      }
+    }
+  }
+
   setMuted(muted) {
     this._muted = muted;
     const player = this._doorbellPlayer;
@@ -8082,6 +8190,7 @@ class CaCameraPlayer {
   }
 
   stop() {
+    this._stopSound();
     this._stopped = true;
     this._playbackListeners.abort();
     const media = this.shadowRoot.querySelector('.doorbell-media');
@@ -8156,7 +8265,7 @@ class CaCameraPlayer {
     player.setConfig({
       ...streamConfig,
       mode: 'webrtc,mse',
-      media: this._nativeCamera ? 'video,audio' : 'video',
+      media: 'video,audio',
       muted: true,
       background: true,
       intersection: 0,
@@ -8252,7 +8361,10 @@ class CaCameraPlayer {
       const state = this._videos.get(player);
       if (state) this._checkVideoProgress(player, state);
     }
-    if (this._doorbellHasPlayed) return;
+    if (this._doorbellHasPlayed) {
+      if (this._sound && this._nativeAudio !== this._hasAudioTrack()) this._syncSound();
+      return;
+    }
     const waited = Date.now() - this._doorbellStarted;
     const delays = this._doorbellDelays;
     if (waited > delays.fallback && this._doorbell.stream && this._doorbell.camera_entity
@@ -8348,7 +8460,7 @@ class CaCameraPlayer {
       if (listeners.signal.aborted) return;
       if (!video.muted) {
         this.setMuted(true);
-        this.onAutoMute?.();
+        this._stopSound();
         try {
           await video.play();
           return;
@@ -8385,7 +8497,7 @@ class CaCameraPlayer {
       this._doorbellPlayers = [player];
       this._doorbellPlayer = player;
       if (this._nativeCamera) clearInterval(this._doorbellPosterTimer);
-      this.onLive?.();
+      this._syncSound();
       if (this._doorbell.event_id) performance.mark?.(`chatassistant-doorbell-live-${this._doorbell.event_id}`);
     }
     if (media.dataset.phase !== 'live') media.dataset.phase = 'live';
@@ -8816,7 +8928,11 @@ class ChatAssistantDock extends HTMLElement {
       this._rt?.refreshGlobalHass();
       return this._rt?.state._hass;
     });
+    this._doorbellVideoSession.bindSound(this._rt?.state._stationId, false);
     this._doorbellVideoSession.start();
+    if (event.adapter === 'eufy' && !event.test) {
+      void this._ringTalkback(this.shadowRoot.querySelector('#ringTalkback'), event.profile_id);
+    }
     const timeout = Math.max(10, Number(event.timeout_seconds) || 45);
     this._doorbellTimer = setTimeout(() => this.closeDoorbell(), timeout * 1000);
     performance.mark?.(`chatassistant-doorbell-overlay-${event.event_id}`);
@@ -8829,7 +8945,13 @@ class ChatAssistantDock extends HTMLElement {
       if (view.live) return view.live.dispose();
       const label = talk?.querySelector('span');
       const buttons = quick?.querySelectorAll('button') || [];
+      const speaking = active => {
+        if (!view.player) return;
+        view.player.speaking = active;
+        view.player._syncSound();
+      };
       const reset = () => {
+        speaking(false);
         view.live = null;
         if (talk) talk.setAttribute('aria-pressed', 'false');
         if (label) label.textContent = caT('Sprechen');
@@ -8840,6 +8962,7 @@ class ChatAssistantDock extends HTMLElement {
       view.live = {
         profile_id: camera.id, talkback: camera.talkback, index,
         onAir: () => {
+          speaking(true);
           talk.setAttribute('aria-pressed', 'true');
           label.textContent = caT('Stoppen');
         },
@@ -8865,8 +8988,10 @@ class ChatAssistantDock extends HTMLElement {
     }
     const camera = this._rt.cameras?.find(item => item.id === profileId);
     if (!host.isConnected || !camera?.talkback) return;
-    const view = { camera };
+    const view = { camera, player: this._doorbellVideoSession };
     this._ringAudio = view;
+    view.player._eufy = !!camera.listen;
+    view.player._syncSound();
     host.innerHTML = `
       ${window.AudioContext && navigator.mediaDevices?.getUserMedia
         ? `<button type="button" aria-pressed="false"><span>${caT('Sprechen')}</span></button>` : ''}
@@ -9148,6 +9273,7 @@ class ChatAssistantDock extends HTMLElement {
         <div id="doorVisit"></div>
         <div id="ringTalkback"></div>
         <div class="doorbell-actions">
+          ${caCameraSoundHtml(true, true)}
           <button type="button" class="doorbell-btn open" id="doorbellOpen">
             <ha-icon icon="mdi:door-open"></ha-icon> ${caT('Tür öffnen')}
           </button>
@@ -9159,9 +9285,6 @@ class ChatAssistantDock extends HTMLElement {
     layer.hidden = false;
     if (this._doorbell.door_assistant && !this._doorbell.test) {
       void this._watchVisit(layer.querySelector('#doorVisit'));
-    }
-    if (this._doorbell.adapter === 'eufy' && !this._doorbell.test) {
-      void this._ringTalkback(layer.querySelector('#ringTalkback'), this._doorbell.profile_id);
     }
     layer.querySelector('#doorbellClose').onclick = () => this.closeDoorbell();
     layer.querySelector('#doorbellOpen').onclick = () => this._unlockDoorbell();
@@ -18133,7 +18256,7 @@ class ChatAssistantCard extends HTMLElement {
       </div>
       <div class="ca-camera-actions">
         <button type="button" class="chip-btn" id="cameraFullscreen"><ha-icon icon="mdi:fullscreen"></ha-icon> ${caT('Vollbild')}</button>
-        <button type="button" class="chip-btn" id="cameraSound" aria-pressed="false" disabled><ha-icon icon="mdi:volume-off"></ha-icon> ${caT('Zuhören')}</button>
+        ${caCameraSoundHtml(camera.kind === 'doorbell')}
         ${camera.kind === 'doorbell' && this._rt?.dock && this._hass?.user?.is_admin
           && window.AudioContext && navigator.mediaDevices?.getUserMedia
           ? `<button type="button" class="chip-btn" id="cameraTalk" aria-pressed="false" ${camera.can_talk ? '' : 'hidden'}><ha-icon icon="mdi:microphone"></ha-icon> <span>${caT('Sprechen')}</span></button>` : ''}
@@ -18192,7 +18315,6 @@ class ChatAssistantCard extends HTMLElement {
     const view = { root, camera, key: this._cameraViewKey(camera) };
     this._cameraView = view;
     const fullscreen = root.querySelector('#cameraFullscreen');
-    const sound = root.querySelector('#cameraSound');
     const media = root.querySelector('.doorbell-media');
     root.querySelector('#cameraResume').onclick = () => this._startCameraView(view);
     fullscreen.onclick = async () => {
@@ -18214,12 +18336,6 @@ class ChatAssistantCard extends HTMLElement {
         }
       } catch { /* The video may not be ready to enter fullscreen. */ }
       caToast(this.shadowRoot, caT('Vollbild ist auf diesem Gerät nicht verfügbar.'), 'info');
-    };
-    sound.onclick = () => {
-      const soundOn = sound.getAttribute('aria-pressed') === 'true';
-      view.player?.setMuted(soundOn);
-      sound.setAttribute('aria-pressed', String(!soundOn));
-      sound.querySelector('ha-icon').setAttribute('icon', soundOn ? 'mdi:volume-off' : 'mdi:volume-high');
     };
     const history = root.querySelector('.ca-camera-history');
     if (history) history.ontoggle = () => safeSetStorage(this._cameraHistoryKey(camera), history.open ? '1' : '0');
@@ -18252,12 +18368,7 @@ class ChatAssistantCard extends HTMLElement {
     if (talk) talk.disabled = false;
     view.root.querySelectorAll('#cameraQuick button').forEach(btn => { btn.disabled = false; });
     view.player = new CaCameraPlayer(view.root, view.camera, () => this._hass, true);
-    view.player.onLive = () => { view.root.querySelector('#cameraSound').disabled = false; };
-    view.player.onAutoMute = () => {
-      const sound = view.root.querySelector('#cameraSound');
-      sound.setAttribute('aria-pressed', 'false');
-      sound.querySelector('ha-icon').setAttribute('icon', 'mdi:volume-off');
-    };
+    view.player.bindSound(this._stationId, !!view.camera.listen);
     if (view.camera.kind === 'doorbell') this._cameraCommand('prepare', view).catch((err) => {
       console.debug('[ChatAssistant] Camera prepare unavailable:', err?.code);
     });
@@ -18280,6 +18391,8 @@ class ChatAssistantCard extends HTMLElement {
     media.querySelector('.doorbell-play').hidden = true;
     const sound = view.root.querySelector('#cameraSound');
     sound.disabled = true;
+    const half = view.root.querySelector('#cameraHalfDuplex');
+    if (half) half.disabled = true;
     sound.setAttribute('aria-pressed', 'false');
     sound.querySelector('ha-icon').setAttribute('icon', 'mdi:volume-off');
     view.live?.dispose();
@@ -30340,6 +30453,8 @@ function caEnTexts() {
     'Kamerafoto in die Zusammenfassung aufnehmen (auch für Telegram)': 'Include camera snapshot in summary (also for Telegram)',
     'Freigegebene Telegram-Nutzer-IDs für Gruppen (kommagetrennt)': 'Approved Telegram user IDs for groups (comma-separated)',
     'Zuhören': 'Listen',
+    'Halb-Duplex': 'Half-duplex',
+    'Kamera liefert keinen Ton': 'Camera provides no audio',
     'Experimentell': 'Experimental',
     'KI-Türassistent': 'AI door assistant',
     'Infos für die Tür': 'Information for the door',

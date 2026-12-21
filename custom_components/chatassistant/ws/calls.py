@@ -509,6 +509,7 @@ async def ws_cameras(
                 {
                     "can_talk": True,
                     "talkback": True,
+                    "listen": True,
                     "quick": await _replies(hass, profile),
                 }
                 if connection.user.is_admin and _talkback(profile)
@@ -576,7 +577,8 @@ def _get_camera_profile(
         vol.Required("type"): "chatassistant/camera_prepare",
         vol.Required("station_id"): str,
         vol.Required("profile_id"): str,
-        vol.Optional("talkback"): vol.In(("live", "quick")),
+        vol.Exclusive("talkback", "audio"): vol.In(("live", "quick")),
+        vol.Exclusive("listen", "audio"): True,
         vol.Optional("index"): vol.All(int, vol.Range(min=0, max=11)),
     }
 )
@@ -590,6 +592,13 @@ async def ws_camera_prepare(
     """Prepare a doorbell live stream without simulating a ring."""
     manager = _get_manager(hass)
     if (profile := _get_camera_profile(manager, connection, msg)) is None:
+        return
+    if "listen" in msg:
+        if not connection.user.is_admin or not _talkback(profile):
+            raise Unauthorized
+        door_audio.subscribe_audio(
+            hass, connection, msg["id"], profile.assistant, manager.doorbells.listeners
+        )
         return
     if "talkback" in msg:
         await _prepare_talkback(manager, connection, msg, profile)
