@@ -589,6 +589,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Important** | USP: House announcement with collected replies – after baby monitor (#479) | Integration + Card | 📋 Planned |
 | **P2 – Important** | USP: House with memory (searchable transcripts, Assist questions, evening summary) – after baby monitor (#480) | Integration + Card | 📋 Planned |
 | **P3 – Idea** | Baby monitor server mode: own app (ffmpeg + ai-edge-litert + YAMNet + classifier from #472) on the camera stream, no tablet needed; not inside the integration (no musl wheels for HA OS) | App/Integration | 💡 Idea |
+| **P3 – Idea** | Service for landline calls: dial a number via FRITZ!Box/sipgate, optional TTS message, keypress answer as response/event (idea 12/21) | Integration/Phone app | 💡 Idea |
 | **P3 – Idea** | Sound watcher: detect baby, dog, cat, alarm in parallel (#468) | Integration/Card | 📋 Planned |
 | **P2 – UI** | Tidy up camera/doorbell view into groups (#469) | Card | 📋 Planned |
 | **P3 – Idea** | Layout templates for ChatAssistant (scope open) | Card | 💡 Idea |
