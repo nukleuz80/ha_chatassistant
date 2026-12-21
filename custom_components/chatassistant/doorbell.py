@@ -1585,8 +1585,8 @@ class DoorbellManager:
         self.profiles = normalize_profiles(options)
         for profile in self.profiles:
             if profile.assistant.get("mode") == "autonomous":
+                # Keep the script for manual camera and doorbell controls only.
                 profile.notify_unlock = False
-                profile.unlock_script = ""
         self._camera_prepared_at = {
             profile.id: self._camera_prepared_at[profile.id]
             for profile in self.profiles

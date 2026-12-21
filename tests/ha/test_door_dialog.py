@@ -225,6 +225,12 @@ async def test_dialog(
     hass: HomeAssistant, answers: list[str], expected: list[str], sensor: str
 ) -> None:
     profile = deepcopy(PROFILE)
+    profile["actions"] = {"unlock_script": "script.example"}
+    profile["push"] = {"unlock": True, "targets": ["notify.mobile_app_ring"]}
+    scripts = []
+    pushes = []
+    hass.services.async_register("script", "turn_on", scripts.append)
+    hass.services.async_register("notify", "mobile_app_ring", pushes.append)
     profile["assistant"]["transcript"] = expected[0] == "consent"
     if expected[-1] == "wait":
         profile["assistant"]["flow"] = "custom"
@@ -289,6 +295,10 @@ async def test_dialog(
         await hass.async_block_till_done()
         transport.return_value.__aexit__.assert_awaited_once()
     assert played == expected
+    (push,) = pushes
+    assert [a["action"] for a in push.data["data"]["actions"]] == ["URI"]
+    assert not manager._unlocks
+    assert scripts == []
     assert len(messages) == sum(bool(a) for a in answers) - sum(
         s["step"] == "repeat" for s in steps
     ) + int(expected[-1] == "wait")
@@ -1755,9 +1765,13 @@ async def test_provider_failure(
 
 
 async def test_autonomous_permissions(
-    hass: HomeAssistant, hass_read_only_user: Any, hass_ws_client: Any
+    hass: HomeAssistant,
+    hass_read_only_user: Any,
+    hass_read_only_access_token: str,
+    hass_ws_client: Any,
 ) -> None:
-    from test_live_transcripts import _card
+    from test_live_camera_tabs import _cameras
+    from test_live_transcripts import Card, _card
 
     from custom_components.chatassistant.diagnostics import (
         async_get_config_entry_diagnostics,
@@ -1771,14 +1785,37 @@ async def test_autonomous_permissions(
     entry = await _setup(hass, doorbell_profiles=[profile])
     doors = entry.runtime_data.session_manager.doorbells
     try:
-        assert (
-            not doors.profiles[0].unlock_script and not doors.profiles[0].notify_unlock
+        assert not doors.profiles[0].notify_unlock
+        scripts = []
+        hass.services.async_register("script", "turn_on", scripts.append)
+        guest = Card(
+            await hass_ws_client(access_token=hass_read_only_access_token), "guest"
         )
-        card = await _card(hass_ws_client, "indoor", "Indoor")
-        denied = await card.cmd(
-            "chatassistant/camera_unlock", station_id=card.station_id, profile_id="front"
+        registration = await guest.cmd(
+            "chatassistant/register", station_id=guest.station_id, name="Guest"
+        )
+        assert registration["success"]
+        assert (await _cameras(guest))[0]["has_unlock"] is False
+        denied = await guest.cmd(
+            "chatassistant/camera_unlock",
+            station_id=guest.station_id,
+            profile_id="front",
         )
         assert denied["error"]["code"] == "unauthorized"
+        assert scripts == []
+
+        card = await _card(hass_ws_client, "indoor", "Indoor")
+        assert (await _cameras(card))[0]["has_unlock"] is True
+        await doors.async_test_ring("front", push=False)
+        await card.drain()
+        assert card.of("doorbell_incoming")[0]["unlock_script"] == "script.example"
+        opened = await card.cmd(
+            "chatassistant/camera_unlock",
+            station_id=card.station_id,
+            profile_id="front",
+        )
+        assert opened["success"]
+        assert [call.data["entity_id"] for call in scripts] == ["script.example"]
         assert "private-serial" not in repr(
             await async_get_config_entry_diagnostics(hass, entry)
         )
