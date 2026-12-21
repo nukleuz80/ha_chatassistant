@@ -620,6 +620,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Wichtig** | Babyphone: Weinerkennung verbessern (Atempausen, Klassen, Vorfilter-Schwelle, Messung) (#471) | Karte/Integration | ✅ Erledigt `v1.0.0-rc.15` |
 | **P2 – Wichtig** | Babyphone: eigener Wein-Klassifikator auf YAMNet-Embeddings (nach #471) (#472) | Karte/Integration | 📋 Geplant |
 | **P2 – Wichtig** | Babyphone: Mikrofon ohne Sprachfilter (NS/AGC/AEC aus) + Ruhepegel einmessen (#474) | Karte | 🚧 In Arbeit (Codex) |
+| **P2 – Wichtig** | Babyphone: Nachtrainieren mit eigenen Rückmeldungen (Stimmt/Fehlalarm/übersehen, nur Embeddings, lokal in HA) – nach #472 (#475) | Integration + Karte | 📋 Geplant |
 | **P3 – Idee** | Babyphone Server-Modus: eigene App (ffmpeg + ai-edge-litert + YAMNet + Klassifikator aus #472) am Kamerastream, ohne Tablet; nicht in der Integration, da keine musl-Wheels für HA OS | App/Integration | 💡 Idee |
 | **P3 – Idee** | Geräuschwächter: Baby, Hund, Katze, Alarm parallel erkennen (#468) | Integration/Karte | 📋 Geplant |
 | **P2 – UI** | Kamera-/Klingel-Ansicht in Gruppen aufräumen (#469) | Karte | 📋 Geplant |
