@@ -51,6 +51,10 @@ Beim Start lädt die Kamera das mitgelieferte YAMNet-Modell lokal. Laute Geräus
 
 Empfindlichkeit, Mindestdauer und Alarmpause sind einstellbar. Am Hub kannst du die Binärsensoren für Aktivität und Geräusch (5 Sekunden) einschalten. Über [`chatassistant.babyphone`](https://github.com/nukleuz80/ha_chatassistant/wiki/Dienste-und-Ereignisse#chatassistantbabyphone) können Administratoren starten, stoppen und optional eine allgemeine Meldung per Handy-Push, Xplora oder Echo senden. Diese externen Kanäle sind ab Werk aus.
 
+**Lokales Nachtrainieren.** Wenn ein Administrator das Babyphone startet, können die freigegebenen Stationen und ausgewählten Handys den letzten YAMNet-Alarm mit **Stimmt** oder **Fehlalarm** bewerten. **Weinen wurde übersehen** markiert die ausgewerteten Fenster der letzten zehn Sekunden. Der Vorfilter kann sehr leise Geräusche aussortieren.
+
+Die Kamera puffert etwa 15 Sekunden YAMNet-Merkmale (Embeddings) und den letzten Alarm im Arbeitsspeicher. Erst eine Rückmeldung überträgt die Merkmale an Home Assistant. In `.storage` bleiben höchstens 2.000 Beispiele mit Bewertung, Zeit und Kamerastation als Raum sowie die persönlichen Gewichte. Es gibt keine Tonaufnahmen. Die Merkmale gehen weder an Dritte noch an eine KI und fehlen in Diagnose-Downloads. [Training und Zurücksetzen](https://github.com/nukleuz80/ha_chatassistant/wiki/Dienste-und-Ereignisse#chatassistantbabyphone_retrain) sind auch als Admin-Aktionen verfügbar.
+
 ## Autonomer Türassistent
 
 **🧪 Experimentell** · Diese Funktion ist neu und kann sich noch ändern. Wir freuen uns über [Rückmeldungen auf GitHub](https://github.com/nukleuz80/ha_chatassistant/issues/new).

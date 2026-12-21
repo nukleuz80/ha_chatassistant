@@ -4,38 +4,55 @@ const asset = name => new URL(name + location.search, location.href).href;
 const original = ['Baby cry, infant cry', 'Crying, sobbing', 'Whimper'];
 const yamnet = '4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf';
 
-const heads = [{ file: 'cry.json', row: 20, category: original[0] }];
+let base, personal;
 
-async function loadHead({ file, row }, signal) {
-  const weights = await fetch(asset(file), { signal });
-  if (!weights.ok) throw Error();
-  const { model, bias, kernel } = await weights.json();
+function validate({ model, bias, kernel }) {
   if (model !== yamnet || !Number.isInteger(bias) || Math.abs(bias) > 32767 ||
       !Array.isArray(kernel) || kernel.length !== 1024 ||
       !kernel.some(Boolean) ||
       !kernel.every(v => Number.isInteger(v) && Math.abs(v) <= 127)) throw Error();
 
-  return { row, kernel, bias };
+  return { kernel, bias };
 }
 
-async function withHeads() {
+async function embeddingModel() {
   const signal = AbortSignal.timeout(10000);
-  const rows = await Promise.all(heads.map(head => loadHead(head, signal)));
+  const weights = await fetch(asset('cry.json'), { signal });
+  if (!weights.ok) throw Error();
+  base = validate(await weights.json());
   const response = await fetch(asset('yamnet.tflite'), { signal });
   if (!response.ok) throw Error();
   const bytes = new Uint8Array(await response.arrayBuffer());
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   if (Array.from(digest, v => v.toString(16).padStart(2, '0')).join('') !== yamnet) throw Error();
 
-  // MediaPipe exposes only class scores. Replace one dense output row in
-  // memory, sharing the pooled embedding and sigmoid in the same inference.
-  // Tensor offsets and quantization belong to this exact model (see trainer).
+  // Only for the digest above. Expose pooled tensor 115 directly through
+  // the existing float output. Skip dense and sigmoid, keep DEQUANTIZE.
   const view = new DataView(bytes.buffer);
-  for (const { row, kernel, bias } of rows) {
-    bytes.set(kernel, 3652 + row * 1024);
-    view.setInt32(1556 + row * 4, bias, true);
-  }
+  view.setUint32(3836240, 45, true); // operator vector length
+  const last = 3836244 + 44 * 4;
+  view.setUint32(last, 3836432 - last, true); // operator 46
+  view.setUint32(3836460, 115, true); // input of DEQUANTIZE
+  view.setUint32(3839692, 1024, true); // output shape
+  view.setUint32(912, 0, true); // remove 521-class label association
   return bytes;
+}
+
+function classify(categories) {
+  const embedding = new Float32Array(1024);
+  if (categories.length !== embedding.length) throw Error();
+  // MediaPipe sorts by score, so restore the original feature order.
+  for (const { index, score } of categories) embedding[index] = score;
+  const { kernel, bias } = personal ?? base;
+  let sum = bias;
+  for (let i = 0; i < embedding.length; i++) {
+    sum += Math.round(embedding[i] / 0.022328350692987442) * kernel[i];
+  }
+  // Match the dense and sigmoid quantization of tensors 118 and 119.
+  const scale = 0.3471774756908417;
+  const logit = Math.max(-228, Math.min(27, Math.round(sum * 0.0006104888743720949 / scale)));
+  const score = Math.min(255, Math.round(256 / (1 + Math.exp(-logit * scale)))) / 256;
+  return { score, embedding };
 }
 
 async function start() {
@@ -46,18 +63,25 @@ async function start() {
   }, { baseOptions, categoryAllowlist });
   let model;
   try {
-    const modelAssetBuffer = await withHeads();
-    model = await create({ modelAssetBuffer }, heads.map(head => head.category));
+    const modelAssetBuffer = await embeddingModel();
+    model = await create({ modelAssetBuffer });
   } catch {
+    base = null;
     model = await create({ modelAssetPath: asset('yamnet.tflite') }, original);
   }
   self.onmessage = ({ data }) => {
+    if ('weights' in data) {
+      try { personal = data.weights ? validate(data.weights) : null; }
+      catch { personal = null; } // Incompatible personal head, keep the bundled one.
+      return;
+    }
     try {
       // One YAMNet frame is 15,600 samples at 16 kHz. MediaPipe resamples.
       const window = data.subarray(0, Math.floor(data.length * 15600 / 16000));
       const [result] = model.classify(window, data.length);
-      const scores = result.classifications[0].categories.map(c => c.score);
-      self.postMessage({ score: Math.max(0, ...scores) });
+      const { categories } = result.classifications[0];
+      self.postMessage(base ? classify(categories)
+        : { score: Math.max(0, ...categories.map(c => c.score)) });
     } catch {
       self.postMessage({ failed: true });
     }

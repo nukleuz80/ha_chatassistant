@@ -1,5 +1,7 @@
 {
   "common": {
+    "babyphone_yes": "Correct",
+    "babyphone_no": "False alarm",
     "babyphone_level": "Baby monitor detected noise (volume)",
     "babyphone_yamnet": "Baby monitor detected crying (YAMNet)",
     "babyphone_frigate": "Baby monitor audio alert (Frigate)",
@@ -1624,6 +1626,14 @@
     }
   },
   "services": {
+    "babyphone_retrain": {
+      "name": "Retrain cry detection",
+      "description": "Train and validate the model with local feedback. Administrators only."
+    },
+    "babyphone_reset": {
+      "name": "Reset cry detection learning",
+      "description": "Delete all baby monitor examples and personal weights. Administrators only."
+    },
     "babyphone": {
       "name": "Baby monitor (experimental)",
       "description": "Start or stop camera and microphone on an open station. Only selected online stations can watch. External alerts are optional. Administrators only.",

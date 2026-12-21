@@ -11,7 +11,7 @@ const code = source.slice(source.indexOf('class CaNoiseDetector'), source.indexO
 
 function load(globals = {}) {
   const ctx = { clearInterval, clearTimeout, setTimeout, CA_VERSION: "test", window: new EventTarget(), crypto: globalThis.crypto, ...globals };
-  vm.runInNewContext(code + '\nObject.assign(this, { CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor });', ctx);
+  vm.runInNewContext(code + '\nObject.assign(this, { CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor, CaCryBuffer });', ctx);
   return ctx;
 }
 
@@ -230,7 +230,7 @@ test('the PCM worklet preserves partial audio blocks across one-second boundarie
   assert.deepEqual(chunks, [[0, 1, 2, 3, 4, 5], [3, 4, 5, 6, 7, 8], [6, 7, 8, 9, 10, 11]]);
 });
 
-test('the local cry head replaces only its YAMNet row and falls back on load errors', async () => {
+test('the worker exposes pooled features, applies private weights and falls back on load errors', async () => {
   const dir = path.join(__dirname, '../custom_components/chatassistant/cards/babyphone');
   const script = fs.readFileSync(path.join(dir, 'classifier.js'), 'utf8');
   const head = JSON.parse(fs.readFileSync(path.join(dir, 'cry.json')));
@@ -260,6 +260,11 @@ test('the local cry head replaces only its YAMNet row and falls back on load err
           if (scenario === 'rejected' && opts.baseOptions.modelAssetBuffer) throw Error();
           return { classify() {
             runs++;
+            if (scenario === 'loaded') {
+              const categories = Array.from({ length: 1024 }, (_, index) =>
+                ({ index, score: index === 0 ? 1 : 0 })).reverse();
+              return [{ classifications: [{ categories }] }];
+            }
             return [{ classifications: [{ categories: [{ score: 0.6 }] }] }];
           } };
         } } };
@@ -270,19 +275,32 @@ test('the local cry head replaces only its YAMNet row and falls back on load err
     assert.equal(calls.length, scenario === 'rejected' ? 2 : 1);
     const { categoryAllowlist, baseOptions } = calls.at(-1);
     if (scenario === 'loaded') {
-      assert.deepEqual([...categoryAllowlist], ['Baby cry, infant cry']);
-      const expected = Buffer.from(model);
-      expected.set(head.kernel, 3652 + 20 * 1024);
-      expected.writeInt32LE(head.bias, 1556 + 20 * 4);
-      assert.ok(!expected.equals(model));
-      assert.ok(expected.equals(baseOptions.modelAssetBuffer));
+      assert.equal(categoryAllowlist, undefined);
+      const graph = Buffer.from(baseOptions.modelAssetBuffer);
+      assert.equal(graph.readUInt32LE(3836240), 45);
+      assert.equal(graph.readUInt32LE(3836460), 115);
+      assert.equal(graph.readUInt32LE(3839692), 1024);
+      assert.equal(graph.readUInt32LE(912), 0);
+      assert.equal(graph[3652], model[3652]);
     } else {
       assert.equal(baseOptions.modelAssetPath, root + 'yamnet.tflite?v=fixture');
       assert.equal(categoryAllowlist.length, 3);
     }
     ctx.self.onmessage({ data: new Float32Array(16000) });
     assert.equal(runs, 1);
-    assert.equal(messages[1].score, 0.6);
+    if (scenario !== 'loaded') {
+      assert.equal(messages[1].score, 0.6);
+      continue;
+    }
+    assert.equal(messages[1].embedding[0], 1);
+    assert.equal(messages[1].embedding[1023], 0);
+    assert.equal(messages[1].score, 106 / 256);
+    ctx.self.onmessage({ data: { weights: { ...head, bias: 30000 } } });
+    ctx.self.onmessage({ data: new Float32Array(16000) });
+    assert.ok(messages[2].score > 0.99);
+    ctx.self.onmessage({ data: { weights: null } });
+    ctx.self.onmessage({ data: new Float32Array(16000) });
+    assert.equal(messages[3].score, messages[1].score);
   }
 });
 
@@ -355,4 +373,117 @@ test('auto gate uses 25 s of RMS, ignores outliers and stays fixed afterwards', 
   }
   assert.equal(manual.threshold, 0.01);
   assert.equal(auto.loud([0.0005]), true);
+});
+
+test('feature ring expires by time, snapshots an alarm once and never retains PCM', () => {
+  const { CaCryBuffer } = load();
+  const buffer = new CaCryBuffer();
+  for (let i = 0; i < 50; i++) buffer.add(new Float32Array(1024).fill(i), i * 500);
+  buffer.add(new Float32Array(16000), 25000);
+  assert.equal(buffer.frames.length, 30);
+  assert.equal(buffer.frames[0].at, 10000);
+  assert.equal(buffer.recent(24500).length, 20);
+  buffer.snapshot('current', 24500, 2);
+  assert.equal(buffer.take('old', 30000).length, 0);
+  assert.equal(buffer.take(null, 40000).length, 0);
+  const frames = buffer.take('current', 40000);
+  assert.equal(frames.length, 6);
+  assert.equal(frames[0][0], 44);
+  assert.equal(buffer.take('current', 40000).length, 0);
+});
+
+test('both rating buttons send only the active alert reference and label', async () => {
+  const { CaBabyphone } = load({ caT: String, caEscape: String });
+  const monitor = new CaBabyphone({ _stations: [] });
+  const buttons = { '[data-yes]': {}, '[data-no]': {} };
+  const sent = [];
+  monitor.send = async (action, data) => { sent.push({ action, ...data }); return true; };
+  monitor.panel = html => {
+    assert.match(html, /Stimmt/);
+    assert.match(html, /Fehlalarm/);
+    return { querySelector: key => buttons[key], close() {} };
+  };
+  for (const [i, button] of Object.values(buttons).entries()) {
+    await monitor.event({ action: 'alert', source: 'cam', token: 'live', trigger: 'yamnet', alert_id: String(i) });
+    await button.onclick();
+    assert.deepEqual(sent[i], { action: 'feedback', source: 'cam', token: 'live', alert_id: String(i), label: !i });
+  }
+});
+
+test('missed cry requests ten seconds and only the camera uploads features', async () => {
+  const { CaBabyphone, CaCryBuffer } = load({
+    caT: String, document: { createElement: () => ({}) }, performance: { now: () => 11000 },
+    setTimeout() {},
+  });
+  const monitor = new CaBabyphone({ _stationId: 'cam' });
+  const sent = [];
+  monitor.send = async (action, data) => { sent.push({ action, ...data }); return true; };
+  const buffer = new CaCryBuffer();
+  buffer.add(new Float32Array(1024), 500);
+  buffer.add(new Float32Array(1024), 10500);
+  const session = monitor.session = { token: 'live', cry: { buffer }, panel: { querySelector: () => ({ before() {} }) } };
+  monitor.missed(session);
+  assert.equal(session.missed.textContent, 'Weinen wurde übersehen');
+  await session.missed.onclick();
+  assert.deepEqual(sent[0], { action: 'missed', source: 'cam', token: 'live' });
+  await monitor.event({ action: 'collect', token: 'old', ticket: 'invalid' });
+  await monitor.event({ action: 'collect', token: 'live', ticket: 'once' });
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].action, 'examples');
+  assert.equal(sent[1].frames.length, 1);
+  assert.equal(sent[1].frames[0].length, 1024);
+});
+
+test('reset needs admin UI and confirmation, clears pending features and restores bundled head', async () => {
+  let confirmed = false;
+  const calls = [];
+  const { CaBabyphone, CaCryMonitor, window } = load({ caT: String });
+  window.confirm = () => confirmed;
+  const card = { _stations: [], _hass: { user: { is_admin: false },
+    callService: (...args) => calls.push(args) } };
+  const monitor = new CaBabyphone(card);
+  monitor.send = async () => ({});
+  const reset = {};
+  monitor.panel = html => {
+    assert.equal(html.includes('Gelerntes zurücksetzen'), card._hass.user.is_admin);
+    return { querySelectorAll: () => [], querySelector: key => key === '[data-reset]' ? reset : {}, close() {} };
+  };
+  await monitor.menu();
+  card._hass.user.is_admin = true;
+  await monitor.menu();
+  await reset.onclick();
+  assert.equal(calls.length, 0);
+  confirmed = true;
+  await reset.onclick();
+  assert.deepEqual(calls[0].slice(0, 2), ['chatassistant', 'babyphone_reset']);
+
+  const cry = new CaCryMonitor({}, options);
+  cry.connected = true;
+  const sent = [];
+  cry.worker = { postMessage: m => sent.push(m.weights) };
+  cry.buffer.add(new Float32Array(1024), 500);
+  cry.buffer.snapshot('alert', 500, 2);
+  const training = {};
+  monitor.session = { token: 'live', cry, training, rating: { replaceChildren() {} } };
+  const event = { action: 'weights', token: 'live' };
+  const weights = { bias: 1 };
+  await monitor.event({ ...event, weights, result: 'rejected' });
+  assert.match(training.textContent, /Bisherige/);
+  await monitor.event({ ...event, weights: null, reset: true });
+  assert.deepEqual(sent, [weights, null]);
+  assert.equal(cry.buffer.frames.length, 0);
+  assert.equal(cry.buffer.take('alert', 500).length, 0);
+});
+
+test('overlapping feedback cannot submit the same feature twice', () => {
+  const { CaCryBuffer } = load();
+  const buffer = new CaCryBuffer();
+  buffer.add(new Float32Array(1024), 500);
+  buffer.snapshot('current', 500, 2);
+  assert.equal(buffer.take(null, 600).length, 1);
+  assert.equal(buffer.take('current', 700).length, 0);
+  assert.equal(buffer.take(null, 800).length, 0);
+  buffer.add(new Float32Array(1024), 1000);
+  buffer.expire(17000);
+  assert.equal(buffer.frames.length, 0);
 });

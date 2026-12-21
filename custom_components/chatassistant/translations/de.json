@@ -1,5 +1,7 @@
 {
   "common": {
+    "babyphone_yes": "Stimmt",
+    "babyphone_no": "Fehlalarm",
     "babyphone_level": "Babyphone meldet ein Geräusch (Lautstärke)",
     "babyphone_yamnet": "Babyphone meldet Weinen (YAMNet)",
     "babyphone_frigate": "Babyphone meldet einen Audioalarm (Frigate)",
@@ -1624,6 +1626,14 @@
     }
   },
   "services": {
+    "babyphone_retrain": {
+      "name": "Weinerkennung nachtrainieren",
+      "description": "Trainiert und prüft das Modell mit lokalen Rückmeldungen. Nur für Administratoren."
+    },
+    "babyphone_reset": {
+      "name": "Gelerntes zurücksetzen",
+      "description": "Löscht alle Babyphone-Beispiele und persönlichen Gewichte. Nur für Administratoren."
+    },
     "babyphone": {
       "name": "Babyphone (experimentell)",
       "description": "Kamera und Mikrofon einer geöffneten Station starten oder stoppen. Nur ausgewählte Online-Stationen können zusehen. Externe Alarme sind optional. Nur für Administratoren.",

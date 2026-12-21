@@ -9,9 +9,14 @@ import pytest
 from test_live_call_log import _setup
 from test_live_transcripts import Card, _card
 
+from custom_components.chatassistant import babyphone
 from custom_components.chatassistant.binary_sensor import BabyphoneSensor
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from custom_components.chatassistant.diagnostics import (
+    async_get_config_entry_diagnostics,
+)
+from custom_components.chatassistant.push import PhoneTarget
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 
 WS = "chatassistant/babyphone"
 
@@ -272,3 +277,153 @@ async def test_cry_window(
         assert not await command(card, "noise", **(event | bad))
     assert await command(card, "noise", **event)
     assert await command(card, "stop", token="cry")
+
+
+async def test_learning(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_user: Any,
+    hass_storage: dict[str, Any],
+) -> None:
+    entry = await _setup(hass)
+    monitors = entry.runtime_data.session_manager.babyphones
+    a, b, c = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "viewer", "other")
+    ]
+    calls = []
+    hass.services.async_register("notify", "mobile_app_test", calls.append)
+    await hass.services.async_call(
+        "chatassistant",
+        "babyphone",
+        {
+            "station_id": "cam",
+            "active": True,
+            "targets": ["viewer"],
+            "phones": ["mobile_app_test"],
+        },
+        blocking=True,
+    )
+    session = monitors.sessions["cam"]
+    token = session.token
+    assert await command(a, "ready", token=token)
+    assert await command(a, "weights", token=token) == {"weights": None}
+    viewer = {"source": "cam", "token": token}
+    assert not await command(b, "weights", **viewer)
+    assert not await command(c, "missed", **viewer)
+
+    async def service(name: str, **kwargs: Any) -> None:
+        await hass.services.async_call(
+            "chatassistant", "babyphone_" + name, {}, blocking=True, **kwargs
+        )
+
+    for name in ("reset", "retrain"):
+        with pytest.raises(Unauthorized):
+            await service(name, context=Context(user_id=hass_read_only_user.id))
+    assert await command(c, "start", token="pending")
+    await service("retrain")
+    await c.drain()
+    assert not c.of("babyphone")
+    assert await command(c, "stop", token="pending")
+    assert (await monitors.diagnostics())["result"] == "insufficient"
+    assert await command(
+        a, "noise", token=token, trigger="yamnet", seconds=2, score=0.8
+    )
+    await b.drain()
+    key = b.of("babyphone")[-1]["alert_id"]
+    assert key and key == session.alert_id
+    actions = calls[-1].data["data"]["actions"]
+    assert len(actions) == 2
+    hass.bus.async_fire("mobile_app_notification_action", {"action": "unrelated"})
+    phone = PhoneTarget("mobile_app_test", "test", "phone_user", False)
+    with patch.object(babyphone, "phone_targets", return_value=[phone]):
+        for user in ("other", "phone_user", "phone_user"):
+            hass.bus.async_fire(
+                "mobile_app_notification_action",
+                {"action": actions[1]["action"]},
+                context=Context(user_id=user),
+            )
+            await hass.async_block_till_done()
+            if user == "other":
+                assert not session.ticket
+    assert session.ticket and not session.label
+    assert not await command(b, "feedback", alert_id=key, label=True, **viewer)
+    await a.drain()
+    assert sum(e["action"] == "collect" for e in a.of("babyphone")) == 1
+    frame = [1.0] + [0.0] * 1023
+
+    async def upload(frames: list[Any]) -> bool:
+        return await command(
+            a, "examples", ticket=session.ticket, token=token, frames=frames
+        )
+
+    assert not await command(
+        b, "examples", ticket=session.ticket, frames=[frame], **viewer
+    )
+    assert await upload([frame] * 2)
+    assert not session.ticket
+    stored = hass_storage["chatassistant.babyphone"]["data"]["examples"]
+    assert len(stored) == 2 and stored[0]["room"] == "cam"
+    assert set(stored[0]) == {"room", "label", "timestamp", "embedding"}
+    for invalid in ([[0]], [frame] * 21, [[-1] * 1024]):
+        assert await command(b, "missed", **viewer)
+        assert not await upload(invalid)
+    session.next_alert = 0
+    assert await command(
+        a, "noise", token=token, trigger="yamnet", seconds=2, score=0.8
+    )
+    assert await command(b, "feedback", alert_id=session.alert_id, label=True, **viewer)
+    with (
+        patch.object(babyphone, "MAX_EXAMPLES", 3),
+        patch.object(babyphone, "AUTO_TRAIN", 4),
+    ):
+        assert await upload([frame] * 2)
+    diag = (await async_get_config_entry_diagnostics(hass, entry))["babyphone"]
+    assert diag["cry"] == 2 and diag["false_alarm"] == 1
+    assert diag["last_training"] and diag["result"] == "accepted"
+    assert set(diag) == {"cry", "false_alarm", "last_training", "result"}
+    weights = (await command(a, "weights", token=token))["weights"]
+    assert len(weights["kernel"]) == 1024
+    assert await command(a, "missed", token=token)
+    await service("reset")
+    assert not session.ticket and await monitors.store.async_load() == {}
+    assert (await command(a, "weights", token=token))["weights"] is None
+    assert await command(a, "stop", token=token)
+
+
+async def test_self_started_monitor_cannot_grant_learning(
+    hass: HomeAssistant, hass_ws_client: Any, hass_admin_user: Any
+) -> None:
+    """A local user cannot claim access to the shared model by starting a camera."""
+    await _setup(hass)
+    card = await _card(hass_ws_client, "cam", "Camera")
+    hass_admin_user.groups = []
+    hass_admin_user.is_owner = False
+    assert await command(card, "start", token="self")
+    assert await command(card, "ready", token="self")
+    assert not await command(card, "weights", token="self")
+    assert not await command(card, "missed", token="self")
+    assert await command(card, "stop", token="self")
+
+
+async def test_validation(hass: HomeAssistant) -> None:
+    """A positive update which harms the negative holdout must be discarded."""
+    rows = [
+        {"embedding": [1.0] + [0.0] * 1023, "label": label, "timestamp": i // 20}
+        for i, label in enumerate([True] * 20 + [False])
+    ]
+    with patch.dict("sys.modules", {"numpy": None}):
+        assert await hass.async_add_executor_job(babyphone._fit, rows, None) == (
+            "unavailable",
+            None,
+        )
+    result, weights = await hass.async_add_executor_job(babyphone._fit, rows, None)
+    assert result == "rejected" and weights is None
+    rows[-1]["label"] = True
+    result, weights = await hass.async_add_executor_job(babyphone._fit, rows, None)
+    assert result == "accepted" and weights
+    rows[-1]["label"] = False
+    weights["bias"] = -30000
+    assert await hass.async_add_executor_job(babyphone._fit, rows, weights) == (
+        "rejected",
+        weights,
+    )

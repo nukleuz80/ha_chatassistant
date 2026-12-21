@@ -157,7 +157,10 @@ __all__ = [
         vol.Required("type"): "chatassistant/babyphone",
         vol.Required("station_id"): str,
         vol.Required("action"): vol.In(
-            ["start", "stop", "ready", "list", "noise", "watch", "offer", "answer", "leave"]
+            [
+                "start", "stop", "ready", "list", "noise", "watch", "offer",
+                "answer", "leave", "weights", "feedback", "missed", "examples",
+            ]
         ),
         vol.Optional("source"): str,
         vol.Optional("peer"): str,
@@ -166,6 +169,10 @@ __all__ = [
         vol.Optional("trigger"): vol.In(["level", "yamnet"]),
         vol.Optional("score"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
         vol.Optional("seconds"): vol.All(int, vol.Range(min=1)),
+        vol.Optional("alert_id"): str,
+        vol.Optional("ticket"): str,
+        vol.Optional("label"): bool,
+        vol.Optional("frames"): list,
         **BABYPHONE_OPTIONS,
     }
 )
@@ -175,7 +182,9 @@ async def ws_babyphone(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Forward local monitor commands only for the owning connection."""
-    result = await _get_manager(hass).babyphones.command(msg)
+    result = await _get_manager(hass).babyphones.command(
+        msg, admin=connection.user.is_admin
+    )
     connection.send_result(msg["id"], result)
 
 

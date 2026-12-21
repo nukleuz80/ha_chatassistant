@@ -151,5 +151,7 @@ async def async_get_config_entry_diagnostics(
         "error_counts": error_counts,
         "last_error_categories": last_errors,
     }
+    if monitors := getattr(manager, "babyphones", None):
+        payload["babyphone"] = await monitors.diagnostics()
     scrubbed: dict[str, Any] = _scrub_strings(payload)
     return scrubbed

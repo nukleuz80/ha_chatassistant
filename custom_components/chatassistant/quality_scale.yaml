@@ -3,7 +3,8 @@ rules:
   action-setup:
     status: done
     comment: >-
-      Der Admin-Dienst babyphone und die optionalen Binärsensoren werden in
+      Die Admin-Dienste babyphone, babyphone_retrain und babyphone_reset
+      sowie die optionalen Binärsensoren werden in
       tests/ha/test_babyphone.py geprüft.
       Alle Dienste einschließlich door_flow_get/set/reset und door_decision werden in
       async_setup() über async_setup_services() registriert (services.py) und
@@ -60,7 +61,8 @@ rules:
       wiki/Dienste-und-Ereignisse.md und wiki/Services-and-Events.md dokumentiert
       und in README.md/README_de.md verlinkt.
       Die Babyphone-Abschnitte dokumentieren cry_sensitivity und cry_prefilter
-      mit automatischer Ruhepegelmessung und manuellen Werten.
+      mit automatischer Ruhepegelmessung und manuellen Werten sowie die
+      Aktionen für lokales Nachtrainieren und Zurücksetzen.
       Die vier Türaktionen sind in services.yaml und den Übersetzungen beschrieben.
       test_door_dialog.py zeigt Aufrufe mit Revision und Sitzungskennung
       sowie die Schnellantwort über das optionale Feld reply von door_decision.
@@ -149,7 +151,8 @@ rules:
     comment: >-
       __init__.py entlädt die Plattformen, entfernt Listener über async_on_unload
       und stoppt in _async_cleanup_entry_runtime auch laufende Manager und Timer.
-      Der Frigate-Listener ist an den Eintrag gebunden (test_babyphone.py).
+      Die Listener für Frigate und Babyphone-Push-Aktionen sind an den
+      Eintrag gebunden (__init__.py, test_babyphone.py).
       tests/ha/test_s_a1_messenger_unload.py und tests/ha/test_s_a2_unload_cleanup.py
       prüfen langsamen Start, Setup-Abbruch und erneutes Laden.
       tests/ha/test_assist_media.py prüft das Schließen lokaler AudioSockets
@@ -217,9 +220,10 @@ rules:
   test-coverage:
     status: done
     comment: >-
-      test_babyphone.py deckt in babyphone.py 166 von 166 Zeilen ab,
+      test_babyphone.py deckt in babyphone.py 100 % der ausführbaren Zeilen ab,
       einschließlich Erkennungsfenster, Schwellen, Alarmpause, Quelle und
-      Frigate bei getrennter Kamera.
+      Frigate bei getrennter Kamera sowie Rückmeldungen, Speichergrenze,
+      Rechte, Prüfung und Zurücksetzen.
       Das Artefakt ha-coverage aus CI-Lauf 50477062142 (dbbd729) belegt
       97,36 % Zeilenabdeckung (23 115 von 23 742 ausführbaren Zeilen).
       Alle damaligen 89 Module liegen einzeln über 95 %. Für door_audio.py,
@@ -237,6 +241,8 @@ rules:
     comment: >-
       diagnostics.py implementiert async_get_config_entry_diagnostics mit
       einer Positivliste boolescher Einstellungen und festen Fehlerkategorien.
+      test_babyphone.py prüft die Beschränkung der Trainingsdiagnose auf
+      Zähler je Label, Zeitpunkt und Prüfergebnis.
       Das Feld assistant bleibt vollständig ausgeschlossen. Belege in
       tests/ha/test_diagnostics.py und tests/ha/test_door_dialog.py.
   discovery-update-info:

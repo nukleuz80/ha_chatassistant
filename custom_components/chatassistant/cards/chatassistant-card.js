@@ -9954,11 +9954,48 @@ class CaCryDetector extends CaNoiseDetector {
   }
 }
 
+// Only pooled YAMNet features survive inference. Keep at most one pending
+// alarm snapshot so a late reply never labels the sound at reply time.
+class CaCryBuffer {
+  frames = [];
+
+  add(embedding, at) {
+    if (embedding?.length !== 1024) return;
+    this.frames.push({ at, embedding });
+    this.expire(at);
+  }
+
+  expire(at) {
+    while (this.frames.length > 30 || this.frames[0]?.at <= at - 15000) this.frames.shift();
+  }
+
+  recent(now, seconds = 10) {
+    return this.frames.filter(f => f.at <= now && f.at > now - seconds * 1000).slice(-20).map(f => f.embedding);
+  }
+
+  snapshot(id, now, duration) {
+    this.pending = { id, frames: this.recent(now, Math.min(10, Math.max(2, duration) + 1)) };
+  }
+
+  take(id, now) {
+    if (id && id !== this.pending?.id) return [];
+    const frames = id ? this.pending.frames : this.recent(now);
+    // Never train and validate on the same window via two overlapping reports.
+    const used = new Set(frames);
+    this.frames = this.frames.filter(f => !used.has(f.embedding));
+    if (id) this.pending = null;
+    else if (this.pending) this.pending.frames = this.pending.frames.filter(f => !used.has(f));
+    return frames;
+  }
+}
+
 // The worklet assembles uninterrupted mono samples. Only loud windows go to
-// the classifier worker. Never send PCM, recordings or labels to a server.
+// the classifier worker. Never send PCM or recordings to a server.
 class CaCryMonitor {
   constructor(session, options, report, status) {
     this.detect = new CaCryDetector(options);
+    this.buffer = new CaCryBuffer();
+    this.duration = options.duration;
     this.session = session;
     this.report = report;
     this.status = status;
@@ -9979,6 +10016,7 @@ class CaCryMonitor {
         clearTimeout(this.deadline);
         if (data.ready) {
           try {
+            if (this.weights) worker.postMessage({ weights: this.weights });
             const pcm = this.pcm = new AudioWorkletNode(context, 'babyphone-pcm', {
               channelCount: 1, channelCountMode: 'explicit',
             });
@@ -9996,11 +10034,21 @@ class CaCryMonitor {
         if (context.state !== 'running' || this.skipped > 1 || now - this.sentAt > 1100) {
           return this.detect.reset();
         }
+        this.buffer.add(data.embedding, this.sentAt);
         const evidence = this.detect.classify(data.score, now);
         if (this.skipped) this.detect.classify(0, now);
-        if (evidence) this.report(evidence);
+        if (evidence) {
+          this.alarmAt = this.sentAt;
+          this.report(evidence);
+        }
       };
     } catch { fallback(); }
+  }
+
+  update(weights, reset) {
+    this.weights = weights;
+    if (reset) this.buffer = new CaCryBuffer();
+    if (this.connected) this.worker.postMessage({ weights });
   }
 
   window(samples) {
@@ -10012,6 +10060,7 @@ class CaCryMonitor {
       return;
     }
     if (!loud) {
+      this.buffer.expire(performance.now());
       this.detect.classify(0, performance.now());
       return;
     }
@@ -10032,6 +10081,7 @@ class CaCryMonitor {
     if (this.closed) return;
     this.closed = true;
     clearTimeout(this.deadline);
+    this.buffer = new CaCryBuffer();
     this.worker?.terminate();
     this.pcm?.port.close();
     this.pcm?.disconnect();
@@ -10135,7 +10185,16 @@ class CaBabyphone {
         <label>${caT('Alarmpause (s)')}<input required type="number" name="cooldown" min="5" max="3600" value="60"></label>
         <label>${caT('Bildschirm abdunkeln')}<input type="checkbox" name="dark"></label>
         <button type="submit">${caT('Babyphone starten')}</button>
-      </form>`);
+      </form>
+      ${this.card._hass.user?.is_admin ? `<button data-reset>${caT('Gelerntes zurücksetzen')}</button>` : ''}`);
+    const reset = d.querySelector('[data-reset]');
+    if (reset) reset.onclick = async () => {
+      if (!window.confirm(caT('Alle Beispiele und persönlichen Gewichte löschen?'))) return;
+      try {
+        await this.card._hass.callService('chatassistant', 'babyphone_reset', {});
+        d.close();
+      } catch { this.error(); }
+    };
     const auto = d.querySelector('[name="auto"]');
     auto.onchange = () => { d.querySelector('[name="cry_prefilter"]').disabled = auto.checked; };
     for (const b of d.querySelectorAll('[data-watch]')) b.onclick = () => {
@@ -10163,6 +10222,36 @@ class CaBabyphone {
       if (this.session === session) this.close();
     });
     return session.panel;
+  }
+
+  ratings() {
+    return `<button data-yes>${caT('Stimmt')}</button><button data-no>${caT('Fehlalarm')}</button>`;
+  }
+
+  bindRatings(panel, { source, token, alert_id }, done) {
+    const rate = async label => {
+      try {
+        if (!await this.send('feedback', { source, token, alert_id, label })) throw Error();
+        done();
+      } catch { this.error(); }
+    };
+    panel.querySelector('[data-yes]').onclick = () => rate(true);
+    panel.querySelector('[data-no]').onclick = () => rate(false);
+  }
+
+  missed(session) {
+    if (session.missed) return;
+    const button = session.missed = document.createElement('button');
+    button.textContent = caT('Weinen wurde übersehen');
+    button.onclick = async () => {
+      const { token, source } = session;
+      try {
+        if (!await this.send('missed', { token, source: source || this.card._stationId })) throw Error();
+        button.disabled = true;
+        setTimeout(() => { button.disabled = false; }, 10000);
+      } catch { this.error(); }
+    };
+    session.panel.querySelector('[data-close]').before(button);
   }
 
   async capture(session) {
@@ -10266,7 +10355,16 @@ class CaBabyphone {
           if (detector.sample(samples, performance.now())) report({ trigger: 'level' });
         }, 100);
       });
+      session.training = document.createElement('p');
+      session.training.setAttribute('role', 'status');
+      session.rating = document.createElement('div');
+      info.after(session.training, session.rating);
       void session.cry.start();
+      this.send('weights', { token }).then(result => {
+        if (!result || this.session !== session) return;
+        session.cry.update(result.weights);
+        this.missed(session);
+      }).catch(() => { /* Keep the bundled head on older backends. */ });
       if (navigator.wakeLock && this.session === session) {
         navigator.wakeLock.request('screen').then(lock => {
           if (this.session === session) session.lock = lock;
@@ -10294,7 +10392,9 @@ class CaBabyphone {
       const reason = e.trigger === 'frigate' ? caT('Audioalarm (Frigate)')
         : e.trigger === 'yamnet' ? caT('Weinen erkannt (YAMNet)') : caT('Geräusch erkannt (Lautstärke)');
       const d = this.alert = this.panel(`<p role="alert">${reason} · ${caEscape(this.name(e.source))}</p>
+        ${e.alert_id ? this.ratings() : ''}
         ${this.session || e.live === false ? '' : `<button data-watch>${caT('Ansehen und hören')}</button>`}`);
+      if (e.alert_id) this.bindRatings(d, e, () => d.close());
       const watch = d.querySelector('[data-watch]');
       if (watch) watch.onclick = () => { d.close(); this.watch(e.source, e.token); };
       return;
@@ -10302,6 +10402,36 @@ class CaBabyphone {
     const session = this.session;
     if (!session || e.token !== session.token) return;
     if (e.action === 'stop') return this.close(false);
+    if (e.action === 'learning') return this.missed(session);
+    const cry = session.cry;
+    if (cry && e.action === 'weights') {
+      cry.update(e.weights, e.reset);
+      if (e.reset) session.rating.replaceChildren();
+      session.training.textContent = e.result === 'rejected'
+        ? caT('Prüfung schlechter. Bisherige Gewichte bleiben aktiv.')
+        : e.result === 'unavailable' ? caT('Training nicht verfügbar. NumPy fehlt.')
+        : e.result === 'insufficient' ? caT('Weitere Rückmeldungen für die Prüfung nötig.') : '';
+      return;
+    }
+    if (cry && e.action === 'snapshot') {
+      cry.buffer.snapshot(e.alert_id, cry.alarmAt, cry.duration);
+      session.rating.innerHTML = `<p role="alert">${caT('Weinen erkannt (YAMNet)')}</p>${this.ratings()}`;
+      this.bindRatings(session.rating, { ...e, source: this.card._stationId },
+        () => session.rating.replaceChildren());
+      return;
+    }
+    if (cry && e.action === 'collect') {
+      if (e.alert_id) session.rating.replaceChildren();
+      const frames = cry.buffer.take(e.alert_id, performance.now()).map(f => Array.from(f));
+      if (!frames.length) {
+        session.training.textContent = caT('Keine auswertbaren Fenster vorhanden.');
+        return;
+      }
+      try {
+        if (!await this.send('examples', { token: e.token, ticket: e.ticket, frames })) throw Error();
+      } catch { this.error(); }
+      return;
+    }
     const peer = e.peer;
     if (session.source && session.source !== peer) return;
     if (e.action === 'leave') return this.drop(peer);
@@ -30446,6 +30576,15 @@ function caEnTexts() {
     'Mindestdauer (s)': 'Minimum duration (s)',
     'Alarmpause (s)': 'Alert cooldown (s)',
     'Bildschirm abdunkeln': 'Dim screen',
+    'Stimmt': 'Correct',
+    'Fehlalarm': 'False alarm',
+    'Weinen wurde übersehen': 'Crying was missed',
+    'Gelerntes zurücksetzen': 'Reset learning',
+    'Alle Beispiele und persönlichen Gewichte löschen?': 'Delete all examples and personal weights?',
+    'Prüfung schlechter. Bisherige Gewichte bleiben aktiv.': 'Validation was worse. Previous weights remain active.',
+    'Training nicht verfügbar. NumPy fehlt.': 'Training unavailable. NumPy is missing.',
+    'Weitere Rückmeldungen für die Prüfung nötig.': 'More feedback is needed for validation.',
+    'Keine auswertbaren Fenster vorhanden.': 'No usable windows available.',
     'Babyphone starten': 'Start baby monitor',
     'Babyphone nicht verfügbar. Verbindung und Browserfreigaben prüfen.': 'Baby monitor unavailable. Check your connection and browser permissions.',
     'Kamera und Mikrofon werden angefordert …': 'Requesting camera and microphone …',

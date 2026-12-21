@@ -336,6 +336,9 @@ door_decision:
             - tomorrow
             - takeover
 
+babyphone_retrain: {}
+babyphone_reset: {}
+
 babyphone:
   fields:
     station_id:
