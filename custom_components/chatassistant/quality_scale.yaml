@@ -59,7 +59,8 @@ rules:
       Bus-Ereignisse sind vollständig mit Feldern und Beispielen im Wiki unter
       wiki/Dienste-und-Ereignisse.md und wiki/Services-and-Events.md dokumentiert
       und in README.md/README_de.md verlinkt.
-      Die Babyphone-Tabellen enthalten cry_prefilter und cry_sensitivity.
+      Die Babyphone-Abschnitte dokumentieren cry_sensitivity und cry_prefilter
+      mit automatischer Ruhepegelmessung und manuellen Werten.
       Die vier Türaktionen sind in services.yaml und den Übersetzungen beschrieben.
       test_door_dialog.py zeigt Aufrufe mit Revision und Sitzungskennung
       sowie die Schnellantwort über das optionale Feld reply von door_decision.

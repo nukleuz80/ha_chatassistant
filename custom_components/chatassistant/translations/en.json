@@ -1642,7 +1642,7 @@
         },
         "sensitivity": {
           "name": "Volume alert sensitivity",
-          "description": "Higher values detect quieter sounds if YAMNet fails. For cry detection, use the separate pre-filter (cry_prefilter, 1–100, default 80) and sensitivity (cry_sensitivity, low, medium or high, default medium) in the card or YAML."
+          "description": "Higher values detect quieter sounds if YAMNet fails. For cry detection, use the separate pre-filter (cry_prefilter, auto by default or 1–100) and sensitivity (cry_sensitivity, low, medium or high, default medium) in the card or YAML."
         },
         "duration": {
           "name": "Minimum noise duration in seconds",
