@@ -1848,6 +1848,10 @@
           "name": "Abtastrate",
           "description": "Bei 8000 Hz dauert ein Frame 128 ms, doppelt so lange wie der Zeitstempelschritt des Clients."
         },
+        "lead_in_ms": {
+          "name": "Stille vor der Ansage",
+          "description": "Vorlauf in Millisekunden, damit der Lautsprecher rechtzeitig bereit ist. Standard sind 800 ms. Mit 0 entfällt der Vorlauf."
+        },
         "prebuffer_frames": {
           "name": "Vorpuffer in Frames",
           "description": "So viele zusätzliche Frames gleich zu Beginn senden."

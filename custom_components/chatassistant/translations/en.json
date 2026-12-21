@@ -1848,6 +1848,10 @@
           "name": "Sample rate",
           "description": "At 8000 Hz a frame lasts 128 ms, twice the device timestamp step."
         },
+        "lead_in_ms": {
+          "name": "Silence before speech",
+          "description": "Give the speaker time to start by adding silence in milliseconds. Defaults to 800 ms. Set to 0 to disable."
+        },
         "prebuffer_frames": {
           "name": "Extra initial frames",
           "description": "Send this many extra frames immediately at the start."

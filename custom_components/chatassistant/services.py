@@ -481,6 +481,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             kbps=call.data.get("bitrate_kbps", base.kbps),
             channels=call.data.get("channels", base.channels),
             rate=call.data.get("sample_rate", base.rate),
+            lead_in_ms=call.data.get("lead_in_ms", base.lead_in_ms),
             prebuffer=call.data.get("prebuffer_frames", base.prebuffer),
             frames=call.data.get("frames_per_message", base.frames),
             pace_factor=call.data.get("pace_factor", base.pace_factor),
@@ -540,6 +541,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 vol.Optional("channels"): vol.All(talkback_integer, vol.In((1, 2))),
                 vol.Optional("sample_rate"): vol.All(
                     talkback_integer, vol.In((8000, 16000))
+                ),
+                vol.Optional("lead_in_ms"): vol.All(
+                    talkback_integer, vol.Range(min=0, max=2000)
                 ),
                 vol.Optional("prebuffer_frames"): vol.All(
                     talkback_integer, vol.Range(min=0, max=16)
