@@ -63,7 +63,7 @@ PIPELINE = SimpleNamespace(
         ("Hier darf ich das Paket von der Tür abstellen.", "liability"),
         ("Hermes, darf ich das Paket vor der Tür abstellen?", "liability"),
         ("vor der Tuer?", "liability"),
-        ("Hier", "service"),
+        ("Hier", "whom"),
         ("Lieferung", "service"),
         ("Schwups", "whom"),
         ("Paket", "service"),
@@ -79,6 +79,32 @@ def test_lab_rules(answer: str, expected: str) -> None:
         )
     else:
         assert door_flow.route(flow["steps"][0], answer) is None
+
+
+@pytest.mark.parametrize(
+    ("step", "answer", "target"),
+    [
+        ("who", "Hallo, hier ist Max. Ich möchte zu Felix.", "whom"),
+        ("whom", "Zu Felix, der wohnt hier", "wait"),
+        ("who", "Ich habe ein Paket für Sie", "service"),
+        ("whom", "Ich habe hier ein Paket", "service"),
+    ],
+)
+def test_parcel_routing(step: str, answer: str, target: str) -> None:
+    flow = door_flow.standard(Identity())
+    assert door_flow.simulate(flow, step, answer, False)["target"] == target
+
+
+async def test_custom_parcel_keyword(hass: HomeAssistant) -> None:
+    flows = door_flow.DoorFlows(hass)
+    default = door_flow.standard(Identity())
+    custom = deepcopy(default)
+    rules = custom["steps"][0]["rules"]
+    parcel = next(rule for rule in rules if rule["next"] == "service")
+    parcel["keywords"].append("hier")
+    await flows.access("front", default, "set", custom)
+    stored = (await flows.access("front", default))["flow"]
+    assert door_flow.simulate(stored, "who", "Hier", False)["target"] == "service"
 
 
 class Identity(dict[str, str]):

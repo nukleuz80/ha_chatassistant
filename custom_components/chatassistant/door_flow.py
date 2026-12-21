@@ -38,7 +38,7 @@ FRONT = [
     "von tür",
     "front door",
 ]
-PARCEL = ["paket", "liefer", "hier", "parcel", "package", "delivery"]
+PARCEL = ["paket", "liefer", "parcel", "package", "delivery"]
 YES = ["ja", "yes"]
 NO = ["nein", "no"]
 Flow = dict[str, Any]
