@@ -5,6 +5,15 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.16] - 2026-12-21
+
+### ✨ Verbessert
+- **Eigene Weinerkennung im Babyphone:** Ein mitgelieferter, speziell auf Babyweinen trainierter Zusatz (3,6 KB) ergänzt YAMNet. In der Messung stieg die Trefferquote von 90 % auf 92,5 %, Fehlalarme sanken von 3 auf 2 bei 280 anderen Geräuschen. Fällt der Zusatz aus, nutzt das Babyphone automatisch die bisherige Erkennung.
+- **Mikrofon ohne Sprachfilter:** Das Babyphone schaltet Echo- und Rauschunterdrückung sowie die automatische Lautstärkeregelung des Browsers ab, damit Weinen nicht weggefiltert wird. Unterstützt ein Gerät das nicht, läuft es wie bisher weiter; das Babyphone zeigt an, welche Filter wirklich aus sind.
+- **Ruhepegel automatisch einmessen:** Der Vorfilter steht jetzt standardmäßig auf „automatisch“ und misst in den ersten 25 Sekunden das Grundrauschen im Raum. Ein fester Wert (1–100) bleibt einstellbar.
+
+---
+
 ## [1.0.0-rc.15] - 2026-12-21
 
 ### ✨ Verbessert

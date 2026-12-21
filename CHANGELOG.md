@@ -5,6 +5,15 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.16] - 2026-12-21
+
+### ✨ Improved
+- **Own cry detection in the baby monitor:** A bundled add-on trained specifically on baby crying (3.6 KB) complements YAMNet. In our measurement the hit rate rose from 90 % to 92.5 %, false alarms dropped from 3 to 2 out of 280 other sounds. If the add-on fails, the baby monitor falls back to the previous detection automatically.
+- **Microphone without speech filters:** The baby monitor turns off the browser's echo cancellation, noise suppression and automatic gain control so crying is not filtered away. Devices that don't support this keep working as before; the baby monitor shows which filters are really off.
+- **Automatic noise floor:** The pre-filter now defaults to "auto" and measures the room's background noise during the first 25 seconds. A fixed value (1–100) can still be set.
+
+---
+
 ## [1.0.0-rc.15] - 2026-12-21
 
 ### ✨ Improved

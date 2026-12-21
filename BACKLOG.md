@@ -580,8 +580,8 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Bug** | Door announcement start cut off (#463) | Integration | 🧪 Test `1.0.0-rc.13` |
 | **P3 – Idea** | Local baby monitor with cry detection (bundled YAMNet, optional Frigate) (#441) | Integration/Card | ✅ Done `v1.0.0-rc.14` |
 | **P2 – Important** | Baby monitor: improve cry detection (breathing pauses, classes, pre-filter threshold, measurement) (#471) | Card/Integration | ✅ Done `v1.0.0-rc.15` |
-| **P2 – Important** | Baby monitor: own cry classifier on YAMNet embeddings (after #471) (#472) | Card/Integration | 📋 Planned |
-| **P2 – Important** | Baby monitor: microphone without speech filters (NS/AGC/AEC off) + calibrate room noise floor (#474) | Card | 🚧 In progress (Codex) |
+| **P2 – Important** | Baby monitor: own cry classifier on YAMNet embeddings (after #471) (#472) | Card/Integration | ✅ Done `v1.0.0-rc.16` |
+| **P2 – Important** | Baby monitor: microphone without speech filters (NS/AGC/AEC off) + calibrate room noise floor (#474) | Card | ✅ Done `v1.0.0-rc.16` |
 | **P2 – Important** | Baby monitor: retrain with own feedback (correct/false alarm/missed, embeddings only, local in HA) – after #472 (#475) | Integration + Card | 📋 Planned |
 | **P2 – Important** | USP: Grandparents network (remote babysitting + inactivity watch with video call) – after baby monitor (#476) | Integration + Card | 📋 Planned |
 | **P2 – Important** | USP: Safe messenger for kids without a phone – after baby monitor (#477) | Integration + Card | 📋 Planned |
