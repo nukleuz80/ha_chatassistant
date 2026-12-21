@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 1.1.0-beta.2
+ * Version: 1.1.0-beta.3
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '1.1.0-beta.2';
+const CA_VERSION = '1.1.0-beta.3';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -5589,7 +5589,7 @@ class TranscriptionEngine {
   _commit(sender, text) {
     this._log.push({ sender, text, time: Date.now() / 1000 });
     if (this._log.length > 2000) this._log.shift();
-    const line = this._lines.find((l) => l.sender === sender && !l.final);
+    let line = this._lines.find((l) => l.sender === sender && !l.final);
     if (line) {
       line.text = text;
       line.final = true;
@@ -5604,8 +5604,39 @@ class TranscriptionEngine {
       const entry = { sender, text, final: true, ts: Date.now() };
       if (firstLive === -1) this._lines.push(entry);
       else this._lines.splice(firstLive, 0, entry);
+      line = entry;
     }
     this._trim();
+    if (sender !== 'Ich') this._translateLine(line);
+  }
+
+  // Live translation of peer captions into the household language (1.1.0).
+  // Only shown on screen; the saved transcript keeps the spoken words.
+  async _translateLine(line) {
+    const hass = this._getHass();
+    if (!hass || !hass.connection || !line) return;
+    if (!this._tlInfo || Date.now() - (this._tlInfoAt || 0) > 60000) {
+      this._tlInfoAt = Date.now();
+      try {
+        this._tlInfo = await hass.connection.sendMessagePromise({ type: 'chatassistant/translate/info' });
+      } catch (_err) {
+        this._tlInfo = { enabled: false };
+      }
+    }
+    if (!this._tlInfo?.enabled || !this._tlInfo.auto) return;
+    const source = line.text;
+    try {
+      const res = await hass.connection.sendMessagePromise({
+        type: 'chatassistant/translate/text', text: source.slice(0, 2000), skip_native: true,
+      });
+      if (!res || !res.text || res.language === res.target || line.text !== source) return;
+      line.translation = res.text;
+      line.tlLang = String(res.language || '').toUpperCase();
+      line.ts = Date.now();
+      this._onChange();
+    } catch (_err) {
+      // Captions stay untranslated; the call goes on.
+    }
   }
 
   clearLog() {
@@ -5646,7 +5677,8 @@ class TranscriptionEngine {
     container.innerHTML = status + this._lines.map((t) => `
       <div class="transcript-line ${t.sender === 'Ich' ? 'me' : 'peer'}${t.final ? '' : ' live'}">
         <span class="transcript-sender">${this._escape(t.sender === 'Ich' ? caT('Ich') : t.sender)}:</span>
-        <span class="transcript-text">${this._escape(t.text)}</span>
+        <span class="transcript-text${t.translation ? ' original' : ''}">${this._escape(t.text)}</span>
+        ${t.translation ? `<div class="transcript-translation" title="${this._escape(caT('Automatisch übersetzt aus {0}', t.tlLang || ''))}"><ha-icon class="ca-i" icon="mdi:translate"></ha-icon> ${this._escape(t.translation)}</div>` : ''}
       </div>
     `).join('');
     if (showStatus && !['error', 'unavailable', 'muted'].includes(this.status)) {
@@ -16019,6 +16051,8 @@ class ChatAssistantCard extends HTMLElement {
           }
 
           .transcript-line.live { opacity: 0.75; font-style: italic; }
+          .transcript-text.original { opacity: 0.7; font-size: 0.85em; }
+          .transcript-translation { font-weight: 600; margin-top: 2px; }
           .transcript-status {
             align-self: flex-start;
             background: rgba(0, 0, 0, 0.6);
@@ -23184,6 +23218,12 @@ class ChatAssistantMessenger extends HTMLElement {
     this._gallery = null;
     this._galleryObserver = null;
     this._stt = { available: false };
+    this._tl = { enabled: false, language: '' };
+    this._tlPending = new Set();
+    this._tlErrors = {};
+    this._tlHidden = new WeakSet();
+    this._chatLang = {};
+    this._tlComposing = false;
     this._trPending = new Set();
     this._trErrors = {};
     this._hiddenTranscripts = new WeakSet();
@@ -23314,6 +23354,11 @@ class ChatAssistantMessenger extends HTMLElement {
       this._stt = await this._hass.callWS({ type: 'chatassistant/stt/info' });
     } catch (err) {
       this._stt = { available: false };
+    }
+    try {
+      this._tl = await this._hass.callWS({ type: 'chatassistant/translate/info' });
+    } catch (_err) {
+      this._tl = { enabled: false, language: '' };
     }
     this._loadScheduled();
     try {
@@ -23548,6 +23593,22 @@ class ChatAssistantMessenger extends HTMLElement {
       }
       this._renderList();
       this._emitUnread();
+      return;
+    }
+    if (event.type === 'translation') {
+      const key = this._trKey(event.module, event.chat_id, event.message_id);
+      this._tlPending.delete(key);
+      delete this._tlErrors[key];
+      const m = this._messages.find((x) => this._trKey(x.module, x.chat_id, x.id) === key);
+      const tl = event.translation;
+      if (tl && tl.language && tl.target && tl.language !== tl.target) {
+        this._chatLang[this._chatKey(event.module, event.chat_id)] = tl.language;
+        if (this._isOpen(event.module, event.chat_id)) this._renderComposer();
+      }
+      if (m && !m.deleted && event.translation) {
+        m.translation = event.translation;
+        this._updateTranslation(m);
+      }
       return;
     }
     if (event.type === 'transcript') {
@@ -23867,6 +23928,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const canStar = this._canStar(m);
     const canReply = this._open.kind !== 'channel';
     const transcript = el.querySelector('.tr-slot') && this._transcriptAction(m);
+    const translate = this._translationAction(m);
     const arrival = m.media === 'voice' && this._hass?.user?.is_admin
       && this.getRootNode().host?._xploraTabAvailable?.();
     this._menuTrigger = trigger;
@@ -23883,6 +23945,7 @@ class ChatAssistantMessenger extends HTMLElement {
       ${canEdit ? `<button type="button" tabindex="-1" role="menuitem" data-act="edit"><ha-icon icon="mdi:pencil-outline"></ha-icon>${caT('Bearbeiten')}</button>` : ''}
       ${canReply ? `<button type="button" tabindex="-1" role="menuitem" data-act="reply"><ha-icon icon="mdi:reply"></ha-icon>${caT('Antworten')}</button>` : ''}
       ${transcript ? `<button type="button" tabindex="-1" role="menuitem" data-act="transcript"><ha-icon icon="mdi:text-box-outline"></ha-icon>${transcript}</button>` : ''}
+      ${translate ? `<button type="button" tabindex="-1" role="menuitem" data-act="translate"><ha-icon icon="mdi:translate"></ha-icon>${translate}</button>` : ''}
       ${arrival ? `<button type="button" tabindex="-1" role="menuitem" data-act="arrival"><ha-icon icon="mdi:map-marker-outline"></ha-icon>${caT('Für Ankunft übernehmen')}</button>` : ''}
       ${canForward ? `<button type="button" tabindex="-1" role="menuitem" data-act="forward"><ha-icon icon="mdi:share-outline"></ha-icon>${caT('Weiterleiten')}</button>` : ''}
       ${canStar ? `<button type="button" tabindex="-1" role="menuitem" data-act="star"><ha-icon icon="${m.starred ? 'mdi:star-off-outline' : 'mdi:star-outline'}"></ha-icon>${m.starred ? caT('Markierung entfernen') : caT('Markieren')}</button>` : ''}
@@ -23975,6 +24038,12 @@ class ChatAssistantMessenger extends HTMLElement {
       else {
         if (!this._hiddenTranscripts.delete(m)) this._hiddenTranscripts.add(m);
         this._updateTranscript(m);
+      }
+    } else if (act === 'translate') {
+      if (!this._translationShown(m)) await this._translate(m);
+      else {
+        if (!this._tlHidden.delete(m)) this._tlHidden.add(m);
+        this._updateTranslation(m);
       }
     } else if (act === 'select') {
       this._toggleSelection(m);
@@ -24269,6 +24338,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._renderList();
     this._renderMessages(true);
     this._renderSched();
+    this._loadChatLanguage(chat);
     const loading = this._loadMessages(true);
     const request = this._historyRequest;
     await loading;
@@ -24579,6 +24649,16 @@ class ChatAssistantMessenger extends HTMLElement {
       attach.removeAttribute('aria-expanded');
     }
     attach.disabled = this._sending || readOnly;
+    const tlBtn = root.querySelector('.translate-out');
+    const tlLang = this._open ? this._chatLang[this._chatKey(this._open.module, this._open.id)] : '';
+    if (tlBtn) {
+      tlBtn.hidden = readOnly || recording || !this._tl?.enabled || !tlLang
+        || tlLang === this._tl.language || !(input.value || '').trim();
+      const label = caT('In {0} übersetzen', String(tlLang || '').toUpperCase());
+      tlBtn.title = label;
+      tlBtn.setAttribute('aria-label', label);
+      tlBtn.disabled = this._sending || this._tlComposing;
+    }
     const sched = root.querySelector('.schedule');
     if (sched) sched.hidden = readOnly || recording || !!this._attach || !(input.value || '').trim();
     if (sched && sched.hidden && this._schedPop) this._closeSchedPop();
@@ -26675,6 +26755,11 @@ class ChatAssistantMessenger extends HTMLElement {
         .quote span { color: var(--ca-sub, var(--secondary-text-color)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .msg .play { display: flex; align-items: center; gap: 6px; margin: 2px 0 4px; padding: 8px 12px; min-height: 44px; border: none; border-radius: var(--ca-r-lg); cursor: pointer;
           background: rgba(127,127,127,.18); color: inherit; font: inherit; font-size: var(--ca-fs-sm); }
+        .msg .translation { margin: 4px 0 2px; padding: 6px 10px; border-left: 3px solid var(--accent-color, var(--primary-color)); border-radius: 4px 10px 10px 4px;
+          background: color-mix(in srgb, var(--accent-color, var(--primary-color)) 8%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; }
+        .msg .translation .tl-lang { font-size: 0.75em; font-weight: 700; opacity: 0.7; margin-right: 2px; }
+        .msg .translation.pending, .msg .translation.empty, .msg .translation.error { font-style: italic; color: var(--ca-sub, var(--secondary-text-color)); }
+        .msg .tl-slot:empty { display: none; }
         .msg .transcript { margin: 2px 0 4px; padding: 6px 10px; border-left: 3px solid var(--primary-color); border-radius: 4px 10px 10px 4px;
           background: rgba(127,127,127,.10); font-size: var(--ca-fs-sm); line-height: 1.35; white-space: pre-wrap; word-break: break-word; }
         .msg .transcript.pending, .msg .transcript.empty { font-style: italic; color: var(--ca-sub, var(--secondary-text-color)); }
@@ -26920,6 +27005,7 @@ class ChatAssistantMessenger extends HTMLElement {
             <button type="button" class="icon-btn emoji-btn" title="${caT('Emoji einfügen')}" aria-label="${caT('Emoji einfügen')}"><ha-icon icon="mdi:emoticon-outline"></ha-icon></button>
             <input type="file" class="file-input" hidden>
             <textarea rows="1" placeholder="${caT('Nachricht')}" aria-label="${caT('Nachricht')}"></textarea>
+            <button type="button" class="icon-btn translate-out" hidden><ha-icon icon="mdi:translate"></ha-icon></button>
             <button type="button" class="icon-btn schedule" title="${caT('Später senden')}" aria-label="${caT('Später senden')}" hidden><ha-icon icon="mdi:clock-outline"></ha-icon></button>
             <button class="send" type="button" aria-label="${caT('Senden')}"><ha-icon icon="mdi:send"></ha-icon></button>
           </form>
@@ -27115,6 +27201,7 @@ class ChatAssistantMessenger extends HTMLElement {
       if (root.querySelector('.send').dataset.mode === 'mic') this._startRec();
       else this._send();
     });
+    root.querySelector('.translate-out')?.addEventListener('click', () => this._translateDraft());
     root.querySelector('.emoji-btn')?.addEventListener('click', () => {
       if (this._emojiPop) this._closeEmojiPop();
       else this._openEmojiPop();
@@ -28306,6 +28393,8 @@ class ChatAssistantMessenger extends HTMLElement {
           const body = row.querySelector('.msg-text');
           body.innerHTML = caMsgFormatText(m.text, m.links);
           body.hidden = !m.text;
+          delete m.translation;
+          this._updateTranslation(m);
           this._linkPreviewObserver?.unobserve(row);
           row.querySelector('.msg-link').outerHTML = this._msgLinkSlot(m);
           this._observeMessageLinks(row);
@@ -28664,6 +28753,7 @@ class ChatAssistantMessenger extends HTMLElement {
           ${m.poll ? this._pollHtml(m) : ''}
           ${this._msgLocationHtml(m)}
           <span class="msg-text"${text || m.deleted ? '' : ' hidden'}>${m.deleted ? caEscape(caT('Nachricht gelöscht')) : caMsgFormatMentions(text, m.links, m.mentions)}</span>
+          <div class="tl-slot" role="status">${this._translationInner(m)}</div>
           ${this._msgLinkSlot(m)}
           <span class="meta">${m.starred && !m.deleted ? `<span class="msg-star" title="${caT('Markiert')}" aria-label="${caT('Markiert')}">⭐</span>` : ''}<span class="msg-edit-info">${this._editedLabel(m)}</span>${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
           <div class="msg-reactions">${this._reactionBar(m)}</div>
@@ -28712,6 +28802,114 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _trKey(module, chatId, id) {
     return `${module}|${chatId}|${id}`;
+  }
+
+  async _loadChatLanguage(chat) {
+    if (!this._tl?.enabled || !this._hass?.user?.is_admin) return;
+    const key = this._chatKey(chat.module, chat.id);
+    if (key in this._chatLang) return;
+    try {
+      const res = await this._hass.callWS({
+        type: 'chatassistant/translate/chat_language',
+        module: chat.module,
+        chat_id: String(chat.id),
+      });
+      this._chatLang[key] = (res && res.language) || '';
+    } catch (_err) {
+      this._chatLang[key] = '';
+    }
+    if (this._open === chat) this._renderComposer();
+  }
+
+  async _translateDraft() {
+    const chat = this._open;
+    const input = this.shadowRoot.querySelector('textarea');
+    const text = (input?.value || '').trim();
+    const target = chat ? this._chatLang[this._chatKey(chat.module, chat.id)] : '';
+    if (!chat || !text || !target || this._tlComposing) return;
+    this._tlComposing = true;
+    this._renderComposer();
+    try {
+      const res = await this._hass.callWS({ type: 'chatassistant/translate/text', text, target });
+      if (this._open === chat && input.value.trim() === text && res && res.text) {
+        input.value = res.text;
+        this._saveDraft(chat, res.text);
+        this._autoGrow(input);
+        caToast(this.shadowRoot, caT('Übersetzt nach {0}. Bitte vor dem Senden prüfen.', target.toUpperCase()), 'info', 5000);
+      }
+    } catch (err) {
+      caToast(this.shadowRoot, caT('Übersetzen nicht möglich'), 'error', 6000);
+    } finally {
+      this._tlComposing = false;
+      this._renderComposer();
+    }
+  }
+
+  _translationShown(m) {
+    const t = m && m.translation;
+    return !!(t && t.text && t.language && t.language !== t.target);
+  }
+
+  _translationAction(m) {
+    if (!m || m.deleted || !this._tl?.enabled || !String(m.text || '').trim()) return '';
+    if (this._translationShown(m)) {
+      return this._tlHidden.has(m) ? caT('Übersetzung anzeigen') : caT('Original anzeigen');
+    }
+    if (m.translation) return '';
+    const key = this._trKey(m.module, m.chat_id, m.id);
+    if (this._tlPending.has(key)) return '';
+    return this._tlErrors[key] ? caT('Übersetzung erneut versuchen') : caT('Übersetzen');
+  }
+
+  _translationInner(m) {
+    if (!m || m.deleted) return '';
+    const key = this._trKey(m.module, m.chat_id, m.id);
+    if (this._translationShown(m)) {
+      if (this._tlHidden.has(m)) return '';
+      const lang = String(m.translation.language || '').toUpperCase();
+      return `<div class="translation" lang="${caEscape(m.translation.target || '')}" title="${caEscape(caT('Automatisch übersetzt aus {0}', lang))}"><ha-icon class="ca-i" icon="mdi:translate"></ha-icon> <span class="tl-lang">${caEscape(lang)}</span> ${caMsgFormatText(m.translation.text, [])}</div>`;
+    }
+    if (m.translation && m.translation.language && m.translation.language === m.translation.target && this._tlPending.has(key) === false && this._tlAsked?.has(key)) {
+      return `<div class="translation empty"><ha-icon class="ca-i" icon="mdi:translate"></ha-icon> ${caT('Schon in der Haussprache')}</div>`;
+    }
+    if (this._tlPending.has(key)) return `<div class="translation pending"><ha-icon class="ca-i" icon="mdi:translate"></ha-icon> ${caT('Wird übersetzt …')}</div>`;
+    if (this._tlErrors[key]) return `<div class="translation error"><ha-icon class="ca-i" icon="mdi:translate"></ha-icon> ${caT('Übersetzen nicht möglich')}</div>`;
+    return '';
+  }
+
+  _updateTranslation(m) {
+    const el = this.shadowRoot.querySelector(`.msg[data-id="${CSS.escape(String(m.id))}"] .tl-slot`);
+    if (!el) return;
+    const box = this.shadowRoot.querySelector('.msgs');
+    const atBottom = box && box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    el.innerHTML = this._translationInner(m);
+    if (box && atBottom) box.scrollTop = box.scrollHeight;
+  }
+
+  async _translate(m) {
+    if (!m || m.deleted || !String(m.text || '').trim()) return;
+    const key = this._trKey(m.module, m.chat_id, m.id);
+    if (this._tlPending.has(key)) return;
+    this._tlPending.add(key);
+    (this._tlAsked ||= new Set()).add(key);
+    delete this._tlErrors[key];
+    this._tlHidden.delete(m);
+    this._updateTranslation(m);
+    try {
+      const res = await this._hass.callWS({
+        type: 'chatassistant/translate/message',
+        module: m.module,
+        chat_id: String(m.chat_id),
+        message_id: String(m.id),
+        text: String(m.text),
+      });
+      if (!m.deleted && res) m.translation = res.translation || res;
+    } catch (err) {
+      if (!m.deleted) this._tlErrors[key] = (err && err.code) || 'error';
+    } finally {
+      this._tlPending.delete(key);
+      this._updateTranslation(m);
+    }
   }
 
   _transcriptAction(m) {
@@ -29986,6 +30184,15 @@ function caEnTexts() {
     'Transkript anzeigen': 'Show transcript',
     'Transkript ausblenden': 'Hide transcript',
     'Transkription erneut versuchen': 'Retry transcription',
+    'Übersetzung anzeigen': 'Show translation',
+    'Original anzeigen': 'Show original',
+    'Übersetzung erneut versuchen': 'Retry translation',
+    'Automatisch übersetzt aus {0}': 'Automatically translated from {0}',
+    'Schon in der Haussprache': 'Already in the household language',
+    'Wird übersetzt …': 'Translating …',
+    'Übersetzen nicht möglich': 'Translation not possible',
+    'In {0} übersetzen': 'Translate into {0}',
+    'Übersetzt nach {0}. Bitte vor dem Senden prüfen.': 'Translated into {0}. Please check before sending.',
     'Weitergeleitet': 'Forwarded',
     'Zielchat': 'Destination chat',
     'Chats suchen': 'Search chats',

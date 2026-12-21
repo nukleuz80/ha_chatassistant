@@ -614,7 +614,7 @@
         }
       },
       "transcription": {
-        "title": "Transcription",
+        "title": "Transcription & translation",
         "description": "For local captions and voice messages, select Whisper via Wyoming on your home network and “Home Assistant only”. Labels are based on the integration. Check the server for Wyoming and the provider for “unknown”.\n\n{status} Current engine **{engine}**, language **{language}**.",
         "data": {
           "call_transcription": "Captions in calls",
@@ -622,6 +622,9 @@
           "stt_language": "Language",
           "voice_auto_transcribe": "Transcribe incoming voice messages automatically",
           "save_transcripts": "Save call transcripts",
+          "translation_agent": "AI task for translation",
+          "translation_language": "Household language",
+          "translation_auto": "Translate foreign-language messages automatically",
           "back": "↩ Back"
         },
         "data_description": {
@@ -629,7 +632,10 @@
           "stt_engine": "Without a fixed engine, the preferred Assist pipeline applies, falling back to the HA default. 🌍 Cloud engines send audio to the provider (e.g. Nabu Casa, Google or OpenAI).",
           "stt_language": "e.g. de-DE. Empty = the language of the Assist pipeline or of Home Assistant.",
           "voice_auto_transcribe": "The text appears below the voice message. Off: tap 📝 on a voice message.",
-          "save_transcripts": "What was said in a call is saved as a text file in /config/chatassistant/transcripts (the newest 200), including opted-in FRITZ!Box and SIP landline calls. No call audio is stored. In the call history it opens with \"Transcript\". Off: the text is only used for the AI summary."
+          "save_transcripts": "What was said in a call is saved as a text file in /config/chatassistant/transcripts (the newest 200), including opted-in FRITZ!Box and SIP landline calls. No call audio is stored. In the call history it opens with \"Transcript\". Off: the text is only used for the AI summary.",
+          "translation_agent": "Translates messenger messages and call captions. Empty = translation off. 🌍 With a cloud AI the texts are sent to its provider.",
+          "translation_language": "e.g. de. Messages and captions are translated into this language. Empty = the language of Home Assistant.",
+          "translation_auto": "Incoming texts that are not in the household language get a translation below them. Off: translate per message from the message menu."
         }
       },
       "weekly_review": {

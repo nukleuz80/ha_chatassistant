@@ -24,6 +24,7 @@ from . import (
     websocket_bridge,
     websocket_messenger,
     websocket_stt,
+    websocket_translation,
     websocket_xplora,
 )
 from .const import (
@@ -53,6 +54,7 @@ from .snapshots import migrate_legacy_snapshots
 from .starred import async_setup_starred_lifecycle
 from .stt_bridge import STTBridge
 from .transcription import Transcriber
+from .translation import Translator
 from .views import (
     ChatAssistantCallMediaUploadView,
     ChatAssistantCallMediaView,
@@ -95,6 +97,7 @@ def _ensure_data(hass: HomeAssistant) -> None:
     websocket_messenger.async_setup_messenger_websocket(hass)
     websocket_bridge.async_setup_bridge_websocket(hass)
     websocket_stt.async_setup_stt_websocket(hass)
+    websocket_translation.async_setup_translation_websocket(hass)
     websocket_xplora.async_setup_xplora_websocket(hass)
     hass.http.register_view(ChatAssistantRemoteSignalView(hass, manager))
     hass.http.register_view(ChatAssistantSnapshotView(hass))
@@ -212,6 +215,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         )
         transcriber.update_options(options)
         transcriber.async_start()
+        translator = Translator(hass)
+        translator.update_options(options)
+        translator.async_start()
+        entry.runtime_data.translator = translator
         try:
             await hass.data[DOMAIN]["messenger_hub"].async_start(options, entry=entry)
         except (HomeAssistantError, OSError, TimeoutError) as err:
@@ -268,6 +275,9 @@ async def _async_cleanup_entry_runtime(
         runtime.family_bridge.async_stop()
         runtime.family_bridge = None
     runtime.transcriber.async_stop()
+    if runtime.translator is not None:
+        runtime.translator.async_stop()
+        runtime.translator = None
     runtime.scheduled.async_stop()
     await runtime.messenger_hub.async_stop()
     await runtime.session_manager.async_unload()

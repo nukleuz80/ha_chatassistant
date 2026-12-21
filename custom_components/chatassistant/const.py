@@ -194,6 +194,13 @@ TRANSCRIPT_STORE_KEY = "chatassistant.transcripts"
 TRANSCRIPT_STORE_VERSION = 1
 CONF_SAVE_TRANSCRIPTS = "save_transcripts"
 
+# Live translation of chat messages and call captions (v1.1.0)
+CONF_TRANSLATION_AGENT = "translation_agent"
+CONF_TRANSLATION_LANGUAGE = "translation_language"
+CONF_TRANSLATION_AUTO = "translation_auto"
+TRANSLATION_STORE_KEY = "chatassistant.translations"
+TRANSLATION_STORE_VERSION = 1
+
 # Doorbell camera overlay (v2.45.0)
 CONF_DOORBELL_ENABLED = "doorbell_enabled"
 CONF_DOORBELL_RING_ENTITY = "doorbell_ring_entity"

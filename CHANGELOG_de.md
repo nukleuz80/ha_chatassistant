@@ -5,6 +5,15 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-beta.3] - 2026-12-21
+
+### ✨ Neu
+- **Familiengruppe:** Eine Brücke verbindet 2–8 Chats aus verschiedenen Messengern (WhatsApp, Telegram, Signal, Discord, Matrix). Nachrichten erscheinen in den anderen Chats als „Name: Text“, jede Brücke hat einen eigenen Reiter in der Karte.
+- **Beitritt nur mit Zustimmung:** Jedes Mitglied bekommt im eigenen Messenger eine Einladung mit Einladendem, Gruppe und Mitgliedern und antwortet mit JA oder NEIN. Die Einladung gilt 7 Tage, STOPP verlässt die Gruppe jederzeit. Vor der Zustimmung wird nichts gespiegelt. Bestehende Brücken fragen alle Mitglieder neu.
+- **Live-Übersetzung:** Mit einer KI-Aufgabe (Optionen → Transkription & Übersetzung) übersetzt ChatAssistant fremdsprachige Nachrichten automatisch in die Haussprache und zeigt sie unter dem Original. Antworten lassen sich per Knopf in die Sprache des Chats übersetzen, Anruf-Untertitel des Gegenübers erscheinen zusätzlich in der Haussprache. Ohne KI-Aufgabe bleibt alles aus.
+
+---
+
 ## [1.0.0-rc.8] - 2026-12-20
 
 ### 🐛 Fehlerbehebung

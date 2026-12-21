@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from .starred import StarredStore
     from .stt_bridge import STTBridge
     from .transcription import Transcriber
+    from .translation import Translator
     from .weekly_review import WeeklyReview
 
 
@@ -38,6 +39,7 @@ class ChatAssistantRuntimeData:
     link_preview_cache: LinkPreviewCache | None = None
     ringtones: RingtoneStore | None = None
     family_bridge: FamilyBridge | None = None
+    translator: Translator | None = None
 
 
 ChatAssistantConfigEntry = ConfigEntry[ChatAssistantRuntimeData]

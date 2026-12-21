@@ -5,6 +5,15 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-beta.3] - 2026-12-21
+
+### ✨ New
+- **Family group:** A bridge links 2–8 chats across messengers (WhatsApp, Telegram, Signal, Discord, Matrix). Messages appear in the other chats as "Name: text", and every bridge gets its own tab in the card.
+- **Joining only with consent:** Every member gets an invitation in their own messenger naming the inviter, the group and its members, and answers YES or NO. The invitation is valid for 7 days, and STOP leaves the group at any time. Nothing is mirrored before consent. Existing bridges ask all members again.
+- **Live translation:** With an AI task (options → Transcription & translation), ChatAssistant translates foreign-language messages into the household language automatically and shows them below the original. Replies can be translated into the chat's language with one tap, and the other side's call captions also appear in the household language. Without an AI task everything stays off.
+
+---
+
 ## [1.0.0-rc.8] - 2026-12-20
 
 ### 🐛 Bug fixes
