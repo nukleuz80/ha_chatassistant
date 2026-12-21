@@ -579,7 +579,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Bug** | Listening at the Eufy doorbell has no sound (integration only provides video) (#462) | Integration/Card | 🧪 Test `1.0.0-rc.13` |
 | **P1 – Bug** | Door announcement start cut off (#463) | Integration | 🧪 Test `1.0.0-rc.13` |
 | **P3 – Idea** | Local baby monitor with cry detection (bundled YAMNet, optional Frigate) (#441) | Integration/Card | ✅ Done `v1.0.0-rc.14` |
-| **P2 – Important** | Baby monitor: improve cry detection (breathing pauses, classes, pre-filter threshold, measurement) (#471) | Card/Integration | 🚧 In progress (Codex) |
+| **P2 – Important** | Baby monitor: improve cry detection (breathing pauses, classes, pre-filter threshold, measurement) (#471) | Card/Integration | ✅ Done `v1.0.0-rc.15` |
 | **P2 – Important** | Baby monitor: own cry classifier on YAMNet embeddings (after #471) (#472) | Card/Integration | 📋 Planned |
 | **P3 – Idea** | Baby monitor server mode: own app (ffmpeg + ai-edge-litert + YAMNet + classifier from #472) on the camera stream, no tablet needed; not inside the integration (no musl wheels for HA OS) | App/Integration | 💡 Idea |
 | **P3 – Idea** | Sound watcher: detect baby, dog, cat, alarm in parallel (#468) | Integration/Card | 📋 Planned |

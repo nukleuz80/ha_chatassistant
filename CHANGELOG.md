@@ -5,6 +5,14 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.15] - 2026-12-21
+
+### ✨ Improved
+- **Baby monitor detects crying more reliably:** short breathing pauses no longer reset detection, whimpering counts too, and audio windows overlap. In a test with 40 crying recordings the hit rate rose from 68 % to 90 %, still with 0 false alarms on 200 other sounds.
+- **New settings:** cry detection sensitivity (low/medium/high) and a separate pre-filter threshold that wakes the detector, independent of the loudness alarm.
+
+---
+
 ## [1.0.0-rc.14] - 2026-12-21
 
 ### ✨ New

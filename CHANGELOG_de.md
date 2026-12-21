@@ -5,6 +5,14 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.15] - 2026-12-21
+
+### ✨ Verbessert
+- **Babyphone erkennt Weinen zuverlässiger:** Kurze Atempausen unterbrechen die Erkennung nicht mehr, Wimmern zählt mit, und die Tonfenster überlappen sich. In einer Messung mit 40 Wein-Aufnahmen stieg die Trefferquote von 68 % auf 90 %, bei weiterhin 0 Fehlalarmen auf 200 anderen Geräuschen.
+- **Neue Einstellungen:** Empfindlichkeit der Weinerkennung (niedrig/mittel/hoch) und eine eigene Vorfilter-Schwelle, ab der die Erkennung überhaupt anspringt, getrennt vom Lautstärke-Alarm.
+
+---
+
 ## [1.0.0-rc.14] - 2026-12-21
 
 ### ✨ Neu
