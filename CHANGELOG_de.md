@@ -5,12 +5,18 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
-## [1.1.0-beta.3] - 2026-12-21
+## [1.0.0-rc.9] - 2026-12-21
 
 ### ✨ Neu
 - **Familiengruppe:** Eine Brücke verbindet 2–8 Chats aus verschiedenen Messengern (WhatsApp, Telegram, Signal, Discord, Matrix). Nachrichten erscheinen in den anderen Chats als „Name: Text“, jede Brücke hat einen eigenen Reiter in der Karte.
 - **Beitritt nur mit Zustimmung:** Jedes Mitglied bekommt im eigenen Messenger eine Einladung mit Einladendem, Gruppe und Mitgliedern und antwortet mit JA oder NEIN. Die Einladung gilt 7 Tage, STOPP verlässt die Gruppe jederzeit. Vor der Zustimmung wird nichts gespiegelt. Bestehende Brücken fragen alle Mitglieder neu.
 - **Live-Übersetzung:** Mit einer KI-Aufgabe (Optionen → Transkription & Übersetzung) übersetzt ChatAssistant fremdsprachige Nachrichten automatisch in die Haussprache und zeigt sie unter dem Original. Antworten lassen sich per Knopf in die Sprache des Chats übersetzen, Anruf-Untertitel des Gegenübers erscheinen zusätzlich in der Haussprache. Ohne KI-Aufgabe bleibt alles aus.
+- **Live-Übersetzung pro Chat:** Im Chat-Infofenster lässt sich die automatische Übersetzung für einzelne Chats ausschalten. Manuelles Übersetzen bleibt möglich.
+- **Experimentell gekennzeichnet:** KI-Türassistent, Familiengruppe und Live-Übersetzung tragen in Optionen, Karte und README den Hinweis „Experimentell“. Sie sind neu und können sich noch ändern.
+
+### 🐛 Fehlerbehebung
+- Türassistent: „Hallo, hier ist …“ führte zur Frage nach dem Paketdienst. „hier“ zählt nicht mehr als Paket-Stichwort.
+- Türassistent (Eufy): Die Ansage wird etwas schneller gesendet (Tempo 0,8, alle 51,2 ms) – Gewinner des Hörtests an der Klingel.
 
 ---
 

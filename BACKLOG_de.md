@@ -598,11 +598,14 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 * **Hauskonferenz (entschieden 02.12.):** Freunde lassen sich in eine laufende Hauskonferenz einladen („➕ Freund einladen“); sie erscheinen als eigene Kachel, mit Chat, Medien und Mitschreiben (Zustimmung wie beim Raum-Partner). Technisch: Remote-Freund über die bestehende Remote-Signalisierung, Raum-Freund über seinen festen Raumschlüssel; die Konferenz-Weiterleitung im Haus bindet ihn wie eine weitere Station ein. Persönliche Freunde darf nur ihr Besitzer einladen.
 * **Etappen:** (1) mehrere Remote-Partner + Freundesliste (persönlich/gemeinsam) + Hinzufügen aus dem Verlauf, (2) Raum-Freunde mit Freundschaftsanfrage und dauerhaftem Schlüssel, (3) Freunde in die Hauskonferenz einladen, (4) Einladungslink/QR.
 
-### Familiengruppe und Live-Übersetzung (1.1.0-beta)
+### Familiengruppe und Live-Übersetzung (1.0.0, experimentell)
 
 | Prio | Funktion | Ort | Status |
 | :--- | :--- | :--- | :--- |
-| **P1 – Funktion** | Familiengruppe (#439): Brücke verbindet 2–8 Chats aus verschiedenen Messengern, Reiter je Brücke (20.12., Maintainer) | Integration + Karte | 🧪 Test `1.1.0-beta.3` |
-| **P1 – Datenschutz** | Familiengruppe: Beitritt nur mit Zustimmung – Einladung mit Name, Gruppe und Mitgliedern im jeweiligen Messenger, Ja/Nein, 7 Tage gültig, Austritt jederzeit; vorher kein Spiegeln – Codex #446 (21.12., Maintainer) | Integration + Karte | 🧪 Test `1.1.0-beta.3` |
-| **P1 – Funktion** | Live-Übersetzung im Chat (#440 erweitert): Haussprache (Standard: Sprache von HA), fremdsprachige Nachrichten werden über eine KI-Aufgabe automatisch übersetzt und unter dem Original gezeigt; Menü „Übersetzen“/„Original anzeigen“; Antwort per Knopf in die Sprache des Chats übersetzen (21.12., Maintainer) | Integration + Karte | 🧪 Test `1.1.0-beta.3` |
-| **P1 – Funktion** | Untertitel im Anruf live übersetzen (#440): fremdsprachige Zeilen des Gegenübers zusätzlich in der Haussprache, Protokoll behält das Gesagte | Karte | 🧪 Test `1.1.0-beta.3` |
+| **P1 – Funktion** | Familiengruppe (#439): Brücke verbindet 2–8 Chats aus verschiedenen Messengern, Reiter je Brücke (20.12., Maintainer) | Integration + Karte | 🧪 Test `1.0.0-rc.9` |
+| **P1 – Datenschutz** | Familiengruppe: Beitritt nur mit Zustimmung – Einladung mit Name, Gruppe und Mitgliedern im jeweiligen Messenger, Ja/Nein, 7 Tage gültig, Austritt jederzeit; vorher kein Spiegeln – Codex #446 (21.12., Maintainer) | Integration + Karte | 🧪 Test `1.0.0-rc.9` |
+| **P1 – Funktion** | Live-Übersetzung im Chat (#440 erweitert): Haussprache (Standard: Sprache von HA), fremdsprachige Nachrichten werden über eine KI-Aufgabe automatisch übersetzt und unter dem Original gezeigt; Menü „Übersetzen“/„Original anzeigen“; Antwort per Knopf in die Sprache des Chats übersetzen (21.12., Maintainer) | Integration + Karte | 🧪 Test `1.0.0-rc.9` |
+| **P1 – Funktion** | Untertitel im Anruf live übersetzen (#440): fremdsprachige Zeilen des Gegenübers zusätzlich in der Haussprache, Protokoll behält das Gesagte | Karte | 🧪 Test `1.0.0-rc.9` |
+| **P1 – Funktion** | Live-Übersetzung pro Chat ausschaltbar (#447, Wunsch Jan 21.12.) | Integration + Karte | 🧪 Test `1.0.0-rc.9` |
+| **P1 – Fehler** | Türassistent: „hier ist Tom“ → Paketfrage, „hier“ war Paket-Stichwort (#449) | Integration | 🧪 Test `1.0.0-rc.9` |
+| **P1 – Doku** | Türassistent, Familiengruppe, Übersetzung als experimentell gekennzeichnet (#450) | Optionen + Karte + README | ✅ Erledigt `v1.0.0-rc.9` |

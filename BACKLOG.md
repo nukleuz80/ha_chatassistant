@@ -560,11 +560,14 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 * **House conference (decided 12/2):** Friends can be invited to a running house conference ("➕ Invite friend"); they get their own tile, with chat, media and transcription (consent as with the room partner). Technically: remote friend over the existing remote signalling, room friend over their permanent room key; the in-house conference relay adds them like another station. Personal friends can only be invited by their owner.
 * **Stages:** (1) several remote partners + friends list (personal/shared) + adding from history, (2) room friends with friend request and permanent key, (3) invite friends to the house conference, (4) invite link/QR.
 
-### Family group and live translation (1.1.0-beta)
+### Family group and live translation (1.0.0, experimental)
 
 | Prio | Feature | Area | Status |
 | :--- | :--- | :--- | :--- |
-| **P1 – Feature** | Family group (#439): a bridge links 2–8 chats across messengers, one tab per bridge (12/20, Maintainer) | Integration + Card | 🧪 Testing `1.1.0-beta.3` |
-| **P1 – Privacy** | Family group: joining requires consent – invitation with name, group and members in the member's messenger, yes/no, valid 7 days, leave anytime; nothing mirrored before – Codex #446 (12/21, Maintainer) | Integration + Card | 🧪 Testing `1.1.0-beta.3` |
-| **P1 – Feature** | Live translation in chat (#440 extended): household language (default: HA language), foreign-language messages are translated automatically via an AI task and shown below the original; menu "Translate"/"Show original"; translate a reply into the chat's language with one tap (12/21, Maintainer) | Integration + Card | 🧪 Testing `1.1.0-beta.3` |
-| **P1 – Feature** | Translate call captions live (#440): the other side's foreign-language lines also shown in the household language, the transcript keeps what was said | Card | 🧪 Testing `1.1.0-beta.3` |
+| **P1 – Feature** | Family group (#439): a bridge links 2–8 chats across messengers, one tab per bridge (12/20, Maintainer) | Integration + Card | 🧪 Testing `1.0.0-rc.9` |
+| **P1 – Privacy** | Family group: joining requires consent – invitation with name, group and members in the member's messenger, yes/no, valid 7 days, leave anytime; nothing mirrored before – Codex #446 (12/21, Maintainer) | Integration + Card | 🧪 Testing `1.0.0-rc.9` |
+| **P1 – Feature** | Live translation in chat (#440 extended): household language (default: HA language), foreign-language messages are translated automatically via an AI task and shown below the original; menu "Translate"/"Show original"; translate a reply into the chat's language with one tap (12/21, Maintainer) | Integration + Card | 🧪 Testing `1.0.0-rc.9` |
+| **P1 – Feature** | Translate call captions live (#440): the other side's foreign-language lines also shown in the household language, the transcript keeps what was said | Card | 🧪 Testing `1.0.0-rc.9` |
+| **P1 – Feature** | Live translation can be turned off per chat (#447, Jan's request 12/21) | Integration + Card | 🧪 Testing `1.0.0-rc.9` |
+| **P1 – Bug** | Door assistant: "hier ist Tom" → parcel question, "hier" was a parcel keyword (#449) | Integration | 🧪 Testing `1.0.0-rc.9` |
+| **P1 – Docs** | Door assistant, family group, translation marked experimental (#450) | Options + Card + README | ✅ Done `v1.0.0-rc.9` |
