@@ -5,6 +5,13 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.14] - 2026-12-21
+
+### ✨ New
+- **Baby monitor (experimental):** A room with a camera or microphone can run as a baby monitor. A bundled cry detector (YAMNet, runs locally in the browser, no cloud) tells crying apart from other loud sounds; loudness stays as pre-filter and fallback. Optionally a Frigate sensor confirms or triggers the alarm. The notification and sensor show what triggered it. The package grows by about 5 MB.
+
+---
+
 ## [1.0.0-rc.13] - 2026-12-21
 
 ### 🐛 Bug fixes

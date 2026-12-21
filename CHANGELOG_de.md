@@ -5,6 +5,13 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.14] - 2026-12-21
+
+### ✨ Neu
+- **Babyphone (experimentell):** Ein Raum mit Kamera oder Mikrofon kann als Babyphone laufen. Eine mitgelieferte Weinerkennung (YAMNet, läuft lokal im Browser, keine Cloud) unterscheidet Weinen von anderen lauten Geräuschen; die Lautstärke bleibt als Vorfilter und Ausweichlösung. Optional bestätigt oder löst ein Frigate-Sensor den Alarm aus. Meldung und Sensor zeigen, wodurch der Alarm kam. Das Paket wird dadurch etwa 5 MB größer.
+
+---
+
 ## [1.0.0-rc.13] - 2026-12-21
 
 ### 🐛 Fehlerbehebungen
