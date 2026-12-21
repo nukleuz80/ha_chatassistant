@@ -1,9 +1,10 @@
-"""Half-duplex Eufy transport using the T8200 dialog lab settings."""
+"""Eufy transport for door dialogs, talkback and live monitoring."""
 
 from __future__ import annotations
 
 from array import array
 import asyncio
+import base64
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
@@ -15,7 +16,9 @@ from typing import Any, Protocol
 
 from aiohttp import ClientWebSocketResponse
 
-from homeassistant.core import HomeAssistant
+from homeassistant.components.websocket_api.connection import ActiveConnection
+from homeassistant.components.websocket_api.messages import event_message
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .privacy import redact_sensitive_text
@@ -174,6 +177,7 @@ class Eufy:
         self.ws = ws
         self.serial = serial
         self.seq = 0
+        self.audio_codec: str | None = None
         self.talkback_ready_at = 0.0
 
     async def receive(self) -> dict[str, Any]:
@@ -185,6 +189,10 @@ class Eufy:
             and event.get("serialNumber") == self.serial
         ):
             name = event.get("event")
+            if name == "livestream started":
+                self.audio_codec = event.get("metadata", {}).get(
+                    "audioCodec", event.get("audioCodec")
+                )
             if name in (
                 "livestream started",
                 "livestream stopped",
@@ -456,7 +464,8 @@ class Eufy:
                 raise ConnectionError
             if event.get("event") != "livestream audio data":
                 continue
-            if event["metadata"]["audioCodec"] not in ("AAC", "AAC_LC"):
+            codec = event.get("metadata", {}).get("audioCodec", self.audio_codec)
+            if codec not in ("AAC", "AAC_LC"):
                 raise ValueError
             chunk = event["buffer"]["data"]
             if not isinstance(chunk, list) or len(chunk) > 65536:
@@ -464,8 +473,9 @@ class Eufy:
             writer.write(bytes(chunk))
             await writer.drain()
 
-    async def listen(self, seconds: int) -> tuple[bytes, float]:
-        vad = Vad()
+    @asynccontextmanager
+    async def decoded_audio(self, fmt: str) -> AsyncIterator[asyncio.StreamReader]:
+        """Decode the continuous ADTS stream to mono PCM without file buffering."""
         async with ffmpeg(
             self.hass,
             "-probesize",
@@ -481,20 +491,39 @@ class Eufy:
             "-ac",
             "1",
             "-f",
-            "f32le",
+            fmt,
             "-flush_packets",
             "1",
         ) as proc:
             assert proc.stdin and proc.stdout
-            try:
-                async with asyncio.timeout(seconds), asyncio.TaskGroup() as group:
-                    feeder = group.create_task(self.feed_audio(proc.stdin))
-                    while len(vad.audio) < seconds * RATE * 4:
-                        if vad.feed(await proc.stdout.readexactly(4096)):
-                            break
+            async with asyncio.TaskGroup() as group:
+                feeder = group.create_task(self.feed_audio(proc.stdin))
+                try:
+                    yield proc.stdout
+                finally:
                     feeder.cancel()
-            except TimeoutError:
-                pass  # Return any speech captured before the window closed.
+
+    async def monitor(self, send: Callable[[bytes], None]) -> None:
+        """Subscribe independently of the speaker, including during talkback."""
+        # The server tracks subscribers per socket. Disconnecting releases our
+        # subscription even if another viewer joined while we were listening.
+        async with asyncio.timeout(12):
+            await self.request("device.start_livestream", "livestream started")
+        async with self.decoded_audio("s16le") as reader:
+            while True:
+                async with asyncio.timeout(5):
+                    packet = await reader.readexactly(RATE * 2 // 16)
+                send(packet)
+
+    async def listen(self, seconds: int) -> tuple[bytes, float]:
+        vad = Vad()
+        try:
+            async with asyncio.timeout(seconds), self.decoded_audio("f32le") as reader:
+                while len(vad.audio) < seconds * RATE * 4:
+                    if vad.feed(await reader.readexactly(4096)):
+                        break
+        except TimeoutError:
+            pass  # Return any speech captured before the window closed.
         return await self.hass.async_add_executor_job(vad.normalized), vad.end
 
 
@@ -512,6 +541,37 @@ async def connection(
             audio = Eufy(hass, ws, settings["serial"])
             await audio.connect()
         yield audio
+
+
+@callback
+def subscribe_audio(
+    hass: HomeAssistant,
+    client: ActiveConnection,
+    sub_id: int,
+    settings: dict[str, Any],
+    listeners: set[asyncio.Task[None]],
+) -> None:
+    """Stream PCM privately to an authorized station until unsubscribe or unload."""
+
+    def send(packet: bytes) -> None:
+        payload = {"pcm": base64.b64encode(packet).decode("ascii")}
+        client.send_message(event_message(sub_id, payload))
+
+    async def stream() -> None:
+        try:
+            async with connection(hass, settings) as audio:
+                await audio.monitor(send)
+        except Exception as err:  # noqa: BLE001 - contain device and decoder failures
+            _LOGGER.debug(
+                "Door audio unavailable (%s)", redact_sensitive_text(type(err).__name__)
+            )
+            client.send_message(event_message(sub_id, {"ended": True}))
+
+    task = hass.async_create_background_task(stream(), "Door audio", eager_start=False)
+    listeners.add(task)
+    task.add_done_callback(listeners.discard)
+    client.subscriptions[sub_id] = task.cancel
+    client.send_result(sub_id)
 
 
 async def watch_rings(
