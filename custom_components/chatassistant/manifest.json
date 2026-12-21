@@ -2,6 +2,7 @@
   "domain": "chatassistant",
   "name": "ChatAssistant",
   "after_dependencies": [
+    "ai_task",
     "assist_pipeline",
     "cloud",
     "conversation",

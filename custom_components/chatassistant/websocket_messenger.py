@@ -333,6 +333,8 @@ async def ws_messages(
         await hub.async_attach_contacts(messages)
         messages = [hub.visible_message(m, remember=True) for m in messages]
         await require_runtime_data(hass).transcriber.async_attach(messages)
+        if (translator := require_runtime_data(hass).translator) is not None:
+            await translator.async_attach(messages)
         if hub.archive.enabled and messages:
             hass.async_create_background_task(
                 hub.archive.async_record_many(messages), name="chatassistant_archive_page"

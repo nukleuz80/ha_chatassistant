@@ -13,6 +13,8 @@ else:
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -61,6 +63,9 @@ from ..const import (
     CONF_STT_LANGUAGE,
     CONF_SUMMARY_SENSOR_PRIVACY,
     CONF_TRANSCRIPT_RETENTION_DAYS,
+    CONF_TRANSLATION_AGENT,
+    CONF_TRANSLATION_AUTO,
+    CONF_TRANSLATION_LANGUAGE,
     CONF_VOICE_AUTO_TRANSCRIBE,
     DEFAULT_AI_PROMPT,
     DEFAULT_ARCHIVE_RETENTION_DAYS,
@@ -130,6 +135,13 @@ class TranscriptionOptionsMixin(_OptionsBase):
                     ).strip(),
                     CONF_VOICE_AUTO_TRANSCRIBE: user_input[CONF_VOICE_AUTO_TRANSCRIBE],
                     CONF_SAVE_TRANSCRIPTS: user_input[CONF_SAVE_TRANSCRIPTS],
+                    CONF_TRANSLATION_AGENT: str(
+                        user_input.get(CONF_TRANSLATION_AGENT) or ""
+                    ),
+                    CONF_TRANSLATION_LANGUAGE: str(
+                        user_input.get(CONF_TRANSLATION_LANGUAGE) or ""
+                    ).strip().lower(),
+                    CONF_TRANSLATION_AUTO: user_input[CONF_TRANSLATION_AUTO],
                 }
             )
         from ..transcription import Transcriber
@@ -195,6 +207,20 @@ class TranscriptionOptionsMixin(_OptionsBase):
                 vol.Required(
                     CONF_SAVE_TRANSCRIPTS,
                     default=current.get(CONF_SAVE_TRANSCRIPTS, True),
+                ): bool,
+                vol.Optional(
+                    CONF_TRANSLATION_AGENT,
+                    description={
+                        "suggested_value": current.get(CONF_TRANSLATION_AGENT) or None
+                    },
+                ): EntitySelector(EntitySelectorConfig(domain="ai_task")),
+                vol.Optional(
+                    CONF_TRANSLATION_LANGUAGE,
+                    default=current.get(CONF_TRANSLATION_LANGUAGE, ""),
+                ): vol.All(str, vol.Match(r"^([A-Za-z]{2,3})?$")),
+                vol.Required(
+                    CONF_TRANSLATION_AUTO,
+                    default=current.get(CONF_TRANSLATION_AUTO, True),
                 ): bool,
             }
         )
