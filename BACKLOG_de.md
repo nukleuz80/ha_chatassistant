@@ -614,3 +614,5 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Design** | Klingel-Popup und Klingel-Ansichten im normalen HA-Grunddesign statt iPhone-Stil; Funktionen bleiben (Jan 21.12., #456) | Karte | 🧪 Test `1.0.0-rc.11` |
 | **P1 – Fehler** | Türöffner-Knopf fehlt in der Kamera-Ansicht bei autonomem Türassistenten (#458) | Integration | 🧪 Test `1.0.0-rc.12` |
 | **P1 – Fehler** | Sprechen und Kurztexte fehlen in der Kamera-Ansicht bei Eufy-Klingel mit Türassistent (#459) | Integration/Karte | 🧪 Test `1.0.0-rc.12` |
+| **P1 – Fehler** | Zuhören an der Eufy-Klingel ohne Ton (Integration liefert nur Video) (#462) | Integration/Karte | 🧪 Test `1.0.0-rc.13` |
+| **P1 – Fehler** | Türansage am Anfang abgeschnitten („Komme gleich“ → „gleich“) (#463) | Integration | 🧪 Test `1.0.0-rc.13` |

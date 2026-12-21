@@ -5,6 +5,14 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.13] - 2026-12-21
+
+### 🐛 Fehlerbehebungen
+- **Zuhören an der Eufy-Klingel:** „Zuhören“ in der Kamera-Ansicht und im Klingelfenster spielt jetzt den Ton von der Tür. ChatAssistant holt ihn selbst über eufy-security-ws, weil die Eufy-Integration nur Bild liefert. Geht auch während du sprichst. Experimentell, nur für Admins.
+- **Türansagen nicht mehr abgeschnitten:** Vor jeder Ansage und beim Sprechen laufen 0,8 s Stille, damit der Klingellautsprecher bereit ist („Komme gleich“ statt nur „gleich“). Im Testdienst `door_talkback_test` mit `lead_in_ms` einstellbar.
+
+---
+
 ## [1.0.0-rc.12] - 2026-12-21
 
 ### 🐛 Fehlerbehebungen

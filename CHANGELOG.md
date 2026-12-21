@@ -5,6 +5,14 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.13] - 2026-12-21
+
+### 🐛 Bug fixes
+- **Listening at the Eufy doorbell:** "Listen" in the camera view and the doorbell popup now plays the sound from the door. ChatAssistant fetches it itself via eufy-security-ws, because the Eufy integration only provides video. Works while you talk too. Experimental, admins only.
+- **Door announcements no longer cut off:** Every announcement and live talkback starts with 0.8 s of silence so the doorbell speaker is ready ("Coming" instead of just the last word). Adjustable with `lead_in_ms` in the `door_talkback_test` service.
+
+---
+
 ## [1.0.0-rc.12] - 2026-12-21
 
 ### 🐛 Bug fixes

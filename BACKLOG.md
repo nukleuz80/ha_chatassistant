@@ -576,3 +576,5 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Design** | Doorbell popup and ring views in the standard HA look instead of the iPhone style; functions stay (Jan 12/21, #456) | Card | 🧪 Testing `1.0.0-rc.11` |
 | **P1 – Bug** | Door unlock button missing in camera view with autonomous door assistant (#458) | Integration | 🧪 Test `1.0.0-rc.12` |
 | **P1 – Bug** | Talk and quick replies missing in camera view for Eufy doorbell with door assistant (#459) | Integration/Card | 🧪 Test `1.0.0-rc.12` |
+| **P1 – Bug** | Listening at the Eufy doorbell has no sound (integration only provides video) (#462) | Integration/Card | 🧪 Test `1.0.0-rc.13` |
+| **P1 – Bug** | Door announcement start cut off (#463) | Integration | 🧪 Test `1.0.0-rc.13` |
