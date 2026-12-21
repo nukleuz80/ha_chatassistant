@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 1.1.0-beta.1
+ * Version: 1.1.0-beta.2
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '1.1.0-beta.1';
+const CA_VERSION = '1.1.0-beta.2';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -28870,8 +28870,11 @@ async function caBridgeDialog(root, hass, bridge = null) {
       chats.push({ module: m.module, id: m.chat_id, name: m.title || m.chat_id });
     }
   }
+  // Like caDialog: the card that owns the messenger can be the hidden engine,
+  // a modal opened there blocks the page without showing up
+  if (root && root.host && typeof root.host._uiRoot === 'function') root = root.host._uiRoot() || root;
   return new Promise((resolve) => {
-    const host = root.host?.shadowRoot || root;
+    const host = root.isConnected === false || !root.host?.isConnected ? document.body : root;
     const dialog = document.createElement('dialog');
     dialog.className = 'ca-bridge-dialog';
     dialog.setAttribute('aria-labelledby', 'ca-bridge-title');
@@ -28958,7 +28961,14 @@ async function caBridgeDialog(root, hass, bridge = null) {
         update();
       }
     });
-    dialog.showModal();
+    try {
+      dialog.showModal();
+    } catch (err) {
+      dialog.remove();
+      resolve(null);
+      return;
+    }
+    if (!dialog.getClientRects().length) dialog.close();
     form.elements.name.focus();
   });
 }
