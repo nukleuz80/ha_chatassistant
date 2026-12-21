@@ -311,7 +311,7 @@
         "title": "🚪 Türklingel",
         "menu_options": {
           "doorbell": "🔔 Türklingel-Bild & Liveansicht",
-          "door_assistant": "🤖 KI-Türassistent",
+          "door_assistant": "🤖 KI-Türassistent (experimentell)",
           "init": "↩ Zurück"
         }
       },
@@ -325,7 +325,8 @@
           "discord": "🎮 Discord (eigener Bot)",
           "xplora_access": "⌚ Xplora-Freigaben",
           "init": "↩ Zurück"
-        }
+        },
+        "description": "Familiengruppe (experimentell) – Verbinde in der Karte mehrere Chats mit einer Brücke. Diese Funktion ist neu und kann sich noch ändern. Rückmeldungen über GitHub-Issues sind willkommen."
       },
       "intelligence": {
         "title": "🤖 KI & Mitschrift",
@@ -428,8 +429,8 @@
         }
       },
       "door_assistant": {
-        "title": "KI-Türassistent",
-        "description": "Manueller Start an der Türstation. Die Assist-Pipeline erfordert lokale Spracherkennung und Sprachausgabe über Wyoming (z. B. Whisper und Piper) sowie Ollama ohne Werkzeuge. Cloud-Pipelines werden nicht unterstützt. Infos und Kurztexte unter Türklingel in der Karte einrichten.",
+        "title": "KI-Türassistent (experimentell)",
+        "description": "Manueller Start an der Türstation. Die Assist-Pipeline erfordert lokale Spracherkennung und Sprachausgabe über Wyoming (z. B. Whisper und Piper) sowie Ollama ohne Werkzeuge. Cloud-Pipelines werden nicht unterstützt. Infos und Kurztexte unter Türklingel in der Karte einrichten.\n\nDiese Funktion ist neu und kann sich noch ändern. Rückmeldungen über GitHub-Issues sind willkommen.",
         "data": {
           "door_ai": "Aktiviert",
           "door_pipeline": "Assist-Pipeline",
@@ -464,7 +465,7 @@
         "title": "Türklingel-Profil",
         "description": "Nur die Fähigkeiten auswählen, die diese Türklingel wirklich hat. Standard ist eine HA-Kamera plus Event- oder Binärsensor als Klingelsignal.",
         "data": {
-          "dialog_mode": "Türassistent",
+          "dialog_mode": "Türassistent (experimentell)",
           "dialog_rings": "Direkt auf Eufy-Klingeln hören (ersetzt den Entitätsauslöser im autonomen Betrieb)",
           "dialog_url": "Eufy-WS-URL",
           "dialog_serial": "Eufy-Klingel (Seriennummer)",
@@ -474,7 +475,7 @@
           "dialog_targets": "Innenmeldungen nach jeder Antwort",
           "dialog_presence": "Anwesenheitsentitäten",
           "dialog_delivery": "Freigabesensor für Paketablage",
-          "dialog_flow": "Gesprächsablauf",
+          "dialog_flow": "Gesprächsablauf (experimentell)",
           "dialog_transcript": "Um Zustimmung zum Protokoll bitten",
           "enabled": "Profil aktiv",
           "name": "Name der Türklingel",
@@ -496,7 +497,7 @@
           "back": "↩ Zurück"
         },
         "data_description": {
-          "dialog_mode": "Assistiert setzt den bisherigen Türassistenten mit aktivierter Pipeline voraus. Autonom startet bei echtem Klingeln mit FFmpeg und Eufy. Die Ja/Nein-Rückfrage öffnet keine Tür.",
+          "dialog_mode": "Assistiert setzt den bisherigen Türassistenten mit aktivierter Pipeline voraus. Autonom startet bei echtem Klingeln mit FFmpeg und Eufy. Die Ja/Nein-Rückfrage öffnet keine Tür. Diese Funktion ist neu und kann sich noch ändern. Rückmeldungen über GitHub-Issues sind willkommen.",
           "dialog_pipeline": "STT und TTS sind erforderlich. Für lokale Verarbeitung wähle lokale Dienste für Spracherkennung, Konversation und Sprachausgabe. 🌍 Cloud-Dienste erhalten je nach Schritt Audio oder Text.",
           "dialog_replies_de": "Eine Zeile je Aktion (max. 100 Zeichen). Reihenfolge: Komme gleich, Bitte abstellen (nur bei freigegebener Ablage), Bitte morgen wiederkommen, Ich übernehme (stumm). Fehlende Zeilen übernehmen den Standard. Push sendet die Texte an die gewählten Handys. Jede Antwort beendet den Dialog.",
           "dialog_replies_en": "Eine Zeile je Aktion (max. 100 Zeichen). Reihenfolge: Komme gleich, Bitte abstellen (nur bei freigegebener Ablage), Bitte morgen wiederkommen, Ich übernehme (stumm). Fehlende Zeilen übernehmen den Standard. Push sendet die Texte an die gewählten Handys. Jede Antwort beendet den Dialog.",
@@ -614,7 +615,7 @@
         }
       },
       "transcription": {
-        "title": "Transkription & Übersetzung",
+        "title": "Transkription & Live-Übersetzung (experimentell)",
         "description": "Für lokale Untertitel und Sprachnachrichten wähle Whisper über Wyoming im Heimnetz und „Nur Home Assistant“. Die Kennzeichnung beruht auf der Integration. Prüfe bei Wyoming den Server und bei „unbekannt“ den Anbieter.\n\n{status} Aktuell **{engine}**, Sprache **{language}**.",
         "data": {
           "call_transcription": "Untertitel in Anrufen",
@@ -622,7 +623,7 @@
           "stt_language": "Sprache",
           "voice_auto_transcribe": "Eingehende Sprachnachrichten automatisch abschreiben",
           "save_transcripts": "Gesprächsprotokolle speichern",
-          "translation_agent": "KI-Aufgabe für Übersetzungen",
+          "translation_agent": "KI-Aufgabe für Übersetzungen (experimentell)",
           "translation_language": "Haussprache",
           "translation_auto": "Fremdsprachige Nachrichten automatisch übersetzen",
           "back": "↩ Zurück"
@@ -633,7 +634,7 @@
           "stt_language": "z. B. de-DE. Leer = Sprache der Assist-Pipeline bzw. von Home Assistant.",
           "voice_auto_transcribe": "Der Text erscheint unter der Sprachnachricht. Aus: auf 📝 an der Sprachnachricht tippen.",
           "save_transcripts": "Was im Gespräch gesagt wurde, wird als Textdatei in /config/chatassistant/transcripts gespeichert (die neuesten 200), auch für bewusst eingeschaltete FRITZ!Box- und SIP-Festnetzgespräche. Audio wird nicht gespeichert. Im Anrufverlauf öffnet sich das Protokoll über „Protokoll“. Aus: der Text dient nur der KI-Zusammenfassung.",
-          "translation_agent": "Übersetzt Messenger-Nachrichten und Untertitel im Anruf. Leer = Übersetzung aus. 🌍 Mit einer Cloud-KI gehen die Texte an deren Anbieter.",
+          "translation_agent": "Übersetzt Messenger-Nachrichten und Untertitel im Anruf. Leer = Übersetzung aus. 🌍 Mit einer Cloud-KI gehen die Texte an deren Anbieter. Diese Funktion ist neu und kann sich noch ändern. Rückmeldungen über GitHub-Issues sind willkommen.",
           "translation_language": "z. B. de. Nachrichten und Untertitel werden in diese Sprache übersetzt. Leer = Sprache von Home Assistant.",
           "translation_auto": "Eingehende Texte, die nicht in der Haussprache sind, bekommen darunter eine Übersetzung. Aus: pro Nachricht über das Nachrichtenmenü übersetzen."
         }

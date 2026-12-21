@@ -275,3 +275,40 @@ test('chat info reads and switches automatic translation in German and English',
   }
   assert.equal(requests.length, 2);
 });
+
+test('only translated captions carry the experimental badge in the current language', () => {
+  const { TranscriptionEngine, caSetLang } = loadTranslations();
+  const engine = Object.create(TranscriptionEngine.prototype);
+  const line = { sender: 'Peer', text: 'Hello', final: true };
+  engine._lines = [line];
+  const container = {};
+  engine.renderSubtitles(container);
+  assert.doesNotMatch(container.innerHTML, /--warning-color/);
+  line.translation = 'Hallo';
+  for (const [language, label] of [['de', 'Experimentell'], ['en', 'Experimental']]) {
+    caSetLang({ locale: { language } });
+    engine.renderSubtitles(container);
+    assert.match(container.innerHTML, /--warning-color/);
+    assert.ok(container.innerHTML.includes(`>${label}</small>`));
+  }
+});
+
+test('bridge tabs mark only the family group and escape its accessible name', () => {
+  const { ChatAssistantCard, caSetLang } = loadTranslations();
+  const card = Object.create(ChatAssistantCard.prototype);
+  card._rt = { state: {} };
+  Object.assign(card, {
+    _messengerAvailable: true,
+    _bridges: [{ id: 'group', name: 'A & B' }],
+    _unseenTranscriptCount: () => 0,
+    _phoneEnabled: () => false,
+    _statsAvailable: () => false,
+    _xploraTabAvailable: () => false,
+  });
+  for (const [language, label] of [['de', 'Experimentell'], ['en', 'Experimental']]) {
+    caSetLang({ locale: { language } });
+    const html = card._homeTabs({ tabs: card._defaultTabs(), hidden: new Set() });
+    assert.ok(html.includes(`aria-label="A &amp; B (${label})"`));
+    assert.equal(html.split(`>${label}</small>`).length - 1, 1);
+  }
+});
