@@ -63,6 +63,7 @@ async def test_monitor(hass: HomeAssistant, hass_ws_client: Any) -> None:
     await a.drain()
     start = a.of("babyphone")[-1]
     assert start["action"] == "start" and start["duration"] == 2
+    assert start["cry_sensitivity"] == "medium" and start["cry_prefilter"] == 80
     token = start["token"]
     assert not active.is_on and not sound.is_on
     assert not await command(a, "noise", token=token)
@@ -156,14 +157,18 @@ async def test_frigate(hass: HomeAssistant, hass_ws_client: Any, mode: str) -> N
             "targets": ["st_b"],
             "phones": ["mobile_app_test"],
             "duration": 3,
+            "cry_sensitivity": "low",
+            "cry_prefilter": 95,
         },
         blocking=True,
     )
     await a.drain()
-    token = a.of("babyphone")[-1]["token"]
+    start = a.of("babyphone")[-1]
+    assert start["cry_sensitivity"] == "low" and start["cry_prefilter"] == 95
+    token = start["token"]
     assert await command(a, "ready", token=token)
     detection = {"token": token, "trigger": "yamnet", "seconds": 3, "score": 0.30}
-    for bad in ({"score": 0.299}, {"seconds": 2}):
+    for bad in ({"score": 0.299}, {"seconds": 2}, {"seconds": 5}):
         assert not await command(a, "noise", **(detection | bad))
     assert not sound.is_on
     if mode == "confirm":
@@ -241,7 +246,9 @@ async def test_local_classifier_files(hass: HomeAssistant, hass_client: Any) -> 
     ):
         response = await client.get(f"{root}babyphone/{name}?v=test")
         assert response.status == 200
-        assert response.headers.get("Cache-Control") == card.headers.get("Cache-Control")
+        assert response.headers.get("Cache-Control") == card.headers.get(
+            "Cache-Control"
+        )
         content = await response.read()
         if name.endswith(".wasm"):
             assert content.startswith(b"\0asm")
@@ -250,3 +257,18 @@ async def test_local_classifier_files(hass: HomeAssistant, hass_client: Any) -> 
         if name.endswith((".js", ".mjs")):
             assert "javascript" in response.content_type
             assert b"https://" not in content
+
+
+@pytest.mark.parametrize(("level", "threshold"), [("medium", 0.20), ("high", 0.15)])
+async def test_cry_window(
+    hass: HomeAssistant, hass_ws_client: Any, level: str, threshold: float
+) -> None:
+    await _setup(hass)
+    card = await _card(hass_ws_client, "st_a", "A")
+    assert await command(card, "start", token="cry", duration=1, cry_sensitivity=level)
+    assert await command(card, "ready", token="cry")
+    event = {"token": "cry", "trigger": "yamnet", "seconds": 2, "score": threshold}
+    for bad in ({"score": threshold - 0.001}, {"seconds": 1}, {"seconds": 4}):
+        assert not await command(card, "noise", **(event | bad))
+    assert await command(card, "noise", **event)
+    assert await command(card, "stop", token="cry")

@@ -9,7 +9,7 @@ async function start() {
     wasmBinaryPath: asset('audio_wasm_nosimd_internal.wasm'),
   }, {
     baseOptions: { modelAssetPath: asset('yamnet.tflite') },
-    categoryAllowlist: ['Baby cry, infant cry', 'Crying, sobbing'],
+    categoryAllowlist: ['Baby cry, infant cry', 'Crying, sobbing', 'Whimper'],
   });
   self.onmessage = ({ data }) => {
     try {

@@ -1641,12 +1641,12 @@
           "description": "Nur ausgewählte verbundene Stationen können zusehen und klingeln."
         },
         "sensitivity": {
-          "name": "Empfindlichkeit",
-          "description": "Höhere Werte erkennen leisere Geräusche."
+          "name": "Empfindlichkeit bei Lautstärkealarm",
+          "description": "Höhere Werte erkennen leisere Geräusche, wenn YAMNet ausfällt. Für die Weinerkennung gibt es in der Karte und per YAML einen eigenen Vorfilter (cry_prefilter, 1–100, Standard 80) und die Empfindlichkeit cry_sensitivity (low, medium oder high, Standard medium)."
         },
         "duration": {
           "name": "Mindestdauer in Sekunden",
-          "description": "So lange muss der Pegel über der Schwelle bleiben."
+          "description": "YAMNet benötigt mindestens zwei Sekunden mit erkanntem Weinen und erlaubt eine zusätzliche Sekunde für Atempausen. Beim Lautstärkealarm muss der Pegel durchgehend über der Schwelle bleiben."
         },
         "cooldown": {
           "name": "Alarmpause in Sekunden",
