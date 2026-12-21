@@ -350,7 +350,9 @@ rules:
   strict-typing:
     status: done
     comment: >-
-      CI-Lauf 50477062142 (dbbd729) prüfte die gesamte Integration mit
-      mypy --strict custom_components/chatassistant (89 Module, 0 Fehler).
+      Die CI prüft die gesamte Integration mit
+      mypy --strict custom_components/chatassistant. websocket_bridge.py
+      nutzt wie ws/calls.py die probatio-Typen der HA-WebSocket-API zur
+      Typprüfung und voluptuous zur Laufzeit (#466).
       mypy.ini liest die Annotationen von FritzConnection und ignoriert
       fehlende Typinformationen nur für Telethon.

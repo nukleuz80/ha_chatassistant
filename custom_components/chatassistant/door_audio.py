@@ -418,8 +418,9 @@ class Eufy:
                 "adts",
             ) as proc,
         ):
-            assert proc.stdout and proc.stdin
             reader, writer = proc.stdout, proc.stdin
+            if reader is None or writer is None:
+                raise RuntimeError("Missing FFmpeg talkback pipe")
 
             async def feed() -> None:
                 # The first microphone packet can already contain speech (mono s16le).

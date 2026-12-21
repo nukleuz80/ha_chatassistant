@@ -532,6 +532,19 @@ async def test_eufy_talkback(
         assert doors.visit is None
         assert audio.play.await_count == 1
 
+        speaker.async_get_tts_audio.reset_mock()
+        for field in ("tts_engine", "tts_language"):
+            # The pipeline can change between reply selection and playback.
+            changed = SimpleNamespace(**{**vars(pipeline), field: None})
+            resolve.side_effect = [pipeline, changed]
+            assert await prepare(admin, talkback="quick", index=0)
+            await asyncio.gather(*doors.dialog_tasks)
+            await admin.drain()
+            assert admin.events[-1]["phase"] == "failed"
+            assert doors.visit is None
+        speaker.async_get_tts_audio.assert_not_awaited()
+        assert audio.live.await_count == 1
+
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="requires FFmpeg")
 async def test_live_eufy_encoder(hass: HomeAssistant) -> None:
