@@ -23367,7 +23367,10 @@ class ChatAssistantMessenger extends HTMLElement {
       this._readInfo = null;
     }
     await this._loadChats();
-    if (this._chatInfo) this._loadChatInfo();
+    if (this._chatInfo) {
+      this._loadChatInfo();
+      this._syncChatAuto(this._chatInfo);
+    }
     if (this._open) await this._loadMessages(true);
   }
 
@@ -25470,6 +25473,33 @@ class ChatAssistantMessenger extends HTMLElement {
     this._galleryTab('info');
     pane.querySelector('[data-g="close"]').focus({ preventScroll: true });
     this._loadChatInfo();
+    this._syncChatAuto(this._chatInfo);
+  }
+
+  _chatAutoRequest(chat, auto) {
+    return this._hass.callWS({
+      type: 'chatassistant/translate/chat_auto', module: chat.module, chat_id: String(chat.id),
+      ...(auto === undefined ? {} : { auto }),
+    });
+  }
+
+  _canSetChatAuto(chat) {
+    return this._tl?.enabled && this._tl.auto && this._hass?.user?.is_admin
+      && !String(chat.id).startsWith('import_');
+  }
+
+  async _syncChatAuto(info, auto) {
+    if (!info || info.autoPending || !this._canSetChatAuto(info.chat)) return;
+    info.autoPending = true;
+    try {
+      const result = await this._chatAutoRequest(info.chat, auto);
+      info.auto = result.auto;
+    } catch {
+      if (this._chatInfo === info) this._toast(caT('Automatische Übersetzung konnte nicht aktualisiert werden.'));
+    } finally {
+      info.autoPending = false;
+      if (this._chatInfo === info) this._renderChatInfo();
+    }
   }
 
   _closeGallery(restoreFocus = false) {
@@ -25645,6 +25675,8 @@ class ChatAssistantMessenger extends HTMLElement {
           [caT('Medien'), data.counts.media], [caT('Dokumente'), data.counts.documents], [caT('Links'), data.counts.links],
         ].map(([label, count]) => `<div><dt>${caEscape(label)}</dt><dd>${Number(count) || 0}</dd></div>`).join('')}</dl>` : ''}
         <div class="g-actions">
+          ${this._canSetChatAuto(chat) && typeof info.auto === 'boolean'
+            ? action('chat-auto', info.auto ? caT('Automatisch übersetzen: an') : caT('Automatisch übersetzen: aus')) : ''}
           ${imported ? '' : action('mute', (chat.muted || data?.muted) ? caT('Stummschaltung aufheben') : caT('Chat stummschalten'))}
           ${(chat.pinned || data?.pinned) ? `<span class="g-pin"><ha-icon class="ca-i" icon="mdi:pin" aria-hidden="true"></ha-icon> ${caT('Angeheftet')}</span>` : ''}
         </div>
@@ -25751,6 +25783,10 @@ class ChatAssistantMessenger extends HTMLElement {
         type: `chatassistant/messenger/${command}`, module: chat.module, chat_id: String(chat.id), ...fields,
       });
       if (command === 'group_leave') {
+        // Leaving removes this chat even if global translation is currently off.
+        this._chatAutoRequest(chat, true).catch(() => {
+          this._toast(caT('Automatische Übersetzung konnte nicht aktualisiert werden.'));
+        });
         this._chats = this._chats.filter((row) => row.module !== chat.module || String(row.id) !== String(chat.id));
         if (this._isOpen(chat.module, chat.id)) {
           this._closeChat();
@@ -25980,6 +26016,7 @@ class ChatAssistantMessenger extends HTMLElement {
       const row = act.closest('[data-idx]');
       if (name === 'close') this._closeGallery(true);
       else if (name === 'info-retry') this._loadChatInfo();
+      else if (name === 'chat-auto' && this._chatInfo && !this._chatInfo.busy) this._syncChatAuto(this._chatInfo, !this._chatInfo.auto);
       else if (name === 'mute') this._toggleMuteChat(act);
       else if (name.startsWith('group-') || name.startsWith('member-')) this._manageGroup(act);
       else if (name === 'more') this._loadGallery();
@@ -30184,6 +30221,9 @@ function caEnTexts() {
     'Transkript anzeigen': 'Show transcript',
     'Transkript ausblenden': 'Hide transcript',
     'Transkription erneut versuchen': 'Retry transcription',
+    'Automatisch übersetzen: an': 'Translate automatically: on',
+    'Automatisch übersetzen: aus': 'Translate automatically: off',
+    'Automatische Übersetzung konnte nicht aktualisiert werden.': 'Could not update automatic translation.',
     'Übersetzung anzeigen': 'Show translation',
     'Original anzeigen': 'Show original',
     'Übersetzung erneut versuchen': 'Retry translation',

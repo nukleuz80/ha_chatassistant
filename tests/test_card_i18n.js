@@ -21,7 +21,7 @@ function keys() {
 }
 
 const cardScript = new vm.Script(`${source}
-  Object.assign(this, { ChatAssistantCard, ChatOverlay, ConsentDialog, TranscriptionEngine });
+  Object.assign(this, { ChatAssistantCard, ChatAssistantMessenger, ChatOverlay, ConsentDialog, TranscriptionEngine });
 `);
 
 function loadTranslations(language = 'de-DE', globals = {}) {
@@ -239,4 +239,39 @@ test('Help & contact links to the Matrix room and hides Discord in both language
     assert.ok(row.includes('href="https://matrix.to/#/#chatassistant:matrix.org"'));
     assert.doesNotMatch(help, /discord/i);
   }
+});
+
+test('chat info reads and switches automatic translation in German and English', async () => {
+  const { ChatAssistantMessenger, caSetLang } = loadTranslations();
+  const card = Object.create(ChatAssistantMessenger.prototype);
+  const details = { querySelector: () => null };
+  const pane = { querySelector: (selector) => selector === '.g-info' ? details : {} };
+  card.shadowRoot = { querySelector: () => pane };
+  card._chatAvatar = () => '';
+  card._modules = [];
+  const info = card._chatInfo = { chat: { module: 'telegram', id: 42 }, kind: 'info' };
+  const requests = [];
+  card._hass = {
+    user: { is_admin: true },
+    callWS: async (request) => {
+      requests.push({ ...request });
+      return { auto: request.auto ?? true };
+    },
+  };
+  card._tl = { enabled: true, auto: true };
+  await card._syncChatAuto(info);
+  assert.match(details.innerHTML, /Automatisch übersetzen: an/);
+  caSetLang({ locale: { language: 'en' } });
+  await card._syncChatAuto(info, false);
+  assert.match(details.innerHTML, /Translate automatically: off/);
+  const read = { type: 'chatassistant/translate/chat_auto', module: 'telegram', chat_id: '42' };
+  assert.deepEqual(requests, [read, { ...read, auto: false }]);
+  for (const [enabled, auto, admin] of [[false, true, true], [true, false, true], [true, true, false]]) {
+    card._tl = { enabled, auto };
+    card._hass.user.is_admin = admin;
+    await card._syncChatAuto(info);
+    card._renderChatInfo();
+    assert.doesNotMatch(details.innerHTML, /data-g="chat-auto"/);
+  }
+  assert.equal(requests.length, 2);
 });

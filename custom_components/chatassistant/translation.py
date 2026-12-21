@@ -254,6 +254,7 @@ class Translator:
                     self._data = {
                         "items": dict(loaded.get("items", {})),
                         "chats": dict(loaded.get("chats", {})),
+                        "auto_off": dict(loaded.get("auto_off", {})),
                     }
         return self._data
 
@@ -281,6 +282,27 @@ class Translator:
             data["chats"][key] = code
         else:
             data["chats"].pop(key, None)
+        self._save()
+
+    async def async_chat_auto(self, module: str, chat_id: str) -> bool:
+        """Return the chat preference independently of the global switch."""
+        data = await self._async_data()
+        return chat_id not in data["auto_off"].get(module, {})
+
+    async def async_set_chat_auto(
+        self, module: str, chat_id: str, auto: bool
+    ) -> None:
+        """Store only exceptions to automatic translation."""
+        data = await self._async_data()
+        disabled = data["auto_off"]
+        if auto:
+            if chat_id not in disabled.get(module, {}):
+                return
+            del disabled[module][chat_id]
+            if not disabled[module]:
+                del disabled[module]
+        else:
+            disabled.setdefault(module, {})[chat_id] = True
         self._save()
 
     async def async_attach(self, messages: list[dict[str, Any]]) -> None:
@@ -334,8 +356,13 @@ class Translator:
             )
         return result
 
-    async def async_forget(self, module: str, chat_id: str, message_id: str | int) -> None:
-        """Drop the translation of a deleted message."""
+    async def async_forget(
+        self, module: str, chat_id: str, message_id: str | int | None = None
+    ) -> None:
+        """Forget a chat preference or the translation of a single message."""
+        if message_id is None:
+            await self.async_set_chat_auto(module, chat_id, True)
+            return
         data = await self._async_data()
         if data["items"].pop(self.key(module, chat_id, str(message_id)), None):
             self._save()
@@ -364,6 +391,12 @@ class Translator:
     @callback
     def _on_messenger_event(self, event: dict[str, Any]) -> None:
         kind = event.get("type")
+        if kind in ("chat_deleted", "chat_forgotten"):
+            if event.get("module") and event.get("chat_id") is not None:
+                self._spawn(
+                    self.async_forget(str(event["module"]), str(event["chat_id"]))
+                )
+            return
         if kind == "deleted":
             module = str(event.get("module") or "")
             chat_id = str(event.get("chat_id") or "")
@@ -400,6 +433,8 @@ class Translator:
     async def _async_auto(
         self, module: str, chat_id: str, message_id: str | int, text: str
     ) -> None:
+        if not await self.async_chat_auto(module, chat_id):
+            return
         hub = require_runtime_data(self.hass).messenger_hub
         if hub.is_deleted(module, chat_id, message_id):
             return

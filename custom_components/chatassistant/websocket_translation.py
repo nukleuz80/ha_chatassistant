@@ -151,6 +151,29 @@ async def ws_translate_chat_language(
     connection.send_result(msg["id"], {"language": language})
 
 
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/translate/chat_auto",
+        vol.Required("module"): vol.All(str, vol.Length(min=1, max=40)),
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=255)),
+        vol.Optional("auto"): bool,
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+async def ws_translate_chat_auto(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Read or change automatic translation for one chat."""
+    if (translator := _translator(hass, connection, msg)) is None:
+        return
+    module, chat_id = msg["module"], msg["chat_id"]
+    if "auto" in msg:
+        await translator.async_set_chat_auto(module, chat_id, msg["auto"])
+    auto = await translator.async_chat_auto(module, chat_id)
+    connection.send_result(msg["id"], {"auto": auto})
+
+
 @callback
 def async_setup_translation_websocket(hass: HomeAssistant) -> None:
     """Register the translation commands."""
@@ -159,5 +182,6 @@ def async_setup_translation_websocket(hass: HomeAssistant) -> None:
         ws_translate_text,
         ws_translate_message,
         ws_translate_chat_language,
+        ws_translate_chat_auto,
     ):
         websocket_api.async_register_command(hass, command)
