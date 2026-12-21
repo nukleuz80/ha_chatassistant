@@ -558,7 +558,7 @@ async def test_talkback_frame_pacing(
 @pytest.mark.parametrize(
     ("variant", "times"),
     [
-        ("standard", [0, 5, 10, 15, 20, 25, 30, 57.6, 115.2]),
+        ("standard", [0, 5, 10, 15, 20, 25, 30, 51.2, 102.4]),
         ("rc6", [0, 64, 128, 192, 256]),
         ("fast", [0, 57.6, 115.2, 172.8, 230.4]),
         ("fast_buffer_4", [0, 5, 10, 15, 20, 57.6]),
@@ -663,7 +663,7 @@ async def test_talkback_service(hass: HomeAssistant) -> None:
             await call()
             speaker.async_get_tts_audio.assert_awaited_once_with("Test", "de", {})
             standard = door_audio.Talkback(
-                rate=16000, channels=2, kbps=16, prebuffer=6, pace_factor=0.9, frames=1
+                rate=16000, channels=2, kbps=16, prebuffer=6, pace_factor=0.8, frames=1
             )
             assert door_audio.DEFAULT == standard
             assert device.play.await_args.kwargs["variant"] == standard
