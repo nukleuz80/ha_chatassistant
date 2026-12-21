@@ -34,6 +34,7 @@ class Talkback:
     pace_factor: float = 1.0
     channels: int = 2
     kbps: int = 20
+    lead_in_ms: int = 800
 
 
 # Only the diagnostic service selects alternatives. The client increments
@@ -93,8 +94,9 @@ async def encode(
         "-i",
         "pipe:0",
         "-t",
-        "31",
+        str(31 + variant.lead_in_ms / 1000),
         "-af",
+        f"adelay={variant.lead_in_ms}:all=1,"
         "volume=1.5,alimiter=limit=0.95:level=false:latency=true",
         "-ar",
         str(variant.rate),
@@ -120,7 +122,9 @@ async def encode(
             raise ValueError
         frames.append(data[pos : pos + size])
         pos += size
-    if not 0 < len(frames) <= 30 * variant.rate // 1024:
+    # Keep the original duration limit for speech, excluding the added silence.
+    max_samples = (30_000 + variant.lead_in_ms) * variant.rate // 1000
+    if not 0 < len(frames) <= max_samples // 1024:
         raise ValueError
     return frames
 
@@ -353,7 +357,7 @@ class Eufy:
         finally:
             _LOGGER.debug(
                 "Eufy talkback rate=%d frames_per_message=%d prebuffer=%d "
-                "pace_factor=%g channels=%d kbps=%d frames=%d/%d "
+                "pace_factor=%g channels=%d kbps=%d lead_in_ms=%d frames=%d/%d "
                 "target_ms=%.1f actual_ms=%.1f "
                 "max_late_ms=%.1f gaps_gt_20ms=%d",
                 variant.rate,
@@ -362,6 +366,7 @@ class Eufy:
                 variant.pace_factor,
                 variant.channels,
                 variant.kbps,
+                variant.lead_in_ms,
                 sent,
                 len(frames),
                 len(frames) * period * 1000,
@@ -409,6 +414,10 @@ class Eufy:
             reader, writer = proc.stdout, proc.stdin
 
             async def feed() -> None:
+                # The first microphone packet can already contain speech (mono s16le).
+                _LOGGER.debug("Eufy live talkback lead_in_ms=%d", DEFAULT.lead_in_ms)
+                writer.write(bytes(2 * RATE * DEFAULT.lead_in_ms // 1000))
+                await writer.drain()
                 while True:
                     writer.write(await asyncio.wait_for(pcm.get(), timeout=12))
                     await writer.drain()

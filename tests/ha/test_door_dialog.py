@@ -586,6 +586,7 @@ async def test_talkback_frame_pacing(
         else [0, 0.005, 0.010, 1.210, 1.215, 1.220, 1.274]
     )
     assert ("buffer underrun" in caplog.text) == (delay > 1)
+    assert "lead_in_ms=800" in caplog.text
     assert "frames=7/7 target_ms=448.0" in caplog.text
     assert "gaps_gt_20ms=1" in caplog.text
     assert ("max_late_ms=1146.0" if delay > 1 else "max_late_ms=36.0") in caplog.text
@@ -682,6 +683,10 @@ async def test_talkback_service(hass: HomeAssistant) -> None:
                 ("channels", True),
                 ("sample_rate", 44100),
                 ("bitrate_kbps", 0),
+                ("lead_in_ms", -1),
+                ("lead_in_ms", 2001),
+                ("lead_in_ms", True),
+                ("lead_in_ms", 1.5),
                 ("prebuffer_frames", -1),
                 ("frames_per_message", 0),
                 ("frames_per_message", 1.5),
@@ -701,8 +706,12 @@ async def test_talkback_service(hass: HomeAssistant) -> None:
             standard = door_audio.Talkback(
                 rate=16000, channels=2, kbps=16, prebuffer=6, pace_factor=0.8, frames=1
             )
+            assert standard.lead_in_ms == 800
             assert door_audio.DEFAULT == standard
             assert device.play.await_args.kwargs["variant"] == standard
+            for delay in (0, 500, 1000, 2000):
+                await call(lead_in_ms=delay)
+                assert device.play.await_args.kwargs["variant"].lead_in_ms == delay
             await call(variant="rc6")
             assert device.play.await_args.kwargs["variant"] == door_audio.Talkback(
                 rate=16000, channels=2, kbps=20, prebuffer=0, pace_factor=1.0, frames=1
@@ -736,6 +745,32 @@ async def test_talkback_service(hass: HomeAssistant) -> None:
         await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_live_lead_in(hass: HomeAssistant) -> None:
+    """Prepend silent mono s16le samples once per microphone stream."""
+    device = door_audio.Eufy(hass, MagicMock(), "test")
+    packets: asyncio.Queue[bytes] = asyncio.Queue()
+    packets.put_nowait(b"first")
+    packets.put_nowait(b"second")
+    written: asyncio.Queue[bytes] = asyncio.Queue()
+    proc = MagicMock()
+    proc.stdin.write.side_effect = written.put_nowait
+    proc.stdin.drain = AsyncMock()
+    proc.stdout.readexactly = asyncio.StreamReader().readexactly
+    with patch.object(device, "stream"), patch.object(door_audio, "ffmpeg") as encoder:
+        encoder.return_value.__aenter__.return_value = proc
+        task = hass.async_create_background_task(
+            device.live(packets, MagicMock()), "mic"
+        )
+        try:
+            async with asyncio.timeout(2):
+                assert await written.get() == bytes(2 * 12800)
+                assert await written.get() == b"first"
+                assert await written.get() == b"second"
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="requires FFmpeg")
 async def test_audio(hass: HomeAssistant) -> None:
     """Loop a synthetic tone and silence through both codecs, entirely in memory."""
@@ -760,7 +795,7 @@ async def test_audio(hass: HomeAssistant) -> None:
             (frame[2] >> 2) & 15 == frequency and frame[3] >> 6 == channels
             for frame in encoded
         )
-        assert 2.5 <= len(encoded) * 1024 / variant.rate < 2.5 + 2048 / variant.rate
+        assert 3.3 <= len(encoded) * 1024 / variant.rate < 3.3 + 2048 / variant.rate
     frames = await door_audio.encode(hass, buf.getvalue())
     assert all(
         f[:2] == b"\xff\xf1"
@@ -787,7 +822,14 @@ async def test_audio(hass: HomeAssistant) -> None:
         )
     ws.receive_json = messages.get
     pcm, stamp = await door_audio.Eufy(hass, ws, "test").listen(3)
-    assert stamp and 32000 < len(pcm) < 50000
+    assert stamp and 56000 < len(pcm) < 76000
+    # AAC adds one 1024-sample priming frame before the requested silence.
+    onset = next(
+        i
+        for i, (sample,) in enumerate(struct.iter_unpack("<h", pcm))
+        if abs(sample) > 3000
+    )
+    assert abs(onset - 1024 - 12800) < 256
     assert max(abs(item[0]) for item in struct.iter_unpack("<h", pcm)) >= 29999
 
 

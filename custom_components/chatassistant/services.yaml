@@ -241,6 +241,14 @@ door_talkback_test:
           step: 8000
           mode: box
           unit_of_measurement: Hz
+    lead_in_ms:
+      selector:
+        number:
+          min: 0
+          max: 2000
+          step: 1
+          mode: box
+          unit_of_measurement: ms
     prebuffer_frames:
       selector:
         number:
