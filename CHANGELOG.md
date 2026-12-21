@@ -5,6 +5,13 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.11] - 2026-12-21
+
+### 🎨 Design
+- **Ringing and incoming calls in the Home Assistant look:** The ring card, full screen, doorbell view and call popup now look like regular HA cards (theme colors, HA buttons) instead of the iPhone style. All functions stay the same.
+
+---
+
 ## [1.0.0-rc.10] - 2026-12-21
 
 ### ✨ New

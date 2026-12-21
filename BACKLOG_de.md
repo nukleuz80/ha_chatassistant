@@ -611,4 +611,4 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Doku** | Türassistent, Familiengruppe, Übersetzung als experimentell gekennzeichnet (#450) | Optionen + Karte + README | ✅ Erledigt `v1.0.0-rc.9` |
 | **P2 – Design** | Xplora-Ansicht: Uhrauswahl, Aktualisieren, Anrufen und Integration-Link in einer Zeile, schmal nur Symbole (Jan 21.12.) | Karte | 🧪 Test `1.0.0-rc.10` |
 | **P2 – Funktion** | Ankunft zu Hause: Ferien und Feiertage je Bundesland berücksichtigen, Formular mit Kurzbeschreibung, Gruppen und HA-Feldern (Jan 21.12.) | Integration + Karte | 🧪 Test `1.0.0-rc.10` |
-| **P2 – Design** | Klingel-Popup und Klingel-Ansichten im normalen HA-Grunddesign statt iPhone-Stil; Funktionen bleiben (Jan 21.12.) | Karte | 📋 Offen |
+| **P2 – Design** | Klingel-Popup und Klingel-Ansichten im normalen HA-Grunddesign statt iPhone-Stil; Funktionen bleiben (Jan 21.12., #456) | Karte | 🧪 Test `1.0.0-rc.11` |

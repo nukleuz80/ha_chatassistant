@@ -5,6 +5,13 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.11] - 2026-12-21
+
+### 🎨 Design
+- **Klingeln und eingehende Anrufe im Home-Assistant-Design:** Klingelkarte, Vollbild, Türklingel-Ansicht und Anruf-Popup sehen jetzt wie normale HA-Karten aus (Theme-Farben, HA-Knöpfe) statt im iPhone-Stil. Alle Funktionen bleiben gleich.
+
+---
+
 ## [1.0.0-rc.10] - 2026-12-21
 
 ### ✨ Neu
