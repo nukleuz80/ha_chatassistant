@@ -306,8 +306,8 @@
         "menu_options": {
           "card": "🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard)",
           "reachability": "🌐 Erreichbarkeit auf allen HA-Seiten",
-          "babyphone": "👶 Babyphone (experimentell)",
           "screen_share": "🖥️ Bildschirmfreigabe",
+          "babyphone": "👶 Babyphone (experimentell)",
           "cameras": "📷 Kameras",
           "init": "↩ Zurück"
         }

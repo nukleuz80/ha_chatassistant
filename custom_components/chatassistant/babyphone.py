@@ -101,7 +101,9 @@ class Babyphones:
             station, {"event_type": "babyphone", "action": action, **data}
         )
 
-    def start(self, source: str, options: dict[str, Any], token: str = "") -> None:
+    def start(
+        self, source: str, options: dict[str, Any], token: str | None = None
+    ) -> None:
         """Reserve a session. Only an admin service can set external routes."""
         targets = set(options["targets"])
         for key in targets | {source}:

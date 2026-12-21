@@ -306,8 +306,8 @@
         "menu_options": {
           "card": "🧩 Show the card (sidebar page or dashboard)",
           "reachability": "🌐 Reachability on all HA pages",
-          "babyphone": "👶 Baby monitor (experimental)",
           "screen_share": "🖥️ Screen sharing",
+          "babyphone": "👶 Baby monitor (experimental)",
           "cameras": "📷 Cameras",
           "init": "↩ Back"
         }
