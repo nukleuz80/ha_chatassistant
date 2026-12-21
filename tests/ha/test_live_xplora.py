@@ -1366,6 +1366,12 @@ async def test_arrival_audio(
         "outside",
         "home",
         "holiday",
+        "public",
+        "school",
+        "unavailable_calendar",
+        "timed",
+        "regular",
+        "disabled_holidays",
         "quiet",
         "empty",
         "echo",
@@ -1480,6 +1486,13 @@ async def test_arrival_check(
         assert (await ws.receive_json())["error"]["code"] == "invalid_format"
     assert (await command())["check"] is None
     now = dt_util.now().replace(hour=13, minute=20, second=0, microsecond=0)
+    skip = scenario in {"public", "school", "unavailable_calendar", "timed", "regular"}
+    if skip or scenario == "disabled_holidays":
+        now = now.replace(year=2026, month=10, day=31 if scenario == "public" else 30)
+        state = "on" if scenario in {"school", "timed", "disabled_holidays"} else "off"
+        if scenario == "unavailable_calendar":
+            state = STATE_UNAVAILABLE
+        hass.states.async_set("calendar.school", state, {"all_day": scenario != "timed"})
     monkeypatch.setattr(dt_util, "now", lambda *args: now)
     plan = [""] * 7
     if scenario != "outside":
@@ -1492,6 +1505,9 @@ async def test_arrival_check(
             "parents": parents,
             "travel": 25,
             "calendar": "calendar.test",
+            "holidays": skip,
+            "region": "NI",
+            "school_calendar": "calendar.school",
             "phrase": "Leaving",
             "echo": "media_player.test",
         },
@@ -1499,6 +1515,10 @@ async def test_arrival_check(
     )
     assert result["labels"]["enable"] == "Ankunft prüfen"
     assert result["check"]["buffer"] == 15
+    assert len(result["regions"]) == 16
+    assert result["check"]["holidays"] is skip
+    assert result["check"]["region"] == "NI"
+    assert result["check"]["school_calendar"] == "calendar.school"
 
     async def message(text: str) -> None:
         row = {
@@ -1591,7 +1611,7 @@ async def test_arrival_check(
     await tick(13, 44)
     send.assert_not_called()
     await tick(13, 45)
-    if scenario == "holiday":
+    if scenario in ("holiday", "school", "public"):
         send.assert_not_called()
         notify.assert_not_called()
     elif scenario == "home":
@@ -1644,3 +1664,26 @@ async def test_arrival_check(
         assert notify.await_count == 4
     await command(action="check", check={"enabled": False})
     assert hass.data[bridge._ARRIVALS].cancel is None
+
+
+@pytest.mark.parametrize(
+    ("day", "region", "expected"),
+    [
+        ("2026-04-03", "NI", True),
+        ("2026-04-05", "BB", True),
+        ("2026-04-06", "BE", True),
+        ("2026-05-14", "HH", True),
+        ("2026-05-25", "HE", True),
+        ("2026-06-04", "NW", True),
+        ("2026-06-04", "NI", False),
+        ("2026-10-31", "BY", False),
+        ("2026-11-18", "SN", True),
+        ("2026-11-19", "SN", False),
+        ("2026-12-25", "TH", True),
+    ],
+)
+def test_public_holidays(day: str, region: str, expected: bool) -> None:
+    """Distinguish nationwide and state-specific holidays."""
+    from custom_components.chatassistant.websocket_xplora import _public_holiday
+
+    assert _public_holiday(datetime.fromisoformat(day).date(), region) is expected
