@@ -1321,9 +1321,8 @@ const CA_PHONE_CSS = `
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); }
   .ph-icon { width: 64px; height: 64px; margin: 0 auto 10px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
     background: var(--ca-surface-2); color: var(--ca-primary-text, var(--primary-color)); --mdc-icon-size: 32px; }
-  .ph-icon.ring { animation: ca-ph-ring 1.2s ease-in-out infinite; color: var(--ca-green); }
-  @keyframes ca-ph-ring { 0%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(-14deg); } 20%, 40% { transform: rotate(14deg); } 50% { transform: rotate(0); } }
-  @media (prefers-reduced-motion: reduce) { .ph-icon.ring { animation: none; } }
+  .ph-icon.ring { width: auto; height: auto; background: transparent; color: var(--ca-primary-text); --mdc-icon-size: 24px; }
+  .ph-box:has(.ph-icon.ring) { width: min(340px, 100%); min-width: 0; }
   .ph-name { font-size: 1.3rem; font-weight: 600; word-break: break-word; }
   .ph-sub { color: var(--secondary-text-color); font-size: 0.9rem; margin-top: 2px; }
   .ph-state { color: var(--secondary-text-color); margin: 8px 0 14px; font-variant-numeric: tabular-nums; min-height: 1.2em; }
@@ -1402,11 +1401,45 @@ const CA_UI_CSS = `
   .ca-dialog .ca-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
   .ca-dialog .ca-dialog-actions button { min-height: 40px; padding: 0 16px; border-radius: var(--ca-r-full);
     font-weight: 600; font-size: var(--ca-fs-sm); }
+  /* Incoming calls share these styles across the card and dock shadow roots. */
+  .ring-panel, .doorbell-panel, .dock-pip:has(.dock-dot.ring), .ph-card:has(.ph-icon.ring),
+  .ca-dialog:has(.ca-ring-dialog-actions) {
+    box-sizing: border-box;
+    background: var(--ha-card-background, var(--card-background-color));
+    color: var(--primary-text-color);
+    border: 1px solid var(--divider-color);
+    border-radius: var(--ha-card-border-radius, 12px);
+    box-shadow: var(--ha-card-box-shadow, 0 2px 6px #0003);
+    overflow: auto;
+    overflow-wrap: anywhere;
+    max-height: calc(100dvh - 36px);
+  }
+  .ring-act, .doorbell-btn, .dock-pip:has(.dock-dot.ring) .dock-btn, .ph-card:has(.ph-icon.ring) .ph-btn,
+  .call-modal[role="alertdialog"] .consent-buttons button, .ca-dialog .ca-ring-dialog-actions button {
+    display: inline-flex; flex-direction: row; align-items: center; justify-content: center;
+    min-width: 44px; min-height: 44px; gap: 6px; padding: 6px 12px;
+    border: 0; border-radius: var(--ca-r-sm); cursor: pointer;
+    font: inherit; font-size: var(--ca-fs-sm); font-weight: 500; --mdc-icon-size: 20px;
+    background: color-mix(in srgb, var(--ca-ring-action, var(--success-color, var(--primary-color))) 75%, black);
+    color: var(--ca-on-accent);
+  }
+  .ring-act.hangup, .doorbell-btn.close, .dock-pip:has(.dock-dot.ring) .dock-btn.hangup,
+  .ph-card:has(.ph-icon.ring) .ph-btn.hangup, .call-modal[role="alertdialog"] .btn-danger,
+  .ca-dialog .ca-ring-dialog-actions .ca-btn-text {
+    --ca-ring-action: var(--error-color);
+  }
+  .ca-ring-notify, .ring-reply, .call-modal[role="alertdialog"] .chip-btn {
+    min-height: 44px; min-width: 44px; padding: 6px 10px;
+    border: 1px solid var(--divider-color); border-radius: var(--ca-r-sm); cursor: pointer;
+    background: transparent; color: var(--primary-text-color);
+    font: inherit; font-size: var(--ca-fs-sm); overflow-wrap: anywhere;
+  }
+  .ca-ring-notify { min-height: 48px; margin: 0 12px 12px; max-width: calc(100% - 24px); }
   .ca-dialog .ca-ring-dialog-actions button { min-height: 48px; }
-  .ca-ring-notify {
-    min-height: 48px; margin: 0 12px 10px; padding: 6px 12px;
-    border: 1px solid var(--divider-color); border-radius: 12px; cursor: pointer;
-    background: var(--card-background-color); color: var(--primary-text-color);
+  .ph-card .ca-ring-notify { margin-top: 12px; }
+  .ring-panel button:focus-visible, .doorbell-panel button:focus-visible,
+  .dock-pip:has(.dock-dot.ring) button:focus-visible, .ca-ring-notify:focus-visible {
+    outline: 2px solid var(--primary-color); outline-offset: 2px;
   }
   .ca-dialog .ca-dialog-actions a.ca-btn-text { display: inline-flex; align-items: center; padding: 0 12px; }
   .ca-dialog .ca-dialog-actions a.ca-btn-text, .ca-dialog .ca-dialog-actions a + button { min-height: 44px; }
@@ -4866,7 +4899,7 @@ class ConsentDialog {
           </button>
         </div>
 
-        <div class="quick-replies-container" style="margin-top: 18px; border-top: 1px dashed var(--divider-color, rgba(127,127,127,0.3)); padding-top: 12px;">
+        <div class="quick-replies-container">
           <div style="font-size: 0.75rem; color: var(--ca-subtext); margin-bottom: 6px;">
             ${caT('⚡ Schnellantwort an Besucher senden:')}
           </div>
@@ -8457,8 +8490,7 @@ class ChatAssistantDock extends HTMLElement {
           width: 8px; height: 8px; border-radius: 50%;
           background: #10b981; flex-shrink: 0;
         }
-        .dock-dot.ring { background: #f59e0b; animation: dockPulse 1s infinite; }
-        @keyframes dockPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+        .dock-dot.ring { background: var(--warning-color, var(--primary-color)); }
         .dock-title {
           flex: 1; min-width: 0; font-size: 0.82rem; font-weight: 600;
           white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -8498,7 +8530,10 @@ class ChatAssistantDock extends HTMLElement {
         #dockScreenShare, #dockScreenShareAudio { flex: 0 0 44px; height: 44px; }
         #dockScreenShare.on { background: var(--ca-primary-fill); color: var(--ca-on-accent); }
         .dock-btn.off { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
-        .dock-btn.accept { background: #10b981; color: #fff; }
+        .dock-pip:has(.dock-dot.ring) { backdrop-filter: none; }
+        .dock-pip:has(.dock-dot.ring) .dock-clock { color: var(--secondary-text-color); }
+        .dock-pip:has(.dock-dot.ring) .dock-head { background: transparent; border-bottom: 1px solid var(--divider-color); }
+        .dock-pip:has(.dock-dot.ring) .dock-actions { flex-wrap: wrap; }
         .dock-btn.hangup { background: #ef4444; color: #fff; }
         .dock-doorbell-layer {
           pointer-events: auto;
@@ -8510,8 +8545,7 @@ class ChatAssistantDock extends HTMLElement {
           justify-content: center;
           padding: 18px;
           box-sizing: border-box;
-          background: rgba(2, 6, 23, 0.76);
-          backdrop-filter: blur(8px);
+          background: rgba(0, 0, 0, .5);
         }
         .dock-doorbell-layer.compact {
           pointer-events: none;
@@ -8519,41 +8553,20 @@ class ChatAssistantDock extends HTMLElement {
           justify-content: flex-end;
           padding: 16px;
           background: transparent;
-          backdrop-filter: none;
         }
-        .doorbell-panel {
-          pointer-events: auto;
-          width: min(760px, 96vw);
-          max-height: 94dvh;
-          overflow: auto;
-          border: 1px solid rgba(255, 255, 255, 0.18);
-          border-radius: 20px;
-          background: #0f172a;
-          color: #f8fafc;
-          box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
-        }
-        .dock-doorbell-layer.compact .doorbell-panel {
-          width: min(360px, calc(100vw - 24px));
-          border-radius: 16px;
-        }
-        .doorbell-head {
-          display: flex; align-items: center; gap: 10px;
-          padding: 12px 14px;
-          background: rgba(255, 255, 255, 0.07);
-        }
-        .doorbell-head ha-icon { --mdc-icon-size: 24px; color: #60a5fa; }
-        .doorbell-title { flex: 1; min-width: 0; font-size: 1rem; font-weight: 700; }
-        .doorbell-clock { color: #cbd5e1; font-size: 0.78rem; font-variant-numeric: tabular-nums; }
-        .doorbell-tabs {
-          display: flex; gap: 6px; padding: 8px 10px;
-          overflow-x: auto; background: rgba(255, 255, 255, 0.04);
-        }
+        .doorbell-panel { pointer-events: auto; width: min(760px, 100%); }
+        .dock-doorbell-layer.compact .doorbell-panel { width: min(360px, 100%); }
+        .doorbell-head { display: flex; align-items: center; gap: 10px; padding: 16px; }
+        .doorbell-head ha-icon { --mdc-icon-size: 24px; color: var(--ca-primary-text); }
+        .doorbell-title { flex: 1; min-width: 0; font-size: 1.15rem; font-weight: 500; }
+        .doorbell-clock { color: var(--secondary-text-color); font-size: var(--ca-fs-sm); font-variant-numeric: tabular-nums; }
+        .doorbell-tabs { display: flex; padding: 0 12px; overflow-x: auto; }
         .doorbell-tab {
-          min-height: 34px; white-space: nowrap; border: 1px solid rgba(255, 255, 255, 0.18);
-          border-radius: 999px; padding: 4px 12px; background: rgba(255, 255, 255, 0.08);
-          color: #e2e8f0; cursor: pointer; font: inherit; font-size: 0.78rem;
+          min-height: 44px; min-width: 44px; flex-shrink: 0; border: 0; border-bottom: 2px solid transparent;
+          padding: 4px 12px; background: transparent; color: var(--secondary-text-color);
+          cursor: pointer; font: inherit; font-size: var(--ca-fs-sm);
         }
-        .doorbell-tab.active { background: #2563eb; border-color: #60a5fa; color: #fff; }
+        .doorbell-tab.active { border-color: var(--primary-color); color: var(--ca-primary-text); }
         .doorbell-media {
           position: relative;
           aspect-ratio: 4 / 3;
@@ -8571,35 +8584,29 @@ class ChatAssistantDock extends HTMLElement {
         .doorbell-status {
           position: absolute; left: 10px; bottom: 10px; z-index: 3;
           max-width: calc(100% - 20px);
-          padding: 5px 9px; border-radius: 999px;
-          background: rgba(0, 0, 0, 0.68); color: #fff;
-          font-size: 0.75rem; font-weight: 600;
+          box-sizing: border-box; border-radius: var(--ca-r-sm);
+          background: var(--card-background-color); color: var(--primary-text-color);
+          font-size: var(--ca-fs-sm);
+        }
+        .doorbell-status-text, .doorbell-play {
+          display: inline-flex; align-items: center; justify-content: center;
+          min-height: 44px; min-width: 44px; padding: 0 10px; cursor: pointer;
         }
         .doorbell-play {
-          margin: -5px -9px; padding: 5px 9px; min-height: 44px; min-width: 44px;
-          border: 0; border-radius: inherit; background: transparent; color: inherit;
-          font: inherit; text-decoration: underline; cursor: pointer;
+          border: 0; background: transparent; color: var(--ca-primary-text);
+          font: inherit; text-decoration: underline;
         }
-        .doorbell-actions {
-          display: flex; align-items: center; justify-content: center; gap: 12px;
-          padding: 14px;
-        }
-        .doorbell-btn {
-          min-height: 48px; border: none; border-radius: 999px;
-          padding: 0 22px; display: inline-flex; align-items: center; justify-content: center;
-          gap: 8px; color: #fff; font: inherit; font-weight: 700; cursor: pointer;
-          --mdc-icon-size: 22px;
+        .doorbell-actions, .ring-actions {
+          display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px;
         }
         #doorVisit:not(:empty) { padding: 8px; }
         #doorVisit [role=log] {
           max-height: 20dvh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
         }
         #doorVisit button {
-          min-height: 44px; margin: 3px; border: 0; border-radius: 12px; padding: 8px;
-          color: var(--text-primary-color); background: var(--primary-color); cursor: pointer;
+          min-height: 44px; min-width: 44px; margin: 3px; border: 0; border-radius: var(--ca-r-sm); padding: 8px;
+          color: var(--ca-on-accent); background: var(--ca-primary-fill); cursor: pointer; font: inherit;
         }
-        .doorbell-btn.open { background: #10b981; }
-        .doorbell-btn.close { background: #ef4444; }
         .doorbell-btn:disabled { opacity: 0.55; cursor: default; }
         .dock-ring-layer {
           position: fixed;
@@ -8618,68 +8625,37 @@ class ChatAssistantDock extends HTMLElement {
           justify-content: center;
           padding: 18px;
           box-sizing: border-box;
-          background: rgba(2, 6, 23, 0.76);
-          backdrop-filter: blur(8px);
+          background: rgba(0, 0, 0, .5);
         }
-        .ring-panel {
-          pointer-events: auto;
-          border-radius: 18px;
-          /* Theme colours, so the panel follows light and dark (v2.63.4) */
-          background: var(--card-background-color, #1e293b);
-          color: var(--primary-text-color, #f8fafc);
-          border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.3));
-          box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
-          backdrop-filter: blur(12px);
-          overflow: hidden;
-          animation: ringIn .18s ease-out;
+        .ring-panel { pointer-events: auto; }
+        .dock-ring-layer:not(.full) .ring-panel {
+          max-height: calc(100dvh - max(64px, env(safe-area-inset-top)) - 16px);
         }
-        .dock-ring-layer.full .ring-panel { width: min(420px, 96vw); }
-        @keyframes ringIn { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
-        .ring-top { display: flex; align-items: center; gap: 12px; padding: 14px 12px 6px 14px; }
+        .dock-ring-layer.full .ring-panel { width: min(440px, 100%); }
+        .ring-top {
+          display: flex; align-items: center; gap: 12px; padding: 12px;
+          border-bottom: 1px solid var(--divider-color);
+        }
         .ring-avatar {
-          width: 46px; height: 46px; border-radius: 50%; flex-shrink: 0;
+          width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0;
           display: inline-flex; align-items: center; justify-content: center;
-          color: #fff; font-weight: 700; font-size: 1rem; --mdc-icon-size: 24px;
-          box-shadow: 0 0 0 0 rgba(16, 185, 129, .55); animation: ringPulse 1.4s infinite;
+          background: var(--ca-primary-fill); color: var(--ca-on-accent); font-weight: 500;
         }
-        .dock-ring-layer.full .ring-avatar { width: 72px; height: 72px; font-size: 1.5rem; --mdc-icon-size: 36px; }
-        @keyframes ringPulse { 0% { box-shadow: 0 0 0 0 rgba(16,185,129,.55); } 70% { box-shadow: 0 0 0 12px rgba(16,185,129,0); } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); } }
         .ring-avatar.photo { overflow: hidden; }
         .ring-avatar.photo img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
         .ring-text { flex: 1; min-width: 0; }
-        .ring-name { font-size: 1rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .ring-sub { font-size: 0.8rem; color: var(--secondary-text-color, #94a3b8); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .ring-name { font-size: 1.1rem; font-weight: 500; }
+        .ring-sub { font-size: var(--ca-fs-sm); color: var(--secondary-text-color); margin-top: 2px; }
         .ring-min {
-          width: 44px; height: 44px; border: none; border-radius: 50%; flex-shrink: 0;
-          background: transparent; color: var(--secondary-text-color, #94a3b8); cursor: pointer;
+          width: 44px; height: 44px; border: none; border-radius: var(--ca-r-sm); flex-shrink: 0;
+          background: transparent; color: var(--secondary-text-color); cursor: pointer;
           display: inline-flex; align-items: center; justify-content: center; --mdc-icon-size: 20px;
         }
-        .ring-min:hover { background: var(--secondary-background-color, rgba(127, 127, 127, 0.15)); }
-        .ring-actions { display: flex; justify-content: space-around; gap: 6px; padding: 10px 10px 12px; }
-        .ring-act {
-          border: none; background: none; color: var(--primary-text-color, #e2e8f0); cursor: pointer; font: inherit;
-          display: inline-flex; flex-direction: column; align-items: center; gap: 4px;
-          font-size: 0.72rem; min-width: 64px;
-        }
-        .ring-act .ring-round {
-          width: 52px; height: 52px; border-radius: 50%;
-          display: inline-flex; align-items: center; justify-content: center;
-          color: #fff; --mdc-icon-size: 24px;
-        }
-        .ring-act.accept .ring-round { background: var(--success-color, #10b981); }
-        .ring-act.hangup .ring-round { background: var(--error-color, #ef4444); }
-        .ring-act:focus, .ring-act:focus-visible { outline: none; }
-        .ring-act:focus-visible .ring-round { outline: 3px solid var(--primary-color, #93c5fd); outline-offset: 2px; }
-        .ring-replies {
-          display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;
-          padding: 0 10px 12px;
-        }
-        .ring-reply {
-          min-height: 44px; border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.3)); border-radius: 999px;
-          padding: 4px 14px; background: var(--secondary-background-color, rgba(127, 127, 127, 0.12)); color: var(--primary-text-color, #e2e8f0);
-          font: inherit; font-size: 0.75rem; cursor: pointer;
-        }
-        .ring-reply:hover { filter: brightness(0.95); }
+        .ring-min:hover, .ring-reply:hover, .ca-ring-notify:hover { background: var(--ca-surface-1); }
+        .ring-act { flex: 1 1 124px; }
+        .ring-round { display: inline-flex; }
+        .ring-replies { display: grid; gap: 6px; padding: 0 12px 12px; }
+        .ring-panel .ca-ring-notify { width: calc(100% - 24px); color: var(--ca-primary-text); }
         .ring-audio-hint { color: var(--secondary-text-color); font-size: 0.8rem; margin: 0 14px 12px; }
         .ca-dialog.ca-reachability-dialog .ca-dialog-actions button { min-height: 48px; }
         .dock-expanded-backdrop {
@@ -9402,7 +9378,7 @@ class ChatAssistantDock extends HTMLElement {
     const photo = !isPhone && caRingPhotoEnabled() ? caLocalImagePath(call.picture) : '';
     const initials = `<span class="ring-avatar" style="background:${caMsgAvatarColor(name)}">${caEscape(caMsgInitials(name))}</span>`;
     const avatar = isPhone
-      ? `<span class="ring-avatar" style="background:#2563eb"><ha-icon icon="mdi:phone-classic"></ha-icon></span>`
+      ? `<span class="ring-avatar"><ha-icon icon="mdi:phone-classic"></ha-icon></span>`
       : (photo
         ? `<span class="ring-avatar photo" style="background:${caMsgAvatarColor(name)}"><img src="${caEscape(photo)}" alt="" data-initials="${caEscape(caMsgInitials(name))}"></span>`
         : initials);
@@ -15840,7 +15816,7 @@ class ChatAssistantCard extends HTMLElement {
           }
 
           .pulse-ring ha-icon { --mdc-icon-size: 36px; color: var(--ca-primary-text, var(--primary-color)); }
-          .pulse-ring.ring-active ha-icon { color: var(--ca-green); }
+          .pulse-ring.ring-active ha-icon { color: var(--ca-primary-text); --mdc-icon-size: 24px; }
           .pulse-ring {
             width: 72px;
             height: 72px;
@@ -15854,7 +15830,14 @@ class ChatAssistantCard extends HTMLElement {
             animation: pulse 1.8s infinite;
           }
 
-          .pulse-ring.ring-active { background: rgba(16, 185, 129, 0.25); }
+          .call-modal[role="alertdialog"] { padding: 16px 12px; overflow-wrap: anywhere; }
+          .pulse-ring.ring-active {
+            width: auto; height: auto; background: transparent; animation: none; margin-bottom: 8px;
+          }
+          .call-modal[role="alertdialog"] .call-modal-title { font-weight: 500; }
+          .call-modal[role="alertdialog"] .call-modal-caller { margin-bottom: 16px; color: var(--secondary-text-color); }
+          .call-modal[role="alertdialog"] .consent-buttons button { flex: 1 1 180px; }
+          .quick-replies-container { margin-top: 16px; border-top: 1px solid var(--divider-color); padding-top: 12px; }
 
           @keyframes pulse {
             0% { transform: scale(0.96); box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.4); }

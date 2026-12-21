@@ -208,6 +208,20 @@ async function scrollSettingsTabIntoView(page, active) {
   assert.ok(fullyVisible, `Einstellungsreiter ${active} muss vollständig sichtbar sein`);
 }
 
+async function checkRingLayout(page, selector) {
+  const layout = await page.$eval(selector, (panel) => {
+    const buttons = [...panel.querySelectorAll('button')].filter((button) => button.checkVisibility());
+    const rect = panel.getBoundingClientRect();
+    return {
+      fits: rect.left >= 0 && rect.right <= innerWidth && panel.scrollWidth <= panel.clientWidth,
+      small: buttons.filter((button) => button.offsetWidth < 44 || button.offsetHeight < 44)
+        .map((button) => button.id || button.className),
+      blur: getComputedStyle(panel).backdropFilter,
+    };
+  });
+  assert.deepEqual(layout, { fits: true, small: [], blur: 'none' });
+}
+
 const scenarios = [
   ['start', async (page, shot) => {
     await page.waitForSelector(inCard('#tabStations[aria-selected="true"]'), { visible: true });
@@ -265,7 +279,15 @@ const scenarios = [
     ]);
     await shot('einstellungen-hilfe');
   }],
-  ['klingelkarte', async (page, shot) => {
+  ['eingehender-anruf', async (page, shot) => {
+    await page.evaluate(() => window.uiMock.ring());
+    await page.waitForSelector(inCard('#btnAcceptVideo'), { visible: true });
+    await checkRingLayout(page, inCard('.call-modal'));
+    await shot('eingehender-anruf');
+  }],
+  ...['klingelkarte', 'klingelvollbild'].map((scene) => [scene, async (page, shot) => {
+    await page.evaluate((style) => localStorage.setItem('chatassistant_ring_style', style),
+      scene === 'klingelvollbild' ? 'full' : 'card');
     await page.evaluate(() => {
       localStorage.setItem('chatassistant_global_doorbell_ui_demo_tablet', '1');
       window.uiMock.leaveCard();
@@ -276,14 +298,21 @@ const scenarios = [
     assert.equal(caller, 'Demo-Werkstatt');
     await page.waitForSelector(inDock('#ringAudio'), { visible: true });
     await page.waitForSelector(inDock('#ringReject'), { visible: true });
-    await shot('klingelkarte');
-  }],
+    assert.equal(await page.$eval(inDock('#dockRing'), (el) => el.classList.contains('full')),
+      scene === 'klingelvollbild');
+    await checkRingLayout(page, inDock('.ring-panel'));
+    await shot(scene);
+    await page.click(inDock('#ringMin'));
+    await page.waitForSelector(inDock('#dockReject'), { visible: true });
+    await checkRingLayout(page, inDock('#dockPip'));
+  }]),
   ['tuerklingel-dock', async (page, shot) => {
     await page.evaluate(() => window.uiMock.ringDoorbell());
     await page.waitForSelector(inDock('#dockDoorbell .doorbell-panel'), { visible: true });
     await page.waitForFunction(() => document.querySelector('chatassistant-dock').shadowRoot
       .querySelector('.doorbell-poster')?.naturalWidth > 0);
     assert.equal(await page.$eval(inDock('.doorbell-title'), (el) => el.textContent), 'Haustür');
+    await checkRingLayout(page, inDock('.doorbell-panel'));
     await shot('tuerklingel-dock');
     const player = inDock('.doorbell-player webrtc-camera');
     await page.$eval(player, (el) => el.video.mock.playing());
