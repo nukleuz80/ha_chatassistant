@@ -16,7 +16,7 @@ from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.core import HomeAssistant, callback
 
 from .runtime_data import get_runtime_data
-from .translation import MAX_TEXT, TranslationError, Translator
+from .translation import MAX_TEXT, TranslationError, Translator, looks_like
 
 _LANGUAGE = vol.All(str, vol.Length(max=10), vol.Match(r"^[A-Za-z_-]*$"))
 _RATE_WINDOW = 60.0
@@ -63,6 +63,7 @@ def ws_translate_info(
         vol.Required("type"): "chatassistant/translate/text",
         vol.Required("text"): vol.All(str, vol.Length(min=1, max=MAX_TEXT)),
         vol.Optional("target"): _LANGUAGE,
+        vol.Optional("skip_native", default=False): bool,
     }
 )
 @ws_decorators.async_response
@@ -71,6 +72,19 @@ async def ws_translate_text(
 ) -> None:
     """Translate a text, e.g. a call caption or a reply before sending."""
     if (translator := _translator(hass, connection, msg)) is None:
+        return
+    if msg["skip_native"] and not msg.get("target") and looks_like(
+        msg["text"], translator.language
+    ):
+        # Captions: most lines are already in the household language.
+        connection.send_result(
+            msg["id"],
+            {
+                "language": translator.language,
+                "text": msg["text"],
+                "target": translator.language,
+            },
+        )
         return
     if not _rate_ok(connection):
         connection.send_error(msg["id"], "rate_limited", "Too many translations")

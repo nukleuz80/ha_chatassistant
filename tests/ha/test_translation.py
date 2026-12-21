@@ -178,3 +178,17 @@ async def test_websocket_commands(hass: HomeAssistant, monkeypatch: pytest.Monke
     await client.send_json({"id": 4, "type": "chatassistant/translate/text", "text": "Hi", "target": "de; x"})
     reply = await client.receive_json()
     assert not reply["success"]
+
+
+async def test_caption_skip_native(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_ws_client: Any) -> None:
+    ai = FakeAI("en")
+    await _setup(hass, monkeypatch, ai)
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "chatassistant/translate/text", "text": "Ich bin gleich da und bringe das mit.", "skip_native": True})
+    reply = await client.receive_json()
+    assert reply["success"] and reply["result"]["language"] == reply["result"]["target"] == "de"
+    assert not ai.calls
+    await client.send_json({"id": 2, "type": "chatassistant/translate/text", "text": "Is the integration free to use?", "skip_native": True})
+    reply = await client.receive_json()
+    assert reply["success"] and reply["result"]["language"] == "en"
+    assert len(ai.calls) == 1

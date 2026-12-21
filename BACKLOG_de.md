@@ -597,3 +597,10 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 * **Speicher & Rechte:** In `.storage/chatassistant.friends` (Store) mit Besitzer (HA-Benutzer-ID) oder „gemeinsam“; der Server gibt jedem nur seine und die gemeinsamen Einträge. Eigene Freunde verwaltet jeder selbst; gemeinsame Kontakte darf jeder hinzufügen, Umbenennen, Entfernen und Blockieren dort nur Administratoren (Option „Jeder darf verwalten“). Blockierte Freunde werden am Server abgewiesen.
 * **Hauskonferenz (entschieden 02.12.):** Freunde lassen sich in eine laufende Hauskonferenz einladen („➕ Freund einladen“); sie erscheinen als eigene Kachel, mit Chat, Medien und Mitschreiben (Zustimmung wie beim Raum-Partner). Technisch: Remote-Freund über die bestehende Remote-Signalisierung, Raum-Freund über seinen festen Raumschlüssel; die Konferenz-Weiterleitung im Haus bindet ihn wie eine weitere Station ein. Persönliche Freunde darf nur ihr Besitzer einladen.
 * **Etappen:** (1) mehrere Remote-Partner + Freundesliste (persönlich/gemeinsam) + Hinzufügen aus dem Verlauf, (2) Raum-Freunde mit Freundschaftsanfrage und dauerhaftem Schlüssel, (3) Freunde in die Hauskonferenz einladen, (4) Einladungslink/QR.
+
+### Live-Übersetzung (ab 1.1.0-beta, Zweig `feature/live-uebersetzung`)
+
+| Prio | Funktion | Ort | Status |
+| :--- | :--- | :--- | :--- |
+| **P1 – Funktion** | Live-Übersetzung im Chat (#440 erweitert): Haussprache (Standard: Sprache von HA), fremdsprachige Nachrichten werden über eine KI-Aufgabe automatisch übersetzt und unter dem Original gezeigt; Menü „Übersetzen“/„Original anzeigen“; Antwort per Knopf in die Sprache des Chats übersetzen (21.12., Maintainer) | Integration + Karte | 🔄 In Arbeit |
+| **P1 – Funktion** | Untertitel im Anruf live übersetzen (#440): fremdsprachige Zeilen des Gegenübers zusätzlich in der Haussprache, Protokoll behält das Gesagte | Karte | 🔄 In Arbeit |

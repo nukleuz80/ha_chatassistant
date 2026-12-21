@@ -559,3 +559,10 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 * **Storage & rights:** In `.storage/chatassistant.friends` (Store) with an owner (HA user ID) or "shared"; the server only hands each user their own and the shared entries. Everyone manages their own friends; anyone may add shared contacts, renaming, removing and blocking there only for administrators (option "Everyone may manage"). Blocked friends are refused by the server.
 * **House conference (decided 12/2):** Friends can be invited to a running house conference ("➕ Invite friend"); they get their own tile, with chat, media and transcription (consent as with the room partner). Technically: remote friend over the existing remote signalling, room friend over their permanent room key; the in-house conference relay adds them like another station. Personal friends can only be invited by their owner.
 * **Stages:** (1) several remote partners + friends list (personal/shared) + adding from history, (2) room friends with friend request and permanent key, (3) invite friends to the house conference, (4) invite link/QR.
+
+### Live translation (from 1.1.0-beta, branch `feature/live-uebersetzung`)
+
+| Prio | Feature | Area | Status |
+| :--- | :--- | :--- | :--- |
+| **P1 – Feature** | Live translation in chat (#440 extended): household language (default: HA language), foreign-language messages are translated automatically via an AI task and shown below the original; menu "Translate"/"Show original"; translate a reply into the chat's language with one tap (12/21, Maintainer) | Integration + Card | 🔄 In progress |
+| **P1 – Feature** | Translate call captions live (#440): the other side's foreign-language lines also shown in the household language, the transcript keeps what was said | Card | 🔄 In progress |
