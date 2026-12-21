@@ -579,6 +579,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Bug** | Listening at the Eufy doorbell has no sound (integration only provides video) (#462) | Integration/Card | 🧪 Test `1.0.0-rc.13` |
 | **P1 – Bug** | Door announcement start cut off (#463) | Integration | 🧪 Test `1.0.0-rc.13` |
 | **P3 – Idea** | Local baby monitor with cry detection (bundled YAMNet, optional Frigate) (#441) | Integration/Card | ✅ Done `v1.0.0-rc.14` |
+| **P2 – Important** | Baby monitor: improve cry detection (breathing pauses, classes, pre-filter threshold, measurement) (#471) | Card/Integration | 🚧 In progress (Codex) |
 | **P3 – Idea** | Sound watcher: detect baby, dog, cat, alarm in parallel (#468) | Integration/Card | 📋 Planned |
 | **P2 – UI** | Tidy up camera/doorbell view into groups (#469) | Card | 📋 Planned |
 | **P3 – Idea** | Layout templates for ChatAssistant (scope open) | Card | 💡 Idea |
