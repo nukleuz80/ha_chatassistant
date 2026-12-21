@@ -627,7 +627,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Wichtig** | USP: Haus-Durchsage mit gesammelten Antworten – nach Babyphone (#479) | Integration + Karte | 📋 Geplant |
 | **P2 – Wichtig** | USP: Haus mit Gedächtnis (durchsuchbare Protokolle, Fragen per Assist, Abendzusammenfassung) – nach Babyphone (#480) | Integration + Karte | 📋 Geplant |
 | **P3 – Idee** | Babyphone Server-Modus: eigene App (ffmpeg + ai-edge-litert + YAMNet + Klassifikator aus #472) am Kamerastream, ohne Tablet; nicht in der Integration, da keine musl-Wheels für HA OS | App/Integration | 💡 Idee |
-| **P3 – Idee** | Dienst für Festnetz-Anrufe per Service Call: Nummer über FRITZ!Box/sipgate wählen, optional Ansage per TTS, Antwort per Tastendruck als Rückgabe/Event (Idee 21.12.) | Integration/Telefon-App | 💡 Idee |
+| **P3 – Idee** | Dienst für Festnetz-Anrufe per Service Call: Nummer wählen, Leitung wählbar (lokale FRITZ!Box oder direkt sipgate.de), optional Ansage per TTS, Antwort per Tastendruck als Rückgabe/Event (Idee 21.12.) | Integration/Telefon-App | 💡 Idee |
 | **P3 – Idee** | Geräuschwächter: Baby, Hund, Katze, Alarm parallel erkennen (#468) | Integration/Karte | 📋 Geplant |
 | **P2 – UI** | Kamera-/Klingel-Ansicht in Gruppen aufräumen (#469) | Karte | 📋 Geplant |
 | **P3 – Idee** | Layout-Vorlagen für ChatAssistant (Umfang offen) | Karte | 💡 Idee |
