@@ -1767,6 +1767,14 @@ _ARRIVED = re.compile(r"bin\s+da[.!]?", re.IGNORECASE)
 _AUDIO_PATH = "/api/chatassistant/xplora/arrival"
 _CLOCK = vol.Any("", vol.Match(r"^(?:[01]\d|2[0-3]):[0-5]\d$"))
 _MINUTES = vol.All(int, vol.Range(min=1, max=1440))
+_STATES = {
+    "BW": "Baden-Württemberg", "BY": "Bayern", "BE": "Berlin", "BB": "Brandenburg",
+    "HB": "Bremen", "HH": "Hamburg", "HE": "Hessen", "MV": "Mecklenburg-Vorpommern",
+    "NI": "Niedersachsen", "NW": "Nordrhein-Westfalen", "RP": "Rheinland-Pfalz",
+    "SL": "Saarland", "SN": "Sachsen", "ST": "Sachsen-Anhalt",
+    "SH": "Schleswig-Holstein", "TH": "Thüringen",
+}
+_CALENDAR = vol.Any("", vol.All(cv.entity_id, vol.Match(r"^calendar\.")))
 _CHECK = {
     vol.Required("enabled"): bool,
     vol.Optional("parents", default=list): vol.All([str], vol.Length(max=2)),
@@ -1777,9 +1785,10 @@ _CHECK = {
     vol.Optional("travel", default=0): vol.All(int, vol.Range(min=0, max=1440)),
     vol.Optional("delay", default=10): _MINUTES,
     vol.Optional("limit", default=60): _MINUTES,
-    vol.Optional("calendar", default=""): vol.Any(
-        "", vol.All(cv.entity_id, vol.Match(r"^calendar\."))
-    ),
+    vol.Optional("calendar", default=""): _CALENDAR,  # Existing any-event filter
+    vol.Optional("holidays", default=False): bool,
+    vol.Optional("region", default=""): vol.Any("", vol.In(_STATES)),
+    vol.Optional("school_calendar", default=""): _CALENDAR,
     vol.Optional("echo", default=""): vol.Any(
         "", vol.All(cv.entity_id, vol.Match(r"^media_player\."))
     ),
@@ -1794,12 +1803,68 @@ async def _check_strings(hass: HomeAssistant, language: str) -> dict[str, str]:
     return {k[len(prefix) :]: v for k, v in strings.items() if k.startswith(prefix)}
 
 
+def _public_holiday(day: date, region: str) -> bool:
+    """Check German holidays observed throughout the selected federal state."""
+    fixed = (day.month, day.day)
+    if fixed in {(1, 1), (5, 1), (10, 3), (12, 25), (12, 26)}:
+        return True
+    regional = {
+        (1, 6): {"BW", "BY", "ST"},
+        (3, 8): {"BE", "MV"},
+        (8, 15): {"SL"},
+        (9, 20): {"TH"},
+        (10, 31): {"BB", "HB", "HH", "MV", "NI", "SN", "ST", "SH", "TH"},
+        (11, 1): {"BW", "BY", "NW", "RP", "SL"},
+    }
+    if region in regional.get(fixed, ()):
+        return True
+    # Buß- und Bettag is the Wednesday before 23 November.
+    if region == "SN" and day.month == 11 and 16 <= day.day <= 22:
+        return day.weekday() == 2
+
+    # Gregorian Easter (Meeus/Jones/Butcher).
+    year = day.year
+    a = year % 19
+    b, c = divmod(year, 100)
+    d, e = divmod(b, 4)
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = divmod(c, 4)
+    offset = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * offset) // 451
+    month, index = divmod(h + offset - 7 * m + 114, 31)
+    delta = (day - date(year, month, index + 1)).days
+    return (
+        delta in (-2, 1, 39, 50)
+        or (region == "BB" and delta in (0, 49))
+        or (delta == 60 and region in {"BW", "BY", "HE", "NW", "RP", "SL"})
+    )
+
+
+def _school_break(hass: HomeAssistant, check: dict[str, Any], day: date) -> bool:
+    """Use only the current HA calendar state, without network I/O."""
+    if not check.get("holidays"):
+        return False
+    if _public_holiday(day, check["region"]):
+        return True
+    if not (calendar := check.get("school_calendar")):
+        return False
+    state = hass.states.get(calendar)
+    if state is None or state.state not in ("on", "off"):
+        _LOGGER.debug("School calendar unavailable, keeping arrival schedule")
+        return False
+    return state.state == "on" and state.attributes.get("all_day") is True
+
+
 def _deadline(
     hass: HomeAssistant, check: dict[str, Any], now: datetime
 ) -> float | None:
     clock = check["plan"][now.weekday()]
-    if not clock or (
-        check["calendar"] and hass.states.is_state(check["calendar"], "on")
+    if (
+        not clock
+        or (check["calendar"] and hass.states.is_state(check["calendar"], "on"))
+        or _school_break(hass, check, now.date())
     ):
         return None
     hour, minute = map(int, clock.split(":"))
@@ -2409,6 +2474,8 @@ async def ws_arrivals(
         try:
             if action == "check":
                 check = msg["check"]
+                if check["holidays"] and not check["region"]:
+                    raise ValueError
                 if check["enabled"] and (
                     len(set(check["parents"]) & parents.keys()) != 2
                     or _ARRIVED.fullmatch(check["phrase"])
@@ -2465,6 +2532,7 @@ async def ws_arrivals(
             "enabled": rule["enabled"],
             "check": rule.get("check"),
             "parents": parents,
+            "regions": _STATES,
             "labels": labels,
             "items": [{k: v for k, v in i.items() if k != "audio"} for i in items],
         },

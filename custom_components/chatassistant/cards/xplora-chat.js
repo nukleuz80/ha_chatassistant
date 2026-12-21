@@ -432,8 +432,16 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             --chat-edge: color-mix(in srgb, var(--primary-color) 24%, var(--divider-color));
           }
           [hidden] { display: none !important; }
-          header { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
-          header label { flex: 1 1 16rem; min-inline-size: 0; }
+          header { display: flex; container-type: inline-size; gap: .375rem; }
+          header select { flex: 1 1 0; min-inline-size: 0; text-overflow: ellipsis; }
+          header > :is(button, a) {
+            display: inline-flex; align-items: center; justify-content: center;
+            gap: .375rem; flex: none; white-space: nowrap; min-inline-size: 44px;
+          }
+          @container (max-width: 46rem) {
+            header > :is(button, a) { inline-size: 44px; padding-inline: 0; }
+            header > :is(button, a) span { display: none; }
+          }
           .watch-caption {
             display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .625rem;
             margin-block-end: .375rem; font-size: .875rem;
@@ -694,7 +702,30 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             min-height: 44px; min-width: 0; flex: 1 1 10rem; max-width: 100%;
             font: inherit; color: var(--primary-text-color); background: var(--card-background-color);
           }
-          .arrivals fieldset { border: 1px solid var(--divider-color); min-width: 0; }
+          .arrivals fieldset, .arrivals :is(select, textarea, input:not([type=checkbox])) {
+            box-sizing: border-box; border: 1px solid var(--divider-color);
+            border-radius: .75rem; min-width: 0; padding: .5rem .625rem;
+          }
+          .arrival-check fieldset { display: grid; gap: .625rem; margin: 0; padding: .75rem; }
+          .arrival-check legend { font-weight: 600; }
+          .arrival-check small { color: var(--secondary-text-color); }
+          .arrival-check .arrival-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+            gap: .625rem; align-items: end;
+          }
+          .arrival-check label:not(.arrival-switch) { display: grid; min-width: 0; gap: .25rem; }
+          .arrival-check :is(input, select) { width: 100%; height: 44px; }
+          .arrival-check .arrival-switch { justify-content: space-between; flex-wrap: nowrap; cursor: pointer; }
+          .arrival-switch input[role=switch] {
+            appearance: none; flex: none; width: 44px; height: 26px; margin: 0; cursor: pointer;
+            border-radius: 1rem; background: var(--secondary-text-color);
+          }
+          .arrival-switch input:checked { background: var(--primary-color); }
+          .arrival-switch input::before {
+            content: ''; display: block; margin: 3px; width: 20px; height: 20px;
+            border-radius: 50%; background: var(--card-background-color);
+          }
+          .arrival-switch input:checked::before { margin-inline-start: 21px; }
           .arrival-items > div { padding-block: .5rem; border-bottom: 1px solid var(--divider-color); }
           .composer {
             margin-block-start: .625rem; padding: .5rem;
@@ -779,8 +810,6 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             }
           }
           @media (max-width: 420px) {
-            header { gap: .5rem; }
-            header label { flex-basis: 100%; }
             li { max-inline-size: 88%; }
             .watch-tabs ha-icon { display: none; }
             .watch-tabs button { font-size: .875rem; padding-inline: .2rem; }
@@ -790,30 +819,30 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             }
           }
         </style>
-        <header>
-          <label>
-            <span class="watch-caption">
-              <span class="watch-label" id="watch-label"></span>
-              <span class="watch-summary">
-                <span class="watch-battery" hidden>
-                  <ha-icon aria-hidden="true"></ha-icon>
-                  <span><span class="watch-battery-percent"></span><span class="watch-charging"></span><span class="watch-battery-age"></span></span>
-                </span>
-                <span class="watch-online" role="img" hidden><ha-icon aria-hidden="true"></ha-icon></span>
-                <span class="watch-updated" hidden><ha-icon icon="mdi:clock-outline" aria-hidden="true"></ha-icon><span></span></span>
-              </span>
+        <span class="watch-caption">
+          <span class="watch-label" id="watch-label"></span>
+          <span class="watch-summary">
+            <span class="watch-battery" hidden>
+              <ha-icon aria-hidden="true"></ha-icon>
+              <span><span class="watch-battery-percent"></span><span class="watch-charging"></span><span class="watch-battery-age"></span></span>
             </span>
-            <select aria-labelledby="watch-label"></select>
-          </label>
-          <button type="button" class="add" hidden></button>
-          <button type="button" class="refresh"></button>
+            <span class="watch-online" role="img" hidden><ha-icon aria-hidden="true"></ha-icon></span>
+            <span class="watch-updated" hidden><ha-icon icon="mdi:clock-outline" aria-hidden="true"></ha-icon><span></span></span>
+          </span>
+        </span>
+        <header>
+          <select aria-labelledby="watch-label"></select>
+          <button type="button" class="refresh">
+            <ha-icon icon="mdi:refresh" aria-hidden="true"></ha-icon><span></span>
+          </button>
           <button type="button" class="call-watch" aria-haspopup="dialog" hidden>
-            <ha-icon icon="mdi:phone-outline" aria-hidden="true"></ha-icon><span></span>
+            <ha-icon icon="mdi:phone" aria-hidden="true"></ha-icon><span></span>
           </button>
           <a class="integration-link" href="/config/integrations/integration/xplora_watch" target="_blank" rel="noopener" hidden>
-            <ha-icon icon="mdi:cog-outline" aria-hidden="true"></ha-icon><span></span>
+            <ha-icon icon="mdi:cog" aria-hidden="true"></ha-icon><span></span>
           </a>
         </header>
+        <button type="button" class="add" hidden></button>
         <dialog class="call-dialog" aria-labelledby="call-title">
           <h3 id="call-title"></h3>
           <p role="status"></p>
@@ -1158,10 +1187,14 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         this.renderedMessages = null;
       }
       this.shadowRoot.querySelector('.watch-label').textContent = texts.watch;
-      this.refreshButton.textContent = texts.refresh;
-      this.integrationLink.querySelector('span').textContent = texts.integrationLink;
+      for (const [action, label] of [
+        [this.refreshButton, texts.refresh], [this.callWatch, texts.callWatch],
+        [this.integrationLink, texts.integrationLink],
+      ]) {
+        action.querySelector('span').textContent = action.title = label;
+        action.setAttribute('aria-label', label);
+      }
       this.integrationLink.hidden = getHass?.()?.user?.is_admin !== true;
-      this.callWatch.querySelector('span').textContent = texts.callWatch;
       this.callDialog.querySelector('h3').textContent = texts.callOptions;
       this.callClose.textContent = texts.closeCall;
       this.tabs.setAttribute('aria-label', texts.watch);
@@ -1426,8 +1459,8 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         btn.onclick = click;
         return btn;
       };
-      const input = (parent, label, type) => {
-        const field = add(add(parent, 'label', label), 'input');
+      const input = (parent, label, type, cls = '') => {
+        const field = add(add(parent, 'label', label, cls), 'input');
         field.type = type;
         return field;
       };
@@ -1484,55 +1517,90 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       const labels = Array.from({ length: 7 }, (_, i) =>
         new Date(2024, 0, 1 + i).toLocaleDateString(this.locale, { weekday: 'short' }));
       const checks = labels.map(label => input(days, label, 'checkbox'));
-      const buildCheck = ({ check, parents, labels: l }) => {
+      const buildCheck = ({ check, parents, regions, labels: l }) => {
         checkPanel.replaceChildren();
-        const editor = add(checkPanel, 'form');
-        const active = input(editor, l.enable, 'checkbox');
-        active.checked = !!check?.enabled;
-        add(editor, 'small', l.hint);
+        const editor = add(checkPanel, 'form', '', 'arrival-check');
+        const group = title => {
+          const section = add(editor, 'fieldset');
+          add(section, 'legend', title);
+          return section;
+        };
+        const toggle = (parent, title, checked) => {
+          const field = input(parent, title, 'checkbox', 'arrival-switch');
+          field.setAttribute('role', 'switch');
+          field.checked = !!checked;
+          return field;
+        };
+        add(editor, 'div', l.hint);
+        const active = toggle(editor, l.enable, check?.enabled);
+        const accounts = l.parents ? group(l.parents) : editor;
+        if (l.access) add(accounts, 'small', l.access);
+        const parentGrid = l.parents ? add(accounts, 'div', '', 'arrival-grid') : accounts;
         const users = [0, 1].map(i => {
           const label = l.parent + ' ' + (i + 1);
-          const select = add(add(editor, 'label', label), 'select');
+          const select = add(add(parentGrid, 'label', label), 'select');
           select.add(new Option('—', ''));
           for (const [id, name] of Object.entries(parents)) select.add(new Option(name, id));
           select.value = check?.parents[i] || '';
           return select;
         });
-        const week = add(editor, 'fieldset', '', 'arrival-row');
-        add(week, 'legend', l.plan);
+        const schedule = group(l.plan);
+        add(schedule, 'small', l.days);
+        const week = add(schedule, 'div', '', 'arrival-grid');
         const plan = labels.map((label, i) => {
           const field = input(week, label, 'time');
           field.value = check?.plan[i] || '';
           return field;
         });
         const fields = {};
+        const entity = (parent, key, domain) => {
+          const field = fields[key] = choices(l[key], domain, [['—', '']], parent);
+          const value = check?.[key] || '';
+          if (value && !states[value]) field.add(new Option(value, value));
+          field.value = value;
+          return field;
+        };
+        // Older backends only accept the original calendar field.
+        const breaks = regions ? group(l.breaks) : editor;
+        if (regions) {
+          const holidays = fields.holidays = toggle(breaks, l.holidays, check?.holidays);
+          const region = fields.region = add(add(breaks, 'label', l.region), 'select');
+          region.add(new Option('—', ''));
+          for (const [code, name] of Object.entries(regions)) region.add(new Option(name, code));
+          region.value = check?.region || '';
+          region.required = true;
+          const calendar = entity(breaks, 'school_calendar', 'calendar');
+          holidays.onchange = () => { region.disabled = calendar.disabled = !holidays.checked; };
+          holidays.onchange();
+          add(breaks, 'small', l.source);
+        }
+        if (!regions || check?.calendar) entity(breaks, 'calendar', 'calendar');
+        const timing = l.timing ? group(l.timing) : editor;
+        const minutes = add(timing, 'div', '', 'arrival-grid');
         for (const [key, initial] of Object.entries({ buffer: 15, travel: 0, delay: 10, limit: 60 })) {
-          const field = fields[key] = input(editor, l[key], 'number');
+          const field = fields[key] = input(minutes, l[key], 'number');
           field.min = ['delay', 'limit'].includes(key) ? 1 : 0;
           field.max = 1440;
           field.required = true;
           field.value = check?.[key] ?? initial;
         }
         for (const key of ['phrase', 'question']) {
-          const field = fields[key] = input(editor, l[key], 'text');
+          const field = fields[key] = input(timing, l[key], 'text');
           field.maxLength = 280;
           field.value = check?.[key] || l['default_' + key];
         }
-        for (const [key, domain] of [['calendar', 'calendar'], ['echo', 'media_player']]) {
-          const field = fields[key] = choices(l[key], domain, [['—', '']], editor);
-          const value = check?.[key] || '';
-          if (value && !states[value]) field.add(new Option(value, value));
-          field.value = value;
-        }
+        entity(timing, 'echo', 'media_player');
         add(editor, 'button', t.scheduleSave).type = 'submit';
         editor.onsubmit = event => {
           event.preventDefault();
           const data = {
-            enabled: active.checked, parents: users.map(field => field.value).filter(Boolean),
+            enabled: active.checked,
+            parents: users.map(field => field.value).filter(Boolean),
             plan: plan.map(field => field.value),
           };
           for (const [key, field] of Object.entries(fields)) {
-            data[key] = field.type === 'number' ? Number(field.value) : field.value;
+            if (field.type === 'checkbox') data[key] = field.checked;
+            else data[key] = field.type === 'number' ? Number(field.value) : field.value;
           }
           return run('check', { check: data });
         };
