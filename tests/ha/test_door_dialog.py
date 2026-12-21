@@ -747,6 +747,18 @@ async def test_talkback_service(hass: HomeAssistant) -> None:
         await hass.config_entries.async_unload(entry.entry_id)
 
 
+@pytest.mark.parametrize("pipe", ["stdin", "stdout"])
+async def test_live_missing_pipe(hass: HomeAssistant, pipe: str) -> None:
+    """Fail before opening the microphone if FFmpeg lacks a pipe."""
+    device = door_audio.Eufy(hass, MagicMock(), "test")
+    started = MagicMock()
+    with patch.object(device, "stream"), patch.object(door_audio, "ffmpeg") as encoder:
+        setattr(encoder.return_value.__aenter__.return_value, pipe, None)
+        with pytest.raises(RuntimeError, match="Missing FFmpeg talkback pipe"):
+            await device.live(asyncio.Queue(), started)
+    started.assert_not_called()
+
+
 async def test_live_lead_in(hass: HomeAssistant) -> None:
     """Prepend silent mono s16le samples once per microphone stream."""
     device = door_audio.Eufy(hass, MagicMock(), "test")

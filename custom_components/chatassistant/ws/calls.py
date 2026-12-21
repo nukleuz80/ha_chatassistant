@@ -382,8 +382,11 @@ class _EufyVisit(DoorVisit):
             if previous:
                 # The autonomous dialog owns the device until its cleanup finishes.
                 await asyncio.shield(asyncio.gather(previous, return_exceptions=True))
+            data = None
             if reply:
                 pipeline = door_dialog.get_pipeline(self.hass, settings["pipeline"])
+                if pipeline.tts_engine is None or pipeline.tts_language is None:
+                    raise ValueError
                 speaker = door_dialog.get_speaker(self.hass, pipeline.tts_engine)
                 options = {"voice": pipeline.tts_voice} if pipeline.tts_voice else {}
                 async with asyncio.timeout(10):
@@ -397,7 +400,7 @@ class _EufyVisit(DoorVisit):
             async with door_audio.open_audio(self.hass, settings) as audio:
                 if self.manager.visit is not self:
                     return
-                if reply:
+                if data is not None:
                     await audio.play(data, lambda: None)
                 else:
                     await audio.live(self.packets, self.on_air)
