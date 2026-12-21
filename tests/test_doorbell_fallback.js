@@ -415,6 +415,87 @@ test("timer starts the door microphone once and takeover relays PCM in both dire
   }
 });
 
+function cameraMarkup() {
+  const context = {
+    customElements: { get: () => true }, HTMLElement: class {}, navigator: {},
+    URLSearchParams, setTimeout, clearTimeout,
+  };
+  vm.runInNewContext(source + "\nthis.Card = ChatAssistantCard; this.Dock = ChatAssistantDock;", context);
+  context.window = { AudioContext: class {} };
+  context.navigator.mediaDevices = { getUserMedia() {} };
+  const card = {
+    _rt: { dock: {} }, _hass: { user: { is_admin: true } }, _cameraHistoryKey: () => "history",
+  };
+  const render = camera => context.Card.prototype._cameraTabHtml.call(card, camera);
+  return { context, card, render };
+}
+
+test("camera groups keep fullscreen in the picture and gate talk, replies and unlock", () => {
+  const { render, context, card } = cameraMarkup();
+  const bell = { kind: "doorbell", can_talk: true, talkback: true, has_unlock: true };
+  const html = render(bell);
+  assert.match(html, /id="cameraFullscreen" aria-label="Vollbild"[^]*?<\/button>\s*<\/div>/);
+  assert.match(html, /ca-section-title">Gegensprechen[^]*?Experimentell[^]*?id="cameraSound"/);
+  assert.match(html, /id="cameraTalk"[^>]*aria-pressed="false"\s*>/);
+  assert.match(html, /<ha-switch id="cameraHalfDuplex"/);
+  assert.match(html, /ca-section-title">Kurzantworten[^]*?id="cameraQuick"/);
+  assert.match(html, /ca-section-title">Tür<\/div>\s*<button[^>]*id="cameraUnlock"/);
+  assert.match(html, /ca-camera-history ca-set-group[^]*?ca-section-title" id="cameraHistoryTitle"/);
+
+  const limited = render({ kind: "doorbell", can_talk: false });
+  assert.match(limited, /id="cameraTalk"[^>]*hidden/);
+  assert.doesNotMatch(limited, /cameraQuick|cameraUnlock|Kurzantworten/);
+  assert.doesNotMatch(render({ kind: "camera" }), /cameraTalk|cameraHalfDuplex|cameraHistoryTitle/);
+  context.navigator.mediaDevices = undefined;
+  assert.doesNotMatch(render(bell), /cameraTalk/);
+  card._hass.user.is_admin = false;
+  assert.doesNotMatch(render(bell), /cameraQuick/);
+});
+
+test("popup groups keep the sound binding and hide the door action without a script", () => {
+  const { context } = cameraMarkup();
+  const layer = { querySelector: () => ({}) };
+  const dock = {
+    shadowRoot: { getElementById: () => layer }, _doorbell: { title: "Test" }, _renderDoorbellTabs() {},
+  };
+  const render = () => context.Dock.prototype._renderDoorbell.call(dock);
+  render();
+  assert.match(layer.innerHTML, /id="ringTalkback"[^]*?Gegensprechen[^]*?id="cameraSound"[^]*?Kurzantworten/);
+  assert.match(layer.innerHTML, /id="doorbellOpen" hidden/);
+  dock._doorbell.unlock_script = true;
+  render();
+  assert.match(layer.innerHTML, /id="doorbellOpen"\s*>/);
+});
+
+test("popup binds the discovered speaker and preserves the quick reply order", async () => {
+  const { context } = cameraMarkup();
+  context.document = { createElement: () => ({}) };
+  const camera = {
+    id: "bell", talkback: true, listen: true, can_talk: true,
+    quick: ["Komme gleich", "Bitte morgen wiederkommen", "Ich übernehme"],
+  };
+  const talk = { hidden: true, querySelector: () => ({}) };
+  const buttons = [];
+  const quick = { append: btn => buttons.push(btn), querySelectorAll: () => buttons };
+  const host = {
+    isConnected: true,
+    querySelector: selector => ({ "#cameraTalk": talk, "#cameraQuick": quick })[selector],
+  };
+  let selection;
+  const dock = {
+    _rt: { state: { _hass: { user: { is_admin: true } } }, cameras: [camera] },
+    _doorbellVideoSession: { _syncSound() {} },
+    _bindTalkback: context.Dock.prototype._bindTalkback,
+    _watchVisit: (_, live) => { selection = live.index; },
+  };
+  await context.Dock.prototype._ringTalkback.call(dock, host, camera.id);
+  assert.equal(talk.hidden, false);
+  assert.equal(typeof talk.onclick, "function");
+  assert.deepEqual(buttons.map(btn => btn.textContent), camera.quick);
+  buttons[2].onclick();
+  assert.equal(selection, 2);
+});
+
 function makeSoundEngine() {
   const fixture = makeEngine();
   const { engine, context } = fixture;
@@ -441,10 +522,12 @@ test("popup disables listening without audio and respects half duplex on a late 
     srcObject: { getAudioTracks: () => [] } });
   engine._watchDoorbellPlayer();
   assert.equal(button.disabled, true);
+  assert.equal(button.hidden, true);
   assert.equal(button.title, "Kamera liefert keinen Ton");
   video.srcObject.getAudioTracks = () => [{ readyState: "live" }];
   engine._watchDoorbellPlayer();
   assert.equal(button.disabled, false);
+  assert.equal(button.hidden, false);
   button.dispatchEvent(new Event("click"));
   assert.equal(video.muted, false);
   engine.speaking = true;
@@ -458,6 +541,7 @@ test("popup disables listening without audio and respects half duplex on a late 
   video.srcObject.getAudioTracks = () => [{ readyState: "ended" }];
   engine._watchDoorbellPlayer();
   assert.equal(button.disabled, true);
+  assert.equal(button.hidden, true);
   assert.equal(video.muted, true);
 });
 
@@ -489,6 +573,7 @@ for (const popup of [true, false]) {
     } });
     engine.bindSound("station", true);
     assert.equal(button.disabled, false);
+    assert.equal(button.hidden, false);
     assert.equal(onMessage, undefined);
     button.dispatchEvent(new Event("click"));
     await new Promise(resolve => setImmediate(resolve));
@@ -506,6 +591,7 @@ for (const popup of [true, false]) {
     if (popup) {
       onMessage({ ended: true });
       assert.equal(button.disabled, true);
+      assert.equal(button.hidden, true);
     } else {
       button.dispatchEvent(new Event("click"));
       assert.equal(button["aria-pressed"], "false");
