@@ -183,6 +183,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         manager.update_config(options)
         monitors = manager.babyphones
         monitors.configure(options.get("babyphone", {}))
+        entry.async_on_unload(
+            hass.bus.async_listen("mobile_app_notification_action", monitors.push_action)
+        )
         if monitors.frigate_mode == "trigger":
             entry.async_on_unload(
                 async_track_state_change_event(

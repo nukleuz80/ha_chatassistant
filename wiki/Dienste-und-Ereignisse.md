@@ -60,6 +60,26 @@ data:
 
 ---
 
+### `chatassistant.babyphone_retrain`
+
+Nur für Administratoren, ohne Felder. Home Assistant trainiert die gemeinsame Weinerkennung lokal nach jeweils 40 neuen Fenstern oder auf Abruf. Mindestens zwei Rückmeldungen sind nötig. Die neueste und jede fünfte frühere Rückmeldung dienen der Prüfung. Ausgangspunkt und Anker sind die ausgelieferten Gewichte. Bei höherem Prüfverlust bleiben die bisherigen Gewichte aktiv. Die Babyphone-Ansicht an der Kamera zeigt die Ablehnung an.
+
+```yaml
+action: chatassistant.babyphone_retrain
+```
+
+Die erste Bewertung eines YAMNet-Alarms zählt. Sie gilt nur bis zum nächsten Alarm oder Sitzungsende. Die Kamera sendet ausschließlich bewertete Merkmalsvektoren (1.024 Zahlen pro Fenster) über den angemeldeten WebSocket. Home Assistant speichert sie lokal in `.storage` und entfernt die ältesten ab 2.000 Beispielen. Kein Ton wird gespeichert. Die Merkmale gehen weder an eine KI noch an Dritte. Die Diagnose enthält nur die Anzahl je Bewertung, den letzten Trainingszeitpunkt und das Prüfergebnis (`accepted`, `rejected` oder `insufficient`). Fehlt NumPy, meldet die Diagnose `unavailable`. Die Erkennung läuft mit den bisherigen Gewichten weiter.
+
+### `chatassistant.babyphone_reset`
+
+Nur für Administratoren, ohne Felder. Löscht für alle Räume Beispiele, Prüfergebnis und persönliche Gewichte. Die Kameras verwenden wieder die mitgelieferten Gewichte. Dieselbe Aktion gibt es im Babyphone-Menü unter **Gelerntes zurücksetzen**.
+
+```yaml
+action: chatassistant.babyphone_reset
+```
+
+---
+
 ### `chatassistant.set_dnd`
 
 Schaltet den Modus „Bitte nicht stören“ für eine verbundene lokale Station ein oder aus.

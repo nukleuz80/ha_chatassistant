@@ -51,6 +51,10 @@ On start, the camera station loads the bundled YAMNet model locally. Loud sounds
 
 Adjust sensitivity, minimum duration and alert interval as needed. You can enable the active and noise (5 seconds) binary sensors on the hub. Administrators can use [`chatassistant.babyphone`](https://github.com/nukleuz80/ha_chatassistant/wiki/Services-and-Events#chatassistantbabyphone) to start and stop the monitor and optionally send a generic alert via phone push, Xplora or Echo. These external channels are off by default.
 
+**Local training.** When an administrator starts the monitor, selected stations and phones can rate the latest YAMNet alert with **Correct** or **False alarm**. **Crying was missed** marks the windows analysed in the last ten seconds. The pre-filter can exclude very quiet sounds.
+
+The camera holds about 15 seconds of YAMNet features (embeddings) and the latest alert in memory. Only feedback sends features to Home Assistant. Its `.storage` keeps up to 2,000 examples with the label, time and camera station as room, plus personal weights. No audio is recorded. Features never go to third parties or AI services and are excluded from diagnostic downloads. [Training and reset](https://github.com/nukleuz80/ha_chatassistant/wiki/Services-and-Events#chatassistantbabyphone_retrain) are also available as admin actions.
+
 ## Autonomous door assistant
 
 **🧪 Experimental** · This feature is new and its behavior may change. We welcome [feedback via GitHub Issues](https://github.com/nukleuz80/ha_chatassistant/issues/new).

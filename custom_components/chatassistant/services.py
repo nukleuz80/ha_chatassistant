@@ -143,6 +143,12 @@ def _local_station(manager: SessionManager, station_id: str) -> StationInfo:
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the service actions (once, in async_setup)."""
 
+    async def handle_learning(call: ServiceCall) -> None:
+        await _manager(hass).babyphones.learn(reset=call.service == "babyphone_reset")
+
+    for action in ("babyphone_retrain", "babyphone_reset"):
+        async_register_admin_service(hass, DOMAIN, action, handle_learning)
+
     async def handle_babyphone(call: ServiceCall) -> None:
         monitors = _manager(hass).babyphones
         station = call.data["station_id"]
