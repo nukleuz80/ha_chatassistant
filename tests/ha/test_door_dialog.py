@@ -19,8 +19,10 @@ import wave
 
 import pytest
 from test_live_doorbell import _setup
+from test_live_transcripts import Card, _card
 
 from custom_components.chatassistant import door_audio, door_dialog, door_flow
+from custom_components.chatassistant.const import CONF_DOORBELL_PROFILES
 from custom_components.chatassistant.doorbell import DoorbellManager
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
@@ -2217,3 +2219,134 @@ async def test_quick_reply(
         finally:
             await hass.config_entries.async_unload(entry.entry_id)
             assert manager._action_unsub is None
+
+
+async def test_monitor_metadata_and_isolation(hass: HomeAssistant) -> None:
+    """Ignore other devices and prefer packet metadata over stream metadata."""
+    ws = AsyncMock()
+    device = door_audio.Eufy(hass, ws, "test")
+    started = {
+        "source": "device",
+        "serialNumber": "test",
+        "event": "livestream started",
+    }
+    audio = {**started, "event": "livestream audio data", "buffer": {"data": [1, 2]}}
+    ws.receive_json.side_effect = [
+        {"type": "event", "event": {**started, "metadata": {"audioCodec": "AAC_LC"}}},
+        {"type": "event", "event": {**audio, "serialNumber": "other"}},
+        {"type": "event", "event": audio},
+        {"type": "event", "event": {**audio, "metadata": {"audioCodec": "unknown"}}},
+    ]
+    writer = MagicMock(drain=AsyncMock())
+    with pytest.raises(ValueError):
+        await device.feed_audio(writer)
+    writer.write.assert_called_once_with(b"\x01\x02")
+
+
+async def test_monitor_subscription(hass: HomeAssistant) -> None:
+    """Joining a shared stream never touches talkback or sends stop."""
+    ws = AsyncMock()
+    ws.receive_json.side_effect = [
+        {"type": "result", "messageId": "1", "success": True, "result": {}},
+        {
+            "type": "event",
+            "event": {
+                "source": "device",
+                "serialNumber": "test",
+                "event": "livestream started",
+            },
+        },
+    ]
+    device = door_audio.Eufy(hass, ws, "test")
+    reader = asyncio.StreamReader()
+    reader.feed_data(bytes(2000))
+    packets: asyncio.Queue[bytes] = asyncio.Queue()
+
+    @asynccontextmanager
+    async def decoder(fmt: str) -> AsyncIterator[asyncio.StreamReader]:
+        assert fmt == "s16le"
+        yield reader
+
+    with patch.object(device, "decoded_audio", decoder):
+        async with asyncio.TaskGroup() as group:
+            task = group.create_task(device.monitor(packets.put_nowait))
+            async with asyncio.timeout(2):
+                assert await packets.get() == bytes(2000)
+            task.cancel()
+    ws.send_json.assert_awaited_once_with(
+        {"command": "device.start_livestream", "serialNumber": "test", "messageId": "1"}
+    )
+
+
+@pytest.mark.parametrize("fail", [False, True])
+async def test_listen_ws(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_access_token: str,
+    fail: bool,
+) -> None:
+    """Only admins on the authorized station can receive the private audio."""
+    profile = {
+        **PROFILE,
+        "adapter": "eufy",
+        "assistant": {"url": "ws://example.test", "serial": "test"},
+    }
+    entry = await _setup(hass, **{CONF_DOORBELL_PROFILES: [profile]})
+    admin = await _card(hass_ws_client, "st_audio", "Audio")
+    guest = Card(
+        await hass_ws_client(access_token=hass_read_only_access_token), "st_guest"
+    )
+    assert (
+        await guest.cmd(
+            "chatassistant/register", station_id=guest.station_id, name="Guest"
+        )
+    )["success"]
+
+    async def camera(card: Card) -> dict[str, Any]:
+        result = await card.cmd("chatassistant/cameras", station_id=card.station_id)
+        return result["result"]["cameras"][0]
+
+    async def listen(card: Card, **extra: Any) -> dict[str, Any]:
+        return await card.cmd(
+            "chatassistant/camera_prepare",
+            station_id=card.station_id,
+            profile_id="front",
+            listen=True,
+            **extra,
+        )
+
+    assert (await camera(admin))["listen"]
+    assert not (await camera(guest)).get("listen")
+    assert not (await listen(guest))["success"]
+    assert not (await listen(admin, talkback="live"))["success"]
+    sent, closed = asyncio.Event(), asyncio.Event()
+
+    async def monitor(send: Callable[[bytes], None]) -> None:
+        send(b"\x00\x01")
+        sent.set()
+        if fail:
+            raise ConnectionError
+        await asyncio.Future()
+
+    @asynccontextmanager
+    async def opened(*args: Any) -> AsyncIterator[Any]:
+        try:
+            yield SimpleNamespace(monitor=monitor)
+        finally:
+            closed.set()
+
+    with patch.object(door_audio, "connection", opened):
+        reply = await listen(admin)
+        assert reply["success"]
+        async with asyncio.timeout(3):
+            await sent.wait()
+            await admin.drain()
+            await guest.drain()
+            assert {"pcm": "AAE="} in admin.events
+            assert not any("pcm" in event for event in guest.events)
+            assert ({"ended": True} in admin.events) is fail
+            assert (await admin.cmd("unsubscribe_events", subscription=reply["id"]))[
+                "success"
+            ]
+            await closed.wait()
+    await hass.config_entries.async_unload(entry.entry_id)

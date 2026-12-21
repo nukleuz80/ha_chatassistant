@@ -414,3 +414,104 @@ test("timer starts the door microphone once and takeover relays PCM in both dire
     assert.equal(stopped, true);
   }
 });
+
+function makeSoundEngine() {
+  const fixture = makeEngine();
+  const { engine, context } = fixture;
+  context.window = new EventTarget();
+  const half = new EventTarget();
+  const button = Object.assign(new EventTarget(), {
+    setAttribute(name, value) { this[name] = value; },
+    querySelector() { return this; },
+  });
+  const query = engine.shadowRoot.querySelector;
+  engine.shadowRoot.querySelector = sel => ({
+    "#cameraSound": button, "#cameraHalfDuplex": half,
+  })[sel] || query(sel);
+  return { ...fixture, half, button };
+}
+
+test("popup disables listening without audio and respects half duplex on a late track", async () => {
+  const { engine, children, button, half } = makeSoundEngine();
+  engine.bindSound("station", false);
+  await engine._mountDoorbellPlayer();
+  assert.equal(children[0].config.media, "video,audio");
+  const video = children[0].video;
+  Object.assign(video, { paused: false, readyState: 4, currentTime: 1,
+    srcObject: { getAudioTracks: () => [] } });
+  engine._watchDoorbellPlayer();
+  assert.equal(button.disabled, true);
+  assert.equal(button.title, "Kamera liefert keinen Ton");
+  video.srcObject.getAudioTracks = () => [{ readyState: "live" }];
+  engine._watchDoorbellPlayer();
+  assert.equal(button.disabled, false);
+  button.dispatchEvent(new Event("click"));
+  assert.equal(video.muted, false);
+  engine.speaking = true;
+  half.checked = true;
+  half.dispatchEvent(new Event("change"));
+  assert.equal(video.muted, true);
+  assert.equal(button["aria-pressed"], "true");
+  engine.speaking = false;
+  engine._syncSound();
+  assert.equal(video.muted, false);
+  video.srcObject.getAudioTracks = () => [{ readyState: "ended" }];
+  engine._watchDoorbellPlayer();
+  assert.equal(button.disabled, true);
+  assert.equal(video.muted, true);
+});
+
+for (const popup of [true, false]) {
+  test(`Eufy audio in ${popup ? "popup" : "camera tab"} is opt-in and released on end`, async () => {
+    const { engine, context, button, half } = makeSoundEngine();
+    let onMessage, unsubscribed, closed;
+    const starts = [];
+    context.atob = atob;
+    context.window.AudioContext = context.AudioContext = class {
+      currentTime = 0;
+      createGain() { return { gain: {}, connect() {} }; }
+      async resume() {}
+      async close() { closed = true; }
+      createBuffer() { return { duration: .0625, getChannelData: () => new Float32Array(1000) }; }
+      createBufferSource() { return { connect() {}, start(at) { starts.push(at); } }; }
+    };
+    engine._nativeCamera = !popup;
+    engine._doorbell[popup ? "profile_id" : "id"] = "mock";
+    engine._getHass = () => ({ connection: {
+      async subscribeMessage(receive, request) {
+        assert.equal(request.type, "chatassistant/camera_prepare");
+        assert.equal(request.station_id, "station");
+        assert.equal(request.profile_id, "mock");
+        assert.equal(request.listen, true);
+        onMessage = receive;
+        return async () => { unsubscribed = true; };
+      },
+    } });
+    engine.bindSound("station", true);
+    assert.equal(button.disabled, false);
+    assert.equal(onMessage, undefined);
+    button.dispatchEvent(new Event("click"));
+    await new Promise(resolve => setImmediate(resolve));
+    onMessage({ pcm: "AAE=" });
+    assert.deepEqual(starts, [.08]);
+    engine.speaking = true;
+    half.checked = true;
+    half.dispatchEvent(new Event("change"));
+    onMessage({ pcm: "AAE=" });
+    assert.equal(starts.length, 1);
+    half.checked = false;
+    half.dispatchEvent(new Event("change"));
+    onMessage({ pcm: "AAE=" });
+    assert.equal(starts.length, 2);
+    if (popup) {
+      onMessage({ ended: true });
+      assert.equal(button.disabled, true);
+    } else {
+      button.dispatchEvent(new Event("click"));
+      assert.equal(button["aria-pressed"], "false");
+    }
+    assert.ok(unsubscribed && closed);
+    onMessage({ pcm: "AAE=" });
+    assert.equal(starts.length, 2);
+  });
+}
