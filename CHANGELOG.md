@@ -5,6 +5,14 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.12] - 2026-12-21
+
+### 🐛 Bug fixes
+- The **"Open door"** button in the camera view is back when the door assistant runs in autonomous mode. AI and push notification still cannot open the door.
+- **Talk** and **quick replies** now work directly with Eufy doorbells in the camera view and the ring window, without a separate door station. Talking takes over from the door assistant. Admins only.
+
+---
+
 ## [1.0.0-rc.11] - 2026-12-21
 
 ### 🎨 Design

@@ -5,6 +5,14 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.12] - 2026-12-21
+
+### 🐛 Fehlerbehebungen
+- Der Knopf **„Tür öffnen“** in der Kamera-Ansicht ist wieder da, auch wenn der Türassistent auf „autonom“ steht. KI und Push-Nachricht können die Tür weiterhin nicht öffnen.
+- **Sprechen** und **Kurztexte** gibt es bei Eufy-Klingeln jetzt direkt in der Kamera-Ansicht und im Klingelfenster, ohne eigene Tür-Station. Wer spricht, übernimmt das Gespräch vom Türassistenten. Nur für Admins.
+
+---
+
 ## [1.0.0-rc.11] - 2026-12-21
 
 ### 🎨 Design

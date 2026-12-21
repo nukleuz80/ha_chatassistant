@@ -612,3 +612,5 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Design** | Xplora-Ansicht: Uhrauswahl, Aktualisieren, Anrufen und Integration-Link in einer Zeile, schmal nur Symbole (Jan 21.12.) | Karte | 🧪 Test `1.0.0-rc.10` |
 | **P2 – Funktion** | Ankunft zu Hause: Ferien und Feiertage je Bundesland berücksichtigen, Formular mit Kurzbeschreibung, Gruppen und HA-Feldern (Jan 21.12.) | Integration + Karte | 🧪 Test `1.0.0-rc.10` |
 | **P2 – Design** | Klingel-Popup und Klingel-Ansichten im normalen HA-Grunddesign statt iPhone-Stil; Funktionen bleiben (Jan 21.12., #456) | Karte | 🧪 Test `1.0.0-rc.11` |
+| **P1 – Fehler** | Türöffner-Knopf fehlt in der Kamera-Ansicht bei autonomem Türassistenten (#458) | Integration | 🧪 Test `1.0.0-rc.12` |
+| **P1 – Fehler** | Sprechen und Kurztexte fehlen in der Kamera-Ansicht bei Eufy-Klingel mit Türassistent (#459) | Integration/Karte | 🧪 Test `1.0.0-rc.12` |
