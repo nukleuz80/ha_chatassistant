@@ -8599,11 +8599,12 @@ class ChatAssistantDock extends HTMLElement {
         .doorbell-actions, .ring-actions {
           display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px;
         }
-        #doorVisit:not(:empty) { padding: 8px; }
+        #doorVisit:not(:empty), #ringTalkback:not(:empty) { padding: 8px; }
+        #ringTalkback button { max-width: calc(100% - 6px); overflow-wrap: anywhere; }
         #doorVisit [role=log] {
           max-height: 20dvh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
         }
-        #doorVisit button {
+        #doorVisit button, #ringTalkback button {
           min-height: 44px; min-width: 44px; margin: 3px; border: 0; border-radius: var(--ca-r-sm); padding: 8px;
           color: var(--ca-on-accent); background: var(--ca-primary-fill); cursor: pointer; font: inherit;
         }
@@ -8822,6 +8823,57 @@ class ChatAssistantDock extends HTMLElement {
     if (this._rt) this._rt.state._doorbell = this._doorbell;
   }
 
+  _bindTalkback(view, talk, quick) {
+    const camera = view.camera;
+    const start = index => {
+      if (view.live) return view.live.dispose();
+      const label = talk?.querySelector('span');
+      const buttons = quick?.querySelectorAll('button') || [];
+      const reset = () => {
+        view.live = null;
+        if (talk) talk.setAttribute('aria-pressed', 'false');
+        if (label) label.textContent = caT('Sprechen');
+        buttons.forEach(btn => { btn.disabled = false; });
+      };
+      buttons.forEach(btn => { btn.disabled = true; });
+      if (label) label.textContent = caT('Abbrechen');
+      view.live = {
+        profile_id: camera.id, talkback: camera.talkback, index,
+        onAir: () => {
+          talk.setAttribute('aria-pressed', 'true');
+          label.textContent = caT('Stoppen');
+        },
+        onEnd: reset,
+      };
+      void this._watchVisit(null, view.live);
+    };
+    if (talk) talk.onclick = () => start();
+    camera.quick?.forEach((text, index) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip-btn';
+      btn.textContent = text;
+      btn.onclick = () => start(index);
+      quick.append(btn);
+    });
+  }
+
+  async _ringTalkback(host, profileId) {
+    if (!this._rt.state._hass?.user?.is_admin) return;
+    if (!this._rt.cameras?.some(camera => camera.id === profileId)) {
+      await this._rt.refreshCameras();
+    }
+    const camera = this._rt.cameras?.find(item => item.id === profileId);
+    if (!host.isConnected || !camera?.talkback) return;
+    const view = { camera };
+    this._ringAudio = view;
+    host.innerHTML = `
+      ${window.AudioContext && navigator.mediaDevices?.getUserMedia
+        ? `<button type="button" aria-pressed="false"><span>${caT('Sprechen')}</span></button>` : ''}
+      <span role="group" aria-label="${caT('Kurztexte')}"></span>`;
+    this._bindTalkback(view, host.querySelector('button'), host.querySelector('[role=group]'));
+  }
+
   async _watchVisit(host, live = null) {
     const { _hass: hass, _stationId: station_id } = this._rt.state;
     const event_id = live ? live.event_id || '' : this._doorbell.event_id;
@@ -8863,7 +8915,7 @@ class ChatAssistantDock extends HTMLElement {
     };
     if (live) {
       live.dispose = dispose;
-      live.timer = setTimeout(() => fail(), 12000);
+      live.timer = setTimeout(() => fail(), live.index == null ? 12000 : 45000);
     } else this._disposeVisit = dispose;
     hass.connection.addEventListener?.('disconnected', dispose);
     window.addEventListener('pagehide', dispose);
@@ -8940,6 +8992,7 @@ class ChatAssistantDock extends HTMLElement {
           request.event_id = state.event_id;
           phase = state.phase;
           if (phase === 'connecting') return;
+          if (phase === 'failed') return fail();
           if (phase !== 'intercom') return dispose();
           clearTimeout(live.timer);
           if (live.profile_id && state.speaking && !transmitting) {
@@ -9056,14 +9109,19 @@ class ChatAssistantDock extends HTMLElement {
       } catch { fail(); }
     };
     try {
-      if (live) {
+      if (live && live.index == null) {
         context = new AudioContext({ sampleRate: 16000 });
         await context.resume();
         if (disposed) return;
       }
-      const action = live?.profile_id
-        ? { action: 'live', profile_id: live.profile_id } : { action: 'watch' };
-      unsubscribe = await hass.connection.subscribeMessage(update, { ...request, ...action });
+      const subscription = live?.talkback
+        ? {
+            type: 'chatassistant/camera_prepare', station_id, profile_id: live.profile_id,
+            talkback: live.index == null ? 'live' : 'quick', index: live.index,
+          }
+        : { ...request, ...(live?.profile_id
+            ? { action: 'live', profile_id: live.profile_id } : { action: 'watch' }) };
+      unsubscribe = await hass.connection.subscribeMessage(update, subscription);
       if (disposed) await unsubscribe();
     } catch {
       if (live) fail();
@@ -9088,6 +9146,7 @@ class ChatAssistantDock extends HTMLElement {
           ${caCameraStatusHtml()}
         </div>
         <div id="doorVisit"></div>
+        <div id="ringTalkback"></div>
         <div class="doorbell-actions">
           <button type="button" class="doorbell-btn open" id="doorbellOpen">
             <ha-icon icon="mdi:door-open"></ha-icon> ${caT('Tür öffnen')}
@@ -9100,6 +9159,9 @@ class ChatAssistantDock extends HTMLElement {
     layer.hidden = false;
     if (this._doorbell.door_assistant && !this._doorbell.test) {
       void this._watchVisit(layer.querySelector('#doorVisit'));
+    }
+    if (this._doorbell.adapter === 'eufy' && !this._doorbell.test) {
+      void this._ringTalkback(layer.querySelector('#ringTalkback'), this._doorbell.profile_id);
     }
     layer.querySelector('#doorbellClose').onclick = () => this.closeDoorbell();
     layer.querySelector('#doorbellOpen').onclick = () => this._unlockDoorbell();
@@ -9197,6 +9259,8 @@ class ChatAssistantDock extends HTMLElement {
   }
 
   _stopDoorbellPlayer() {
+    this._ringAudio?.live?.dispose();
+    this._ringAudio = null;
     this._disposeVisit?.();
     this._disposeVisit = null;
     clearTimeout(this._doorbellTimer);
@@ -16748,6 +16812,8 @@ class ChatAssistantCard extends HTMLElement {
           }
           .ca-camera-view .doorbell-play[hidden] { display: none; }
           .ca-camera-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+          #cameraQuick { display: contents; }
+          #cameraQuick button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
           .ca-camera-actions button[hidden] { display: none; }
           .ca-camera-actions button { min-height: 44px; min-width: 44px; }
           .ca-camera-history summary { cursor: pointer; min-height: 44px; line-height: 44px; font-weight: 600; }
@@ -18071,6 +18137,8 @@ class ChatAssistantCard extends HTMLElement {
         ${camera.kind === 'doorbell' && this._rt?.dock && this._hass?.user?.is_admin
           && window.AudioContext && navigator.mediaDevices?.getUserMedia
           ? `<button type="button" class="chip-btn" id="cameraTalk" aria-pressed="false" ${camera.can_talk ? '' : 'hidden'}><ha-icon icon="mdi:microphone"></ha-icon> <span>${caT('Sprechen')}</span></button>` : ''}
+        ${camera.talkback && this._rt?.dock && this._hass?.user?.is_admin
+          ? `<span id="cameraQuick" role="group" aria-label="${caT('Kurztexte')}"></span>` : ''}
         <button type="button" class="chip-btn" id="cameraResume" hidden><ha-icon icon="mdi:play"></ha-icon> ${caT('Weiter ansehen')}</button>
         ${camera.has_unlock ? `<button type="button" class="chip-btn" id="cameraUnlock"><ha-icon icon="mdi:door-open"></ha-icon> ${caT('Tür öffnen')}</button>` : ''}
       </div>
@@ -18156,24 +18224,8 @@ class ChatAssistantCard extends HTMLElement {
     const history = root.querySelector('.ca-camera-history');
     if (history) history.ontoggle = () => safeSetStorage(this._cameraHistoryKey(camera), history.open ? '1' : '0');
     const talk = root.querySelector('#cameraTalk');
-    if (talk) talk.onclick = () => {
-      if (view.live) return view.live.dispose();
-      const label = talk.querySelector('span');
-      label.textContent = caT('Abbrechen');
-      view.live = {
-        profile_id: camera.id,
-        onAir: () => {
-          talk.setAttribute('aria-pressed', 'true');
-          label.textContent = caT('Stoppen');
-        },
-        onEnd: () => {
-          view.live = null;
-          talk.setAttribute('aria-pressed', 'false');
-          label.textContent = caT('Sprechen');
-        },
-      };
-      void this._rt.dock._watchVisit(null, view.live);
-    };
+    const quick = root.querySelector('#cameraQuick');
+    if (talk || quick) this._rt.dock._bindTalkback(view, talk, quick);
     const unlock = root.querySelector('#cameraUnlock');
     if (unlock) unlock.onclick = () => this._unlockCameraView(view, unlock);
     if (camera.kind === 'doorbell') this._rt?.transferDoorbellToCamera(this, camera.id);
@@ -18198,6 +18250,7 @@ class ChatAssistantCard extends HTMLElement {
     view.root.querySelector('#cameraResume').hidden = true;
     const talk = view.root.querySelector('#cameraTalk');
     if (talk) talk.disabled = false;
+    view.root.querySelectorAll('#cameraQuick button').forEach(btn => { btn.disabled = false; });
     view.player = new CaCameraPlayer(view.root, view.camera, () => this._hass, true);
     view.player.onLive = () => { view.root.querySelector('#cameraSound').disabled = false; };
     view.player.onAutoMute = () => {
@@ -18232,6 +18285,7 @@ class ChatAssistantCard extends HTMLElement {
     view.live?.dispose();
     const talk = view.root.querySelector('#cameraTalk');
     if (talk) talk.disabled = true;
+    view.root.querySelectorAll('#cameraQuick button').forEach(btn => { btn.disabled = true; });
     view.root.querySelector('#cameraResume').hidden = false;
   }
 
