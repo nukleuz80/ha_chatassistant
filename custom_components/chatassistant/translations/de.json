@@ -1824,7 +1824,7 @@
         },
         "variant": {
           "name": "Variante",
-          "description": "standard sendet in Stereo mit 16 kHz und 16 kbit/s sechs zusätzliche Frames vorab, danach einen Frame alle 57,6 ms. rc6 nutzt 20 kbit/s ohne Vorpuffer und 64 ms Abstand. fast und fast_buffer_4 verkürzen diesen Abstand um 10 %, fast_buffer_4 sendet vier zusätzliche Frames vorab. mono_8000 nutzt 8 kHz Mono. Einzelwerte überschreiben die Variante nur für diesen Test."
+          "description": "standard sendet in Stereo mit 16 kHz und 16 kbit/s sechs zusätzliche Frames vorab, danach einen Frame alle 51,2 ms. rc6 nutzt 20 kbit/s ohne Vorpuffer und 64 ms Abstand. fast und fast_buffer_4 verkürzen diesen Abstand um 10 %, fast_buffer_4 sendet vier zusätzliche Frames vorab. mono_8000 nutzt 8 kHz Mono. Einzelwerte überschreiben die Variante nur für diesen Test."
         },
         "bitrate_kbps": {
           "name": "AAC-Bitrate",
@@ -1848,7 +1848,7 @@
         },
         "pace_factor": {
           "name": "Faktor für das Sendeintervall",
-          "description": "1 sendet in Echtzeit. Bei 0,9 sinkt der Abstand bei 16 kHz und einem Frame pro Nachricht von 64 auf 57,6 ms."
+          "description": "1 sendet in Echtzeit. Bei 0,8 sinkt der Abstand bei 16 kHz und einem Frame pro Nachricht von 64 auf 51,2 ms."
         }
       }
     },
