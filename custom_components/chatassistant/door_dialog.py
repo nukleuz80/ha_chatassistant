@@ -44,6 +44,8 @@ _LOGGER = logging.getLogger(__name__)
 
 
 REPLY_PREFIX = "CHATASSISTANT_REPLY_"
+# Lock screens show about two lines; the full talk is in the transcript.
+SPOKEN_MAX = 160
 REPLIES = ("coming", "leave", "tomorrow", "takeover")
 
 
@@ -94,6 +96,8 @@ class Dialog:
         self.started = time.time()
         self.step_number = 0
         self.consent = False
+        # The visitor declined that their words be kept beyond the call.
+        self.refused = False
         self.conversation: asyncio.Task[bool] | None = None
         self.reply: str | None = None
         self.placement = False
@@ -205,18 +209,29 @@ class Dialog:
         self.event("phone_reply")
         return False
 
-    def notify(self, key: str, *, transcript: str = "", path: str = "") -> None:
+    def notify(
+        self, key: str, *, transcript: str = "", path: str = "", spoken: str = ""
+    ) -> None:
+        """Push a door event; ``spoken`` quotes the visitor on phones only."""
+        quote = ""
+        if spoken.strip() and not self.refused:
+            text = " ".join(spoken.split())
+            if len(text) > SPOKEN_MAX:
+                text = text[: SPOKEN_MAX - 1].rstrip() + "…"
+            quote = f"{self.t['guest']}: {text}"
         for target in dict.fromkeys(self.settings.get("targets", [])):
             if path and not target.startswith("notify.mobile_app_"):
                 continue
             # Keep visitor text out of the Companion App command position.
             message = f"{self.t[key]}\n{transcript}" if path else self.t[key]
             self.pending[target] = self.hass.async_create_background_task(
-                self.send(target, message, self.pending.get(target), path),
+                self.send(target, message, self.pending.get(target), path, quote),
                 "door notification",
             )
 
-    async def send_mobile(self, service: str, message: str, path: str) -> None:
+    async def send_mobile(
+        self, service: str, message: str, path: str, quote: str = ""
+    ) -> None:
         """Keep transcripts and configurable button titles off the service bus."""
         actions = [] if path else self.actions()
         phones = xplora_phone_registrations(self.hass, [service])
@@ -228,6 +243,9 @@ class Dialog:
                 "notify", service, {"message": message}, blocking=True
             )
             return
+        if quote:
+            # Second line only: the first line can be a Companion App command.
+            message = f"{message}\n{quote}"
         notifier = self.hass.data["mobile_app"]["notify"]
         data: dict[str, Any] = {}
         if path:
@@ -253,6 +271,7 @@ class Dialog:
         message: str,
         previous: asyncio.Task[None] | None,
         path: str = "",
+        quote: str = "",
     ) -> None:
         if previous:
             await previous
@@ -264,7 +283,9 @@ class Dialog:
         try:
             async with asyncio.timeout(5):
                 if target.startswith("notify.mobile_app_"):
-                    await self.send_mobile(target.split(".", 1)[1], message, path)
+                    await self.send_mobile(
+                        target.split(".", 1)[1], message, path, quote
+                    )
                     return
                 if not self.presence or not any(
                     s.state == "home" for s in self.hass.states.async_all("person")
@@ -453,6 +474,7 @@ class Dialog:
             if reply is None:
                 return False
             self.consent = words(reply) in YES
+            self.refused = bool(reply) and not self.consent
             if reply:
                 self.notify("answered")
                 if words(reply) in ("stop", "stopp", "abbrechen", "cancel"):
@@ -498,13 +520,14 @@ class Dialog:
                         target = steps[target]["yes" if self.presence else "no"]
                     self.placement = bool(steps[target].get("requires_delivery"))
                     if target == "help":
-                        self.notify("needed")
+                        event = "needed"
                     elif dest == "liability":
-                        self.notify("placement")
+                        event = "placement"
                     elif self.carrier or dest == "service":
-                        self.notify("parcel")
+                        event = "parcel"
                     else:
-                        self.notify("recipient" if key == "whom" else "answered")
+                        event = "recipient" if key == "whom" else "answered"
+                    self.notify(event, spoken=answer)
                     if result["reason"] == "stop":
                         return False
                 if result["reason"] != "retry":

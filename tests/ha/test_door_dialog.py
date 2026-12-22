@@ -869,6 +869,55 @@ def test_choice_and_ambiguity() -> None:
         door_flow.validate(flow)
 
 
+async def test_push_quotes_visitor(hass: HomeAssistant) -> None:
+    """Phones get the visitor's words on line two; other targets never do."""
+    manager = DoorbellManager(hass, lambda *_: 0)
+    profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
+    dialog = door_dialog.Dialog(
+        SimpleNamespace(hass=hass, profile=profile, manager=manager)
+    )
+    dialog.t = Identity()
+    dialog.pipeline = PIPELINE
+    dialog.settings["targets"] = [
+        "notify.mobile_app_example",
+        "notify.mobile_app_legacy",
+        "media_player.second",
+    ]
+    hass.states.async_set("person.example", "home")
+    spoken_tts: list[dict[str, Any]] = []
+    legacy: list[dict[str, Any]] = []
+    hass.services.async_register("tts", "speak", lambda c: spoken_tts.append(c.data))
+    hass.services.async_register(
+        "notify", "mobile_app_legacy", lambda c: legacy.append(c.data)
+    )
+    notifier = SimpleNamespace(
+        registered_targets={"mobile_app_example": "test"},
+        async_send_message=AsyncMock(),
+    )
+    hass.data["mobile_app"] = {
+        "notify": notifier,
+        "config_entries": {"test": SimpleNamespace(data={"device_name": "Example"})},
+    }
+    dialog.notify("recipient", spoken="  Ich  möchte zu\nFrau Muster ")
+    dialog.notify("answered", spoken="x" * 400)
+    dialog.notify("parcel", spoken="   ")
+    await dialog.drain()
+    messages = [c.args[0] for c in notifier.async_send_message.await_args_list]
+    assert messages[0] == "recipient\nguest: Ich möchte zu Frau Muster"
+    assert messages[1].startswith("answered\nguest: xxx")
+    assert len(messages[1].split("\n")[1]) == len("guest: ") + door_dialog.SPOKEN_MAX
+    assert messages[1].endswith("…")
+    assert messages[2] == "parcel"
+    # Spoken aloud and service-bus targets never carry the visitor's words.
+    assert "Muster" not in repr([spoken_tts, legacy])
+    assert [m["message"] for m in legacy] == ["recipient", "answered", "parcel"]
+    dialog.refused = True
+    dialog.notify("answered", spoken="Ich möchte zu Frau Muster")
+    await dialog.drain()
+    assert notifier.async_send_message.await_args.args[0] == "answered"
+    await manager.unload()
+
+
 async def test_alerts(hass: HomeAssistant) -> None:
     manager = DoorbellManager(hass, lambda *_: 0)
     profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]

@@ -603,3 +603,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2** | Baby monitor: remember the parent device, reconnect automatically after standby, alarm push opens the live view (#493, device test 22.12.) | Codex | ✅ Merged into beta (#494) |
 | **P1** | No sound for doorbell "Listen" and baby monitor "Sound on" on iPhone: release the silent switch (audioSession playback), boost the quiet Eufy audio automatically (22.12.) | Claude | ✅ In beta |
 | **P2** | Baby monitor pop-up in the style of the doorbell pop-up (#497) | Codex | ⏳ Open |
+| **P2** | Doorbell push shows what the visitor said on line two ("Visitor: …", max. 160 characters, phone pushes only, not when the visitor declined the transcript) (22.12.) | Claude | ✅ In beta |
