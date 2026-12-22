@@ -10,7 +10,7 @@ I built ChatAssistant for my own home and use AI to help me develop it. I’d lo
 
 I handle reports about the ChatAssistant integration, the dashboard card and the apps in [`addon/`](addon/). For issues in Home Assistant itself or third-party services, please contact their maintainers directly. For ordinary ChatAssistant bugs, ideas and questions, [open a public issue](https://github.com/nukleuz80/ha_chatassistant/issues/new/choose).
 
-[CI](.github/workflows/ci.yml) runs strict mypy across the integration, Ruff on changed Python files, Hassfest, HACS validation, Node tests and Home Assistant tests. CodeQL, Bandit and pip-audit are planned for the second security phase.
+[CI](.github/workflows/ci.yml) runs strict mypy across the integration, Ruff on changed Python files, Hassfest, HACS validation, Node tests and Home Assistant tests. CodeQL, Bandit and pip-audit check every push. What ChatAssistant protects against, and what it does not, is described in the [threat model](docs/THREAT_MODEL.md).
 
 ## Sicherheit melden
 
@@ -24,4 +24,4 @@ Ich habe ChatAssistant für mein eigenes Zuhause gebaut und entwickle es mit KI-
 
 Ich kümmere mich um Meldungen zur ChatAssistant-Integration, zur Dashboard-Karte und zu den Apps unter [`addon/`](addon/). Bei Problemen in Home Assistant selbst oder in fremden Diensten wende dich bitte direkt an die jeweiligen Entwickler. Für gewöhnliche Fehler in ChatAssistant, Ideen und Fragen [eröffne gern ein öffentliches Issue](https://github.com/nukleuz80/ha_chatassistant/issues/new/choose).
 
-Die [CI](.github/workflows/ci.yml) prüft die gesamte Integration mit mypy im strikten Modus und geänderte Python-Dateien mit Ruff. Dazu kommen Hassfest, die HACS-Validierung sowie Node- und Home-Assistant-Tests. Für die zweite Sicherheitsphase sind CodeQL, Bandit und pip-audit geplant.
+Die [CI](.github/workflows/ci.yml) prüft die gesamte Integration mit mypy im strikten Modus und geänderte Python-Dateien mit Ruff. Dazu kommen Hassfest, die HACS-Validierung sowie Node- und Home-Assistant-Tests. CodeQL, Bandit und pip-audit prüfen jeden Push. Wovor ChatAssistant schützt und wovor nicht, steht im [Bedrohungsmodell](docs/BEDROHUNGSMODELL.md).

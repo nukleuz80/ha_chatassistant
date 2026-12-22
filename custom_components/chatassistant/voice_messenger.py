@@ -253,8 +253,17 @@ class VoiceMessenger:
             entity = result.entities.get("query") if result is not None else None
             if entity is not None:
                 query = str(entity.text or entity.value or "").strip()
-            slot = self._slot(user_input)
             _LANGUAGE.set(str(getattr(user_input, "language", "") or ""))
+            context = getattr(user_input, "context", None)
+            user_id = getattr(context, "user_id", None)
+            if user_id is not None:
+                # Typed Assist runs as the signed-in user: only admins may read
+                # or send, otherwise a child account would bypass its own
+                # restricted messenger. Voice satellites carry no user.
+                user = await self.hass.auth.async_get_user(user_id)
+                if user is None or not user.is_admin:
+                    return await self._text("voice_not_allowed")
+            slot = self._slot(user_input, user_id)
             try:
                 return await handler(slot, query)
             except Exception:
@@ -263,12 +272,14 @@ class VoiceMessenger:
 
         return run
 
-    def _slot(self, user_input: Any) -> _Slot:
-        key = str(
+    def _slot(self, user_input: Any, user_id: str | None = None) -> _Slot:
+        device = str(
             getattr(user_input, "device_id", None)
             or getattr(user_input, "satellite_id", None)
             or "default"
         )
+        # Pending messages never cross from one user to another.
+        key = f"{user_id or ''}:{device}"
         now = time.monotonic()
         slot = self._slots.setdefault(key, _Slot())
         if slot.target is not None and now - slot.target_at > CONTEXT_SECONDS:

@@ -1,0 +1,57 @@
+# Bedrohungsmodell
+
+[English](THREAT_MODEL.md) · [Datenflüsse](DATENFLUSS.md) · [Sicherheitslücke privat melden](../SECURITY.md)
+
+Stand 1.0.0-rc.20. Das Dokument beschreibt, wovor ChatAssistant schützen soll, wem es vertraut und welche Risiken bewusst bleiben. Jede Schutzregel nennt den Code und den Test, der sie prüft. Prüfer mit eigener KI können so gezielt nachsehen, ob Behauptung und Code zusammenpassen.
+
+## Was geschützt wird
+
+- **Gesprächsinhalte:** Ton, Bild, Untertitel, Chat und gespeicherte Protokolle.
+- **Messenger-Konten:** Sitzungen von Telegram, WhatsApp (WAHA), Signal, Matrix und Discord. Wer sie hat, kann im Namen des Haushalts schreiben.
+- **Geheimnisse:** Verbindungsgeheimnisse von Freunden, TURN-Schlüssel, Einladungscodes, Raum-Codes.
+- **Steuerung im Haus:** Türöffner, Kameras, Babyphone, Durchsagen.
+- **Wer wann zu Hause ist:** Anwesenheit, Anrufzeiten, Online-Status.
+
+## Wem vertraut wird
+
+| Rolle | Darf | Darf nicht |
+|---|---|---|
+| HA-Admin | alles einrichten, alle gemeinsamen Daten sehen | private Kontakte anderer Konten sehen |
+| HA-Benutzer ohne Admin | eigene Stationen, eigene private Freunde, freigegebene Kinder-Kontakte | Messenger-Konten, Einstellungen, fremde Stationen, Protokolle anderer |
+| Gekoppeltes Haus (Freund) | Anrufe und Signale mit eigenem Geheimnis, Chat, freigegebene Untertitel, Großeltern-Meldungscodes | Einstellungen, Entitäten oder Daten des anderen Hauses lesen |
+| Raum-Partner (Raum-Code) | Anruf und Chat im Raum | etwas außerhalb des Raums |
+| Sprachsatellit (ohne Anmeldung) | was Assist für alle erlaubt, z. B. Messenger per Sprache, wenn eingeschaltet | getippte Assist-Befehle mit den Rechten eines anderen Benutzers |
+| Fremde im Internet | nichts | jede Schnittstelle ohne gültiges Geheimnis |
+
+**Nicht im Schutzumfang:** ein kompromittiertes HA, ein Angreifer mit Admin-Konto oder Dateizugriff, Schwachstellen in HA selbst, im Browser oder bei Messenger-Anbietern. Wer HA besitzt, kann alles lesen, was HA speichert. Strikte Chat-Verschlüsselung schützt nur Einzelchats vor einem neugierigen HA-Server.
+
+## Vertrauensgrenzen und Schutz
+
+| Grenze | Angriff | Schutz | Beleg |
+|---|---|---|---|
+| Internet → `/api/chatassistant/remote_signal` | Signale fälschen, Geheimnis raten | Geheimnis pro Freund, Vergleich in konstanter Zeit, IP-Sperre von HA bei Fehlversuchen, Felder werden geprüft, aus bei abgeschalteter Fernverbindung | [views](../custom_components/chatassistant/views.py) · [test_view_errors](../tests/ha/test_view_errors.py) · [test_live_remote_payload](../tests/ha/test_live_remote_payload.py) |
+| Freund → eigene Aktionen | Aktionen, die nur das eigene Haus auslösen darf | Liste erlaubter Aktionen pro Herkunft, Großeltern-Alarm nur vom gewählten Freund und nur bekannte Codes | [remote_link](../custom_components/chatassistant/session/remote_link.py) · [test_friend_boundaries](../tests/ha/test_friend_boundaries.py) · [test_family_alerts](../tests/ha/test_family_alerts.py) |
+| Karte → WebSocket | fremde Station abmelden, `sender_id` fälschen | Befehle nur für Stationen, die auf derselben Verbindung angemeldet sind; Admin-Prüfung für Einstellungen und Messenger | [websocket](../custom_components/chatassistant/websocket.py) · [test_station_permissions](../tests/ha/test_station_permissions.py) · [test_websocket_commands](../tests/ha/test_websocket_commands.py) |
+| Nicht-Admin → Messenger | Konto des Haushalts lesen oder nutzen | eigene, stark begrenzte Kinder-Schnittstelle, Freigaben bei jedem Aufruf neu geprüft | [websocket_messenger](../custom_components/chatassistant/websocket_messenger.py) · [test_child_messenger](../tests/ha/test_child_messenger.py) |
+| Nicht-Admin → Assist | Kinder-Sperre über „Messenger per Sprache“ umgehen | getippte Eingaben nur für Admins, offene Rückfragen getrennt nach Benutzer und Gerät | [voice_messenger](../custom_components/chatassistant/voice_messenger.py) · [test_voice_messenger](../tests/ha/test_voice_messenger.py) |
+| Benutzer → Protokolle | Gespräche anderer lesen | Suche und Anzeige nur für Beteiligte bzw. Admins | [services](../custom_components/chatassistant/services.py) · [test_search_transcripts](../tests/ha/test_search_transcripts.py) |
+| Handy → Durchsage-Antwort | Antwort für jemand anderen abgeben | nur der Besitzer des Handys zählt, jede Person einmal | [services](../custom_components/chatassistant/services.py) · [test_announce_with_replies](../tests/ha/test_announce_with_replies.py) |
+| Nachricht → Karte | Skript über Namen, Links oder Bilder einschleusen | Text wird maskiert, Bild-URLs geprüft | [Karte](../custom_components/chatassistant/cards/chatassistant-card.js) · Node-Tests in `tests/*.js` |
+| Medien-Download | Dateien ohne Anmeldung abrufen | signierte, zeitlich begrenzte Links | [views](../custom_components/chatassistant/views.py) · [test_live_call_media](../tests/ha/test_live_call_media.py) |
+| Diagnose-Datei | Geheimnisse beim Weitergeben verraten | nur geprüfte Ein/Aus-Schalter | [diagnostics](../custom_components/chatassistant/diagnostics.py) · [Prüfung](SECURITY_AUDIT.md) |
+
+## Bewusst in Kauf genommen
+
+- **Sprachsatelliten haben keine Anmeldung.** Wer „Messenger per Sprache“ einschaltet, erlaubt jedem im Raum mit dem Satelliten das Vorlesen und Senden. Deshalb ist die Funktion ab Werk aus und fragt vor dem Senden nach.
+- **Raum-Vermittlung über `0.peerjs.com`.** Namen, Schlüssel und Verbindungsdaten laufen über einen fremden Server, Medien nicht.
+- **Haus-Durchsage nutzt interne Daten der Mobile-App-Integration**, um Handy und Besitzer zuzuordnen. Ändert HA das, fällt die Zuordnung aus. Sie wird dadurch nicht offener.
+- **Signal-App ohne eigenes Passwort** (siehe BACKLOG): andere Apps im internen Netz von HA könnten sie erreichen.
+- **Kinder-Messenger ohne Mengenbegrenzung beim Senden.**
+
+## Laufende Prüfung
+
+- CI auf jedem Push: CodeQL, Bandit, pip-audit (Manifest), mypy strikt, Ruff, Hassfest, HACS, Node- und HA-Tests ([ci.yml](../.github/workflows/ci.yml)).
+- Dependabot und Secret-Scanning auf GitHub.
+- Vor jeder Version: neue WebSocket-Befehle, HTTP-Views, Dienste und Freundes-Aktionen gegen diese Tabelle prüfen. Neue Grenze → neue Zeile mit Test.
+- Zuletzt geprüft: alle Schnittstellen bis 1.0.0-rc.19 (22.12.2026). Ein Fund wurde behoben: getippte Assist-Befehle von Nicht-Admins.
+- Offen: externe Prüfung durch einen Prüfer mit eigener KI.

@@ -160,6 +160,7 @@
     "bridge_media_audio": "[Audio]",
     "bridge_media_document": "[Datei]",
     "bridge_media_sticker": "[Sticker]",
+    "voice_not_allowed": "Messenger per Sprache dürfen nur Administratoren nutzen.",
     "voice_error": "Das hat nicht geklappt. Versuch es bitte noch einmal.",
     "voice_no_messenger": "Es ist kein Messenger eingerichtet.",
     "voice_unknown_contact": "Ich finde keinen Chat mit {name}.",

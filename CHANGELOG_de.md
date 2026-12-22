@@ -5,6 +5,17 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.20] - 2026-12-22
+
+### 🔒 Sicherheit
+- **Messenger per Sprache nur für Admins, wenn getippt:** Ein HA-Benutzer ohne Admin-Rechte (z. B. ein Kinderkonto) konnte über das getippte Assist alle Messenger-Chats vorlesen lassen und an jeden Kontakt schreiben und so die Freigaben des Kinder-Messengers umgehen. Jetzt antwortet Assist dann „Messenger per Sprache dürfen nur Administratoren nutzen.“ Am Sprachsatelliten (ohne Anmeldung) bleibt es wie eingestellt. Offene Rückfragen („senden“?) gelten nur noch für denselben Benutzer am selben Gerät.
+
+### 📝 Dokumentation
+- **Bedrohungsmodell** ([docs/BEDROHUNGSMODELL.md](docs/BEDROHUNGSMODELL.md)): was ChatAssistant schützt, wem es vertraut, jede Schutzregel mit Code und Test, bewusst in Kauf genommene Risiken.
+- **Datenflüsse** um Messenger per Sprache, Kinder-Messenger, Großeltern-Netz, Haus-Durchsage und Gedächtnis-Suche ergänzt; SECURITY.md nennt die laufenden Scans (CodeQL, Bandit, pip-audit).
+
+---
+
 ## [1.0.0-rc.19] - 2026-12-22
 
 ### ✨ Neu

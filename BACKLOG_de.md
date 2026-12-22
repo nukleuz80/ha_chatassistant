@@ -636,3 +636,5 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Idee** | Dateitransfer zwischen zwei HA-Instanzen bei bestehender Verbindung (siehe PLAN_entitaeten_teilen.md) | Integration + Karte | 💡 Idee |
 | **P3 – Idee** | App für Android und iPhone für Nicht-HA-Benutzer (erst PWA auf Basis des Raums, dann ggf. native Hülle mit Push) | App | 💡 Idee |
 | **P3 – Technik** | Haus-Durchsage: Handy-Zuordnung liest interne Daten der Mobile-App-Integration (hass.data["mobile_app"]) – bei HA-Updates prüfen, öffentliche Schnittstelle suchen | Integration | 📋 Geplant |
+| **P1 – Sicherheit** | Nachprüfung aller Schnittstellen seit rc.2 + Bedrohungsmodell (docs/BEDROHUNGSMODELL.md); Fund: getipptes Assist umging Kinder-Sperre über Messenger per Sprache | Claude 22.12. | ✅ Erledigt `v1.0.0-rc.20` |
+| **P3 – Sicherheit** | Kinder-Messenger: Mengenbegrenzung beim Senden | Integration | ⏳ Offen |

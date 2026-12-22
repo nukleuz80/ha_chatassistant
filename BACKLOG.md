@@ -598,3 +598,5 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Idea** | File transfer between two HA instances while connected (see PLAN_entitaeten_teilen.md) | Integration + Card | 💡 Idea |
 | **P3 – Idea** | Android and iPhone app for non-HA users (PWA based on the room first, native wrapper with push later) | App | 💡 Idea |
 | **P3 – Tech** | House announcement: phone lookup reads Mobile App internals (hass.data["mobile_app"]) – check on HA updates, look for a public API | Integration | 📋 Planned |
+| **P1 – Security** | Review of all interfaces since rc.2 + threat model (docs/THREAT_MODEL.md); finding: typed Assist bypassed the child restriction via messengers by voice | Claude 22.12. | ✅ Done `v1.0.0-rc.20` |
+| **P3 – Security** | Child messenger: send rate limit | Integration | ⏳ Open |

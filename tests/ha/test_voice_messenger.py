@@ -180,3 +180,23 @@ async def test_unload_removes_sentences(hass: HomeAssistant) -> None:
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert not any("{query}" in s for s in manager.trigger_sentences)
+
+
+async def test_non_admin_users_are_refused(hass: HomeAssistant) -> None:
+    """Typed Assist as a non-admin (e.g. a child account) can neither read nor send."""
+    wa, _tg = await _ready(hass, voice_confirm=False)
+    # The first user becomes the owner, so create the admin first.
+    admin = await hass.auth.async_create_user("Mama", group_ids=["system-admin"])
+    child = await hass.auth.async_create_user("Kind", group_ids=["system-users"])
+    assert not child.is_admin
+
+    async def say_as(user_id: str, text: str) -> str:
+        result = await conversation.async_converse(
+            hass, text, None, Context(user_id=user_id), language="de"
+        )
+        return result.response.speech["plain"]["speech"]
+
+    assert "nur Administratoren" in await say_as(child.id, "Was hat Anna Müller geschrieben")
+    assert "nur Administratoren" in await say_as(child.id, "Nachricht an Anna Müller auf WhatsApp hallo")
+    assert wa.sent == []
+    assert "Anna Müller (WhatsApp)" in await say_as(admin.id, "Was hat Anna Müller geschrieben")

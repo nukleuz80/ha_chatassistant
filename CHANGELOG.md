@@ -5,6 +5,17 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.20] - 2026-12-22
+
+### 🔒 Security
+- **Messengers by voice for admins only when typed:** A Home Assistant user without admin rights (e.g. a child account) could use typed Assist to read all messenger chats and write to any contact, bypassing the child messenger's grants. Assist now answers "Only administrators can use messengers by voice." Voice satellites (no sign-in) behave as configured. Pending questions ("send?") now only apply to the same user on the same device.
+
+### 📝 Documentation
+- **Threat model** ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)): what ChatAssistant protects, whom it trusts, every rule with code and test, and the risks accepted by design.
+- **Data flows** now cover messengers by voice, the child messenger, the grandparents network, house announcements and transcript search; SECURITY.md names the running scans (CodeQL, Bandit, pip-audit).
+
+---
+
 ## [1.0.0-rc.19] - 2026-12-22
 
 ### ✨ New
