@@ -1,5 +1,9 @@
 {
   "common": {
+    "announcement_title": "House announcement",
+    "announcement_coming": "Coming",
+    "announcement_minutes": "5 minutes",
+    "announcement_way": "On my way",
     "sound_baby": "Baby detected",
     "sound_dog": "Dog detected",
     "sound_cat": "Cat detected",
@@ -1397,6 +1401,12 @@
     }
   },
   "exceptions": {
+    "announcement_phone": {
+      "message": "Select distinct, registered Companion apps."
+    },
+    "announcement_failed": {
+      "message": "The announcement could not be sent. Some devices may already have received it."
+    },
     "invalid_door_flow": {
       "message": "Invalid profile, flow or revision."
     },
@@ -1714,6 +1724,36 @@
     }
   },
   "services": {
+    "announce_with_replies": {
+      "name": "House announcement",
+      "description": "Administrators only. chatassistant_announcement_progress reports each reply. Returns announcement_id, answered, total and counts in button order.",
+      "fields": {
+        "message": {
+          "name": "Announcement",
+          "description": "Up to 300 characters. Content is sent to the selected devices, potentially via external services."
+        },
+        "phones": {
+          "name": "Companion apps",
+          "description": "Enter one service name per device, such as mobile_app_example. The first reply per device counts."
+        },
+        "replies": {
+          "name": "Reply buttons",
+          "description": "One to three labels. Defaults are “Coming”, “5 minutes” and “On my way”."
+        },
+        "stations": {
+          "name": "Stations",
+          "description": "Local station IDs for an additional chat message without reply buttons."
+        },
+        "echoes": {
+          "name": "Echo devices",
+          "description": "Optionally read aloud via Alexa Media Player. These devices do not count towards replies."
+        },
+        "timeout": {
+          "name": "Timeout",
+          "description": "Seconds to wait before returning partial results if replies are missing."
+        }
+      }
+    },
     "babyphone_retrain": {
       "name": "Retrain cry detection",
       "description": "Train and validate the model with local feedback. Administrators only."
