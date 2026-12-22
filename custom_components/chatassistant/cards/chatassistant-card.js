@@ -10148,7 +10148,7 @@ class CaCryMonitor {
   }
 
   async start() {
-    const { context, input } = this.session;
+    const { context } = this.session;
     const url = file => `/chatassistant_card/babyphone/${file}?v=${encodeURIComponent(CA_VERSION)}`;
     const fallback = () => this.fallback();
     try {
@@ -10169,7 +10169,7 @@ class CaCryMonitor {
             });
             pcm.onprocessorerror = fallback;
             pcm.port.onmessage = event => this.window(event.data);
-            input.connect(pcm);
+            this.session.input.connect(pcm);
             this.connected = true;
             pcm.connect(context.destination); // output is silent
             this.status('yamnet');
@@ -10267,6 +10267,289 @@ async function caMonitorDescription(pc, description) {
   return pc.localDescription.sdp;
 }
 
+// Sender preferences stay on this device, outside the station protocol.
+function caNightSettings(raw) {
+  const number = (value, min, max, fallback) =>
+    Number.isInteger(value) && value >= min && value <= max ? value : fallback;
+  return {
+    scene: raw?.scene === 'moon' ? 'moon' : 'stars',
+    delay: number(raw?.delay, 0, 3600, 30),
+    brightness: number(raw?.brightness, 5, 100, 40),
+    music: raw?.music === true,
+    sound: ['box', 'pink', 'ocean'].includes(raw?.sound) ? raw.sound : 'box',
+    volume: number(raw?.volume, 1, 100, 25),
+    minutes: [0, 15, 30, 60].includes(raw?.minutes) ? raw.minutes : 30,
+    duck: raw?.duck === true,
+  };
+}
+
+// Render one seamless loop. No per-note timers or network resources.
+function caSleepBuffer(ctx, sound) {
+  const rate = 16000;
+  const buffer = ctx.createBuffer(1, rate * 16, rate);
+  const samples = buffer.getChannelData(0);
+  if (sound === 'box') {
+    const notes = [0, 7, 12, 9, 4, 7, 2, null, 5, 9, 14, 12, 7, 4, 0];
+    notes.forEach((note, beat) => {
+      if (note === null) return;
+      const pitch = 2 * Math.PI * 330 * 2 ** (note / 12);
+      for (let i = 0; i < 2 * rate; i++) {
+        const t = i / rate;
+        const envelope = Math.min(1, t * 80) * Math.exp(-3.5 * t);
+        samples[beat * rate + i] += envelope *
+          (0.32 * Math.sin(pitch * t) + 0.06 * Math.sin(2.01 * pitch * t));
+      }
+    });
+  } else {
+    // Sum noise at different time scales for a softer, pink spectrum.
+    let slow = 0, mid = 0, fast = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const white = 2 * Math.random() - 1;
+      slow = 0.998 * slow + 0.012 * white;
+      mid = 0.96 * mid + 0.045 * white;
+      fast = 0.7 * fast + 0.12 * white;
+      const t = i / rate;
+      const swell = sound === 'ocean' ? 0.55 - 0.35 * Math.cos(Math.PI * t / 4)
+        - 0.1 * Math.cos(Math.PI * t * 3 / 8) : 1;
+      samples[i] = (slow + mid + fast + 0.06 * white) * 0.45 * swell *
+        Math.min(1, i / 80, (samples.length - i - 1) / 80);
+    }
+  }
+  return buffer;
+}
+
+function caEchoEnabled(track) {
+  return [true, 'all'].includes(track?.getSettings?.().echoCancellation);
+}
+
+class CaSleepMusic {
+  constructor(session, settings, update) {
+    this.session = session;
+    this.settings = settings;
+    this.update = update;
+  }
+
+  async play() {
+    if (this.source || this.pending || this.closed) return;
+    this.pending = true;
+    const { context: ctx, stream } = this.session;
+    try {
+      // The classifier and every peer share the same microphone. Require
+      // capture-side acoustic echo cancellation before driving the speaker.
+      if (!caEchoEnabled(stream.getAudioTracks()[0])) {
+        await this.session.enableEcho();
+        if (this.closed) return;
+        if (!caEchoEnabled(stream.getAudioTracks()[0])) throw Error();
+      }
+      const source = ctx.createBufferSource();
+      source.buffer = caSleepBuffer(ctx, this.settings.sound);
+      source.loop = true;
+      const envelope = ctx.createGain();
+      const ducking = ctx.createGain();
+      const volume = ctx.createGain();
+      // Output only. Never mix playback into the analyser, worklet or WebRTC.
+      source.connect(envelope).connect(ducking).connect(volume).connect(ctx.destination);
+      const now = ctx.currentTime;
+      volume.gain.value = this.settings.volume / 100;
+      envelope.gain.setValueAtTime(0, now);
+      envelope.gain.linearRampToValueAtTime(1, now + 2);
+      source.onended = () => {
+        source.disconnect();
+        envelope.disconnect();
+        ducking.disconnect();
+        volume.disconnect();
+        if (this.source === source) {
+          this.source = null;
+          this.update(false);
+        }
+      };
+      source.start(now);
+      if (this.settings.minutes) {
+        const end = now + 60 * this.settings.minutes;
+        envelope.gain.setValueAtTime(1, end - 10);
+        envelope.gain.linearRampToValueAtTime(0, end);
+        source.stop(end);
+      }
+      this.source = source;
+      this.envelope = envelope.gain;
+      this.ducking = ducking.gain;
+      this.volume = volume.gain;
+      this.update(true);
+    } catch {
+      if (!this.closed) this.update(false, caT('Musik nicht verfügbar. Wiedergabe und Echounterdrückung prüfen.'));
+    } finally {
+      this.pending = false;
+    }
+  }
+
+  duck() {
+    if (!this.source || !this.settings.duck) return;
+    const now = this.session.context.currentTime;
+    this.ducking.cancelScheduledValues(now);
+    this.ducking.setTargetAtTime(0.2, now, 0.2);
+    this.ducking.setTargetAtTime(1, now + 10, 1.5);
+  }
+
+  stop() {
+    if (!this.source) return;
+    const now = this.session.context.currentTime;
+    const level = this.envelope.value;
+    this.envelope.cancelScheduledValues(now);
+    this.envelope.setValueAtTime(level, now);
+    this.envelope.linearRampToValueAtTime(0, now + 1);
+    this.source.stop(now + 1);
+  }
+
+  close() {
+    this.closed = true;
+    if (this.source) {
+      this.source.stop();
+      this.source = null;
+    }
+  }
+}
+
+function caNightHtml(settings) {
+  const stars = Array.from({ length: 76 }, (_, i) => {
+    const x = (i * 37 + 13) % 101, y = (i * i * 7 + 11 * i + 5) % 103;
+    return `<i style="left:${x}%;top:${y}%;--size:${2 + i % 4}px;animation-delay:-${i % 9}s"></i>`;
+  }).join('');
+  return `<style>
+    dialog.ca-baby.sleeping {width:100%;height:100dvh;max-width:none;max-height:none;
+      margin:0;border:0;border-radius:0;overflow:hidden;background:#030510;color-scheme:dark;
+      --primary-color:#a89778;--night-text:#b7a888}
+    .sleeping::backdrop {background:#030510}
+    .sleeping > :not(.night),.ca-baby:not(.sleeping) .night {display:none}
+    .night,.night [data-sky],.night .sky {position:absolute;inset:0}
+    .night [data-sky] {width:100%;height:100%;padding:0;border:0;cursor:pointer;background:none}
+    .night [data-sky]:focus-visible {outline-offset:-4px}
+    .night .sky {display:grid;place-items:center;overflow:hidden;
+      background:radial-gradient(ellipse at 50% 43%,#233052,#101934 50%,#06091c)}
+    .sky i {position:absolute;width:var(--size);border-radius:50%;aspect-ratio:1;background:#dfb879;
+      animation:ca-twinkle 9s ease-in-out infinite alternate}
+    .sky i:nth-child(4n) {width:clamp(7px,1.3vmin,16px);
+      clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)}
+    .sky svg {width:43vmin;position:relative;animation:ca-float 14s ease-in-out infinite alternate}
+    @keyframes ca-twinkle {from {opacity:.25} to {opacity:.95}}
+    @keyframes ca-float {from {transform:translateY(-3%) rotate(-3deg)} to {transform:translateY(3%) rotate(2deg)}}
+    @media (prefers-reduced-motion:reduce) {.sky i,.sky svg {animation:none}}
+    .night [data-controls]:not([hidden]) {position:absolute;inset:auto 0 0;max-height:100%;box-sizing:border-box;
+      display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;
+      padding:12px max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+      overflow:auto;background:#0d1122;color:var(--night-text)}
+    .night [data-controls] button {min-width:44px;min-height:44px;font:inherit;color:inherit;
+      background:#191f31;border:1px solid #474659;border-radius:var(--ca-r-md);padding:6px 12px;cursor:pointer}
+    .night label {display:flex;align-items:center;gap:8px;min-height:44px}
+    .night input {accent-color:var(--primary-color);height:44px;width:min(34vw,150px)}
+    .night input:focus-visible {outline:2px solid var(--primary-color);border-radius:var(--ca-r-sm)}
+    .night [role=status]:empty {display:none}
+  </style>
+  <div class="night">
+    <button type="button" data-sky aria-label="${caT('Steuerleiste')}" aria-expanded="false">
+      <span class="sky" aria-hidden="true" style="opacity:${settings.brightness / 100}">${stars}
+        ${settings.scene === 'moon' ? `<svg viewBox="0 0 200 200">
+          <path fill="#d6aa66" d="M124 14A89 89 0 1 0 187 121A75 75 0 0 1 124 14Z"/>
+          <circle cx="47" cy="111" r="10" fill="#b46b52"/>
+          <path d="M39 87Q50 102 62 87M43 91l-4 5M51 94v6M61 116q8 11 19 3"
+            fill="none" stroke="#58404a" stroke-width="4" stroke-linecap="round"/>
+        </svg>` : ''}
+      </span>
+    </button>
+    <div data-controls hidden>
+      <button type="button" data-back>${caT('Zurück')}</button>
+      <button type="button" data-music>${caT('Musik starten')}</button>
+      <label>${caT('Lautstärke')}<input data-volume type="range" min="1" max="100" value="${settings.volume}"></label>
+      <label>${caT('Helligkeit')}<input data-brightness type="range" min="5" max="100" value="${settings.brightness}"></label>
+      <button type="button" data-stop>${caT('Babyphone stoppen')}</button>
+      <span role="status"></span>
+    </div>
+  </div>`;
+}
+
+class CaBabyScreensaver {
+  constructor(session, settings, save) {
+    const d = this.panel = session.panel;
+    this.settings = settings;
+    this.start = d.querySelector('[data-saver]');
+    this.sky = d.querySelector('[data-sky]');
+    this.controls = d.querySelector('[data-controls]');
+    this.start.onclick = () => this.show();
+    this.sky.onclick = () => this.toolbar(this.controls.hidden);
+    d.querySelector('[data-back]').onclick = () => this.hide();
+    d.querySelector('[data-stop]').onclick = () => d.close();
+    const brightness = this.controls.querySelector('[data-brightness]');
+    brightness.oninput = () => {
+      settings.brightness = Number(brightness.value);
+      this.sky.firstElementChild.style.opacity = settings.brightness / 100;
+    };
+    brightness.onchange = save;
+    const music = d.querySelector('[data-music]');
+    this.music = new CaSleepMusic(session, settings, (active, message = '') => {
+      music.textContent = active ? caT('Musik stoppen') : caT('Musik starten');
+      this.controls.querySelector('[role=status]').textContent = message;
+      d.querySelector('[data-music-status]').textContent = message;
+    });
+    music.onclick = () => this.music.source ? this.music.stop() : this.music.play();
+    const volume = this.controls.querySelector('[data-volume]');
+    volume.oninput = () => {
+      settings.volume = Number(volume.value);
+      if (this.music.source) this.music.volume.setTargetAtTime(settings.volume / 100, session.context.currentTime, 0.03);
+    };
+    volume.onchange = save;
+    if (settings.music) void this.music.play();
+
+    d.oncancel = event => {
+      if (!this.showing) return;
+      event.preventDefault();
+      this.hide();
+    };
+    d.onpointerdown = d.onkeydown = d.oninput = () => this.schedule();
+    this.setRunning(session.context.state === 'running');
+  }
+
+  setRunning(running) {
+    // Keep the manual activation prompt visible if detection is suspended.
+    this.start.disabled = !running;
+    if (!running && this.showing) this.hide();
+    else this.schedule();
+  }
+
+  schedule() {
+    clearTimeout(this.timer);
+    if (this.showing) {
+      if (!this.controls.hidden) this.timer = setTimeout(() => this.toolbar(false), 6000);
+    } else if (this.settings.delay && !this.start.disabled) {
+      this.timer = setTimeout(() => this.show(), this.settings.delay * 1000);
+    }
+  }
+
+  toolbar(visible) {
+    this.controls.hidden = !visible;
+    this.sky.setAttribute('aria-expanded', String(visible));
+    if (!visible) this.sky.focus();
+    this.schedule();
+  }
+
+  show() {
+    this.showing = true;
+    this.panel.classList.add('sleeping');
+    this.toolbar(false);
+  }
+
+  hide() {
+    this.showing = false;
+    this.panel.classList.remove('sleeping');
+    this.start.focus();
+    this.schedule();
+  }
+
+  close() {
+    clearTimeout(this.timer);
+    this.panel.onpointerdown = this.panel.onkeydown = this.panel.oninput = this.panel.oncancel = null;
+    this.music.close();
+  }
+}
+
 class CaBabyphone {
   constructor(card) {
     this.card = card;
@@ -10298,6 +10581,10 @@ class CaBabyphone {
     window.addEventListener('location-changed', this.navigate);
     // Camera capture stays tab-scoped. Only the viewer survives an app restart.
     this.storageKey = 'chatassistant_babyphone_' + card._stationId;
+    this.nightKey = this.storageKey + '_night';
+    let night;
+    try { night = JSON.parse(localStorage.getItem(this.nightKey)); } catch { /* use defaults */ }
+    this.night = caNightSettings(night);
     try { this.resumeToken = sessionStorage.getItem(this.storageKey); } catch { /* memory only */ }
     this.viewerKey = this.storageKey + '_viewer_' + card._hass?.user?.id;
     try {
@@ -10369,6 +10656,10 @@ class CaBabyphone {
       if (token) sessionStorage.setItem(this.storageKey, token);
       else sessionStorage.removeItem(this.storageKey);
     } catch { /* storage disabled */ }
+  }
+
+  saveNight() {
+    try { localStorage.setItem(this.nightKey, JSON.stringify(this.night)); } catch { /* memory only */ }
   }
 
   async reconnect() {
@@ -10454,6 +10745,9 @@ class CaBabyphone {
         border-radius:var(--ca-r-sm);padding:0 8px;font:inherit}
       .baby-menu [data-options] {border-bottom:1px solid var(--divider-color);padding-inline-start:8px}
       .baby-menu input[type=range] {max-width:40%}
+      .baby-menu .night-options label {flex-wrap:wrap}
+      .baby-menu .night-options select {min-width:44px}
+      .ca-baby .sender-actions .ca-camera-tiles {grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr))}
       .baby-menu footer {position:sticky;bottom:0;padding:8px 0 12px;border-top:1px solid var(--divider-color);
         background:var(--card-background-color)}
       .baby-menu footer button {width:100%;margin:8px 0 0;background:var(--ca-primary-fill);font-weight:600}
@@ -10512,6 +10806,9 @@ class CaBabyphone {
     const stationInputs = name => `<div class="stations">${stations.map(s => `
       <label>${caEscape(s.name)}<input type="checkbox" role="switch" name="${name}" value="${caEscape(s.station_id)}"></label>`).join('')}</div>`;
     const sounds = Object.entries(caSoundNames);
+    const night = this.night;
+    const option = (value, label, current) =>
+      `<option value="${value}"${value === current ? ' selected' : ''}>${label}</option>`;
     const d = this.panel(`<div class="baby-body">
       ${Object.keys(sources).map(id => `<button type="button" data-watch="${caEscape(id)}">
         <ha-icon icon="mdi:video-outline" aria-hidden="true"></ha-icon>
@@ -10526,6 +10823,28 @@ class CaBabyphone {
           <p role="alert" data-invalid hidden>${caT('Bitte mindestens ein Geräusch wählen.')}</p>
         </fieldset>
         <details class="fine"><summary>${caT('Feineinstellungen')}</summary>
+          <details class="night-options"><summary>${caT('Bildschirmschoner')}</summary>
+            <label>${caT('Motiv')}<select name="scene">
+              ${option('stars', caT('Sternenhimmel'), night.scene)}
+              ${option('moon', caT('Mond'), night.scene)}
+            </select></label>
+            <label>${caT('Start nach Inaktivität (s, 0 = aus)')}
+              <input required type="number" name="delay" min="0" max="3600" value="${night.delay}"></label>
+            <label>${caT('Helligkeit')}<input type="range" name="brightness" min="5" max="100" value="${night.brightness}"></label>
+          </details>
+          <details class="night-options"><summary>${caT('Einschlafmusik')}</summary>
+            <label>${caT('Mit dem Babyphone starten')}<input type="checkbox" role="switch" name="music" ${night.music ? 'checked' : ''}></label>
+            <label>${caT('Klang')}<select name="sound">
+              ${option('box', caT('Spieluhr'), night.sound)}
+              ${option('pink', caT('Rosa Rauschen'), night.sound)}
+              ${option('ocean', caT('Meeresrauschen'), night.sound)}
+            </select></label>
+            <label>${caT('Lautstärke')}<input type="range" name="volume" min="1" max="100" value="${night.volume}"></label>
+            <label>${caT('Musik-Timer')}<select name="minutes">
+              ${[0, 15, 30, 60].map(n => option(n, n ? n + ' min' : caT('Aus'), night.minutes)).join('')}
+            </select></label>
+            <label>${caT('Bei Weinen leiser stellen')}<input type="checkbox" role="switch" name="duck" ${night.duck ? 'checked' : ''}></label>
+          </details>
           ${sounds.map(([id, name]) => `
             <fieldset data-options="${id}" ${id === 'baby' ? '' : 'hidden disabled'}>
               <input type="hidden" name="detect" value="${id}">
@@ -10623,6 +10942,12 @@ class CaBabyphone {
         return;
       }
       if (detect.includes('custom')) profiles.custom = { ...profiles.custom, classes: classes.map(Number) };
+      this.night = caNightSettings({
+        scene: f.get('scene'), delay: Number(f.get('delay')), brightness: Number(f.get('brightness')),
+        music: f.has('music'), sound: f.get('sound'), volume: Number(f.get('volume')),
+        minutes: Number(f.get('minutes')), duck: f.has('duck'),
+      });
+      this.saveNight();
       d.close();
       this.start({
         detect, profiles, priority: detect.includes('baby') && f.has('priority') ? ['baby', 'cat'] : [],
@@ -10692,13 +11017,60 @@ class CaBabyphone {
   async capture(session) {
     try {
       return await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+        audio: { echoCancellation: this.night.music, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
         video: true,
       });
     } catch (error) {
       if (error.name !== 'OverconstrainedError' || this.session !== session) throw error;
       session.fallback = error.name;
       return navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+    }
+  }
+
+  async enableEcho(s, analyser) {
+    const old = s.stream.getAudioTracks()[0];
+    const constraints = { ...old.getConstraints(), echoCancellation: { exact: true } };
+    try {
+      await old.applyConstraints(constraints);
+    } catch (error) {
+      if (error.name !== 'OverconstrainedError') throw error;
+    }
+    if (this.session !== s || caEchoEnabled(old)) return;
+
+    // Chromium can require a new track for AEC. Keep the current mic live
+    // until the very same device is open and confirms cancellation.
+    const deviceId = old.getSettings().deviceId;
+    if (!deviceId) throw Error();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { ...constraints, deviceId: { exact: deviceId } },
+    });
+    const track = stream.getAudioTracks()[0];
+    try {
+      if (this.session !== s || !caEchoEnabled(track)) throw Error();
+      const input = s.context.createMediaStreamSource(stream);
+      input.connect(analyser);
+      if (s.cry.connected && !s.cry.closed) input.connect(s.cry.pcm);
+      this.replaceLocalTrack(s, old, track);
+      s.input.disconnect();
+      s.input = input;
+    } catch (error) {
+      track?.stop();
+      throw error;
+    }
+  }
+
+  replaceLocalTrack(s, old, track) {
+    this.observeLocalTrack(s, track);
+    s.stream.removeTrack(old);
+    s.stream.addTrack(track);
+    old.stop();
+    for (const [peer, pc] of this.peers) {
+      const sender = pc.getSenders().find(item => item.track === old);
+      sender?.replaceTrack(track).catch(() => {
+        if (this.peers.get(peer) !== pc) return;
+        const video = pc.getSenders().some(item => item.track?.kind === 'video');
+        void this.event({ action: 'watch', token: s.token, peer, video });
+      });
     }
   }
 
@@ -10739,16 +11111,7 @@ class CaBabyphone {
         const stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: select.value } } });
         const track = stream.getVideoTracks()[0];
         if (this.session !== s) return track.stop();
-        this.observeLocalTrack(s, track);
-        s.stream.removeTrack(old);
-        s.stream.addTrack(track);
-        old.stop();
-        for (const [peer, pc] of this.peers) {
-          const sender = pc.getSenders().find(item => item.track === old);
-          sender?.replaceTrack(track).catch(() => {
-            if (this.peers.get(peer) === pc) void this.event({ action: 'watch', token: s.token, peer });
-          });
-        }
+        this.replaceLocalTrack(s, old, track);
       } catch {
         if (this.session === s) {
           select.value = old.getSettings().deviceId;
@@ -10776,10 +11139,13 @@ class CaBabyphone {
         <p role="status">${caT('Kamera und Mikrofon werden angefordert …')}</p>
         <label><input data-toggle type="checkbox" checked>${caT('Vorschau')}</label>
         <select hidden data-camera aria-label="${caT('Kamera wechseln')}"></select>
+        <p data-music-status role="status"></p>
         <div data-viewers></div>
       </div>
-      ${this.actions(this.tile('data-dark', 'theme-light-dark', caT('Dunkelmodus umschalten')) +
-        this.tile('data-missed hidden', 'baby-face-outline', caT('Weinen wurde übersehen')))}`);
+      <div class="sender-actions">${this.actions(this.tile('data-dark', 'theme-light-dark', caT('Dunkelmodus umschalten')) +
+        this.tile('data-saver disabled', 'weather-night', caT('Bildschirmschoner')) +
+        this.tile('data-missed hidden', 'baby-face-outline', caT('Weinen wurde übersehen')))}</div>
+      ${caNightHtml(this.night)}`);
     d.querySelector('[data-dark]').onclick = () => d.classList.toggle('dark');
     d.classList.toggle('dark', options.dark);
     try {
@@ -10816,8 +11182,13 @@ class CaBabyphone {
       resume.onclick = () => ctx.resume().catch(() => this.fail(session));
       const mic = document.createElement('p');
       mic.textContent = this.microphoneStatus(session);
+      session.enableEcho = async () => {
+        await this.enableEcho(session, analyser);
+        mic.textContent = this.microphoneStatus(session);
+      };
       status.after(resume, mic);
       const updateStatus = () => {
+        session.saver?.setRunning(ctx.state === 'running');
         resume.style.display = ctx.state === 'running' ? 'none' : 'flex';
         status.textContent = ctx.state === 'running' ? caT('🔴 Kamera und Mikrofon aktiv')
           : caT('🔴 Kamera und Mikrofon aktiv · Geräuscherkennung pausiert');
@@ -10832,6 +11203,7 @@ class CaBabyphone {
       info.textContent = caT('Lokale Geräuscherkennung lädt …');
       resume.after(info);
       const report = evidence => {
+        if (evidence.trigger === 'yamnet' && !evidence.profile) session.saver?.music.duck();
         this.send('noise', { token, ...evidence }).then(ok => {
           if (!ok) this.fail(session);
           if (ok === 'unconfirmed') {
@@ -10861,6 +11233,7 @@ class CaBabyphone {
       session.rating = document.createElement('div');
       info.after(session.training, session.rating);
       void session.cry.start();
+      session.saver = new CaBabyScreensaver(session, this.night, () => this.saveNight());
       if (detect.includes('baby')) this.send('weights', { token }).then(result => {
         if (!result || this.session !== session) return;
         session.cry.update(result.weights);
@@ -11245,8 +11618,12 @@ class CaBabyphone {
     for (const peer of this.peers.keys()) this.drop(peer);
     s.stream?.getTracks().forEach(t => t.stop());
     s.cry?.close();
+    s.saver?.close();
     s.input?.disconnect();
-    s.context?.close();
+    if (s.context) {
+      s.context.onstatechange = null;
+      s.context.close();
+    }
     s.lock?.release();
     s.panel.close();
     if (notify) this.send(s.source ? 'leave' : 'stop', {
@@ -31329,6 +31706,26 @@ function caEnTexts() {
     'Eigene Zielstationen': 'Override target stations',
     'Eigenes': 'Custom',
     'Was erkennen?': 'What to detect?',
+    'Bildschirmschoner': 'Screensaver',
+    'Motiv': 'Scene',
+    'Sternenhimmel': 'Starry sky',
+    'Mond': 'Moon',
+    'Start nach Inaktivität (s, 0 = aus)': 'Start after inactivity (s, 0 = off)',
+    'Helligkeit': 'Brightness',
+    'Einschlafmusik': 'Sleep music',
+    'Mit dem Babyphone starten': 'Start with the baby monitor',
+    'Klang': 'Sound',
+    'Spieluhr': 'Music box',
+    'Rosa Rauschen': 'Pink noise',
+    'Meeresrauschen': 'Ocean waves',
+    'Lautstärke': 'Volume',
+    'Musik-Timer': 'Sleep timer',
+    'Bei Weinen leiser stellen': 'Lower volume when crying is detected',
+    'Steuerleiste': 'Controls',
+    'Musik starten': 'Start music',
+    'Musik stoppen': 'Stop music',
+    'Babyphone stoppen': 'Stop baby monitor',
+    'Musik nicht verfügbar. Wiedergabe und Echounterdrückung prüfen.': 'Music unavailable. Check playback and echo cancellation.',
     'Feineinstellungen': 'Fine-tuning',
     'YAMNet-Klassen (0–520, mit Komma trennen)': 'YAMNet classes (0–520, comma-separated)',
     'Mindestscore': 'Minimum score',

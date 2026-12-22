@@ -12,7 +12,7 @@ const code = source.slice(source.indexOf('function caCameraStatusHtml'), source.
 
 function load(globals = {}) {
   const ctx = { clearInterval, clearTimeout, setTimeout, CA_VERSION: "test", window: new EventTarget(), crypto: globalThis.crypto, ...globals };
-  vm.runInNewContext(code + '\nObject.assign(this, { CaSoundProfiles, CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor, CaCryBuffer });', ctx);
+  vm.runInNewContext(code + '\nObject.assign(this, { CaSoundProfiles, CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor, CaCryBuffer, CaSleepMusic });', ctx);
   return ctx;
 }
 
@@ -586,13 +586,17 @@ test('the start menu defaults to baby with fine-tuning closed and only offers pr
 });
 
 test('the start menu submits only the selected profiles and overrides and reveals invalid fields', async () => {
+  const saved = new Map();
+  const night = { scene: 'moon', delay: 45, brightness: 35, music: true, sound: 'ocean', volume: 18, minutes: 60, duck: true };
   const values = {
+    ...night, delay: '45', brightness: '35', music: 'on', volume: '18', minutes: '60', duck: 'on',
     detect: ['dog', 'mouse', 'custom'], classes: '70, 78', min_score_dog: '0.55',
     override_dog: 'on', targets_dog: ['viewer'], duration_mouse: '3', cooldown_custom: '10',
     duration: '2', cooldown: '60', targets: [], auto: 'on', sensitivity: '60', cry_sensitivity: 'medium',
   };
   const { CaBabyphone } = load({
     caT: String, caEscape: String,
+    localStorage: { getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value) },
     FormData: class {
       getAll(key) { return values[key]; }
       get(key) { return values[key] ?? null; }
@@ -600,7 +604,7 @@ test('the start menu submits only the selected profiles and overrides and reveal
     },
   });
   const monitor = new CaBabyphone({
-    _stations: [{ name: 'Viewer', station_id: 'viewer' }], _hass: {},
+    _stationId: 'sender', _stations: [{ name: 'Viewer', station_id: 'viewer' }], _hass: {},
   });
   const form = {};
   const fine = {
@@ -617,6 +621,8 @@ test('the start menu submits only the selected profiles and overrides and reveal
   let options;
   monitor.panel = html => {
     assert.equal((html.match(/name="detect"/g) ?? []).length, 6);
+    assert.match(html, /class="fine"[^]*Bildschirmschoner[^]*name="delay"[^]*value="30"[^]*Einschlafmusik/);
+    assert.doesNotMatch(html, /name="music" checked/);
     return {
       querySelectorAll: key => key === 'details' ? [fine] : [],
       querySelector: key => fields[key] ?? {},
@@ -628,6 +634,12 @@ test('the start menu submits only the selected profiles and overrides and reveal
   await monitor.menu();
   const submit = () => form.onsubmit({ preventDefault() {}, target: form });
   submit();
+  assert.deepEqual(structuredClone(new CaBabyphone(monitor.card).night), night);
+  assert.equal(new CaBabyphone({ _stationId: 'other' }).night.music, false);
+  saved.set(monitor.nightKey, JSON.stringify({ scene: '<script>', volume: 120, minutes: -1, music: 'on' }));
+  assert.deepEqual(structuredClone(new CaBabyphone(monitor.card).night), {
+    scene: 'stars', delay: 30, brightness: 40, music: false, sound: 'box', volume: 25, minutes: 30, duck: false,
+  });
   assert.deepEqual(JSON.parse(JSON.stringify(options)), {
     detect: ['dog', 'mouse', 'custom'], targets: [], priority: [], dark: false,
     sensitivity: 60, cry_sensitivity: 'medium', cry_prefilter: 'auto', duration: 2, cooldown: 60,
@@ -649,6 +661,269 @@ test('the start menu submits only the selected profiles and overrides and reveal
   assert.equal(message.hidden, false);
   assert.ok(focused);
   assert.equal(options, null);
+});
+
+function sleepContext() {
+  const node = () => ({
+    outputs: [],
+    connect(target) { this.outputs.push(target); return target; },
+    disconnect() { this.outputs.length = 0; },
+  });
+  const automation = () => ({
+    events: [],
+    setValueAtTime(...args) { this.events.push(['set', ...args]); },
+    linearRampToValueAtTime(...args) { this.events.push(['ramp', ...args]); },
+    cancelScheduledValues(...args) { this.events.push(['cancel', ...args]); },
+    setTargetAtTime(...args) { this.events.push(['target', ...args]); },
+  });
+  return {
+    state: 'running', currentTime: 10, destination: node(), audioWorklet: { addModule() {} },
+    createMediaStreamSource(stream) { return { ...node(), stream }; },
+    createAnalyser: node,
+    createGain() { return { ...node(), gain: automation() }; },
+    createBuffer(channels, size, rate) {
+      const samples = new Float32Array(size);
+      return { getChannelData: () => samples, duration: size / rate };
+    },
+    createBufferSource() {
+      return { ...node(), start(time) { this.startAt = time; }, stop(time) { this.stopAt = time; } };
+    },
+    close() { this.state = 'closed'; },
+  };
+}
+
+test('sender inactivity, toolbar and wake lock leave the mic, classifier and outgoing track live', async () => {
+  const context = sleepContext();
+  const timers = new Map(), commands = [], sent = [], peerTracks = [];
+  let worker, time = 0, released = 0, constraints;
+  const mic = { kind: 'audio', getSettings: () => ({ echoCancellation: constraints.audio.echoCancellation }), stop() {} };
+  const stream = { getTracks: () => [mic], getAudioTracks: () => [mic] };
+  const { CaBabyphone } = load({
+    caT: String, console: { info() {} }, performance: { now: () => time },
+    setTimeout(fn, ms) { timers.set(fn, ms); return fn; }, clearTimeout(fn) { timers.delete(fn); },
+    document: { createElement: () => ({ style: {}, setAttribute() {}, after() {} }) },
+    navigator: {
+      mediaDevices: { getUserMedia: async request => { constraints = request; return stream; } },
+      wakeLock: { request: async () => ({ release() { released++; } }) },
+    },
+    AudioContext: class { constructor() { return context; } },
+    Worker: class {
+      constructor() { worker = this; }
+      postMessage(data) { sent.push(data); }
+      terminate() {}
+    },
+    AudioWorkletNode: class {
+      constructor() { this.port = { close() {} }; }
+      connect() {}
+      disconnect() {}
+    },
+    RTCPeerConnection: class {
+      iceGatheringState = 'complete';
+      addTransceiver(track) { peerTracks.push(track); }
+      createOffer() { return { sdp: 'local' }; }
+      setLocalDescription(desc) { this.localDescription = desc; }
+      close() {}
+    },
+  });
+  const monitor = new CaBabyphone({ _hass: { connection: new EventTarget() } });
+  Object.assign(monitor.night, { music: true, duck: true, scene: 'moon' });
+  const classes = new Set();
+  const fields = {
+    p: { after() {} },
+    '[data-sky]': { focus() {}, setAttribute() {}, firstElementChild: { style: {} } },
+    '[data-controls]': { hidden: true, querySelector: key => fields[key] },
+    '[data-saver]': { focus() {} }, '[data-brightness]': {}, '[data-volume]': {}, '[role=status]': {},
+  };
+  const panel = {
+    querySelector: key => fields[key] ??= {},
+    classList: { toggle() {}, add: key => classes.add(key), remove: key => classes.delete(key) },
+    close() {},
+  };
+  monitor.panel = html => { assert.match(html, /data-sky[^]*<svg/); return panel; };
+  monitor.send = async (action, data) => { commands.push([action, data]); return action !== 'weights'; };
+  await monitor.start({ ...options, token: 'test' });
+  const { saver, cry, input } = monitor.session;
+  worker.onmessage({ data: { ready: true } });
+  const fire = ms => {
+    const fn = [...timers.keys()].find(fn => timers.get(fn) === ms);
+    assert.ok(fn, 'missing timer ' + ms);
+    timers.delete(fn);
+    fn();
+  };
+  const [idle] = timers.keys();
+  assert.equal(timers.get(idle), 30000);
+  panel.onpointerdown();
+  assert.equal(timers.has(idle), false);
+  fire(30000);
+  assert.ok(classes.has('sleeping'));
+  fields['[data-sky]'].onclick();
+  assert.equal(fields['[data-controls]'].hidden, false);
+  fields['[data-brightness]'].value = '15';
+  fields['[data-brightness]'].oninput();
+  assert.equal(fields['[data-sky]'].firstElementChild.style.opacity, 0.15);
+  fire(6000);
+  assert.ok(fields['[data-controls]'].hidden);
+  assert.equal(released, 0);
+
+  await monitor.event({ action: 'watch', token: 'test', peer: 'viewer' });
+  assert.deepEqual(peerTracks, [mic]);
+  assert.equal(input.stream, stream);
+  assert.ok(input.outputs.includes(cry.pcm));
+  assert.equal(constraints.audio.echoCancellation, true);
+  const { music } = saver;
+  const [envelope] = music.source.outputs;
+  const [ducking] = envelope.outputs;
+  const [volume] = ducking.outputs;
+  assert.deepEqual(volume.outputs, [context.destination]);
+  // Simulate acoustic reflection and browser cancellation at capture.
+  // An independent signal must still reach the live PCM worklet during playback.
+  const loop = music.source.buffer.getChannelData(0);
+  const sample = amplitude => {
+    time += 500;
+    const pcm = Float32Array.from(loop.subarray(0, 2048), (speaker, i) => {
+      const echo = speaker * 0.25;
+      return amplitude * Math.sin(i / 5) + echo - (mic.getSettings().echoCancellation ? echo : 0);
+    });
+    cry.pcm.port.onmessage({ data: pcm });
+    if (cry.busy) worker.onmessage({ data: { score: 0.85 } });
+  };
+  assert.ok(loop.some(x => Math.abs(x) > 0.1));
+  for (let i = 0; i < 4; i++) sample(0);
+  assert.equal(sent.length, 0);
+  for (let i = 0; i < 3; i++) sample(0.1);
+  assert.equal(sent.length, 3);
+  assert.equal(commands.filter(([action]) => action === 'noise').length, 1);
+  fields['[data-volume]'].value = '35';
+  fields['[data-volume]'].oninput();
+  assert.deepEqual(music.volume.events, [['target', 0.35, 10, 0.03]]);
+  assert.deepEqual(music.ducking.events.slice(-2), [['target', 0.2, 10, 0.2], ['target', 1, 20, 1.5]]);
+  fields['[data-back]'].onclick();
+  assert.equal(classes.has('sleeping'), false);
+  fields['[data-saver]'].onclick();
+  assert.ok(classes.has('sleeping'));
+  context.state = 'suspended';
+  context.onstatechange();
+  assert.equal(classes.has('sleeping'), false);
+  assert.equal(timers.size, 0);
+  context.state = 'running';
+  context.onstatechange();
+  fire(30000);
+  panel.oncancel({ preventDefault() {} });
+  assert.equal(classes.has('sleeping'), false);
+  assert.equal(timers.size, 1);
+  monitor.close();
+  assert.equal(timers.size, 0);
+  assert.equal(music.source, null);
+  assert.equal(context.state, 'closed');
+  assert.equal(released, 1);
+});
+
+test('local loops fade on the audio clock, with an independent timer and manual stop', async () => {
+  const { CaSleepMusic } = load({ Math });
+  const context = sleepContext();
+  const mic = { getSettings: () => ({ echoCancellation: true }) };
+  const stream = { getAudioTracks: () => [mic] };
+  for (const [sound, minutes] of [['box', 0], ['pink', 15], ['ocean', 30], ['box', 60]]) {
+    const states = [];
+    const music = new CaSleepMusic({ context, stream }, { volume: 20, sound, minutes }, on => states.push(on));
+    await music.play();
+    const source = music.source;
+    assert.equal(source.loop, true);
+    assert.equal(source.buffer.duration, 16);
+    assert.ok(source.buffer.getChannelData(0).some(x => Math.abs(x) > 0.01));
+    assert.equal(music.volume.value, 0.2);
+    music.duck();
+    assert.deepEqual(music.ducking.events, []);
+    if (minutes) {
+      const end = source.startAt + minutes * 60;
+      assert.equal(source.stopAt, end);
+      assert.deepEqual(music.envelope.events.slice(-2), [['set', 1, end - 10], ['ramp', 0, end]]);
+    } else {
+      assert.equal(source.stopAt, undefined);
+      music.stop();
+      assert.equal(source.stopAt, context.currentTime + 1);
+      assert.deepEqual(music.envelope.events.at(-1), ['ramp', 0, source.stopAt]);
+    }
+    source.onended();
+    assert.deepEqual(states, [true, false]);
+    assert.equal(music.source, null);
+    assert.equal(source.outputs.length, 0);
+  }
+});
+
+test('music needs confirmed echo cancellation and a late grant cannot start it after close', async () => {
+  const { CaSleepMusic, CaBabyphone } = load({ caT: String });
+  const monitor = new CaBabyphone({});
+  let resolve, applied, echo = false;
+  const mic = {
+    getConstraints: () => ({ channelCount: 1 }),
+    applyConstraints: value => { applied = value; return new Promise(done => { resolve = done; }); },
+    getSettings: () => ({ echoCancellation: echo }),
+  };
+  const states = [];
+  const session = monitor.session = {
+    context: sleepContext(), stream: { getAudioTracks: () => [mic] },
+    enableEcho: () => monitor.enableEcho(session),
+  };
+  const music = new CaSleepMusic(session, { sound: 'box', volume: 10 }, (...args) => states.push(args));
+  const pending = music.play();
+  assert.deepEqual(structuredClone(applied), { channelCount: 1, echoCancellation: { exact: true } });
+  resolve();
+  await pending;
+  assert.equal(states[0][0], false);
+  assert.match(states[0][1], /Echounterdrückung/);
+  const retry = music.play();
+  music.close();
+  echo = true;
+  resolve();
+  await retry;
+  assert.equal(states.length, 1);
+  assert.equal(music.source, undefined);
+});
+
+test('switching to echo cancellation keeps the same device, worklet and peer, discarding late tracks', async () => {
+  const old = {
+    getSettings: () => ({ deviceId: 'mic', echoCancellation: false }),
+    getConstraints: () => ({ channelCount: 1 }),
+    async applyConstraints() { throw Object.assign(Error(), { name: 'OverconstrainedError' }); },
+    stop() { this.stopped = true; },
+  };
+  const next = { getSettings: () => ({ echoCancellation: true }), stop() { this.stopped = true; } };
+  let stopBeforeGrant = true;
+  const { CaBabyphone } = load({
+    console: { info() {} },
+    navigator: { mediaDevices: { async getUserMedia(request) {
+      assert.deepEqual(structuredClone(request), {
+        audio: { channelCount: 1, deviceId: { exact: 'mic' }, echoCancellation: { exact: true } },
+      });
+      assert.ok(!old.stopped);
+      if (stopBeforeGrant) monitor.session = null;
+      return { getAudioTracks: () => [next] };
+    } } },
+  });
+  const monitor = new CaBabyphone({});
+  const sender = { track: old, async replaceTrack(track) { this.track = track; } };
+  monitor.peers.set('peer', { getSenders: () => [sender] });
+  const tracks = [old], analyser = {}, pcm = {};
+  const context = sleepContext();
+  const stream = { getAudioTracks: () => tracks, removeTrack: () => tracks.pop(), addTrack: track => tracks.push(track) };
+  const input = context.createMediaStreamSource(stream);
+  input.connect(analyser);
+  input.connect(pcm);
+  const session = monitor.session = { stream, input, context, cry: { connected: true, pcm } };
+  await assert.rejects(monitor.enableEcho(session, analyser));
+  assert.ok(next.stopped);
+  assert.deepEqual(tracks, [old]);
+  assert.deepEqual(input.outputs, [analyser, pcm]);
+  monitor.session = session;
+  stopBeforeGrant = false;
+  next.stopped = false;
+  await monitor.enableEcho(session, analyser);
+  assert.ok(old.stopped);
+  assert.deepEqual(tracks, [next]);
+  assert.equal(sender.track, next);
+  assert.deepEqual(input.outputs, []);
+  assert.deepEqual(session.input.outputs, [analyser, pcm]);
 });
 
 test('simultaneous viewer alerts preserve baby feedback and close with their session', async () => {
