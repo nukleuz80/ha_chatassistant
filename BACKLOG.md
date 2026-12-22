@@ -608,3 +608,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2** | Baby monitor pop-up in the style of the doorbell pop-up (#497) | Codex | ✅ Done `v1.0.0-rc.22` |
 | **P2** | Simplify the baby monitor start dialog: sounds as chips, the rest under "Fine-tuning", sticky start button (#498, after #497) | Codex | ✅ Done `v1.0.0-rc.22` |
 | **P2** | Doorbell push shows what the visitor said on line two ("Visitor: …", max. 160 characters, phone pushes only, not when the visitor declined the transcript) (22.12.) | Claude | ✅ Done `v1.0.0-rc.21` |
+| **P2** | Sleep music on a speaker: if the tablet fails, the speaker keeps playing despite the timer; the previous volume is not restored at the end either (22.12.) | Card | 📋 Planned |

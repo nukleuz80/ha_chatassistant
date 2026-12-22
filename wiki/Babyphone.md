@@ -21,12 +21,44 @@ Ab Werk achtet das Babyphone auf Babyweinen. Im Startdialog kannst du auch Hund,
 
 Für jedes Geräusch gibt es einen Binärsensor für deine Automationen. Beispiele und alle Felder stehen unter [`chatassistant.babyphone`](Dienste-und-Ereignisse#chatassistantbabyphone).
 
-## Bildschirmschoner und Einschlafmusik
+## Bildschirmschoner
 
-Beides findest du im Startdialog unter **Feineinstellungen**.
+Unter **Feineinstellungen → Bildschirmschoner** stellst du ein, was das Gerät im Kinderzimmer zeigt. Nach der eingestellten Zeit zeigt das Gerät einen dunklen Sternenhimmel oder den Mond. Die Helligkeit ist einstellbar, 0 Sekunden schaltet ihn aus.
 
-- **Bildschirmschoner.** Nach der eingestellten Zeit zeigt das Gerät einen dunklen Sternenhimmel oder den Mond. Die Helligkeit ist einstellbar, 0 Sekunden schaltet ihn aus.
-- **Einschlafmusik.** Spieluhr, rosa Rauschen oder Meeresrauschen mit einem Timer von 15, 30 oder 60 Minuten. Das Gerät erzeugt den Klang selbst und blendet ihn am Ende sanft aus. Auf Wunsch wird die Musik leiser, sobald Weinen erkannt wird.
+## Einschlafmusik
+
+Unter **Feineinstellungen → Einschlafmusik** wählst du eine von drei Quellen:
+
+| Quelle | Was spielt | Wo es spielt |
+| --- | --- | --- |
+| **Klang** | Spieluhr, rosa Rauschen oder Meeresrauschen, vom Gerät selbst erzeugt | Gerät im Kinderzimmer |
+| **Eigene Musik** | Ein Titel oder ein Ordner aus den Medien von Home Assistant | Gerät im Kinderzimmer |
+| **Lautsprecher** | Alles, was der Lautsprecher in Home Assistant abspielen kann, z. B. eine Spotify-Playlist | Gewählter Lautsprecher |
+
+Mit **Mit dem Babyphone starten** beginnt die Musik von selbst. Sonst tippst du im laufenden Babyphone auf **Musik starten**. Die Auswahl merkt sich das Gerät.
+
+### Eigene Musik aus einem Medienordner
+
+1. Lade deine Titel in Home Assistant unter **Medien** hoch, am besten in einen eigenen Ordner.
+2. Wähle im Startdialog die Quelle **Eigene Musik** und tippe auf **Medien durchsuchen**.
+3. Tippe auf einen einzelnen Titel oder im geöffneten Ordner auf **Diesen Ordner wählen**.
+4. Schalte bei Bedarf **Zufällige Reihenfolge** und **Wiederholen** ein. Ohne **Wiederholen** endet die Musik nach dem letzten Titel.
+
+Gespielt werden nur Audiodateien direkt im Ordner, Unterordner nicht. Neue Titel sind beim nächsten Start dabei.
+
+### Lautsprecher und Spotify
+
+1. Wähle die Quelle **Lautsprecher** und dann das Gerät. Es muss eingeschaltet sein.
+2. Suche die Musik über **Medien durchsuchen** oder trage die **Medien-ID** ein, für Spotify zum Beispiel `spotify:playlist:…`. Der **Medientyp** ist meist `music` oder `playlist` und darf leer bleiben.
+
+Für Spotify muss der Lautsprecher in Home Assistant Spotify-Links abspielen können. Klappt das dort nicht, klappt es auch hier nicht. Den Lautsprecher stellt das Babyphone auf die eingestellte Lautstärke.
+
+Anders als bei den beiden anderen Quellen kann das Mikrofon Musik aus einem Lautsprecher mithören. Stelle ihn nicht direkt neben das Babyphone und teste vorher, ob Weinen noch erkannt wird.
+
+### Timer und leiser bei Weinen
+
+- **Musik-Timer.** Nach 15, 30 oder 60 Minuten ist Schluss, mit **Aus** läuft die Musik weiter. Klang und eigene Musik werden am Ende sanft ausgeblendet, ein Lautsprecher stoppt direkt. Den Timer führt das Gerät im Kinderzimmer. Fällt es aus, spielt der Lautsprecher weiter.
+- **Bei Weinen leiser stellen.** Erkennt das Babyphone Weinen, sinkt die Musik auf ein Fünftel der Lautstärke. Etwa zehn Sekunden nach dem letzten erkannten Weinen wird sie wieder lauter.
 
 ## Erkennung an dein Kind anpassen
 
@@ -36,9 +68,27 @@ Mit **Gelerntes zurücksetzen** löschst du alles Gelernte. Training und Zurück
 
 ## Ohne Tablet: die Babyphone-App
 
-Hast du im Kinderzimmer schon eine Kamera mit Ton, brauchst du dort kein Tablet. Die optionale Home-Assistant-App **Babyphone (ChatAssistant)** hört eine oder mehrere Kameras ab und meldet Weinen über dieselben Wege. Zuhören dürfen nur die eingetragenen Empfänger. Für das Bild brauchen sie Leserechte auf die Kamera.
+Hast du im Kinderzimmer schon eine Kamera mit Ton, brauchst du dort kein Tablet. Die optionale Home-Assistant-App **Babyphone (ChatAssistant)** hört eine oder mehrere Kameras ab und meldet Weinen über dieselben Wege.
 
-[App installieren](Installation-und-Einrichtung#5-optionale-apps-über-das-app-repository-installieren) · [Anleitung der App](https://github.com/nukleuz80/ha_chatassistant/blob/main/addon/babyphone/DOCS.md)
+1. [Installiere die App](Installation-und-Einrichtung#5-optionale-apps-über-das-app-repository-installieren).
+2. Trage unter **Konfiguration** pro Raum einen Namen, die Kamera-Entität und die Empfänger ein:
+
+   ```yaml
+   streams:
+     - name: Kinderzimmer
+       camera: camera.beispiel_kinderzimmer
+       targets:
+         - name: beispiel_konto
+       phones: []
+   ```
+
+3. Starte die App. Auf den freigegebenen Stationen erscheint unter **Babyphone** die Quelle **Server · Kinderzimmer**.
+
+- **Kamera-Entität.** Den Stream holt sich die App über Home Assistant, eine RTSP-Adresse brauchst du normalerweise nicht. Die Kamera muss Ton liefern. Fehlt er, kannst du mit `url` eine eigene Adresse ergänzen.
+- **Empfänger per Namen.** Trage den Benutzer- oder Anzeigenamen des Home-Assistant-Kontos ein. Das gilt für alle Stationen dieses Kontos, auch für später hinzugefügte. Ohne Empfänger hat niemand Zugriff. Jedes Konto braucht außerdem Leserechte für die Kamera.
+- **Autostart.** Die App startet mit Home Assistant und verbindet sich nach einer Unterbrechung selbst wieder. Kommst du von Version 0.1.0, prüfe **Beim Booten starten**.
+
+Alle Optionen: [Anleitung der App](https://github.com/nukleuz80/ha_chatassistant/blob/main/addon/babyphone/DOCS.md)
 
 ## Was wird gespeichert?
 
@@ -48,6 +98,8 @@ Tonaufnahmen speichert ChatAssistant nicht. Die Erkennung läuft im Browser des 
 
 - **Kein Ton auf dem Elterngerät.** Tippe auf **Ton an**. Browser geben Ton oft erst nach einem Tipp frei.
 - **Kein Alarm.** Stelle unter **Feineinstellungen** die **Weinerkennung** auf **Hoch**.
+- **Keine Musik.** Lies die Meldung im laufenden Babyphone. Bei Klang und eigener Musik muss der Browser die Echounterdrückung einschalten können, bei einem Lautsprecher muss das Gerät an und erreichbar sein.
+- **Die App-Quelle fehlt.** Prüfe im Protokoll der App, ob ein Empfänger übersprungen wurde. Meist ist der Name falsch geschrieben oder nicht eindeutig.
 - **Zu viele Alarme.** Stelle die **Weinerkennung** auf **Niedrig** oder verlängere Mindestdauer und Alarmpause.
 - **Die Karte meldet den Lautstärkealarm.** Die Weinerkennung konnte nicht laden. Lade die Karte neu und starte das Babyphone noch einmal. Bis dahin löst jedes laute Geräusch aus.
 
