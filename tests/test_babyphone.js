@@ -1506,12 +1506,13 @@ function sleepPlayback(settings, globals = {}) {
     async callService(domain, service, data) { calls.push([domain, service, structuredClone(data)]); },
     async callWS(request) {
       calls.push(structuredClone(request));
+      if (request.type === 'chatassistant/babyphone_music') return true;
       if (request.type === 'media_source/browse_media') return { children: contents };
       return { url: '/media/test?signature=' + calls.length, mime_type: 'audio/mpeg' };
     },
   };
   const session = {
-    context: sleepContext(), card: { _hass: hass },
+    context: sleepContext(), token: 'live', card: { _hass: hass, _stationId: 'cam' },
     stream: { getAudioTracks: () => [{ getSettings: () => ({ echoCancellation: true }) }] },
   };
   const Music = settings.source === 'speaker' ? CaSleepSpeaker : CaSleepMusic;
@@ -1596,32 +1597,49 @@ test('library audio requires confirmed echo cancellation and reports inaccessibl
   assert.equal(music.active, false);
 });
 
-test('speaker plays a playlist, ducks until the last cry, restores slider volume and stops on timer', async () => {
+test('speaker delegates playback, timer, cries and slider changes to the sender WS', async () => {
   const settings = { source: 'speaker', player: speakerId, mediaId: 'spotify:playlist:test',
     volume: 25, minutes: 30, duck: true };
-  const { music, calls, states, fire, timers } = sleepPlayback(settings);
+  const { music, calls, states, session, timers } = sleepPlayback(settings);
+  const base = { type: 'chatassistant/babyphone_music', station_id: 'cam', token: 'live', entity_id: speakerId };
   await music.play();
-  assert.deepEqual(calls, [
-    ['media_player', 'volume_set', { entity_id: speakerId, volume_level: 0.25 }],
-    ['media_player', 'play_media', { entity_id: speakerId, media_content_id: settings.mediaId, media_content_type: 'playlist' }],
-  ]);
   music.duck();
   music.duck();
-  assert.equal(timers.size, 2);
-  assert.equal(calls.at(-1)[2].volume_level, 0.05);
   settings.volume = 50;
   await music.setVolume();
-  assert.equal(calls.at(-1)[2].volume_level, 0.1);
-  fire(10000);
-  assert.equal(calls.at(-1)[2].volume_level, 0.5);
-  music.duck();
-  await fire(1800000);
-  assert.deepEqual(calls.slice(-2), [
-    ['media_player', 'media_stop', { entity_id: speakerId }],
-    ['media_player', 'volume_set', { entity_id: speakerId, volume_level: 0.5 }],
+  assert.deepEqual(calls, [
+    { ...base, action: 'start', media_content_id: settings.mediaId, media_content_type: 'playlist',
+      minutes: 30, volume: 0.25 },
+    { ...base, action: 'duck' }, { ...base, action: 'duck' },
+    { ...base, action: 'volume', volume: 0.5 },
   ]);
   assert.equal(timers.size, 0);
+  const { CaBabyphone } = load();
+  const monitor = new CaBabyphone(session.card);
+  monitor.session = { ...session, saver: { music } };
+  await monitor.event({ action: 'music_stopped', token: 'stale', success: true });
+  assert.equal(music.active, true);
+  await monitor.event({ action: 'music_stopped', token: 'live', success: true });
+  music.duck();
+  assert.equal(calls.length, 4);
   assert.deepEqual(states, [[true], [false]]);
+  await music.play();
+  await music.stop();
+  assert.deepEqual(calls.at(-1), { ...base, action: 'stop' });
+});
+
+test('speaker survives sender disconnect and reconnect without restarting playback', async () => {
+  const settings = { source: 'speaker', player: speakerId, mediaId: 'radio', volume: 25, minutes: 15 };
+  const { music, calls, session } = sleepPlayback(settings);
+  await music.play();
+  music.close(true);
+  const { CaSleepSpeaker } = load();
+  const resumed = new CaSleepSpeaker({ ...session, speaker: speakerId }, settings, () => {});
+  assert.equal(resumed.active, true);
+  await resumed.play();
+  assert.equal(calls.length, 1);
+  await resumed.stop();
+  assert.equal(calls[1].action, 'stop');
 });
 
 test('speaker refuses missing, off and unauthorized players without leaking errors', async () => {
@@ -1633,13 +1651,29 @@ test('speaker refuses missing, off and unauthorized players without leaking erro
   await music.play();
   assert.equal(calls.length, 0);
   hass.states[speakerId].state = 'idle';
-  hass.callService = async () => { throw Error('private'); };
+  hass.callWS = async () => { throw Error('private'); };
   await music.play();
   assert.equal(states.length, 3);
   for (const [active, message] of states) {
     assert.equal(active, false);
     assert.match(message, /Lautsprecher nicht verfügbar/);
     assert.doesNotMatch(message, /private/);
+  }
+});
+
+test('a rejected speaker command does not claim playback has stopped', async () => {
+  const { music, hass, states } = sleepPlayback({
+    source: 'speaker', player: speakerId, mediaId: 'radio', volume: 25, minutes: 0,
+  });
+  await music.play();
+  hass.callWS = async () => false;
+  await music.setVolume();
+  await music.stop();
+  assert.equal(music.active, true);
+  assert.equal(states.length, 3);
+  for (const [active, message] of states.slice(1)) {
+    assert.equal(active, true);
+    assert.match(message, /Lautsprecher nicht verfügbar/);
   }
 });
 
@@ -1673,21 +1707,22 @@ test('closing the sender stops a late speaker start and leaves no running timer'
     source: 'speaker', player: speakerId, mediaId: 'radio', mediaType: 'channel', volume: 15, minutes: 15,
   });
   const started = Promise.withResolvers(), response = Promise.withResolvers();
-  const call = hass.callService;
-  hass.callService = async (...args) => {
-    await call(...args);
-    if (args[1] === 'play_media') {
+  const call = hass.callWS;
+  hass.callWS = async request => {
+    const ok = await call(request);
+    if (request.action === 'start') {
       started.resolve();
       await response.promise;
     }
+    return ok;
   };
   const pending = music.play();
   await started.promise;
-  assert.equal(calls.at(-1)[2].media_content_type, 'channel');
+  assert.equal(calls.at(-1).media_content_type, 'channel');
   music.close();
   response.resolve();
   await pending;
-  assert.equal(calls.at(-1)[1], 'media_stop');
+  assert.equal(calls.at(-1).action, 'stop');
   assert.equal(timers.size, 0);
   assert.deepEqual(states, []);
 });

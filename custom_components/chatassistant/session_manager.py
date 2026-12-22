@@ -1374,6 +1374,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         """
         for source in list(self.babyphones.sessions):
             self.babyphones.stop(source)
+        await self.babyphones.stop_music()
         self.brainstorm_auto_suggestions = False
         if self.scheduled_announcements:
             await self.scheduled_announcements.async_stop()
