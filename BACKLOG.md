@@ -617,4 +617,10 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2** | Baby monitor app 0.2.0: camera entity instead of URL, recipients by name, autostart (Codex #510/PR #512) | Codex | ✅ Done `v1.0.0-rc.24` |
 | **P3 – Security** | Child messenger: send-limit notice by push to parent phones only (Codex #516/PR #518) | Codex | ✅ Done `v1.0.0-rc.24` |
 | **P3 – Feature** | Reset statistics ("Count from today"): a button in the "Statistics" tab only moves the starting point for call statistics and messenger counters, the call list is kept, can be undone (22.12.; after 1.0.0) | Card, call log | 📋 Planned |
-| **P3** | Help text for "Delete all saved entries now" (`call_log_clear`) only mentions the call log, but the messenger counters are deleted too (22.12.) | Texts | 📋 Planned |
+| **P3** | Help text for "Delete all saved entries now" (`call_log_clear`) only mentions the call log, but the messenger counters are deleted too (22.12.) | Texts | ✅ Done `v1.0.0-rc.25` |
+| **P1 – Usability** | Door assistant: all settings bundled in the integration options, status in the card (#524/#528) | Options + Card | ✅ Done `v1.0.0-rc.25` |
+| **P1 – Bug** | iPhone: sleep music (sound/own music) stays silent while the button shows "Stop music" with no message. Suspected: output to the earpiece while the mic is on, or a suspended AudioContext without `resume()` in the tap. Changing the source only applies after restarting the baby monitor; auto-start with the screensaver too (Jan, 22.12.) | Card | ✅ Done `v1.0.0-rc.25` |
+| **P1 – Bug** | Options → Show card: if the page already exists, "remove from sidebar" is preselected, so a quick OK removes it. Preselect nothing destructive; then remove the warning sentence from the wiki (Installation) (quick-start test #529, 22.12.) | `config_flow.py`, Wiki | 📋 Planned |
+| **P3** | Location picker: "one of your 0 dashboards" / "1 dashboards" – singular and zero case (quick-start test #529, 22.12.) | Texts | 📋 Planned |
+| **P2 – Bug** | "Send quick reply to visitor" with "Leave the parcel" also appears in calls between stations in the house – show only for doorbell calls (quick-start test #529, 22.12.) | Card | 📋 Planned |
+| **P3** | Options menu: status lines follow the server language, the rest the account language (quick-start test #529, 22.12.) | `config_flow.py` | 📋 Planned |

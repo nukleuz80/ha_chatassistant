@@ -5,6 +5,21 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.25] - 2026-12-22
+
+### ✨ Neu
+- **Türassistent an einer Stelle:** Alle Einstellungen für den Türassistenten stehen jetzt in den Integrationsoptionen unter „Türassistent“: Betriebsart (klassische KI an der Station oder autonomer Dialog an der Eufy-Klingel), Besuchsarten, Kurztexte, Telegram-Ziel. Eigene Dialoge lassen sich dort bearbeiten, durchspielen und zurücksetzen. Bestehende Einstellungen werden übernommen. Admins sehen im Reiter Türklingel, ob etwas fehlt, mit Link zur Einrichtung.
+
+### 🐛 Behoben
+- **Babyphone-Einschlafmusik auf dem iPhone:** Blieb die Audio-Uhr des Browsers stehen, kam kein Ton, und „Musik stoppen“ reagierte nicht mehr. Die Karte startet den Ton jetzt im Tipp, prüft, ob er wirklich läuft, versucht es einmal neu und meldet sonst „Der Browser gibt gerade keinen Ton aus“. „Musik stoppen“ wirkt immer nach einer Sekunde.
+- **Einschlafmusik mit dem Bildschirmschoner:** Ist „Mit dem Babyphone starten“ an, startet die Musik auch, wenn der Bildschirmschoner erscheint – außer sie wurde von Hand gestoppt.
+- **Hinweis beim Löschen des Anrufbuchs:** sagt jetzt, dass auch alle Messenger-Zähler zurückgesetzt werden.
+
+### 📝 Doku
+- Schnellstart nach einem Durchlauf auf frischem Home Assistant korrigiert (README, Wiki DE/EN).
+
+---
+
 ## [1.0.0-rc.24] - 2026-12-22
 
 ### ✨ Neu

@@ -5,6 +5,21 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.25] - 2026-12-22
+
+### ✨ New
+- **Door assistant in one place:** All door assistant settings now live in the integration options under "Door assistant": mode (classic AI at the station or the autonomous dialog at the Eufy doorbell), visit types, quick texts, Telegram target. Custom dialogs can be edited, played through and reset there. Existing settings are migrated. Admins see in the doorbell tab whether anything is missing, with a link to the setup.
+
+### 🐛 Fixed
+- **Baby monitor sleep music on iPhone:** If the browser's audio clock stalled, no sound played and "Stop music" stopped responding. The card now starts the sound inside the tap, checks that it really plays, retries once and otherwise shows "The browser is not playing any sound right now". "Stop music" always takes effect after one second.
+- **Sleep music with the screensaver:** With "Start with the baby monitor" on, the music also starts when the screensaver appears, unless it was stopped by hand.
+- **Hint when clearing the call log:** now says that all messenger counters are reset too.
+
+### 📝 Docs
+- Quick start corrected after a run on a fresh Home Assistant (README, wiki DE/EN).
+
+---
+
 ## [1.0.0-rc.24] - 2026-12-22
 
 ### ✨ New

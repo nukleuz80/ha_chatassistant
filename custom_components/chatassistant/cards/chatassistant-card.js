@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 1.0.0-rc.24
+ * Version: 1.0.0-rc.25
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '1.0.0-rc.24';
+const CA_VERSION = '1.0.0-rc.25';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -9873,6 +9873,11 @@ function caEchoEnabled(track) {
   return [true, 'all'].includes(track?.getSettings?.().echoCancellation);
 }
 
+// iOS can keep a 'running' AudioContext whose clock stands still after the
+// microphone reconfigured the audio session: then nothing plays and every
+// stop scheduled on that clock never happens.
+const CA_AUDIO_CLOCK_MS = 1500;
+
 class CaSleepMusic {
   constructor(session, settings, update) {
     this.session = session;
@@ -9926,6 +9931,7 @@ class CaSleepMusic {
       this.finish = (message = '') => {
         if (this.source !== source) return;
         clearTimeout(this.timer);
+        clearTimeout(this.watch);
         if (audio) {
           audio.onended = audio.onerror = null;
           audio.pause();
@@ -9960,6 +9966,7 @@ class CaSleepMusic {
         else source.stop(end);
       }
       this.update(true);
+      this.watchClock(source, now, true);
     } catch {
       const message = caT('Musik nicht verfügbar. Wiedergabe und Echounterdrückung prüfen.');
       if (this.finish) this.finish(message);
@@ -9967,6 +9974,22 @@ class CaSleepMusic {
     } finally {
       this.pending = false;
     }
+  }
+
+  watchClock(source, start, retry) {
+    const ctx = this.session.context;
+    this.watch = setTimeout(async () => {
+      if (this.source !== source || this.stopping) return;
+      if (ctx.currentTime > start) return;
+      if (retry) {
+        try {
+          await ctx.suspend?.();
+          await ctx.resume?.();
+        } catch { /* reported below if the clock still stands */ }
+        return this.watchClock(source, ctx.currentTime, false);
+      }
+      this.finish?.(caT('Der Browser gibt gerade keinen Ton aus. Babyphone stoppen und neu starten.'));
+    }, CA_AUDIO_CLOCK_MS);
   }
 
   playTracks(audio, tracks) {
@@ -10022,10 +10045,10 @@ class CaSleepMusic {
     this.envelope.cancelScheduledValues(now);
     this.envelope.setValueAtTime(level, now);
     this.envelope.linearRampToValueAtTime(0, now + 1);
-    if (this.settings.source === 'library') {
-      clearTimeout(this.timer);
-      this.timer = setTimeout(this.finish, 1000);
-    } else this.source.stop(now + 1);
+    // Also end by wall clock: a stalled audio clock never reaches now + 1.
+    clearTimeout(this.timer);
+    this.timer = setTimeout(this.finish, 1000);
+    if (this.settings.source !== 'library') this.source.stop(now + 1);
   }
 
   close() {
@@ -10190,7 +10213,16 @@ class CaBabyScreensaver {
       this.controls.querySelector('[role=status]').textContent = message;
       d.querySelector('[data-music-status]').textContent = message;
     });
-    music.onclick = () => this.music.active ? this.music.stop() : this.music.play();
+    music.onclick = () => {
+      // iOS only resumes audio inside the tap itself.
+      if (session.context.state !== 'running') void session.context.resume?.().catch(() => {});
+      if (this.music.active) {
+        this.musicStopped = true;
+        return this.music.stop();
+      }
+      this.musicStopped = false;
+      return this.music.play();
+    };
     const volume = this.controls.querySelector('[data-volume]');
     volume.oninput = () => {
       settings.volume = Number(volume.value);
@@ -10242,6 +10274,9 @@ class CaBabyScreensaver {
     this.showing = true;
     this.panel.classList.add('sleeping');
     this.toolbar(false);
+    // Music set to start with the monitor also starts with the screensaver,
+    // unless it was stopped by hand.
+    if (this.settings.music && !this.musicStopped && !this.music.active) void this.music.play();
   }
 
   hide() {
@@ -31402,6 +31437,7 @@ function caEnTexts() {
     'Musik stoppen': 'Stop music',
     'Babyphone stoppen': 'Stop baby monitor',
     'Musik nicht verfügbar. Wiedergabe und Echounterdrückung prüfen.': 'Music unavailable. Check playback and echo cancellation.',
+    'Der Browser gibt gerade keinen Ton aus. Babyphone stoppen und neu starten.': 'The browser is not playing any sound right now. Stop and restart the baby monitor.',
     'Feineinstellungen': 'Fine-tuning',
     'YAMNet-Klassen (0–520, mit Komma trennen)': 'YAMNet classes (0–520, comma-separated)',
     'Mindestscore': 'Minimum score',

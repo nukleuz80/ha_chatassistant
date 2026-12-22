@@ -707,7 +707,8 @@ test('sender inactivity, toolbar and wake lock leave the mic, classifier and out
   const stream = { getTracks: () => [mic], getAudioTracks: () => [mic] };
   const { CaBabyphone } = load({
     caT: String, console: { info() {} }, performance: { now: () => time },
-    setTimeout(fn, ms) { timers.set(fn, ms); return fn; }, clearTimeout(fn) { timers.delete(fn); },
+    // The audio clock watchdog (1500 ms) has its own test.
+    setTimeout(fn, ms) { if (ms !== 1500) timers.set(fn, ms); return fn; }, clearTimeout(fn) { timers.delete(fn); },
     document: { createElement: () => ({ style: {}, setAttribute() {}, after() {} }) },
     navigator: {
       mediaDevices: { getUserMedia: async request => { constraints = request; return stream; } },
@@ -1487,11 +1488,12 @@ test('sleep browser selects audio folders or player media and saves only device 
 });
 
 function sleepPlayback(settings, globals = {}) {
-  const timers = new Map(), calls = [], states = [], played = [];
+  const timers = new Map(), calls = [], states = [], played = [], watch = [];
   const { CaSleepMusic, CaSleepSpeaker } = load({
     caT: String,
-    setTimeout(fn, ms) { timers.set(fn, ms); return fn; },
-    clearTimeout(fn) { timers.delete(fn); },
+    // The audio clock watchdog runs beside the playback timers.
+    setTimeout(fn, ms) { if (ms === 1500) watch.push(fn); else timers.set(fn, ms); return fn; },
+    clearTimeout(fn) { timers.delete(fn); const i = watch.indexOf(fn); if (i >= 0) watch.splice(i, 1); },
     Audio: class {
       async play() { played.push(this.src); }
       pause() { this.paused = true; }
@@ -1523,7 +1525,7 @@ function sleepPlayback(settings, globals = {}) {
     timers.delete(fn);
     return fn();
   };
-  return { music, session, hass, calls, played, states, timers, fire };
+  return { music, session, hass, calls, played, states, timers, fire, watch };
 }
 
 test('library playlist resolves each track again on repeat, fades and stops only the output', async () => {
@@ -1725,4 +1727,35 @@ test('closing the sender stops a late speaker start and leaves no running timer'
   assert.equal(calls.at(-1).action, 'stop');
   assert.equal(timers.size, 0);
   assert.deepEqual(states, []);
+});
+
+test('a stalled audio clock stops the music with a message, a running one keeps it', async () => {
+  const running = sleepPlayback({ source: 'sound', sound: 'box', volume: 20, minutes: 0 });
+  await running.music.play();
+  assert.equal(running.watch.length, 1);
+  running.session.context.currentTime += 1.5;
+  await running.watch.shift()();
+  assert.equal(running.music.active, true);
+
+  const stalled = sleepPlayback({ source: 'sound', sound: 'box', volume: 20, minutes: 0 });
+  let resumed = 0;
+  Object.assign(stalled.session.context, { async suspend() {}, async resume() { resumed++; } });
+  await stalled.music.play();
+  await stalled.watch.shift()();
+  assert.equal(resumed, 1);
+  assert.equal(stalled.music.active, true);
+  await stalled.watch.shift()();
+  assert.equal(stalled.music.active, false);
+  assert.match(stalled.states.at(-1)[1], /keinen Ton/);
+});
+
+test('manual stop of a loop also ends by wall clock when the audio clock stands', async () => {
+  const { music, fire, states } = sleepPlayback({ source: 'sound', sound: 'ocean', volume: 20, minutes: 0 });
+  await music.play();
+  const { source } = music;
+  music.stop();
+  assert.equal(source.stopAt, 11);
+  fire(1000);
+  assert.equal(music.active, false);
+  assert.deepEqual(states.map(s => s[0]), [true, false]);
 });
