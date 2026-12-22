@@ -176,10 +176,17 @@ async def test_unload_removes_sentences(hass: HomeAssistant) -> None:
 
     await _ready(hass)
     manager = get_agent_manager(hass)
-    assert any("Nachricht an {query}" in s for s in manager.trigger_sentences)
+
+    def sentences() -> list[str]:
+        if hasattr(manager, "trigger_sentences"):
+            return list(manager.trigger_sentences)
+        # HA before 2026.10 kept TriggerDetails objects instead.
+        return [s for d in manager.triggers_details for s in d.sentences]
+
+    assert any("Nachricht an {query}" in s for s in sentences())
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     assert await hass.config_entries.async_unload(entry.entry_id)
-    assert not any("{query}" in s for s in manager.trigger_sentences)
+    assert not any("{query}" in s for s in sentences())
 
 
 async def test_non_admin_users_are_refused(hass: HomeAssistant) -> None:
