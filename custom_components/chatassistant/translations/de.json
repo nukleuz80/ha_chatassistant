@@ -937,7 +937,7 @@
           "call_log_visibility": "Administratoren sehen immer alle Anrufe.",
           "message_stats_enabled": "Zählt ab jetzt empfangene und gesendete Nachrichten pro Chat und Tag (Telegram, WhatsApp, Signal, Matrix, Discord). Gespeichert werden nur Zahlen und Chatnamen, nie Texte. Sichtbar für Administratoren im Reiter Statistik.",
           "stats_sensors": "Legt am Hub-Gerät Sensoren an: Gesprächszeit heute und im Monat, verpasste Anrufe heute und mit dem Zähler die Nachrichten heute. Für Dashboards und Automationen.",
-          "call_log_clear": "Löscht beim Speichern einmalig das ganze Anrufbuch. Lässt sich nicht rückgängig machen."
+          "call_log_clear": "Löscht beim Speichern einmalig das ganze Anrufbuch und alle Messenger-Zähler. Lässt sich nicht rückgängig machen."
         }
       },
       "privacy": {
