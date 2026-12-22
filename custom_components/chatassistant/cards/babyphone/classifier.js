@@ -1,10 +1,11 @@
 // Classic worker: MediaPipe loads its Emscripten glue via importScripts.
 // Every asset stays on the card's origin and uses its version query.
 const asset = name => new URL(name + location.search, location.href).href;
-const original = ['Baby cry, infant cry', 'Crying, sobbing', 'Whimper'];
+const original = [20, 19, 21]; // Baby cry, Crying/sobbing, Whimper
 const yamnet = '4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf';
 
-let base, personal;
+let base, personal, dense, biases;
+let selected = [];
 
 function validate({ model, bias, kernel }) {
   if (model !== yamnet || !Number.isInteger(bias) || Math.abs(bias) > 32767 ||
@@ -28,6 +29,9 @@ async function embeddingModel() {
 
   // Only for the digest above. Expose pooled tensor 115 directly through
   // the existing float output. Skip dense and sigmoid, keep DEQUANTIZE.
+  // Keep the original classifier rows before handing the graph to WASM.
+  biases = new DataView(bytes.slice(1556, 1556 + 521 * 4).buffer);
+  dense = new Int8Array(bytes.slice(3652, 3652 + 521 * 1024).buffer);
   const view = new DataView(bytes.buffer);
   view.setUint32(3836240, 45, true); // operator vector length
   const last = 3836244 + 44 * 4;
@@ -43,33 +47,43 @@ function classify(categories) {
   if (categories.length !== embedding.length) throw Error();
   // MediaPipe sorts by score, so restore the original feature order.
   for (const { index, score } of categories) embedding[index] = score;
+  const features = Int16Array.from(embedding, v => Math.round(v / 0.022328350692987442));
   const { kernel, bias } = personal ?? base;
-  let sum = bias;
-  for (let i = 0; i < embedding.length; i++) {
-    sum += Math.round(embedding[i] / 0.022328350692987442) * kernel[i];
+  const scores = {};
+  for (const index of selected) {
+    scores[index] = predict(features, dense, biases.getInt32(index * 4, true), index * 1024);
   }
+  return { score: predict(features, kernel, bias, 0), embedding, scores };
+}
+
+function predict(features, kernel, bias, offset) {
+  let sum = bias;
+  for (let i = 0; i < features.length; i++) sum += features[i] * kernel[offset + i];
   // Match the dense and sigmoid quantization of tensors 118 and 119.
   const scale = 0.3471774756908417;
   const logit = Math.max(-228, Math.min(27, Math.round(sum * 0.0006104888743720949 / scale)));
-  const score = Math.min(255, Math.round(256 / (1 + Math.exp(-logit * scale)))) / 256;
-  return { score, embedding };
+  return Math.min(255, Math.round(256 / (1 + Math.exp(-logit * scale)))) / 256;
 }
 
 async function start() {
   const { AudioClassifier } = await import(asset('audio_bundle.mjs'));
-  const create = (baseOptions, categoryAllowlist) => AudioClassifier.createFromOptions({
+  const create = baseOptions => AudioClassifier.createFromOptions({
     wasmLoaderPath: asset('audio_wasm_nosimd_internal.js'),
     wasmBinaryPath: asset('audio_wasm_nosimd_internal.wasm'),
-  }, { baseOptions, categoryAllowlist });
+  }, { baseOptions });
   let model;
   try {
     const modelAssetBuffer = await embeddingModel();
     model = await create({ modelAssetBuffer });
   } catch {
     base = null;
-    model = await create({ modelAssetPath: asset('yamnet.tflite') }, original);
+    model = await create({ modelAssetPath: asset('yamnet.tflite') });
   }
   self.onmessage = ({ data }) => {
+    if (data.classes) {
+      selected = data.classes;
+      return;
+    }
     if ('weights' in data) {
       try { personal = data.weights ? validate(data.weights) : null; }
       catch { personal = null; } // Incompatible personal head, keep the bundled one.
@@ -80,8 +94,9 @@ async function start() {
       const window = data.subarray(0, Math.floor(data.length * 15600 / 16000));
       const [result] = model.classify(window, data.length);
       const { categories } = result.classifications[0];
-      self.postMessage(base ? classify(categories)
-        : { score: Math.max(0, ...categories.map(c => c.score)) });
+      if (base) return self.postMessage(classify(categories));
+      const scores = Object.fromEntries(categories.map(c => [c.index, c.score]));
+      self.postMessage({ score: Math.max(...original.map(i => scores[i] ?? 0)), scores });
     } catch {
       self.postMessage({ failed: true });
     }

@@ -34,12 +34,15 @@ data:
 | :--- | :--- | :--- | :--- |
 | `station_id` | Yes | – | Camera station ID |
 | `active` | Yes | – | Start or stop |
+| `detect` | No | `[baby]` | Combine any sounds, at least one profile |
+| `profiles` | No | `{}` | Settings by profile, see below |
+| `priority` | No | `[]` | Priority for simultaneous hits, e.g. `[baby, cat]` |
 | `targets` | No | `[]` | Connected local stations for video, audio and ringing |
 | `dark` | No | `false` | Dim the display except for status and controls |
 | `sensitivity` | No | 60 | 1–100, volume alert sensitivity if YAMNet fails |
 | `cry_prefilter` | No | `auto` | 1–100, higher values pass quieter sounds to YAMNet |
 | `cry_sensitivity` | No | `medium` | Cry detection with `low` (0.30), `medium` (0.20) or `high` (0.15) |
-| `duration` | No | 2 | Minimum duration in seconds (1–30, at least 2 for YAMNet) |
+| `duration` | No | 2 | Minimum duration in seconds (1–30, at least 2 for crying) |
 | `cooldown` | No | 60 | Alert interval in seconds (5–3600) |
 | `phones` | No | `[]` | List of external push services starting with `mobile_app_` without `notify.` |
 | `echo` | No | `[]` | List of media players for Alexa announcements |
@@ -56,6 +59,57 @@ data:
   active: true
   targets: [parent_phone, living_room]
   dark: true
+```
+
+#### Sound monitor (experimental)
+
+Check the sounds to detect in the card. All profiles share the pre-filter and one local YAMNet inference per window. Only `baby` uses personal cry detection, feedback and the fallback volume alert.
+
+- `dog` detects barking, howling, whimpering and growling. `cat` covers meowing, purring, hissing and caterwauling.
+- `mouse` covers the entire “Rodents, rats, mice” class. `alarm` includes smoke detectors, glass, shattering and screaming. False alerts and missed sounds are possible.
+- `custom` requires `classes` with zero-based YAMNet indices from `yamnet_label_list.txt` inside the bundled model. For example, `[70, 78]` means barking or meowing.
+
+Each profile uses its highest class score. `min_score` (0.001–1) overrides the default 0.20 threshold or the baby's `cry_sensitivity`. For simultaneous hits in `priority`, the first matching profile wins. Unlisted profiles run independently.
+
+Profiles inherit `duration`, `cooldown`, `targets`, `phones`, `echo` and `watch` unless overridden. Each `targets`, `phones` or `echo` list accepts up to 20 entries. Use `[]` to clear a list. Every selected target station can access the session's video and audio. External destinations are off by default. Set `frigate` to an audio binary sensor. With a sensor, `mode: trigger` defaults to alerting on a rising edge even when the camera sleeps. Use `confirm` to require an `on` state for local hits or `off` to disable Frigate. The integration-wide Frigate setting applies only to Baby.
+
+```yaml
+action: chatassistant.babyphone
+data:
+  station_id: living_room
+  active: true
+  detect: [dog, cat, mouse]
+  profiles:
+    dog:
+      min_score: 0.35
+      duration: 3
+      cooldown: 600
+      targets: [hall_tablet]
+    cat:
+      frigate: binary_sensor.example_cat_audio
+      mode: confirm
+    mouse:
+      duration: 1
+```
+
+All six profiles have permanent binary sensors enabled by default. Profile selection controls only sound detection. Manually disabled sensors stay disabled.
+
+An enabled sensor stays available and `off` when no session is running. During a session it stays `on` for five seconds after the last hit, independently of notification cooldown. Attributes show the source (`source`), minimum score (`score`) and matching seconds in the detection window (`duration`). Frigate provides only the source. Adapt the sensor ID for this example of five minutes of barking while nobody is home.
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.chatassistant_hub_dog_detected
+    to: "on"
+    for: "00:05:00"
+conditions:
+  - condition: state
+    entity_id: zone.home
+    state: "0"
+actions:
+  - action: persistent_notification.create
+    data:
+      message: "The dog has been barking for five minutes."
 ```
 
 ---

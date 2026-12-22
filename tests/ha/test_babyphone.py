@@ -8,6 +8,7 @@ from unittest.mock import patch
 import pytest
 from test_live_call_log import _setup
 from test_live_transcripts import Card, _card
+import voluptuous as vol
 
 from custom_components.chatassistant import babyphone
 from custom_components.chatassistant.binary_sensor import BabyphoneSensor
@@ -17,6 +18,7 @@ from custom_components.chatassistant.diagnostics import (
 from custom_components.chatassistant.push import PhoneTarget
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
+from homeassistant.helpers import entity_registry as er
 
 WS = "chatassistant/babyphone"
 
@@ -367,7 +369,7 @@ async def test_learning(
     for invalid in ([[0]], [frame] * 21, [[-1] * 1024]):
         assert await command(b, "missed", **viewer)
         assert not await upload(invalid)
-    session.next_alert = 0
+    session.cooldowns.clear()
     assert await command(
         a, "noise", token=token, trigger="yamnet", seconds=2, score=0.8
     )
@@ -427,3 +429,222 @@ async def test_validation(hass: HomeAssistant) -> None:
         "rejected",
         weights,
     )
+
+
+async def test_sound_profiles(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """Independent thresholds, grants, cooldowns, sensors and Frigate listeners."""
+    entry = await _setup(hass)
+    monitors = entry.runtime_data.session_manager.babyphones
+    a = await _card(hass_ws_client, "st_a", "A")
+    b = await _card(hass_ws_client, "st_b", "B")
+    registry = er.async_get(hass)
+
+    def entity(profile: str) -> str:
+        entity_id = registry.async_get_entity_id(
+            "binary_sensor", "chatassistant", f"{entry.entry_id}_sound_{profile}"
+        )
+        assert entity_id
+        return entity_id
+
+    original = {}
+    for profile in babyphone.PROFILES:
+        reg = registry.async_get(entity(profile))
+        assert reg and reg.disabled_by is None
+        assert hass.states.is_state(reg.entity_id, "off")
+        original[profile] = reg.id
+    calls = []
+    hass.services.async_register("notify", "mobile_app_test", calls.append)
+    sensor = "binary_sensor.test_audio"
+    hass.states.async_set(sensor, "off")
+
+    async def service(**data: Any) -> None:
+        await hass.services.async_call(
+            "chatassistant",
+            "babyphone",
+            {"station_id": "st_a", "active": True, **data},
+            blocking=True,
+        )
+
+    with pytest.raises(ServiceValidationError):
+        await service(detect=["custom"])
+    await service(
+        detect=["dog", "cat", "mouse", "custom"],
+        profiles={
+            "dog": {"targets": ["st_b"], "duration": 1, "min_score": 0.6},
+            "cat": {"frigate": sensor, "mode": "confirm"},
+            "mouse": {"frigate": sensor, "phones": ["mobile_app_test"]},
+            "custom": {"classes": [70, 72]},
+        },
+    )
+    await a.drain()
+    start = a.of("babyphone")[-1]
+    assert start["profiles"]["mouse"] == {}
+    hass.states.async_set(sensor, "on")
+    await hass.async_block_till_done()
+    assert not calls  # No listener may alert before the browser grants access.
+    hass.states.async_set(sensor, "off")
+    token = start["token"]
+    assert await command(a, "ready", token=token)
+    await hass.async_block_till_done()
+
+    dog = entity("dog")
+    for profile in babyphone.PROFILES:
+        assert hass.states.is_state(entity(profile), "off")
+    assert not await command(a, "weights", token=token)
+    assert not await command(a, "noise", token=token, profile="dog")
+    hit = {"token": token, "trigger": "yamnet", "seconds": 1, "score": 0.6}
+    assert not await command(a, "noise", profile="baby", **hit)
+    assert not await command(a, "noise", profile="dog", **(hit | {"score": 0.5}))
+    assert await command(a, "noise", profile="dog", **hit)
+    assert await command(a, "noise", profile="dog", **hit)
+    assert hass.states.is_state(dog, "on")
+    state = hass.states.get(dog)
+    assert state and state.attributes["score"] == 0.6
+    assert state.attributes["duration"] == 1 and state.attributes["source"] == "yamnet"
+    assert not await command(a, "noise", profile="cat", **hit)
+    hit["seconds"] = 2
+    assert await command(a, "noise", profile="cat", **hit) == "unconfirmed"
+    hass.states.async_set(sensor, "on")
+    await hass.async_block_till_done()
+    assert len(calls) == 1 and "mouse" in calls[0].data["message"].lower()
+    assert await command(a, "noise", profile="cat", **hit)
+    await b.drain()
+    assert [e["profile"] for e in b.of("babyphone") if e["action"] == "alert"] == [
+        "dog"
+    ]
+    session = monitors.sessions["st_a"]
+    session.timers["dog"].cancel()
+    monitors._expire(session, "dog")
+    assert hass.states.is_state(dog, "off")
+    await service(active=False)
+    await hass.async_block_till_done()
+    assert hass.states.is_state(dog, "off")
+    assert hass.states.is_state(entity("mouse"), "off")
+    assert hass.states.is_state(entity("cat"), "off")
+    assert await command(a, "start", token="again", detect=["alarm"])
+    assert await command(a, "ready", token="again")
+    await hass.async_block_till_done()
+    assert hass.states.is_state(entity("alarm"), "off")
+    await command(b, "start", token="second", detect=["alarm", "baby"])
+    await command(b, "ready", token="second")
+    await hass.async_block_till_done()
+    assert await command(a, "stop", token="again")
+    await hass.async_block_till_done()
+    assert hass.states.is_state(entity("baby"), "off")
+    assert await command(b, "stop", token="second")
+    await hass.async_block_till_done()
+    for profile, uuid in original.items():
+        assert registry.async_get(entity(profile)).id == uuid
+        assert hass.states.is_state(entity(profile), "off")
+    registry.async_update_entity(dog, disabled_by=er.RegistryEntryDisabler.USER)
+    # A previous installation may still have integration-disabled profiles.
+    cat = entity("cat")
+    registry.async_update_entity(cat, disabled_by=er.RegistryEntryDisabler.INTEGRATION)
+    await hass.async_block_till_done()
+    await service(
+        detect=["dog", "cat", "mouse"],
+        priority=["cat", "dog"],
+        profiles={p: {"frigate": sensor} for p in ("dog", "cat", "mouse")},
+    )
+    session = monitors.sessions["st_a"]
+    assert await command(a, "ready", token=session.token)
+    await hass.async_block_till_done()
+    hass.states.async_set(sensor, "off")
+    hass.states.async_set(sensor, "on")
+    await hass.async_block_till_done()
+    assert set(session.hits) == {"cat", "mouse"}
+    assert registry.async_get(dog).disabled_by is er.RegistryEntryDisabler.USER
+    assert hass.states.get(dog) is None
+    assert registry.async_get(cat).disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    assert hass.states.get(cat) is None
+    assert len(calls) == 1
+    assert await command(a, "stop", token=session.token)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert registry.async_get(dog).disabled_by is er.RegistryEntryDisabler.USER
+    assert hass.states.is_state(entity("mouse"), "off")
+    assert registry.async_get(entity("mouse")).id == original["mouse"]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_profile_isolation(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """Pet-only viewers cannot label crying or enable external routes via WS."""
+    entry = await _setup(hass)
+    monitors = entry.runtime_data.session_manager.babyphones
+    a = await _card(hass_ws_client, "st_a", "A")
+    b = await _card(hass_ws_client, "st_b", "B")
+    for options in (
+        {"detect": []},
+        {"detect": ["dog", "dog"]},
+        {"detect": ["unknown"]},
+        {"profiles": {"dog": {"phones": ["mobile_app_test"]}}},
+        {"profiles": {"dog": {"frigate": "binary_sensor.test_audio"}}},
+        {"profiles": {"custom": {"classes": [521]}}},
+    ):
+        result = await a.cmd(
+            WS, station_id="st_a", action="start", token="bad", **options
+        )
+        assert not result["success"]
+    await hass.services.async_call(
+        "chatassistant",
+        "babyphone",
+        {
+            "station_id": "st_a",
+            "active": True,
+            "detect": ["baby", "dog"],
+            "profiles": {"dog": {"targets": ["st_b"]}},
+        },
+        blocking=True,
+    )
+    session = monitors.sessions["st_a"]
+    token = session.token
+    assert await command(a, "ready", token=token)
+    await hass.async_block_till_done()
+    for profile in ["baby", "dog"]:
+        assert await command(
+            a,
+            "noise",
+            token=token,
+            profile=profile,
+            trigger="yamnet",
+            seconds=2,
+            score=0.9,
+        )
+    assert session.alert_id
+    await b.drain()
+    alert = b.of("babyphone")[-1]
+    assert alert["profile"] == "dog" and alert["alert_id"] is None
+    assert not await command(b, "missed", token=token, source="st_a")
+    assert await command(
+        a, "feedback", token=token, alert_id=session.alert_id, label=True
+    )
+    assert await command(a, "stop", token=token)
+    await monitors.alert("st_a", session, "frigate", "dog")
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("targets", "viewer"),
+        ("phones", "mobile_app_test"),
+        ("echo", "media_player.test"),
+    ],
+)
+@pytest.mark.parametrize("per_profile", [False, True])
+def test_route_limits(field: str, value: str, per_profile: bool) -> None:
+    """Apply the same limit to shared routes and individual overrides."""
+
+    def options(count: int) -> dict[str, Any]:
+        routes = {field: [value] * count}
+        return {"profiles": {"dog": routes}} if per_profile else routes
+
+    base = {"station_id": "st_a", "active": True, "detect": ["dog"]}
+    babyphone.SERVICE_SCHEMA(base | options(20))
+    with pytest.raises(vol.Invalid):
+        babyphone.SERVICE_SCHEMA(base | options(21))
+    if field == "targets":
+        schema = vol.Schema(babyphone.OPTIONS)
+        schema(options(20))
+        with pytest.raises(vol.Invalid):
+            schema(options(21))

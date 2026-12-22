@@ -34,12 +34,15 @@ data:
 | :--- | :--- | :--- | :--- |
 | `station_id` | Ja | – | ID der Kamerastation |
 | `active` | Ja | – | Starten oder stoppen |
+| `detect` | Nein | `[baby]` | Geräusche frei kombinieren, mindestens ein Profil |
+| `profiles` | Nein | `{}` | Einstellungen je Profil, siehe unten |
+| `priority` | Nein | `[]` | Vorrang bei gleichzeitigen Treffern, z. B. `[baby, cat]` |
 | `targets` | Nein | `[]` | Verbundene lokale Stationen für Bild, Ton und Klingeln |
 | `dark` | Nein | `false` | Anzeige bis auf Status und Bedienelemente abdunkeln |
 | `sensitivity` | Nein | 60 | 1–100, Empfindlichkeit des Lautstärkealarms bei Ausfall von YAMNet |
 | `cry_prefilter` | Nein | `auto` | 1–100, höhere Werte lassen leisere Geräusche zu YAMNet durch |
 | `cry_sensitivity` | Nein | `medium` | Weinerkennung mit `low` (0,30), `medium` (0,20) oder `high` (0,15) |
-| `duration` | Nein | 2 | Mindestdauer in Sekunden (1–30, bei YAMNet mindestens 2) |
+| `duration` | Nein | 2 | Mindestdauer in Sekunden (1–30, bei Weinen mindestens 2) |
 | `cooldown` | Nein | 60 | Alarmpause in Sekunden (5–3600) |
 | `phones` | Nein | `[]` | Liste externer Push-Dienste mit Präfix `mobile_app_` ohne `notify.` |
 | `echo` | Nein | `[]` | Liste von Mediaplayern für Alexa-Durchsagen |
@@ -56,6 +59,57 @@ data:
   active: true
   targets: [parent_phone, living_room]
   dark: true
+```
+
+#### Geräuschwächter (experimentell)
+
+In der Karte die gewünschten Geräusche ankreuzen. Alle Profile teilen sich Vorfilter und eine lokale YAMNet-Auswertung je Fenster. Nur `baby` nutzt die persönliche Weinerkennung, Rückmeldungen und bei Ausfall den Lautstärkealarm.
+
+- `dog` erkennt Bellen, Heulen, Winseln und Knurren, `cat` Miauen, Schnurren, Fauchen und Katzenjammer.
+- `mouse` steht für die ganze Klasse „Rodents, rats, mice“. `alarm` umfasst Rauchmelder, Glas, Zersplittern und Schreie. Fehlalarme und verpasste Geräusche sind möglich.
+- `custom` benötigt `classes` mit YAMNet-Indizes ab 0 aus `yamnet_label_list.txt` im mitgelieferten Modell. Beispielsweise bedeutet `[70, 78]` Bellen oder Miauen.
+
+Pro Profil gilt der höchste Klassenscore. `min_score` (0,001–1) ersetzt die Standardschwelle von 0,20 bzw. bei Baby die Einstellung `cry_sensitivity`. Die erste gleichzeitig erkannte Klasse in `priority` hat Vorrang vor den übrigen dort genannten Profilen. Alle anderen laufen parallel.
+
+`duration`, `cooldown`, `targets`, `phones`, `echo` und `watch` werden vom Dienst übernommen, sofern das Profil sie nicht überschreibt. Für `targets`, `phones` und `echo` sind je Liste maximal 20 Einträge erlaubt. Mit `[]` lässt sich eine Liste leeren. Jede ausgewählte Zielstation darf Bild und Ton der Sitzung abrufen. Externe Ziele sind ab Werk aus. `frigate` wählt einen Audio-Binärsensor. `mode: trigger` (Standard mit Sensor) meldet die steigende Flanke auch bei schlafender Kamera. `confirm` verlangt für lokale Treffer den Zustand `on`, `off` deaktiviert Frigate. Die zentrale Frigate-Einstellung gilt nur für Baby.
+
+```yaml
+action: chatassistant.babyphone
+data:
+  station_id: living_room
+  active: true
+  detect: [dog, cat, mouse]
+  profiles:
+    dog:
+      min_score: 0.35
+      duration: 3
+      cooldown: 600
+      targets: [hall_tablet]
+    cat:
+      frigate: binary_sensor.example_cat_audio
+      mode: confirm
+    mouse:
+      duration: 1
+```
+
+Alle sechs Profile haben dauerhaft einen standardmäßig aktivierten Binärsensor. Die Profilwahl steuert nur die Erkennung. Manuell deaktivierte Sensoren bleiben deaktiviert.
+
+Ein aktivierter Sensor bleibt ohne laufende Sitzung verfügbar und steht auf `off`. Während der Sitzung bleibt er unabhängig von der Alarmpause fünf Sekunden nach dem letzten Treffer auf `on`. Die Attribute zeigen Quelle (`source`), Mindestscore (`score`) und Treffersekunden im Prüfzeitfenster (`duration`). Frigate liefert nur die Quelle. Beispiel für fünf Minuten Bellen bei leerer Wohnung, Sensor-ID anpassen.
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.chatassistant_hub_dog_detected
+    to: "on"
+    for: "00:05:00"
+conditions:
+  - condition: state
+    entity_id: zone.home
+    state: "0"
+actions:
+  - action: persistent_notification.create
+    data:
+      message: "Der Hund bellt seit fünf Minuten."
 ```
 
 ---

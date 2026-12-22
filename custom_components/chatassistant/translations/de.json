@@ -1,5 +1,11 @@
 {
   "common": {
+    "sound_baby": "Baby erkannt",
+    "sound_dog": "Hund erkannt",
+    "sound_cat": "Katze erkannt",
+    "sound_mouse": "Maus erkannt",
+    "sound_alarm": "Alarm erkannt",
+    "sound_custom": "Eigenes Geräusch erkannt",
     "babyphone_yes": "Stimmt",
     "babyphone_no": "Fehlalarm",
     "babyphone_level": "Babyphone meldet ein Geräusch (Lautstärke)",
@@ -1146,6 +1152,24 @@
       }
     },
     "binary_sensor": {
+      "sound_baby": {
+        "name": "Baby erkannt"
+      },
+      "sound_dog": {
+        "name": "Hund erkannt"
+      },
+      "sound_cat": {
+        "name": "Katze erkannt"
+      },
+      "sound_mouse": {
+        "name": "Maus erkannt"
+      },
+      "sound_alarm": {
+        "name": "Alarm erkannt"
+      },
+      "sound_custom": {
+        "name": "Eigenes Geräusch erkannt"
+      },
       "babyphone_active": {
         "name": "Babyphone aktiv"
       },
@@ -1241,6 +1265,16 @@
         "all": "Alle",
         "admins": "Nur Admins",
         "selected": "Ausgewählte HA-Benutzer"
+      }
+    },
+    "sound_profile": {
+      "options": {
+        "baby": "Baby",
+        "dog": "Hund",
+        "cat": "Katze",
+        "mouse": "Maus",
+        "alarm": "Alarm",
+        "custom": "Eigenes Geräusch"
       }
     },
     "babyphone_mode": {
@@ -1444,6 +1478,9 @@
     "doorbell_test_failed": {
       "message": "Das Testklingeln konnte nicht an die Dashboard-Stationen gesendet werden."
     },
+    "sound_classes_required": {
+      "message": "Wähle mindestens eine YAMNet-Klasse für das eigene Profil."
+    },
     "unknown_station": {
       "message": "Station {station_id} ist nicht verbunden."
     },
@@ -1645,6 +1682,18 @@
         "active": {
           "name": "Aufnahme starten (aus zum Stoppen)",
           "description": "Der Browser muss Kamera und Mikrofon erlauben."
+        },
+        "detect": {
+          "name": "Geräuschwächter (experimentell)",
+          "description": "Ein oder mehrere Profile wählen. Standard ist Baby."
+        },
+        "priority": {
+          "name": "Vorrang",
+          "description": "Profil-IDs in Reihenfolge, leer für parallele Meldungen."
+        },
+        "profiles": {
+          "name": "Profileinstellungen",
+          "description": "Je Profil Schwelle, Dauer, Ziele und Frigate festlegen. Siehe Wiki."
         },
         "targets": {
           "name": "Stations-IDs für Empfang und Alarm",

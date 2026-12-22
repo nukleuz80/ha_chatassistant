@@ -15,7 +15,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .babyphone import SIGNAL_MONITOR
+from .babyphone import PROFILES, SIGNAL_MONITOR
 from .const import (
     SIGNAL_FRIENDS_UPDATED,
     SIGNAL_PHONE_UPDATED,
@@ -45,6 +45,7 @@ async def async_setup_entry(
             PhoneConnectedBinarySensor(manager, entry.entry_id),
             BabyphoneSensor(manager, entry.entry_id, "babyphone_active"),
             BabyphoneSensor(manager, entry.entry_id, "babyphone_noise"),
+            *(SoundSensor(manager, entry.entry_id, profile) for profile in PROFILES),
         ]
     )
 
@@ -128,6 +129,28 @@ class BabyphoneSensor(ChatAssistantEntity, BinarySensorEntity):
         self.async_on_remove(
             async_dispatcher_connect(self.hass, SIGNAL_MONITOR, self.async_write_ha_state)
         )
+
+
+class SoundSensor(BabyphoneSensor):
+    """Combine active stations without exposing their identities."""
+
+    _attr_entity_registry_enabled_default = True
+
+    def __init__(self, manager: SessionManager, entry_id: str, profile: str) -> None:
+        super().__init__(manager, entry_id, f"sound_{profile}")
+        self._attr_device_class = BinarySensorDeviceClass.SOUND
+        self.profile = profile
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.extra_state_attributes)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        for session in self._manager.babyphones.sessions.values():
+            if self.profile in session.hits:
+                return session.hits[self.profile]
+        return {}
 
 
 class ChatAssistantRingingBinarySensor(ChatAssistantEntity, BinarySensorEntity):

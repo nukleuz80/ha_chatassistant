@@ -1,5 +1,11 @@
 {
   "common": {
+    "sound_baby": "Baby detected",
+    "sound_dog": "Dog detected",
+    "sound_cat": "Cat detected",
+    "sound_mouse": "Mouse detected",
+    "sound_alarm": "Alarm detected",
+    "sound_custom": "Custom sound detected",
     "babyphone_yes": "Correct",
     "babyphone_no": "False alarm",
     "babyphone_level": "Baby monitor detected noise (volume)",
@@ -1146,6 +1152,24 @@
       }
     },
     "binary_sensor": {
+      "sound_baby": {
+        "name": "Baby detected"
+      },
+      "sound_dog": {
+        "name": "Dog detected"
+      },
+      "sound_cat": {
+        "name": "Cat detected"
+      },
+      "sound_mouse": {
+        "name": "Mouse detected"
+      },
+      "sound_alarm": {
+        "name": "Alarm detected"
+      },
+      "sound_custom": {
+        "name": "Custom sound detected"
+      },
       "babyphone_active": {
         "name": "Baby monitor active"
       },
@@ -1241,6 +1265,16 @@
         "all": "Everyone",
         "admins": "Admins only",
         "selected": "Selected HA users"
+      }
+    },
+    "sound_profile": {
+      "options": {
+        "baby": "Baby",
+        "dog": "Dog",
+        "cat": "Cat",
+        "mouse": "Mouse",
+        "alarm": "Alarm",
+        "custom": "Custom sound"
       }
     },
     "babyphone_mode": {
@@ -1444,6 +1478,9 @@
     "doorbell_test_failed": {
       "message": "The test ring could not be sent to the dashboard stations."
     },
+    "sound_classes_required": {
+      "message": "Select at least one YAMNet class for the custom profile."
+    },
     "unknown_station": {
       "message": "Station {station_id} is not connected."
     },
@@ -1645,6 +1682,18 @@
         "active": {
           "name": "Start capturing (off to stop)",
           "description": "The browser must allow camera and microphone access."
+        },
+        "detect": {
+          "name": "Sound monitor (experimental)",
+          "description": "Select one or more profiles. Defaults to Baby."
+        },
+        "priority": {
+          "name": "Priority",
+          "description": "Ordered profile IDs. Leave empty for parallel alerts."
+        },
+        "profiles": {
+          "name": "Profile settings",
+          "description": "Configure thresholds, duration, destinations and Frigate by profile. See wiki."
         },
         "targets": {
           "name": "Viewer and alert station IDs",

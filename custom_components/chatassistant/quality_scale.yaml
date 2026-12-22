@@ -61,7 +61,8 @@ rules:
       wiki/Dienste-und-Ereignisse.md und wiki/Services-and-Events.md dokumentiert
       und in README.md/README_de.md verlinkt.
       Die Babyphone-Abschnitte dokumentieren cry_sensitivity und cry_prefilter
-      mit automatischer Ruhepegelmessung und manuellen Werten sowie die
+      mit automatischer Ruhepegelmessung, detect, profiles und priority
+      einschließlich einer Beispielautomation für anhaltendes Bellen sowie die
       Aktionen für lokales Nachtrainieren und Zurücksetzen.
       Die vier Türaktionen sind in services.yaml und den Übersetzungen beschrieben.
       test_door_dialog.py zeigt Aufrufe mit Revision und Sitzungskennung
@@ -152,7 +153,8 @@ rules:
       __init__.py entlädt die Plattformen, entfernt Listener über async_on_unload
       und stoppt in _async_cleanup_entry_runtime auch laufende Manager und Timer.
       Die Listener für Frigate und Babyphone-Push-Aktionen sind an den
-      Eintrag gebunden (__init__.py, test_babyphone.py).
+      Eintrag gebunden (__init__.py, test_babyphone.py). Zusätzliche
+      Frigate-Listener und Profil-Timer enden mit der Sitzung (babyphone.py).
       tests/ha/test_s_a1_messenger_unload.py und tests/ha/test_s_a2_unload_cleanup.py
       prüfen langsamen Start, Setup-Abbruch und erneutes Laden.
       tests/ha/test_assist_media.py prüft das Schließen lokaler AudioSockets
@@ -221,7 +223,7 @@ rules:
     status: done
     comment: >-
       test_babyphone.py deckt in babyphone.py 100 % der ausführbaren Zeilen ab,
-      einschließlich Erkennungsfenster, Schwellen, Alarmpause, Quelle und
+      einschließlich Profilauswahl, Zielgrenzen, Vorrang, Schwellen und
       Frigate bei getrennter Kamera sowie Rückmeldungen, Speichergrenze,
       Rechte, Prüfung und Zurücksetzen.
       Das Artefakt ha-coverage aus CI-Lauf 50477062142 (dbbd729) belegt
@@ -301,14 +303,20 @@ rules:
   entity-device-class:
     status: done
     comment: >-
-      RUNNING und SOUND für die Babyphone-Sensoren (binary_sensor.py),
+      RUNNING und SOUND für Babyphone und dauerhafte Geräuschprofile
+      (binary_sensor.py, test_babyphone.py),
       CONNECTIVITY für Freunde und Festnetz, DURATION für Gesprächszeiten
       (test_common_entity.py). Für Zähler, Text und Klingeln gibt es keine
       passende Geräteklasse.
   entity-disabled-by-default:
     status: done
     comment: >-
-      Die beiden Babyphone-Sensoren (test_common_entity.py), die letzte
+      Alle sechs Geräusch-Profilsensoren sind standardmäßig aktiviert.
+      Sie sind leichtgewichtig, arbeiten ohne Polling und bleiben ohne
+      Sitzung verfügbar im Zustand off. Die Profilwahl ändert keine
+      Registry-Einträge und löst so keinen Reload laufender Babyphones aus
+      (test_babyphone.py, test_common_entity.py).
+      Die beiden Babyphone-Sammelsensoren, die letzte
       KI-Zusammenfassung und private Freunde sind bei der Registrierung
       deaktiviert. Statistik-Sensoren entstehen erst nach Aktivierung der Option
       (test_live_privacy_v3.py, test_live_friend_sensors.py, test_live_call_log.py).

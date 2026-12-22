@@ -349,6 +349,20 @@ babyphone:
       required: true
       selector:
         boolean:
+    detect:
+      default: [baby]
+      selector:
+        select:
+          multiple: true
+          translation_key: sound_profile
+          options: [baby, dog, cat, mouse, alarm, custom]
+    priority:
+      selector:
+        text:
+          multiple: true
+    profiles:
+      selector:
+        object:
     targets:
       selector:
         text:
