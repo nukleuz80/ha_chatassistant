@@ -14,7 +14,6 @@ else:
     import voluptuous as vol
 
 from homeassistant.components import websocket_api
-from homeassistant.components.http.const import DATA_SUPERVISOR_USER
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.components.websocket_api.decorators import (
     async_response,
@@ -23,7 +22,6 @@ from homeassistant.components.websocket_api.decorators import (
 )
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import Unauthorized
 
 from .babyphone import OPTIONS as BABYPHONE_OPTIONS, SERVER_MESSAGE
 from .const import CONF_DOORBELL_PROFILES, DOMAIN
@@ -198,16 +196,12 @@ async def ws_babyphone(
         vol.Required("data"): SERVER_MESSAGE,
     }
 )
+@require_admin
 @async_response
 async def ws_babyphone_server(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Only HA administrators and the authenticated Supervisor can send."""
-    supervisor = hass.data.get(DATA_SUPERVISOR_USER)
-    if not connection.user.is_admin and not (
-        supervisor and supervisor.id == connection.user.id
-    ):
-        raise Unauthorized
+    """HA grants the Supervisor proxy an admin system account."""
     result = await _get_manager(hass).babyphones.server_command(connection, msg)
     connection.send_result(msg["id"], result)
 

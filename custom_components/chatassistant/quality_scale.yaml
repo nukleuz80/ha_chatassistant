@@ -266,7 +266,8 @@ rules:
       Für #506 prüfen test_babyphone_server.py und test_babyphone.py die
       Admin- und Supervisor-Rechte, Stationen, Streamstatus und Alarmwege.
       Zusammen mit test_websocket_commands.py und test_common_entity.py
-      decken sie alle 81 geänderten ausführbaren Backend-Zeilen ab.
+      decken sie alle geänderten ausführbaren Backend-Zeilen ab
+      (78/78 mit Python 3.13 und 77/77 mit Python 3.14).
       Die Babyphone-Tests decken in babyphone.py 100 % der ausführbaren Zeilen ab,
       einschließlich Profilauswahl, Zielgrenzen, Vorrang, Schwellen und
       Frigate bei getrennter Kamera sowie Rückmeldungen, Speichergrenze,

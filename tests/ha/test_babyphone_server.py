@@ -8,7 +8,6 @@ from test_live_call_log import _setup
 from test_live_transcripts import Card, _card
 
 from custom_components.chatassistant.binary_sensor import BabyphoneSensor
-from homeassistant.components.http.const import DATA_SUPERVISOR_USER
 from homeassistant.core import HomeAssistant
 
 WS = "chatassistant/babyphone_server"
@@ -131,13 +130,16 @@ async def test_server_access(
     ):
         assert not (await app.cmd(WS, name="Test", data=data))["success"]
     assert not (await app.cmd(WS, name="rtsp://test", data=REGISTER))["success"]
+    admin_groups = hass_admin_user.groups
     hass_admin_user.groups = []
     hass_admin_user.is_owner = False
     for data in (REGISTER, HIT, UP):
         assert (await app.cmd(WS, name="Test", data=data))["error"][
             "code"
         ] == "unauthorized"
-    hass.data[DATA_SUPERVISOR_USER] = hass_admin_user
+    # The Supervisor authenticates as an HA system user in the admin group.
+    hass_admin_user.system_generated = True
+    hass_admin_user.groups = admin_groups
     assert await send(app, REGISTER) == {"weights": None}
     assert await send(app, UP)
     assert await send(app, HIT)
