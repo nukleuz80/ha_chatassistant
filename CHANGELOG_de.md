@@ -5,6 +5,20 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.19] - 2026-12-22
+
+### ✨ Neu
+- **Messenger per Sprache (Assist):** „Schick eine Nachricht an Anna auf WhatsApp: Bin gleich da“, „Was hat Anna geschrieben?“, „Lies meine neuen Nachrichten vor“ und „Antworte: Ok“ – für alle verbundenen Messenger. Vor dem Senden fragt Assist nach („senden“ / „nicht senden“, abschaltbar). Standardmäßig aus, einschalten unter Optionen → Vorlesen; dann kann jeder am Assist-Gerät Nachrichten lesen und senden.
+- **Kinder-Messenger:** Ein HA-Benutzer ohne Admin-Rechte (z. B. dein Kind) bekommt in der Karte nur Telegram und nur die Kontakte, die du freigibst – reiner Text, ohne Medien, Links oder Weiterleitungen. Freigaben wirken sofort, auch bei offener Karte. Das Kind schreibt über dein Telegram-Konto.
+- **Großeltern-Netz:** Hilfe-Taster und Rauchmelder melden sich bei genau einem ausgewählten befreundeten Haushalt als Benachrichtigung. Senden und Empfangen gibst du getrennt frei.
+- **Haus-Durchsage mit Antworten:** `chatassistant.announce_with_replies` schickt eine Durchsage an ausgewählte Handys (Companion-App), optional an Stationen und Echos. Auf dem Handy gibt es Antwortknöpfe (Standard „Komme“, „5 Minuten“, „Bin unterwegs“); ein Live-Ereignis zählt mit, Skripte bekommen das Ergebnis zurück.
+- **Haus mit Gedächtnis:** `chatassistant.search_transcripts` durchsucht deine Gesprächsprotokolle lokal nach Stichworten – jeder sieht nur, was er sehen darf.
+
+### 🐛 Behoben
+- **Babyphone:** Das Video läuft beim Zuschauen zuverlässig an, und nach einem Verbindungsabbruch verbindet sich die Karte von selbst wieder – so oft wie nötig.
+
+---
+
 ## [1.0.0-rc.18] - 2026-12-22
 
 ### ✨ Neu

@@ -5,6 +5,20 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.19] - 2026-12-22
+
+### ✨ New
+- **Messengers by voice (Assist):** "Send a message to Anna on WhatsApp: on my way", "What did Anna write?", "Read my new messages" and "Reply: ok" – for all connected messengers. Assist asks before sending ("send" / "don't send", can be turned off). Off by default, enable under Options → Read aloud; then anyone at an Assist device can read and send messages.
+- **Child messenger:** An HA user without admin rights (e.g. your child) only gets Telegram in the card, limited to the contacts you allow – plain text, no media, links or forwards. Changes apply immediately, even with the card open. The child writes through your Telegram account.
+- **Grandparents network:** Help buttons and smoke detectors alert exactly one chosen friend household as a notification. Sending and receiving are enabled separately.
+- **House announcement with replies:** `chatassistant.announce_with_replies` sends an announcement to selected phones (Companion app), optionally to stations and Echos. Phones get reply buttons (default "Coming", "5 minutes", "On my way"); a live event counts along and scripts get the result back.
+- **House with a memory:** `chatassistant.search_transcripts` searches your conversation transcripts locally by keyword – everyone only sees what they are allowed to see.
+
+### 🐛 Fixed
+- **Baby monitor:** Video starts reliably when watching, and after a dropped connection the card reconnects by itself – as often as needed.
+
+---
+
 ## [1.0.0-rc.18] - 2026-12-22
 
 ### ✨ New

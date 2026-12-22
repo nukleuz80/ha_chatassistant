@@ -583,11 +583,11 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Important** | Baby monitor: own cry classifier on YAMNet embeddings (after #471) (#472) | Card/Integration | ✅ Done `v1.0.0-rc.16` |
 | **P2 – Important** | Baby monitor: microphone without speech filters (NS/AGC/AEC off) + calibrate room noise floor (#474) | Card | ✅ Done `v1.0.0-rc.16` |
 | **P2 – Important** | Baby monitor: retrain with own feedback (correct/false alarm/missed, embeddings only, local in HA) – after #472 (#475) | Integration + Card | ✅ Done `v1.0.0-rc.17` |
-| **P2 – Important** | USP: Grandparents network (remote babysitting + inactivity watch with video call) – after baby monitor (#476) | Integration + Card | 📋 Planned |
-| **P2 – Important** | USP: Safe messenger for kids without a phone – after baby monitor (#477) | Integration + Card | 📋 Planned |
-| **P2 – Important** | USP: Messenger by voice (Assist/Alexa) – after baby monitor (#478) | Integration + Card | 📋 Planned |
-| **P2 – Important** | USP: House announcement with collected replies – after baby monitor (#479) | Integration + Card | 📋 Planned |
-| **P2 – Important** | USP: House with memory (searchable transcripts, Assist questions, evening summary) – after baby monitor (#480) | Integration + Card | 📋 Planned |
+| **P2 – Important** | USP: Grandparents network (remote babysitting + inactivity watch with video call) – after baby monitor (#476) | Integration + Card | ✅ Done `v1.0.0-rc.19` (first stage) |
+| **P2 – Important** | USP: Safe messenger for kids without a phone – after baby monitor (#477) | Integration + Card | ✅ Done `v1.0.0-rc.19` (first stage) |
+| **P2 – Important** | USP: Messenger by voice (Assist/Alexa) – after baby monitor (#478) | Integration + Card | ✅ Done `v1.0.0-rc.19` (first stage) |
+| **P2 – Important** | USP: House announcement with collected replies – after baby monitor (#479) | Integration + Card | ✅ Done `v1.0.0-rc.19` (first stage) |
+| **P2 – Important** | USP: House with memory (searchable transcripts, Assist questions, evening summary) – after baby monitor (#480) | Integration + Card | ✅ Done `v1.0.0-rc.19` (first stage) |
 | **P3 – Idea** | Baby monitor server mode: own app (ffmpeg + ai-edge-litert + YAMNet + classifier from #472) on the camera stream, no tablet needed; not inside the integration (no musl wheels for HA OS) | App/Integration | 💡 Idea |
 | **P3 – Idea** | Service for landline calls: dial a number, selectable line (local FRITZ!Box or sipgate.de directly), optional TTS message, keypress answer as response/event (idea 12/21) | Integration/Phone app | 💡 Idea |
 | **P3 – Idea** | Sound watcher: detect baby, dog, cat, alarm in parallel (#468) | Integration/Card | ✅ Done `v1.0.0-rc.18` |
@@ -597,3 +597,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Idea** | Connected homes share entities with each other (read/control, mirror entities); plan: docs/PLAN_entitaeten_teilen.md; after 1.0.0 | Integration + Card | 💡 Idea |
 | **P3 – Idea** | File transfer between two HA instances while connected (see PLAN_entitaeten_teilen.md) | Integration + Card | 💡 Idea |
 | **P3 – Idea** | Android and iPhone app for non-HA users (PWA based on the room first, native wrapper with push later) | App | 💡 Idea |
+| **P3 – Tech** | House announcement: phone lookup reads Mobile App internals (hass.data["mobile_app"]) – check on HA updates, look for a public API | Integration | 📋 Planned |
