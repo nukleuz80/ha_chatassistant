@@ -7962,12 +7962,83 @@ function caCameraStatusHtml() {
   </div>`;
 }
 
-function caCameraSoundHtml(doorbell, popup = false) {
-  return `<button type="button" class="${popup ? 'doorbell-btn' : 'chip-btn'}" id="cameraSound"
-      aria-pressed="false" disabled><ha-icon icon="mdi:volume-off"></ha-icon> ${caT('Zuhören')}
-      ${doorbell ? caExperimentalBadge() : ''}</button>
-    ${doorbell ? `<label style="display:inline-flex;align-items:center;min-height:44px">
-      <input type="checkbox" id="cameraHalfDuplex"> ${caT('Halb-Duplex')}</label>` : ''}`;
+const CA_CAMERA_CSS = `
+  .ca-camera-actions { display: grid; gap: 10px; min-width: 0; }
+  .ca-camera-actions button[hidden], .ca-camera-actions:not(:has(button:not([hidden]))),
+  .ca-camera-actions section:not(:has(button:not([hidden]))),
+  .ca-camera-actions:has(#cameraSound[hidden]) .ca-listen-option { display: none; }
+  .ca-camera-actions .ca-section-title {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .09em;
+    color: var(--secondary-text-color); margin: 0 2px 5px;
+  }
+  .ca-camera-actions small { text-transform: none; letter-spacing: normal; font-size: .75rem; }
+  .ca-camera-actions .ca-set-group {
+    border: 1px solid var(--ca-border); border-radius: var(--ca-r-md);
+    background: var(--ca-surface-1); padding: 8px;
+  }
+  .ca-camera-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+  .ca-camera-quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ca-camera-quick button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .ca-camera-actions button {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 44px; min-width: 44px; padding: 8px; cursor: pointer;
+    font: inherit; font-size: var(--ca-fs-sm); font-weight: 600; overflow-wrap: anywhere;
+    border-radius: var(--ca-r-sm); border: 1px solid var(--ca-border);
+    color: var(--primary-text-color); background: var(--card-background-color);
+  }
+  .ca-camera-actions button.ca-quick-tile { align-items: center; text-align: center; }
+  .ca-camera-actions .ca-camera-tiles button { min-height: 64px; flex-direction: column; }
+  .ca-camera-actions button:disabled { opacity: .55; cursor: default; }
+  .ca-camera-actions button[aria-pressed=true] {
+    background: var(--ca-primary-fill); color: var(--ca-on-accent);
+  }
+  .ca-camera-actions .ca-listen-option.ca-set-row {
+    display: flex; align-items: center; justify-content: space-between;
+    min-height: 44px; padding: 4px 4px 0; font-size: var(--ca-fs-sm);
+  }
+  .ca-listen-option ha-switch {
+    --ha-switch-min-touch-size: 44px;
+    display: inline-flex; align-items: center; min-width: 44px; min-height: 44px;
+  }
+  .ca-camera-actions .ca-unlock {
+    width: 100%; background: color-mix(in srgb, var(--ca-amber) 15%, transparent);
+    border-color: var(--ca-amber);
+  }
+`;
+
+function caCameraTalkHtml(canTalk) {
+  if (!window.AudioContext || !navigator.mediaDevices?.getUserMedia) return '';
+  return `<button type="button" class="ca-quick-tile" id="cameraTalk" aria-pressed="false" ${canTalk ? '' : 'hidden'}>
+    <ha-icon icon="mdi:microphone"></ha-icon><span>${caT('Sprechen')}</span></button>`;
+}
+
+function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false }) {
+  return `<div class="ca-camera-actions" ${popup ? 'id="ringTalkback"' : ''}>
+    <section>
+      <div class="ca-section-title">${doorbell ? caT('Gegensprechen') : caT('Zuhören')}
+        ${doorbell ? `<small class="ca-listen-option">${caT('Experimentell')}</small>` : ''}
+      </div>
+      <div class="ca-set-group">
+        <div class="ca-camera-tiles">
+          <button type="button" class="ca-quick-tile" id="cameraSound" aria-pressed="false" hidden disabled>
+            <ha-icon icon="mdi:volume-off"></ha-icon>${caT('Zuhören')}</button>
+          ${talk}
+        </div>
+        ${doorbell ? `<div class="ca-set-row ca-listen-option">${caT('Halb-Duplex')}
+          <ha-switch id="cameraHalfDuplex" aria-label="${caT('Halb-Duplex')}"></ha-switch></div>` : ''}
+      </div>
+    </section>
+    ${quick ? `<section>
+      <div class="ca-section-title">${caT('Kurzantworten')}</div>
+      <div class="ca-set-group ca-camera-quick" id="cameraQuick" role="group" aria-label="${caT('Kurztexte')}"></div>
+    </section>` : ''}
+    ${unlock || popup ? `<section>
+      <div class="ca-section-title">${caT('Tür')}</div>
+      <button type="button" class="ca-unlock" id="${popup ? 'doorbellOpen' : 'cameraUnlock'}" ${unlock ? '' : 'hidden'}>
+        <ha-icon icon="mdi:door-open"></ha-icon>${caT('Tür öffnen')}</button>
+    </section>` : ''}
+  </div>`;
 }
 
 class CaCameraPlayer {
@@ -8103,6 +8174,7 @@ class CaCameraPlayer {
     const muted = !active || !!blocked || !!this._monitor || !native;
     if (this._muted !== muted) this.setMuted(muted);
     if (this._monitor) this._monitor.gain.gain.value = blocked ? 0 : 1;
+    this._sound.hidden = !available;
     this._sound.disabled = !available;
     if (this._half) this._half.disabled = !available;
     this._sound.title = available ? '' : caT('Kamera liefert keinen Ton');
@@ -8712,12 +8784,13 @@ class ChatAssistantDock extends HTMLElement {
         .doorbell-actions, .ring-actions {
           display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px;
         }
-        #doorVisit:not(:empty), #ringTalkback:not(:empty) { padding: 8px; }
-        #ringTalkback button { max-width: calc(100% - 6px); overflow-wrap: anywhere; }
+        ${CA_CAMERA_CSS}
+        #doorVisit:not(:empty), #ringTalkback:has(button:not([hidden])) { padding: 8px; }
+        #ringTalkback .ca-camera-tiles button { flex-direction: row; min-height: 48px; }
         #doorVisit [role=log] {
           max-height: 20dvh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
         }
-        #doorVisit button, #ringTalkback button {
+        #doorVisit button {
           min-height: 44px; min-width: 44px; margin: 3px; border: 0; border-radius: var(--ca-r-sm); padding: 8px;
           color: var(--ca-on-accent); background: var(--ca-primary-fill); cursor: pointer; font: inherit;
         }
@@ -8972,10 +9045,11 @@ class ChatAssistantDock extends HTMLElement {
       void this._watchVisit(null, view.live);
     };
     if (talk) talk.onclick = () => start();
+    if (!quick) return;
     camera.quick?.forEach((text, index) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'chip-btn';
+      btn.className = 'ca-quick-tile';
       btn.textContent = text;
       btn.onclick = () => start(index);
       quick.append(btn);
@@ -8993,11 +9067,9 @@ class ChatAssistantDock extends HTMLElement {
     this._ringAudio = view;
     view.player._eufy = !!camera.listen;
     view.player._syncSound();
-    host.innerHTML = `
-      ${window.AudioContext && navigator.mediaDevices?.getUserMedia
-        ? `<button type="button" aria-pressed="false"><span>${caT('Sprechen')}</span></button>` : ''}
-      <span role="group" aria-label="${caT('Kurztexte')}"></span>`;
-    this._bindTalkback(view, host.querySelector('button'), host.querySelector('[role=group]'));
+    const talk = host.querySelector('#cameraTalk');
+    if (talk) talk.hidden = !camera.can_talk;
+    this._bindTalkback(view, talk, host.querySelector('#cameraQuick'));
   }
 
   async _watchVisit(host, live = null) {
@@ -9272,12 +9344,11 @@ class ChatAssistantDock extends HTMLElement {
           ${caCameraStatusHtml()}
         </div>
         <div id="doorVisit"></div>
-        <div id="ringTalkback"></div>
+        ${caCameraActionsHtml({
+          doorbell: true, popup: true, talk: caCameraTalkHtml(false),
+          quick: true, unlock: this._doorbell.unlock_script,
+        })}
         <div class="doorbell-actions">
-          ${caCameraSoundHtml(true, true)}
-          <button type="button" class="doorbell-btn open" id="doorbellOpen">
-            <ha-icon icon="mdi:door-open"></ha-icon> ${caT('Tür öffnen')}
-          </button>
           <button type="button" class="doorbell-btn close" id="doorbellClose">
             <ha-icon icon="mdi:close"></ha-icon> ${caT('Schließen')}
           </button>
@@ -9289,10 +9360,6 @@ class ChatAssistantDock extends HTMLElement {
     }
     layer.querySelector('#doorbellClose').onclick = () => this.closeDoorbell();
     layer.querySelector('#doorbellOpen').onclick = () => this._unlockDoorbell();
-    if (!this._doorbell.unlock_script) {
-      const open = layer.querySelector('#doorbellOpen');
-      if (open) open.hidden = true;
-    }
     this._renderDoorbellTabs();
   }
 
@@ -17556,7 +17623,7 @@ class ChatAssistantCard extends HTMLElement {
             }
           }
           .ca-pane { display: flex; flex-direction: column; gap: 10px; }
-          .ca-camera-view { display: grid; gap: 12px; }
+          .ca-camera-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
           .ca-camera-view .doorbell-media {
             position: relative; aspect-ratio: 16 / 9;
             background: var(--ca-surface-2); overflow: hidden; border-radius: var(--ca-r-md);
@@ -17581,12 +17648,17 @@ class ChatAssistantCard extends HTMLElement {
             font: inherit; text-decoration: underline; cursor: pointer;
           }
           .ca-camera-view .doorbell-play[hidden] { display: none; }
-          .ca-camera-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-          #cameraQuick { display: contents; }
-          #cameraQuick button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-          .ca-camera-actions button[hidden] { display: none; }
-          .ca-camera-actions button { min-height: 44px; min-width: 44px; }
-          .ca-camera-history summary { cursor: pointer; min-height: 44px; line-height: 44px; font-weight: 600; }
+          ${CA_CAMERA_CSS}
+          #cameraFullscreen {
+            position: absolute; top: 8px; right: 8px; width: 44px; height: 44px;
+            border: 0; border-radius: var(--ca-r-sm); background: #000a; color: white; cursor: pointer;
+          }
+          #cameraResume { min-height: 44px; }
+          #cameraResume[hidden] { display: none; }
+          .ca-camera-history { padding: 0 10px; }
+          .ca-camera-history summary.ca-section-title {
+            display: list-item; margin: 0; cursor: pointer; min-height: 44px; line-height: 44px;
+          }
           .ca-camera-events { width: 100%; border-collapse: collapse; font-size: 0.9em; }
           .ca-camera-events :is(th, td) { text-align: start; padding: 6px 3px; overflow-wrap: anywhere; }
           .ca-camera-events th[scope=rowgroup] { background: var(--secondary-background-color); }
@@ -18895,25 +18967,22 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _cameraTabHtml(camera) {
+    const doorbell = camera.kind === 'doorbell';
+    const admin = this._rt?.dock && this._hass?.user?.is_admin;
     return `<section class="ca-camera-view">
       <div class="doorbell-media" data-phase="poster">
         <img class="doorbell-poster" alt="${caEscape(camera.name)}">
         <div class="doorbell-player"></div>
         ${caCameraStatusHtml()}
+        <button type="button" id="cameraFullscreen" aria-label="${caT('Vollbild')}" title="${caT('Vollbild')}"><ha-icon icon="mdi:fullscreen"></ha-icon></button>
       </div>
-      <div class="ca-camera-actions">
-        <button type="button" class="chip-btn" id="cameraFullscreen"><ha-icon icon="mdi:fullscreen"></ha-icon> ${caT('Vollbild')}</button>
-        ${caCameraSoundHtml(camera.kind === 'doorbell')}
-        ${camera.kind === 'doorbell' && this._rt?.dock && this._hass?.user?.is_admin
-          && window.AudioContext && navigator.mediaDevices?.getUserMedia
-          ? `<button type="button" class="chip-btn" id="cameraTalk" aria-pressed="false" ${camera.can_talk ? '' : 'hidden'}><ha-icon icon="mdi:microphone"></ha-icon> <span>${caT('Sprechen')}</span></button>` : ''}
-        ${camera.talkback && this._rt?.dock && this._hass?.user?.is_admin
-          ? `<span id="cameraQuick" role="group" aria-label="${caT('Kurztexte')}"></span>` : ''}
-        <button type="button" class="chip-btn" id="cameraResume" hidden><ha-icon icon="mdi:play"></ha-icon> ${caT('Weiter ansehen')}</button>
-        ${camera.has_unlock ? `<button type="button" class="chip-btn" id="cameraUnlock"><ha-icon icon="mdi:door-open"></ha-icon> ${caT('Tür öffnen')}</button>` : ''}
-      </div>
-      ${camera.kind === 'doorbell' ? `<details class="ca-camera-history" ${safeGetStorage(this._cameraHistoryKey(camera), '') === '1' ? 'open' : ''}>
-        <summary id="cameraHistoryTitle">${caT('Letzte Klingel-Ereignisse')} <span></span></summary>
+      <button type="button" class="chip-btn" id="cameraResume" hidden><ha-icon icon="mdi:play"></ha-icon> ${caT('Weiter ansehen')}</button>
+      ${caCameraActionsHtml({
+        doorbell, talk: doorbell && admin ? caCameraTalkHtml(camera.can_talk) : '',
+        quick: admin && camera.talkback, unlock: camera.has_unlock,
+      })}
+      ${doorbell ? `<details class="ca-camera-history ca-set-group" ${safeGetStorage(this._cameraHistoryKey(camera), '') === '1' ? 'open' : ''}>
+        <summary class="ca-section-title" id="cameraHistoryTitle">${caT('Letzte Klingel-Ereignisse')} <span></span></summary>
         <div class="ca-camera-history-status" role="status"></div>
         <table class="ca-camera-events" aria-labelledby="cameraHistoryTitle"></table>
       </details>` : ''}
@@ -19037,6 +19106,7 @@ class ChatAssistantCard extends HTMLElement {
     status.hidden = false;
     media.querySelector('.doorbell-play').hidden = true;
     const sound = view.root.querySelector('#cameraSound');
+    sound.hidden = true;
     sound.disabled = true;
     const half = view.root.querySelector('#cameraHalfDuplex');
     if (half) half.disabled = true;
@@ -31144,6 +31214,9 @@ function caEnTexts() {
     'Kamerafoto in die Zusammenfassung aufnehmen (auch für Telegram)': 'Include camera snapshot in summary (also for Telegram)',
     'Freigegebene Telegram-Nutzer-IDs für Gruppen (kommagetrennt)': 'Approved Telegram user IDs for groups (comma-separated)',
     'Zuhören': 'Listen',
+    'Gegensprechen': 'Intercom',
+    'Kurzantworten': 'Quick replies',
+    'Tür': 'Door',
     'Halb-Duplex': 'Half-duplex',
     'Kamera liefert keinen Ton': 'Camera provides no audio',
     'Experimentell': 'Experimental',
