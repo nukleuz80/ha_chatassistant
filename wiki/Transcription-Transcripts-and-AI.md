@@ -20,18 +20,18 @@ Without a fixed selection, ChatAssistant uses your preferred Assist pipeline or,
 
 The door assistant has its own pipeline. Check its conversation agent and speech synthesis as well. Manual mode requires Wyoming (such as Whisper and Piper) and tool-free Ollama.
 
-## 1. Live Call Captions (since v2.9.0)
+## 1. Live Call Captions
 
-* **Consent-first (since v2.11.48):** Nothing is transcribed automatically during a call. Tapping **`⋯ → CC (Mitschreiben)`** asks the other party first; only the voices of participants who consent are transcribed, and anyone can stop it at any time.
+* **Consent-first:** Nothing is transcribed automatically during a call. Tapping **`⋯ → CC (Mitschreiben)`** asks the other party first; only the voices of participants who consent are transcribed, and anyone can stop it at any time.
 * **Speech-to-text (STT):** The card detects speech pauses locally and sends each spoken sentence over the Home Assistant WebSocket to your configured STT engine (Home Assistant Cloud, local Whisper, etc.). Nothing is sent while muted.
 * **Modes (`call_transcription`):**
   * `ha` *(default on new installs)*: Home Assistant speech recognition only. If it is missing or fails, captions stay off; the card never silently switches to the browser.
-  * `auto` *(default on installs before v2.61.11)*: Home Assistant, otherwise the browser's speech recognition.
+  * `auto` *(default on older, updated installs)*: Home Assistant, otherwise the browser's speech recognition.
   * `browser`: Uses the browser Web Speech API *(Chrome/Edge/Safari send audio to Google/Apple; Firefox does not support it)*.
   * `off`: Disabled.
 * **Per-card override:** Set `transcription: auto | ha | browser | off` in card YAML.
 
-## 2. Landline Calls as Text (since v2.44.8)
+## 2. Landline Calls as Text
 
 * **Opt-in only:** During an active FRITZ!Box or direct SIP call (including
   sipgate), the phone overlay shows a **Protocol** button. Recording text starts
@@ -55,7 +55,7 @@ The door assistant has its own pipeline. Check its conversation agent and speech
 * Multi-minute voice messages are split and transcribed completely.
 * **Caching & privacy:** Transcripts are cached in `.storage/chatassistant.transcripts` (latest **3000 entries** only) and visible to administrators only.
 
-## 4. Call Transcripts & "Protokolle" Tab (since v2.11.0 / v2.11.51)
+## 4. Call Transcripts & "Protokolle" Tab
 
 When **Save call transcripts** is enabled under *Configure → 🤖 AI & transcription → Transcription*:
 * While transcribing, the **Verlauf** (history) button at the top of the call shows everything spoken so far by all participants.
@@ -66,13 +66,13 @@ When **Save call transcripts** is enabled under *Configure → 🤖 AI & transcr
 
 ## 5. AI Features (Call Summaries & Transcript Assistant)
 
-### Automatic AI Call Summary (since v1.8)
+### Automatic AI Call Summary
 
-* Under *Configure → 🤖 AI & transcription → 🤖 AI assistant* pick the assistant from the list of installed ones (OpenAI, Google AI, Anthropic, Ollama …) and turn on **Summarize calls automatically**. It is off by default; installs from before v2.61.11 keep their previous setting.
+* Under *Configure → 🤖 AI & transcription → 🤖 AI assistant* pick the assistant from the list of installed ones (OpenAI, Google AI, Anthropic, Ollama …) and turn on **Summarize calls automatically**. It is off by default; older, updated installs keep their previous setting.
 * 🌍 Leaves your home: if the assistant is a cloud service, the whole transcript goes there.
 * The 1–3 sentence summary appears in the **Anrufe** tab, updates `sensor.chatassistant_hub_last_ai_call_summary` (the `transcript` attribute is excluded from the recorder for privacy), and fires `chatassistant_ai_summary_ready`.
 
-### AI Assistant on Transcripts (since v2.11.50)
+### AI Assistant on Transcripts
 
 In the **Protokolle** tab, any saved transcript can be handed directly to an installed conversation agent for:
 * **Summary**

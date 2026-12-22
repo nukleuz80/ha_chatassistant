@@ -30,7 +30,7 @@ Ist die Freigabe eingeschaltet, bleibt der Knopf bei fehlender Berechtigung, uns
 
 ## Mehrteilnehmer-Hauskonferenz (WebRTC Full-Mesh)
 
-Seit **v2.0** verbinden sich 2 bis 6+ Stationen im Haus direkt untereinander als **WebRTC Full-Mesh** (Ende-zu-Ende verschlüsselt mit DTLS-SRTP), ohne dass ein externer SFU- oder Media-Server nötig ist:
+Im Haus verbinden sich 2 bis 6+ Stationen direkt untereinander als **WebRTC Full-Mesh** (Ende-zu-Ende verschlüsselt mit DTLS-SRTP), ohne dass ein externer SFU- oder Media-Server nötig ist:
 
 | Teilnehmer | Grid-Layout |
 | :--- | :--- |
@@ -43,11 +43,11 @@ Seit **v2.0** verbinden sich 2 bis 6+ Stationen im Haus direkt untereinander als
 * In-Call-Chat und Live-Untertitel werden an alle Teilnehmer der Konferenz verteilt.
 * Ein Klick auf **✕ Konferenz verlassen** trennt nur die eigene Station; die übrigen Teilnehmer sprechen unterbrechungsfrei weiter.
 
-### Freunde als Gäste in der Hauskonferenz (seit v2.17.0)
+### Freunde als Gäste in der Hauskonferenz
 
 In einer laufenden Konferenz kannst du über **`⋯ → 👤+ Freund einladen`** bis zu **3 Freunde** (andere Home Assistants) als Gäste hinzuholen:
 * Beide Home Assistants vermitteln nur das Signaling; Audio/Video fließt weiter direkt per WebRTC zwischen den Geräten.
-* Seit **v2.18.0** sehen Gäste auch den Konferenz-Chat (Text und Fotos) und Live-Untertitel; ihre Sätze landen im Protokoll und jeder Gast erhält ein eigenes Protokoll *„Konferenz bei …“*.
+* Gäste sehen auch den Konferenz-Chat (Text und Fotos) und Live-Untertitel; ihre Sätze landen im Protokoll und jeder Gast erhält ein eigenes Protokoll *„Konferenz bei …“*.
 * Videos und Sprachnachrichten bleiben aus Bandbreiten-/Datenschutzgründen im Haus (Gäste sehen stattdessen einen Hinweis).
 * Persönliche Freunde darf nur deren Besitzer einladen.
 
@@ -70,7 +70,7 @@ Ein Erfolgs-Toast (`🔓 Haustür entriegelt! ✓`) bestätigt die Auslösung. Z
 * **Auto-Pruning:** Maximal **50 Schnappschüsse** (max. 5 MB pro Bild); standardmäßig werden Bilder nach 14 Tagen gelöscht. Die Frist lässt sich unter Datenschutz ändern.
 * **Lightbox im Reiter „Anrufe“:** Klick auf ein Vorschaubild öffnet Zoom, Download (`⬇️ Speichern`) und sofortige DSGVO-Löschung (`🗑️ Löschen`).
 
-## Medien im Anruf-Chat (seit v2.12.0)
+## Medien im Anruf-Chat
 
 Während jedes Gesprächs (lokal, Konferenz, Partner/Freund, Raum-Code) lassen sich im Chat-Drawer **Fotos**, **Videos** und **Sprachnachrichten (max. 3 Minuten)** per `📎`, `📷` (Schnappschuss vom eigenen Bild) oder `🎤` senden:
 
@@ -82,18 +82,18 @@ Während jedes Gesprächs (lokal, Konferenz, Partner/Freund, Raum-Code) lassen s
 
 Video- und Audiodateien spielen direkt in der Chatblase ab und bieten einen Download-Link (Zugriff nur mit Login).
 
-## Gespräche überleben Ansichtswechsel (seit v2.36.0)
+## Gespräche überleben Ansichtswechsel
 
 * **Globales Gesprächsfenster (`<chatassistant-dock>`):** Laufende 1:1-Anrufe, Hauskonferenzen, Raum-Anrufe und FRITZ!Box-Festnetztelefonate bleiben beim Dashboard-Wechsel, beim Öffnen anderer Home-Assistant-Seiten (Einstellungen, Medien, Energie) oder im Bearbeitungsmodus durchgehend aktiv. Sobald keine Karte sichtbar ist, erscheint ein in alle 4 Ecken verschiebbares PiP-Fenster mit **Mikrofon**, **Lautsprecher**, **Browser-PiP**, **Vergrößern** (Voll-Modal), **Zur Karte** und **Auflegen**.
 * **Kachel-Minimierung & Reload-Schutz:** Kachel-Karten (`layout: tile`) lassen sich auch mitten im Gespräch zuklappen, während der Ton bzw. das Video im Dock weiterläuft. Bei einer versehentlichen Seitenaktualisierung (`F5`) während einer laufenden Hauskonferenz erscheint für 20 Sekunden ein **Wieder beitreten**-Banner.
 
-## Wechsel zwischen WLAN und Mobilnetz (seit v2.59.0)
+## Wechsel zwischen WLAN und Mobilnetz
 
 Reißt die Verbindung ab, weil das Handy das WLAN verlässt oder zurückkommt, handelt die Karte über das neue Netz einen neuen Weg aus (ICE-Restart), statt aufzulegen. Das gilt für Einzelgespräche, die Hauskonferenz, Freunde als Gäste und Raum-Anrufe.
 
 * Währenddessen steht „Verbindung wird wiederhergestellt …“ da. Aufgelegt wird erst, wenn 30 Sekunden lang nichts klappt.
 * Hausinterne Gespräche starten ohne STUN/TURN; beim Neuaufbau nimmt die Karte die eingestellten Server dazu (nicht im Datenschutzmodus „nur lokal“).
-* Freunde und entfernte Häuser brauchen dafür ebenfalls v2.59.0 oder neuer.
+* Freunde und entfernte Häuser brauchen dafür ebenfalls eine aktuelle ChatAssistant-Version.
 
 ## Direktchat und Nachrichtenaktionen
 

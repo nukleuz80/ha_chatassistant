@@ -138,7 +138,7 @@ Unter **⚙️ Einstellungen → Anrufe & Ton → Mikrofon & Ton**:
 
 * **Geräteauswahl (pro Gerät/Browser):** Standard-Mikrofon, Kamera und Lautsprecher wählen, inklusive Live-Vorschau, Pegelbalken und Testton. *(Hinweis: Die Lautsprecher-Auswahl wird in Chrome, Edge und Firefox unterstützt; Safari unter iOS/macOS steuert das Ausgabegerät systemseitig.)*
 * **Audio-DSP:** Acoustic Echo Cancellation (**AEC**), Noise Suppression (**NS**) und Auto Gain Control (**AGC**) sowie ein **4-Sekunden-Echoprobentest** (Loopback).
-* **Klingeltöne (seit v2.34.0):** Getrennt für **Anrufe** und **Festnetz** pro Gerät wählbar, mit Vorhör-Knopf (`▶`):
+* **Klingeltöne:** Getrennt für **Anrufe** und **Festnetz** pro Gerät wählbar, mit Vorhör-Knopf (`▶`):
   * **8 eingebaute Töne:** *Klassisch*, *Telefonklingel*, *Ding-Dong*, *Marimba*, *Digital*, *Harfe*, *Sanft*, *Retro*.
   * **Eigene Töne hochladen:** MP3, M4A, WAV, OGG, FLAC, AAC oder WebM bis **3 MB** (maximal **40** Dateien in Home Assistant gespeichert, auf allen Geräten wählbar; löschen dürfen nur Uploader und Administratoren).
 

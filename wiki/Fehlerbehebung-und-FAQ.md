@@ -81,7 +81,7 @@ Lokale Anrufe brauchen keine Änderung am Router. Raum-Codes nutzen einen öffen
 ## Live-Untertitel erscheinen nicht oder Firefox streikt
 
 * **Firefox:** Unterstützt die Browser Web Speech API (`browser`) nicht. Richte in Home Assistant eine STT-Integration ein (z. B. Whisper oder Home Assistant Cloud) und stelle den Modus auf `auto` oder `ha`.
-* **Zustimmung:** Seit v2.11.48 wird im Gespräch erst transkribiert, wenn die jeweilige Seite dem **Mitschreiben (`CC`)** zugestimmt hat.
+* **Zustimmung:** Im Gespräch wird erst transkribiert, wenn die jeweilige Seite dem **Mitschreiben (`CC`)** zugestimmt hat.
 
 ## Kann WhatsApp oder Signal meine Nummer sperren oder abmelden?
 
@@ -110,7 +110,7 @@ Lokale Anrufe brauchen keine Änderung am Router. Raum-Codes nutzen einen öffen
 ## Alte Karten-Version nach einem Update im Browser
 
 * Oben im Kartenkopf steht direkt die aktuell geladene Version. Falls dort eine ältere Version steht: Browser-Cache leeren bzw. die Companion-App neu laden.
-* Bei sehr alten Setups (≤ v2.8.0) bitte die veraltete manuelle Ressource `/local/chatassistant/chatassistant-card.js` entfernen.
+* Falls noch vorhanden, bitte die veraltete manuelle Ressource `/local/chatassistant/chatassistant-card.js` entfernen.
 
 ## Was gehört in einen Fehlerbericht?
 

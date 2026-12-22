@@ -30,7 +30,7 @@ When sharing is enabled, the button appears greyed out if permission is missing,
 
 ## Multi-Party House Conference (WebRTC Full-Mesh)
 
-Since **v2.0**, 2 to 6+ stations inside your home connect directly via **WebRTC Full-Mesh** (DTLS-SRTP end-to-end encrypted) with no external MCU/SFU server:
+2 to 6+ stations inside your home connect directly via **WebRTC Full-Mesh** (DTLS-SRTP end-to-end encrypted) with no external MCU/SFU server:
 
 | Participants | Grid Layout |
 | :--- | :--- |
@@ -43,11 +43,11 @@ Since **v2.0**, 2 to 6+ stations inside your home connect directly via **WebRTC 
 * In-call chat messages and live captions are broadcast to all conference participants.
 * Clicking **✕ Leave Conference** cleanly disconnects only your station while everyone else keeps talking.
 
-### Inviting Friends into a House Conference (since v2.17.0)
+### Inviting Friends into a House Conference
 
 During an active conference, tap **`⋯ → 👤+ Invite friend`** to bring up to **3 friends** (other Home Assistants) in as guests:
 * Both Home Assistants only relay signaling; audio and video still travel directly peer-to-peer between browsers.
-* Since **v2.18.0**, guests also receive conference chat (text and photos) and live captions; their spoken sentences are saved in the transcript, and each guest receives their own `"Konferenz bei …"` transcript.
+* Guests also receive conference chat (text and photos) and live captions; their spoken sentences are saved in the transcript, and each guest receives their own `"Konferenz bei …"` transcript.
 * Videos and voice messages stay within the household; guests see a placeholder notice instead.
 * Personal friends can only be invited by their owner.
 
@@ -70,7 +70,7 @@ A floating toast confirms the unlock (`🔓 Door unlocked! ✓`). One-tap quick 
 * **Auto-pruning:** Keeps at most **50 snapshots** (max 5 MB per image); files older than 14 days are removed by default. Change the retention period in the privacy options.
 * **Lightbox in "Anrufe":** Tap any thumbnail for full-screen zoom, download (`⬇️`), or instant deletion (`🗑️`).
 
-## In-Call Chat Media (since v2.12.0)
+## In-Call Chat Media
 
 During any call (intercom, house conference, friend/partner, or room code), the chat drawer supports **photos**, **videos**, and **voice messages (max 3 minutes)** via `📎`, `📷` (snap your camera), or `🎤`:
 
@@ -82,18 +82,18 @@ During any call (intercom, house conference, friend/partner, or room code), the 
 
 Videos and audio clips play right inside the chat bubble with an authenticated download link.
 
-## Persistent Calls Across View Changes (since v2.36.0)
+## Persistent Calls Across View Changes
 
 * **Floating Call Dock:** Switching dashboards, opening Home Assistant pages (Settings, Media, Energy), or editing views never drops an active 1:1 call, house conference, room call, or FRITZ!Box landline call. A draggable 4-corner PiP dock appears automatically when no card is on screen, with quick buttons for **Mute**, **Speaker**, **Browser PiP**, **Expand** (full call modal), **Back to Card**, and **Hang Up**.
 * **Tile Cards & Rejoin:** Tile cards (`layout: tile`) can be minimized mid-call while keeping audio/video running in the dock, and returning to any view with a ChatAssistant card seamlessly re-docks the stage. If a full browser reload interrupts a house conference, a 20-second one-tap **Rejoin** banner lets you hop right back in.
 
-## Switching between Wi-Fi and mobile data (since v2.59.0)
+## Switching between Wi-Fi and mobile data
 
 If the connection drops because the phone leaves or rejoins Wi-Fi, the card negotiates a new path over the new network (ICE restart) instead of hanging up. This applies to 1:1 calls, the house conference, friends as guests and room calls.
 
 * Meanwhile "Reconnecting …" is shown. The call only ends after 30 seconds without success.
 * Calls inside the home start without STUN/TURN; when reconnecting the card adds the configured servers (not in the "local only" privacy mode).
-* Friends and remote homes need v2.59.0 or later as well.
+* Friends and remote homes need an up-to-date ChatAssistant version as well.
 
 ## Direct chat and message actions
 

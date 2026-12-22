@@ -1,6 +1,6 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Festnetz-ueber-die-FRITZBox)
 
-Since **v2.32.0**, your ChatAssistant card doubles as a landline phone on your FRITZ!Box — complete with **phone book sync (v2.33.0)** and **custom ringtones (v2.34.0)**.
+Your ChatAssistant card doubles as a landline phone on your FRITZ!Box — complete with **phone book sync** and **custom ringtones**.
 
 ## Architecture & Benefits
 
@@ -16,7 +16,7 @@ Since **v2.32.0**, your ChatAssistant card doubles as a landline phone on your F
 * ChatAssistant cards register with the add-on via Home Assistant (JsSIP over `/api/chatassistant/phone/ws`). This works over **HTTPS** and **Nabu Casa** with no open router ports.
 
 > [!TIP]
-> **Mobile & Direct SIP Providers (v2.42.0):** The Telefon add-on now supports `sipgate`, `telekom`, `easybell`, `1und1`, and `custom` SIP trunks in addition to FRITZ!Box, and cards receive configured TURN/ICE relays so landline calls work away from home.
+> **Mobile & Direct SIP Providers:** The Telefon app supports `sipgate`, `telekom`, `easybell`, `1und1`, and `custom` SIP trunks in addition to FRITZ!Box, and cards receive configured TURN/ICE relays so landline calls work away from home.
 
 ## Step-by-Step Setup
 
@@ -45,7 +45,7 @@ Since **v2.32.0**, your ChatAssistant card doubles as a landline phone on your F
 3. Keep the prefilled local **App address** when the app is on the same host, or enter its address on your home network and the exact same **secret**. Default ports: AMI `5038`, WebSocket `8188`.
 4. Saving immediately verifies connectivity to the add-on.
 
-### 4. Connect the FRITZ!Box Phone Book (optional, since v2.33.0)
+### 4. Connect the FRITZ!Box Phone Book (optional)
 
 In the same configuration step under **Phone book from**:
 * **Recommended:** Pick your existing **FRITZ!Box Tools** integration entry — no extra credentials needed.
@@ -63,8 +63,8 @@ FRITZ!Box and CardDAV share a limit of 5,000 contacts.
 * **Incoming calls:** All open cards show the caller’s name and number. One card per browser tab registers with the phone app. You can control the call from any card. *Do Not Disturb* declines; *Quiet mode* rings silently. Mobile push notifications (*Open* / *Decline*), Echo announcements, and call log entries trigger automatically. Unanswered calls emit a *Missed call* push with **Call back**.
 * **Outgoing calls ("Telefon" tab):** Dial pad, instant search by name or digits in the phone book (Enter / *Call* dials the top match), recent landline history for one-tap redial, plus the **`*43` echo test** to test audio without involving the FRITZ!Box.
 * **During a call:** Mute, **DTMF keypad** for tone dialing (IVR menus), hang up, and optionally **Protocol**. Landline transcription stores only text labelled `Ich`/`Gegenstelle`; the required prompt asks whether the other party was informed and consented. No call audio is stored.
-* **Dedicated ringtone (v2.34.0):** Under **⚙️ Settings → Microphone & sound**, pick a separate ringtone for **Landline** (including custom uploaded audio files).
-* **Auto-reconnect (v2.33.1):** Returning the Companion app from background automatically refreshes credentials.
+* **Dedicated ringtone:** Under **⚙️ Settings → Microphone & sound**, pick a separate ringtone for **Landline** (including custom uploaded audio files).
+* **Auto-reconnect:** Returning the Companion app from background automatically refreshes credentials.
 - **Hold or transfer a call.** Use **Hold** to pause the call or **Transfer** to send it to another available local station. The target station must have access to the phone app.
 - **Two lines.** Configure an optional second SIP provider with the `sip2_*` app options. The **Line** control in the phone tab lets you choose which line to dial from.
 

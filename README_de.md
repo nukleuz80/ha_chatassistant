@@ -33,7 +33,7 @@ ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale 
 | [Anrufbuch, Statistik & Benachrichtigungen](https://github.com/nukleuz80/ha_chatassistant/wiki/Anrufbuch-Statistik-und-Push) | Anrufverlauf, Anruf- und Messenger-Statistik, Push mit Aktionsschaltflächen, Echo-Ansagen, Präsenz, einzelne Kontakte oder Chats stummschalten, Ruhezeiten, Lautlos und Nicht stören. |
 | [Automationen](https://github.com/nukleuz80/ha_chatassistant/wiki/Automationen-und-Beispiele) · [Datenschutz und Diagnose](https://github.com/nukleuz80/ha_chatassistant/wiki/Datenschutz-und-DSGVO) | Automationsvorlagen und -aktionen, Ereignisse und Sensoren für eigene Automationen, Speicherdauer, Export eigener Daten und Diagnose-Downloads. |
 
-Aktiviere **Lokale Linkvorschau abrufen**, damit Home Assistant bei Bedarf Linkvorschauen abruft. Die Karte zeigt diese Vorschauen erst in einer späteren Version an.
+Linkvorschauen in den Messenger-Chats holt Home Assistant direkt von der verlinkten Seite. Abschalten kannst du das unter **Datenschutz & Speicherdauer → Lokale Linkvorschau abrufen**.
 
 **Funktionswünsche sind ausdrücklich willkommen!** Fehlt dir etwas in ChatAssistant? [Eröffne ein neues Issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) und erzähl uns, was dir helfen würde.
 

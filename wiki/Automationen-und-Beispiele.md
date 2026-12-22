@@ -2,7 +2,7 @@
 
 Praxisnahe YAML-Automationen für Türklingel, Türöffner, Nachtruhe, Festnetz und Sprachtranskription.
 
-## ChatAssistant-Automationen-Tab (v2.47.0)
+## ChatAssistant-Automationen-Tab
 
 Administratoren sehen in der ChatAssistant-Karte einen eigenen Reiter
 **Automationen**. Er ist keine zweite Automations-Engine, sondern zeigt native
