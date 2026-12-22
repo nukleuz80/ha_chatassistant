@@ -164,6 +164,7 @@ class Monitor:
     pending: asyncio.TimerHandle | None = None
     ready: bool = False
     sleeping: bool = False
+    resuming: bool = False
     learning: bool = False
     alert_id: str | None = None
     ticket: str | None = None
@@ -490,7 +491,10 @@ class Babyphones:
             for key in session.targets:
                 self._send(session, key, "offline", source=station, token=session.token)
             async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
-        elif session and not session.sleeping:
+        elif session and session.sleeping:
+            # A second disconnect invalidates ready without extending the deadline.
+            session.resuming = False
+        elif session:
             self.stop(station)
         for source, session in self.sessions.items():
             if station in session.targets:
@@ -508,21 +512,9 @@ class Babyphones:
         token = msg.get("token")
         if not token:
             return False
-        # A start naming the source only resumes an existing reservation.
-        # Never create a new capture from an expired tab token.
-        if action == "start" and "source" in msg:
-            previous = self.sessions.get(sender)
-            if (
-                msg["source"] != sender
-                or not previous
-                or not previous.sleeping
-                or previous.token != token
-                or not self._owns(previous, sender)
-            ):
-                return False
-            self._request_capture(sender, previous)
-            return True
         if action == "start":
+            if "source" in msg:
+                return False
             if any(s.token == token for s in self.sessions.values()):
                 return False
             self.start(
@@ -581,7 +573,16 @@ class Babyphones:
             if action == "stop":
                 self.stop(source)
                 return True
+            if action == "resume":
+                if not session.sleeping or session.resuming:
+                    return False
+                session.resuming = True
+                self._request_capture(sender, session)
+                return True
             if action == "ready" and session.pending:
+                if session.sleeping and not session.resuming:
+                    return False
+                session.resuming = False
                 session.pending.cancel()
                 session.pending = None
                 session.ready = True

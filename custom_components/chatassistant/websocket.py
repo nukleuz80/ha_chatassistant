@@ -158,7 +158,7 @@ __all__ = [
         vol.Required("station_id"): str,
         vol.Required("action"): vol.In(
             [
-                "start", "stop", "ready", "list", "noise", "watch", "offer",
+                "start", "resume", "stop", "ready", "list", "noise", "watch", "offer",
                 "answer", "leave", "weights", "feedback", "missed", "examples",
             ]
         ),

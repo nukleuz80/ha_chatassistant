@@ -307,7 +307,6 @@ class StationRegistry:
                 self._mgr.leave_conference(station_id)
             if old.current_peer_id:
                 self._mgr.end_call(station_id, reason="peer_disconnected")
-        self._mgr.babyphones.stop(station_id)
         self._mgr._phone_transcript_consents.pop(station_id, None)
         if dnd and self._mgr.presence.loaded:
             self._mgr.presence.set_station(station_id, PRESENCE_DND)

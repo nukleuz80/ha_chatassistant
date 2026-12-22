@@ -142,17 +142,30 @@ async def test_monitor_resume(
     assert expiry.when() - hass.loop.time() == pytest.approx(120, abs=1)
     assert not await command(b, "watch", source="st_a", token="live")
     assert b.of("babyphone")[-1]["action"] == "offline"
-    assert not await command(b, "start", source="st_a", token="live")
+    assert not await command(b, "resume", token="live")
+    assert not await command(b, "resume", source="st_a", token="live")
     if register_again:
         a = await _card(hass_ws_client, "st_a", "A")
+    forged = await b.cmd(WS, station_id="st_a", action="resume", token="live")
+    assert not forged["success"] and forged["error"]["code"] == "not_owner"
+    stranger = await _card(hass_ws_client, "st_c", "C")
+    assert not await command(stranger, "resume", source="st_a", token="live")
     with patch.object(manager.get_station("st_a"), "user_id", "other"):
-        assert not await command(a, "start", source="st_a", token="live")
+        assert not await command(a, "resume", token="live")
         assert not await command(a, "ready", token="live")
-    assert not await command(a, "start", source="st_a", token="stale")
-    assert await command(a, "start", source="st_a", token="live")
+    assert not await command(a, "resume", token="stale")
+    assert not await command(a, "resume")
+    assert not await command(a, "ready", token="live")
+    assert await command(a, "resume", token="live")
+    assert not await command(a, "resume", token="live")
+    manager.babyphones.disconnect("st_a")
+    assert session.pending is expiry
+    assert not await command(a, "ready", token="live")
+    assert await command(a, "resume", token="live")
     assert a.of("babyphone")[-1]["duration"] == 4
     assert await command(a, "ready", token="live")
     assert expiry.cancelled()
+    assert not await command(a, "resume", token="live")
     await b.drain()
     assert b.of("babyphone")[-1]["action"] == "online"
     assert await command(b, "watch", source="st_a", token="live")
@@ -163,6 +176,7 @@ async def test_monitor_resume(
     assert not manager.babyphones.sessions
     assert b.of("babyphone")[-1]["action"] == "stop"
     a = await _card(hass_ws_client, "st_a", "A")
+    assert not await command(a, "resume", token="live")
     assert not await command(a, "start", source="st_a", token="live")
     assert not manager.babyphones.sessions
 

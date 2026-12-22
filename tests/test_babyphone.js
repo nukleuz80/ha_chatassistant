@@ -761,7 +761,7 @@ test('only an interrupted sender requests its own token after registration', asy
   const resumed = new CaBabyphone(card);
   resumed.send = async (action, data) => { commands.push({ action, ...data }); return false; };
   await resumed.reconnect();
-  assert.deepEqual(commands, [{ action: 'start', source: 'source', token: 'live' }]);
+  assert.deepEqual(commands, [{ action: 'resume', token: 'live' }]);
   assert.equal(values.size, 0);
   await resumed.reconnect();
   assert.equal(commands.length, 1);

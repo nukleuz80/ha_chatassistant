@@ -10276,7 +10276,7 @@ class CaBabyphone {
     this.paused = null;
     paused?.close();
     try {
-      if (!await this.send('start', { source: this.card._stationId, token })) {
+      if (!await this.send('resume', { token })) {
         if (this.resumeToken === token) this.remember(null);
       }
     } catch { /* retry after the next station registration */ }
