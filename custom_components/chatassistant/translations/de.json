@@ -10,6 +10,9 @@
     "sound_mouse": "Maus erkannt",
     "sound_alarm": "Alarm erkannt",
     "sound_custom": "Eigenes Geräusch erkannt",
+    "child_title": "Kinder-Messenger",
+    "child_limit_10min": "Das Kind hat das Nachrichtenlimit für einen Kontakt innerhalb von 10 Minuten erreicht. Der Kinder-Messenger hat eine weitere Nachricht blockiert.",
+    "child_limit_24h": "Das Kind hat das Nachrichtenlimit für einen Kontakt innerhalb von 24 Stunden erreicht. Der Kinder-Messenger hat eine weitere Nachricht blockiert.",
     "family_title": "Großeltern-Netz (Beta)",
     "family_help": "Im verbundenen Haushalt wurde der Hilfe-Knopf gedrückt.",
     "family_smoke": "Der verbundene Haushalt meldet Rauchalarm.",
@@ -449,10 +452,12 @@
       },
       "child_messenger": {
         "title": "Kinder-Messenger",
-        "description": "Nutze ein separates Telegram-Konto. Das Kind liest auch ältere Texte in den ausgewählten Einzelchats und schreibt unter diesem Konto. Admins sehen alle Unterhaltungen. Entferne Kontakte zum Sperren. Ohne Auswahl endet die Freigabe. Fehlt die Auswahl, prüfe die Telegram-Verbindung, gespeicherte Kontakte unter den letzten 200 Chats und das HA-Konto ohne Adminrechte.",
+        "description": "Nutze ein separates Telegram-Konto. Das Kind liest auch ältere Texte in den ausgewählten Einzelchats und schreibt unter diesem Konto. Admins sehen alle Unterhaltungen. Entferne Kontakte zum Sperren. Ohne Auswahl endet die Freigabe. Fehlt die Auswahl, prüfe die Telegram-Verbindung, gespeicherte Kontakte unter den letzten 200 Chats und das HA-Konto ohne Adminrechte.\n\nFür jeden Kontakt zählen die letzten 10 Minuten und 24 Stunden. Bei 0 entfällt das jeweilige Limit. Bei Überschreitung blockiert der Kinder-Messenger den Versand und zeigt einmal pro Zeitraum einen Hinweis für den ganzen Haushalt in Home Assistant an.",
         "data": {
           "user": "HA-Benutzer des Kindes",
           "contacts": "Freigegebene Telegram-Kontakte",
+          "limit_10min": "Nachrichten pro Kontakt in 10 Minuten",
+          "limit_24h": "Nachrichten pro Kontakt in 24 Stunden",
           "revoke": "Alle Freigaben für das Kind aufheben",
           "back": "↩ Zurück"
         }
@@ -1571,6 +1576,9 @@
     },
     "not_loaded": {
       "message": "ChatAssistant ist nicht eingerichtet (der Integrationseintrag ist deaktiviert oder nicht geladen)."
+    },
+    "child_send_limit": {
+      "message": "Zu viele Nachrichten. Versuch es später noch einmal."
     },
     "child_messenger_failed": {
       "message": "Telegram konnte die Anfrage nicht ausführen."

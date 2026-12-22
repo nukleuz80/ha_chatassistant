@@ -10,6 +10,9 @@
     "sound_mouse": "Mouse detected",
     "sound_alarm": "Alarm detected",
     "sound_custom": "Custom sound detected",
+    "child_title": "Child messenger",
+    "child_limit_10min": "The child reached the 10-minute message limit for one contact. Child messenger blocked a further message.",
+    "child_limit_24h": "The child reached the 24-hour message limit for one contact. Child messenger blocked a further message.",
     "family_title": "Grandparents network (beta)",
     "family_help": "The help button was pressed in the linked household.",
     "family_smoke": "The linked household reported a smoke alarm.",
@@ -449,10 +452,12 @@
       },
       "child_messenger": {
         "title": "Child messenger",
-        "description": "Use a dedicated Telegram account. The child can read earlier texts in selected direct chats and sends as this account. Admins see all conversations. Remove contacts to block them. An empty selection ends sharing. If no choices appear, check the Telegram connection, saved contacts among the latest 200 chats and the non-admin HA account.",
+        "description": "Use a dedicated Telegram account. The child can read earlier texts in selected direct chats and sends as this account. Admins see all conversations. Remove contacts to block them. An empty selection ends sharing. If no choices appear, check the Telegram connection, saved contacts among the latest 200 chats and the non-admin HA account.\n\nLimits apply separately to each contact over the last 10 minutes and 24 hours. Set either limit to 0 to disable it. When a limit is exceeded, Child messenger blocks sending and shows a Home Assistant notification visible to the whole household once per period.",
         "data": {
           "user": "Child’s HA user",
           "contacts": "Approved Telegram contacts",
+          "limit_10min": "Messages per contact in 10 minutes",
+          "limit_24h": "Messages per contact in 24 hours",
           "revoke": "Revoke all child access",
           "back": "↩ Back"
         }
@@ -1571,6 +1576,9 @@
     },
     "not_loaded": {
       "message": "ChatAssistant is not set up (the integration entry is disabled or not loaded)."
+    },
+    "child_send_limit": {
+      "message": "Too many messages. Please try again later."
     },
     "child_messenger_failed": {
       "message": "Telegram could not complete the request."

@@ -3,6 +3,9 @@ from __future__ import annotations
 
 DOMAIN = "chatassistant"
 CONF_CHILD_MESSENGER = "child_messenger"
+# Option, rolling window in seconds, default message count. Check the longer
+# window first so a daily block does not also trigger short-term alerts.
+CHILD_SEND_LIMITS = (("limit_24h", 86400, 200), ("limit_10min", 600, 20))
 CONF_XPLORA_ACCESS = "xplora_access"
 # The integration serves its own card from cards/ under this path
 CARD_URL_BASE = "/chatassistant_card"

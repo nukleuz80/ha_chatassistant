@@ -22,7 +22,11 @@ from homeassistant.components.websocket_api import decorators as ws_decorators
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+)
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
@@ -304,10 +308,21 @@ async def _child_command(
         or before > 2**31 - 1
     ):
         raise Unauthorized
+    if command == "send":
+        try:
+            await _hub(hass).async_check_child_send(chat_id)
+        except ServiceValidationError as err:
+            connection.send_error(
+                msg["id"], "rate_limited", await async_error_text(hass, err)
+            )
+            return
     try:
         async with asyncio.timeout(30):
             items = await module.async_child_texts(
-                chat_id, msg.get("limit", 1), before, msg.get("text")
+                chat_id,
+                msg.get("limit", 1),
+                before,
+                msg["text"] if command == "send" else None,
             )
     except Exception as err:  # noqa: BLE001 - never expose Telegram details
         _LOGGER.warning("Telegram child chat failed (%s)", type(err).__name__)

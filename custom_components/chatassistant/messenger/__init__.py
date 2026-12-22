@@ -2,21 +2,25 @@
 from __future__ import annotations
 
 import asyncio
-from collections import OrderedDict
+from collections import OrderedDict, defaultdict, deque
 from dataclasses import dataclass, field
 import logging
 from math import ceil
 from time import monotonic, time
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.translation import async_get_translations
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
 
 from ..archive import MessageArchive, message_timestamp
 from ..const import (
+    CHILD_SEND_LIMITS,
     CONF_CHILD_MESSENGER,
     CONF_MESSENGER_SEND_TYPING,
     CONF_MSG_DISCORD_ENABLED,
@@ -33,6 +37,7 @@ from ..const import (
     CONF_WAHA_SUBSCRIBE_PRESENCE,
     CONF_WAHA_URL,
     DEFAULT_WAHA_SESSION,
+    DOMAIN,
     SIGNAL_MESSENGER_EVENT,
 )
 from ..message_stats import MessageStats
@@ -60,6 +65,12 @@ TYPING_INTERVAL = 4
 TYPING_ACTORS = 64
 TYPING_UPDATE_INTERVAL = 1
 RECENT_MESSAGES = 2000
+
+
+@dataclass(slots=True)
+class _ChildSendWindow:
+    timestamps: deque[float] = field(default_factory=deque)
+    notify_after: float = 0
 
 
 @dataclass(slots=True)
@@ -104,6 +115,9 @@ class MessengerHub:
         self._start_tasks: set[asyncio.Task[Any]] = set()
         self._stopping = False
         self._entry: Any = None
+        self._child_sends: dict[tuple[str, str, str], _ChildSendWindow] = defaultdict(
+            _ChildSendWindow
+        )
         self._reauth_started: set[str] = set()
         # Reauth requests that arrived before the hub knew its config entry
         self._reauth_pending: set[str] = set()
@@ -116,6 +130,40 @@ class MessengerHub:
         if profile.get("user") != user_id or profile.get("account") != account:
             return {}
         return dict(profile.get("contacts", {}))
+
+    async def async_check_child_send(self, chat_id: str) -> None:
+        """Reserve an authorized send before yielding to the Telegram client."""
+        profile = self._entry.options[CONF_CHILD_MESSENGER]
+        now = monotonic()
+        active = []
+        for key, seconds, default in CHILD_SEND_LIMITS:
+            limit = profile.get(key, default)
+            if not limit:
+                continue
+            window = self._child_sends[profile["user"], chat_id, key]
+            times = window.timestamps
+            while times and times[0] <= now - seconds:
+                times.popleft()
+            if len(times) >= limit:
+                if now >= window.notify_after:
+                    window.notify_after = now + seconds
+                    texts = await async_get_translations(
+                        self.hass, self.hass.config.language, "common", [DOMAIN]
+                    )
+                    prefix = f"component.{DOMAIN}.common.child_"
+                    persistent_notification.async_create(
+                        self.hass,
+                        texts[prefix + key],
+                        title=texts[prefix + "title"],
+                        notification_id=f"{DOMAIN}_child_{key}",
+                    )
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="child_send_limit"
+                )
+            active.append(times)
+        # A refused send must not consume space in the other window.
+        for times in active:
+            times.append(now)
 
     def trigger_reauth(self, module_key: str) -> None:
         """Start a config entry reauth flow once per module when credentials expire."""
@@ -823,5 +871,6 @@ class MessengerHub:
             except Exception:
                 _LOGGER.exception("Messenger %s did not stop cleanly", module.key)
         self.modules.clear()
+        self._child_sends.clear()
         self._clear_activity()
         self._last_typing.clear()
