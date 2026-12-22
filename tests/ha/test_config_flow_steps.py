@@ -232,7 +232,10 @@ async def test_options_menu_status(
 async def test_options_menu_round_trip(hass: HomeAssistant) -> None:
     """Visit all pages in one flow and keep navigation out of saved options."""
     groups = {
-        "house": ["card", "reachability", "screen_share", "babyphone", "cameras"],
+        "house": [
+            "card", "reachability", "screen_share", "babyphone", "family_alerts",
+            "cameras",
+        ],
         "notifications": ["push", "announce", "read_aloud"],
         "doors": ["doorbell", "door_assistant"],
         "messengers": [

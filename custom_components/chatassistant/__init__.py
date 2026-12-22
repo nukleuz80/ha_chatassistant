@@ -47,6 +47,7 @@ from .const import (
 )
 from .dashboard_setup import async_sync_panel
 from .doorbell import migrate_legacy_doorbell
+from .family_alerts import FamilyAlerts
 from .messenger import MessengerHub
 from .messenger.bridge import FamilyBridge
 from .runtime_data import ChatAssistantConfigEntry, ChatAssistantRuntimeData
@@ -215,6 +216,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
             ),
         )
         await manager.async_setup_friends()
+        alerts = entry.options.get("family_alerts", {})
+        if alerts.get("send") or alerts.get("receive"):
+            await FamilyAlerts(hass, entry).async_start()
         await manager.async_setup_quiet()
         await manager.async_setup_presence()
         await manager.async_setup_user_mutes()

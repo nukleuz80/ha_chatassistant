@@ -104,6 +104,7 @@ from .const import (
 )
 from .dashboard_setup import async_add_card, async_list_dashboards, async_list_views
 from .doorbell import discovery_candidates, migrate_legacy_doorbell
+from .family_alerts import ALERTS, shared_friend
 from .messenger.base import MessengerError
 from .messenger.discord import (
     DiscordApiError,
@@ -637,7 +638,10 @@ _MENUS = {
         "data_privacy",
         "finish",
     ],
-    "house": ["card", "reachability", "screen_share", "babyphone", "cameras"],
+    "house": [
+        "card", "reachability", "screen_share", "babyphone", "family_alerts",
+        "cameras",
+    ],
     "notifications": ["push", "announce", "read_aloud"],
     "doors": ["doorbell", "door_assistant"],
     "messengers": [
@@ -824,6 +828,51 @@ class ChatAssistantOptionsFlow(
             )
         return self.async_show_form(
             step_id="door_assistant", data_schema=vol.Schema(schema), errors=errors
+        )
+
+    async def async_step_family_alerts(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Configure one shared friend and opt in separately for each direction."""
+        runtime = self._runtime_data()
+        friends = runtime.session_manager.friends.friends if runtime else {}
+        choices = [
+            SelectOptionDict(value=f.friend_id, label=f.name)
+            for f in friends.values()
+            if shared_friend(f)
+        ]
+        settings = self.config_entry.options.get("family_alerts", {})
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self._read_form(user_input)
+            settings = user_input
+            if not settings["send"] and not settings["receive"]:
+                return self._save({"family_alerts": {}})
+            if not shared_friend(friends.get(settings.get("friend", ""))):
+                errors["friend"] = "family_friend_required"
+            if settings["send"]:
+                if not any(settings.get(k) for k in ALERTS):
+                    errors["base"] = "family_sensor_required"
+                elif settings.get("help") == settings.get("smoke"):
+                    errors["smoke"] = "family_duplicate"
+            if not errors:
+                return self._save({"family_alerts": settings})
+        selected = settings.get("friend", "")
+        if not shared_friend(friends.get(selected)):
+            selected = None
+        schema: dict[Any, Any] = {
+            vol.Optional("friend", description={"suggested_value": selected}):
+                SelectSelector(SelectSelectorConfig(options=choices)),
+            vol.Required("receive", default=settings.get("receive", False)): bool,
+            vol.Required("send", default=settings.get("send", False)): bool,
+        }
+        for kind in ALERTS:
+            field = vol.Optional(
+                kind, description={"suggested_value": settings.get(kind)}
+            )
+            schema[field] = EntitySelector(EntitySelectorConfig(domain="binary_sensor"))
+        return self.async_show_form(
+            step_id="family_alerts", data_schema=vol.Schema(schema), errors=errors
         )
 
     async def async_step_babyphone(

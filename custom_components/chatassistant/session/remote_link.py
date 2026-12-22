@@ -39,6 +39,7 @@ from ..const import (
     STATUS_IDLE,
     STATUS_RINGING,
 )
+from ..family_alerts import FamilyAlerts
 from ..friend_manager import async_friend_post
 from ..friends import Friend
 from ..models import StationInfo
@@ -73,6 +74,7 @@ class RemoteLink:
     def __init__(self, mgr: SessionManager) -> None:
         """Bind coordinator to the owning SessionManager."""
         self._mgr = mgr
+        self.family_alerts: FamilyAlerts | None = None
         self._media_times: dict[str, list[float]] = {}
 
     def _partner_polling(self) -> bool:
@@ -711,6 +713,11 @@ class RemoteLink:
         action = data.get("action")
         sender_url = data.get("sender_nabu_url")
         sender_provider = data.get("remote_provider")
+
+        if action == "family_alert":
+            if self.family_alerts is None:
+                return {"error": "unsupported_action"}
+            return self.family_alerts.receive(friend, data.get("kind"))
 
         if action == "poll_signals":
             if friend is not None:

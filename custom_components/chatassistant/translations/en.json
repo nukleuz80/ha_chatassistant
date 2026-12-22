@@ -6,6 +6,10 @@
     "sound_mouse": "Mouse detected",
     "sound_alarm": "Alarm detected",
     "sound_custom": "Custom sound detected",
+    "family_title": "Grandparents network (beta)",
+    "family_help": "The help button was pressed in the linked household.",
+    "family_smoke": "The linked household reported a smoke alarm.",
+    "family_failed": "Delivery was not confirmed. Please contact the household directly.",
     "babyphone_yes": "Correct",
     "babyphone_no": "False alarm",
     "babyphone_level": "Baby monitor detected noise (volume)",
@@ -329,6 +333,7 @@
           "reachability": "🌐 Reachability on all HA pages",
           "screen_share": "🖥️ Screen sharing",
           "babyphone": "👶 Baby monitor (experimental)",
+          "family_alerts": "🛟 Grandparents network (beta)",
           "cameras": "📷 Cameras",
           "init": "↩ Back"
         }
@@ -379,6 +384,18 @@
           "privacy": "🛡️ Privacy & data retention",
           "statistics": "📊 Call log & statistics",
           "init": "↩ Back"
+        }
+      },
+      "family_alerts": {
+        "title": "Grandparents network (beta)",
+        "description": "First set up a shared HA friendship in both households. Enable sending here and receiving there. Only the event type (help or smoke) is sent over the friend connection, without sensor history. The persistent HA notification is visible to the entire household. An off-to-on transition triggers an alert. Repeated alerts of the same type within 30 seconds are grouped. A delivery failure creates a local notice. No retries or automatic calls. This does not replace emergency services. Turn both switches off to disable.",
+        "data": {
+          "friend": "Shared HA friend",
+          "receive": "Receive from this friend",
+          "send": "Send to this friend",
+          "help": "Help button (binary sensor)",
+          "smoke": "Smoke detector (binary sensor)",
+          "back": "↩ Back"
         }
       },
       "babyphone": {
@@ -1124,6 +1141,9 @@
       "phone_cannot_connect": "The app does not answer at this address and port. Is it running?",
       "phone_invalid_auth": "The app rejects the secret. It must be the same as in the app options.",
       "camera_stream_name": "Enter a local go2rtc stream name, for example entrance_hd.",
+      "family_friend_required": "Select a shared Home Assistant friend.",
+      "family_sensor_required": "Select at least one binary sensor to send alerts.",
+      "family_duplicate": "Select different sensors for help and smoke.",
       "babyphone_sensor_required": "Select an audio binary sensor.",
       "camera_entity_invalid": "Select a camera entity.",
       "door_pipeline_missing": "Please select an Assist pipeline.",
