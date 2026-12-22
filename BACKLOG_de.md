@@ -144,15 +144,15 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Türklingel** | **Autonomer Türassistent**: Modus aus/assistiert/autonom, frei gestaltbarer Gesprächsablauf mit Flow-Editor und Probelauf, Benachrichtigung nach jeder Antwort, Eufy-Talkback (Stereo 64k), nie automatisch öffnen (#373–#380) | Backend, Karte, Konzept | `v3.0.0-rc.6` | ✅ Erledigt `v3.0.0-rc.6` |
 | **P1 – Türklingel** | Türassistent: Hardware-Abnahme an der T8200 (20 Durchgänge, Go/No-Go-Schwellen aus dem Konzept) | Test | nach ersten Releases | ⏳ Offen |
 | **P3 – Türklingel** | Türassistent-Idee: Anwesenheit beachten: niemand zu Hause → „Nachricht hinterlassen?“, Sprachnachricht aufs Handy (Top 3) | Idee | rc.7 | ✅ Erledigt `v3.0.0-rc.7` |
-| **P3 – Türklingel** | Türassistent-Idee: Schnellantworten im Push (Komme gleich / Bitte abstellen / Morgen wiederkommen) → sofort gesprochen (Top 3) | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
-| **P3 – Türklingel** | Türassistent-Idee: Bekannte Gesichter (Kamera/Frigate) → persönliche Begrüßung ohne „Wer ist da?“ (Top 3) | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
-| **P3 – Türklingel** | Türassistent-Idee: Erwartete Sendungen aus Sendungsverfolgung → passende Ablage-Ansage, Unbekanntes vorsichtiger | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
-| **P3 – Türklingel** | Türassistent-Idee: Besuchs-Zusammenfassung im Protokoll in einem Satz, optional mit Foto | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
-| **P3 – Türklingel** | Türassistent-Idee: Haustürgeschäfte/Werbung höflich abweisen, Handwerker ohne Termin als Warnung | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
-| **P3 – Türklingel** | Türassistent-Idee: Nachtmodus/Ruhezeiten: keine Ansprache, Licht an, stille Meldung | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
-| **P3 – Türklingel** | Türassistent-Idee: Weitere Sprachen nach Englisch (FR, TR, PL …) je nach Pipeline | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
-| **P3 – Türklingel** | Türassistent-Idee: Stimme, Du/Sie und Varianten der Begrüßung pro Ablauf | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
-| **P3 – Türklingel** | Türassistent-Idee: Optional KI-Freitext statt Stichwörter (Conversation-Pipeline wählt Schritt, Ablauf bleibt Grenze) | Idee | nach 3.0.0 | 💡 nach 3.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Schnellantworten im Push (Komme gleich / Bitte abstellen / Morgen wiederkommen) → sofort gesprochen (Top 3) | Idee | nach 1.0.0 | 💡 nach 1.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Bekannte Gesichter (Kamera/Frigate) → persönliche Begrüßung ohne „Wer ist da?“ (Top 3) | Idee | nach 1.0.0 | 💡 nach 1.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Erwartete Sendungen aus Sendungsverfolgung → passende Ablage-Ansage, Unbekanntes vorsichtiger | Idee | nach 1.0.0 | 💡 nach 1.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Besuchs-Zusammenfassung im Protokoll in einem Satz, optional mit Foto | Idee | nach 1.0.0 | 💡 nach 1.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Haustürgeschäfte/Werbung höflich abweisen, Handwerker ohne Termin als Warnung | Idee | nach 1.0.0 | 💡 nach 1.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Nachtmodus/Ruhezeiten: keine Ansprache, Licht an, stille Meldung | Idee | nach 1.0.0 | 💡 nach 1.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Weitere Sprachen nach Englisch (FR, TR, PL …) je nach Pipeline | Idee | nach 1.0.0 | 💡 nach 1.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Stimme, Du/Sie und Varianten der Begrüßung pro Ablauf | Idee | nach 1.0.0 | 💡 nach 1.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Optional KI-Freitext statt Stichwörter (Conversation-Pipeline wählt Schritt, Ablauf bleibt Grenze) | Idee | nach 1.0.0 | 💡 nach 1.0.0 |
 | **P3 – Anrufe** | Browser Mod optional: Station mit Browser-Mod-Browser verknüpfen → bei Anruf/Klingel/Türassistent-Rückfrage Bildschirm an + zur CA-Ansicht navigieren, danach zurück (keine Abhängigkeit) | Codex | nach #395 | ⏳ Offen |
 | **P2 – Türklingel** | Türassistent wiederholt bei „wie bitte“/Nicht-Verstehen sofort den letzten Satz, auf Englisch bei Englisch (#382 ff.) | Codex | rc.7 | ✅ Erledigt `v3.0.0-rc.7` |
 | **P2 – Karte** | Navigation per Drag & Drop/Langdruck sortieren und ausblenden, pro Benutzer (#395) | Codex | rc.7 | ✅ Erledigt `v3.0.0-rc.7` |
@@ -421,7 +421,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Fehler** | Xplora: eigene Kurztexte gingen verloren (nur im Browser gespeichert); jetzt im HA-Benutzerprofil, geräteübergreifend, alte Texte werden übernommen | `chatassistant-card.js` | ✅ Erledigt `v2.74.1` |
 | **P2 – Fehler** | Xplora: Uhr aus, Karte zeigte trotzdem online und alten Akkustand (Issue #222; Integration-Fix im Fork v1.6.1-beta.3) | `xplora-chat.js`, `websocket_xplora.py` | ✅ Erledigt `v2.76.0-beta.5` |
 | **P3 – Verbesserung** | Xplora: Ladestatus in Kopfzeile und Statistik; Cloud meldet bei X6S nie „lädt“, Integration leitet ihn aus dem Akkuverlauf ab (Fork v1.6.1-beta.4) | `xplora-chat.js`, `websocket_xplora.py` | ✅ Erledigt `v2.76.0-beta.6` |
-| **P2 – Release** | Community-Start als `v3.0.0` (Release-Zug 11.01.): `beta` → `main`, Hinweis in README DE+EN (ganz unten), dass die hohen Versionsnummern im privaten Rahmen entstanden sind und nichts beschönigen sollen | `README.md`, `README_de.md`, `manifest.json` | 🔲 Offen |
+| **P2 – Release** | Community-Start als `v1.0.0` am 01.01.2027: `beta` → `main` (ersetzt den früheren Plan mit `v3.0.0`) | `README.md`, `README_de.md`, `manifest.json` | 🔲 Offen |
 | **P2 – Fehler** | Türklingel Eufy: kein Bild nach abgerissener Verbindung zur Eufy-App oder hängendem P2P-Stream (14.12.); laufenden Stream mitnutzen, hängenden neu starten, Eufy-Integration einmal neu laden (#157, #158) | `doorbell.py` | ✅ Erledigt `v2.75.4` |
 | **P2 – Fehler** | Türklingel-Ansicht: Standbild sieht live aus (Poster lädt alle 1,8 s neu), Video startet auf dem Gerät nicht, obwohl go2rtc liefert (14.12.); Standbild klar kennzeichnen, Diagnose am Player, Ursache beheben (#159, #160) | Karte | ✅ Erledigt `v2.75.5` |
 | **P2 – Verbesserung** | Reiter „Telefon“: Zahl verpasster Festnetz-Anrufe am Hörersymbol und Hervorhebung wie beim Xplora-Reiter; Lesestand im HA-Profil, Öffnen setzt zurück (16.12., Maintainer) | Karte | ✅ Erledigt `v2.77.0-beta.6` |

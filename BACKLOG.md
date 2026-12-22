@@ -143,16 +143,16 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Quality** | iPhone test rc.4 (#370/#371): **Help & contact** instead of report links in logs; remaining-time bar from measured data rate; round close buttons | Card, wiki | `v3.0.0-rc.5` | ✅ Done `v3.0.0-rc.5` |
 | **P1 – Doorbell** | **Autonomous door assistant**: mode off/assisted/autonomous, customizable conversation with flow editor and test run, notification after every answer, Eufy talkback (stereo 64k), never opens automatically (#373–#380) | Backend, card, concept | `v3.0.0-rc.6` | ✅ Done `v3.0.0-rc.6` |
 | **P1 – Doorbell** | Door assistant: hardware acceptance on the T8200 (20 runs, go/no-go thresholds from the concept) | Test | after first releases | ⏳ Open |
-| **P3 – Türklingel** | Door assistant idea: Presence: nobody home → “leave a message?”, voice message to phone (Top 3) | Idee | rc.7 | ✅ Done `v3.0.0-rc.7` |
-| **P3 – Türklingel** | Door assistant idea: Quick replies in push (coming / please leave it / come back tomorrow) → spoken at once (Top 3) | Idee | nach 3.0.0 | 💡 after 3.0.0 |
-| **P3 – Türklingel** | Door assistant idea: Known faces (camera/Frigate) → personal greeting without “who is there?” (Top 3) | Idee | nach 3.0.0 | 💡 after 3.0.0 |
-| **P3 – Türklingel** | Door assistant idea: Expected parcels from tracking → matching drop-off prompt, unknown ones more cautious | Idee | nach 3.0.0 | 💡 after 3.0.0 |
-| **P3 – Türklingel** | Door assistant idea: One-sentence visit summary in the log, optionally with photo | Idee | nach 3.0.0 | 💡 after 3.0.0 |
-| **P3 – Türklingel** | Door assistant idea: Politely decline door-to-door sales, warn about tradesmen without appointment | Idee | nach 3.0.0 | 💡 after 3.0.0 |
-| **P3 – Türklingel** | Door assistant idea: Night/quiet mode: no speech, light on, silent notice | Idee | nach 3.0.0 | 💡 after 3.0.0 |
-| **P3 – Türklingel** | Door assistant idea: More languages after English (FR, TR, PL …) depending on pipeline | Idee | nach 3.0.0 | 💡 after 3.0.0 |
-| **P3 – Türklingel** | Door assistant idea: Voice, formal/informal and greeting variants per flow | Idee | nach 3.0.0 | 💡 after 3.0.0 |
-| **P3 – Türklingel** | Door assistant idea: Optional AI free text instead of keywords (conversation pipeline picks the step, flow stays the limit) | Idee | nach 3.0.0 | 💡 after 3.0.0 |
+| **P3 – Doorbell** | Door assistant idea: Presence: nobody home → “leave a message?”, voice message to phone (Top 3) | Idea | rc.7 | ✅ Done `v3.0.0-rc.7` |
+| **P3 – Doorbell** | Door assistant idea: Quick replies in push (coming / please leave it / come back tomorrow) → spoken at once (Top 3) | Idea | after 1.0.0 | 💡 after 1.0.0 |
+| **P3 – Doorbell** | Door assistant idea: Known faces (camera/Frigate) → personal greeting without “who is there?” (Top 3) | Idea | after 1.0.0 | 💡 after 1.0.0 |
+| **P3 – Doorbell** | Door assistant idea: Expected parcels from tracking → matching drop-off prompt, unknown ones more cautious | Idea | after 1.0.0 | 💡 after 1.0.0 |
+| **P3 – Doorbell** | Door assistant idea: One-sentence visit summary in the log, optionally with photo | Idea | after 1.0.0 | 💡 after 1.0.0 |
+| **P3 – Doorbell** | Door assistant idea: Politely decline door-to-door sales, warn about tradesmen without appointment | Idea | after 1.0.0 | 💡 after 1.0.0 |
+| **P3 – Doorbell** | Door assistant idea: Night/quiet mode: no speech, light on, silent notice | Idea | after 1.0.0 | 💡 after 1.0.0 |
+| **P3 – Doorbell** | Door assistant idea: More languages after English (FR, TR, PL …) depending on pipeline | Idea | after 1.0.0 | 💡 after 1.0.0 |
+| **P3 – Doorbell** | Door assistant idea: Voice, formal/informal and greeting variants per flow | Idea | after 1.0.0 | 💡 after 1.0.0 |
+| **P3 – Doorbell** | Door assistant idea: Optional AI free text instead of keywords (conversation pipeline picks the step, flow stays the limit) | Idea | after 1.0.0 | 💡 after 1.0.0 |
 | **P3 – Calls** | Browser Mod optional: link a station to a Browser Mod browser → on call/doorbell/door-assistant prompt turn screen on + navigate to CA view, then back (no dependency) | Codex | after #395 | ⏳ Open |
 | **P2 – Doorbell** | Door assistant repeats the last sentence on “pardon?”/not understood, in English for English speakers (#382 ff.) | Codex | rc.7 | ✅ Done `v3.0.0-rc.7` |
 | **P2 – Card** | Sort and hide navigation tabs via drag & drop/long press, per user (#395) | Codex | rc.7 | ✅ Done `v3.0.0-rc.7` |
@@ -413,11 +413,11 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Feature** | Xplora: watch actions, delete messages, emoticons/videos, zones/XCoins, schedule bulk actions, automation triggers (built live in HA, saved in PR #74) | `websocket_xplora.py`, `xplora-chat.js`, `automation_context.py` | ✅ Done `v2.66.0` |
 | **P3 – Design** | Pulsing buttons for unread messages and missed calls, uniform button colour (#63, PR #67) | `chatassistant-card.js` | ✅ Done `v2.67.0` |
 | **P2 – Bug** | Xplora: own quick texts got lost (stored only in the browser); now in the HA user profile, shared across devices, old texts are taken over | `chatassistant-card.js` | ✅ Done `v2.74.1` |
-| **P2 – Bug** | Eufy doorbell: no picture after the link to the Eufy app broke or a P2P stream hung (12/14); reuse a running stream, restart a hung one, reload the Eufy integration once (#157, #158) | `doorbell.py` | ✅ Done `v2.75.4` |
-| **P2 – Bug** | Doorbell view: still image looks live (poster refreshes every 1.8 s), video does not start on the device although go2rtc delivers (12/14); label the still image clearly, add player diagnosis, fix the cause (#159, #160) | Card | ✅ Done `v2.75.5` |
 | **P2 – Bug** | Xplora: watch switched off, card still showed online and an old battery level (issue #222; integration fix in fork v1.6.1-beta.3) | `xplora-chat.js`, `websocket_xplora.py` | ✅ Done `v2.76.0-beta.5` |
 | **P3 – Improvement** | Xplora: charging state in header and statistics; cloud never reports charging on X6S, integration derives it from the battery trend (fork v1.6.1-beta.4) | `xplora-chat.js`, `websocket_xplora.py` | ✅ Done `v2.76.0-beta.6` |
-| **P2 – Release** | Community launch as `v3.0.0` (release train 11 Maintainer): `beta` → `main`, note in README DE+EN (at the bottom) that the high version numbers grew out of private use and are not meant to impress | `README.md`, `README_de.md`, `manifest.json` | 🔲 Open |
+| **P2 – Release** | Community launch as `v1.0.0` on 2027-01-01: `beta` → `main` (replaces the earlier plan with `v3.0.0`) | `README.md`, `README_de.md`, `manifest.json` | 🔲 Open |
+| **P2 – Bug** | Eufy doorbell: no picture after the link to the Eufy app broke or a P2P stream hung (12/14); reuse a running stream, restart a hung one, reload the Eufy integration once (#157, #158) | `doorbell.py` | ✅ Done `v2.75.4` |
+| **P2 – Bug** | Doorbell view: still image looks live (poster refreshes every 1.8 s), video does not start on the device although go2rtc delivers (12/14); label the still image clearly, add player diagnosis, fix the cause (#159, #160) | Card | ✅ Done `v2.75.5` |
 | **P2 – Improvement** | "Phone" tab: number of missed landline calls on the handset icon and highlight like the Xplora tab; read mark in the HA profile, opening clears it (12/16, Maintainer) | Card | ✅ Done `v2.77.0-beta.6` |
 | **P3 – Idea** | Concept: volume of Echo announcements in the settings, time-based (e.g. 6/10 during the day, quieter every hour from 6 pm until quiet hours, never inaudible) – concept by Codex (12/16, Maintainer) | Announcements | ✅ Done `v3.0.0-beta.1` |
 | **P2 – Bug** | Microphone & sound: level bar shows nothing on iPhone, picture runs (12/16, Maintainer) | Card | ✅ Done `v2.75.8` |
