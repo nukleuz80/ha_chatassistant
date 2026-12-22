@@ -20,18 +20,18 @@ Ohne feste Auswahl nutzt ChatAssistant die bevorzugte Assist-Pipeline oder, wenn
 
 Der Türassistent hat eine eigene Pipeline. Prüfe dort auch Konversationsagent und Sprachausgabe. Für den manuellen Betrieb benötigst du Wyoming (etwa Whisper und Piper) und Ollama ohne Werkzeuge.
 
-## 1. Live-Untertitel im Gespräch (seit v2.9.0)
+## 1. Live-Untertitel im Gespräch
 
-* **Nur mit Zustimmung (seit v2.11.48):** Im Anruf wird nichts heimlich mitgeschrieben. Ein Klick auf **`⋯ → CC (Mitschreiben)`** fragt die Gegenseite; nur wer zustimmt, dessen Stimme wird transkribiert. Jeder Teilnehmer kann das Mitschreiben jederzeit beenden.
+* **Nur mit Zustimmung:** Im Anruf wird nichts heimlich mitgeschrieben. Ein Klick auf **`⋯ → CC (Mitschreiben)`** fragt die Gegenseite; nur wer zustimmt, dessen Stimme wird transkribiert. Jeder Teilnehmer kann das Mitschreiben jederzeit beenden.
 * **Spracherkennung (STT):** Die Karte erkennt Satzpausen automatisch und sendet jeden gesprochenen Satz über Home Assistant an die gewählte STT-Integration (Home Assistant Cloud, lokales Whisper usw.). Stummgeschaltet wird nichts übertragen.
 * **Modi (`call_transcription`):**
   * `ha` *(Standard bei neuen Installationen)*: Nur die Spracherkennung von Home Assistant. Fehlt sie oder fällt sie aus, bleiben die Untertitel aus; die Karte schaltet nie still auf den Browser um.
-  * `auto` *(Standard bei Installationen vor v2.61.11)*: Home Assistant, sonst die Spracherkennung des Browsers.
+  * `auto` *(Standard bei älteren, aktualisierten Installationen)*: Home Assistant, sonst die Spracherkennung des Browsers.
   * `browser`: Web Speech API des Browsers *(Chrome/Edge/Safari senden Audio an Google/Apple; Firefox unterstützt dies nicht)*.
   * `off`: Aus.
 * **Pro Karte überschreibbar:** `transcription: auto | ha | browser | off` in der Karten-YAML.
 
-## 2. Festnetz-Telefonate als Text protokollieren (seit v2.44.8)
+## 2. Festnetz-Telefonate als Text protokollieren
 
 * **Bewusst einschalten:** Bei einem aktiven FRITZ!Box- oder direkten SIP-Gespräch
   (auch sipgate) erscheint im Telefon-Overlay der Knopf **Protokoll**. Das
@@ -56,7 +56,7 @@ Der Türassistent hat eine eigene Pipeline. Prüfe dort auch Konversationsagent 
 * Auch mehrminütige Sprachnachrichten werden in Abschnitten vollständig transkribiert.
 * **Cache & Datenschutz:** Abgeschriebene Sprachnachrichten liegen zwischengespeichert in `.storage/chatassistant.transcripts` (maximal **3000 Einträge**) und sind nur für Administratoren sichtbar.
 
-## 4. Gesprächsprotokolle & Reiter „Protokolle“ (seit v2.11.0 / v2.11.51)
+## 4. Gesprächsprotokolle & Reiter „Protokolle“
 
 Ist unter *Konfigurieren → 🤖 KI & Mitschrift → Transkription* **Gesprächsprotokolle speichern** aktiv:
 * Während des Mitschreibens öffnet der Knopf **Verlauf** oben im Gespräch den bisherigen Text aller Teilnehmer.
@@ -67,13 +67,13 @@ Ist unter *Konfigurieren → 🤖 KI & Mitschrift → Transkription* **Gespräch
 
 ## 5. KI-Funktionen (Zusammenfassungen & Protokoll-Assistent)
 
-### Automatische KI-Gesprächszusammenfassung (seit v1.8)
+### Automatische KI-Gesprächszusammenfassung
 
-* Unter *Konfigurieren → 🤖 KI & Mitschrift → 🤖 KI-Assistent* wählst du den Assistenten aus der Liste der installierten (OpenAI, Google AI, Anthropic, Ollama …) und schaltest **Anrufe automatisch zusammenfassen** ein. Ab Werk ist das aus; Installationen vor v2.61.11 behalten ihre bisherige Einstellung.
+* Unter *Konfigurieren → 🤖 KI & Mitschrift → 🤖 KI-Assistent* wählst du den Assistenten aus der Liste der installierten (OpenAI, Google AI, Anthropic, Ollama …) und schaltest **Anrufe automatisch zusammenfassen** ein. Ab Werk ist das aus; ältere, aktualisierte Installationen behalten ihre bisherige Einstellung.
 * 🌍 Verlässt das Haus: Ist der Assistent ein Cloud-Dienst, geht die ganze Mitschrift dorthin.
 * Das Ergebnis (1–3 Sätze) erscheint im Reiter **Anrufe**, im Sensor `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung` (das Attribut `transcript` wird aus Datenschutzgründen **nicht** im Recorder gespeichert) und löst das Event `chatassistant_ai_summary_ready` aus.
 
-### KI-Assistent am Protokoll (seit v2.11.50)
+### KI-Assistent am Protokoll
 
 Im Reiter **Protokolle** lässt sich jedes gespeicherte Gespräch direkt an einen installierten Conversation-Agent übergeben:
 * **Zusammenfassung**

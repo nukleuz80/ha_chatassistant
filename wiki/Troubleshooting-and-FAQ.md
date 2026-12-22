@@ -81,7 +81,7 @@ Local calls need no router changes. Room-code calls use a public signaling broke
 ## Live Captions Don't Appear or Firefox Doesn't Support Browser STT
 
 * **Firefox:** Does not support the browser Web Speech API (`browser`). Set up a Home Assistant STT integration (e.g. Whisper or Home Assistant Cloud) and set transcription mode to `auto` or `ha`.
-* **Consent:** Since v2.11.48, live captions only transcribe speakers who explicitly consented when **Mitschreiben (`CC`)** was requested.
+* **Consent:** Live captions only transcribe speakers who explicitly consented when **Mitschreiben (`CC`)** was requested.
 
 ## Can WhatsApp or Signal ban or sign out my number?
 
@@ -110,7 +110,7 @@ Local calls need no router changes. Room-code calls use a public signaling broke
 ## Browser Still Shows an Old Card Version After Updating
 
 * The card header shows the active version (e.g., `the installed version`). If an older version appears, clear the browser cache or reload the Companion app.
-* When upgrading from v2.8.0 or older, remove the obsolete `/local/chatassistant/chatassistant-card.js` dashboard resource.
+* If it is still there, remove the obsolete `/local/chatassistant/chatassistant-card.js` dashboard resource.
 
 ## What should I include in a bug report?
 

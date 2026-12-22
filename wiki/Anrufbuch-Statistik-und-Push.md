@@ -2,21 +2,21 @@
 
 Haushaltsweites Anrufbuch, Statistik-Reiter, Messenger-Zähler, Push aufs Handy mit Antwort-Knöpfen, Echo-Ansagen und Lautlos-Modus.
 
-## 1. Anrufbuch & Reiter „Statistik“ (seit v2.22.0)
+## 1. Anrufbuch & Reiter „Statistik“
 
 * **Zentral in Home Assistant:** Jeder Anruf (lokal, Rundruf, Hauskonferenz, Freunde, Raum-Code, Festnetz) wird mit Teilnehmern, Klingel- und Gesprächsdauer sowie Status (*Angenommen*, *Verpasst*, *Abgelehnt*) gespeichert (`.storage/chatassistant.call_log`, max. **10.000 Einträge**).
 * **Synchron auf allen Geräten:** Der Reiter **Anrufe** nutzt den zentralen Verlauf entsprechend der gewählten Sichtbarkeit. Frühere lokale Browser-Verläufe können einmalig übernommen werden.
 * **Sichtbarkeit & Aufbewahrung:** Einstellbar unter *Konfigurieren → 🔒 Datenschutz & Statistik → Anrufbuch & Statistik* (Standard: **90 Tage**, `0` = unbegrenzt; Sichtbarkeit: *Nur eigene Anrufe* oder *Alle im Haushalt* – Administratoren sehen immer alle, mit Umschalter „Ich / Haushalt“).
 * **Statistik-Reiter:** Gesprächszeit im Vergleich zum Vorzeitraum, Anrufe, Verpasste, Annahmequote, Rangliste *„Mit wem du sprichst“* (mit direktem Anruf-Knopf), Verlauf pro Tag/Monat, Heatmap Wochentag × Uhrzeit, Anrufarten, Geräte, Rekorde und *„Lange nicht gesprochen“* (> 14 Tage). Pro Gerät unter **⚙️ Einstellungen** ausblendbar.
 
-## 2. Messenger-Zähler & Statistik-Sensoren (seit v2.23.0)
+## 2. Messenger-Zähler & Statistik-Sensoren
 
 Unter *Konfigurieren → 🔒 Datenschutz & Statistik → Anrufbuch & Statistik* lassen sich zwei optionale Erweiterungen aktivieren (beide standardmäßig aus):
 
 * **Messenger-Nachrichten zählen:** Zählt ab dem Einschalten empfangene und gesendete Nachrichten pro Chat und Tag über alle fünf Messenger-Module. Gespeichert werden ausschließlich Zahlen und Chatnamen – **niemals Nachrichtentexte** (`.storage/chatassistant.message_stats`). Sichtbar für Administratoren im Reiter **Statistik**.
 * **Statistik-Sensoren:** Legt am Hub-Gerät Sensoren für *Gesprächszeit heute*, *Gesprächszeit diesen Monat*, *Anrufe heute*, *Verpasste Anrufe heute* (mit Attribut `last_caller`) und – bei aktivem Zähler – *Nachrichten heute* (`received`, `sent`) an. Alle Tageszähler springen um Mitternacht auf `0`.
 
-## 3. Push aufs Handy mit Antwort-Knöpfen (seit v2.25.0)
+## 3. Push aufs Handy mit Antwort-Knöpfen
 
 Unter *Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 📱 Push aufs Handy*:
 * **Handys (`push_targets`):** Wähle eines oder mehrere Geräte mit Home-Assistant-Companion-App.
@@ -28,7 +28,7 @@ Unter *Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 📱 Push aufs Ha
   * **Android vs. iOS:** Android zeigt maximal **3 Aktionsknöpfe** (erste Schnellantwort, *Antworten …*, *Ablehnen*); auf dem **iPhone** erscheinen durch langes Drücken auf die Push bis zu 6 Schnellantworten + Freitext + Ablehnen.
 * **Verpasster Anruf:** Wird der Anruf angenommen, verschwindet die Push automatisch. Bleibt er unbeantwortet, aktualisiert sie sich zu *„Verpasster Anruf von …“* mit Knopf **Zurückrufen** (erfordert aktives Anrufbuch).
 
-## 4. Lautlos-Modus & Nicht stören mit Dauer (seit v2.31.0)
+## 4. Lautlos-Modus & Nicht stören mit Dauer
 
 * **Lautlos-Modus (`⚙️ → Lautlos`):** Anrufe kommen weiterhin sichtbar an und lassen sich annehmen, aber **ohne Klingelton**, **ohne Echo-Ansage** und mit **stiller Push** (iOS `interruption-level: passive`, Android niedriger Kanal *„ChatAssistant lautlos“*).
   * Bei einem Rundruf unterbleibt die Echo-Ansage nur, wenn **alle** angerufenen Stationen lautlos sind.
@@ -36,7 +36,7 @@ Unter *Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 📱 Push aufs Ha
   * Jede lokale Station erhält einen Schalter `switch.chatassistant_hub_<station>_lautlos` sowie die Steuerung über `chatassistant.set_quiet` (auch wenn das Tablet gerade offline ist).
 * **Nicht stören (DND):** Lehnt Anrufe aktiv ab und schließt die Station von Rundrufen aus – unter *⚙️ → Nicht stören* ebenfalls mit Dauer (`1h`, `8h`, `morning`, `always`) einstellbar.
 
-## 5. Ansagen auf Echo-Geräten (seit v2.13.0)
+## 5. Ansagen auf Echo-Geräten
 
 Unter *Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 📢 Ansagen auf Echo & Benutzernamen* (benötigt die Integration **Alexa Media Player**):
 * Wähle ein oder mehrere Echo-`media_player`-Geräte.

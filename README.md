@@ -33,7 +33,7 @@ ChatAssistant is a video and voice intercom, doorbell console and messenger for 
 | [Call log, statistics & alerts](https://github.com/nukleuz80/ha_chatassistant/wiki/Call-Log-Statistics-and-Push) | Call history, call and messenger statistics, push with action buttons, Echo announcements, presence, muting individual contacts or chats, quiet hours, quiet mode and Do Not Disturb. |
 | [Automations](https://github.com/nukleuz80/ha_chatassistant/wiki/Automations-and-Examples) · [Privacy and diagnostics](https://github.com/nukleuz80/ha_chatassistant/wiki/Privacy-and-GDPR) | Automation templates and actions, events and sensors for your own automations, retention settings, personal data export and diagnostics downloads. |
 
-Enable **Fetch local link previews** to let Home Assistant fetch previews on demand. The card will display these previews in a future release.
+Home Assistant fetches link previews in messenger chats directly from the linked page. You can turn this off under **Privacy & retention → Fetch local link previews**.
 
 **Feature requests are welcome!** Is there something you’d like ChatAssistant to do? [Open a new issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) and tell us what would help.
 

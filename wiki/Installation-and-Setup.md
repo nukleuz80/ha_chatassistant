@@ -40,7 +40,7 @@ ChatAssistant creates a single integration entry and the **ChatAssistant Hub** d
 
 ## 4. Add the Dashboard Card
 
-Since **v2.8.1**, the integration serves and loads `chatassistant-card.js` automatically at `/chatassistant_card/chatassistant-card.js?v=<version>`. No manual dashboard resource is needed.
+The integration serves and loads `chatassistant-card.js` automatically at `/chatassistant_card/chatassistant-card.js?v=<version>`. No manual dashboard resource is needed.
 
 In **Show the ChatAssistant card**, choose one of the following under **Place**.
 
@@ -50,7 +50,7 @@ In **Show the ChatAssistant card**, choose one of the following under **Place**.
 
 Later, use **Configure → 🏠 Intercom & card → 🧩 Show the card (sidebar page or dashboard)** to add or remove the sidebar page or add the card to more views. Remove cards from dashboard views in the dashboard editor.
 
-### Upgrading from v2.8.0 or older
+### Removing an old manual card resource
 
 If you previously configured a manual card resource:
 1. Remove the old `/local/chatassistant/chatassistant-card.js` dashboard resource or `extra_module_url` entry.
@@ -66,7 +66,7 @@ Three optional features use Home Assistant apps bundled directly in this reposit
 | **WAHA WhatsApp (ChatAssistant)** | `addon/waha` | WhatsApp module as a linked device | [Messenger Modules](Messenger-Modules#setting-up-whatsapp) |
 | **Signal (ChatAssistant)** | `addon/signal` | Signal module (`signal-cli-rest-api`) | [Messenger Modules](Messenger-Modules#setting-up-signal) |
 
-**Install via Add-on Repository (recommended since v2.41.0):**
+**Install via Add-on Repository (recommended):**
 
 [![Add Repository](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant)
 
@@ -74,7 +74,7 @@ Or open **Settings → Apps → App store → ⋮ → Repositories**, add `https
 
 Before starting the apps, set `secret` for Telefon and `api_key` for WAHA in the app options (at least 16 characters each). Use the matching value in each module’s settings. Signal and WAHA ports are hidden from the LAN by default.
 
-### Without an app store: apps via Docker on another machine (since v2.54.1)
+### Without an app store: apps via Docker on another machine
 
 The integration reaches the apps by address and port, so they can also run on a NAS, mini PC or server – for **Home Assistant Container/Core** without an app store, or to take load off the HA machine. The folder [`docker/`](https://github.com/nukleuz80/ha_chatassistant/tree/main/docker) contains a ready `docker-compose.yml`:
 
@@ -109,7 +109,7 @@ To completely remove ChatAssistant from Home Assistant:
 
 1. **Delete the integration:** Go to **Settings → Devices & services → ChatAssistant → ⋮ → Delete** and confirm. This removes the config entry, all entities, and the optional sidebar panel. Remove any cards added to dashboards manually or during setup in the dashboard editor.
 2. **Remove integration files:**
-   - **Installed via Marketplace (HACS):** Open the Marketplace, choose **ChatAssistant → ⋮ → Remove**.
+   - **Installed via Marketplace:** Open the Marketplace, choose **ChatAssistant → ⋮ → Remove**.
    - **Manual installation:** Delete the `/config/custom_components/chatassistant/` directory.
 3. **Remove optional apps / containers (if used):** Uninstall the optional apps (*Telefon*, *WAHA WhatsApp*, *Signal*) under **Settings → Apps**, or stop and remove their Docker containers.
 4. **Restart Home Assistant.**

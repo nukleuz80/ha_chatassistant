@@ -1,6 +1,6 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Landline-via-FRITZBox)
 
-Seit **v2.32.0** wird deine ChatAssistant-Karte zum vollwertigen Festnetztelefon an der FRITZ!Box – inklusive **Telefonbuch (v2.33.0)** und **eigenen Klingeltönen (v2.34.0)**.
+Deine ChatAssistant-Karte wird zum vollwertigen Festnetztelefon an der FRITZ!Box – inklusive **Telefonbuch** und **eigenen Klingeltönen**.
 
 ## Architektur & Vorteile
 
@@ -16,7 +16,7 @@ Seit **v2.32.0** wird deine ChatAssistant-Karte zum vollwertigen Festnetztelefon
 * Die ChatAssistant-Karten registrieren sich über Home Assistant (JsSIP über `/api/chatassistant/phone/ws`) an der App. Dadurch klappt die Anmeldung auch über **HTTPS** und **Nabu Casa**, ohne dass Router-Ports geöffnet werden müssen.
 
 > [!TIP]
-> **Unterwegs & SIP-Anbieter (v2.42.0):** Die Telefon-App unterstützt jetzt neben der FRITZ!Box auch direkte SIP-Anbieter (`sipgate`, `telekom`, `easybell`, `1und1`, `custom`) und übergibt konfigurierte TURN-/ICE-Server an die Karten, sodass Festnetz-Anrufe auch unterwegs funktionieren.
+> **Unterwegs & SIP-Anbieter:** Die Telefon-App unterstützt neben der FRITZ!Box auch direkte SIP-Anbieter (`sipgate`, `telekom`, `easybell`, `1und1`, `custom`) und übergibt konfigurierte TURN-/ICE-Server an die Karten, sodass Festnetz-Anrufe auch unterwegs funktionieren.
 
 ## Schritt-für-Schritt-Einrichtung
 
@@ -45,7 +45,7 @@ Seit **v2.32.0** wird deine ChatAssistant-Karte zum vollwertigen Festnetztelefon
 3. Trage als **Adresse der App** bei gemeinsamem Host die vorbelegte lokale Adresse ein (sonst die Adresse im Heimnetz) und exakt dasselbe **Geheimnis** (`secret`). Standardports: AMI `5038`, WebSocket `8188`.
 4. Beim Speichern prüft der Dialog sofort die Verbindung zur App.
 
-### 4. FRITZ!Box-Telefonbuch einbinden (optional, seit v2.33.0)
+### 4. FRITZ!Box-Telefonbuch einbinden (optional)
 
 Im selben Einstellungsdialog unter **Telefonbuch aus**:
 * **Empfohlen:** Wähle einen bereits eingerichteten **FRITZ!Box Tools**-Eintrag – es sind keine neuen Zugangsdaten nötig.
@@ -63,8 +63,8 @@ FRITZ!Box und CardDAV teilen sich die Grenze von 5.000 Kontakten.
 * **Eingehende Anrufe:** Alle geöffneten Karten zeigen Name und Rufnummer. Pro Browser-Tab meldet sich eine Karte an. Du kannst den Anruf in jeder Karte bedienen. *Nicht stören* lehnt ab, *Lautlos* klingelt stumm. Dazu erfolgen Handy-Push (**Öffnen** / **Ablehnen**), optionale Echo-Ansage und ein Eintrag im Anrufbuch. Bleibt ein Anruf unbeantwortet, erscheint ein Push mit **Zurückrufen**.
 * **Ausgehende Anrufe (Reiter „Telefon“):** Klassisches Wählfeld, Suche nach Name oder Ziffern im Telefonbuch (Enter / *Anrufen* wählt den ersten Treffer), Liste der letzten Festnetz-Anrufe zum direkten Rückruf sowie der **Echo-Test (`*43`)** zum Testen von Mikrofon und Ton ohne FRITZ!Box.
 * **Im Gespräch:** Stummschalten, **DTMF-Tastatur** für Tonwahl (z. B. bei Sprachmenüs), Auflegen und auf Wunsch **Protokoll**. Die Festnetz-Mitschrift schreibt nur Text mit `Ich`/`Gegenstelle`; der verpflichtende Hinweis fragt nach vorheriger Zustimmung der Gegenseite. Kein Gesprächsaudio wird gespeichert.
-* **Eigener Klingelton (v2.34.0):** Unter **⚙️ Einstellungen → Anrufe & Ton → Mikrofon & Ton** wählst du für das **Festnetz** einen eigenen Klingelton (getrennt von Hausanrufen), inklusive selbst hochgeladener Audiodateien.
-* **Auto-Reconnect (v2.33.1):** Kehrt die Companion-App aus dem Hintergrund zurück, holt sich die Karte automatisch frische Anmeldedaten.
+* **Eigener Klingelton:** Unter **⚙️ Einstellungen → Anrufe & Ton → Mikrofon & Ton** wählst du für das **Festnetz** einen eigenen Klingelton (getrennt von Hausanrufen), inklusive selbst hochgeladener Audiodateien.
+* **Auto-Reconnect:** Kehrt die Companion-App aus dem Hintergrund zurück, holt sich die Karte automatisch frische Anmeldedaten.
 - **Anruf halten oder weiterleiten.** Über **Halten** pausierst du den Anruf. Über **Weiterleiten** gibst du ihn an eine andere erreichbare lokale Station mit Zugang zur Telefon-App weiter.
 - **Zwei Leitungen.** Richte einen optionalen zweiten SIP-Anbieter über die App-Optionen `sip2_*` ein. Im Reiter **Telefon** wählst du über **Leitung**, über welche Leitung du anrufst.
 

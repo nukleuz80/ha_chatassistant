@@ -138,7 +138,7 @@ Under **⚙️ Settings → Calls & sound → Microphone & sound**:
 
 * **Device choice (per device/browser):** Pick default microphone, camera, and speaker with live preview, level meter, and test tone. *(Note: speaker output selection works in Chrome, Edge, and Firefox; iOS/macOS Safari manages audio output at the OS level.)*
 * **Audio DSP:** Acoustic Echo Cancellation (**AEC**), Noise Suppression (**NS**), Auto Gain Control (**AGC**), and a **4-second loopback test**.
-* **Ringtones (since v2.34.0):** Choose independently per device for **Calls** and **Landline**, with preview (`▶`):
+* **Ringtones:** Choose independently per device for **Calls** and **Landline**, with preview (`▶`):
   * **8 built-in tones:** *Klassisch*, *Telefonklingel*, *Ding-Dong*, *Marimba*, *Digital*, *Harfe*, *Sanft*, *Retro*.
   * **Custom uploads:** MP3, M4A, WAV, OGG, FLAC, AAC, or WebM up to **3 MB** (max **40** stored in Home Assistant, selectable on every device; removable by uploader or admins).
 

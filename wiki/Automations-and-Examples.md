@@ -2,7 +2,7 @@
 
 Ready-to-use YAML automations for doorbells, door release, bedtime quiet mode, landline calls, and voice transcription.
 
-## ChatAssistant Automations Tab (v2.47.0)
+## ChatAssistant Automations Tab
 
 Administrators get an **Automations** tab in the ChatAssistant card. It does not run
 a second automation engine. It lists native Home Assistant automations that are

@@ -40,7 +40,7 @@ ChatAssistant legt einmalig einen Integrationseintrag und das Gerät **ChatAssis
 
 ## 4. Dashboard-Karte einbinden
 
-Seit **v2.8.1** liefert die Integration die Lovelace-Karte selbst unter `/chatassistant_card/chatassistant-card.js?v=<version>` aus und registriert sie als globales Frontend-Modul. Eine manuelle Dashboard-Ressource ist **nicht** nötig.
+Die Integration liefert die Lovelace-Karte selbst unter `/chatassistant_card/chatassistant-card.js?v=<version>` aus und registriert sie als globales Frontend-Modul. Eine manuelle Dashboard-Ressource ist **nicht** nötig.
 
 Im Dialog **ChatAssistant-Karte anzeigen** wählst du unter **Ort** eine der folgenden Möglichkeiten.
 
@@ -50,7 +50,7 @@ Im Dialog **ChatAssistant-Karte anzeigen** wählst du unter **Ort** eine der fol
 
 Später kannst du unter **Konfigurieren → 🏠 Hausfunk & Karte → 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard)** die Seite in der Seitenleiste hinzufügen oder entfernen und die Karte in weitere Ansichten einfügen. Entferne Karten aus Dashboard-Ansichten direkt im Dashboard-Editor.
 
-### Upgrade von v2.8.0 oder älter
+### Alte manuelle Karten-Ressource entfernen
 
 Falls du früher eine manuelle Ressource angelegt hast:
 1. Entferne die Dashboard-Ressource bzw. den `extra_module_url`-Eintrag `/local/chatassistant/chatassistant-card.js`.
@@ -66,7 +66,7 @@ Drei optionale Funktionen nutzen Home-Assistant-Apps direkt aus diesem Repositor
 | **WAHA WhatsApp (ChatAssistant)** | `addon/waha` | WhatsApp-Modul als gekoppeltes Gerät | [Messenger-Module](Messenger-Module#whatsapp-einrichten) |
 | **Signal (ChatAssistant)** | `addon/signal` | Signal-Modul (`signal-cli-rest-api`) | [Messenger-Module](Messenger-Module#signal-einrichten) |
 
-**Installation per App-Repository (empfohlen, seit v2.41.0):**
+**Installation per App-Repository (empfohlen):**
 
 [![App-Repository hinzufügen](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant)
 
@@ -74,7 +74,7 @@ Oder manuell in Home Assistant unter **Einstellungen → Apps → App-Store → 
 
 Setze vor dem Start in den App-Optionen für Telefon `secret` und für WAHA `api_key` (jeweils mindestens 16 Zeichen). Verwende denselben Wert in den Einstellungen des jeweiligen Moduls. Bei Signal und WAHA ist die Portfreigabe zum Heimnetz standardmäßig aus.
 
-### Ohne App-Store: Apps per Docker auf einem anderen Rechner (seit v2.54.1)
+### Ohne App-Store: Apps per Docker auf einem anderen Rechner
 
 Die Integration erreicht die Apps über Adresse und Port. Sie können deshalb auch auf einem NAS, Mini-PC oder Server laufen, etwa bei **Home Assistant Container/Core** ohne App-Store oder um das HA-Gerät zu entlasten. Im Ordner [`docker/`](https://github.com/nukleuz80/ha_chatassistant/tree/main/docker) liegt eine fertige `docker-compose.yml`:
 
@@ -109,7 +109,7 @@ Wenn du ChatAssistant vollständig aus Home Assistant entfernen möchtest:
 
 1. **Integration löschen:** Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → ⋮ → Löschen** und bestätige. Damit werden der Integrationseintrag, alle Entitäten und die ggf. eingerichtete Seitenleisten-Ansicht entfernt. Entferne manuell oder über die Einrichtung eingefügte Dashboard-Karten im Dashboard-Editor.
 2. **Integrationsdateien entfernen:**
-   - **Über den Marketplace (HACS):** Öffne den Marketplace, wähle **ChatAssistant → ⋮ → Entfernen**.
+   - **Über den Marketplace:** Öffne den Marketplace, wähle **ChatAssistant → ⋮ → Entfernen**.
    - **Manuelle Installation:** Lösche den Ordner `/config/custom_components/chatassistant/`.
 3. **Optionale Apps / Container entfernen (falls genutzt):** Deinstalliere die optionalen Apps (*Telefon*, *WAHA WhatsApp*, *Signal*) unter **Einstellungen → Apps** bzw. stoppe und entferne die zugehörigen Docker-Container.
 4. **Home Assistant neu starten.**
