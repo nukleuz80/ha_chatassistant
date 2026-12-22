@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib import import_module
@@ -25,9 +26,11 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
+from homeassistant.util import slugify
 
 from .announce import async_announce
-from .const import DOMAIN
+from .const import CARD_DASHBOARD_PATH, DOMAIN
+from .dashboard_setup import async_card_path
 from .push import phone_targets
 
 if TYPE_CHECKING:
@@ -59,7 +62,7 @@ EXTERNAL = {
     vol.Optional("watch"): cv.entity_domain("sensor"),
 }
 PROFILE_KEY = vol.Optional("profiles", default=dict)
-OPTIONS: dict[str | vol.Marker, Any] = {
+START_OPTIONS: dict[str | vol.Marker, Any] = {
     vol.Optional("targets", default=list): TARGETS,
     vol.Optional("sensitivity", default=60): vol.All(
         vol.Coerce(int), vol.Range(min=1, max=100)
@@ -77,11 +80,18 @@ OPTIONS: dict[str | vol.Marker, Any] = {
     PROFILE_KEY: {vol.In(PROFILES): LOCAL},
     vol.Optional("dark", default=False): cv.boolean,
 }
+# Viewer fields are WebSocket-only. They never configure sender routes.
+OPTIONS = {
+    **START_OPTIONS,
+    vol.Optional("video"): cv.boolean,
+    vol.Optional("phone"): vol.Match(r"^(?:mobile_app_[a-z0-9_]+)?$"),
+    vol.Optional("link"): vol.Match(r"^[0-9a-f]{32}$"),
+}
 SERVICE_SCHEMA = vol.Schema(
     {
         vol.Required("station_id"): cv.string,
         vol.Required("active"): cv.boolean,
-        **OPTIONS,
+        **START_OPTIONS,
         **EXTERNAL,
         PROFILE_KEY: {
             vol.In(PROFILES): {
@@ -154,6 +164,14 @@ def _fit(
 
 
 @dataclass
+class Viewer:
+    """A previously connected station, scoped to one monitor and its owners."""
+
+    sleeping: bool = False
+    webhook: str | None = None
+
+
+@dataclass
 class Monitor:
     """One capture and its explicitly authorized local viewers."""
 
@@ -161,6 +179,8 @@ class Monitor:
     targets: set[str]
     options: dict[str, Any]
     owners: dict[str, str]
+    viewers: dict[str, Viewer] = field(default_factory=dict)
+    link: str = field(default_factory=lambda: uuid4().hex)
     pending: asyncio.TimerHandle | None = None
     ready: bool = False
     sleeping: bool = False
@@ -184,7 +204,7 @@ class Monitor:
 
 
 class Babyphones:
-    """Keep session grants only until a station disconnects."""
+    """Keep grants until the sender stops or its reconnect deadline expires."""
 
     def __init__(self, manager: SessionManager) -> None:
         self.manager = manager
@@ -358,6 +378,40 @@ class Babyphones:
             station, {"event_type": "babyphone", "action": action, **data}
         )
 
+    def _phones(self, owner: str) -> dict[str, tuple[str, str]]:
+        """Resolve only unambiguous Companion registrations owned by this user."""
+        mobile = self.manager.hass.data.get("mobile_app", {})
+        targets = getattr(mobile.get("notify"), "registered_targets", {})
+        entries = mobile.get("config_entries", {})
+        names = {
+            key: slugify(f"mobile_app_{name}")
+            for key, entry in entries.items()
+            if (name := entry.data.get("device_name"))
+        }
+        services = Counter(names.values())
+        devices = Counter(e.data.get("device_id") for e in entries.values())
+        return {
+            service: (entries[key].data["device_name"], key)
+            for key, service in names.items()
+            if key
+            and targets.get(service) == key
+            and entries[key].data.get("user_id") == owner
+            and (device := entries[key].data.get("device_id"))
+            and devices[device] == services[service] == 1
+        }
+
+    def _viewer_status(self, source: str, session: Monitor) -> None:
+        self._send(
+            session,
+            source,
+            "viewers",
+            token=session.token,
+            viewers=[
+                {"station": key, "sleeping": viewer.sleeping}
+                for key, viewer in session.viewers.items()
+            ],
+        )
+
     def start(
         self, source: str, options: dict[str, Any], token: str | None = None
     ) -> None:
@@ -488,6 +542,8 @@ class Babyphones:
             session.pending = self.manager.hass.loop.call_later(
                 RECONNECT_GRACE, self.stop, station
             )
+            for connected in session.viewers.values():
+                connected.sleeping = True
             for key in session.targets:
                 self._send(session, key, "offline", source=station, token=session.token)
             async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
@@ -497,17 +553,66 @@ class Babyphones:
         elif session:
             self.stop(station)
         for source, session in self.sessions.items():
-            if station in session.targets:
+            if (viewer := session.viewers.get(station)) and not viewer.sleeping:
+                viewer.sleeping = True
                 self._send(session, source, "leave", peer=station, token=session.token)
+                self._viewer_status(source, session)
+
+    def _watch(
+        self, session: Monitor, source: str, sender: str, msg: dict[str, Any]
+    ) -> bool | str | dict[str, Any]:
+        """Resume only remembered viewers. A sleeping sender retains its deadline."""
+        viewer = session.viewers.get(sender)
+        token = session.token
+        if msg["action"] == "resume":
+            if not viewer:
+                return False
+            if session.sleeping:
+                return "offline"
+        if not session.ready:
+            return False
+        phones = self._phones(session.owners[sender])
+        if "phone" in msg:
+            phone = msg["phone"]
+            if not viewer or (phone and phone not in phones):
+                return False
+            viewer.webhook = phones[phone][1] if phone else None
+            return True
+        if not self._owns(session, source):
+            return False
+        viewer = session.viewers.setdefault(sender, Viewer())
+        viewer.sleeping = False
+        self._viewer_status(source, session)
+        if session.learning and session.can_train(sender):
+            self._send(session, sender, "learning", token=token)
+        self._send(
+            session,
+            source,
+            "watch",
+            peer=sender,
+            token=token,
+            video=msg.get("video", True),
+        )
+        if "video" not in msg:
+            return True
+        return {
+            "phones": [
+                {"service": service, "name": name, "selected": key == viewer.webhook}
+                for service, (name, key) in phones.items()
+            ]
+        }
 
     async def command(self, msg: dict[str, Any], *, admin: bool = False) -> Any:
         """Handle a command from a verified local station."""
         sender, action = msg["station_id"], msg["action"]
         if action == "list":
+            link = msg.get("link")
             return {
                 key: s.token
                 for key, s in self.sessions.items()
-                if s.ready and sender in s.targets and self._owns(s, sender)
+                if sender in s.targets
+                and self._owns(s, sender)
+                and ((not link and s.ready) or (link == s.link and sender in s.viewers))
             }
         token = msg.get("token")
         if not token:
@@ -519,7 +624,7 @@ class Babyphones:
                 return False
             self.start(
                 sender,
-                {str(k): msg[str(k)] for k in OPTIONS} | {"learning": admin},
+                {str(k): msg[str(k)] for k in START_OPTIONS} | {"learning": admin},
                 token,
             )
             return True
@@ -573,6 +678,14 @@ class Babyphones:
             if action == "stop":
                 self.stop(source)
                 return True
+            peer = msg.get("peer", "")
+            if action == "leave" and peer in session.viewers:
+                self._send(session, peer, "stop", source=source, token=token)
+                del session.viewers[peer]
+                session.targets.remove(peer)
+                del session.owners[peer]
+                self._viewer_status(source, session)
+                return True
             if action == "resume":
                 if not session.sleeping or session.resuming:
                     return False
@@ -588,6 +701,7 @@ class Babyphones:
                 session.ready = True
                 if session.sleeping:
                     session.sleeping = False
+                    self._viewer_status(source, session)
                     for key in session.targets:
                         self._send(session, key, "online", source=source, token=token)
                 async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
@@ -629,19 +743,21 @@ class Babyphones:
                     msg.get("seconds"),
                 )
                 return True
-            peer = msg.get("peer", "")
-            if not session.ready or peer not in session.targets or action != "offer":
+            viewer = session.viewers.get(peer)
+            if not session.ready or not viewer or viewer.sleeping or action != "offer":
                 return False
-        elif (
-            session.ready
-            and sender in session.targets
-            and action in ("watch", "answer", "leave")
-        ):
+        else:  # _owns already verified the viewer against the session grants.
             peer = source
-            if action == "watch" and session.learning and session.can_train(sender):
-                self._send(session, sender, "learning", token=token)
-        else:
-            return False
+            viewer = session.viewers.get(sender)
+            if action in ("watch", "resume"):
+                return self._watch(session, source, sender, msg)
+            if not session.ready:
+                return False
+            if not viewer or viewer.sleeping or action not in ("answer", "leave"):
+                return False
+            if action == "leave":
+                viewer.sleeping = True
+                self._viewer_status(source, session)
         if action in ("offer", "answer") and not msg.get("sdp"):
             return False
         if action != "leave" and not self._owns(session, peer):
@@ -710,7 +826,8 @@ class Babyphones:
                 token=session.token,
                 alert_id=session.alert_id,
             )
-        for key in session.targets.intersection(opts["targets"]):
+        recipients = session.targets.intersection(opts["targets"])
+        for key in recipients:
             self._send(
                 session,
                 key,
@@ -722,7 +839,12 @@ class Babyphones:
                 trigger=trigger,
                 live=session.ready,
             )
-        if not any(opts.get(k) for k in ("phones", "echo", "watch")):
+        viewers = [
+            key
+            for key in recipients
+            if key in session.viewers and session.viewers[key].webhook
+        ]
+        if not viewers and not any(opts.get(k) for k in ("phones", "echo", "watch")):
             return
         strings = await async_get_translations(
             hass, hass.config.language, "common", [DOMAIN]
@@ -734,9 +856,38 @@ class Babyphones:
             message = (
                 strings[f"component.{DOMAIN}.common.sound_{profile}"] + f" ({origin})"
             )
-        payload: dict[str, Any] = {"message": message}
+        # A link selects a session, never a station or a bearer credential.
+        phones = set(opts.get("phones", []))
+        data: dict[str, Any] = {}
+        if phones or viewers:
+            path = await async_card_path(hass) or CARD_DASHBOARD_PATH
+            link = f"{path}?ca_babyphone={session.link}"
+            data = {"url": link, "clickAction": link}
+        sent: set[str] = set()
+        for key in viewers:
+            if self.sessions.get(source) is not session:
+                return
+            viewer = session.viewers.get(key)
+            if not viewer or not viewer.webhook or viewer.webhook in sent:
+                continue
+            # Recheck ownership after awaits. Never fall back to another phone.
+            own = self._phones(session.owners[key])
+            if not any(
+                service not in phones and webhook == viewer.webhook
+                for service, (_, webhook) in own.items()
+            ):
+                continue
+            sent.add(viewer.webhook)
+            try:
+                async with asyncio.timeout(10):
+                    await hass.data["mobile_app"]["notify"].async_send_message(
+                        message, target=[viewer.webhook], data=data
+                    )
+            except Exception as err:  # noqa: BLE001 - independent phone providers
+                _LOGGER.warning("Baby monitor push failed (%s)", type(err).__name__)
         if alert_id:
-            payload["data"] = {
+            data = {
+                **data,
                 "actions": [
                     {
                         "action": f"{PUSH_PREFIX}{choice}_{alert_id}",
@@ -745,10 +896,10 @@ class Babyphones:
                         ],
                     }
                     for choice in ("yes", "no")
-                ]
+                ],
             }
         routes: list[tuple[str, str, dict[str, Any]]] = [
-            ("notify", phone, payload) for phone in set(opts.get("phones", []))
+            ("notify", phone, {"message": message, "data": data}) for phone in phones
         ]
         if watch := opts.get("watch"):
             routes.append(

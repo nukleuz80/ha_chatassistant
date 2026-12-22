@@ -10242,7 +10242,7 @@ class CaBabyphone {
       if (!s) return;
       if (s.source) {
         this.resetViewer(s);
-        s.status.textContent = caT('Verbindung unterbrochen');
+        s.status.textContent = caT('Verbinde wieder …');
       } else {
         this.close(false, true);
         if (this.resumeToken) {
@@ -10256,8 +10256,77 @@ class CaBabyphone {
       }
     };
     this.hide = () => this.close(!!this.session?.source, true);
+    this.visible = () => { void this.resumeViewer(); };
+    this.show = event => { if (event.persisted && !this.session) this.visible(); };
+    this.navigate = () => { if (this.link()) this.visible(); };
+    globalThis.document?.addEventListener?.('visibilitychange', this.visible);
+    window.addEventListener('pageshow', this.show);
+    window.addEventListener('location-changed', this.navigate);
+    // Camera capture stays tab-scoped. Only the viewer survives an app restart.
     this.storageKey = 'chatassistant_babyphone_' + card._stationId;
     try { this.resumeToken = sessionStorage.getItem(this.storageKey); } catch { /* memory only */ }
+    this.viewerKey = this.storageKey + '_viewer_' + card._hass?.user?.id;
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.viewerKey));
+      if (typeof saved?.source === 'string' && saved.source && saved.source !== card._stationId &&
+          typeof saved.token === 'string' && saved.token) this.viewer = saved;
+    } catch { /* unavailable or invalid storage */ }
+  }
+
+  destroy() {
+    this.destroyed = true;
+    globalThis.document?.removeEventListener?.('visibilitychange', this.visible);
+    window.removeEventListener('pageshow', this.show);
+    window.removeEventListener('location-changed', this.navigate);
+    this.close(true, !!this.session?.source);
+    for (const alert of this.alerts.values()) alert.dialog.close();
+  }
+
+  rememberViewer(viewer) {
+    this.viewer = viewer;
+    try {
+      if (viewer) localStorage.setItem(this.viewerKey, JSON.stringify(viewer));
+      else localStorage.removeItem(this.viewerKey);
+    } catch { /* memory only */ }
+  }
+
+  link() {
+    const search = window.location?.search;
+    const link = search && new URLSearchParams(search).get('ca_babyphone');
+    return /^[0-9a-f]{32}$/.test(link) ? link : null;
+  }
+
+  async resumeViewer() {
+    const tabs = this.card._rt?.tabs;
+    if (this.destroyed || globalThis.document?.hidden || this.resumeToken ||
+        (tabs && !tabs.leader) || (this.session && !this.session.source)) return;
+    const link = this.link();
+    if (link) {
+      const current = this.session;
+      let sources;
+      try {
+        sources = await this.send('list', { link });
+      } catch {
+        return; // Station registration will retry the link.
+      }
+      if (this.destroyed || this.link() !== link || this.session !== current || globalThis.document?.hidden) return;
+      const url = new URL(window.location.href);
+      url.searchParams.delete('ca_babyphone');
+      history.replaceState(history.state, '', url);
+      const [item] = Object.entries(sources);
+      if (!item) return;
+      const [source, token] = item;
+      if (this.session && this.session.token !== token) this.close();
+      for (const alert of this.alerts.values()) alert.dialog.close();
+      this.rememberViewer({ source, token });
+    }
+    const s = this.session;
+    if (s?.source) {
+      s.delay = 1000;
+      s.picture.checked = false;
+      return this.connectViewer(s);
+    }
+    if (this.viewer) return this.watch(this.viewer.source, this.viewer.token, true);
   }
 
   remember(token) {
@@ -10269,8 +10338,8 @@ class CaBabyphone {
   }
 
   async reconnect() {
-    if (this.session?.source) return this.connectViewer(this.session);
-    if (this.session || !this.resumeToken) return;
+    if (!this.resumeToken) return this.resumeViewer();
+    if (this.session) return;
     const token = this.resumeToken;
     const paused = this.paused;
     this.paused = null;
@@ -10311,6 +10380,8 @@ class CaBabyphone {
       .ca-baby [hidden] {display:none}
       .ca-baby .profile {border-bottom:1px solid var(--divider-color)}
       .ca-baby .profile details {padding-inline-start:10px}
+      .ca-baby audio,.ca-baby [data-push] select {max-width:100%}
+      .ca-baby [data-push] {flex-wrap:wrap}
       .ca-baby video {width:100%;max-height:55dvh;background:black}
       .ca-baby video[data-preview] {max-width:14rem;max-height:24dvh}
       .ca-baby.dark [data-preview] {display:none}
@@ -10442,10 +10513,16 @@ class CaBabyphone {
     };
   }
 
-  open(session, html) {
-    this.session = session;
+  listen() {
+    if (this.connection === this.card._hass.connection) return;
+    this.connection?.removeEventListener('disconnected', this.disconnect);
     this.connection = this.card._hass.connection;
     this.connection.addEventListener('disconnected', this.disconnect);
+  }
+
+  open(session, html) {
+    this.session = session;
+    this.listen();
     window.addEventListener('pagehide', this.hide);
     session.panel = this.panel(html, () => {
       if (this.session === session) this.close();
@@ -10566,6 +10643,7 @@ class CaBabyphone {
       <video data-preview autoplay muted playsinline aria-label="${caT('Vorschau')}"></video>
       <label><input data-toggle type="checkbox" checked>${caT('Vorschau')}</label>
       <select hidden data-camera aria-label="${caT('Kamera wechseln')}"></select>
+      <div data-viewers></div>
       <button data-dark>${caT('Dunkelmodus umschalten')}</button>`);
     d.querySelector('[data-close]').textContent = caT('Stoppen');
     d.querySelector('[data-dark]').onclick = () => d.classList.toggle('dark');
@@ -10662,38 +10740,45 @@ class CaBabyphone {
     } catch { this.fail(session); }
   }
 
-  watch(source, token) {
+  watch(source, token, remembered = false) {
     if (this.session) return;
-    const s = { source, token, delay: 1000 };
+    const s = { source, token, remembered, delay: 1000 };
     const d = this.open(s, `<p>${caEscape(this.name(source))}</p>
-      <p data-status role="status"></p><video autoplay muted playsinline controls></video>
+      <p data-status role="status"></p>
+      <audio autoplay controls></audio><video hidden autoplay playsinline controls></video>
       <button data-play hidden>${caT('Abspielen')}</button>
-      <button data-audio>${caT('Ton an')}</button>
+      <label><input data-picture type="checkbox">${caT('Bild einschalten')}</label>
+      <label data-push hidden>${caT('Alarm per Mobile-App für diese Sitzung')}<select></select></label>
       <button data-retry>${caT('Neu verbinden')}</button>`);
     s.status = d.querySelector('[data-status]');
-    s.video = d.querySelector('video');
+    s.picture = d.querySelector('[data-picture]');
+    s.picture.onchange = () => this.connectViewer(s);
     s.play = d.querySelector('[data-play]');
-    const audio = d.querySelector('[data-audio]');
-    s.video.muted = true;
-    s.video.onplaying = () => { s.play.hidden = true; };
-    s.video.onvolumechange = () => { audio.hidden = !s.video.muted; };
+    s.media = d.querySelector('audio');
     s.play.onclick = () => this.play(s);
-    audio.onclick = () => {
-      s.video.muted = false;
-      void this.play(s);
+    const phone = d.querySelector('select');
+    phone.onchange = async () => {
+      phone.disabled = true;
+      try {
+        if (!await this.send('watch', { source, token, phone: phone.value })) throw Error();
+        s.phone = phone.value;
+      } catch {
+        phone.value = s.phone;
+        if (this.session === s) this.error();
+      } finally { phone.disabled = false; }
     };
     d.querySelector('[data-retry]').onclick = () => this.connectViewer(s);
-    this.connectViewer(s);
+    return this.connectViewer(s);
   }
 
   async play(s) {
-    const stream = s.video.srcObject;
+    const stream = s.media.srcObject;
     if (!stream) return;
     try {
-      await s.video.play();
-      if (s.video.srcObject === stream) s.play.hidden = true;
+      await s.media.play();
+      if (s.media.srcObject === stream) s.play.hidden = true;
     } catch {
-      if (s.video.srcObject === stream) s.play.hidden = false;
+      if (s.media.srcObject === stream) s.play.hidden = false;
     }
   }
 
@@ -10705,36 +10790,62 @@ class CaBabyphone {
     s.attempt = null;
     s.connected = false;
     this.drop(s.source);
-    s.video.srcObject = null;
-    s.video.onresize = null;
+    s.media.srcObject = null;
+    s.media.onresize = null;
     s.play.hidden = true;
   }
 
   async connectViewer(s) {
     if (this.session !== s) return;
     this.resetViewer(s);
+    if (globalThis.document?.hidden) return; // visibilitychange resumes immediately.
+    this.listen();
     const attempt = s.attempt = {};
-    s.status.textContent = s.offline ? caT('Sender getrennt') : caT('Verbinde …');
+    const video = !!s.picture.checked;
+    s.media.hidden = true;
+    s.media = s.panel.querySelector(video ? 'video' : 'audio');
+    s.media.hidden = false;
+    s.media.onplaying = () => { s.play.hidden = true; };
+    s.status.textContent = s.offline ? caT('Sender getrennt')
+      : s.remembered ? caT('Verbinde wieder …') : caT('Verbinde …');
     s.timeout = setTimeout(() => this.retry(s), 20000);
+    let result;
     try {
-      const ok = await this.send('watch', { source: s.source, token: s.token });
-      if (!ok && s.attempt === attempt) this.retry(s);
+      result = await this.send(s.remembered ? 'resume' : 'watch', { source: s.source, token: s.token, video });
     } catch {
       if (s.attempt === attempt) this.retry(s);
+      return;
+    }
+    if (s.attempt !== attempt) return;
+    if (!result) return this.close(false);
+    if (result === 'offline') {
+      s.offline = true;
+      return this.retry(s);
+    }
+    s.offline = false;
+    s.remembered = true;
+    this.rememberViewer({ source: s.source, token: s.token });
+    const phones = result.phones || [];
+    s.panel.querySelector('[data-push]').hidden = !phones.length;
+    if (phones.length) {
+      const select = s.panel.querySelector('select');
+      select.replaceChildren(new Option(caT('Aus'), ''));
+      for (const phone of phones) select.add(new Option(phone.name, phone.service));
+      select.value = s.phone = phones.find(p => p.selected)?.service || '';
     }
   }
 
   retry(s) {
     this.resetViewer(s);
-    s.status.textContent = s.offline ? caT('Sender getrennt') : caT('Verbindung unterbrochen');
+    s.status.textContent = s.offline ? caT('Sender getrennt') : caT('Verbinde wieder …');
     s.retry = setTimeout(() => this.connectViewer(s), s.delay);
     s.delay = Math.min(16000, s.delay * 2);
   }
 
   checkVideo(s, pc) {
-    if (this.peers.get(s.source) !== pc || !s.connected) return;
-    const track = s.video.srcObject?.getVideoTracks()[0];
-    if (track && !track.muted && track.readyState === 'live' && s.video.videoWidth) {
+    if (!s.picture.checked || this.peers.get(s.source) !== pc || !s.connected) return;
+    const track = s.media.srcObject?.getVideoTracks()[0];
+    if (track && !track.muted && track.readyState === 'live' && s.media.videoWidth) {
       clearTimeout(s.noImage);
       s.noImage = null;
       s.status.textContent = caT('Verbunden');
@@ -10779,7 +10890,7 @@ class CaBabyphone {
     };
     pc.oniceconnectionstatechange = pc.onconnectionstatechange = update;
     if (!s.source) return;
-    s.video.onresize = () => this.checkVideo(s, pc);
+    s.media.onresize = () => this.checkVideo(s, pc);
     pc.ontrack = ({ track, streams }) => {
       if (this.peers.get(peer) !== pc) return;
       const changed = () => {
@@ -10788,10 +10899,10 @@ class CaBabyphone {
       };
       track.onmute = track.onunmute = track.onended = changed;
       if (streams[0]) {
-        if (s.video.srcObject !== streams[0]) s.video.srcObject = streams[0];
+        if (s.media.srcObject !== streams[0]) s.media.srcObject = streams[0];
       } else {
-        s.video.srcObject ??= new MediaStream();
-        s.video.srcObject.addTrack(track);
+        s.media.srcObject ??= new MediaStream();
+        s.media.srcObject.addTrack(track);
       }
       changed();
       void this.play(s);
@@ -10801,6 +10912,7 @@ class CaBabyphone {
   async event(e) {
     if (e.action === 'start') return this.start(e);
     if (e.action === 'stop') {
+      if (this.viewer?.token === e.token) this.rememberViewer(null);
       for (const alert of this.alerts.values()) {
         if (alert.token === e.token) alert.dialog.close();
       }
@@ -10830,6 +10942,22 @@ class CaBabyphone {
     const session = this.session;
     if (!session || e.token !== session.token) return;
     if (e.action === 'stop') return this.close(false);
+    if (e.action === 'viewers' && !session.source) {
+      const list = session.panel.querySelector('[data-viewers]');
+      list.innerHTML = e.viewers.length ? `<strong>${caT('Gemerkte Geräte')}</strong>` : '';
+      for (const { station, sleeping } of e.viewers) {
+        const button = document.createElement('button');
+        button.textContent = this.name(station) + (sleeping ? ' · ' + caT('Schläft') : '') + ' · ' + caT('Entfernen');
+        button.onclick = async () => {
+          try {
+            if (!await this.send('leave', { token: session.token, peer: station })) throw Error();
+            this.drop(station);
+          } catch { this.error(); }
+        };
+        list.append(button);
+      }
+      return;
+    }
     if (e.action === 'learning') return this.missed(session);
     const cry = session.cry;
     if (cry && e.action === 'weights') {
@@ -10896,6 +11024,7 @@ class CaBabyphone {
         if (!await this.send('answer', { source: peer, token: e.token, sdp })) throw Error();
       } else {
         for (const track of session.stream.getTracks()) {
+          if (track.kind === 'video' && e.video === false) continue;
           pc.addTransceiver(track, { direction: 'sendonly', streams: [session.stream] });
         }
         const sdp = await caMonitorDescription(pc, await pc.createOffer());
@@ -10930,7 +11059,9 @@ class CaBabyphone {
     }
     if (!s) return;
     this.session = null;
+    if (s.source && !preserve) this.rememberViewer(null);
     this.connection.removeEventListener('disconnected', this.disconnect);
+    this.connection = null;
     window.removeEventListener('pagehide', this.hide);
     clearInterval(s.timer);
     if (s.source) this.resetViewer(s);
@@ -11343,7 +11474,8 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _stopStation() {
-    this._babyphone?.close();
+    this._babyphone?.destroy();
+    this._babyphone = null;
     const signaling = this._signaling;
     this._signaling = null;
     this._roomClient?.disconnect();
@@ -31051,6 +31183,11 @@ function caEnTexts() {
     'Keine auswertbaren Fenster vorhanden.': 'No usable windows available.',
     'Geräuschwächter starten': 'Start sound monitor',
     'Verbinde …': 'Connecting …',
+    'Verbinde wieder …': 'Reconnecting …',
+    'Bild einschalten': 'Enable video',
+    'Alarm per Mobile-App für diese Sitzung': 'Mobile app alerts for this session',
+    'Gemerkte Geräte': 'Remembered devices',
+    'Schläft': 'Sleeping',
     'Verbunden': 'Connected',
     'Kein Videobild empfangen': 'No video received',
     'Sender getrennt': 'Sender disconnected',
