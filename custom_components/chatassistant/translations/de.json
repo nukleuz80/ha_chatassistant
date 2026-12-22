@@ -41,7 +41,8 @@
     "menu_announce": "Ansagen",
     "menu_read_aloud": "Vorlesen",
     "menu_doorbell": "Klingel",
-    "menu_door_assistant": "KI-Assistent",
+    "menu_door_assistant": "Klassische KI",
+    "menu_door_dialog": "Autonom",
     "menu_telegram": "Telegram",
     "menu_signal": "Signal",
     "menu_whatsapp": "WhatsApp",
@@ -183,7 +184,30 @@
     "voice_no_context": "Wem soll ich antworten? Lass dir zuerst Nachrichten vorlesen.",
     "voice_nothing_from": "Von {name} gibt es keine Nachrichten.",
     "voice_messages_from": "{name}: {text}",
-    "voice_no_new": "Keine neuen Nachrichten."
+    "voice_no_new": "Keine neuen Nachrichten.",
+    "door_option_manual": "Manuell starten",
+    "door_option_none": "Kein Ziel",
+    "door_option_add": "➕ Türklingel hinzufügen",
+    "door_option_appointment_keywords": "Physio, Physiotherapie",
+    "door_option_parcel_keywords": "Paket, DHL, Hermes, DPD, GLS, UPS, Amazon, FedEx",
+    "door_option_shopping_keywords": "Einkauf, Einkaufsdienst, Lieferdienst",
+    "door_option_id": "Schritt-ID",
+    "door_option_text": "Ansage",
+    "door_option_text_en": "Ansage auf Englisch",
+    "door_option_next": "Nächste Schritt-ID",
+    "door_option_yes": "Schritt bei Ja",
+    "door_option_no": "Schritt bei Nein",
+    "door_option_retry": "Rückfrage",
+    "door_option_retry_en": "Rückfrage auf Englisch",
+    "door_option_timeout": "Schritt bei Zeitüberschreitung",
+    "door_option_ambiguous": "Schritt bei mehreren Paketdiensten",
+    "door_option_blocked": "Schritt ohne Ablagefreigabe",
+    "door_option_expect": "Antworttyp",
+    "door_option_seconds": "Wartezeit in Sekunden",
+    "door_option_decision": "Ja/Nein-Rückfrage im Haus",
+    "door_option_requires_delivery": "Ablagefreigabe erforderlich",
+    "door_option_rules": "Regeln in Prüfungsreihenfolge",
+    "door_option_keywords": "Stichwörter"
   },
   "config": {
     "step": {
@@ -322,7 +346,7 @@
         "menu_options": {
           "house": "🏠 Hausfunk & Karte",
           "notifications": "🔔 Benachrichtigungen & Ansagen",
-          "doors": "🚪 Türklingel",
+          "doors": "🚪 Türassistent",
           "messengers": "💬 Messenger",
           "phone": "📞 Telefon",
           "remote": "🌍 Freunde & Fernzugriff",
@@ -363,10 +387,11 @@
         }
       },
       "doors": {
-        "title": "🚪 Türklingel",
+        "title": "🚪 Türassistent",
         "menu_options": {
-          "doorbell": "🔔 Türklingel-Bild & Liveansicht",
-          "door_assistant": "🤖 KI-Türassistent (experimentell)",
+          "doorbell": "🔔 Klingeln, Betriebsart und autonomer Dialog",
+          "door_assistant": "🤖 Klassischer KI-Assistent an der Station",
+          "door_dialog": "💬 Eigener autonomer Gesprächsablauf",
           "init": "↩ Zurück"
         }
       },
@@ -527,12 +552,17 @@
         }
       },
       "door_assistant": {
-        "title": "KI-Türassistent (experimentell)",
-        "description": "Manueller Start an der Türstation. Die Assist-Pipeline erfordert lokale Spracherkennung und Sprachausgabe über Wyoming (z. B. Whisper und Piper) sowie Ollama ohne Werkzeuge. Cloud-Pipelines werden nicht unterstützt. Infos und Kurztexte unter Türklingel in der Karte einrichten.\n\nDiese Funktion ist neu und kann sich noch ändern. Rückmeldungen über GitHub-Issues sind willkommen.",
+        "title": "Klassischer KI-Assistent (experimentell)",
+        "description": "Wähle im Klingelprofil „Klassische KI“. Du startest das Gespräch an der Station oder lässt eine Station nach 15 Sekunden übernehmen. Der autonome Dialog an der Klingel braucht diese Einstellungen nicht.\n\nDie lokale Assist-Pipeline braucht Wyoming für Spracherkennung und Sprachausgabe (z. B. Whisper und Piper) und Ollama ohne Werkzeuge. Cloud-Pipelines werden nicht unterstützt.\n\nVerwende nur öffentliche Texte. Je Feld werden bis zu 12 Zeilen mit je 200 Zeichen verwendet. Push und Echo senden die Besuchsart an externe Dienste.",
         "data": {
-          "door_ai": "Aktiviert",
+          "door_ai": "Klassische KI aktivieren",
           "door_pipeline": "Assist-Pipeline",
-          "back": "↩ Zurück"
+          "back": "↩ Zurück",
+          "auto_station": "Nach 15 Sekunden automatisch übernehmen (Mikrofon und Lautsprecher)",
+          "snapshot": "Kamerafoto in die Zusammenfassung aufnehmen (auch für Telegram)",
+          "telegram": "Telegram-Zielchat",
+          "load_chats": "Beim Bestätigen zuerst Telegram-Chats laden, noch nicht speichern",
+          "senders": "Erlaubte Telegram-Nutzer-IDs für Gruppen, durch Komma getrennt"
         },
         "sections": {
           "advanced": {
@@ -540,12 +570,77 @@
             "data": {
               "door_keep": "Mitschrift als HA-Benachrichtigung für bis zu 24 Stunden anzeigen"
             }
+          },
+          "unknown": {
+            "name": "Unbekannter Besuch und Standardtexte",
+            "data": {
+              "knowledge": "Infos für die Tür",
+              "quick": "Kurztexte",
+              "route": "Benachrichtigung",
+              "target": "Ziel für Push oder Echo"
+            }
+          },
+          "appointment": {
+            "name": "Termin oder Physio",
+            "data": {
+              "enabled": "Besuchsart aktivieren",
+              "calendar": "Kalender (Terminbeginn ±30 Minuten)",
+              "keywords": "Stichwörter, durch Komma getrennt",
+              "knowledge": "Infos für die Tür",
+              "quick": "Kurztexte",
+              "route": "Benachrichtigung",
+              "target": "Ziel für Push oder Echo"
+            }
+          },
+          "parcel": {
+            "name": "Paket",
+            "data": {
+              "enabled": "Besuchsart aktivieren",
+              "keywords": "Stichwörter, durch Komma getrennt",
+              "dropoff": "Öffentliche Ansage zum Ablageort",
+              "label_sensor": "Frigate-Label-Sensor",
+              "labels": "Labels, durch Komma getrennt",
+              "shipment": "Sendung heute erwartet",
+              "knowledge": "Infos für die Tür",
+              "quick": "Kurztexte",
+              "route": "Benachrichtigung",
+              "target": "Ziel für Push oder Echo"
+            }
+          },
+          "shopping": {
+            "name": "Einkaufsdienst",
+            "data": {
+              "enabled": "Besuchsart aktivieren",
+              "keywords": "Stichwörter, durch Komma getrennt",
+              "start": "Lieferung ab (HH:mm)",
+              "end": "Lieferung bis (HH:mm)",
+              "knowledge": "Infos für die Tür",
+              "quick": "Kurztexte",
+              "route": "Benachrichtigung",
+              "target": "Ziel für Push oder Echo"
+            }
+          },
+          "private": {
+            "name": "Privatbesuch",
+            "data": {
+              "enabled": "Besuchsart aktivieren",
+              "faces": "Frigate-Gesicht als Hinweis verwenden",
+              "face_sensor": "Frigate-Namenssensor",
+              "trained": "Angelernte Namen, durch Komma getrennt",
+              "knowledge": "Infos für die Tür",
+              "quick": "Kurztexte",
+              "route": "Benachrichtigung",
+              "target": "Ziel für Push oder Echo"
+            }
           }
+        },
+        "data_description": {
+          "telegram": "Alle im Chat sehen Mitschrift und Kurztexte. Im Einzelchat darf der Kontakt sprechen, in Gruppen nur freigegebene IDs. Für Benutzerkonten muss das Messenger-Archiv aus sein."
         }
       },
       "doorbell": {
         "title": "Türklingeln in ChatAssistant",
-        "description": "Pro Türklingel wird ein Profil angelegt. ChatAssistant kann Kameras, passende Klingelsignale, Ereignisbilder und Herstellerprofile automatisch vorschlagen.",
+        "description": "Wähle eine Klingel oder füge eine hinzu. Im Profil legst du fest, ob die Station mit lokaler KI hilft oder die Klingel selbstständig einem Gesprächsablauf folgt.",
         "data": {
           "profile_action": "Türklingel zum Einrichten",
           "back": "↩ Zurück"
@@ -595,8 +690,8 @@
           "back": "↩ Zurück"
         },
         "data_description": {
-          "dialog_mode": "Assistiert setzt den bisherigen Türassistenten mit aktivierter Pipeline voraus. Autonom startet bei echtem Klingeln mit FFmpeg und Eufy. Die Ja/Nein-Rückfrage öffnet keine Tür. Diese Funktion ist neu und kann sich noch ändern. Rückmeldungen über GitHub-Issues sind willkommen.",
-          "dialog_pipeline": "STT und TTS sind erforderlich. Für lokale Verarbeitung wähle lokale Dienste für Spracherkennung, Konversation und Sprachausgabe. 🌍 Cloud-Dienste erhalten je nach Schritt Audio oder Text.",
+          "dialog_mode": "Klassische KI nutzt Mikrofon und Lautsprecher einer Station. Aktiviere sie unter „Klassischer KI-Assistent an der Station“. Autonom startet bei echtem Klingeln über Eufy und FFmpeg und folgt festen Regeln ohne KI-Agenten. Die Ja/Nein-Rückfrage öffnet keine Tür.",
+          "dialog_pipeline": "Der autonome Dialog nutzt Spracherkennung und Sprachausgabe der gewählten Pipeline. Wähle für beides lokale Dienste, wenn die Daten im Haus bleiben sollen. 🌍 Cloud-Dienste erhalten je nach Schritt Audio oder Text.",
           "dialog_replies_de": "Eine Zeile je Aktion (max. 100 Zeichen). Reihenfolge: Komme gleich, Bitte abstellen (nur bei freigegebener Ablage), Bitte morgen wiederkommen, Ich übernehme (stumm). Fehlende Zeilen übernehmen den Standard. Push sendet die Texte an die gewählten Handys. Jede Antwort beendet den Dialog.",
           "dialog_replies_en": "Eine Zeile je Aktion (max. 100 Zeichen). Reihenfolge: Komme gleich, Bitte abstellen (nur bei freigegebener Ablage), Bitte morgen wiederkommen, Ich übernehme (stumm). Fehlende Zeilen übernehmen den Standard. Push sendet die Texte an die gewählten Handys. Jede Antwort beendet den Dialog.",
           "dialog_targets": "Nur Innenziele wählen. Echo und Push senden Kategorien an externe Dienste. Lautsprecher nur bei Anwesenheit. Ruhezeiten gelten.",
@@ -613,7 +708,8 @@
           "target_stations": "Leer lassen, um alle aktuell verbundenen lokalen Stationen zu erreichen.",
           "delete": "Nur das Profil wird entfernt; Kamera und Integration bleiben bestehen.",
           "notify_targets": "Kommt auch an, wenn keine HA-Seite offen ist: Ereignisbild, Live-Kamera beim langen Drücken, zeitkritisch.",
-          "notify_unlock": "Nur mit Türöffner-Skript. Das iPhone verlangt vorher Entsperren; gilt nur während des Klingelns (max. 3 Minuten)."
+          "notify_unlock": "Nur mit Türöffner-Skript. Das iPhone verlangt vorher Entsperren; gilt nur während des Klingelns (max. 3 Minuten).",
+          "dialog_flow": "Den eigenen Ablauf bearbeitest du unter „Eigener autonomer Gesprächsablauf“. Ohne gespeicherten Ablauf gilt der Standard."
         }
       },
       "remote": {
@@ -1127,6 +1223,28 @@
           "announce_volume_start": "Erstmals leiser um",
           "back": "↩ Zurück"
         }
+      },
+      "door_dialog": {
+        "title": "Eigener autonomer Gesprächsablauf",
+        "description": "Wähle eine vorhandene Klingel. Lege zuerst ein Klingelprofil an, falls die Liste leer ist. Aktiviere den eigenen Ablauf anschließend im Klingelprofil.",
+        "data": {
+          "profile": "Klingel",
+          "back": "↩ Zurück"
+        }
+      },
+      "door_dialog_edit": {
+        "title": "Gesprächsablauf bearbeiten",
+        "description": "Klingel „{name}“ · Experimentell\n\nVerbinde die Schritte über ihre IDs. Fragen brauchen eine Wartezeit und einen Schritt bei Zeitüberschreitung. Bei Ja/Nein sind beide Ziele erforderlich. Ein Test zeigt die besuchten Schritt-IDs, ohne zu speichern. Eine Antwort pro Zeile, eine Leerzeile steht für Stille.\n\n{detail}",
+        "data": {
+          "start": "Erste Schritt-ID",
+          "auto_repeat": "Automatisch wiederholen und Englisch erkennen",
+          "steps": "Gesprächsschritte",
+          "action": "Aktion beim Bestätigen",
+          "current": "Test ab Schritt-ID (leer für Start)",
+          "answer": "Testantworten",
+          "presence": "Beim Test ist jemand zu Hause",
+          "back": "↩ Zurück"
+        }
       }
     },
     "error": {
@@ -1189,7 +1307,21 @@
       "announce_quiet_pair": "Bitte beide Ruhezeiten angeben oder beide leeren.",
       "announce_volume_invalid": "Die Untergrenze darf höchstens dem Tageswert entsprechen.",
       "announce_volume_integer": "Bitte eine ganze Zahl wählen.",
-      "announce_volume_time": "Wähle eine Uhrzeit außerhalb der Ruhezeit."
+      "announce_volume_time": "Wähle eine Uhrzeit außerhalb der Ruhezeit.",
+      "door_invalid_chat": "Prüfe den Telegram-Chat und die Freigabe der Nutzer-IDs.",
+      "door_invalid_target": "Wähle ein passendes Ziel für Push, Echo oder Telegram.",
+      "door_chat_unavailable": "Telegram-Chats sind nicht verfügbar. Prüfe Anmeldung und Archiv.",
+      "door_settings_invalid": "Prüfe Textlängen, Uhrzeiten und Telegram-IDs.",
+      "door_flow_invalid": "Prüfe Schritt-ID und Ablauf.",
+      "door_flow_conflict": "Der Ablauf konnte nicht gespeichert werden. Öffne ihn erneut und prüfe zwischenzeitliche Änderungen.",
+      "door_flow_target": "Eine Ziel-ID fehlt oder ist unbekannt.",
+      "door_flow_cycle": "Der Ablauf enthält eine Schleife.",
+      "door_flow_unreachable": "Ein Schritt ist nicht erreichbar.",
+      "door_flow_sentence": "Prüfe die Ansage (1 bis 300 Zeichen, keine Links).",
+      "door_flow_step": "Prüfe die Felder und die ID dieses Schritts.",
+      "door_flow_keyword": "Prüfe die Stichwörter (1 bis 24 pro Regel, je bis zu 60 Zeichen).",
+      "door_flow_rules": "Prüfe die Regeln (maximal 20, bei Auswahl mindestens eine).",
+      "door_flow_seconds": "Wähle eine Wartezeit zwischen 1 und 30 Sekunden."
     },
     "abort": {
       "xplora_no_watches": "Home Assistant hat noch keine Xplora-Uhr mit Nachrichtensensor registriert.",
@@ -1289,8 +1421,8 @@
     "dialog_mode": {
       "options": {
         "off": "Aus",
-        "assisted": "Assistiert",
-        "autonomous": "Autonom"
+        "assisted": "Klassische KI (Station)",
+        "autonomous": "Autonom (Klingel)"
       }
     },
     "dialog_flow": {
@@ -1419,6 +1551,32 @@
         "panel": "🧭 Eigene Seite „ChatAssistant“ in der Seitenleiste",
         "panel_off": "🧭 Seite „ChatAssistant“ aus der Seitenleiste entfernen",
         "none": "Nein, die Karte füge ich selbst ein"
+      }
+    },
+    "door_route": {
+      "options": {
+        "none": "Aus",
+        "ring": "Stationen klingeln lassen",
+        "chat": "Telegram-Zielchat",
+        "echo": "Echo-Ansage",
+        "push": "Push ans Mobilgerät"
+      }
+    },
+    "door_expect": {
+      "options": {
+        "text": "Freie Antwort",
+        "choice": "Auswahl",
+        "yes_no": "Ja oder Nein",
+        "end": "Ende",
+        "presence": "Anwesenheit",
+        "message": "Nachricht"
+      }
+    },
+    "door_action": {
+      "options": {
+        "set": "Speichern",
+        "preview": "Ablauf ohne Geräte testen",
+        "reset": "Eigenen Ablauf löschen und Standard wiederherstellen"
       }
     }
   },

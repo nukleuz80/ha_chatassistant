@@ -627,6 +627,9 @@ async function callWS(message) {
       return {
         42: { reactions: { '👍': ['Mika', 'Noah', 'Kim'] }, reaction_counts: { '👍': 3 }, own_reactions: [] },
       };
+    case 'chatassistant/door_flow':
+      if (message.action !== 'status') throw new Error('Expected read-only door status');
+      return window.uiMock.doorStatus;
     case 'chatassistant/door_visit':
       if (message.action === 'relay') {
         window.uiRelay = { id: message.event_id, size: atob(message.pcm).length };
@@ -745,6 +748,7 @@ if (params.has('no_card')) {
 }
 
 window.uiMock = {
+  doorStatus: [],
   setBrainstormCategories: (categories) => { brainstormCategories = categories; },
   get connected() {
     return subscriptions.has(eventSubscription);

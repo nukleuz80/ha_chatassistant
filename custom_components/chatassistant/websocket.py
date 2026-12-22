@@ -22,7 +22,7 @@ from homeassistant.components.websocket_api.decorators import (
 )
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 
 from .babyphone import OPTIONS as BABYPHONE_OPTIONS, SERVER_MESSAGE, BabyphoneStreamView
 from .const import CONF_DOORBELL_PROFILES, DOMAIN
@@ -37,12 +37,18 @@ from .door_flow import (
 )
 from .doorbell import (
     VISIT_TYPES,
+    DoorbellManager,
     DoorVisit,
     door_bots,
     door_telegram,
     migrate_legacy_doorbell,
 )
-from .transcripts import _private_analysis_logs, read_transcript
+from .transcripts import (
+    _private_analysis_logs,
+    get_transcript_agent,
+    read_transcript,
+    transcript_agent_supported,
+)
 from .ws.calls import (
     _camera_profiles,
     live_door_station,
@@ -330,11 +336,61 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         websocket_api.async_register_command(hass, cmd)
 
 
+async def _door_status(
+    hass: HomeAssistant, doors: DoorbellManager
+) -> list[dict[str, str]]:
+    """Only expose the mode and missing prerequisites, never private settings."""
+    pipelines = {}
+    if "assist_pipeline" in hass.config.components:
+        from homeassistant.components.assist_pipeline import async_get_pipelines
+
+        pipelines = {p.id: p for p in async_get_pipelines(hass)}
+    enabled = (await doors.settings.async_load() or {}).get("enabled")
+    registry = er.async_get(hass)
+    result = []
+    for profile in doors.profiles:
+        if not profile.enabled:
+            continue
+        config = profile.assistant
+        mode = config.get("mode", "assisted" if doors.pipeline else "off")
+        local = mode == "assisted"
+        key = doors.pipeline if local else config.get("pipeline", "")
+        pipeline = pipelines.get(key)
+        missing = ""
+        if mode == "off":
+            pass
+        elif local and (not enabled or not doors.pipeline):
+            missing = "disabled"
+        elif not pipeline:
+            missing = "pipeline"
+        elif not pipeline.tts_engine or not pipeline.tts_language:
+            missing = "voice"
+        elif not pipeline.stt_engine or not pipeline.stt_language:
+            missing = "speech"
+        elif local:
+            agent = pipeline.conversation_engine
+            if (
+                not agent
+                or getattr(registry.async_get(agent), "platform", None) != "ollama"
+                or not transcript_agent_supported(get_transcript_agent(hass, agent))
+            ):
+                missing = "agent"
+            elif any(
+                getattr(registry.async_get(engine), "platform", None) != "wyoming"
+                for engine in (pipeline.stt_engine, pipeline.tts_engine)
+            ):
+                missing = "local"
+        elif not valid_assistant(config, list(pipelines)):
+            missing = "connection"
+        result.append({"name": profile.name, "mode": mode, "missing": missing})
+    return result
+
+
 @websocket_command(
     {
         vol.Required("type"): "chatassistant/door_flow",
         vol.Required("action"): vol.In(
-            ("list", "configure", "get", "set", "reset", "simulate")
+            ("status", "list", "configure", "get", "set", "reset", "simulate")
         ),
         vol.Optional("profile_id"): str,
         vol.Optional("mode"): vol.In(("off", "assisted", "autonomous")),
@@ -357,6 +413,9 @@ async def ws_door_flow(
     """Keep drafts and simulated replies off the service event bus."""
     doors = _get_manager(hass).doorbells
     action = msg["action"]
+    if action == "status":
+        connection.send_result(msg["id"], await _door_status(hass, doors))
+        return
     if action == "list":
         fallback = "assisted" if doors.pipeline else "off"
         connection.send_result(
@@ -490,24 +549,86 @@ _VISITS = {
 }
 
 
+DOOR_SETTINGS = {
+    vol.Required("enabled"): bool,
+    vol.Optional("visits"): _VISITS,
+    vol.Optional("auto_station"): vol.All(str, vol.Length(max=128)),
+    vol.Optional("snapshot"): bool,
+    vol.Optional("bot"): vol.All(str, vol.Length(max=64)),
+    vol.Optional("senders"): vol.All(
+        [vol.All(str, vol.Match(r"^[1-9][0-9]{0,18}$"))], vol.Length(max=32)
+    ),
+    vol.Optional("chat_id", default=""): vol.All(
+        str, vol.Match(r"^(?:-?[1-9][0-9]{0,18})?$")
+    ),
+    vol.Required("knowledge"): vol.All(str, vol.Length(max=2400)),
+    vol.Required("quick"): vol.All(str, vol.Length(max=2400)),
+}
+
+
+async def validate_door_settings(
+    hass: HomeAssistant,
+    settings: dict[str, Any],
+    *,
+    previous: dict[str, Any] | None = None,
+) -> str | None:
+    """Check destinations and bind Telegram to the verified account."""
+    for profile in settings.get("visits", {}).values():
+        route, target = profile["route"], profile.get("target", "")
+        if (
+            (route == "push" and not re.fullmatch(r"mobile_app_[a-z0-9_]+", target))
+            or (
+                route == "echo"
+                and not re.fullmatch(r"media_player\.[a-z0-9_]+", target)
+            )
+            or (route == "chat" and not settings.get("chat_id"))
+        ):
+            return "invalid_target"
+    chat_id = settings.get("chat_id", "")
+    if chat_id.startswith("-") and not settings.get("senders"):
+        return "invalid_chat"
+    # Keep the verified account even when the provider is currently offline.
+    if (
+        previous
+        and "account" in previous
+        and previous.get("chat_id") == chat_id
+        and previous.get("bot", "") == settings.get("bot", "")
+    ):
+        settings["account"] = previous["account"]
+        return None
+    if bot := settings.get("bot"):
+        service = door_bots(hass).get(f"{bot}/{chat_id}")
+        if not service:
+            return "invalid_chat"
+        settings["account"] = service.bot.id
+    elif chat_id:
+        module = door_telegram(hass)
+        account = getattr(module, "_user_id", None)
+        try:
+            with _private_analysis_logs():
+                async with asyncio.timeout(15):
+                    chats = await module.async_list_chats(100) if account else []
+        except Exception:  # noqa: BLE001 - no provider details
+            return "chat_unavailable"
+        if (
+            module is not door_telegram(hass)
+            or getattr(module, "_user_id", None) != account
+            or str(account) == chat_id
+            or not any(
+                c["id"] == chat_id
+                and c["kind"] == ("group" if chat_id.startswith("-") else "user")
+                for c in chats
+            )
+        ):
+            return "invalid_chat"
+        settings["account"] = account
+    return None
+
+
 @websocket_command(
     {
         vol.Required("type"): "chatassistant/door_settings",
-        vol.Optional("settings"): {
-            vol.Required("enabled"): bool,
-            vol.Optional("visits"): _VISITS,
-            vol.Optional("auto_station"): vol.All(str, vol.Length(max=128)),
-            vol.Optional("snapshot"): bool,
-            vol.Optional("bot"): vol.All(str, vol.Length(max=64)),
-            vol.Optional("senders"): vol.All(
-                [vol.All(str, vol.Match(r"^[1-9][0-9]{0,18}$"))], vol.Length(max=32)
-            ),
-            vol.Optional("chat_id", default=""): vol.All(
-                str, vol.Match(r"^(?:-?[1-9][0-9]{0,18})?$")
-            ),
-            vol.Required("knowledge"): vol.All(str, vol.Length(max=2400)),
-            vol.Required("quick"): vol.All(str, vol.Length(max=2400)),
-        },
+        vol.Optional("settings"): DOOR_SETTINGS,
     }
 )
 @require_admin
@@ -519,51 +640,9 @@ async def ws_door_settings(
     doors = _get_manager(hass).doorbells
     if "settings" in msg:
         settings = msg["settings"]
-        for profile in settings.get("visits", {}).values():
-            route, target = profile["route"], profile.get("target", "")
-            if (
-                (route == "push" and not re.fullmatch(r"mobile_app_[a-z0-9_]+", target))
-                or (
-                    route == "echo"
-                    and not re.fullmatch(r"media_player\.[a-z0-9_]+", target)
-                )
-                or (route == "chat" and not settings.get("chat_id"))
-            ):
-                connection.send_error(msg["id"], "invalid_target", "Invalid target")
-                return
-        chat_id = settings.get("chat_id", "")
-        if chat_id.startswith("-") and not settings.get("senders"):
-            connection.send_error(msg["id"], "invalid_chat", "Missing senders")
+        if error := await validate_door_settings(hass, settings):
+            connection.send_error(msg["id"], error, "Invalid door settings")
             return
-        if bot := settings.get("bot"):
-            service = door_bots(hass).get(f"{bot}/{chat_id}")
-            if not service:
-                connection.send_error(msg["id"], "invalid_chat", "Invalid chat")
-                return
-            settings = {**settings, "account": service.bot.id}
-        elif chat_id:
-            module = door_telegram(hass)
-            account = getattr(module, "_user_id", None)
-            try:
-                with _private_analysis_logs():
-                    async with asyncio.timeout(15):
-                        chats = await module.async_list_chats(100) if account else []
-            except Exception as err:  # noqa: BLE001 - no provider details
-                connection.send_error(msg["id"], "chat_unavailable", type(err).__name__)
-                return
-            if (
-                module is not door_telegram(hass)
-                or getattr(module, "_user_id", None) != account
-                or str(account) == chat_id
-                or not any(
-                    c["id"] == chat_id
-                    and c["kind"] == ("group" if chat_id.startswith("-") else "user")
-                    for c in chats
-                )
-            ):
-                connection.send_error(msg["id"], "invalid_chat", "Invalid chat")
-                return
-            settings = {**settings, "account": account}
         await doors.settings.async_save(settings)
         if doors.visit:
             doors.visit.stop()
