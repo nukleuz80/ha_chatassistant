@@ -341,6 +341,8 @@ async function callWS(message) {
       localStorage.setItem('uiMockUserData', JSON.stringify(data));
       return null;
     }
+    case 'chatassistant/babyphone':
+      return message.action === 'list' ? {} : true;
     case 'chatassistant/transcript/list':
       return { transcripts: params.has('transcript_suggestions') ? [
         { filename: 'call_1767225601000_fedcba9876543210.txt', title: 'Neueres Testgespräch', lines: 1, started: 1767225601 },

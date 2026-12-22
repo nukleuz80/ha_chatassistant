@@ -42,6 +42,11 @@ Use `layout: tile` for a compact single-row card on main dashboards, or `layout:
 | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_direct_chat_desktop.png" alt="End-to-end encrypted direct chat on desktop with message input, media attachment, emoji, and voice message buttons" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_direct_chat_mobile.png" alt="End-to-end encrypted direct chat on mobile with message input and send button" width="240"> |
 | <sub>Chat without a call: send encrypted text, photos/videos, voice messages, or emoji</sub> | <sub>Narrow mobile view: read messages, reply, and send attachments</sub> |
 
+| Incoming Call (Desktop) | Incoming Call (Mobile) |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_incoming_call_desktop.png" alt="Incoming video call on desktop with buttons to answer and decline" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_incoming_call_mobile.png" alt="Incoming video call on a phone" width="240"> |
+| <sub>Answer with video or audio only, decline, or send a quick reply</sub> | <sub>The same buttons stacked within easy reach of your thumb</sub> |
+
 | Active Call / Conference (Desktop) | Active Call / Conference (Mobile) |
 | :---: | :---: |
 | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_call_desktop.png" alt="Active call on desktop with call bar to mute, toggle camera, open chat, switch options, and hang up" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_call_mobile.png" alt="Active call on mobile with accessible controls to mute, toggle camera, and hang up" width="240"> |

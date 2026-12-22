@@ -89,6 +89,8 @@ Choose **Translate** from the message menu or turn on automatic translation. Wit
 
 <img src="images/en/doc_start_desktop.png" alt="Start screen with stations and buttons for chat, voice and video calls" width="650">
 
+<img src="images/en/doc_doorbell_popup_desktop.png" alt="Ring pop-up with the live view of the front door and a button to open the door" width="650">
+
 <img src="images/en/doc_direct_chat_mobile.png" alt="Direct chat with a demo message and controls for text, attachments and voice messages" width="300">
 
 <img src="images/en/doc_screen_share_view_desktop.png" alt="Video call where the other side shares a screen showing a chart" width="650">

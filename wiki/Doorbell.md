@@ -55,6 +55,9 @@ Approved residents can intervene via Telegram with a quick reply or their own te
 * **Stations** counts the open ChatAssistant stations that were sent the event. Passive directory entries and push destinations are excluded.
 * **Push** shows the handoff to Home Assistant for each destination. **Handed over** can appear even with **0** stations. The card cannot confirm whether a phone displayed the notification. A dash means no matching push result is available.
 
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_doorbell_popup_desktop.png" alt="Ring pop-up with the live view of the front door and a button to open the door" width="640">
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_doorbell_popup_mobile.png" alt="Ring pop-up on a phone" width="300">
+
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_camera_desktop.png" alt="Doorbell camera tab and recent rings on desktop" width="640">
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_camera_mobile.png" alt="Doorbell camera and its controls on a phone" width="300">
 
