@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from importlib import import_module
 import json
 import logging
+from math import isclose
 from pathlib import Path
 from time import monotonic, time
 from typing import TYPE_CHECKING, Any
@@ -21,9 +22,16 @@ if TYPE_CHECKING:
 else:
     import voluptuous as vol
 
-from homeassistant.auth.permissions.const import POLICY_READ
-from homeassistant.const import HASSIO_USER_NAME
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
+from homeassistant.components.media_player.const import MediaPlayerEntityFeature
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, HASSIO_USER_NAME
+from homeassistant.core import (
+    Context,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    callback,
+)
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -256,6 +264,172 @@ class Monitor:
         return station in self.targets and station in self.settings("baby")["targets"]
 
 
+@dataclass
+class Speaker:
+    """One exclusive playback, including any time left after sender loss."""
+
+    monitors: Babyphones
+    source: str
+    session: Monitor
+    entity: str
+    original: float
+    volume: float
+    stop_service: str
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    timer: asyncio.TimerHandle | None = None
+    duck_timer: asyncio.TimerHandle | None = None
+    unsubscribe: Callable[[], None] | None = None
+    applied: float | None = None
+
+    @property
+    def hass(self) -> HomeAssistant:
+        return self.monitors.manager.hass
+
+    @property
+    def active(self) -> bool:
+        return self.monitors.speakers.get(self.source) is self
+
+    def owns_volume(self) -> bool:
+        """Leave changes made on the device or by another controller alone."""
+        state = self.hass.states.get(self.entity)
+        level = state.attributes.get("volume_level") if state else None
+        return (
+            self.applied is not None
+            and isinstance(level, (float, int))
+            and isclose(level, self.applied, abs_tol=0.0001)
+        )
+
+    async def call(self, service: str, **data: Any) -> bool:
+        """Keep service calls scoped to the sender, even after disconnect."""
+        try:
+            async with asyncio.timeout(5):
+                await self.hass.services.async_call(
+                    "media_player",
+                    service,
+                    {"entity_id": self.entity, **data},
+                    context=Context(user_id=self.session.owners[self.source]),
+                    blocking=True,
+                )
+        except Exception:  # noqa: BLE001 - players may expose URLs in errors
+            _LOGGER.warning("Babyphone speaker command failed (%s)", service)
+            return False
+        return True
+
+    async def set_volume(self, level: float) -> bool:
+        # Some players apply a change before reporting a service error.
+        previous = self.applied
+        self.applied = level
+        if not await self.call("volume_set", volume_level=level):
+            if not self.owns_volume():
+                self.applied = previous
+            return False
+        return True
+
+    async def start(self, msg: dict[str, Any]) -> bool:
+        """Reserve the speaker before the first await and roll back failed starts."""
+        self.monitors.speakers[self.source] = self
+        self.unsubscribe = self.hass.bus.async_listen(
+            EVENT_HOMEASSISTANT_STOP, self._shutdown
+        )
+        if msg["minutes"]:
+            self.timer = self.hass.loop.call_later(msg["minutes"] * 60, self.end)
+        async with self.lock:
+            playing = requested = False
+            try:
+                if not await self.set_volume(self.volume):
+                    return False
+                if self.monitors.sessions.get(self.source) is not self.session:
+                    return False
+                requested = True
+                playing = await self.call(
+                    "play_media",
+                    media_content_id=msg["media_content_id"],
+                    media_content_type=msg.get("media_content_type", "music"),
+                )
+                return playing
+            finally:
+                if not playing:
+                    await self._finish(requested)
+
+    @staticmethod
+    def _ducked(volume: float) -> float:
+        # Spotify and other players report whole percentage points.
+        return round(volume * 0.2, 2)
+
+    async def adjust(self, volume: float | None) -> bool:
+        """The card signals each cry. Restore even if it then disconnects."""
+        async with self.lock:
+            if (
+                not self.active
+                or not self.session.ready
+                or self.monitors.sessions.get(self.source) is not self.session
+            ):
+                return False
+            if volume is None:
+                if not self.owns_volume():
+                    return False
+                if self.duck_timer:
+                    self.duck_timer.cancel()
+                elif not await self.set_volume(self._ducked(self.volume)):
+                    return False
+                self.duck_timer = self.hass.loop.call_later(10, self._restore_duck)
+                return True
+            if not await self.set_volume(
+                self._ducked(volume) if self.duck_timer else volume
+            ):
+                return False
+            self.volume = volume
+            return True
+
+    def _restore_duck(self) -> None:
+        self.hass.async_create_task(self._unduck(self.duck_timer))
+
+    async def _unduck(self, timer: asyncio.TimerHandle | None) -> None:
+        async with self.lock:
+            if self.active and self.duck_timer is timer:
+                self.duck_timer = None
+                if self.owns_volume():
+                    await self.set_volume(self.volume)
+
+    def end(self) -> None:
+        """Schedule cleanup from a synchronous timer or monitor callback."""
+        self.hass.async_create_task(self.stop())
+
+    async def _shutdown(self, event: Event) -> None:
+        await self.stop()
+
+    async def stop(self) -> bool:
+        async with self.lock:
+            if not self.active:
+                return False
+            success = await self._finish(True)
+            if self.monitors.sessions.get(self.source) is self.session:
+                self.monitors._send(
+                    self.session,
+                    self.source,
+                    "music_stopped",
+                    token=self.session.token,
+                    success=success,
+                )
+            return success
+
+    async def _finish(self, requested: bool) -> bool:
+        """Keep the reservation until stop and guarded restoration complete."""
+        if self.timer:
+            self.timer.cancel()
+        if self.duck_timer:
+            self.duck_timer.cancel()
+        if self.unsubscribe:
+            self.unsubscribe()
+        try:
+            success = not requested or await self.call(self.stop_service)
+            if self.owns_volume() and self.original != self.applied:
+                success = await self.set_volume(self.original) and success
+            return success
+        finally:
+            del self.monitors.speakers[self.source]
+
+
 class BabyphoneStreamView(HomeAssistantView):
     """Keep camera credentials out of WebSocket debug logs and request paths."""
 
@@ -315,6 +489,7 @@ class Babyphones:
         )
         self.lock = asyncio.Lock()
         self.sessions: dict[str, Monitor] = {}
+        self.speakers: dict[str, Speaker] = {}
         self.noise: asyncio.TimerHandle | None = None
 
         self.noise_source: str | None = None
@@ -761,9 +936,78 @@ class Babyphones:
             },
         )
 
-    def stop(self, source: str) -> None:
+    async def music(self, connection: ActiveConnection, msg: dict[str, Any]) -> bool:
+        """Only the live sender may start or control its own speaker."""
+        source, entity = msg["station_id"], msg["entity_id"]
+        session = self.sessions.get(source)
+        if (
+            not session
+            or session.server
+            or not session.ready
+            or session.token != msg["token"]
+            or self._owner(session, source) != connection.user.id
+            or not all(
+                connection.user.permissions.check_entity(entity, policy)
+                for policy in (POLICY_READ, POLICY_CONTROL)
+            )
+        ):
+            return False
+        speaker = self.speakers.get(source)
+        action = msg["action"]
+        if action != "start":
+            if (
+                not speaker
+                or speaker.session is not session
+                or speaker.entity != entity
+            ):
+                return False
+            if action == "stop":
+                return await speaker.stop()
+            if action == "volume" and "volume" not in msg:
+                return False
+            return await speaker.adjust(msg["volume"] if action == "volume" else None)
+
+        state = self.manager.hass.states.get(entity)
+        if (
+            speaker
+            or any(other.entity == entity for other in self.speakers.values())
+            or "volume" not in msg
+            or not msg.get("media_content_id")
+            or not state
+            or state.state in ("off", "unknown", "unavailable")
+        ):
+            return False
+        level = state.attributes.get("volume_level")
+        features = state.attributes.get("supported_features", 0)
+        if (
+            not isinstance(features, int)
+            or not isinstance(level, (float, int))
+            or not 0 <= level <= 1
+        ):
+            return False
+        if features & MediaPlayerEntityFeature.STOP:
+            service = "media_stop"
+        elif features & MediaPlayerEntityFeature.PAUSE:
+            service = "media_pause"
+        else:
+            return False
+        speaker = Speaker(self, source, session, entity, level, msg["volume"], service)
+        return await speaker.start(msg)
+
+    async def stop_music(self) -> None:
+        """Drain in-flight commands and detached timers before entry unload."""
+        await asyncio.gather(*(speaker.stop() for speaker in self.speakers.values()))
+
+    def stop(self, source: str, expired: bool = False) -> None:
         """Revoke grants and close both ends, including pending captures."""
         if session := self.sessions.pop(source, None):
+            speaker = self.speakers.get(source)
+            if (
+                speaker
+                and speaker.session is session
+                and not (expired and speaker.timer)
+            ):
+                speaker.end()
             if session.unsubscribe:
                 session.unsubscribe()
             for timer in session.timers.values():
@@ -787,7 +1031,7 @@ class Babyphones:
             session.sleeping = True
             session.ready = False
             session.pending = self.manager.hass.loop.call_later(
-                RECONNECT_GRACE, self.stop, station
+                RECONNECT_GRACE, self.stop, station, True
             )
             for connected in session.viewers.values():
                 connected.sleeping = True
@@ -974,12 +1218,20 @@ class Babyphones:
                 session.pending.cancel()
                 session.pending = None
                 session.ready = True
-                if session.sleeping:
+                resumed = session.sleeping
+                if resumed:
                     session.sleeping = False
                     self._viewer_status(source, session)
                     for key in session.targets:
                         self._send(session, key, "online", source=source, token=token)
                 async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
+                if resumed:
+                    speaker = self.speakers.get(source)
+                    return {
+                        "speaker": speaker.entity
+                        if speaker and speaker.session is session
+                        else None
+                    }
                 return True
             if session.ready and action == "noise":
                 trigger = msg.get("trigger", "level")

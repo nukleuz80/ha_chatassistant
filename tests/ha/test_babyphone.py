@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from test_live_call_log import _setup
 from test_live_transcripts import Card, _card
 import voluptuous as vol
@@ -17,9 +19,12 @@ from custom_components.chatassistant.diagnostics import (
     async_get_config_entry_diagnostics,
 )
 from custom_components.chatassistant.push import PhoneTarget
-from homeassistant.core import Context, HomeAssistant
+from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
+from homeassistant.components.media_player.const import MediaPlayerEntityFeature
+from homeassistant.core import Context, HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 WS = "chatassistant/babyphone"
 
@@ -854,3 +859,249 @@ def test_route_limits(field: str, value: str, per_profile: bool) -> None:
         schema(options(20))
         with pytest.raises(vol.Invalid):
             schema(options(21))
+
+
+MUSIC = "chatassistant/babyphone_music"
+PLAYER = "media_player.test_speaker"
+PLAYLIST = {
+    "media_content_id": "spotify:playlist:test",
+    "media_content_type": "playlist",
+    "volume": 0.25,
+    "minutes": 15,
+}
+
+
+async def music(card: Card, action: str, **data: Any) -> Any:
+    params = {"station_id": card.station_id, "token": "live", "entity_id": PLAYER}
+    response = await card.cmd(MUSIC, action=action, **{**params, **data})
+    assert response["success"], response
+    return response["result"]
+
+
+@pytest.fixture
+async def speaker(hass: HomeAssistant, hass_ws_client: Any) -> SimpleNamespace:
+    """Emulate a speaker with observable volume, HA services and a live sender."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    card = await _card(hass_ws_client, "cam", "Camera")
+    assert await command(card, "start", token="live")
+    assert await command(card, "ready", token="live")
+    player = SimpleNamespace(
+        card=card,
+        manager=manager,
+        monitors=manager.babyphones,
+        entry=entry,
+        calls=[],
+        fail=None,
+        features=MediaPlayerEntityFeature.STOP | MediaPlayerEntityFeature.PAUSE,
+    )
+
+    def update(volume: float | None) -> None:
+        hass.states.async_set(
+            PLAYER,
+            "idle",
+            {"volume_level": volume, "supported_features": player.features},
+        )
+
+    async def handle(call: ServiceCall) -> None:
+        player.calls.append((call.service, call.data.get("volume_level")))
+        assert call.data["entity_id"] == PLAYER
+        if call.service == player.fail:
+            raise RuntimeError("private media URL")
+        if call.service == "volume_set":
+            update(call.data["volume_level"])
+            if player.fail == "session_end":
+                player.monitors.stop("cam")
+            if player.fail == "after_volume":
+                player.fail = None
+                raise RuntimeError("private media URL")
+        elif call.service == "play_media":
+            assert call.data["media_content_id"] == PLAYLIST["media_content_id"]
+            assert call.data["media_content_type"] == "playlist"
+
+    player.update = update
+    update(0.7)
+    for service in ("volume_set", "play_media", "media_stop", "media_pause"):
+        hass.services.async_register("media_player", service, handle)
+    return player
+
+
+async def test_music_timer_without_card(
+    hass: HomeAssistant, speaker: SimpleNamespace
+) -> None:
+    """The original deadline survives reconnect, then even expiry of the sender."""
+    card = speaker.card
+    assert await music(card, "start", **PLAYLIST)
+    playback = speaker.monitors.speakers["cam"]
+    timer = playback.timer
+    assert timer.when() - hass.loop.time() == pytest.approx(900, abs=1)
+    speaker.monitors.disconnect("cam")
+    assert not await music(card, "duck")
+    assert await command(card, "resume", token="live")
+    assert await command(card, "ready", token="live") == {"speaker": PLAYER}
+    assert playback.timer is timer
+    assert not await music(card, "start", **PLAYLIST)
+    speaker.manager.unregister_station("cam")
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=3))
+    await hass.async_block_till_done()
+    assert not speaker.monitors.sessions
+    assert not await playback.adjust(0.8)
+    assert speaker.calls == [("volume_set", 0.25), ("play_media", None)]
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=15))
+    await hass.async_block_till_done()
+    assert speaker.calls[2:] == [("media_stop", None), ("volume_set", 0.7)]
+    assert not speaker.monitors.speakers
+
+
+async def test_music_duck_and_manual_change(
+    hass: HomeAssistant, speaker: SimpleNamespace
+) -> None:
+    card = speaker.card
+    assert not await music(card, "duck")
+    assert await music(card, "start", **PLAYLIST)
+    assert await music(card, "duck")
+    first = speaker.monitors.speakers["cam"].duck_timer
+    assert await music(card, "duck")
+    assert first.cancelled()
+    assert await music(card, "volume", volume=0.5)
+    assert speaker.calls[2:] == [("volume_set", 0.05), ("volume_set", 0.1)]
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=11))
+    await hass.async_block_till_done()
+    assert speaker.calls[-1] == ("volume_set", 0.5)
+    assert await music(card, "duck")
+    speaker.update(0.4)
+    assert not await music(card, "duck")
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=11))
+    await hass.async_block_till_done()
+    assert await music(card, "stop")
+    assert speaker.calls[-2:] == [("volume_set", 0.1), ("media_stop", None)]
+    assert hass.states.get(PLAYER).attributes["volume_level"] == 0.4
+    assert not await music(card, "duck")
+    assert card.of("babyphone")[-1]["action"] == "music_stopped"
+
+
+async def test_music_no_timer(hass: HomeAssistant, speaker: SimpleNamespace) -> None:
+    """Stop immediately at session expiry, using pause on a pause-only device."""
+    speaker.features = MediaPlayerEntityFeature.PAUSE
+    speaker.update(0)
+    assert await music(speaker.card, "start", **{**PLAYLIST, "minutes": 0})
+    assert speaker.monitors.speakers["cam"].timer is None
+    speaker.manager.unregister_station("cam")
+    deadline = dt_util.utcnow() + timedelta(seconds=babyphone.RECONNECT_GRACE + 1)
+    async_fire_time_changed(hass, deadline)
+    await hass.async_block_till_done()
+    assert speaker.calls[2:] == [("media_pause", None), ("volume_set", 0)]
+    assert not speaker.monitors.speakers
+
+
+@pytest.mark.parametrize("detached", [True, False])
+async def test_music_unload(
+    hass: HomeAssistant, speaker: SimpleNamespace, detached: bool
+) -> None:
+    assert await music(speaker.card, "start", **PLAYLIST)
+    assert await music(speaker.card, "duck")
+    playback = speaker.monitors.speakers["cam"]
+    duck_timer = playback.duck_timer
+    if detached:
+        speaker.manager.unregister_station("cam")
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=3))
+        await hass.async_block_till_done()
+        assert not speaker.monitors.sessions
+        assert playback.duck_timer is None
+        assert speaker.calls[3:] == [("volume_set", 0.25)]
+    assert await hass.config_entries.async_unload(speaker.entry.entry_id)
+    assert playback.timer.cancelled() and duck_timer.cancelled()
+    assert not speaker.monitors.speakers
+    assert speaker.calls[-2:] == [("media_stop", None), ("volume_set", 0.7)]
+    assert speaker.calls.count(("media_stop", None)) == 1
+
+
+async def test_music_rights(
+    speaker: SimpleNamespace, hass_ws_client: Any, hass_admin_user: Any
+) -> None:
+    card = speaker.card
+    other = await _card(hass_ws_client, "other", "Other")
+    assert await command(other, "start", token="other")
+    assert await command(other, "ready", token="other")
+    for denied in (POLICY_READ, POLICY_CONTROL):
+        with patch.object(
+            hass_admin_user.permissions,
+            "check_entity",
+            side_effect=lambda entity, policy, denied=denied: policy != denied,
+        ):
+            assert not await music(card, "start", **PLAYLIST)
+    assert not await music(card, "start", token="stale", **PLAYLIST)
+    assert not speaker.calls
+    assert await music(card, "start", **PLAYLIST)
+    assert not await music(other, "start", token="other", **PLAYLIST)
+    assert not await music(other, "stop", token="other")
+    forged = await other.cmd(
+        MUSIC, station_id="cam", token="live", entity_id=PLAYER, action="stop"
+    )
+    assert forged["error"]["code"] == "not_owner"
+    with patch.object(speaker.manager.get_station("cam"), "user_id", "other"):
+        assert not await music(card, "stop")
+    with patch.object(hass_admin_user.permissions, "check_entity", return_value=False):
+        assert not await music(card, "duck")
+        assert not await music(card, "stop")
+    assert not await music(card, "volume")
+    assert not await music(card, "stop", entity_id="media_player.other")
+    assert len(speaker.calls) == 2
+    assert await music(card, "stop")
+
+
+async def test_music_rollback(
+    speaker: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    card = speaker.card
+    speaker.update(None)
+    assert not await music(card, "start", **PLAYLIST)
+    speaker.features = 0
+    speaker.update(0.7)
+    assert not await music(card, "start", **PLAYLIST)
+    assert not speaker.calls
+    speaker.features = MediaPlayerEntityFeature.STOP
+    speaker.update(0.7)
+    speaker.fail = "volume_set"
+    assert not await music(card, "start", **PLAYLIST)
+    assert not speaker.monitors.speakers
+    speaker.fail = "after_volume"
+    assert not await music(card, "start", **PLAYLIST)
+    assert speaker.calls[-2:] == [("volume_set", 0.25), ("volume_set", 0.7)]
+    speaker.fail = "play_media"
+    assert not await music(card, "start", **PLAYLIST)
+    assert speaker.calls[-2:] == [("media_stop", None), ("volume_set", 0.7)]
+    assert not speaker.monitors.speakers
+    speaker.fail = None
+    assert await music(card, "start", **PLAYLIST)
+    speaker.fail = "volume_set"
+    assert not await music(card, "duck")
+    assert not await music(card, "volume", volume=0.2)
+    speaker.fail = "media_stop"
+    assert not await music(card, "stop")
+    assert speaker.calls[-1] == ("volume_set", 0.7)
+    assert "private media URL" not in caplog.text
+
+
+async def test_music_interrupted_start(
+    hass: HomeAssistant, speaker: SimpleNamespace
+) -> None:
+    """Closing during volume_set rolls back without starting the track."""
+    speaker.fail = "session_end"
+    assert not await music(speaker.card, "start", **PLAYLIST)
+    await hass.async_block_till_done()
+    assert speaker.calls == [("volume_set", 0.25), ("volume_set", 0.7)]
+    assert not speaker.monitors.speakers
+
+
+async def test_music_shutdown(hass: HomeAssistant, speaker: SimpleNamespace) -> None:
+    """Exercise the shutdown listener without shutting down the test instance."""
+    with patch.object(babyphone, "EVENT_HOMEASSISTANT_STOP", "test_shutdown"):
+        assert await music(speaker.card, "start", **PLAYLIST)
+    playback = speaker.monitors.speakers["cam"]
+    hass.bus.async_fire("test_shutdown")
+    await hass.async_block_till_done()
+    assert playback.timer.cancelled()
+    assert speaker.calls[2:] == [("media_stop", None), ("volume_set", 0.7)]
+    assert not speaker.monitors.speakers
+    assert "test_shutdown" not in hass.bus.async_listeners()

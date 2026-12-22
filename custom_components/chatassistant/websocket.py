@@ -22,6 +22,7 @@ from homeassistant.components.websocket_api.decorators import (
 )
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
 
 from .babyphone import OPTIONS as BABYPHONE_OPTIONS, SERVER_MESSAGE, BabyphoneStreamView
 from .const import CONF_DOORBELL_PROFILES, DOMAIN
@@ -191,6 +192,29 @@ async def ws_babyphone(
 
 @websocket_command(
     {
+        vol.Required("type"): "chatassistant/babyphone_music",
+        vol.Required("station_id"): str,
+        vol.Required("token"): vol.All(str, vol.Length(min=1, max=64)),
+        vol.Required("entity_id"): cv.entity_domain("media_player"),
+        vol.Required("action"): vol.In(["start", "stop", "volume", "duck"]),
+        vol.Optional("minutes", default=0): vol.All(int, vol.Range(min=0, max=60)),
+        vol.Optional("volume"): vol.All(vol.Any(float, int), vol.Range(min=0, max=1)),
+        vol.Optional("media_content_id"): vol.All(str, vol.Length(min=1, max=4096)),
+        vol.Optional("media_content_type"): vol.All(str, vol.Length(min=1, max=128)),
+    }
+)
+@async_response
+@_require_station("station_id")
+async def ws_babyphone_music(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Control sleep music for the authenticated sender only."""
+    result = await _get_manager(hass).babyphones.music(connection, msg)
+    connection.send_result(msg["id"], result)
+
+
+@websocket_command(
+    {
         vol.Required("type"): "chatassistant/babyphone_server",
         vol.Required("name"): vol.All(str, vol.Match(r"^\w[\w .-]{0,47}\Z")),
         vol.Required("data"): SERVER_MESSAGE,
@@ -227,6 +251,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_camera_unlock,
         ws_camera_history,
         ws_babyphone,
+        ws_babyphone_music,
         ws_babyphone_server,
         ws_call_offer,
         ws_renegotiate,

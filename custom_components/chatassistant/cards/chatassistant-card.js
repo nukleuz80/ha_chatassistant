@@ -10593,41 +10593,38 @@ class CaSleepMusic {
 class CaSleepSpeaker {
   constructor(session, settings, update) {
     this.card = session.card;
+    this.token = session.token;
     this.settings = settings;
     this.update = update;
+    this.active = session.speaker === settings.player;
+    if (this.active) update(true);
   }
 
-  async call(service, data = {}) {
-    const hass = this.card._hass;
-    const entity_id = this.settings.player;
-    const player = caSleepPlayer(hass, entity_id);
-    if (!player || ['off', 'unavailable', 'unknown'].includes(player.state)) throw Error();
-    await hass.callService('media_player', service, { entity_id, ...data });
+  async call(action, data = {}) {
+    const ok = await this.card._hass.callWS({
+      type: 'chatassistant/babyphone_music', station_id: this.card._stationId,
+      token: this.token, entity_id: this.settings.player, action, ...data,
+    });
+    if (!ok) throw Error();
   }
 
   error() {
     if (!this.closed) this.update(!!this.active, caT('Lautsprecher nicht verfügbar. Gerät, Medien-ID und Berechtigungen prüfen.'));
   }
 
-  volume() {
-    return this.call('volume_set', { volume_level: this.settings.volume / 100 * (this.ducked ? 0.2 : 1) });
-  }
-
   async play() {
     if (this.active || this.pending || this.stopping || this.closed) return;
     this.pending = true;
-    const { mediaId, mediaType, minutes } = this.settings;
+    const { player, mediaId, mediaType, minutes, volume } = this.settings;
     try {
-      if (!mediaId) throw Error();
-      await this.volume();
-      if (this.closed) return;
-      await this.call('play_media', {
-        media_content_id: mediaId,
+      const state = caSleepPlayer(this.card._hass, player);
+      if (!mediaId || !state || ['off', 'unavailable', 'unknown'].includes(state.state)) throw Error();
+      await this.call('start', {
+        minutes, volume: volume / 100, media_content_id: mediaId,
         media_content_type: mediaType || (mediaId.startsWith('spotify:playlist:') ? 'playlist' : 'music'),
       });
       this.active = true;
-      if (this.closed) return this.stop();
-      if (minutes) this.timer = setTimeout(() => this.stop(), minutes * 60000);
+      if (this.closed) return this.preserve ? undefined : this.stop();
       this.update(true);
     } catch { this.error(); }
     finally { this.pending = false; }
@@ -10635,44 +10632,35 @@ class CaSleepSpeaker {
 
   async setVolume() {
     if (!this.active || this.stopping) return;
-    try { await this.volume(); } catch { this.error(); }
+    try { await this.call('volume', { volume: this.settings.volume / 100 }); }
+    catch { this.error(); }
   }
 
   duck() {
     if (!this.active || !this.settings.duck || this.stopping) return;
-    clearTimeout(this.restore);
-    if (!this.ducked) {
-      this.ducked = true;
-      void this.setVolume();
-    }
-    this.restore = setTimeout(() => {
-      this.ducked = false;
-      void this.setVolume();
-    }, 10000);
+    this.call('duck').catch(() => this.error());
+  }
+
+  stopped(success) {
+    this.active = false;
+    if (!success) this.error();
+    else if (!this.closed) this.update(false);
   }
 
   async stop() {
     if (!this.active || this.stopping) return;
     this.stopping = true;
-    clearTimeout(this.timer);
-    clearTimeout(this.restore);
     try {
-      await this.call('media_stop');
-      this.active = false;
-      if (!this.closed) this.update(false);
+      await this.call('stop');
+      if (this.active) this.stopped(true);
     } catch { this.error(); }
-    finally {
-      if (this.ducked) {
-        this.ducked = false;
-        try { await this.volume(); } catch { this.error(); }
-      }
-      this.stopping = false;
-    }
+    finally { this.stopping = false; }
   }
 
-  close() {
+  close(preserve) {
     this.closed = true;
-    void this.stop();
+    this.preserve = preserve;
+    if (!preserve) void this.stop();
   }
 }
 
@@ -10768,7 +10756,10 @@ class CaBabyScreensaver {
       if (settings.source === 'speaker') void this.music.setVolume();
       save();
     };
-    if (settings.music) void this.music.play();
+    // On reconnect, keep the server's timer, even if it already expired.
+    if (settings.music && (settings.source !== 'speaker' || session.speaker === undefined)) {
+      void this.music.play();
+    }
 
     d.oncancel = event => {
       if (!this.showing) return;
@@ -10815,10 +10806,10 @@ class CaBabyScreensaver {
     this.schedule();
   }
 
-  close() {
+  close(preserve) {
     clearTimeout(this.timer);
     this.panel.onpointerdown = this.panel.onkeydown = this.panel.oninput = this.panel.oncancel = null;
-    this.music.close();
+    this.music.close(preserve);
   }
 }
 
@@ -11503,7 +11494,9 @@ class CaBabyphone {
       };
       ctx.onstatechange = updateStatus;
       updateStatus();
-      if (!await this.send('ready', { token })) return this.fail(session);
+      const ready = await this.send('ready', { token });
+      if (!ready) return this.fail(session);
+      session.speaker = ready.speaker;
       if (this.session !== session) return;
       this.remember(token);
       const info = document.createElement('p');
@@ -11796,6 +11789,7 @@ class CaBabyphone {
     const session = this.session;
     if (!session || e.token !== session.token) return;
     if (e.action === 'stop') return this.close(false);
+    if (e.action === 'music_stopped') return session.saver?.music.stopped?.(e.success);
     if (e.action === 'viewers' && !session.source) {
       const list = session.panel.querySelector('[data-viewers]');
       list.innerHTML = e.viewers.length ? `<strong>${caT('Gemerkte Geräte')}</strong>` : '';
@@ -11926,7 +11920,7 @@ class CaBabyphone {
     for (const peer of this.peers.keys()) this.drop(peer);
     s.stream?.getTracks().forEach(t => t.stop());
     s.cry?.close();
-    s.saver?.close();
+    s.saver?.close(preserve);
     s.input?.disconnect();
     if (s.context) {
       s.context.onstatechange = null;
