@@ -50,7 +50,9 @@ rules:
       die Formularfelder mit deutschen und englischen Übersetzungen,
       die Übernahme bisheriger Kartenwerte ohne automatische Freigabe und
       den Erhalt der Telegram-Kontobindung. Eigene Gesprächsabläufe werden
-      mit Probelauf, Versionskonflikt und Zurücksetzen geprüft.
+      mit Probelauf, Versionskonflikt und Zurücksetzen geprüft. test_custom_flow
+      prüft für HA 2026.2 zusätzlich das Dictionary-Format der Feldselektoren
+      für Schritte und verschachtelte Schlüsselwortregeln.
       test_door_dialog.py prüft die autonome Konfiguration im Klingelprofil
       einschließlich der zweisprachigen Schnellantworten und der Vier-Zeilen-Grenze.
   config-flow:
@@ -269,7 +271,7 @@ rules:
     comment: >-
       Für #524 deckt der gezielte HA-Lauf mit test_door_options.py,
       test_live_doorbell.py, test_door_dialog.py, test_config_flow_steps.py,
-      test_stt_options.py und test_i18n.py alle 312 geänderten ausführbaren
+      test_stt_options.py und test_i18n.py alle 316 geänderten ausführbaren
       Backend-Zeilen ab (Coverage.py, Abgleich mit dem Git-Diff). Der
       Status enthält keine Besuchstexte, Telegram-Daten oder Verbindungsdaten.
       test_family_alerts.py prüft für #500 die kritischen iOS- und Android-Felder,

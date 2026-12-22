@@ -252,6 +252,11 @@ async def test_custom_flow(hass: HomeAssistant) -> None:
     page = await open_editor()
     stale = await open_editor()
     assert page["step_id"] == "door_dialog_edit"
+    # HA 2026.2 needs selector dictionaries before the form is serialized.
+    step_fields = page["data_schema"].schema["steps"].config["fields"]
+    rule_fields = step_fields["rules"]["selector"]["object"]["fields"]
+    for group in (step_fields, rule_fields):
+        assert all(isinstance(field["selector"], dict) for field in group.values())
     fields = page["data_schema"]({})
     fid = page["flow_id"]
     assert fields["steps"] == default["steps"]

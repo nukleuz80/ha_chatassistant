@@ -26,6 +26,7 @@ from homeassistant.helpers.selector import (
     ObjectSelectorConfig,
     ObjectSelectorField,
     SelectOptionDict,
+    Selector,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -280,6 +281,12 @@ def _dialog_steps(labels: dict[str, str]) -> ObjectSelector:
             )
         ),
     }
+    # HA 2026.2 reconstructs each field selector from a dict during validation.
+    # ObjectSelector.serialize() also converts the nested keyword rule fields.
+    for field in fields.values():
+        selector = field["selector"]
+        if isinstance(selector, Selector):
+            field["selector"] = selector.serialize()["selector"]
     return ObjectSelector(
         ObjectSelectorConfig(
             multiple=True,
