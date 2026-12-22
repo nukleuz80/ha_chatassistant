@@ -60,6 +60,8 @@ from ..const import (
     CONF_READ_SKIP_MUTED,
     CONF_READ_TARGETS,
     CONF_SHOW_USER_NAME,
+    CONF_VOICE_CONFIRM,
+    CONF_VOICE_MESSAGES,
     DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
     DEFAULT_ANNOUNCE_TEXT,
     DEFAULT_PUSH_REPLIES,
@@ -393,6 +395,8 @@ class AnnounceOptionsMixin(_OptionsBase):
                     CONF_READ_LONG: int(user_input[CONF_READ_LONG]),
                     CONF_READ_SENDER: bool(user_input[CONF_READ_SENDER]),
                     CONF_READ_SKIP_MUTED: bool(user_input[CONF_READ_SKIP_MUTED]),
+                    CONF_VOICE_MESSAGES: bool(user_input.get(CONF_VOICE_MESSAGES)),
+                    CONF_VOICE_CONFIRM: bool(user_input.get(CONF_VOICE_CONFIRM, True)),
                 }
             )
         schema = vol.Schema(
@@ -427,6 +431,14 @@ class AnnounceOptionsMixin(_OptionsBase):
                 vol.Required(
                     CONF_READ_SKIP_MUTED,
                     default=current.get(CONF_READ_SKIP_MUTED, True),
+                ): bool,
+                vol.Required(
+                    CONF_VOICE_MESSAGES,
+                    default=current.get(CONF_VOICE_MESSAGES, False),
+                ): bool,
+                vol.Required(
+                    CONF_VOICE_CONFIRM,
+                    default=current.get(CONF_VOICE_CONFIRM, True),
                 ): bool,
             }
         )

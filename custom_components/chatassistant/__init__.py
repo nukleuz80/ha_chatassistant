@@ -69,6 +69,7 @@ from .views import (
     ChatAssistantRingtoneView,
     ChatAssistantSnapshotView,
 )
+from .voice_messenger import async_setup_voice
 from .weekly_review import WeeklyReview
 from .ws.calls import refresh_screen_share_settings
 
@@ -269,6 +270,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         review.async_start()
         entry.runtime_data.weekly_review = review
         websocket_xplora.async_track_xplora_messages(hass, entry)
+        if (voice := async_setup_voice(hass, options)) is not None:
+            entry.async_on_unload(voice.async_stop)
     except Exception:
         await _async_cleanup_entry_runtime(hass, entry)
         raise

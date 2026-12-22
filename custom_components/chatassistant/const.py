@@ -326,6 +326,9 @@ CONF_READ_TARGETS = "read_targets"
 CONF_READ_LONG = "read_long_chars"
 CONF_READ_SENDER = "read_sender"
 CONF_READ_SKIP_MUTED = "read_skip_muted"
+# Messengers by voice through Assist (#478)
+CONF_VOICE_MESSAGES = "voice_messages"
+CONF_VOICE_CONFIRM = "voice_confirm"
 DEFAULT_READ_LONG = 300
 
 # Direct chat history on Home Assistant (optional, encrypted with privacy_key or E2EE consent)

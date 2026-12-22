@@ -151,7 +151,20 @@
     "bridge_media_voice": "[Sprachnachricht]",
     "bridge_media_audio": "[Audio]",
     "bridge_media_document": "[Datei]",
-    "bridge_media_sticker": "[Sticker]"
+    "bridge_media_sticker": "[Sticker]",
+    "voice_error": "Das hat nicht geklappt. Versuch es bitte noch einmal.",
+    "voice_no_messenger": "Es ist kein Messenger eingerichtet.",
+    "voice_unknown_contact": "Ich finde keinen Chat mit {name}.",
+    "voice_ambiguous": "Das passt zu mehreren Chats: {names}. Sag bitte den ganzen Namen oder den Messenger dazu.",
+    "voice_no_text": "Was soll ich {name} schreiben? Sag zum Beispiel „Antworte bin gleich da“.",
+    "voice_confirm": "An {name}: „{text}“. Sag „senden“ oder „nicht senden“.",
+    "voice_sent": "Gesendet an {name}.",
+    "voice_cancelled": "Ok, nicht gesendet.",
+    "voice_nothing_pending": "Es wartet keine Nachricht aufs Senden.",
+    "voice_no_context": "Wem soll ich antworten? Lass dir zuerst Nachrichten vorlesen.",
+    "voice_nothing_from": "Von {name} gibt es keine Nachrichten.",
+    "voice_messages_from": "{name}: {text}",
+    "voice_no_new": "Keine neuen Nachrichten."
   },
   "config": {
     "step": {
@@ -1009,12 +1022,16 @@
           "read_long_chars": "Lange Nachricht ab",
           "read_sender": "In Gruppen den Absender nennen",
           "read_skip_muted": "Stummgeschaltete Chats überspringen",
+          "voice_messages": "Messenger per Sprache (Assist)",
+          "voice_confirm": "Vor dem Senden nachfragen",
           "back": "↩ Zurück"
         },
         "data_description": {
           "read_tts_engine": "Leer = Home Assistant Cloud (Nabu Casa), sonst der erste TTS-Dienst. Für eine lokale Stimme Piper (Wyoming) einrichten und hier wählen. Echos sprechen immer mit der Alexa-Stimme. 🌍 Verlässt das Haus: Vorgelesene Nachrichten gehen bei Home Assistant Cloud an Nabu Casa, bei Echos an Amazon; Piper bleibt lokal.",
           "read_targets": "Echos laufen über Alexa Media Player, andere Lautsprecher über die gewählte Stimme.",
-          "read_long_chars": "Längere Nachrichten werden in der Sammel-Ansage nur angelesen; einzeln vorgelesen immer komplett."
+          "read_long_chars": "Längere Nachrichten werden in der Sammel-Ansage nur angelesen; einzeln vorgelesen immer komplett.",
+          "voice_messages": "Sätze wie „Schick eine Nachricht an Anna auf WhatsApp: bin gleich da“, „Was hat Anna geschrieben?“, „Lies meine neuen Nachrichten vor“ und „Antworte …“. ⚠️ Jeder, der mit einem Assist-Gerät spricht, kann dann Nachrichten lesen und senden.",
+          "voice_confirm": "Assist liest die Nachricht vor; erst „senden“ schickt sie ab, „nicht senden“ verwirft sie."
         }
       },
       "announce_review": {
