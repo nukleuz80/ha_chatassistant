@@ -2529,6 +2529,7 @@ class SignalingClient {
       if (this._destroyed) return false;
       this._subscribed = true;
       this._retryDelay = 0;
+      this._onEvent({ event_type: 'babyphone_ready' });
       this._onEvent({ event_type: 'cameras_updated' });
       if (this._registeredOnce && this._hasActiveSession && this._hasActiveSession()) {
         // Back after a lost connection mid-call: the network probably
@@ -10213,7 +10214,6 @@ class CaCryMonitor {
 }
 
 // Send complete descriptions over the authenticated local station channel.
-// No STUN or TURN servers, even if configured for regular calls.
 async function caMonitorDescription(pc, description) {
   await pc.setLocalDescription(description);
   if (pc.iceGatheringState !== 'complete') {
@@ -10237,8 +10237,49 @@ class CaBabyphone {
     this.card = card;
     this.peers = new Map();
     this.alerts = new Map();
-    this.disconnect = () => this.close(false);
-    this.hide = () => this.close();
+    this.disconnect = () => {
+      const s = this.session;
+      if (!s) return;
+      if (s.source) {
+        this.resetViewer(s);
+        s.status.textContent = caT('Verbindung unterbrochen');
+      } else {
+        this.close(false, true);
+        if (this.resumeToken) {
+          const paused = this.paused = this.panel(`<p role="status">${caT('Sender getrennt')}</p>`, () => {
+            if (this.paused !== paused) return;
+            this.remember(null);
+            this.paused = null;
+          });
+          paused.querySelector('[data-close]').textContent = caT('Stoppen');
+        }
+      }
+    };
+    this.hide = () => this.close(!!this.session?.source, true);
+    this.storageKey = 'chatassistant_babyphone_' + card._stationId;
+    try { this.resumeToken = sessionStorage.getItem(this.storageKey); } catch { /* memory only */ }
+  }
+
+  remember(token) {
+    this.resumeToken = token;
+    try {
+      if (token) sessionStorage.setItem(this.storageKey, token);
+      else sessionStorage.removeItem(this.storageKey);
+    } catch { /* storage disabled */ }
+  }
+
+  async reconnect() {
+    if (this.session?.source) return this.connectViewer(this.session);
+    if (this.session || !this.resumeToken) return;
+    const token = this.resumeToken;
+    const paused = this.paused;
+    this.paused = null;
+    paused?.close();
+    try {
+      if (!await this.send('start', { source: this.card._stationId, token })) {
+        if (this.resumeToken === token) this.remember(null);
+      }
+    } catch { /* retry after the next station registration */ }
   }
 
   send(action, data = {}) {
@@ -10271,6 +10312,9 @@ class CaBabyphone {
       .ca-baby .profile {border-bottom:1px solid var(--divider-color)}
       .ca-baby .profile details {padding-inline-start:10px}
       .ca-baby video {width:100%;max-height:55dvh;background:black}
+      .ca-baby video[data-preview] {max-width:14rem;max-height:24dvh}
+      .ca-baby.dark [data-preview] {display:none}
+      .ca-baby select[data-camera] {max-width:100%}
       .ca-baby.dark {background:black;color:#ddd}
       .ca-baby.dark::backdrop {background:black}
       .ca-baby.dark button {background:#292929;color:#ddd}
@@ -10460,6 +10504,54 @@ class CaBabyphone {
     return values.join(' · ');
   }
 
+  observeLocalTrack(s, track) {
+    const changed = () => console.info('[Babyphone] track', track.kind, track.readyState, track.muted);
+    track.onmute = track.onunmute = changed;
+    track.onended = () => { changed(); this.fail(s); };
+    changed();
+  }
+
+  async preview(s) {
+    const video = s.panel.querySelector('[data-preview]');
+    video.muted = true;
+    video.srcObject = s.stream;
+    const toggle = s.panel.querySelector('[data-toggle]');
+    toggle.onchange = () => { video.hidden = !toggle.checked; };
+    const select = s.panel.querySelector('[data-camera]');
+    let cameras;
+    try {
+      cameras = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    } catch { return; }
+    if (this.session !== s || cameras.length < 2) return;
+    cameras.forEach((camera, i) => select.add(new Option(camera.label || caT('Kamera') + ' ' + (i + 1), camera.deviceId)));
+    select.value = s.stream.getVideoTracks()[0].getSettings().deviceId;
+    select.hidden = false;
+    select.onchange = async () => {
+      select.disabled = true;
+      const old = s.stream.getVideoTracks()[0];
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: select.value } } });
+        const track = stream.getVideoTracks()[0];
+        if (this.session !== s) return track.stop();
+        this.observeLocalTrack(s, track);
+        s.stream.removeTrack(old);
+        s.stream.addTrack(track);
+        old.stop();
+        for (const [peer, pc] of this.peers) {
+          const sender = pc.getSenders().find(item => item.track === old);
+          sender?.replaceTrack(track).catch(() => {
+            if (this.peers.get(peer) === pc) void this.event({ action: 'watch', token: s.token, peer });
+          });
+        }
+      } catch {
+        if (this.session === s) {
+          select.value = old.getSettings().deviceId;
+          this.error();
+        }
+      } finally { select.disabled = false; }
+    };
+  }
+
   async start(options) {
     if (this.session) {
       if (options.token && options.token !== this.session.token) {
@@ -10471,13 +10563,16 @@ class CaBabyphone {
     const token = options.token || crypto.randomUUID();
     const session = { token };
     const d = this.open(session, `<p role="status">${caT('Kamera und Mikrofon werden angefordert …')}</p>
+      <video data-preview autoplay muted playsinline aria-label="${caT('Vorschau')}"></video>
+      <label><input data-toggle type="checkbox" checked>${caT('Vorschau')}</label>
+      <select hidden data-camera aria-label="${caT('Kamera wechseln')}"></select>
       <button data-dark>${caT('Dunkelmodus umschalten')}</button>`);
     d.querySelector('[data-close]').textContent = caT('Stoppen');
     d.querySelector('[data-dark]').onclick = () => d.classList.toggle('dark');
     d.classList.toggle('dark', options.dark);
     try {
       const ctx = session.context = new AudioContext();
-      if (!options.token && ctx.state === 'suspended') {
+      if (ctx.state === 'suspended') {
         void ctx.resume().catch(() => { /* offer manual activation below */ });
       }
       if (!options.token && !await this.send('start', { ...options, token })) throw Error();
@@ -10488,7 +10583,10 @@ class CaBabyphone {
         return;
       }
       session.stream = stream;
-      for (const track of stream.getTracks()) track.onended = () => this.fail(session);
+      void this.preview(session);
+      for (const track of stream.getTracks()) {
+        this.observeLocalTrack(session, track);
+      }
       const analyser = ctx.createAnalyser();
       session.input = ctx.createMediaStreamSource(stream);
       session.input.connect(analyser);
@@ -10515,6 +10613,7 @@ class CaBabyphone {
       updateStatus();
       if (!await this.send('ready', { token })) return this.fail(session);
       if (this.session !== session) return;
+      this.remember(token);
       const info = document.createElement('p');
       info.setAttribute('role', 'status');
       info.textContent = caT('Lokale Geräuscherkennung lädt …');
@@ -10565,10 +10664,138 @@ class CaBabyphone {
 
   watch(source, token) {
     if (this.session) return;
-    const session = { source, token };
-    this.open(session, `<p>${caEscape(this.name(source))}</p><video autoplay playsinline controls></video>`);
-    session.timeout = setTimeout(() => this.fail(session), 20000);
-    this.send('watch', { source, token }).then(ok => { if (!ok) this.fail(session); }, () => this.fail(session));
+    const s = { source, token, delay: 1000 };
+    const d = this.open(s, `<p>${caEscape(this.name(source))}</p>
+      <p data-status role="status"></p><video autoplay muted playsinline controls></video>
+      <button data-play hidden>${caT('Abspielen')}</button>
+      <button data-audio>${caT('Ton an')}</button>
+      <button data-retry>${caT('Neu verbinden')}</button>`);
+    s.status = d.querySelector('[data-status]');
+    s.video = d.querySelector('video');
+    s.play = d.querySelector('[data-play]');
+    const audio = d.querySelector('[data-audio]');
+    s.video.muted = true;
+    s.video.onplaying = () => { s.play.hidden = true; };
+    s.video.onvolumechange = () => { audio.hidden = !s.video.muted; };
+    s.play.onclick = () => this.play(s);
+    audio.onclick = () => {
+      s.video.muted = false;
+      void this.play(s);
+    };
+    d.querySelector('[data-retry]').onclick = () => this.connectViewer(s);
+    this.connectViewer(s);
+  }
+
+  async play(s) {
+    const stream = s.video.srcObject;
+    if (!stream) return;
+    try {
+      await s.video.play();
+      if (s.video.srcObject === stream) s.play.hidden = true;
+    } catch {
+      if (s.video.srcObject === stream) s.play.hidden = false;
+    }
+  }
+
+  resetViewer(s) {
+    clearTimeout(s.retry);
+    clearTimeout(s.timeout);
+    clearTimeout(s.noImage);
+    s.noImage = null;
+    s.attempt = null;
+    s.connected = false;
+    this.drop(s.source);
+    s.video.srcObject = null;
+    s.video.onresize = null;
+    s.play.hidden = true;
+  }
+
+  async connectViewer(s) {
+    if (this.session !== s) return;
+    this.resetViewer(s);
+    const attempt = s.attempt = {};
+    s.status.textContent = s.offline ? caT('Sender getrennt') : caT('Verbinde …');
+    s.timeout = setTimeout(() => this.retry(s), 20000);
+    try {
+      const ok = await this.send('watch', { source: s.source, token: s.token });
+      if (!ok && s.attempt === attempt) this.retry(s);
+    } catch {
+      if (s.attempt === attempt) this.retry(s);
+    }
+  }
+
+  retry(s) {
+    this.resetViewer(s);
+    s.status.textContent = s.offline ? caT('Sender getrennt') : caT('Verbindung unterbrochen');
+    s.retry = setTimeout(() => this.connectViewer(s), s.delay);
+    s.delay = Math.min(16000, s.delay * 2);
+  }
+
+  checkVideo(s, pc) {
+    if (this.peers.get(s.source) !== pc || !s.connected) return;
+    const track = s.video.srcObject?.getVideoTracks()[0];
+    if (track && !track.muted && track.readyState === 'live' && s.video.videoWidth) {
+      clearTimeout(s.noImage);
+      s.noImage = null;
+      s.status.textContent = caT('Verbunden');
+    } else if (s.noImage == null) {
+      s.noImage = setTimeout(() => {
+        s.status.textContent = caT('Kein Videobild empfangen');
+      }, 5000);
+    }
+  }
+
+  async logCandidate(pc) {
+    try {
+      const stats = await pc.getStats();
+      stats.forEach(report => {
+        if (report.type !== 'transport') return;
+        const pair = stats.get(report.selectedCandidatePairId);
+        if (pair) console.info('[Babyphone] ICE', stats.get(pair.localCandidateId)?.candidateType,
+          stats.get(pair.remoteCandidateId)?.candidateType);
+      });
+    } catch { /* optional browser diagnostics */ }
+  }
+
+  observePeer(s, peer, pc) {
+    const update = () => {
+      if (this.peers.get(peer) !== pc) return;
+      const ice = pc.iceConnectionState;
+      const state = pc.connectionState;
+      console.info('[Babyphone] ICE', ice, state);
+      if ([ice, state].some(value => value === 'failed' || value === 'disconnected')) {
+        if (s.source) this.retry(s);
+        else this.drop(peer);
+        return;
+      }
+      if (state !== 'connected' && !['connected', 'completed'].includes(ice)) return;
+      void this.logCandidate(pc);
+      if (!s.source || s.connected) return;
+      s.connected = true;
+      s.delay = 1000;
+      clearTimeout(s.timeout);
+      s.status.textContent = caT('Verbunden');
+      this.checkVideo(s, pc);
+    };
+    pc.oniceconnectionstatechange = pc.onconnectionstatechange = update;
+    if (!s.source) return;
+    s.video.onresize = () => this.checkVideo(s, pc);
+    pc.ontrack = ({ track, streams }) => {
+      if (this.peers.get(peer) !== pc) return;
+      const changed = () => {
+        console.info('[Babyphone] track', track.kind, track.readyState, track.muted);
+        this.checkVideo(s, pc);
+      };
+      track.onmute = track.onunmute = track.onended = changed;
+      if (streams[0]) {
+        if (s.video.srcObject !== streams[0]) s.video.srcObject = streams[0];
+      } else {
+        s.video.srcObject ??= new MediaStream();
+        s.video.srcObject.addTrack(track);
+      }
+      changed();
+      void this.play(s);
+    };
   }
 
   async event(e) {
@@ -10633,41 +10860,51 @@ class CaBabyphone {
       } catch { this.error(); }
       return;
     }
+    if (session.source && e.source === session.source) {
+      if (e.action === 'offline') {
+        session.offline = true;
+        return this.retry(session);
+      }
+      if (e.action === 'online') {
+        session.offline = false;
+        return this.connectViewer(session);
+      }
+    }
     const peer = e.peer;
     if (session.source && session.source !== peer) return;
     if (e.action === 'leave') return this.drop(peer);
+    let pc = this.peers.get(peer);
     try {
       if (e.action === 'answer') {
-        await this.peers.get(peer)?.setRemoteDescription({ type: 'answer', sdp: e.sdp });
+        await pc?.setRemoteDescription({ type: 'answer', sdp: e.sdp });
         return;
       }
       if (e.action !== (session.source ? 'offer' : 'watch')) return;
+      if (session.source && !session.attempt) return;
       this.drop(peer);
-      const pc = new RTCPeerConnection({ iceServers: [] });
+      pc = undefined;
+      // Registration and TURN refresh already apply the configured ice_privacy_mode.
+      const iceServers = this.card._webrtc?._iceServers ?? this.card._initialIceServers ?? [];
+      pc = new RTCPeerConnection({ iceServers });
       this.peers.set(peer, pc);
-      pc.onconnectionstatechange = () => {
-        if (this.peers.get(peer) !== pc) return;
-        if (pc.connectionState === 'connected') clearTimeout(session.timeout);
-        if (pc.connectionState === 'failed') {
-          if (session.source) this.fail(session);
-          else this.drop(peer);
-        }
-      };
+      this.observePeer(session, peer, pc);
       if (session.source) {
-        const video = session.panel.querySelector('video');
-        pc.ontrack = ev => { video.srcObject = ev.streams[0]; };
+        session.offline = false;
         await pc.setRemoteDescription({ type: 'offer', sdp: e.sdp });
         const sdp = await caMonitorDescription(pc, await pc.createAnswer());
-        if (this.peers.get(peer) === pc) await this.send('answer', { source: peer, token: e.token, sdp });
+        if (this.peers.get(peer) !== pc) return;
+        if (!await this.send('answer', { source: peer, token: e.token, sdp })) throw Error();
       } else {
         for (const track of session.stream.getTracks()) {
           pc.addTransceiver(track, { direction: 'sendonly', streams: [session.stream] });
         }
         const sdp = await caMonitorDescription(pc, await pc.createOffer());
-        if (this.peers.get(peer) === pc) await this.send('offer', { peer, token: e.token, sdp });
+        if (this.peers.get(peer) !== pc) return;
+        if (!await this.send('offer', { peer, token: e.token, sdp })) throw Error();
       }
     } catch {
-      if (session.source) this.fail(session);
+      if (this.session !== session || this.peers.get(peer) !== pc) return;
+      if (session.source) this.retry(session);
       else this.drop(peer);
     }
   }
@@ -10679,18 +10916,24 @@ class CaBabyphone {
   }
 
   drop(peer) {
-    this.peers.get(peer)?.close();
+    const pc = this.peers.get(peer);
     this.peers.delete(peer);
+    pc?.close();
   }
 
-  close(notify = true) {
+  close(notify = true, preserve = false) {
     const s = this.session;
+    if (!preserve && !s?.source) {
+      this.remember(null);
+      this.paused?.close();
+      this.paused = null;
+    }
     if (!s) return;
     this.session = null;
     this.connection.removeEventListener('disconnected', this.disconnect);
     window.removeEventListener('pagehide', this.hide);
     clearInterval(s.timer);
-    clearTimeout(s.timeout);
+    if (s.source) this.resetViewer(s);
     for (const peer of this.peers.keys()) this.drop(peer);
     s.stream?.getTracks().forEach(t => t.stop());
     s.cry?.close();
@@ -10700,7 +10943,7 @@ class CaBabyphone {
     s.panel.close();
     if (notify) this.send(s.source ? 'leave' : 'stop', {
       token: s.token, ...(s.source ? { source: s.source } : {}),
-    }).catch(() => { /* disconnect also clears the server session */ });
+    }).catch(() => { /* server expires disconnected senders */ });
   }
 }
 
@@ -11659,6 +11902,9 @@ class ChatAssistantCard extends HTMLElement {
 
   _onSignalingEvent(event) {
     switch (event.event_type) {
+      case 'babyphone_ready':
+        void this._babyphoneController().reconnect();
+        break;
       case 'babyphone':
         void this._babyphoneController().event(event);
         break;
@@ -30804,6 +31050,14 @@ function caEnTexts() {
     'Weitere Rückmeldungen für die Prüfung nötig.': 'More feedback is needed for validation.',
     'Keine auswertbaren Fenster vorhanden.': 'No usable windows available.',
     'Geräuschwächter starten': 'Start sound monitor',
+    'Verbinde …': 'Connecting …',
+    'Verbunden': 'Connected',
+    'Kein Videobild empfangen': 'No video received',
+    'Sender getrennt': 'Sender disconnected',
+    'Verbindung unterbrochen': 'Connection lost',
+    'Ton an': 'Enable audio',
+    'Abspielen': 'Play',
+    'Neu verbinden': 'Reconnect',
     'Babyphone nicht verfügbar. Verbindung und Browserfreigaben prüfen.': 'Baby monitor unavailable. Check your connection and browser permissions.',
     'Kamera und Mikrofon werden angefordert …': 'Requesting camera and microphone …',
     'Dunkelmodus umschalten': 'Toggle dark mode',

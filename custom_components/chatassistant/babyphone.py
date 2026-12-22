@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from .session_manager import SessionManager
 
 _LOGGER = logging.getLogger(__name__)
+RECONNECT_GRACE = 120
 SIGNAL_MONITOR = f"{DOMAIN}_babyphone"
 CRY_THRESHOLDS = {"low": 0.30, "medium": 0.20, "high": 0.15}
 PROFILES = ("baby", "dog", "cat", "mouse", "alarm", "custom")
@@ -159,6 +160,7 @@ class Monitor:
     token: str
     targets: set[str]
     options: dict[str, Any]
+    owners: dict[str, str]
     pending: asyncio.TimerHandle | None = None
     ready: bool = False
     sleeping: bool = False
@@ -246,6 +248,7 @@ class Babyphones:
             for source, session in self.sessions.items():
                 if session.learning and session.ready:
                     self._send(
+                        session,
                         source,
                         "weights",
                         token=session.token,
@@ -265,6 +268,7 @@ class Babyphones:
         session.ticket = uuid4().hex
         session.label = label
         self._send(
+            session,
             source,
             "collect",
             token=session.token,
@@ -336,7 +340,19 @@ class Babyphones:
             )
         )
 
-    def _send(self, station: str, action: str, **data: Any) -> None:
+    def _owns(self, session: Monitor, key: str) -> bool:
+        """A different user may register the same ID after disconnect."""
+        station = self.manager.get_station(key)
+        return bool(
+            station
+            and not station.is_remote
+            and station.user_id
+            and station.user_id == session.owners.get(key)
+        )
+
+    def _send(self, session: Monitor, station: str, action: str, **data: Any) -> None:
+        if not self._owns(session, station):
+            return
         self.manager.send_to_station(
             station, {"event_type": "babyphone", "action": action, **data}
         )
@@ -356,10 +372,12 @@ class Babyphones:
             for profile in options["detect"]
             for key in profiles.get(profile, {}).get("targets", options["targets"])
         }
+        owners = {}
         for key in targets | {source}:
             station = self.manager.get_station(key)
             if (
                 not station
+                or not station.user_id
                 or station.is_remote
                 or not station.connection
                 or station.subscription_id is None
@@ -369,6 +387,7 @@ class Babyphones:
                     translation_key="unknown_station",
                     translation_placeholders={"station_id": key},
                 )
+            owners[key] = station.user_id
         if source in targets:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="self_call"
@@ -384,6 +403,7 @@ class Babyphones:
             token or uuid4().hex,
             targets,
             options,
+            owners,
             learning="baby" in options["detect"]
             and (not token or options.get("learning", False)),
         )
@@ -407,32 +427,39 @@ class Babyphones:
         # Older cards and unanswered browser permission prompts never send ready.
         session.pending = self.manager.hass.loop.call_later(60, self.stop, source)
         if not token:
-            self._send(
-                source,
-                "start",
-                token=session.token,
-                detect=options["detect"],
-                priority=options["priority"],
-                profiles={
-                    name: {
-                        k: v
-                        for k, v in config.items()
-                        if k in ("duration", "cooldown", "min_score", "classes")
-                    }
-                    for name, config in profiles.items()
-                },
-                **{
-                    k: options[k]
-                    for k in (
-                        "sensitivity",
-                        "cry_sensitivity",
-                        "cry_prefilter",
-                        "duration",
-                        "dark",
-                        "cooldown",
-                    )
-                },
-            )
+            self._request_capture(source, session)
+
+    def _request_capture(self, source: str, session: Monitor) -> None:
+        """Send only browser settings, never external notification routes."""
+        options = session.options
+        profiles = options["profiles"]
+        self._send(
+            session,
+            source,
+            "start",
+            token=session.token,
+            detect=options["detect"],
+            priority=options["priority"],
+            profiles={
+                name: {
+                    k: v
+                    for k, v in config.items()
+                    if k in ("duration", "cooldown", "min_score", "classes")
+                }
+                for name, config in profiles.items()
+            },
+            **{
+                k: options[k]
+                for k in (
+                    "sensitivity",
+                    "cry_sensitivity",
+                    "cry_prefilter",
+                    "duration",
+                    "dark",
+                    "cooldown",
+                )
+            },
+        )
 
     def stop(self, source: str) -> None:
         """Revoke grants and close both ends, including pending captures."""
@@ -444,7 +471,7 @@ class Babyphones:
             if session.pending:
                 session.pending.cancel()
             for key in session.targets | {source}:
-                self._send(key, "stop", source=source, token=session.token)
+                self._send(session, key, "stop", source=source, token=session.token)
             if not self.sessions and self.noise:
                 self.noise.cancel()
                 self.noise = None
@@ -452,29 +479,22 @@ class Babyphones:
             async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
 
     def disconnect(self, station: str, *, sleeping: bool = False) -> None:
-        """Never pass a viewing grant on to a replacement connection."""
+        """Keep verified grants, but tear down the interrupted media path."""
         session = self.sessions.get(station)
-        if (
-            sleeping
-            and session
-            and any(
-                self.frigate(session, p)[1] == "trigger"
-                for p in session.options["detect"]
-            )
-            and (session.ready or session.sleeping)
-        ):
-            # Keep alert routes only. No stream access until a fresh start.
+        if session and session.ready:
             session.sleeping = True
             session.ready = False
+            session.pending = self.manager.hass.loop.call_later(
+                RECONNECT_GRACE, self.stop, station
+            )
             for key in session.targets:
-                self._send(key, "stop", source=station, token=session.token)
+                self._send(session, key, "offline", source=station, token=session.token)
             async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
-        else:
+        elif session and not session.sleeping:
             self.stop(station)
         for source, session in self.sessions.items():
             if station in session.targets:
-                session.targets.remove(station)
-                self._send(source, "leave", peer=station, token=session.token)
+                self._send(session, source, "leave", peer=station, token=session.token)
 
     async def command(self, msg: dict[str, Any], *, admin: bool = False) -> Any:
         """Handle a command from a verified local station."""
@@ -483,11 +503,25 @@ class Babyphones:
             return {
                 key: s.token
                 for key, s in self.sessions.items()
-                if s.ready and sender in s.targets
+                if s.ready and sender in s.targets and self._owns(s, sender)
             }
         token = msg.get("token")
         if not token:
             return False
+        # A start naming the source only resumes an existing reservation.
+        # Never create a new capture from an expired tab token.
+        if action == "start" and "source" in msg:
+            previous = self.sessions.get(sender)
+            if (
+                msg["source"] != sender
+                or not previous
+                or not previous.sleeping
+                or previous.token != token
+                or not self._owns(previous, sender)
+            ):
+                return False
+            self._request_capture(sender, previous)
+            return True
         if action == "start":
             if any(s.token == token for s in self.sessions.values()):
                 return False
@@ -499,7 +533,7 @@ class Babyphones:
             return True
         source = msg.get("source", sender)
         session = self.sessions.get(source)
-        if not session or session.sleeping or session.token != token:
+        if not session or session.token != token or not self._owns(session, sender):
             return False
         if (
             session.ready
@@ -551,6 +585,10 @@ class Babyphones:
                 session.pending.cancel()
                 session.pending = None
                 session.ready = True
+                if session.sleeping:
+                    session.sleeping = False
+                    for key in session.targets:
+                        self._send(session, key, "online", source=source, token=token)
                 async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
                 return True
             if session.ready and action == "noise":
@@ -600,12 +638,14 @@ class Babyphones:
         ):
             peer = source
             if action == "watch" and session.learning and session.can_train(sender):
-                self._send(sender, "learning", token=token)
+                self._send(session, sender, "learning", token=token)
         else:
             return False
         if action in ("offer", "answer") and not msg.get("sdp"):
             return False
-        self._send(peer, action, peer=sender, token=token, sdp=msg.get("sdp"))
+        if action != "leave" and not self._owns(session, peer):
+            return False
+        self._send(session, peer, action, peer=sender, token=token, sdp=msg.get("sdp"))
         return True
 
     def _clear_noise(self) -> None:
@@ -663,10 +703,15 @@ class Babyphones:
         ):
             session.alert_id = alert_id = uuid4().hex
             self._send(
-                source, "snapshot", token=session.token, alert_id=session.alert_id
+                session,
+                source,
+                "snapshot",
+                token=session.token,
+                alert_id=session.alert_id,
             )
         for key in session.targets.intersection(opts["targets"]):
             self._send(
+                session,
                 key,
                 "alert",
                 profile=profile,

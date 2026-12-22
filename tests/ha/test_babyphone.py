@@ -101,7 +101,17 @@ async def test_monitor(hass: HomeAssistant, hass_ws_client: Any) -> None:
         assert sum(e["action"] == "alert" for e in card.of("babyphone")) == count
     manager.unregister_station("st_b")
     replacement = await _card(hass_ws_client, "st_b", "new")
-    assert await command(replacement, "list") == {}
+    assert await command(replacement, "list") == {"st_a": token}
+    for _ in range(2):
+        assert await command(replacement, "watch", source="st_a", token=token)
+        assert await command(replacement, "leave", source="st_a", token=token)
+    with patch.object(manager.get_station("st_b"), "user_id", "other"):
+        assert await command(replacement, "list") == {}
+        assert not await command(replacement, "watch", source="st_a", token=token)
+        assert not await command(a, "offer", peer="st_b", token=token, sdp="offer")
+        manager.babyphones.disconnect("st_a")
+        await replacement.drain()
+        assert all(e["action"] != "offline" for e in replacement.of("babyphone"))
     await control(False)
     assert not active.is_on and not sound.is_on
     assert not await command(a, "ready", token=token)
@@ -110,6 +120,51 @@ async def test_monitor(hass: HomeAssistant, hass_ws_client: Any) -> None:
     assert await command(a, "noise", token="new")
     assert len(calls) == 6
     assert await command(a, "stop", token="new")
+
+
+@pytest.mark.parametrize("register_again", [False, True])
+async def test_monitor_resume(
+    hass: HomeAssistant, hass_ws_client: Any, register_again: bool
+) -> None:
+    """Only the original sender may resume before the deadline."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    a = await _card(hass_ws_client, "st_a", "A")
+    b = await _card(hass_ws_client, "st_b", "B")
+    assert await command(a, "start", token="live", targets=["st_b"], duration=4)
+    assert await command(a, "ready", token="live")
+    if register_again:
+        manager.unregister_station("st_a")
+    else:
+        manager.babyphones.disconnect("st_a")
+    session = manager.babyphones.sessions["st_a"]
+    expiry = session.pending
+    assert expiry.when() - hass.loop.time() == pytest.approx(120, abs=1)
+    assert not await command(b, "watch", source="st_a", token="live")
+    assert b.of("babyphone")[-1]["action"] == "offline"
+    assert not await command(b, "start", source="st_a", token="live")
+    if register_again:
+        a = await _card(hass_ws_client, "st_a", "A")
+    with patch.object(manager.get_station("st_a"), "user_id", "other"):
+        assert not await command(a, "start", source="st_a", token="live")
+        assert not await command(a, "ready", token="live")
+    assert not await command(a, "start", source="st_a", token="stale")
+    assert await command(a, "start", source="st_a", token="live")
+    assert a.of("babyphone")[-1]["duration"] == 4
+    assert await command(a, "ready", token="live")
+    assert expiry.cancelled()
+    await b.drain()
+    assert b.of("babyphone")[-1]["action"] == "online"
+    assert await command(b, "watch", source="st_a", token="live")
+    with patch.object(babyphone, "RECONNECT_GRACE", 0):
+        manager.unregister_station("st_a")
+    await hass.async_block_till_done()
+    await b.drain()
+    assert not manager.babyphones.sessions
+    assert b.of("babyphone")[-1]["action"] == "stop"
+    a = await _card(hass_ws_client, "st_a", "A")
+    assert not await command(a, "start", source="st_a", token="live")
+    assert not manager.babyphones.sessions
 
 
 async def test_monitor_disconnect(hass: HomeAssistant, hass_ws_client: Any) -> None:
