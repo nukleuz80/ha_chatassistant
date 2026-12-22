@@ -8008,6 +8008,59 @@ const CA_CAMERA_CSS = `
   }
 `;
 
+const CA_DOORBELL_CSS = `
+  .doorbell-panel { pointer-events: auto; width: min(760px, 100%); }
+  .doorbell-head { display: flex; align-items: center; gap: 10px; padding: 16px; }
+  .doorbell-head ha-icon { --mdc-icon-size: 24px; color: var(--ca-primary-text); }
+  .doorbell-title { flex: 1; min-width: 0; font-size: 1.15rem; font-weight: 500; }
+  .doorbell-clock { color: var(--secondary-text-color); font-size: var(--ca-fs-sm); font-variant-numeric: tabular-nums; }
+  .doorbell-media {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    background: #000;
+  }
+  .doorbell-poster, .doorbell-player {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+  }
+  .doorbell-poster { object-fit: cover; transition: opacity .25s ease; }
+  .doorbell-player { z-index: 1; opacity: 0; transition: opacity .25s ease; }
+  .doorbell-player webrtc-camera { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+  .doorbell-media[data-phase="live"] .doorbell-player { opacity: 1; }
+  .doorbell-media[data-phase="live"] .doorbell-poster { opacity: 0; }
+  .doorbell-status {
+    position: absolute; left: 10px; bottom: 10px; z-index: 3;
+    max-width: calc(100% - 20px);
+    box-sizing: border-box; border-radius: var(--ca-r-sm);
+    background: var(--card-background-color); color: var(--primary-text-color);
+    font-size: var(--ca-fs-sm);
+  }
+  .doorbell-status-text, .doorbell-play {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; min-width: 44px; padding: 0 10px; cursor: pointer;
+  }
+  .doorbell-play {
+    border: 0; background: transparent; color: var(--ca-primary-text);
+    font: inherit; text-decoration: underline;
+  }
+  .doorbell-actions, .ring-actions {
+    display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px;
+  }
+  ${CA_CAMERA_CSS}
+`;
+
+function caDoorbellHeadHtml(icon, title, status = '') {
+  return `<div class="doorbell-head">
+    <ha-icon icon="${icon}" aria-hidden="true"></ha-icon>
+    <span class="doorbell-title">${caEscape(title)}</span>
+    <span class="doorbell-clock" role="status">${status}</span>
+  </div>`;
+}
+
+function caCameraTilesHtml(tiles, options = '') {
+  return `<div class="ca-set-group"><div class="ca-camera-tiles">${tiles}</div>${options}</div>`;
+}
+
 function caCameraTalkHtml(canTalk) {
   if (!window.AudioContext || !navigator.mediaDevices?.getUserMedia) return '';
   return `<button type="button" class="ca-quick-tile" id="cameraTalk" aria-pressed="false" ${canTalk ? '' : 'hidden'}>
@@ -8020,15 +8073,11 @@ function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false
       <div class="ca-section-title">${doorbell ? caT('Gegensprechen') : caT('Zuhören')}
         ${doorbell ? `<small class="ca-listen-option">${caT('Experimentell')}</small>` : ''}
       </div>
-      <div class="ca-set-group">
-        <div class="ca-camera-tiles">
-          <button type="button" class="ca-quick-tile" id="cameraSound" aria-pressed="false" hidden disabled>
-            <ha-icon icon="mdi:volume-off"></ha-icon>${caT('Zuhören')}</button>
-          ${talk}
-        </div>
-        ${doorbell ? `<div class="ca-set-row ca-listen-option">${caT('Halb-Duplex')}
-          <ha-switch id="cameraHalfDuplex" aria-label="${caT('Halb-Duplex')}"></ha-switch></div>` : ''}
-      </div>
+      ${caCameraTilesHtml(`
+        <button type="button" class="ca-quick-tile" id="cameraSound" aria-pressed="false" hidden disabled>
+          <ha-icon icon="mdi:volume-off"></ha-icon>${caT('Zuhören')}</button>
+        ${talk}`, doorbell ? `<div class="ca-set-row ca-listen-option">${caT('Halb-Duplex')}
+          <ha-switch id="cameraHalfDuplex" aria-label="${caT('Halb-Duplex')}"></ha-switch></div>` : '')}
     </section>
     ${quick ? `<section>
       <div class="ca-section-title">${caT('Kurzantworten')}</div>
@@ -8755,12 +8804,8 @@ class ChatAssistantDock extends HTMLElement {
           padding: 16px;
           background: transparent;
         }
-        .doorbell-panel { pointer-events: auto; width: min(760px, 100%); }
+        ${CA_DOORBELL_CSS}
         .dock-doorbell-layer.compact .doorbell-panel { width: min(360px, 100%); }
-        .doorbell-head { display: flex; align-items: center; gap: 10px; padding: 16px; }
-        .doorbell-head ha-icon { --mdc-icon-size: 24px; color: var(--ca-primary-text); }
-        .doorbell-title { flex: 1; min-width: 0; font-size: 1.15rem; font-weight: 500; }
-        .doorbell-clock { color: var(--secondary-text-color); font-size: var(--ca-fs-sm); font-variant-numeric: tabular-nums; }
         .doorbell-tabs { display: flex; padding: 0 12px; overflow-x: auto; }
         .doorbell-tab {
           min-height: 44px; min-width: 44px; flex-shrink: 0; border: 0; border-bottom: 2px solid transparent;
@@ -8768,39 +8813,6 @@ class ChatAssistantDock extends HTMLElement {
           cursor: pointer; font: inherit; font-size: var(--ca-fs-sm);
         }
         .doorbell-tab.active { border-color: var(--primary-color); color: var(--ca-primary-text); }
-        .doorbell-media {
-          position: relative;
-          aspect-ratio: 4 / 3;
-          overflow: hidden;
-          background: #000;
-        }
-        .doorbell-poster, .doorbell-player {
-          position: absolute; inset: 0; width: 100%; height: 100%;
-        }
-        .doorbell-poster { object-fit: cover; transition: opacity .25s ease; }
-        .doorbell-player { z-index: 1; opacity: 0; transition: opacity .25s ease; }
-        .doorbell-player webrtc-camera { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
-        .doorbell-media[data-phase="live"] .doorbell-player { opacity: 1; }
-        .doorbell-media[data-phase="live"] .doorbell-poster { opacity: 0; }
-        .doorbell-status {
-          position: absolute; left: 10px; bottom: 10px; z-index: 3;
-          max-width: calc(100% - 20px);
-          box-sizing: border-box; border-radius: var(--ca-r-sm);
-          background: var(--card-background-color); color: var(--primary-text-color);
-          font-size: var(--ca-fs-sm);
-        }
-        .doorbell-status-text, .doorbell-play {
-          display: inline-flex; align-items: center; justify-content: center;
-          min-height: 44px; min-width: 44px; padding: 0 10px; cursor: pointer;
-        }
-        .doorbell-play {
-          border: 0; background: transparent; color: var(--ca-primary-text);
-          font: inherit; text-decoration: underline;
-        }
-        .doorbell-actions, .ring-actions {
-          display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px;
-        }
-        ${CA_CAMERA_CSS}
         #doorVisit:not(:empty), #ringTalkback:has(button:not([hidden])) { padding: 8px; }
         #ringTalkback .ca-camera-tiles button { flex-direction: row; min-height: 48px; }
         #doorVisit [role=log] {
@@ -9348,11 +9360,7 @@ class ChatAssistantDock extends HTMLElement {
     if (!layer || !this._doorbell) return;
     layer.innerHTML = `
       <div class="doorbell-panel">
-        <div class="doorbell-head">
-          <ha-icon icon="mdi:doorbell-video"></ha-icon>
-          <span class="doorbell-title">${caEscape(this._doorbell.title || this._doorbellName())}</span>
-          <span class="doorbell-clock">${caT('Es klingelt')}</span>
-        </div>
+        ${caDoorbellHeadHtml('mdi:doorbell-video', this._doorbell.title || this._doorbellName(), caT('Es klingelt'))}
         <div class="doorbell-tabs" id="doorbellTabs"></div>
         <div class="doorbell-media" data-phase="poster">
           <img class="doorbell-poster" alt="${caT('Türklingel Kamera')}">
@@ -10269,16 +10277,15 @@ class CaBabyphone {
       if (!s) return;
       if (s.source) {
         this.resetViewer(s);
-        s.status.textContent = caT('Verbinde wieder …');
+        this.viewerStatus(s, caT('Verbinde wieder …'));
       } else {
         this.close(false, true);
         if (this.resumeToken) {
-          const paused = this.paused = this.panel(`<p role="status">${caT('Sender getrennt')}</p>`, () => {
+          const paused = this.paused = this.panel(`<p class="baby-body" role="status">${caT('Sender getrennt')}</p>`, () => {
             if (this.paused !== paused) return;
             this.remember(null);
             this.paused = null;
-          });
-          paused.querySelector('[data-close]').textContent = caT('Stoppen');
+          }, { stop: true });
         }
       }
     };
@@ -10388,45 +10395,69 @@ class CaBabyphone {
     return this.card._stations.find(s => s.station_id === id)?.name || id;
   }
 
-  panel(html, onClose = () => {}) {
+  panel(html, onClose = () => {}, { title, stop = false } = {}) {
+    // Keep the modal independent of card rerenders, with the same scoped styles as the dock.
+    const host = document.createElement('div');
+    const root = host.attachShadow({ mode: 'open' });
+    caUiStyle(root);
     const d = document.createElement('dialog');
-    d.className = 'ca-baby';
-    d.setAttribute('aria-label', caT('Babyphone und Geräuschwächter (experimentell)'));
+    const name = caT('Babyphone und Geräuschwächter (experimentell)');
+    d.className = 'doorbell-panel ca-baby';
+    d.setAttribute('aria-label', title ? name + ' · ' + title : name);
     d.innerHTML = `<style>
-      dialog.ca-baby {max-width:min(90vw,32rem);box-sizing:border-box;max-height:92dvh;
-        border:0;border-radius:16px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#222)}
-      .ca-baby::backdrop {background:#0009}
-      .ca-baby label,.ca-baby button {display:flex;align-items:center;gap:8px;min-height:44px}
-      .ca-baby button {cursor:pointer;padding:0 16px;margin:6px 0;border:0;border-radius:10px;
-        background:var(--primary-color,#05689d);color:var(--text-primary-color,#fff);font:inherit}
-      .ca-baby input {accent-color:var(--primary-color);max-width:40%;margin-left:auto}
-      .ca-baby select,.ca-baby input[type=range] {min-height:44px;margin-left:auto}
-      .ca-baby input[type=number],.ca-baby input[name=classes] {width:6em;min-height:44px}
-      .ca-baby fieldset {min-width:0;border:1px solid var(--divider-color);border-radius:8px}
-      .ca-baby summary {cursor:pointer;min-height:44px;line-height:44px}
-      .ca-baby [hidden] {display:none}
-      .ca-baby .profile {border-bottom:1px solid var(--divider-color)}
-      .ca-baby .profile details {padding-inline-start:10px}
-      .ca-baby audio,.ca-baby [data-push] select {max-width:100%}
-      .ca-baby [data-push] {flex-wrap:wrap}
-      .ca-baby video {width:100%;max-height:55dvh;background:black}
-      .ca-baby video[data-preview] {max-width:14rem;max-height:24dvh}
-      .ca-baby.dark [data-preview] {display:none}
-      .ca-baby select[data-camera] {max-width:100%}
-      .ca-baby.dark {background:black;color:#ddd}
-      .ca-baby.dark::backdrop {background:black}
-      .ca-baby.dark button {background:#292929;color:#ddd}
-    </style><strong>${caT('Babyphone und Geräuschwächter (experimentell)')}</strong>${html}
-      <button type="button" data-close>${caT('Schließen')}</button>`;
-    document.body.appendChild(d);
+      ${CA_DOORBELL_CSS}
+      dialog.ca-baby {max-width:calc(100vw - 36px);padding:0;
+        font-family:var(--paper-font-body1_-_font-family,Roboto,system-ui,sans-serif)}
+      .ca-baby::backdrop {background:rgba(0,0,0,.5)}
+      .doorbell-clock {max-width:45%;text-align:end}
+      .doorbell-media {width:100%;max-height:55dvh}
+      @media (max-height:620px) { .doorbell-media {max-height:32dvh} }
+      .doorbell-status-text {cursor:default}
+      .baby-body {padding:0 12px}
+      .baby-body p {margin:8px 0}
+      .baby-body label {display:flex;align-items:center;gap:8px;min-height:44px}
+      .baby-body input {accent-color:var(--primary-color);max-width:40%;margin-left:auto}
+      .baby-body select,.baby-body input[type=range] {min-height:44px;margin-left:auto;max-width:100%}
+      .baby-body input[type=number],.baby-body input[name=classes] {width:6em;min-height:44px}
+      .baby-body fieldset {min-width:0;border:1px solid var(--divider-color);border-radius:var(--ca-r-sm)}
+      .baby-body summary {cursor:pointer;min-height:44px;line-height:44px}
+      .baby-body .profile {border-bottom:1px solid var(--divider-color)}
+      .baby-body .profile details {padding-inline-start:10px}
+      .baby-body label:has([data-picture],[data-toggle]),.baby-body [data-push] {font-size:var(--ca-fs-sm)}
+      .baby-body [data-picture],.baby-body [data-toggle] {order:1}
+      .baby-body [data-push] select {min-width:44px;max-width:50%}
+      .baby-body .doorbell-btn,.baby-body .ring-reply {margin:4px 0;max-width:100%}
+      .ca-camera-actions {padding:8px}
+      .ca-camera-tiles label {display:flex;align-items:center;flex-direction:column;cursor:pointer;text-align:center;
+        font-size:var(--ca-fs-sm);gap:4px}
+      .ca-camera-actions .ca-camera-tiles label button {
+        width:48px;min-height:48px;border-radius:50%;--mdc-icon-size:24px}
+      .ca-baby [hidden],.ca-camera-tiles label:has(button[hidden]),
+      .doorbell-media:has([data-preview][hidden]),.dark .doorbell-media {display:none}
+      .dark {background:black;color:#ddd;--card-background-color:#292929;
+        --primary-text-color:#ddd;--ca-primary-text:#ddd;color-scheme:dark}
+      .dark::backdrop {background:black}
+      .dark button {background:#292929;color:#ddd}
+    </style>
+    ${caDoorbellHeadHtml('mdi:baby-face-outline', title || name)}
+    ${html}
+    <div class="doorbell-actions">
+      <button type="button" class="doorbell-btn close" data-close>
+        <ha-icon icon="${stop ? 'mdi:stop' : 'mdi:close'}" aria-hidden="true"></ha-icon>
+        ${stop ? caT('Stoppen') : caT('Schließen')}
+      </button>
+    </div>`;
+    root.appendChild(d);
+    document.body.appendChild(host);
     d.querySelector('[data-close]').onclick = () => d.close();
-    d.onclose = () => { d.remove(); onClose(); };
+    d.onclose = () => { host.remove(); onClose(); };
     d.showModal();
+    d.focus();
     return d;
   }
 
   error() {
-    this.panel(`<p role="alert">${caT('Babyphone nicht verfügbar. Verbindung und Browserfreigaben prüfen.')}</p>`);
+    this.panel(`<p class="baby-body" role="alert">${caT('Babyphone nicht verfügbar. Verbindung und Browserfreigaben prüfen.')}</p>`);
   }
 
   async menu() {
@@ -10442,8 +10473,8 @@ class CaBabyphone {
       !s.is_remote && s.online !== false && s.status !== 'offline');
     const stationInputs = name => stations.map(s => `
       <label>${caEscape(s.name)}<input type="checkbox" name="${name}" value="${caEscape(s.station_id)}"></label>`).join('');
-    const d = this.panel(`
-      ${Object.keys(sources).map(id => `<button data-watch="${caEscape(id)}">${caT('Ansehen und hören')} · ${caEscape(this.name(id))}</button>`).join('')}
+    const d = this.panel(`<div class="baby-body">
+      ${Object.keys(sources).map(id => `<button class="doorbell-btn" data-watch="${caEscape(id)}">${caT('Ansehen und hören')} · ${caEscape(this.name(id))}</button>`).join('')}
       <form>
         <p>${caT('Kamera und Mikrofon hier einschalten. Diese Stationen dürfen zusehen und klingeln bei Geräuschen.')}</p>
         ${stationInputs('targets')}
@@ -10473,9 +10504,9 @@ class CaBabyphone {
         <label>${caT('Mindestdauer (s)')}<input required type="number" name="duration" min="1" max="30" value="2"></label>
         <label>${caT('Alarmpause (s)')}<input required type="number" name="cooldown" min="5" max="3600" value="60"></label>
         <label>${caT('Bildschirm abdunkeln')}<input type="checkbox" name="dark"></label>
-        <button type="submit">${caT('Geräuschwächter starten')}</button>
+        <button class="doorbell-btn" type="submit">${caT('Geräuschwächter starten')}</button>
       </form>
-      ${this.card._hass.user?.is_admin ? `<button data-reset>${caT('Gelerntes zurücksetzen')}</button>` : ''}`);
+      ${this.card._hass.user?.is_admin ? `<button class="ring-reply" data-reset>${caT('Gelerntes zurücksetzen')}</button>` : ''}</div>`);
     const reset = d.querySelector('[data-reset]');
     if (reset) reset.onclick = async () => {
       if (!window.confirm(caT('Alle Beispiele und persönlichen Gewichte löschen?'))) return;
@@ -10553,12 +10584,22 @@ class CaBabyphone {
     window.addEventListener('pagehide', this.hide);
     session.panel = this.panel(html, () => {
       if (this.session === session) this.close();
-    });
+    }, session.source ? { title: this.name(session.source) } : { stop: true });
     return session.panel;
   }
 
+  actions(tiles) {
+    return `<div class="ca-camera-actions">${caCameraTilesHtml(tiles)}</div>`;
+  }
+
+  tile(attributes, icon, label) {
+    return `<label><button type="button" class="ca-quick-tile" ${attributes} aria-label="${label}">
+      <ha-icon icon="mdi:${icon}" aria-hidden="true"></ha-icon></button><span>${label}</span></label>`;
+  }
+
   ratings() {
-    return `<button data-yes>${caT('Stimmt')}</button><button data-no>${caT('Fehlalarm')}</button>`;
+    return this.actions(this.tile('data-yes', 'check', caT('Stimmt')) +
+      this.tile('data-no', 'close', caT('Fehlalarm')));
   }
 
   bindRatings(panel, { source, token, alert_id }, done) {
@@ -10574,8 +10615,8 @@ class CaBabyphone {
 
   missed(session) {
     if (session.missed) return;
-    const button = session.missed = document.createElement('button');
-    button.textContent = caT('Weinen wurde übersehen');
+    const button = session.missed = session.panel.querySelector('[data-missed]');
+    button.hidden = false;
     button.onclick = async () => {
       const { token, source } = session;
       try {
@@ -10584,7 +10625,6 @@ class CaBabyphone {
         setTimeout(() => { button.disabled = false; }, 10000);
       } catch { this.error(); }
     };
-    session.panel.querySelector('[data-close]').before(button);
   }
 
   async capture(session) {
@@ -10666,13 +10706,18 @@ class CaBabyphone {
     if (!options.token && !globalThis.crypto?.randomUUID) return this.error();
     const token = options.token || crypto.randomUUID();
     const session = { token };
-    const d = this.open(session, `<p role="status">${caT('Kamera und Mikrofon werden angefordert …')}</p>
-      <video data-preview autoplay muted playsinline aria-label="${caT('Vorschau')}"></video>
-      <label><input data-toggle type="checkbox" checked>${caT('Vorschau')}</label>
-      <select hidden data-camera aria-label="${caT('Kamera wechseln')}"></select>
-      <div data-viewers></div>
-      <button data-dark>${caT('Dunkelmodus umschalten')}</button>`);
-    d.querySelector('[data-close]').textContent = caT('Stoppen');
+    const d = this.open(session, `
+      <div class="doorbell-media" data-phase="live">
+        <video class="doorbell-player" data-preview autoplay muted playsinline aria-label="${caT('Vorschau')}"></video>
+      </div>
+      <div class="baby-body">
+        <p role="status">${caT('Kamera und Mikrofon werden angefordert …')}</p>
+        <label><input data-toggle type="checkbox" checked>${caT('Vorschau')}</label>
+        <select hidden data-camera aria-label="${caT('Kamera wechseln')}"></select>
+        <div data-viewers></div>
+      </div>
+      ${this.actions(this.tile('data-dark', 'theme-light-dark', caT('Dunkelmodus umschalten')) +
+        this.tile('data-missed hidden', 'baby-face-outline', caT('Weinen wurde übersehen')))}`);
     d.querySelector('[data-dark]').onclick = () => d.classList.toggle('dark');
     d.classList.toggle('dark', options.dark);
     try {
@@ -10704,6 +10749,7 @@ class CaBabyphone {
       const detector = new CaNoiseDetector({ ...options, ...options.profiles?.baby });
       const status = d.querySelector('p');
       const resume = document.createElement('button');
+      resume.className = 'doorbell-btn';
       resume.textContent = caT('Geräuscherkennung aktivieren');
       resume.onclick = () => ctx.resume().catch(() => this.fail(session));
       const mic = document.createElement('p');
@@ -10769,20 +10815,35 @@ class CaBabyphone {
 
   watch(source, token, remembered = false) {
     if (this.session) return;
-    const s = { source, token, remembered, delay: 1000 };
-    const d = this.open(s, `<p>${caEscape(this.name(source))}</p>
-      <p data-status role="status"></p>
-      <audio autoplay controls></audio><video hidden autoplay playsinline controls></video>
-      <button data-play hidden>${caT('Abspielen')}</button>
-      <label><input data-picture type="checkbox">${caT('Bild einschalten')}</label>
-      <label data-push hidden>${caT('Alarm per Mobile-App für diese Sitzung')}<select></select></label>
-      <button data-retry>${caT('Neu verbinden')}</button>`);
-    s.status = d.querySelector('[data-status]');
+    const s = { source, token, remembered, delay: 1000, muted: false };
+    const d = this.open(s, `
+      <audio autoplay></audio>
+      <div class="doorbell-media" hidden>
+        <video class="doorbell-player" autoplay playsinline></video>
+        ${caCameraStatusHtml()}
+      </div>
+      ${this.actions(this.tile('data-sound aria-pressed="false" disabled', 'volume-off', caT('Ton')) +
+        this.tile('data-retry', 'refresh', caT('Neu verbinden')) +
+        this.tile('data-missed hidden', 'baby-face-outline', caT('Weinen wurde übersehen')))}
+      <div class="baby-body">
+        <label><input data-picture type="checkbox">${caT('Bild einschalten')}</label>
+        <label data-push hidden>${caT('Alarm per Mobile-App für diese Sitzung')}<select></select></label>
+      </div>`);
+    s.status = d.querySelector('.doorbell-clock');
+    s.frame = d.querySelector('.doorbell-media');
+    s.overlay = d.querySelector('.doorbell-status-text');
     s.picture = d.querySelector('[data-picture]');
     s.picture.onchange = () => this.connectViewer(s);
-    s.play = d.querySelector('[data-play]');
+    s.play = d.querySelector('.doorbell-play');
     s.media = d.querySelector('audio');
     s.play.onclick = () => this.play(s);
+    s.sound = d.querySelector('[data-sound]');
+    s.sound.onclick = () => {
+      s.media.muted = s.muted = s.playing && !s.muted;
+      if (!s.muted) return this.play(s);
+      caPlaybackSession(false);
+      this.playbackState(s, true);
+    };
     const phone = d.querySelector('select');
     phone.onchange = async () => {
       phone.disabled = true;
@@ -10798,15 +10859,33 @@ class CaBabyphone {
     return this.connectViewer(s);
   }
 
+  viewerStatus(s, text, live = false) {
+    s.status.textContent = text;
+    s.frame.dataset.phase = live ? 'live' : 'poster';
+    s.overlay.textContent = live ? caT('Live') : text;
+  }
+
+  playbackState(s, playing) {
+    s.playing = playing;
+    const active = playing && !s.muted;
+    s.sound.disabled = !s.media.srcObject;
+    s.sound.setAttribute('aria-pressed', String(active));
+    s.sound.querySelector('ha-icon').setAttribute('icon', active ? 'mdi:volume-high' : 'mdi:volume-off');
+    s.sound.nextElementSibling.textContent = active ? caT('Ton aus') : caT('Ton an');
+    s.play.hidden = playing || !s.media.srcObject;
+    s.overlay.hidden = !s.play.hidden;
+  }
+
   async play(s) {
-    const stream = s.media.srcObject;
+    const media = s.media;
+    const stream = media.srcObject;
     if (!stream) return;
-    caPlaybackSession(true);
+    if (!s.muted) caPlaybackSession(true);
     try {
-      await s.media.play();
-      if (s.media.srcObject === stream) s.play.hidden = true;
+      await media.play();
+      if (media.srcObject === stream) this.playbackState(s, true);
     } catch {
-      if (s.media.srcObject === stream) s.play.hidden = false;
+      if (media.srcObject === stream) this.playbackState(s, false);
     }
   }
 
@@ -10818,9 +10897,10 @@ class CaBabyphone {
     s.attempt = null;
     s.connected = false;
     this.drop(s.source);
+    s.media.onplaying = s.media.onpause = null;
     s.media.srcObject = null;
     s.media.onresize = null;
-    s.play.hidden = true;
+    this.playbackState(s, false);
   }
 
   async connectViewer(s) {
@@ -10830,12 +10910,13 @@ class CaBabyphone {
     this.listen();
     const attempt = s.attempt = {};
     const video = !!s.picture.checked;
-    s.media.hidden = true;
+    s.frame.hidden = !video;
     s.media = s.panel.querySelector(video ? 'video' : 'audio');
-    s.media.hidden = false;
-    s.media.onplaying = () => { s.play.hidden = true; };
-    s.status.textContent = s.offline ? caT('Sender getrennt')
-      : s.remembered ? caT('Verbinde wieder …') : caT('Verbinde …');
+    s.media.muted = s.muted;
+    s.media.onplaying = () => this.playbackState(s, true);
+    s.media.onpause = () => this.playbackState(s, false);
+    this.viewerStatus(s, s.offline ? caT('Sender getrennt')
+      : s.remembered ? caT('Verbinde wieder …') : caT('Verbinde …'));
     s.timeout = setTimeout(() => this.retry(s), 20000);
     let result;
     try {
@@ -10865,7 +10946,7 @@ class CaBabyphone {
 
   retry(s) {
     this.resetViewer(s);
-    s.status.textContent = s.offline ? caT('Sender getrennt') : caT('Verbinde wieder …');
+    this.viewerStatus(s, s.offline ? caT('Sender getrennt') : caT('Verbinde wieder …'));
     s.retry = setTimeout(() => this.connectViewer(s), s.delay);
     s.delay = Math.min(16000, s.delay * 2);
   }
@@ -10876,10 +10957,10 @@ class CaBabyphone {
     if (track && !track.muted && track.readyState === 'live' && s.media.videoWidth) {
       clearTimeout(s.noImage);
       s.noImage = null;
-      s.status.textContent = caT('Verbunden');
+      this.viewerStatus(s, caT('Verbunden'), true);
     } else if (s.noImage == null) {
       s.noImage = setTimeout(() => {
-        s.status.textContent = caT('Kein Videobild empfangen');
+        this.viewerStatus(s, caT('Kein Videobild empfangen'));
       }, 5000);
     }
   }
@@ -10953,11 +11034,13 @@ class CaBabyphone {
         ? caT(caSoundNames[e.profile]) + ' · ' + (e.trigger === 'frigate' ? 'Frigate' : 'YAMNet')
         : e.trigger === 'frigate' ? caT('Baby') + ' · ' + caT('Audioalarm (Frigate)')
         : e.trigger === 'yamnet' ? caT('Weinen erkannt (YAMNet)') : caT('Geräusch erkannt (Lautstärke)');
-      const d = this.panel(`<p role="alert">${reason} · ${caEscape(this.name(e.source))}</p>
+      const d = this.panel(`<p class="baby-body" role="alert">${reason}</p>
         ${e.alert_id ? this.ratings() : ''}
-        ${this.session || e.live === false ? '' : `<button data-watch>${caT('Ansehen und hören')}</button>`}`, () => {
+        ${this.session || e.live === false ? '' : `<div class="baby-body">
+          <button class="doorbell-btn" data-watch><ha-icon icon="mdi:video"></ha-icon>${caT('Ansehen und hören')}</button>
+        </div>`}`, () => {
         if (this.alerts.get(key)?.dialog === d) this.alerts.delete(key);
-      });
+      }, { title: this.name(e.source) });
       this.alerts.set(key, { token: e.token, dialog: d });
       if (e.alert_id) this.bindRatings(d, e, () => d.close());
       const watch = d.querySelector('[data-watch]');
@@ -10975,6 +11058,7 @@ class CaBabyphone {
       list.innerHTML = e.viewers.length ? `<strong>${caT('Gemerkte Geräte')}</strong>` : '';
       for (const { station, sleeping } of e.viewers) {
         const button = document.createElement('button');
+        button.className = 'ring-reply';
         button.textContent = this.name(station) + (sleeping ? ' · ' + caT('Schläft') : '') + ' · ' + caT('Entfernen');
         button.onclick = async () => {
           try {
@@ -31224,6 +31308,7 @@ function caEnTexts() {
     'Sender getrennt': 'Sender disconnected',
     'Verbindung unterbrochen': 'Connection lost',
     'Ton an': 'Enable audio',
+    'Ton aus': 'Mute audio',
     'Abspielen': 'Play',
     'Neu verbinden': 'Reconnect',
     'Babyphone nicht verfügbar. Verbindung und Browserfreigaben prüfen.': 'Baby monitor unavailable. Check your connection and browser permissions.',
