@@ -7,7 +7,8 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname,
   '../custom_components/chatassistant/cards/chatassistant-card.js'), 'utf8');
-const code = source.slice(source.indexOf('class CaNoiseDetector'), source.indexOf('class ChatAssistantCard extends'));
+const code = source.slice(source.indexOf('function caCameraStatusHtml'), source.indexOf('function caCameraTalkHtml')) +
+  source.slice(source.indexOf('class CaNoiseDetector'), source.indexOf('class ChatAssistantCard extends'));
 
 function load(globals = {}) {
   const ctx = { clearInterval, clearTimeout, setTimeout, CA_VERSION: "test", window: new EventTarget(), crypto: globalThis.crypto, ...globals };
@@ -42,7 +43,12 @@ test('a late permission grant after stop releases camera and mic without going l
   });
   const commands = [];
   const monitor = new CaBabyphone({ _hass: { connection: new EventTarget() } });
-  monitor.panel = () => ({ querySelector: () => ({}), classList: { toggle() {} }, close() {} });
+  monitor.panel = (html, close, config) => {
+    assert.ok(config.stop);
+    assert.match(html, /doorbell-media[^]*doorbell-player" data-preview autoplay muted playsinline/);
+    assert.match(html, /ca-camera-actions[^]*data-dark[^]*data-missed hidden/);
+    return { querySelector: () => ({}), classList: { toggle() {} }, close() {} };
+  };
   monitor.send = async action => { commands.push(action); return true; };
   const pending = monitor.start({ ...options, token: 'test' });
   monitor.close();
@@ -410,8 +416,8 @@ test('both rating buttons send only the active alert reference and label', async
   const sent = [];
   monitor.send = async (action, data) => { sent.push({ action, ...data }); return true; };
   monitor.panel = html => {
-    assert.match(html, /Stimmt/);
-    assert.match(html, /Fehlalarm/);
+    assert.match(html, /ca-camera-actions[^]*ca-camera-tiles[^]*data-yes aria-label="Stimmt"/);
+    assert.match(html, /data-no aria-label="Fehlalarm"/);
     return { querySelector: key => buttons[key], close() {} };
   };
   for (const [i, button] of Object.values(buttons).entries()) {
@@ -432,9 +438,9 @@ test('missed cry requests ten seconds and only the camera uploads features', asy
   const buffer = new CaCryBuffer();
   buffer.add(new Float32Array(1024), 500);
   buffer.add(new Float32Array(1024), 10500);
-  const session = monitor.session = { token: 'live', cry: { buffer }, panel: { querySelector: () => ({ before() {} }) } };
+  const session = monitor.session = { token: 'live', cry: { buffer }, panel: { querySelector: () => ({ hidden: true }) } };
   monitor.missed(session);
-  assert.equal(session.missed.textContent, 'Weinen wurde übersehen');
+  assert.equal(session.missed.hidden, false);
   await session.missed.onclick();
   assert.deepEqual(sent[0], { action: 'missed', source: 'cam', token: 'live' });
   await monitor.event({ action: 'collect', token: 'old', ticket: 'invalid' });
@@ -600,6 +606,51 @@ test('simultaneous viewer alerts preserve baby feedback and close with their ses
   assert.equal(monitor.alerts.size, 0);
 });
 
+function viewerFields() {
+  const icon = { setAttribute(key, value) { this[key] = value; } };
+  return {
+    select: { replaceChildren() {}, add() {} },
+    '.doorbell-media': { dataset: {} },
+    '[data-missed]': { hidden: true },
+    '[data-sound]': {
+      setAttribute(key, value) { this[key] = value; },
+      querySelector: () => icon, nextElementSibling: {},
+    },
+  };
+}
+
+test('viewer uses the doorbell panel, escaped title, media overlay and grouped controls', async () => {
+  const fields = viewerFields();
+  const dialog = {
+    querySelector: key => fields[key] ??= {}, showModal() { this.open = true; }, focus() {},
+    setAttribute() {}, close() { this.onclose(); },
+  };
+  const host = { attachShadow: () => ({ appendChild() {} }), remove() { this.removed = true; } };
+  const { CaBabyphone } = load({
+    caUiStyle() {}, caT: String, caEscape: text => text.replaceAll('<', '&lt;'), setTimeout() {},
+    document: { createElement: tag => tag === 'dialog' ? dialog : host, body: { appendChild() {} } },
+  });
+  const monitor = new CaBabyphone({
+    _stations: [{ station_id: 'cam', name: 'Test <cam>' }], _hass: { connection: new EventTarget() },
+  });
+  monitor.send = async () => true;
+  await monitor.watch('cam', 'live');
+  assert.ok(dialog.open);
+  assert.match(dialog.className, /doorbell-panel/);
+  const html = dialog.innerHTML.split('</style>')[1];
+  assert.match(html, /doorbell-head[^]*mdi:baby-face-outline[^]*doorbell-title">Test &lt;cam>[^]*doorbell-clock/);
+  assert.match(html, /doorbell-media" hidden>[^]*<video class="doorbell-player" autoplay playsinline>[^]*doorbell-status/);
+  assert.doesNotMatch(html, /\bcontrols\b/);
+  assert.match(html, /ca-camera-actions[^]*ca-camera-tiles[^]*data-sound aria-pressed="false"[^]*mdi:volume-off/);
+  assert.match(html, /data-retry[^]*data-missed hidden aria-label="Weinen wurde übersehen"[^]*doorbell-actions[^]*doorbell-btn close/);
+  assert.ok(fields['[data-missed]'].hidden);
+  await monitor.event({ action: 'learning', token: 'live' });
+  assert.equal(fields['[data-missed]'].hidden, false);
+  fields['[data-close]'].onclick();
+  assert.ok(host.removed);
+  assert.equal(monitor.session, null);
+});
+
 test('viewer starts with audio, recovers blocked playback and checks video only on request', async () => {
   const timers = new Map(), commands = [], logs = [];
   const servers = [{ urls: 'turn:relay.invalid', credential: 'private' }];
@@ -635,15 +686,13 @@ test('viewer starts with audio, recovers blocked playback and checks video only 
   const monitor = new CaBabyphone({
     _initialIceServers: servers, _hass: { connection: new EventTarget() }, _stations: [],
   });
-  const elements = {};
-  monitor.panel = html => {
-    assert.match(html, /<audio autoplay controls>/);
-    assert.match(html, /<video hidden autoplay playsinline/);
-    return { querySelector: key => elements[key] ??= {}, close() {} };
-  };
+  const elements = viewerFields();
+  monitor.panel = () => ({ querySelector: key => elements[key] ??= {}, close() {} });
   monitor.send = async (action, data) => { commands.push([action, data.video]); return true; };
   await monitor.watch('cam', 'live');
-  const { media: audio, status, play, picture } = monitor.session;
+  const { media: audio, status, play, picture, frame, overlay, sound } = monitor.session;
+  assert.ok(frame.hidden);
+  assert.ok(sound.disabled);
   const calls = [];
   audio.play = async () => {
     calls.push(!!audio.muted);
@@ -658,12 +707,19 @@ test('viewer starts with audio, recovers blocked playback and checks video only 
   first.oniceconnectionstatechange();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(play.hidden, false);
-  await play.onclick();
+  assert.equal(sound['aria-pressed'], 'false');
+  assert.equal(sound.disabled, false);
+  await sound.onclick();
   assert.equal(play.hidden, true);
+  assert.equal(sound['aria-pressed'], 'true');
+  assert.equal(sound.querySelector('ha-icon').icon, 'mdi:volume-high');
   assert.deepEqual(calls, [false, false]);
   assert.equal(timers.size, 0);
   picture.checked = true;
   await picture.onchange();
+  assert.equal(frame.hidden, false);
+  assert.equal(frame.dataset.phase, 'poster');
+  assert.equal(sound['aria-pressed'], 'false');
   assert.ok(first.closed);
   assert.equal(audio.srcObject, null);
   const video = monitor.session.media;
@@ -678,10 +734,19 @@ test('viewer starts with audio, recovers blocked playback and checks video only 
   pc.oniceconnectionstatechange();
   run(5000);
   assert.equal(status.textContent, 'Kein Videobild empfangen');
+  assert.equal(overlay.textContent, status.textContent);
   stream.getVideoTracks = () => [track];
   video.videoWidth = 640;
   video.onresize();
   assert.equal(status.textContent, 'Verbunden');
+  assert.equal(frame.dataset.phase, 'live');
+  assert.equal(overlay.textContent, 'Live');
+  video.onpause();
+  assert.equal(play.hidden, false);
+  assert.equal(overlay.hidden, true);
+  await play.onclick();
+  assert.equal(overlay.hidden, false);
+  assert.equal(sound['aria-pressed'], 'true');
   for (const reason of ['muted', 'width']) {
     track.muted = reason === 'muted';
     video.videoWidth = track.muted ? 640 : 0;
@@ -697,6 +762,7 @@ test('viewer starts with audio, recovers blocked playback and checks video only 
   pc.connectionState = 'failed';
   pc.onconnectionstatechange();
   assert.ok(pc.closed);
+  assert.equal(frame.dataset.phase, 'poster');
   assert.equal(video.srcObject, null);
   run(1000);
   await monitor.event(offer);
@@ -792,13 +858,13 @@ test('only an interrupted sender requests its own token after registration', asy
   assert.equal(values.size, 0);
 });
 
-function viewerFixture() {
+function viewerFixture(audioSession) {
   const values = new Map(), commands = [];
   const document = new EventTarget();
   const window = new EventTarget();
   window.location = new URL('https://example.invalid/card?keep=yes');
   const { CaBabyphone } = load({
-    window, document, URL, URLSearchParams, caT: String, caEscape: String,
+    window, document, URL, URLSearchParams, caT: String, caEscape: String, navigator: { audioSession },
     history: { replaceState(_state, _title, url) { window.location = url; } },
     localStorage: {
       setItem: (key, value) => values.set(key, value),
@@ -813,7 +879,7 @@ function viewerFixture() {
       _stationId: station, _stations: [], _hass: { connection: new EventTarget(), user: { id } },
     });
     monitor.panel = () => {
-      const fields = { select: { replaceChildren() {}, add() {} } };
+      const fields = viewerFields();
       return { querySelector: key => fields[key] ??= {}, close() {} };
     };
     monitor.send = async (action, data) => {
@@ -824,6 +890,44 @@ function viewerFixture() {
   };
   return { values, commands, create, document, window };
 }
+
+test('sound toggle preserves mute across media changes and releases only playback sessions', async () => {
+  for (const type of ['auto', 'play-and-record']) {
+    const audioSession = { type };
+    const { create } = viewerFixture(audioSession);
+    const monitor = create();
+    await monitor.watch('cam', 'live');
+    const s = monitor.session;
+    const { sound, picture } = s;
+    const icon = sound.querySelector('ha-icon');
+    const playing = type === 'auto' ? 'playback' : type;
+    s.media.srcObject = {};
+    s.media.play = async () => {};
+    await monitor.play(s);
+    assert.equal(audioSession.type, playing);
+    assert.equal(sound['aria-pressed'], 'true');
+    assert.equal(sound.nextElementSibling.textContent, 'Ton aus');
+    await sound.onclick();
+    assert.equal(s.media.muted, true);
+    assert.equal(audioSession.type, type);
+    assert.equal(sound['aria-pressed'], 'false');
+    assert.equal(icon.icon, 'mdi:volume-off');
+    assert.equal(sound.nextElementSibling.textContent, 'Ton an');
+    picture.checked = true;
+    await picture.onchange();
+    assert.equal(s.media.muted, true);
+    s.media.srcObject = {};
+    s.media.play = async () => {};
+    await monitor.play(s);
+    assert.equal(audioSession.type, type);
+    await sound.onclick();
+    assert.equal(s.media.muted, false);
+    assert.equal(icon.icon, 'mdi:volume-high');
+    assert.equal(audioSession.type, playing);
+    monitor.close();
+    assert.equal(audioSession.type, type);
+  }
+});
 
 test('standby, page cache, app restart and WS registration resume only the remembered viewer', async () => {
   const { values, commands, create, document, window } = viewerFixture();
