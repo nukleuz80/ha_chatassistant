@@ -53,13 +53,14 @@ test('a late permission grant after stop releases camera and mic without going l
   assert.deepEqual(commands, ['stop']);
 });
 
-test('two viewers get separate local send-only connections and leaving closes only one', async () => {
+test('two viewers use refreshed TURN settings on separate send-only connections and leaving closes only one', async () => {
   const closed = [];
   const directions = [];
+  const servers = [{ urls: 'turn:relay.invalid', credential: 'fresh' }];
   const { CaBabyphone } = load({
     RTCPeerConnection: class {
       constructor(config) {
-        assert.equal(config.iceServers.length, 0);
+        assert.equal(config.iceServers, servers);
         this.iceGatheringState = 'complete';
       }
       addTransceiver(track, init) { directions.push([track, init.direction]); }
@@ -68,7 +69,9 @@ test('two viewers get separate local send-only connections and leaving closes on
       close() { closed.push(this); }
     },
   });
-  const monitor = new CaBabyphone({});
+  const monitor = new CaBabyphone({
+    _initialIceServers: [], _webrtc: { _iceServers: servers }, _icePrivacyMode: 'local_or_own_turn',
+  });
   monitor.session = { token: 'live', stream: { getTracks: () => ['audio', 'video'] } };
   const offers = [];
   monitor.send = async (action, data) => offers.push([action, data.peer, data.sdp]);
@@ -591,4 +594,179 @@ test('simultaneous viewer alerts preserve baby feedback and close with their ses
   assert.doesNotMatch(dialogs[1], /Fehlalarm/);
   await monitor.event({ action: 'stop', token: 'live' });
   assert.equal(monitor.alerts.size, 0);
+});
+
+test('viewer starts muted, recovers blocked playback and checks actual video after five seconds', async () => {
+  const timers = new Map(), commands = [], logs = [];
+  const servers = [{ urls: 'turn:relay.invalid', credential: 'private' }];
+  const { CaBabyphone } = load({
+    caT: String, caEscape: String,
+    console: { info: (...args) => logs.push(args) },
+    setTimeout(fn, ms) { timers.set(fn, ms); return fn; },
+    clearTimeout(id) { timers.delete(id); },
+    RTCPeerConnection: class {
+      constructor(config) {
+        assert.equal(config.iceServers, servers);
+        this.iceGatheringState = 'complete';
+      }
+      getStats() {
+        return new Map([
+          ['transport', { type: 'transport', selectedCandidatePairId: 'pair' }],
+          ['pair', { localCandidateId: 'candidate' }],
+          ['candidate', { candidateType: 'relay', address: 'private' }],
+        ]);
+      }
+      setRemoteDescription() {}
+      createAnswer() { return { sdp: 'private' }; }
+      setLocalDescription(desc) { this.localDescription = desc; }
+      close() { this.closed = true; }
+    },
+  });
+  const run = ms => {
+    const id = [...timers.keys()].find(key => timers.get(key) === ms);
+    assert.ok(id, 'timer ' + ms);
+    timers.delete(id);
+    id();
+  };
+  const monitor = new CaBabyphone({
+    _initialIceServers: servers, _hass: { connection: new EventTarget() }, _stations: [],
+  });
+  const elements = {};
+  monitor.panel = html => {
+    assert.match(html, /autoplay muted playsinline/);
+    return { querySelector: key => elements[key] ??= {}, close() {} };
+  };
+  monitor.send = async action => { commands.push(action); return true; };
+  monitor.watch('cam', 'live');
+  const { video, status, play } = monitor.session;
+  const calls = [];
+  video.play = async () => {
+    calls.push(video.muted);
+    if (calls.length === 1) throw Error();
+  };
+  const offer = { action: 'offer', peer: 'cam', token: 'live', sdp: 'private' };
+  await monitor.event(offer);
+  assert.equal(status.textContent, 'Verbinde …');
+  const pc = monitor.peers.get('cam');
+  const track = { kind: 'video', readyState: 'live', muted: false };
+  const stream = { getVideoTracks: () => [] };
+  pc.ontrack({ streams: [stream], track });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(play.hidden, false);
+  await play.onclick();
+  assert.equal(play.hidden, true);
+  elements['[data-audio]'].onclick();
+  assert.deepEqual(calls, [true, true, false]);
+  pc.iceConnectionState = 'connected';
+  pc.oniceconnectionstatechange();
+  run(5000);
+  assert.equal(status.textContent, 'Kein Videobild empfangen');
+  stream.getVideoTracks = () => [track];
+  video.videoWidth = 640;
+  video.onresize();
+  assert.equal(status.textContent, 'Verbunden');
+  for (const reason of ['muted', 'width']) {
+    track.muted = reason === 'muted';
+    video.videoWidth = track.muted ? 640 : 0;
+    track.onmute();
+    assert.equal(status.textContent, 'Verbunden');
+    run(5000);
+    assert.equal(status.textContent, 'Kein Videobild empfangen');
+    track.muted = false;
+    video.videoWidth = 640;
+    track.onunmute();
+    assert.equal(status.textContent, 'Verbunden');
+  }
+  pc.connectionState = 'failed';
+  pc.onconnectionstatechange();
+  assert.ok(pc.closed);
+  assert.equal(video.srcObject, null);
+  run(1000);
+  await monitor.event(offer);
+  const next = monitor.peers.get('cam');
+  next.iceConnectionState = 'disconnected';
+  next.oniceconnectionstatechange();
+  run(2000);
+  await monitor.event({ action: 'offline', source: 'cam', token: 'live' });
+  assert.equal(status.textContent, 'Sender getrennt');
+  await monitor.event({ action: 'online', source: 'cam', token: 'live' });
+  assert.equal(status.textContent, 'Verbinde …');
+  elements['[data-retry]'].onclick();
+  monitor.connection.dispatchEvent(new Event('disconnected'));
+  assert.equal(timers.size, 0);
+  await monitor.reconnect();
+  monitor.close();
+  assert.equal(timers.size, 0);
+  assert.deepEqual(commands, ['watch', 'answer', 'watch', 'answer', 'watch', 'watch', 'watch', 'watch', 'leave']);
+  assert.match(JSON.stringify(logs), /relay/);
+  assert.doesNotMatch(JSON.stringify(logs), /private|cam|live-token/);
+});
+
+test('preview switches the outgoing track without reopening the microphone', async () => {
+  const old = { getSettings: () => ({ deviceId: 'a' }), stop() { this.stopped = true; } };
+  const next = {};
+  const { CaBabyphone } = load({
+    Option: class {}, caT: String,
+    navigator: { mediaDevices: {
+      enumerateDevices: async () => ['a', 'b'].map(deviceId => ({ kind: 'videoinput', deviceId })),
+      getUserMedia: async constraints => {
+        assert.equal(constraints.audio, undefined);
+        assert.equal(constraints.video.deviceId.exact, 'b');
+        return { getVideoTracks: () => [next] };
+      },
+    } },
+  });
+  const monitor = new CaBabyphone({});
+  const sender = { track: old, async replaceTrack(track) { this.track = track; } };
+  monitor.peers.set('peer', { getSenders: () => [sender] });
+  const elements = { '[data-camera]': { add() {} } };
+  const tracks = [old];
+  const session = monitor.session = {
+    panel: { querySelector: key => elements[key] ??= {} },
+    stream: { getVideoTracks: () => tracks, removeTrack: () => tracks.pop(), addTrack: t => tracks.push(t) },
+  };
+  await monitor.preview(session);
+  const preview = elements['[data-preview]'];
+  assert.equal(preview.muted, true);
+  elements['[data-toggle]'].onchange();
+  assert.equal(preview.hidden, true);
+  const select = elements['[data-camera]'];
+  assert.equal(select.value, 'a');
+  select.value = 'b';
+  await select.onchange();
+  assert.ok(old.stopped);
+  assert.equal(sender.track, next);
+  assert.deepEqual(tracks, [next]);
+});
+
+test('only an interrupted sender requests its own token after registration', async () => {
+  const values = new Map(), commands = [];
+  const { CaBabyphone } = load({
+    caT: String,
+    sessionStorage: {
+      setItem: (key, value) => values.set(key, value),
+      getItem: key => values.get(key),
+      removeItem: key => values.delete(key),
+    },
+  });
+  const card = { _stationId: 'source', _hass: { connection: new EventTarget() } };
+  const sender = new CaBabyphone(card);
+  sender.panel = () => ({ close() {}, querySelector: () => ({}) });
+  let stopped = 0;
+  sender.open({ token: 'live', stream: { getTracks: () => [{ stop() { stopped++; } }] } }, '');
+  sender.remember('live');
+  card._hass.connection.dispatchEvent(new Event('disconnected'));
+  assert.equal(stopped, 1);
+  assert.equal(sender.session, null);
+  const resumed = new CaBabyphone(card);
+  resumed.send = async (action, data) => { commands.push({ action, ...data }); return false; };
+  await resumed.reconnect();
+  assert.deepEqual(commands, [{ action: 'resume', token: 'live' }]);
+  assert.equal(values.size, 0);
+  await resumed.reconnect();
+  assert.equal(commands.length, 1);
+  sender.open({ token: 'live' }, '');
+  sender.remember('live');
+  sender.close(false);
+  assert.equal(values.size, 0);
 });
