@@ -151,7 +151,20 @@
     "bridge_media_voice": "[Voice message]",
     "bridge_media_audio": "[Audio]",
     "bridge_media_document": "[File]",
-    "bridge_media_sticker": "[Sticker]"
+    "bridge_media_sticker": "[Sticker]",
+    "voice_error": "That did not work. Please try again.",
+    "voice_no_messenger": "No messenger is set up.",
+    "voice_unknown_contact": "I cannot find a chat with {name}.",
+    "voice_ambiguous": "That fits several chats: {names}. Please say the full name or the messenger.",
+    "voice_no_text": "What should I write to {name}? Say for example “Reply on my way”.",
+    "voice_confirm": "To {name}: “{text}”. Say “send it” or “don't send”.",
+    "voice_sent": "Sent to {name}.",
+    "voice_cancelled": "Ok, not sent.",
+    "voice_nothing_pending": "No message is waiting to be sent.",
+    "voice_no_context": "Whom should I reply to? Have messages read to you first.",
+    "voice_nothing_from": "There are no messages from {name}.",
+    "voice_messages_from": "{name}: {text}",
+    "voice_no_new": "No new messages."
   },
   "config": {
     "step": {
@@ -1009,12 +1022,16 @@
           "read_long_chars": "Long message from",
           "read_sender": "Name the sender in groups",
           "read_skip_muted": "Skip muted chats",
+          "voice_messages": "Messengers by voice (Assist)",
+          "voice_confirm": "Ask before sending",
           "back": "↩ Back"
         },
         "data_description": {
           "read_tts_engine": "Empty = Home Assistant Cloud (Nabu Casa), otherwise the first TTS service. For a local voice set up Piper (Wyoming) and pick it here. Echos always speak with the Alexa voice. 🌍 Leaves your home: messages read aloud go to Nabu Casa with Home Assistant Cloud, to Amazon on Echos; Piper stays local.",
           "read_targets": "Echos go through Alexa Media Player, other speakers through the chosen voice.",
-          "read_long_chars": "Longer messages are only started in the round-up; read singly they are always complete."
+          "read_long_chars": "Longer messages are only started in the round-up; read singly they are always complete.",
+          "voice_messages": "Sentences like “Send a message to Anna on WhatsApp: on my way”, “What did Anna write?”, “Read my new messages” and “Reply …”. ⚠️ Anyone talking to an Assist device can then read and send messages.",
+          "voice_confirm": "Assist reads the message back; only “send it” sends it, “don't send” discards it."
         }
       },
       "announce_review": {
