@@ -27,8 +27,12 @@ async def test_child_messenger(
 ) -> None:
     """Exercise the options flow, the card API and a still-open subscription."""
     assert await async_setup_component(hass, "websocket_api", {})
+    # Register frontend routes before the first WebSocket client freezes the router.
+    assert await async_setup_component(hass, "frontend", {})
+    assert await async_setup_component(hass, "panel_custom", {})
     hub = MessengerHub(hass)
     entry = _attach_runtime_data(hass, messenger_hub=hub)
+    entry.runtime_data.session_manager.async_unload = AsyncMock()
     await hub.async_start({}, entry=entry)
     module = TelegramUserModule(hass, hub, 1, "test", "test")
     hub.modules["telegram"] = module
