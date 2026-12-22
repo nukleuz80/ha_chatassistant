@@ -34,9 +34,9 @@ All ways to install ChatAssistant and its optional local add-ons.
 
 [![Add ChatAssistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
 
-Use the button or go to **Settings → Devices & services → Add integration → ChatAssistant**. Confirm the first dialog without entering anything. The next step lets you choose where to place the card.
+Use the button or go to **Settings → Devices & services → Add integration → ChatAssistant**. Confirm the first dialogs with **OK** without entering anything. Then choose where to place the card. You can skip the name and area at the end.
 
-ChatAssistant creates a single integration entry and the **ChatAssistant Hub** device. Set up optional modules afterwards under **Settings → Devices & services → ChatAssistant → Configure** (see [Settings](Settings)).
+ChatAssistant creates a single integration entry and the **ChatAssistant Hub** device. Set up optional modules afterwards under **Settings → Devices & services → ChatAssistant → Configure** (gear icon, see [Settings](Settings)).
 
 ## 4. Add the Dashboard Card
 
@@ -45,10 +45,10 @@ The integration serves and loads `chatassistant-card.js` automatically at `/chat
 In **Show the ChatAssistant card**, choose one of the following under **Place**.
 
 - **🧭 Own page "ChatAssistant" in the sidebar** is selected by default.
-- **📋 Dashboard** – Select a dashboard by name. In **Choose the view**, select the **View**. The card appears at the top. If the view uses sections, the card gets its own section. Only dashboards edited in the UI are listed. YAML dashboards and the automatic overview stay unchanged.
+- **📋 Dashboard** – Select a dashboard by name. In **Choose the view**, select the **View**. The card appears at the top. If the view uses sections, the card gets its own section. Only dashboards edited in the UI are listed. YAML dashboards and the automatic overview stay unchanged. This is why the option is missing at first in a new Home Assistant.
 - **No, I will add the card myself** skips placement. The [manual placement instructions](Quick-Start#2-add-the-card-to-a-dashboard) include a YAML example.
 
-Later, use **Configure → 🏠 Intercom & card → 🧩 Show the card (sidebar page or dashboard)** to add or remove the sidebar page or add the card to more views. Remove cards from dashboard views in the dashboard editor.
+Later, use **Configure → 🏠 Intercom & card → 🧩 Show the card (sidebar page or dashboard)** to add or remove the sidebar page or add the card to more views. Check the selection there: if the page already exists, removing it from the sidebar is selected by default. Remove cards from dashboard views in the dashboard editor.
 
 ### Removing an old manual card resource
 
@@ -58,13 +58,14 @@ If you previously configured a manual card resource:
 
 ## 5. Install Optional Apps via App Repository
 
-Three optional features use Home Assistant apps bundled directly in this repository:
+Four optional features use Home Assistant apps bundled directly in this repository:
 
 | App | Folder | Purpose | Guide |
 | :--- | :--- | :--- | :--- |
 | **Telefon (ChatAssistant)** | `addon/telefon` | FRITZ!Box & SIP landline | [Landline via FRITZ!Box](Landline-via-FRITZBox) |
 | **WAHA WhatsApp (ChatAssistant)** | `addon/waha` | WhatsApp module as a linked device | [Messenger Modules](Messenger-Modules#setting-up-whatsapp) |
 | **Signal (ChatAssistant)** | `addon/signal` | Signal module (`signal-cli-rest-api`) | [Messenger Modules](Messenger-Modules#setting-up-signal) |
+| **Babyphone (ChatAssistant)** | `addon/babyphone` | Detect crying in the audio of a camera | [Baby monitor](Baby-Monitor#without-a-tablet-the-baby-monitor-app) |
 
 **Install via Add-on Repository (recommended):**
 
