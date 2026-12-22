@@ -64,6 +64,21 @@ generate_summary:
       selector:
         text:
 
+search_transcripts:
+  fields:
+    query:
+      required: true
+      example: 'Paket'
+      selector:
+        text:
+    limit:
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 30
+          mode: box
+
 weekly_review: {}
 
 transcribe:

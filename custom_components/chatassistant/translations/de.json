@@ -1668,6 +1668,12 @@
     "ai_no_list": {
       "message": "Der KI-Assistent hat keine brauchbare Liste geliefert. Bitte noch einmal versuchen oder einen anderen Assistenten wählen."
     },
+    "search_user_required": {
+      "message": "Die Suche erfordert ein aktives Benutzerkonto."
+    },
+    "search_index_failed": {
+      "message": "Das Protokollverzeichnis konnte nicht gelesen werden."
+    },
     "weekly_review_disabled": {
       "message": "Der Wochenrückblick ist in den ChatAssistant-Optionen ausgeschaltet."
     },
@@ -1927,6 +1933,20 @@
         "platform": {
           "name": "Plattform-Typ",
           "description": "Messenger für das Abzeichen (whatsapp, signal, telegram, system)."
+        }
+      }
+    },
+    "search_transcripts": {
+      "name": "Gesprächsprotokolle durchsuchen",
+      "description": "Durchsucht lokal die für dein Konto sichtbaren Protokolle und gibt je Gespräch einen Ausschnitt zurück, neueste zuerst.",
+      "fields": {
+        "query": {
+          "name": "Suchtext",
+          "description": "Text innerhalb einer Zeile, ohne Beachtung der Groß- und Kleinschreibung (1–100 Zeichen). Home Assistant übermittelt den Suchtext im Ereignis call_service. Keine vertraulichen Angaben eingeben."
+        },
+        "limit": {
+          "name": "Maximale Trefferzahl",
+          "description": "1 bis 30 Gespräche, standardmäßig 10."
         }
       }
     },

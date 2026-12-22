@@ -1668,6 +1668,12 @@
     "ai_no_list": {
       "message": "The AI assistant did not return a usable list. Try again or pick another assistant."
     },
+    "search_user_required": {
+      "message": "Searching requires an active user account."
+    },
+    "search_index_failed": {
+      "message": "Could not read the transcript index."
+    },
     "weekly_review_disabled": {
       "message": "Weekly review is turned off in the ChatAssistant options."
     },
@@ -1927,6 +1933,20 @@
         "platform": {
           "name": "Platform",
           "description": "Messenger shown as badge (whatsapp, signal, telegram, system)."
+        }
+      }
+    },
+    "search_transcripts": {
+      "name": "Search conversation transcripts",
+      "description": "Locally searches transcripts visible to your account and returns one excerpt per conversation, newest first.",
+      "fields": {
+        "query": {
+          "name": "Search text",
+          "description": "Case-insensitive text within a single line (1–100 characters). Home Assistant includes the query in the call_service event. Avoid sensitive input."
+        },
+        "limit": {
+          "name": "Maximum results",
+          "description": "1 to 30 conversations, default 10."
         }
       }
     },

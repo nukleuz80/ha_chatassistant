@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from collections import Counter
 from dataclasses import replace
+import logging
 from pathlib import Path
 import secrets
 import stat
@@ -44,8 +45,10 @@ from .read_aloud import async_read_unread
 from .runtime_data import require_runtime_data
 from .session_manager import SessionManager
 from .transcription import MEDIA_MAX_BYTES, Transcriber, TranscriptionError
-from .transcripts import BUILTIN_AGENTS
+from .transcripts import BUILTIN_AGENTS, read_transcript
 from .weekly_review import SERVICE_WEEKLY_REVIEW
+
+_LOGGER = logging.getLogger(__name__)
 
 SERVICE_CALL = "call"
 SERVICE_SET_DND = "set_dnd"
@@ -158,6 +161,51 @@ TRANSCRIBE_SCHEMA = vol.Schema(
     }
 )
 WEEKLY_REVIEW_SCHEMA = vol.Schema({})
+SEARCH_TRANSCRIPTS_SCHEMA = vol.Schema(
+    {
+        vol.Required("query"): vol.All(str, vol.Strip, vol.Length(min=1, max=100)),
+        vol.Optional("limit", default=10): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=30)
+        ),
+    }
+)
+
+
+def _search_transcripts(
+    hass: HomeAssistant, visible: list[dict[str, Any]], query: str, limit: int
+) -> list[dict[str, Any]]:
+    """Read only permitted files in the executor, newest first."""
+    needle = query.casefold()
+    matches = []
+    for item in visible:
+        try:
+            text = read_transcript(hass, item["filename"])
+        except (OSError, UnicodeDecodeError):
+            _LOGGER.debug("Skipping unreadable transcript during search")
+            continue
+        if not text:
+            continue
+        for line in text.splitlines():
+            offset = line.casefold().find(needle)
+            if offset < 0:
+                continue
+            # Map the folded position back to the original (e.g. ß becomes ss).
+            start = 0
+            while offset > 60:
+                offset -= len(line[start].casefold())
+                start += 1
+            matches.append(
+                {
+                    "link_id": item["link_id"],
+                    "title": item["title"],
+                    "started": item["started"],
+                    "excerpt": line[start : start + 240],
+                }
+            )
+            break
+        if len(matches) == limit:
+            break
+    return matches
 
 
 def _manager(hass: HomeAssistant) -> SessionManager:
@@ -770,6 +818,34 @@ def async_setup_services(hass: HomeAssistant) -> None:
         handle_test_doorbell,
         TEST_DOORBELL_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
+    )
+
+    async def handle_search_transcripts(call: ServiceCall) -> ServiceResponse:
+        """Search saved conversations using the caller's account permissions."""
+        index = _manager(hass).transcript_index
+        user_id = call.context.user_id
+        user = await hass.auth.async_get_user(user_id) if user_id else None
+        if user is None or not user.is_active:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="search_user_required"
+            )
+        try:
+            visible = await index.async_list(None, user.is_admin, user.id)
+        except (HomeAssistantError, OSError, UnicodeDecodeError):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="search_index_failed"
+            ) from None
+        matches = await hass.async_add_executor_job(
+            _search_transcripts, hass, visible, call.data["query"], call.data["limit"]
+        )
+        return {"matches": matches}
+
+    hass.services.async_register(
+        DOMAIN,
+        "search_transcripts",
+        handle_search_transcripts,
+        SEARCH_TRANSCRIPTS_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
     )
 
     async def handle_weekly_review(call: ServiceCall) -> ServiceResponse:
