@@ -33,6 +33,7 @@ from homeassistant.helpers.selector import (
 from homeassistant.helpers.translation import async_get_translations
 
 from .const import (
+    CHILD_SEND_LIMITS,
     CONF_AI_SUMMARY_ENABLED,
     CONF_ANNOUNCE_CONFERENCE_TEXT,
     CONF_ANNOUNCE_ECHOS,
@@ -1082,6 +1083,7 @@ class ChatAssistantOptionsFlow(
                 profile = {
                     "user": uid,
                     "account": account,
+                    **{key: user_input[key] for key, _, _ in CHILD_SEND_LIMITS},
                     "contacts": {
                         key: self._child_contacts[key]
                         for key in selected
@@ -1127,6 +1129,10 @@ class ChatAssistantOptionsFlow(
                     ],
                 )
             )
+            for key, _, limit in CHILD_SEND_LIMITS:
+                fields[vol.Required(key, default=saved.get(key, limit))] = vol.All(
+                    int, vol.Range(min=0)
+                )
         else:
             fields[vol.Required("revoke", default=False)] = bool
         return self.async_show_form(

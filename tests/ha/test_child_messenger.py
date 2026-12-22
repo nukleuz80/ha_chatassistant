@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from telethon.tl.types import PeerUser, User
 from test_live_messengers import _attach_runtime_data
 
@@ -16,7 +18,13 @@ from custom_components.chatassistant.websocket_messenger import (
     async_setup_messenger_websocket,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.setup import async_setup_component
+
+NOTIFY = (
+    "custom_components.chatassistant.messenger.persistent_notification.async_create"
+)
+TIMER = "custom_components.chatassistant.messenger.monotonic"
 
 
 async def test_child_messenger(
@@ -86,6 +94,8 @@ async def test_child_messenger(
         "user": uid,
         "account": 55,
         "contacts": {"11": "Test"},
+        "limit_10min": 20,
+        "limit_24h": 200,
     }
     assert (await command("modules"))["result"] == [
         {
@@ -149,6 +159,25 @@ async def test_child_messenger(
     client.send_message.assert_awaited_once_with(
         PeerUser(11), "Test", parse_mode=None, link_preview=False
     )
+    await configure(user=uid, contacts=["11"], limit_10min=1, limit_24h=0)
+    await configure(user=uid, contacts=["11"])
+    assert entry.options[CONF_CHILD_MESSENGER]["limit_10min"] == 1
+    assert entry.options[CONF_CHILD_MESSENGER]["limit_24h"] == 0
+    with patch(NOTIFY) as notify:
+        for language, expected in (
+            ("de", "Zu viele Nachrichten. Versuch es später noch einmal."),
+            ("en", "Too many messages. Please try again later."),
+        ):
+            hass.config.language = language
+            blocked = await command("send", **target, text="private")
+            assert blocked["error"] == {"code": "rate_limited", "message": expected}
+        notify.assert_called_once()
+        assert "10 Minuten" in notify.call_args.args[1]
+        assert "private" not in str(notify.call_args)
+    client.send_message.assert_awaited_once()
+    assert (await command("messages", **target))["success"]
+    await configure(user=uid, contacts=["11"], limit_10min=0, limit_24h=0)
+    assert (await command("send", **target, text="Test"))["success"]
     client.get_messages.side_effect = ValueError("private")
     failure = await command("messages", **target)
     assert failure["error"]["code"] == "messenger_error"
@@ -198,4 +227,107 @@ async def test_child_messenger(
     client.iter_dialogs = MagicMock(side_effect=TimeoutError)
     await configure(revoke=True)
     assert entry.options[CONF_CHILD_MESSENGER] == {}
+    await hub.async_stop()
+
+
+async def test_parallel_child_sends(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_user: Any,
+    hass_read_only_access_token: str,
+) -> None:
+    """A pending Telegram call reserves the last slot across connections."""
+    assert await async_setup_component(hass, "websocket_api", {})
+    hub = MessengerHub(hass)
+    entry = _attach_runtime_data(hass, messenger_hub=hub)
+    profile = {
+        "user": hass_read_only_user.id,
+        "account": 55,
+        "contacts": {"11": "Test"},
+        "limit_10min": 0,
+        "limit_24h": 1,
+    }
+    hass.config_entries.async_update_entry(
+        entry, options={CONF_CHILD_MESSENGER: profile}
+    )
+    await hub.async_start({}, entry=entry)
+    module = TelegramUserModule(hass, hub, 1, "test", "test")
+    hub.modules["telegram"] = module
+    module.status = STATUS_CONNECTED
+    module._user_id = 55
+    async_setup_messenger_websocket(hass)
+    first = await hass_ws_client(hass, hass_read_only_access_token)
+    second = await hass_ws_client(hass, hass_read_only_access_token)
+    request = {
+        "id": 1,
+        "type": "chatassistant/messenger/send",
+        "module": "telegram",
+        "chat_id": "11",
+        "text": "Test",
+    }
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def send(*args: Any) -> list[Any]:
+        started.set()
+        await release.wait()
+        return []
+
+    with patch.object(module, "async_child_texts", side_effect=send) as telegram:
+        async with asyncio.timeout(5):
+            await first.send_json(request)
+            await started.wait()
+            await second.send_json(request)
+            assert (await second.receive_json())["error"]["code"] == "rate_limited"
+            release.set()
+            assert (await first.receive_json())["success"]
+        telegram.assert_awaited_once()
+    await hub.async_stop()
+
+
+@pytest.mark.parametrize(
+    ("limit", "seconds", "step"),
+    [(20, 600, 1), (200, 86400, 60)],
+)
+async def test_child_send_windows(
+    hass: HomeAssistant, limit: int, seconds: int, step: int
+) -> None:
+    """Existing grants get rolling defaults per child and contact."""
+    hub = MessengerHub(hass)
+    entry = _attach_runtime_data(hass, messenger_hub=hub)
+    await hub.async_start({}, entry=entry)
+
+    def select_child(user: str) -> None:
+        hass.config_entries.async_update_entry(
+            entry, options={CONF_CHILD_MESSENGER: {"user": user}}
+        )
+
+    async def blocked() -> None:
+        with pytest.raises(ServiceValidationError) as err:
+            await hub.async_check_child_send("11")
+        assert err.value.translation_key == "child_send_limit"
+
+    select_child("first")
+    with patch(TIMER) as clock, patch(NOTIFY) as notify:
+        for index in range(limit):
+            clock.return_value = index * step
+            await hub.async_check_child_send("11")
+        await blocked()
+        await hub.async_check_child_send("22")
+        select_child("second")
+        await hub.async_check_child_send("11")
+        select_child("first")
+        clock.return_value = seconds - 1
+        await blocked()
+        notify.assert_called_once()
+        # Exactly one slot expires, even though the next send is still blocked.
+        clock.return_value = seconds
+        await hub.async_check_child_send("11")
+        await blocked()
+        notify.assert_called_once()
+        for index in range(1, limit):
+            clock.return_value = seconds + index * step
+            await hub.async_check_child_send("11")
+        await blocked()
+        assert notify.call_count == 2
     await hub.async_stop()

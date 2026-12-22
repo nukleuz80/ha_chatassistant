@@ -37,7 +37,8 @@ rules:
   config-flow-test-coverage:
     status: done
     comment: >-
-      test_child_messenger.py prüft die Telegram-Freigabe und ihren Widerruf.
+      test_child_messenger.py prüft die Telegram-Freigabe, ihren Widerruf
+      und das Speichern und Abschalten beider Sendelimits.
       tests/ha/test_config_flow_coverage.py deckt ConfigFlow (user, import,
       card/card_view, single_instance_allowed) sowie die OptionsFlow-Schritte
       inkl. Validierungs-, Fehler-, Abbruch- und Login-Unterpfade ab.
@@ -185,7 +186,9 @@ rules:
     comment: >-
       Der OptionsFlow erklärt auf Deutsch und Englisch die Voraussetzungen
       für den Kinder-Messenger, den Zugriff auf ältere Texte, die gemeinsame
-      Telegram-Identität und das Sperren von Kontakten.
+      Telegram-Identität und das Sperren von Kontakten. Er beschreibt die
+      gleitenden Sendelimits pro Kontakt, den Wert 0 und die Sichtbarkeit
+      des Hinweises in Home Assistant.
       Beide Einstellungsseiten erläutern auch die optionalen Babyphone-Felder
       mode und sensor einschließlich der Alarmierung bei Verbindungsabbruch.
       wiki/Einstellungen.md und wiki/Settings.md dokumentieren Standardwerte,
@@ -249,6 +252,11 @@ rules:
       Für #477 deckt der gezielte HA-Lauf mit test_child_messenger.py,
       Optionsmenü, Übersetzungen, Backup und Chat-Info alle 143 neuen
       ausführbaren Backend-Zeilen ab (coverage.py, Zeilenabgleich mit Git).
+      Für #503 prüft test_child_messenger.py beide Zeitfenster, getrennte
+      Zähler je Kind und Kontakt, parallelen Versand und die Begrenzung
+      der Elternhinweise. Mit test_i18n.py und test_live_error_text.py erfasst
+      Coverage.py unter HA 2026.2.3 alle 42 geänderten ausführbaren
+      Backend-Zeilen und alle 16 Verzweigungen (Abgleich mit Git).
       Für #493 prüfen test_sleeping_viewer und test_viewer_push in
       test_babyphone.py die Wiederaufnahme nach Verbindungsabbruch,
       Kontobindung, Widerruf, Senderstopp und die Push-Zuordnung.
@@ -361,6 +369,8 @@ rules:
   exception-translations:
     status: done
     comment: >-
+      test_child_messenger.py prüft den WebSocket-Code rate_limited und
+      die deutsche und englische Rückmeldung zu child_send_limit.
       search_user_required und search_index_failed sind in strings.json
       und beiden Übersetzungen hinterlegt (test_i18n.py).
       HomeAssistantError und ServiceValidationError verwenden DOMAIN und
