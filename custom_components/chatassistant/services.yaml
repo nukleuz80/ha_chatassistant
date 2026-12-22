@@ -408,3 +408,40 @@ babyphone:
         entity:
           integration: xplora_watch
           domain: sensor
+
+announce_with_replies:
+  fields:
+    message:
+      required: true
+      selector:
+        text:
+    phones:
+      required: true
+      example: ["mobile_app_example"]
+      selector:
+        text:
+          multiple: true
+    replies:
+      example: ["Yes", "No"]
+      selector:
+        text:
+          multiple: true
+    stations:
+      example: ["wall_tablet"]
+      selector:
+        text:
+          multiple: true
+    echoes:
+      selector:
+        entity:
+          domain: media_player
+          multiple: true
+    timeout:
+      default: 30
+      selector:
+        number:
+          min: 1
+          max: 300
+          step: 1
+          unit_of_measurement: s
+          mode: box

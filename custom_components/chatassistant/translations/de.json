@@ -1,5 +1,9 @@
 {
   "common": {
+    "announcement_title": "Haus-Durchsage",
+    "announcement_coming": "Komme",
+    "announcement_minutes": "5 Minuten",
+    "announcement_way": "Bin unterwegs",
     "sound_baby": "Baby erkannt",
     "sound_dog": "Hund erkannt",
     "sound_cat": "Katze erkannt",
@@ -1349,6 +1353,12 @@
     }
   },
   "exceptions": {
+    "announcement_phone": {
+      "message": "Wähle eindeutige, registrierte Companion-Apps aus."
+    },
+    "announcement_failed": {
+      "message": "Der Versand der Durchsage ist fehlgeschlagen. Einzelne Geräte können sie bereits erhalten haben."
+    },
     "invalid_door_flow": {
       "message": "Profil, Ablauf oder Revision ungültig."
     },
@@ -1663,6 +1673,36 @@
     }
   },
   "services": {
+    "announce_with_replies": {
+      "name": "Haus-Durchsage",
+      "description": "Nur für Administratoren. chatassistant_announcement_progress meldet jede Antwort. Die Rückgabe enthält announcement_id, answered, total und counts in Reihenfolge der Knöpfe.",
+      "fields": {
+        "message": {
+          "name": "Durchsage",
+          "description": "Bis zu 300 Zeichen. Der Inhalt wird an die ausgewählten Geräte gesendet, ggf. über externe Dienste."
+        },
+        "phones": {
+          "name": "Companion-Apps",
+          "description": "Je Gerät einen Dienstnamen wie mobile_app_example angeben. Die erste Antwort je Gerät zählt."
+        },
+        "replies": {
+          "name": "Antwortknöpfe",
+          "description": "Ein bis drei Beschriftungen. Standard sind „Komme“, „5 Minuten“ und „Bin unterwegs“."
+        },
+        "stations": {
+          "name": "Stationen",
+          "description": "Lokale Stations-IDs für eine zusätzliche Chatnachricht ohne Antwortknöpfe."
+        },
+        "echoes": {
+          "name": "Echo-Geräte",
+          "description": "Optional über Alexa Media Player vorlesen. Diese Geräte zählen nicht als Antwortende."
+        },
+        "timeout": {
+          "name": "Wartezeit",
+          "description": "Sekunden bis zur Rückgabe des Zwischenstands, falls noch Antworten fehlen."
+        }
+      }
+    },
     "babyphone_retrain": {
       "name": "Weinerkennung nachtrainieren",
       "description": "Trainiert und prüft das Modell mit lokalen Rückmeldungen. Nur für Administratoren."

@@ -3,6 +3,8 @@ rules:
   action-setup:
     status: done
     comment: >-
+      Der Admin-Dienst announce_with_replies wird in async_setup_services()
+      registriert. test_announce_with_replies.py prüft Rechte und Aufrufe nach Unload.
       Die Admin-Dienste babyphone, babyphone_retrain und babyphone_reset
       sowie die optionalen Binärsensoren werden in
       tests/ha/test_babyphone.py geprüft.
@@ -56,6 +58,8 @@ rules:
   docs-actions:
     status: done
     comment: >-
+      Für announce_with_replies beschreiben services.yaml und die DE/EN-Texte
+      die Ziele, Knöpfe, Wartezeit, Rückgabe und chatassistant_announcement_progress.
       Die Aktionen (inklusive babyphone, test_doorbell und weekly_review) sowie
       Bus-Ereignisse sind vollständig mit Feldern und Beispielen im Wiki unter
       wiki/Dienste-und-Ereignisse.md und wiki/Services-and-Events.md dokumentiert
@@ -142,6 +146,8 @@ rules:
   action-exceptions:
     status: done
     comment: >-
+      test_announce_with_replies.py prüft übersetzte Validierungsfehler und
+      einen Versandfehler ohne private Inhalte.
       services.py unterscheidet ungültige Eingaben (ServiceValidationError)
       von Ausführungsfehlern (HomeAssistantError). tests/ha/test_action_exceptions.py
       prüft die bisherigen zehn Aktionen, darunter Zustellfehler bei test_doorbell und
@@ -232,6 +238,9 @@ rules:
       door_dialog.py und door_flow.py prüft test_door_dialog.py die Abläufe
       mit simuliertem WebSocket und synthetischem Audiosignal sowie den
       Karteneditor mit Revisionsschutz, Schrittfehlern und gerätefreiem Probelauf.
+      Die sieben Tests in test_announce_with_replies.py decken für #479 alle
+      87 neuen ausführbaren Zeilen in services.py ab (coverage.py, Abgleich
+      mit Git), einschließlich Antwortzählung, Zeitablauf und Entladen.
 
   # Gold
   devices:
