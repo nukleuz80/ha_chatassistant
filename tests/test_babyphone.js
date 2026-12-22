@@ -544,7 +544,48 @@ test('optional priority suppresses only conflicting profiles and preserves baby 
   assert.equal(baby.classify(frame, 1000)[0].score, 0.2);
 });
 
-test('card defaults to baby and submits only the selected profiles and overrides', async () => {
+test('the start menu defaults to baby with fine-tuning closed and only offers priority for baby and cat', async () => {
+  const { CaBabyphone } = load({ caT: String });
+  const monitor = new CaBabyphone({ _stations: [], _hass: {} });
+  monitor.send = async () => ({});
+  const chips = ['baby', 'cat'].map(detect => ({
+    dataset: { detect }, setAttribute(key, value) { this[key] = value; },
+  }));
+  const fields = {
+    '[data-options="baby"]': { disabled: false, querySelector: () => null },
+    '[data-options="cat"]': { disabled: true, querySelector: () => null },
+    '[data-priority]': { hidden: true },
+    '[name="priority"]': { disabled: true },
+  };
+  monitor.panel = (html, onClose, options) => {
+    assert.ok(options.menu);
+    assert.match(html, /<details class="fine"><summary>Feineinstellungen<\/summary>/);
+    assert.equal((html.match(/data-detect="\w+" aria-pressed=/g) ?? []).length, 6);
+    assert.deepEqual(html.match(/data-detect="\w+" aria-pressed="true"/g), ['data-detect="baby" aria-pressed="true"']);
+    assert.equal((html.match(/data-options="\w+" hidden disabled/g) ?? []).length, 5);
+    assert.match(html, /data-options="baby"\s*>\s*<input type="hidden" name="detect" value="baby">/);
+    assert.match(html, /<label data-priority hidden>[^<]+<input [^>]+name="priority" disabled>/);
+    assert.match(html, /<\/details>\s*<footer>[^]*role="switch" name="dark"[^]*type="submit">Babyphone starten/);
+    return {
+      querySelector: key => fields[key] ?? {},
+      querySelectorAll: key => key === '[data-detect]' ? chips : [],
+    };
+  };
+  await monitor.menu();
+  const [baby, cat] = chips;
+  for (const [chip, pressed, priority] of [[cat, true, true], [baby, false, false],
+    [baby, true, true], [cat, false, false]]) {
+    chip.onclick();
+    assert.equal(chip['aria-pressed'], String(pressed));
+    const settings = fields[`[data-options="${chip.dataset.detect}"]`];
+    assert.equal(settings.disabled, !pressed);
+    assert.equal(settings.hidden, !pressed);
+    assert.equal(fields['[data-priority]'].hidden, !priority);
+    assert.equal(fields['[name="priority"]'].disabled, !priority);
+  }
+});
+
+test('the start menu submits only the selected profiles and overrides and reveals invalid fields', async () => {
   const values = {
     detect: ['dog', 'mouse', 'custom'], classes: '70, 78', min_score_dog: '0.55',
     override_dog: 'on', targets_dog: ['viewer'], duration_mouse: '3', cooldown_custom: '10',
@@ -562,29 +603,52 @@ test('card defaults to baby and submits only the selected profiles and overrides
     _stations: [{ name: 'Viewer', station_id: 'viewer' }], _hass: {},
   });
   const form = {};
+  const fine = {
+    open: false,
+    addEventListener(event, handler, capture) {
+      assert.equal(event, 'invalid');
+      assert.equal(capture, true);
+      this.invalid = handler;
+    },
+  };
+  const message = { hidden: true };
+  let focused = false;
+  const fields = { form, '[data-invalid]': message, '[data-detect]': { focus() { focused = true; } } };
   let options;
   monitor.panel = html => {
     assert.equal((html.match(/name="detect"/g) ?? []).length, 6);
-    assert.deepEqual(html.match(/name="detect" value="\w+" checked/g), ['name="detect" value="baby" checked']);
-    return { querySelectorAll: () => [], querySelector: key => key === 'form' ? form : {}, close() {} };
+    return {
+      querySelectorAll: key => key === 'details' ? [fine] : [],
+      querySelector: key => fields[key] ?? {},
+      close() {},
+    };
   };
   monitor.send = async () => ({});
   monitor.start = data => { options = data; };
   await monitor.menu();
   const submit = () => form.onsubmit({ preventDefault() {}, target: form });
   submit();
-  assert.deepEqual(options.detect, ['dog', 'mouse', 'custom']);
-  assert.deepEqual(JSON.parse(JSON.stringify(options.profiles)), {
-    dog: { min_score: 0.55, targets: ['viewer'] }, mouse: { duration: 3 },
-    custom: { cooldown: 10, classes: [70, 78] },
+  assert.deepEqual(JSON.parse(JSON.stringify(options)), {
+    detect: ['dog', 'mouse', 'custom'], targets: [], priority: [], dark: false,
+    sensitivity: 60, cry_sensitivity: 'medium', cry_prefilter: 'auto', duration: 2, cooldown: 60,
+    profiles: {
+      dog: { min_score: 0.55, targets: ['viewer'] }, mouse: { duration: 3 },
+      custom: { cooldown: 10, classes: [70, 78] },
+    },
   });
-  let invalid = 0;
-  form.querySelector = () => ({ setCustomValidity() {}, reportValidity() { invalid++; } });
+  options = null;
+  form.querySelector = key => {
+    assert.equal(key, '[name="classes"]');
+    return { setCustomValidity() {}, reportValidity() { fine.invalid(); } };
+  };
   values.classes = '521';
   submit();
+  assert.equal(fine.open, true);
   values.detect = [];
   submit();
-  assert.equal(invalid, 2);
+  assert.equal(message.hidden, false);
+  assert.ok(focused);
+  assert.equal(options, null);
 });
 
 test('simultaneous viewer alerts preserve baby feedback and close with their session', async () => {
