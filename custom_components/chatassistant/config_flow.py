@@ -743,6 +743,8 @@ class ChatAssistantOptionsFlow(
         self._doorbell_suggestions: dict[str, dict[str, Any]] = {}
         self._camera_id: str | None = None
         self._xplora_entry_id: str | None = None
+        self._child_account: int | None = None
+        self._child_contacts: dict[str, str] = {}
 
     def _runtime_data(self) -> ChatAssistantRuntimeData | None:
         data: ChatAssistantRuntimeData | None = getattr(
@@ -1089,7 +1091,7 @@ class ChatAssistantOptionsFlow(
             return self._save({CONF_CHILD_MESSENGER: profile})
 
         self._child_account = account
-        self._child_contacts: dict[str, str] = {}
+        self._child_contacts = {}
         if users and account and isinstance(module, TelegramUserModule):
             try:
                 async with asyncio.timeout(15):
@@ -1111,7 +1113,8 @@ class ChatAssistantOptionsFlow(
             fields[user_key] = SelectSelector(
                 SelectSelectorConfig(
                     options=[
-                        {"value": key, "label": name} for key, name in users.items()
+                        SelectOptionDict(value=key, label=name)
+                        for key, name in users.items()
                     ]
                 )
             )
@@ -1119,7 +1122,7 @@ class ChatAssistantOptionsFlow(
                 SelectSelectorConfig(
                     multiple=True,
                     options=[
-                        {"value": key, "label": f"{name} ({key})"}
+                        SelectOptionDict(value=key, label=f"{name} ({key})")
                         for key, name in self._child_contacts.items()
                     ],
                 )

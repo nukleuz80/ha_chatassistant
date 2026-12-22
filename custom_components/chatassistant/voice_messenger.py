@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 import logging
 import re
 import time
-from typing import Any
+from typing import Any, cast
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.helpers.translation import async_get_translations
@@ -233,10 +233,21 @@ class VoiceMessenger:
             "confirm": self._on_confirm,
             "cancel": self._on_cancel,
         }
+        register: Any = manager.register_trigger
         for action, handler in handlers.items():
-            self._unsubs.append(
-                manager.register_trigger(SENTENCES[action], self._wrap(handler))
-            )
+            sentences, trigger = SENTENCES[action], self._wrap(handler)
+            try:
+                unsub = register(sentences, trigger)
+            except TypeError:
+                # Before HA 2026.10 the manager took one TriggerDetails object.
+                from homeassistant.components.conversation import trigger as conv
+
+                unsub = register(
+                    getattr(conv, "TriggerDetails")(  # noqa: B009 - gone in new HA
+                        sentences=sentences, callback=trigger
+                    )
+                )
+            self._unsubs.append(unsub)
         return True
 
     def async_stop(self) -> None:
@@ -265,7 +276,7 @@ class VoiceMessenger:
                     return await self._text("voice_not_allowed")
             slot = self._slot(user_input, user_id)
             try:
-                return await handler(slot, query)
+                return cast(str | None, await handler(slot, query))
             except Exception:
                 _LOGGER.exception("Messenger by voice failed")
                 return await self._text("voice_error")

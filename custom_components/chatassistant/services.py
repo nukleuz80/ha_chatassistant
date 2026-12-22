@@ -9,7 +9,7 @@ from pathlib import Path
 import secrets
 import stat
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     import probatio as vol
@@ -838,7 +838,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         matches = await hass.async_add_executor_job(
             _search_transcripts, hass, visible, call.data["query"], call.data["limit"]
         )
-        return {"matches": matches}
+        return cast(ServiceResponse, {"matches": matches})
 
     hass.services.async_register(
         DOMAIN,
