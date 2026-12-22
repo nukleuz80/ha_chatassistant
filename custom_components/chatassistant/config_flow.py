@@ -132,6 +132,7 @@ from .messenger.telegram_user import (
 )
 from .messenger.whatsapp_waha import WahaClient, async_test_connection
 from .phonebook import async_test_carddav, async_test_login
+from .push import phone_targets
 from .telephony import async_test_app
 from .websocket_xplora import async_xplora_message_entries, async_xplora_thread_name
 
@@ -862,10 +863,27 @@ class ChatAssistantOptionsFlow(
         selected = settings.get("friend", "")
         if not shared_friend(friends.get(selected)):
             selected = None
+        phones = {phone.service: phone.name for phone in phone_targets(self.hass)}
+        for service in settings.get("phones", []):
+            phones.setdefault(service, service)
         schema: dict[Any, Any] = {
             vol.Optional("friend", description={"suggested_value": selected}):
                 SelectSelector(SelectSelectorConfig(options=choices)),
             vol.Required("receive", default=settings.get("receive", False)): bool,
+            vol.Required("loud", default=settings.get("loud", True)): bool,
+            vol.Optional(
+                "phones", description={"suggested_value": settings.get("phones", [])}
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        SelectOptionDict(value=service, label=name)
+                        for service, name in phones.items()
+                    ],
+                    multiple=True,
+                    mode=SelectSelectorMode.LIST,
+                )
+            ),
+            vol.Required("announce", default=settings.get("announce", False)): bool,
             vol.Required("send", default=settings.get("send", False)): bool,
         }
         for kind in ALERTS:

@@ -41,8 +41,8 @@ rules:
       tests/ha/test_config_flow_coverage.py deckt ConfigFlow (user, import,
       card/card_view, single_instance_allowed) sowie die OptionsFlow-Schritte
       inkl. Validierungs-, Fehler-, Abbruch- und Login-Unterpfade ab.
-      test_family_alerts.py prüft Freigaben, Sensorauswahl und Abschalten
-      des Großeltern-Netzes im Optionsfluss.
+      test_family_alerts.py prüft Freigaben, Sensorauswahl, Standardwerte,
+      Handy-Auswahl, Echo-Ansage und Abschalten des Großeltern-Netzes im Optionsfluss.
       test_babyphone.py prüft zusätzlich die Frigate-Auswahl und Validierung.
       test_door_dialog.py prüft die autonome Konfiguration im Klingelprofil
       einschließlich der zweisprachigen Schnellantworten und der Vier-Zeilen-Grenze.
@@ -183,6 +183,9 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Der Schritt family_alerts erklärt auf Deutsch und Englisch die laute
+      Zustellung, die Zielauswahl, die Ausnahme von der Ruhezeit und welche
+      Daten bei kritischem Push und Echo-Ansagen das Haus verlassen.
       Der OptionsFlow erklärt auf Deutsch und Englisch die Voraussetzungen
       für den Kinder-Messenger, den Zugriff auf ältere Texte, die gemeinsame
       Telegram-Identität und das Sperren von Kontakten.
@@ -242,6 +245,11 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      test_family_alerts.py prüft für #500 die kritischen iOS- und Android-Felder,
+      Ansagen während der Ruhezeit, Anonymisierung, Zustellfehler und den
+      unveränderten Empfang bei deaktivierter lauter Zustellung.
+      Der gezielte Lauf mit test_i18n.py deckt alle 31 geänderten ausführbaren
+      Zeilen in family_alerts.py und config_flow.py ab (Coverage.py, Git-Diff).
       test_search_transcripts.py prüft die Rechte vor dem Dateizugriff,
       Volltextsuche, Treffergrenze, fehlende und beschädigte Protokolle.
       Coverage.py mit test_search_transcripts.py und test_i18n.py erfasst
