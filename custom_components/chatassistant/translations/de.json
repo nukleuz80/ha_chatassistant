@@ -13,6 +13,9 @@
     "family_title": "Großeltern-Netz (Beta)",
     "family_help": "Im verbundenen Haushalt wurde der Hilfe-Knopf gedrückt.",
     "family_smoke": "Der verbundene Haushalt meldet Rauchalarm.",
+    "family_push_help": "{household} · Hilferuf um {time} Uhr",
+    "family_push_smoke": "{household} · Rauchalarm um {time} Uhr",
+    "family_anonymous": "Verbundener Haushalt",
     "family_failed": "Der Empfang der Meldung wurde nicht bestätigt. Bitte kontaktiere den Haushalt direkt.",
     "babyphone_yes": "Stimmt",
     "babyphone_no": "Fehlalarm",
@@ -393,14 +396,22 @@
       },
       "family_alerts": {
         "title": "Großeltern-Netz (Beta)",
-        "description": "Lege zuerst in beiden Haushalten eine gemeinsame HA-Freundschaft an. Aktiviere hier das Senden und dort den Empfang. Nur die Ereignisart (Hilfe oder Rauch) wird über die Freunde-Verbindung gesendet, ohne Sensorverlauf. Die dauerhafte HA-Benachrichtigung ist für den ganzen Haushalt sichtbar. Auslöser ist ein Wechsel von aus auf an. Wiederholungen derselben Art innerhalb von 30 Sekunden werden zusammengefasst. Ein Zustellfehler erzeugt einen lokalen Hinweis. Kein erneuter Versuch, kein automatischer Anruf. Ersetzt keinen Notruf. Zum Ausschalten beide Schalter deaktivieren.",
+        "description": "Lege zuerst in beiden Haushalten eine gemeinsame HA-Freundschaft an. Aktiviere hier das Senden und dort den Empfang. Nur die Ereignisart (Hilfe oder Rauch) wird über die Freunde-Verbindung gesendet, ohne Sensorverlauf. Die dauerhafte HA-Benachrichtigung ist für den ganzen Haushalt sichtbar. Auslöser ist ein Wechsel von aus auf an. Wiederholungen derselben Art innerhalb von 30 Sekunden werden zusammengefasst. Ein Zustellfehler erzeugt einen lokalen Hinweis. Kein erneuter Versuch, kein automatischer Anruf. Ersetzt keinen Notruf. Zum Ausschalten Senden und Empfang deaktivieren.",
         "data": {
           "friend": "Gemeinsamer HA-Freund",
           "receive": "Von diesem Freund empfangen",
+          "loud": "Alarmmeldungen laut zustellen",
+          "phones": "Handys für kritische Meldungen",
+          "announce": "Alarm auf Echo ansagen",
           "send": "An diesen Freund senden",
           "help": "Hilfe-Knopf (Binärsensor)",
           "smoke": "Rauchmelder (Binärsensor)",
           "back": "↩ Zurück"
+        },
+        "data_description": {
+          "loud": "Standardmäßig an. Eingehende Hilfe- und Rauchmeldungen umgehen die Ruhezeit. Ohne ausgewählte Handys oder aktivierte Echo-Ansage bleibt es bei der HA-Benachrichtigung.",
+          "phones": "🌍 Verlässt das Haus. Alarmart, Empfangszeit und Haushaltsname können über Apple oder Google laufen. Unter Datenschutz kannst du den Namen ausblenden. Erlaube kritische Mitteilungen auf dem iPhone und prüfe auf Android den Kanal alarm_stream.",
+          "announce": "🌍 Verlässt das Haus. Alexa spricht die Alarmart ohne Namen auf den unter „Ansagen auf Echo & Benutzernamen“ gewählten Geräten. Standardmäßig aus."
         }
       },
       "babyphone": {

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import logging
 from time import monotonic
 from typing import TYPE_CHECKING
 
@@ -8,15 +10,20 @@ from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.translation import async_get_translations
+from homeassistant.util import dt as dt_util
 
+from .announce import async_announce
 from .const import DOMAIN
 from .friends import Friend
+from .notify_channels import xplora_phone_registrations
 
 if TYPE_CHECKING:
     from .runtime_data import ChatAssistantConfigEntry
 
 ALERTS = ("help", "smoke")
 _COOLDOWN = 30
+_PREFIX = f"component.{DOMAIN}.common.family_"
+_LOGGER = logging.getLogger(__name__)
 
 
 def shared_friend(friend: Friend | None) -> bool:
@@ -63,13 +70,66 @@ class FamilyAlerts:
         return True
 
     def _notify(self, kind: str) -> None:
-        prefix = f"component.{DOMAIN}.common.family_"
         persistent_notification.async_create(
             self.hass,
-            self.texts[prefix + kind],
-            title=self.texts[prefix + "title"],
+            self.texts[_PREFIX + kind],
+            title=self.texts[_PREFIX + "title"],
             notification_id=f"chatassistant_family_{kind}",
         )
+
+    async def _push(self, service: str, message: str) -> None:
+        """Address one verified Companion App directly, keeping names off the bus."""
+        targets = xplora_phone_registrations(self.hass, [service])
+        if not targets:
+            _LOGGER.warning("Family alert phone unavailable or ambiguous")
+            return
+        try:
+            async with asyncio.timeout(10):
+                await self.hass.data["mobile_app"]["notify"].async_send_message(
+                    message,
+                    title=self.texts[_PREFIX + "title"],
+                    target=list(targets),
+                    data={
+                        "push": {
+                            "sound": {"name": "default", "critical": 1, "volume": 1.0},
+                            "interruption-level": "critical",
+                        },
+                        "channel": "alarm_stream",
+                        "priority": "high",
+                        "ttl": 0,
+                    },
+                )
+        except Exception as err:  # noqa: BLE001 - providers may echo the message
+            _LOGGER.warning("Family alert push failed (%s)", type(err).__name__)
+
+    def _notify_loud(self, friend: Friend, kind: str) -> None:
+        """Dispatch independently so one slow phone cannot delay other alarms."""
+        phones = self.settings.get("phones", [])
+        if phones:
+            message = self.texts[_PREFIX + "push_" + kind].format(
+                household=(
+                    self.texts[_PREFIX + "anonymous"]
+                    if self.manager.anonymize_notifications
+                    else friend.name
+                ),
+                time=dt_util.now().strftime("%H:%M"),
+            )
+            for service in dict.fromkeys(phones):
+                self.entry.async_create_task(
+                    self.hass, self._push(service, message), "chatassistant_family_push"
+                )
+        if self.settings.get("announce") and self.manager.announce_echos:
+            # Alarms bypass the call schedule. Only speak the local, generic text.
+            self.entry.async_create_task(
+                self.hass,
+                async_announce(
+                    self.hass,
+                    self.manager.announce_echos,
+                    self.texts[_PREFIX + kind],
+                    private_message=True,
+                ),
+                "chatassistant_family_announce",
+            )
 
     @callback
     def _changed(self, event: Event[EventStateChangedData]) -> None:
@@ -116,4 +176,6 @@ class FamilyAlerts:
             return {"error": "unsupported_action"}
         if self._allow("receive", kind):
             self._notify(kind)
+            if self.settings.get("loud", True):
+                self._notify_loud(friend, kind)
         return {"status": "received"}

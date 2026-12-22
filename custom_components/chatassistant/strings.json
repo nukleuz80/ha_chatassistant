@@ -13,6 +13,9 @@
     "family_title": "Grandparents network (beta)",
     "family_help": "The help button was pressed in the linked household.",
     "family_smoke": "The linked household reported a smoke alarm.",
+    "family_push_help": "{household} · Help requested at {time}",
+    "family_push_smoke": "{household} · Smoke alarm at {time}",
+    "family_anonymous": "Linked household",
     "family_failed": "Delivery was not confirmed. Please contact the household directly.",
     "babyphone_yes": "Correct",
     "babyphone_no": "False alarm",
@@ -393,14 +396,22 @@
       },
       "family_alerts": {
         "title": "Grandparents network (beta)",
-        "description": "First set up a shared HA friendship in both households. Enable sending here and receiving there. Only the event type (help or smoke) is sent over the friend connection, without sensor history. The persistent HA notification is visible to the entire household. An off-to-on transition triggers an alert. Repeated alerts of the same type within 30 seconds are grouped. A delivery failure creates a local notice. No retries or automatic calls. This does not replace emergency services. Turn both switches off to disable.",
+        "description": "First set up a shared HA friendship in both households. Enable sending here and receiving there. Only the event type (help or smoke) is sent over the friend connection, without sensor history. The persistent HA notification is visible to the entire household. An off-to-on transition triggers an alert. Repeated alerts of the same type within 30 seconds are grouped. A delivery failure creates a local notice. No retries or automatic calls. This does not replace emergency services. Turn off sending and receiving to disable the network.",
         "data": {
           "friend": "Shared HA friend",
           "receive": "Receive from this friend",
+          "loud": "Deliver alerts with sound",
+          "phones": "Phones for critical alerts",
+          "announce": "Announce alerts on Echo devices",
           "send": "Send to this friend",
           "help": "Help button (binary sensor)",
           "smoke": "Smoke detector (binary sensor)",
           "back": "↩ Back"
+        },
+        "data_description": {
+          "loud": "On by default. Incoming help and smoke alerts bypass quiet hours. If you select no phones and leave Echo announcements off, only the HA notification appears.",
+          "phones": "🌍 Leaves your home. Apple or Google may process the alert type, local receipt time and household name. You can hide the name under Privacy. Allow critical alerts on iPhone and check the alarm_stream channel on Android.",
+          "announce": "🌍 Leaves your home. Alexa announces the alert type without a name on the devices selected under Announcements & names. Off by default."
         }
       },
       "babyphone": {
