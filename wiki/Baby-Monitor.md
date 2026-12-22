@@ -11,6 +11,8 @@ Turn a tablet or phone with a camera into a baby monitor. Watch and listen from 
 3. Tap **Start baby monitor** and allow camera and microphone access.
 4. On the parent device, open **Baby monitor → Watch and listen**.
 
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_babyphone_mobile.png" alt="Baby monitor start dialog with stations, sounds and start button" width="300">
+
 Keep the card in the foreground in the nursery and the device unlocked. Test sound and alerts before you rely on them. Some browsers only play sound after you tap the screen.
 
 Audio and video go directly between the devices. After standby or a reload, the parent device reconnects by itself until you stop the baby monitor. An alert push opens the live view.
@@ -24,6 +26,8 @@ Each sound has a binary sensor for your automations. Examples and all fields are
 ## Screensaver
 
 Under **Fine-tuning → Screensaver**, choose what the device in the nursery shows. After the chosen time, the device shows a dark starry sky or the moon. Brightness is adjustable, and 0 seconds turns it off.
+
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_babyphone_screensaver_mobile.png" alt="Screensaver with a starry sky and the controls shown" width="300">
 
 ## Sleep music
 
@@ -45,6 +49,8 @@ With **Start with the baby monitor**, the music starts by itself. Otherwise, tap
 4. Turn on **Shuffle** and **Repeat** if you like. Without **Repeat**, the music ends after the last track.
 
 Only audio files directly in the folder are played, not those in subfolders. New tracks are included the next time you start the music.
+
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_babyphone_music_mobile.png" alt="Sleep music with your own folder, shuffle, volume and timer" width="300">
 
 ### Speakers and Spotify
 

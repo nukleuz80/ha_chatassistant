@@ -89,6 +89,8 @@ Wähle im Nachrichtenmenü **Übersetzen** oder aktiviere die automatische Über
 
 <img src="images/doc_start_desktop.png" alt="Startansicht mit Stationen und Schaltflächen für Chat, Sprach- und Videoanrufe" width="650">
 
+<img src="images/doc_doorbell_popup_desktop.png" alt="Pop-up beim Klingeln mit Livebild der Haustür und Knopf zum Öffnen der Tür" width="650">
+
 <img src="images/doc_direct_chat_mobile.png" alt="Direktchat mit einer Beispielnachricht und Schaltflächen für Text, Anhänge und Sprachnachrichten" width="300">
 
 <img src="images/doc_screen_share_view_desktop.png" alt="Videoanruf, in dem die Gegenseite ihren Bildschirm mit einem Diagramm teilt" width="650">

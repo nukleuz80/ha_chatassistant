@@ -58,6 +58,9 @@ Freigegebene Bewohner können per Telegram mit Kurztexten oder einer eigenen Ant
 * **Stationen** zählt die offenen ChatAssistant-Stationen, an die das Ereignis gesendet wurde. Passive Einträge im Geräteverzeichnis und Push-Ziele zählen nicht mit.
 * **Push** zeigt je Ziel die Übergabe an Home Assistant. Auch bei **0** Stationen kann dort **Übergeben** stehen. Ob das Handy die Nachricht angezeigt hat, erfährt die Karte nicht. Ein Strich bedeutet, dass kein zugehöriges Push-Ergebnis vorliegt.
 
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_doorbell_popup_desktop.png" alt="Pop-up beim Klingeln mit Livebild der Haustür und Knopf zum Öffnen der Tür" width="640">
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_doorbell_popup_mobile.png" alt="Pop-up beim Klingeln auf einem Handy" width="300">
+
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_camera_desktop.png" alt="Türklingel-Reiter mit Kamera und letzten Klingelereignissen am Desktop" width="640">
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_camera_mobile.png" alt="Türklingelkamera und Bedienelemente auf einem Handy" width="300">
 

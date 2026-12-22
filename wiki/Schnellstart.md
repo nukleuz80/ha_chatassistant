@@ -42,6 +42,11 @@ Für eine schmale Zeile auf dem Hauptdashboard nutze `layout: tile`, für ein Ki
 | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_direct_chat_desktop.png" alt="Ende-zu-Ende-verschlüsselter Direktchat am Desktop mit Textfeld, Medienanhang, Emoji und Sprachnachricht" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_direct_chat_mobile.png" alt="Ende-zu-Ende-verschlüsselter Direktchat auf dem Handy mit Eingabezeile und Senden-Knopf" width="240"> |
 | <sub>Direktchat ohne Anruf: Text, Foto/Video, Sprachnachricht oder Emoji direkt verschlüsselt senden</sub> | <sub>Schmale Handy-Ansicht: Nachrichten lesen, beantworten und Anhänge senden</sub> |
 
+| Eingehender Anruf (Desktop) | Eingehender Anruf (Handy) |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_incoming_call_desktop.png" alt="Eingehender Videoanruf am Desktop mit Knöpfen zum Annehmen und Ablehnen" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_incoming_call_mobile.png" alt="Eingehender Videoanruf auf dem Handy" width="240"> |
+| <sub>Mit Video oder nur mit Ton annehmen, ablehnen oder eine Schnellantwort senden</sub> | <sub>Dieselben Knöpfe untereinander, gut mit dem Daumen erreichbar</sub> |
+
 | Laufender Anruf / Konferenz (Desktop) | Laufender Anruf / Konferenz (Handy) |
 | :---: | :---: |
 | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_call_desktop.png" alt="Laufender Anruf am Desktop mit Anrufleiste für Stummschalten, Kamera, Chat, Optionen und Auflegen" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_call_mobile.png" alt="Laufender Anruf auf dem Handy mit erreichbarer Bedienleiste zum Stummschalten, Wechseln der Kamera und Auflegen" width="240"> |

@@ -32,11 +32,14 @@ Nach einem erfolgreichen Lauf schreibt der Befehl die Referenzbilder nach `basel
 
 Falls Chromium in einer isolierten Entwicklungsumgebung mit `No usable sandbox` abbricht, kann den Testbefehlen `CA_UI_NO_SANDBOX=1` vorangestellt werden.
 
-## Doku-Screenshots (Start, Direktchat, Anruf) reproduzieren
+## Doku-Screenshots
 
-Erzeugt die 6 Demo-Screenshots unter `images/doc_*.png` (jeweils Desktop 1200 × 900 und Handy 390 × 844) und prüft dabei, dass auf schmalen Bildschirmen kein horizontaler Überlauf entsteht:
+`capture-doc-screenshots.mjs` erzeugt die Bilder `images/doc_*.png` und `images/en/doc_*.png` für README und Wiki, je Desktop und Handy (Babyphone nur Handy). Vorabversionen wie `-rc.23` erscheinen in den Bildern als `1.0.0`. Auf dem Handy prüft das Skript, dass nichts seitlich übersteht.
 
 ```sh
 cd tests/ui
 node capture-doc-screenshots.mjs
+CA_DOC_ONLY=doorbell node capture-doc-screenshots.mjs   # nur eine Gruppe
 ```
+
+Gruppen: `start`, `chat`, `call`, `incoming`, `doorbell`, `camera`, `babyphone`, `babyphone-music`, `babyphone-screensaver`, `reachability`, `screen-share`.

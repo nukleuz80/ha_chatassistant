@@ -26,6 +26,12 @@ const viewports = {
   mobile: { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
 };
 
+// Everyday names instead of the ones the UI tests rely on.
+const demoNames = {
+  de: { 'Demo-Werkstatt': 'Küche', 'Demo-Atelier': 'Wohnzimmer' },
+  en: { 'Demo-Werkstatt': 'Kitchen', 'Demo-Atelier': 'Living room', "'Haustür'": "'Front door'", "'Hof'": "'Yard'" },
+};
+
 const cardSelector = 'home-assistant chatassistant-card';
 const inCard = (selector) => `${cardSelector} >>> ${selector}`;
 const outDir = join(import.meta.dirname, '..', '..', 'images');
@@ -38,7 +44,14 @@ const server = createServer(async (request, response) => {
     return;
   }
   const [rel, contentType] = entry;
-  const data = await readFile(join(import.meta.dirname, rel));
+  let data = await readFile(join(import.meta.dirname, rel));
+  if (rel.endsWith('chatassistant-card.js')) {
+    // Pictures document the release, so leave out the pre-release suffix.
+    data = data.toString().replace(/(\d+\.\d+\.\d+)-(?:rc|beta)\.\d+/g, '$1');
+  } else if (rel === 'mock.js') {
+    const lang = new URL(request.headers.referer || origin).searchParams.has('en') ? 'en' : 'de';
+    data = Object.entries(demoNames[lang]).reduce((js, [from, to]) => js.replaceAll(from, to), data.toString());
+  }
   response.writeHead(200, {
     'Content-Type': contentType,
     'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:",
@@ -53,7 +66,7 @@ const args = ['--force-color-profile=srgb', '--use-fake-device-for-media-stream'
 if (process.env.CA_UI_NO_SANDBOX === '1') args.push('--no-sandbox');
 const browser = await puppeteer.launch({ headless: 'shell', args, executablePath: process.env.CA_CHROME || undefined });
 
-async function openDemo(page, viewport, lang = 'de') {
+async function openDemo(page, viewport, lang = 'de', query = '') {
   page.setDefaultTimeout(5000);
   await page.setViewport(viewport);
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
@@ -65,9 +78,50 @@ async function openDemo(page, viewport, lang = 'de') {
     }
     return request.abort();
   });
-  await page.goto(`${origin}/?theme=light${lang === 'en' ? '&en' : ''}`);
+  await page.goto(`${origin}/?theme=light${lang === 'en' ? '&en' : ''}${query}`);
   await page.waitForFunction(() => window.uiMock?.connected);
   await page.waitForSelector(inCard('.ca-row:has([data-row-more="ui_demo_workshop"])'), { visible: true });
+}
+
+// Replaces Chromium's green test pattern with a calm drawn camera picture.
+async function useDemoCamera(page) {
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async (constraints) => {
+      const stream = new AudioContext().createMediaStreamDestination().stream;
+      if (!constraints?.video) return stream;
+      const canvas = Object.assign(document.createElement('canvas'), { width: 960, height: 720 });
+      const ctx = canvas.getContext('2d');
+      const draw = () => {
+        const g = ctx.createLinearGradient(0, 0, 960, 720);
+        g.addColorStop(0, '#64748b');
+        g.addColorStop(1, '#1e293b');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 960, 720);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.arc(480, 300, 110, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(480, 690, 230, 230, 0, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      draw();
+      setInterval(draw, 200);
+      stream.addTrack(canvas.captureStream(5).getVideoTracks()[0]);
+      return stream;
+    };
+  });
+}
+
+// Lets the mocked player report a running live picture.
+async function playDemoStream(page, host, query) {
+  await page.waitForFunction((h, q) => document.querySelector(h)?.shadowRoot?.querySelector(q)?.video,
+    {}, host, query);
+  await page.evaluate((h, q) => {
+    const { video } = document.querySelector(h).shadowRoot.querySelector(q);
+    video.style.objectFit = 'cover';
+    video.mock.playing();
+  }, host, query);
 }
 
 async function assertFitsViewport(page, label) {
@@ -88,6 +142,19 @@ async function assertFitsViewport(page, label) {
 
 async function saveShot(page, name, viewportName) {
   if (viewportName === 'mobile') await assertFitsViewport(page, name);
+  // Drop the empty page below the card or the open dialog.
+  const { width, height: full } = page.viewport();
+  const bottom = await page.evaluate((host) => {
+    const boxes = [document.querySelector(host)];
+    const visit = (root) => root.querySelectorAll('*').forEach((el) => {
+      if (el.matches('dialog[open], .doorbell-panel')) boxes.push(el);
+      if (el.shadowRoot) visit(el.shadowRoot);
+    });
+    visit(document);
+    return Math.max(...boxes.map((el) => el.getBoundingClientRect().bottom));
+  }, cardSelector);
+  const height = Math.min(full, Math.ceil(bottom) + 24);
+  await page.setViewport({ ...page.viewport(), height });
   const png = await capture(page);
   const target = join(outDir, `${name}.png`);
   await writeFile(target, png);
@@ -180,62 +247,167 @@ async function startDemoVideoCall(page, { partnerShares = false } = {}) {
       });
     };
     window.docCall = { rtc };
-    await el._startCall('ui_demo_workshop', 'Demo-Werkstatt', 'video');
+    await el._startCall('ui_demo_workshop', (location.search.includes('en') ? 'Kitchen' : 'Küche'), 'video');
   }, partnerShares);
   await page.waitForSelector(inCard('#btnHangup'), { visible: true });
   await page.waitForFunction(() => [...window.docCall.rtc._peers.values()]
     .every(({ pc }) => pc.connectionState === 'connected'));
 }
 
-// CA_DOC_ONLY=screen-share renders only the screen-sharing shots.
+// CA_DOC_ONLY renders one group: start, chat, call, incoming, doorbell, camera,
+// babyphone, babyphone-music, babyphone-screensaver, reachability or screen-share.
 const only = process.env.CA_DOC_ONLY;
+const wants = (group) => !only || only === group;
+const inDock = (selector) => `chatassistant-dock >>> ${selector}`;
 
-try {
-  for (const [vpName, vp] of Object.entries(only ? {} : viewports)) {
-    // 1. Start view
-    {
-      const page = await browser.newPage();
-      await openDemo(page, vp);
-      await saveShot(page, `doc_start_${vpName}`, vpName);
-      await page.close();
-    }
+// The baby monitor dialog lives in its own host next to the card.
+const inDialog = (selector) => `>>> .ca-baby ${selector}`;
 
-    // 2. Direct chat view with fictional message
-    {
-      const page = await browser.newPage();
-      await openDemo(page, vp);
-      const moreVisible = await page.$eval(
-        inCard('[data-row-more="ui_demo_workshop"]'),
-        (el) => el.getClientRects().length > 0,
-      );
-      if (moreVisible) await page.click(inCard('[data-row-more="ui_demo_workshop"]'));
-      await page.waitForSelector(inCard('[data-chat="ui_demo_workshop"]'), { visible: true });
-      await page.click(inCard('[data-chat="ui_demo_workshop"]'));
+// Opens the start dialog with answers for the baby monitor and a small media library.
+async function openBabyphone(page, lang) {
+  await page.evaluate((host, english) => {
+    const hass = document.querySelector(host)._hass;
+    const { callWS } = hass;
+    const folder = {
+      title: english ? 'Bedtime songs' : 'Einschlaflieder', can_expand: true, can_play: false,
+      media_class: 'directory', media_content_id: 'media-source://media_source/local/sleep', media_content_type: '',
+    };
+    const tracks = (english ? ['Good night', 'Little star'] : ['Gute Nacht', 'Kleiner Stern']).map((title, i) => ({
+      title, can_expand: false, can_play: true, media_class: 'music',
+      media_content_id: `${folder.media_content_id}/${i}.mp3`, media_content_type: 'audio/mpeg',
+    }));
+    hass.callWS = async (message) => {
+      if (message.type === 'chatassistant/babyphone') return message.action === 'list' ? {} : true;
+      if (message.type === 'media_source/browse_media') {
+        return message.media_content_id ? { ...folder, children: tracks } : { title: 'Media', children: [folder] };
+      }
+      return callWS(message);
+    };
+  }, cardSelector, lang === 'en');
+  await page.click(inCard('#btnBabyphone'));
+  await page.waitForSelector(inDialog('form'), { visible: true });
+}
+
+const scenes = {
+  start: { name: 'doc_start' },
+  chat: {
+    name: 'doc_direct_chat',
+    async show(page, lang) {
+      const more = inCard('[data-row-more="ui_demo_workshop"]');
+      if (await page.$eval(more, (el) => el.getClientRects().length > 0)) await page.click(more);
+      const chat = inCard('[data-chat="ui_demo_workshop"]');
+      await page.waitForSelector(chat, { visible: true });
+      await page.click(chat);
       await page.waitForSelector(inCard('#chatInput'), { visible: true });
-      await page.evaluate(() => window.uiMock.receiveChat('Hallo! Das Essen ist gleich fertig.', 'doc-demo-1'));
-      await page.waitForFunction(
-        (host) => document.querySelector(host)?.shadowRoot?.querySelector('#chatList')?.textContent.includes('Essen'),
-        {},
-        cardSelector,
-      );
-      await saveShot(page, `doc_direct_chat_${vpName}`, vpName);
-      await page.close();
-    }
-
-    // 3. Active call / house conference view
-    {
-      const page = await browser.newPage();
-      await openDemo(page, vp);
+      const text = lang === 'en' ? 'Hi! Dinner is almost ready.' : 'Hallo! Das Essen ist gleich fertig.';
+      await page.evaluate((message) => window.uiMock.receiveChat(message, 'doc-demo-1'), text);
+      await page.waitForFunction((host, message) => document.querySelector(host)?.shadowRoot
+        ?.querySelector('#chatList')?.textContent.includes(message), {}, cardSelector, text);
+    },
+  },
+  call: {
+    name: 'doc_call',
+    async show(page) {
+      await useDemoCamera(page);
       await page.waitForSelector(inCard('#btnJoinHauskonferenz'), { visible: true });
       await page.click(inCard('#btnJoinHauskonferenz'));
       await page.waitForSelector(inCard('#btnHangup'), { visible: true });
-      await saveShot(page, `doc_call_${vpName}`, vpName);
-      await page.close();
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    },
+  },
+  incoming: {
+    name: 'doc_incoming_call',
+    async show(page) {
+      await page.evaluate(() => window.uiMock.ring());
+      await page.waitForSelector(inCard('#btnAcceptVideo'), { visible: true });
+    },
+  },
+  doorbell: {
+    name: 'doc_doorbell_popup',
+    query: '&doorbell',
+    desktopHeight: 1100, // the whole pop-up including its close button
+    async show(page) {
+      await page.evaluate(() => window.uiMock.ringDoorbell());
+      await page.waitForSelector(inDock('#dockDoorbell .doorbell-panel'), { visible: true });
+      await page.waitForFunction(() => document.querySelector('chatassistant-dock').shadowRoot
+        .querySelector('.doorbell-poster')?.naturalWidth > 0);
+      await playDemoStream(page, 'chatassistant-dock', '.doorbell-player webrtc-camera');
+    },
+  },
+  camera: {
+    name: 'doc_camera',
+    query: '&cameras',
+    async show(page) {
+      await page.click(inCard('[id="cam:demo_front"]'));
+      await page.waitForFunction((host) => document.querySelector(host).shadowRoot
+        .querySelector('.doorbell-poster')?.naturalWidth > 0, {}, cardSelector);
+      await playDemoStream(page, cardSelector, 'webrtc-camera');
+      await page.waitForSelector(inCard('#cameraHistoryTitle'));
+      await page.click(inCard('#cameraHistoryTitle'));
+    },
+  },
+  babyphone: {
+    name: 'doc_babyphone',
+    mobileOnly: true,
+    show: openBabyphone,
+  },
+  'babyphone-music': {
+    name: 'doc_babyphone_music',
+    mobileOnly: true,
+    async show(page, lang) {
+      await openBabyphone(page, lang);
+      await page.click(inDialog('.fine > summary'));
+      await page.click(inDialog('.night-options:has([name="source"]) > summary'));
+      await page.select(inDialog('[name="source"]'), 'library');
+      await page.click(inDialog('[data-browse]'));
+      await page.waitForSelector(inDialog('[data-media-list] button'));
+      // Open the folder, then choose it as a whole.
+      await page.click(inDialog('[data-media-list] button'));
+      await page.waitForSelector(inDialog('[data-media-list] button:nth-of-type(3)'));
+      await page.click(inDialog('[data-media-list] button:nth-of-type(2)'));
+      for (const name of ['music', 'shuffle', 'repeat', 'duck']) {
+        const toggle = inDialog(`[name="${name}"]`);
+        if (!await page.$eval(toggle, (el) => el.checked)) await page.click(toggle);
+      }
+      await page.$eval(inDialog('.night-options:has([name="source"]) > summary'), (el) => {
+        el.scrollIntoView({ block: 'start' });
+        el.getRootNode().activeElement?.blur();
+      });
+    },
+  },
+  'babyphone-screensaver': {
+    name: 'doc_babyphone_screensaver',
+    mobileOnly: true,
+    async show(page, lang) {
+      await useDemoCamera(page);
+      await openBabyphone(page, lang);
+      await page.click(inDialog('form [type="submit"]'));
+      await page.waitForSelector(inDialog('[data-saver]:not([disabled])'), { visible: true });
+      await page.click(inDialog('[data-saver]'));
+      await page.click(inDialog('[data-sky]'));
+      await page.waitForSelector(inDialog('[data-controls]'), { visible: true });
+    },
+  },
+};
+
+try {
+  for (const [group, scene] of Object.entries(scenes).filter(([key]) => wants(key))) {
+    for (const lang of ['de', 'en']) {
+      for (const [vpName, vp] of Object.entries(viewports)) {
+        if (scene.mobileOnly && vpName !== 'mobile') continue;
+        const context = await browser.createBrowserContext();
+        const page = await context.newPage();
+        const height = vpName === 'desktop' && scene.desktopHeight || vp.height;
+        await openDemo(page, { ...vp, height }, lang, scene.query);
+        await scene.show?.(page, lang);
+        await saveShot(page, `${lang === 'en' ? 'en/' : ''}${scene.name}_${vpName}`, vpName);
+        await context.close();
+      }
     }
   }
 
   // Device reachability, including the summary after closing the dialog.
-  for (const lang of (!only || only === 'reachability') ? ['de', 'en'] : []) {
+  for (const lang of wants('reachability') ? ['de', 'en'] : []) {
     const sub = lang === 'en' ? 'en/' : '';
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
@@ -253,7 +425,7 @@ try {
 
   // 4. Screen sharing (desktop browser only), German and English:
   //    own view while sharing, and what the other side sees.
-  for (const lang of (!only || only === 'screen-share') ? ['de', 'en'] : []) {
+  for (const lang of wants('screen-share') ? ['de', 'en'] : []) {
     const sub = lang === 'en' ? 'en/' : '';
     {
       const page = await browser.newPage();
