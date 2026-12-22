@@ -29,6 +29,7 @@ function makeEngine(timeoutSeconds = 45) {
     clock,
     console: { info: (...args) => diagLogs.push(args) },
     caT: (text) => text,
+    caPlaybackSession: () => {},
     performance: {},
     setInterval: () => 1,
     clearInterval: () => {},
@@ -366,7 +367,7 @@ test("timer starts the door microphone once and takeover relays PCM in both dire
       createBufferSource() { return { connect() {}, start() { played.push(this.buffer); } }; }
     }
     const dock = vm.runInNewContext("({" + watch + "})", {
-      AudioContext, clearTimeout, atob, caT: text => text,
+      AudioContext, clearTimeout, atob, caT: text => text, caPlaybackSession: () => {},
       caBytesToBase64: bytes => Buffer.from(bytes).toString("base64"),
       document: { createElement: () => new Element() },
       navigator: { mediaDevices: { getUserMedia: async () => stream } },
@@ -550,10 +551,16 @@ for (const popup of [true, false]) {
     const { engine, context, button, half } = makeSoundEngine();
     let onMessage, unsubscribed, closed;
     const starts = [];
+    const gains = [];
     context.atob = atob;
     context.window.AudioContext = context.AudioContext = class {
       currentTime = 0;
-      createGain() { return { gain: {}, connect() {} }; }
+      createGain() {
+        const node = { gain: { setTargetAtTime(value) { this.value = value; } }, connect: next => next };
+        gains.push(node);
+        return node;
+      }
+      createDynamicsCompressor() { return { threshold: {}, ratio: {}, connect: next => next }; }
       async resume() {}
       async close() { closed = true; }
       createBuffer() { return { duration: .0625, getChannelData: () => new Float32Array(1000) }; }
@@ -579,6 +586,8 @@ for (const popup of [true, false]) {
     await new Promise(resolve => setImmediate(resolve));
     onMessage({ pcm: "AAE=" });
     assert.deepEqual(starts, [.08]);
+    // A near-silent Eufy packet is boosted, but at most 24-fold.
+    assert.equal(gains[1].gain.value, 24);
     engine.speaking = true;
     half.checked = true;
     half.dispatchEvent(new Event("change"));
@@ -601,3 +610,18 @@ for (const popup of [true, false]) {
     assert.equal(starts.length, 2);
   });
 }
+
+test("iOS playback session survives the silent switch and leaves calls alone", () => {
+  const code = source.slice(source.indexOf("function caPlaybackSession("), source.indexOf("async function caMonitorDescription("));
+  const audioSession = { type: "auto" };
+  const set = vm.runInNewContext(code + "\ncaPlaybackSession", { navigator: { audioSession } });
+  set(true);
+  assert.equal(audioSession.type, "playback");
+  set(false);
+  assert.equal(audioSession.type, "auto");
+  audioSession.type = "play-and-record";
+  set(true);
+  set(false);
+  assert.equal(audioSession.type, "play-and-record");
+  assert.doesNotThrow(() => vm.runInNewContext(code + "\ncaPlaybackSession(true)", {}));
+});

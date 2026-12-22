@@ -600,4 +600,6 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Tech** | House announcement: phone lookup reads Mobile App internals (hass.data["mobile_app"]) – check on HA updates, look for a public API | Integration | 📋 Planned |
 | **P1 – Security** | Review of all interfaces since rc.2 + threat model (docs/THREAT_MODEL.md); finding: typed Assist bypassed the child restriction via messengers by voice | Claude 22.12. | ✅ Done `v1.0.0-rc.20` |
 | **P3 – Security** | Child messenger: send rate limit | Integration | ⏳ Open |
-| **P2** | Baby monitor: remember the parent device, reconnect automatically after standby, alarm push opens the live view (#493, device test 22.12.) | Codex | ⏳ Open |
+| **P2** | Baby monitor: remember the parent device, reconnect automatically after standby, alarm push opens the live view (#493, device test 22.12.) | Codex | ✅ Merged into beta (#494) |
+| **P1** | No sound for doorbell "Listen" and baby monitor "Sound on" on iPhone: release the silent switch (audioSession playback), boost the quiet Eufy audio automatically (22.12.) | Claude | ✅ In beta |
+| **P2** | Baby monitor pop-up in the style of the doorbell pop-up (#497) | Codex | ⏳ Open |

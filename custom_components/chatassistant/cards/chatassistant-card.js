@@ -8151,6 +8151,7 @@ class CaCameraPlayer {
     this._sound.addEventListener('click', () => {
       if (this._listening) return this._stopSound();
       this._listening = true;
+      caPlaybackSession(true);
       if (!this._hasAudioTrack()) void this._listenEufy();
       this._syncSound();
     }, options);
@@ -8186,6 +8187,7 @@ class CaCameraPlayer {
   _stopSound() {
     const monitor = this._monitor;
     this._monitor = null;
+    if (this._listening) caPlaybackSession(false);
     this._listening = false;
     if (monitor) {
       monitor.connection.removeEventListener?.('disconnected', monitor.failed);
@@ -8201,7 +8203,14 @@ class CaCameraPlayer {
       const connection = this._getHass().connection;
       const context = new AudioContext();
       const gain = context.createGain();
-      gain.connect(context.destination);
+      // The Eufy microphone arrives very quiet (often below -50 dBFS):
+      // boost it adaptively and let a limiter catch sudden loud sounds.
+      const boost = context.createGain();
+      const limiter = context.createDynamicsCompressor();
+      limiter.threshold.value = -10;
+      limiter.ratio.value = 20;
+      boost.connect(limiter).connect(gain).connect(context.destination);
+      let level = 0.01;
       const failed = () => {
         if (this._monitor !== monitor) return;
         this._eufy = false;
@@ -8219,10 +8228,16 @@ class CaCameraPlayer {
         const samples = new Int16Array(Uint8Array.from(atob(pcm), c => c.charCodeAt(0)).buffer);
         const buffer = context.createBuffer(1, samples.length, 16000);
         const channel = buffer.getChannelData(0);
-        samples.forEach((value, i) => { channel[i] = value / 32768; });
+        let peak = 0;
+        samples.forEach((value, i) => {
+          channel[i] = value / 32768;
+          peak = Math.max(peak, Math.abs(channel[i]));
+        });
+        level = Math.max(level * 0.97, peak, 0.002);
+        boost.gain.setTargetAtTime(Math.min(24, Math.max(1, 0.4 / level)), context.currentTime, 0.3);
         const source = context.createBufferSource();
         source.buffer = buffer;
-        source.connect(gain);
+        source.connect(boost);
         if (next <= context.currentTime) next = context.currentTime + 0.08;
         source.start(next);
         next += buffer.duration;
@@ -10214,6 +10229,18 @@ class CaCryMonitor {
 }
 
 // Send complete descriptions over the authenticated local station channel.
+// iOS mutes Web Audio and, in the Companion app, WebRTC playback with the
+// ring/silent switch unless the page asks for media playback (WebKit 16.4+).
+// A running call keeps its own play-and-record session.
+function caPlaybackSession(on) {
+  const session = globalThis.navigator?.audioSession;
+  if (!session) return;
+  try {
+    if (on && session.type === 'auto') session.type = 'playback';
+    else if (!on && session.type === 'playback') session.type = 'auto';
+  } catch { /* older WebKit without a writable session type */ }
+}
+
 async function caMonitorDescription(pc, description) {
   await pc.setLocalDescription(description);
   if (pc.iceGatheringState !== 'complete') {
@@ -10774,6 +10801,7 @@ class CaBabyphone {
   async play(s) {
     const stream = s.media.srcObject;
     if (!stream) return;
+    caPlaybackSession(true);
     try {
       await s.media.play();
       if (s.media.srcObject === stream) s.play.hidden = true;
@@ -11064,7 +11092,10 @@ class CaBabyphone {
     this.connection = null;
     window.removeEventListener('pagehide', this.hide);
     clearInterval(s.timer);
-    if (s.source) this.resetViewer(s);
+    if (s.source) {
+      this.resetViewer(s);
+      caPlaybackSession(false);
+    }
     for (const peer of this.peers.keys()) this.drop(peer);
     s.stream?.getTracks().forEach(t => t.stop());
     s.cry?.close();
