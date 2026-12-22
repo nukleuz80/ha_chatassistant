@@ -3,6 +3,8 @@ rules:
   action-setup:
     status: done
     comment: >-
+      search_transcripts wird in async_setup_services() mit SupportsResponse.ONLY
+      registriert. test_search_transcripts.py prüft die Aktion mit HA-Konten.
       Die Admin-Dienste babyphone, babyphone_retrain und babyphone_reset
       sowie die optionalen Binärsensoren werden in
       tests/ha/test_babyphone.py geprüft.
@@ -56,6 +58,8 @@ rules:
   docs-actions:
     status: done
     comment: >-
+      Für search_transcripts beschreiben services.yaml und die Aktionstexte
+      in Deutsch und Englisch Suchtext, Begrenzung, Sichtbarkeit und Rückgabe.
       Die Aktionen (inklusive babyphone, test_doorbell und weekly_review) sowie
       Bus-Ereignisse sind vollständig mit Feldern und Beispielen im Wiki unter
       wiki/Dienste-und-Ereignisse.md und wiki/Services-and-Events.md dokumentiert
@@ -142,6 +146,8 @@ rules:
   action-exceptions:
     status: done
     comment: >-
+      test_search_transcripts.py prüft ungültige Suchparameter, fehlenden
+      Benutzerkontext und Lesefehler im Index (search_index_failed).
       services.py unterscheidet ungültige Eingaben (ServiceValidationError)
       von Ausführungsfehlern (HomeAssistantError). tests/ha/test_action_exceptions.py
       prüft die bisherigen zehn Aktionen, darunter Zustellfehler bei test_doorbell und
@@ -222,6 +228,10 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      test_search_transcripts.py prüft die Rechte vor dem Dateizugriff,
+      Volltextsuche, Treffergrenze, fehlende und beschädigte Protokolle.
+      Coverage.py mit test_search_transcripts.py und test_i18n.py erfasst
+      alle 41 geänderten ausführbaren Zeilen in services.py für #480.
       test_babyphone.py deckt in babyphone.py 100 % der ausführbaren Zeilen ab,
       einschließlich Profilauswahl, Zielgrenzen, Vorrang, Schwellen und
       Frigate bei getrennter Kamera sowie Rückmeldungen, Speichergrenze,
@@ -327,6 +337,8 @@ rules:
   exception-translations:
     status: done
     comment: >-
+      search_user_required und search_index_failed sind in strings.json
+      und beiden Übersetzungen hinterlegt (test_i18n.py).
       HomeAssistantError und ServiceValidationError verwenden DOMAIN und
       Übersetzungsschlüssel. test_live_error_text.py prüft die Aufrufe und
       die Schlüssel in strings.json sowie den deutschen und englischen Texten.
