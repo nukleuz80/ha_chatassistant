@@ -10,7 +10,11 @@ Install ChatAssistant via Marketplace (see [Installation & Setup](Installation-a
 
 ## 2. Add the Card to a Dashboard
 
-Under **Place**, choose the dedicated **ChatAssistant** sidebar page or a dashboard. If you choose a dashboard, select the **View** next. To place the card manually, select **No, I will add the card myself**. Then edit your dashboard and choose **Add card → ChatAssistant Card**. For a dashboard managed in YAML, use:
+Under **Place**, choose the dedicated **ChatAssistant** sidebar page or a dashboard. If you choose a dashboard, select the **View** next. At the end, Home Assistant asks for a name and area, which you can skip.
+
+A new Home Assistant has no dashboard to choose yet, because the automatic overview stays unchanged. Use the sidebar page in that case.
+
+To place the card manually, select **No, I will add the card myself**. Then edit your dashboard, tap **+** in a section and open the **By card** tab. Search for **ChatAssistant Card** there. For a dashboard managed in YAML, use:
 
 ```yaml
 type: custom:chatassistant-card
@@ -27,6 +31,7 @@ Use `layout: tile` for a compact single-row card on main dashboards, or `layout:
 3. In the card, go to **⚙️ Settings → Calls & sound**. Next to **Microphone & sound**, tap **Open**.
 4. Tap **Preview** and allow microphone and camera access. Choose your microphone, camera and, if your browser supports it, speaker. Check the level meter and play the **Test sound**.
 5. Tap **Start microphone test**. Speak for four seconds and listen to the recording. You can also choose separate ringtones for **Calls** and **Landline**.
+6. At the very bottom, tap **Save settings & close**.
 
 ## 4. Start Your First Call, Direct Chat or House Conference
 
@@ -37,10 +42,10 @@ Use `layout: tile` for a compact single-row card on main dashboards, or `layout:
 | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_start_desktop.png" alt="Desktop Chat tab showing house conference, stations, and chat, audio, and video actions per contact" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_start_mobile.png" alt="Mobile Chat tab showing compact contact rows with action menu for chat and calls" width="240"> |
 | <sub>Start a house conference, ring all stations, or tap to open a direct chat or call</sub> | <sub>Compact mobile layout: open ⋮ to start a chat, voice call, or video call</sub> |
 
-| E2EE Direct Chat (Desktop) | E2EE Direct Chat (Mobile) |
+| Direct Chat (Desktop) | Direct Chat (Mobile) |
 | :---: | :---: |
-| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_direct_chat_desktop.png" alt="End-to-end encrypted direct chat on desktop with message input, media attachment, emoji, and voice message buttons" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_direct_chat_mobile.png" alt="End-to-end encrypted direct chat on mobile with message input and send button" width="240"> |
-| <sub>Chat without a call: send encrypted text, photos/videos, voice messages, or emoji</sub> | <sub>Narrow mobile view: read messages, reply, and send attachments</sub> |
+| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_direct_chat_desktop.png" alt="Direct chat on desktop with message input, media attachment, emoji, and voice message buttons" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_direct_chat_mobile.png" alt="Direct chat on mobile with message input and send button" width="240"> |
+| <sub>Chat without a call: send text, photos/videos, voice messages, or emoji</sub> | <sub>Narrow mobile view: read messages, reply, and send attachments</sub> |
 
 | Incoming Call (Desktop) | Incoming Call (Mobile) |
 | :---: | :---: |
@@ -57,7 +62,7 @@ Use `layout: tile` for a compact single-row card on main dashboards, or `layout:
 Open **Chat**. On narrow screens, tap **⋮ Actions** to reveal the buttons next to a station.
 
 * **Call** – Choose **Voice call** or **Video call**. In the incoming call dialog on the second device, tap **Answer audio only**. For a video call, you can also choose **Answer with video**.
-* **Direct chat** – Tap the **Chat with …** speech bubble to send encrypted messages without a call.
+* **Direct chat** – Tap the **Chat with …** speech bubble to write without a call. Messages are encrypted in transit. By default, Home Assistant stores the history, which [you can turn off](Privacy-and-GDPR).
 * **House conference** – Tap **House conference**. Other stations join using the same button.
 * **Broadcast** – Once at least two other local stations are listed, tap **Broadcast** to ring all available stations at once. Stations with **Do not disturb** enabled are skipped.
 

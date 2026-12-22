@@ -108,12 +108,12 @@ Die [Installationsanleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/
 
 ## In fünf Minuten loslegen
 
-1. Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen**, wähle **ChatAssistant** und bestätige den ersten Dialog.
-2. Wähle unter **Ort** die eigene Seite **ChatAssistant** in der Seitenleiste oder ein Dashboard. Beim Dashboard wählst du anschließend die **Ansicht**.
+1. Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen**, wähle **ChatAssistant** und bestätige die ersten Dialoge mit **OK**.
+2. Wähle unter **Ort** die eigene Seite **ChatAssistant** in der Seitenleiste oder ein Dashboard. Beim Dashboard wählst du anschließend die **Ansicht**. Zum Schluss fragt Home Assistant nach Name und Bereich, das kannst du überspringen.
 3. Öffne die Karte auf zwei Geräten über HTTPS. Tippe oben in der Karte auf die Standortmarkierung, um den Gerätenamen zu ändern.
 4. Öffne **Chat** und tippe bei der anderen Station auf **Sprachanruf** (Hörer). Auf schmalen Bildschirmen findest du den Knopf unter **⋮ Aktionen**. Wähle am zweiten Gerät **Nur Audio annehmen**. Erlaube auf beiden Geräten den Mikrofonzugriff, wenn der Browser danach fragt.
 
-Optionale Module findest du unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren**.
+Optionale Module findest du unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren** (Zahnrad).
 
 Im [Schnellstart](https://github.com/nukleuz80/ha_chatassistant/wiki/Schnellstart) findest du Bilder und Hinweise zum Audiotest.
 
