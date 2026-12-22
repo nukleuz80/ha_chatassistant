@@ -5,6 +5,19 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.21] - 2026-12-22
+
+### ✨ Neu
+- **Türklingel-Push zeigt, was gesagt wurde:** Die Handy-Nachricht des Türassistenten („Besuch meldet sich an der Tür.“, „Der Besuch hat ein Ziel genannt.“ …) enthält in der zweiten Zeile die Worte des Besuchs, z. B. „Besuch: Ich möchte zu Frau Muster“ (bis 160 Zeichen). Nur auf dem Handy, nicht in Echo- oder Lautsprecher-Ansagen; lehnt der Besuch das Mitschreiben ab, bleibt der Text weg.
+- **Babyphone merkt sich die Elterngeräte:** Ein Elterngerät verbindet sich nach Standby, Neuladen oder App-Neustart von selbst wieder, bis der Sender gestoppt wird. Ein Alarm-Push öffnet direkt die Live-Ansicht.
+
+### 🐛 Behoben
+- **Kein Ton beim Zuhören an der Türklingel und beim Babyphone auf dem iPhone:** Ist der Stummschalter an, blieb der Ton stumm – trotz voller Lautstärke. Jetzt spielt die Karte als Medienwiedergabe und ist auch bei Stummschalter zu hören. Laufende Anrufe bleiben unberührt.
+- **Türklingel-Ton zu leise (Eufy):** Der Ton der Klingel kam kaum hörbar an. Die Karte verstärkt ihn jetzt automatisch (bis 24-fach) und begrenzt Spitzen, damit nichts übersteuert.
+- Gesprächsname in der Anruf-Kachel wird sicher angezeigt; Fehlertexte werden begrenzt (CodeQL).
+
+---
+
 ## [1.0.0-rc.20] - 2026-12-22
 
 ### 🔒 Sicherheit

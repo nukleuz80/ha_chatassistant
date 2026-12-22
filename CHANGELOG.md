@@ -5,6 +5,19 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.21] - 2026-12-22
+
+### ✨ New
+- **Doorbell push shows what was said:** The door assistant's phone notification ("Visitor at the door.", "The visitor named a recipient." …) now carries the visitor's words on its second line, e.g. "Visitor: I'd like to see Ms Example" (up to 160 characters). Phones only, never Echo or speaker announcements; if the visitor declines the transcript, the text is left out.
+- **Baby monitor remembers parent devices:** A parent device reconnects by itself after standby, reload or app restart until the sender is stopped. An alarm push opens the live view directly.
+
+### 🐛 Fixed
+- **No sound when listening at the doorbell or on the baby monitor on iPhone:** With the silent switch on, audio stayed muted despite full volume. The card now plays as media playback and can be heard with the silent switch on. Running calls are not affected.
+- **Doorbell audio too quiet (Eufy):** The doorbell's audio arrived barely audible. The card now boosts it automatically (up to 24-fold) and limits peaks so nothing clips.
+- The conversation name in the call tile is displayed safely; error texts are length-limited (CodeQL).
+
+---
+
 ## [1.0.0-rc.20] - 2026-12-22
 
 ### 🔒 Security

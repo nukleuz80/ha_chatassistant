@@ -638,8 +638,8 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Technik** | Haus-Durchsage: Handy-Zuordnung liest interne Daten der Mobile-App-Integration (hass.data["mobile_app"]) – bei HA-Updates prüfen, öffentliche Schnittstelle suchen | Integration | 📋 Geplant |
 | **P1 – Sicherheit** | Nachprüfung aller Schnittstellen seit rc.2 + Bedrohungsmodell (docs/BEDROHUNGSMODELL.md); Fund: getipptes Assist umging Kinder-Sperre über Messenger per Sprache | Claude 22.12. | ✅ Erledigt `v1.0.0-rc.20` |
 | **P3 – Sicherheit** | Kinder-Messenger: Mengenbegrenzung beim Senden | Integration | ⏳ Offen |
-| **P2** | Babyphone: Elterngerät merken, nach Standby automatisch wieder verbinden, Alarm-Push öffnet Live-Ansicht (#493, Jans Gerätetest 22.12.) | Codex | ✅ Gemergt in beta (#494) |
-| **P1** | Kein Ton bei Türklingel-„Zuhören“ und Babyphone „Ton an“ auf dem iPhone: Stummschalter freigeben (audioSession playback), Eufy-Ton automatisch verstärken (22.12.) | Claude | ✅ In beta |
+| **P2** | Babyphone: Elterngerät merken, nach Standby automatisch wieder verbinden, Alarm-Push öffnet Live-Ansicht (#493, Jans Gerätetest 22.12.) | Codex | ✅ Erledigt `v1.0.0-rc.21` |
+| **P1** | Kein Ton bei Türklingel-„Zuhören“ und Babyphone „Ton an“ auf dem iPhone: Stummschalter freigeben (audioSession playback), Eufy-Ton automatisch verstärken (22.12.) | Claude | ✅ Erledigt `v1.0.0-rc.21` |
 | **P2** | Babyphone-Popup im Stil des Türklingel-Popups (#497) | Codex | ⏳ Offen |
 | **P2** | Babyphone-Startdialog entschlacken: Geräusche als Chips, Rest unter „Feineinstellungen“, Startknopf unten fest (#498, nach #497) | Codex | ⏳ Offen |
-| **P2** | Türklingel-Push zeigt in Zeile 2, was der Besuch gesagt hat („Besuch: …“, max. 160 Zeichen, nur Handy-Push, nicht bei abgelehntem Mitschreiben) (22.12.) | Claude | ✅ In beta |
+| **P2** | Türklingel-Push zeigt in Zeile 2, was der Besuch gesagt hat („Besuch: …“, max. 160 Zeichen, nur Handy-Push, nicht bei abgelehntem Mitschreiben) (22.12.) | Claude | ✅ Erledigt `v1.0.0-rc.21` |
