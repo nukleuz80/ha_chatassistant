@@ -634,3 +634,4 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Idee** | Großeltern-Netz: Hilfe-/Rauchmeldung beim Empfänger laut (Push mit kritischem Ton, Echo-Ansage) statt nur HA-Benachrichtigung (Folge #476) | Integration | 💡 Idee |
 | **P2 – Idee** | Verbundene Häuser geben sich gegenseitig Entitäten frei (lesen/steuern, Spiegel-Entitäten); Plan: docs/PLAN_entitaeten_teilen.md; erst nach 1.0.0 | Integration + Karte | 💡 Idee |
 | **P3 – Idee** | Dateitransfer zwischen zwei HA-Instanzen bei bestehender Verbindung (siehe PLAN_entitaeten_teilen.md) | Integration + Karte | 💡 Idee |
+| **P3 – Idee** | App für Android und iPhone für Nicht-HA-Benutzer (erst PWA auf Basis des Raums, dann ggf. native Hülle mit Push) | App | 💡 Idee |
