@@ -1237,6 +1237,7 @@ const CA_TOKENS_CSS = `
   --ca-green: var(--success-color, #10b981);
   --ca-red: var(--error-color, #ef4444);
   --ca-amber: var(--warning-color, #f59e0b);
+  --ca-amber-text: color-mix(in srgb, var(--ca-amber) 55%, var(--primary-text-color, #888));
   --ca-on-accent: var(--text-primary-color, #ffffff);
   --ca-surface-1: rgba(127, 127, 127, 0.08);
   --ca-surface-2: rgba(127, 127, 127, 0.14);
@@ -1423,12 +1424,12 @@ const CA_UI_CSS = `
     background: color-mix(in srgb, var(--ca-ring-action, var(--success-color, var(--primary-color))) 75%, black);
     color: var(--ca-on-accent);
   }
-  .ring-act.hangup, .doorbell-btn.close, .dock-pip:has(.dock-dot.ring) .dock-btn.hangup,
+  .ring-act.hangup, .dock-pip:has(.dock-dot.ring) .dock-btn.hangup,
   .ph-card:has(.ph-icon.ring) .ph-btn.hangup, .call-modal[role="alertdialog"] .btn-danger,
   .ca-dialog .ca-ring-dialog-actions .ca-btn-text {
     --ca-ring-action: var(--error-color);
   }
-  .ca-ring-notify, .ring-reply, .call-modal[role="alertdialog"] .chip-btn {
+  .doorbell-btn.close, .ca-ring-notify, .ring-reply, .call-modal[role="alertdialog"] .chip-btn {
     min-height: 44px; min-width: 44px; padding: 6px 10px;
     border: 1px solid var(--divider-color); border-radius: var(--ca-r-sm); cursor: pointer;
     background: transparent; color: var(--primary-text-color);
@@ -1445,7 +1446,7 @@ const CA_UI_CSS = `
   .ca-dialog .ca-dialog-actions a.ca-btn-text, .ca-dialog .ca-dialog-actions a + button { min-height: 44px; }
   .ca-dialog .ca-btn-text { background: none; color: var(--ca-primary-text, var(--ca-primary)); }
   .ca-dialog .ca-btn-filled { background: var(--ca-primary-fill, var(--ca-primary)); color: var(--ca-on-accent); }
-  .ca-dialog .ca-btn-filled.danger { background: var(--ca-red); }
+  .ca-dialog .ca-btn-filled.danger { background: color-mix(in srgb, var(--ca-amber) 60%, black); }
   .ca-dialog.ca-tx-dialog { width: min(100%, 640px); max-height: 92vh; overflow: auto; }
   .ca-tx-dialog .ca-tx-text { max-height: 38vh; }
   .ca-tx-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -1494,7 +1495,7 @@ const CA_UI_CSS = `
   .ca-txt-status { font-size: var(--ca-fs-xs, .8rem); color: var(--ca-subtext, var(--secondary-text-color)); min-height: 1em; }
   .ca-dialog .ca-tx-tools .ca-txt-input { flex: 1 1 180px; width: auto; min-height: 40px; }
   .ca-dialog .ca-tx-tools .ca-btn-filled { background: var(--ca-primary-fill, var(--ca-primary)); color: var(--ca-on-accent); border: 0; cursor: pointer; }
-  .ca-dialog .ca-tx-tools .ca-btn-filled.danger { background: var(--ca-red); }
+  .ca-dialog .ca-tx-tools .ca-btn-filled.rec { background: color-mix(in srgb, var(--ca-green) 65%, black); }
   .ca-bs-body { display: flex; flex-direction: column; gap: 12px; max-height: 62vh; overflow: auto; }
   .ca-dialog.ca-bs .ca-dialog-actions button { min-height: 44px; }
   .ca-bs-wait { display: flex; align-items: center; gap: 8px; }
@@ -2113,7 +2114,7 @@ function caVoiceTime(seconds) {
 }
 
 function caUploadMeter(used, label) {
-  const color = used >= 0.88 ? 'var(--error-color, #db4437)'
+  const color = used > 1 ? 'var(--error-color, #db4437)'
     : used >= 0.75 ? 'var(--warning-color, #ff9800)' : 'var(--primary-color)';
   const percent = Math.min(100, Math.round(10000 * used) / 100);
   return `<div class="ca-upload-meter" style="font-size:var(--ca-fs-xs);font-variant-numeric:tabular-nums">
@@ -8779,7 +8780,7 @@ class ChatAssistantDock extends HTMLElement {
         .dock-video-wrap .ca-screen-share-status { top: 6px; left: 6px; }
         #dockScreenShare, #dockScreenShareAudio { flex: 0 0 44px; height: 44px; }
         #dockScreenShare.on { background: var(--ca-primary-fill); color: var(--ca-on-accent); }
-        .dock-btn.off { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
+        .dock-btn.off { background: var(--ca-amber); color: #111; }
         .dock-pip:has(.dock-dot.ring) { backdrop-filter: none; }
         .dock-pip:has(.dock-dot.ring) .dock-clock { color: var(--secondary-text-color); }
         .dock-pip:has(.dock-dot.ring) .dock-head { background: transparent; border-bottom: 1px solid var(--divider-color); }
@@ -9873,7 +9874,7 @@ class ChatAssistantDock extends HTMLElement {
       <div class="dock-actions">
         ${isDirectChat ? `
           <button type="button" class="dock-btn" id="dockExpand" title="${caT('Chat öffnen')}" aria-label="${caT('Chat öffnen')}"><ha-icon icon="mdi:message-lock-outline"></ha-icon></button>
-          <button type="button" class="dock-btn hangup" id="dockChatClose" title="${caT('Chat schließen')}" aria-label="${caT('Chat schließen')}"><ha-icon icon="mdi:close"></ha-icon></button>
+          <button type="button" class="dock-btn" id="dockChatClose" title="${caT('Chat schließen')}" aria-label="${caT('Chat schließen')}"><ha-icon icon="mdi:close"></ha-icon></button>
         ` : ringing && !isPhone ? `
           ${call.mode === 'video' ? `<button type="button" class="dock-btn accept" id="dockAcceptVideo" title="${caT('Mit Video annehmen')}" aria-label="${caT('Mit Video annehmen')}"><ha-icon icon="mdi:video"></ha-icon></button>` : ''}
           <button type="button" class="dock-btn accept" id="dockAcceptAudio" title="${caT('Mit Ton annehmen')}" aria-label="${caT('Mit Ton annehmen')}"><ha-icon icon="mdi:phone"></ha-icon></button>
@@ -11376,6 +11377,11 @@ class CaBabyphone {
     }
   }
 
+  cameraStatus(running) {
+    return running ? caT('🟢 Kamera und Mikrofon aktiv')
+      : caT('🟢 Kamera und Mikrofon aktiv · Geräuscherkennung pausiert');
+  }
+
   microphoneStatus(session) {
     const settings = session.stream.getAudioTracks()[0]?.getSettings?.() ?? {};
     const values = ['echoCancellation', 'noiseSuppression', 'autoGainControl', 'channelCount']
@@ -11490,10 +11496,10 @@ class CaBabyphone {
       };
       status.after(resume, mic);
       const updateStatus = () => {
-        session.saver?.setRunning(ctx.state === 'running');
-        resume.style.display = ctx.state === 'running' ? 'none' : 'flex';
-        status.textContent = ctx.state === 'running' ? caT('🔴 Kamera und Mikrofon aktiv')
-          : caT('🔴 Kamera und Mikrofon aktiv · Geräuscherkennung pausiert');
+        const running = ctx.state === 'running';
+        session.saver?.setRunning(running);
+        resume.style.display = running ? 'none' : 'flex';
+        status.textContent = this.cameraStatus(running);
       };
       ctx.onstatechange = updateStatus;
       updateStatus();
@@ -12576,7 +12582,7 @@ class ChatAssistantCard extends HTMLElement {
       options: [
         { value: 'online', label: caT('🟢 Online (erreichbar)') },
         { value: 'away', label: caT('🟡 Abwesend (Away)') },
-        { value: 'dnd', label: caT('🔴 Nicht stören') },
+        { value: 'dnd', label: caT('🌙 Nicht stören') },
         { value: 'invisible', label: caT('👻 Online-Status verbergen (keine Anrufe)') },
       ],
       confirmText: caT('Weiter'),
@@ -13490,7 +13496,7 @@ class ChatAssistantCard extends HTMLElement {
         this._currentCallSnapshot
       );
     }
-    caToast(this.shadowRoot, caRejectText(reason), reason === 'no_answer' ? 'info' : 'error');
+    caToast(this.shadowRoot, caRejectText(reason), 'info');
     this._terminateCall();
   }
 
@@ -14001,7 +14007,7 @@ class ChatAssistantCard extends HTMLElement {
       st.live = '';
       const btn = $('[data-act="mic"]');
       btn.innerHTML = `<ha-icon icon="mdi:microphone"></ha-icon><span>${caT('Sprechen')}</span>`;
-      btn.classList.remove('danger');
+      btn.classList.remove('rec');
       renderLines();
     };
     const startMic = async () => {
@@ -14043,7 +14049,7 @@ class ChatAssistantCard extends HTMLElement {
         ? caT('Erkennung: {0}', engine.engineName)
         : caT('Erkennung: Spracherkennung des Browsers');
       btn.innerHTML = `<ha-icon icon="mdi:stop"></ha-icon><span>${caT('Stopp')}</span>`;
-      btn.classList.add('danger');
+      btn.classList.add('rec');
     };
     const close = () => { stopMic(); back.remove(); };
     back.addEventListener('click', async (ev) => {
@@ -14493,6 +14499,11 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  _conferenceCountLabel() {
+    const count = this._remoteStreams.size + 1;
+    return count === 1 ? caT('(1 Station)') : caT('({0} Stationen)', count);
+  }
+
   _confTileHtml(pid, info) {
     const localMuted = Boolean(this._peerLocalMuted && this._peerLocalMuted.get(pid));
     const vol = this._peerVolumes && this._peerVolumes.has(pid) ? this._peerVolumes.get(pid) : 1;
@@ -14570,7 +14581,7 @@ class ChatAssistantCard extends HTMLElement {
     this._remoteStreams.forEach((info, pid) => this._scheduleVideoCheck(pid));
     grid.className = `conference-grid count-${Math.min(this._remoteStreams.size + 1, 6)}`;
     const count = this.shadowRoot.getElementById('confCount');
-    if (count) count.textContent = String(this._remoteStreams.size + 1);
+    if (count) count.textContent = this._conferenceCountLabel();
     this._bindMediaElements();
   }
 
@@ -17406,8 +17417,6 @@ class ChatAssistantCard extends HTMLElement {
             --ca-primary-text: color-mix(in srgb, var(--primary-color, #3b82f6) 60%, var(--primary-text-color, #888));
             --ca-primary-fill: color-mix(in srgb, var(--primary-color, #3b82f6) 70%, #000);
             --ca-green-text: color-mix(in srgb, var(--ca-green) 55%, var(--ca-text));
-            --ca-red-text: color-mix(in srgb, var(--ca-red) 55%, var(--ca-text));
-            --ca-amber-text: color-mix(in srgb, var(--ca-amber) 55%, var(--ca-text));
             --ca-blue-text: color-mix(in srgb, var(--ca-blue) 55%, var(--ca-text));
             --ca-green: var(--green-color, #10b981);
             --ca-red: var(--red-color, #ef4444);
@@ -17685,12 +17694,6 @@ class ChatAssistantCard extends HTMLElement {
           .header-actions .header-icon-btn[hidden] { display: none; }
           .header-actions .header-icon-btn ha-icon,
           .header-actions .station-badge ha-icon { --mdc-icon-size: 20px; }
-          .header-actions .header-close-btn {
-            background: rgba(239, 68, 68, 0.16);
-            border-color: rgba(239, 68, 68, 0.4);
-            color: var(--ca-red);
-          }
-          .header-actions .header-close-btn:hover { background: rgba(239, 68, 68, 0.26); }
           .station-rename { display: inline-flex; align-items: center; gap: 6px; }
           .station-name-input {
             width: 9em;
@@ -17742,7 +17745,7 @@ class ChatAssistantCard extends HTMLElement {
           }
 
           .indicator.busy { background: var(--ca-amber); }
-          .indicator.dnd { background: var(--ca-red); }
+          .indicator.dnd { background: var(--ca-purple); }
           .indicator.offline { background: var(--ca-muted); }
 
           .remote-pill {
@@ -18036,8 +18039,7 @@ class ChatAssistantCard extends HTMLElement {
             font-weight: 600;
           }
           .history-badge.connected { background: rgba(16, 185, 129, 0.18); color: var(--ca-green-text, var(--ca-green)); }
-          .history-badge.missed { background: rgba(239, 68, 68, 0.18); color: var(--ca-red-text, var(--ca-red)); }
-          .history-badge.rejected { background: rgba(245, 158, 11, 0.18); color: var(--ca-amber-text, var(--ca-amber)); }
+          .history-badge.missed, .history-badge.rejected { background: rgba(245, 158, 11, 0.18); color: var(--ca-amber-text, var(--ca-amber)); }
           .history-badge.no_answer { background: var(--ca-surface-1); color: var(--ca-subtext); }
           .room-pill {
             display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
@@ -18205,7 +18207,7 @@ class ChatAssistantCard extends HTMLElement {
           .ca-ring-list { display: flex; flex-direction: column; gap: 4px; }
           .ca-ring-item { display: grid; grid-template-columns: 1fr 40px 40px; align-items: center; gap: 6px; font-size: 0.85rem; }
           .ca-ring-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-          .ca-ring-item .ca-ring-del { color: var(--ca-red); }
+          .ca-ring-item .ca-ring-del { color: var(--ca-amber-text); }
           .ca-ring-empty { font-size: 0.78rem; color: var(--ca-subtext); }
           #btnRingUpload { align-self: flex-start; }
           .ca-dev-select { min-width: 0; width: 100%; min-height: 40px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--ca-border); background: var(--card-background-color); color: var(--primary-text-color); font: inherit; font-weight: 400; }
@@ -18259,18 +18261,19 @@ class ChatAssistantCard extends HTMLElement {
             font-weight: 600;
             --mdc-icon-size: 16px;
           }
-          .ca-mute-tag.self { background: rgba(220, 38, 38, 0.85); }
           .ca-mute-tag[hidden], .ca-tile-mute[hidden] { display: none !important; }
           .ca-speak-hint {
             pointer-events: auto;
             cursor: pointer;
             min-height: 40px;
-            background: rgba(220, 38, 38, 0.95);
+            background: var(--ca-amber);
+            color: #111;
             animation: ca-speak-pulse 1.2s ease-in-out infinite;
           }
           @keyframes ca-speak-pulse { 50% { transform: scale(1.04); } }
           @media (prefers-reduced-motion: reduce) { .ca-speak-hint { animation: none; } }
-          .ca-tile-mute { color: #f87171; margin-left: 6px; }
+          .ca-tile-mute { color: var(--ca-amber); margin-left: 6px; }
+          #confCount { white-space: nowrap; }
           .e2ee-tag {
             position: absolute;
             top: 12px;
@@ -18441,11 +18444,11 @@ class ChatAssistantCard extends HTMLElement {
             animation: ca-btn-pulse 1.8s ease-in-out infinite;
           }
           @keyframes ca-btn-pulse {
-            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
-            50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+            0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ca-primary) 55%, transparent); }
+            50% { box-shadow: 0 0 0 6px transparent; }
           }
           @media (prefers-reduced-motion: reduce) {
-            .ca-notify-btn.ca-btn-pulse { animation: none; box-shadow: 0 0 0 2px var(--ca-red); }
+            .ca-notify-btn.ca-btn-pulse { animation: none; box-shadow: 0 0 0 2px var(--ca-primary); }
           }
           .chat-badge {
             position: absolute;
@@ -18456,8 +18459,8 @@ class ChatAssistantCard extends HTMLElement {
             padding: 0 5px;
             box-sizing: border-box;
             border-radius: 9px;
-            background: var(--ca-red);
-            color: white;
+            background: var(--ca-primary-fill);
+            color: var(--ca-on-accent);
             font-size: 11px;
             font-weight: 700;
             line-height: 18px;
@@ -18593,7 +18596,7 @@ class ChatAssistantCard extends HTMLElement {
           }
           .chat-bottom .chat-round.ghost { background: rgba(255, 255, 255, 0.1); color: white; }
           .chat-bottom .chat-round.main { background: var(--ca-green, #22c55e); color: white; }
-          .chat-bottom .chat-round.main.rec { background: var(--error-color, #ef4444); width: auto; padding: 0 12px; }
+          .chat-bottom .chat-round.main.rec { background: var(--ca-primary-fill); width: auto; padding: 0 12px; }
           .chat-bottom .chat-round ha-icon { --mdc-icon-size: 22px; }
           .chat-bottom.wa.has-text:not(.recording) #btnVoice,
           .chat-bottom.wa:not(.has-text) #btnSend,
@@ -18610,7 +18613,7 @@ class ChatAssistantCard extends HTMLElement {
             min-width: 36px; min-height: 36px; padding: 0; border-radius: 50%; cursor: pointer;
           }
           .chat-bottom .chat-field-btn[hidden] { display: none; }
-          .chat-bottom .chat-field-btn.rec { color: var(--error-color, #ef4444); }
+          .chat-bottom .chat-field-btn.rec { color: var(--ca-green); }
           .chat-plus-menu {
             display: flex; flex-direction: column; gap: 2px; margin: 0 8px 6px; padding: 6px;
             border-radius: 14px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14);
@@ -18792,7 +18795,7 @@ class ChatAssistantCard extends HTMLElement {
             cursor: pointer;
           }
           .tx-log-btn ha-icon { --mdc-icon-size: 16px; }
-          .tx-rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ca-red); animation: tx-rec 1.6s ease-in-out infinite; }
+          .tx-rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ca-green); animation: tx-rec 1.6s ease-in-out infinite; }
           @keyframes tx-rec { 50% { opacity: 0.35; } }
 
           .tx-consent {
@@ -18983,7 +18986,7 @@ class ChatAssistantCard extends HTMLElement {
               min-width: 14px;
               padding: 1px 3px;
               border-radius: 9px;
-              background: var(--ca-red);
+              background: var(--ca-primary-fill);
               color: var(--ca-on-accent);
               font-size: 0.6rem;
               line-height: 1.2;
@@ -19120,8 +19123,8 @@ class ChatAssistantCard extends HTMLElement {
             height: 9px;
             margin-top: 7px;
             border-radius: 50%;
-            background: var(--ca-red);
-            box-shadow: 0 0 0 4px color-mix(in srgb, var(--ca-red) 12%, transparent);
+            background: var(--ca-muted);
+            box-shadow: 0 0 0 4px color-mix(in srgb, var(--ca-muted) 12%, transparent);
             flex-shrink: 0;
           }
           .ca-automation-state.on {
@@ -19152,7 +19155,7 @@ class ChatAssistantCard extends HTMLElement {
             font-weight: 700;
           }
           .ca-automation-actions .ghost { background: var(--ca-surface-2); color: var(--ca-text); }
-          .ca-automation-actions .danger { background: color-mix(in srgb, var(--ca-red) 14%, transparent); color: var(--ca-red); }
+          .ca-automation-actions .danger { background: color-mix(in srgb, var(--ca-amber) 14%, transparent); color: var(--ca-amber-text); }
           .ca-automation-starters {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
@@ -19273,7 +19276,7 @@ class ChatAssistantCard extends HTMLElement {
             border: none; background: none; color: inherit; border-radius: 10px; font-size: .92rem; text-align: left; cursor: pointer;
           }
           .chat-menu-acts button:hover, .chat-menu-acts button:focus-visible { background: rgba(127,127,127,.15); }
-          .chat-menu-acts button.danger { color: var(--error-color, #ef4444); }
+          .chat-menu-acts button.danger { color: var(--ca-amber-text); }
           .chat-menu-acts ha-icon { --mdc-icon-size: 20px; opacity: .85; }
           .chat-bubble { -webkit-touch-callout: none; }
           .chat-bubble .chat-text { -webkit-user-select: text; user-select: text; }
@@ -19332,7 +19335,7 @@ class ChatAssistantCard extends HTMLElement {
           .chat-emoji-panel[hidden] { display: none; }
           .chat-emoji-panel button { font-size: 1.3rem; min-height: 40px; border: none; background: none; border-radius: 8px; cursor: pointer; padding: 0; }
           .chat-emoji-panel button:hover { background: color-mix(in srgb, var(--ca-primary) 14%, transparent); }
-          #btnDictate.rec { color: var(--ca-red); }
+          #btnDictate.rec { color: var(--ca-green); }
           .ca-note.subtle { background: transparent; border: 1px dashed var(--ca-border, var(--divider-color)); color: var(--ca-muted); font-size: 0.82rem; }
           .ca-note.subtle ha-icon { color: var(--ca-muted); }
           .ca-note.error { background: color-mix(in srgb, var(--ca-red) 14%, transparent); color: var(--ca-text); }
@@ -19439,7 +19442,7 @@ class ChatAssistantCard extends HTMLElement {
           .st-kpi-label { font-size: 0.74rem; color: var(--ca-subtext); }
           .st-delta { font-weight: 700; }
           .st-delta.up { color: var(--ca-green); }
-          .st-delta.down { color: var(--ca-red); }
+          .st-delta.down { color: var(--ca-subtext); }
           .st-list { display: flex; flex-direction: column; gap: 6px; }
           .st-prow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--ca-surface-1); border: 1px solid var(--ca-border); border-radius: var(--ca-r-md); }
           .st-rank { width: 22px; text-align: center; font-weight: 700; color: var(--ca-subtext); flex-shrink: 0; }
@@ -19478,7 +19481,7 @@ class ChatAssistantCard extends HTMLElement {
               ${this._xploraDotHtml()}
             </div>
             <div class="header-actions">
-              <button id="btnCollapseTile" class="chip-btn header-icon-btn header-close-btn" ${this._layout === 'tile' && (this._isTileExpanded || (this._call && !this._tileCollapsedInCall)) ? '' : 'hidden'} title="${caT('Zur Kachelansicht minimieren')}" aria-label="${caT('Karte minimieren')}">
+              <button id="btnCollapseTile" class="chip-btn header-icon-btn" ${this._layout === 'tile' && (this._isTileExpanded || (this._call && !this._tileCollapsedInCall)) ? '' : 'hidden'} title="${caT('Zur Kachelansicht minimieren')}" aria-label="${caT('Karte minimieren')}">
                 <ha-icon icon="mdi:close"></ha-icon>
               </button>
               <button id="btnToggleDnd" class="chip-btn header-icon-btn ${this._isDnd ? 'dnd-active' : ''}" title="${this._isDnd ? caT('Nicht stören an') : caT('Nicht stören aus')}" aria-label="${this._isDnd ? caT('Nicht stören an') : caT('Nicht stören aus')}">
@@ -22672,7 +22675,7 @@ class ChatAssistantCard extends HTMLElement {
                 <ha-icon icon="mdi:bug-check-outline"></ha-icon> ${caT('Diagnose-Paket (anonymisiert) herunterladen')}
               </button>
             ` : ''}
-            <button id="btnClearLocalData" class="chip-btn" style="width: 100%; justify-content: center; font-size: 0.8rem; color: var(--ca-red);">
+            <button id="btnClearLocalData" class="chip-btn" style="width: 100%; justify-content: center; font-size: 0.8rem; color: var(--ca-amber-text);">
               <ha-icon icon="mdi:delete-sweep-outline"></ha-icon> ${caT('Lokale Gerätedaten (Browser) löschen')}
             </button>
           </div>
@@ -23549,7 +23552,7 @@ class ChatAssistantCard extends HTMLElement {
 
               ${this._roomId ? `
                 <div style="text-align: center; margin-top: 4px;">
-                  <button id="btnLeaveRoom" style="background: none; border: none; color: var(--ca-red); font-size: 0.75rem; cursor: pointer; text-decoration: underline;">
+                  <button id="btnLeaveRoom" style="background: none; border: none; color: var(--ca-primary-text); font-size: 0.75rem; cursor: pointer; text-decoration: underline;">
                     <ha-icon icon="mdi:delete-outline"></ha-icon> ${caT('Raum verlassen & Trennen')}
                   </button>
                 </div>
@@ -23680,7 +23683,7 @@ class ChatAssistantCard extends HTMLElement {
                   <a href="${this._snapshotSrc(this._activeSnapshotModal)}" download="visitor_${Number(this._activeSnapshotModal.timestamp) || 0}.jpg" class="chip-btn" style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px;">
                     ${caT('⬇️ Speichern')}
                   </a>
-                  <button id="btnDeleteSnapshotModal" class="chip-btn" style="background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.4); color: var(--ca-red); padding: 6px 12px;">
+                  <button id="btnDeleteSnapshotModal" class="chip-btn" style="color: var(--ca-amber-text); padding: 6px 12px;">
                     <ha-icon icon="mdi:delete-outline"></ha-icon> ${caT('Löschen')}
                   </button>
                 </div>
@@ -24282,7 +24285,7 @@ class ChatAssistantCard extends HTMLElement {
       if (this._isConference) {
         container.innerHTML = `
           <div class="stage conference-stage">
-            <div class="e2ee-tag"><ha-icon class="ca-i" icon="mdi:lock"></ha-icon> DTLS-SRTP E2EE Mesh • ${this._confHost ? caT('Konferenz bei {0}', this._escape(this._confHost)) : caT('Hauskonferenz')} (<span id="confCount">${this._remoteStreams.size + 1}</span> ${caT('Stationen)')}</div>
+            <div class="e2ee-tag"><ha-icon class="ca-i" icon="mdi:lock"></ha-icon> DTLS-SRTP E2EE Mesh • ${this._confHost ? caT('Konferenz bei {0}', this._escape(this._confHost)) : caT('Hauskonferenz')} <span id="confCount">${this._conferenceCountLabel()}</span></div>
             ${this._mediaNoticeHtml()}
             ${this._muteTagsHtml()}
             <div class="door-toast" id="doorToast" style="display: none;"><ha-icon class="ca-i" icon="mdi:lock-open-variant"></ha-icon> ${caT('Haustür entriegelt! ✓')}</div>
@@ -28888,7 +28891,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .chat-filters { display: flex; gap: 6px; padding: 0 10px 8px; overflow-x: auto; }
         .chat-filter { flex: none; min-height: 34px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--divider-color, rgba(127,127,127,.3)); background: transparent; color: inherit; font: inherit; font-size: var(--ca-fs-xs); cursor: pointer; }
         .chat-filter.on { background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff); border-color: transparent; font-weight: 600; }
-        .preview-draft { color: var(--error-color, #db4437); font-weight: 600; }
+        .preview-draft { color: var(--ca-primary-text); font-weight: 600; }
         .msg-star { margin-right: 4px; font-size: 0.72rem; }
         .starred-item { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.16)); cursor: pointer; }
         .starred-item:hover { background: rgba(127,127,127,.1); }
@@ -29085,7 +29088,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .bar-text span { color: var(--ca-sub, var(--secondary-text-color)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .attach-bar .thumb { width: 44px; height: 44px; object-fit: cover; border-radius: var(--ca-r-sm); }
         .attach-bar .file-icon { font-size: 1.4rem; }
-        .rec-bar .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--error-color, #db4437); animation: ca-blink 1s infinite; }
+        .rec-bar .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ca-green); animation: ca-blink 1s infinite; }
         @keyframes ca-blink { 50% { opacity: .2; } }
         .rec-bar .rec-time { flex: 1; font-variant-numeric: tabular-nums; }
         .rec-bar .rec-send { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff); font-size: var(--ca-fs-lg); cursor: pointer; }
@@ -31329,7 +31332,7 @@ const CA_BRIDGE_DIALOG_STYLE = `
   .ca-bridge-dialog .check { display: flex; align-items: center; gap: 8px; }
   .ca-bridge-dialog .error { color: var(--error-color); margin: 0; min-height: 1em; }
   .ca-bridge-dialog .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
-  .ca-bridge-dialog .actions .delete { margin-right: auto; color: var(--error-color); }
+  .ca-bridge-dialog .actions .delete { margin-right: auto; color: var(--ca-amber-text); }
   .ca-bridge-dialog button { min-height: 44px; padding: 0 16px; border-radius: 20px; border: none; cursor: pointer; font: inherit;
     background: transparent; color: var(--ca-primary-text, var(--primary-color)); }
   .ca-bridge-dialog button.save { background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff); }
@@ -32096,8 +32099,8 @@ function caEnTexts() {
     'Kamera und Mikrofon werden angefordert …': 'Requesting camera and microphone …',
     'Dunkelmodus umschalten': 'Toggle dark mode',
     'Geräuscherkennung aktivieren': 'Enable noise detection',
-    '🔴 Kamera und Mikrofon aktiv': '🔴 Camera and microphone active',
-    '🔴 Kamera und Mikrofon aktiv · Geräuscherkennung pausiert': '🔴 Camera and microphone active · Noise detection paused',
+    '🟢 Kamera und Mikrofon aktiv': '🟢 Camera and microphone active',
+    '🟢 Kamera und Mikrofon aktiv · Geräuscherkennung pausiert': '🟢 Camera and microphone active · Noise detection paused',
     'Lokale Weinerkennung lädt …': 'Loading local crying detection …',
     'Weinerkennung aktiv (YAMNet)': 'Crying detection active (YAMNet)',
     'Weinerkennung nicht verfügbar. Alarm nach Lautstärke.': 'Crying detection unavailable. Using volume alerts.',
@@ -32741,7 +32744,7 @@ function caEnTexts() {
     'Aktuell: {0}. „Unsichtbar“ verbirgt den Online-Status vor Freunden und lehnt eingehende Anrufe ab.': 'Currently: {0}. “Invisible” hides the online status from friends and declines incoming calls.',
     '🟢 Online (erreichbar)': '🟢 Online (reachable)',
     '🟡 Abwesend (Away)': '🟡 Away',
-    '🔴 Nicht stören': '🔴 Do not disturb',
+    '🌙 Nicht stören': '🌙 Do not disturb',
     '👻 Online-Status verbergen (keine Anrufe)': '👻 Hide online status (no calls)',
     'Weiter': 'Next',
     'Wie lange?': 'For how long?',
@@ -33554,7 +33557,8 @@ function caEnTexts() {
     'Raum verlassen?': 'Leave room?',
     'Du kannst später über den Einladungslink wieder beitreten.': 'You can join again later via the invitation link.',
     'Verlassen': 'Leave',
-    'Stationen)': 'stations)',
+    '(1 Station)': '(1 station)',
+    '({0} Stationen)': '({0} stations)',
     'Haustür entriegelt! ✓': 'Front door unlocked! ✓',
     'Schnappschuss archiviert! ✓': 'Snapshot archived! ✓',
     'Schnappschuss aufnehmen & archivieren': 'Take & archive snapshot',
