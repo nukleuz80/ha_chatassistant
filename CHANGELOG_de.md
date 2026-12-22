@@ -5,6 +5,23 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.24] - 2026-12-22
+
+### ✨ Neu
+- **Babyphone: eigene Einschlafmusik:** Statt der eingebauten Klänge spielt das Tablet Musik aus einem Ordner der HA-Medienbibliothek (z. B. eigene MP3s), zufällig und wiederholt, oder die Musik läuft über einen HA-Lautsprecher, auch als Spotify-Playlist. Timer, Lautstärke und „bei Weinen leiser“ gelten auch hier.
+- **Lautsprecher-Musik zuverlässig beendet:** Den Timer führt Home Assistant selbst. Fällt das Tablet aus, stoppt der Lautsprecher trotzdem; danach kommt die vorherige Lautstärke zurück, außer jemand hat sie inzwischen von Hand geändert.
+- **Babyphone-App 0.2.0:** Kamera direkt aus HA wählen statt Stream-Adresse eintragen, Empfänger per Name, startet automatisch mit HA. Die Zugangsdaten der Kamera bleiben in HA.
+- **Kinder-Messenger: Hinweis nur an die Eltern:** Erreicht ein Kind das Sendelimit, geht auf Wunsch eine Push-Nachricht an ausgewählte Eltern-Handys – mit Kind und Kontakt, ohne Nachrichtentext. Ohne Auswahl bleibt die bisherige HA-Meldung.
+
+### 💄 Oberfläche
+- **Rot nur noch bei Fehlern:** Babyphone-Status grün, „Nicht stören“ mit 🌙 und violettem Punkt, „Schließen“ im Klingel-Pop-up und weitere Knöpfe neutral, Aufnahme grün, Löschen und Tür öffnen orange. Rot bleibt für Fehler, Ablehnen und Auflegen.
+- **Hauskonferenz:** Kopfzeile zeigt „(1 Station)“ bzw. „(2 Stationen)“.
+
+### 📝 Doku
+- Neue Funktionen für 1.0.0 beschrieben, README-Einstieg, Datenschutz und Bedrohungsmodell, Babyphone-App und Einschlafmusik (DE/EN), alle Screenshots im neuen Design.
+
+---
+
 ## [1.0.0-rc.23] - 2026-12-22
 
 ### ✨ Neu

@@ -5,6 +5,23 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.24] - 2026-12-22
+
+### ✨ New
+- **Baby monitor: your own sleep music:** Instead of the built-in sounds, the tablet plays music from a folder in the HA media library (e.g. your own MP3s), shuffled and repeated, or the music plays on an HA speaker, Spotify playlists included. Timer, volume and "lower when crying" apply here too.
+- **Speaker music always ends:** Home Assistant now runs the timer itself. If the tablet drops out, the speaker still stops; afterwards the previous volume returns unless someone changed it by hand.
+- **Baby monitor app 0.2.0:** pick the camera from HA instead of entering a stream address, recipients by name, starts automatically with HA. Camera credentials stay in HA.
+- **Child messenger: notice to parents only:** When a child reaches the send limit, an optional push goes to selected parent phones – child and contact, no message text. Without a selection the HA notification stays as before.
+
+### 💄 Interface
+- **Red only for errors:** baby monitor status green, "Do not disturb" with 🌙 and a purple dot, "Close" in the doorbell pop-up and other buttons neutral, recording green, delete and open door orange. Red stays for errors, decline and hang up.
+- **House conference:** header shows "(1 station)" / "(2 stations)".
+
+### 📝 Docs
+- New 1.0.0 features, README intro, privacy and threat model, baby monitor app and sleep music (DE/EN), all screenshots in the new design.
+
+---
+
 ## [1.0.0-rc.23] - 2026-12-22
 
 ### ✨ New

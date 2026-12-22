@@ -602,13 +602,17 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Security** | Child messenger: send rate limit (Codex #503) | Integration | ✅ Done `v1.0.0-rc.23` |
 | **P2** | Baby monitor: screensaver (starry sky/moon) and locally generated sleep music on the nursery tablet (#505/PR #507) | Codex | ✅ Done `v1.0.0-rc.23` |
 | **P3** | Baby monitor server mode: own HA app listens to camera streams, no tablet needed (#506/PR #508, app 0.1.0) | Codex | ✅ Done `v1.0.0-rc.23` |
-| **P2** | Baby monitor status: green instead of red dot for "Camera and microphone active" (red only for errors), "Do not disturb" without red (22.12., after #509) | Card | 📋 Planned |
+| **P2** | Baby monitor status: green instead of red dot for "Camera and microphone active" (red only for errors), "Do not disturb" without red (22.12., after #509) | Card | ✅ Done `v1.0.0-rc.24` |
+| **P3 – Idea** | Baby monitor sleep music via Music Assistant: playlist/radio/Spotify by search on an MA speaker in the nursery, timer, fade-out, duck on crying (concept docs/KONZEPT_einschlafmusik_music_assistant.md, only after 1.0.0) | Card + Integration | 💡 Idea |
 | **P2** | Baby monitor: remember the parent device, reconnect automatically after standby, alarm push opens the live view (#493, device test 22.12.) | Codex | ✅ Done `v1.0.0-rc.21` |
 | **P1** | No sound for doorbell "Listen" and baby monitor "Sound on" on iPhone: release the silent switch (audioSession playback), boost the quiet Eufy audio automatically (22.12.) | Claude | ✅ Done `v1.0.0-rc.21` |
 | **P2** | Baby monitor pop-up in the style of the doorbell pop-up (#497) | Codex | ✅ Done `v1.0.0-rc.22` |
 | **P2** | Simplify the baby monitor start dialog: sounds as chips, the rest under "Fine-tuning", sticky start button (#498, after #497) | Codex | ✅ Done `v1.0.0-rc.22` |
 | **P2** | Doorbell push shows what the visitor said on line two ("Visitor: …", max. 160 characters, phone pushes only, not when the visitor declined the transcript) (22.12.) | Claude | ✅ Done `v1.0.0-rc.21` |
-| **P2** | Sleep music on a speaker: if the tablet fails, the speaker keeps playing despite the timer; the previous volume is not restored at the end either (22.12.) | Card | 📋 Planned |
-| **P3** | Call view on phones: header "House conference ( 1 stations)" wraps badly, singular missing (22.12., noticed with the new screenshots) | Card | ✅ Done (#519) |
-| **P3** | Doorbell pop-up: "Close" is red although red is meant for errors and hanging up; make it neutral (22.12.) | Card | ✅ Done (#519) |
-| **P2** | UI tests: reference pictures in `tests/ui/baseline` are outdated (start page differs by 4.8 %), renew them once the 1.0.0 design is final (22.12.) | Tests | ✅ Done (#519) |
+| **P2** | Sleep music on a speaker: if the tablet fails, the speaker keeps playing despite the timer; the previous volume is not restored at the end either (22.12.) | Card | ✅ Done `v1.0.0-rc.24` |
+| **P3** | Call view on phones: header "House conference ( 1 stations)" wraps badly, singular missing (22.12., noticed with the new screenshots) | Card | ✅ Done `v1.0.0-rc.24` |
+| **P3** | Doorbell pop-up: "Close" is red although red is meant for errors and hanging up; make it neutral (22.12.) | Card | ✅ Done `v1.0.0-rc.24` |
+| **P2** | UI tests: reference pictures in `tests/ui/baseline` are outdated (start page differs by 4.8 %), renew them once the 1.0.0 design is final (22.12.) | Tests | ✅ Done `v1.0.0-rc.24` |
+| **P2** | Baby monitor: your own sleep music from an HA media folder or on an HA speaker/Spotify (Codex #509/PR #511) | Codex | ✅ Done `v1.0.0-rc.24` |
+| **P2** | Baby monitor app 0.2.0: camera entity instead of URL, recipients by name, autostart (Codex #510/PR #512) | Codex | ✅ Done `v1.0.0-rc.24` |
+| **P3 – Security** | Child messenger: send-limit notice by push to parent phones only (Codex #516/PR #518) | Codex | ✅ Done `v1.0.0-rc.24` |
