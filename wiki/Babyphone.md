@@ -54,16 +54,21 @@ Gespielt werden nur Audiodateien direkt im Ordner, Unterordner nicht. Neue Titel
 
 ### Lautsprecher und Spotify
 
-1. Wähle die Quelle **Lautsprecher** und dann das Gerät. Es muss eingeschaltet sein.
+1. Wähle die Quelle **Lautsprecher** und dann das Gerät. Es muss eingeschaltet sein und in Home Assistant seine Lautstärke anzeigen.
 2. Suche die Musik über **Medien durchsuchen** oder trage die **Medien-ID** ein, für Spotify zum Beispiel `spotify:playlist:…`. Der **Medientyp** ist meist `music` oder `playlist` und darf leer bleiben.
 
-Für Spotify muss der Lautsprecher in Home Assistant Spotify-Links abspielen können. Klappt das dort nicht, klappt es auch hier nicht. Den Lautsprecher stellt das Babyphone auf die eingestellte Lautstärke.
+Für Spotify muss der Lautsprecher in Home Assistant Spotify-Links abspielen können. Klappt das dort nicht, klappt es auch hier nicht.
+
+Während der Wiedergabe gilt die im Babyphone eingestellte Lautstärke. Danach stellt Home Assistant die vorherige wieder her. Hat inzwischen jemand die Lautstärke von Hand geändert, bleibt sie so.
+
+Steuern kann die Musik nur das Gerät, auf dem das Babyphone läuft. Sein Home-Assistant-Konto muss den Lautsprecher bedienen dürfen. Ein Lautsprecher spielt immer nur für ein Babyphone.
 
 Anders als bei den beiden anderen Quellen kann das Mikrofon Musik aus einem Lautsprecher mithören. Stelle ihn nicht direkt neben das Babyphone und teste vorher, ob Weinen noch erkannt wird.
 
 ### Timer und leiser bei Weinen
 
-- **Musik-Timer.** Nach 15, 30 oder 60 Minuten ist Schluss, mit **Aus** läuft die Musik weiter. Klang und eigene Musik werden am Ende sanft ausgeblendet, ein Lautsprecher stoppt direkt. Den Timer führt das Gerät im Kinderzimmer. Fällt es aus, spielt der Lautsprecher weiter.
+- **Musik-Timer.** Nach 15, 30 oder 60 Minuten ist Schluss, mit **Aus** läuft die Musik, bis du sie oder das Babyphone stoppst. Klang und eigene Musik werden am Ende sanft ausgeblendet, ein Lautsprecher stoppt direkt.
+- **Wenn das Tablet ausfällt.** Den Timer für den Lautsprecher führt Home Assistant. Die Musik endet also auch dann zur eingestellten Zeit. Ohne Timer stoppt der Lautsprecher, wenn sich das Gerät nicht innerhalb von zwei Minuten wieder verbindet.
 - **Bei Weinen leiser stellen.** Erkennt das Babyphone Weinen, sinkt die Musik auf ein Fünftel der Lautstärke. Etwa zehn Sekunden nach dem letzten erkannten Weinen wird sie wieder lauter.
 
 ## Erkennung an dein Kind anpassen
@@ -104,7 +109,7 @@ Tonaufnahmen speichert ChatAssistant nicht. Die Erkennung läuft im Browser des 
 
 - **Kein Ton auf dem Elterngerät.** Tippe auf **Ton an**. Browser geben Ton oft erst nach einem Tipp frei.
 - **Kein Alarm.** Stelle unter **Feineinstellungen** die **Weinerkennung** auf **Hoch**.
-- **Keine Musik.** Lies die Meldung im laufenden Babyphone. Bei Klang und eigener Musik muss der Browser die Echounterdrückung einschalten können, bei einem Lautsprecher muss das Gerät an und erreichbar sein.
+- **Keine Musik.** Lies die Meldung im laufenden Babyphone. Bei Klang und eigener Musik muss der Browser die Echounterdrückung einschalten können, bei einem Lautsprecher muss das Gerät an und erreichbar sein und darf nicht schon für ein anderes Babyphone spielen.
 - **Die App-Quelle fehlt.** Prüfe im Protokoll der App, ob ein Empfänger übersprungen wurde. Meist ist der Name falsch geschrieben oder nicht eindeutig.
 - **Zu viele Alarme.** Stelle die **Weinerkennung** auf **Niedrig** oder verlängere Mindestdauer und Alarmpause.
 - **Die Karte meldet den Lautstärkealarm.** Die Weinerkennung konnte nicht laden. Lade die Karte neu und starte das Babyphone noch einmal. Bis dahin löst jedes laute Geräusch aus.
