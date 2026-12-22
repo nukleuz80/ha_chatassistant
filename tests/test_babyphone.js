@@ -12,7 +12,7 @@ const code = source.slice(source.indexOf('function caCameraStatusHtml'), source.
 
 function load(globals = {}) {
   const ctx = { clearInterval, clearTimeout, setTimeout, CA_VERSION: "test", window: new EventTarget(), crypto: globalThis.crypto, ...globals };
-  vm.runInNewContext(code + '\nObject.assign(this, { CaSoundProfiles, CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor, CaCryBuffer, CaSleepMusic });', ctx);
+  vm.runInNewContext(code + '\nObject.assign(this, { CaSoundProfiles, CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor, CaCryBuffer, CaSleepMusic, CaSleepSpeaker });', ctx);
   return ctx;
 }
 
@@ -634,11 +634,17 @@ test('the start menu submits only the selected profiles and overrides and reveal
   await monitor.menu();
   const submit = () => form.onsubmit({ preventDefault() {}, target: form });
   submit();
-  assert.deepEqual(structuredClone(new CaBabyphone(monitor.card).night), night);
+  const defaults = {
+    source: 'sound', libraryId: '', libraryTitle: '', folder: false, shuffle: false, repeat: false,
+    player: '', mediaId: '', mediaType: '',
+  };
+  assert.deepEqual(structuredClone(new CaBabyphone(monitor.card).night), { ...night, ...defaults });
+  saved.set(monitor.nightKey, JSON.stringify(night)); // A device using the older format.
+  assert.deepEqual(structuredClone(new CaBabyphone(monitor.card).night), { ...night, ...defaults });
   assert.equal(new CaBabyphone({ _stationId: 'other' }).night.music, false);
   saved.set(monitor.nightKey, JSON.stringify({ scene: '<script>', volume: 120, minutes: -1, music: 'on' }));
   assert.deepEqual(structuredClone(new CaBabyphone(monitor.card).night), {
-    scene: 'stars', delay: 30, brightness: 40, music: false, sound: 'box', volume: 25, minutes: 30, duck: false,
+    ...defaults, scene: 'stars', delay: 30, brightness: 40, music: false, sound: 'box', volume: 25, minutes: 30, duck: false,
   });
   assert.deepEqual(JSON.parse(JSON.stringify(options)), {
     detect: ['dog', 'mouse', 'custom'], targets: [], priority: [], dark: false,
@@ -679,6 +685,7 @@ function sleepContext() {
   return {
     state: 'running', currentTime: 10, destination: node(), audioWorklet: { addModule() {} },
     createMediaStreamSource(stream) { return { ...node(), stream }; },
+    createMediaElementSource(audio) { return { ...node(), audio }; },
     createAnalyser: node,
     createGain() { return { ...node(), gain: automation() }; },
     createBuffer(channels, size, rate) {
@@ -1382,4 +1389,305 @@ test('the sender can revoke a sleeping viewer without interrupting another viewe
   await buttons[0].onclick();
   assert.deepEqual(commands, [{ action: 'leave', peer: 'a', token: 'live' }]);
   assert.ok(monitor.peers.has('b'));
+});
+
+const folder = { title: 'Night', media_content_id: 'media-source://media_source/local/Night', can_expand: true };
+const tracks = ['one', 'two'].map(title => ({
+  title, media_content_id: folder.media_content_id + '/' + title + '.mp3',
+  media_content_type: 'audio/mpeg', can_play: true,
+}));
+const contents = [
+  tracks[0], { ...tracks[0], title: 'Video', media_content_type: 'video/mp4' },
+  { ...tracks[0], can_play: false }, folder, tracks[1],
+];
+const speakerId = 'media_player.test_speaker';
+
+test('sleep browser selects audio folders or player media and saves only device preferences', async () => {
+  const saved = new Map(), requests = [], buttons = [];
+  const fields = {
+    '[name="source"]': { value: 'sound' },
+    '[data-browse]': { focus() {} },
+    '[data-media-list]': { set textContent(value) { buttons.length = 0; }, appendChild(b) { buttons.push(b); } },
+  };
+  const sections = ['sound', 'library', 'speaker'].map(source => ({ dataset: { source } }));
+  const { CaBabyphone } = load({
+    caT: String, caEscape: String,
+    document: { createElement: () => ({ setAttribute(key, value) { this[key] = value; } }) },
+    localStorage: { getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value) },
+    FormData: class {
+      getAll(key) { return key === 'detect' ? ['baby'] : []; }
+      get(key) { return fields['[name="' + key + '"]']?.value; }
+      has(key) { return ['music', 'shuffle', 'repeat'].includes(key); }
+    },
+  });
+  const playlist = { title: 'List', media_content_id: 'spotify:playlist:test', media_content_type: 'playlist',
+    can_play: true, can_expand: true };
+  const card = { _stationId: 'test', _stations: [], _hass: {
+    states: { [speakerId]: { attributes: { friendly_name: 'Speaker' } }, 'sensor.test': {} },
+    async callWS(request) {
+      requests.push(structuredClone(request));
+      if (request.entity_id) return { children: [playlist] };
+      return { children: request.media_content_id ? contents : [folder] };
+    },
+  } };
+  const monitor = new CaBabyphone(card);
+  monitor.send = async () => ({});
+  monitor.start = data => assert.doesNotMatch(JSON.stringify(data), /Night|spotify|media_player/);
+  monitor.panel = html => {
+    assert.match(html, /name="source"[^]*Klang[^]*Eigene Musik[^]*Lautsprecher/);
+    assert.match(html, /value="media_player.test_speaker">Speaker/);
+    assert.doesNotMatch(html, /sensor.test/);
+    return {
+      querySelector: key => fields[key] ??= {},
+      querySelectorAll: key => key === '[data-source]' ? sections : [],
+      close() {},
+    };
+  };
+  await monitor.menu();
+  const browse = fields['[data-browse]'], source = fields['[name="source"]'];
+  assert.equal(browse.hidden, true);
+  source.value = 'library';
+  source.onchange();
+  assert.deepEqual(sections.map(s => s.hidden), [true, false, true]);
+  await browse.onclick();
+  await buttons[0].onclick();
+  assert.deepEqual(requests[1], { type: 'media_source/browse_media', media_content_id: folder.media_content_id });
+  assert.deepEqual(buttons.map(b => b.textContent), ['Zurück', 'Diesen Ordner wählen', '♪ one', '› Night', '♪ two']);
+  buttons[1].onclick();
+  const submit = () => fields.form.onsubmit({ preventDefault() {}, target: fields.form });
+  submit();
+  const settings = new CaBabyphone(card).night;
+  assert.equal(settings.source, 'library');
+  assert.equal(settings.libraryId, folder.media_content_id);
+  assert.ok(settings.folder && settings.shuffle && settings.repeat);
+  assert.doesNotMatch(saved.get(monitor.nightKey), /one\.mp3/);
+  assert.equal(new CaBabyphone({ ...card, _stationId: 'other' }).night.source, 'sound');
+
+  source.value = 'speaker';
+  source.onchange();
+  await browse.onclick();
+  assert.match(fields['[data-media-status]'].textContent, /Lautsprecher/);
+  fields['[name="player"]'].value = speakerId;
+  await browse.onclick();
+  await buttons[0].onclick();
+  assert.deepEqual(requests.at(-1), {
+    type: 'media_player/browse_media', entity_id: speakerId, media_content_type: 'playlist',
+    media_content_id: playlist.media_content_id,
+  });
+  buttons.at(-1).onclick();
+  submit();
+  const next = new CaBabyphone(card).night;
+  assert.equal(next.source, 'speaker');
+  assert.equal(next.player, speakerId);
+  assert.equal(next.mediaId, playlist.media_content_id);
+  assert.equal(next.mediaType, 'playlist');
+  card._hass.callWS = async () => { throw Error('private'); };
+  await browse.onclick();
+  assert.match(fields['[data-media-status]'].textContent, /^Medien nicht verfügbar/);
+});
+
+function sleepPlayback(settings, globals = {}) {
+  const timers = new Map(), calls = [], states = [], played = [];
+  const { CaSleepMusic, CaSleepSpeaker } = load({
+    caT: String,
+    setTimeout(fn, ms) { timers.set(fn, ms); return fn; },
+    clearTimeout(fn) { timers.delete(fn); },
+    Audio: class {
+      async play() { played.push(this.src); }
+      pause() { this.paused = true; }
+      removeAttribute(name) { delete this[name]; }
+      load() {}
+    },
+    ...globals,
+  });
+  const hass = {
+    states: { [speakerId]: { state: 'idle' } },
+    hassUrl: url => 'https://test.invalid' + url,
+    async callService(domain, service, data) { calls.push([domain, service, structuredClone(data)]); },
+    async callWS(request) {
+      calls.push(structuredClone(request));
+      if (request.type === 'media_source/browse_media') return { children: contents };
+      return { url: '/media/test?signature=' + calls.length, mime_type: 'audio/mpeg' };
+    },
+  };
+  const session = {
+    context: sleepContext(), card: { _hass: hass },
+    stream: { getAudioTracks: () => [{ getSettings: () => ({ echoCancellation: true }) }] },
+  };
+  const Music = settings.source === 'speaker' ? CaSleepSpeaker : CaSleepMusic;
+  const music = new Music(session, settings, (...args) => states.push(args));
+  const fire = ms => {
+    const fn = [...timers.keys()].find(fn => timers.get(fn) === ms);
+    assert.ok(fn, 'missing timer ' + ms);
+    timers.delete(fn);
+    return fn();
+  };
+  return { music, session, hass, calls, played, states, timers, fire };
+}
+
+test('library playlist resolves each track again on repeat, fades and stops only the output', async () => {
+  const settings = { source: 'library', libraryId: folder.media_content_id, folder: true,
+    volume: 25, minutes: 15, duck: true, repeat: true };
+  const { music, session, played, calls, fire, states, timers } = sleepPlayback(settings);
+  await music.play();
+  const { source } = music;
+  const { audio } = source;
+  const [envelope] = source.outputs;
+  const [ducking] = envelope.outputs;
+  const [volume] = ducking.outputs;
+  assert.deepEqual(volume.outputs, [session.context.destination]);
+  assert.equal(volume.gain.value, 0.25);
+  assert.deepEqual(envelope.gain.events.slice(-2), [['set', 1, 900], ['ramp', 0, 910]]);
+  music.duck();
+  assert.deepEqual(ducking.gain.events.slice(-2), [['target', 0.2, 10, 0.2], ['target', 1, 20, 1.5]]);
+  assert.equal(calls.length, 2);
+  await audio.onended();
+  await audio.onended();
+  assert.deepEqual(calls, [
+    { type: 'media_source/browse_media', media_content_id: folder.media_content_id },
+    ...[tracks[0], tracks[1], tracks[0]].map(t => ({
+      type: 'media_source/resolve_media', media_content_id: t.media_content_id,
+    })),
+  ]);
+  assert.deepEqual(played, [2, 3, 4].map(n => 'https://test.invalid/media/test?signature=' + n));
+  assert.equal(timers.size, 1);
+  fire(900000);
+  assert.ok(audio.paused);
+  assert.equal(audio.src, undefined);
+  assert.equal(source.outputs.length, 0);
+  assert.deepEqual(states.map(s => s[0]), [true, false]);
+});
+
+test('shuffle plays each audio file once and late signed URLs cannot restart a closed sender', async () => {
+  const settings = { source: 'library', libraryId: folder.media_content_id, folder: true, volume: 20, shuffle: true };
+  const { music, calls } = sleepPlayback(settings, { Math: { floor: Math.floor, random: () => 0 } });
+  await music.play();
+  const { audio } = music.source;
+  await audio.onended();
+  await audio.onended();
+  assert.equal(music.active, false);
+  assert.deepEqual(calls.slice(1).map(r => r.media_content_id), [tracks[1].media_content_id, tracks[0].media_content_id]);
+  const single = sleepPlayback({ ...settings, folder: false, libraryId: tracks[0].media_content_id });
+  let resolve;
+  single.hass.callWS = () => new Promise(done => { resolve = done; });
+  const pending = single.music.play();
+  single.music.close();
+  resolve({ url: '/media/test' });
+  await pending;
+  assert.deepEqual(single.played, []);
+  assert.equal(single.music.active, false);
+});
+
+test('library audio requires confirmed echo cancellation and reports inaccessible media', async () => {
+  const { music, calls, states, session, hass, played } = sleepPlayback({
+    source: 'library', libraryId: tracks[0].media_content_id, volume: 20,
+  });
+  let echo = false;
+  session.stream.getAudioTracks = () => [{ getSettings: () => ({ echoCancellation: echo }) }];
+  session.enableEcho = async () => {};
+  await music.play();
+  assert.match(states.at(-1)[1], /Echounterdrückung/);
+  assert.equal(calls.length, 0);
+  echo = true;
+  hass.callWS = async () => ({ url: '/movie', mime_type: 'video/mp4' });
+  await music.play();
+  assert.match(states.at(-1)[1], /Medien nicht verfügbar/);
+  assert.deepEqual(played, []);
+  assert.equal(music.active, false);
+});
+
+test('speaker plays a playlist, ducks until the last cry, restores slider volume and stops on timer', async () => {
+  const settings = { source: 'speaker', player: speakerId, mediaId: 'spotify:playlist:test',
+    volume: 25, minutes: 30, duck: true };
+  const { music, calls, states, fire, timers } = sleepPlayback(settings);
+  await music.play();
+  assert.deepEqual(calls, [
+    ['media_player', 'volume_set', { entity_id: speakerId, volume_level: 0.25 }],
+    ['media_player', 'play_media', { entity_id: speakerId, media_content_id: settings.mediaId, media_content_type: 'playlist' }],
+  ]);
+  music.duck();
+  music.duck();
+  assert.equal(timers.size, 2);
+  assert.equal(calls.at(-1)[2].volume_level, 0.05);
+  settings.volume = 50;
+  await music.setVolume();
+  assert.equal(calls.at(-1)[2].volume_level, 0.1);
+  fire(10000);
+  assert.equal(calls.at(-1)[2].volume_level, 0.5);
+  music.duck();
+  await fire(1800000);
+  assert.deepEqual(calls.slice(-2), [
+    ['media_player', 'media_stop', { entity_id: speakerId }],
+    ['media_player', 'volume_set', { entity_id: speakerId, volume_level: 0.5 }],
+  ]);
+  assert.equal(timers.size, 0);
+  assert.deepEqual(states, [[true], [false]]);
+});
+
+test('speaker refuses missing, off and unauthorized players without leaking errors', async () => {
+  const settings = { source: 'speaker', player: 'media_player.missing', mediaId: 'radio', volume: 10 };
+  const { music, calls, hass, states } = sleepPlayback(settings);
+  await music.play();
+  settings.player = speakerId;
+  hass.states[speakerId].state = 'off';
+  await music.play();
+  assert.equal(calls.length, 0);
+  hass.states[speakerId].state = 'idle';
+  hass.callService = async () => { throw Error('private'); };
+  await music.play();
+  assert.equal(states.length, 3);
+  for (const [active, message] of states) {
+    assert.equal(active, false);
+    assert.match(message, /Lautsprecher nicht verfügbar/);
+    assert.doesNotMatch(message, /private/);
+  }
+});
+
+test('manual stop fades the tablet and ignores a pending track change even after restart', async () => {
+  const { music, hass, played, timers, fire } = sleepPlayback({
+    source: 'library', libraryId: tracks[0].media_content_id, volume: 20, minutes: 30, repeat: true,
+  });
+  await music.play();
+  const first = music.source.audio;
+  let resolve;
+  const callWS = hass.callWS;
+  hass.callWS = () => new Promise(done => { resolve = done; });
+  const pending = first.onended();
+  music.stop();
+  assert.deepEqual(music.envelope.events.at(-1), ['ramp', 0, 11]);
+  assert.equal(timers.size, 1);
+  fire(1000);
+  assert.ok(first.paused);
+  hass.callWS = callWS;
+  await music.play();
+  resolve({ url: '/media/stale' });
+  await pending;
+  assert.equal(played.length, 2);
+  assert.equal(music.active, true);
+  music.close();
+  assert.equal(timers.size, 0);
+});
+
+test('closing the sender stops a late speaker start and leaves no running timer', async () => {
+  const { music, hass, calls, states, timers } = sleepPlayback({
+    source: 'speaker', player: speakerId, mediaId: 'radio', mediaType: 'channel', volume: 15, minutes: 15,
+  });
+  const started = Promise.withResolvers(), response = Promise.withResolvers();
+  const call = hass.callService;
+  hass.callService = async (...args) => {
+    await call(...args);
+    if (args[1] === 'play_media') {
+      started.resolve();
+      await response.promise;
+    }
+  };
+  const pending = music.play();
+  await started.promise;
+  assert.equal(calls.at(-1)[2].media_content_type, 'channel');
+  music.close();
+  response.resolve();
+  await pending;
+  assert.equal(calls.at(-1)[1], 'media_stop');
+  assert.equal(timers.size, 0);
+  assert.deepEqual(states, []);
 });
