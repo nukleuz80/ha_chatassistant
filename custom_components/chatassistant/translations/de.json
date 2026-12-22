@@ -358,6 +358,7 @@
           "signal": "💬 Signal (neue Nummer oder gekoppeltes Gerät)",
           "matrix": "🟩 Matrix (beliebiger Homeserver, auch Bridges)",
           "discord": "🎮 Discord (eigener Bot)",
+          "child_messenger": "🧒 Kinder-Messenger",
           "xplora_access": "⌚ Xplora-Freigaben",
           "init": "↩ Zurück"
         },
@@ -410,6 +411,16 @@
         "data": {
           "auto_register": "Geräte automatisch als Station anmelden, sobald Home Assistant geöffnet wird",
           "global_reachability": "ChatAssistant auf Seiten ohne Karte erlauben",
+          "back": "↩ Zurück"
+        }
+      },
+      "child_messenger": {
+        "title": "Kinder-Messenger",
+        "description": "Nutze ein separates Telegram-Konto. Das Kind liest auch ältere Texte in den ausgewählten Einzelchats und schreibt unter diesem Konto. Admins sehen alle Unterhaltungen. Entferne Kontakte zum Sperren. Ohne Auswahl endet die Freigabe. Fehlt die Auswahl, prüfe die Telegram-Verbindung, gespeicherte Kontakte unter den letzten 200 Chats und das HA-Konto ohne Adminrechte.",
+        "data": {
+          "user": "HA-Benutzer des Kindes",
+          "contacts": "Freigegebene Telegram-Kontakte",
+          "revoke": "Alle Freigaben für das Kind aufheben",
           "back": "↩ Zurück"
         }
       },
@@ -1518,6 +1529,9 @@
     },
     "not_loaded": {
       "message": "ChatAssistant ist nicht eingerichtet (der Integrationseintrag ist deaktiviert oder nicht geladen)."
+    },
+    "child_messenger_failed": {
+      "message": "Telegram konnte die Anfrage nicht ausführen."
     },
     "messenger_module_unavailable": {
       "message": "Dieses Messenger-Modul ist nicht aktiviert."

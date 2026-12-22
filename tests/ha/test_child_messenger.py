@@ -1,0 +1,197 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock
+
+from telethon.tl.types import PeerUser, User
+from test_live_messengers import _attach_runtime_data
+
+from custom_components.chatassistant.const import CONF_CHILD_MESSENGER
+from custom_components.chatassistant.messenger import MessengerHub
+from custom_components.chatassistant.messenger.base import STATUS_CONNECTED
+from custom_components.chatassistant.messenger.telegram_user import TelegramUserModule
+from custom_components.chatassistant.websocket_messenger import (
+    async_setup_messenger_websocket,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
+
+
+async def test_child_messenger(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_user: Any,
+    hass_read_only_access_token: str,
+) -> None:
+    """Exercise the options flow, the card API and a still-open subscription."""
+    assert await async_setup_component(hass, "websocket_api", {})
+    hub = MessengerHub(hass)
+    entry = _attach_runtime_data(hass, messenger_hub=hub)
+    await hub.async_start({}, entry=entry)
+    module = TelegramUserModule(hass, hub, 1, "test", "test")
+    hub.modules["telegram"] = module
+    module.status = STATUS_CONNECTED
+    module._user_id = 55
+    client = module._client = MagicMock()
+
+    async def dialogs(limit: int) -> Any:
+        assert limit == 200
+        for peer in (
+            User(11, contact=True),
+            User(22, contact=True, bot=True),
+            User(33, contact=False),
+            User(55, contact=True),
+            User(66, contact=True, verified=True),
+            PeerUser(77),
+        ):
+            yield SimpleNamespace(entity=peer, name="Test")
+
+    client.disconnect = AsyncMock()
+    client.iter_dialogs = dialogs
+    assert await module.async_child_contacts() == {"11": "Test"}
+    async_setup_messenger_websocket(hass)
+    guest = await hass_ws_client(hass, hass_read_only_access_token)
+    admin = await hass_ws_client(hass)
+    seq = 0
+
+    async def command(name: str, **data: Any) -> Any:
+        nonlocal seq
+        seq += 1
+        await guest.send_json(
+            {"id": seq, "type": f"chatassistant/messenger/{name}", **data}
+        )
+        return await guest.receive_json()
+
+    async def configure(**data: Any) -> None:
+        api = hass.config_entries.options
+        flow = await api.async_init(entry.entry_id)
+        fid = flow["flow_id"]
+        await api.async_configure(fid, {"next_step_id": "messengers"})
+        form = await api.async_configure(fid, {"next_step_id": CONF_CHILD_MESSENGER})
+        assert form["step_id"] == CONF_CHILD_MESSENGER
+        saved = await api.async_configure(fid, data)
+        assert saved["type"] == "create_entry"
+        await hass.async_block_till_done()
+
+    assert (await command("modules"))["error"]["code"] == "unauthorized"
+    uid = hass_read_only_user.id
+    await configure(user=uid, contacts=["11"])
+    assert entry.options[CONF_CHILD_MESSENGER] == {
+        "user": uid,
+        "account": 55,
+        "contacts": {"11": "Test"},
+    }
+    assert (await command("modules"))["result"] == [
+        {
+            "key": "telegram",
+            "name": "Telegram",
+            "status": STATUS_CONNECTED,
+            "capabilities": [],
+            "send_typing": False,
+        }
+    ]
+    assert (await command("chats"))["result"]["chats"] == [
+        {"module": "telegram", "id": "11", "kind": "user", "name": "Test"}
+    ]
+    target = {"module": "telegram", "chat_id": "11"}
+    for action, extra in (
+        ("messages", {"chat_id": "33"}),
+        ("messages", {"archive_context_id": "1"}),
+        ("messages", {"before": "arch:1"}),
+        ("send", {"module": "signal", "text": "test"}),
+        ("send", {"chat_id": "-11", "text": "test"}),
+        ("send", {"reply_to": "123", "text": "test"}),
+        ("send", {"mentions": [{"id": "33"}], "text": "test"}),
+        ("contacts", {}),
+    ):
+        data = {"module": "telegram"} if action == "contacts" else target
+        response = await command(action, **{**data, **extra})
+        assert response["error"]["code"] == "unauthorized", response
+    client.get_messages.assert_not_called()
+    client.send_message.assert_not_called()
+
+    def message(**changes: Any) -> SimpleNamespace:
+        return SimpleNamespace(
+            **{
+                "chat_id": 11,
+                "sender_id": 11,
+                "out": False,
+                "id": 8,
+                "message": "Test",
+                "date": datetime.now(UTC),
+                "fwd_from": None,
+                "media": None,
+                **changes,
+            }
+        )
+
+    client.get_messages = AsyncMock(
+        return_value=[
+            message(),
+            message(sender_id=33),
+            message(chat_id=33),
+            message(fwd_from=True),
+            message(media=True),
+        ]
+    )
+    history = (await command("messages", **target))["result"]["messages"]
+    assert len(history) == 1 and history[0]["text"] == "Test"
+    client.get_messages.assert_awaited_once_with(PeerUser(11), limit=40, max_id=0)
+    client.send_message = AsyncMock(return_value=message(out=True))
+    sent = await command("send", **target, text="Test")
+    assert sent["result"]["message"]["out"]
+    client.send_message.assert_awaited_once_with(
+        PeerUser(11), "Test", parse_mode=None, link_preview=False
+    )
+    client.get_messages.side_effect = ValueError("private")
+    failure = await command("messages", **target)
+    assert failure["error"]["code"] == "messenger_error"
+    assert "private" not in str(failure)
+
+    async def revoke_during_read(*args: Any, **kwargs: Any) -> list[Any]:
+        profile = {**entry.options[CONF_CHILD_MESSENGER], "contacts": {"88": "Other"}}
+        hass.config_entries.async_update_entry(
+            entry, options={CONF_CHILD_MESSENGER: profile}
+        )
+        return [message()]
+
+    client.get_messages.side_effect = revoke_during_read
+    assert (await command("messages", **target))["error"]["code"] == "unauthorized"
+    await configure(user=uid, contacts=["11"])
+    assert (await command("subscribe"))["success"]
+    await admin.send_json({"id": 1, "type": "chatassistant/messenger/subscribe"})
+    assert (await admin.receive_json())["success"]
+
+    def emit(**extra: Any) -> None:
+        hub.emit(
+            {
+                "type": "message",
+                "module": "telegram",
+                "message": {**history[0], "reply": {"text": "private"}, **extra},
+            }
+        )
+
+    emit(chat_id="33")
+    assert (await admin.receive_json())["event"]["message"]["chat_id"] == "33"
+    hub.emit({"type": "sent", "module": "telegram", "message": history[0]})
+    emit(forwarded=True)
+    emit()
+    event = (await guest.receive_json())["event"]
+    assert event["message"] == history[0]
+    assert "private" not in str(event)
+    assert not hub.child_contacts("different-user", 55)
+    module._user_id = None
+    assert (await command("modules"))["error"]["code"] == "unauthorized"
+    module._user_id = 99
+    assert (await command("modules"))["error"]["code"] == "unauthorized"
+    module._user_id = 55
+    await configure(user=uid, contacts=[])
+    emit()
+    assert (await command("messages", **target))["error"]["code"] == "unauthorized"
+    await configure(user=uid, contacts=["11"])
+    client.iter_dialogs = MagicMock(side_effect=TimeoutError)
+    await configure(revoke=True)
+    assert entry.options[CONF_CHILD_MESSENGER] == {}
+    await hub.async_stop()

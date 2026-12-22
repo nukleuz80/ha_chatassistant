@@ -241,6 +241,7 @@ async def test_options_menu_round_trip(hass: HomeAssistant) -> None:
             "signal",
             "matrix",
             "discord",
+            "child_messenger",
             "xplora_access",
         ],
         "intelligence": ["transcription", "ai", "weekly_review"],
