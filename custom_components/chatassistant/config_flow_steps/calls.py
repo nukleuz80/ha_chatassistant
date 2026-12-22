@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from typing import TYPE_CHECKING, Any
@@ -13,13 +14,17 @@ else:
     import voluptuous as vol
 
 from homeassistant.config_entries import ConfigFlowResult
-from homeassistant.core import valid_entity_id
+from homeassistant.core import HomeAssistant, valid_entity_id
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    ObjectSelector,
+    ObjectSelectorConfig,
+    ObjectSelectorField,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -28,6 +33,8 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.translation import async_get_translations
 
 from ..const import (
     CAMERA_STREAM_NAME_PATTERN,
@@ -40,13 +47,26 @@ from ..const import (
     DOMAIN,
 )
 from ..door_dialog import REPLIES
-from ..door_flow import valid_assistant
+from ..door_flow import (
+    DoorFlows,
+    FlowError,
+    default_flow,
+    simulate,
+    valid_assistant,
+    validate,
+    vocabulary,
+)
 from ..doorbell import (
     ADAPTER_GENERIC,
     ADAPTERS,
+    VISIT_TYPES,
     DoorbellProfile,
+    door_bots,
+    door_telegram,
     migrate_legacy_doorbell,
 )
+from ..transcripts import _private_analysis_logs
+from ..websocket import DOOR_SETTINGS, validate_door_settings
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -55,9 +75,219 @@ PHONEBOOK_OFF = "off"
 PHONEBOOK_MANUAL = "manual"
 
 
-
 from .. import config_flow as _cf
 from .common import _OptionsBase
+
+_VISIT_FIELDS = {
+    "unknown": (),
+    "appointment": ("calendar", "keywords"),
+    "parcel": ("keywords", "dropoff", "label_sensor", "labels", "shipment"),
+    "shopping": ("keywords", "start", "end"),
+    "private": ("faces", "face_sensor", "trained"),
+}
+
+
+def _door_choices(options: dict[str, str], saved: str) -> SelectSelector:
+    """Keep disconnected stations, devices and chats selectable."""
+    if saved:
+        options.setdefault(saved, saved)
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=[
+                SelectOptionDict(value=value, label=label)
+                for value, label in options.items()
+            ]
+        )
+    )
+
+
+def _visit_fields(
+    hass: HomeAssistant, kind: str, values: dict[str, Any], labels: dict[str, str]
+) -> dict[Any, Any]:
+    """Build one collapsible visit type, including currently unavailable targets."""
+    fields: dict[Any, Any] = {}
+    if kind != "unknown":
+        fields[vol.Required("enabled", default=values.get("enabled", False))] = bool
+    for key in _VISIT_FIELDS[kind]:
+        if key == "faces":
+            fields[vol.Required(key, default=values.get(key, False))] = bool
+            continue
+        default = ""
+        if key == "keywords" and not values.get("enabled"):
+            default = labels[kind + "_keywords"]
+        elif key == "labels" and not values.get("enabled"):
+            default = "package, dhl, hermes, dpd, gls, ups, amazon"
+        value = values.get(key, default)
+        if key in ("calendar", "label_sensor", "shipment", "face_sensor"):
+            domain = ["calendar"] if key == "calendar" else ["binary_sensor", "sensor"]
+            choices = {"": labels["none"]}
+            for item in domain:
+                choices.update({eid: eid for eid in hass.states.async_entity_ids(item)})
+            fields[vol.Optional(key, default=value)] = _door_choices(choices, value)
+        else:
+            fields[vol.Optional(key, default=value)] = str
+    for key in ("knowledge", "quick"):
+        fields[vol.Optional(key, default=values.get(key, ""))] = TextSelector(
+            TextSelectorConfig(multiline=True)
+        )
+    fields[vol.Required("route", default=values.get("route", "") or "none")] = (
+        SelectSelector(
+            SelectSelectorConfig(
+                options=["none", "ring", "chat", "push", "echo"],
+                translation_key="door_route",
+            )
+        )
+    )
+    targets = [
+        service
+        for service in hass.services.async_services_for_domain("notify")
+        if service.startswith("mobile_app_")
+    ] + list(hass.states.async_entity_ids("media_player"))
+    target = values.get("target", "")
+    fields[vol.Optional("target", default=target)] = _door_choices(
+        {"": labels["none"], **{key: key for key in sorted(targets)}}, target
+    )
+    return fields
+
+
+def _visit_defaults(saved: dict[str, Any], kind: str) -> dict[str, Any]:
+    values = dict(saved.get("visits", {}).get(kind, {}))
+    if kind == "unknown":
+        values.update(
+            knowledge=saved.get("knowledge", ""), quick=saved.get("quick", "")
+        )
+        if not saved.get("visits") and saved.get("chat_id"):
+            values["route"] = "chat"
+    elif kind == "private":
+        values.setdefault("route", "ring")
+    return values
+
+
+def _door_input(
+    data: dict[str, Any], saved: dict[str, Any], defaults: dict[str, Any]
+) -> dict[str, Any]:
+    """Map the single form back to the private store used by existing visits."""
+    bot, _, chat = data["telegram"].rpartition("/")
+    settings = {
+        "enabled": data["door_ai"],
+        "auto_station": data["auto_station"],
+        "snapshot": data["snapshot"],
+        "bot": bot,
+        "chat_id": chat,
+        "senders": re.findall(r"[^,\s]+", data["senders"])
+        if chat.startswith("-")
+        else [],
+    }
+    current = saved.get("visits", {})
+    visits = {}
+    for kind in VISIT_TYPES:
+        profile = dict(data[kind])
+        if kind == "unknown":
+            for key in ("knowledge", "quick"):
+                settings[key] = profile.pop(key)
+        elif kind not in current and profile == defaults[kind]:
+            continue
+        if profile["route"] == "none":
+            profile["route"] = ""
+        if profile["route"] not in ("push", "echo"):
+            profile.pop("target", None)
+        visits[kind] = profile
+    # Keep the original route of legacy chats with no classification profiles.
+    legacy_route = "chat" if chat else ""
+    if current or len(visits) > 1 or visits["unknown"]["route"] != legacy_route:
+        settings["visits"] = visits
+    return settings
+
+
+async def _preview_dialog(
+    hass: HomeAssistant, flow: dict[str, Any], data: dict[str, Any]
+) -> str:
+    """Follow a sequence of typed answers without touching live devices."""
+    current = data["current"]
+    answers = data["answer"].split("\n")
+    if len(answers) > 81 or any(len(answer) > 500 for answer in answers):
+        raise ValueError
+    english = await vocabulary(hass, "en")
+    steps = {step["id"]: step for step in flow["steps"]}
+    if not current:
+        answers = ["", *answers] if data["answer"] else [""]
+    path = []
+    result: dict[str, Any] = {}
+    for answer in answers:
+        result = simulate(
+            flow,
+            current,
+            answer,
+            result.get("repeated", result.get("reason") == "retry"),
+            count=result.get("count", 0),
+            english=result.get("english", False),
+            presence=data["presence"],
+            translations=english,
+        )
+        current = result.get("target")
+        path.append(current or "—")
+        if not current or steps[current]["expect"] in ("end", "message"):
+            break
+    return " → ".join(path)
+
+
+def _dialog_steps(labels: dict[str, str]) -> ObjectSelector:
+    """Use native HA lists for the ordered steps and keyword rules."""
+    fields: dict[str, ObjectSelectorField] = {
+        key: {"selector": TextSelector(), "label": labels[key]}
+        for key in (
+            "id",
+            "text",
+            "text_en",
+            "next",
+            "yes",
+            "no",
+            "retry",
+            "retry_en",
+            "timeout",
+            "ambiguous",
+            "blocked",
+        )
+    }
+    fields["expect"] = {
+        "label": labels["expect"],
+        "selector": SelectSelector(
+            SelectSelectorConfig(
+                options=["text", "choice", "yes_no", "end", "presence", "message"],
+                translation_key="door_expect",
+            )
+        ),
+    }
+    fields["seconds"] = {
+        "label": labels["seconds"],
+        "selector": NumberSelector(NumberSelectorConfig(min=1, max=30, step=1)),
+    }
+    for key in ("decision", "requires_delivery"):
+        fields[key] = {"selector": {"boolean": {}}, "label": labels[key]}
+    fields["rules"] = {
+        "label": labels["rules"],
+        "selector": ObjectSelector(
+            ObjectSelectorConfig(
+                multiple=True,
+                label_field="next",
+                fields={
+                    "keywords": {
+                        "label": labels["keywords"],
+                        "selector": TextSelector(TextSelectorConfig(multiple=True)),
+                    },
+                    "next": {"label": labels["next"], "selector": TextSelector()},
+                },
+            )
+        ),
+    }
+    return ObjectSelector(
+        ObjectSelectorConfig(
+            multiple=True,
+            fields=fields,
+            label_field="id",
+            description_field="text",
+        )
+    )
 
 
 class CallsOptionsMixin(_OptionsBase):
@@ -76,7 +306,9 @@ class CallsOptionsMixin(_OptionsBase):
                 {
                     vol.Required(
                         CONF_AUTO_REGISTER,
-                        default=self.config_entry.options.get(CONF_AUTO_REGISTER, False),
+                        default=self.config_entry.options.get(
+                            CONF_AUTO_REGISTER, False
+                        ),
                     ): bool,
                     vol.Required(
                         CONF_GLOBAL_REACHABILITY,
@@ -203,6 +435,270 @@ class CallsOptionsMixin(_OptionsBase):
             step_id=step_id, data_schema=vol.Schema(fields), errors=errors
         )
 
+    async def _door_labels(self) -> dict[str, str]:
+        language = str(self.context.get("language") or self.hass.config.language)
+        texts = await async_get_translations(self.hass, language, "common", [DOMAIN])
+        prefix = f"component.{DOMAIN}.common.door_option_"
+        return {
+            k.removeprefix(prefix): v for k, v in texts.items() if k.startswith(prefix)
+        }
+
+    _door_chats: dict[str, str] | None = None
+    _door_confirm_chat: str | None = None
+
+    async def async_step_door_assistant(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Edit the station-based assistant without copying private data to options."""
+        options = {**self.config_entry.data, **self.config_entry.options}
+        runtime = self._runtime_data()
+        manager = runtime.session_manager if runtime else None
+        store = (
+            manager.doorbells.settings
+            if manager
+            else Store[dict[str, Any]](self.hass, 1, f"{DOMAIN}.door", private=True)
+        )
+        saved = await store.async_load() or {}
+        labels = await self._door_labels()
+        pipelines = {}
+        if "assist_pipeline" in self.hass.config.components:
+            from homeassistant.components import assist_pipeline
+
+            pipelines = {
+                p.id: p.name for p in assist_pipeline.async_get_pipelines(self.hass)
+            }
+        selected = options.get("door_pipeline", "")
+        active = bool(options.get("door_ai") and saved.get("enabled"))
+        stations = {"": labels["manual"]}
+        if manager:
+            stations.update(
+                {
+                    s.station_id: s.label
+                    for s in manager._stations.values()
+                    if not s.is_remote
+                }
+            )
+        station = saved.get("auto_station", "")
+        if user_input is None:
+            self._door_chats = None
+            self._door_confirm_chat = None
+        chats = {"": labels["none"]}
+        chats.update(
+            {
+                key: f"@{service.bot.username} · {key.split('/')[1]}"
+                for key, service in door_bots(self.hass).items()
+            }
+        )
+        chat = saved.get("chat_id", "")
+        if saved.get("bot"):
+            chat = f"{saved['bot']}/{chat}"
+        fields: dict[Any, Any] = {
+            vol.Required("door_ai", default=active): bool,
+            vol.Required("door_keep", default=options.get("door_keep", False)): bool,
+            vol.Optional("auto_station", default=station): _door_choices(
+                stations, station
+            ),
+            vol.Optional("snapshot", default=saved.get("snapshot", False)): bool,
+        }
+        if pipelines or selected:
+            fields[vol.Optional("door_pipeline", default=selected or vol.UNDEFINED)] = (
+                _door_choices(dict(pipelines), selected)
+            )
+        errors: dict[str, str] = {}
+        defaults = {}
+        for kind in VISIT_TYPES:
+            values = _visit_defaults(saved, kind)
+            schema = vol.Schema(_visit_fields(self.hass, kind, values, labels))
+            defaults[kind] = schema({})
+            fields[vol.Required(kind, default=defaults[kind].copy)] = section(
+                schema, {"collapsed": True}
+            )
+        if user_input is not None:
+            self._read_form(user_input)
+            loading = user_input["load_chats"]
+            if loading:
+                try:
+                    with _private_analysis_logs():
+                        async with asyncio.timeout(15):
+                            items = await door_telegram(self.hass).async_list_chats(100)
+                    self._door_chats = {
+                        c["id"]: f"{c['name']} · {c['id']}"
+                        for c in items
+                        if c["kind"] in ("user", "group")
+                        and re.fullmatch(r"-?[1-9]\d*", c["id"])
+                    }
+                except Exception:  # noqa: BLE001 - never include Telegram details
+                    errors["base"] = "door_chat_unavailable"
+                user_input["load_chats"] = False
+                self._back = False
+            elif (
+                user_input["door_ai"]
+                and user_input.get("door_pipeline") not in pipelines
+            ):
+                errors["base"] = "door_pipeline_missing"
+            elif (
+                chat != user_input["telegram"]
+                and self._door_confirm_chat != user_input["telegram"]
+                and saved.get("senders")
+                and user_input["senders"] == ", ".join(saved["senders"])
+                and user_input["telegram"].split("/")[-1].startswith("-")
+            ):
+                # A switch of group must not carry over the previous allowlist.
+                self._door_confirm_chat = user_input["telegram"]
+                user_input["senders"] = ""
+                errors["base"] = "door_invalid_chat"
+            else:
+                try:
+                    settings = vol.Schema(DOOR_SETTINGS)(
+                        _door_input(user_input, saved, defaults)
+                    )
+                except vol.Invalid:
+                    errors["base"] = "door_settings_invalid"
+                else:
+                    if error := await validate_door_settings(
+                        self.hass, settings, previous=saved
+                    ):
+                        errors["base"] = f"door_{error}"
+            if not errors and not loading:
+                # Preserve dormant legacy switches until explicit opt-in.
+                if not active and not user_input["door_ai"]:
+                    settings["enabled"] = bool(saved.get("enabled"))
+                    user_input["door_ai"] = bool(options.get("door_ai"))
+                if settings != saved:
+                    await store.async_save(settings)
+                    if manager and manager.doorbells.visit:
+                        manager.doorbells.visit.stop()
+                return self._save(
+                    {
+                        key: user_input[key]
+                        for key in ("door_ai", "door_pipeline", "door_keep")
+                        if key in user_input
+                    }
+                )
+        chats.update(self._door_chats or {})
+        fields[vol.Optional("telegram", default=chat)] = _door_choices(chats, chat)
+        fields[vol.Optional("load_chats", default=False)] = bool
+        senders = "" if self._door_confirm_chat else ", ".join(saved.get("senders", []))
+        fields[vol.Optional("senders", default=senders)] = str
+        return self.async_show_form(
+            step_id="door_assistant",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(fields), user_input
+            ),
+            errors=errors,
+        )
+
+    _dialog_profile: DoorbellProfile
+    _dialog_record: dict[str, Any]
+    _dialog_flows: DoorFlows
+
+    async def async_step_door_dialog(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose the door whose autonomous flow should be edited."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        profiles = [
+            DoorbellProfile.from_dict(p) for p in migrate_legacy_doorbell(current)
+        ]
+        if user_input is not None:
+            self._read_form(user_input)
+            if self._back or not profiles:
+                return self._menu("doors")
+            for profile in profiles:
+                if profile.id == user_input["profile"]:
+                    runtime = self._runtime_data()
+                    self._dialog_flows = (
+                        runtime.session_manager.doorbells.flows
+                        if runtime
+                        else DoorFlows(self.hass)
+                    )
+                    self._dialog_profile = profile
+                    self._dialog_record = await self._dialog_flows.access(
+                        profile.id, await default_flow(self.hass, profile.assistant)
+                    )
+                    return await self.async_step_door_dialog_edit()
+        fields: dict[Any, Any] = {}
+        if profiles:
+            fields[vol.Required("profile", default=profiles[0].id)] = _door_choices(
+                {p.id: p.name for p in profiles}, ""
+            )
+        return self.async_show_form(
+            step_id="door_dialog", data_schema=vol.Schema(fields)
+        )
+
+    async def async_step_door_dialog_edit(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Edit and validate a private draft with optimistic concurrency control."""
+        profile = self._dialog_profile
+        record = self._dialog_record
+        flow = record["flow"]
+        errors: dict[str, str] = {}
+        detail = ""
+        if user_input is not None:
+            self._read_form(user_input)
+            action = user_input["action"]
+            flow = {
+                "schema": 1,
+                **{k: user_input[k] for k in ("start", "steps", "auto_repeat")},
+            }
+            saving = False
+            try:
+                if action != "reset":
+                    validate(flow)
+                if action == "preview":
+                    self._back = False
+                    detail = await _preview_dialog(self.hass, flow, user_input)
+                else:
+                    saving = True
+                    await self._dialog_flows.access(
+                        profile.id,
+                        await default_flow(self.hass, profile.assistant),
+                        action,
+                        flow,
+                        record["revision"],
+                    )
+                    return (
+                        self._menu("doors")
+                        if self._back
+                        else self.async_create_entry(
+                            title="", data=dict(self.config_entry.options)
+                        )
+                    )
+            except FlowError as err:
+                errors["base"] = f"door_flow_{err.reason}"
+                detail = f"#{err.index + 1}"
+            except ValueError:
+                errors["base"] = "door_flow_conflict" if saving else "door_flow_invalid"
+
+        labels = await self._door_labels()
+        schema = vol.Schema(
+            {
+                vol.Required("start", default=flow["start"]): str,
+                vol.Required(
+                    "auto_repeat", default=flow.get("auto_repeat", True)
+                ): bool,
+                vol.Required("steps", default=flow["steps"]): _dialog_steps(labels),
+                vol.Required("action", default="set"): SelectSelector(
+                    SelectSelectorConfig(
+                        options=["set", "preview", "reset"],
+                        translation_key="door_action",
+                    )
+                ),
+                vol.Optional("current", default=""): str,
+                vol.Optional("answer", default=""): TextSelector(
+                    TextSelectorConfig(multiline=True)
+                ),
+                vol.Optional("presence", default=True): bool,
+            }
+        )
+        return self.async_show_form(
+            step_id="door_dialog_edit",
+            description_placeholders={"detail": detail, "name": profile.name},
+            data_schema=self.add_suggested_values_to_schema(schema, user_input),
+            errors=errors,
+        )
+
     async def async_step_doorbell(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -231,9 +727,8 @@ class CallsOptionsMixin(_OptionsBase):
                 self._doorbell_suggestions = {}
                 return await self.async_step_doorbell_edit()
 
-        options: list[SelectOptionDict] = [
-            {"value": "add", "label": "➕ Türklingel hinzufügen"}
-        ]
+        labels = await self._door_labels()
+        options: list[SelectOptionDict] = [{"value": "add", "label": labels["add"]}]
         options.extend(
             {
                 "value": profile.id,
@@ -266,7 +761,7 @@ class CallsOptionsMixin(_OptionsBase):
                 "value": item["camera_entity"],
                 "label": (
                     f"{item['name']} · {item['camera_entity']} "
-                    f"({item['confidence']} % erkannt"
+                    f"({item['confidence']} %"
                     f"{' · ' + item['adapter'] if item['adapter'] != 'generic' else ''})"
                 ),
             }
@@ -424,10 +919,13 @@ class CallsOptionsMixin(_OptionsBase):
                 },
             }
             assistant: dict[str, Any] = {
+                **settings,
                 "mode": user_input.get("dialog_mode", mode),
                 "url": user_input.get("dialog_url", "").strip(),
                 "serial": user_input.get("dialog_serial", "").strip(),
-                "pipeline": user_input.get("dialog_pipeline", ""),
+                "pipeline": user_input.get(
+                    "dialog_pipeline", settings.get("pipeline", "")
+                ),
                 "targets": list(dict.fromkeys(user_input.get("dialog_targets", []))),
                 "flow": user_input.get("dialog_flow", "standard"),
                 "presence": list(dict.fromkeys(user_input.get("dialog_presence", []))),
@@ -446,13 +944,16 @@ class CallsOptionsMixin(_OptionsBase):
             replies = {}
             for language in ("de", "en"):
                 field = f"dialog_replies_{language}"
-                lines = [line.strip() for line in user_input.get(field, "").splitlines()]
+                lines = [
+                    line.strip() for line in user_input.get(field, "").splitlines()
+                ]
                 if len(lines) > len(REPLIES) or any(
                     not line or len(line) > 100 for line in lines
                 ):
                     errors[field] = "dialog_replies_invalid"
                 elif lines:
                     replies[language] = lines
+            assistant.pop("replies", None)
             if replies:
                 assistant["replies"] = replies
             updated["assistant"] = assistant
@@ -541,6 +1042,9 @@ class CallsOptionsMixin(_OptionsBase):
                 )
             ),
         }
+        delivery = settings.get("delivery", "")
+        labels = await self._door_labels()
+        sensors = {key: key for key in self.hass.states.async_entity_ids("sensor")}
         schema_fields.update(
             {
                 vol.Required("dialog_mode", default=mode): SelectSelector(
@@ -569,10 +1073,9 @@ class CallsOptionsMixin(_OptionsBase):
                         multiple=True,
                     )
                 ),
-                vol.Optional(
-                    "dialog_delivery",
-                    description={"suggested_value": settings.get("delivery", "")},
-                ): EntitySelector(EntitySelectorConfig(domain="sensor")),
+                vol.Optional("dialog_delivery", default=delivery): _door_choices(
+                    {"": labels["none"], **sensors}, delivery
+                ),
                 vol.Optional(
                     "dialog_transcript", default=settings.get("transcript", False)
                 ): bool,
@@ -583,16 +1086,17 @@ class CallsOptionsMixin(_OptionsBase):
             schema_fields[
                 vol.Optional(
                     f"dialog_replies_{language}",
-                    description={"suggested_value": "\n".join(lines)},
+                    default="\n".join(lines),
                 )
             ] = TextSelector(TextSelectorConfig(multiline=True))
-        if pipelines:
-            schema_fields[
-                vol.Optional(
-                    "dialog_pipeline",
-                    description={"suggested_value": settings.get("pipeline", "")},
+        selected = settings.get("pipeline", "")
+        if pipelines or selected:
+            schema_fields[vol.Optional("dialog_pipeline", default=selected)] = (
+                _door_choices(
+                    {"": labels["none"], **{p["value"]: p["label"] for p in pipelines}},
+                    selected,
                 )
-            ] = SelectSelector(SelectSelectorConfig(options=pipelines))
+            )
         if targets:
             schema_fields[
                 vol.Optional("dialog_targets", default=settings.get("targets", []))

@@ -252,59 +252,6 @@ test("confirmed unlock still runs after the pop-up was closed (v2.75.7)", async 
   assert.equal(JSON.stringify(calls), JSON.stringify([["script", "turn_on", { entity_id: "script.tuer" }]]));
 });
 
-test("visit editor preserves independent settings and keeps external routes opt-in", () => {
-  const elements = [];
-  class Element {
-    constructor(tag) {
-      this.tag = tag;
-      this.children = [];
-      this.style = {};
-      this.options = [];
-      elements.push(this);
-    }
-    append(...items) {
-      for (const item of items) {
-        if (typeof item !== "string") item.parentNode = this;
-        this.children.push(item);
-      }
-    }
-    add(option) { this.options.push(option); }
-    replaceChildren() { this.children = []; }
-    remove() { this.parentNode.children = this.parentNode.children.filter(item => item !== this); }
-  }
-  const code = source.slice(source.indexOf("function caVisitNames("), source.indexOf("function caChatMid("));
-  const editor = vm.runInNewContext(code + "\ncaVisitEditor", {
-    caT: text => text,
-    document: { createElement: tag => new Element(tag) },
-    Option: class { constructor(text, value) { Object.assign(this, { text, value }); } },
-  });
-  const host = new Element("div");
-  const hass = { states: { "calendar.test": {} }, services: { notify: { mobile_app_demo: {} } } };
-  const read = editor(host, hass, {});
-  const defaults = read();
-  assert.equal(host.children.length, 5);
-  assert.equal(defaults.private.faces, false);
-  assert.equal(defaults.private.route, "ring");
-  assert.match(defaults.parcel.keywords, /DHL/);
-  assert.ok(Object.values(defaults).every(profile => !profile.enabled && !["echo", "push", "chat"].includes(profile.route)));
-  const routes = elements.filter(el => el.onchange);
-  routes[2].value = "push";
-  routes[2].onchange();
-  const target = elements.at(-1);
-  assert.equal(target.options[1].value, "mobile_app_demo");
-  target.value = "mobile_app_demo";
-  assert.equal(read().parcel.target, "mobile_app_demo");
-  assert.equal(read().appointment.route, "");
-  routes[2].value = "";
-  routes[2].onchange();
-  assert.equal(read().parcel.target, undefined);
-  const legacy = editor(host, hass, { chat_id: "123" });
-  assert.equal(legacy().unknown.route, "chat");
-  const saved = legacy();
-  saved.parcel.quick = "<text>";
-  assert.deepEqual(editor(host, hass, { visits: saved })(), saved);
-});
-
 test("one click corrects the live visit type without speaking or unlocking", async () => {
   class Element {
     constructor() { this.children = []; }
@@ -312,7 +259,7 @@ test("one click corrects the live visit type without speaking or unlocking", asy
     replaceChildren() { this.children = []; }
     setAttribute(name, value) { this[name] = value; }
   }
-  const names = source.slice(source.indexOf("function caVisitNames("), source.indexOf("function caVisitEditor("));
+  const names = source.slice(source.indexOf("function caVisitNames("), source.indexOf("function caChatMid("));
   const watch = source.slice(source.indexOf("  async _watchVisit("), source.indexOf("  _renderDoorbell() {"));
   const dock = vm.runInNewContext(names + "\n({" + watch + "})", {
     caT: text => text, clearTimeout,

@@ -1,0 +1,364 @@
+from __future__ import annotations
+
+from copy import deepcopy
+import json
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import AsyncMock, Mock, patch
+
+import pytest
+from test_config_flow_coverage import _add_entry, _open_step
+from test_door_dialog import PIPELINE, PROFILE
+from test_live_doorbell import _setup
+from test_live_transcripts import _card
+
+from custom_components.chatassistant import websocket
+from custom_components.chatassistant.door_flow import default_flow
+from custom_components.chatassistant.doorbell import VISIT_TYPES
+from homeassistant import components
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.data_entry_flow import FlowManagerIndexView
+from homeassistant.helpers.storage import Store
+
+
+@pytest.mark.parametrize(
+    "filename", ["strings.json", "translations/de.json", "translations/en.json"]
+)
+async def test_door_texts(hass: HomeAssistant, filename: str) -> None:
+    """Every field, section and mode has a label in both languages."""
+    path = Path(__file__).parents[2] / "custom_components/chatassistant" / filename
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    steps = catalog["options"]["step"]
+    entry = _add_entry(hass, doorbell_profiles=[PROFILE], door_pipeline="saved")
+    assert set(steps["doors"]["menu_options"]) == {
+        "doorbell",
+        "door_assistant",
+        "door_dialog",
+        "init",
+    }
+    for page in ("door_assistant", "door_dialog"):
+        form = await _open_step(hass, entry.entry_id, page)
+        if page == "door_dialog":
+            form = await hass.config_entries.options.async_configure(
+                form["flow_id"], {}
+            )
+        # Exercise HA's actual selector serialization, including nested rule lists.
+        view = FlowManagerIndexView(hass.config_entries.options)
+        json.dumps(view._prepare_result_json(form)["data_schema"])
+        labels = steps[form["step_id"]]
+        for key, field in form["data_schema"].schema.items():
+            if key in labels.get("sections", {}):
+                section = labels["sections"][key]
+                assert section["name"]
+                assert set(field.schema.schema) == set(section["data"])
+            else:
+                assert labels["data"][key]
+        hass.config_entries.options.async_abort(form["flow_id"])
+    for key in ("dialog_mode", "door_expect", "door_action", "door_route"):
+        assert all(catalog["selector"][key]["options"].values())
+    assert "Ollama" in steps["door_assistant"]["description"]
+    assert "FFmpeg" in steps["doorbell_edit"]["data_description"]["dialog_mode"]
+
+
+async def test_classic_migration(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    """Reopen old card data with offline targets, preserving private account binding."""
+    entry = _add_entry(
+        hass, door_ai=True, door_pipeline="test", advanced={"door_keep": True}
+    )
+    store = Store[dict[str, Any]](hass, 1, "chatassistant.door", private=True)
+    old = {
+        "enabled": True,
+        "knowledge": "Public",
+        "quick": "Please wait",
+        "snapshot": True,
+        "auto_station": "demo_offline",
+        "chat_id": "-55",
+        "account": 42,
+        "bot": "demo",
+        "senders": ["21", "22"],
+    }
+    await store.async_save(old)
+    hass.config.components.add("assist_pipeline")
+    monkeypatch.setattr(
+        components,
+        "assist_pipeline",
+        SimpleNamespace(async_get_pipelines=lambda _: [PIPELINE]),
+        raising=False,
+    )
+    submit = hass.config_entries.options.async_configure
+    form = await _open_step(hass, entry.entry_id, "door_assistant")
+    fields = form["data_schema"]({})
+    assert fields["door_ai"] and fields["advanced"]["door_keep"]
+    assert "enabled" not in fields
+    assert fields["unknown"]["route"] == "chat"
+    assert fields["unknown"]["knowledge"] == "Public"
+    assert fields["telegram"] == "demo/-55"
+    assert fields["auto_station"] == "demo_offline"
+    assert (await submit(form["flow_id"], {}))["type"] is FlowResultType.CREATE_ENTRY
+    assert hass_storage["chatassistant.door"]["data"] == old
+    assert entry.options == {
+        "door_ai": True,
+        "door_pipeline": "test",
+        "door_keep": True,
+    }
+
+    # Migrate all five profiles without detaching unavailable entities or senders.
+    common = {"enabled": True, "knowledge": "Info", "quick": "Wait"}
+    old["visits"] = {
+        "unknown": {"route": "chat"},
+        "appointment": {
+            **common,
+            "route": "echo",
+            "target": "media_player.demo",
+            "keywords": "Test",
+            "calendar": "calendar.demo",
+        },
+        "parcel": {
+            **common,
+            "route": "push",
+            "target": "mobile_app_demo",
+            "keywords": "Box",
+            "dropoff": "Garage",
+            "labels": "package",
+            "label_sensor": "sensor.demo",
+            "shipment": "binary_sensor.demo",
+        },
+        "shopping": {
+            **common,
+            "route": "",
+            "start": "12:00",
+            "end": "13:00",
+            "keywords": "Food",
+        },
+        "private": {
+            **common,
+            "route": "ring",
+            "faces": True,
+            "face_sensor": "sensor.demo_face",
+            "trained": "Demo",
+        },
+    }
+    await store.async_save(old)
+    form = await _open_step(hass, entry.entry_id, "door_assistant")
+    await submit(form["flow_id"], {"back": True})
+    assert hass_storage["chatassistant.door"]["data"] == old
+    hass.config_entries.options.async_abort(form["flow_id"])
+    # A new group requires a fresh sender list even if both use the same bot.
+    bot = SimpleNamespace(bot=SimpleNamespace(username="demo", id=42))
+    available = {"demo/-77": bot}
+    with (
+        patch(
+            "custom_components.chatassistant.config_flow_steps.calls.door_bots",
+            return_value=available,
+        ),
+        patch.object(websocket, "door_bots", return_value=available),
+    ):
+        form = await _open_step(hass, entry.entry_id, "door_assistant")
+        changed = await submit(form["flow_id"], {"telegram": "demo/-77"})
+        assert changed["errors"] == {"base": "door_invalid_chat"}
+        assert not changed["data_schema"]({})["senders"]
+        assert hass_storage["chatassistant.door"]["data"] == old
+        result = await submit(
+            form["flow_id"], {"telegram": "demo/-77", "senders": "33"}
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY, result.get("errors")
+        updated = hass_storage["chatassistant.door"]["data"]
+        assert updated["chat_id"] == "-77" and updated["senders"] == ["33"]
+        assert updated["visits"] == old["visits"]
+    hass.config.components.remove("assist_pipeline")
+
+
+@pytest.mark.parametrize(
+    ("option", "card"), [(True, False), (False, True), (False, False)]
+)
+async def test_no_implicit_activation(
+    hass: HomeAssistant, option: bool, card: bool, hass_storage: dict[str, Any]
+) -> None:
+    entry = _add_entry(hass, door_ai=option, door_pipeline="offline")
+    store = Store[dict[str, Any]](hass, 1, "chatassistant.door", private=True)
+    await store.async_save({"enabled": card, "knowledge": "Public", "quick": ""})
+    form = await _open_step(hass, entry.entry_id, "door_assistant")
+    values = form["data_schema"]({})
+    assert not values["door_ai"] and not values["snapshot"]
+    assert not values["telegram"] and not values["auto_station"]
+    for kind in VISIT_TYPES:
+        assert not values[kind].get("enabled")
+        assert values[kind]["route"] in ("none", "ring")
+    await hass.config_entries.options.async_configure(form["flow_id"], {})
+    assert entry.options["door_ai"] is option
+    assert entry.options["door_pipeline"] == "offline"
+    assert hass_storage["chatassistant.door"]["data"]["enabled"] is card
+
+
+async def test_station_and_telegram(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    entry = await _setup(hass)
+    runtime = entry.runtime_data
+    await _card(hass_ws_client, "demo", "Demo")
+    manager = runtime.session_manager
+    store = manager.doorbells.settings
+    submit = hass.config_entries.options.async_configure
+    form = await _open_step(hass, entry.entry_id, "door_assistant")
+    fid = form["flow_id"]
+    for data, error in (
+        ({"load_chats": True}, "door_chat_unavailable"),
+        ({"unknown": {"route": "push"}}, "door_invalid_target"),
+        ({"shopping": {"start": "29:00"}}, "door_settings_invalid"),
+    ):
+        result = await submit(fid, data)
+        assert result["errors"] == {"base": error}
+    module = SimpleNamespace(
+        _user_id=321,
+        async_stop=AsyncMock(),
+        async_list_chats=AsyncMock(
+            return_value=[{"id": "-55", "name": "Demo", "kind": "group"}]
+        ),
+    )
+    runtime.messenger_hub.modules["telegram"] = module
+    loaded = await submit(fid, {"load_chats": True})
+    assert loaded["data_schema"]({"telegram": "-55"})["telegram"] == "-55"
+    assert not await store.async_load()
+    values = {"telegram": "-55", "unknown": {"route": "chat"}, "auto_station": "demo"}
+    invalid = await submit(fid, values.copy())
+    assert invalid["errors"] == {"base": "door_invalid_chat"}
+    with patch.object(manager.doorbells, "visit", Mock()) as visit:
+        visit.stop.side_effect = lambda: setattr(manager.doorbells, "visit", None)
+        result = await submit(fid, {**values, "senders": "12, 34"})
+        visit.stop.assert_called_once()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    saved = await store.async_load()
+    assert saved["account"] == 321 and saved["senders"] == ["12", "34"]
+    assert saved["auto_station"] == "demo"
+    assert not {"telegram", "visits", "senders", "account"} & entry.options.keys()
+    await hass.async_block_till_done()
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_custom_flow(hass: HomeAssistant) -> None:
+    entry = await _setup(hass, doorbell_profiles=[{**PROFILE, "assistant": {}}])
+    flows = entry.runtime_data.session_manager.doorbells.flows
+    submit = hass.config_entries.options.async_configure
+    default = await default_flow(hass, {})
+
+    async def open_editor() -> Any:
+        form = await _open_step(hass, entry.entry_id, "door_dialog")
+        return await submit(form["flow_id"], {"profile": "front"})
+
+    page = await open_editor()
+    stale = await open_editor()
+    assert page["step_id"] == "door_dialog_edit"
+    fields = page["data_schema"]({})
+    fid = page["flow_id"]
+    assert fields["steps"] == default["steps"]
+    fields["steps"] = deepcopy(fields["steps"])
+    fields["steps"][0]["text"] = "Test?"
+    fields["auto_repeat"] = False
+    invalid = await submit(fid, {**fields, "start": "missing"})
+    assert invalid["errors"] == {"base": "door_flow_target"}
+    invalid = await submit(fid, {**fields, "steps": []})
+    assert invalid["errors"] == {"base": "door_flow_invalid"}
+    preview = await submit(
+        fid, {**fields, "action": "preview", "current": "who", "answer": "DHL"}
+    )
+    assert preview["description_placeholders"]["detail"] == "signature"
+    preview = await submit(fid, {**fields, "action": "preview", "answer": "DHL\nja"})
+    assert preview["description_placeholders"]["detail"] == "who → signature → help"
+    invalid = await submit(fid, {**fields, "action": "preview", "answer": "x" * 501})
+    assert invalid["errors"] == {"base": "door_flow_invalid"}
+    assert not (await flows.access("front", default))["custom"]
+    saved = await submit(fid, {**fields, "back": True})
+    assert saved["step_id"] == "doors"
+    hass.config_entries.options.async_abort(fid)
+    record = await flows.access("front", default)
+    assert record["custom"] and record["flow"]["steps"][0]["text"] == "Test?"
+    assert not record["flow"]["auto_repeat"]
+    conflict = await submit(stale["flow_id"], {"action": "reset"})
+    assert conflict["errors"] == {"base": "door_flow_conflict"}
+    hass.config_entries.options.async_abort(stale["flow_id"])
+    page = await open_editor()
+    await submit(page["flow_id"], {"action": "reset"})
+    assert not (await flows.access("front", default))["custom"]
+    assert "steps" not in entry.options
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_private_status(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry = await _setup(hass, door_ai=True, door_pipeline="test")
+    doors = entry.runtime_data.session_manager.doorbells
+    card = await _card(hass_ws_client, "demo", "Demo")
+    profile = doors.profiles[0]
+
+    async def check(missing: str, mode: str = "assisted") -> None:
+        reply = await card.cmd("chatassistant/door_flow", action="status")
+        assert reply["result"] == [
+            {"name": profile.name, "mode": mode, "missing": missing}
+        ]
+
+    await check("disabled")
+    await doors.settings.async_save({"enabled": True, "knowledge": "Private"})
+    await check("pipeline")
+    pipeline = SimpleNamespace(**vars(PIPELINE), conversation_engine=None)
+    hass.config.components.add("assist_pipeline")
+    monkeypatch.setitem(
+        sys.modules,
+        "homeassistant.components.assist_pipeline",
+        SimpleNamespace(async_get_pipelines=lambda _: [pipeline]),
+    )
+    pipeline.tts_engine = None
+    await check("voice")
+    pipeline.tts_engine = "tts.demo"
+    pipeline.stt_language = None
+    await check("speech")
+    pipeline.stt_language = "en"
+    await check("agent")
+    registry = er.async_get(hass)
+    pipeline.conversation_engine = registry.async_get_or_create(
+        "conversation", "ollama", "demo"
+    ).entity_id
+    with patch.object(websocket, "transcript_agent_supported", return_value=True):
+        await check("local")
+        pipeline.tts_engine = registry.async_get_or_create(
+            "tts", "wyoming", "demo"
+        ).entity_id
+        pipeline.stt_engine = registry.async_get_or_create(
+            "stt", "wyoming", "demo"
+        ).entity_id
+        await check("")
+    profile.assistant = {"mode": "autonomous", "pipeline": "test"}
+    await check("connection", "autonomous")
+    profile.assistant.update(url="ws://example.invalid", serial="test")
+    await check("", "autonomous")
+    profile.assistant["mode"] = "off"
+    await check("", "off")
+    profile.enabled = False
+    assert (await card.cmd("chatassistant/door_flow", action="status"))["result"] == []
+    hass.config.components.remove("assist_pipeline")
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_profile_preserves_offline_options(hass: HomeAssistant) -> None:
+    """A mode switch must not discard a disconnected pipeline, replies or sensors."""
+    previous = {
+        **PROFILE["assistant"],
+        "flow": "custom",
+        "replies": {"de": ["Einen Moment"], "en": ["One moment"]},
+        "presence": ["person.demo"],
+        "rings": True,
+        "transcript": True,
+    }
+    entry = _add_entry(hass, doorbell_profiles=[{**PROFILE, "assistant": previous}])
+    page = await _open_step(hass, entry.entry_id, "doorbell")
+    submit = hass.config_entries.options.async_configure
+    edit = await submit(page["flow_id"], {"profile_action": "front"})
+    assert edit["data_schema"]({})["dialog_pipeline"] == "test"
+    await submit(edit["flow_id"], {"dialog_mode": "off"})
+    assert {**previous, "mode": "off"}.items() <= entry.options["doorbell_profiles"][0][
+        "assistant"
+    ].items()

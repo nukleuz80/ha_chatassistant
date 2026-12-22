@@ -645,7 +645,7 @@ _MENUS = {
         "cameras",
     ],
     "notifications": ["push", "announce", "read_aloud"],
-    "doors": ["doorbell", "door_assistant"],
+    "doors": ["doorbell", "door_assistant", "door_dialog"],
     "messengers": [
         "telegram",
         "whatsapp",
@@ -795,43 +795,6 @@ class ChatAssistantOptionsFlow(
             data_schema = _with_back(step_id, data_schema, self.config_entry.options)
         return super().async_show_form(
             step_id=step_id, data_schema=data_schema, **kwargs
-        )
-
-    async def async_step_door_assistant(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Choose the dedicated local Assist pipeline for manual visits."""
-        options = self.config_entry.options
-        pipelines = []
-        if "assist_pipeline" in self.hass.config.components:
-            from homeassistant.components import assist_pipeline
-
-            pipelines = assist_pipeline.async_get_pipelines(self.hass)
-        choices: list[SelectOptionDict] = [
-            {"value": p.id, "label": p.name} for p in pipelines
-        ]
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            self._read_form(user_input)
-            if not user_input["door_ai"] or any(
-                p.id == user_input.get("door_pipeline") for p in pipelines
-            ):
-                return self._save(user_input)
-            errors["base"] = "door_pipeline_missing"
-        schema: dict[Any, Any] = {
-            vol.Required("door_ai", default=options.get("door_ai", False)): bool,
-            vol.Required("door_keep", default=options.get("door_keep", False)): bool,
-        }
-        if choices:
-            selected = options.get("door_pipeline")
-            default = (
-                selected if any(p.id == selected for p in pipelines) else vol.UNDEFINED
-            )
-            schema[vol.Optional("door_pipeline", default=default)] = SelectSelector(
-                SelectSelectorConfig(options=choices)
-            )
-        return self.async_show_form(
-            step_id="door_assistant", data_schema=vol.Schema(schema), errors=errors
         )
 
     async def async_step_family_alerts(
@@ -1006,6 +969,11 @@ class ChatAssistantOptionsFlow(
             "doors": {
                 "doorbell": any(profile.get("enabled", True) for profile in profiles),
                 "door_assistant": current.get("door_ai"),
+                "door_dialog": any(
+                    p.get("enabled", True)
+                    and (p.get("assistant") or {}).get("mode") == "autonomous"
+                    for p in profiles
+                ),
             },
             "messengers": {
                 "telegram": current.get(CONF_MSG_TELEGRAM_ENABLED),

@@ -41,7 +41,8 @@
     "menu_announce": "Announcements",
     "menu_read_aloud": "Read aloud",
     "menu_doorbell": "Doorbell",
-    "menu_door_assistant": "AI assistant",
+    "menu_door_assistant": "Classic AI",
+    "menu_door_dialog": "Autonomous",
     "menu_telegram": "Telegram",
     "menu_signal": "Signal",
     "menu_whatsapp": "WhatsApp",
@@ -183,7 +184,30 @@
     "voice_no_context": "Whom should I reply to? Have messages read to you first.",
     "voice_nothing_from": "There are no messages from {name}.",
     "voice_messages_from": "{name}: {text}",
-    "voice_no_new": "No new messages."
+    "voice_no_new": "No new messages.",
+    "door_option_manual": "Start manually",
+    "door_option_none": "No target",
+    "door_option_add": "➕ Add doorbell",
+    "door_option_appointment_keywords": "Physio, physiotherapy",
+    "door_option_parcel_keywords": "Parcel, package, DHL, Hermes, DPD, GLS, UPS, Amazon, FedEx",
+    "door_option_shopping_keywords": "Groceries, grocery delivery, shopping",
+    "door_option_id": "Step ID",
+    "door_option_text": "Prompt",
+    "door_option_text_en": "English prompt",
+    "door_option_next": "Next step ID",
+    "door_option_yes": "Step for yes",
+    "door_option_no": "Step for no",
+    "door_option_retry": "Retry prompt",
+    "door_option_retry_en": "English retry prompt",
+    "door_option_timeout": "Timeout step",
+    "door_option_ambiguous": "Step for multiple carriers",
+    "door_option_blocked": "Step without delivery clearance",
+    "door_option_expect": "Response type",
+    "door_option_seconds": "Wait in seconds",
+    "door_option_decision": "Ask a yes/no question indoors",
+    "door_option_requires_delivery": "Require delivery clearance",
+    "door_option_rules": "Rules in evaluation order",
+    "door_option_keywords": "Keywords"
   },
   "config": {
     "step": {
@@ -322,7 +346,7 @@
         "menu_options": {
           "house": "🏠 Intercom & card",
           "notifications": "🔔 Notifications & announcements",
-          "doors": "🚪 Doorbell",
+          "doors": "🚪 Door assistant",
           "messengers": "💬 Messengers",
           "phone": "📞 Phone",
           "remote": "🌍 Friends & remote access",
@@ -363,10 +387,11 @@
         }
       },
       "doors": {
-        "title": "🚪 Doorbell",
+        "title": "🚪 Door assistant",
         "menu_options": {
-          "doorbell": "🔔 Doorbell image & live view",
-          "door_assistant": "🤖 AI door assistant (experimental)",
+          "doorbell": "🔔 Doorbells, operating mode and autonomous dialogue",
+          "door_assistant": "🤖 Classic AI assistant at the station",
+          "door_dialog": "💬 Custom autonomous conversation",
           "init": "↩ Back"
         }
       },
@@ -527,12 +552,17 @@
         }
       },
       "door_assistant": {
-        "title": "AI door assistant (experimental)",
-        "description": "Start manually at the door station. The Assist pipeline requires local speech recognition and synthesis via Wyoming (e.g. Whisper and Piper) and tool-free Ollama. Cloud pipelines are unsupported. Configure information and quick replies under Doorbell in the card.\n\nThis feature is new and its behavior may change. Feedback via GitHub Issues is welcome.",
+        "title": "Classic AI assistant (experimental)",
+        "description": "Select “Classic AI” in the doorbell profile. Start a conversation at the station or let a station take over after 15 seconds. The autonomous doorbell dialogue works independently.\n\nThe local Assist pipeline requires Wyoming for speech recognition and synthesis (e.g. Whisper and Piper) and tool-free Ollama. Cloud pipelines are unsupported.\n\nOnly enter public information. Each field uses up to 12 lines of 200 characters. Push and Echo send the visit type to external services.",
         "data": {
-          "door_ai": "Enabled",
+          "door_ai": "Enable classic AI",
           "door_pipeline": "Assist pipeline",
-          "back": "↩ Back"
+          "back": "↩ Back",
+          "auto_station": "Take over automatically after 15 seconds (microphone and speaker)",
+          "snapshot": "Include a camera snapshot in the summary (also for Telegram)",
+          "telegram": "Telegram destination chat",
+          "load_chats": "Load Telegram chats on submit without saving yet",
+          "senders": "Allowed Telegram user IDs for groups, separated by commas"
         },
         "sections": {
           "advanced": {
@@ -540,12 +570,77 @@
             "data": {
               "door_keep": "Show transcript in an HA notification for up to 24 hours"
             }
+          },
+          "unknown": {
+            "name": "Unknown visitors and default texts",
+            "data": {
+              "knowledge": "Information for the door",
+              "quick": "Quick replies",
+              "route": "Notification",
+              "target": "Push or Echo target"
+            }
+          },
+          "appointment": {
+            "name": "Appointment or physiotherapy",
+            "data": {
+              "enabled": "Enable visit type",
+              "calendar": "Calendar (appointment starts within 30 minutes)",
+              "keywords": "Keywords, separated by commas",
+              "knowledge": "Information for the door",
+              "quick": "Quick replies",
+              "route": "Notification",
+              "target": "Push or Echo target"
+            }
+          },
+          "parcel": {
+            "name": "Parcel",
+            "data": {
+              "enabled": "Enable visit type",
+              "keywords": "Keywords, separated by commas",
+              "dropoff": "Public drop-off instructions",
+              "label_sensor": "Frigate label sensor",
+              "labels": "Labels, separated by commas",
+              "shipment": "Shipment expected today",
+              "knowledge": "Information for the door",
+              "quick": "Quick replies",
+              "route": "Notification",
+              "target": "Push or Echo target"
+            }
+          },
+          "shopping": {
+            "name": "Grocery delivery",
+            "data": {
+              "enabled": "Enable visit type",
+              "keywords": "Keywords, separated by commas",
+              "start": "Delivery from (HH:mm)",
+              "end": "Delivery until (HH:mm)",
+              "knowledge": "Information for the door",
+              "quick": "Quick replies",
+              "route": "Notification",
+              "target": "Push or Echo target"
+            }
+          },
+          "private": {
+            "name": "Personal visit",
+            "data": {
+              "enabled": "Enable visit type",
+              "faces": "Use Frigate face recognition as a hint",
+              "face_sensor": "Frigate name sensor",
+              "trained": "Trained names, separated by commas",
+              "knowledge": "Information for the door",
+              "quick": "Quick replies",
+              "route": "Notification",
+              "target": "Push or Echo target"
+            }
           }
+        },
+        "data_description": {
+          "telegram": "Everyone in the chat sees transcripts and quick replies. Only the contact or approved group members can speak. User accounts require the messenger archive to be off."
         }
       },
       "doorbell": {
         "title": "Doorbells in ChatAssistant",
-        "description": "Add one profile per doorbell. ChatAssistant can automatically discover cameras, matching ring entities, event images and provider adapters.",
+        "description": "Select or add a doorbell. Choose in its profile whether the station assists with local AI or the doorbell follows a conversation flow on its own.",
         "data": {
           "profile_action": "Doorbell to configure",
           "back": "↩ Back"
@@ -595,8 +690,8 @@
           "back": "↩ Back"
         },
         "data_description": {
-          "dialog_mode": "Assisted requires the existing assistant with its pipeline enabled. Autonomous starts on a real ring using FFmpeg and Eufy. The yes/no prompt cannot unlock doors. This feature is new and its behavior may change. Feedback via GitHub Issues is welcome.",
-          "dialog_pipeline": "STT and TTS are required. For local processing, use local services for speech recognition, conversation and speech synthesis. 🌍 Cloud services receive audio or text depending on the step.",
+          "dialog_mode": "Classic AI uses a station’s microphone and speaker. Enable it under “Classic AI assistant at the station”. Autonomous mode starts on a real ring via Eufy and FFmpeg and follows rules without an AI agent. The yes/no prompt cannot unlock doors.",
+          "dialog_pipeline": "Autonomous mode uses speech recognition and synthesis from the selected pipeline. Use local services for both to keep the data in your home. 🌍 Cloud services receive audio or text depending on the step.",
           "dialog_replies_de": "One line per action (max. 100 characters), in order: coming, leave parcel (only if allowed), come back tomorrow, take over (silent). Missing lines use defaults. Push sends these texts to selected phones. Each reply ends the conversation.",
           "dialog_replies_en": "One line per action (max. 100 characters), in order: coming, leave parcel (only if allowed), come back tomorrow, take over (silent). Missing lines use defaults. Push sends these texts to selected phones. Each reply ends the conversation.",
           "dialog_targets": "Indoor targets only. Echo and push send categories to external services. Speakers require someone at home. Quiet hours apply.",
@@ -613,7 +708,8 @@
           "target_stations": "Leave empty to reach every currently connected local station.",
           "delete": "The profile is removed; the camera and integration remain untouched.",
           "notify_targets": "Arrives even when no HA page is open: event picture, live camera on long press, time-sensitive.",
-          "notify_unlock": "Needs the door opener script. The phone asks to unlock first; works only while it rings (max. 3 minutes)."
+          "notify_unlock": "Needs the door opener script. The phone asks to unlock first; works only while it rings (max. 3 minutes).",
+          "dialog_flow": "Edit the custom flow under “Custom autonomous conversation”. The default applies until you save your own flow."
         }
       },
       "remote": {
@@ -1127,6 +1223,28 @@
           "announce_volume_start": "First decrease at",
           "back": "↩ Back"
         }
+      },
+      "door_dialog": {
+        "title": "Custom autonomous conversation",
+        "description": "Select an existing doorbell. If the list is empty, create a doorbell profile first. Enable the custom flow in the doorbell profile.",
+        "data": {
+          "profile": "Doorbell",
+          "back": "↩ Back"
+        }
+      },
+      "door_dialog_edit": {
+        "title": "Edit conversation flow",
+        "description": "Doorbell “{name}” · Experimental\n\nConnect steps using their IDs. Questions need a wait time and a timeout step. Yes/no questions require both destinations. A test shows the step IDs in order without saving. Enter one answer per line and leave a line empty for silence.\n\n{detail}",
+        "data": {
+          "start": "First step ID",
+          "auto_repeat": "Repeat automatically and detect English",
+          "steps": "Conversation steps",
+          "action": "Action on submit",
+          "current": "Test from step ID (empty to start)",
+          "answer": "Test answers",
+          "presence": "Someone is home during the test",
+          "back": "↩ Back"
+        }
       }
     },
     "error": {
@@ -1189,7 +1307,21 @@
       "announce_quiet_pair": "Set both quiet hours or clear both.",
       "announce_volume_invalid": "Minimum volume cannot exceed daytime volume.",
       "announce_volume_integer": "Choose a whole number.",
-      "announce_volume_time": "Choose a time outside quiet hours."
+      "announce_volume_time": "Choose a time outside quiet hours.",
+      "door_invalid_chat": "Check the Telegram chat and allowed user IDs.",
+      "door_invalid_target": "Select a matching destination for push, Echo or Telegram.",
+      "door_chat_unavailable": "Telegram chats are unavailable. Check login and archive settings.",
+      "door_settings_invalid": "Check text lengths, times and Telegram IDs.",
+      "door_flow_invalid": "Check the step ID and flow.",
+      "door_flow_conflict": "Could not save the flow. Reopen it and check for other changes.",
+      "door_flow_target": "A target ID is missing or unknown.",
+      "door_flow_cycle": "The flow contains a loop.",
+      "door_flow_unreachable": "A step is unreachable.",
+      "door_flow_sentence": "Check the prompt (1 to 300 characters, no links).",
+      "door_flow_step": "Check the fields and ID of this step.",
+      "door_flow_keyword": "Check the keywords (1 to 24 per rule, up to 60 characters each).",
+      "door_flow_rules": "Check the rules (up to 20, at least one for choices).",
+      "door_flow_seconds": "Choose a wait time between 1 and 30 seconds."
     },
     "abort": {
       "xplora_no_watches": "Home Assistant has not registered a Xplora watch with a message sensor.",
@@ -1289,8 +1421,8 @@
     "dialog_mode": {
       "options": {
         "off": "Off",
-        "assisted": "Assisted",
-        "autonomous": "Autonomous"
+        "assisted": "Classic AI (station)",
+        "autonomous": "Autonomous (doorbell)"
       }
     },
     "dialog_flow": {
@@ -1419,6 +1551,32 @@
         "panel": "🧭 Own page \"ChatAssistant\" in the sidebar",
         "panel_off": "🧭 Remove the \"ChatAssistant\" page from the sidebar",
         "none": "No, I will add the card myself"
+      }
+    },
+    "door_route": {
+      "options": {
+        "none": "Off",
+        "ring": "Ring stations",
+        "chat": "Telegram destination chat",
+        "echo": "Echo announcement",
+        "push": "Mobile push"
+      }
+    },
+    "door_expect": {
+      "options": {
+        "text": "Free text",
+        "choice": "Choice",
+        "yes_no": "Yes or no",
+        "end": "End",
+        "presence": "Presence",
+        "message": "Message"
+      }
+    },
+    "door_action": {
+      "options": {
+        "set": "Save",
+        "preview": "Test flow without devices",
+        "reset": "Delete custom flow and restore default"
       }
     }
   },

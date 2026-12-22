@@ -269,6 +269,14 @@ const scenarios = [
     await page.focus(inCard('#setTab-privacy'));
     await page.keyboard.press('ArrowRight');
     await assertSettingsTab(page, 'door', true);
+    const link = inCard('#doorStatus a');
+    await page.waitForSelector(link, { visible: true });
+    assert.equal(await page.$eval(link, el => el.getAttribute('href')),
+      '/config/integrations/integration/chatassistant');
+    assert.equal(await page.$eval(link, el => el.offsetHeight >= 44), true);
+    await scrollSettingsTabIntoView(page, 'door');
+    await shot('einstellungen-tuerassistent');
+    await page.focus(inCard('#setTab-door'));
     await page.keyboard.press('ArrowRight');
     await assertSettingsTab(page, 'help', true);
     await scrollSettingsTabIntoView(page, 'help');
@@ -278,6 +286,13 @@ const scenarios = [
       ['https://matrix.to/#/#chatassistant:matrix.org', '_blank', 'noopener noreferrer'],
     ]);
     await shot('einstellungen-hilfe');
+    await page.evaluate(() => {
+      window.uiMock.doorStatus = [{ name: 'Demo', mode: 'autonomous', missing: '' }];
+    });
+    await page.click(inCard('#setTab-door'));
+    await page.waitForSelector(inCard('#doorStatus .ca-set-text'), { visible: true });
+    assert.match(await page.$eval(inCard('#doorStatus'), el => el.textContent), /Demo · Autonom/);
+    assert.equal(await page.$(inCard('#doorStatus a, #doorStatus input, #doorStatus button')), null);
   }],
   ['eingehender-anruf', async (page, shot) => {
     await page.evaluate(() => window.uiMock.ring());

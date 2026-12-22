@@ -217,7 +217,7 @@ async def test_options_menu_status(
             notifications="Push, Ansagen, Vorlesen"
             if de
             else "Push, Announcements, Read aloud",
-            doors="Klingel, KI-Assistent" if de else "Doorbell, AI assistant",
+            doors="Klingel, Klassische KI" if de else "Doorbell, Classic AI",
             messengers="Telegram, Signal, WhatsApp, Matrix, Discord",
             phone="Festnetz" if de else "Landline",
             remote="Fernverbindung" if de else "Remote connection",
@@ -237,7 +237,7 @@ async def test_options_menu_round_trip(hass: HomeAssistant) -> None:
             "cameras",
         ],
         "notifications": ["push", "announce", "read_aloud"],
-        "doors": ["doorbell", "door_assistant"],
+        "doors": ["doorbell", "door_assistant", "door_dialog"],
         "messengers": [
             "telegram",
             "whatsapp",

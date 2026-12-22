@@ -179,596 +179,41 @@ function caDoorbellDelays(timeoutSeconds) {
   return { fallback, giveUp };
 }
 
-// Door dialogue editor. IDs are stable even when the display order changes.
-function caFlowChange(flow, index, action, value) {
-  const steps = flow.steps;
-  const step = steps[index];
-  if (action === 'add') {
-    let n = 1;
-    while (steps.some(s => s.id === 'step' + n)) n++;
-    steps.push({ id: 'step' + n, text: '', expect: 'end' });
-    return steps.length - 1;
-  }
-  if (action === 'remove') {
-    steps.splice(index, 1);
-    if (flow.start === step.id) flow.start = steps[0].id;
-    for (const s of steps) {
-      for (const field of ['next', 'yes', 'no', 'timeout', 'blocked', 'ambiguous']) {
-        if (s[field] === step.id) s[field] = '';
-      }
-      for (const rule of s.rules || []) if (rule.next === step.id) rule.next = '';
-    }
-    return Math.min(index, steps.length - 1);
-  }
-  if (action === 'move') {
-    steps.splice(index, 1);
-    steps.splice(index + value, 0, step);
-    return index + value;
-  }
-  if (action === 'expect') {
-    const { id, text } = step;
-    if (value === 'end') {
-      steps[index] = { id, text, expect: value };
-    } else {
-      const end = steps.find(s => s !== step && s.expect === 'end')?.id || '';
-      const next = step.next ?? step.yes ?? end;
-      step.timeout ??= end;
-      step.seconds ??= 10;
-      step.rules ??= [];
-      delete step.decision;
-      if (value === 'yes_no') {
-        delete step.next;
-        step.yes = next;
-        step.no = step.timeout;
-      } else {
-        delete step.yes;
-        delete step.no;
-        step.next = next;
-        if (value === 'choice' && !step.rules.length) step.rules.push({ keywords: [], next });
-      }
-      step.expect = value;
-    }
-  }
-  return index;
-}
-
-function caFlowError(code) {
-  return ({
-    sentence: caT('Satz und Wiederholung prüfen. Maximal 300 Zeichen, keine Links, Zeilenumbrüche oder spitzen und geschweiften Klammern.'),
-    keyword: caT('Pro Regel 1 bis 24 Stichwörter mit je bis zu 60 Zeichen eingeben.'),
-    seconds: caT('Ganze Sekunden von 1 bis 30 eingeben.'),
-    rules: caT('Bis zu 20 Regeln anlegen. Eine Auswahl braucht mindestens eine Regel.'),
-    target: caT('Für jeden Weg einen Folgeschritt wählen.'),
-    unreachable: caT('Dieser Schritt ist nicht erreichbar. In einem anderen Schritt als Ziel wählen oder löschen.'),
-    cycle: caT('Dieser Weg führt im Kreis. Ein anderes Ziel wählen.'),
-    revision: caT('Der Ablauf wurde inzwischen geändert. Zum Neuladen schließen und erneut öffnen.'),
-    profile: caT('Türstation nicht gefunden. Einstellungen neu öffnen.'),
-    setup: caT('Zuerst Eufy-Adresse, Seriennummer und Sprachpipeline in den Integrationsoptionen einrichten.'),
-    pilot: caT('Zuerst die lokale Pipeline in den Integrationsoptionen aktivieren.'),
-    step: caT('Schritt und Verbindungen prüfen.'),
-  })[code] || caT('Türassistent nicht verfügbar');
-}
-
-function caFlowSelect(label, field, current, options) {
-  return `<label>${label}<select data-field="${field}">${options.map(([id, name]) =>
-    `<option value="${caEscape(id)}"${id === current ? ' selected' : ''}>${caEscape(name)}</option>`).join('')}</select></label>`;
-}
-
-function caFlowButton(action, label, disabled = false, symbol = '') {
-  return `<button type="button" data-do="${action}" ${disabled ? 'disabled' : ''} aria-label="${caEscape(label)}">${symbol || caEscape(label)}</button>`;
-}
-
-function caFlowRequest(hass, action, data = {}) {
-  return hass.callWS({ type: 'chatassistant/door_flow', action, ...data });
-}
-
-async function caFlowStations(host, hass) {
-  const modes = [['off', caT('Aus')], ['assisted', caT('Assistiert')], ['autonomous', caT('Autonom')]];
-  const sources = [['standard', caT('Vorlage')], ['custom', caT('Eigener Ablauf')]];
-  try {
-    const profiles = await caFlowRequest(hass, 'list');
-    if (!host.isConnected) return;
-    if (!profiles.length) host.textContent = caT('Türstation in den Integrationsoptionen einrichten.');
-    for (const profile of profiles) {
-      const box = document.createElement('section');
-      box.className = 'ca-set-group';
-      box.innerHTML = `<h3>${caEscape(profile.name)} ${profile.enabled ? '' : caT('(deaktiviert)')}</h3>
-        ${caFlowSelect(caT('Modus'), 'mode', profile.mode, modes)}
-        ${caFlowSelect(caT('Ablauf im autonomen Modus'), 'source', profile.source, sources)}
-        <p>${caT('Autonom spricht und hört die Klingel über die eingerichtete Pipeline. Ohne eigenen Ablauf gilt die Vorlage.')}</p>
-        <div class="row">${caFlowButton('apply', caT('Übernehmen'), true)}${caFlowButton('open', caT('Ablauf bearbeiten'))}</div>
-        <div role="status"></div>`;
-      const [mode, source] = box.querySelectorAll('select');
-      const [apply, open] = box.querySelectorAll('button');
-      const status = box.querySelector('[role=status]');
-      box.onchange = () => {
-        status.textContent = '';
-        apply.disabled = mode.value === profile.mode && source.value === profile.source;
-      };
-      apply.onclick = async () => {
-        if (!confirm(caT('Modus und Ablauf übernehmen? ChatAssistant lädt neu. Laufende Gespräche können enden.'))) return;
-        apply.disabled = mode.disabled = source.disabled = true;
-        try {
-          const result = await caFlowRequest(hass, 'configure', { profile_id: profile.id, mode: mode.value, source: source.value });
-          if (result.error) {
-            status.textContent = caFlowError(result.error);
-            apply.disabled = false;
-          } else {
-            profile.mode = mode.value;
-            profile.source = source.value;
-            status.textContent = caT('Gespeichert');
-          }
-        } catch {
-          status.textContent = caFlowError();
-          apply.disabled = false;
-        } finally {
-          mode.disabled = source.disabled = false;
-        }
-      };
-      open.onclick = () => caFlowEditor(hass, profile);
-      host.append(box);
-    }
-  } catch {
-    host.textContent = caFlowError();
-  }
-}
-
-function caFlowChips(rule) {
-  return rule.keywords.map((k, n) =>
-    caFlowButton('chip-' + n, caT('Entfernen: {0}', k), false, caEscape(k) + ' ×')).join('');
-}
-
-function caFlowStep(flow, step, i, expanded, error) {
-  const button = caFlowButton;
-  const select = caFlowSelect;
-  const targets = [['', caT('Ziel wählen')], ...flow.steps.flatMap((s, j) =>
-    s === step ? [] : [[s.id, `${j + 1} · ${s.text.slice(0, 60)}`]])];
-  if (flow.steps.length < 40) targets.push(['+', '+ ' + caT('Neuer Schritt')]);
-  const target = (field, label, current = step[field]) => select(label, field, current, targets);
-  const number = caT('Schritt {0}', i + 1);
-  const start = step.id === flow.start;
-  const heading = `<summary><b>${number}${start ? ' · ' + caT('Start') : ''}</b> <span>${caEscape(step.text || caT('Neuer Schritt'))}</span></summary>`;
-  if (!expanded) return `<details data-index="${i}">${heading}</details>`;
-  const rules = (step.rules || []).map((r, j) => `<section data-rule="${j}">
-    <b>${caT('Regel {0}', j + 1)}</b>
-    <label>${caT('Wenn der Besuch sagt …')}<input data-field="terms" placeholder="${caT('DHL, DPD, Hermes …')}"></label>
-    ${button('terms', caT('Stichwörter hinzufügen'))}
-    <div class="row chips">${caFlowChips(r)}</div>
-    ${target('next', caT('Dann weiter zu'), r.next)}
-    <div class="row">${button('earlier', caT('Regel nach oben'), !j, '↑')}${button('later', caT('Regel nach unten'), j === step.rules.length - 1, '↓')}
-    ${button('deleteRule', caT('Regel löschen'))}</div></section>`).join('');
-  return `<details data-index="${i}" open>${heading}
-    ${error ? `<p tabindex="-1" role="alert">${error}</p>` : ''}
-    <div class="row">${button('up', caT('Schritt nach oben'), !i, '↑')}${button('down', caT('Schritt nach unten'), i === flow.steps.length - 1, '↓')}
-      ${button('remove', caT('Löschen'), flow.steps.length === 1)}
-      ${start ? '' : button('start', caT('Als Start wählen'))}</div>
-    <label>${caT('Satz oder Frage')}<textarea rows="3" maxlength="300" data-field="text">${caEscape(step.text)}</textarea></label>
-    ${select(caT('Erwartete Antwort'), 'expect', step.expect, [
-      ['text', caT('Freitext')], ['yes_no', caT('Ja oder Nein')], ['choice', caT('Auswahl')], ['end', caT('Abschlusssatz')],
-    ])}
-    ${step.expect === 'end' ? `<label class="row"><input type="checkbox" data-field="decision" ${step.decision ? 'checked' : ''}>${caT('Im Haus nachfragen (keine Türöffnung)')}</label>` : `
-      ${step.requires_delivery ? target('blocked', caT('Ohne Lieferfreigabe stattdessen')) : ''}
-      <label>${caT('Zeitlimit in Sekunden')}<input data-field="seconds" type="number" inputmode="numeric" min="1" max="30" value="${step.seconds}"></label>
-      <label>${caT('Einmal nachfragen (leer lassen zum Überspringen)')}<input data-field="retry" maxlength="300" value="${caEscape(step.retry)}"></label>
-      ${target('timeout', caT('Bei Zeitüberschreitung'))}
-      ${step.expect === 'yes_no' ? target('yes', caT('Bei Ja')) + target('no', caT('Bei Nein')) : target('next', caT('Ohne passende Regel'))}
-      ${step.ambiguous !== undefined ? target('ambiguous', caT('Bei mehreren Paketdiensten')) : ''}
-      <p>${caT('Die erste passende Regel hat Vorrang. Stichwörter mit Komma trennen.')}</p>
-      ${rules}${button('addRule', caT('Regel hinzufügen'), step.rules?.length >= 20)}
-    `}
-  </details>`;
-}
-
-const CA_FLOW_STYLE = `
-  .flow {color:var(--primary-text-color);font:inherit;overflow-wrap:anywhere}
-  .flow * {box-sizing:border-box;min-width:0}
-  .flow label {display:block;margin:10px 0;font-weight:500}
-  .flow :is(button,input,textarea,select,summary) {font:inherit;min-height:44px;min-width:44px;max-width:100%;color:inherit}
-  .flow :is(input,textarea,select,button) {border:1px solid var(--divider-color);border-radius:10px;background:var(--card-background-color);padding:9px}
-  .flow :is(input,textarea,select) {display:block;width:100%;margin-top:4px;font-size:16px}
-  .flow input[type=checkbox] {width:44px;margin:0}
-  .flow :is(summary,button) {cursor:pointer}
-  .flow button {font-weight:500;background:var(--secondary-background-color);white-space:normal;overflow-wrap:anywhere}
-  .flow .chips {margin-top:8px}
-  .flow button[data-do^=chip] {border-radius:24px}
-  .flow button:disabled {opacity:.5;cursor:default}
-  .flow :is([data-do=save],[data-do=apply],[data-do=answer]) {background:var(--primary-color);color:var(--text-primary-color)}
-  .flow :focus-visible {outline:3px solid var(--primary-color);outline-offset:1px}
-  .flow .row {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-  .flow :is(section,details) {padding:10px;margin:8px 0;background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:14px}
-  .flow details[open] {border-color:var(--primary-color)}
-  .flow summary {padding:12px 0}
-  .flow summary span {display:block;margin-top:4px}
-  .flow [role=alert] {color:var(--error-color)}
-  .flow p {line-height:1.45}
-  dialog.flow {width:min(640px,96vw);max-height:94dvh;padding:0;border:0;border-radius:16px;background:var(--primary-background-color);overscroll-behavior:contain}
-  dialog.flow::backdrop {background:rgba(0,0,0,.5)}
-  .flow header .row {margin-top:5px}
-  .flow header button {padding:6px}
-  .flow header {position:sticky;top:0;padding:10px;background:var(--card-background-color);border-bottom:1px solid var(--divider-color);z-index:1}
-  .flow main {padding:10px}
-  @media (max-height:480px) { .flow header {position:static} }
-`;
-
-function caFlowEditor(hass, profile) {
-  // Keep the draft independent of dashboard redraws and station status updates.
-  const host = document.createElement('div');
-  const root = host.attachShadow({ mode: 'open' });
-  const button = caFlowButton;
-  root.innerHTML = `<style>${CA_FLOW_STYLE}</style>
-    <dialog class="flow" aria-labelledby="station">
-      <header><strong id="station">${caEscape(profile.name)}</strong> <span role="status"></span>
-        <div class="row">${button('save', caT('Speichern'), true)}${button('run', caT('Probelauf'), true)}${button('close', caT('Schließen'), false, '×')}</div>
-      </header><main></main>
-    </dialog>`;
-  document.body.append(host);
-  const dialog = root.querySelector('dialog');
-  const main = root.querySelector('main');
-  const status = root.querySelector('[role=status]');
-  const save = root.querySelector('[data-do=save]');
-  const run = root.querySelector('[data-do=run]');
-  let flow, revision, original, expanded = 0, preview, busy = false;
-  let pending = null;
-  const dirty = () => !!pending?.value.trim() || original !== JSON.stringify(flow);
-  const warn = event => {
-    if (dirty()) {
-      event.preventDefault();
-      event.returnValue = true;
-    }
+function caDoorStatus(profiles) {
+  const hints = {
+    disabled: caT('Aktiviere die klassische KI für diese Betriebsart.'),
+    pipeline: caT('Wähle eine Assist-Pipeline.'),
+    voice: caT('Richte die Sprachausgabe der Pipeline ein.'),
+    speech: caT('Richte die Spracherkennung der Pipeline ein.'),
+    agent: caT('Wähle einen lokalen Ollama-Agenten ohne Werkzeuge.'),
+    local: caT('Verwende Wyoming für Spracherkennung und Sprachausgabe.'),
+    connection: caT('Prüfe Eufy-Verbindung und Seriennummer.'),
   };
-  window.addEventListener('beforeunload', warn);
-  function close() {
-    if (dirty() && !confirm(caT('Ungespeicherte Änderungen verwerfen?'))) return;
-    dialog.close();
-    window.removeEventListener('beforeunload', warn);
-    host.remove();
-  }
-  dialog.oncancel = event => { event.preventDefault(); close(); };
-  dialog.showModal();
-
-  function changed() {
-    status.textContent = dirty() ? caT('Ungespeichert') : '';
-    save.disabled = !dirty() || !!preview;
-  }
-
-  function focus(selector) {
-    const el = main.querySelector(selector);
-    if (!el) return;
-    el.focus({ preventScroll: true });
-    el.scrollIntoView({ block: 'center' });
-  }
-
-  function render(error = '', selector = 'details[open] summary') {
-    preview = null;
-    run.textContent = caT('Probelauf');
-    run.setAttribute('aria-label', run.textContent);
-    changed();
-    main.innerHTML = `<p>${profile.source === 'custom'
-      ? caT('Gespeicherte Änderungen gelten ab dem nächsten autonomen Gespräch.')
-      : caT('Die Vorlage bleibt aktiv. Nach dem Speichern „Eigener Ablauf“ an der Station wählen und übernehmen.')}</p>
-      <label class="row"><input type="checkbox" data-field="auto_repeat" ${flow.auto_repeat !== false ? 'checked' : ''}>
-        ${caT('Nachfragen werden automatisch beantwortet')}</label>
-      <p>${caT('Schritt antippen zum Bearbeiten. Die Pfeile sortieren die Liste. Die Ziele bestimmen den Gesprächsverlauf.')}</p>
-      ${flow.steps.map((s, i) => caFlowStep(flow, s, i, i === expanded, error)).join('')}
-      <div class="row">${button('add', caT('Schritt hinzufügen'), flow.steps.length >= 40)}
-      ${button('reset', caT('Vorlage wiederherstellen'))}</div>`;
-    if (selector) focus(error ? '[role=alert]' : selector);
-  }
-
-  function showPreview(result, previous) {
-    const step = flow.steps.find(s => s.id === result.target);
-    const reason = ({
-      start: caT('Start'), yes: caT('Ja'), no: caT('Nein'), next: caT('Ohne passende Regel'),
-      rule: caT('Regel {0}', result.rule + 1), ambiguous: caT('Mehrere Paketdienste'),
-      repeat: caT('Nachfrage · Ansage wiederholt'), english: caT('Auf Englisch wiederholt'),
-      limit: caT('Drei Wiederholungen erreicht'),
-      retry: caT('Wiederholung'), timeout: caT('Zeitlimit oder unklare Antwort'), stop: caT('Abgebrochen'),
-    })[result.reason];
-    const repeated = result.repeated ?? (result.reason === 'retry');
-    const message = result.text ?? (repeated ? step?.retry : step?.text);
-    const trace = previous?.trace || [];
-    trace.push(`${previous ? caT('Schritt {0}', previous.number) + ' · ' : ''}${reason}${result.blocked ? ' · ' + caT('Keine Lieferfreigabe im Probelauf') : ''}`);
-    const number = flow.steps.indexOf(step) + 1;
-    preview = { step, number, repeated, trace, count: result.count ?? 0, english: result.english ?? false };
-    save.disabled = true;
-    run.textContent = caT('Bearbeiten');
-    run.setAttribute('aria-label', run.textContent);
-    const done = !step || step.expect === 'end';
-    main.innerHTML = `<p>${caT('Nur Text. Keine Geräte, Benachrichtigungen oder echten Sensordaten.')}</p>
-      <section aria-live="polite">
-        <p>${caEscape(trace.at(-1))}</p>
-        ${step ? `<b>${caT('Schritt {0}', number)}</b>` : ''}
-        ${message ? `<p>${caEscape(message)}</p>` : ''}
-        ${done ? `<b tabindex="-1">${caT('Gespräch beendet')}</b>` : `
-          <label>${caT('Besucherantwort')}<input maxlength="500" autocomplete="off" data-field="answer"></label>
-          <div class="row">${button('answer', caT('Antwort testen'))}${button('silent', caT('Stille'))}</div>`}
-      </section>
-      ${button('restart', caT('Von vorn'))}
-      ${trace.length > 1 ? `<ol>${trace.slice(0, -1).map(t => `<li>${caEscape(t)}</li>`).join('')}</ol>` : ''}`;
-    focus(done ? '[tabindex]' : 'input');
-  }
-
-  async function request(action, fields = {}) {
-    if (busy) return;
-    busy = true;
-    main.inert = true;
-    save.disabled = run.disabled = true;
-    status.textContent = caT('Laden …');
-    let result;
-    try {
-      result = await caFlowRequest(hass, action, { profile_id: profile.id, ...fields });
-    } catch {
-      result = { error: 'network' };
-    } finally {
-      busy = false;
-      main.inert = false;
-    }
-    if (!host.isConnected) return;
-    run.disabled = !flow && !result.flow;
-    changed();
-    if (result.error) {
-      if (Number.isInteger(result.index)) {
-        expanded = result.index;
-        render(caFlowError(result.error));
-      } else {
-        status.textContent = caFlowError(result.error);
-      }
-    } else if (action === 'simulate') {
-      showPreview(result, fields.current ? preview : null);
-    } else {
-      flow = result.flow;
-      original = JSON.stringify(flow);
-      revision = result.revision;
-      if (action !== 'set') expanded = flow.steps.findIndex(s => s.id === flow.start);
-      render('', action === 'get' ? '' : 'details[open] summary');
-      status.textContent = action === 'get' ? (result.custom ? caT('Eigener Ablauf') : caT('Vorlage')) : caT('Gespeichert');
-    }
-  }
-
-  function context(el) {
-    const index = Number(el.closest('details')?.dataset.index);
-    const step = flow.steps[index];
-    const j = Number(el.closest('[data-rule]')?.dataset.rule);
-    return { index, step, j, rule: step?.rules?.[j] };
-  }
-
-  function commitTerms() {
-    if (!pending) return;
-    const { rule } = context(pending);
-    const terms = pending.value.split(',').map(k => k.trim()).filter(Boolean);
-    rule.keywords = [...new Set([...rule.keywords, ...terms])];
-    pending.value = '';
-    pending = null;
-    changed();
-  }
-  main.oninput = event => {
-    const input = event.target;
-    const field = input.dataset.field;
-    if (preview || !field || input.tagName === 'SELECT') return;
-    if (field === 'auto_repeat') {
-      flow.auto_repeat = input.checked;
-      changed();
-      return;
-    }
-    if (field === 'terms') {
-      if (pending && pending !== input) commitTerms();
-      pending = input;
-      changed();
-      return;
-    }
-    const { step } = context(input);
-    step[field] = field === 'seconds' ? Number(input.value) : input.type === 'checkbox' ? input.checked : input.value;
-    if (field === 'text') main.querySelector('details[open] summary span').textContent = input.value;
-    changed();
+  const modes = {
+    assisted: caT('Klassische KI (Station)'),
+    autonomous: caT('Autonom (Klingel)'),
+    off: caT('Aus'),
   };
-  main.onchange = event => {
-    const input = event.target;
-    if (input.dataset.field === 'terms') {
-      commitTerms();
-      const { rule } = context(input);
-      input.closest('section').querySelector('.chips').innerHTML = caFlowChips(rule);
-      return;
-    }
-    if (input.tagName !== 'SELECT') return;
-    commitTerms();
-    const { step, index, rule } = context(input);
-    const field = input.dataset.field;
-    if (field === 'expect') {
-      const warning = step.requires_delivery
-        ? caT('Als Abschlusssatz wird dieser Text auch ohne Lieferfreigabe gesprochen. Schutz und Folgeziele entfernen?')
-        : caT('Regeln und Folgeziele dieses Schritts entfernen?');
-      if (input.value === 'end' && !confirm(warning)) {
-        input.value = step.expect;
-        return;
-      }
-      caFlowChange(flow, index, field, input.value);
-      render('', '[data-field=expect]');
-    } else if (input.value === '+') {
-      expanded = caFlowChange(flow, index, 'add');
-      (rule || step)[field] = flow.steps[expanded].id;
-      render('', '[data-field=text]');
-    } else {
-      (rule || step)[field] = input.value;
-      changed();
-    }
-  };
-  main.onkeydown = event => {
-    if (event.key !== 'Enter' || event.isComposing || event.target.tagName !== 'INPUT') return;
-    const action = { terms: 'terms', answer: 'answer' }[event.target.dataset.field];
-    if (!action) return;
-    event.preventDefault();
-    (event.target.closest('section') || main).querySelector(`[data-do="${action}"]`).click();
-  };
-  dialog.onclick = event => {
-    const el = event.target.closest('button,summary');
-    if (!el) return;
-    if (el.dataset.do === 'close') return close();
-    if (!flow || busy) return;
-    commitTerms();
-    const { index, j, step, rule } = context(el);
-    const action = el.dataset.do;
-    if (el.tagName === 'SUMMARY') {
-      event.preventDefault();
-      expanded = index === expanded ? -1 : index;
-      return render('', `[data-index="${index}"] summary`);
-    }
-    if (action === 'save') return request('set', { flow, revision });
-    if (action === 'reset') {
-      if (confirm(caT('Eigenen Ablauf und ungespeicherte Änderungen löschen und die Vorlage wiederherstellen?'))) request('reset', { revision });
-      return;
-    }
-    if (action === 'run' && preview) return render();
-    if (action === 'run' || action === 'restart') return request('simulate', { flow });
-    if (action === 'answer' || action === 'silent') return request('simulate', {
-      flow, current: preview.step.id, repeated: preview.repeated,
-      count: preview.count, english: preview.english,
-      answer: action === 'silent' ? '' : main.querySelector('input').value,
-    });
-    let selector;
-    if (action === 'add' || action === 'remove') {
-      if (action === 'remove' && !confirm(caT('Schritt löschen? Verweise auf diesen Schritt müssen neu gewählt werden.'))) return;
-      expanded = caFlowChange(flow, index, action);
-      selector = '[data-field=text]';
-    } else if (action === 'up' || action === 'down') {
-      expanded = caFlowChange(flow, index, 'move', action === 'up' ? -1 : 1);
-    } else if (action === 'start') {
-      flow.start = step.id;
-    } else if (action === 'addRule') {
-      step.rules ??= [];
-      step.rules.push({ keywords: [], next: '' });
-      selector = `[data-rule="${step.rules.length - 1}"] input`;
-    } else if (action === 'deleteRule') {
-      step.rules.splice(j, 1);
-      selector = '[data-do=addRule]';
-    } else if (rule) {
-      let dest = j;
-      if (action === 'earlier' || action === 'later') {
-        dest += action === 'earlier' ? -1 : 1;
-        step.rules.splice(j, 1);
-        step.rules.splice(dest, 0, rule);
-      } else if (action.startsWith('chip-')) {
-        rule.keywords.splice(Number(action.slice(5)), 1);
-      }
-      selector = `[data-rule="${dest}"] input`;
-    }
-    render('', selector);
-  };
-  request('get');
+  if (!Array.isArray(profiles)) return caT('Türassistent nicht verfügbar');
+  const incomplete = !profiles.length || profiles.some(p => p.missing);
+  const rows = profiles.map(p => `
+    <div class="ca-set-row">
+      <ha-icon icon="mdi:doorbell"></ha-icon>
+      <div class="ca-set-text"><div>${caEscape(p.name)} · ${modes[p.mode] || modes.off}</div>
+        ${p.missing ? `<small>${hints[p.missing] || caT('Türassistent nicht verfügbar')}</small>` : ''}
+      </div>
+    </div>`).join('');
+  return `<div class="ca-set-group">${rows || `<div class="ca-set-row">${caT('Keine aktive Klingel eingerichtet.')}</div>`}
+    ${incomplete ? `<div class="ca-set-row">
+      <a class="chip-btn" style="min-height:44px;display:inline-flex;align-items:center"
+        href="/config/integrations/integration/chatassistant">${caT('Türassistent in den Integrationsoptionen einrichten')}</a>
+    </div>` : ''}</div>`;
 }
-
 
 function caVisitNames() {
   return {
     unknown: caT('Unbekannt'), appointment: caT('Termin/Physio'),
     parcel: caT('Paket'), shopping: caT('Einkaufsdienst'), private: caT('Privatbesuch'),
-  };
-}
-
-function caVisitEditor(host, hass, data, defaultFields) {
-  const entities = Object.keys(hass.states || {}).sort();
-  const sensors = entities.filter(id => /^(binary_)?sensor\./.test(id));
-  const push = Object.keys(hass.services?.notify || {}).filter(id => id.startsWith('mobile_app_'));
-  const echo = entities.filter(id => id.startsWith('media_player.'));
-  const groups = {};
-  host.replaceChildren();
-  for (const [kind, title] of Object.entries(caVisitNames())) {
-    const saved = data.visits?.[kind] || {};
-    const fields = groups[kind] = {};
-    const section = document.createElement('details');
-    const summary = document.createElement('summary');
-    summary.style.cssText = 'line-height:44px;cursor:pointer;font-weight:600';
-    summary.textContent = title;
-    section.append(summary);
-    host.append(section);
-    if (kind === 'unknown' && defaultFields) {
-      section.append(defaultFields);
-      section.open = true;
-    }
-    const field = (key, text, type = 'text', initial = '') => {
-      const label = document.createElement('label');
-      label.style.cssText = 'display:block;margin-bottom:8px;min-height:44px';
-      const choices = Array.isArray(type);
-      const input = fields[key] = document.createElement(choices ? 'select' : type === 'textarea' ? 'textarea' : 'input');
-      const value = key === 'target' && fields.route.value !== saved.route
-        ? '' : saved[key] ?? initial;
-      if (type === 'checkbox') {
-        input.type = type;
-        input.checked = !!value;
-        input.style.minHeight = '44px';
-        label.append(input, ' ' + text);
-      } else {
-        input.className = 'form-input';
-        input.style.cssText = 'display:block;width:100%;min-height:44px';
-        if (choices) {
-          input.add(new Option('—', ''));
-          for (const item of type) {
-            const [id, name] = Array.isArray(item) ? item : [item, item];
-            input.add(new Option(name, id));
-          }
-          if (value && ![...input.options].some(o => o.value === value)) input.add(new Option(value, value));
-        } else {
-          if (type !== 'textarea') input.type = type;
-          input.maxLength = type === 'textarea' ? 2400 : key === 'dropoff' ? 200 : 500;
-        }
-        input.value = value;
-        label.append(text, input);
-      }
-      section.append(label);
-      return input;
-    };
-    if (kind === 'appointment' || kind === 'parcel') {
-      const hint = document.createElement('p');
-      hint.textContent = kind === 'appointment'
-        ? caT('Für eine Ansage Echo und das gewünschte Gerät wählen.')
-        : caT('Für eine kurze Paketmeldung Push und das Mobilgerät wählen.');
-      section.append(hint);
-    }
-    if (kind !== 'unknown') field('enabled', caT('Profil aktiv'), 'checkbox');
-    if (kind === 'appointment') {
-      field('calendar', caT('Kalender (Terminbeginn ±30 Minuten)'), entities.filter(id => id.startsWith('calendar.')));
-      field('keywords', caT('Stichwörter in Termin und Gespräch'), 'text', caT('Physio, Physiotherapie'));
-    } else if (kind === 'parcel') {
-      field('keywords', caT('Stichwörter, mit Komma trennen'), 'text', caT('Paket, DHL, Hermes, DPD, GLS, UPS, Amazon, FedEx'));
-      field('dropoff', caT('Öffentliche Ansage zum Ablageort'));
-      field('label_sensor', caT('Frigate-Label-Sensor'), sensors);
-      field('labels', caT('Labels, mit Komma trennen'), 'text', 'package, dhl, hermes, dpd, gls, ups, amazon');
-      field('shipment', caT('Sendung heute erwartet'), sensors);
-    } else if (kind === 'shopping') {
-      field('keywords', caT('Stichwörter, mit Komma trennen'), 'text', caT('Einkauf, Einkaufsdienst, Lieferdienst'));
-      field('start', caT('Lieferung ab'), 'time');
-      field('end', caT('Lieferung bis'), 'time');
-    } else if (kind === 'private') {
-      field('faces', caT('Frigate-Gesicht als Hinweis verwenden'), 'checkbox');
-      field('face_sensor', caT('Frigate-Namenssensor'), sensors);
-      field('trained', caT('Angelernte Namen, mit Komma trennen'));
-    }
-    if (kind !== 'unknown') {
-      field('knowledge', caT('Infos für die Tür'), 'textarea');
-      field('quick', caT('Kurztexte'), 'textarea');
-    }
-    const route = field('route', caT('Benachrichtigung'), [
-      ['chat', caT('Telegram-Zielchat')], ['push', caT('Push ans Mobilgerät')],
-      ['echo', caT('Echo-Ansage')], ['ring', caT('Stationen klingeln lassen')],
-    ], kind === 'private' ? 'ring' : kind === 'unknown' && !data.visits && data.chat_id ? 'chat' : '');
-    const updateTarget = () => {
-      fields.target?.parentNode.remove();
-      delete fields.target;
-      if (route.value === 'push' || route.value === 'echo') {
-        field('target', caT('Benachrichtigungsziel'), route.value === 'push' ? push : echo);
-      }
-    };
-    route.onchange = updateTarget;
-    updateTarget();
-  }
-  return () => {
-    const result = {};
-    for (const [kind, fields] of Object.entries(groups)) {
-      result[kind] = {};
-      for (const [key, input] of Object.entries(fields)) {
-        result[kind][key] = input.type === 'checkbox' ? input.checked : input.value;
-      }
-    }
-    return result;
   };
 }
 
@@ -22384,40 +21829,10 @@ class ChatAssistantCard extends HTMLElement {
       <div class="ca-subtabs" role="tablist" aria-label="${caT('Einstellungen')}">
         ${tabs.map((t) => `<button type="button" class="ca-subtab ${cur === t.id ? 'active' : ''}" id="setTab-${t.id}" role="tab" data-set-tab="${t.id}" aria-selected="${cur === t.id}" aria-controls="setPanel-${t.id}" tabindex="${cur === t.id ? '0' : '-1'}"><ha-icon icon="${t.icon}"></ha-icon><span>${caEscape(t.label)}</span></button>`).join('')}
       </div>
-      ${panel('door', `
-        <style>${CA_FLOW_STYLE}</style>
-        <h3>${caT('KI-Türassistent')} ${caExperimentalBadge()}</h3>
-        <div id="doorFlows" class="flow"></div>
-        <form id="doorForm" class="ca-set-group" style="padding:12px" hidden>
-          <label class="ca-set-row"><input type="checkbox" name="enabled" style="min-height:44px"> ${caT('KI-Türassistent')}</label>
-          <label class="ca-set-row"><input type="checkbox" name="automatic" style="min-height:44px"> ${caT('Hier nach 15 Sekunden automatisch übernehmen (Mikrofon und Lautsprecher)')}</label>
-          <label class="ca-set-row"><input type="checkbox" name="snapshot" style="min-height:44px"> ${caT('Kamerafoto in die Zusammenfassung aufnehmen (auch für Telegram)')}</label>
-          <div id="defaultVisitFields">
-          <label>${caT('Infos für die Tür')}
-            <textarea class="form-input" name="knowledge" rows="5" maxlength="2400" placeholder="${caT('Pakete vor die Garage. Keine Werbung. Handwerker bitte anrufen unter …')}"></textarea>
-          </label>
-          <label>${caT('Kurztexte')}
-            <textarea class="form-input" name="quick" rows="4" maxlength="2400"></textarea>
-          </label>
-          </div>
-          <p>${caT('Nur öffentliche Antworten. Pro Zeile ein Satz, maximal 12 Zeilen mit je 200 Zeichen.')}</p>
-          <h3>${caT('Besuchsarten')}</h3>
-          <p>${caT('Push und Echo senden die Besuchsart an externe Dienste. Für Telegram im Profil den Zielchat wählen.')}</p>
-          <div id="visitEditor"></div>
-          <label>${caT('Zielchat und freigegebener Absender')}
-            <select class="form-input" name="chat_id" style="min-height:44px">
-              <option value="">${caT('Kein Versand')}</option>
-            </select>
-          </label>
-          <button type="button" class="chip-btn" name="loadChats" style="min-height:44px">${caT('Telegram-Chats laden')}</button>
-          <label>${caT('Freigegebene Telegram-Nutzer-IDs für Gruppen (kommagetrennt)')}
-            <input class="form-input" name="senders" style="min-height:44px">
-          </label>
-          <p>${caT('Alle im Chat sehen Mitschrift und Kurztexte. Im Einzelchat darf der Kontakt sprechen, in Gruppen nur freigegebene IDs. Für Benutzerkonten muss das Messenger-Archiv aus sein.')}</p>
-          <button type="submit" class="chip-btn" style="min-height:44px">${caT('Speichern')}</button>
-        </form>
-        <p id="doorHint">${caT('Zuerst die lokale Pipeline in den Integrationsoptionen aktivieren.')}</p>
-      `)}
+      ${this._hass?.user?.is_admin ? panel('door', `
+        <h3>${caT('Türassistent')} ${caExperimentalBadge()}</h3>
+        <div id="doorStatus" role="status"></div>
+      `) : ''}
       ${panel('device', `
       <div class="ca-set-group">
         <div class="ca-set-row">
@@ -24003,76 +23418,23 @@ class ChatAssistantCard extends HTMLElement {
         };
       });
 
-      const doorForm = this.shadowRoot.getElementById('doorForm');
-      if (doorForm && this._hass?.user?.is_admin) {
-        caFlowStations(this.shadowRoot.getElementById('doorFlows'), this._hass);
-        const type = 'chatassistant/door_settings';
-        const failed = () => caToast(this.shadowRoot, caT('Türassistent nicht verfügbar'), 'error');
-        let readVisits;
-        this._hass.callWS({ type }).then(data => {
-          if (!doorForm.isConnected) return;
-          if (!data.available) return;
-          doorForm.elements.automatic.checked = !!data.auto_station && data.auto_station === this._stationId;
-          doorForm.elements.automatic.onchange = () => { doorForm.dataset.autoChanged = '1'; };
-          doorForm.dataset.autoStation = data.auto_station || '';
-          doorForm.elements.snapshot.checked = !!data.snapshot;
-          doorForm.elements.senders.value = (data.senders || []).join(', ');
-          doorForm.elements.enabled.checked = !!data.enabled;
-          doorForm.elements.knowledge.value = data.knowledge || '';
-          doorForm.elements.quick.value = data.quick || '';
-          const chat = doorForm.elements.chat_id;
-          const selected = data.bot ? data.bot + '/' + data.chat_id : data.chat_id;
-          const addBots = chosen => {
-            for (const [key, name] of Object.entries(data.bots || {})) {
-              chat.add(new Option('@' + name + ' · ' + key.split('/')[1], key, false, key === chosen));
-            }
-          };
-          addBots(selected);
-          if (selected && !chat.value) chat.add(new Option('Telegram · ' + data.chat_id, selected, true, true));
-          chat.onchange = () => { doorForm.elements.senders.value = chat.value === selected ? (data.senders || []).join(', ') : ''; };
-          doorForm.elements.loadChats.onclick = async () => {
-            try {
-              const result = await this._hass.callWS({ type: 'chatassistant/messenger/chats', module: 'telegram', limit: 100 });
-              const chosen = chat.value;
-              chat.length = 1;
-              addBots(chosen);
-              for (const item of result.chats || []) {
-                if (['user', 'group'].includes(item.kind) && /^-?[1-9]\d*$/.test(item.id)) {
-                  chat.add(new Option(item.name + ' · ' + item.id, item.id, false, item.id === chosen));
-                }
-              }
-              if (chat.length === 1) failed();
-              chat.focus();
-            } catch { failed(); }
-          };
-          readVisits = caVisitEditor(doorForm.querySelector('#visitEditor'), this._hass, data,
-            doorForm.querySelector('#defaultVisitFields'));
-          doorForm.hidden = false;
-          this.shadowRoot.getElementById('doorHint').hidden = true;
-        }).catch(failed);
-        doorForm.onsubmit = async event => {
-          event.preventDefault();
-          const fields = doorForm.elements;
-          const [bot, chat_id] = fields.chat_id.value.includes('/') ? fields.chat_id.value.split('/') : ['', fields.chat_id.value];
-          const auto_station = doorForm.dataset.autoChanged
-            ? (fields.automatic.checked ? this._stationId : '') : doorForm.dataset.autoStation;
-          const senders = chat_id.startsWith('-') ? fields.senders.value.split(/[,\s]+/).filter(Boolean) : [];
-          const settings = { enabled: fields.enabled.checked, chat_id, bot, senders, auto_station, snapshot: fields.snapshot.checked, knowledge: fields.knowledge.value, quick: fields.quick.value, visits: readVisits() };
-          for (const [kind, profile] of Object.entries(settings.visits)) {
-            if ((['push', 'echo'].includes(profile.route) && !profile.target)
-                || (profile.route === 'chat' && !settings.chat_id)) {
-              caToast(this.shadowRoot, caT('Bitte ein Ziel für {0} auswählen.', caVisitNames()[kind]), 'error');
-              return;
-            }
-          }
-          try {
-            await this._hass.callWS({ type, settings });
-            caToast(this.shadowRoot, caT('Gespeichert'), 'success');
-          } catch { failed(); }
-        };
-      }
+      const doorStatus = this.shadowRoot.getElementById('doorStatus');
+      const refreshDoorStatus = async () => {
+        if (!doorStatus || !this._hass?.user?.is_admin || doorStatus.hasAttribute('aria-busy')) return;
+        doorStatus.setAttribute('aria-busy', 'true');
+        try {
+          const profiles = await this._hass.callWS({ type: 'chatassistant/door_flow', action: 'status' });
+          if (doorStatus.isConnected) doorStatus.innerHTML = caDoorStatus(profiles);
+        } catch {
+          doorStatus.textContent = caT('Türassistent nicht verfügbar');
+        } finally {
+          doorStatus.removeAttribute('aria-busy');
+        }
+      };
+      if (doorStatus && !doorStatus.closest('.ca-set-panel').hidden) void refreshDoorStatus();
       const subtabs = [...this.shadowRoot.querySelectorAll('[data-set-tab]')];
       const showSetTab = (id, focus = false) => {
+        if (id === 'door') void refreshDoorStatus();
         safeSetStorage(CA_SETTINGS_TAB_KEY, id);
         subtabs.forEach((b) => {
           const on = b.dataset.setTab === id;
@@ -32112,90 +31474,7 @@ function caEnTexts() {
     '{0} nach unten': 'Move {0} down',
     '{0} anzeigen': 'Show {0}',
     '{0} auf Position {1} von {2}': '{0} at position {1} of {2}',
-    'Satz und Wiederholung prüfen. Maximal 300 Zeichen, keine Links, Zeilenumbrüche oder spitzen und geschweiften Klammern.': 'Check the prompt and retry text. Use up to 300 characters without links, line breaks, angle brackets or braces.',
-    'Pro Regel 1 bis 24 Stichwörter mit je bis zu 60 Zeichen eingeben.': 'Enter 1 to 24 keywords per rule, up to 60 characters each.',
-    'Ganze Sekunden von 1 bis 30 eingeben.': 'Enter whole seconds from 1 to 30.',
-    'Bis zu 20 Regeln anlegen. Eine Auswahl braucht mindestens eine Regel.': 'Use up to 20 rules. A choice needs at least one rule.',
-    'Für jeden Weg einen Folgeschritt wählen.': 'Choose a next step for every branch.',
-    'Dieser Schritt ist nicht erreichbar. In einem anderen Schritt als Ziel wählen oder löschen.': 'This step is unreachable. Link to it from another step or delete it.',
-    'Dieser Weg führt im Kreis. Ein anderes Ziel wählen.': 'This path loops back. Choose another destination.',
-    'Der Ablauf wurde inzwischen geändert. Zum Neuladen schließen und erneut öffnen.': 'The flow has changed. Close and reopen it to reload.',
-    'Türstation nicht gefunden. Einstellungen neu öffnen.': 'Door station not found. Reopen settings.',
-    'Zuerst Eufy-Adresse, Seriennummer und Sprachpipeline in den Integrationsoptionen einrichten.': 'Set up the Eufy address, serial number and voice pipeline in the integration options first.',
-    'Schritt und Verbindungen prüfen.': 'Check the step and its connections.',
-    'Assistiert': 'Assisted',
-    'Autonom': 'Autonomous',
-    'Vorlage': 'Template',
-    'Eigener Ablauf': 'Custom flow',
-    'Türstation in den Integrationsoptionen einrichten.': 'Set up a door station in the integration options.',
-    '(deaktiviert)': '(disabled)',
-    'Modus': 'Mode',
-    'Ablauf im autonomen Modus': 'Flow in autonomous mode',
-    'Autonom spricht und hört die Klingel über die eingerichtete Pipeline. Ohne eigenen Ablauf gilt die Vorlage.': 'In autonomous mode the doorbell speaks and listens using the configured pipeline. The template is used until a custom flow is saved.',
-    'Ablauf bearbeiten': 'Edit flow',
-    'Modus und Ablauf übernehmen? ChatAssistant lädt neu. Laufende Gespräche können enden.': 'Apply mode and flow? ChatAssistant will reload. Active calls may end.',
-    'Ziel wählen': 'Choose destination',
-    'Schritt {0}': 'Step {0}',
-    'Neuer Schritt': 'New step',
-    'Regel {0}': 'Rule {0}',
-    'Entfernen: {0}': 'Remove {0}',
-    'Wenn der Besuch sagt …': 'When the visitor says …',
-    'DHL, DPD, Hermes …': 'DHL, DPD, Hermes …',
-    'Stichwörter hinzufügen': 'Add keywords',
-    'Dann weiter zu': 'Then go to',
-    'Regel nach oben': 'Move rule up',
-    'Regel nach unten': 'Move rule down',
-    'Regel löschen': 'Delete rule',
-    'Schritt nach oben': 'Move step up',
-    'Schritt nach unten': 'Move step down',
-    'Als Start wählen': 'Set as start',
-    'Satz oder Frage': 'Message or question',
-    'Erwartete Antwort': 'Expected reply',
-    'Freitext': 'Free text',
-    'Ja oder Nein': 'Yes or no',
-    'Auswahl': 'Choice',
-    'Abschlusssatz': 'Closing message',
-    'Im Haus nachfragen (keine Türöffnung)': 'Ask inside (does not open the door)',
-    'Ohne Lieferfreigabe stattdessen': 'Without delivery clearance go to',
-    'Zeitlimit in Sekunden': 'Time limit in seconds',
-    'Einmal nachfragen (leer lassen zum Überspringen)': 'Ask again once (leave blank to skip)',
-    'Bei Zeitüberschreitung': 'On timeout',
-    'Bei Ja': 'If yes',
-    'Bei Nein': 'If no',
-    'Ohne passende Regel': 'No matching rule',
-    'Bei mehreren Paketdiensten': 'Multiple carriers',
-    'Die erste passende Regel hat Vorrang. Stichwörter mit Komma trennen.': 'The first matching rule takes priority. Separate keywords with commas.',
-    'Regel hinzufügen': 'Add rule',
-    'Probelauf': 'Test run',
-    'Nachfragen werden automatisch beantwortet': 'Automatically respond to requests for repetition',
-    'Nachfrage · Ansage wiederholt': 'Repeated on request',
-    'Auf Englisch wiederholt': 'Repeated in English',
-    'Drei Wiederholungen erreicht': 'Three repetitions reached',
-    'Ungespeicherte Änderungen verwerfen?': 'Discard unsaved changes?',
-    'Ungespeichert': 'Unsaved',
-    'Gespeicherte Änderungen gelten ab dem nächsten autonomen Gespräch.': 'Saved changes apply to the next autonomous conversation.',
-    'Die Vorlage bleibt aktiv. Nach dem Speichern „Eigener Ablauf“ an der Station wählen und übernehmen.': 'The template stays active. After saving, select “Custom flow” at the station and apply it.',
-    'Schritt antippen zum Bearbeiten. Die Pfeile sortieren die Liste. Die Ziele bestimmen den Gesprächsverlauf.': 'Tap a step to edit. Arrows reorder the list. Destinations determine the conversation path.',
-    'Schritt hinzufügen': 'Add step',
-    'Vorlage wiederherstellen': 'Restore template',
-    'Ja': 'Yes',
-    'Nein': 'No',
-    'Mehrere Paketdienste': 'Multiple carriers',
-    'Wiederholung': 'Retry',
-    'Zeitlimit oder unklare Antwort': 'Timeout or unclear reply',
-    'Abgebrochen': 'Cancelled',
-    'Keine Lieferfreigabe im Probelauf': 'No delivery clearance in test runs',
-    'Nur Text. Keine Geräte, Benachrichtigungen oder echten Sensordaten.': 'Text only. No devices, notifications or real sensor data.',
-    'Gespräch beendet': 'Conversation ended',
-    'Besucherantwort': 'Visitor reply',
-    'Antwort testen': 'Test reply',
-    'Stille': 'Silence',
-    'Von vorn': 'Start over',
     'Laden …': 'Loading …',
-    'Als Abschlusssatz wird dieser Text auch ohne Lieferfreigabe gesprochen. Schutz und Folgeziele entfernen?': 'As a closing message this text will also be spoken without delivery clearance. Remove the safeguard and destinations?',
-    'Regeln und Folgeziele dieses Schritts entfernen?': 'Remove rules and destinations from this step?',
-    'Eigenen Ablauf und ungespeicherte Änderungen löschen und die Vorlage wiederherstellen?': 'Delete the custom flow and unsaved changes and restore the template?',
-    'Schritt löschen? Verweise auf diesen Schritt müssen neu gewählt werden.': 'Delete step? You will need to redirect links to this step.',
     'Fehler melden': 'Report a bug',
     'Hilfe & Kontakt': 'Help & contact',
     'Bericht vor dem Teilen prüfen und bearbeiten': 'Review and edit the report before sharing',
@@ -32604,48 +31883,14 @@ function caEnTexts() {
     'Hauskonferenz': 'House conference',
     'ChatAssistant Festnetz': 'ChatAssistant landline',
     'Telegram nicht verfügbar': 'Telegram unavailable',
-    'Zielchat und freigegebener Absender': 'Destination chat and authorized sender',
-    'Kein Versand': 'Do not send',
-    'Telegram-Chats laden': 'Load Telegram chats',
-    'Alle im Chat sehen Mitschrift und Kurztexte. Im Einzelchat darf der Kontakt sprechen, in Gruppen nur freigegebene IDs. Für Benutzerkonten muss das Messenger-Archiv aus sein.': 'Everyone in the chat sees transcripts and quick replies. The direct contact or approved group IDs can speak. User accounts require messenger archiving to be off.',
-    'Besuchsarten': 'Visit types',
     'Besuchsart': 'Visit type',
     'Termin/Physio': 'Appointment/physiotherapy',
     'Paket': 'Parcel',
     'Einkaufsdienst': 'Grocery delivery',
     'Privatbesuch': 'Personal visit',
-    'Profil aktiv': 'Enable profile',
-    'Kalender (Terminbeginn ±30 Minuten)': 'Calendar (start time ±30 minutes)',
-    'Stichwörter in Termin und Gespräch': 'Keywords in appointment and conversation',
-    'Stichwörter, mit Komma trennen': 'Keywords, separated by commas',
-    'Paket, DHL, Hermes, DPD, GLS, UPS, Amazon, FedEx': 'Parcel, package, DHL, Hermes, DPD, GLS, UPS, Amazon, FedEx',
-    'Öffentliche Ansage zum Ablageort': 'Public delivery instructions',
-    'Frigate-Label-Sensor': 'Frigate label sensor',
-    'Labels, mit Komma trennen': 'Labels, separated by commas',
-    'Sendung heute erwartet': 'Shipment expected today',
-    'Einkauf, Einkaufsdienst, Lieferdienst': 'Groceries, grocery delivery, shopping',
-    'Lieferung ab': 'Delivery from',
-    'Lieferung bis': 'Delivery until',
-    'Frigate-Gesicht als Hinweis verwenden': 'Use Frigate face recognition as a hint',
-    'Frigate-Namenssensor': 'Frigate name sensor',
-    'Angelernte Namen, mit Komma trennen': 'Trained names, separated by commas',
-    'Benachrichtigung': 'Notification',
-    'Telegram-Zielchat': 'Selected Telegram chat',
-    'Push ans Mobilgerät': 'Mobile push',
-    'Echo-Ansage': 'Echo announcement',
-    'Stationen klingeln lassen': 'Ring stations',
-    'Benachrichtigungsziel': 'Notification target',
     'Benachrichtigung fehlgeschlagen': 'Notification failed',
-    'Push und Echo senden die Besuchsart an externe Dienste. Für Telegram im Profil den Zielchat wählen.': 'Push and Echo share the visit type with external services. For Telegram, select the chat in the profile.',
-    'Physio, Physiotherapie': 'Physio, physiotherapy',
-    'Bitte ein Ziel für {0} auswählen.': 'Select a target for {0}.',
-    'Für eine Ansage Echo und das gewünschte Gerät wählen.': 'For an announcement, select Echo and the desired device.',
-    'Für eine kurze Paketmeldung Push und das Mobilgerät wählen.': 'For a brief parcel alert, select push and the mobile device.',
     'Besuchsart ändern': 'Change visit type',
     'Besuchsart konnte nicht geändert werden.': 'Could not change visit type.',
-    'Hier nach 15 Sekunden automatisch übernehmen (Mikrofon und Lautsprecher)': 'Take over here after 15 seconds (microphone and speaker)',
-    'Kamerafoto in die Zusammenfassung aufnehmen (auch für Telegram)': 'Include camera snapshot in summary (also for Telegram)',
-    'Freigegebene Telegram-Nutzer-IDs für Gruppen (kommagetrennt)': 'Approved Telegram user IDs for groups (comma-separated)',
     'Zuhören': 'Listen',
     'Gegensprechen': 'Intercom',
     'Kurzantworten': 'Quick replies',
@@ -32653,15 +31898,21 @@ function caEnTexts() {
     'Halb-Duplex': 'Half-duplex',
     'Kamera liefert keinen Ton': 'Camera provides no audio',
     'Experimentell': 'Experimental',
-    'KI-Türassistent': 'AI door assistant',
-    'Infos für die Tür': 'Information for the door',
     'KI übernimmt': 'Let AI answer',
+    'Türassistent': 'Door assistant',
+    'Keine aktive Klingel eingerichtet.': 'No active doorbell configured.',
+    'Aktiviere die klassische KI für diese Betriebsart.': 'Enable classic AI for this mode.',
+    'Wähle eine Assist-Pipeline.': 'Select an Assist pipeline.',
+    'Richte die Sprachausgabe der Pipeline ein.': 'Set up text-to-speech in the pipeline.',
+    'Richte die Spracherkennung der Pipeline ein.': 'Set up speech recognition in the pipeline.',
+    'Wähle einen lokalen Ollama-Agenten ohne Werkzeuge.': 'Select a local Ollama agent without tools.',
+    'Verwende Wyoming für Spracherkennung und Sprachausgabe.': 'Use Wyoming for speech recognition and synthesis.',
+    'Prüfe Eufy-Verbindung und Seriennummer.': 'Check the Eufy connection and serial number.',
+    'Klassische KI (Station)': 'Classic AI (station)',
+    'Autonom (Klingel)': 'Autonomous (doorbell)',
+    'Türassistent in den Integrationsoptionen einrichten': 'Set up the door assistant in integration options',
     'Türassistent nicht verfügbar': 'Door assistant unavailable',
-    'Pakete vor die Garage. Keine Werbung. Handwerker bitte anrufen unter …': 'Parcels in front of the garage. No advertising. Contractors please call …',
-    'Nur öffentliche Antworten. Pro Zeile ein Satz, maximal 12 Zeilen mit je 200 Zeichen.': 'Public replies only. One sentence per line, up to 12 lines of 200 characters each.',
-    'Zuerst die lokale Pipeline in den Integrationsoptionen aktivieren.': 'Enable the local pipeline in integration options first.',
     'Stoppen': 'Stop',
-    'Gespeichert': 'Saved',
     'Türklingel': 'Doorbell',
     'Aktives Gespräch': 'Active call',
     'Gesprächsfenster': 'Call window',
@@ -33166,7 +32417,6 @@ function caEnTexts() {
     'Noch keine Festnetz-Anrufe.': 'No landline calls yet.',
     'Im gewählten Kontakt war keine Rufnummer.': 'The chosen contact had no phone number.',
     'Kontakt konnte nicht übernommen werden.': 'The contact could not be taken over.',
-    'Start': 'Start',
     'Protokolle ({0})': 'Transcripts ({0})',
     'Telefon ({0})': 'Phone ({0})',
     'Protokolle': 'Transcripts',
