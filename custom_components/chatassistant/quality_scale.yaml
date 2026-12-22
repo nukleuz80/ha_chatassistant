@@ -249,6 +249,10 @@ rules:
       Für #477 deckt der gezielte HA-Lauf mit test_child_messenger.py,
       Optionsmenü, Übersetzungen, Backup und Chat-Info alle 143 neuen
       ausführbaren Backend-Zeilen ab (coverage.py, Zeilenabgleich mit Git).
+      Für #493 prüfen test_sleeping_viewer und test_viewer_push in
+      test_babyphone.py die Wiederaufnahme nach Verbindungsabbruch,
+      Kontobindung, Widerruf, Senderstopp und die Push-Zuordnung.
+      tests/test_babyphone.js prüft Standby, Neuladen und Alarm-Links.
       test_babyphone.py deckt in babyphone.py 100 % der ausführbaren Zeilen ab,
       einschließlich Profilauswahl, Zielgrenzen, Vorrang, Schwellen und
       Frigate bei getrennter Kamera sowie Rückmeldungen, Speichergrenze,

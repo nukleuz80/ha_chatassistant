@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from test_live_call_log import _setup
@@ -179,6 +180,142 @@ async def test_monitor_resume(
     assert not await command(a, "resume", token="live")
     assert not await command(a, "start", source="st_a", token="live")
     assert not manager.babyphones.sessions
+
+
+async def test_sleeping_viewer(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """Only a previous viewer with both identities can resume, without a timer."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    a, b, c = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "viewer", "other")
+    ]
+    assert await command(a, "start", token="live", targets=["viewer", "other"])
+    assert await command(a, "ready", token="live")
+    session = manager.babyphones.sessions["cam"]
+    args = {"source": "cam", "token": "live", "video": False}
+    assert not await command(b, "resume", **args)
+    assert await command(b, "watch", **args) == {"phones": []}
+    await a.drain()
+    assert a.of("babyphone")[-1]["video"] is False
+    manager.unregister_station("viewer")
+    assert session.viewers["viewer"].sleeping and session.pending is None
+    assert not await command(a, "offer", peer="viewer", token="live", sdp="old")
+    assert not await command(c, "resume", **args)
+    assert await command(c, "list", link=session.link) == {}
+    new = await _card(hass_ws_client, "viewer", "again")
+    forged = await c.cmd(WS, station_id="viewer", action="resume", **args)
+    assert not forged["success"] and forged["error"]["code"] == "not_owner"
+    with patch.object(manager.get_station("viewer"), "user_id", "other"):
+        assert not await command(new, "resume", **args)
+        assert await command(new, "list", link=session.link) == {}
+    with patch.object(manager.get_station("cam"), "user_id", "other"):
+        assert not await command(new, "resume", **args)
+    assert await command(new, "resume", **args)
+    assert not session.viewers["viewer"].sleeping
+    with patch.object(manager.get_station("viewer"), "user_id", "other"):
+        assert not await command(a, "offer", peer="viewer", token="live", sdp="test")
+    await a.drain()
+    assert a.of("babyphone")[-1]["action"] == "watch"
+    assert await command(c, "watch", **args)
+    assert await command(a, "leave", token="live", peer="other")
+    assert not await command(c, "resume", **args)
+    assert not await command(c, "watch", **args)
+    assert await command(c, "list") == {}
+    assert c.of("babyphone")[-1]["action"] == "stop"
+    manager.babyphones.disconnect("cam")
+    assert await command(new, "resume", **args) == "offline"
+    assert not await command(new, "answer", sdp="stale", **args)
+    assert not await command(new, "watch", **args)
+    assert await command(a, "resume", token="live")
+    assert await command(a, "ready", token="live")
+    assert await command(new, "resume", **args)
+    manager.unregister_station("viewer")
+    assert await command(a, "stop", token="live")
+    new = await _card(hass_ws_client, "viewer", "again")
+    assert not manager.babyphones.sessions
+    assert not await command(new, "resume", **args)
+    assert await command(new, "list", link=session.link) == {}
+
+
+async def test_viewer_push(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """Opt in to one owned phone. A tap still needs the original station."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    a, b, c = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "viewer", "other")
+    ]
+    owner = manager.get_station("viewer").user_id
+    send = AsyncMock()
+    registrations = {
+        key: SimpleNamespace(
+            data={"device_name": key, "device_id": key, "user_id": user}
+        )
+        for key, user in (("mine", owner), ("foreign", "someone_else"))
+    }
+    hass.data["mobile_app"] = {
+        "config_entries": registrations,
+        "notify": SimpleNamespace(
+            registered_targets={f"mobile_app_{k}": k for k in registrations},
+            async_send_message=send,
+        ),
+    }
+    assert await command(
+        a,
+        "start",
+        token="secret",
+        targets=["viewer", "other"],
+        detect=["baby", "dog"],
+        profiles={"dog": {"targets": ["other"]}},
+    )
+    assert await command(a, "ready", token="secret")
+    session = manager.babyphones.sessions["cam"]
+    args = {"source": "cam", "token": "secret", "video": False}
+    phone = "mobile_app_mine"
+    assert not await command(b, "watch", phone=phone, **args)
+    assert (await command(b, "watch", **args))["phones"] == [
+        {"service": phone, "name": "mine", "selected": False}
+    ]
+    assert not await command(b, "watch", phone="mobile_app_foreign", **args)
+    assert await command(a, "noise", token="secret")
+    send.assert_not_awaited()
+    for card in (b, c):
+        assert await command(card, "watch", **args)
+        assert await command(card, "watch", phone=phone, **args)
+        assert (await command(card, "resume", **args))["phones"][0]["selected"]
+    assert await command(c, "watch", phone="", **args)
+    await manager.babyphones.alert("cam", session, "yamnet", "dog")
+    send.assert_not_awaited()
+    assert await command(c, "watch", phone=phone, **args)
+    manager.unregister_station("viewer")
+    session.cooldowns.clear()
+    with patch.object(babyphone, "async_card_path", return_value="/test/card"):
+        assert await command(
+            a, "noise", trigger="yamnet", token="secret", seconds=2, score=0.9
+        )
+    send.assert_awaited_once()
+    assert send.await_args.kwargs["target"] == ["mine"]
+    link = f"/test/card?ca_babyphone={session.link}"
+    assert send.await_args.kwargs["data"] == {"url": link, "clickAction": link}
+    assert "secret" not in link
+    b = await _card(hass_ws_client, "viewer", "again")
+    assert await command(b, "list", link=session.link) == {"cam": "secret"}
+    assert await command(b, "list", link="0" * 32) == {}
+    with patch.dict(registrations["mine"].data, user_id="someone_else"):
+        session.cooldowns.clear()
+        assert await command(a, "noise", token="secret")
+    send.assert_awaited_once()
+    send.side_effect = RuntimeError("private")
+    session.cooldowns.clear()
+    assert await command(a, "noise", token="secret")
+    assert send.await_count == 2
+
+    async def stop_during_lookup(_: HomeAssistant) -> None:
+        manager.babyphones.stop("cam")
+
+    session.cooldowns.clear()
+    with patch.object(babyphone, "async_card_path", stop_during_lookup):
+        assert await command(a, "noise", token="secret")
+    assert send.await_count == 2
 
 
 async def test_monitor_disconnect(hass: HomeAssistant, hass_ws_client: Any) -> None:

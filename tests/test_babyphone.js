@@ -85,6 +85,10 @@ test('two viewers use refreshed TURN settings on separate send-only connections 
   await monitor.event({ action: 'leave', token: 'live', peer: 'a' });
   assert.deepEqual(closed, [first]);
   assert.deepEqual([...monitor.peers.keys()], ['b']);
+  const tracks = [{ kind: 'audio' }, { kind: 'video' }];
+  monitor.session.stream.getTracks = () => tracks;
+  await monitor.event({ action: 'watch', token: 'live', peer: 'a', video: false });
+  assert.deepEqual(directions.slice(4), [[tracks[0], 'sendonly']]);
 });
 
 test('YAMNet allows a breath, expires old hits and never double-counts overlap', () => {
@@ -596,7 +600,7 @@ test('simultaneous viewer alerts preserve baby feedback and close with their ses
   assert.equal(monitor.alerts.size, 0);
 });
 
-test('viewer starts muted, recovers blocked playback and checks actual video after five seconds', async () => {
+test('viewer starts with audio, recovers blocked playback and checks video only on request', async () => {
   const timers = new Map(), commands = [], logs = [];
   const servers = [{ urls: 'turn:relay.invalid', credential: 'private' }];
   const { CaBabyphone } = load({
@@ -633,30 +637,43 @@ test('viewer starts muted, recovers blocked playback and checks actual video aft
   });
   const elements = {};
   monitor.panel = html => {
-    assert.match(html, /autoplay muted playsinline/);
+    assert.match(html, /<audio autoplay controls>/);
+    assert.match(html, /<video hidden autoplay playsinline/);
     return { querySelector: key => elements[key] ??= {}, close() {} };
   };
-  monitor.send = async action => { commands.push(action); return true; };
-  monitor.watch('cam', 'live');
-  const { video, status, play } = monitor.session;
+  monitor.send = async (action, data) => { commands.push([action, data.video]); return true; };
+  await monitor.watch('cam', 'live');
+  const { media: audio, status, play, picture } = monitor.session;
   const calls = [];
-  video.play = async () => {
-    calls.push(video.muted);
+  audio.play = async () => {
+    calls.push(!!audio.muted);
     if (calls.length === 1) throw Error();
   };
   const offer = { action: 'offer', peer: 'cam', token: 'live', sdp: 'private' };
   await monitor.event(offer);
   assert.equal(status.textContent, 'Verbinde …');
-  const pc = monitor.peers.get('cam');
-  const track = { kind: 'video', readyState: 'live', muted: false };
-  const stream = { getVideoTracks: () => [] };
-  pc.ontrack({ streams: [stream], track });
+  const first = monitor.peers.get('cam');
+  first.ontrack({ streams: [{}], track: { kind: 'audio' } });
+  first.iceConnectionState = 'connected';
+  first.oniceconnectionstatechange();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(play.hidden, false);
   await play.onclick();
   assert.equal(play.hidden, true);
-  elements['[data-audio]'].onclick();
-  assert.deepEqual(calls, [true, true, false]);
+  assert.deepEqual(calls, [false, false]);
+  assert.equal(timers.size, 0);
+  picture.checked = true;
+  await picture.onchange();
+  assert.ok(first.closed);
+  assert.equal(audio.srcObject, null);
+  const video = monitor.session.media;
+  assert.equal(video, elements.video);
+  video.play = async () => {};
+  await monitor.event(offer);
+  const pc = monitor.peers.get('cam');
+  const track = { kind: 'video', readyState: 'live', muted: false };
+  const stream = { getVideoTracks: () => [] };
+  pc.ontrack({ streams: [stream], track });
   pc.iceConnectionState = 'connected';
   pc.oniceconnectionstatechange();
   run(5000);
@@ -690,14 +707,18 @@ test('viewer starts muted, recovers blocked playback and checks actual video aft
   await monitor.event({ action: 'offline', source: 'cam', token: 'live' });
   assert.equal(status.textContent, 'Sender getrennt');
   await monitor.event({ action: 'online', source: 'cam', token: 'live' });
-  assert.equal(status.textContent, 'Verbinde …');
+  assert.equal(status.textContent, 'Verbinde wieder …');
   elements['[data-retry]'].onclick();
   monitor.connection.dispatchEvent(new Event('disconnected'));
   assert.equal(timers.size, 0);
   await monitor.reconnect();
   monitor.close();
   assert.equal(timers.size, 0);
-  assert.deepEqual(commands, ['watch', 'answer', 'watch', 'answer', 'watch', 'watch', 'watch', 'watch', 'leave']);
+  assert.deepEqual(commands, [
+    ['watch', false], ['answer', undefined], ['resume', true], ['answer', undefined],
+    ['resume', true], ['answer', undefined], ['resume', true], ['resume', true],
+    ['resume', true], ['resume', false], ['leave', undefined],
+  ]);
   assert.match(JSON.stringify(logs), /relay/);
   assert.doesNotMatch(JSON.stringify(logs), /private|cam|live-token/);
 });
@@ -769,4 +790,153 @@ test('only an interrupted sender requests its own token after registration', asy
   sender.remember('live');
   sender.close(false);
   assert.equal(values.size, 0);
+});
+
+function viewerFixture() {
+  const values = new Map(), commands = [];
+  const document = new EventTarget();
+  const window = new EventTarget();
+  window.location = new URL('https://example.invalid/card?keep=yes');
+  const { CaBabyphone } = load({
+    window, document, URL, URLSearchParams, caT: String, caEscape: String,
+    history: { replaceState(_state, _title, url) { window.location = url; } },
+    localStorage: {
+      setItem: (key, value) => values.set(key, value),
+      getItem: key => values.get(key),
+      removeItem: key => values.delete(key),
+    },
+    Option: class { constructor(text, value) { Object.assign(this, { text, value }); } },
+    setTimeout() {},
+  });
+  const create = (station = 'parent', id = 'owner') => {
+    const monitor = new CaBabyphone({
+      _stationId: station, _stations: [], _hass: { connection: new EventTarget(), user: { id } },
+    });
+    monitor.panel = () => {
+      const fields = { select: { replaceChildren() {}, add() {} } };
+      return { querySelector: key => fields[key] ??= {}, close() {} };
+    };
+    monitor.send = async (action, data) => {
+      commands.push({ action, ...data });
+      return { phones: [{ service: 'mobile_app_test', name: 'Test' }] };
+    };
+    return monitor;
+  };
+  return { values, commands, create, document, window };
+}
+
+test('standby, page cache, app restart and WS registration resume only the remembered viewer', async () => {
+  const { values, commands, create, document, window } = viewerFixture();
+  const monitor = create();
+  await monitor.watch('cam', 'live');
+  const resume = { action: 'resume', source: 'cam', token: 'live', video: false };
+  assert.deepEqual(JSON.parse([...values.values()][0]), { source: 'cam', token: 'live' });
+  assert.equal(commands.length, 1);
+  document.hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  await monitor.reconnect();
+  assert.equal(commands.length, 1);
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.deepEqual(commands[1], resume);
+  assert.equal(monitor.session.status.textContent, 'Verbinde wieder …');
+  window.dispatchEvent(new Event('pagehide'));
+  assert.equal(monitor.session, null);
+  assert.equal(values.size, 1);
+  window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+  assert.deepEqual(commands.at(-1), resume);
+  monitor.destroy();
+  commands.length = 0;
+  for (const other of [create('other'), create('parent', 'other')]) {
+    await other.reconnect();
+    other.destroy();
+  }
+  assert.equal(commands.length, 0);
+  const reopened = create();
+  await reopened.reconnect();
+  reopened.connection.dispatchEvent(new Event('disconnected'));
+  reopened.card._hass.connection = new EventTarget();
+  await reopened.reconnect();
+  assert.equal(reopened.connection, reopened.card._hass.connection);
+  assert.deepEqual(commands, [resume, resume]);
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.deepEqual(commands, [resume, resume, resume]);
+  await reopened.event({ action: 'stop', token: 'live' });
+  assert.equal(values.size, 0);
+  assert.equal(reopened.session, null);
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(commands.length, 3);
+});
+
+test('a sleeping sender or network error keeps the token, revocation and manual close clear it', async () => {
+  const { create, values, document } = viewerFixture();
+  const monitor = create();
+  await monitor.watch('cam', 'live');
+  monitor.send = async () => 'offline';
+  await monitor.reconnect();
+  assert.equal(monitor.session.status.textContent, 'Sender getrennt');
+  monitor.send = async () => { throw Error(); };
+  await monitor.reconnect();
+  assert.equal(values.size, 1);
+  monitor.send = async () => false;
+  await monitor.reconnect();
+  assert.equal(values.size, 0);
+  assert.equal(monitor.session, null);
+  monitor.send = async () => true;
+  await monitor.watch('cam', 'live');
+  monitor.close();
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(values.size, 0);
+  assert.equal(monitor.session, null);
+});
+
+test('push is opt-in and its link opens the authorized monitor after explicit close', async () => {
+  const { create, commands, window } = viewerFixture();
+  const monitor = create();
+  await monitor.watch('cam', 'live');
+  const select = monitor.session.panel.querySelector('select');
+  assert.equal(select.value, '');
+  select.value = 'mobile_app_test';
+  await select.onchange();
+  assert.deepEqual(commands.at(-1), { action: 'watch', source: 'cam', token: 'live', phone: 'mobile_app_test' });
+  monitor.close();
+  const link = 'a'.repeat(32);
+  window.location.searchParams.set('ca_babyphone', link);
+  const send = monitor.send;
+  monitor.send = async (action, data) => {
+    if (action !== 'list') return send(action, data);
+    assert.deepEqual({ ...data }, { link });
+    return { cam: 'live' };
+  };
+  window.dispatchEvent(new Event('location-changed'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(window.location.search, '?keep=yes');
+  assert.deepEqual(commands.at(-1), { action: 'resume', source: 'cam', token: 'live', video: false });
+  monitor.close();
+  window.location.searchParams.set('ca_babyphone', link);
+  monitor.send = async () => ({});
+  await monitor.reconnect();
+  assert.equal(monitor.session, null);
+});
+
+test('the sender can revoke a sleeping viewer without interrupting another viewer', async () => {
+  const { CaBabyphone } = load({
+    document: { createElement: () => ({}) }, caT: String,
+  });
+  const monitor = new CaBabyphone({ _stations: [{ station_id: 'a', name: 'A' }] });
+  const buttons = [];
+  const list = { append: button => buttons.push(button) };
+  monitor.session = { token: 'live', panel: { querySelector: () => list } };
+  const commands = [];
+  monitor.send = async (action, data) => commands.push({ action, ...data });
+  monitor.peers.set('b', {});
+  await monitor.event({
+    action: 'viewers', token: 'live',
+    viewers: [{ station: 'a', sleeping: true }, { station: 'b', sleeping: false }],
+  });
+  assert.match(list.innerHTML, /Gemerkte Geräte/);
+  assert.equal(buttons[0].textContent, 'A · Schläft · Entfernen');
+  await buttons[0].onclick();
+  assert.deepEqual(commands, [{ action: 'leave', peer: 'a', token: 'live' }]);
+  assert.ok(monitor.peers.has('b'));
 });
