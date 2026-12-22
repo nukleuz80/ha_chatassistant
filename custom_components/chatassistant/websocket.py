@@ -23,7 +23,7 @@ from homeassistant.components.websocket_api.decorators import (
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant
 
-from .babyphone import OPTIONS as BABYPHONE_OPTIONS, SERVER_MESSAGE
+from .babyphone import OPTIONS as BABYPHONE_OPTIONS, SERVER_MESSAGE, BabyphoneStreamView
 from .const import CONF_DOORBELL_PROFILES, DOMAIN
 from .door_flow import (
     FlowError,
@@ -208,6 +208,7 @@ async def ws_babyphone_server(
 
 def async_setup_websocket(hass: HomeAssistant) -> None:
     """Register all ChatAssistant WebSocket commands."""
+    hass.http.register_view(BabyphoneStreamView(hass))
     commands = [
         ws_door_flow,
         ws_door_settings,

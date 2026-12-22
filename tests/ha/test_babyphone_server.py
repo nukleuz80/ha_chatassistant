@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
+import pytest
 from test_babyphone import command
 from test_live_call_log import _setup
 from test_live_transcripts import Card, _card
 
 from custom_components.chatassistant.binary_sensor import BabyphoneSensor
+from homeassistant.auth.models import Credentials
+from homeassistant.const import HASSIO_USER_NAME
 from homeassistant.core import HomeAssistant
 
 WS = "chatassistant/babyphone_server"
@@ -122,6 +126,8 @@ async def test_server_access(
         {**REGISTER, "phones": ["other"]},
         {**REGISTER, "camera": "switch.test"},
         {**REGISTER, "targets": [{"station_id": "test", "user_id": "bad"}]},
+        {**REGISTER, "targets": [{"name": "  "}]},
+        {**REGISTER, "targets": [{"name": "test", "station_id": "extra"}]},
         {**REGISTER, "url": "private"},
         {**HIT, "score": 1.1},
         {**HIT, "seconds": 1},
@@ -144,3 +150,122 @@ async def test_server_access(
     assert await send(app, UP)
     assert await send(app, HIT)
     await app.ws.close()
+
+
+@pytest.mark.parametrize("name", ["  HA_LOGIN ", "Display Example"])
+async def test_named_viewers(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_read_only_user: Any,
+    hass_read_only_access_token: str,
+    name: str,
+) -> None:
+    """Resolve names once, then authorize current and future station accounts."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    hass_admin_user.name = "Display Example"
+    hass_admin_user.credentials.append(
+        Credentials("homeassistant", None, {"username": "ha_login"})
+    )
+    hass_read_only_user.name = "Ambiguous"
+    hass_admin_user.credentials.append(
+        Credentials("homeassistant", None, {"username": "ambiguous"})
+    )
+    app = Card(await hass_ws_client(), "")
+    first = await _card(hass_ws_client, "first", "First")
+    second = await _card(hass_ws_client, "second", "Second")
+    guest = await _card(
+        lambda: hass_ws_client(access_token=hass_read_only_access_token),
+        "guest",
+        "Guest",
+    )
+    targets = [
+        {"name": "unknown"},
+        {"name": name},
+        {"name": "Ambiguous"},
+        {"station_id": "second", "user_id": hass_admin_user.id},
+        {"station_id": "late", "user_id": hass_read_only_user.id},
+    ]
+    config = {**REGISTER, "targets": targets, "camera": "camera.test"}
+    assert await send(app, config) == {"weights": None, "skipped_targets": [1, 3]}
+    assert await send(app, UP)
+    hass_admin_user.name = "Renamed"
+    late = await _card(hass_ws_client, "late", "Late")
+    token = (await command(first, "list"))[SOURCE]
+    invoke = {"source": SOURCE, "token": token}
+    assert not await command(guest, "list")
+    assert not await command(guest, "watch", **invoke)
+    with patch.object(hass_admin_user.permissions, "check_entity", return_value=False):
+        assert not await command(late, "list")
+        assert not await command(late, "watch", **invoke)
+    station = manager.get_station("late")
+    with patch.object(station, "subscription_id", None):
+        assert not await command(late, "list")
+    assert await send(app, HIT)
+    for card in (first, second, late):
+        assert await command(card, "list") == {SOURCE: token}
+        assert len([e for e in card.of("babyphone") if e["action"] == "alert"]) == 1
+        assert await command(card, "watch", **invoke)
+    assert not guest.of("babyphone")
+    # The second account has an explicit grant for this station only.
+    # It must start its own viewer instead of inheriting the previous phone.
+    await late.ws.close()
+    await hass.async_block_till_done()
+    replacement = await _card(
+        lambda: hass_ws_client(access_token=hass_read_only_access_token),
+        "late",
+        "Replacement",
+    )
+    assert await command(replacement, "list") == {SOURCE: token}
+    assert not await command(replacement, "resume", **invoke)
+    assert await command(replacement, "watch", **invoke)
+    await app.ws.close()
+    await hass.async_block_till_done()
+    assert not await command(replacement, "list")
+
+
+async def test_camera_source(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_client: Any,
+    hass_admin_user: Any,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The source stays off the socket and is scoped to the app session."""
+    await _setup(hass)
+    app = Card(await hass_ws_client(), "")
+    client = await hass_client()
+    path = "/api/chatassistant/babyphone/stream"
+    config = {**REGISTER, "camera": "camera.test"}
+    assert (await client.post(path, data="invalid")).status == 403
+    hass_admin_user.system_generated = True
+    hass_admin_user.name = HASSIO_USER_NAME
+    result = await send(app, config)
+    key = result["stream_key"]
+    assert key and set(result) == {"stream_key", "weights"}
+    assert (await client.post(path, data="invalid")).status == 404
+    with patch.object(hass_admin_user.permissions, "check_entity", return_value=False):
+        assert (await client.post(path, data=key)).status == 403
+    url = "rtsp://camera.example/private"
+    assert (await client.post(path, data=key)).status == 503
+    hass.config.components.add("camera")
+    source = AsyncMock(side_effect=[url, None, ValueError(url)])
+    with patch.dict(
+        "sys.modules",
+        {
+            "homeassistant.components.camera": SimpleNamespace(
+                async_get_stream_source=source
+            )
+        },
+    ):
+        response = await client.post(path, data=key)
+        assert response.status == 200 and await response.text() == url
+        assert response.headers["Cache-Control"] == "no-store"
+        source.assert_awaited_once_with(hass, config["camera"])
+        assert (await client.post(path, data=key)).status == 404
+        assert (await client.post(path, data=key)).status == 503
+    assert url not in caplog.text
+    await app.ws.close()
+    await hass.async_block_till_done()
+    assert (await client.post(path, data=key)).status == 404

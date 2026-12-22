@@ -1,13 +1,13 @@
 name: "Babyphone (ChatAssistant)"
 description: "Weinen lokal im Kameraton erkennen und über ChatAssistant melden"
-version: "0.1.0"
+version: "0.2.0"
 slug: "chatassistant_babyphone"
 url: "https://github.com/nukleuz80/ha_chatassistant/tree/beta/addon/babyphone"
 arch:
   - amd64
   - aarch64
 startup: application
-boot: manual
+boot: auto
 homeassistant_api: true
 host_network: true
 options:
@@ -15,13 +15,14 @@ options:
 schema:
   streams:
     - name: str
-      url: password
+      camera: str?
+      url: password?
       sensitivity: list(low|medium|high)?
       duration: int(2,30)?
-      camera: str?
       targets:
-        - station_id: str
-          user_id: str
+        - name: str?
+          station_id: str?
+          user_id: str?
       phones:
         - str
       watch: str?

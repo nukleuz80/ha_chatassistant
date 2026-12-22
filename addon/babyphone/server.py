@@ -20,19 +20,21 @@ from media import PACKET, Viewers, local
 
 _LOGGER = logging.getLogger(__name__)
 WS = "ws://supervisor/core/websocket"
+STREAM = "http://supervisor/core/api/chatassistant/babyphone/stream"
 
 
 def registration(config: dict[str, Any]) -> dict[str, Any]:
     """Only these options may cross the socket. Never forward the URL."""
+    targets = [
+        {key: item[key] for key in ("name", "station_id", "user_id") if item.get(key)}
+        for item in config.get("targets", [])
+    ]
     return {
         "action": "register",
+        **({"targets": targets} if targets else {}),
         "duration": config.get("duration", 2),
         "sensitivity": config.get("sensitivity", "medium"),
-        **{
-            k: config[k]
-            for k in ("targets", "phones", "watch", "camera")
-            if config.get(k)
-        },
+        **{k: config[k] for k in ("phones", "watch", "camera") if config.get(k)},
     }
 
 
@@ -122,6 +124,7 @@ class Station:
         self.options = registration(config)
         self.viewers = Viewers(http, config.get("camera"))
         self.personal: Head | None = None
+        self.stream_key: str | None = None
         self.ids = count(1)
         self.ws: aiohttp.ClientWebSocketResponse
 
@@ -149,7 +152,16 @@ class Station:
                 reply = await ws.receive_json()
                 if not reply.get("success") or not reply["result"]:
                     raise ConnectionError
-                self.personal = Head.load(reply["result"]["weights"])
+                result = reply["result"]
+                self.personal = Head.load(result["weights"])
+                self.stream_key = result.get("stream_key")
+                for index in result.get("skipped_targets", []):
+                    _LOGGER.warning(
+                        "Stream %d, target %d skipped: unknown or ambiguous "
+                        "HA username or display name",
+                        self.config.get("index", 1),
+                        index,
+                    )
             try:
                 async with asyncio.TaskGroup() as tasks:
                     tasks.create_task(self.listen())
@@ -189,6 +201,37 @@ class Station:
                     await self.viewers.drop(peer)
         raise ConnectionError
 
+    async def audio(self) -> AsyncGenerator[bytes]:
+        """Resolve again after interruptions. Never mix sources in one window."""
+        fallback = self.config.get("url")
+        if self.stream_key:
+            started = False
+            try:
+                async with (
+                    asyncio.timeout(12),
+                    self.http.post(
+                        STREAM, data=self.stream_key, allow_redirects=False
+                    ) as response,
+                ):
+                    if response.status != 200:
+                        raise ConnectionError
+                    url = await response.text()
+                async with aclosing(packets(url)) as stream:
+                    async for packet in stream:
+                        started = True
+                        yield packet
+                if started:
+                    return
+            except (aiohttp.ClientError, OSError, EOFError, ValueError, RuntimeError):
+                if started or not fallback:
+                    raise
+                _LOGGER.warning("Camera audio unavailable, trying configured fallback")
+        if not fallback:
+            raise ConnectionError
+        async with aclosing(packets(fallback)) as stream:
+            async for packet in stream:
+                yield packet
+
     async def listen(self) -> None:
         delay = 1
         while True:
@@ -197,7 +240,7 @@ class Station:
             last = refresh = 0.0
             head = self.personal
             try:
-                async with aclosing(packets(self.config["url"])) as stream:
+                async with aclosing(self.audio()) as stream:
                     async for window in windows(stream, self.viewers):
                         if head is not self.personal:
                             head = self.personal
@@ -218,7 +261,13 @@ class Station:
                             await self.send(
                                 action="noise", score=hit[0], seconds=hit[1]
                             )
-            except (OSError, EOFError, ValueError, RuntimeError) as err:
+            except (
+                aiohttp.ClientError,
+                OSError,
+                EOFError,
+                ValueError,
+                RuntimeError,
+            ) as err:
                 _LOGGER.warning("Stream interrupted (%s)", type(err).__name__)
             if ready:
                 await self.send(action="status", ready=False)
@@ -248,18 +297,19 @@ async def main(streams: list[dict[str, Any]], token: str) -> None:
         aiohttp.ClientSession(headers={"Authorization": f"Bearer {token}"}) as http,
         asyncio.TaskGroup() as tasks,
     ):
-        for config in streams:
+        for index, config in enumerate(streams, 1):
             name = config["name"]
             options = registration(config)
             if (
                 not re.fullmatch(r"\w[\w .-]{0,47}", name)
                 or name in names
+                or not (config.get("camera") or config.get("url"))
                 or options["sensitivity"] not in THRESHOLDS
                 or not 2 <= options["duration"] <= 30
             ):
                 raise ValueError
             names.add(name)
-            tasks.create_task(run(http, config, token))
+            tasks.create_task(run(http, {**config, "index": index}, token))
 
 
 if __name__ == "__main__":

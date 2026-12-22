@@ -12,7 +12,7 @@ from classifier import HOP, ROOT, WINDOW, YAMNET, Classifier, Detector, Head
 from media import PACKET, Viewers
 import numpy as np
 import pytest
-from server import Station, local_url, registration, windows
+from server import Station, local_url, registration, run, windows
 
 
 def test_assets_and_scores(tmp_path: Path) -> None:
@@ -150,12 +150,17 @@ def test_local_peer() -> None:
         asyncio.run(check())
 
 
-def test_supervisor_session() -> None:
+def test_supervisor_session(caplog: pytest.LogCaptureFixture) -> None:
     """Exercise auth, registration, weights, status, a real score and reset."""
     from aiohttp import web
     from aiohttp.test_utils import TestServer
 
     evidence: list[dict[str, object]] = []
+    url = "rtsp://camera.example/private"
+
+    async def stream(request: web.Request) -> web.Response:
+        assert await request.text() == "session"
+        return web.Response(text=url)
 
     async def supervisor(request: web.Request) -> web.WebSocketResponse:
         socket = web.WebSocketResponse()
@@ -166,9 +171,19 @@ def test_supervisor_session() -> None:
         register = await socket.receive_json()
         assert register["type"] == "chatassistant/babyphone_server"
         assert register["name"] == "Test" and "url" not in register["data"]
+        assert register["data"]["camera"] == "camera.test"
+        assert register["data"]["targets"] == [{"name": "unknown_example"}]
         weights = {"model": YAMNET, "kernel": [1] * 1024, "bias": 32767}
         await socket.send_json(
-            {"type": "result", "success": True, "result": {"weights": weights}}
+            {
+                "type": "result",
+                "success": True,
+                "result": {
+                    "weights": weights,
+                    "stream_key": "session",
+                    "skipped_targets": [1],
+                },
+            }
         )
         for _ in range(2):
             evidence.append((await socket.receive_json())["data"])
@@ -182,17 +197,27 @@ def test_supervisor_session() -> None:
     async def check() -> None:
         app = web.Application()
         app.router.add_get("/ws", supervisor)
+        app.router.add_post("/stream", stream)
         async with TestServer(app) as api, aiohttp.ClientSession() as http:
-            station = Station(http, {"name": "Test", "url": "private"}, Classifier())
+            config = {
+                "name": "Test",
+                "camera": "camera.test",
+                "targets": [{"name": "unknown_example", "station_id": ""}],
+            }
+            station = Station(http, config, Classifier())
             pcm = bytes(2 * (WINDOW + HOP * 2))
             with (
                 patch("server.WS", str(api.make_url("/ws"))),
-                patch("server.packets", side_effect=lambda _: chunks(pcm)),
+                patch("server.STREAM", str(api.make_url("/stream"))),
+                patch("server.packets", side_effect=lambda _: chunks(pcm)) as decode,
                 patch("server.monotonic", return_value=2.0),
                 pytest.raises(ExceptionGroup) as failure,
             ):
                 await asyncio.wait_for(station.connect("test"), 15)
             assert isinstance(failure.value.exceptions[0], ConnectionError)
+            decode.assert_called_once_with(url)
+            assert "Stream 1, target 1 skipped" in caplog.text
+            assert "unknown_example" not in caplog.text and url not in caplog.text
             assert station.personal is None
             assert evidence == [
                 {"action": "status", "ready": True},
@@ -239,5 +264,93 @@ def test_camera_mjpeg(boundary: str) -> None:
             finally:
                 track.stop()
             assert track.response and track.response.closed
+
+    asyncio.run(check())
+
+
+def test_stream_fallback(caplog: pytest.LogCaptureFixture) -> None:
+    """Retry HA first and fall back only before receiving audio."""
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+
+    fallback = "rtsp://fallback.example/private"
+    camera = "rtsp://camera.example/private"
+    responses = iter([404, 200, 200])
+    attempts: list[str] = []
+
+    async def stream(request: web.Request) -> web.Response:
+        return web.Response(status=next(responses), text=camera)
+
+    async def decode(url: str) -> AsyncIterator[bytes]:
+        attempts.append(url)
+        if url == camera:
+            if len(attempts) > 3:
+                yield b"primary"
+            raise OSError(url)
+        yield b"fallback"
+
+    async def check() -> None:
+        app = web.Application()
+        app.router.add_post("/stream", stream)
+        async with TestServer(app) as api, aiohttp.ClientSession() as http:
+            config = {"name": "Test", "camera": "camera.test", "url": fallback}
+            station = Station(http, config, Classifier())
+            station.stream_key = "session"
+            with (
+                patch("server.STREAM", str(api.make_url("/stream"))),
+                patch("server.packets", new=decode),
+            ):
+                for _ in range(2):
+                    assert [p async for p in station.audio()] == [b"fallback"]
+                stream_audio = station.audio()
+                assert await anext(stream_audio) == b"primary"
+                with pytest.raises(OSError):
+                    await anext(stream_audio)
+                assert attempts == [fallback, camera, fallback, camera]
+            assert camera not in caplog.text and fallback not in caplog.text
+
+    asyncio.run(check())
+
+
+def test_registration_backoff() -> None:
+    """Each socket failure must lead to fresh authentication and registration."""
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+
+    registrations: list[dict[str, object]] = []
+    config = {"name": "Test", "camera": "camera.test"}
+
+    async def supervisor(request: web.Request) -> web.WebSocketResponse:
+        socket = web.WebSocketResponse()
+        await socket.prepare(request)
+        await socket.send_json({"type": "auth_required"})
+        assert (await socket.receive_json())["access_token"] == "test"
+        await socket.send_json({"type": "auth_ok"})
+        registrations.append((await socket.receive_json())["data"])
+        await socket.send_json(
+            {"type": "result", "success": True, "result": {"weights": None}}
+        )
+        await socket.close()
+        return socket
+
+    async def listen(station: Station) -> None:
+        await asyncio.Event().wait()
+
+    async def check() -> None:
+        app = web.Application()
+        app.router.add_get("/ws", supervisor)
+        async with TestServer(app) as api, aiohttp.ClientSession() as http:
+            with (
+                patch("server.WS", str(api.make_url("/ws"))),
+                patch.object(Station, "listen", new=listen),
+                patch(
+                    "server.asyncio.sleep",
+                    side_effect=[None, None, asyncio.CancelledError],
+                ) as sleep,
+                pytest.raises(asyncio.CancelledError),
+            ):
+                await asyncio.wait_for(run(http, config, "test"), 15)
+            assert registrations == [registration(config)] * 3
+            assert [c.args for c in sleep.await_args_list] == [(1,), (2,), (4,)]
 
     asyncio.run(check())
