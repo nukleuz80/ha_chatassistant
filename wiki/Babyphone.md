@@ -11,6 +11,8 @@ Mit dem Babyphone wird ein Tablet oder Handy mit Kamera zum Babyphone. Du siehst
 3. Tippe auf **Babyphone starten** und erlaube Kamera und Mikrofon.
 4. Öffne auf dem Elterngerät **Babyphone → Ansehen und hören**.
 
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_babyphone_mobile.png" alt="Startdialog des Babyphones mit Stationen, Geräuschen und Startknopf" width="300">
+
 Lass die Karte im Kinderzimmer im Vordergrund und das Gerät entsperrt. Teste Ton und Alarm, bevor du dich darauf verlässt. Manche Browser spielen Ton erst nach einem Tipp auf den Bildschirm ab.
 
 Bild und Ton laufen direkt zwischen den Geräten. Nach Standby oder einem Neuladen verbindet sich das Elterngerät von selbst wieder, bis du das Babyphone stoppst. Ein Alarm-Push öffnet die Live-Ansicht.
@@ -24,6 +26,8 @@ Für jedes Geräusch gibt es einen Binärsensor für deine Automationen. Beispie
 ## Bildschirmschoner
 
 Unter **Feineinstellungen → Bildschirmschoner** stellst du ein, was das Gerät im Kinderzimmer zeigt. Nach der eingestellten Zeit zeigt das Gerät einen dunklen Sternenhimmel oder den Mond. Die Helligkeit ist einstellbar, 0 Sekunden schaltet ihn aus.
+
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_babyphone_screensaver_mobile.png" alt="Bildschirmschoner mit Sternenhimmel und eingeblendeter Steuerleiste" width="300">
 
 ## Einschlafmusik
 
@@ -45,6 +49,8 @@ Mit **Mit dem Babyphone starten** beginnt die Musik von selbst. Sonst tippst du 
 4. Schalte bei Bedarf **Zufällige Reihenfolge** und **Wiederholen** ein. Ohne **Wiederholen** endet die Musik nach dem letzten Titel.
 
 Gespielt werden nur Audiodateien direkt im Ordner, Unterordner nicht. Neue Titel sind beim nächsten Start dabei.
+
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_babyphone_music_mobile.png" alt="Einschlafmusik mit eigenem Ordner, zufälliger Reihenfolge, Lautstärke und Timer" width="300">
 
 ### Lautsprecher und Spotify
 

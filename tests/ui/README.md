@@ -34,7 +34,7 @@ Falls Chromium in einer isolierten Entwicklungsumgebung mit `No usable sandbox` 
 
 ## Doku-Screenshots
 
-`capture-doc-screenshots.mjs` erzeugt die Bilder `images/doc_*.png` und `images/en/doc_*.png` für README und Wiki, je Desktop und Handy. Vorabversionen wie `-rc.23` erscheinen in den Bildern als `1.0.0`. Auf dem Handy prüft das Skript, dass nichts seitlich übersteht.
+`capture-doc-screenshots.mjs` erzeugt die Bilder `images/doc_*.png` und `images/en/doc_*.png` für README und Wiki, je Desktop und Handy (Babyphone nur Handy). Vorabversionen wie `-rc.23` erscheinen in den Bildern als `1.0.0`. Auf dem Handy prüft das Skript, dass nichts seitlich übersteht.
 
 ```sh
 cd tests/ui
@@ -42,4 +42,4 @@ node capture-doc-screenshots.mjs
 CA_DOC_ONLY=doorbell node capture-doc-screenshots.mjs   # nur eine Gruppe
 ```
 
-Gruppen: `start`, `chat`, `call`, `incoming`, `doorbell`, `camera`, `babyphone`, `reachability`, `screen-share`.
+Gruppen: `start`, `chat`, `call`, `incoming`, `doorbell`, `camera`, `babyphone`, `babyphone-music`, `babyphone-screensaver`, `reachability`, `screen-share`.

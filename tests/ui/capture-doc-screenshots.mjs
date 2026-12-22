@@ -255,10 +255,38 @@ async function startDemoVideoCall(page, { partnerShares = false } = {}) {
 }
 
 // CA_DOC_ONLY renders one group: start, chat, call, incoming, doorbell, camera,
-// babyphone, reachability or screen-share.
+// babyphone, babyphone-music, babyphone-screensaver, reachability or screen-share.
 const only = process.env.CA_DOC_ONLY;
 const wants = (group) => !only || only === group;
 const inDock = (selector) => `chatassistant-dock >>> ${selector}`;
+
+// The baby monitor dialog lives in its own host next to the card.
+const inDialog = (selector) => `>>> .ca-baby ${selector}`;
+
+// Opens the start dialog with answers for the baby monitor and a small media library.
+async function openBabyphone(page, lang) {
+  await page.evaluate((host, english) => {
+    const hass = document.querySelector(host)._hass;
+    const { callWS } = hass;
+    const folder = {
+      title: english ? 'Bedtime songs' : 'Einschlaflieder', can_expand: true, can_play: false,
+      media_class: 'directory', media_content_id: 'media-source://media_source/local/sleep', media_content_type: '',
+    };
+    const tracks = (english ? ['Good night', 'Little star'] : ['Gute Nacht', 'Kleiner Stern']).map((title, i) => ({
+      title, can_expand: false, can_play: true, media_class: 'music',
+      media_content_id: `${folder.media_content_id}/${i}.mp3`, media_content_type: 'audio/mpeg',
+    }));
+    hass.callWS = async (message) => {
+      if (message.type === 'chatassistant/babyphone') return message.action === 'list' ? {} : true;
+      if (message.type === 'media_source/browse_media') {
+        return message.media_content_id ? { ...folder, children: tracks } : { title: 'Media', children: [folder] };
+      }
+      return callWS(message);
+    };
+  }, cardSelector, lang === 'en');
+  await page.click(inCard('#btnBabyphone'));
+  await page.waitForSelector(inDialog('form'), { visible: true });
+}
 
 const scenes = {
   start: { name: 'doc_start' },
@@ -297,6 +325,7 @@ const scenes = {
   doorbell: {
     name: 'doc_doorbell_popup',
     query: '&doorbell',
+    desktopHeight: 1100, // the whole pop-up including its close button
     async show(page) {
       await page.evaluate(() => window.uiMock.ringDoorbell());
       await page.waitForSelector(inDock('#dockDoorbell .doorbell-panel'), { visible: true });
@@ -319,9 +348,44 @@ const scenes = {
   },
   babyphone: {
     name: 'doc_babyphone',
-    async show(page) {
-      await page.click(inCard('#btnBabyphone'));
-      await page.waitForSelector('>>> .baby-body form', { visible: true });
+    mobileOnly: true,
+    show: openBabyphone,
+  },
+  'babyphone-music': {
+    name: 'doc_babyphone_music',
+    mobileOnly: true,
+    async show(page, lang) {
+      await openBabyphone(page, lang);
+      await page.click(inDialog('.fine > summary'));
+      await page.click(inDialog('.night-options:has([name="source"]) > summary'));
+      await page.select(inDialog('[name="source"]'), 'library');
+      await page.click(inDialog('[data-browse]'));
+      await page.waitForSelector(inDialog('[data-media-list] button'));
+      // Open the folder, then choose it as a whole.
+      await page.click(inDialog('[data-media-list] button'));
+      await page.waitForSelector(inDialog('[data-media-list] button:nth-of-type(3)'));
+      await page.click(inDialog('[data-media-list] button:nth-of-type(2)'));
+      for (const name of ['music', 'shuffle', 'repeat', 'duck']) {
+        const toggle = inDialog(`[name="${name}"]`);
+        if (!await page.$eval(toggle, (el) => el.checked)) await page.click(toggle);
+      }
+      await page.$eval(inDialog('.night-options:has([name="source"]) > summary'), (el) => {
+        el.scrollIntoView({ block: 'start' });
+        el.getRootNode().activeElement?.blur();
+      });
+    },
+  },
+  'babyphone-screensaver': {
+    name: 'doc_babyphone_screensaver',
+    mobileOnly: true,
+    async show(page, lang) {
+      await useDemoCamera(page);
+      await openBabyphone(page, lang);
+      await page.click(inDialog('form [type="submit"]'));
+      await page.waitForSelector(inDialog('[data-saver]:not([disabled])'), { visible: true });
+      await page.click(inDialog('[data-saver]'));
+      await page.click(inDialog('[data-sky]'));
+      await page.waitForSelector(inDialog('[data-controls]'), { visible: true });
     },
   },
 };
@@ -330,9 +394,11 @@ try {
   for (const [group, scene] of Object.entries(scenes).filter(([key]) => wants(key))) {
     for (const lang of ['de', 'en']) {
       for (const [vpName, vp] of Object.entries(viewports)) {
+        if (scene.mobileOnly && vpName !== 'mobile') continue;
         const context = await browser.createBrowserContext();
         const page = await context.newPage();
-        await openDemo(page, vp, lang, scene.query);
+        const height = vpName === 'desktop' && scene.desktopHeight || vp.height;
+        await openDemo(page, { ...vp, height }, lang, scene.query);
         await scene.show?.(page, lang);
         await saveShot(page, `${lang === 'en' ? 'en/' : ''}${scene.name}_${vpName}`, vpName);
         await context.close();
