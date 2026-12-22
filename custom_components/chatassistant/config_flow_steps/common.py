@@ -167,17 +167,17 @@ class _CardPlacementMixin(_FormNavigation, ConfigEntryBaseFlow):
             return self._card_finish(panel, False)
         dashboards = await _cf.async_list_dashboards(self.hass)
         panel_on = self._card_panel_on()
-        options = [
-            SelectOptionDict(value="panel_off" if panel_on else "panel", label="panel")
-        ]
+        default = "panel_keep" if panel_on else "panel"
+        options = [SelectOptionDict(value=default, label=default)]
         options += [
             SelectOptionDict(value=f"dash:{key}", label=f"📋 {title}")
             for key, title in dashboards.items()
         ]
-        options.append(SelectOptionDict(value="none", label="none"))
+        last = "panel_off" if panel_on else "none"
+        options.append(SelectOptionDict(value=last, label=last))
         schema = vol.Schema(
             {
-                vol.Required("place", default=options[0]["value"]): SelectSelector(
+                vol.Required("place", default=default): SelectSelector(
                     SelectSelectorConfig(
                         options=options,
                         mode=SelectSelectorMode.LIST,
@@ -186,11 +186,7 @@ class _CardPlacementMixin(_FormNavigation, ConfigEntryBaseFlow):
                 )
             }
         )
-        return self.async_show_form(
-            step_id="card",
-            data_schema=schema,
-            description_placeholders={"count": str(len(dashboards))},
-        )
+        return self.async_show_form(step_id="card", data_schema=schema)
 
     async def async_step_card_view(
         self, user_input: dict[str, Any] | None = None

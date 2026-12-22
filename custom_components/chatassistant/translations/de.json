@@ -217,7 +217,7 @@
       },
       "card": {
         "title": "ChatAssistant-Karte anzeigen",
-        "description": "Wo soll die Karte erscheinen? Am einfachsten ist eine eigene Seite in der Seitenleiste. Du kannst die Karte auch oben in eine Ansicht eines deiner {count} Dashboards einfügen. Angeboten werden nur Dashboards, die in der Oberfläche bearbeitet werden; YAML-Dashboards und die automatische Übersicht bleiben unangetastet. Das lässt sich später in den Optionen ändern.",
+        "description": "Wo soll die Karte erscheinen? Am einfachsten ist eine eigene Seite in der Seitenleiste. Bei Dashboards, die du in der Oberfläche bearbeiten kannst, lässt sich die Karte auch oben in einer Ansicht einfügen. YAML-Dashboards und die automatische Übersicht bleiben unverändert. Du kannst die Auswahl später in den Optionen ändern.",
         "data": {
           "place": "Ort"
         },
@@ -1143,7 +1143,7 @@
       },
       "card": {
         "title": "ChatAssistant-Karte anzeigen",
-        "description": "Wo soll die Karte erscheinen? Am einfachsten ist eine eigene Seite in der Seitenleiste. Du kannst die Karte auch oben in eine Ansicht eines deiner {count} Dashboards einfügen. Angeboten werden nur Dashboards, die in der Oberfläche bearbeitet werden; YAML-Dashboards und die automatische Übersicht bleiben unangetastet. Das lässt sich später in den Optionen ändern.",
+        "description": "Wo soll die Karte erscheinen? Am einfachsten ist eine eigene Seite in der Seitenleiste. Bei Dashboards, die du in der Oberfläche bearbeiten kannst, lässt sich die Karte auch oben in einer Ansicht einfügen. YAML-Dashboards und die automatische Übersicht bleiben unverändert. Du kannst die Auswahl später in den Optionen ändern.",
         "data": {
           "place": "Ort",
           "back": "↩ Zurück"
@@ -1549,6 +1549,7 @@
     "card_place": {
       "options": {
         "panel": "🧭 Eigene Seite „ChatAssistant“ in der Seitenleiste",
+        "panel_keep": "Seite „ChatAssistant“ in der Seitenleiste behalten",
         "panel_off": "🧭 Seite „ChatAssistant“ aus der Seitenleiste entfernen",
         "none": "Nein, die Karte füge ich selbst ein"
       }

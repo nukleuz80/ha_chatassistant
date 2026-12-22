@@ -48,7 +48,7 @@ In **Show the ChatAssistant card**, choose one of the following under **Place**.
 - **📋 Dashboard** – Select a dashboard by name. In **Choose the view**, select the **View**. The card appears at the top. If the view uses sections, the card gets its own section. Only dashboards edited in the UI are listed. YAML dashboards and the automatic overview stay unchanged. This is why the option is missing at first in a new Home Assistant.
 - **No, I will add the card myself** skips placement. The [manual placement instructions](Quick-Start#2-add-the-card-to-a-dashboard) include a YAML example.
 
-Later, use **Configure → 🏠 Intercom & card → 🧩 Show the card (sidebar page or dashboard)** to add or remove the sidebar page or add the card to more views. Check the selection there: if the page already exists, removing it from the sidebar is selected by default. Remove cards from dashboard views in the dashboard editor.
+Later, use **Configure → 🏠 Intercom & card → 🧩 Show the card (sidebar page or dashboard)** to add or remove the sidebar page or add the card to more views. Remove cards from dashboard views in the dashboard editor.
 
 ### Removing an old manual card resource
 
