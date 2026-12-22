@@ -637,7 +637,10 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Idee** | App für Android und iPhone für Nicht-HA-Benutzer (erst PWA auf Basis des Raums, dann ggf. native Hülle mit Push) | App | 💡 Idee |
 | **P3 – Technik** | Haus-Durchsage: Handy-Zuordnung liest interne Daten der Mobile-App-Integration (hass.data["mobile_app"]) – bei HA-Updates prüfen, öffentliche Schnittstelle suchen | Integration | 📋 Geplant |
 | **P1 – Sicherheit** | Nachprüfung aller Schnittstellen seit rc.2 + Bedrohungsmodell (docs/BEDROHUNGSMODELL.md); Fund: getipptes Assist umging Kinder-Sperre über Messenger per Sprache | Claude 22.12. | ✅ Erledigt `v1.0.0-rc.20` |
-| **P3 – Sicherheit** | Kinder-Messenger: Mengenbegrenzung beim Senden (Codex #503) | Integration | ⏳ In Arbeit |
+| **P3 – Sicherheit** | Kinder-Messenger: Mengenbegrenzung beim Senden (Codex #503) | Integration | ✅ Erledigt `v1.0.0-rc.23` |
+| **P2** | Babyphone: Bildschirmschoner (Sternenhimmel/Mond) und lokal erzeugte Einschlafmusik am Kinderzimmer-Tablet (#505/PR #507) | Codex | ✅ Erledigt `v1.0.0-rc.23` |
+| **P3** | Babyphone Server-Modus: eigene HA-App hört Kamerastreams ab, ohne Tablet (#506/PR #508, App 0.1.0) | Codex | ✅ Erledigt `v1.0.0-rc.23` |
+| **P2** | Babyphone-Status: grüner statt roter Punkt bei „Kamera und Mikrofon aktiv“ (Rot nur für Fehler), „Nicht stören“ ohne Rot (Jan 22.12., nach #509) | Karte | 📋 Geplant |
 | **P2** | Babyphone: Elterngerät merken, nach Standby automatisch wieder verbinden, Alarm-Push öffnet Live-Ansicht (#493, Jans Gerätetest 22.12.) | Codex | ✅ Erledigt `v1.0.0-rc.21` |
 | **P1** | Kein Ton bei Türklingel-„Zuhören“ und Babyphone „Ton an“ auf dem iPhone: Stummschalter freigeben (audioSession playback), Eufy-Ton automatisch verstärken (22.12.) | Claude | ✅ Erledigt `v1.0.0-rc.21` |
 | **P2** | Babyphone-Popup im Stil des Türklingel-Popups (#497) | Codex | ✅ Erledigt `v1.0.0-rc.22` |

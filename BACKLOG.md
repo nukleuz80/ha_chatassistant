@@ -599,7 +599,10 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Idea** | Android and iPhone app for non-HA users (PWA based on the room first, native wrapper with push later) | App | 💡 Idea |
 | **P3 – Tech** | House announcement: phone lookup reads Mobile App internals (hass.data["mobile_app"]) – check on HA updates, look for a public API | Integration | 📋 Planned |
 | **P1 – Security** | Review of all interfaces since rc.2 + threat model (docs/THREAT_MODEL.md); finding: typed Assist bypassed the child restriction via messengers by voice | Claude 22.12. | ✅ Done `v1.0.0-rc.20` |
-| **P3 – Security** | Child messenger: send rate limit (Codex #503) | Integration | ⏳ In progress |
+| **P3 – Security** | Child messenger: send rate limit (Codex #503) | Integration | ✅ Done `v1.0.0-rc.23` |
+| **P2** | Baby monitor: screensaver (starry sky/moon) and locally generated sleep music on the nursery tablet (#505/PR #507) | Codex | ✅ Done `v1.0.0-rc.23` |
+| **P3** | Baby monitor server mode: own HA app listens to camera streams, no tablet needed (#506/PR #508, app 0.1.0) | Codex | ✅ Done `v1.0.0-rc.23` |
+| **P2** | Baby monitor status: green instead of red dot for "Camera and microphone active" (red only for errors), "Do not disturb" without red (22.12., after #509) | Card | 📋 Planned |
 | **P2** | Baby monitor: remember the parent device, reconnect automatically after standby, alarm push opens the live view (#493, device test 22.12.) | Codex | ✅ Done `v1.0.0-rc.21` |
 | **P1** | No sound for doorbell "Listen" and baby monitor "Sound on" on iPhone: release the silent switch (audioSession playback), boost the quiet Eufy audio automatically (22.12.) | Claude | ✅ Done `v1.0.0-rc.21` |
 | **P2** | Baby monitor pop-up in the style of the doorbell pop-up (#497) | Codex | ✅ Done `v1.0.0-rc.22` |

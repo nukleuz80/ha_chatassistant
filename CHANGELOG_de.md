@@ -5,6 +5,17 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.23] - 2026-12-22
+
+### ✨ Neu
+- **Babyphone: Bildschirmschoner und Einschlafmusik:** Das Tablet im Kinderzimmer zeigt nach einstellbarer Zeit einen dunklen Sternenhimmel oder Mond. Auf Wunsch spielt es Spieluhr, rosa Rauschen oder Meeresrauschen mit Timer und sanftem Ausblenden – lokal erzeugt, ohne Downloads. Die Musik geht nicht ins Eltern-Audio und löst die Weinen-Erkennung nicht aus (Echounterdrückung). Einstellungen im Startdialog unter „Bildschirmschoner“ und „Einschlafmusik“.
+- **Babyphone als eigene App (Version 0.1.0):** Die neue HA-App „Babyphone (ChatAssistant)“ hört den Ton einer oder mehrerer Kameras ab, erkennt Weinen mit demselben Modell und Training wie die Karte und meldet es über die gewohnten Wege (Popup, Push, Uhr). Ein Tablet im Kinderzimmer ist dafür nicht nötig. Zuhören dürfen nur die eingetragenen Empfänger mit Leserecht auf die Kamera.
+
+### 🔒 Sicherheit
+- **Kinder-Messenger begrenzt den Versand:** Pro Kind und Kontakt höchstens 20 Nachrichten in 10 Minuten und 200 in 24 Stunden (einstellbar, 0 = aus). Danach blockiert der Versand mit einem Hinweis; in Home Assistant erscheint einmal pro Zeitraum eine Meldung ohne Nachrichtentext.
+
+---
+
 ## [1.0.0-rc.22] - 2026-12-22
 
 ### ✨ Neu

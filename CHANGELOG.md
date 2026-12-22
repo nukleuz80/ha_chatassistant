@@ -5,6 +5,17 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.23] - 2026-12-22
+
+### ✨ New
+- **Baby monitor: screensaver and sleep music:** After a set time, the nursery tablet shows a dark starry sky or moon. On request it plays a music box, pink noise or ocean waves with a timer and gentle fade-out – generated locally, no downloads. The music never reaches the parents' audio and does not trigger cry detection (echo cancellation). Settings in the start dialog under "Screensaver" and "Sleep music".
+- **Baby monitor as its own app (version 0.1.0):** The new HA app "Babyphone (ChatAssistant)" listens to the audio of one or more cameras, detects crying with the same model and training as the card and reports it through the usual paths (popup, push, watch). No tablet in the nursery needed. Only the configured recipients with read access to the camera can listen.
+
+### 🔒 Security
+- **Child messenger limits sending:** Per child and contact at most 20 messages in 10 minutes and 200 in 24 hours (configurable, 0 = off). Beyond that, sending is blocked with a notice; Home Assistant shows one notification per period without the message text.
+
+---
+
 ## [1.0.0-rc.22] - 2026-12-22
 
 ### ✨ New
