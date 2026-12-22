@@ -319,8 +319,8 @@
           "card": "🧩 Show the card (sidebar page or dashboard)",
           "reachability": "🌐 Reachability on all HA pages",
           "screen_share": "🖥️ Screen sharing",
-          "family_alerts": "🛟 Grandparents network (beta)",
           "babyphone": "👶 Baby monitor (experimental)",
+          "family_alerts": "🛟 Grandparents network (beta)",
           "cameras": "📷 Cameras",
           "init": "↩ Back"
         }
@@ -380,7 +380,8 @@
           "receive": "Receive from this friend",
           "send": "Send to this friend",
           "help": "Help button (binary sensor)",
-          "smoke": "Smoke detector (binary sensor)"
+          "smoke": "Smoke detector (binary sensor)",
+          "back": "↩ Back"
         }
       },
       "babyphone": {

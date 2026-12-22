@@ -319,8 +319,8 @@
           "card": "🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard)",
           "reachability": "🌐 Erreichbarkeit auf allen HA-Seiten",
           "screen_share": "🖥️ Bildschirmfreigabe",
-          "family_alerts": "🛟 Großeltern-Netz (Beta)",
           "babyphone": "👶 Babyphone (experimentell)",
+          "family_alerts": "🛟 Großeltern-Netz (Beta)",
           "cameras": "📷 Kameras",
           "init": "↩ Zurück"
         }
@@ -380,7 +380,8 @@
           "receive": "Von diesem Freund empfangen",
           "send": "An diesen Freund senden",
           "help": "Hilfe-Knopf (Binärsensor)",
-          "smoke": "Rauchmelder (Binärsensor)"
+          "smoke": "Rauchmelder (Binärsensor)",
+          "back": "↩ Zurück"
         }
       },
       "babyphone": {
