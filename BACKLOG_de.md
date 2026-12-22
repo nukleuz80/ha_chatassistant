@@ -646,3 +646,4 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2** | Babyphone-Popup im Stil des Türklingel-Popups (#497) | Codex | ✅ Erledigt `v1.0.0-rc.22` |
 | **P2** | Babyphone-Startdialog entschlacken: Geräusche als Chips, Rest unter „Feineinstellungen“, Startknopf unten fest (#498, nach #497) | Codex | ✅ Erledigt `v1.0.0-rc.22` |
 | **P2** | Türklingel-Push zeigt in Zeile 2, was der Besuch gesagt hat („Besuch: …“, max. 160 Zeichen, nur Handy-Push, nicht bei abgelehntem Mitschreiben) (22.12.) | Claude | ✅ Erledigt `v1.0.0-rc.21` |
+| **P2** | Einschlafmusik über Lautsprecher: Fällt das Tablet aus, spielt der Lautsprecher trotz Timer weiter; außerdem wird die vorherige Lautstärke nach dem Ende nicht wiederhergestellt (22.12.) | Karte | 📋 Geplant |
