@@ -1,6 +1,6 @@
 # Plan: Entitäten zwischen verbundenen Häusern teilen
 
-Stand 22.12.2026 · Idee von Jan (Brainstorm 50da83cc) · noch kein Issue
+Stand 22.12.2026 · Idee von Jan (Brainstorm 50da83cc) · Entscheidung Jan 22.12.: erst nach 1.0.0
 
 Zwei Home-Assistant-Häuser, die über ChatAssistant befreundet sind (HA-Freund,
 `kind == "ha"`), geben sich gegenseitig einzelne Entitäten frei. Das andere Haus

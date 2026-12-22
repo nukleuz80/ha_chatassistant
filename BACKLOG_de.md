@@ -632,5 +632,5 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – UI** | Kamera-/Klingel-Ansicht in Gruppen aufräumen (#469) | Karte | ✅ Erledigt `v1.0.0-rc.18` |
 | **P3 – Idee** | Layout-Vorlagen für ChatAssistant (Umfang offen) | Karte | 💡 Idee |
 | **P3 – Idee** | Großeltern-Netz: Hilfe-/Rauchmeldung beim Empfänger laut (Push mit kritischem Ton, Echo-Ansage) statt nur HA-Benachrichtigung (Folge #476) | Integration | 💡 Idee |
-| **P2 – Idee** | Verbundene Häuser geben sich gegenseitig Entitäten frei (lesen/steuern, Spiegel-Entitäten); Plan: docs/PLAN_entitaeten_teilen.md | Integration + Karte | 💡 Idee |
+| **P2 – Idee** | Verbundene Häuser geben sich gegenseitig Entitäten frei (lesen/steuern, Spiegel-Entitäten); Plan: docs/PLAN_entitaeten_teilen.md; erst nach 1.0.0 | Integration + Karte | 💡 Idee |
 | **P3 – Idee** | Dateitransfer zwischen zwei HA-Instanzen bei bestehender Verbindung (siehe PLAN_entitaeten_teilen.md) | Integration + Karte | 💡 Idee |
