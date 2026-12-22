@@ -48,6 +48,18 @@ Fehlt bei gespeicherten HA-Freunden deine eigene Rückadresse, zeigt Home Assist
 * **Datenschutz bei Sensoren:** Da Home-Assistant-Entitäten für alle Haushaltsmitglieder sichtbar sind, starten Online-Sensoren **persönlicher Freunde** deaktiviert – der Besitzer kann sie bei Bedarf unter *Einstellungen → Entitäten* einschalten.
 * **Freunde in der Hauskonferenz:** Über `⋯ → 👤+` lädst du bis zu drei Freunde gleichzeitig als Gäste in eine laufende Hauskonferenz ein.
 
+### Großeltern-Netz (Beta)
+
+Ein Hilfe-Knopf oder Rauchmelder in einem Haushalt meldet sich bei einem befreundeten Haushalt.
+
+1. Verbindet beide Haushalte als gemeinsame Freunde.
+2. Wähle im sendenden Haushalt unter **Konfigurieren → 🏠 Hausfunk & Karte → 🛟 Großeltern-Netz** den Freund und den Binärsensor für Hilfe-Knopf oder Rauchmelder. Schalte **An diesen Freund senden** ein.
+3. Schaltet im empfangenden Haushalt **Von diesem Freund empfangen** ein und wählt die **Handys für kritische Meldungen**.
+
+Kritische Meldungen klingeln auch bei Stummschalter, Fokus und in der Ruhezeit. Auf dem iPhone müssen kritische Mitteilungen erlaubt sein. Echos können den Alarm zusätzlich ansagen. Übertragen wird nur, ob es um Hilfe oder Rauch geht.
+
+> ⚠️ Das Großeltern-Netz ersetzt keinen Notruf und keine zugelassene Alarmanlage. Schlägt die Zustellung fehl, erscheint nur im sendenden Haushalt ein Hinweis. Es gibt keinen zweiten Versuch.
+
 ### Sicherheit bei Freunden
 
 * Jede Freundschaft erhält beim Einlösen über HTTPS ein **eigenes, zufälliges 256-Bit-Geheimnis** (der Einladungscode enthält nur den Einmal-Schlüssel).

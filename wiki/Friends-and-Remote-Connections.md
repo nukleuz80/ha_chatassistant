@@ -48,6 +48,18 @@ If you have saved HA friends but no valid return address, Home Assistant display
 * **Privacy for sensors:** Because Home Assistant entities are visible to all household users, sensors for **personal friends** start disabled — the owner can enable them under *Settings → Entities*.
 * **Friends in House Conferences:** Tap `⋯ → 👤+` during a house conference to invite up to three friends simultaneously as guests.
 
+### Grandparents network (beta)
+
+A help button or smoke detector in one household alerts a befriended household.
+
+1. Connect both households as shared friends.
+2. In the sending household, open **Configure → 🏠 Intercom & card → 🛟 Grandparents network**. Choose the friend and the binary sensor for the help button or smoke detector, then turn on **Send to this friend**.
+3. In the receiving household, turn on **Receive from this friend** and choose the **Phones for critical alerts**.
+
+Critical alerts ring even with the silent switch, a Focus or quiet hours. On an iPhone, critical alerts must be allowed. Echo devices can announce the alert as well. Only the type, help or smoke, is transmitted.
+
+> ⚠️ The grandparents network does not replace emergency services or a certified alarm system. If delivery fails, only the sending household sees a notice. There is no second attempt.
+
 ### Security
 
 * Every friendship generates its **own random 256-bit secret**, exchanged over HTTPS during code redemption (the invite code itself only carries a one-time key).

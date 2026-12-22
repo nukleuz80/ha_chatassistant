@@ -158,6 +158,51 @@ Du setzt im Nachrichtenmenü mit **Markieren** einen Stern. Mit **Markierung ent
 
 Sternmarkierungen gehören zu deinem Home-Assistant-Benutzer und folgen der eingestellten Aufbewahrungsdauer des Nachrichtenarchivs. Die [Speicherreferenz](Entitäten-und-Speicher) nennt die Grenzen.
 
+## Familiengruppe (experimentell)
+
+Eine Brücke verbindet zwei bis acht Chats aus verschiedenen Messengern. So kann Oma bei Signal bleiben und trotzdem mit der WhatsApp-Gruppe schreiben. Nachrichten erscheinen in den anderen Chats als „Name: Text“.
+
+1. Richte die beteiligten Messenger ein.
+2. Wähle als Administrator in der Karte **Brücke anlegen**, vergib einen Namen und wähle die Chats aus.
+3. Jeder Chat bekommt eine Einladung und antwortet mit **JA** oder **NEIN**. Die Einladung gilt sieben Tage.
+
+Vor der Zustimmung wird nichts weitergeleitet. Mit **STOPP** steigt ein Chat jederzeit aus. Die Brücke hat in der Karte einen eigenen Reiter, dort schreibst du an alle.
+
+Selbstlöschende und einmalig sichtbare Nachrichten bleiben im ursprünglichen Chat. Pro Brücke leitet ChatAssistant höchstens 20 Nachrichten pro Minute weiter. Beachte, dass die Texte bei allen beteiligten Diensten landen, auch wenn ein Chat verschlüsselt ist.
+
+## Live-Übersetzung (experimentell)
+
+ChatAssistant kann fremdsprachige Nachrichten in deine Haussprache übersetzen und unter dem Original anzeigen.
+
+1. Öffne **Konfigurieren → 🤖 KI & Mitschrift → 📝 Transkription**.
+2. Wähle eine **KI-Aufgabe für Übersetzungen** und trage die **Haussprache** ein, zum Beispiel `de`.
+3. **Fremdsprachige Nachrichten automatisch übersetzen** ist ab Werk an. Schaltest du es aus, übersetzt du einzelne Nachrichten über das Nachrichtenmenü.
+
+Deine Antwort kannst du vor dem Senden in die Sprache des Chats übersetzen lassen. In der Chat-Info schaltest du die Automatik für einzelne Chats aus. In Anrufen erscheint die Übersetzung unter den Untertiteln, sobald alle dem Mitschreiben zugestimmt haben. Bei einer Cloud-KI gehen die Texte an deren Anbieter.
+
+## Kinder-Messenger
+
+Dein Kind bekommt in der Karte nur Telegram und nur die Kontakte, die du freigibst. Es sieht und schreibt reinen Text, ohne Medien, Links oder Weiterleitungen.
+
+1. Lege in Home Assistant einen Benutzer ohne Administratorrechte für dein Kind an.
+2. Richte Telegram am besten mit einem eigenen Konto für das Kind ein. Das Kind schreibt unter dem hier angemeldeten Konto.
+3. Wähle unter **Konfigurieren → 💬 Messenger → 🧒 Kinder-Messenger** den Benutzer und die Kontakte.
+
+Freigaben wirken sofort, auch bei geöffneter Karte. Pro Kontakt sind 20 Nachrichten in 10 Minuten und 200 in 24 Stunden erlaubt. Beide Grenzen kannst du ändern, 0 schaltet sie aus. Wird eine Grenze erreicht, erscheint in Home Assistant ein Hinweis ohne Nachrichtentext. Administratoren sehen alle Unterhaltungen des Kontos.
+
+## Messenger per Sprache (experimentell)
+
+Mit Assist kannst du Nachrichten senden und dir vorlesen lassen, in allen verbundenen Messengern.
+
+- „Schick eine Nachricht an Anna auf WhatsApp: Bin gleich da“
+- „Was hat Anna geschrieben?“
+- „Lies meine neuen Nachrichten vor“
+- „Antworte: Ok“
+
+Schalte die Funktion unter **Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 🔊 Vorlesen → Messenger per Sprache (Assist)** ein. Vor dem Senden liest Assist die Nachricht vor und wartet auf „senden“ oder „nicht senden“.
+
+> ⚠️ Danach kann jeder, der mit einem Assist-Gerät im Raum spricht, Nachrichten hören und senden. Getippte Befehle sind Administratoren vorbehalten.
+
 ## Lokale Linkvorschau
 
 **Lokale Linkvorschau abrufen** ist unter **Konfigurieren → 🔒 Datenschutz & Statistik → Datenschutz & Speicherdauer** ab Werk an. Die Karte zeigt beim Schreiben unter dem Eingabefeld eine Vorschau zur ersten Webadresse. Mit **✕** blendest du sie im Entwurf aus.

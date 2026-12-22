@@ -231,6 +231,50 @@ data:
 
 ---
 
+### `chatassistant.announce_with_replies`
+
+Schickt eine Durchsage mit Antwortknöpfen an ausgewählte Handys, auf Wunsch auch an Stationen und Echos. Nur für Administratoren.
+
+| Feld | Pflicht | Standard | Beschreibung |
+| :--- | :--- | :--- | :--- |
+| `message` | Ja | – | Durchsage, bis zu 300 Zeichen |
+| `phones` | Ja | – | 1–20 Companion-Apps, z. B. `mobile_app_example` (ohne `notify.`) |
+| `replies` | Nein | „Komme“, „5 Minuten“, „Bin unterwegs“ | 1–3 Knöpfe mit je bis zu 60 Zeichen |
+| `stations` | Nein | `[]` | Stations-IDs für eine zusätzliche Chatnachricht ohne Knöpfe |
+| `echoes` | Nein | `[]` | Echo-Geräte, die die Durchsage vorlesen. Sie zählen nicht als Antwort. |
+| `timeout` | Nein | 30 | Wartezeit in Sekunden (1–300) |
+
+```yaml
+action: chatassistant.announce_with_replies
+data:
+  message: "Essen ist fertig!"
+  phones: [mobile_app_example]
+  timeout: 60
+response_variable: antworten
+```
+
+Die Rückgabe enthält `announcement_id`, `answered`, `total` und `counts` in der Reihenfolge der Knöpfe. Jede Antwort löst außerdem das Ereignis `chatassistant_announcement_progress` aus. Pro Handy zählt die erste Antwort.
+
+### `chatassistant.search_transcripts`
+
+Durchsucht deine gespeicherten Gesprächsprotokolle lokal nach einem Text. Du findest nur Protokolle, die dein Konto auch in der Karte sehen darf.
+
+| Feld | Pflicht | Standard | Beschreibung |
+| :--- | :--- | :--- | :--- |
+| `query` | Ja | – | Suchtext innerhalb einer Zeile, 1–100 Zeichen, Groß- und Kleinschreibung egal |
+| `limit` | Nein | 10 | Höchstzahl der Gespräche (1–30), neueste zuerst |
+
+```yaml
+action: chatassistant.search_transcripts
+data:
+  query: "Handwerker"
+response_variable: treffer
+```
+
+Home Assistant gibt den Suchtext im Ereignis `call_service` weiter. Suche deshalb nicht nach vertraulichen Angaben.
+
+---
+
 ### `chatassistant.transcribe`
 
 Schreibt eine Audiodatei oder eine Messenger-Sprachnachricht über Home Assistant STT ab und gibt den Text als `response_variable` zurück (`SupportsResponse.ONLY`).

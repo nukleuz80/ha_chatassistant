@@ -17,6 +17,16 @@ ChatAssistant is a video and voice intercom, doorbell console and messenger for 
 
 </div>
 
+## At a glance
+
+- **Call from room to room.** Every tablet, phone and PC that shows your dashboard becomes an intercom station with video and chat.
+- **See who is at the door.** The live view of your doorbell appears in the card, and on all other HA pages if you want.
+- **All messengers in one place.** Telegram, WhatsApp, Signal, Matrix and 🧪 Discord in the same card.
+- **Landline in your dashboard.** Make calls through a FRITZ!Box or SIP provider.
+- **Local first.** Calls inside your home go directly between your devices, encrypted. Cloud services are optional.
+
+**Get started:** Click **Open in the Marketplace** above, download ChatAssistant and restart Home Assistant. Then [continue here](#get-started-in-five-minutes).
+
 ## What ChatAssistant can do
 
 | Feature | What you can do |
@@ -24,10 +34,12 @@ ChatAssistant is a video and voice intercom, doorbell console and messenger for 
 | [Intercom & direct chat](https://github.com/nukleuz80/ha_chatassistant/wiki/Local-Intercom-and-House-Conference) | Voice and video calls, ring all, house conferences with guest invites and participant audio controls. Encrypted direct chat with text, media, voice messages, reactions, replies, pinning, editing, deletion, forwarding, and saving to Brainstorm or to-do lists. |
 | [Dashboard & call controls](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Card-and-Usage) | Sidebar or dashboard card with tile, detail and kiosk layouts, floating call dock, 🧪 screen sharing in video calls (share from a desktop browser, view on any device), audio and camera controls, live face effects and custom ringtones. |
 | [Doorbell & cameras](https://github.com/nukleuz80/ha_chatassistant/wiki/Doorbell) | Live views and camera tabs, ring overlays, visitor snapshots, door opener, quick replies and mobile notifications. |
+| [Baby monitor](https://github.com/nukleuz80/ha_chatassistant/wiki/Baby-Monitor) | 🧪 Use a tablet, phone or camera as a baby monitor with local cry detection, alerts and sleep music. Can also listen for dogs, cats or smoke alarms. |
 | [Friends & room codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections) | Calls and chat between Home Assistant installations, PIN-protected friend invites, room codes with QR invitations, and optional TURN relay. |
 | [Landline & SIP](https://github.com/nukleuz80/ha_chatassistant/wiki/Landline-via-FRITZBox) | Incoming and outgoing calls via FRITZ!Box or a SIP provider, FRITZ!Box or CardDAV phone book sync, mobile contact picker in supported browsers, line selection, hold and transfer. |
 | [Messenger accounts](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Modules) | Telegram, WhatsApp (WAHA), Signal, 🧪 Discord and Matrix. Attachments, voice messages, search, media gallery, optional local archive, WhatsApp history import, scheduled messages, read-aloud and 🧪 messengers by voice through Assist (“Send a message to Anna …”, “What did Anna write?”, “Reply …”; switch on under Read aloud; typed input for admins only, at a voice satellite for anyone in the room). |
 | [Messenger conversations](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Modules) | Replies, reactions, editing, deletion, forwarding, read receipts, typing and online status, @mentions, sending and viewing locations, per-chat drafts, chat filters, emoji picker and starred messages. Availability varies by service and chat. |
+| [Family & children](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Modules#family-group-experimental) | 🧪 Connect chats from different messengers into a family group, 🧪 translate messages live, [child messenger](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Modules#child-messenger) with approved contacts, and the [grandparents network](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections#grandparents-network-beta) (beta) for help and smoke alerts. |
 | [Xplora watch](https://github.com/nukleuz80/ha_chatassistant/wiki/Xplora-Watch) | Chat with media and voice messages, quick phrases saved in your Home Assistant profile across devices, watch sharing, calls, readings, location history, watch controls, school times and reminders. |
 | [Captions, transcripts & AI](https://github.com/nukleuz80/ha_chatassistant/wiki/Transcription-Transcripts-and-AI) | Live captions, transcription of voice messages and landline calls, searchable call transcripts with export, AI summaries and analysis, AI replies and translation in direct chats, Brainstorm suggestions and weekly reviews. |
 | [Call log, statistics & alerts](https://github.com/nukleuz80/ha_chatassistant/wiki/Call-Log-Statistics-and-Push) | Call history, call and messenger statistics, push with action buttons, Echo announcements, presence, muting individual contacts or chats, quiet hours, quiet mode and Do Not Disturb. |
@@ -43,17 +55,9 @@ Home Assistant fetches link previews in messenger chats directly from the linked
 
 ## Baby monitor (experimental)
 
-Open the card on both devices over HTTPS. On the camera station, select **Baby monitor** and choose which stations can watch and should ring on noise. Tap **Start baby monitor** and allow camera and microphone access. On a selected station, open **Baby monitor → Watch and listen**. Audio and video use direct local WebRTC. After a disconnect, restart the monitor to grant access again.
+A tablet, phone or camera in the nursery becomes a baby monitor. Watch and listen on another device and get an alert when your child cries. Detection runs locally, and ChatAssistant does not store audio recordings. A screensaver and sleep music are included.
 
-**Dim screen** keeps the status and stop button visible. Keep the page in the foreground and the device unlocked. Test sound and alerts before use, especially after starting via an action. Browsers can pause detection or playback until you tap. Detection can miss crying or confuse it with other sounds. Do not rely on it as the sole means of supervision.
-
-On start, the camera station loads the bundled YAMNet model locally. Loud sounds only trigger an alert when crying is detected for at least two seconds. If detection fails, the card indicates that it switched to volume alerts. Under **Intercom & card → Baby monitor**, a Frigate binary sensor can confirm alerts or also trigger them independently.
-
-Adjust sensitivity, minimum duration and alert interval as needed. You can enable the active and noise (5 seconds) binary sensors on the hub. Administrators can use [`chatassistant.babyphone`](https://github.com/nukleuz80/ha_chatassistant/wiki/Services-and-Events#chatassistantbabyphone) to start and stop the monitor and optionally send a generic alert via phone push, Xplora or Echo. These external channels are off by default.
-
-**Local training.** When an administrator starts the monitor, selected stations and phones can rate the latest YAMNet alert with **Correct** or **False alarm**. **Crying was missed** marks the windows analysed in the last ten seconds. The pre-filter can exclude very quiet sounds.
-
-The camera holds about 15 seconds of YAMNet features (embeddings) and the latest alert in memory. Only feedback sends features to Home Assistant. Its `.storage` keeps up to 2,000 examples with the label, time and camera station as room, plus personal weights. No audio is recorded. Features never go to third parties or AI services and are excluded from diagnostic downloads. [Training and reset](https://github.com/nukleuz80/ha_chatassistant/wiki/Services-and-Events#chatassistantbabyphone_retrain) are also available as admin actions.
+Detection can miss crying or confuse it with other sounds. Do not rely on it as the sole means of supervision. [Set up the baby monitor](https://github.com/nukleuz80/ha_chatassistant/wiki/Baby-Monitor)
 
 ## Autonomous door assistant
 

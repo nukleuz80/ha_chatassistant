@@ -14,10 +14,10 @@ Unter **Erweitert** findest du die Mitschrift des Türassistenten, den Ansagetex
 
 | Hauptmenü | Seiten und Schritt-IDs |
 | --- | --- |
-| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 👶 Babyphone (experimentell) (`babyphone`) · 📷 Kameras (`cameras`) |
+| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 👶 Babyphone (experimentell) (`babyphone`) · 🛟 Großeltern-Netz (Beta) (`family_alerts`) · 📷 Kameras (`cameras`) |
 | 🔔 Benachrichtigungen & Ansagen | 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`) · 📢 Ansagen auf Echo & Benutzernamen (`announce`) · 🔊 Vorlesen (Stimme & Lautsprecher) (`read_aloud`) |
 | 🚪 Türklingel | 🔔 Türklingel-Bild & Liveansicht (`doorbell`) · 🤖 KI-Türassistent (`door_assistant`) |
-| 💬 Messenger | ✈️ Telegram (eigenes Konto) (`telegram`) · 🟢 WhatsApp (gekoppeltes Gerät) (`whatsapp`) · 💬 Signal (neue Nummer oder gekoppeltes Gerät) (`signal`) · 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`) · 🎮 Discord (eigener Bot) (`discord`) · ⌚ Xplora-Freigaben (`xplora_access`) |
+| 💬 Messenger | ✈️ Telegram (eigenes Konto) (`telegram`) · 🟢 WhatsApp (gekoppeltes Gerät) (`whatsapp`) · 💬 Signal (neue Nummer oder gekoppeltes Gerät) (`signal`) · 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`) · 🎮 Discord (eigener Bot) (`discord`) · 🧒 Kinder-Messenger (`child_messenger`) · ⌚ Xplora-Freigaben (`xplora_access`) |
 | 📞 Telefon | ☎️ Festnetz (FRITZ!Box über die App Telefon) (`phone`) |
 | 🌍 Freunde & Fernzugriff | 🌐 Fernverbindung & Raum-Code (für Fortgeschrittene) (`remote`) |
 | 🤖 KI & Mitschrift | 📝 Transkription (Untertitel & Sprachnachrichten) (`transcription`) · 🤖 KI-Assistent (Zusammenfassung & Protokolle) (`ai`) · 📅 Wochenrückblick (`weekly_review`) |
@@ -87,6 +87,8 @@ Home Assistant prüft vor jeder Freigabe die Berechtigung. Was du zeigst, wähls
 
 ### 👶 Babyphone (experimentell) (`babyphone`)
 
+[Babyphone einrichten und bedienen](Babyphone)
+
 Die Kamerastation prüft alle 0,5 Sekunden die letzte Sekunde Ton. Der Vorfilter (Standard 80 von 100) lässt bei höheren Werten auch leisere Geräusche durch. YAMNet wertet lokal den höchsten Wert für Babyweinen, Schluchzen oder Wimmern aus. Für die Empfindlichkeit gelten die Schwellen 0,30 (niedrig), 0,20 (mittel, Standard) und 0,15 (hoch).
 
 Für einen Alarm müssen standardmäßig zwei getrennte Sekunden innerhalb der letzten drei Sekunden die Schwelle erreichen. Überlappende Treffer zählen nur einmal. Die Mindestdauer beträgt mindestens zwei Sekunden und lässt jeweils eine weitere Sekunde für Atempausen zu. Nur wenn das Laden oder die Auswertung scheitert, greift der reine Lautstärkealarm. Modell und Laufzeit kommen beim Start von der eigenen HA-Instanz. Die Erkennung kann Geräusche verwechseln oder Weinen überhören.
@@ -97,6 +99,20 @@ Für einen Alarm müssen standardmäßig zwei getrennte Sekunden innerhalb der l
 | **Audio-Binärsensor** (`sensor`) | Keiner | Wähle für beide Modi einen `binary_sensor` für das gewünschte Geräusch. Die Auswahl gilt für alle Babyphones. |
 
 Im eigenständigen Modus bleiben bei Verbindungsabbruch nur die Alarmwege aktiv. Es gibt dann keinen Videostream. Die erneute Anmeldung der Kamerastation, ein [Dienststopp](Dienste-und-Ereignisse#chatassistantbabyphone) oder das Neuladen beendet diese Alarmbereitschaft. Meldungen und das Attribut `source` des optionalen Geräuschsensors zeigen den Auslöser während des Alarms an (`yamnet`, `level` oder `frigate`).
+
+### 🛟 Großeltern-Netz (Beta) (`family_alerts`)
+
+[Einrichtung Schritt für Schritt](Freunde-und-Remote-Verbindungen#großeltern-netz-beta)
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Gemeinsamer HA-Freund** (`friend`) | Keiner | Der Haushalt am anderen Ende. Er muss als gemeinsamer Freund verbunden sein. |
+| **Von diesem Freund empfangen** (`receive`) | Aus | Nimmt Hilfe- und Rauchmeldungen an. |
+| **Alarmmeldungen laut zustellen** (`loud`) | An | Umgeht die Ruhezeit. Braucht ausgewählte Handys oder die Echo-Ansage. |
+| **Handys für kritische Meldungen** (`phones`) | Keine | 🌍 Meldung über Apple oder Google. |
+| **Alarm auf Echo ansagen** (`announce`) | Aus | 🌍 Alexa nennt die Alarmart ohne Namen. |
+| **An diesen Freund senden** (`send`) | Aus | Meldet den Wechsel der folgenden Sensoren von aus auf an. |
+| **Hilfe-Knopf** (`help`), **Rauchmelder** (`smoke`) | Keiner | Je ein `binary_sensor`. |
 
 ## 4. 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`)
 
@@ -168,6 +184,8 @@ Ungelesene Chats und einzelne Nachrichten lassen sich auch direkt auf dem Gerät
 | **Lange Nachricht ab** (`read_long_chars`) | 300 Zeichen | Kürzt lange Nachrichten beim Sammel-Vorlesen. Einzelne Nachrichten werden vollständig vorgelesen. Einstellbar von 80 bis 2.000 Zeichen. |
 | **In Gruppen den Absender nennen** (`read_sender`) | An | Liest in Gruppenchats den Absender mit vor. |
 | **Stummgeschaltete Chats überspringen** (`read_skip_muted`) | An | Lässt stummgeschaltete Chats beim Sammel-Vorlesen aus. |
+| **Messenger per Sprache (Assist)** (`voice_messages`) | Aus | Nachrichten [per Assist](Messenger-Module#messenger-per-sprache-experimentell) senden und vorlesen lassen. ⚠️ Gilt für alle, die mit einem Assist-Gerät sprechen. |
+| **Vor dem Senden nachfragen** (`voice_confirm`) | An | Assist liest die Nachricht vor und wartet auf „senden“ oder „nicht senden“. |
 
 <a name="5--türklingel-bild--liveansicht-doorbell"></a>
 
@@ -293,6 +311,9 @@ Das Formular zeigt die verfügbare Spracherkennung und ihre Sprache. Gespeichert
 | **Sprache** (`stt_language`) | Leer | Gibt die Sprache vor, etwa `de-DE`. Ohne Angabe verwendet ChatAssistant eine passende Sprache aus der Assist-Pipeline oder der Home-Assistant-Konfiguration, soweit die Spracherkennung sie unterstützt. |
 | **Eingehende Sprachnachrichten automatisch abschreiben** (`voice_auto_transcribe`) | An | Schreibt eingehende Sprachnachrichten mit der eingerichteten Spracherkennung ab. Bei ausgeschalteter Automatik kannst du die Abschrift an der Nachricht starten. |
 | **Gesprächsprotokolle speichern** (`save_transcripts`) | An | Speichert verfügbare Gesprächsmitschriften als Text unter `/config/chatassistant/transcripts` (höchstens 200 Dateien und gemäß Aufbewahrungsfrist). Audio gehört nicht zum Protokoll. Bei aktivierten automatischen KI-Zusammenfassungen kann der Text auch ohne Speicherung ausgewertet werden. |
+| **KI-Aufgabe für Übersetzungen (experimentell)** (`translation_agent`) | Leer | Übersetzt Messenger-Nachrichten und Untertitel im Anruf. Leer schaltet die [Live-Übersetzung](Messenger-Module#live-übersetzung-experimentell) aus. 🌍 Bei einer Cloud-KI gehen die Texte an den Anbieter. |
+| **Haussprache** (`translation_language`) | Leer | Zielsprache, etwa `de`. Leer verwendet die Sprache von Home Assistant. |
+| **Fremdsprachige Nachrichten automatisch übersetzen** (`translation_auto`) | An | Wirkt nur mit ausgewählter KI-Aufgabe. Aus: einzeln über das Nachrichtenmenü. |
 
 ## 10. 🤖 KI-Assistent (Zusammenfassung & Protokolle) (`ai`)
 
@@ -410,6 +431,18 @@ Erstelle im Discord Developer Portal einen Bot und lade ihn auf deinen Server ei
 | **Discord-Modul aktiv** (`messenger_discord_enabled`) | Aus | Aktiviert das Modul für erreichbare Textkanäle und Direktnachrichten an den Bot. Benötigt ein gültiges Bot-Token. |
 | **Bot-Token** (`discord_token`) | Leer | Hinterlegt das Token aus dem Discord Developer Portal. Leer behält das vorhandene Token und den bisherigen Bot. Home Assistant speichert das Token im privaten Speicher. |
 | **Bot-Token vergessen** (`discord_forget`) | Aus | Löscht das gespeicherte Bot-Token aus Home Assistant und schaltet das Modul aus. |
+
+### 🧒 Kinder-Messenger (`child_messenger`)
+
+[Einrichtung Schritt für Schritt](Messenger-Module#kinder-messenger)
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **HA-Benutzer des Kindes** (`user`) | Keiner | Ein Konto ohne Administratorrechte. |
+| **Freigegebene Telegram-Kontakte** (`contacts`) | Keine | Gespeicherte Kontakte aus den letzten 200 Chats. Ohne Auswahl endet die Freigabe. |
+| **Nachrichten pro Kontakt in 10 Minuten** (`limit_10min`) | 20 | 0 schaltet die Grenze aus. |
+| **Nachrichten pro Kontakt in 24 Stunden** (`limit_24h`) | 200 | 0 schaltet die Grenze aus. |
+| **Alle Freigaben für das Kind aufheben** (`revoke`) | Aus | Beendet den Zugriff beim Speichern. |
 
 ## 18. ⌚ Xplora-Freigaben (`xplora_access`)
 

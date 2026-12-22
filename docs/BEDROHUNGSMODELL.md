@@ -2,7 +2,7 @@
 
 [English](THREAT_MODEL.md) · [Datenflüsse](DATENFLUSS.md) · [Sicherheitslücke privat melden](../SECURITY.md)
 
-Stand 1.0.0-rc.20. Das Dokument beschreibt, wovor ChatAssistant schützen soll, wem es vertraut und welche Risiken bewusst bleiben. Jede Schutzregel nennt den Code und den Test, der sie prüft. Prüfer mit eigener KI können so gezielt nachsehen, ob Behauptung und Code zusammenpassen.
+Stand 1.0.0-rc.23. Das Dokument beschreibt, wovor ChatAssistant schützen soll, wem es vertraut und welche Risiken bewusst bleiben. Jede Schutzregel nennt den Code und den Test, der sie prüft. Prüfer mit eigener KI können so gezielt nachsehen, ob Behauptung und Code zusammenpassen.
 
 ## Was geschützt wird
 
@@ -33,7 +33,9 @@ Stand 1.0.0-rc.20. Das Dokument beschreibt, wovor ChatAssistant schützen soll, 
 | Freund → eigene Aktionen | Aktionen, die nur das eigene Haus auslösen darf | Liste erlaubter Aktionen pro Herkunft, Großeltern-Alarm nur vom gewählten Freund und nur bekannte Codes | [remote_link](../custom_components/chatassistant/session/remote_link.py) · [test_friend_boundaries](../tests/ha/test_friend_boundaries.py) · [test_family_alerts](../tests/ha/test_family_alerts.py) |
 | Karte → WebSocket | fremde Station abmelden, `sender_id` fälschen | Befehle nur für Stationen, die auf derselben Verbindung angemeldet sind; Admin-Prüfung für Einstellungen und Messenger | [websocket](../custom_components/chatassistant/websocket.py) · [test_station_permissions](../tests/ha/test_station_permissions.py) · [test_websocket_commands](../tests/ha/test_websocket_commands.py) |
 | Elterngerät → Babyphone | nach Standby fremde Freigabe übernehmen oder Alarm-Link weitergeben | Wiederaufnahme nur für dieselbe lokale Station am angemeldeten WebSocket und dasselbe HA-Konto. Die Karte speichert das Zuschauertoken lokal. Der Link enthält nur eine Sitzungskennung. Push nur nach Auswahl einer eindeutig eigenen Mobile-App. Entfernen und Senderstopp widerrufen den Zugriff. | [babyphone](../custom_components/chatassistant/babyphone.py) · [test_babyphone](../tests/ha/test_babyphone.py) · [Node](../tests/test_babyphone.js) |
+| Babyphone-App → WebSocket | sich als Kamera ausgeben, falsche Alarme senden, unbefugt mithören | Befehl `babyphone_server` nur für Admin-Konten (die App meldet sich über den Supervisor an). Eine Quelle gehört der Verbindung, die sie angemeldet hat, und endet mit ihr. Felder und Mindestwerte werden geprüft, Adressen von Kameras nicht angenommen. Zuhören darf nur die eingetragene Station mit dem eingetragenen HA-Konto. Das Bild verlangt Leserechte auf die Kamera. | [websocket](../custom_components/chatassistant/websocket.py) · [babyphone](../custom_components/chatassistant/babyphone.py) · [test_babyphone_server](../tests/ha/test_babyphone_server.py) |
 | Nicht-Admin → Messenger | Konto des Haushalts lesen oder nutzen | eigene, stark begrenzte Kinder-Schnittstelle, Freigaben bei jedem Aufruf neu geprüft | [websocket_messenger](../custom_components/chatassistant/websocket_messenger.py) · [test_child_messenger](../tests/ha/test_child_messenger.py) |
+| Kind → Kontakt | Kontakte mit Nachrichten überfluten | Grenze pro Kind und Kontakt, ab Werk 20 in 10 Minuten und 200 in 24 Stunden. Sie gilt auch bei gleichzeitigen Aufrufen. Der Hinweis in HA enthält keinen Nachrichtentext. | [messenger](../custom_components/chatassistant/messenger/__init__.py) · [test_child_messenger](../tests/ha/test_child_messenger.py) |
 | Nicht-Admin → Assist | Kinder-Sperre über „Messenger per Sprache“ umgehen | getippte Eingaben nur für Admins, offene Rückfragen getrennt nach Benutzer und Gerät | [voice_messenger](../custom_components/chatassistant/voice_messenger.py) · [test_voice_messenger](../tests/ha/test_voice_messenger.py) |
 | Benutzer → Protokolle | Gespräche anderer lesen | Suche und Anzeige nur für Beteiligte bzw. Admins | [services](../custom_components/chatassistant/services.py) · [test_search_transcripts](../tests/ha/test_search_transcripts.py) |
 | Handy → Durchsage-Antwort | Antwort für jemand anderen abgeben | nur der Besitzer des Handys zählt, jede Person einmal | [services](../custom_components/chatassistant/services.py) · [test_announce_with_replies](../tests/ha/test_announce_with_replies.py) |
@@ -47,7 +49,7 @@ Stand 1.0.0-rc.20. Das Dokument beschreibt, wovor ChatAssistant schützen soll, 
 - **Raum-Vermittlung über `0.peerjs.com`.** Namen, Schlüssel und Verbindungsdaten laufen über einen fremden Server, Medien nicht.
 - **Haus-Durchsage nutzt interne Daten der Mobile-App-Integration**, um Handy und Besitzer zuzuordnen. Ändert HA das, fällt die Zuordnung aus. Sie wird dadurch nicht offener.
 - **Signal-App ohne eigenes Passwort** (siehe BACKLOG): andere Apps im internen Netz von HA könnten sie erreichen.
-- **Kinder-Messenger ohne Mengenbegrenzung beim Senden.**
+- **Die Zähler des Kinder-Messengers liegen im Arbeitsspeicher.** Nach einem Neustart von HA beginnen sie neu. Ein Admin kann die Grenzen mit 0 abschalten.
 
 ## Laufende Prüfung
 
