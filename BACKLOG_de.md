@@ -654,3 +654,5 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2** | Babyphone: eigene Einschlafmusik aus HA-Medienordner oder über HA-Lautsprecher/Spotify (Codex #509/PR #511) | Codex | ✅ Erledigt `v1.0.0-rc.24` |
 | **P2** | Babyphone-App 0.2.0: Kamera-Entität statt URL, Empfänger per Name, Autostart (Codex #510/PR #512) | Codex | ✅ Erledigt `v1.0.0-rc.24` |
 | **P3 – Sicherheit** | Kinder-Messenger: Sendelimit-Hinweis per Push nur an Eltern-Handys (Codex #516/PR #518) | Codex | ✅ Erledigt `v1.0.0-rc.24` |
+| **P3 – Funktion** | Statistik zurücksetzen („Neu zählen ab heute“): Knopf im Reiter „Statistik“ setzt nur den Startpunkt für Anrufstatistik und Messenger-Zähler neu, die Anrufliste bleibt erhalten, rückgängig machbar (Jan, 22.12.; nach 1.0.0) | Karte, Anrufbuch | 📋 Geplant |
+| **P3** | Hinweistext zu „Alle gespeicherten Einträge jetzt löschen“ (`call_log_clear`) nennt nur das Anrufbuch, gelöscht werden auch die Messenger-Zähler (22.12.) | Texte | 📋 Geplant |

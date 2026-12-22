@@ -616,3 +616,5 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2** | Baby monitor: your own sleep music from an HA media folder or on an HA speaker/Spotify (Codex #509/PR #511) | Codex | ✅ Done `v1.0.0-rc.24` |
 | **P2** | Baby monitor app 0.2.0: camera entity instead of URL, recipients by name, autostart (Codex #510/PR #512) | Codex | ✅ Done `v1.0.0-rc.24` |
 | **P3 – Security** | Child messenger: send-limit notice by push to parent phones only (Codex #516/PR #518) | Codex | ✅ Done `v1.0.0-rc.24` |
+| **P3 – Feature** | Reset statistics ("Count from today"): a button in the "Statistics" tab only moves the starting point for call statistics and messenger counters, the call list is kept, can be undone (22.12.; after 1.0.0) | Card, call log | 📋 Planned |
+| **P3** | Help text for "Delete all saved entries now" (`call_log_clear`) only mentions the call log, but the messenger counters are deleted too (22.12.) | Texts | 📋 Planned |
