@@ -593,3 +593,6 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Idea** | Sound watcher: detect baby, dog, cat, alarm in parallel (#468) | Integration/Card | ✅ Done `v1.0.0-rc.18` |
 | **P2 – UI** | Tidy up camera/doorbell view into groups (#469) | Card | ✅ Done `v1.0.0-rc.18` |
 | **P3 – Idea** | Layout templates for ChatAssistant (scope open) | Card | 💡 Idea |
+| **P3 – Idea** | Grandparents network: make help/smoke alerts loud at the receiver (critical push, Echo announcement) instead of only an HA notification (follow-up #476) | Integration | 💡 Idea |
+| **P2 – Idea** | Connected homes share entities with each other (read/control, mirror entities); plan: docs/PLAN_entitaeten_teilen.md | Integration + Card | 💡 Idea |
+| **P3 – Idea** | File transfer between two HA instances while connected (see PLAN_entitaeten_teilen.md) | Integration + Card | 💡 Idea |
