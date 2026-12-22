@@ -5,6 +5,17 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.18] - 2026-12-22
+
+### ✨ New
+- **Baby monitor as sound watcher:** Under "What should be detected?" choose freely what the baby monitor listens for: baby, dog, cat, mouse, alarm or a custom sound – one, two or all together. Each with its own threshold, duration, pause between alerts, recipients and optional Frigate sensor. The default stays baby only; cry detection is unchanged.
+- **One sensor per sound:** Each of the six sounds has its own sensor showing when it was detected. Without a running baby monitor it stays "off".
+
+### 🎨 Tidied up
+- **Camera and doorbell view in groups:** Intercom (Listen and Talk as large tiles, half-duplex as a switch), quick replies as a grid, "Open door" set apart and recent doorbell events as their own list. Fullscreen is an icon in the image corner. Same layout in the doorbell popup. No change in function.
+
+---
+
 ## [1.0.0-rc.17] - 2026-12-21
 
 ### ✨ New

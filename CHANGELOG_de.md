@@ -5,6 +5,17 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.18] - 2026-12-22
+
+### ✨ Neu
+- **Babyphone als Geräuschwächter:** Unter „Was soll erkannt werden?“ wählst du frei aus, worauf das Babyphone achtet: Baby, Hund, Katze, Maus, Alarm oder ein eigenes Geräusch – einzeln, zu zweit oder alle zusammen. Jedes mit eigener Schwelle, Dauer, Pause zwischen Meldungen, eigenen Empfängern und optionalem Frigate-Sensor. Standard bleibt nur Baby, die Weinerkennung ist unverändert.
+- **Ein Sensor je Geräusch:** Für jedes der sechs Geräusche gibt es einen eigenen Sensor, der anzeigt, wann es erkannt wurde. Ohne laufendes Babyphone steht er auf „aus“.
+
+### 🎨 Aufgeräumt
+- **Kamera- und Klingelansicht in Gruppen:** Gegensprechen (Zuhören und Sprechen als große Kacheln, Halb-Duplex als Schalter), Kurzantworten als Raster, „Tür öffnen“ abgesetzt und die letzten Klingel-Ereignisse als eigene Liste. Vollbild sitzt als Symbol in der Bildecke. Gleiche Ordnung im Klingel-Popup. Funktionen unverändert.
+
+---
+
 ## [1.0.0-rc.17] - 2026-12-21
 
 ### ✨ Neu
