@@ -13,6 +13,10 @@
     "child_title": "Child messenger",
     "child_limit_10min": "The child reached the 10-minute message limit for one contact. Child messenger blocked a further message.",
     "child_limit_24h": "The child reached the 24-hour message limit for one contact. Child messenger blocked a further message.",
+    "child_push_limit_10min": "{child} reached the message limit for {contact} ({limit} in 10 minutes).",
+    "child_push_limit_24h": "{child} reached the message limit for {contact} ({limit} in 24 hours).",
+    "child_unnamed_child": "The child",
+    "child_unnamed_contact": "a contact",
     "family_title": "Grandparents network (beta)",
     "family_help": "The help button was pressed in the linked household.",
     "family_smoke": "The linked household reported a smoke alarm.",
@@ -452,12 +456,13 @@
       },
       "child_messenger": {
         "title": "Child messenger",
-        "description": "Use a dedicated Telegram account. The child can read earlier texts in selected direct chats and sends as this account. Admins see all conversations. Remove contacts to block them. An empty selection ends sharing. If no choices appear, check the Telegram connection, saved contacts among the latest 200 chats and the non-admin HA account.\n\nLimits apply separately to each contact over the last 10 minutes and 24 hours. Set either limit to 0 to disable it. When a limit is exceeded, Child messenger blocks sending and shows a Home Assistant notification visible to the whole household once per period.",
+        "description": "Use a dedicated Telegram account. The child can read earlier texts in selected direct chats and sends as this account. Admins see all conversations. Remove contacts to block them. An empty selection ends sharing. If no choices appear, check the Telegram connection, saved contacts among the latest 200 chats and the non-admin HA account.\n\nLimits apply separately to each contact over the last 10 minutes and 24 hours. Set either limit to 0 to disable it. Sending is blocked when a limit is exceeded. Only the selected parents’ phones receive a push once per child, contact and period. It includes the child’s and contact’s display names and the limit, but no message text. Devices linked to the child’s account are skipped. If no phones are selected, everyone in Home Assistant sees a generic notification.",
         "data": {
           "user": "Child’s HA user",
           "contacts": "Approved Telegram contacts",
           "limit_10min": "Messages per contact in 10 minutes",
           "limit_24h": "Messages per contact in 24 hours",
+          "parent_phones": "Parents’ phones (optional)",
           "revoke": "Revoke all child access",
           "back": "↩ Back"
         }

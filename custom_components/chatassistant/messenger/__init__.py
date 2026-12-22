@@ -41,6 +41,7 @@ from ..const import (
     SIGNAL_MESSENGER_EVENT,
 )
 from ..message_stats import MessageStats
+from ..notify_channels import xplora_phone_registrations
 from .base import (
     STATUS_CONNECTED,
     STATUS_ERROR,
@@ -65,6 +66,16 @@ TYPING_INTERVAL = 4
 TYPING_ACTORS = 64
 TYPING_UPDATE_INTERVAL = 1
 RECENT_MESSAGES = 2000
+
+
+def _child_display_name(name: str | None, identifier: str, fallback: str) -> str:
+    """Keep missing names, raw IDs and phone numbers out of parent pushes."""
+    name = (name or "").strip()
+    if name == identifier or not any(char.isalpha() for char in name):
+        return fallback
+    if sum(char.isdecimal() for char in name) >= 5:
+        return fallback
+    return name
 
 
 @dataclass(slots=True)
@@ -147,16 +158,7 @@ class MessengerHub:
             if len(times) >= limit:
                 if now >= window.notify_after:
                     window.notify_after = now + seconds
-                    texts = await async_get_translations(
-                        self.hass, self.hass.config.language, "common", [DOMAIN]
-                    )
-                    prefix = f"component.{DOMAIN}.common.child_"
-                    persistent_notification.async_create(
-                        self.hass,
-                        texts[prefix + key],
-                        title=texts[prefix + "title"],
-                        notification_id=f"{DOMAIN}_child_{key}",
-                    )
+                    await self._async_notify_child_limit(profile, chat_id, key, limit)
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key="child_send_limit"
                 )
@@ -164,6 +166,65 @@ class MessengerHub:
         # A refused send must not consume space in the other window.
         for times in active:
             times.append(now)
+
+    async def _async_notify_child_limit(
+        self, profile: dict[str, Any], chat_id: str, key: str, limit: int
+    ) -> None:
+        """Only show the generic household notice if no phones were selected."""
+        texts = await async_get_translations(
+            self.hass, self.hass.config.language, "common", [DOMAIN]
+        )
+        prefix = f"component.{DOMAIN}.common.child_"
+        title = texts[prefix + "title"]
+        phones = profile.get("parent_phones")
+        if not phones:
+            persistent_notification.async_create(
+                self.hass,
+                texts[prefix + key],
+                title=title,
+                notification_id=f"{DOMAIN}_child_{key}",
+            )
+            return
+
+        uid = profile["user"]
+        user = await self.hass.auth.async_get_user(uid)
+        message = texts[prefix + "push_" + key].format(
+            child=_child_display_name(
+                user.name if user else None, uid, texts[prefix + "unnamed_child"]
+            ),
+            contact=_child_display_name(
+                profile["contacts"].get(chat_id),
+                chat_id,
+                texts[prefix + "unnamed_contact"],
+            ),
+            limit=limit,
+        )
+        for service in dict.fromkeys(phones):
+            self._entry.async_create_task(
+                self.hass,
+                self._async_push_child_limit(service, uid, title, message),
+                "chatassistant_child_limit",
+            )
+
+    async def _async_push_child_limit(
+        self, service: str, uid: str, title: str, message: str
+    ) -> None:
+        """Send directly to one verified Companion App, keeping names off the bus."""
+        try:
+            targets = xplora_phone_registrations(self.hass, [service])
+            if not targets or any(
+                entry.data.get("user_id") == uid for entry in targets.values()
+            ):
+                _LOGGER.warning("Child messenger parent phone unavailable or invalid")
+                return
+            async with asyncio.timeout(10):
+                await self.hass.data["mobile_app"]["notify"].async_send_message(
+                    message, title=title, target=list(targets)
+                )
+        except Exception as err:  # noqa: BLE001 - providers may echo the message
+            _LOGGER.warning(
+                "Child messenger parent push failed (%s)", type(err).__name__
+            )
 
     def trigger_reauth(self, module_key: str) -> None:
         """Start a config entry reauth flow once per module when credentials expire."""
