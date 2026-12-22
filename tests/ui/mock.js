@@ -236,6 +236,7 @@ function mockCameraVideo() {
   let readyState = 0;
   let currentTime = 0;
   Object.defineProperties(video, {
+    audioTracks: { value: [{ kind: 'main' }] },
     paused: { get: () => paused },
     readyState: { get: () => readyState },
     currentTime: { get: () => currentTime },
@@ -406,6 +407,8 @@ async function callWS(message) {
     case 'chatassistant/phone/dialing':
       richCommands.push(message);
       return {};
+    case 'chatassistant/bridge/list':
+      return [];
     case 'chatassistant/messenger/modules':
       return messengers;
     case 'chatassistant/messenger/chats':

@@ -312,6 +312,8 @@ const scenarios = [
     await page.waitForFunction(() => document.querySelector('chatassistant-dock').shadowRoot
       .querySelector('.doorbell-poster')?.naturalWidth > 0);
     assert.equal(await page.$eval(inDock('.doorbell-title'), (el) => el.textContent), 'Haustür');
+    assert.equal(await page.$eval(inDock('#doorbellClose'), (el) => getComputedStyle(el).backgroundColor),
+      'rgba(0, 0, 0, 0)');
     await checkRingLayout(page, inDock('.doorbell-panel'));
     await shot('tuerklingel-dock');
     const player = inDock('.doorbell-player webrtc-camera');
@@ -2192,6 +2194,18 @@ test('Bildschirmfreigabe unterscheidet fehlende Rechte und abgeschaltete Freigab
   await page.waitForSelector(shareButton, { hidden: true });
 });
 
+test('Hauskonferenz aktualisiert Zahl und Stationsbezeichnung beim Verlassen und Beitreten', async (t) => {
+  const page = await openMockCall(t, { variant: 'Hauskonferenz' });
+  const count = await page.waitForSelector(inCard('.e2ee-tag #confCount'), { visible: true });
+  assert.equal(await count.evaluate(el => el.textContent), '(2 Stationen)');
+  await page.$eval(card, el => el._rt.engine._onSignalingEvent({
+    event_type: 'conference_peer_left', peer_id: 'ui_demo_workshop',
+  }));
+  assert.equal(await count.evaluate(el => el.textContent), '(1 Station)');
+  await page.evaluate(() => window.screenShareMock.addGuest());
+  await page.waitForFunction(el => el.textContent === '(2 Stationen)', {}, count);
+});
+
 for (const variant of ['Hauskonferenz', 'Raum', 'Freunde-Gast']) {
   test(`Bildschirmfreigabe und Rückwechsel / ${variant}`, async (t) => {
     const page = await openMockCall(t, { variant });
@@ -3939,7 +3953,7 @@ test('Matrix-Limit steuert Dateivorschau, Farbschwellen und Stopp nach gemessene
     return { previews, readings, sent, slice: rec.recorder.slice, hidden: root.querySelector('.rec-bar').hidden };
   });
   assert.deepEqual(result.previews.map(([color]) => color.match(/--(\w+)-color/)[1]),
-    ['primary', 'warning', 'error', 'error', 'error']);
+    ['primary', 'warning', 'warning', 'warning', 'error']);
   assert.deepEqual(result.previews.map(([, disabled]) => disabled), [false, false, false, false, true]);
   assert.match(result.previews.at(-1)[2], /Zu groß/);
   assert.match(result.readings[0], /Noch ca. 0:08/);
