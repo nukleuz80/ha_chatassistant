@@ -1,4 +1,4 @@
-"""Local baby monitors and feedback. Only browsers handle audio and video."""
+"""Local baby monitors and feedback. Media stays with browsers or the local app."""
 
 from __future__ import annotations
 
@@ -19,7 +19,8 @@ if TYPE_CHECKING:
 else:
     import voluptuous as vol
 
-from homeassistant.core import Event, EventStateChangedData
+from homeassistant.auth.permissions.const import POLICY_READ
+from homeassistant.core import Event, EventStateChangedData, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -34,6 +35,8 @@ from .dashboard_setup import async_card_path
 from .push import phone_targets
 
 if TYPE_CHECKING:
+    from homeassistant.components.websocket_api.connection import ActiveConnection
+
     from .session_manager import SessionManager
 
 _LOGGER = logging.getLogger(__name__)
@@ -102,6 +105,42 @@ SERVICE_SCHEMA = vol.Schema(
             }
         },
     }
+)
+
+
+# Server sources are not phone stations. Explicit grants work even if the
+# receiving browser was offline when the app started.
+SERVER_MESSAGE = vol.Any(
+    {
+        vol.Required("action"): "register",
+        vol.Required("sensitivity"): vol.In(CRY_THRESHOLDS),
+        vol.Required("duration"): vol.All(int, vol.Range(min=2, max=30)),
+        vol.Optional("targets", default=list): vol.All(
+            ROUTE_LIMIT,
+            [
+                {
+                    vol.Required("station_id"): vol.All(str, vol.Length(min=1, max=64)),
+                    vol.Required("user_id"): vol.Match(r"^[0-9a-f]{32}\Z"),
+                }
+            ],
+        ),
+        vol.Optional("camera"): cv.entity_domain("camera"),
+        vol.Optional("phones"): vol.All(
+            ROUTE_LIMIT, [vol.Match(r"^mobile_app_[a-z0-9_]+\Z")]
+        ),
+        vol.Optional("watch"): cv.entity_domain("sensor"),
+    },
+    {vol.Required("action"): "status", vol.Required("ready"): bool},
+    {
+        vol.Required("action"): "noise",
+        vol.Required("score"): vol.All(float, vol.Range(min=0, max=1)),
+        vol.Required("seconds"): vol.All(int, vol.Range(min=2, max=31)),
+    },
+    {
+        vol.Required("action"): "offer",
+        vol.Required("peer"): vol.All(str, vol.Length(min=1, max=64)),
+        vol.Required("sdp"): vol.All(str, vol.Length(min=1, max=65536)),
+    },
 )
 
 
@@ -181,6 +220,9 @@ class Monitor:
     owners: dict[str, str]
     viewers: dict[str, Viewer] = field(default_factory=dict)
     link: str = field(default_factory=lambda: uuid4().hex)
+    server: ActiveConnection | None = None
+    server_source: str = ""
+    subscription: int = 0
     pending: asyncio.TimerHandle | None = None
     ready: bool = False
     sleeping: bool = False
@@ -267,7 +309,9 @@ class Babyphones:
                 data["new"] = 0
                 await self.store.async_save(data)
             for source, session in self.sessions.items():
-                if session.learning and session.ready:
+                if session.server:
+                    self._send(session, source, "weights", weights=data.get("weights"))
+                elif session.learning and session.ready:
                     self._send(
                         session,
                         source,
@@ -372,6 +416,9 @@ class Babyphones:
         )
 
     def _send(self, session: Monitor, station: str, action: str, **data: Any) -> None:
+        if session.server and station == session.server_source:
+            session.server.send_event(session.subscription, {"action": action, **data})
+            return
         if not self._owns(session, station):
             return
         self.manager.send_to_station(
@@ -410,6 +457,82 @@ class Babyphones:
                 {"station": key, "sleeping": viewer.sleeping}
                 for key, viewer in session.viewers.items()
             ],
+        )
+
+    async def server_command(
+        self, connection: ActiveConnection, msg: dict[str, Any]
+    ) -> Any:
+        """Bind one source to its admin socket, independent of browser IDs."""
+        source = "Server · " + msg["name"]
+        data = msg["data"]
+        action = data["action"]
+        session = self.sessions.get(source)
+        if action == "register":
+            owners = {t["station_id"]: t["user_id"] for t in data["targets"]}
+            if (
+                session
+                or source in owners
+                or self.manager.get_station(source)
+                or len(owners) != len(data["targets"])
+            ):
+                return False
+            options = vol.Schema(START_OPTIONS)(
+                {
+                    "cry_sensitivity": data["sensitivity"],
+                    "duration": data["duration"],
+                    "targets": list(owners),
+                }
+            )
+            for key in ("phones", "watch", "camera"):
+                if key in data:
+                    options[key] = data[key]
+            sub = msg["id"]
+            registered = Monitor(
+                uuid4().hex,
+                set(owners),
+                options,
+                owners,
+                server=connection,
+                server_source=source,
+                subscription=sub,
+            )
+            self.sessions[source] = registered
+
+            @callback
+            def disconnected() -> None:
+                # HA iterates the subscriptions dictionary during close.
+                if self.sessions.get(source) is registered:
+                    registered.unsubscribe = None
+                    self.stop(source)
+
+            connection.subscriptions[sub] = disconnected
+
+            def unsubscribe() -> None:
+                connection.subscriptions.pop(sub, None)
+
+            registered.unsubscribe = unsubscribe
+            async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
+            async with self.lock:
+                return {"weights": (await self.store.async_load() or {}).get("weights")}
+        if not session or session.server is not connection:
+            return False
+        if action == "status":
+            if session.ready != data["ready"]:
+                session.ready = data["ready"]
+                session.sleeping = not session.ready
+                for target in session.targets:
+                    self._send(
+                        session,
+                        target,
+                        "online" if session.ready else "offline",
+                        source=source,
+                        token=session.token,
+                    )
+                async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
+            return True
+        return await self.command(
+            {**data, "station_id": source, "token": session.token, "trigger": "yamnet"},
+            server=connection,
         )
 
     def start(
@@ -536,6 +659,8 @@ class Babyphones:
     def disconnect(self, station: str, *, sleeping: bool = False) -> None:
         """Keep verified grants, but tear down the interrupted media path."""
         session = self.sessions.get(station)
+        if session and session.server:
+            session = None
         if session and session.ready:
             session.sleeping = True
             session.ready = False
@@ -578,7 +703,18 @@ class Babyphones:
                 return False
             viewer.webhook = phones[phone][1] if phone else None
             return True
-        if not self._owns(session, source):
+        if session.server:
+            if camera := session.options.get("camera"):
+                station = self.manager.get_station(sender)
+                if not (
+                    station
+                    and station.connection
+                    and station.connection.user.permissions.check_entity(
+                        camera, POLICY_READ
+                    )
+                ):
+                    return False
+        elif not self._owns(session, source):
             return False
         viewer = session.viewers.setdefault(sender, Viewer())
         viewer.sleeping = False
@@ -602,7 +738,13 @@ class Babyphones:
             ]
         }
 
-    async def command(self, msg: dict[str, Any], *, admin: bool = False) -> Any:
+    async def command(
+        self,
+        msg: dict[str, Any],
+        *,
+        admin: bool = False,
+        server: ActiveConnection | None = None,
+    ) -> Any:
         """Handle a command from a verified local station."""
         sender, action = msg["station_id"], msg["action"]
         if action == "list":
@@ -630,7 +772,12 @@ class Babyphones:
             return True
         source = msg.get("source", sender)
         session = self.sessions.get(source)
-        if not session or session.token != token or not self._owns(session, sender):
+        if not session or session.token != token:
+            return False
+        if sender == source and session.server:
+            if session.server is not server:
+                return False
+        elif not self._owns(session, sender):
             return False
         if (
             session.ready
@@ -760,7 +907,11 @@ class Babyphones:
                 self._viewer_status(source, session)
         if action in ("offer", "answer") and not msg.get("sdp"):
             return False
-        if action != "leave" and not self._owns(session, peer):
+        if (
+            action != "leave"
+            and not (session.server and peer == source)
+            and not self._owns(session, peer)
+        ):
             return False
         self._send(session, peer, action, peer=sender, token=token, sdp=msg.get("sdp"))
         return True

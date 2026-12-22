@@ -1,0 +1,42 @@
+ChatAssistant local baby monitor
+
+The third-party files below are distributed unmodified under the Apache
+License, Version 2.0. See LICENSE in this directory.
+
+YAMNet, TensorFlow Authors / Google
+MediaPipe Audio Classifier, float32 model version 1 (includes label list)
+https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite
+https://github.com/tensorflow/models/tree/master/research/audioset/yamnet
+SHA-256
+4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf  yamnet.tflite
+
+ChatAssistant cry.json
+The app applies a trained output row to the pooled embedding of
+YAMNet. The original model on disk is unchanged. Training used resampled
+audio windows and pooled embeddings. No recordings are distributed.
+
+This work uses data from the Donate-a-Cry corpus, made available under
+the Open Database License (ODbL 1.0). Individual contents are licensed
+under the Database Contents License (DbCL 1.0).
+https://github.com/gveres/donateacry-corpus/tree/6baf5aca0460964ad072653585837f968a87c2af
+https://opendatacommons.org/licenses/odbl/1-0/
+https://opendatacommons.org/licenses/dbcl/1-0/
+
+Mini Speech Commands, Google / Pete Warden, CC BY 4.0
+https://www.tensorflow.org/tutorials/audio/simple_audio
+https://creativecommons.org/licenses/by/4.0/
+
+ESC-10 subset, Karol J. Piczak and Freesound contributors, CC BY 3.0
+Training excludes dog, crying_baby, sources 40730 and 96460 (Sampling+)
+and all non-ESC-10 recordings. Sources shared with evaluation clips
+(131943 and 209698) are also excluded.
+Individual clip credits and sources:
+https://github.com/karolpiczak/ESC-50/blob/33c8ce9eb2cf0b1c2f8bcf322eb349b6be34dbb6/LICENSE
+https://creativecommons.org/licenses/by/3.0/
+
+FSD50K, Eduardo Fonseca et al. and Freesound contributors, CC BY 4.0
+Only individual recordings marked CC0 in the original metadata were
+selected (Meow, Bark, Cough, Music, Cat, Laughter), excluding ESC source IDs.
+https://doi.org/10.5281/zenodo.4060432
+https://creativecommons.org/licenses/by/4.0/
+https://creativecommons.org/publicdomain/zero/1.0/

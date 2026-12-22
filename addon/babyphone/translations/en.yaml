@@ -1,0 +1,29 @@
+configuration:
+  streams:
+    name: Cameras
+    description: One local RTSP stream per room. Empty lists disable viewer access and push notifications.
+    fields:
+      name:
+        name: Station name
+        description: Unique room name of up to 48 characters.
+      url:
+        name: RTSP URL
+        description: Local camera stream with audio, including go2rtc.
+      sensitivity:
+        name: Sensitivity
+        description: low, medium (default) or high.
+      duration:
+        name: Minimum duration
+        description: 2 to 30 seconds, default 2.
+      camera:
+        name: Camera entity
+        description: Optional camera entity for live video in the card.
+      targets:
+        name: Authorized viewers
+        description: Station ID and matching HA user ID for popups and live access.
+      phones:
+        name: Push targets
+        description: Names of mobile_app services without the notify prefix.
+      watch:
+        name: Xplora watch
+        description: Optional watch sensor entity for alerts.

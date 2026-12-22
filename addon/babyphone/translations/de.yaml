@@ -1,0 +1,29 @@
+configuration:
+  streams:
+    name: Kameras
+    description: Pro Raum eine lokale RTSP-Quelle. Leere Listen lassen Stationsfreigaben und Push ausgeschaltet.
+    fields:
+      name:
+        name: Stationsname
+        description: Eindeutiger Raumname mit höchstens 48 Zeichen.
+      url:
+        name: RTSP-Adresse
+        description: Lokaler Kamerastream mit Ton, auch über go2rtc.
+      sensitivity:
+        name: Empfindlichkeit
+        description: low (niedrig), medium (Standard) oder high (hoch).
+      duration:
+        name: Mindestdauer
+        description: 2 bis 30 Sekunden, standardmäßig 2.
+      camera:
+        name: Kamera-Entität
+        description: Optionale camera-Entität für das Livebild in der Karte.
+      targets:
+        name: Freigegebene Stationen
+        description: Jeweils Stations-ID und ID des zugehörigen HA-Benutzers für Popup und Livezugriff.
+      phones:
+        name: Push-Ziele
+        description: Namen der mobile_app-Dienste ohne notify.
+      watch:
+        name: Xplora-Uhr
+        description: Optionale Sensor-Entität der Uhr für Alarme.

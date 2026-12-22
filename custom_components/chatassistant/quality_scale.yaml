@@ -172,6 +172,8 @@ rules:
       Die Listener für Frigate und Babyphone-Push-Aktionen sind an den
       Eintrag gebunden (__init__.py, test_babyphone.py). Zusätzliche
       Frigate-Listener und Profil-Timer enden mit der Sitzung (babyphone.py).
+      test_babyphone_server.py prüft das Entfernen der App-Sitzung beim
+      Schließen des WebSockets und beim Entladen des Eintrags.
       tests/ha/test_s_a1_messenger_unload.py und tests/ha/test_s_a2_unload_cleanup.py
       prüfen langsamen Start, Setup-Abbruch und erneutes Laden.
       tests/ha/test_assist_media.py prüft das Schließen lokaler AudioSockets
@@ -261,7 +263,11 @@ rules:
       test_babyphone.py die Wiederaufnahme nach Verbindungsabbruch,
       Kontobindung, Widerruf, Senderstopp und die Push-Zuordnung.
       tests/test_babyphone.js prüft Standby, Neuladen und Alarm-Links.
-      test_babyphone.py deckt in babyphone.py 100 % der ausführbaren Zeilen ab,
+      Für #506 prüfen test_babyphone_server.py und test_babyphone.py die
+      Admin- und Supervisor-Rechte, Stationen, Streamstatus und Alarmwege.
+      Zusammen mit test_websocket_commands.py und test_common_entity.py
+      decken sie alle 81 geänderten ausführbaren Backend-Zeilen ab.
+      Die Babyphone-Tests decken in babyphone.py 100 % der ausführbaren Zeilen ab,
       einschließlich Profilauswahl, Zielgrenzen, Vorrang, Schwellen und
       Frigate bei getrennter Kamera sowie Rückmeldungen, Speichergrenze,
       Rechte, Prüfung und Zurücksetzen.
