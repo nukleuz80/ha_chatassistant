@@ -492,7 +492,7 @@ class SignalModule(MessengerModule):
                         updated = profile.get("last_updated_timestamp") or ""
                         stamp = f"{contact['uuid']}:{updated}"
                         avatars[chat_id] = (
-                            AVATAR_PREFIX + hashlib.sha1(stamp.encode()).hexdigest()[:24]
+                            AVATAR_PREFIX + hashlib.sha256(stamp.encode()).hexdigest()[:24]
                         )
                 if contact.get("uuid") and contact.get("number"):
                     self._by_number[str(contact["number"])] = str(contact["uuid"])

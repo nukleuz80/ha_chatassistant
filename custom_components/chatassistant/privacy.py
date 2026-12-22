@@ -41,6 +41,7 @@ _SENSITIVE_HOST_RE = re.compile(
 _TAILNET_IP_RE = re.compile(
     r"\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}(?::\d{1,5})?\b"
 )
+_MAX_REDACT_LENGTH = 4000
 _INVITE_RE = re.compile(r"\bCAF[12]\.[A-Za-z0-9_-]{8,}\b")
 _HEADER_SECRET_RE = re.compile(
     r"((?:X-ChatAssistant-Key|CF-Access-Client-Secret|Authorization)\s*[:=]\s*)\S+",
@@ -132,7 +133,8 @@ def redact_sensitive_text(text: Any, *, url: str | None = None) -> str:
         return ""
     if isinstance(text, ClientConnectorError):
         return type(text).__name__
-    value = str(text)
+    # Error texts are short. The cap keeps every pattern below linear in practice.
+    value = str(text)[:_MAX_REDACT_LENGTH]
     if not value:
         return ""
     # Signaling passes the string form. The nested OS/TLS error can repeat the

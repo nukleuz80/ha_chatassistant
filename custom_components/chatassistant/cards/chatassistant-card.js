@@ -22399,7 +22399,7 @@ class ChatAssistantCard extends HTMLElement {
     if (isTileMode) {
       const onlineCount = (this._stations || []).filter((s) => s.status !== 'offline').length;
       const inCallLabel = this._call
-        ? (this._isConference ? caT('Hauskonferenz aktiv · minimiert') : caT('{0} aktiv · minimiert', this._call.peerName || caT('Gespräch')))
+        ? (this._isConference ? caT('Hauskonferenz aktiv · minimiert') : caT('{0} aktiv · minimiert', caEscape(this._call.peerName || caT('Gespräch'))))
         : '';
       const onlineLabel = inCallLabel || (onlineCount > 0 ? (onlineCount > 1 ? caT('{0} Stationen online', onlineCount) : caT('1 Station online')) : caT('Station bereit'));
 
