@@ -37,8 +37,9 @@ rules:
   config-flow-test-coverage:
     status: done
     comment: >-
-      test_child_messenger.py prüft die Telegram-Freigabe, ihren Widerruf
-      und das Speichern und Abschalten beider Sendelimits.
+      test_child_messenger.py prüft die Telegram-Freigabe, ihren Widerruf,
+      beide Sendelimits sowie Auswahl, Beibehaltung bei vorübergehendem
+      Ausfall und Abwahl der Eltern-Handys.
       tests/ha/test_config_flow_coverage.py deckt ConfigFlow (user, import,
       card/card_view, single_instance_allowed) sowie die OptionsFlow-Schritte
       inkl. Validierungs-, Fehler-, Abbruch- und Login-Unterpfade ab.
@@ -193,8 +194,9 @@ rules:
       Der OptionsFlow erklärt auf Deutsch und Englisch die Voraussetzungen
       für den Kinder-Messenger, den Zugriff auf ältere Texte, die gemeinsame
       Telegram-Identität und das Sperren von Kontakten. Er beschreibt die
-      gleitenden Sendelimits pro Kontakt, den Wert 0 und die Sichtbarkeit
-      des Hinweises in Home Assistant.
+      gleitenden Sendelimits pro Kontakt, den Wert 0, den optionalen Push
+      an Eltern-Handys mit Anzeigenamen und Limit ohne Nachrichtentext
+      sowie den für alle sichtbaren Hinweis ohne ausgewählte Handys.
       Beide Einstellungsseiten erläutern auch die optionalen Babyphone-Felder
       mode und sensor einschließlich der Alarmierung bei Verbindungsabbruch.
       wiki/Einstellungen.md und wiki/Settings.md dokumentieren Standardwerte,
@@ -263,6 +265,14 @@ rules:
       Für #477 deckt der gezielte HA-Lauf mit test_child_messenger.py,
       Optionsmenü, Übersetzungen, Backup und Chat-Info alle 143 neuen
       ausführbaren Backend-Zeilen ab (coverage.py, Zeilenabgleich mit Git).
+      Für #516 prüft test_child_messenger.py den Push an mehrere Eltern-Handys,
+      die Begrenzung pro Kontakt und Zeitraum, neutrale Ersatznamen, den
+      Ausschluss des Kindergeräts und den allgemeinen Hinweis ohne Handys.
+      Ein verzögerter Push-Fehler lässt die Rückmeldung an das Kind und
+      die Zustellung an das zweite Handy unbeeinträchtigt.
+      Mit test_i18n.py und test_live_error_text.py erfasst Coverage.py unter
+      HA 2026.10.4 alle 37 geänderten ausführbaren Backend-Zeilen und
+      alle 12 Verzweigungen (Abgleich mit Git).
       Für #503 prüft test_child_messenger.py beide Zeitfenster, getrennte
       Zähler je Kind und Kontakt, parallelen Versand und die Begrenzung
       der Elternhinweise. Mit test_i18n.py und test_live_error_text.py erfasst

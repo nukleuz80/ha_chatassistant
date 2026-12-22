@@ -1101,6 +1101,7 @@ class ChatAssistantOptionsFlow(
                 profile = {
                     "user": uid,
                     "account": account,
+                    "parent_phones": user_input.get("parent_phones", []),
                     **{key: user_input[key] for key, _, _ in CHILD_SEND_LIMITS},
                     "contacts": {
                         key: self._child_contacts[key]
@@ -1151,6 +1152,21 @@ class ChatAssistantOptionsFlow(
                 fields[vol.Required(key, default=saved.get(key, limit))] = vol.All(
                     int, vol.Range(min=0)
                 )
+            parents = saved.get("parent_phones", [])
+            phones = {phone.service: phone.name for phone in phone_targets(self.hass)}
+            # Keep offline targets selected so saving cannot make alerts public.
+            for service in parents:
+                phones.setdefault(service, service)
+            fields[vol.Optional("parent_phones", default=parents)] = SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        SelectOptionDict(value=service, label=name)
+                        for service, name in phones.items()
+                    ],
+                    multiple=True,
+                    mode=SelectSelectorMode.LIST,
+                )
+            )
         else:
             fields[vol.Required("revoke", default=False)] = bool
         return self.async_show_form(

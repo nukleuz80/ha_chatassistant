@@ -7,7 +7,9 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 from telethon.tl.types import PeerUser, User
+from test_announce_with_replies import _phones
 from test_live_messengers import _attach_runtime_data
 
 from custom_components.chatassistant.const import CONF_CHILD_MESSENGER
@@ -94,6 +96,7 @@ async def test_child_messenger(
         "user": uid,
         "account": 55,
         "contacts": {"11": "Test"},
+        "parent_phones": [],
         "limit_10min": 20,
         "limit_24h": 200,
     }
@@ -176,7 +179,41 @@ async def test_child_messenger(
         assert "private" not in str(notify.call_args)
     client.send_message.assert_awaited_once()
     assert (await command("messages", **target))["success"]
-    await configure(user=uid, contacts=["11"], limit_10min=0, limit_24h=0)
+    phones = ["mobile_app_first", "mobile_app_second"]
+    for name in ("First", "Second"):
+        MockConfigEntry(domain="mobile_app", data={"device_name": name}).add_to_hass(
+            hass
+        )
+        hass.services.async_register(
+            "notify", f"mobile_app_{name.lower()}", AsyncMock()
+        )
+    push = _phones(hass)
+    await configure(
+        user=uid, contacts=["11"], limit_10min=0, limit_24h=1, parent_phones=phones
+    )
+    hass.services.async_remove("notify", phones[1])
+    await configure(user=uid, contacts=["11"])
+    assert entry.options[CONF_CHILD_MESSENGER]["parent_phones"] == phones
+    with patch(NOTIFY) as notify:
+        for _ in range(2):
+            blocked = await command("send", **target, text="private")
+            assert blocked["error"]["code"] == "rate_limited"
+        await hass.async_block_till_done()
+        notify.assert_not_called()
+    assert push.await_count == 2
+    assert {call.kwargs["target"][0] for call in push.await_args_list} == {
+        "first",
+        "second",
+    }
+    for call in push.await_args_list:
+        assert call.kwargs["title"] == "Child messenger"
+        assert call.args[0] == (
+            f"{hass_read_only_user.name} reached the message limit for Test "
+            "(1 in 24 hours)."
+        )
+    assert "private" not in str(push.await_args_list)
+    await configure(user=uid, contacts=["11"], limit_24h=0, parent_phones=[])
+    assert entry.options[CONF_CHILD_MESSENGER]["parent_phones"] == []
     assert (await command("send", **target, text="Test"))["success"]
     client.get_messages.side_effect = ValueError("private")
     failure = await command("messages", **target)
@@ -235,6 +272,7 @@ async def test_parallel_child_sends(
     hass_ws_client: Any,
     hass_read_only_user: Any,
     hass_read_only_access_token: str,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """A pending Telegram call reserves the last slot across connections."""
     assert await async_setup_component(hass, "websocket_api", {})
@@ -244,6 +282,7 @@ async def test_parallel_child_sends(
         "user": hass_read_only_user.id,
         "account": 55,
         "contacts": {"11": "Test"},
+        "parent_phones": ["mobile_app_first", "mobile_app_second"],
         "limit_10min": 0,
         "limit_24h": 1,
     }
@@ -267,13 +306,24 @@ async def test_parallel_child_sends(
     }
     started = asyncio.Event()
     release = asyncio.Event()
+    push = _phones(hass)
+
+    async def deliver(message: str, *, target: list[str], title: str) -> None:
+        if target == ["first"]:
+            await release.wait()
+            raise RuntimeError(f"private provider error: {message}")
+
+    push.side_effect = deliver
 
     async def send(*args: Any) -> list[Any]:
         started.set()
         await release.wait()
         return []
 
-    with patch.object(module, "async_child_texts", side_effect=send) as telegram:
+    with (
+        patch.object(module, "async_child_texts", side_effect=send) as telegram,
+        patch(NOTIFY) as notify,
+    ):
         async with asyncio.timeout(5):
             await first.send_json(request)
             await started.wait()
@@ -282,6 +332,55 @@ async def test_parallel_child_sends(
             release.set()
             assert (await first.receive_json())["success"]
         telegram.assert_awaited_once()
+        await hass.async_block_till_done()
+        notify.assert_not_called()
+    assert push.await_count == 2
+    assert "parent push failed (RuntimeError)" in caplog.text
+    assert "private provider error" not in caplog.text
+    assert push.await_args.args[0] not in caplog.text
+    await hub.async_stop()
+
+
+async def test_parent_push_privacy(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Keep identifiers private and skip unavailable and child-owned devices."""
+    hass.config.language = "de"
+    hub = MessengerHub(hass)
+    entry = _attach_runtime_data(hass, messenger_hub=hub)
+    push = _phones(hass)
+    profile = {
+        "user": "second",
+        "contacts": {"12345": "12345", "67890": "Test (+00 123-456)"},
+        "limit_10min": 1,
+        "parent_phones": [
+            "mobile_app_missing",
+            "mobile_app_second",
+            "mobile_app_first",
+            "mobile_app_first",
+        ],
+    }
+    hass.config_entries.async_update_entry(
+        entry, options={CONF_CHILD_MESSENGER: profile}
+    )
+    await hub.async_start({}, entry=entry)
+    with patch(TIMER) as clock, patch(NOTIFY) as notify:
+        for now, chat_id in ((0, "12345"), (0, "67890"), (600, "12345")):
+            clock.return_value = now
+            await hub.async_check_child_send(chat_id)
+            for _ in range(2):
+                with pytest.raises(ServiceValidationError):
+                    await hub.async_check_child_send(chat_id)
+            await hass.async_block_till_done()
+        notify.assert_not_called()
+    assert push.await_count == 3
+    for call in push.await_args_list:
+        assert call.kwargs == {"target": ["first"], "title": "Kinder-Messenger"}
+        assert call.args[0] == (
+            "Das Kind hat das Sendelimit für einen Kontakt erreicht (1 in 10 Minuten)."
+        )
+    assert "parent phone unavailable or invalid" in caplog.text
+    assert "mobile_app_missing" not in caplog.text
     await hub.async_stop()
 
 
