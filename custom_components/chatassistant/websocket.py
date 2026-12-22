@@ -23,7 +23,7 @@ from homeassistant.components.websocket_api.decorators import (
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant
 
-from .babyphone import OPTIONS as BABYPHONE_OPTIONS
+from .babyphone import OPTIONS as BABYPHONE_OPTIONS, SERVER_MESSAGE
 from .const import CONF_DOORBELL_PROFILES, DOMAIN
 from .door_flow import (
     FlowError,
@@ -189,6 +189,23 @@ async def ws_babyphone(
     connection.send_result(msg["id"], result)
 
 
+@websocket_command(
+    {
+        vol.Required("type"): "chatassistant/babyphone_server",
+        vol.Required("name"): vol.All(str, vol.Match(r"^\w[\w .-]{0,47}\Z")),
+        vol.Required("data"): SERVER_MESSAGE,
+    }
+)
+@require_admin
+@async_response
+async def ws_babyphone_server(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """HA grants the Supervisor proxy an admin system account."""
+    result = await _get_manager(hass).babyphones.server_command(connection, msg)
+    connection.send_result(msg["id"], result)
+
+
 def async_setup_websocket(hass: HomeAssistant) -> None:
     """Register all ChatAssistant WebSocket commands."""
     commands = [
@@ -209,6 +226,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_camera_unlock,
         ws_camera_history,
         ws_babyphone,
+        ws_babyphone_server,
         ws_call_offer,
         ws_renegotiate,
         ws_screen_share,

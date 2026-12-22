@@ -123,6 +123,11 @@ class BabyphoneSensor(ChatAssistantEntity, BinarySensorEntity):
         """Expose the current trigger without station IDs or audio."""
         if self._attr_device_class == BinarySensorDeviceClass.SOUND:
             return {"source": self._manager.babyphones.noise_source}
+        streams = [
+            s.ready for s in self._manager.babyphones.sessions.values() if s.server
+        ]
+        if streams:
+            return {"listening": sum(streams), "stream_error": streams.count(False)}
         return {}
 
     async def async_added_to_hass(self) -> None:
