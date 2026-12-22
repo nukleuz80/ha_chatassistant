@@ -10271,16 +10271,121 @@ async function caMonitorDescription(pc, description) {
 function caNightSettings(raw) {
   const number = (value, min, max, fallback) =>
     Number.isInteger(value) && value >= min && value <= max ? value : fallback;
+  const text = value => typeof value === 'string' ? value.trim() : '';
   return {
     scene: raw?.scene === 'moon' ? 'moon' : 'stars',
     delay: number(raw?.delay, 0, 3600, 30),
     brightness: number(raw?.brightness, 5, 100, 40),
     music: raw?.music === true,
+    source: ['library', 'speaker'].includes(raw?.source) ? raw.source : 'sound',
     sound: ['box', 'pink', 'ocean'].includes(raw?.sound) ? raw.sound : 'box',
+    libraryId: text(raw?.libraryId),
+    libraryTitle: text(raw?.libraryTitle),
+    folder: raw?.folder === true,
+    shuffle: raw?.shuffle === true,
+    repeat: raw?.repeat === true,
+    player: text(raw?.player),
+    mediaId: text(raw?.mediaId),
+    mediaType: text(raw?.mediaType),
     volume: number(raw?.volume, 1, 100, 25),
     minutes: [0, 15, 30, 60].includes(raw?.minutes) ? raw.minutes : 30,
     duck: raw?.duck === true,
   };
+}
+
+function caAudioItem(item) {
+  return item.can_play && item.media_content_id &&
+    (item.media_content_type?.startsWith('audio/') || ['music', 'track', 'audio'].includes(item.media_class));
+}
+
+function caSleepPlayer(hass, id) {
+  return /^media_player\.[a-z0-9_]+$/.test(id) && hass.states?.[id];
+}
+
+// Keep only the library selection, never a resolved URL or a snapshot of the folder.
+function caSleepBrowser(dialog, card, night) {
+  const field = name => dialog.querySelector(`[name="${name}"]`);
+  const source = field('source'), player = field('player');
+  const browse = dialog.querySelector('[data-browse]');
+  const list = dialog.querySelector('[data-media-list]');
+  const status = dialog.querySelector('[data-media-status]');
+  const selection = dialog.querySelector('[data-selection]');
+  const library = { libraryId: night.libraryId, libraryTitle: night.libraryTitle, folder: night.folder };
+  selection.textContent = library.libraryTitle || caT('Ordner oder Titel wählen');
+  field('mediaId').value = night.mediaId;
+  field('mediaType').value = night.mediaType;
+  let request = 0;
+  function reset() {
+    request++;
+    list.textContent = status.textContent = '';
+    browse.hidden = source.value === 'sound';
+    for (const section of dialog.querySelectorAll('[data-source]')) {
+      section.hidden = section.dataset.source !== source.value;
+    }
+  }
+  source.onchange = player.onchange = reset;
+  reset();
+
+  function button(label, click, ariaLabel) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    if (ariaLabel) b.setAttribute('aria-label', ariaLabel);
+    b.onclick = click;
+    list.appendChild(b);
+  }
+
+  async function open(path) {
+    const current = ++request;
+    const speaker = source.value === 'speaker';
+    const parent = path.at(-1);
+    list.textContent = '';
+    status.textContent = caT('Laden …');
+    if (parent) button(caT('Zurück'), () => open(path.slice(0, -1)));
+    try {
+      const hass = card._hass;
+      if (speaker && !caSleepPlayer(hass, player.value)) {
+        status.textContent = caT('Bitte einen Lautsprecher wählen.');
+        return;
+      }
+      const result = await hass.callWS(speaker ? {
+        type: 'media_player/browse_media', entity_id: player.value,
+        ...(parent && { media_content_id: parent.media_content_id, media_content_type: parent.media_content_type }),
+      } : { type: 'media_source/browse_media', media_content_id: parent?.media_content_id || '' });
+      if (current !== request) return;
+      const choose = (item, folder = false) => {
+        if (speaker) {
+          field('mediaId').value = item.media_content_id;
+          field('mediaType').value = item.media_content_type || '';
+        } else {
+          library.libraryId = item.media_content_id;
+          selection.textContent = library.libraryTitle = item.title || item.media_content_id;
+          library.folder = folder;
+        }
+        reset();
+        browse.focus();
+      };
+      const children = result.children || [];
+      const items = children.filter(item => item.can_expand || (speaker ? item.can_play : caAudioItem(item)));
+      status.textContent = items.length ? result.title : caT('Keine passenden Medien gefunden.');
+      if (!speaker && children.some(caAudioItem) && (parent || result.media_content_id)) {
+        button(caT('Diesen Ordner wählen'), () => choose(parent || result, true));
+      }
+      for (const item of items) {
+        const title = item.title || item.media_content_id;
+        if (item.can_expand) button('› ' + title, () => open([...path, item]), caT('{0} öffnen', title));
+        if (speaker ? item.can_play : caAudioItem(item)) {
+          button('♪ ' + title, () => choose(item), caT('{0} auswählen', title));
+        }
+      }
+      list.scrollTop = 0;
+      list.firstElementChild?.focus();
+    } catch {
+      if (current === request) status.textContent = caT('Medien nicht verfügbar. Verbindung und Berechtigungen prüfen.');
+    }
+  }
+  browse.onclick = () => open([]);
+  return library;
 }
 
 // Render one seamless loop. No per-note timers or network resources.
@@ -10329,10 +10434,13 @@ class CaSleepMusic {
     this.update = update;
   }
 
+  get active() { return !!this.source; }
+
   async play() {
-    if (this.source || this.pending || this.closed) return;
+    if (this.active || this.pending || this.closed) return;
     this.pending = true;
     const { context: ctx, stream } = this.session;
+    const library = this.settings.source === 'library';
     try {
       // The classifier and every peer share the same microphone. Require
       // capture-side acoustic echo cancellation before driving the speaker.
@@ -10341,45 +10449,115 @@ class CaSleepMusic {
         if (this.closed) return;
         if (!caEchoEnabled(stream.getAudioTracks()[0])) throw Error();
       }
-      const source = ctx.createBufferSource();
-      source.buffer = caSleepBuffer(ctx, this.settings.sound);
-      source.loop = true;
+      let tracks, audio;
+      if (library) {
+        const { libraryId, folder } = this.settings;
+        if (!libraryId) throw Error();
+        tracks = [libraryId];
+        if (folder) {
+          const result = await this.session.card._hass.callWS({
+            type: 'media_source/browse_media', media_content_id: libraryId,
+          });
+          if (this.closed) return;
+          tracks = result.children.filter(caAudioItem).map(item => item.media_content_id);
+          if (!tracks.length) throw Error();
+        }
+        audio = new Audio();
+        audio.crossOrigin = 'anonymous';
+      }
+      const source = audio ? ctx.createMediaElementSource(audio) : ctx.createBufferSource();
       const envelope = ctx.createGain();
       const ducking = ctx.createGain();
       const volume = ctx.createGain();
       // Output only. Never mix playback into the analyser, worklet or WebRTC.
       source.connect(envelope).connect(ducking).connect(volume).connect(ctx.destination);
-      const now = ctx.currentTime;
       volume.gain.value = this.settings.volume / 100;
-      envelope.gain.setValueAtTime(0, now);
-      envelope.gain.linearRampToValueAtTime(1, now + 2);
-      source.onended = () => {
-        source.disconnect();
-        envelope.disconnect();
-        ducking.disconnect();
-        volume.disconnect();
-        if (this.source === source) {
-          this.source = null;
-          this.update(false);
-        }
-      };
-      source.start(now);
-      if (this.settings.minutes) {
-        const end = now + 60 * this.settings.minutes;
-        envelope.gain.setValueAtTime(1, end - 10);
-        envelope.gain.linearRampToValueAtTime(0, end);
-        source.stop(end);
-      }
+      envelope.gain.value = 0;
       this.source = source;
       this.envelope = envelope.gain;
       this.ducking = ducking.gain;
       this.volume = volume.gain;
+      this.finish = (message = '') => {
+        if (this.source !== source) return;
+        clearTimeout(this.timer);
+        if (audio) {
+          audio.onended = audio.onerror = null;
+          audio.pause();
+          audio.removeAttribute('src');
+          audio.load();
+        }
+        source.disconnect();
+        envelope.disconnect();
+        ducking.disconnect();
+        volume.disconnect();
+        this.source = this.finish = null;
+        this.stopping = false;
+        if (!this.closed) this.update(false, message);
+      };
+      if (audio) {
+        await this.playTracks(audio, tracks);
+        if (this.source !== source || this.stopping) return;
+      } else {
+        source.buffer = caSleepBuffer(ctx, this.settings.sound);
+        source.loop = true;
+        source.onended = () => this.finish?.();
+        source.start(ctx.currentTime);
+      }
+      const now = ctx.currentTime;
+      envelope.gain.setValueAtTime(0, now);
+      envelope.gain.linearRampToValueAtTime(1, now + 2);
+      if (this.settings.minutes) {
+        const end = now + 60 * this.settings.minutes;
+        envelope.gain.setValueAtTime(1, end - 10);
+        envelope.gain.linearRampToValueAtTime(0, end);
+        if (audio) this.timer = setTimeout(this.finish, this.settings.minutes * 60000);
+        else source.stop(end);
+      }
       this.update(true);
     } catch {
-      if (!this.closed) this.update(false, caT('Musik nicht verfügbar. Wiedergabe und Echounterdrückung prüfen.'));
+      const message = caT('Musik nicht verfügbar. Wiedergabe und Echounterdrückung prüfen.');
+      if (this.finish) this.finish(message);
+      else if (!this.closed) this.update(false, message);
     } finally {
       this.pending = false;
     }
+  }
+
+  playTracks(audio, tracks) {
+    const { source, finish } = this;
+    const failed = () => finish(caT('Medien nicht verfügbar. Verbindung und Berechtigungen prüfen.'));
+    let index = 0;
+    audio.onerror = failed;
+    const next = async () => {
+      if (this.source !== source || this.stopping) return;
+      if (index === tracks.length) {
+        if (!this.settings.repeat) return finish();
+        index = 0;
+      }
+      if (!index && this.settings.shuffle) {
+        for (let i = tracks.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [tracks[i], tracks[j]] = [tracks[j], tracks[i]];
+        }
+      }
+      try {
+        // Signed URLs can expire while earlier tracks are still playing.
+        const hass = this.session.card._hass;
+        const { url, mime_type } = await hass.callWS({
+          type: 'media_source/resolve_media', media_content_id: tracks[index++],
+        });
+        if (this.source !== source || this.stopping) return;
+        if (!url || (mime_type && !mime_type.startsWith('audio/'))) throw Error();
+        audio.src = url.startsWith('/') && hass.hassUrl ? hass.hassUrl(url) : url;
+        await audio.play();
+      } catch { failed(); }
+    };
+    audio.onended = next;
+    return next();
+  }
+
+  setVolume() {
+    if (this.active) this.volume.setTargetAtTime(this.settings.volume / 100, this.session.context.currentTime, 0.03);
   }
 
   duck() {
@@ -10391,21 +10569,109 @@ class CaSleepMusic {
   }
 
   stop() {
-    if (!this.source) return;
+    if (!this.source || this.stopping) return;
+    this.stopping = true;
     const now = this.session.context.currentTime;
     const level = this.envelope.value;
     this.envelope.cancelScheduledValues(now);
     this.envelope.setValueAtTime(level, now);
     this.envelope.linearRampToValueAtTime(0, now + 1);
-    this.source.stop(now + 1);
+    if (this.settings.source === 'library') {
+      clearTimeout(this.timer);
+      this.timer = setTimeout(this.finish, 1000);
+    } else this.source.stop(now + 1);
   }
 
   close() {
     this.closed = true;
-    if (this.source) {
-      this.source.stop();
-      this.source = null;
+    this.source?.stop?.();
+    this.finish?.();
+  }
+}
+
+class CaSleepSpeaker {
+  constructor(session, settings, update) {
+    this.card = session.card;
+    this.settings = settings;
+    this.update = update;
+  }
+
+  async call(service, data = {}) {
+    const hass = this.card._hass;
+    const entity_id = this.settings.player;
+    const player = caSleepPlayer(hass, entity_id);
+    if (!player || ['off', 'unavailable', 'unknown'].includes(player.state)) throw Error();
+    await hass.callService('media_player', service, { entity_id, ...data });
+  }
+
+  error() {
+    if (!this.closed) this.update(!!this.active, caT('Lautsprecher nicht verfügbar. Gerät, Medien-ID und Berechtigungen prüfen.'));
+  }
+
+  volume() {
+    return this.call('volume_set', { volume_level: this.settings.volume / 100 * (this.ducked ? 0.2 : 1) });
+  }
+
+  async play() {
+    if (this.active || this.pending || this.stopping || this.closed) return;
+    this.pending = true;
+    const { mediaId, mediaType, minutes } = this.settings;
+    try {
+      if (!mediaId) throw Error();
+      await this.volume();
+      if (this.closed) return;
+      await this.call('play_media', {
+        media_content_id: mediaId,
+        media_content_type: mediaType || (mediaId.startsWith('spotify:playlist:') ? 'playlist' : 'music'),
+      });
+      this.active = true;
+      if (this.closed) return this.stop();
+      if (minutes) this.timer = setTimeout(() => this.stop(), minutes * 60000);
+      this.update(true);
+    } catch { this.error(); }
+    finally { this.pending = false; }
+  }
+
+  async setVolume() {
+    if (!this.active || this.stopping) return;
+    try { await this.volume(); } catch { this.error(); }
+  }
+
+  duck() {
+    if (!this.active || !this.settings.duck || this.stopping) return;
+    clearTimeout(this.restore);
+    if (!this.ducked) {
+      this.ducked = true;
+      void this.setVolume();
     }
+    this.restore = setTimeout(() => {
+      this.ducked = false;
+      void this.setVolume();
+    }, 10000);
+  }
+
+  async stop() {
+    if (!this.active || this.stopping) return;
+    this.stopping = true;
+    clearTimeout(this.timer);
+    clearTimeout(this.restore);
+    try {
+      await this.call('media_stop');
+      this.active = false;
+      if (!this.closed) this.update(false);
+    } catch { this.error(); }
+    finally {
+      if (this.ducked) {
+        this.ducked = false;
+        try { await this.volume(); } catch { this.error(); }
+      }
+      this.stopping = false;
+    }
+  }
+
+  close() {
+    this.closed = true;
+    void this.stop();
   }
 }
 
@@ -10484,18 +10750,23 @@ class CaBabyScreensaver {
     };
     brightness.onchange = save;
     const music = d.querySelector('[data-music]');
-    this.music = new CaSleepMusic(session, settings, (active, message = '') => {
+    const Music = settings.source === 'speaker' ? CaSleepSpeaker : CaSleepMusic;
+    this.music = new Music(session, settings, (active, message = '') => {
       music.textContent = active ? caT('Musik stoppen') : caT('Musik starten');
       this.controls.querySelector('[role=status]').textContent = message;
       d.querySelector('[data-music-status]').textContent = message;
     });
-    music.onclick = () => this.music.source ? this.music.stop() : this.music.play();
+    music.onclick = () => this.music.active ? this.music.stop() : this.music.play();
     const volume = this.controls.querySelector('[data-volume]');
     volume.oninput = () => {
       settings.volume = Number(volume.value);
-      if (this.music.source) this.music.volume.setTargetAtTime(settings.volume / 100, session.context.currentTime, 0.03);
+      // Send just the committed slider value over the network.
+      if (settings.source !== 'speaker') this.music.setVolume();
     };
-    volume.onchange = save;
+    volume.onchange = () => {
+      if (settings.source === 'speaker') void this.music.setVolume();
+      save();
+    };
     if (settings.music) void this.music.play();
 
     d.oncancel = event => {
@@ -10740,13 +11011,19 @@ class CaBabyphone {
       .baby-menu [aria-pressed=true]::before {content:"✓ ";color:var(--ca-primary-text)}
       .baby-menu .fine {margin-top:12px;border-top:1px solid var(--divider-color)}
       .baby-menu .fine details > label,.baby-menu .fine > label {margin:8px 0}
-      .baby-menu .fine :is(input[type=number],input[name=classes],select) {box-sizing:border-box;
+      .baby-menu .fine :is(input[type=number],input[name=classes],input[type=text],select) {box-sizing:border-box;
         background:var(--ca-surface-1);color:inherit;border:1px solid var(--divider-color);
         border-radius:var(--ca-r-sm);padding:0 8px;font:inherit}
       .baby-menu [data-options] {border-bottom:1px solid var(--divider-color);padding-inline-start:8px}
       .baby-menu input[type=range] {max-width:40%}
       .baby-menu .night-options label {flex-wrap:wrap}
       .baby-menu .night-options select {min-width:44px}
+      .baby-menu .night-options input[type=text] {min-height:44px;max-width:100%;flex:1 1 12em;min-width:44px}
+      .baby-menu .night-options button {width:100%;border:1px solid var(--divider-color);
+        border-radius:var(--ca-r-sm);color:inherit;background:var(--ca-surface-1);overflow-wrap:anywhere}
+      .baby-menu [data-media-list] {max-height:32dvh;overflow:auto}
+      .baby-menu [data-media-list] button {text-align:start;padding:6px 12px}
+      .baby-menu [data-selection],.baby-menu [data-media-status] {overflow-wrap:anywhere}
       .ca-baby .sender-actions .ca-camera-tiles {grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr))}
       .baby-menu footer {position:sticky;bottom:0;padding:8px 0 12px;border-top:1px solid var(--divider-color);
         background:var(--card-background-color)}
@@ -10807,6 +11084,7 @@ class CaBabyphone {
       <label>${caEscape(s.name)}<input type="checkbox" role="switch" name="${name}" value="${caEscape(s.station_id)}"></label>`).join('')}</div>`;
     const sounds = Object.entries(caSoundNames);
     const night = this.night;
+    const players = Object.keys(this.card._hass.states || {}).filter(id => caSleepPlayer(this.card._hass, id)).sort();
     const option = (value, label, current) =>
       `<option value="${value}"${value === current ? ' selected' : ''}>${label}</option>`;
     const d = this.panel(`<div class="baby-body">
@@ -10834,11 +11112,32 @@ class CaBabyphone {
           </details>
           <details class="night-options"><summary>${caT('Einschlafmusik')}</summary>
             <label>${caT('Mit dem Babyphone starten')}<input type="checkbox" role="switch" name="music" ${night.music ? 'checked' : ''}></label>
-            <label>${caT('Klang')}<select name="sound">
+            <label>${caT('Quelle')}<select name="source">
+              ${option('sound', caT('Klang'), night.source)}
+              ${option('library', caT('Eigene Musik'), night.source)}
+              ${option('speaker', caT('Lautsprecher'), night.source)}
+            </select></label>
+            <label data-source="sound">${caT('Klang')}<select name="sound">
               ${option('box', caT('Spieluhr'), night.sound)}
               ${option('pink', caT('Rosa Rauschen'), night.sound)}
               ${option('ocean', caT('Meeresrauschen'), night.sound)}
             </select></label>
+            <div data-source="library">
+              <p data-selection role="status"></p>
+              <label>${caT('Zufällige Reihenfolge')}<input type="checkbox" role="switch" name="shuffle" ${night.shuffle ? 'checked' : ''}></label>
+              <label>${caT('Wiederholen')}<input type="checkbox" role="switch" name="repeat" ${night.repeat ? 'checked' : ''}></label>
+            </div>
+            <div data-source="speaker">
+              <label>${caT('Lautsprecher')}<select name="player">
+                <option value="">–</option>
+                ${players.map(id => option(id, caEscape(this.card._hass.states[id].attributes?.friendly_name || id), night.player)).join('')}
+              </select></label>
+              <label>${caT('Medien-ID')}<input type="text" name="mediaId" placeholder="spotify:playlist:…"></label>
+              <label>${caT('Medientyp')}<input type="text" name="mediaType" placeholder="music / playlist"></label>
+            </div>
+            <button type="button" data-browse>${caT('Medien durchsuchen')}</button>
+            <div role="status" data-media-status></div>
+            <div data-media-list></div>
             <label>${caT('Lautstärke')}<input type="range" name="volume" min="1" max="100" value="${night.volume}"></label>
             <label>${caT('Musik-Timer')}<select name="minutes">
               ${[0, 15, 30, 60].map(n => option(n, n ? n + ' min' : caT('Aus'), night.minutes)).join('')}
@@ -10876,6 +11175,7 @@ class CaBabyphone {
           <button class="doorbell-btn" type="submit">${caT('Babyphone starten')}</button>
         </footer>
       </form></div>`, undefined, { menu: true });
+    const library = caSleepBrowser(d, this.card, night);
     const reset = d.querySelector('[data-reset]');
     if (reset) reset.onclick = async () => {
       if (!window.confirm(caT('Alle Beispiele und persönlichen Gewichte löschen?'))) return;
@@ -10945,6 +11245,8 @@ class CaBabyphone {
       this.night = caNightSettings({
         scene: f.get('scene'), delay: Number(f.get('delay')), brightness: Number(f.get('brightness')),
         music: f.has('music'), sound: f.get('sound'), volume: Number(f.get('volume')),
+        source: f.get('source'), ...library, shuffle: f.has('shuffle'), repeat: f.has('repeat'),
+        player: f.get('player'), mediaId: f.get('mediaId'), mediaType: f.get('mediaType'),
         minutes: Number(f.get('minutes')), duck: f.has('duck'),
       });
       this.saveNight();
@@ -11130,7 +11432,7 @@ class CaBabyphone {
     }
     if (!options.token && !globalThis.crypto?.randomUUID) return this.error();
     const token = options.token || crypto.randomUUID();
-    const session = { token };
+    const session = { token, card: this.card };
     const d = this.open(session, `
       <div class="doorbell-media" data-phase="live">
         <video class="doorbell-player" data-preview autoplay muted playsinline aria-label="${caT('Vorschau')}"></video>
@@ -31713,6 +32015,21 @@ function caEnTexts() {
     'Start nach Inaktivität (s, 0 = aus)': 'Start after inactivity (s, 0 = off)',
     'Helligkeit': 'Brightness',
     'Einschlafmusik': 'Sleep music',
+    'Quelle': 'Source',
+    'Eigene Musik': 'My music',
+    'Zufällige Reihenfolge': 'Shuffle',
+    'Wiederholen': 'Repeat',
+    'Medien-ID': 'Media ID',
+    'Medientyp': 'Media type',
+    'Medien durchsuchen': 'Browse media',
+    'Ordner oder Titel wählen': 'Select a folder or track',
+    'Diesen Ordner wählen': 'Select this folder',
+    '{0} öffnen': 'Open {0}',
+    '{0} auswählen': 'Select {0}',
+    'Bitte einen Lautsprecher wählen.': 'Please select a speaker.',
+    'Keine passenden Medien gefunden.': 'No matching media found.',
+    'Medien nicht verfügbar. Verbindung und Berechtigungen prüfen.': 'Media unavailable. Check connection and permissions.',
+    'Lautsprecher nicht verfügbar. Gerät, Medien-ID und Berechtigungen prüfen.': 'Speaker unavailable. Check the device, media ID and permissions.',
     'Mit dem Babyphone starten': 'Start with the baby monitor',
     'Klang': 'Sound',
     'Spieluhr': 'Music box',
