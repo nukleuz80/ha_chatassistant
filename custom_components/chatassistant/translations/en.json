@@ -345,6 +345,7 @@
           "signal": "💬 Signal (new number or linked device)",
           "matrix": "🟩 Matrix (any homeserver, also bridges)",
           "discord": "🎮 Discord (your own bot)",
+          "child_messenger": "🧒 Child messenger",
           "xplora_access": "⌚ Xplora sharing",
           "init": "↩ Back"
         },
@@ -397,6 +398,16 @@
         "data": {
           "auto_register": "Automatically register devices as stations when Home Assistant opens",
           "global_reachability": "Allow ChatAssistant on pages without the card",
+          "back": "↩ Back"
+        }
+      },
+      "child_messenger": {
+        "title": "Child messenger",
+        "description": "Use a dedicated Telegram account. The child can read earlier texts in selected direct chats and sends as this account. Admins see all conversations. Remove contacts to block them. An empty selection ends sharing. If no choices appear, check the Telegram connection, saved contacts among the latest 200 chats and the non-admin HA account.",
+        "data": {
+          "user": "Child’s HA user",
+          "contacts": "Approved Telegram contacts",
+          "revoke": "Revoke all child access",
           "back": "↩ Back"
         }
       },
@@ -1501,6 +1512,9 @@
     },
     "not_loaded": {
       "message": "ChatAssistant is not set up (the integration entry is disabled or not loaded)."
+    },
+    "child_messenger_failed": {
+      "message": "Telegram could not complete the request."
     },
     "messenger_module_unavailable": {
       "message": "This messenger module is not enabled."

@@ -33,6 +33,7 @@ rules:
   config-flow-test-coverage:
     status: done
     comment: >-
+      test_child_messenger.py prüft die Telegram-Freigabe und ihren Widerruf.
       tests/ha/test_config_flow_coverage.py deckt ConfigFlow (user, import,
       card/card_view, single_instance_allowed) sowie alle 19 OptionsFlow-Schritte
       inkl. Validierungs-, Fehler-, Abbruch- und Login-Unterpfade ab.
@@ -166,6 +167,9 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Der OptionsFlow erklärt auf Deutsch und Englisch die Voraussetzungen
+      für den Kinder-Messenger, den Zugriff auf ältere Texte, die gemeinsame
+      Telegram-Identität und das Sperren von Kontakten.
       Beide Einstellungsseiten erläutern auch die optionalen Babyphone-Felder
       mode und sensor einschließlich der Alarmierung bei Verbindungsabbruch.
       wiki/Einstellungen.md und wiki/Settings.md dokumentieren Standardwerte,
@@ -222,6 +226,9 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      Für #477 deckt der gezielte HA-Lauf mit test_child_messenger.py,
+      Optionsmenü, Übersetzungen, Backup und Chat-Info alle 143 neuen
+      ausführbaren Backend-Zeilen ab (coverage.py, Zeilenabgleich mit Git).
       test_babyphone.py deckt in babyphone.py 100 % der ausführbaren Zeilen ab,
       einschließlich Profilauswahl, Zielgrenzen, Vorrang, Schwellen und
       Frigate bei getrennter Kamera sowie Rückmeldungen, Speichergrenze,

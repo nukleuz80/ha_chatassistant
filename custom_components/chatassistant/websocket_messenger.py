@@ -1,4 +1,4 @@
-"""WebSocket commands for the messenger tab (admin users only)."""
+"""WebSocket commands for the messenger tab (admin or restricted child access)."""
 from __future__ import annotations
 
 import asyncio
@@ -22,7 +22,7 @@ from homeassistant.components.websocket_api import decorators as ws_decorators
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
@@ -66,6 +66,7 @@ from .messenger.base import (
     messenger_action_error,
     resolve_ha_zone,
 )
+from .messenger.telegram_user import TelegramUserModule
 from .mute_store import MUTE_KIND_CHATS
 from .read_aloud import (
     MAX_TEXT_CHARS,
@@ -175,10 +176,181 @@ def _messenger_errors(
     return wrapper
 
 
+def _child_access(
+    hass: HomeAssistant, connection: ActiveConnection
+) -> tuple[TelegramUserModule, dict[str, str]]:
+    runtime = get_runtime_data(hass)
+    user = connection.user
+    if runtime and user and user.is_active and not user.system_generated:
+        hub = runtime.messenger_hub
+        module = hub.modules.get("telegram")
+        if isinstance(module, TelegramUserModule):
+            contacts = hub.child_contacts(user.id, module.account_id)
+            if contacts:
+                return module, contacts
+    raise Unauthorized
+
+
+@callback
+def _subscribe_child(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+    account: int | None,
+) -> None:
+    """Recheck grants after options reloads and strip previews and quoted text."""
+
+    @callback
+    def forward(event: dict[str, Any]) -> None:
+        if event.get("type") != "message" or event.get("module") != "telegram":
+            return
+        try:
+            current, allowed = _child_access(hass, connection)
+        except Unauthorized:
+            return
+        item = event.get("message") or {}
+        chat_id = item.get("chat_id")
+        if (
+            current.account_id != account
+            or item.get("module") != "telegram"
+            or chat_id not in allowed
+            or not item.get("text")
+            or any(
+                item.get(k)
+                for k in (
+                    "forwarded",
+                    "deleted",
+                    "media",
+                    "contact",
+                    "poll",
+                    "location",
+                    "group_event",
+                    "link",
+                )
+            )
+        ):
+            return
+        clean = {
+            k: item.get(k)
+            for k in ("module", "chat_id", "id", "text", "out", "ts", "sort", "cursor")
+        }
+        connection.send_message(
+            event_message(
+                msg["id"],
+                {
+                    "type": "message",
+                    "module": "telegram",
+                    "message": clean,
+                    "chat": {"id": chat_id, "name": allowed[chat_id]},
+                },
+            )
+        )
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(
+        hass, SIGNAL_MESSENGER_EVENT, forward
+    )
+    connection.send_result(msg["id"])
+
+
+@ws_decorators.async_response
+async def _child_command(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Keep the limited text API separate from all administrator code paths."""
+    module, contacts = _child_access(hass, connection)
+    command = msg["type"].rsplit("/", 1)[1]
+    if msg.get("module", "telegram") != "telegram":
+        raise Unauthorized
+    if command == "modules":
+        connection.send_result(
+            msg["id"],
+            [
+                {
+                    "key": "telegram",
+                    "name": module.name,
+                    "status": STATUS_CONNECTED,
+                    "capabilities": [],
+                    "send_typing": False,
+                }
+            ],
+        )
+        return
+    if command == "chats":
+        chats = [
+            {"module": "telegram", "kind": "user", "id": key, "name": name}
+            for key, name in contacts.items()
+        ]
+        connection.send_result(
+            msg["id"],
+            {
+                "chats": chats[: msg["limit"]],
+                "errors": {},
+                "capabilities": {"telegram": []},
+            },
+        )
+        return
+    if command == "subscribe":
+        _subscribe_child(hass, connection, msg, module.account_id)
+        return
+
+    chat_id = msg.get("chat_id", "")
+    before = msg.get("before", 0)
+    if (
+        command not in ("messages", "send")
+        or chat_id not in contacts
+        or not re.fullmatch(r"[1-9][0-9]*", chat_id)
+        or any(k in msg for k in ("archive_context_id", "mentions", "reply_to"))
+        or not isinstance(before, int)
+        or before > 2**31 - 1
+    ):
+        raise Unauthorized
+    try:
+        async with asyncio.timeout(30):
+            items = await module.async_child_texts(
+                chat_id, msg.get("limit", 1), before, msg.get("text")
+            )
+    except Exception as err:  # noqa: BLE001 - never expose Telegram details
+        _LOGGER.warning("Telegram child chat failed (%s)", type(err).__name__)
+        error = HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="child_messenger_failed"
+        )
+        connection.send_error(
+            msg["id"], "messenger_error", await async_error_text(hass, error)
+        )
+        return
+    current, allowed = _child_access(hass, connection)
+    if current is not module or chat_id not in allowed:
+        raise Unauthorized
+    if command == "send":
+        if items:
+            _hub(hass).emit({"type": "sent", "module": "telegram", "message": items[0]})
+        connection.send_result(msg["id"], {"message": items[0] if items else None})
+    else:
+        connection.send_result(msg["id"], {"messages": items})
+
+
+def _admin_or_child(
+    func: Callable[[HomeAssistant, ActiveConnection, dict[str, Any]], None],
+) -> Callable[[HomeAssistant, ActiveConnection, dict[str, Any]], None]:
+    """Route non-admins exclusively through the restricted API."""
+
+    @functools.wraps(func)
+    @callback
+    def dispatch(
+        hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+    ) -> None:
+        if connection.user and connection.user.is_admin:
+            func(hass, connection, msg)
+        else:
+            _child_command(hass, connection, msg)
+
+    return dispatch
+
+
 @ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/messenger/modules"}
 )
-@ws_decorators.require_admin
+@_admin_or_child
 @callback
 def ws_modules(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
@@ -222,7 +394,7 @@ async def _annotate_starred(
         vol.Optional("limit", default=50): vol.All(int, vol.Range(min=1, max=200)),
     }
 )
-@ws_decorators.require_admin
+@_admin_or_child
 @ws_decorators.async_response
 @_messenger_errors
 async def ws_chats(
@@ -295,7 +467,7 @@ async def ws_chats(
         ),
     }
 )
-@ws_decorators.require_admin
+@_admin_or_child
 @ws_decorators.async_response
 @_messenger_errors
 async def ws_messages(
@@ -379,7 +551,7 @@ async def ws_messages(
         ],
     }
 )
-@ws_decorators.require_admin
+@_admin_or_child
 @ws_decorators.async_response
 @_messenger_errors
 async def ws_send(
@@ -1975,7 +2147,7 @@ async def ws_new_chat(
 @ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/messenger/subscribe"}
 )
-@ws_decorators.require_admin
+@_admin_or_child
 @callback
 def ws_subscribe(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]

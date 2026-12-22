@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping
 import logging
 from typing import TYPE_CHECKING, Any
@@ -40,6 +41,7 @@ from .const import (
     CONF_CAMERAS,
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
+    CONF_CHILD_MESSENGER,
     CONF_GLOBAL_REACHABILITY,
     CONF_MATRIX_HOMESERVER,
     CONF_MATRIX_USER,
@@ -123,6 +125,7 @@ from .messenger.signal_cli import (
 )
 from .messenger.telegram_user import (
     TelegramLogin,
+    TelegramUserModule,
     async_remove_session,
     async_save_session,
 )
@@ -643,6 +646,7 @@ _MENUS = {
         "signal",
         "matrix",
         "discord",
+        "child_messenger",
         "xplora_access",
     ],
     "intelligence": ["transcription", "ai", "weekly_review"],
@@ -1001,6 +1005,81 @@ class ChatAssistantOptionsFlow(
     ) -> ConfigFlowResult:
         """Show the messengers menu."""
         return self._menu("messengers")
+
+    async def async_step_child_messenger(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Share personal Telegram chats with one non-admin user."""
+        runtime = self._runtime_data()
+        module = runtime.messenger_hub.modules.get("telegram") if runtime else None
+        account = module.account_id if isinstance(module, TelegramUserModule) else None
+        users = {
+            user.id: user.name or user.id
+            for user in await self.hass.auth.async_get_users()
+            if user.is_active and not user.system_generated and not user.is_admin
+        }
+        if user_input is not None:
+            self._read_form(user_input)
+            if "revoke" in user_input:
+                return self._save(
+                    {CONF_CHILD_MESSENGER: {}} if user_input["revoke"] else {}
+                )
+            uid = user_input.get("user")
+            selected = user_input.get("contacts", [])
+            profile = {}
+            if uid in users and selected and account and account == self._child_account:
+                profile = {
+                    "user": uid,
+                    "account": account,
+                    "contacts": {
+                        key: self._child_contacts[key]
+                        for key in selected
+                        if key in self._child_contacts
+                    },
+                }
+            return self._save({CONF_CHILD_MESSENGER: profile})
+
+        self._child_account = account
+        self._child_contacts: dict[str, str] = {}
+        if users and account and isinstance(module, TelegramUserModule):
+            try:
+                async with asyncio.timeout(15):
+                    self._child_contacts = await module.async_child_contacts()
+            except Exception as err:  # noqa: BLE001 - allow revocation offline
+                _LOGGER.warning(
+                    "Telegram contact lookup failed (%s)", type(err).__name__
+                )
+        saved = self.config_entry.options.get(CONF_CHILD_MESSENGER, {})
+        if saved.get("account") != account:
+            saved = {}
+        selected = [k for k in saved.get("contacts", {}) if k in self._child_contacts]
+        fields: dict[Any, Any] = {}
+        if self._child_contacts:
+            default = saved.get("user")
+            user_key = vol.Optional(
+                "user", default=default if default in users else vol.UNDEFINED
+            )
+            fields[user_key] = SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        {"value": key, "label": name} for key, name in users.items()
+                    ]
+                )
+            )
+            fields[vol.Required("contacts", default=selected)] = SelectSelector(
+                SelectSelectorConfig(
+                    multiple=True,
+                    options=[
+                        {"value": key, "label": f"{name} ({key})"}
+                        for key, name in self._child_contacts.items()
+                    ],
+                )
+            )
+        else:
+            fields[vol.Required("revoke", default=False)] = bool
+        return self.async_show_form(
+            step_id="child_messenger", data_schema=vol.Schema(fields)
+        )
 
     async def async_step_intelligence(
         self, user_input: dict[str, Any] | None = None
