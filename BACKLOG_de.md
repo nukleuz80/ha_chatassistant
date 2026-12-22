@@ -638,3 +638,4 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Technik** | Haus-Durchsage: Handy-Zuordnung liest interne Daten der Mobile-App-Integration (hass.data["mobile_app"]) – bei HA-Updates prüfen, öffentliche Schnittstelle suchen | Integration | 📋 Geplant |
 | **P1 – Sicherheit** | Nachprüfung aller Schnittstellen seit rc.2 + Bedrohungsmodell (docs/BEDROHUNGSMODELL.md); Fund: getipptes Assist umging Kinder-Sperre über Messenger per Sprache | Claude 22.12. | ✅ Erledigt `v1.0.0-rc.20` |
 | **P3 – Sicherheit** | Kinder-Messenger: Mengenbegrenzung beim Senden | Integration | ⏳ Offen |
+| **P2** | Babyphone: Elterngerät merken, nach Standby automatisch wieder verbinden, Alarm-Push öffnet Live-Ansicht (#493, Jans Gerätetest 22.12.) | Codex | ⏳ Offen |

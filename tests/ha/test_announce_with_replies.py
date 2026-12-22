@@ -102,7 +102,8 @@ async def test_progress(
     assert result["counts"] == [2, 0, 0]
     assert result["answered"] == result["total"] == 2
     assert result["stations_sent"] == result["echoes_sent"] == 1
-    assert [event.data["answered"] for event in events] == [1, 2]
+    # Older HA delivers the two progress events in either order.
+    assert sorted(event.data["answered"] for event in events) == [1, 2]
     for event in events:
         assert set(event.data) == {"announcement_id", "answered", "total", "counts"}
         assert event.data["announcement_id"] == result["announcement_id"]
