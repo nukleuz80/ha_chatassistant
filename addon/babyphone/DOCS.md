@@ -6,36 +6,37 @@ Bei erkanntem Weinen verschickt ChatAssistant die gewohnten Alarme.
 
 ## Einrichten
 
-1. Installiere die ChatAssistant-Integration mit Server-Modus. Prüfe, dass die
-   Kamera im Heimnetz einen RTSP-Stream **mit Ton über TCP** liefert. Auch der
-   RTSP-Ausgang von go2rtc funktioniert. Verwende für die App nach Möglichkeit
-   einen eigenen Kamerazugang mit reinen Leserechten.
-2. Trage unter **Konfiguration** mindestens einen Stream ein. Ersetze die
-   Beispielwerte durch deine eigenen. Unter `targets` gehören die Stations-ID
-   aus ChatAssistant und die Benutzer-ID des zugehörigen Kontos aus der
-   HA-Benutzerverwaltung zusammen. Ein Anzeigename allein reicht nicht aus.
+1. Aktualisiere die ChatAssistant-Integration und installiere die App. Die
+   Kamera sollte Home Assistant einen lokalen RTSP-Stream **mit Ton über TCP**
+   bereitstellen. Verwende möglichst einen Kamerazugang mit reinen Leserechten.
+2. Trage unter **Konfiguration** pro Raum die Kamera-Entität und unter
+   `targets` die gewünschten HA-Konten ein. Ersetze die Beispielwerte.
+   Im Beispiel darf das Konto mit dem Benutzernamen `beispiel_konto` beide
+   Kameras öffnen. Das Konto mit dem Anzeigenamen `Beispiel Gast` darf nur
+   ins Spielzimmer schauen. Beide benötigen Leserechte für die jeweilige Kamera.
 
 ```yaml
 streams:
   - name: Kinderzimmer
-    url: "rtsp://kamera.example:8554/kinderzimmer"
+    camera: camera.beispiel_kinderzimmer
     sensitivity: medium
     duration: 2
-    camera: camera.beispiel
     targets:
-      - station_id: station_beispiel
-        user_id: "00000000000000000000000000000000"
+      - name: beispiel_konto
     phones: []
   - name: Spielzimmer
-    url: "rtsp://kamera.example:8554/spielzimmer"
+    camera: camera.beispiel_spielzimmer
     sensitivity: high
     duration: 3
-    targets: []
+    targets:
+      - name: beispiel_konto
+      - name: "Beispiel Gast"
     phones: []
 ```
 
 3. Speichere die Einstellungen und starte die App. Der automatische Start ist
-   zunächst aus. Auf einer freigegebenen Station findest du unter **Babyphone**
+   voreingestellt. Prüfe bei einem Update die Einstellung **Beim Booten starten**.
+   Auf einer freigegebenen Station findest du unter **Babyphone**
    die Quelle **Server · Kinderzimmer**. Bei Auswahl hörst du den Ton. Mit
    **Bild einschalten** holt die App das Bild von der angegebenen HA-Kamera
    über deren MJPEG-Schnittstelle. Das Konto benötigt Leserechte für die
@@ -53,17 +54,32 @@ streams:
 - `name` muss eindeutig sein. Erlaubt sind bis zu 48 Buchstaben, Ziffern,
   Unterstriche, Leerzeichen, Punkte und Bindestriche. Beginne mit einem
   Buchstaben, einer Ziffer oder einem Unterstrich.
-- `url` ist die lokale RTSP-Adresse. Sonderzeichen in Zugangsdaten müssen
-  URL-kodiert sein. Die App prüft die aufgelöste Adresse vor dem Verbindungsaufbau.
+- `camera` ist die HA-Entität (`camera.*`) für Ton und Livebild. Die App fragt
+  die Stream-Adresse beim Verbindungsaufbau intern über Home Assistant ab.
+- `url` ist eine optionale lokale RTSP-Ersatzadresse für Kameras, deren
+  HA-Stream fehlt oder keinen nutzbaren Ton liefert. Für go2rtc kannst du
+  beispielsweise unter `camera` auf gleicher Ebene
+  `url: "rtsp://kamera.example:8554/spielzimmer"` ergänzen. Verwende nur eine Quelle
+  derselben Kamera. Sonderzeichen in Zugangsdaten müssen URL-kodiert sein.
+  Die App prüft die aufgelöste Adresse vor dem Verbindungsaufbau.
+  Bestehende Einträge mit `url` allein funktionieren weiter für Ton.
+  Ohne `camera` entfallen Livebild und Prüfung der Kamera-Leserechte.
 - `sensitivity` legt die Erkennungsschwelle fest. Bei `low` liegt sie bei
   0,30, bei `medium` (Standard) bei 0,20 und bei `high` bei 0,15.
 - `duration` gibt die Mindestdauer in Sekunden an (2 bis 30, Standard 2).
   Wie in der Karte zählt nur jeder zweite direkt aufeinanderfolgende Treffer.
   Die Integration begrenzt Benachrichtigungen pro Raum auf einen Alarm pro Minute.
-- `camera` ist für die Bildübertragung optional. Der Ton kommt aus `url`.
-- `targets` legt fest, welche Stationen Popups erhalten und live mithören
-  dürfen. Mit `[]` hat keine Station Zugriff. Die Freigabe gilt auch für
-  Stationen, die sich erst später verbinden.
+- `targets` erlaubt Popups und Livezugriff. Mit `[]` hat keine Station Zugriff.
+  Gib je Eintrag unter `name` einen eindeutigen HA-Benutzer- oder Anzeigenamen
+  an. Groß- und Kleinschreibung spielen keine Rolle. Die Freigabe gilt für
+  alle verbundenen lokalen ChatAssistant-Stationen dieses Kontos, auch wenn
+  sie erst später hinzukommen. Für nur eine Station kannst du wie bisher
+  `station_id` und `user_id` zusammen angeben. Beide Formen dürfen in
+  derselben Liste stehen, jeweils in einem eigenen Eintrag.
+  Unbekannte oder mehrdeutige Namen überspringt die App. Das Protokoll nennt
+  die Positionen von Raum und Empfänger (ab 1). Prüfe bei einer Warnung
+  die Schreibweise und ob das Konto aktiv ist. Nach einer Namensänderung
+  die Konfiguration anpassen und die App neu starten.
 - `phones` enthält bei Bedarf bis zu 20 Mobile-App-Dienste ohne `notify.`,
   etwa `[mobile_app_beispiel]`. Mit `[]` ist diese Push-Route aus. Alternativ
   kann ein Betrachter in der Karte sein eigenes Gerät für die Sitzung auswählen.
@@ -85,13 +101,39 @@ die Erkennung in Home Assistant. Sie meldet Treffer mit Mindestscore und
 Dauer. Nur ausdrücklich eingerichtete Push- und Uhrziele können Meldungen
 über externe Dienste erhalten. Behandle die App-Optionen und Sicherungen
 vertraulich. Die App braucht den [Supervisor-Zugriff auf die HA-API](https://contributors.home-assistant.io/apps/guides/communication/)
-für die Anmeldung, die Meldungen und das Kamerabild.
+für die Anmeldung, die Stream-Abfrage, die Meldungen und das Kamerabild.
+Die App schreibt weder Stream-Adressen noch Empfängernamen in ihr Protokoll.
 
-Fehlt der Ton oder reißt die Verbindung ab, verwirft die App das alte
-Audiofenster. Sie versucht die Verbindung nach 1, 2, 4 und bis zu 60 Sekunden
-erneut. Prüfe bei anhaltenden Störungen den Tonkanal und den RTSP-Zugang.
+Nach einem HA-Neustart oder Verbindungsabbruch meldet sich jeder Raum
+selbst wieder an. Die Wartezeit verdoppelt sich von 1 auf 2, 4 und bis zu
+60 Sekunden. Bei Tonausfall verwirft die App das alte Audiofenster und
+fragt beim nächsten Versuch die Stream-Adresse erneut ab. Prüfe bei anhaltenden
+Störungen den Tonkanal und den RTSP-Zugang.
 Fehlt nur das Bild, prüfe die Kamera-Entität, die Leserechte und die
 MJPEG-Unterstützung. Die Erkennung kann Geräusche übersehen oder verwechseln.
+
+## English setup and options
+
+Update the ChatAssistant integration first. Copy the [two-camera example](#einrichten)
+into the app configuration, replace the example entities and account names,
+then save and start the app. Automatic startup is enabled by default.
+After a disconnect, each room registers again with delays of 1, 2, 4 and
+up to 60 seconds.
+
+| Option | Meaning |
+| --- | --- |
+| `name` | Unique room name, up to 48 characters. |
+| `camera` | HA camera entity for local RTSP audio over TCP and optional MJPEG video. Viewers need read access. |
+| `url` | Optional local RTSP fallback for the same camera. Existing URL-only entries provide audio without an HA camera permission check. |
+| `sensitivity` | Detection sensitivity, either `low`, `medium` (default) or `high`. |
+| `duration` | Minimum duration in seconds, 2 to 30 (default 2). |
+| `targets` | Use `name` for an HA username or display name to allow all current and future local stations of that account. Use `station_id` and `user_id` together for one station. An empty list disables access. |
+| `phones` | Optional Mobile App notification services without the `notify.` prefix. An empty list disables this route. |
+| `watch` | Optional Xplora watch sensor entity for alerts. |
+
+Unknown or ambiguous names are skipped. The log identifies the room and
+recipient by their positions in the lists, starting at 1. Correct the entry
+and restart the app to resolve the names again.
 
 ## Lokale Tests
 

@@ -174,7 +174,8 @@ rules:
       Eintrag gebunden (__init__.py, test_babyphone.py). Zusätzliche
       Frigate-Listener und Profil-Timer enden mit der Sitzung (babyphone.py).
       test_babyphone_server.py prüft das Entfernen der App-Sitzung beim
-      Schließen des WebSockets und beim Entladen des Eintrags.
+      Schließen des WebSockets und beim Entladen des Eintrags sowie die
+      Ablehnung des Stream-Abrufs nach Sitzungsende.
       tests/ha/test_s_a1_messenger_unload.py und tests/ha/test_s_a2_unload_cleanup.py
       prüfen langsamen Start, Setup-Abbruch und erneutes Laden.
       tests/ha/test_assist_media.py prüft das Schließen lokaler AudioSockets
@@ -276,6 +277,11 @@ rules:
       Zusammen mit test_websocket_commands.py und test_common_entity.py
       decken sie alle geänderten ausführbaren Backend-Zeilen ab
       (78/78 mit Python 3.13 und 77/77 mit Python 3.14).
+      Für #510 prüft test_babyphone_server.py die Namensauflösung, später
+      verbundene Stationen, Kontowechsel, Kamerarechte und den internen
+      Stream-Abruf. Zusammen mit test_babyphone.py und test_websocket_commands.py
+      erfasst Coverage.py alle geänderten ausführbaren Backend-Zeilen
+      (102/102 mit Python 3.13 und 101/101 mit Python 3.14, Abgleich mit Git).
       Die Babyphone-Tests decken in babyphone.py 100 % der ausführbaren Zeilen ab,
       einschließlich Profilauswahl, Zielgrenzen, Vorrang, Schwellen und
       Frigate bei getrennter Kamera sowie Rückmeldungen, Speichergrenze,

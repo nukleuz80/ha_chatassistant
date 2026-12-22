@@ -1,26 +1,36 @@
 configuration:
   streams:
     name: Kameras
-    description: Pro Raum eine lokale RTSP-Quelle. Leere Listen lassen Stationsfreigaben und Push ausgeschaltet.
+    description: Pro Raum eine Kamera mit Ton. Leere Listen lassen Stationsfreigaben und Push ausgeschaltet.
     fields:
       name:
         name: Stationsname
         description: Eindeutiger Raumname mit höchstens 48 Zeichen.
+      camera:
+        name: Kamera-Entität
+        description: camera.* für den lokalen RTSP-Ton und das Livebild. Empfänger brauchen Leserechte.
       url:
-        name: RTSP-Adresse
-        description: Lokaler Kamerastream mit Ton, auch über go2rtc.
+        name: RTSP-Ersatzadresse
+        description: Optionaler lokaler Stream mit Ton, falls die Kamera keinen nutzbaren Stream liefert.
       sensitivity:
         name: Empfindlichkeit
         description: low (niedrig), medium (Standard) oder high (hoch).
       duration:
         name: Mindestdauer
         description: 2 bis 30 Sekunden, standardmäßig 2.
-      camera:
-        name: Kamera-Entität
-        description: Optionale camera-Entität für das Livebild in der Karte.
       targets:
-        name: Freigegebene Stationen
-        description: Jeweils Stations-ID und ID des zugehörigen HA-Benutzers für Popup und Livezugriff.
+        name: Empfänger
+        description: HA-Benutzer- oder Anzeigename für alle Stationen des Kontos oder ein bisheriges ID-Paar.
+        fields:
+          name:
+            name: HA-Benutzername oder Anzeigename
+            description: Eindeutiger Name eines aktiven Kontos für Popups und Livezugriff.
+          station_id:
+            name: Stations-ID
+            description: Nur für eine einzelne Station zusammen mit der Benutzer-ID anstelle des Namens.
+          user_id:
+            name: Benutzer-ID
+            description: ID des HA-Kontos der angegebenen Station.
       phones:
         name: Push-Ziele
         description: Namen der mobile_app-Dienste ohne notify.
