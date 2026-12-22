@@ -47,6 +47,7 @@ from .const import (
 )
 from .dashboard_setup import async_sync_panel
 from .doorbell import migrate_legacy_doorbell
+from .family_alerts import FamilyAlerts
 from .messenger import MessengerHub
 from .messenger.bridge import FamilyBridge
 from .runtime_data import ChatAssistantConfigEntry, ChatAssistantRuntimeData
@@ -69,6 +70,7 @@ from .views import (
     ChatAssistantRingtoneView,
     ChatAssistantSnapshotView,
 )
+from .voice_messenger import async_setup_voice
 from .weekly_review import WeeklyReview
 from .ws.calls import refresh_screen_share_settings
 
@@ -214,6 +216,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
             ),
         )
         await manager.async_setup_friends()
+        alerts = entry.options.get("family_alerts", {})
+        if alerts.get("send") or alerts.get("receive"):
+            await FamilyAlerts(hass, entry).async_start()
         await manager.async_setup_quiet()
         await manager.async_setup_presence()
         await manager.async_setup_user_mutes()
@@ -269,6 +274,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         review.async_start()
         entry.runtime_data.weekly_review = review
         websocket_xplora.async_track_xplora_messages(hass, entry)
+        if (voice := async_setup_voice(hass, options)) is not None:
+            entry.async_on_unload(voice.async_stop)
     except Exception:
         await _async_cleanup_entry_runtime(hass, entry)
         raise

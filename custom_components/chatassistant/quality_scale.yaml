@@ -5,6 +5,8 @@ rules:
     comment: >-
       search_transcripts wird in async_setup_services() mit SupportsResponse.ONLY
       registriert. test_search_transcripts.py prüft die Aktion mit HA-Konten.
+      Der Admin-Dienst announce_with_replies wird in async_setup_services()
+      registriert. test_announce_with_replies.py prüft Rechte und Aufrufe nach Unload.
       Die Admin-Dienste babyphone, babyphone_retrain und babyphone_reset
       sowie die optionalen Binärsensoren werden in
       tests/ha/test_babyphone.py geprüft.
@@ -35,9 +37,12 @@ rules:
   config-flow-test-coverage:
     status: done
     comment: >-
+      test_child_messenger.py prüft die Telegram-Freigabe und ihren Widerruf.
       tests/ha/test_config_flow_coverage.py deckt ConfigFlow (user, import,
-      card/card_view, single_instance_allowed) sowie alle 19 OptionsFlow-Schritte
+      card/card_view, single_instance_allowed) sowie die OptionsFlow-Schritte
       inkl. Validierungs-, Fehler-, Abbruch- und Login-Unterpfade ab.
+      test_family_alerts.py prüft Freigaben, Sensorauswahl und Abschalten
+      des Großeltern-Netzes im Optionsfluss.
       test_babyphone.py prüft zusätzlich die Frigate-Auswahl und Validierung.
       test_door_dialog.py prüft die autonome Konfiguration im Klingelprofil
       einschließlich der zweisprachigen Schnellantworten und der Vier-Zeilen-Grenze.
@@ -60,6 +65,8 @@ rules:
     comment: >-
       Für search_transcripts beschreiben services.yaml und die Aktionstexte
       in Deutsch und Englisch Suchtext, Begrenzung, Sichtbarkeit und Rückgabe.
+      Für announce_with_replies beschreiben services.yaml und die DE/EN-Texte
+      die Ziele, Knöpfe, Wartezeit, Rückgabe und chatassistant_announcement_progress.
       Die Aktionen (inklusive babyphone, test_doorbell und weekly_review) sowie
       Bus-Ereignisse sind vollständig mit Feldern und Beispielen im Wiki unter
       wiki/Dienste-und-Ereignisse.md und wiki/Services-and-Events.md dokumentiert
@@ -148,6 +155,8 @@ rules:
     comment: >-
       test_search_transcripts.py prüft ungültige Suchparameter, fehlenden
       Benutzerkontext und Lesefehler im Index (search_index_failed).
+      test_announce_with_replies.py prüft übersetzte Validierungsfehler und
+      einen Versandfehler ohne private Inhalte.
       services.py unterscheidet ungültige Eingaben (ServiceValidationError)
       von Ausführungsfehlern (HomeAssistantError). tests/ha/test_action_exceptions.py
       prüft die bisherigen zehn Aktionen, darunter Zustellfehler bei test_doorbell und
@@ -158,6 +167,8 @@ rules:
     comment: >-
       __init__.py entlädt die Plattformen, entfernt Listener über async_on_unload
       und stoppt in _async_cleanup_entry_runtime auch laufende Manager und Timer.
+      family_alerts.py bindet Sensor-Listener und Empfangsfreigabe an den
+      Eintrag und entfernt beide beim Entladen (test_family_alerts.py).
       Die Listener für Frigate und Babyphone-Push-Aktionen sind an den
       Eintrag gebunden (__init__.py, test_babyphone.py). Zusätzliche
       Frigate-Listener und Profil-Timer enden mit der Sitzung (babyphone.py).
@@ -172,6 +183,9 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Der OptionsFlow erklärt auf Deutsch und Englisch die Voraussetzungen
+      für den Kinder-Messenger, den Zugriff auf ältere Texte, die gemeinsame
+      Telegram-Identität und das Sperren von Kontakten.
       Beide Einstellungsseiten erläutern auch die optionalen Babyphone-Felder
       mode und sensor einschließlich der Alarmierung bei Verbindungsabbruch.
       wiki/Einstellungen.md und wiki/Settings.md dokumentieren Standardwerte,
@@ -232,6 +246,9 @@ rules:
       Volltextsuche, Treffergrenze, fehlende und beschädigte Protokolle.
       Coverage.py mit test_search_transcripts.py und test_i18n.py erfasst
       alle 41 geänderten ausführbaren Zeilen in services.py für #480.
+      Für #477 deckt der gezielte HA-Lauf mit test_child_messenger.py,
+      Optionsmenü, Übersetzungen, Backup und Chat-Info alle 143 neuen
+      ausführbaren Backend-Zeilen ab (coverage.py, Zeilenabgleich mit Git).
       test_babyphone.py deckt in babyphone.py 100 % der ausführbaren Zeilen ab,
       einschließlich Profilauswahl, Zielgrenzen, Vorrang, Schwellen und
       Frigate bei getrennter Kamera sowie Rückmeldungen, Speichergrenze,
@@ -242,6 +259,9 @@ rules:
       door_dialog.py und door_flow.py prüft test_door_dialog.py die Abläufe
       mit simuliertem WebSocket und synthetischem Audiosignal sowie den
       Karteneditor mit Revisionsschutz, Schrittfehlern und gerätefreiem Probelauf.
+      Die sieben Tests in test_announce_with_replies.py decken für #479 alle
+      87 neuen ausführbaren Zeilen in services.py ab (coverage.py, Abgleich
+      mit Git), einschließlich Antwortzählung, Zeitablauf und Entladen.
 
   # Gold
   devices:

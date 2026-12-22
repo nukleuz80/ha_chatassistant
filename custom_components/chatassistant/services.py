@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from dataclasses import replace
 import logging
 from pathlib import Path
+import secrets
 import stat
+import time
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -14,16 +17,21 @@ else:
     import voluptuous as vol
 
 from homeassistant.core import (
+    Event,
     HomeAssistant,
     ServiceCall,
     ServiceResponse,
     SupportsResponse,
+    callback,
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
+from homeassistant.helpers.translation import async_get_translations
+from homeassistant.util import slugify
 
 from . import door_audio, door_dialog
+from .announce import async_announce
 from .babyphone import SERVICE_SCHEMA as BABYPHONE_SCHEMA
 from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO, PRESENCE_MODES
 from .door_dialog import REPLIES
@@ -31,6 +39,7 @@ from .door_flow import default_flow
 from .messenger.base import MessengerError
 from .models import StationInfo
 from .privacy import redact_sensitive_text
+from .push import ACTION_EVENT
 from .quiet import DURATION_ALWAYS, DURATIONS
 from .read_aloud import async_read_unread
 from .runtime_data import require_runtime_data
@@ -50,8 +59,35 @@ SERVICE_SUMMARY = "generate_summary"
 SERVICE_TRANSCRIBE = "transcribe"
 SERVICE_READ_UNREAD = "read_unread"
 SERVICE_TEST_DOORBELL = "test_doorbell"
+SERVICE_ANNOUNCE = "announce_with_replies"
+EVENT_PROGRESS = "chatassistant_announcement_progress"
 
-
+ANNOUNCE_SCHEMA = vol.Schema(
+    {
+        vol.Required("message"): vol.All(str, vol.Length(min=1, max=300)),
+        vol.Required("phones"): vol.All(
+            cv.ensure_list, [cv.slug], vol.Length(min=1, max=20), vol.Unique()
+        ),
+        vol.Optional("stations", default=list): vol.All(
+            cv.ensure_list, [str], vol.Length(max=50), vol.Unique()
+        ),
+        vol.Optional("echoes", default=list): vol.All(
+            cv.ensure_list,
+            [cv.entity_domain("media_player")],
+            vol.Length(max=20),
+            vol.Unique(),
+        ),
+        vol.Optional("replies"): vol.All(
+            cv.ensure_list,
+            [vol.All(str, str.strip, vol.Length(min=1, max=60))],
+            vol.Length(min=1, max=3),
+            vol.Unique(),
+        ),
+        vol.Optional("timeout", default=30): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=300)
+        ),
+    }
+)
 
 CALL_SCHEMA = vol.Schema(
     {
@@ -188,8 +224,150 @@ def _local_station(manager: SessionManager, station_id: str) -> StationInfo:
     return station
 
 
+def _announcement_targets(hass: HomeAssistant, phones: list[str]) -> dict[str, str]:
+    """Resolve explicit services to unique mobile registrations and their owners."""
+    mobile = hass.data.get("mobile_app", {})
+    notifier = mobile.get("notify")
+    targets = getattr(notifier, "registered_targets", {})
+    entries = mobile.get("config_entries", {})
+    names = {
+        key: slugify(f"mobile_app_{name}")
+        for key, registration in entries.items()
+        if (name := registration.data.get("device_name"))
+    }
+    services = Counter(names.values())
+    devices = Counter(item.data.get("device_id") for item in entries.values())
+    owners: dict[str, str] = {}
+    for service in phones:
+        webhook = targets.get(service)
+        entry = entries.get(webhook)
+        user = entry.data.get("user_id") if entry else None
+        device = entry.data.get("device_id") if entry else None
+        if (
+            not webhook
+            or not user
+            or not device
+            or names.get(webhook) != service
+            or services[service] != 1
+            or devices[device] != 1
+        ):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="announcement_phone"
+            )
+        owners[webhook] = user
+    return owners
+
+
+async def _announce_with_replies(
+    hass: HomeAssistant, manager: SessionManager, call: ServiceCall
+) -> ServiceResponse:
+    """Collect at most one authenticated button press per selected app."""
+    message = call.data["message"].strip()
+    if not message:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="broadcast_empty"
+        )
+    texts = await async_get_translations(hass, hass.config.language, "common", [DOMAIN])
+    prefix = f"component.{DOMAIN}.common.announcement_"
+    replies = call.data.get("replies") or [
+        texts[prefix + key] for key in ("coming", "minutes", "way")
+    ]
+    stations = call.data["stations"]
+    for station in stations:
+        _local_station(manager, station)
+    owners = _announcement_targets(hass, call.data["phones"])
+    notifier = hass.data["mobile_app"]["notify"]
+    announcement_id = secrets.token_hex(16)
+    counts = [0] * len(replies)
+    answered: set[str] = set()
+    buttons: dict[str, tuple[str, int]] = {}
+    complete = asyncio.Event()
+
+    def progress() -> dict[str, Any]:
+        return {
+            "announcement_id": announcement_id,
+            "answered": len(answered),
+            "total": len(owners),
+            "counts": counts.copy(),
+        }
+
+    @callback
+    def receive(event: Event) -> None:
+        action = event.data.get("action")
+        if not isinstance(action, str) or action not in buttons:
+            return
+        webhook, index = buttons[action]
+        if webhook in answered or event.context.user_id != owners[webhook]:
+            return
+        answered.add(webhook)
+        counts[index] += 1
+        hass.bus.async_fire(EVENT_PROGRESS, progress(), context=call.context)
+        if len(answered) == len(owners):
+            complete.set()
+
+    unsubscribe = hass.bus.async_listen(ACTION_EVENT, receive)
+    try:
+        async with asyncio.timeout(30):
+            for webhook in owners:
+                actions = []
+                for index, label in enumerate(replies):
+                    token = secrets.token_hex(16)
+                    buttons[token] = (webhook, index)
+                    actions.append({"action": token, "title": label})
+                await notifier.async_send_message(
+                    message, target=[webhook], data={"actions": actions}
+                )
+            payload = {
+                "event_type": "chat_message",
+                "sender_id": "system",
+                "sender_name": texts[prefix + "title"],
+                "platform": "system",
+                "text": message,
+                "timestamp": time.time(),
+            }
+            sent = sum(manager.send_to_station(sid, payload) for sid in stations)
+            spoken = await async_announce(
+                hass, call.data["echoes"], message, private_message=True
+            )
+    except Exception:  # noqa: BLE001 - never expose provider payloads
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="announcement_failed"
+        ) from None
+    else:
+        try:
+            async with asyncio.timeout(call.data["timeout"]):
+                await complete.wait()
+        except TimeoutError:
+            pass  # The response includes the partial counts.
+    finally:
+        unsubscribe()
+    return {**progress(), "stations_sent": sent, "echoes_sent": spoken}
+
+
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the service actions (once, in async_setup)."""
+
+    async def handle_announcement(call: ServiceCall) -> ServiceResponse:
+        runtime = require_runtime_data(hass)
+        entry = next(
+            item
+            for item in hass.config_entries.async_entries(DOMAIN)
+            if getattr(item, "runtime_data", None) is runtime
+        )
+        return await entry.async_create_background_task(
+            hass,
+            _announce_with_replies(hass, runtime.session_manager, call),
+            SERVICE_ANNOUNCE,
+        )
+
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_ANNOUNCE,
+        handle_announcement,
+        ANNOUNCE_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
 
     async def handle_learning(call: ServiceCall) -> None:
         await _manager(hass).babyphones.learn(reset=call.service == "babyphone_reset")

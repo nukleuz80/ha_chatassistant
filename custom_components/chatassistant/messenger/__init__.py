@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 from ..archive import MessageArchive, message_timestamp
 from ..const import (
+    CONF_CHILD_MESSENGER,
     CONF_MESSENGER_SEND_TYPING,
     CONF_MSG_DISCORD_ENABLED,
     CONF_MSG_MATRIX_ENABLED,
@@ -106,6 +107,15 @@ class MessengerHub:
         self._reauth_started: set[str] = set()
         # Reauth requests that arrived before the hub knew its config entry
         self._reauth_pending: set[str] = set()
+
+    def child_contacts(self, user_id: str, account: int | None) -> dict[str, str]:
+        """Read current grants on every request and event."""
+        if not account or self._entry is None or self._stopping:
+            return {}
+        profile = self._entry.options.get(CONF_CHILD_MESSENGER, {})
+        if profile.get("user") != user_id or profile.get("account") != account:
+            return {}
+        return dict(profile.get("contacts", {}))
 
     def trigger_reauth(self, module_key: str) -> None:
         """Start a config entry reauth flow once per module when credentials expire."""

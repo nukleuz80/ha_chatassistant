@@ -419,6 +419,64 @@ class TelegramUserModule(MessengerModule):
             client, self._client = self._client, None
             await client.disconnect()
 
+    @property
+    def account_id(self) -> int | None:
+        """Bind sharing to the connected Telegram account."""
+        return self._user_id if self.status == STATUS_CONNECTED else None
+
+    async def async_child_contacts(self) -> dict[str, str]:
+        """Offer saved personal contacts with an existing direct conversation."""
+        from telethon.tl.types import User
+
+        contacts = {}
+        async for dialog in self._require_client().iter_dialogs(limit=200):
+            peer = dialog.entity
+            if (
+                isinstance(peer, User)
+                and peer.contact
+                and not (peer.bot or peer.deleted or peer.support or peer.verified)
+                and peer.id != self._user_id
+                and peer.id > 0
+            ):
+                contacts[str(peer.id)] = dialog.name or str(peer.id)
+        return contacts
+
+    async def async_child_texts(
+        self, chat_id: str, limit: int, before: int, text: str | None
+    ) -> list[dict[str, Any]]:
+        """Use a typed peer and plain text, without parsing links or fetching quotes."""
+        from telethon.tl.types import PeerUser
+
+        client = self._require_client()
+        peer = PeerUser(int(chat_id))
+        if text is not None:
+            messages = [
+                await client.send_message(
+                    peer, text, parse_mode=None, link_preview=False
+                )
+            ]
+        else:
+            messages = await client.get_messages(peer, limit=limit, max_id=before)
+        return [
+            {
+                "module": KEY,
+                "chat_id": chat_id,
+                "id": item.id,
+                "text": item.message,
+                "out": bool(item.out),
+                "ts": _iso(item.date),
+                "sort": item.id,
+                "cursor": item.id,
+            }
+            for item in reversed(messages)
+            if item.chat_id == peer.user_id
+            and (item.out or item.sender_id == peer.user_id)
+            and not item.fwd_from
+            and not item.media
+            and item.message
+            and not self._hub.is_deleted(KEY, chat_id, item.id)
+        ]
+
     def _require_client(self) -> Any:
         if self._client is None or self.status != STATUS_CONNECTED:
             raise MessengerError("Telegram is not connected")

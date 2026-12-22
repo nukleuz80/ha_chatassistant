@@ -1,11 +1,19 @@
 {
   "common": {
+    "announcement_title": "House announcement",
+    "announcement_coming": "Coming",
+    "announcement_minutes": "5 minutes",
+    "announcement_way": "On my way",
     "sound_baby": "Baby detected",
     "sound_dog": "Dog detected",
     "sound_cat": "Cat detected",
     "sound_mouse": "Mouse detected",
     "sound_alarm": "Alarm detected",
     "sound_custom": "Custom sound detected",
+    "family_title": "Grandparents network (beta)",
+    "family_help": "The help button was pressed in the linked household.",
+    "family_smoke": "The linked household reported a smoke alarm.",
+    "family_failed": "Delivery was not confirmed. Please contact the household directly.",
     "babyphone_yes": "Correct",
     "babyphone_no": "False alarm",
     "babyphone_level": "Baby monitor detected noise (volume)",
@@ -151,7 +159,20 @@
     "bridge_media_voice": "[Voice message]",
     "bridge_media_audio": "[Audio]",
     "bridge_media_document": "[File]",
-    "bridge_media_sticker": "[Sticker]"
+    "bridge_media_sticker": "[Sticker]",
+    "voice_error": "That did not work. Please try again.",
+    "voice_no_messenger": "No messenger is set up.",
+    "voice_unknown_contact": "I cannot find a chat with {name}.",
+    "voice_ambiguous": "That fits several chats: {names}. Please say the full name or the messenger.",
+    "voice_no_text": "What should I write to {name}? Say for example “Reply on my way”.",
+    "voice_confirm": "To {name}: “{text}”. Say “send it” or “don't send”.",
+    "voice_sent": "Sent to {name}.",
+    "voice_cancelled": "Ok, not sent.",
+    "voice_nothing_pending": "No message is waiting to be sent.",
+    "voice_no_context": "Whom should I reply to? Have messages read to you first.",
+    "voice_nothing_from": "There are no messages from {name}.",
+    "voice_messages_from": "{name}: {text}",
+    "voice_no_new": "No new messages."
   },
   "config": {
     "step": {
@@ -316,6 +337,7 @@
           "reachability": "🌐 Reachability on all HA pages",
           "screen_share": "🖥️ Screen sharing",
           "babyphone": "👶 Baby monitor (experimental)",
+          "family_alerts": "🛟 Grandparents network (beta)",
           "cameras": "📷 Cameras",
           "init": "↩ Back"
         }
@@ -345,6 +367,7 @@
           "signal": "💬 Signal (new number or linked device)",
           "matrix": "🟩 Matrix (any homeserver, also bridges)",
           "discord": "🎮 Discord (your own bot)",
+          "child_messenger": "🧒 Child messenger",
           "xplora_access": "⌚ Xplora sharing",
           "init": "↩ Back"
         },
@@ -365,6 +388,18 @@
           "privacy": "🛡️ Privacy & data retention",
           "statistics": "📊 Call log & statistics",
           "init": "↩ Back"
+        }
+      },
+      "family_alerts": {
+        "title": "Grandparents network (beta)",
+        "description": "First set up a shared HA friendship in both households. Enable sending here and receiving there. Only the event type (help or smoke) is sent over the friend connection, without sensor history. The persistent HA notification is visible to the entire household. An off-to-on transition triggers an alert. Repeated alerts of the same type within 30 seconds are grouped. A delivery failure creates a local notice. No retries or automatic calls. This does not replace emergency services. Turn both switches off to disable.",
+        "data": {
+          "friend": "Shared HA friend",
+          "receive": "Receive from this friend",
+          "send": "Send to this friend",
+          "help": "Help button (binary sensor)",
+          "smoke": "Smoke detector (binary sensor)",
+          "back": "↩ Back"
         }
       },
       "babyphone": {
@@ -397,6 +432,16 @@
         "data": {
           "auto_register": "Automatically register devices as stations when Home Assistant opens",
           "global_reachability": "Allow ChatAssistant on pages without the card",
+          "back": "↩ Back"
+        }
+      },
+      "child_messenger": {
+        "title": "Child messenger",
+        "description": "Use a dedicated Telegram account. The child can read earlier texts in selected direct chats and sends as this account. Admins see all conversations. Remove contacts to block them. An empty selection ends sharing. If no choices appear, check the Telegram connection, saved contacts among the latest 200 chats and the non-admin HA account.",
+        "data": {
+          "user": "Child’s HA user",
+          "contacts": "Approved Telegram contacts",
+          "revoke": "Revoke all child access",
           "back": "↩ Back"
         }
       },
@@ -1009,12 +1054,16 @@
           "read_long_chars": "Long message from",
           "read_sender": "Name the sender in groups",
           "read_skip_muted": "Skip muted chats",
+          "voice_messages": "Messengers by voice (Assist)",
+          "voice_confirm": "Ask before sending",
           "back": "↩ Back"
         },
         "data_description": {
           "read_tts_engine": "Empty = Home Assistant Cloud (Nabu Casa), otherwise the first TTS service. For a local voice set up Piper (Wyoming) and pick it here. Echos always speak with the Alexa voice. 🌍 Leaves your home: messages read aloud go to Nabu Casa with Home Assistant Cloud, to Amazon on Echos; Piper stays local.",
           "read_targets": "Echos go through Alexa Media Player, other speakers through the chosen voice.",
-          "read_long_chars": "Longer messages are only started in the round-up; read singly they are always complete."
+          "read_long_chars": "Longer messages are only started in the round-up; read singly they are always complete.",
+          "voice_messages": "Sentences like “Send a message to Anna on WhatsApp: on my way”, “What did Anna write?”, “Read my new messages” and “Reply …”. ⚠️ Anyone talking to an Assist device can then read and send messages.",
+          "voice_confirm": "Assist reads the message back; only “send it” sends it, “don't send” discards it."
         }
       },
       "announce_review": {
@@ -1096,6 +1145,9 @@
       "phone_cannot_connect": "The app does not answer at this address and port. Is it running?",
       "phone_invalid_auth": "The app rejects the secret. It must be the same as in the app options.",
       "camera_stream_name": "Enter a local go2rtc stream name, for example entrance_hd.",
+      "family_friend_required": "Select a shared Home Assistant friend.",
+      "family_sensor_required": "Select at least one binary sensor to send alerts.",
+      "family_duplicate": "Select different sensors for help and smoke.",
       "babyphone_sensor_required": "Select an audio binary sensor.",
       "camera_entity_invalid": "Select a camera entity.",
       "door_pipeline_missing": "Please select an Assist pipeline.",
@@ -1349,6 +1401,12 @@
     }
   },
   "exceptions": {
+    "announcement_phone": {
+      "message": "Select distinct, registered Companion apps."
+    },
+    "announcement_failed": {
+      "message": "The announcement could not be sent. Some devices may already have received it."
+    },
     "invalid_door_flow": {
       "message": "Invalid profile, flow or revision."
     },
@@ -1501,6 +1559,9 @@
     },
     "not_loaded": {
       "message": "ChatAssistant is not set up (the integration entry is disabled or not loaded)."
+    },
+    "child_messenger_failed": {
+      "message": "Telegram could not complete the request."
     },
     "messenger_module_unavailable": {
       "message": "This messenger module is not enabled."
@@ -1669,6 +1730,36 @@
     }
   },
   "services": {
+    "announce_with_replies": {
+      "name": "House announcement",
+      "description": "Administrators only. chatassistant_announcement_progress reports each reply. Returns announcement_id, answered, total and counts in button order.",
+      "fields": {
+        "message": {
+          "name": "Announcement",
+          "description": "Up to 300 characters. Content is sent to the selected devices, potentially via external services."
+        },
+        "phones": {
+          "name": "Companion apps",
+          "description": "Enter one service name per device, such as mobile_app_example. The first reply per device counts."
+        },
+        "replies": {
+          "name": "Reply buttons",
+          "description": "One to three labels. Defaults are “Coming”, “5 minutes” and “On my way”."
+        },
+        "stations": {
+          "name": "Stations",
+          "description": "Local station IDs for an additional chat message without reply buttons."
+        },
+        "echoes": {
+          "name": "Echo devices",
+          "description": "Optionally read aloud via Alexa Media Player. These devices do not count towards replies."
+        },
+        "timeout": {
+          "name": "Timeout",
+          "description": "Seconds to wait before returning partial results if replies are missing."
+        }
+      }
+    },
     "babyphone_retrain": {
       "name": "Retrain cry detection",
       "description": "Train and validate the model with local feedback. Administrators only."

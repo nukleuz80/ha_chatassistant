@@ -1,11 +1,19 @@
 {
   "common": {
+    "announcement_title": "Haus-Durchsage",
+    "announcement_coming": "Komme",
+    "announcement_minutes": "5 Minuten",
+    "announcement_way": "Bin unterwegs",
     "sound_baby": "Baby erkannt",
     "sound_dog": "Hund erkannt",
     "sound_cat": "Katze erkannt",
     "sound_mouse": "Maus erkannt",
     "sound_alarm": "Alarm erkannt",
     "sound_custom": "Eigenes Geräusch erkannt",
+    "family_title": "Großeltern-Netz (Beta)",
+    "family_help": "Im verbundenen Haushalt wurde der Hilfe-Knopf gedrückt.",
+    "family_smoke": "Der verbundene Haushalt meldet Rauchalarm.",
+    "family_failed": "Der Empfang der Meldung wurde nicht bestätigt. Bitte kontaktiere den Haushalt direkt.",
     "babyphone_yes": "Stimmt",
     "babyphone_no": "Fehlalarm",
     "babyphone_level": "Babyphone meldet ein Geräusch (Lautstärke)",
@@ -151,7 +159,20 @@
     "bridge_media_voice": "[Sprachnachricht]",
     "bridge_media_audio": "[Audio]",
     "bridge_media_document": "[Datei]",
-    "bridge_media_sticker": "[Sticker]"
+    "bridge_media_sticker": "[Sticker]",
+    "voice_error": "Das hat nicht geklappt. Versuch es bitte noch einmal.",
+    "voice_no_messenger": "Es ist kein Messenger eingerichtet.",
+    "voice_unknown_contact": "Ich finde keinen Chat mit {name}.",
+    "voice_ambiguous": "Das passt zu mehreren Chats: {names}. Sag bitte den ganzen Namen oder den Messenger dazu.",
+    "voice_no_text": "Was soll ich {name} schreiben? Sag zum Beispiel „Antworte bin gleich da“.",
+    "voice_confirm": "An {name}: „{text}“. Sag „senden“ oder „nicht senden“.",
+    "voice_sent": "Gesendet an {name}.",
+    "voice_cancelled": "Ok, nicht gesendet.",
+    "voice_nothing_pending": "Es wartet keine Nachricht aufs Senden.",
+    "voice_no_context": "Wem soll ich antworten? Lass dir zuerst Nachrichten vorlesen.",
+    "voice_nothing_from": "Von {name} gibt es keine Nachrichten.",
+    "voice_messages_from": "{name}: {text}",
+    "voice_no_new": "Keine neuen Nachrichten."
   },
   "config": {
     "step": {
@@ -316,6 +337,7 @@
           "reachability": "🌐 Erreichbarkeit auf allen HA-Seiten",
           "screen_share": "🖥️ Bildschirmfreigabe",
           "babyphone": "👶 Babyphone (experimentell)",
+          "family_alerts": "🛟 Großeltern-Netz (Beta)",
           "cameras": "📷 Kameras",
           "init": "↩ Zurück"
         }
@@ -345,6 +367,7 @@
           "signal": "💬 Signal (neue Nummer oder gekoppeltes Gerät)",
           "matrix": "🟩 Matrix (beliebiger Homeserver, auch Bridges)",
           "discord": "🎮 Discord (eigener Bot)",
+          "child_messenger": "🧒 Kinder-Messenger",
           "xplora_access": "⌚ Xplora-Freigaben",
           "init": "↩ Zurück"
         },
@@ -365,6 +388,18 @@
           "privacy": "🛡️ Datenschutz & Speicherdauer",
           "statistics": "📊 Anrufbuch & Statistik",
           "init": "↩ Zurück"
+        }
+      },
+      "family_alerts": {
+        "title": "Großeltern-Netz (Beta)",
+        "description": "Lege zuerst in beiden Haushalten eine gemeinsame HA-Freundschaft an. Aktiviere hier das Senden und dort den Empfang. Nur die Ereignisart (Hilfe oder Rauch) wird über die Freunde-Verbindung gesendet, ohne Sensorverlauf. Die dauerhafte HA-Benachrichtigung ist für den ganzen Haushalt sichtbar. Auslöser ist ein Wechsel von aus auf an. Wiederholungen derselben Art innerhalb von 30 Sekunden werden zusammengefasst. Ein Zustellfehler erzeugt einen lokalen Hinweis. Kein erneuter Versuch, kein automatischer Anruf. Ersetzt keinen Notruf. Zum Ausschalten beide Schalter deaktivieren.",
+        "data": {
+          "friend": "Gemeinsamer HA-Freund",
+          "receive": "Von diesem Freund empfangen",
+          "send": "An diesen Freund senden",
+          "help": "Hilfe-Knopf (Binärsensor)",
+          "smoke": "Rauchmelder (Binärsensor)",
+          "back": "↩ Zurück"
         }
       },
       "babyphone": {
@@ -397,6 +432,16 @@
         "data": {
           "auto_register": "Geräte automatisch als Station anmelden, sobald Home Assistant geöffnet wird",
           "global_reachability": "ChatAssistant auf Seiten ohne Karte erlauben",
+          "back": "↩ Zurück"
+        }
+      },
+      "child_messenger": {
+        "title": "Kinder-Messenger",
+        "description": "Nutze ein separates Telegram-Konto. Das Kind liest auch ältere Texte in den ausgewählten Einzelchats und schreibt unter diesem Konto. Admins sehen alle Unterhaltungen. Entferne Kontakte zum Sperren. Ohne Auswahl endet die Freigabe. Fehlt die Auswahl, prüfe die Telegram-Verbindung, gespeicherte Kontakte unter den letzten 200 Chats und das HA-Konto ohne Adminrechte.",
+        "data": {
+          "user": "HA-Benutzer des Kindes",
+          "contacts": "Freigegebene Telegram-Kontakte",
+          "revoke": "Alle Freigaben für das Kind aufheben",
           "back": "↩ Zurück"
         }
       },
@@ -1009,12 +1054,16 @@
           "read_long_chars": "Lange Nachricht ab",
           "read_sender": "In Gruppen den Absender nennen",
           "read_skip_muted": "Stummgeschaltete Chats überspringen",
+          "voice_messages": "Messenger per Sprache (Assist)",
+          "voice_confirm": "Vor dem Senden nachfragen",
           "back": "↩ Zurück"
         },
         "data_description": {
           "read_tts_engine": "Leer = Home Assistant Cloud (Nabu Casa), sonst der erste TTS-Dienst. Für eine lokale Stimme Piper (Wyoming) einrichten und hier wählen. Echos sprechen immer mit der Alexa-Stimme. 🌍 Verlässt das Haus: Vorgelesene Nachrichten gehen bei Home Assistant Cloud an Nabu Casa, bei Echos an Amazon; Piper bleibt lokal.",
           "read_targets": "Echos laufen über Alexa Media Player, andere Lautsprecher über die gewählte Stimme.",
-          "read_long_chars": "Längere Nachrichten werden in der Sammel-Ansage nur angelesen; einzeln vorgelesen immer komplett."
+          "read_long_chars": "Längere Nachrichten werden in der Sammel-Ansage nur angelesen; einzeln vorgelesen immer komplett.",
+          "voice_messages": "Sätze wie „Schick eine Nachricht an Anna auf WhatsApp: bin gleich da“, „Was hat Anna geschrieben?“, „Lies meine neuen Nachrichten vor“ und „Antworte …“. ⚠️ Jeder, der mit einem Assist-Gerät spricht, kann dann Nachrichten lesen und senden.",
+          "voice_confirm": "Assist liest die Nachricht vor; erst „senden“ schickt sie ab, „nicht senden“ verwirft sie."
         }
       },
       "announce_review": {
@@ -1096,6 +1145,9 @@
       "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht. Läuft sie?",
       "phone_invalid_auth": "Die App lehnt das Geheimnis ab. Es muss dasselbe sein wie in den App-Optionen.",
       "camera_stream_name": "Gib einen lokalen go2rtc-Streamnamen ein, zum Beispiel eingang_hd.",
+      "family_friend_required": "Wähle einen gemeinsamen Home-Assistant-Freund.",
+      "family_sensor_required": "Wähle mindestens einen Binärsensor zum Senden.",
+      "family_duplicate": "Wähle unterschiedliche Sensoren für Hilfe und Rauch.",
       "babyphone_sensor_required": "Wähle einen Audio-Binärsensor.",
       "camera_entity_invalid": "Wähle eine Kamera-Entität aus.",
       "door_pipeline_missing": "Bitte eine Assist-Pipeline auswählen.",
@@ -1349,6 +1401,12 @@
     }
   },
   "exceptions": {
+    "announcement_phone": {
+      "message": "Wähle eindeutige, registrierte Companion-Apps aus."
+    },
+    "announcement_failed": {
+      "message": "Der Versand der Durchsage ist fehlgeschlagen. Einzelne Geräte können sie bereits erhalten haben."
+    },
     "invalid_door_flow": {
       "message": "Profil, Ablauf oder Revision ungültig."
     },
@@ -1501,6 +1559,9 @@
     },
     "not_loaded": {
       "message": "ChatAssistant ist nicht eingerichtet (der Integrationseintrag ist deaktiviert oder nicht geladen)."
+    },
+    "child_messenger_failed": {
+      "message": "Telegram konnte die Anfrage nicht ausführen."
     },
     "messenger_module_unavailable": {
       "message": "Dieses Messenger-Modul ist nicht aktiviert."
@@ -1669,6 +1730,36 @@
     }
   },
   "services": {
+    "announce_with_replies": {
+      "name": "Haus-Durchsage",
+      "description": "Nur für Administratoren. chatassistant_announcement_progress meldet jede Antwort. Die Rückgabe enthält announcement_id, answered, total und counts in Reihenfolge der Knöpfe.",
+      "fields": {
+        "message": {
+          "name": "Durchsage",
+          "description": "Bis zu 300 Zeichen. Der Inhalt wird an die ausgewählten Geräte gesendet, ggf. über externe Dienste."
+        },
+        "phones": {
+          "name": "Companion-Apps",
+          "description": "Je Gerät einen Dienstnamen wie mobile_app_example angeben. Die erste Antwort je Gerät zählt."
+        },
+        "replies": {
+          "name": "Antwortknöpfe",
+          "description": "Ein bis drei Beschriftungen. Standard sind „Komme“, „5 Minuten“ und „Bin unterwegs“."
+        },
+        "stations": {
+          "name": "Stationen",
+          "description": "Lokale Stations-IDs für eine zusätzliche Chatnachricht ohne Antwortknöpfe."
+        },
+        "echoes": {
+          "name": "Echo-Geräte",
+          "description": "Optional über Alexa Media Player vorlesen. Diese Geräte zählen nicht als Antwortende."
+        },
+        "timeout": {
+          "name": "Wartezeit",
+          "description": "Sekunden bis zur Rückgabe des Zwischenstands, falls noch Antworten fehlen."
+        }
+      }
+    },
     "babyphone_retrain": {
       "name": "Weinerkennung nachtrainieren",
       "description": "Trainiert und prüft das Modell mit lokalen Rückmeldungen. Nur für Administratoren."
