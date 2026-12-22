@@ -640,13 +640,19 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Sicherheit** | Kinder-Messenger: Mengenbegrenzung beim Senden (Codex #503) | Integration | ✅ Erledigt `v1.0.0-rc.23` |
 | **P2** | Babyphone: Bildschirmschoner (Sternenhimmel/Mond) und lokal erzeugte Einschlafmusik am Kinderzimmer-Tablet (#505/PR #507) | Codex | ✅ Erledigt `v1.0.0-rc.23` |
 | **P3** | Babyphone Server-Modus: eigene HA-App hört Kamerastreams ab, ohne Tablet (#506/PR #508, App 0.1.0) | Codex | ✅ Erledigt `v1.0.0-rc.23` |
-| **P2** | Babyphone-Status: grüner statt roter Punkt bei „Kamera und Mikrofon aktiv“ (Rot nur für Fehler), „Nicht stören“ ohne Rot (Jan 22.12., nach #509) | Karte | 📋 Geplant |
+| **P2** | Babyphone-Status: grüner statt roter Punkt bei „Kamera und Mikrofon aktiv“ (Rot nur für Fehler), „Nicht stören“ ohne Rot (Jan 22.12., nach #509) | Karte | ✅ Erledigt `v1.0.0-rc.24` |
+| **P3 – Idee** | Babyphone-Einschlafmusik über Music Assistant: Playlist/Radio/Spotify per Suche auf MA-Lautsprecher im Kinderzimmer, Timer, Ausblenden, bei Weinen leiser (Konzept docs/KONZEPT_einschlafmusik_music_assistant.md, erst nach 1.0.0 – Jan 22.12.) | Karte + Integration | 💡 Idee |
 | **P2** | Babyphone: Elterngerät merken, nach Standby automatisch wieder verbinden, Alarm-Push öffnet Live-Ansicht (#493, Jans Gerätetest 22.12.) | Codex | ✅ Erledigt `v1.0.0-rc.21` |
 | **P1** | Kein Ton bei Türklingel-„Zuhören“ und Babyphone „Ton an“ auf dem iPhone: Stummschalter freigeben (audioSession playback), Eufy-Ton automatisch verstärken (22.12.) | Claude | ✅ Erledigt `v1.0.0-rc.21` |
 | **P2** | Babyphone-Popup im Stil des Türklingel-Popups (#497) | Codex | ✅ Erledigt `v1.0.0-rc.22` |
 | **P2** | Babyphone-Startdialog entschlacken: Geräusche als Chips, Rest unter „Feineinstellungen“, Startknopf unten fest (#498, nach #497) | Codex | ✅ Erledigt `v1.0.0-rc.22` |
 | **P2** | Türklingel-Push zeigt in Zeile 2, was der Besuch gesagt hat („Besuch: …“, max. 160 Zeichen, nur Handy-Push, nicht bei abgelehntem Mitschreiben) (22.12.) | Claude | ✅ Erledigt `v1.0.0-rc.21` |
-| **P2** | Einschlafmusik über Lautsprecher: Fällt das Tablet aus, spielt der Lautsprecher trotz Timer weiter; außerdem wird die vorherige Lautstärke nach dem Ende nicht wiederhergestellt (22.12.) | Karte | 📋 Geplant |
-| **P3** | Anrufansicht am Handy: Kopfzeile „Hauskonferenz ( 1 Stationen)“ bricht unschön um, Einzahl fehlt (22.12., bei neuen Screenshots aufgefallen) | Karte | ✅ Erledigt (#519) |
-| **P3** | Klingel-Pop-up: „Schließen“ ist rot, obwohl Rot nur für Fehler und Auflegen gedacht ist; neutral gestalten (22.12.) | Karte | ✅ Erledigt (#519) |
-| **P2** | UI-Tests: Referenzbilder in `tests/ui/baseline` sind veraltet (Startseite weicht 4,8 % ab), nach dem Design-Stand für 1.0.0 erneuern (22.12.) | Tests | ✅ Erledigt (#519) |
+| **P2** | Einschlafmusik über Lautsprecher: Fällt das Tablet aus, spielt der Lautsprecher trotz Timer weiter; außerdem wird die vorherige Lautstärke nach dem Ende nicht wiederhergestellt (22.12.) | Karte | ✅ Erledigt `v1.0.0-rc.24` |
+| **P3** | Anrufansicht am Handy: Kopfzeile „Hauskonferenz ( 1 Stationen)“ bricht unschön um, Einzahl fehlt (22.12., bei neuen Screenshots aufgefallen) | Karte | ✅ Erledigt `v1.0.0-rc.24` |
+| **P3** | Klingel-Pop-up: „Schließen“ ist rot, obwohl Rot nur für Fehler und Auflegen gedacht ist; neutral gestalten (22.12.) | Karte | ✅ Erledigt `v1.0.0-rc.24` |
+| **P2** | UI-Tests: Referenzbilder in `tests/ui/baseline` sind veraltet (Startseite weicht 4,8 % ab), nach dem Design-Stand für 1.0.0 erneuern (22.12.) | Tests | ✅ Erledigt `v1.0.0-rc.24` |
+| **P2** | Babyphone: eigene Einschlafmusik aus HA-Medienordner oder über HA-Lautsprecher/Spotify (Codex #509/PR #511) | Codex | ✅ Erledigt `v1.0.0-rc.24` |
+| **P2** | Babyphone-App 0.2.0: Kamera-Entität statt URL, Empfänger per Name, Autostart (Codex #510/PR #512) | Codex | ✅ Erledigt `v1.0.0-rc.24` |
+| **P3 – Sicherheit** | Kinder-Messenger: Sendelimit-Hinweis per Push nur an Eltern-Handys (Codex #516/PR #518) | Codex | ✅ Erledigt `v1.0.0-rc.24` |
+| **P3 – Funktion** | Statistik zurücksetzen („Neu zählen ab heute“): Knopf im Reiter „Statistik“ setzt nur den Startpunkt für Anrufstatistik und Messenger-Zähler neu, die Anrufliste bleibt erhalten, rückgängig machbar (Jan, 22.12.; nach 1.0.0) | Karte, Anrufbuch | 📋 Geplant |
+| **P3** | Hinweistext zu „Alle gespeicherten Einträge jetzt löschen“ (`call_log_clear`) nennt nur das Anrufbuch, gelöscht werden auch die Messenger-Zähler (22.12.) | Texte | 📋 Geplant |

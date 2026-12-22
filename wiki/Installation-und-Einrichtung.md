@@ -34,9 +34,9 @@ Alle Wege zur Installation von ChatAssistant sowie der optionalen lokalen Add-on
 
 [![ChatAssistant einrichten](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
 
-Nutze den Button oder öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen → ChatAssistant**. Bestätige den ersten Dialog ohne weitere Eingaben. Im nächsten Schritt wählst du den Ort für die Karte.
+Nutze den Button oder öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen → ChatAssistant**. Bestätige die ersten Dialoge ohne weitere Eingaben mit **OK**. Danach wählst du den Ort für die Karte. Name und Bereich am Ende kannst du überspringen.
 
-ChatAssistant legt einmalig einen Integrationseintrag und das Gerät **ChatAssistant Hub** an. Optionale Module richtest du anschließend unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren** ein (siehe [Einstellungen](Einstellungen)).
+ChatAssistant legt einmalig einen Integrationseintrag und das Gerät **ChatAssistant Hub** an. Optionale Module richtest du anschließend unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren** (Zahnrad) ein (siehe [Einstellungen](Einstellungen)).
 
 ## 4. Dashboard-Karte einbinden
 
@@ -45,10 +45,10 @@ Die Integration liefert die Lovelace-Karte selbst unter `/chatassistant_card/cha
 Im Dialog **ChatAssistant-Karte anzeigen** wählst du unter **Ort** eine der folgenden Möglichkeiten.
 
 - **🧭 Eigene Seite „ChatAssistant“ in der Seitenleiste** ist vorausgewählt.
-- **📋 Dashboard** – Wähle den Namen eines Dashboards und im nächsten Schritt **Ansicht wählen** die gewünschte **Ansicht**. Die Karte erscheint oben, bei Abschnittsansichten in einem eigenen Abschnitt. Nur in der Oberfläche bearbeitete Dashboards stehen zur Auswahl. YAML-Dashboards und die automatische Übersicht bleiben unverändert.
+- **📋 Dashboard** – Wähle den Namen eines Dashboards und im nächsten Schritt **Ansicht wählen** die gewünschte **Ansicht**. Die Karte erscheint oben, bei Abschnittsansichten in einem eigenen Abschnitt. Nur in der Oberfläche bearbeitete Dashboards stehen zur Auswahl. YAML-Dashboards und die automatische Übersicht bleiben unverändert. In einem neuen Home Assistant fehlt diese Auswahl deshalb zunächst.
 - **Nein, die Karte füge ich selbst ein** überspringt die Platzierung. Die [Anleitung zum manuellen Einfügen](Schnellstart#2-karte-ins-dashboard-einfügen) enthält auch ein YAML-Beispiel.
 
-Später kannst du unter **Konfigurieren → 🏠 Hausfunk & Karte → 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard)** die Seite in der Seitenleiste hinzufügen oder entfernen und die Karte in weitere Ansichten einfügen. Entferne Karten aus Dashboard-Ansichten direkt im Dashboard-Editor.
+Später kannst du unter **Konfigurieren → 🏠 Hausfunk & Karte → 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard)** die Seite in der Seitenleiste hinzufügen oder entfernen und die Karte in weitere Ansichten einfügen. Achte dort auf die Auswahl: Gibt es die Seite schon, ist **Seite „ChatAssistant“ aus der Seitenleiste entfernen** vorausgewählt. Entferne Karten aus Dashboard-Ansichten direkt im Dashboard-Editor.
 
 ### Alte manuelle Karten-Ressource entfernen
 
@@ -58,13 +58,14 @@ Falls du früher eine manuelle Ressource angelegt hast:
 
 ## 5. Optionale Apps über das App-Repository installieren
 
-Drei optionale Funktionen nutzen Home-Assistant-Apps direkt aus diesem Repository:
+Vier optionale Funktionen nutzen Home-Assistant-Apps direkt aus diesem Repository:
 
 | App | Ordner | Zweck | Anleitung |
 | :--- | :--- | :--- | :--- |
 | **Telefon (ChatAssistant)** | `addon/telefon` | FRITZ!Box & SIP-Festnetz | [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox) |
 | **WAHA WhatsApp (ChatAssistant)** | `addon/waha` | WhatsApp-Modul als gekoppeltes Gerät | [Messenger-Module](Messenger-Module#whatsapp-einrichten) |
 | **Signal (ChatAssistant)** | `addon/signal` | Signal-Modul (`signal-cli-rest-api`) | [Messenger-Module](Messenger-Module#signal-einrichten) |
+| **Babyphone (ChatAssistant)** | `addon/babyphone` | Weinen im Ton einer Kamera erkennen | [Babyphone](Babyphone#ohne-tablet-die-babyphone-app) |
 
 **Installation per App-Repository (empfohlen):**
 

@@ -54,16 +54,21 @@ Only audio files directly in the folder are played, not those in subfolders. New
 
 ### Speakers and Spotify
 
-1. Select **Speaker** as the source, then the device. It must be turned on.
+1. Select **Speaker** as the source, then the device. It must be turned on and show its volume in Home Assistant.
 2. Find the music with **Browse media** or enter the **Media ID**, for Spotify for example `spotify:playlist:…`. The **Media type** is usually `music` or `playlist` and can stay empty.
 
-For Spotify, the speaker must be able to play Spotify links in Home Assistant. If that does not work there, it will not work here either. The baby monitor sets the speaker to the chosen volume.
+For Spotify, the speaker must be able to play Spotify links in Home Assistant. If that does not work there, it will not work here either.
+
+During playback, the volume set in the baby monitor applies. Afterwards, Home Assistant restores the previous volume. If someone has changed the volume by hand in the meantime, it stays that way.
+
+Only the device running the baby monitor can control the music. Its Home Assistant account must be allowed to operate the speaker. A speaker only ever plays for one baby monitor.
 
 Unlike with the other two sources, the microphone can pick up music from a speaker. Do not place it right next to the baby monitor, and test beforehand that crying is still detected.
 
 ### Timer and lower volume when crying
 
-- **Sleep timer.** The music ends after 15, 30 or 60 minutes. With **Off**, it keeps playing. Sounds and your own music fade out gently at the end, while a speaker stops at once. The device in the nursery runs the timer. If it fails, the speaker keeps playing.
+- **Sleep timer.** The music ends after 15, 30 or 60 minutes. With **Off**, it plays until you stop the music or the baby monitor. Sounds and your own music fade out gently at the end, while a speaker stops at once.
+- **If the tablet fails.** Home Assistant runs the timer for the speaker, so the music still ends at the set time. Without a timer, the speaker stops if the device does not reconnect within two minutes.
 - **Lower volume when crying is detected.** When the baby monitor detects crying, the music drops to a fifth of its volume. It gets louder again about ten seconds after crying was last detected.
 
 ## Adapt detection to your child
@@ -104,7 +109,7 @@ ChatAssistant does not store audio recordings. Detection runs in the browser of 
 
 - **No sound on the parent device.** Tap **Enable audio**. Browsers often allow sound only after a tap.
 - **No alert.** Under **Fine-tuning**, set crying detection to high.
-- **No music.** Read the message in the running baby monitor. For sounds and your own music, the browser must be able to turn on echo cancellation. A speaker must be on and reachable.
+- **No music.** Read the message in the running baby monitor. For sounds and your own music, the browser must be able to turn on echo cancellation. A speaker must be on and reachable, and must not already be playing for another baby monitor.
 - **The app source is missing.** Check the app log to see whether a recipient was skipped. Usually the name is misspelled or not unique.
 - **Too many alerts.** Set crying detection to low, or increase the minimum duration and alert interval.
 - **The card reports volume alerts.** Crying detection could not load. Reload the card and start the baby monitor again. Until then, any loud sound triggers an alert.
