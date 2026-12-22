@@ -10395,14 +10395,14 @@ class CaBabyphone {
     return this.card._stations.find(s => s.station_id === id)?.name || id;
   }
 
-  panel(html, onClose = () => {}, { title, stop = false } = {}) {
+  panel(html, onClose = () => {}, { title, stop = false, menu = false } = {}) {
     // Keep the modal independent of card rerenders, with the same scoped styles as the dock.
     const host = document.createElement('div');
     const root = host.attachShadow({ mode: 'open' });
     caUiStyle(root);
     const d = document.createElement('dialog');
-    const name = caT('Babyphone und Geräuschwächter (experimentell)');
-    d.className = 'doorbell-panel ca-baby';
+    const name = menu ? caT('Babyphone') : caT('Babyphone und Geräuschwächter (experimentell)');
+    d.className = 'doorbell-panel ca-baby' + (menu ? ' baby-menu' : '');
     d.setAttribute('aria-label', title ? name + ' · ' + title : name);
     d.innerHTML = `<style>
       ${CA_DOORBELL_CSS}
@@ -10419,10 +10419,44 @@ class CaBabyphone {
       .baby-body input {accent-color:var(--primary-color);max-width:40%;margin-left:auto}
       .baby-body select,.baby-body input[type=range] {min-height:44px;margin-left:auto;max-width:100%}
       .baby-body input[type=number],.baby-body input[name=classes] {width:6em;min-height:44px}
-      .baby-body fieldset {min-width:0;border:1px solid var(--divider-color);border-radius:var(--ca-r-sm)}
       .baby-body summary {cursor:pointer;min-height:44px;line-height:44px}
-      .baby-body .profile {border-bottom:1px solid var(--divider-color)}
-      .baby-body .profile details {padding-inline-start:10px}
+      .baby-menu {width:min(460px,100%);scroll-padding-bottom:132px}
+      .baby-menu .doorbell-head {padding:8px 8px 8px 12px;border-bottom:1px solid var(--divider-color)}
+      .baby-menu small {display:block;color:var(--secondary-text-color);font-size:var(--ca-fs-sm);font-weight:400}
+      .baby-menu button {font:inherit;cursor:pointer;min-width:44px;min-height:44px}
+      .baby-menu [data-close],.baby-menu [data-reset] {border:0;background:none;color:var(--secondary-text-color)}
+      .baby-menu [data-close] {font-size:1.25rem}
+      .baby-menu [data-watch] {display:flex;align-items:center;text-align:start;gap:8px;width:100%;
+        border:0;border-bottom:1px solid var(--divider-color);background:none;color:var(--ca-primary-text)}
+      .baby-menu label:has([role=switch]) {cursor:pointer}
+      .baby-menu [role=switch] {appearance:none;flex:none;width:38px;height:22px;border-radius:var(--ca-r-full);
+        margin:0 0 0 auto;cursor:pointer;background:var(--secondary-text-color)}
+      .baby-menu [role=switch]::before {content:"";display:block;width:16px;height:16px;margin:3px;
+        border-radius:50%;background:var(--card-background-color)}
+      .baby-menu [role=switch]:checked {background:var(--primary-color)}
+      .baby-menu [role=switch]:checked::before {transform:translateX(16px)}
+      .baby-menu p {text-wrap:balance}
+      .baby-menu .stations,.baby-menu .sounds {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+      .baby-menu .stations label {padding:0 8px;border-radius:var(--ca-r-sm);background:var(--ca-surface-1);
+        font-size:var(--ca-fs-sm)}
+      .baby-menu fieldset {min-width:0;padding:0;margin:0;border:0}
+      .baby-menu legend {padding:12px 0 8px;font-weight:500}
+      .baby-menu .sounds {grid-template-columns:repeat(3,minmax(0,1fr))}
+      .baby-menu [data-detect] {background:none;border:1px solid var(--divider-color);border-radius:var(--ca-r-full);
+        color:inherit;font-size:var(--ca-fs-sm)}
+      .baby-menu [aria-pressed=true] {border-color:var(--primary-color);font-weight:600;
+        background:color-mix(in srgb,var(--primary-color) 14%,transparent)}
+      .baby-menu [aria-pressed=true]::before {content:"✓ ";color:var(--ca-primary-text)}
+      .baby-menu .fine {margin-top:12px;border-top:1px solid var(--divider-color)}
+      .baby-menu .fine details > label,.baby-menu .fine > label {margin:8px 0}
+      .baby-menu .fine :is(input[type=number],input[name=classes],select) {box-sizing:border-box;
+        background:var(--ca-surface-1);color:inherit;border:1px solid var(--divider-color);
+        border-radius:var(--ca-r-sm);padding:0 8px;font:inherit}
+      .baby-menu [data-options] {border-bottom:1px solid var(--divider-color);padding-inline-start:8px}
+      .baby-menu input[type=range] {max-width:40%}
+      .baby-menu footer {position:sticky;bottom:0;padding:8px 0 12px;border-top:1px solid var(--divider-color);
+        background:var(--card-background-color)}
+      .baby-menu footer button {width:100%;margin:8px 0 0;background:var(--ca-primary-fill);font-weight:600}
       .baby-body label:has([data-picture],[data-toggle]),.baby-body [data-push] {font-size:var(--ca-fs-sm)}
       .baby-body [data-picture],.baby-body [data-toggle] {order:1}
       .baby-body [data-push] select {min-width:44px;max-width:50%}
@@ -10439,14 +10473,18 @@ class CaBabyphone {
       .dark::backdrop {background:black}
       .dark button {background:#292929;color:#ddd}
     </style>
-    ${caDoorbellHeadHtml('mdi:baby-face-outline', title || name)}
+    ${menu ? `<div class="doorbell-head">
+      <ha-icon icon="mdi:baby-face-outline" aria-hidden="true"></ha-icon>
+      <span class="doorbell-title">${name}<small>${caT('experimentell')}</small></span>
+      <button type="button" data-close aria-label="${caT('Schließen')}">✕</button>
+    </div>` : caDoorbellHeadHtml('mdi:baby-face-outline', title || name)}
     ${html}
-    <div class="doorbell-actions">
+    ${menu ? '' : `<div class="doorbell-actions">
       <button type="button" class="doorbell-btn close" data-close>
         <ha-icon icon="${stop ? 'mdi:stop' : 'mdi:close'}" aria-hidden="true"></ha-icon>
         ${stop ? caT('Stoppen') : caT('Schließen')}
       </button>
-    </div>`;
+    </div>`}`;
     root.appendChild(d);
     document.body.appendChild(host);
     d.querySelector('[data-close]').onclick = () => d.close();
@@ -10471,42 +10509,54 @@ class CaBabyphone {
     if (this.session) return;
     const stations = this.card._stations.filter(s => s.station_id !== this.card._stationId &&
       !s.is_remote && s.online !== false && s.status !== 'offline');
-    const stationInputs = name => stations.map(s => `
-      <label>${caEscape(s.name)}<input type="checkbox" name="${name}" value="${caEscape(s.station_id)}"></label>`).join('');
+    const stationInputs = name => `<div class="stations">${stations.map(s => `
+      <label>${caEscape(s.name)}<input type="checkbox" role="switch" name="${name}" value="${caEscape(s.station_id)}"></label>`).join('')}</div>`;
+    const sounds = Object.entries(caSoundNames);
     const d = this.panel(`<div class="baby-body">
-      ${Object.keys(sources).map(id => `<button class="doorbell-btn" data-watch="${caEscape(id)}">${caT('Ansehen und hören')} · ${caEscape(this.name(id))}</button>`).join('')}
+      ${Object.keys(sources).map(id => `<button type="button" data-watch="${caEscape(id)}">
+        <ha-icon icon="mdi:video-outline" aria-hidden="true"></ha-icon>
+        ${caT('Ansehen und hören')} · ${caEscape(this.name(id))}</button>`).join('')}
       <form>
-        <p>${caT('Kamera und Mikrofon hier einschalten. Diese Stationen dürfen zusehen und klingeln bei Geräuschen.')}</p>
+        <p>${caT('Wer darf zusehen, mithören und Alarme erhalten?')}</p>
         ${stationInputs('targets')}
-        <fieldset><legend>${caT('Was soll erkannt werden?')}</legend>
-          ${Object.entries(caSoundNames).map(([id, name]) => `
-            <div class="profile"><label>${caT(name)}<input type="checkbox" name="detect" value="${id}" ${id === 'baby' ? 'checked' : ''}></label>
-            <div data-options>
-            ${id === 'custom' ? `<label>${caT('YAMNet-Klassen (0–520, mit Komma trennen)')}<input name="classes" placeholder="70, 78"></label>` : ''}
-            <details><summary>${caT('Einstellungen')} · ${caT(name)}</summary>
-              <label>${caT('Mindestscore')}<input type="number" name="min_score_${id}" min="0.001" max="1" step="0.001" placeholder="${id === 'baby' ? '–' : '0.2'}"></label>
-              <label>${caT('Mindestdauer (s)')}<input type="number" name="duration_${id}" min="${id === 'baby' ? 2 : 1}" max="30"></label>
-              <label>${caT('Alarmpause (s)')}<input type="number" name="cooldown_${id}" min="5" max="3600"></label>
-              ${stations.length ? `<label>${caT('Eigene Zielstationen')}<input type="checkbox" name="override_${id}"></label>
-                <div data-stations hidden>${stationInputs('targets_' + id)}</div>` : ''}
-            </details></div></div>
-          `).join('')}
-          <label data-baby>${caT('Baby hat Vorrang vor Katze')}<input type="checkbox" name="priority"></label>
+        <fieldset><legend>${caT('Was erkennen?')}</legend>
+          <div class="sounds">${sounds.map(([id, name]) => `
+            <button type="button" data-detect="${id}" aria-pressed="${id === 'baby'}">${id === 'custom' ? caT('Eigenes') : caT(name)}</button>`).join('')}
+          </div>
+          <p role="alert" data-invalid hidden>${caT('Bitte mindestens ein Geräusch wählen.')}</p>
         </fieldset>
-        <label data-baby>${caT('Weinerkennung')}<select name="cry_sensitivity">
-          <option value="low">${caT('Niedrig')}</option>
-          <option value="medium" selected>${caT('Mittel')}</option>
-          <option value="high">${caT('Hoch')}</option>
-        </select></label>
-        <label>${caT('Vorfilter automatisch einmessen (25 s)')}<input type="checkbox" name="auto" checked></label>
-        <label>${caT('Vorfilter (höher erfasst leisere Töne)')}<input type="range" name="cry_prefilter" min="1" max="100" value="80" disabled></label>
-        <label data-baby>${caT('Empfindlichkeit bei Lautstärkealarm')}<input type="range" name="sensitivity" min="1" max="100" value="60"></label>
-        <label>${caT('Mindestdauer (s)')}<input required type="number" name="duration" min="1" max="30" value="2"></label>
-        <label>${caT('Alarmpause (s)')}<input required type="number" name="cooldown" min="5" max="3600" value="60"></label>
-        <label>${caT('Bildschirm abdunkeln')}<input type="checkbox" name="dark"></label>
-        <button class="doorbell-btn" type="submit">${caT('Geräuschwächter starten')}</button>
-      </form>
-      ${this.card._hass.user?.is_admin ? `<button class="ring-reply" data-reset>${caT('Gelerntes zurücksetzen')}</button>` : ''}</div>`);
+        <details class="fine"><summary>${caT('Feineinstellungen')}</summary>
+          ${sounds.map(([id, name]) => `
+            <fieldset data-options="${id}" ${id === 'baby' ? '' : 'hidden disabled'}>
+              <input type="hidden" name="detect" value="${id}">
+              ${id === 'custom' ? `<label>${caT('YAMNet-Klassen (0–520, mit Komma trennen)')}<input name="classes" placeholder="70, 78"></label>` : ''}
+              <details><summary>${caT('Einstellungen')} · ${caT(name)}</summary>
+                <label>${caT('Mindestscore')}<input type="number" name="min_score_${id}" min="0.001" max="1" step="0.001" placeholder="${id === 'baby' ? '–' : '0.2'}"></label>
+                <label>${caT('Mindestdauer (s)')}<input type="number" name="duration_${id}" min="${id === 'baby' ? 2 : 1}" max="30"></label>
+                <label>${caT('Alarmpause (s)')}<input type="number" name="cooldown_${id}" min="5" max="3600"></label>
+                ${stations.length ? `<label>${caT('Eigene Zielstationen')}<input type="checkbox" role="switch" name="override_${id}"></label>
+                  <div data-stations hidden>${stationInputs('targets_' + id)}</div>` : ''}
+              </details>
+            </fieldset>
+          `).join('')}
+          <label data-priority hidden>${caT('Baby hat Vorrang vor Katze')}<input type="checkbox" role="switch" name="priority" disabled></label>
+          <label data-baby>${caT('Weinerkennung')}<select name="cry_sensitivity">
+            <option value="low">${caT('Niedrig')}</option>
+            <option value="medium" selected>${caT('Mittel')}</option>
+            <option value="high">${caT('Hoch')}</option>
+          </select></label>
+          <label>${caT('Vorfilter automatisch einmessen (25 s)')}<input type="checkbox" role="switch" name="auto" checked></label>
+          <label>${caT('Vorfilter (höher erfasst leisere Töne)')}<input type="range" name="cry_prefilter" min="1" max="100" value="80" disabled></label>
+          <label data-baby>${caT('Empfindlichkeit bei Lautstärkealarm')}<input type="range" name="sensitivity" min="1" max="100" value="60"></label>
+          <label>${caT('Mindestdauer (s)')}<input required type="number" name="duration" min="1" max="30" value="2"></label>
+          <label>${caT('Alarmpause (s)')}<input required type="number" name="cooldown" min="5" max="3600" value="60"></label>
+          ${this.card._hass.user?.is_admin ? `<button type="button" data-reset>${caT('Gelerntes zurücksetzen')}</button>` : ''}
+        </details>
+        <footer>
+          <label>${caT('Bildschirm abdunkeln')}<input type="checkbox" role="switch" name="dark"></label>
+          <button class="doorbell-btn" type="submit">${caT('Babyphone starten')}</button>
+        </footer>
+      </form></div>`, undefined, { menu: true });
     const reset = d.querySelector('[data-reset]');
     if (reset) reset.onclick = async () => {
       if (!window.confirm(caT('Alle Beispiele und persönlichen Gewichte löschen?'))) return;
@@ -10515,24 +10565,31 @@ class CaBabyphone {
         d.close();
       } catch { this.error(); }
     };
-    for (const profile of d.querySelectorAll('.profile')) {
-      const detect = profile.querySelector('[name="detect"]');
-      const settings = profile.querySelector('[data-options]');
-      const override = profile.querySelector('[name^="override_"]');
-      const update = () => {
-        settings.hidden = !detect.checked;
-        if (detect.value === 'baby') {
-          for (const field of d.querySelectorAll('[data-baby]')) field.hidden = !detect.checked;
-        }
-        for (const input of settings.querySelectorAll('input')) input.disabled = !detect.checked;
-        if (override) profile.querySelector('[data-stations]').hidden = !override.checked;
+    for (const chip of d.querySelectorAll('[data-detect]')) {
+      // A disabled fieldset omits both the profile ID and its overrides from FormData.
+      const settings = d.querySelector(`[data-options="${chip.dataset.detect}"]`);
+      chip.onclick = () => {
+        const selected = settings.disabled;
+        chip.setAttribute('aria-pressed', String(selected));
+        settings.hidden = settings.disabled = !selected;
+        d.querySelector('[data-invalid]').hidden = true;
+        const baby = !d.querySelector('[data-options="baby"]').disabled;
+        for (const field of d.querySelectorAll('[data-baby]')) field.hidden = !baby;
+        const priority = d.querySelector('[name="priority"]');
+        priority.disabled = !baby || d.querySelector('[data-options="cat"]').disabled;
+        d.querySelector('[data-priority]').hidden = priority.disabled;
       };
-      detect.onchange = update;
-      if (override) override.onchange = update;
-      update();
+      const override = settings.querySelector('[name^="override_"]');
+      if (override) override.onchange = () => {
+        settings.querySelector('[data-stations]').hidden = !override.checked;
+      };
     }
     const auto = d.querySelector('[name="auto"]');
     auto.onchange = () => { d.querySelector('[name="cry_prefilter"]').disabled = auto.checked; };
+    // Reveal invalid controls before the browser tries to focus them, even in nested details.
+    for (const section of d.querySelectorAll('details')) {
+      section.addEventListener('invalid', () => { section.open = true; }, true);
+    }
     for (const b of d.querySelectorAll('[data-watch]')) b.onclick = () => {
       d.close();
       this.watch(b.dataset.watch, sources[b.dataset.watch]);
@@ -10552,10 +10609,15 @@ class CaBabyphone {
         if (Object.keys(settings).length) profiles[id] = settings;
       }
       const classes = String(f.get('classes')).split(',').map(v => v.trim());
-      if (!detect.length || (detect.includes('custom') && (classes.length > 521 ||
-          classes.some(v => !/^[0-9]+$/.test(v) || Number(v) > 520)))) {
-        const field = e.target.querySelector(detect.length ? '[name="classes"]' : '[name="detect"]');
-        field.setCustomValidity(caT('Profil wählen und eigene Klassen prüfen.'));
+      if (!detect.length) {
+        d.querySelector('[data-invalid]').hidden = false;
+        d.querySelector('[data-detect]').focus();
+        return;
+      }
+      if (detect.includes('custom') && (classes.length > 521 ||
+          classes.some(v => !/^[0-9]+$/.test(v) || Number(v) > 520))) {
+        const field = e.target.querySelector('[name="classes"]');
+        field.setCustomValidity(caT('Bitte die YAMNet-Klassen prüfen.'));
         field.reportValidity();
         field.setCustomValidity('');
         return;
@@ -31265,18 +31327,23 @@ function caEnTexts() {
     'Alarm': 'Alarm',
     'Eigenes Geräusch': 'Custom sound',
     'Eigene Zielstationen': 'Override target stations',
-    'Was soll erkannt werden?': 'What should be detected?',
+    'Eigenes': 'Custom',
+    'Was erkennen?': 'What to detect?',
+    'Feineinstellungen': 'Fine-tuning',
     'YAMNet-Klassen (0–520, mit Komma trennen)': 'YAMNet classes (0–520, comma-separated)',
     'Mindestscore': 'Minimum score',
     'Baby hat Vorrang vor Katze': 'Prioritize baby over cat',
-    'Profil wählen und eigene Klassen prüfen.': 'Select a profile and check the custom classes.',
+    'Bitte mindestens ein Geräusch wählen.': 'Select at least one sound.',
+    'Bitte die YAMNet-Klassen prüfen.': 'Check the YAMNet classes.',
     'Lokale Geräuscherkennung lädt …': 'Loading local sound detection …',
     'Geräuscherkennung nicht verfügbar.': 'Sound detection unavailable.',
     'Nur Babyphone-Lautstärkealarm aktiv.': 'Only baby monitor volume alerts are active.',
     'Babyphone und Geräuschwächter (experimentell)': 'Baby and sound monitor (experimental)',
     'Senden oder zusehen': 'Broadcast or watch',
     'Ansehen und hören': 'Watch and listen',
-    'Kamera und Mikrofon hier einschalten. Diese Stationen dürfen zusehen und klingeln bei Geräuschen.': 'Turn on this camera and microphone. Selected stations can watch and will ring when noise is detected.',
+    'Babyphone': 'Baby monitor',
+    'experimentell': 'experimental',
+    'Wer darf zusehen, mithören und Alarme erhalten?': 'Who can watch, listen and receive alerts?',
     'Empfindlichkeit bei Lautstärkealarm': 'Volume alert sensitivity',
     'Weinerkennung': 'Crying detection',
     'Niedrig': 'Low',
@@ -31296,7 +31363,7 @@ function caEnTexts() {
     'Training nicht verfügbar. NumPy fehlt.': 'Training unavailable. NumPy is missing.',
     'Weitere Rückmeldungen für die Prüfung nötig.': 'More feedback is needed for validation.',
     'Keine auswertbaren Fenster vorhanden.': 'No usable windows available.',
-    'Geräuschwächter starten': 'Start sound monitor',
+    'Babyphone starten': 'Start baby monitor',
     'Verbinde …': 'Connecting …',
     'Verbinde wieder …': 'Reconnecting …',
     'Bild einschalten': 'Enable video',
