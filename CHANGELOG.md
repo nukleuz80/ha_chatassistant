@@ -5,6 +5,17 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.22] - 2026-12-22
+
+### ✨ New
+- **Grandparents network alerts are loud:** help and smoke alerts from a friend arrive as critical phone notifications (iPhone: rings even in silent mode and Focus; Android: alarm channel) and can be announced on the Echos – even during quiet hours. Configure under the grandparents network options: "Deliver alerts with sound" (on by default), plus "Phones for critical alerts" and "Announce alerts on Echo devices" (empty/off at first).
+
+### 💄 Interface
+- **Baby monitor pop-up matches the doorbell:** same header with ✕, video without player bar, round buttons for sound, talk and full screen.
+- **Baby monitor start dialog tidied up:** sounds as tappable chips, everything else under "Fine-tuning", "Start baby monitor" stays visible at the bottom. Fits a small phone without scrolling.
+
+---
+
 ## [1.0.0-rc.21] - 2026-12-22
 
 ### ✨ New

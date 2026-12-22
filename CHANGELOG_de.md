@@ -5,6 +5,17 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.22] - 2026-12-22
+
+### ✨ Neu
+- **Großeltern-Netz meldet sich laut:** Hilfe- und Rauchmeldungen eines Freundes kommen als kritische Handy-Benachrichtigung an (iPhone: klingelt auch bei Stummschalter und Fokus; Android: Alarm-Kanal) und werden auf Wunsch auf den Echos angesagt – auch in der Ruhezeit. Einstellbar in den Optionen beim Großeltern-Netz: „Alarmmeldungen laut zustellen“ (Standard an), dazu „Handys für kritische Meldungen“ und „Alarm auf Echo ansagen“ (beide anfangs leer bzw. aus).
+
+### 💄 Oberfläche
+- **Babyphone-Popup wie bei der Türklingel:** gleicher Kopf mit ✕, Bild ohne Player-Leiste, runde Knöpfe für Ton, Sprechen und Vollbild.
+- **Babyphone-Startdialog aufgeräumt:** Geräusche als antippbare Chips, alles Weitere unter „Feineinstellungen“, „Babyphone starten“ bleibt unten sichtbar. Passt auf ein kleines Handy ohne Scrollen.
+
+---
+
 ## [1.0.0-rc.21] - 2026-12-22
 
 ### ✨ Neu

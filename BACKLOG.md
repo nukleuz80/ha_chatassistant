@@ -593,15 +593,15 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Idea** | Sound watcher: detect baby, dog, cat, alarm in parallel (#468) | Integration/Card | ✅ Done `v1.0.0-rc.18` |
 | **P2 – UI** | Tidy up camera/doorbell view into groups (#469) | Card | ✅ Done `v1.0.0-rc.18` |
 | **P3 – Idea** | Layout templates for ChatAssistant (scope open) | Card | 💡 Idea |
-| **P3 – Idea** | Grandparents network: make help/smoke alerts loud at the receiver (critical push, Echo announcement) instead of only an HA notification (follow-up #476) | Integration | 💡 Idea |
+| **P3 – Idea** | Grandparents network: make help/smoke alerts loud at the receiver (critical push, Echo announcement) instead of only an HA notification (follow-up #476, #500) | Integration | ✅ Done `v1.0.0-rc.22` |
 | **P2 – Idea** | Connected homes share entities with each other (read/control, mirror entities); plan: docs/PLAN_entitaeten_teilen.md; after 1.0.0 | Integration + Card | 💡 Idea |
 | **P3 – Idea** | File transfer between two HA instances while connected (see PLAN_entitaeten_teilen.md) | Integration + Card | 💡 Idea |
 | **P3 – Idea** | Android and iPhone app for non-HA users (PWA based on the room first, native wrapper with push later) | App | 💡 Idea |
 | **P3 – Tech** | House announcement: phone lookup reads Mobile App internals (hass.data["mobile_app"]) – check on HA updates, look for a public API | Integration | 📋 Planned |
 | **P1 – Security** | Review of all interfaces since rc.2 + threat model (docs/THREAT_MODEL.md); finding: typed Assist bypassed the child restriction via messengers by voice | Claude 22.12. | ✅ Done `v1.0.0-rc.20` |
-| **P3 – Security** | Child messenger: send rate limit | Integration | ⏳ Open |
+| **P3 – Security** | Child messenger: send rate limit (Codex #503) | Integration | ⏳ In progress |
 | **P2** | Baby monitor: remember the parent device, reconnect automatically after standby, alarm push opens the live view (#493, device test 22.12.) | Codex | ✅ Done `v1.0.0-rc.21` |
 | **P1** | No sound for doorbell "Listen" and baby monitor "Sound on" on iPhone: release the silent switch (audioSession playback), boost the quiet Eufy audio automatically (22.12.) | Claude | ✅ Done `v1.0.0-rc.21` |
-| **P2** | Baby monitor pop-up in the style of the doorbell pop-up (#497) | Codex | ⏳ Open |
-| **P2** | Simplify the baby monitor start dialog: sounds as chips, the rest under "Fine-tuning", sticky start button (#498, after #497) | Codex | ⏳ Open |
+| **P2** | Baby monitor pop-up in the style of the doorbell pop-up (#497) | Codex | ✅ Done `v1.0.0-rc.22` |
+| **P2** | Simplify the baby monitor start dialog: sounds as chips, the rest under "Fine-tuning", sticky start button (#498, after #497) | Codex | ✅ Done `v1.0.0-rc.22` |
 | **P2** | Doorbell push shows what the visitor said on line two ("Visitor: …", max. 160 characters, phone pushes only, not when the visitor declined the transcript) (22.12.) | Claude | ✅ Done `v1.0.0-rc.21` |

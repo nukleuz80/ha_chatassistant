@@ -631,15 +631,15 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Idee** | Geräuschwächter: Baby, Hund, Katze, Alarm parallel erkennen (#468) | Integration/Karte | ✅ Erledigt `v1.0.0-rc.18` |
 | **P2 – UI** | Kamera-/Klingel-Ansicht in Gruppen aufräumen (#469) | Karte | ✅ Erledigt `v1.0.0-rc.18` |
 | **P3 – Idee** | Layout-Vorlagen für ChatAssistant (Umfang offen) | Karte | 💡 Idee |
-| **P3 – Idee** | Großeltern-Netz: Hilfe-/Rauchmeldung beim Empfänger laut (Push mit kritischem Ton, Echo-Ansage) statt nur HA-Benachrichtigung (Folge #476) | Integration | 💡 Idee |
+| **P3 – Idee** | Großeltern-Netz: Hilfe-/Rauchmeldung beim Empfänger laut (Push mit kritischem Ton, Echo-Ansage) statt nur HA-Benachrichtigung (Folge #476, #500) | Integration | ✅ Erledigt `v1.0.0-rc.22` |
 | **P2 – Idee** | Verbundene Häuser geben sich gegenseitig Entitäten frei (lesen/steuern, Spiegel-Entitäten); Plan: docs/PLAN_entitaeten_teilen.md; erst nach 1.0.0 | Integration + Karte | 💡 Idee |
 | **P3 – Idee** | Dateitransfer zwischen zwei HA-Instanzen bei bestehender Verbindung (siehe PLAN_entitaeten_teilen.md) | Integration + Karte | 💡 Idee |
 | **P3 – Idee** | App für Android und iPhone für Nicht-HA-Benutzer (erst PWA auf Basis des Raums, dann ggf. native Hülle mit Push) | App | 💡 Idee |
 | **P3 – Technik** | Haus-Durchsage: Handy-Zuordnung liest interne Daten der Mobile-App-Integration (hass.data["mobile_app"]) – bei HA-Updates prüfen, öffentliche Schnittstelle suchen | Integration | 📋 Geplant |
 | **P1 – Sicherheit** | Nachprüfung aller Schnittstellen seit rc.2 + Bedrohungsmodell (docs/BEDROHUNGSMODELL.md); Fund: getipptes Assist umging Kinder-Sperre über Messenger per Sprache | Claude 22.12. | ✅ Erledigt `v1.0.0-rc.20` |
-| **P3 – Sicherheit** | Kinder-Messenger: Mengenbegrenzung beim Senden | Integration | ⏳ Offen |
+| **P3 – Sicherheit** | Kinder-Messenger: Mengenbegrenzung beim Senden (Codex #503) | Integration | ⏳ In Arbeit |
 | **P2** | Babyphone: Elterngerät merken, nach Standby automatisch wieder verbinden, Alarm-Push öffnet Live-Ansicht (#493, Jans Gerätetest 22.12.) | Codex | ✅ Erledigt `v1.0.0-rc.21` |
 | **P1** | Kein Ton bei Türklingel-„Zuhören“ und Babyphone „Ton an“ auf dem iPhone: Stummschalter freigeben (audioSession playback), Eufy-Ton automatisch verstärken (22.12.) | Claude | ✅ Erledigt `v1.0.0-rc.21` |
-| **P2** | Babyphone-Popup im Stil des Türklingel-Popups (#497) | Codex | ⏳ Offen |
-| **P2** | Babyphone-Startdialog entschlacken: Geräusche als Chips, Rest unter „Feineinstellungen“, Startknopf unten fest (#498, nach #497) | Codex | ⏳ Offen |
+| **P2** | Babyphone-Popup im Stil des Türklingel-Popups (#497) | Codex | ✅ Erledigt `v1.0.0-rc.22` |
+| **P2** | Babyphone-Startdialog entschlacken: Geräusche als Chips, Rest unter „Feineinstellungen“, Startknopf unten fest (#498, nach #497) | Codex | ✅ Erledigt `v1.0.0-rc.22` |
 | **P2** | Türklingel-Push zeigt in Zeile 2, was der Besuch gesagt hat („Besuch: …“, max. 160 Zeichen, nur Handy-Push, nicht bei abgelehntem Mitschreiben) (22.12.) | Claude | ✅ Erledigt `v1.0.0-rc.21` |
