@@ -158,6 +158,50 @@ Choose **Star** in the message menu to add a star, or **Unstar** to remove it. S
 
 Stars belong to your Home Assistant user and follow the message archive retention setting. See [storage](Entities-and-Storage) for limits.
 
+## Family group (experimental)
+
+A bridge connects two to eight chats from different messengers. Grandma can stay on Signal and still write with the WhatsApp group. Messages appear in the other chats as “Name: text”.
+
+1. Set up the messengers involved.
+2. As an administrator, choose **Create bridge** in the card, give it a name and select the chats.
+3. Each chat gets an invitation and answers **YES** or **NO**. The invitation is valid for seven days.
+
+Nothing is forwarded before a chat agrees. **STOP** lets a chat leave at any time. The bridge has its own tab in the card, where you can write to everyone.
+
+Disappearing and view-once messages stay in their original chat. ChatAssistant forwards at most 20 messages per minute per bridge. Keep in mind that the texts reach every service involved, even if one of the chats is encrypted.
+
+## Live translation (experimental)
+
+ChatAssistant can translate foreign-language messages into your household language and show the result below the original.
+
+1. Open **Configure → 🤖 AI & transcription → 📝 Transcription**.
+2. Choose an **AI task for translation** and enter the **Household language**, for example `en`.
+3. **Translate foreign-language messages automatically** is on by default. If you turn it off, translate single messages from the message menu.
+
+You can have your reply translated into the language of the chat before sending. The chat info lets you turn off automatic translation for single chats. In calls, the translation appears below the captions once everyone has agreed to transcription. With a cloud AI, the texts are sent to its provider.
+
+## Child messenger
+
+Your child only gets Telegram in the card, and only the contacts you approve. They see and write plain text, without media, links or forwarding.
+
+1. Create a Home Assistant user without administrator rights for your child.
+2. Set up Telegram, ideally with a separate account for the child. The child writes as the account signed in here.
+3. Under **Configure → 💬 Messengers → 🧒 Child messenger**, choose the user and the contacts.
+
+Approvals take effect at once, even while the card is open. Each contact is limited to 20 messages in 10 minutes and 200 in 24 hours. You can change both limits, and 0 turns them off. When a limit is reached, Home Assistant shows a notice without the message text. Administrators see all conversations of the account.
+
+## Messengers by voice (experimental)
+
+Use Assist to send messages and have them read to you, in every connected messenger.
+
+- “Send a message to Anna”
+- “What did Anna write?”
+- “Read my new messages”
+
+Turn it on under **Configure → 🔔 Notifications & announcements → 🔊 Read aloud → Messengers by voice (Assist)**. Before sending, Assist reads the message back and waits for your confirmation.
+
+> ⚠️ Anyone who can talk to an Assist device in the room can then hear and send messages. Typed commands are limited to administrators.
+
 ## Local link previews
 
 **Fetch local link previews** is on by default under **Configure → 🔒 Privacy & statistics → Privacy & data retention**. As you type, the card previews the first web address below the input field. Select **✕** to hide the preview in the draft.

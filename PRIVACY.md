@@ -1,6 +1,6 @@
 # 🛡️ Privacy Policy (GDPR) – ChatAssistant
 
-**Effective:** 2026-12-05 · **Version:** `v2.48.0`
+**Effective:** 2026-12-22 · **Version:** `1.0.0`
 
 This Privacy Policy explains which personal data **ChatAssistant** processes inside Home Assistant, for which purposes and legal bases, how remote connections (Nabu Casa, Cloudflare Tunnel, Tailscale, STUN/TURN, messengers, AI) are protected, and which rights data subjects have under the **EU General Data Protection Regulation (GDPR)**.
 
@@ -49,6 +49,10 @@ ChatAssistant implements **Privacy by Design** and **Privacy by Default**:
 | **Call Log & Statistics** | Participants, direction, status, start/end timestamps, duration | Household call overview | Art. 6(1)(f)/(a) |
 | **FRITZ!Box Landline & Phonebook** | Phone numbers, call direction, phonebook contact names | Landline calling and caller identification | Art. 6(1)(b)/(f) |
 | **Messenger Modules** | Account/bot session tokens, chat IDs, messages, media, optional counters | Integrating user-owned messenger accounts for admins | Art. 6(1)(a) (explicit configuration & login) |
+| **Baby Monitor** | Live video and audio, abstract sound features after a rating | Watching over children or pets in the household | Art. 6(1)(a)/(f). ChatAssistant makes no audio recordings. |
+| **Family Group** | Messages, media and display names of the connected chats | Shared conversation across messengers | Art. 6(1)(a) (each chat agrees with YES and withdraws with STOP) |
+| **Child Messenger** | The child's HA user, approved contacts, text messages, send counters in memory | Limited messenger access for children | Art. 6(1)(a)/(f) (set up by the parents or guardians) |
+| **Grandparents Network** | Alert type (help or smoke), household name, time received | Alerting a befriended household | Art. 6(1)(a)/(d) |
 
 ---
 
@@ -66,6 +70,8 @@ Depending on configuration, the following external services may be involved:
 7. **Xplora watch:** The external Xplora integration supplies watch data and sends messages, media and synced changes to Xplora.
 8. **Brainstorm suggestions and weekly review:** If enabled, ChatAssistant sends transcript text and, for suggestions, relevant context such as names and categories to the selected assistant. A cloud assistant sends this data to its provider. Confirmed suggestions are handed to Brainstorm.
 9. **Messenger locations:** The selected messenger receives coordinates and, for a Home Assistant zone, its name. Opening a location card in a new tab passes the coordinates to OpenStreetMap.
+10. **Live translation:** The selected AI task receives messages, replies and captions. With a cloud AI, the texts are sent to its provider. Without an AI task, the feature is off.
+11. **Family group:** Every messenger service involved receives the forwarded messages and media.
 
 ---
 
@@ -86,6 +92,8 @@ Depending on configuration, the following external services may be involved:
 | **Starred Messenger Messages** | `.storage/chatassistant.starred` | Backend support, up to 2,000 entries per user with text previews | Associated Home Assistant user |
 | **Messenger Drafts** | Browser storage, per Home Assistant user | Text per chat. Hidden after 30 days and pruned on the next save. | Current browser |
 | **Quiet Mode** | `.storage/chatassistant.quiet` | Inactive stations pruned after 30 days | Household |
+| **Baby Monitor Training** | `.storage/chatassistant.babyphone` | Max. 2,000 rated examples as sound features and personal weights, no audio. Can be reset at any time. | Not displayed; reset by administrators |
+| **Family Groups** | `.storage/chatassistant.bridges` | Names, members and approvals. Invitations expire after 7 days. | Administrators |
 | **Browser Storage (Card)** | `window.localStorage` (`chatassistant_*`) | Device name, local ID, P-256 private chat key, audio device choices, fallback history | Local browser only; private key is never uploaded |
 
 Both participants confirm strict storage encryption for new direct-chat messages. Consent between two Home Assistant instances requires an acknowledged connection and the updated integration on both sides.

@@ -231,6 +231,50 @@ data:
 
 ---
 
+### `chatassistant.announce_with_replies`
+
+Sends an announcement with reply buttons to selected phones, and to stations and Echo devices if you want. Administrators only.
+
+| Field | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `message` | Yes | – | Announcement, up to 300 characters |
+| `phones` | Yes | – | 1–20 companion apps, e.g. `mobile_app_example` (without `notify.`) |
+| `replies` | No | Three standard replies | 1–3 buttons with up to 60 characters each |
+| `stations` | No | `[]` | Station IDs for an additional chat message without buttons |
+| `echoes` | No | `[]` | Echo devices that read the announcement. They do not count as replies. |
+| `timeout` | No | 30 | Waiting time in seconds (1–300) |
+
+```yaml
+action: chatassistant.announce_with_replies
+data:
+  message: "Dinner is ready!"
+  phones: [mobile_app_example]
+  timeout: 60
+response_variable: replies
+```
+
+The response contains `announcement_id`, `answered`, `total` and `counts` in button order. Each reply also fires the `chatassistant_announcement_progress` event. The first reply per phone counts.
+
+### `chatassistant.search_transcripts`
+
+Searches your stored call transcripts locally. You only find transcripts your account can also see in the card.
+
+| Field | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `query` | Yes | – | Text within one line, 1–100 characters, not case-sensitive |
+| `limit` | No | 10 | Maximum number of calls (1–30), newest first |
+
+```yaml
+action: chatassistant.search_transcripts
+data:
+  query: "plumber"
+response_variable: matches
+```
+
+Home Assistant passes the search text on in the `call_service` event, so do not search for confidential details.
+
+---
+
 ### `chatassistant.transcribe`
 
 Transcribes an audio file or a messenger voice message via Home Assistant STT and returns the text in `response_variable` (`SupportsResponse.ONLY`).

@@ -17,6 +17,16 @@ ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale 
 
 </div>
 
+## Das Wichtigste in Kürze
+
+- **Anrufen von Raum zu Raum.** Jedes Tablet, Handy und jeder PC mit deinem Dashboard wird zur Sprechstelle mit Video und Chat.
+- **Sehen, wer klingelt.** Das Livebild der Türklingel erscheint in der Karte, auf Wunsch auch auf allen anderen HA-Seiten.
+- **Alle Messenger an einem Ort.** Telegram, WhatsApp, Signal, Matrix und 🧪 Discord in derselben Karte.
+- **Festnetz im Dashboard.** Telefonieren über FRITZ!Box oder SIP-Anbieter.
+- **Lokal zuerst.** Gespräche im Haus laufen direkt und verschlüsselt zwischen deinen Geräten. Cloud-Dienste sind optional.
+
+**Loslegen:** Klicke oben auf **Im Marketplace öffnen**, lade ChatAssistant herunter und starte Home Assistant neu. Danach geht es [in fünf Minuten weiter](#in-fünf-minuten-loslegen).
+
 ## Was ChatAssistant kann
 
 | Funktion | Was du damit machen kannst |
@@ -24,10 +34,12 @@ ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale 
 | [Gegensprechanlage & Direktchat](https://github.com/nukleuz80/ha_chatassistant/wiki/Lokale-Gegensprechanlage-und-Hauskonferenz) | Sprach- und Videoanrufe, Rundruf, Hauskonferenzen mit Gästen und Tonsteuerung pro Teilnehmer. Verschlüsselter Direktchat mit Text, Medien, Sprachnachrichten, Reaktionen, Antworten, Anheften, Bearbeiten, Löschen, Weiterleiten und Merken in Brainstorm oder Aufgabenlisten. |
 | [Dashboard & Anrufsteuerung](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Karten-und-Bedienung) | Seitenleiste oder Dashboard-Karte als Kachel, Detailansicht oder Kiosk, schwebendes Anruffenster, 🧪 Bildschirm teilen im Video-Anruf (Desktop-Browser, Ansehen auch am Handy), Ton- und Kamerasteuerung, Live-Gesichtseffekte und eigene Klingeltöne. |
 | [Türklingel & Kameras](https://github.com/nukleuz80/ha_chatassistant/wiki/Türklingel) | Livebilder und Kamera-Reiter, Einblendung beim Klingeln, Besucherfotos, Türöffner, Schnellantworten und Handy-Benachrichtigungen. |
+| [Babyphone](https://github.com/nukleuz80/ha_chatassistant/wiki/Babyphone) | 🧪 Tablet, Handy oder Kamera als Babyphone mit lokaler Weinerkennung, Alarm und Einschlafmusik. Achtet auf Wunsch auch auf Hund, Katze oder Rauchmelder. |
 | [Freunde & Raum-Codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen) | Anrufe und Chats zwischen Home-Assistant-Installationen, PIN-geschützte Freundeseinladungen, Raum-Codes mit QR-Einladung und optionaler TURN-Relay. |
 | [Festnetz & SIP](https://github.com/nukleuz80/ha_chatassistant/wiki/Festnetz-ueber-die-FRITZBox) | Ein- und ausgehende Anrufe über FRITZ!Box oder einen SIP-Anbieter, Telefonbuchabgleich per FRITZ!Box oder CardDAV, Kontaktauswahl in unterstützten Handy-Browsern, Leitungswahl, Halten und Weitervermitteln. |
 | [Messenger-Konten](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module) | Telegram, WhatsApp (WAHA), Signal, 🧪 Discord und Matrix. Anhänge, Sprachnachrichten, Suche, Mediengalerie, optionales lokales Archiv, WhatsApp-Verlaufsimport, geplante Nachrichten, Vorlesen und 🧪 Messenger per Sprache über Assist („Schick eine Nachricht an Anna …“, „Was hat Anna geschrieben?“, „Antworte …“; einschaltbar unter Vorlesen; getippt nur für Admins, am Sprachsatelliten für alle im Raum). |
 | [Messenger-Unterhaltungen](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module) | Antworten, Reaktionen, Bearbeiten, Löschen, Weiterleiten, Lesebestätigungen, Tipp- und Online-Status, @Erwähnungen, Standorte senden und anzeigen, Entwürfe pro Chat, Chatlisten-Filter, Emoji-Auswahl und Sternmarkierungen. Die Verfügbarkeit hängt vom Dienst und Chat ab. |
+| [Familie & Kinder](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module#familiengruppe-experimentell) | 🧪 Chats aus verschiedenen Messengern zu einer Familiengruppe verbinden, 🧪 Nachrichten live übersetzen, [Kinder-Messenger](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module#kinder-messenger) mit freigegebenen Kontakten und das [Großeltern-Netz](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen#großeltern-netz-beta) (Beta) für Hilfe- und Rauchmeldungen. |
 | [Xplora-Uhr](https://github.com/nukleuz80/ha_chatassistant/wiki/Xplora-Uhr) | Chat mit Medien und Sprachnachrichten, geräteübergreifende Kurztexte im Home-Assistant-Profil, Uhrenfreigaben, Anrufe, Messwerte, Standortverlauf, Uhrensteuerung, Schulzeiten und Erinnerungen. |
 | [Untertitel, Protokolle & KI](https://github.com/nukleuz80/ha_chatassistant/wiki/Transkription-Protokolle-und-KI) | Live-Untertitel, Transkription von Sprachnachrichten und Festnetzgesprächen, durchsuchbare Gesprächsprotokolle mit Export, KI-Zusammenfassungen und -Auswertung, KI-Antwortvorschläge und Übersetzungen im Direktchat, Brainstorm-Vorschläge und Wochenrückblick. |
 | [Anrufbuch, Statistik & Benachrichtigungen](https://github.com/nukleuz80/ha_chatassistant/wiki/Anrufbuch-Statistik-und-Push) | Anrufverlauf, Anruf- und Messenger-Statistik, Push mit Aktionsschaltflächen, Echo-Ansagen, Präsenz, einzelne Kontakte oder Chats stummschalten, Ruhezeiten, Lautlos und Nicht stören. |
@@ -43,17 +55,9 @@ Linkvorschauen in den Messenger-Chats holt Home Assistant direkt von der verlink
 
 ## Babyphone (experimentell)
 
-Öffne die Karte auf beiden Geräten über HTTPS. Wähle auf der Kamerastation **Babyphone** und markiere die Stationen, die zusehen dürfen und bei Geräuschen klingeln sollen. Tippe auf **Babyphone starten** und erlaube Kamera und Mikrofon. Zum Zuschauen öffnest du auf einer ausgewählten Station **Babyphone → Ansehen und hören**. Bild und Ton laufen direkt über lokales WebRTC. Nach einem Verbindungsabbruch musst du die Station erneut freigeben, indem du das Babyphone neu startest.
+Ein Tablet, Handy oder eine Kamera im Kinderzimmer wird zum Babyphone. Du siehst und hörst auf einem anderen Gerät zu und bekommst einen Alarm, wenn dein Kind weint. Die Erkennung läuft lokal, Tonaufnahmen speichert ChatAssistant nicht. Bildschirmschoner und Einschlafmusik sind dabei.
 
-**Bildschirm abdunkeln** lässt Status und Stopptaste sichtbar. Lass die Seite im Vordergrund und das Gerät entsperrt. Prüfe vorab Ton und Alarm, besonders nach einem Dienststart. Browser können die Geräuscherkennung oder Wiedergabe bis zum Antippen pausieren. Die Erkennung kann Weinen überhören oder andere Geräusche verwechseln. Verlasse dich zur Aufsicht nicht allein darauf.
-
-Beim Start lädt die Kamera das mitgelieferte YAMNet-Modell lokal. Laute Geräusche führen nur bei erkanntem Weinen über mindestens zwei Sekunden zum Alarm. Fällt die Erkennung aus, zeigt die Karte den Wechsel auf Lautstärke an. Unter **Hausfunk & Karte → Babyphone** kann ein Frigate-Binärsensor Alarme bestätigen oder zusätzlich selbst auslösen.
-
-Empfindlichkeit, Mindestdauer und Alarmpause sind einstellbar. Am Hub kannst du die Binärsensoren für Aktivität und Geräusch (5 Sekunden) einschalten. Über [`chatassistant.babyphone`](https://github.com/nukleuz80/ha_chatassistant/wiki/Dienste-und-Ereignisse#chatassistantbabyphone) können Administratoren starten, stoppen und optional eine allgemeine Meldung per Handy-Push, Xplora oder Echo senden. Diese externen Kanäle sind ab Werk aus.
-
-**Lokales Nachtrainieren.** Wenn ein Administrator das Babyphone startet, können die freigegebenen Stationen und ausgewählten Handys den letzten YAMNet-Alarm mit **Stimmt** oder **Fehlalarm** bewerten. **Weinen wurde übersehen** markiert die ausgewerteten Fenster der letzten zehn Sekunden. Der Vorfilter kann sehr leise Geräusche aussortieren.
-
-Die Kamera puffert etwa 15 Sekunden YAMNet-Merkmale (Embeddings) und den letzten Alarm im Arbeitsspeicher. Erst eine Rückmeldung überträgt die Merkmale an Home Assistant. In `.storage` bleiben höchstens 2.000 Beispiele mit Bewertung, Zeit und Kamerastation als Raum sowie die persönlichen Gewichte. Es gibt keine Tonaufnahmen. Die Merkmale gehen weder an Dritte noch an eine KI und fehlen in Diagnose-Downloads. [Training und Zurücksetzen](https://github.com/nukleuz80/ha_chatassistant/wiki/Dienste-und-Ereignisse#chatassistantbabyphone_retrain) sind auch als Admin-Aktionen verfügbar.
+Die Erkennung kann Weinen überhören oder andere Geräusche verwechseln. Verlasse dich zur Aufsicht nicht allein darauf. [Babyphone einrichten](https://github.com/nukleuz80/ha_chatassistant/wiki/Babyphone)
 
 ## Autonomer Türassistent
 

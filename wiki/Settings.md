@@ -14,10 +14,10 @@ Expand **Advanced** for door assistant transcripts, the conference announcement 
 
 | Main menu | Pages and step IDs |
 | --- | --- |
-| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 📷 Cameras (`cameras`) |
+| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 📷 Cameras (`cameras`) |
 | 🔔 Notifications & announcements | 📱 Push to phones (with reply buttons) (`push`) · 📢 Echo announcements & user names (`announce`) · 🔊 Read aloud (voice & speakers) (`read_aloud`) |
 | 🚪 Doorbell | 🔔 Doorbell image & live view (`doorbell`) · 🤖 AI door assistant (`door_assistant`) |
-| 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · ⌚ Xplora sharing (`xplora_access`) |
+| 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · 🧒 Child messenger (`child_messenger`) · ⌚ Xplora sharing (`xplora_access`) |
 | 📞 Phone | ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`) |
 | 🌍 Friends & remote access | 🌐 Remote connection & room code (advanced) (`remote`) |
 | 🤖 AI & transcription | 📝 Transcription (captions & voice messages) (`transcription`) · 🤖 AI assistant (summaries & protocols) (`ai`) · 📅 Weekly review (`weekly_review`) |
@@ -87,6 +87,8 @@ Home Assistant checks permission each time you share. When you [share from the c
 
 ### 👶 Baby monitor (experimental) (`babyphone`)
 
+[Set up and use the baby monitor](Baby-Monitor)
+
 Every half second the camera station checks the last second of audio. Higher pre-filter settings (default 80 out of 100) let quieter sounds through. YAMNet uses the highest local score for baby crying, sobbing or whimpering. Sensitivity thresholds are 0.30 (low), 0.20 (medium, default) and 0.15 (high).
 
 By default, two non-overlapping seconds in the last three must reach the threshold. Longer minimum durations apply in full. Detection always requires at least two seconds and allows one extra second for breathing pauses. Only a loading or processing failure switches to volume alerts. The model and runtime load from your own HA instance on start. Detection can confuse sounds or miss crying.
@@ -97,6 +99,20 @@ By default, two non-overlapping seconds in the last three must reach the thresho
 | **Audio binary sensor** (`sensor`) | None | Both modes require a `binary_sensor` for the desired sound. The setting applies to all baby monitors. |
 
 In independent mode, only alert routes stay active when the camera disconnects. The video stream ends. Registering the camera station again, [stopping via the action](Services-and-Events#chatassistantbabyphone) or reloading the integration disarms those routes. Notifications and the optional noise sensor's `source` attribute identify the trigger during an alert (`yamnet`, `level` or `frigate`).
+
+### 🛟 Grandparents network (beta) (`family_alerts`)
+
+[Step-by-step setup](Friends-and-Remote-Connections#grandparents-network-beta)
+
+| Field | Default | Effect and requirements |
+| --- | --- | --- |
+| **Shared HA friend** (`friend`) | None | The household at the other end. It must be connected as a shared friend. |
+| **Receive from this friend** (`receive`) | Off | Accepts help and smoke alerts. |
+| **Deliver alerts with sound** (`loud`) | On | Bypasses quiet hours. Needs selected phones or the Echo announcement. |
+| **Phones for critical alerts** (`phones`) | None | 🌍 Delivered through Apple or Google. |
+| **Announce alerts on Echo devices** (`announce`) | Off | 🌍 Alexa speaks the alert type without a name. |
+| **Send to this friend** (`send`) | Off | Reports when one of the following sensors changes from off to on. |
+| **Help button** (`help`), **Smoke detector** (`smoke`) | None | One `binary_sensor` each. |
 
 ## 4. 📱 Push to phones (with reply buttons) (`push`)
 
@@ -168,6 +184,8 @@ You can also read unread chats and individual messages aloud on the device where
 | **Long message from** (`read_long_chars`) | 300 characters | Shortens long messages when reading a batch aloud. Individual messages are read in full. Range 80 to 2,000 characters. |
 | **Name the sender in groups** (`read_sender`) | On | Reads the sender's name aloud in group chats. |
 | **Skip muted chats** (`read_skip_muted`) | On | Skips muted chats when reading a batch aloud. |
+| **Messengers by voice (Assist)** (`voice_messages`) | Off | Send messages and have them read [through Assist](Messenger-Modules#messengers-by-voice-experimental). ⚠️ Applies to anyone who talks to an Assist device. |
+| **Ask before sending** (`voice_confirm`) | On | Assist reads the message back and waits for your confirmation. |
 
 <a name="5--doorbell-image--live-view-doorbell"></a>
 
@@ -293,6 +311,9 @@ The form shows the available speech recognition engine and its language. Open sa
 | **Language** (`stt_language`) | Empty | Sets the language, for example `de-DE`. If empty, ChatAssistant uses a matching language from the Assist pipeline or Home Assistant configuration, subject to engine support. |
 | **Transcribe incoming voice messages automatically** (`voice_auto_transcribe`) | On | Transcribes incoming voice messages using the configured speech recognition engine. With automatic transcription off, start it from the message. |
 | **Save call transcripts** (`save_transcripts`) | On | Saves available call transcripts as text under `/config/chatassistant/transcripts` (up to 200 files, subject to retention). Audio is excluded from transcripts. When automatic AI summaries are enabled, the assistant can analyze the text even with storage off. |
+| **AI task for translation (experimental)** (`translation_agent`) | Empty | Translates messenger messages and call captions. Empty turns [live translation](Messenger-Modules#live-translation-experimental) off. 🌍 With a cloud AI, the texts are sent to its provider. |
+| **Household language** (`translation_language`) | Empty | Target language, for example `en`. If empty, the language of Home Assistant is used. |
+| **Translate foreign-language messages automatically** (`translation_auto`) | On | Only works with a selected AI task. Off: translate single messages from the message menu. |
 
 ## 10. 🤖 AI assistant (summaries & protocols) (`ai`)
 
@@ -410,6 +431,18 @@ Create a bot in the Discord Developer Portal and invite it to your server. Enabl
 | **Discord module enabled** (`messenger_discord_enabled`) | Off | Enables the module for accessible text channels and direct messages to the bot. Requires a valid bot token. |
 | **Bot token** (`discord_token`) | Empty | Supplies the token from the Discord Developer Portal. Empty retains the saved token and current bot. Home Assistant keeps the token in private storage. |
 | **Forget the bot token** (`discord_forget`) | Off | Deletes the stored bot token from Home Assistant and disables the module. |
+
+### 🧒 Child messenger (`child_messenger`)
+
+[Step-by-step setup](Messenger-Modules#child-messenger)
+
+| Field | Default | Effect and requirements |
+| --- | --- | --- |
+| **Child’s HA user** (`user`) | None | An account without administrator rights. |
+| **Approved Telegram contacts** (`contacts`) | None | Saved contacts from the latest 200 chats. An empty selection ends sharing. |
+| **Messages per contact in 10 minutes** (`limit_10min`) | 20 | 0 turns the limit off. |
+| **Messages per contact in 24 hours** (`limit_24h`) | 200 | 0 turns the limit off. |
+| **Revoke all child access** (`revoke`) | Off | Ends access when you save. |
 
 ## 18. ⌚ Xplora sharing (`xplora_access`)
 

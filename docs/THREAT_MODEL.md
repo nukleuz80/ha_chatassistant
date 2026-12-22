@@ -2,7 +2,7 @@
 
 [Deutsch](BEDROHUNGSMODELL.md) · [Data flows](DATA_FLOWS.md) · [Report a vulnerability privately](../SECURITY.md)
 
-As of 1.0.0-rc.20. This document describes what ChatAssistant is meant to protect, whom it trusts and which risks remain by design. Each rule names the code and the test that checks it, so reviewers using their own AI can check that the claims match the code.
+As of 1.0.0-rc.23. This document describes what ChatAssistant is meant to protect, whom it trusts and which risks remain by design. Each rule names the code and the test that checks it, so reviewers using their own AI can check that the claims match the code.
 
 ## What is protected
 
@@ -33,7 +33,9 @@ As of 1.0.0-rc.20. This document describes what ChatAssistant is meant to protec
 | Friend → own actions | trigger actions only the own home may trigger | allow-list of actions per origin; grandparents alert only from the chosen friend and only known codes | [remote_link](../custom_components/chatassistant/session/remote_link.py) · [test_friend_boundaries](../tests/ha/test_friend_boundaries.py) · [test_family_alerts](../tests/ha/test_family_alerts.py) |
 | Card → WebSocket | unregister another station, forge `sender_id` | commands only for stations registered on the same connection; admin checks for settings and messengers | [websocket](../custom_components/chatassistant/websocket.py) · [test_station_permissions](../tests/ha/test_station_permissions.py) · [test_websocket_commands](../tests/ha/test_websocket_commands.py) |
 | Parent device → baby monitor | take over a sleeping viewer or forward an alert link | Resume requires the same local station on the registered WebSocket and the same HA user. The card stores the viewer token locally. The link carries only a session identifier. Viewer push requires an explicitly selected, uniquely owned mobile app. Removing the device or stopping the sender revokes access. | [babyphone](../custom_components/chatassistant/babyphone.py) · [test_babyphone](../tests/ha/test_babyphone.py) · [Node](../tests/test_babyphone.js) |
+| Baby monitor app → WebSocket | pose as a camera, send false alerts, listen without permission | The `babyphone_server` command is limited to admin accounts (the app signs in through the Supervisor). A source belongs to the connection that registered it and ends with it. Fields and minimum values are validated, camera addresses are not accepted. Only the listed station with the listed HA account may listen. The picture requires read access to the camera. | [websocket](../custom_components/chatassistant/websocket.py) · [babyphone](../custom_components/chatassistant/babyphone.py) · [test_babyphone_server](../tests/ha/test_babyphone_server.py) |
 | Non-admin → messengers | read or use the household's account | a separate, tightly limited child API; grants rechecked on every call | [websocket_messenger](../custom_components/chatassistant/websocket_messenger.py) · [test_child_messenger](../tests/ha/test_child_messenger.py) |
+| Child → contact | flood contacts with messages | Limit per child and contact, 20 in 10 minutes and 200 in 24 hours by default. It also holds for simultaneous calls. The notice in HA contains no message text. | [messenger](../custom_components/chatassistant/messenger/__init__.py) · [test_child_messenger](../tests/ha/test_child_messenger.py) |
 | Non-admin → Assist | bypass the child restriction through messengers by voice | typed input for admins only; pending questions kept apart per user and device | [voice_messenger](../custom_components/chatassistant/voice_messenger.py) · [test_voice_messenger](../tests/ha/test_voice_messenger.py) |
 | User → transcripts | read other people's calls | search and display only for participants or admins | [services](../custom_components/chatassistant/services.py) · [test_search_transcripts](../tests/ha/test_search_transcripts.py) |
 | Phone → announcement reply | answer for someone else | only the phone's owner counts, each person once | [services](../custom_components/chatassistant/services.py) · [test_announce_with_replies](../tests/ha/test_announce_with_replies.py) |
@@ -47,7 +49,7 @@ As of 1.0.0-rc.20. This document describes what ChatAssistant is meant to protec
 - **Room signalling through `0.peerjs.com`.** Names, keys and connection data pass a third-party server, media do not.
 - **House announcements use internal data of the Mobile App integration** to match phones to their owners. If HA changes it, matching stops working; it does not become more open.
 - **The Signal app has no password of its own** (see BACKLOG): other apps on HA's internal network could reach it.
-- **No send rate limit in the child messenger.**
+- **The child messenger counters live in memory.** They start again after a restart of HA. An admin can turn the limits off with 0.
 
 ## Ongoing review
 
