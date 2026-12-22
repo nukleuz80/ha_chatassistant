@@ -6,6 +6,10 @@
     "sound_mouse": "Maus erkannt",
     "sound_alarm": "Alarm erkannt",
     "sound_custom": "Eigenes Geräusch erkannt",
+    "family_title": "Großeltern-Netz (Beta)",
+    "family_help": "Im verbundenen Haushalt wurde der Hilfe-Knopf gedrückt.",
+    "family_smoke": "Der verbundene Haushalt meldet Rauchalarm.",
+    "family_failed": "Der Empfang der Meldung wurde nicht bestätigt. Bitte kontaktiere den Haushalt direkt.",
     "babyphone_yes": "Stimmt",
     "babyphone_no": "Fehlalarm",
     "babyphone_level": "Babyphone meldet ein Geräusch (Lautstärke)",
@@ -315,6 +319,7 @@
           "card": "🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard)",
           "reachability": "🌐 Erreichbarkeit auf allen HA-Seiten",
           "screen_share": "🖥️ Bildschirmfreigabe",
+          "family_alerts": "🛟 Großeltern-Netz (Beta)",
           "babyphone": "👶 Babyphone (experimentell)",
           "cameras": "📷 Kameras",
           "init": "↩ Zurück"
@@ -365,6 +370,17 @@
           "privacy": "🛡️ Datenschutz & Speicherdauer",
           "statistics": "📊 Anrufbuch & Statistik",
           "init": "↩ Zurück"
+        }
+      },
+      "family_alerts": {
+        "title": "Großeltern-Netz (Beta)",
+        "description": "Lege zuerst in beiden Haushalten eine gemeinsame HA-Freundschaft an. Aktiviere hier das Senden und dort den Empfang. Nur die Ereignisart (Hilfe oder Rauch) wird über die Freunde-Verbindung gesendet, ohne Sensorverlauf. Die dauerhafte HA-Benachrichtigung ist für den ganzen Haushalt sichtbar. Auslöser ist ein Wechsel von aus auf an. Wiederholungen derselben Art innerhalb von 30 Sekunden werden zusammengefasst. Ein Zustellfehler erzeugt einen lokalen Hinweis. Kein erneuter Versuch, kein automatischer Anruf. Ersetzt keinen Notruf. Zum Ausschalten beide Schalter deaktivieren.",
+        "data": {
+          "friend": "Gemeinsamer HA-Freund",
+          "receive": "Von diesem Freund empfangen",
+          "send": "An diesen Freund senden",
+          "help": "Hilfe-Knopf (Binärsensor)",
+          "smoke": "Rauchmelder (Binärsensor)"
         }
       },
       "babyphone": {
@@ -1096,6 +1112,9 @@
       "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht. Läuft sie?",
       "phone_invalid_auth": "Die App lehnt das Geheimnis ab. Es muss dasselbe sein wie in den App-Optionen.",
       "camera_stream_name": "Gib einen lokalen go2rtc-Streamnamen ein, zum Beispiel eingang_hd.",
+      "family_friend_required": "Wähle einen gemeinsamen Home-Assistant-Freund.",
+      "family_sensor_required": "Wähle mindestens einen Binärsensor zum Senden.",
+      "family_duplicate": "Wähle unterschiedliche Sensoren für Hilfe und Rauch.",
       "babyphone_sensor_required": "Wähle einen Audio-Binärsensor.",
       "camera_entity_invalid": "Wähle eine Kamera-Entität aus.",
       "door_pipeline_missing": "Bitte eine Assist-Pipeline auswählen.",
