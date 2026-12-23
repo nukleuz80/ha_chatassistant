@@ -30,7 +30,7 @@ test("audio context is created and resumed before getUserMedia resolves", async 
   const stream = { getTracks: () => [], getVideoTracks: () => [] };
   const context = {
     window: { AudioContext: FakeCtx },
-    navigator: { mediaDevices: { getUserMedia: () => { log.push("gum"); return Promise.resolve(stream); } } },
+    caCapture: () => { log.push("gum"); return Promise.resolve(stream); },
     caT: (t) => t,
     setInterval: () => 1,
     Uint8Array,

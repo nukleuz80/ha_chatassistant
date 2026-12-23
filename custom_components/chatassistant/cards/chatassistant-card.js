@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 1.0.0-rc.32
+ * Version: 1.0.0-rc.33
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '1.0.0-rc.32';
+const CA_VERSION = '1.0.0-rc.33';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -2921,7 +2921,7 @@ class AudioLoopbackTester {
         ? caT('Ohne HTTPS gibt der Browser das Mikrofon nicht frei.')
         : caT('Dieser Browser unterstützt keinen Mikrofonzugriff.'));
     }
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { deviceId: { exact: deviceId } } : true });
+    const stream = await caCapture({ audio: deviceId ? { deviceId: { exact: deviceId } } : true });
     this._recorder = new MediaRecorder(stream);
     this._recorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) this._chunks.push(e.data);
@@ -3915,7 +3915,7 @@ class WebRTCManager {
     }
     try {
       try {
-        this._localStream = await media.getUserMedia(constraints);
+        this._localStream = await caCapture(constraints);
       } catch (devErr) {
         const pinned = constraints.audio.deviceId || (constraints.video && constraints.video.deviceId);
         if (!pinned || (devErr && (devErr.name === 'NotAllowedError' || devErr.name === 'SecurityError'))) throw devErr;
@@ -3924,7 +3924,7 @@ class WebRTCManager {
         if (constraints.audio.deviceId) { delete constraints.audio.deviceId; this.deviceFallback.push(caT('Mikrofon')); }
         if (constraints.video && constraints.video.deviceId) { delete constraints.video.deviceId; this.deviceFallback.push(caT('Kamera')); }
         this.deviceFallback = [...new Set(this.deviceFallback)];
-        this._localStream = await media.getUserMedia(constraints);
+        this._localStream = await caCapture(constraints);
       }
       this.mediaIssue = null;
       this._rawVideoTrack = this._localStream ? (this._localStream.getVideoTracks()[0] || null) : null;
@@ -3934,7 +3934,7 @@ class WebRTCManager {
       if (constraints.video && err && err.name !== 'NotAllowedError' && err.name !== 'SecurityError') {
         // No or busy camera: talk without picture
         try {
-          this._localStream = await media.getUserMedia({ audio: constraints.audio, video: false });
+          this._localStream = await caCapture({ audio: constraints.audio, video: false });
           this.mediaIssue = 'camera';
           return this._localStream;
         } catch (err2) {
@@ -4410,12 +4410,12 @@ class WebRTCManager {
       : { video: { width: { ideal: 1280 }, height: { ideal: 720 }, ...(videoPick || (deviceId ? pick : { facingMode: 'user' })) } };
     let fresh;
     try {
-      fresh = (await navigator.mediaDevices.getUserMedia(constraints)).getTracks()[0];
+      fresh = (await caCapture(constraints)).getTracks()[0];
     } catch (err) {
       // Some cameras and headsets open only once: free the old one and retry
       if (!old || (err && err.name !== 'NotReadableError' && err.name !== 'AbortError')) throw err;
       old.stop();
-      fresh = (await navigator.mediaDevices.getUserMedia(constraints)).getTracks()[0];
+      fresh = (await caCapture(constraints)).getTracks()[0];
     }
     if (this._localStream !== stream) {
       fresh.stop();
@@ -8872,7 +8872,7 @@ class ChatAssistantDock extends HTMLElement {
       caToast(this.shadowRoot, caT('Türassistent nicht verfügbar'), 'error');
     };
     const openMicrophone = async expectedPhase => {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await caCapture({
         audio: { echoCancellation: true, channelCount: 1 },
       });
       if (disposed || phase !== expectedPhase) {
@@ -10066,6 +10066,13 @@ function caPlaybackSession(on) {
     if (on && session.type === 'auto') session.type = 'playback';
     else if (!on && session.type === 'playback') session.type = 'auto';
   } catch { /* older WebKit without a writable session type */ }
+}
+
+// WebKit refuses the microphone while the page only asks for playback, for
+// example because a baby monitor or the doorbell is playing.
+function caCapture(constraints) {
+  if (constraints.audio) caPlaybackSession(false);
+  return navigator.mediaDevices.getUserMedia(constraints);
 }
 
 async function caMonitorDescription(pc, description) {
@@ -12049,14 +12056,14 @@ class CaBabyphone {
   async capture(session) {
     try {
       // 'all' also removes sound from other apps. Older browsers read it as true.
-      return await navigator.mediaDevices.getUserMedia({
+      return await caCapture({
         audio: { echoCancellation: this.night.music && 'all', noiseSuppression: false, autoGainControl: false, channelCount: 1 },
         video: true,
       });
     } catch (error) {
       if (error.name !== 'OverconstrainedError' || this.session !== session) throw error;
       session.fallback = error.name;
-      return navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      return caCapture({ audio: true, video: true });
     }
   }
 
@@ -12074,7 +12081,7 @@ class CaBabyphone {
     // until the very same device is open and confirms cancellation.
     const deviceId = old.getSettings().deviceId;
     if (!deviceId) throw Error();
-    const stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await caCapture({
       audio: { ...constraints, deviceId: { exact: deviceId } },
     });
     const track = stream.getAudioTracks()[0];
@@ -14912,7 +14919,7 @@ class ChatAssistantCard extends HTMLElement {
       btn.disabled = true;
       try {
         const mic = await caResolveDevice('audioinput');
-        st.stream = await navigator.mediaDevices.getUserMedia({
+        st.stream = await caCapture({
           audio: mic.id ? { deviceId: { exact: mic.id } } : true,
         });
       } catch (err) {
@@ -16294,10 +16301,10 @@ class ChatAssistantCard extends HTMLElement {
     const ctx = Ctx ? new Ctx() : null;
     ctx?.resume?.().catch(() => {});
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await caCapture({
         audio: mic && mic.value ? { deviceId: { exact: mic.value } } : true,
         video: cam && cam.value ? { deviceId: { exact: cam.value } } : { facingMode: 'user' },
-      }).catch(() => navigator.mediaDevices.getUserMedia({ audio: mic && mic.value ? { deviceId: { exact: mic.value } } : true }));
+      }).catch(() => caCapture({ audio: mic && mic.value ? { deviceId: { exact: mic.value } } : true }));
       // Saved, closed or restarted meanwhile: drop this stream
       if (gen !== this._devPreviewGen || !this._isAudioModalOpen) {
         stream.getTracks().forEach((t) => t.stop());
@@ -17552,7 +17559,7 @@ class ChatAssistantCard extends HTMLElement {
     const targetId = this._chatTarget()?.id;
     let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await caCapture({ audio: true });
     } catch (err) {
       caToast(this.shadowRoot, caT('Kein Zugriff aufs Mikrofon.'), 'error');
       return;
@@ -18238,7 +18245,7 @@ class ChatAssistantCard extends HTMLElement {
     engine.prime();
     let stream = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await caCapture({ audio: true });
     } catch (err) {
       caToast(this.shadowRoot, caT('Kein Zugriff aufs Mikrofon.'), 'error');
       return;
@@ -28399,7 +28406,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const chat = this._open;
     let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await caCapture({ audio: true });
     } catch (err) {
       this._toast(caT('Kein Zugriff auf das Mikrofon (Freigabe im Browser/der App erlauben).'));
       return;

@@ -5,6 +5,24 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.33] - 2026-12-23
+
+**Please restart Home Assistant after the update.** Until then, the music bar and scene changes do not reach the parent device once your own pictures are selected.
+
+### ✨ New
+- **Your own pictures, videos and music for the baby monitor:** The start dialog has **Upload files**. You can also put them into the media folders `babyphone/pictures` and `babyphone/music` yourself. Suitable formats and sizes are shown next to the button and explained in the wiki.
+- **Eight new screensaver scenes:** including a whale with jellyfish, a fox in the winter forest, a lighthouse and a sleigh ride.
+- **Controls appear when the mouse moves:** No click needed in the screensaver. On tablets and phones, tap as before.
+
+### 🐛 Fixed
+- **Doorbell settings:** Saving failed when a selected device was offline, and an empty selection silently restored the old value. Saving had the same problem with the phones for Xplora messages.
+- **Microphone on the iPhone:** Calls and voice messages now release an audio lock that the baby monitor or doorbell can leave behind.
+
+### 📄 License
+- ChatAssistant is available under the MIT License. Notices for the bundled libraries are included.
+
+---
+
 ## [1.0.0-rc.32] - 2026-12-23
 
 **Please restart Home Assistant after the update.**

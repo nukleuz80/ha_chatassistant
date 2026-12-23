@@ -5,6 +5,24 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.33] - 2026-12-23
+
+**Bitte nach dem Update Home Assistant neu starten.** Bis dahin kommen Musikleiste und Motivwechsel am Elterngerät nicht an, sobald eigene Bilder gewählt sind.
+
+### ✨ Neu
+- **Eigene Bilder, Videos und Musik fürs Babyphone:** Im Startdialog gibt es **Dateien hochladen**. Du kannst sie auch selbst in die Medienordner `babyphone/pictures` und `babyphone/music` legen. Geeignete Formate und Größen stehen direkt am Knopf und ausführlich im Wiki.
+- **Acht neue Motive für den Bildschirmschoner:** Wal und Quallen, Fuchs im Winterwald, Leuchtturm, Weltraum-Reise, Schlittenfahrt, Eulenfamilie, Heißluftballons und Seerosenteich.
+- **Steuerleiste beim Bewegen der Maus:** Im Bildschirmschoner erscheint sie ohne Klick. Auf Tablet und Handy tippst du wie bisher.
+
+### 🐛 Behoben
+- **Türklingel-Einstellungen:** Speichern scheiterte, wenn ein ausgewähltes Gerät offline war. Eine leere Auswahl setzte still den alten Wert wieder ein. Dasselbe Problem beim Speichern gab es bei den Handys für Xplora-Nachrichten.
+- **Mikrofon am iPhone:** Anrufe und Sprachnachrichten geben jetzt eine Tonsperre frei, die das Babyphone oder die Türklingel hinterlassen kann.
+
+### 📄 Lizenz
+- ChatAssistant steht unter der MIT-Lizenz. Die Hinweise der mitgelieferten Bibliotheken liegen bei.
+
+---
+
 ## [1.0.0-rc.32] - 2026-12-23
 
 **Bitte nach dem Update Home Assistant neu starten.**

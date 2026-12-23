@@ -317,7 +317,7 @@ test("timer starts the door microphone once and takeover relays PCM in both dire
       AudioContext, clearTimeout, atob, caT: text => text, caPlaybackSession: () => {},
       caBytesToBase64: bytes => Buffer.from(bytes).toString("base64"),
       document: { createElement: () => new Element() },
-      navigator: { mediaDevices: { getUserMedia: async () => stream } },
+      caCapture: async () => stream,
       window: { addEventListener() {}, removeEventListener() {} },
     });
     const intercom = { phase: "intercom", owner, peer: !owner, speaking: owner, lines: [] };
@@ -557,6 +557,23 @@ for (const popup of [true, false]) {
     assert.equal(starts.length, 2);
   });
 }
+
+test("the microphone releases a playback session left by a baby monitor or doorbell", async () => {
+  const code = source.slice(source.indexOf("function caPlaybackSession("), source.indexOf("async function caMonitorDescription("));
+  const audioSession = { type: "playback" };
+  const mediaDevices = {
+    async getUserMedia({ audio }) {
+      if (audio && !["auto", "play-and-record"].includes(audioSession.type)) throw new Error("InvalidStateError");
+      return "stream";
+    },
+  };
+  const capture = vm.runInNewContext(code + "\ncaCapture", { navigator: { audioSession, mediaDevices } });
+  await capture({ video: true });
+  assert.equal(audioSession.type, "playback", "a camera alone keeps the sound");
+  assert.equal(await capture({ audio: true }), "stream");
+  assert.equal(audioSession.type, "auto");
+  assert.doesNotMatch(source, /getUserMedia\(\{\s*audio: (?!false)/, "every microphone start uses caCapture");
+});
 
 test("iOS playback session survives the silent switch and leaves calls alone", () => {
   const code = source.slice(source.indexOf("function caPlaybackSession("), source.indexOf("async function caMonitorDescription("));
