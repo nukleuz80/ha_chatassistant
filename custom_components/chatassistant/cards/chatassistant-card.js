@@ -10077,6 +10077,7 @@ async function caMonitorDescription(pc, description) {
   return pc.localDescription.sdp;
 }
 
+// Drawn by babyphone/scenes.mjs. The starry sky and the moon need no module.
 const CA_NIGHT_SCENES = {
   fireflies: 'Glühwürmchen-Wiese',
   sheep: 'Schäfchen zählen',
@@ -10084,6 +10085,12 @@ const CA_NIGHT_SCENES = {
   dragon: 'Kleiner Drache',
   train: 'Wolkenzug der Kuscheltiere',
 };
+
+const CA_NIGHT_NAMES = { stars: 'Sternenhimmel', moon: 'Mond', ...CA_NIGHT_SCENES };
+
+const caOption = (id, name, current) => `<option value="${id}" ${id === current ? 'selected' : ''}>${name}</option>`;
+const caSceneOptions = current => Object.entries(CA_NIGHT_NAMES)
+  .map(([id, name]) => caOption(id, caT(name), current)).join('');
 
 // The notes and the newer sounds are in babyphone/songs.mjs.
 const CA_SLEEP_SONGS = {
@@ -10101,6 +10108,9 @@ const CA_SLEEP_NOISES = {
   rain: 'Regen', heart: 'Herzschlag', wind: 'Sanfter Wind', brook: 'Bachplätschern', fire: 'Lagerfeuer',
 };
 const CA_SLEEP_SOUNDS = { ...CA_SLEEP_NOISES, ...CA_SLEEP_SONGS };
+const caSoundOptions = current => [['Lieder', CA_SLEEP_SONGS], ['Klänge', CA_SLEEP_NOISES]]
+  .map(([group, sounds]) => `<optgroup label="${caT(group)}">${Object.entries(sounds)
+    .map(([id, name]) => caOption(id, caT(name), current)).join('')}</optgroup>`).join('');
 const CA_SLEEP_TONES = {
   box: 'Spieluhr', harp: 'Harfe', bells: 'Glockenspiel', piano: 'Sanftes Klavier', kalimba: 'Kalimba',
 };
@@ -10123,7 +10133,7 @@ function caNightSettings(raw) {
   const volumeMin = number(raw?.volumeMin, 1, 100, 1);
   const volumeMax = Math.max(volumeMin, number(raw?.volumeMax, 1, 100, 100));
   return {
-    scene: raw?.scene === 'moon' || Object.hasOwn(CA_NIGHT_SCENES, raw?.scene) ? raw.scene : 'stars',
+    scene: Object.hasOwn(CA_NIGHT_NAMES, raw?.scene) ? raw.scene : 'stars',
     delay: number(raw?.delay, 0, 3600, 30),
     brightness: number(raw?.brightness, 5, 100, 40),
     music: raw?.music === true,
@@ -10639,7 +10649,7 @@ function caNightHtml(settings) {
     .sky i:nth-child(4n) {width:clamp(7px,1.3vmin,16px);
       clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)}
     .sky canvas {position:absolute;width:100%;height:100%}
-    .sky:has(canvas:not([hidden])) i {display:none}
+    .sky:has(canvas:not([hidden])) i,.sky svg[hidden] {display:none}
     .sky svg {width:43vmin;position:relative;animation:ca-float 14s ease-in-out infinite alternate}
     @keyframes ca-twinkle {from {opacity:.25} to {opacity:.95}}
     @keyframes ca-float {from {transform:translateY(-3%) rotate(-3deg)} to {transform:translateY(3%) rotate(2deg)}}
@@ -10658,25 +10668,33 @@ function caNightHtml(settings) {
       background:#191f31;border:1px solid #474659;border-radius:var(--ca-r-md);padding:6px 12px;cursor:pointer}
     .night label {display:flex;align-items:center;gap:8px;min-height:44px}
     .night input {accent-color:var(--primary-color);height:44px;width:min(34vw,150px)}
-    .night input:focus-visible {outline:2px solid var(--primary-color);border-radius:var(--ca-r-sm)}
+    .night select {min-height:44px;max-width:min(60vw,230px);font:inherit;color:inherit;
+      background:#191f31;border:1px solid #474659;border-radius:var(--ca-r-md);padding:6px 8px}
+    .night input:focus-visible,.night select:focus-visible {outline:2px solid var(--primary-color);border-radius:var(--ca-r-sm)}
     .night [role=status]:empty {display:none}
   </style>
   <div class="night">
     <button type="button" data-sky aria-label="${caT('Steuerleiste')}" aria-expanded="false">
       <span class="sky" aria-hidden="true" style="opacity:${settings.brightness / 100}">${stars}
-        ${settings.scene === 'moon' ? `<svg viewBox="0 0 200 200">
+        <svg viewBox="0 0 200 200" ${settings.scene === 'moon' ? '' : 'hidden'}>
           <path fill="#d6aa66" d="M124 14A89 89 0 1 0 187 121A75 75 0 0 1 124 14Z"/>
           <circle cx="47" cy="111" r="10" fill="#b46b52"/>
           <path d="M39 87Q50 102 62 87M43 91l-4 5M51 94v6M61 116q8 11 19 3"
             fill="none" stroke="#58404a" stroke-width="4" stroke-linecap="round"/>
-        </svg>` : ''}
-        ${CA_NIGHT_SCENES[settings.scene] ? '<canvas data-scene hidden></canvas>' : ''}
+        </svg>
+        <canvas data-scene hidden></canvas>
         <span data-song></span>
       </span>
     </button>
     <div data-controls hidden>
       <button type="button" data-back>${caT('Zurück')}</button>
       <button type="button" data-music>${caT('Musik starten')}</button>
+      <label>${caT('Musik')}<select data-sound>
+        ${caSoundOptions(settings.source === 'sound' && settings.sound)}
+        ${settings.libraryId ? caOption('library', caT('Eigene Musik'), settings.source) : ''}
+        ${settings.player && settings.mediaId ? caOption('speaker', caT('Lautsprecher'), settings.source) : ''}
+      </select></label>
+      <label>${caT('Motiv')}<select data-motif>${caSceneOptions(settings.scene)}</select></label>
       <label>${caT('Lautstärke')}<input data-volume type="range" min="${settings.volumeMin}" max="${settings.volumeMax}" value="${settings.volume}"></label>
       <label>${caT('Helligkeit')}<input data-brightness type="range" min="5" max="100" value="${settings.brightness}"></label>
       <button type="button" data-stop>${caT('Babyphone stoppen')}</button>
@@ -10695,8 +10713,18 @@ class CaBabyScreensaver {
     this.start = d.querySelector('[data-saver]');
     this.sky = d.querySelector('[data-sky]');
     this.controls = d.querySelector('[data-controls]');
-    // Load early, so the scene is there even if the connection drops later.
-    if (CA_NIGHT_SCENES[settings.scene]) this.scenes = caNightScenes().catch(() => null);
+    this.sound = this.controls.querySelector('[data-sound]');
+    this.sound.onchange = () => {
+      if (session.context.state !== 'running') void session.context.resume?.().catch(() => {});
+      this.schedule(true);
+      return this.selectMusic(this.sound.value);
+    };
+    this.motif = this.controls.querySelector('[data-motif]');
+    this.motif.onchange = () => {
+      this.schedule(true);
+      return this.selectScene(this.motif.value);
+    };
+    this.loadScenes();
     this.start.onclick = () => this.show();
     this.sky.onclick = () => this.toolbar(this.controls.hidden);
     d.querySelector('[data-back]').onclick = () => this.hide();
@@ -10760,6 +10788,25 @@ class CaBabyScreensaver {
     if (settings.source === 'speaker') this.titles = setInterval(music.changed, 5000);
   }
 
+  // Load early, so the scene is there even if the connection drops later.
+  loadScenes() {
+    if (CA_NIGHT_SCENES[this.settings.scene]) this.scenes ??= caNightScenes().catch(() => this.scenes = null);
+  }
+
+  selectScene(id) {
+    const { settings, panel } = this;
+    if (!Object.hasOwn(CA_NIGHT_NAMES, id) || id === settings.scene) return;
+    settings.scene = id;
+    this.save();
+    this.endScene?.();
+    this.endScene = null;
+    panel.querySelector('[data-scene]').hidden = true;
+    panel.querySelector('.sky svg').toggleAttribute('hidden', id !== 'moon');
+    this.loadScenes();
+    this.changed();
+    if (this.showing) return this.draw();
+  }
+
   toggleMusic(on) {
     this.musicStopped = !on;
     return on ? this.music.play() : this.music.stop();
@@ -10804,8 +10851,9 @@ class CaBabyScreensaver {
   }
 
   // A connected parent device pressed something. This device keeps the limits.
-  control({ command, volume, sound, minutes }) {
+  control({ command, volume, sound, minutes, scene }) {
     const { settings, session } = this;
+    if (command === 'scene') return this.selectScene(scene);
     if (session.context.state !== 'running') void session.context.resume?.().catch(() => {});
     if (command === 'play' || command === 'stop') return this.toggleMusic(command === 'play');
     if (command === 'next' || command === 'previous') return this.skipMusic(command === 'next' ? 1 : -1);
@@ -10842,8 +10890,10 @@ class CaBabyScreensaver {
       playing: active, sound: settings.source === 'sound' ? settings.sound : settings.source,
       title: name.slice(0, 200), volume: settings.volume,
       volume_min: settings.volumeMin, volume_max: settings.volumeMax, error: this.message.slice(0, 200),
-      minutes: settings.minutes, sources: this.sources(), skip: !!music.skips,
+      minutes: settings.minutes, sources: this.sources(), skip: !!music.skips, scene: settings.scene,
     };
+    this.sound.value = state.sound;
+    this.motif.value = settings.scene;
     const key = JSON.stringify([state, endsAt]);
     if (key === this.reported) return;
     this.reported = key;
@@ -10871,10 +10921,12 @@ class CaBabyScreensaver {
     else this.schedule();
   }
 
-  schedule() {
+  schedule(chosen = false) {
     clearTimeout(this.timer);
     if (this.showing) {
-      if (!this.controls.hidden) this.timer = setTimeout(() => this.toolbar(false), 6000);
+      // An open list sends no events while somebody scrolls through it.
+      const choosing = !chosen && [this.sound, this.motif].includes(this.panel.getRootNode?.().activeElement);
+      if (!this.controls.hidden) this.timer = setTimeout(() => this.toolbar(false), choosing ? 30000 : 6000);
     } else if (this.settings.delay && !this.start.disabled) {
       this.timer = setTimeout(() => this.show(), this.settings.delay * 1000);
     }
@@ -10900,7 +10952,7 @@ class CaBabyScreensaver {
   async draw() {
     // Without the module, the starry sky underneath simply stays.
     const scenes = await this.scenes;
-    if (!scenes || !this.showing || this.endScene) return;
+    if (!scenes || !this.showing || this.endScene || !CA_NIGHT_SCENES[this.settings.scene]) return;
     this.endScene = scenes.play(this.panel.querySelector('[data-scene]'), this.settings.scene, () => this.song || '');
   }
 
@@ -10944,6 +10996,7 @@ function caBabyRemoteHtml() {
         `<button type="button" data-minutes="${n}">${caSleepMinutes(n)}</button>`).join('')}</div>
       <small>${caT('Quelle')}</small>
       <div data-sources></div>
+      <label class="motif" hidden><small>${caT('Bildschirmschoner')}</small><select data-motif>${caSceneOptions()}</select></label>
     </div>
   </section>`;
 }
@@ -10956,8 +11009,9 @@ class CaBabyRemote {
       send, root: find('[data-remote]'), start: find('[data-play]'), title: find('[data-title]'), left: find('[data-left]'),
       next: find('[data-next]'), error: find('[data-error]'), level: find('[data-level]'), output: find('output'),
       min: find('[data-min]'), max: find('[data-max]'), sources: find('[data-sources]'),
-      timers: panel.querySelectorAll?.('[data-minutes]') ?? [],
+      timers: panel.querySelectorAll?.('[data-minutes]') ?? [], motif: find('[data-motif]'),
     });
+    this.motif.onchange = () => this.command({ command: 'scene', scene: this.motif.value });
     const more = find('[data-more]'), details = find('[data-details]');
     more.onclick = () => {
       details.hidden = !details.hidden;
@@ -11018,6 +11072,9 @@ class CaBabyRemote {
     }
     for (const b of this.timers) b.setAttribute('aria-pressed', String(Number(b.dataset.minutes) === state.minutes));
     this.list(state);
+    // Older devices in the nursery do not report their scene.
+    this.motif.parentElement.hidden = !state.scene;
+    if (state.scene) this.motif.value = state.scene;
     this.endsAt = state.playing && state.remaining ? Date.now() + 1000 * state.remaining : 0;
     this.count();
   }
@@ -11359,6 +11416,9 @@ class CaBabyphone {
       .baby-remote [data-sources] {margin-top:4px;border:1px solid var(--divider-color);border-radius:var(--ca-r-sm);
         max-height:286px;overflow-y:auto}
       .baby-remote [data-sources] button {display:block;width:100%;padding:0 12px;border-radius:0;text-align:start}
+      .baby-remote .motif:not([hidden]) {display:grid;gap:4px;margin-top:10px}
+      .baby-remote select {min-height:44px;width:100%;box-sizing:border-box;font:inherit;color:inherit;background:none;
+        border:1px solid var(--divider-color);border-radius:var(--ca-r-sm);padding:6px 8px}
       .baby-remote [data-sources] button + button {border-top:1px solid var(--divider-color)}
       .dark {background:black;color:#ddd;--card-background-color:#292929;
         --primary-text-color:#ddd;--ca-primary-text:#ddd;color-scheme:dark}
@@ -11444,9 +11504,7 @@ class CaBabyphone {
               <input type="checkbox" role="switch" data-urgent ${menu.urgent ? 'checked' : ''}></label>` : ''}
           <details class="night-options"><summary>${caT('Bildschirmschoner')}</summary>
             <label>${caT('Motiv')}<select name="scene">
-              ${option('stars', caT('Sternenhimmel'), night.scene)}
-              ${option('moon', caT('Mond'), night.scene)}
-              ${Object.entries(CA_NIGHT_SCENES).map(([id, name]) => option(id, caT(name), night.scene)).join('')}
+              ${caSceneOptions(night.scene)}
             </select></label>
             <label>${caT('Start nach Inaktivität (s, 0 = aus)')}
               <input required type="number" name="delay" min="0" max="3600" value="${night.delay}"></label>
@@ -11460,8 +11518,7 @@ class CaBabyphone {
               ${option('speaker', caT('Lautsprecher'), night.source)}
             </select></label>
             <label data-source="sound">${caT('Klang')}<select name="sound">
-              ${[['Lieder', CA_SLEEP_SONGS], ['Klänge', CA_SLEEP_NOISES]].map(([group, sounds]) => `<optgroup label="${caT(group)}">
-                ${Object.entries(sounds).map(([id, name]) => option(id, caT(name), night.sound)).join('')}</optgroup>`).join('')}
+              ${caSoundOptions(night.sound)}
             </select></label>
             <label data-tone>${caT('Instrument')}<select name="tone">
               ${Object.entries(CA_SLEEP_TONES).map(([id, name]) => option(id, caT(name), night.tone)).join('')}
@@ -32474,6 +32531,7 @@ function caEnTexts() {
     'Was erkennen?': 'What to detect?',
     'Bildschirmschoner': 'Screensaver',
     'Motiv': 'Scene',
+    'Musik': 'Music',
     'Sternenhimmel': 'Starry sky',
     'Mond': 'Moon',
     'Glühwürmchen-Wiese': 'Firefly meadow',

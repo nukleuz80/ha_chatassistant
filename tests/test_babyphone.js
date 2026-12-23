@@ -819,7 +819,7 @@ test('sender keeps reporting noise under the screensaver with a receiver request
     '[data-sky]': { focus() {}, setAttribute() {}, firstElementChild: { style: {} } },
     '[data-controls]': { hidden: true, querySelector: key => fields[key] },
     '[data-confirmations]': requests,
-    '[data-saver]': { focus() {} }, '[data-brightness]': {}, '[data-volume]': {}, '[role=status]': {},
+    '[data-saver]': { focus() {} }, '[data-brightness]': {}, '[data-volume]': {}, '[data-sound]': {}, '[data-motif]': {}, '[role=status]': {},
   };
   const panel = {
     querySelector: key => fields[key] ??= {},
@@ -1070,7 +1070,37 @@ test('the screensaver runs its scene only while showing and falls back to the st
   assert.equal(played.length, 2);
   const settings = new CaBabyphone({ _stationId: 'sender' }).night;
   assert.match(caNightHtml({ ...settings, scene: 'sheep' }), /<i style[^]*<canvas data-scene hidden>/);
-  assert.doesNotMatch(caNightHtml(settings), /<canvas/);
+
+  // The scene can be changed while the screensaver runs.
+  const live = run('stars', module);
+  let shapes = 0;
+  live.panel.querySelector('.sky svg').toggleAttribute = (name, hidden) => { shapes = hidden ? 0 : 1; };
+  live.show();
+  await settle();
+  assert.equal(played.length, 2);
+  await live.selectScene('dragon');
+  await settle();
+  assert.equal(played.at(-1), 'dragon');
+  await live.selectScene('sheep');
+  await settle();
+  assert.equal(played.at(-1), 'sheep');
+  assert.equal(stops, 3, 'the old scene ends first');
+  await live.selectScene('moon');
+  assert.equal(stops, 4);
+  assert.equal(shapes, 1);
+  assert.equal(live.panel.querySelector('[data-scene]').hidden, true);
+  await live.selectScene('unknown');
+  assert.equal(live.settings.scene, 'moon');
+  live.hide();
+  await live.selectScene('train');
+  await settle();
+  assert.equal(played.at(-1), 'sheep', 'nothing is drawn behind the dialog');
+  live.show();
+  await settle();
+  assert.equal(played.at(-1), 'train');
+  live.close();
+  assert.match(caNightHtml({ ...settings, scene: 'moon' }), /viewBox="0 0 200 200" >/);
+  assert.match(caNightHtml(settings), /viewBox="0 0 200 200" hidden>/);
 });
 
 test('local loops fade on the audio clock, with an independent timer and manual stop', async () => {

@@ -1237,6 +1237,7 @@ async def test_music_timer(hass: HomeAssistant, hass_ws_client: Any) -> None:
     assert await command(cam, "ready", token="live")
     assert await command(first, "watch", **WATCH)
     state = {**MUSIC_STATE, "minutes": 15, "skip": True, "sources": ["box", "ocean"]}
+    state["scene"] = "moon"
     with patch.object(babyphone, "monotonic", return_value=100.0) as clock:
         assert await command(cam, "music_state", token="live", state=state)
         clock.return_value = 160.5
@@ -1263,6 +1264,14 @@ async def test_music_timer(hass: HomeAssistant, hass_ws_client: Any) -> None:
     assert not await command(
         first, "music_command", **WATCH, command="play", minutes=15
     )
+    scene = {**WATCH, "command": "scene"}
+    assert await command(first, "music_command", **scene, scene="sheep")
+    await cam.drain()
+    assert music_events(cam, "music_command")[-1]["scene"] == "sheep"
+    assert not await command(first, "music_command", **scene)
+    assert not await command(
+        first, "music_command", **WATCH, command="next", scene="sheep"
+    )
     for changes in ({"minutes": 20}, {"minutes": True}, {"minutes": "15"}):
         response = await first.cmd(
             WS, station_id="first", action="music_command", **{**timer, **changes}
@@ -1273,6 +1282,7 @@ async def test_music_timer(hass: HomeAssistant, hass_ws_client: Any) -> None:
         {"sources": ["media-source://test"]},
         {"sources": [str(i) for i in range(33)]},
         {"skip": 1},
+        {"scene": "../sheep"},
         {"minutes": 5},
     ):
         response = await cam.cmd(

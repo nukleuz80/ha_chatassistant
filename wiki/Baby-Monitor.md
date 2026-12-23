@@ -45,6 +45,8 @@ Each sound has a binary sensor for your automations. Examples and all fields are
 
 Under **Fine-tuning → Screensaver**, choose what the device in the nursery shows. After the chosen time, a dark, calm scene appears: starry sky, moon, firefly meadow, counting sheep, mushroom forest, little dragon or cuddly toy cloud train. If the device is set to reduce motion, the picture stays still. Brightness is adjustable, and 0 seconds turns it off.
 
+While the screensaver is running, tap the picture to open the controls. There you change **Music** and **Scene** without stopping the baby monitor. You can do both from the parent device too, see [Control it from the parent device](#control-it-from-the-parent-device).
+
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_babyphone_screensaver_mobile.png" alt="Screensaver with a dragon asleep on a cloud and the controls shown" width="300">
 
 ## Sleep music
@@ -72,7 +74,7 @@ Songs and sounds need no internet connection and no music files. The melodies ar
 
 ### Control it from the parent device
 
-While you watch the baby monitor, your device shows a bar with the current title and the time left. Start and stop the music there or skip ahead. The arrow opens volume, timer and source. **My music** and **Speaker** are only offered if you set them up on the device in the nursery. With a speaker, there is no skip button.
+While you watch the baby monitor, your device shows a bar with the current title and the time left. Start and stop the music there or skip ahead. The arrow opens volume, timer, source and the screensaver scene. **My music** and **Speaker** are only offered if you set them up on the device in the nursery. With a speaker, there is no skip button.
 
 On the device in the nursery, **Minimum volume** and **Maximum volume** limit what the parent devices can set.
 
