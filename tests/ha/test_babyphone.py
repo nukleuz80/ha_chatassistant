@@ -637,6 +637,7 @@ async def test_local_classifier_files(hass: HomeAssistant, hass_client: Any) -> 
     await card.read()
     for name in (
         "classifier.js",
+        "scenes.mjs",
         "pcm.js",
         "audio_bundle.mjs",
         "audio_wasm_nosimd_internal.js",

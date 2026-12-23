@@ -9948,13 +9948,25 @@ async function caMonitorDescription(pc, description) {
   return pc.localDescription.sdp;
 }
 
+const CA_NIGHT_SCENES = {
+  fireflies: 'Glühwürmchen-Wiese',
+  sheep: 'Schäfchen zählen',
+  mushrooms: 'Pilzwald',
+  dragon: 'Kleiner Drache',
+  train: 'Wolkenzug der Kuscheltiere',
+};
+
+function caNightScenes() {
+  return import(`/chatassistant_card/babyphone/scenes.mjs?v=${encodeURIComponent(CA_VERSION)}`);
+}
+
 // Sender preferences stay on this device, outside the station protocol.
 function caNightSettings(raw) {
   const number = (value, min, max, fallback) =>
     Number.isInteger(value) && value >= min && value <= max ? value : fallback;
   const text = value => typeof value === 'string' ? value.trim() : '';
   return {
-    scene: raw?.scene === 'moon' ? 'moon' : 'stars',
+    scene: raw?.scene === 'moon' || Object.hasOwn(CA_NIGHT_SCENES, raw?.scene) ? raw.scene : 'stars',
     delay: number(raw?.delay, 0, 3600, 30),
     brightness: number(raw?.brightness, 5, 100, 40),
     music: raw?.music === true,
@@ -10387,6 +10399,8 @@ function caNightHtml(settings) {
       animation:ca-twinkle 9s ease-in-out infinite alternate}
     .sky i:nth-child(4n) {width:clamp(7px,1.3vmin,16px);
       clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)}
+    .sky canvas {position:absolute;width:100%;height:100%}
+    .sky:has(canvas:not([hidden])) i {display:none}
     .sky svg {width:43vmin;position:relative;animation:ca-float 14s ease-in-out infinite alternate}
     @keyframes ca-twinkle {from {opacity:.25} to {opacity:.95}}
     @keyframes ca-float {from {transform:translateY(-3%) rotate(-3deg)} to {transform:translateY(3%) rotate(2deg)}}
@@ -10411,6 +10425,7 @@ function caNightHtml(settings) {
           <path d="M39 87Q50 102 62 87M43 91l-4 5M51 94v6M61 116q8 11 19 3"
             fill="none" stroke="#58404a" stroke-width="4" stroke-linecap="round"/>
         </svg>` : ''}
+        ${CA_NIGHT_SCENES[settings.scene] ? '<canvas data-scene hidden></canvas>' : ''}
       </span>
     </button>
     <div data-controls hidden>
@@ -10431,6 +10446,8 @@ class CaBabyScreensaver {
     this.start = d.querySelector('[data-saver]');
     this.sky = d.querySelector('[data-sky]');
     this.controls = d.querySelector('[data-controls]');
+    // Load early, so the scene is there even if the connection drops later.
+    if (CA_NIGHT_SCENES[settings.scene]) this.scenes = caNightScenes().catch(() => null);
     this.start.onclick = () => this.show();
     this.sky.onclick = () => this.toolbar(this.controls.hidden);
     d.querySelector('[data-back]').onclick = () => this.hide();
@@ -10509,13 +10526,23 @@ class CaBabyScreensaver {
     this.showing = true;
     this.panel.classList.add('sleeping');
     this.toolbar(false);
+    void this.draw();
     // Music set to start with the monitor also starts with the screensaver,
     // unless it was stopped by hand.
     if (this.settings.music && !this.musicStopped && !this.music.active) void this.music.play();
   }
 
+  async draw() {
+    // Without the module, the starry sky underneath simply stays.
+    const scenes = await this.scenes;
+    if (!scenes || !this.showing || this.endScene) return;
+    this.endScene = scenes.play(this.panel.querySelector('[data-scene]'), this.settings.scene);
+  }
+
   hide() {
     this.showing = false;
+    this.endScene?.();
+    this.endScene = null;
     this.panel.classList.remove('sleeping');
     this.start.focus();
     this.schedule();
@@ -10523,6 +10550,8 @@ class CaBabyScreensaver {
 
   close(preserve) {
     clearTimeout(this.timer);
+    this.showing = false;
+    this.endScene?.();
     this.panel.onpointerdown = this.panel.onkeydown = this.panel.oninput = this.panel.oncancel = null;
     this.music.close(preserve);
   }
@@ -10895,6 +10924,7 @@ class CaBabyphone {
             <label>${caT('Motiv')}<select name="scene">
               ${option('stars', caT('Sternenhimmel'), night.scene)}
               ${option('moon', caT('Mond'), night.scene)}
+              ${Object.entries(CA_NIGHT_SCENES).map(([id, name]) => option(id, caT(name), night.scene)).join('')}
             </select></label>
             <label>${caT('Start nach Inaktivität (s, 0 = aus)')}
               <input required type="number" name="delay" min="0" max="3600" value="${night.delay}"></label>
@@ -31899,6 +31929,11 @@ function caEnTexts() {
     'Motiv': 'Scene',
     'Sternenhimmel': 'Starry sky',
     'Mond': 'Moon',
+    'Glühwürmchen-Wiese': 'Firefly meadow',
+    'Schäfchen zählen': 'Counting sheep',
+    'Pilzwald': 'Mushroom forest',
+    'Kleiner Drache': 'Little dragon',
+    'Wolkenzug der Kuscheltiere': 'Cuddly toy cloud train',
     'Start nach Inaktivität (s, 0 = aus)': 'Start after inactivity (s, 0 = off)',
     'Helligkeit': 'Brightness',
     'Einschlafmusik': 'Sleep music',
