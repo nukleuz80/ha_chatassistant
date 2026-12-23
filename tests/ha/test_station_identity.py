@@ -1,4 +1,4 @@
-"""One device keeps one station id (#555)."""
+"""One device keeps one station id (#556)."""
 
 from __future__ import annotations
 

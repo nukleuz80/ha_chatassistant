@@ -678,3 +678,5 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Fehler** | Fehlersuche vor 1.0.0 (#545): Push-Empfänger, Festnetz-Anonymisierung, Protokoll, beschädigte Anrufliste, Aufräumen nach Startfehler | Integration | ✅ Erledigt `v1.0.0-rc.28` |
 | **P2 – Bedienung** | Ungelesen-Zahl in der Seitenleiste auch für Nicht-Administratoren mit freigegebenen Telegram-Kontakten | Integration | 💡 Idee |
 | **P3 – Technik** | Tests, die unter Last schwanken: test_search_all (Zeitlimit 0,05 s), test_options_menu_account_language („frozen router“ in der CI) | Tests | 📋 Geplant |
+| **P1 – Fehler** | Ein Gerät genau einmal erkennen: gleiche Kennung bei anderer Adresse oder gelöschtem Browserspeicher, Doppelte zusammenführen (#556, Jan 23.12.) | Integration, Karte | 📋 Geplant |
+| **P2 – Statistik** | Babyphone und Geräuschwächter in der Statistik: Laufzeit, Alarme je Geräusch, Ausfälle (#554, Jan 23.12.) | Integration, Karte | 🛠️ In Arbeit |
