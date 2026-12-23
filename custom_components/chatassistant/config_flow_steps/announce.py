@@ -474,6 +474,13 @@ class AnnounceOptionsMixin(_OptionsBase):
         phone_options: list[SelectOptionDict] = [
             {"value": phone.service, "label": phone.name} for phone in phones
         ]
+        # Keep phones selectable while their notify service is missing.
+        xplora_targets = list(current.get(CONF_XPLORA_NOTIFY_TARGETS) or [])
+        xplora_options = phone_options + [
+            SelectOptionDict(value=service, label=service)
+            for service in xplora_targets
+            if service not in {phone.service for phone in phones}
+        ]
         targets = current.get(CONF_PUSH_TARGETS)
         if targets is None:
             legacy = str(current.get(CONF_NOTIFY_SERVICE) or "").removeprefix("notify.")
@@ -517,10 +524,10 @@ class AnnounceOptionsMixin(_OptionsBase):
                 ): bool,
                 vol.Optional(
                     CONF_XPLORA_NOTIFY_TARGETS,
-                    default=list(current.get(CONF_XPLORA_NOTIFY_TARGETS) or []),
+                    default=xplora_targets,
                 ): SelectSelector(
                     SelectSelectorConfig(
-                        options=phone_options,
+                        options=xplora_options,
                         multiple=True,
                         mode=SelectSelectorMode.LIST,
                     )

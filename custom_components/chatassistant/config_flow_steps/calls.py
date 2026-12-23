@@ -917,7 +917,7 @@ class CallsOptionsMixin(_OptionsBase):
                 "presentation": {
                     "timeout_s": int(user_input["timeout_s"]),
                     "target_stations": list(
-                        user_input.get("target_stations") or model.target_stations
+                        user_input.get("target_stations", model.target_stations)
                     ),
                 },
                 "push": {
@@ -991,18 +991,22 @@ class CallsOptionsMixin(_OptionsBase):
             if runtime_data is not None
             else self.hass.data.get(DOMAIN, {}).get("session_manager")
         )
-        station_options: list[SelectOptionDict] = (
-            [
-                {
-                    "value": station.station_id,
-                    "label": station.label,
-                }
+        stations: dict[str, str] = {}
+        if manager is not None:
+            stations = {
+                station.station_id: station.label
                 for station in manager._stations.values()
-                if manager is not None and not station.is_remote
-            ]
-            if manager is not None
-            else []
-        )
+                if not station.is_remote
+            }
+        # A selected device may be offline. Without its option the form could
+        # neither be saved nor could the device be removed.
+        for station_id in model.target_stations:
+            known = manager.quiet.stations.get(station_id, {}) if manager else {}
+            stations.setdefault(station_id, known.get("label") or station_id)
+        station_options = [
+            SelectOptionDict(value=station_id, label=label)
+            for station_id, label in stations.items()
+        ]
         schema_fields: dict[Any, Any] = {
             vol.Required("enabled", default=model.enabled): bool,
             vol.Required("name", default=model.name): str,

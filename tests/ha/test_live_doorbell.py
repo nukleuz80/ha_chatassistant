@@ -6,6 +6,7 @@ import asyncio
 from datetime import timedelta
 from pathlib import Path
 import re
+from time import time
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, Mock
@@ -13,6 +14,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_live_transcripts import _card
+import voluptuous as vol
 
 from custom_components.chatassistant import doorbell
 from custom_components.chatassistant.const import (
@@ -26,6 +28,7 @@ from custom_components.chatassistant.const import (
     CONF_DOORBELL_UNLOCK_SCRIPT,
 )
 from custom_components.chatassistant.doorbell import discovery_candidates
+from custom_components.chatassistant.notify_channels import CONF_XPLORA_NOTIFY_TARGETS
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -1443,4 +1446,83 @@ async def test_visit_camera_and_group_unavailable(
     assert "private camera details" not in caplog.text
     assert "private group" not in caplog.text
     runtime.messenger_hub.modules.pop("telegram")
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_offline_selections_can_be_saved_and_removed(
+    hass: HomeAssistant,
+) -> None:
+    """Keep offline devices selectable instead of rejecting the whole form."""
+    hass.states.async_set(CAMERA, "idle")
+    hass.states.async_set(RING, "off")
+    profile = {
+        "id": "door",
+        "enabled": True,
+        "name": "Door",
+        "adapter": "generic",
+        "trigger": {"entity_id": RING, "kind": "binary_sensor", "state": "on"},
+        "live": {"camera_entity": CAMERA},
+        "presentation": {"timeout_s": 45, "target_stations": ["st_phone", "st_gone"]},
+    }
+    entry = await _setup(
+        hass,
+        **{
+            CONF_DOORBELL_PROFILES: [profile],
+            CONF_XPLORA_NOTIFY_TARGETS: ["mobile_app_old"],
+        },
+    )
+    api = hass.config_entries.options
+
+    async def edit() -> tuple[dict[str, Any], dict[str, Any]]:
+        manager = hass.data[DOMAIN]["session_manager"]
+        manager.quiet.stations["st_phone"] = {
+            "name": "Phone",
+            "label": "Phone (Sam)",
+            "seen": time(),
+            "manual": True,
+        }
+        flow = await api.async_init(entry.entry_id)
+        for step in ("doors", "doorbell"):
+            flow = await api.async_configure(flow["flow_id"], {"next_step_id": step})
+        flow = await api.async_configure(flow["flow_id"], {"profile_action": "door"})
+        assert flow["step_id"] == "doorbell_edit"
+        fields = {
+            str(key): (key, value) for key, value in flow["data_schema"].schema.items()
+        }
+        selector = fields["target_stations"][1]
+        data = {
+            name: marker.default()
+            for name, (marker, _) in fields.items()
+            if marker.default is not vol.UNDEFINED
+        }
+        return flow, {"data": data, "options": selector.config["options"]}
+
+    def saved() -> list[str]:
+        (current,) = entry.options[CONF_DOORBELL_PROFILES]
+        return current["presentation"]["target_stations"]
+
+    flow, form = await edit()
+    assert form["options"] == [
+        {"value": "st_phone", "label": "Phone (Sam)"},
+        {"value": "st_gone", "label": "st_gone"},
+    ]
+    await api.async_configure(flow["flow_id"], form["data"])
+    await hass.async_block_till_done()
+    assert saved() == ["st_phone", "st_gone"]
+
+    for choice in (["st_phone"], []):
+        flow, form = await edit()
+        await api.async_configure(
+            flow["flow_id"], {**form["data"], "target_stations": choice}
+        )
+        await hass.async_block_till_done()
+        assert saved() == choice
+
+    flow = await api.async_init(entry.entry_id)
+    for step in ("notifications", "push"):
+        flow = await api.async_configure(flow["flow_id"], {"next_step_id": step})
+    fields = {str(key): value for key, value in flow["data_schema"].schema.items()}
+    assert fields[CONF_XPLORA_NOTIFY_TARGETS].config["options"] == [
+        {"value": "mobile_app_old", "label": "mobile_app_old"}
+    ]
     await hass.config_entries.async_unload(entry.entry_id)
