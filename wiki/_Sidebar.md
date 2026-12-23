@@ -12,7 +12,10 @@
 - [Gegensprechanlage & Hauskonferenz](Lokale-Gegensprechanlage-und-Hauskonferenz)
 - [Freunde & Remote-Verbindungen](Freunde-und-Remote-Verbindungen)
 - [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox)
+- [Assist-Nebenstelle `*44`](Assist-Nebenstelle)
+- [Autonomer Türassistent](Autonomer-Türassistent)
 - [Türklingel](Türklingel)
+- [Babyphone](Babyphone)
 - [Messenger-Module](Messenger-Module)
 - [Xplora-Uhr](Xplora-Uhr)
 - [Transkription, Protokolle & KI](Transkription-Protokolle-und-KI)
@@ -22,6 +25,7 @@
 **Nachschlagen**
 - [Einstellungen](Einstellungen)
 - [Datenschutz & DSGVO](Datenschutz-und-DSGVO)
+- [Fehler melden](Fehler-melden)
 - [Dienste & Ereignisse](Dienste-und-Ereignisse)
 - [Entitäten & Speicher](Entitäten-und-Speicher)
 
@@ -42,7 +46,10 @@
 - [Local Intercom & House Conference](Local-Intercom-and-House-Conference)
 - [Friends & Remote Connections](Friends-and-Remote-Connections)
 - [Landline via FRITZ!Box](Landline-via-FRITZBox)
+- [Assist extension `*44`](Assist-Extension)
+- [Autonomous door assistant](Autonomous-Door-Assistant)
 - [Doorbell](Doorbell)
+- [Baby monitor](Baby-Monitor)
 - [Messenger Modules](Messenger-Modules)
 - [Xplora watch](Xplora-Watch)
 - [Transcription, Transcripts & AI](Transcription-Transcripts-and-AI)
@@ -52,6 +59,7 @@
 **Reference**
 - [Settings](Settings)
 - [Privacy & GDPR](Privacy-and-GDPR)
+- [Report a bug](Report-a-bug)
 - [Services & Events](Services-and-Events)
 - [Entities & Storage](Entities-and-Storage)
 

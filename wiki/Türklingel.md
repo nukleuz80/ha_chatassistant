@@ -4,7 +4,7 @@ Klingelt es, zeigt jede offene ChatAssistant-Station sofort das Kamerabild, auf 
 
 ## Einrichten
 
-Unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🔔 Türklingel-Bild & Liveansicht** legst du pro Türklingel ein Profil an. Der Assistent schlägt Kameras, passende Klingel-Entitäten und Ereignisbilder vor und sagt, warum. Alle Felder stehen unter [Einstellungen → Türklingel](Einstellungen#5--türklingel-bild--liveansicht-doorbell).
+Unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🚪 Türklingel → 🔔 Türklingel-Bild & Liveansicht** legst du pro Türklingel ein Profil an. Der Assistent schlägt Kameras, passende Klingel-Entitäten und Ereignisbilder vor und sagt, warum. Alle Felder stehen unter [Einstellungen → Türklingel](Einstellungen#7--türklingel-bild--liveansicht-doorbell).
 
 ## Overlay in der Karte und auf allen Seiten
 
@@ -14,9 +14,7 @@ Unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren 
 * Das letzte Ereignisbild bzw. der Kamera-Proxy erscheint zuerst; danach schaltet
   der go2rtc-WebRTC/MSE-Player nach dem ersten wirklich decodierten Frame auf
   Livevideo um.
-* Bei Eufy-Kameras wird der P2P-Stream beim Klingeln parallel gestartet, wenn
-  die Kamera gerade nicht streamt. So bleibt das Poster sofort sichtbar, während
-  die T8200 durch den Klingelimpuls aufwacht und ihre ersten Liveframes liefert.
+* Bei Eufy nutzt ChatAssistant einen laufenden Stream mit. Ist die Kamera inaktiv, startet beim Klingeln der P2P-Stream. Bricht die Verbindung zur Eufy-App ab, versucht ChatAssistant, die Integration neu zu laden, höchstens einmal in zehn Minuten.
 * Die Livequelle ist standardmäßig die Home-Assistant-`camera.*`; go2rtc bleibt
   als optionaler Advanced-Schnellpfad verfügbar.
 * **Tür öffnen** verlangt genau eine Bestätigung und ruft anschließend nur das
@@ -26,13 +24,7 @@ Unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren 
   Türklingel kompakt im persistenten Dock; der laufende Anruf bleibt bestehen.
 * Mehrere gleichzeitige Klingeln bleiben getrennt und erscheinen als Profil-Tabs;
   das Öffnen bleibt immer an die gewählte Türklingel gebunden.
-* Optional kann eine bereits eingerichtete Station unter **ChatAssistant →
-  Einstellungen → Anrufe & Ton → Türklingel auf allen HA-Seiten** den globalen
-  Empfang aktivieren. Dann startet dieselbe ChatAssistant-Runtime direkt nach
-  einem Seiten-Reload auch auf `/history`, `/energy`, Einstellungen oder jeder
-  anderen Home-Assistant-Seite und zeigt dort das Vollbild-Overlay.
-* Das ist bewusst pro Gerät und standardmäßig aus. Andere eingeloggte
-  HA-Benutzer oder neue Browser werden nicht automatisch zu Klingel-Stationen.
+* **🧪 Experimentell** · Öffne in der Karte **Einstellungen → Anrufe & Ton → Auf allen HA-Seiten**. Aktiviere **Auf diesem Gerät einschalten** und **Türklingel**. Dann siehst du die Einblendung auch auf HA-Seiten ohne Karte, sofern die Integration das erlaubt. Die Einstellung gilt pro Gerät und ist ab Werk aus.
 * Wenn ein optionaler go2rtc-Stream fehlschlägt, versucht der Player nach kurzer
   Posterphase automatisch die direkte `camera.*`-Entität.
 * Bei vollständig geschlossener Companion App gibt es kein Live-Overlay. Dafür
@@ -40,12 +32,34 @@ Unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren 
 * Keine zusätzliche Aufnahme: Poster und Video bleiben auf dem
   Home-Assistant-/go2rtc-Pfad.
 
+**Standbild · aktualisiert alle 2 s** bedeutet, dass die Karte Einzelbilder nachlädt. Erst **Live** steht für laufendes Video. Tippe auf die Anzeige für eine kurze Diagnose.
+
+## KI-Türassistent
+
+Der lokale Pilot ist ab Werk aus. Richte unter **Konfigurieren → 🚪 Türklingel → 🤖 KI-Türassistent** eine lokale Assist-Pipeline ein. Hinterlege in der Karte unter **Einstellungen → Türklingel** nur öffentlich geeignete Antworten. [Einrichtung und Besuchsarten](Einstellungen#besuchsarten)
+
+Tippe beim Klingeln an der Station an der Tür auf **KI übernimmt** oder aktiviere dort die automatische Übernahme nach 15 Sekunden. Die Karte muss geöffnet bleiben und Mikrofon und Lautsprecher nutzen dürfen. Der Assistent stellt sich vor und öffnet nie die Tür. Du kannst die Besuchsart über der Mitschrift korrigieren.
+
+Freigegebene Bewohner können per Telegram mit Kurztexten oder einer eigenen Antwort eingreifen. Ein Foto ist optional. Zum Gegensprechen tippe während des KI-Gesprächs an einer zweiten berechtigten Admin-Station auf **Annehmen**. Damit enden KI und Mitschrift. Wechsle zwischen **Sprechen** und **Zuhören**.
+
 ## Kamera-Reiter
 
-1. Öffne als Administrator **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Kameras**. Füge eine `camera.*`-Entität hinzu und gib dem Reiter einen Namen. Wenn du go2rtc verwendest, kannst du dessen Stream-Namen eintragen. Im selben Menü bearbeitest oder entfernst du eine Kamera.
+1. Öffne als Administrator **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🏠 Hausfunk & Karte → Kameras**. Füge eine `camera.*`-Entität hinzu und gib dem Reiter einen Namen. Wenn du go2rtc verwendest, kannst du dessen Stream-Namen eintragen. Im selben Menü bearbeitest oder entfernst du eine Kamera.
 2. Tippe in der Karte auf das Kamerasymbol. Türklingelprofile mit Kamera erscheinen ebenfalls als Reiter. Ein Türklingel-Reiter zeigt die letzten Klingelereignisse und den Push-Status. Ist ein Türöffner eingerichtet, fragt die Karte nach, bevor sie das Skript startet.
-3. Nutze **Live**, den Tonschalter oder Vollbild im Player. Das Livebild pausiert nach zwei Minuten oder wenn du die Ansicht verlässt. Starte es mit der Wiedergabetaste erneut.
+3. Nutze **Live**, **Zuhören** oder Vollbild im Player. Das Livebild pausiert nach zwei Minuten oder wenn du die Ansicht verlässt. Starte es mit der Wiedergabetaste erneut.
 4. Um den Reiter nur an einem Gerät auszublenden, wähle in der Karte **Einstellungen → Gerät → Kameras** und tippe bei der Kamera auf **Ausblenden**.
+
+**Zuhören** schaltet den Kameraton ein. Mit **Sprechen** kannst du auch ohne vorheriges Klingeln zur Tür sprechen. Tippe auf **Stoppen**, um dein Mikrofon auszuschalten. Beim Verlassen oder Pausieren der Ansicht endet die Übertragung ebenfalls.
+
+**Sprechen** erscheint auf einer zweiten Admin-Station mit Mikrofonzugriff, wenn der Türassistent aktiviert und die für die automatische Übernahme eingerichtete Admin-Station an der Tür verbunden ist. Beide Stationen müssen für das Klingelprofil freigegeben sein. Die Türstation braucht eine offene Karte mit erlaubter Tonwiedergabe. Die Sprache kommt aus ihrem Lautsprecher. Ihr Mikrofon bleibt aus. Ein laufendes Türgespräch hat Vorrang.
+
+**Letzte Klingel-Ereignisse** zeigt zunächst nur die Anzahl. Tippe auf die Überschrift, um die Tabelle zu öffnen. Die Karte merkt sich die Auswahl pro Gerät und Klingel. Die neuesten Einträge stehen oben, gruppiert nach Tag. Jede Zeile enthält ein Klingeln und die zugehörigen Push-Ergebnisse.
+
+* **Stationen** zählt die offenen ChatAssistant-Stationen, an die das Ereignis gesendet wurde. Passive Einträge im Geräteverzeichnis und Push-Ziele zählen nicht mit.
+* **Push** zeigt je Ziel die Übergabe an Home Assistant. Auch bei **0** Stationen kann dort **Übergeben** stehen. Ob das Handy die Nachricht angezeigt hat, erfährt die Karte nicht. Ein Strich bedeutet, dass kein zugehöriges Push-Ergebnis vorliegt.
+
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_doorbell_popup_desktop.png" alt="Pop-up beim Klingeln mit Livebild der Haustür und Knopf zum Öffnen der Tür" width="640">
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_doorbell_popup_mobile.png" alt="Pop-up beim Klingeln auf einem Handy" width="300">
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_camera_desktop.png" alt="Türklingel-Reiter mit Kamera und letzten Klingelereignissen am Desktop" width="640">
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_camera_mobile.png" alt="Türklingelkamera und Bedienelemente auf einem Handy" width="300">
@@ -68,7 +82,7 @@ Jedes angenommene Klingeln löst `chatassistant_doorbell_event` aus (`profile_id
 
 ## Türklingel-Schnappschuss-Bridges (`telegram_bot` & `notify.*`)
 
-Unabhängig von den Chat-Reitern lassen sich unter **Konfigurieren → 🌐 Fernverbindung & Raum-Code → Anruf-Meldungen über Home-Assistant-Dienste** automatische Besucherbenachrichtigungen einrichten:
+Unabhängig von den Chat-Reitern lassen sich unter **Konfigurieren → 🌍 Freunde & Fernzugriff → Anruf-Meldungen über Home-Assistant-Dienste** automatische Besucherbenachrichtigungen einrichten:
 
 * **Telegram Bridge (`telegram_bot`):** Sendet bei Klingelereignissen ein Foto aus `/config/chatassistant/snapshots/` (erfordert `allowlist_external_dirs: [/config/chatassistant]` in `configuration.yaml`) mit Inline-Buttons:
   * `[📦 Paket ablegen]` → Sendet Schnellantwort in den Stations-Chat

@@ -34,23 +34,23 @@ Alle Wege zur Installation von ChatAssistant sowie der optionalen lokalen Add-on
 
 [![ChatAssistant einrichten](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
 
-Nutze den Button oder öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen → ChatAssistant**. Bestätige den ersten Dialog ohne weitere Eingaben. Im nächsten Schritt wählst du den Ort für die Karte.
+Nutze den Button oder öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen → ChatAssistant**. Bestätige die ersten Dialoge ohne weitere Eingaben mit **OK**. Danach wählst du den Ort für die Karte. Name und Bereich am Ende kannst du überspringen.
 
-ChatAssistant legt einmalig einen Integrationseintrag und das Gerät **ChatAssistant Hub** an. Optionale Module richtest du anschließend unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren** ein (siehe [Einstellungen](Einstellungen)).
+ChatAssistant legt einmalig einen Integrationseintrag und das Gerät **ChatAssistant Hub** an. Optionale Module richtest du anschließend unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren** (Zahnrad) ein (siehe [Einstellungen](Einstellungen)).
 
 ## 4. Dashboard-Karte einbinden
 
-Seit **v2.8.1** liefert die Integration die Lovelace-Karte selbst unter `/chatassistant_card/chatassistant-card.js?v=<version>` aus und registriert sie als globales Frontend-Modul. Eine manuelle Dashboard-Ressource ist **nicht** nötig.
+Die Integration liefert die Lovelace-Karte selbst unter `/chatassistant_card/chatassistant-card.js?v=<version>` aus und registriert sie als globales Frontend-Modul. Eine manuelle Dashboard-Ressource ist **nicht** nötig.
 
 Im Dialog **ChatAssistant-Karte anzeigen** wählst du unter **Ort** eine der folgenden Möglichkeiten.
 
 - **🧭 Eigene Seite „ChatAssistant“ in der Seitenleiste** ist vorausgewählt.
-- **📋 Dashboard** – Wähle den Namen eines Dashboards und im nächsten Schritt **Ansicht wählen** die gewünschte **Ansicht**. Die Karte erscheint oben, bei Abschnittsansichten in einem eigenen Abschnitt. Nur in der Oberfläche bearbeitete Dashboards stehen zur Auswahl. YAML-Dashboards und die automatische Übersicht bleiben unverändert.
+- **📋 Dashboard** – Wähle den Namen eines Dashboards und im nächsten Schritt **Ansicht wählen** die gewünschte **Ansicht**. Die Karte erscheint oben, bei Abschnittsansichten in einem eigenen Abschnitt. Nur in der Oberfläche bearbeitete Dashboards stehen zur Auswahl. YAML-Dashboards und die automatische Übersicht bleiben unverändert. In einem neuen Home Assistant fehlt diese Auswahl deshalb zunächst.
 - **Nein, die Karte füge ich selbst ein** überspringt die Platzierung. Die [Anleitung zum manuellen Einfügen](Schnellstart#2-karte-ins-dashboard-einfügen) enthält auch ein YAML-Beispiel.
 
-Später kannst du unter **Konfigurieren → 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard)** die Seite in der Seitenleiste hinzufügen oder entfernen und die Karte in weitere Ansichten einfügen. Entferne Karten aus Dashboard-Ansichten direkt im Dashboard-Editor.
+Später kannst du unter **Konfigurieren → 🏠 Hausfunk & Karte → 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard)** die Seite in der Seitenleiste hinzufügen oder entfernen und die Karte in weitere Ansichten einfügen. Entferne Karten aus Dashboard-Ansichten direkt im Dashboard-Editor.
 
-### Upgrade von v2.8.0 oder älter
+### Alte manuelle Karten-Ressource entfernen
 
 Falls du früher eine manuelle Ressource angelegt hast:
 1. Entferne die Dashboard-Ressource bzw. den `extra_module_url`-Eintrag `/local/chatassistant/chatassistant-card.js`.
@@ -58,15 +58,16 @@ Falls du früher eine manuelle Ressource angelegt hast:
 
 ## 5. Optionale Apps über das App-Repository installieren
 
-Drei optionale Funktionen nutzen Home-Assistant-Apps direkt aus diesem Repository:
+Vier optionale Funktionen nutzen Home-Assistant-Apps direkt aus diesem Repository:
 
 | App | Ordner | Zweck | Anleitung |
 | :--- | :--- | :--- | :--- |
 | **Telefon (ChatAssistant)** | `addon/telefon` | FRITZ!Box & SIP-Festnetz | [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox) |
 | **WAHA WhatsApp (ChatAssistant)** | `addon/waha` | WhatsApp-Modul als gekoppeltes Gerät | [Messenger-Module](Messenger-Module#whatsapp-einrichten) |
 | **Signal (ChatAssistant)** | `addon/signal` | Signal-Modul (`signal-cli-rest-api`) | [Messenger-Module](Messenger-Module#signal-einrichten) |
+| **Babyphone (ChatAssistant)** | `addon/babyphone` | Weinen im Ton einer Kamera erkennen | [Babyphone](Babyphone#ohne-tablet-die-babyphone-app) |
 
-**Installation per App-Repository (empfohlen, seit v2.41.0):**
+**Installation per App-Repository (empfohlen):**
 
 [![App-Repository hinzufügen](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant)
 
@@ -74,7 +75,7 @@ Oder manuell in Home Assistant unter **Einstellungen → Apps → App-Store → 
 
 Setze vor dem Start in den App-Optionen für Telefon `secret` und für WAHA `api_key` (jeweils mindestens 16 Zeichen). Verwende denselben Wert in den Einstellungen des jeweiligen Moduls. Bei Signal und WAHA ist die Portfreigabe zum Heimnetz standardmäßig aus.
 
-### Ohne App-Store: Apps per Docker auf einem anderen Rechner (seit v2.54.1)
+### Ohne App-Store: Apps per Docker auf einem anderen Rechner
 
 Die Integration erreicht die Apps über Adresse und Port. Sie können deshalb auch auf einem NAS, Mini-PC oder Server laufen, etwa bei **Home Assistant Container/Core** ohne App-Store oder um das HA-Gerät zu entlasten. Im Ordner [`docker/`](https://github.com/nukleuz80/ha_chatassistant/tree/main/docker) liegt eine fertige `docker-compose.yml`:
 
@@ -109,7 +110,7 @@ Wenn du ChatAssistant vollständig aus Home Assistant entfernen möchtest:
 
 1. **Integration löschen:** Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → ⋮ → Löschen** und bestätige. Damit werden der Integrationseintrag, alle Entitäten und die ggf. eingerichtete Seitenleisten-Ansicht entfernt. Entferne manuell oder über die Einrichtung eingefügte Dashboard-Karten im Dashboard-Editor.
 2. **Integrationsdateien entfernen:**
-   - **Über den Marketplace (HACS):** Öffne den Marketplace, wähle **ChatAssistant → ⋮ → Entfernen**.
+   - **Über den Marketplace:** Öffne den Marketplace, wähle **ChatAssistant → ⋮ → Entfernen**.
    - **Manuelle Installation:** Lösche den Ordner `/config/custom_components/chatassistant/`.
 3. **Optionale Apps / Container entfernen (falls genutzt):** Deinstalliere die optionalen Apps (*Telefon*, *WAHA WhatsApp*, *Signal*) unter **Einstellungen → Apps** bzw. stoppe und entferne die zugehörigen Docker-Container.
 4. **Home Assistant neu starten.**

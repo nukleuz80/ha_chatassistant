@@ -2,18 +2,36 @@
 
 Live call captions, automatic messenger voice message transcription, saved call transcripts, and AI summaries via Home Assistant Assist / LLMs.
 
-## 1. Live Call Captions (since v2.9.0)
+## Fully local transcription
 
-* **Consent-first (since v2.11.48):** Nothing is transcribed automatically during a call. Tapping **`⋯ → CC (Mitschreiben)`** asks the other party first; only the voices of participants who consent are transcribed, and anyone can stop it at any time.
+ChatAssistant uses Home Assistant speech-to-text (STT). The engine you select determines whether audio leaves your home. Cloud engines such as Nabu Casa, Google and OpenAI send audio to the provider.
+
+1. Install the **Whisper** app in Home Assistant. For German, select `de` and the `small` or `medium-int8` model. Start the app.
+2. Under **Settings → Devices & services**, configure the discovered **Wyoming** integration for Whisper.
+3. In **ChatAssistant → Configure → AI & transcription → Transcription**, select **Whisper** explicitly and set captions to **Home Assistant only**. This prevents a fallback to browser speech recognition if Whisper fails.
+
+**Vosk** uses fewer resources but is generally less accurate for free speech. **Speech-to-Phrase** only handles predefined commands. **AI summaries** process the transcript separately. Leave them disabled or choose a local conversation agent such as Ollama running a local model.
+
+### Check your selection
+
+The list shows **local**, **Cloud** or **unknown** based on the integration. For [Wyoming](https://www.home-assistant.io/integrations/wyoming/), make sure the connected server also runs on your home network. For **unknown**, check where the provider processes audio before recording.
+
+Without a fixed selection, ChatAssistant uses your preferred Assist pipeline or, if it has no speech recognition configured, the Home Assistant default. This can be a cloud service. Check the current engine in the form after saving. If your card overrides the caption mode, use `transcription: ha` there.
+
+The door assistant has its own pipeline. Check its conversation agent and speech synthesis as well. Manual mode requires Wyoming (such as Whisper and Piper) and tool-free Ollama.
+
+## 1. Live Call Captions
+
+* **Consent-first:** Nothing is transcribed automatically during a call. Tapping **`⋯ → CC (Mitschreiben)`** asks the other party first; only the voices of participants who consent are transcribed, and anyone can stop it at any time.
 * **Speech-to-text (STT):** The card detects speech pauses locally and sends each spoken sentence over the Home Assistant WebSocket to your configured STT engine (Home Assistant Cloud, local Whisper, etc.). Nothing is sent while muted.
 * **Modes (`call_transcription`):**
   * `ha` *(default on new installs)*: Home Assistant speech recognition only. If it is missing or fails, captions stay off; the card never silently switches to the browser.
-  * `auto` *(default on installs before v2.61.11)*: Home Assistant, otherwise the browser's speech recognition.
+  * `auto` *(default on older, updated installs)*: Home Assistant, otherwise the browser's speech recognition.
   * `browser`: Uses the browser Web Speech API *(Chrome/Edge/Safari send audio to Google/Apple; Firefox does not support it)*.
   * `off`: Disabled.
 * **Per-card override:** Set `transcription: auto | ha | browser | off` in card YAML.
 
-## 2. Landline Calls as Text (since v2.44.8)
+## 2. Landline Calls as Text
 
 * **Opt-in only:** During an active FRITZ!Box or direct SIP call (including
   sipgate), the phone overlay shows a **Protocol** button. Recording text starts
@@ -32,29 +50,29 @@ Live call captions, automatic messenger voice message transcription, saved call 
 
 ## 3. Voice Message Transcription
 
-* Incoming voice messages in **Telegram**, **WhatsApp**, **Signal**, and **Matrix** can be transcribed automatically (configurable under *Configure → Transcription*) and displayed directly beneath the audio player.
-* When auto-transcribe is off, tap **`📝 Text`** on any voice message to transcribe it on demand.
+* Incoming voice messages in **Telegram**, **WhatsApp**, **Signal**, and **Matrix** can be transcribed automatically (configurable under *Configure → 🤖 AI & transcription → Transcription*) and displayed directly beneath the audio player.
+* When auto-transcribe is off, tap **⋯ → Show transcript** on any voice message to transcribe it on demand.
 * Multi-minute voice messages are split and transcribed completely.
 * **Caching & privacy:** Transcripts are cached in `.storage/chatassistant.transcripts` (latest **3000 entries** only) and visible to administrators only.
 
-## 4. Call Transcripts & "Protokolle" Tab (since v2.11.0 / v2.11.51)
+## 4. Call Transcripts & "Protokolle" Tab
 
-When **Save call transcripts** is enabled under *Configure → Transcription*:
+When **Save call transcripts** is enabled under *Configure → 🤖 AI & transcription → Transcription*:
 * While transcribing, the **Verlauf** (history) button at the top of the call shows everything spoken so far by all participants.
 * Anyone leaving a house conference early keeps the portion recorded up to that point; at the end, everyone receives the complete transcript.
-* **"Protokolle" tab:** Accessible on every device that participated (administrators see all), with the newest transcript highlighted on the Start page and built-in search once 5+ transcripts exist.
+* **Transcripts tab:** Accessible on every device that participated (administrators see all), with the newest transcript highlighted on the **Chat** tab and built-in search once 5+ transcripts exist.
 * **Export:** Download as plain text (`.txt`), Markdown (`.md`), or WebVTT subtitles (`.vtt`).
 * **Storage:** Saved as text files in `/config/chatassistant/transcripts/` (max **200 files**, oldest auto-pruned) alongside an index in `.storage/chatassistant.call_transcripts`.
 
 ## 5. AI Features (Call Summaries & Transcript Assistant)
 
-### Automatic AI Call Summary (since v1.8)
+### Automatic AI Call Summary
 
-* Under *Configure → 🤖 AI assistant* pick the assistant from the list of installed ones (OpenAI, Google AI, Anthropic, Ollama …) and turn on **Summarize calls automatically**. It is off by default; installs from before v2.61.11 keep their previous setting.
+* Under *Configure → 🤖 AI & transcription → 🤖 AI assistant* pick the assistant from the list of installed ones (OpenAI, Google AI, Anthropic, Ollama …) and turn on **Summarize calls automatically**. It is off by default; older, updated installs keep their previous setting.
 * 🌍 Leaves your home: if the assistant is a cloud service, the whole transcript goes there.
 * The 1–3 sentence summary appears in the **Anrufe** tab, updates `sensor.chatassistant_hub_last_ai_call_summary` (the `transcript` attribute is excluded from the recorder for privacy), and fires `chatassistant_ai_summary_ready`.
 
-### AI Assistant on Transcripts (since v2.11.50)
+### AI Assistant on Transcripts
 
 In the **Protokolle** tab, any saved transcript can be handed directly to an installed conversation agent for:
 * **Summary**
@@ -74,7 +92,7 @@ With the [Brainstorm](https://github.com/nukleuz80/ha_brainstorm) integration in
 * Entries already open in Brainstorm are greyed out with "already open in …". In the transcript list 💡 with a number shows how many entries were taken over.
 
 
-Automatic analysis requires a supported conversation agent **with device control disabled**. Select it under **Configure → AI assistant**. Turn on saving transcripts in **Transcription**. Brainstorm also requires the [Brainstorm integration](https://github.com/nukleuz80/ha_brainstorm) with privacy mode enabled and a private category with sync disabled.
+Automatic analysis requires a supported conversation agent **with device control disabled**. Select it under **Configure → 🤖 AI & transcription → AI assistant**. Turn on saving transcripts in **Transcription**. Brainstorm also requires the [Brainstorm integration](https://github.com/nukleuz80/ha_brainstorm) with privacy mode enabled and a private category with sync disabled.
 
 ### Automatic Brainstorm suggestions
 
@@ -87,7 +105,7 @@ If suggestions are missing, check that the call was saved, all participants cons
 
 ## Weekly review
 
-Under **Configure → Weekly review**, you can enable analysis of saved call transcripts from the previous seven days. Pick a day, time and supported AI assistant with device control disabled. The time uses Home Assistant's time zone. The default is Sunday at 6 p.m.
+Under **Configure → 🤖 AI & transcription → Weekly review**, you can enable analysis of saved call transcripts from the previous seven days. Pick a day, time and supported AI assistant with device control disabled. The time uses Home Assistant's time zone. The default is Sunday at 6 p.m.
 
 Administrators can also run [`chatassistant.weekly_review`](Services-and-Events#chatassistantweekly_review) on demand. The response includes the date range, transcript count, summary and open points. Matching open items in Brainstorm are flagged. The latest review is stored locally in Home Assistant. The weekly review analyses records that were saved locally, so enable it only for transcripts you may share with the selected assistant. If the review is empty, check whether any transcripts were saved in the past seven days.
 

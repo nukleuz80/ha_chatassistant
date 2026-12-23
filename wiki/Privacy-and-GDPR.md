@@ -7,25 +7,30 @@ Full overview of ChatAssistant's **GDPR Privacy Policy**, technical **URL obfusc
 
 ## 🌍 What leaves your home?
 
-ChatAssistant runs locally in your Home Assistant. Audio and video between your devices stay in your home network. The table lists connections and content that can leave your network. The options flag the relevant settings with **🌍 Leaves your home**.
+[Where your data goes](https://github.com/nukleuz80/ha_chatassistant/blob/beta/docs/DATA_FLOWS.md) lists defaults, controls and code references for each connection. WebRTC can also route encrypted media through a TURN server.
 
 | Feature | What leaves your home | Default |
 |---|---|---|
-| Calls over the internet (STUN) | Your public IP address to Cloudflare (with “All” also to Google) | on, can be turned off under Privacy |
+| Call setup (STUN) | Your public IP address to Cloudflare (with “All” also to Google) | on, can be turned off under Privacy |
 | AI summaries, Brainstorm suggestions and weekly review | Transcript text and, for suggestions, details such as names and categories to your AI assistant, if it is a cloud service | off |
-| Subtitles “Automatic” / “Browser” | Microphone audio to Google or Microsoft (speech recognition of Chrome or Edge) | off (“Home Assistant only”) |
-| Speech-to-text / read aloud via Home Assistant Cloud | Audio or text to Nabu Casa (Whisper and Piper stay local) | depends on your Assist setup |
-| Push to phone | Caller and device name through Apple's or Google's push service | off |
+| Subtitles “Automatic” / “Browser” | Microphone audio may reach a browser speech service. The provider depends on your browser. | off (“Home Assistant only”) |
+| Speech-to-text / read aloud via Home Assistant Cloud | Audio or text to Nabu Casa (Whisper and Piper stay local) | depends on engine selection and available fallbacks |
+| Push to phone | Caller and device name via the configured notification service | off |
 | Announcements and read aloud on Echo | Announcement text with names to Amazon | off |
 | Messenger modules | Your messages to the respective service (as in the app) | off |
 | Share location in a messenger | Coordinates and, for a zone, its name go to the messenger chat. Opening a location card passes coordinates to OpenStreetMap. | Only when used |
-| Local link previews (v2.74.2) | On request, Home Assistant contacts the public site directly to fetch preview details. It skips addresses on the home network. | Option on. Display of these previews in the card will follow in a later release. |
+| [Local link previews](Messenger-Modules#local-link-previews) | Home Assistant contacts the public site directly while you type and when a message comes into view. Images also go through Home Assistant. Home network addresses are skipped. | on |
+| AI door assistant | With local processing, speech and replies stay in the home. Approved Telegram chats receive the transcript and optionally a photo. Push and Echo can share the visit type. | off |
 | Xplora watch | Messages, media and synced changes to Xplora | Only when used |
 | Read receipts and typing indicators | Whether you have read a chat or are typing | off |
-| Room code | Room code and connection details to 0.peerjs.com | only when used |
-| Friends | Calls and chat to your friend's Home Assistant, end-to-end encrypted | only when used |
+| Room code | Room code, connection details, quick replies and any shared captions to 0.peerjs.com | only when used |
+| Friends | Signalling and chat to the other Home Assistant. Direct chat is encrypted in transit. Conference chat can be readable. | only when used |
 
 Names in push and announcements can be left out under *Privacy → anonymize*.
+
+## Fully local transcription
+
+[Set up Whisper via Wyoming](Transcription-Transcripts-and-AI#fully-local-transcription) and choose **Home Assistant only** for captions. Cloud speech recognition (Nabu Casa, Google, OpenAI) sends audio to the provider. Even with local transcription, a cloud agent receives the transcript for AI summaries. Leave summaries off or use a local agent such as Ollama.
 
 ## Core Principles (Privacy by Design & Default)
 

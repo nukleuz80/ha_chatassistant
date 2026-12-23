@@ -5,20 +5,51 @@
 ChatAssistant is a video and voice intercom, doorbell console and messenger for Home Assistant. Call or chat from your dashboard, see who is at the door, and connect your landline, messenger accounts or an Xplora watch.
 
 - **[Intercom & direct chat](Local-Intercom-and-House-Conference)**. Voice and video calls, ring all, house conferences with guest invites and participant audio controls. Encrypted direct chat with text, media, voice messages, reactions, replies, pinning, editing, deletion, forwarding, and saving to Brainstorm or to-do lists.
-- **[Dashboard & call controls](Dashboard-Card-and-Usage)**. Sidebar or dashboard card with tile, detail and kiosk layouts, floating call dock, screen sharing from a desktop browser, audio and camera controls, live face effects and custom ringtones.
+- **[Dashboard & call controls](Dashboard-Card-and-Usage)**. Sidebar or dashboard card with tile, detail and kiosk layouts, floating call dock, 🧪 screen sharing from a desktop browser, audio and camera controls, live face effects and custom ringtones.
 - **[Doorbell & cameras](Doorbell)**. Live views and camera tabs, ring overlays, visitor snapshots, door opener, quick replies and mobile notifications.
 - **[Friends & room codes](Friends-and-Remote-Connections)**. Calls and chat between Home Assistant installations, PIN-protected friend invites, room codes with QR invitations, and optional TURN relay.
 - **[Landline & SIP](Landline-via-FRITZBox)**. Incoming and outgoing calls via FRITZ!Box or a SIP provider, FRITZ!Box or CardDAV phone book sync, mobile contact picker in supported browsers, line selection, hold and transfer.
-- **[Messenger accounts](Messenger-Modules)**. Telegram, WhatsApp (WAHA), Signal, Discord and Matrix. Attachments, voice messages, search, media gallery, optional local archive, WhatsApp history import, scheduled messages and read-aloud.
-- **[Messenger conversations](Messenger-Modules)**. Replies, reactions, editing, deletion, forwarding, read receipts, typing and online status, @mentions, sending and viewing locations, per-chat drafts, chat filters, emoji picker and starred messages (v2.74.0). Availability varies by service and chat.
-- **[Xplora watch](Xplora-Watch)**. Chat with media and voice messages, quick phrases saved in your Home Assistant profile across devices (v2.74.1), watch sharing, calls, readings, location history, watch controls, school times and reminders.
+- **[Messenger accounts](Messenger-Modules)**. Telegram, WhatsApp (WAHA), Signal, 🧪 Discord and Matrix. Attachments, voice messages, search, media gallery, optional local archive, WhatsApp history import, scheduled messages and read-aloud.
+- **[Messenger conversations](Messenger-Modules)**. Replies, reactions, editing, deletion, forwarding, read receipts, typing and online status, @mentions, sending and viewing locations, per-chat drafts, chat filters, emoji picker and starred messages. Availability varies by service and chat.
+- **[Xplora watch](Xplora-Watch)**. Chat with media and voice messages, quick phrases saved in your Home Assistant profile across devices, watch sharing, calls, readings, location history, watch controls, school times and reminders.
 - **[Captions, transcripts & AI](Transcription-Transcripts-and-AI)**. Live captions, transcription of voice messages and landline calls, searchable call transcripts with export, AI summaries and analysis, AI replies and translation in direct chats, Brainstorm suggestions and weekly reviews.
 - **[Call log, statistics & alerts](Call-Log-Statistics-and-Push)**. Call history, call and messenger statistics, push with action buttons, Echo announcements, presence, muting individual contacts or chats, quiet hours, quiet mode and Do Not Disturb.
 - **[Automations](Automations-and-Examples) · [Privacy and diagnostics](Privacy-and-GDPR)**. Automation templates and actions, events and sensors for your own automations, retention settings, personal data export and diagnostics downloads.
 
-**New in v2.74.2.** The **Fetch local link previews** option is available. Home Assistant fetches the preview itself when requested. Display of these previews in the card will follow in a later release.
+**Where do link previews appear?** In [messenger chats](Messenger-Modules#local-link-previews), the card previews the first public link as you type or read a message.
 
 **Feature requests are welcome!** Is there something you’d like ChatAssistant to do? [Open a new issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) and tell us what would help.
+
+**🧪 Experimental** · These features worked in tests but have yet to be tried on a wide range of real devices. This includes screen sharing with or without audio (also with friends), scheduled Echo volume and its exceptions, passive stations and reachability on all HA pages, and the Discord module.
+
+**How did it work for you?** [Open a new issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) to tell us what worked and what went wrong. Include your device and browser or app. Reports on experimental features are especially helpful.
+
+## Supported devices and known limitations
+
+| Device or service | Requirements and limitations |
+| --- | --- |
+| Browser and HA app | House calls require WebRTC, HTTPS and microphone access. Video also requires a camera. CGNAT or restrictive firewalls may require a TURN relay. The [🧪 screen sharing device table](Local-Intercom-and-House-Conference#screen-sharing) shows who can share video and audio. |
+| [Doorbell](Doorbell) | The overlay needs an `event.*` or `binary_sensor.*` ring signal. Live video needs an HA camera. The Eufy T8200 supports P2P startup. For other models such as Reolink doorbells, first check which entities the HA integration provides. |
+| [FRITZ!Box or SIP provider](Landline-via-FRITZBox) | Landline calls require the Asterisk phone app and a registered SIP line. |
+| [Xplora watch](Xplora-Watch) | Requires HA Xplora Watch. Battery and charging sensors require a guardian account. |
+| [Echo](Call-Log-Statistics-and-Push) | Announcements require Alexa Media Player. 🧪 Scheduled volume and its exceptions are experimental. |
+| [Messengers](Messenger-Modules#the-five-messenger-modules) | WhatsApp requires WAHA and Signal requires the signal-cli REST API. Matrix has been tested with unencrypted rooms. Use your Matrix client for encrypted rooms. 🧪 Discord requires a bot. |
+
+## My station is visible but does not ring
+
+<details>
+<summary>The station appears in the list but receives no calls</summary>
+
+A 🧪 passive station can appear even when it cannot receive calls. Open the ChatAssistant card on the receiving device, turn off **Do not disturb** and call the station again from **Chat**.
+
+</details>
+
+<details>
+<summary>The call appears without a ringtone</summary>
+
+Check the station’s quiet mode switch and the device volume. If the switch turns back on every evening, check your automations for `chatassistant.set_quiet`.
+
+</details>
 
 ## Why does the Marketplace offer an older version?
 
@@ -37,11 +68,11 @@ Local calls need no router changes. Room-code calls use a public signaling broke
 ## No Audio/Video with Friends or on Cellular Networks (CGNAT / Firewall)
 
 * When both networks sit behind strict symmetric NAT, firewalls block direct UDP media packets.
-* **Fix:** Configure your own `coturn` **TURN server** under *Configure → 🌐 Remote connection & room code → TURN server & difficult networks* (preferably with `turn_secret` / `use-auth-secret`), and enable **Asymmetric signaling** if one side sits behind CGNAT.
+* **Fix:** Configure your own `coturn` **TURN server** under *Configure → 🌍 Friends & remote access → TURN server & difficult networks* (preferably with `turn_secret` / `use-auth-secret`), and enable **Asymmetric signaling** if one side sits behind CGNAT.
 
 ## Landline: "Telefon" Tab Stuck on "Verbindet …" or Phone Book Errors
 
-* **Add-on unreachable / wrong secret:** Check `binary_sensor.chatassistant_hub_landline_connected` and its attributes (`app_connected`, `registered`, `error`). The `secret` in the add-on options must match *ChatAssistant → Configure → ☎️ Landline* (at least 16 characters).
+* **Add-on unreachable / wrong secret:** Check `binary_sensor.chatassistant_hub_landline_connected` and its attributes (`app_connected`, `registered`, `error`). The `secret` in the add-on options must match *ChatAssistant → Configure → 📞 Phone* (at least 16 characters).
 * **Phone book errors (`phonebook_error`):**
   * Enable **TR-064** on the FRITZ!Box (*Home Network → Network → Network Settings → Allow access for applications*).
   * Ensure the FRITZ!Box user has permission for *Voice messages, faxes, FRITZ!App Fon and call list* (or *FRITZ!Box settings*).
@@ -50,7 +81,7 @@ Local calls need no router changes. Room-code calls use a public signaling broke
 ## Live Captions Don't Appear or Firefox Doesn't Support Browser STT
 
 * **Firefox:** Does not support the browser Web Speech API (`browser`). Set up a Home Assistant STT integration (e.g. Whisper or Home Assistant Cloud) and set transcription mode to `auto` or `ha`.
-* **Consent:** Since v2.11.48, live captions only transcribe speakers who explicitly consented when **Mitschreiben (`CC`)** was requested.
+* **Consent:** Live captions only transcribe speakers who explicitly consented when **Mitschreiben (`CC`)** was requested.
 
 ## Can WhatsApp or Signal ban or sign out my number?
 
@@ -79,7 +110,7 @@ Local calls need no router changes. Room-code calls use a public signaling broke
 ## Browser Still Shows an Old Card Version After Updating
 
 * The card header shows the active version (e.g., `the installed version`). If an older version appears, clear the browser cache or reload the Companion app.
-* When upgrading from v2.8.0 or older, remove the obsolete `/local/chatassistant/chatassistant-card.js` dashboard resource.
+* If it is still there, remove the obsolete `/local/chatassistant/chatassistant-card.js` dashboard resource.
 
 ## What should I include in a bug report?
 

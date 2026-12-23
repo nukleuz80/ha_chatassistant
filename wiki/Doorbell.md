@@ -4,7 +4,7 @@ When the doorbell rings, every open ChatAssistant station shows the camera at on
 
 ## Setup
 
-Under **Settings → Devices & services → ChatAssistant → Configure → 🔔 Doorbell image & live view** you add one profile per doorbell. The wizard suggests cameras, matching ring entities and event images and says why. All fields are listed under [Settings → Doorbell](Settings#5--doorbell-image--live-view-doorbell).
+Under **Settings → Devices & services → ChatAssistant → Configure → 🚪 Doorbell → 🔔 Doorbell image & live view** you add one profile per doorbell. The wizard suggests cameras, matching ring entities and event images and says why. All fields are listed under [Settings → Doorbell](Settings#7--doorbell-image--live-view-doorbell).
 
 ## Overlay in the card and on every page
 
@@ -12,9 +12,7 @@ Under **Settings → Devices & services → ChatAssistant → Configure → 🔔
   Every selected connected local station opens the overlay immediately.
 * The latest event image or camera proxy appears first; go2rtc WebRTC/MSE takes
   over after the first decoded video frame.
-* For Eufy cameras, the P2P stream is started in parallel when the ring arrives
-  and the camera is idle. The poster remains immediate while the T8200 wakes and
-  delivers its first live frames.
+* ChatAssistant reuses an active Eufy stream. If the camera is idle, ringing starts the P2P stream. If the connection to the Eufy app breaks, ChatAssistant tries to reload the integration at most once every ten minutes.
 * The default live source is the Home Assistant `camera.*`; go2rtc remains an
   optional advanced fast path.
 * **Open door** asks for one confirmation and then calls only the configured
@@ -23,12 +21,7 @@ Under **Settings → Devices & services → ChatAssistant → Configure → 🔔
   in the persistent dock and does not interrupt the call.
 * Concurrent rings remain separate and show as profile tabs; unlock actions stay
   attached to the selected doorbell.
-* Optionally, an already configured station can enable **ChatAssistant →
-  Settings → Calls & sound → Doorbell on all HA pages**. The same ChatAssistant
-  runtime then starts after a direct reload on `/history`, `/energy`, settings
-  or any other Home Assistant page and displays the full-screen overlay.
-* This is deliberately per device and off by default. Other signed-in HA users
-  and new browsers are not turned into doorbell stations automatically.
+* **🧪 Experimental** · In the card, open **Settings → Calls & sound → On all HA pages**. Select **Enable on this device** and **Doorbell**. The overlay then appears on HA pages without the card if the integration allows it. This setting is per device and off by default.
 * If an optional go2rtc stream fails, the player automatically retries the direct
   `camera.*` entity after a short poster-first wait.
 * With the Companion App fully closed no live overlay can appear. Use
@@ -36,12 +29,34 @@ Under **Settings → Devices & services → ChatAssistant → Configure → 🔔
 * No additional recording: poster and video stay on the Home Assistant/go2rtc
   path.
 
+**Still image · refreshes every 2 s** means the card is fetching individual images. **Live** indicates streaming video. Tap the status for a brief diagnostic report.
+
+## AI door assistant
+
+The local pilot is off by default. Set up a local Assist pipeline under **Configure → 🚪 Doorbell → 🤖 AI door assistant**. In the card, open **Settings → Doorbell** and enter only information suitable for any visitor. [Setup and visit types](Settings#visit-types)
+
+When the bell rings, tap **Let AI answer** on the station at the door or enable automatic answering there after 15 seconds. Keep the card open and allow microphone access and audio playback. The assistant introduces itself and never unlocks the door. You can correct the visit type above the transcript.
+
+Approved residents can intervene via Telegram with a quick reply or their own text. A photo is optional. For two-way audio, tap **Answer** on a second eligible admin station during the AI conversation. This stops the assistant and transcription. Switch between **Speak** and **Listen**.
+
 ## Camera tabs
 
-1. As an administrator, go to **Settings → Devices & services → ChatAssistant → Configure → Cameras**. Add a `camera.*` entity and give the tab a name. If you have go2rtc, you can enter its stream name. Use the same menu to edit or remove a camera.
-2. Open the camera icon in the card. Doorbell profiles with a camera also appear here. A doorbell tab shows recent rings and push delivery status. Where configured, the door control asks before running the unlock script.
-3. Use **Live**, the sound control or full screen in the player. The camera view pauses after two minutes or when you leave it. Use the play button to reopen the live view.
+1. As an administrator, go to **Settings → Devices & services → ChatAssistant → Configure → 🏠 Intercom & card → Cameras**. Add a `camera.*` entity and give the tab a name. If you have go2rtc, you can enter its stream name. Use the same menu to edit or remove a camera.
+2. Open the camera icon in the card. Doorbell profiles with a camera also appear here. A doorbell tab shows recent rings and push handoff status. Where configured, the door control asks before running the unlock script.
+3. Use **Live**, **Listen** or full screen in the player. The camera view pauses after two minutes or when you leave it. Use the play button to reopen the live view.
 4. To hide a tab on one device, go to **Settings → Device → Cameras** in the card and choose **Hide** next to the camera.
+
+**Listen** turns on camera audio. Tap **Speak** to talk to the door even before anyone rings. Tap **Stop** to turn off your microphone. Pausing or leaving the view also ends transmission.
+
+**Speak** appears on a second admin station with microphone access when the door assistant is enabled and the admin station configured for automatic takeover at the door is connected. Both stations must be allowed by the doorbell profile. Keep the card open at the door and allow audio playback. Speech plays through that station’s speaker. Its microphone stays off. An existing door conversation takes priority.
+
+**Recent doorbell events** initially shows only the count. Tap the heading to expand the table. The card remembers this choice per device and doorbell. Rings appear newest first, grouped by day, with all associated push results in the same row.
+
+* **Stations** counts the open ChatAssistant stations that were sent the event. Passive directory entries and push destinations are excluded.
+* **Push** shows the handoff to Home Assistant for each destination. **Handed over** can appear even with **0** stations. The card cannot confirm whether a phone displayed the notification. A dash means no matching push result is available.
+
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_doorbell_popup_desktop.png" alt="Ring pop-up with the live view of the front door and a button to open the door" width="640">
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_doorbell_popup_mobile.png" alt="Ring pop-up on a phone" width="300">
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_camera_desktop.png" alt="Doorbell camera tab and recent rings on desktop" width="640">
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_camera_mobile.png" alt="Doorbell camera and its controls on a phone" width="300">
@@ -64,7 +79,7 @@ Every accepted ring fires `chatassistant_doorbell_event` (`profile_id`, `profile
 
 ## Doorbell Snapshot Bridges (`telegram_bot` & `notify.*`)
 
-Separate from the messenger tabs, *Configure → 🌐 Remote connection & room code → Call alerts via Home Assistant services* supports automatic visitor alerts:
+Separate from the messenger tabs, *Configure → 🌍 Friends & remote access → Call alerts via Home Assistant services* supports automatic visitor alerts:
 
 * **Telegram Bridge (`telegram_bot`):** Sends a snapshot from `/config/chatassistant/snapshots/` on ring events (requires `allowlist_external_dirs: [/config/chatassistant]` in `configuration.yaml`) with inline buttons:
   * `[📦 Leave package]` / `[⏳ Coming soon]` → Sends quick replies into active station call chats

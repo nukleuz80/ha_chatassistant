@@ -65,13 +65,13 @@ cards:
 
 ## Reiter der Karte (`layout: detail`)
 
-* **Start:** Hauskonferenz (`👥 Hauskonferenz`), Rundruf (`📢 Alle anrufen`), letztes Gesprächsprotokoll, verbundene Stationen (inkl. Benutzername und Status wie *Bereit*, *Bereit · lautlos*, *Klingelt*, *Im Gespräch*), **Freunde** und aktiver **Raum-Code**.
-* **Protokolle:** Gespeicherte Gesprächsmitschriften (ab fünf Protokollen mit Suchfeld), Vorschau und Export als Text (`.txt`), Markdown (`.md`) oder Untertitel (`.vtt`) sowie KI-Assistent (siehe [Transkription, Protokolle & KI](Transkription-Protokolle-und-KI)).
+* **Chat:** Hauskonferenz (`👥 Hauskonferenz`), Rundruf (`📢 Alle anrufen`), letztes Gesprächsprotokoll, verbundene Stationen (inkl. Benutzername und Status wie *Bereit*, *Bereit · lautlos*, *Klingelt*, *Im Gespräch*), **Freunde** und aktiver **Raum-Code**.
+* **Protokolle:** Gespeicherte Gesprächsmitschriften (ab fünf Protokollen mit Suchfeld), Vorschau und Export als Text (`.txt`), Markdown (`.md`) oder Untertitel (`.vtt`) sowie KI-Assistent (siehe [Transkription, Protokolle & KI](Transkription-Protokolle-und-KI)). Die Zahl zeigt neue Protokolle seit dem letzten Öffnen. Öffnen setzt sie für dein HA-Profil auf allen Geräten zurück.
 * **Anrufe:** Haushaltsweites Anrufbuch mit Status (*Angenommen*, *Verpasst*, *Abgelehnt*), Schnappschuss-Lightbox und KI-Zusammenfassung.
 * **Statistik:** Auswertung von Gesprächszeiten, Annahmequote, Top-Kontakten, Wochentag × Uhrzeit und (für Admins mit aktiviertem Zähler) Messenger-Nachrichten. Pro Gerät unter **⚙️ Einstellungen** ausblendbar.
 * **Telefon:** Erscheint, sobald [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox) aktiviert ist (Wählfeld, Kontakt-Suche, letzte Festnetz-Anrufe, `*43` Echo-Test).
-* **Messenger-Reiter:** Eigene Reiter für jedes aktive Modul (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, **Discord**), nur für Administratoren sichtbar (und über `show_chats: false` pro Karte ausblendbar).
-* **⚙️ Einstellungen:** Gerätename, Nicht stören, Lautlos, Mikrofon & Ton (Geräteauswahl, Audio-DSP, Test, Klingeltöne), [Türklingel auf allen HA-Seiten](Türklingel), Transkription testen, Raum-Code, Remote und *Deine Adressen*.
+* **Messenger-Reiter:** Eigene Reiter für jedes aktive Modul (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**), nur für Administratoren sichtbar (und über `show_chats: false` pro Karte ausblendbar).
+* **⚙️ Einstellungen:** Gerätename, Nicht stören, Lautlos, Mikrofon & Ton (Geräteauswahl, Audio-DSP, Test, Klingeltöne), [🧪 Auf allen HA-Seiten → Türklingel](Türklingel), Transkription testen, Raum-Code, Remote und *Deine Adressen*.
 
 * **Kameras:** Eine eigene Ansicht je eingerichteter Kamera oder Türklingel. Siehe [Kamera-Reiter](Türklingel#kamera-reiter).
 * **Xplora:** Chat und weitere Ansichten je freigegebener Uhr. Siehe [Xplora-Uhr](Xplora-Uhr).
@@ -86,13 +86,13 @@ cards:
 ## Anrufliste und eigene Seite
 
 * Der Reiter **Anrufe** zeigt zuerst die letzten 50 Anrufe; **„Ältere Anrufe anzeigen“** lädt weitere dazu.
-* Unter *Konfigurieren → 🧩 Karte anzeigen* legt ChatAssistant eine eigene Seite in der Seitenleiste an (Adresse `/chatassistant-app`) oder fügt die Karte oben in eine Ansicht eines deiner Dashboards ein. Ein selbst angelegtes Dashboard `/chatassistant` bleibt unberührt.
+* Unter *Konfigurieren → 🏠 Hausfunk & Karte → 🧩 Karte anzeigen* legt ChatAssistant eine eigene Seite in der Seitenleiste an (Adresse `/chatassistant-app`) oder fügt die Karte oben in eine Ansicht eines deiner Dashboards ein. Ein selbst angelegtes Dashboard `/chatassistant` bleibt unberührt.
 
 ## Gerätename & Benutzernamen
 
 * Ohne `station_name` vergibt die Karte einen Gerätenamen (`iPhone`, `iPad`, `Windows-PC`, `Android-Tablet` …) und nummeriert bei Gleichstand automatisch hoch (`iPhone 2`).
 * Ein Tipp auf **✏️** oben rechts ändert den Namen **nur für dieses eine Gerät** und hat Vorrang vor `station_name`.
-* Ist unter *Konfigurieren → 📢 Ansagen auf Echo & Benutzernamen* **Benutzernamen neben dem Gerätenamen zeigen** aktiv, steht der angemeldete HA-Benutzer in Klammern dahinter, z. B. `Windows-PC (Demo)`.
+* Ist unter *Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 📢 Ansagen auf Echo & Benutzernamen* **Benutzernamen neben dem Gerätenamen zeigen** aktiv, steht der angemeldete HA-Benutzer in Klammern dahinter, z. B. `Windows-PC (Demo)`.
 
 ## Aufgeräumte Anrufleiste (`⋯`) & Stumm-Erkennung
 
@@ -114,7 +114,7 @@ Ein Tipp auf **`⋯`** klappt eine zweite Zeile darüber auf (bleibt offen, bis 
 
 Tippe in einem laufenden Videoanruf oder einer Hauskonferenz in der Anrufleiste auf **Bildschirm teilen** (Monitor mit Pfeil). Wähle im Browser einen Bildschirm, ein Fenster oder einen Tab. Das geteilte Bild ersetzt dein Kamerabild, dein Mikrofon läuft wie eingestellt weiter. Zum Beenden nutze denselben Knopf oder die Schaltfläche des Browsers. Das Kamerabild kehrt zurück, sofern es eingeschaltet war.
 
-Du brauchst HTTPS, einen unterstützten Desktop-Browser und eine aktive Videoverbindung. Handys und Tablets können eine Freigabe ansehen. Die Karte blendet die Freigabe beim reinen Sprachanruf aus. System- oder Tab-Ton wird nicht mitgesendet. Wenn der Knopf fehlt, prüfe zuerst Anrufart, Verbindung und Browser.
+**🧪 Experimentell** · Du brauchst eine aktive Videoverbindung und einen Desktop-Browser über HTTPS. Handys und Tablets können zuschauen. **Ton mitschicken** ist ab Werk aus und nur in Chrome am PC möglich. Bei reinen Sprachanrufen ist der Knopf ausgeblendet. Prüfe bei Videoanrufen die [Geräte und Berechtigungen](Einstellungen#3-bildschirmfreigabe-screen_share) für dein Konto und die Anrufart.
 
 | Du teilst deinen Bildschirm | So sieht es die Gegenseite |
 |---|---|
@@ -138,18 +138,47 @@ Unter **⚙️ Einstellungen → Anrufe & Ton → Mikrofon & Ton**:
 
 * **Geräteauswahl (pro Gerät/Browser):** Standard-Mikrofon, Kamera und Lautsprecher wählen, inklusive Live-Vorschau, Pegelbalken und Testton. *(Hinweis: Die Lautsprecher-Auswahl wird in Chrome, Edge und Firefox unterstützt; Safari unter iOS/macOS steuert das Ausgabegerät systemseitig.)*
 * **Audio-DSP:** Acoustic Echo Cancellation (**AEC**), Noise Suppression (**NS**) und Auto Gain Control (**AGC**) sowie ein **4-Sekunden-Echoprobentest** (Loopback).
-* **Klingeltöne (seit v2.34.0):** Getrennt für **Anrufe** und **Festnetz** pro Gerät wählbar, mit Vorhör-Knopf (`▶`):
+* **Klingeltöne:** Getrennt für **Anrufe** und **Festnetz** pro Gerät wählbar, mit Vorhör-Knopf (`▶`):
   * **8 eingebaute Töne:** *Klassisch*, *Telefonklingel*, *Ding-Dong*, *Marimba*, *Digital*, *Harfe*, *Sanft*, *Retro*.
   * **Eigene Töne hochladen:** MP3, M4A, WAV, OGG, FLAC, AAC oder WebM bis **3 MB** (maximal **40** Dateien in Home Assistant gespeichert, auf allen Geräten wählbar; löschen dürfen nur Uploader und Administratoren).
+
+### Sprachqualität für Sprachnachrichten
+
+Unter **Einstellungen → Anrufe & Ton → Mikrofon & Ton** wählst du die Qualität und tippst auf **Einstellungen speichern & Schließen**. Die Auswahl gilt für neue Aufnahmen in Signal, Telegram, WhatsApp, Matrix, Discord und im Anruf-Chat. Die Tonqualität laufender Anrufe bleibt gleich. Die Karte speichert die Wahl pro HA-Benutzer in diesem Browser, damit du zum Beispiel unterwegs kleinere Dateien aufnehmen kannst.
+
+| Stufe | Zielbitrate | Ungefähre Größe pro Minute |
+| --- | ---: | ---: |
+| Sparsam | 24 kbit/s | 180 kB |
+| Standard (Voreinstellung) | 32 kbit/s | 240 kB |
+| Hoch | 64 kbit/s | 480 kB |
+| HD | 128 kbit/s | 960 kB |
+
+Standard entspricht der bisherigen Signal-Einstellung. Sparsam senkt die Datenmenge um ein Viertel. Hoch verdoppelt die Bitrate für mehr Klangdetails.
+
+### Restzeit und Dateigröße
+
+Der Balken zeigt, wie viel der verfügbaren Aufnahme bereits verbraucht ist. Bei **75 %** wird er orange, bei **88 %** rot. Die Aufnahme endet automatisch, sobald die Zeit oder der Platz knapp wird. Im Messenger sind höchstens fünf Minuten möglich, im Anruf-, Direkt- und Raum-Chat drei Minuten. Bei Bildern und Dateien siehst du vor dem Senden die Größe im Verhältnis zur Grenze. Zu große Anhänge kannst du entfernen und durch kleinere ersetzen.
+
+Die Tabelle enthält Schätzwerte ohne Containerdaten. Anfangs rechnet die Karte mit der gewählten Bitrate plus 5 % für den Container. Safari, insbesondere unter iOS, kann `audioBitsPerSecond` ignorieren oder ablehnen. Dann gilt die Browser-Voreinstellung. Die Karte fordert jede Sekunde einen Datenblock an und berechnet die Rate aus allen empfangenen Bytes einschließlich Container und der verstrichenen Zeit. Sie hält Platz für einen weiteren Block und 1 KiB Abschlussdaten frei. Bei verspäteten Blöcken kann die Restzeit springen. Vor dem Upload prüft die Karte die fertige Datei erneut. Die Messenger können Audio beim Versand umwandeln.
+
+| Versandweg | Grenze und Quelle |
+| --- | --- |
+| Signal, Telegram, WhatsApp, Discord | 15 MiB pro Datei (`MESSENGER_UPLOAD_MAX_BYTES` in `const.py`, geprüft in `views.py`). Auch das [Standardlimit von Discord](https://docs.discord.com/developers/reference#uploading-files) liegt darüber. |
+| Matrix | Der kleinere Wert aus 15 MiB und [`m.upload.size`](https://spec.matrix.org/latest/client-server-api/#get_matrixclientv1mediaconfig). `messenger/matrix.py` fragt zuerst `/_matrix/client/v1/media/config`, dann bei Bedarf `/_matrix/media/v3/config` ab. Das Ergebnis gilt eine Stunde. Ohne Antwort gilt der letzte Wert oder zunächst 15 MiB. Nach fünf Minuten ist eine neue Abfrage möglich. |
+| Anruf und Direktchat | Audio und Video lokal 20 MiB, remote 8 MiB (`CALL_MEDIA_MAX_BYTES` und `CALL_MEDIA_REMOTE_MAX_BYTES` in `call_media.py`). |
+| Raum-Chat über das Relay | Audio und Video 1,5 MiB (`CA_CALL_MEDIA_MAX.room` in `chatassistant-card.js`). Bei verschlüsseltem Audio und Video zieht die Karte auf allen Wegen 16 Byte für den AES-GCM-Tag ab. |
+| Fotos im eigenen Chat | Die Vorschau zählt die Zeichen des verkleinerten JPEG als Base64-Daten-URL. Die Karte verwendet die Grenze von 3 MiB aus `remote_payload.py` (`_MAX_IMAGE_LENGTH`). |
+
+Ein vorgeschalteter Proxy oder Dienst kann kleinere Grenzen setzen, die der Karte unbekannt sind.
 
 ## Nicht stören, Lautlos & Deine Adressen
 
 * **Lautlos-Modus (⚙️ → Lautlos):** Anrufe erscheinen auf dem Bildschirm, klingeln aber ohne Ton, ohne Echo-Ansage und mit stiller Push (`1 Stunde`, `8 Stunden`, `Bis 7 Uhr`, `Bis zum Ausschalten`). Siehe auch [Anrufbuch, Statistik & Push](Anrufbuch-Statistik-und-Push).
 * **Nicht stören (DND):** Lehnt Anrufe ab und schließt die Station aus Rundrufen aus – ebenfalls mit Laufzeit (`1 Stunde`, `8 Stunden`, `Bis 7 Uhr`, `Bis zum Ausschalten`).
-* **Deine Adressen (⚙️):** Zeigt alle erkannten URLs deines Home Assistant zum Kopieren (Nabu Casa, Tailscale MagicDNS/100er-IP/Serve/Funnel, Cloudflare Tunnel, DuckDNS, interne/externe HA-Netzwerkadressen sowie eigene Einträge aus *Konfigurieren → 🌐 Fernverbindung & Raum-Code*). Die Übersicht ist Administratoren vorbehalten.
+* **Deine Adressen (⚙️):** Zeigt alle erkannten URLs deines Home Assistant zum Kopieren (Nabu Casa, Tailscale MagicDNS/100er-IP/Serve/Funnel, Cloudflare Tunnel, DuckDNS, interne/externe HA-Netzwerkadressen sowie eigene Einträge aus *Konfigurieren → 🌍 Freunde & Fernzugriff*). Die Übersicht ist Administratoren vorbehalten.
 
 ## Fehlerbehebung
 
-- **Karte fehlt.** Prüfe den unter **Konfigurieren → Karte anzeigen** ausgewählten Ort. Bei einem YAML-Dashboard prüfe Kartentyp und Ansicht. Siehe [Installation und Einrichtung](Installation-und-Einrichtung).
+- **Karte fehlt.** Prüfe den unter **Konfigurieren → 🏠 Hausfunk & Karte → Karte anzeigen** ausgewählten Ort. Bei einem YAML-Dashboard prüfe Kartentyp und Ansicht. Siehe [Installation und Einrichtung](Installation-und-Einrichtung).
 - **Reiter fehlt.** Prüfe, ob die Funktion eingeschaltet ist und dein Home-Assistant-Benutzer Zugriff hat. Kamera-Reiter und Statistik lassen sich je Gerät ausblenden.
 - **Anrufsteuerung fehlt.** Prüfe, ob dein Browser Mikrofon und Kamera freigibt. Siehe [Fehlerbehebung](Fehlerbehebung-und-FAQ).

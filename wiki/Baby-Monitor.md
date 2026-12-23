@@ -1,0 +1,144 @@
+🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Babyphone)
+
+Turn a tablet or phone with a camera into a baby monitor. Watch and listen from another device and get an alert when your child cries.
+
+**🧪 Experimental** · Detection can miss crying or confuse it with other sounds. Do not rely on it as the sole means of supervision.
+
+## Start in four steps
+
+1. Open the card on both devices over HTTPS.
+2. On the device in the nursery, select **Baby monitor**. Choose the stations that may watch and receive alerts.
+3. Tap **Start baby monitor** and allow camera and microphone access.
+4. On the parent device, open **Baby monitor → Watch and listen**.
+
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_babyphone_mobile.png" alt="Baby monitor start dialog with stations, sounds and start button" width="300">
+
+Keep the card in the foreground in the nursery and the device unlocked. Test sound and alerts before you rely on them. Some browsers only play sound after you tap the screen.
+
+Audio and video go directly between the devices. The parent device tries to reconnect after standby or a reload.
+
+### Which devices you can select
+
+- **At the top** are devices that are online, already selected, named by you or assigned to a user. Your selection is ticked again the next time you start.
+- **Offline** devices can be selected too. They may watch and listen as soon as they are back online.
+- **Older devices** holds everything else, folded away. Home Assistant recognizes a device by its login, even at another address with the same login or with cleared app storage. If you sign in again or use another browser, a new entry can appear. Devices without a name of their own and without quiet hours disappear after 7 days without a connection, all others after 30 days.
+
+Give your devices [a name](Quick-Start#3-name-your-station--test-audio) to recognize them in the list right away.
+
+## Outage and crying alerts
+
+- **On the parent device**, a warning appears after 20 seconds without a connection. A tone repeats every 10 seconds. Tap **Silence warning** to mute it for this outage. The warning clears when the connection returns. Keep the viewer open and allow the browser to play sound.
+- **Phone alerts** are off by default. In the live view, choose one of your phones under **Mobile app alerts for this sender**. Home Assistant remembers your choice for your account and this sender, even with the viewer closed and in later sessions. Choose **Off** to forget it. The `phones` configured in the action or server app are independent of this choice.
+- If the sender is offline or noise detection pauses for 30 seconds, the phones selected for crying alerts receive one outage notification. If the session fails permanently, the notification comes immediately. Audio and video continue while **Noise detection paused** is shown. Tap **Enable noise detection** on the sender. The all-clear comes only once detection is running again.
+- Brief interruptions and tapping **Stop** in the card do not trigger outage notifications. Shutting down the server app directly in Supervisor also avoids a notification if the app can deliver its stop signal to Home Assistant.
+- With push enabled, **crying** and **outage** alerts are urgent by default. Allow critical alerts on iOS and check the `alarm_stream` channel on Android. An administrator can turn off urgency for all senders and the app under **Baby monitor → Fine-tuning → Urgent push for crying and outages on all baby monitors**. Outages then use ordinary notifications. Crying uses the same time-sensitive delivery as other sounds and volume alerts.
+
+Home Assistant saves the active session in private storage and checks accounts and permissions again after a restart or reload. Leave the sender tab open. The browser has two minutes after setup to reactivate the camera and microphone. If that fails, check browser permissions and restart the monitor. Home Assistant cannot send push notifications while it is down.
+
+## Choose sounds
+
+By default, the baby monitor listens for a crying baby. In the start dialog you can also tap dog, cat, mouse, alarm or a custom sound, alone or together. Under **Fine-tuning**, each sound has its own threshold, minimum duration and alert interval, and its own target stations if you want.
+
+Each sound has a binary sensor for your automations. Examples and all fields are listed under [`chatassistant.babyphone`](Services-and-Events#chatassistantbabyphone).
+
+## Screensaver
+
+Under **Fine-tuning → Screensaver**, choose what the device in the nursery shows. After the chosen time, a dark, calm scene appears: starry sky, moon, firefly meadow, counting sheep, mushroom forest, little dragon or cuddly toy cloud train. If the device is set to reduce motion, the picture stays still. Brightness is adjustable, and 0 seconds turns it off.
+
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_babyphone_screensaver_mobile.png" alt="Screensaver with a dragon asleep on a cloud and the controls shown" width="300">
+
+## Sleep music
+
+Under **Fine-tuning → Sleep music**, choose one of three sources:
+
+| Source | What plays | Where it plays |
+| --- | --- | --- |
+| **Sound** | Music box, pink noise or ocean waves, generated by the device itself | Device in the nursery |
+| **My music** | A track or a folder from your Home Assistant media | Device in the nursery |
+| **Speaker** | Anything the speaker can play in Home Assistant, such as a Spotify playlist | Selected speaker |
+
+With **Start with the baby monitor**, the music starts by itself. Otherwise, tap **Start music** while the baby monitor is running. The device remembers your selection.
+
+### Control it from the parent device
+
+While you watch the baby monitor, your device shows a bar with the current title and the time left. Start and stop the music there or skip ahead. The arrow opens volume, timer and source. **My music** and **Speaker** are only offered if you set them up on the device in the nursery. With a speaker, there is no skip button.
+
+On the device in the nursery, **Minimum volume** and **Maximum volume** limit what the parent devices can set.
+
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_babyphone_remote_mobile.png" alt="Music bar on the parent device with title, time left, volume, timer and source" width="300">
+
+### Your own music from a media folder
+
+1. Upload your tracks in Home Assistant under **Media**, ideally to a separate folder.
+2. In the start dialog, select **My music** as the source and tap **Browse media**.
+3. Tap a single track, or open a folder and tap **Select this folder**.
+4. Turn on **Shuffle** and **Repeat** if you like. Without **Repeat**, the music ends after the last track.
+
+Only audio files directly in the folder are played, not those in subfolders. New tracks are included the next time you start the music.
+
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_babyphone_music_mobile.png" alt="Sleep music with your own folder, shuffle, volume and timer" width="300">
+
+### Speakers and Spotify
+
+1. Select **Speaker** as the source, then the device. It must be turned on and show its volume in Home Assistant.
+2. Find the music with **Browse media** or enter the **Media ID**, for Spotify for example `spotify:playlist:…`. The **Media type** is usually `music` or `playlist` and can stay empty.
+
+For Spotify, the speaker must be able to play Spotify links in Home Assistant. If that does not work there, it will not work here either.
+
+During playback, the volume set in the baby monitor applies. Afterwards, Home Assistant restores the previous volume. If someone has changed the volume by hand in the meantime, it stays that way.
+
+Only the device running the baby monitor can control the music. Its Home Assistant account must be allowed to operate the speaker. A speaker only ever plays for one baby monitor.
+
+Unlike with the other two sources, the microphone can pick up music from a speaker. Do not place it right next to the baby monitor, and test beforehand that crying is still detected.
+
+### Timer and lower volume when crying
+
+- **Sleep timer.** The music ends after 15, 30 or 60 minutes. With **Off**, it plays until you stop the music or the baby monitor. Sounds and your own music fade out gently at the end, while a speaker stops at once.
+- **If the tablet fails.** Home Assistant runs the timer for the speaker, so the music still ends at the set time. Without a timer, the speaker stops if the device does not reconnect within two minutes.
+- **Lower volume when crying is detected.** When the baby monitor detects crying, the music drops to a fifth of its volume. It gets louder again about ten seconds after crying was last detected.
+- **Short pause to check.** If the baby monitor hears crying while a sound or your own music is playing, it fades the music out for up to four seconds. If the crying is still there, the alarm goes off at once. Otherwise it was the music, which continues without an alarm.
+
+## Adapt detection to your child
+
+Rate an alert with **Correct** or **False alarm**. If the baby monitor missed something, tap **Crying was missed** to mark the last ten seconds. After 40 new examples, Home Assistant retrains the detection. If the result is worse, the previous detection stays active. Learning only works when an administrator started the baby monitor.
+
+**Reset learning** deletes everything it has learned. Training and reset are also available as [actions](Services-and-Events#chatassistantbabyphone_retrain).
+
+## Without a tablet: the baby monitor app
+
+If the nursery already has a camera with sound, you do not need a tablet there. The optional Home Assistant app **Babyphone (ChatAssistant)** listens to one or more cameras and reports crying in the same ways.
+
+1. [Install the app](Installation-and-Setup#5-install-optional-apps-via-app-repository).
+2. Under **Configuration**, enter a name, the camera entity and the recipients for each room:
+
+   ```yaml
+   streams:
+     - name: Nursery
+       camera: camera.example_nursery
+       targets:
+         - name: example_account
+       phones: []
+   ```
+
+3. Start the app. On the permitted stations, the source **Server · Nursery** appears under **Baby monitor**.
+
+- **Camera entity.** The app gets the stream through Home Assistant, so you normally do not need an RTSP address. The camera must provide audio. If it does not, you can add your own address with `url`.
+- **Recipients by name.** Enter the username or display name of the Home Assistant account. This covers all stations of that account, including those added later. Without recipients, nobody has access. Each account also needs read access to the camera.
+- **Automatic startup.** The app starts with Home Assistant and reconnects by itself after an interruption. If you are updating from version 0.1.0, check **Start on boot**.
+
+All options: [app guide](https://github.com/nukleuz80/ha_chatassistant/blob/beta/addon/babyphone/DOCS.md#english)
+
+## What is stored?
+
+ChatAssistant does not store audio recordings. Detection runs in the browser of the nursery device or in the app, without a cloud. When you rate an alert, Home Assistant stores abstract sound features for it, up to 2,000 examples. Push, Echo announcements and messages to an Xplora watch are off by default and use external services.
+
+## If something does not work
+
+- **No sound on the parent device.** Tap **Enable audio**. Browsers often allow sound only after a tap.
+- **No alert.** Under **Fine-tuning**, set crying detection to high.
+- **No music.** Read the message in the running baby monitor. For sounds and your own music, the browser must be able to turn on echo cancellation. A speaker must be on and reachable, and must not already be playing for another baby monitor.
+- **The app source is missing.** Check the app log to see whether a recipient was skipped. Usually the name is misspelled or not unique.
+- **Too many alerts.** Set crying detection to low, or increase the minimum duration and alert interval.
+- **The card reports volume alerts.** Crying detection could not load. Reload the card and start the baby monitor again. Until then, any loud sound triggers an alert.
+
+You can add a Frigate sensor in the [settings](Settings#-baby-monitor-experimental-babyphone).

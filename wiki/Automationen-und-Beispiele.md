@@ -2,7 +2,7 @@
 
 Praxisnahe YAML-Automationen für Türklingel, Türöffner, Nachtruhe, Festnetz und Sprachtranskription.
 
-## ChatAssistant-Automationen-Tab (v2.47.0)
+## ChatAssistant-Automationen-Tab
 
 Administratoren sehen in der ChatAssistant-Karte einen eigenen Reiter
 **Automationen**. Er ist keine zweite Automations-Engine, sondern zeigt native
@@ -177,17 +177,21 @@ actions:
 
 Die Anzeige kannst du mit [`chatassistant.test_doorbell`](Dienste-und-Ereignisse#chatassistanttest_doorbell) ausprobieren. Dieses Beispiel reagiert durch den Filter `action: ring` nur auf echtes Klingeln. Profil und Push richtest du nach der [Türklingel-Anleitung](Türklingel) ein.
 
+## Stations-ID finden
+
+Öffne die Karte auf der gewünschten Station. Suche in **Entwicklerwerkzeuge → Zustände** den Sensor **Online Stationen** des ChatAssistant Hub. Kopiere unter `stations` den Wert `station_id` neben dem passenden Namen. Setze ihn im YAML-Editor einer neuen Automation als `caller_id` (Beispiel 1) oder `station_id` (Beispiel 4) ein.
+
 ## 1. Türklingel löst Rundruf aus
 
-Startet von der Türstation automatisch einen Video-Rundruf an alle Stationen im Haus, sobald der Klingeltaster gedrückt wird:
+Ersetze `binary_sensor.haustuer_klingel` durch deinen Klingelsensor und `tuerstation_eingang` durch die Stations-ID der Türstation. Lass dort die Karte geöffnet und erlaube Kamera und Mikrofon. Die Station muss frei sein. Beim Wechsel auf `on` fordert Home Assistant die Karte auf, alle Stationen anzurufen.
 
 ```yaml
 alias: "Haustür: Klingel startet Video-Rundruf"
-trigger:
+triggers:
   - trigger: state
     entity_id: binary_sensor.haustuer_klingel
     to: "on"
-action:
+actions:
   - action: chatassistant.call
     data:
       caller_id: tuerstation_eingang
@@ -236,14 +240,14 @@ action:
 
 ## 4. Kinderzimmer abends automatisch lautlos schalten
 
-Setzt das Kinderzimmer-Tablet jeden Abend um 20:00 Uhr bis 07:00 Uhr in den Lautlos-Modus (Anrufe kommen sichtbar an, aber ohne Ton):
+Ersetze `kinderzimmer_tablet` durch die Stations-ID eines bereits angemeldeten lokalen Tablets. Ab 20 Uhr erscheinen Anrufe ohne Klingelton. Mit `morning` endet der Lautlos-Modus um 07:00 Uhr Ortszeit, auch wenn das Tablet beim Start der Automation offline war.
 
 ```yaml
 alias: "Kinderzimmer: Ab 20 Uhr lautlos"
-trigger:
+triggers:
   - trigger: time
     at: "20:00:00"
-action:
+actions:
   - action: chatassistant.set_quiet
     data:
       station_id: kinderzimmer_tablet
@@ -267,15 +271,17 @@ action:
       entity_id: media_player.wohnzimmer_tv
 ```
 
-## 6. Paket-Hinweis in den aktiven Gesprächschat einblenden
+## 6. Paketbox meldet sich an allen lokalen Stationen
+
+Ersetze `binary_sensor.paketbox_klappe` durch den Kontakt der Paketbox. Wenn er auf `on` wechselt, sendet ChatAssistant den Hinweis an alle verbundenen lokalen Stationen. Wähle einen Text, den alle im Haus lesen dürfen.
 
 ```yaml
-alias: "Paketbox geöffnet: Hinweis im Gesprächschat"
-trigger:
+alias: "Paketbox geöffnet: Hinweis an alle Stationen"
+triggers:
   - trigger: state
     entity_id: binary_sensor.paketbox_klappe
     to: "on"
-action:
+actions:
   - action: chatassistant.send_broadcast_message
     data:
       message: "Die Paketbox wurde gerade geöffnet."

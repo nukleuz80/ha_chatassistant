@@ -6,30 +6,59 @@ Alle Möglichkeiten, über das eigene Heimnetz hinaus zu telefonieren: **Freunde
 
 | Verfahren | Voraussetzung Gegenseite | Erreichbarkeit / Status | Empfehlung |
 | :--- | :--- | :--- | :--- |
-| **🤝 Freunde** *(v2.14.0+)* | Eigenes Home Assistant + ChatAssistant + externer HTTPS-Zugang | Live-Erreichbarkeit, `binary_sensor.…_online`, Einladung in Hauskonferenzen | **Beste Wahl** zwischen zwei HA-Haushalten |
-| **🔑 Anonymer Raum-Code** *(v1.3.0+)* | Zugriff auf eine ChatAssistant-Karte im Browser | `🟢 Raum Online` bei offenem Raum, als **Raum-Freund** speicherbar | Ohne Austausch der Home-Assistant-Adressen |
-| **🌐 Partner-Federation** *(v1.1 / v2.1)* | Eigenes HA + feste URL + gemeinsames Secret | Dauerhafte Kopplung inkl. Cloudflare Access, Tailscale, TURN, Polling | Spezialfälle / Legacy-Kompatibilität |
+| **🤝 Freunde** | Eigenes Home Assistant + ChatAssistant + externer HTTPS-Zugang | Live-Erreichbarkeit, `binary_sensor.…_online`, Einladung in Hauskonferenzen | **Beste Wahl** zwischen zwei HA-Haushalten |
+| **🔑 Anonymer Raum-Code** | Zugriff auf eine ChatAssistant-Karte im Browser | `🟢 Raum Online` bei offenem Raum, als **Raum-Freund** speicherbar | Ohne Austausch der Home-Assistant-Adressen |
+| **🌐 Partner-Federation** | Eigenes HA + feste URL + gemeinsames Secret | Dauerhafte Kopplung inkl. Cloudflare Access, Tailscale, TURN, Polling | Spezialfälle / Legacy-Kompatibilität |
 
 ---
 
 ## Freunde (andere Home Assistants)
 
-Auf der Startseite der Karte gibt es den Bereich **Freunde** (z. B. Oma, Familie oder Kumpel mit eigenem Home Assistant). Einmal verbunden, reicht ein Tipp für Sprach- oder Videoanrufe inklusive Chat, Medien und Transkription.
+Im Reiter **Chat** der Karte gibt es den Bereich **Freunde** (z. B. Oma, Familie oder Kumpel mit eigenem Home Assistant). Einmal verbunden, reicht ein Tipp für Sprach- oder Videoanrufe inklusive Chat, Medien und Transkription.
+
+### Bildschirmfreigabe
+
+**🧪 Experimentell** · Aktiviere unter [Bildschirmfreigabe](Einstellungen#3-bildschirmfreigabe-screen_share) die Option **Gespräche mit externen Freunden und Gästen** für Videoanrufe mit Freunden.
+
+| Gerät oder App | Bildschirm teilen | Ton mitschicken |
+| --- | --- | --- |
+| Chrome am PC über HTTPS | Ja | Optional, ab Werk aus |
+| Edge, Firefox oder Safari am Desktop über HTTPS | Ja | Nein |
+| HA-App für iOS oder Android, Handy-Browser | Nur zuschauen | Nein |
+| HA-App am Mac | Ungetestet | Ungetestet |
+
+Ist die Freigabe eingeschaltet, bleibt der Knopf bei fehlender Berechtigung, unsicherer Verbindung oder ungeeignetem Gerät ausgegraut. Tippe darauf, um den Grund und Hinweise zur Abhilfe zu sehen. Bei vollständig ausgeschalteter Freigabe ist der Knopf ausgeblendet.
 
 ### Einladen & Verbinden
 
 1. **Freunde → Hinzufügen → „Einladungscode erstellen“:**
    * **Nur für mich:** Nur du siehst diesen Freund auf allen deinen Geräten, und nur deine Geräte klingeln.
    * **Gemeinsame Kontakte:** Für alle Benutzer im Haus sichtbar.
-2. Sende den erzeugten Code (`CAF2.…`) an deinen Freund (z. B. über Messenger) oder zeige den **QR-Code** (seit v2.16.0) und teile den **6-stelligen Einmal-PIN** getrennt mit (ältere `CAF1.`-Codes bleiben weiter nutzbar). Der Code gilt **24 Stunden und genau einmal**.
-3. Dein Freund wählt bei sich **Freunde → Hinzufügen → „Einladungscode eingeben“** (auf Android mit Chrome direkt per **QR-Code scannen**, auf iOS über die Kamera-App als kopierbaren Text).
+2. Sende den erzeugten Code (`CAF2.…`) an deinen Freund (z. B. über Messenger) oder zeige den **QR-Code** und teile den **6-stelligen Einmal-PIN** getrennt mit (ältere `CAF1.`-Codes bleiben weiter nutzbar). Der Code gilt **24 Stunden und genau einmal**.
+3. Dein Freund wählt in seiner eigenen Karte **Freunde → Hinzufügen → QR-Code scannen** und dann **Kamera starten** oder **Bild auswählen** für ein Foto oder einen Screenshot. Die Karte liest das Bild lokal. Unter **Einladungscode eingeben** kann er auch den Code oder Link einfügen.
+
+Mit externer HA-URL enthält der QR-Code einen Link zur Karte des Einladenden. Dort öffnet sich **Einladung annehmen** mit vorausgefülltem Code. Für die Verbindung zwischen zwei Haushalten den QR-Code in der eigenen Karte scannen, da der Link zum anderen Haushalt führt. Ohne externe HA-URL enthält der QR-Code nur den Code.
+
+Fehlt bei gespeicherten HA-Freunden deine eigene Rückadresse, zeigt Home Assistant unter **Reparaturen** einen Hinweis. Prüfe die externe Adresse unter **Konfigurieren → 🌍 Freunde & Fernzugriff → Eigene Adressen**. Sobald die Adresse gültig ist, verschwindet der Hinweis.
 
 ### Verwaltung & Online-Sensoren
 
 * Über das **`⋮`**-Menü lässt sich ein Freund **umbenennen**, in die gemeinsamen Kontakte verschieben oder **entfernen** (löscht die Freundschaft auf beiden Seiten).
 * Alle **5 Minuten** prüft Home Assistant die Erreichbarkeit und aktualisiert `binary_sensor.chatassistant_hub_<name>_online` (Attribute: `last_seen`, `last_talked`, `in_call`, `shared`).
 * **Datenschutz bei Sensoren:** Da Home-Assistant-Entitäten für alle Haushaltsmitglieder sichtbar sind, starten Online-Sensoren **persönlicher Freunde** deaktiviert – der Besitzer kann sie bei Bedarf unter *Einstellungen → Entitäten* einschalten.
-* **Freunde in der Hauskonferenz:** Über `⋯ → 👤+` lädst du bis zu drei Freunde gleichzeitig als Gäste in eine laufende Hauskonferenz ein (seit v2.17.0).
+* **Freunde in der Hauskonferenz:** Über `⋯ → 👤+` lädst du bis zu drei Freunde gleichzeitig als Gäste in eine laufende Hauskonferenz ein.
+
+### Großeltern-Netz (Beta)
+
+Ein Hilfe-Knopf oder Rauchmelder in einem Haushalt meldet sich bei einem befreundeten Haushalt.
+
+1. Verbindet beide Haushalte als gemeinsame Freunde.
+2. Wähle im sendenden Haushalt unter **Konfigurieren → 🏠 Hausfunk & Karte → 🛟 Großeltern-Netz** den Freund und den Binärsensor für Hilfe-Knopf oder Rauchmelder. Schalte **An diesen Freund senden** ein.
+3. Schaltet im empfangenden Haushalt **Von diesem Freund empfangen** ein und wählt die **Handys für kritische Meldungen**.
+
+Kritische Meldungen klingeln auch bei Stummschalter, Fokus und in der Ruhezeit. Auf dem iPhone müssen kritische Mitteilungen erlaubt sein. Echos können den Alarm zusätzlich ansagen. Übertragen wird nur, ob es um Hilfe oder Rauch geht.
+
+> ⚠️ Das Großeltern-Netz ersetzt keinen Notruf und keine zugelassene Alarmanlage. Schlägt die Zustellung fehl, erscheint nur im sendenden Haushalt ein Hinweis. Es gibt keinen zweiten Versuch.
 
 ### Sicherheit bei Freunden
 
@@ -44,20 +73,20 @@ Auf der Startseite der Karte gibt es den Bereich **Freunde** (z. B. Oma, Familie
 
 Mit dem Raum-Code verbindet ihr zwei ChatAssistant-Karten, ohne eure Home-Assistant-Adressen auszutauschen. Beide Seiten brauchen Zugriff auf eine Karte. Die Einladung enthält einen Code und die passende Seite. Der öffentliche Broker sowie verwendete STUN- und TURN-Server können Verbindungsdaten wie die öffentliche IP-Adresse sehen.
 
-1. Öffne **⚙️ Einstellungen → Freunde & Remote → Raum-Code** (oder tippe auf der Startseite auf **„Raum-Code beitreten oder erstellen“**).
+1. Öffne **⚙️ Einstellungen → Freunde & Remote → Raum-Code** (oder tippe im Reiter **Chat** auf **„Raum-Code beitreten oder erstellen“**).
 2. Vereinbare ein Codewort (z. B. `kumpel-chat-2026`) oder erzeuge per **`🎲 Neu`** einen Zufallscode (`ca-…`).
 3. Wähle **Seite 1** bzw. **Seite 2** und sende per **`📋 Einladung kopieren`** den Text an deinen Partner. *(Haben beide dieselbe Seite, reicht ein Tipp auf **`🔄 Tauschen`**.)*
 4. Sobald beide verbunden sind, leuchtet das Badge **`🟢 Raum Online`**. Die Verbindung wird über `0.peerjs.com` vermittelt. Bild und Ton bleiben per DTLS-SRTP verschlüsselt, auch wenn ein TURN-Relay vermittelt.
 
-### Raum-Freunde speichern (seit v2.15.0)
+### Raum-Freunde speichern
 
-Steht ein aktiver Raum-Partner auf der Startseite, speichert ein Klick auf **`☆`** den Raum als **Raum-Freund** (privat oder gemeinsam) im geschützten Home-Assistant-Speicher (`.storage/chatassistant.friends`). Auf jedem deiner Geräte genügt danach ein Tipp auf **`🔗 Verbinden`**, um sofort wieder in diesen Raum zu wechseln.
+Steht ein aktiver Raum-Partner im Reiter **Chat**, speichert ein Klick auf **`☆`** den Raum als **Raum-Freund** (privat oder gemeinsam) im geschützten Home-Assistant-Speicher (`.storage/chatassistant.friends`). Auf jedem deiner Geräte genügt danach ein Tipp auf **`🔗 Verbinden`**, um sofort wieder in diesen Raum zu wechseln.
 
 ---
 
 ## Multi-Provider Federation & TURN-Relay (optional)
 
-Für fortgeschrittene Setups oder ältere v1.1-Kopplungen steht unter *Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🌐 Fernverbindung & Raum-Code (für Fortgeschrittene)* die direkte Instanz-Federation (`/api/chatassistant/remote_signal`) bereit:
+Für fortgeschrittene Setups oder ältere Kopplungen steht unter *Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🌍 Freunde & Fernzugriff* die direkte Instanz-Federation (`/api/chatassistant/remote_signal`) bereit:
 
 * **Provider:** `Nabu Casa`, `Cloudflare Tunnel` (mit optionalem Access Service Token `CF-Access-Client-Id` / `CF-Access-Client-Secret`), `Tailscale` oder `Eigene URL`.
 * **Asymmetrische Signalisierung (Polling-Modus):** Wenn eine Seite hinter striktem CGNAT ohne eingehende URL sitzt, pollt sie aktiv die Gegenseite (`POLL_QUEUE_MAX = 100`, `POLL_QUEUE_TTL = 30s`).
@@ -76,7 +105,7 @@ Ohne eigene Domain und ohne Router-Portfreigabe verbindet Tailscale zwei Home-As
 3. **Endpunkt freigeben (Serve / Funnel oder geteiltes Tailnet):**
    * *Im selben Tailnet oder per Node-Sharing:* Die `https://<node>.<tailnet>.ts.net`-Adresse (Proxy auf `localhost:8123`) reicht direkt für Ende-zu-Ende-verschlüsselten Zugriff ohne öffentliches Internet.
    * *Für Freunde außerhalb deines Tailnets:* **Tailscale Funnel** für diesen Host freigeben – dann ist dein Home Assistant unter `https://<node>.<tailnet>.ts.net` auch per Freundes-Einladung (`CAF2.…`) erreichbar.
-4. **Adresse in ChatAssistant prüfen:** Als Administrator in der Karte auf *Einstellungen → Deine Adressen* prüfen – die erkannte Tailscale-URL erscheint dort automatisch und kann mit einem Tipp kopiert werden (alternativ unter *Konfigurieren → 🌐 Fernverbindung & Raum-Code → Eigene Adressen* bei *Weitere eigene Adressen* eintragen).
+4. **Adresse in ChatAssistant prüfen:** Als Administrator in der Karte auf *Einstellungen → Deine Adressen* prüfen – die erkannte Tailscale-URL erscheint dort automatisch und kann mit einem Tipp kopiert werden (alternativ unter *Konfigurieren → 🌍 Freunde & Fernzugriff → Eigene Adressen* bei *Weitere eigene Adressen* eintragen).
 5. **Freund per `CAF2.`-Code + PIN verbinden:** Unter *Freunde → Einladen* einen neuen verschlüsselten `CAF2.`-Code erzeugen und Code sowie 6-stelligen Einmal-PIN auf zwei getrennten Wegen weitergeben. ChatAssistant speichert die Adresse verschlüsselt und maskiert sie in allen Logs als `[tailscale#…]`.
 
 ---

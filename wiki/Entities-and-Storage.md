@@ -5,13 +5,24 @@ All entities of the **ChatAssistant Hub** device, their attributes, storage path
 > [!NOTE]
 > Entity IDs follow Home Assistant's configured language at the time the integration was first added. Both **English** and **German** default entity IDs are listed below.
 
+## Data updates
+
+The card sends changes over its local WebSocket connection to Home Assistant.
+When a station joins, rings or hangs up, ChatAssistant updates the station and
+call sensors directly. You can leave the page open without refreshing it.
+
+- **Friends.** ChatAssistant checks reachability every five minutes. Online status can lag by a few minutes.
+- **Messengers.** Telegram delivers new messages as events. WhatsApp (WAHA), Signal and 🧪 Discord use WebSockets. During ongoing Matrix sync, the server waits up to 30 seconds for changes and responds as soon as new messages arrive.
+- **Xplora.** The watch integration sets the notification polling interval. [Chat history and notifications](Automations-and-Examples#xplora-triggers) are fetched separately.
+- **Local storage.** ChatAssistant batches writes after changes. The delay is one second for quiet mode, two for the call log and five for message statistics. These delays do not affect when the card shows new data.
+
 ## Sensors
 
 | Entity (EN / DE) | State | Attributes & Notes |
 | :--- | :--- | :--- |
 | `sensor.chatassistant_hub_online_stations`<br>`sensor.chatassistant_hub_online_stationen` | Count of connected stations | `stations` (detailed list), `station_names` |
 | `sensor.chatassistant_hub_active_calls`<br>`sensor.chatassistant_hub_aktive_gesprache` | Count of active calls | Computed from connected stations |
-| `sensor.chatassistant_hub_last_ai_call_summary`<br>`sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung` | Latest AI summary *(capped at 255 chars in state; `unknown` until first summary)* | `summary`, `caller`, `timestamp`, `transcript`, `agent_used`. `summary` and `transcript` are excluded from the recorder (`_unrecorded_attributes`). |
+| `sensor.chatassistant_hub_last_ai_call_summary`<br>`sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung` | Disabled by default. Latest AI summary *(capped at 255 chars in state; `unknown` until first summary)* | `summary`, `caller`, `timestamp`, `transcript`, `agent_used`. `summary` and `transcript` are excluded from the recorder (`_unrecorded_attributes`). |
 | `sensor.chatassistant_hub_talk_time_today`<br>`sensor.chatassistant_hub_gesprachszeit_heute` | Today's talk time in `min` *(optional)* | `calls` (answered calls count). Requires *Statistics sensors* enabled. |
 | `sensor.chatassistant_hub_talk_time_this_month`<br>`sensor.chatassistant_hub_gesprachszeit_diesen_monat` | Monthly talk time in `min` *(optional)* | `calls`. Requires *Statistics sensors* enabled. |
 | `sensor.chatassistant_hub_calls_today`<br>`sensor.chatassistant_hub_anrufe_heute` | Answered calls today *(optional)* | Resets at midnight. Requires *Statistics sensors* enabled. |
@@ -82,6 +93,6 @@ Media, ringtones and the phone proxy require Home Assistant authentication and t
 
 ## Backups
 
-* **What is included in Home Assistant backups:** All protected configuration and history files under `/config/.storage/chatassistant*` (including `chatassistant_archive.sqlite3`), as well as local media, snapshots, transcripts, and ringtones under `/config/chatassistant/`. Before every Home Assistant backup, ChatAssistant flushes delayed stores, pauses archive writes, and runs an SQLite `wal_checkpoint(TRUNCATE)` (messages arriving during the backup are buffered and written afterwards).
+* **What is included in Home Assistant backups:** All protected configuration and history files under `/config/.storage/chatassistant*` (including `chatassistant_archive.sqlite3`), as well as local media, snapshots, transcripts, and ringtones under `/config/chatassistant/`. Before each backup, ChatAssistant flushes pending changes. If the archive is enabled, ChatAssistant pauses archive writes and runs an SQLite `wal_checkpoint(TRUNCATE)` (messages arriving during the backup are buffered and written afterwards).
 * **Keep backups encrypted:** Backups contain active messenger sessions, friend secrets, and local chat history. Always store Home Assistant backups **encrypted**.
 * **Strict E2EE mode (device key):** In strict E2EE mode, the private chat key is stored only in the browser on each device and **not** in Home Assistant backups. After a browser reset or lost device without a backed-up key, strictly E2EE-encrypted direct chat histories cannot be recovered.

@@ -1,391 +1,563 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Settings)
 
-Referenz für die 19 Bereiche unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren**.
+Die 23 Einstellungsseiten findest du unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren**. Die Tabellen zeigen die Voreinstellungen ohne gespeicherte Auswahl. Beim erneuten Öffnen können gespeicherte Werte oder erkannte Geräte vorausgewählt sein.
 
-> [!NOTE]
-> Einstellungen mit **🌍 Verlässt das Haus** geben Daten nach außen. Die Voreinstellungen findest du unter [Datenschutz & DSGVO](Datenschutz-und-DSGVO).
+**🌍 Verlässt das Haus** kennzeichnet Einstellungen, bei denen Daten nach außen gehen können. [Datenschutz & DSGVO](Datenschutz-und-DSGVO)
 
 ## Hauptmenü
 
-| | Menüpunkt | Schritt-ID |
-| ---: | :--- | :--- |
-| 1 | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) | `card` |
-| 2 | 📱 Push aufs Handy (mit Antwort-Knöpfen) | `push` |
-| 3 | 📢 Ansagen auf Echo & Benutzernamen | `announce` |
-| 4 | 🔊 Vorlesen (Stimme & Lautsprecher) | `read_aloud` |
-| 5 | 🔔 Türklingel-Bild & Liveansicht | `doorbell` |
-| 6 | Kameras | `cameras` |
-| 7 | 📝 Transkription (Untertitel & Sprachnachrichten) | `transcription` |
-| 8 | 🤖 KI-Assistent (Zusammenfassung & Protokolle) | `ai` |
-| 9 | Wochenrückblick | `weekly_review` |
-| 10 | 📊 Anrufbuch & Statistik | `statistics` |
-| 11 | ✈️ Messenger: Telegram (eigenes Konto) | `telegram` |
-| 12 | 🟢 Messenger: WhatsApp (gekoppeltes Gerät) | `whatsapp` |
-| 13 | 💬 Messenger: Signal (neue Nummer oder gekoppeltes Gerät) | `signal` |
-| 14 | 🟩 Messenger: Matrix (beliebiger Homeserver, auch Bridges) | `matrix` |
-| 15 | 🎮 Messenger: Discord (eigener Bot) | `discord` |
-| 16 | Xplora-Freigaben | `xplora_access` |
-| 17 | ☎️ Festnetz (FRITZ!Box über die App Telefon) | `phone` |
-| 18 | 🌐 Fernverbindung & Raum-Code (für Fortgeschrittene) | `remote` |
-| 19 | 🛡️ Datenschutz & Speicherdauer | `privacy` |
+Wähle einen der acht Bereiche anhand seines Symbols und dann eine Seite. **Telefon** und **Freunde & Fernzugriff** öffnen direkt ein Formular. ✅ bedeutet aktiv oder eingerichtet, – bedeutet aus oder nicht eingerichtet.
 
----
+**↩ Zurück** im Untermenü führt zum Hauptmenü. Im Formular ist der Schalter standardmäßig aus. Schalte ihn ein, um nach dem Speichern im Menü zu bleiben. Ohne den Schalter endet der Dialog nach dem Speichern. Schließe mehrstufige Eingaben wie die Telegram-Anmeldung zuerst ab. **✅ Fertig** beendet den Dialog. Bereits gespeicherte Änderungen bleiben erhalten.
+
+Unter **Erweitert** findest du die Mitschrift des Türassistenten, den Ansagetext für Konferenzen, die Telefon-Ports und die Telegram-Abmeldung.
+
+| Hauptmenü | Seiten und Schritt-IDs |
+| --- | --- |
+| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 👶 Babyphone (experimentell) (`babyphone`) · 🛟 Großeltern-Netz (Beta) (`family_alerts`) · 📷 Kameras (`cameras`) |
+| 🔔 Benachrichtigungen & Ansagen | 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`) · 📢 Ansagen auf Echo & Benutzernamen (`announce`) · 🔊 Vorlesen (Stimme & Lautsprecher) (`read_aloud`) |
+| 🚪 Türklingel | 🔔 Türklingel-Bild & Liveansicht (`doorbell`) · 🤖 KI-Türassistent (`door_assistant`) |
+| 💬 Messenger | ✈️ Telegram (eigenes Konto) (`telegram`) · 🟢 WhatsApp (gekoppeltes Gerät) (`whatsapp`) · 💬 Signal (neue Nummer oder gekoppeltes Gerät) (`signal`) · 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`) · 🎮 Discord (eigener Bot) (`discord`) · 🧒 Kinder-Messenger (`child_messenger`) · ⌚ Xplora-Freigaben (`xplora_access`) |
+| 📞 Telefon | ☎️ Festnetz (FRITZ!Box über die App Telefon) (`phone`) |
+| 🌍 Freunde & Fernzugriff | 🌐 Fernverbindung & Raum-Code (für Fortgeschrittene) (`remote`) |
+| 🤖 KI & Mitschrift | 📝 Transkription (Untertitel & Sprachnachrichten) (`transcription`) · 🤖 KI-Assistent (Zusammenfassung & Protokolle) (`ai`) · 📅 Wochenrückblick (`weekly_review`) |
+| 🔒 Datenschutz & Statistik | 🛡️ Datenschutz & Speicherdauer (`privacy`) · 📊 Anrufbuch & Statistik (`statistics`) |
+| ✅ Fertig | — |
 
 ## 1. 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`)
 
-> Wo soll die Karte erscheinen? Am einfachsten ist eine eigene Seite in der Seitenleiste. Du kannst die Karte auch oben in eine Ansicht eines deiner … Dashboards einfügen. Angeboten werden nur Dashboards, die in der Oberfläche bearbeitet werden; YAML-Dashboards und die automatische Übersicht bleiben unangetastet. Das lässt sich später in den Optionen ändern.
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Ort** (`place`) | Eigene Seite in der Seitenleiste. Ist sie bereits aktiv, ist ihre Entfernung vorausgewählt. | Richtet die Seitenleistenseite ein, entfernt sie oder fügt die Karte in ein in der Oberfläche bearbeitbares Dashboard ein. Mit **Nein, die Karte füge ich selbst ein** bleibt die Platzierung wie bisher. |
 
-* **Ort** (`place`)
+### Ansicht wählen (`card_view`)
 
-### Folgeschritt: Ansicht wählen (`card_view`)
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Ansicht** (`view`) | Erste verfügbare Ansicht | Erscheint nach Auswahl eines Dashboards. Fügt die Karte oben in der gewählten Ansicht ein, bei einer Abschnittsansicht als eigenen Abschnitt. |
 
-> Die Karte kommt oben in diese Ansicht (bei Ansichten mit Abschnitten als eigener Abschnitt).
+<a name="2-erreichbarkeit-auf-allen-ha-seiten-reachability"></a>
 
-* **Ansicht** (`view`)
+## 2. 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`)
 
----
+**🧪 Experimentell** · Passive Stationen und Erreichbarkeit auf allen HA-Seiten
 
-## 2. 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`)
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Geräte automatisch als Station anmelden, sobald Home Assistant geöffnet wird** (`auto_register`) | Aus | Zeigt das Gerät im Reiter **Chat**, sobald eine HA-Seite offen ist. Mehrere Tabs ergeben nur eine Station. Die Anmeldung allein aktiviert weder Anrufe noch das Mikrofon. |
+| **ChatAssistant auf Seiten ohne Karte erlauben** (`global_reachability`) | An | Damit es auch dort klingelt, aktiviere auf dem gewünschten Gerät in den Karteneinstellungen zusätzlich **Auf allen HA-Seiten**. |
 
-> Bei einem Anruf bekommt das Handy eine Push der Home-Assistant-App. Ein Tipp öffnet ChatAssistant. Die Knöpfe schicken dem Anrufer eine kurze Antwort und lehnen ab, z. B. „Bin einkaufen“. Bleibt ein Anruf unbeantwortet, wird daraus „Verpasster Anruf“ mit **Zurückrufen**.
->
-> Android zeigt höchstens drei Knöpfe: die erste Antwort, **Antworten …** (eigener Text) und **Ablehnen**. Auf dem iPhone lange drücken, dann erscheinen alle.
+Gehe in der Karte zu **Einstellungen → Anrufe & Ton**. Tippe neben **Auf allen HA-Seiten** auf **Öffnen**. Die Zeile zeigt **Aus** oder **An** mit den ausgewählten Benachrichtigungen.
 
-* **Handys** (`push_targets`): Geräte mit der Home-Assistant-App. Keins gewählt = keine Push. 🌍 Verlässt das Haus: Anrufer- und Gerätename gehen über den Push-Dienst von Apple bzw. Google aufs Handy. Ohne Namen: Datenschutz → anonymisieren.
-* **Nur die Handys der angerufenen Person** (`push_own_user_only`): Beim Anruf an eine persönliche Station erhält nur der angemeldete Benutzer die Push auf seinem gewählten Handy. Stationen ohne angemeldeten Benutzer (z. B. Wandtablet) und Rundumrufe schicken an alle gewählten Handys.
-* **Push bei** (`push_events`): „Verpasster Anruf“ braucht das Anrufbuch (Optionen → Anrufbuch & Statistik).
-* **Antwort-Knöpfe (eine pro Zeile)** (`push_replies`): Bis zu 10 Antworten, je höchstens 60 Zeichen. Der Anrufer sieht sie als „⚡ Schnellantwort: …“.
+Aktiviere **Auf diesem Gerät einschalten** und wähle, was auf Seiten ohne Karte erscheinen soll. **Festnetz** ist nur bei eingerichtetem Festnetz verfügbar. Unter **Anruf auf anderen Seiten** wechselst du zwischen der kleinen Karte oben rechts und Vollbild. Änderungen gelten sofort. Schließe den Dialog mit **×** oder **Esc**.
 
----
+| Anrufe & Ton | Auf allen HA-Seiten |
+| --- | --- |
+| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_calls_settings_mobile.png" alt="Die Zeile zeigt die aktive Auswahl und den Knopf Öffnen" width="300"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_reachability_mobile.png" alt="Geräteeinstellungen für Türklingel, Anrufe, Konferenzen und Nachrichten" width="300"> |
 
-## 3. 📢 Ansagen auf Echo & Benutzernamen (`announce`)
+Unter **Auf allen HA-Seiten** kannst du pro Gerät auch **Neue Nachrichten** einschalten. Dann erscheinen auf Seiten ohne Karte der Absender und die erste Zeile. Tippe auf den Hinweis, um den Chat zu öffnen. Die Vorschau ist standardmäßig aus.
 
-> Bei einem Anruf kann ChatAssistant auf ausgewählten Echo-Geräten ansagen, wer anruft (über die Integration Alexa Media Player).
->
-> Platzhalter im Text: **{anrufer}** (z. B. „Windows-PC (Demo)“), **{ziel}** (angerufenes Gerät oder „alle“), **{art}** („Anruf“ oder „Videoanruf“).
+Eine passive Station nimmt auch am Rundruf nicht teil. Änderungen am Gerätenamen erscheinen in der Stationsliste.
 
-* **Benutzernamen neben dem Gerätenamen zeigen** (`show_user_name`): Zeigt z. B. „Windows-PC (Demo)“: in der Stationsliste, beim Anruf, im Chat und in Protokollen. Der Name kommt vom angemeldeten Home-Assistant-Benutzer.
-* **Echo-Geräte für Ansagen** (`announce_echos`): Leer = keine Ansagen. Angesagt wird, solange es klingelt; wer vorher abnimmt oder ablehnt, unterbricht nichts. 🌍 Verlässt das Haus: Der Ansagetext mit dem Namen des Anrufers geht an Amazon.
-* **Text bei Anrufen** (`announce_text`): Standard: {art} von {anrufer} für {ziel}
-* **Text bei Hauskonferenz** (`announce_conference_text`): Wird gesagt, wenn jemand als Erster die Hauskonferenz startet.
-* **Ruhezeit von** (`announce_quiet_from`): In diesem Zeitraum wird nicht angesagt. Leer = keine Ruhezeit.
-* **Ruhezeit bis** (`announce_quiet_to`): Darf über Mitternacht gehen, z. B. 22:00 bis 07:00.
+<a name="3-bildschirmfreigabe-screen_share"></a>
 
----
+## 3. 🖥️ Bildschirmfreigabe (`screen_share`)
 
-## 4. 🔊 Vorlesen (Stimme & Lautsprecher) (`read_aloud`)
+**🧪 Experimentell** · Für Hausanrufe und Videoanrufe mit Freunden gelten dieselben Voraussetzungen.
 
-> Ungelesene Chats und einzelne Nachrichten vorlesen lassen. Auf dem eigenen Gerät immer möglich; hier ausgewählte Echos und Lautsprecher erscheinen zusätzlich als Ausgabe. Für Echos und Lautsprecher gilt die Ruhezeit aus „Ansagen“.
+| Gerät oder App | Bildschirm teilen | Ton mitschicken |
+| --- | --- | --- |
+| Chrome am PC über HTTPS | Ja | Optional, ab Werk aus |
+| Edge, Firefox oder Safari am Desktop über HTTPS | Ja | Nein |
+| HA-App für iOS oder Android, Handy-Browser | Nur zuschauen | Nein |
+| HA-App am Mac | Ungetestet | Ungetestet |
 
-* **Stimme (Sprachausgabe)** (`read_tts_engine`): Leer = Home Assistant Cloud (Nabu Casa), sonst der erste TTS-Dienst. Für eine lokale Stimme Piper (Wyoming) einrichten und hier wählen. Echos sprechen immer mit der Alexa-Stimme. 🌍 Verlässt das Haus: Vorgelesene Nachrichten gehen bei Home Assistant Cloud an Nabu Casa, bei Echos an Amazon; Piper bleibt lokal.
-* **Echos und Lautsprecher zum Vorlesen** (`read_targets`): Echos laufen über Alexa Media Player, andere Lautsprecher über die gewählte Stimme.
-* **Lange Nachricht ab** (`read_long_chars`): Längere Nachrichten werden in der Sammel-Ansage nur angelesen; einzeln vorgelesen immer komplett.
-* **In Gruppen den Absender nennen** (`read_sender`)
-* **Stummgeschaltete Chats überspringen** (`read_skip_muted`)
+Ist die Freigabe eingeschaltet, bleibt der Knopf bei fehlender Berechtigung, unsicherer Verbindung oder ungeeignetem Gerät ausgegraut. Tippe darauf, um den Grund und Hinweise zur Abhilfe zu sehen. Bei vollständig ausgeschalteter Freigabe ist der Knopf ausgeblendet.
 
----
+Home Assistant prüft vor jeder Freigabe die Berechtigung. Was du zeigst, wählst du beim [Teilen in der Anrufleiste](Dashboard-Karten-und-Bedienung#bildschirm-teilen) im Browser aus.
 
-## 5. 🔔 Türklingel-Bild & Liveansicht (`doorbell`)
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Hausanrufe** (`local`) | An | Erlaubt die Freigabe im eigenen Haus. |
+| **Gespräche mit externen Freunden und Gästen** (`external`) | An | 🌍 Erlaubt die Freigabe an Teilnehmer außerhalb des Hauses. |
+| **Wer darf teilen?** (`access`) | Alle | Beschränke die Freigabe auf **Nur Admins** oder **Ausgewählte HA-Benutzer**. |
+| **Ausgewählte HA-Benutzer** (`users`) | Keine | Wähle hier die Konten aus, die bei dieser Einschränkung teilen dürfen. |
+| **Qualität** (`quality`) | Scharf (1080p, 15 fps) | **Scharf (1080p, 15 fps)** eignet sich für Text, **Flüssig (720p, 30 fps)** für Bewegung. |
+| **Ton mitschicken** (`audio`) | Aus | Erlaubt Ton nur in Chrome am PC. Teile einen anderen Tab als den Anruf, um Rückkopplungen zu vermeiden. |
 
-> Pro Türklingel wird ein Profil angelegt. ChatAssistant kann Kameras, passende Klingelsignale, Ereignisbilder und Herstellerprofile automatisch vorschlagen.
+### 👶 Babyphone (experimentell) (`babyphone`)
 
-* **Türklingel zum Einrichten** (`profile_action`)
+[Babyphone einrichten und bedienen](Babyphone)
 
-### Folgeschritt: Kamera auswählen (`doorbell_camera`)
+Die Kamerastation prüft alle 0,5 Sekunden die letzte Sekunde Ton. Der Vorfilter (Standard 80 von 100) lässt bei höheren Werten auch leisere Geräusche durch. YAMNet wertet lokal den höchsten Wert für Babyweinen, Schluchzen oder Wimmern aus. Für die Empfindlichkeit gelten die Schwellen 0,30 (niedrig), 0,20 (mittel, Standard) und 0,15 (hoch).
 
-> Erkannte Kamerageräte stehen zuerst. Eine Home-Assistant-Kamera kann direkt genutzt werden; go2rtc bleibt ein optionaler Schnellpfad.
+Für einen Alarm müssen standardmäßig zwei getrennte Sekunden innerhalb der letzten drei Sekunden die Schwelle erreichen. Überlappende Treffer zählen nur einmal. Die Mindestdauer beträgt mindestens zwei Sekunden und lässt jeweils eine weitere Sekunde für Atempausen zu. Nur wenn das Laden oder die Auswertung scheitert, greift der reine Lautstärkealarm. Modell und Laufzeit kommen beim Start von der eigenen HA-Instanz. Die Erkennung kann Geräusche verwechseln oder Weinen überhören.
 
-* **Kamera** (`doorbell_camera_entity`)
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Frigate-Modus** (`mode`) | Aus | **Browseralarme bestätigen** erfordert beim Browseralarm einen eingeschalteten Sensor. **Zusätzlich eigenständig auslösen** meldet auch jeden Wechsel von aus auf an außerhalb der gemeinsamen Alarmpause. |
+| **Audio-Binärsensor** (`sensor`) | Keiner | Wähle für beide Modi einen `binary_sensor` für das gewünschte Geräusch. Die Auswahl gilt für alle Babyphones. |
 
-### Folgeschritt: Türklingel-Profil (`doorbell_edit`)
+Im eigenständigen Modus bleiben bei Verbindungsabbruch nur die Alarmwege aktiv. Es gibt dann keinen Videostream. Die erneute Anmeldung der Kamerastation, ein [Dienststopp](Dienste-und-Ereignisse#chatassistantbabyphone) oder das Neuladen beendet diese Alarmbereitschaft. Meldungen und das Attribut `source` des optionalen Geräuschsensors zeigen den Auslöser während des Alarms an (`yamnet`, `level` oder `frigate`).
 
-> Nur die Fähigkeiten auswählen, die diese Türklingel wirklich hat. Standard ist eine HA-Kamera plus Event- oder Binärsensor als Klingelsignal.
+### 🛟 Großeltern-Netz (Beta) (`family_alerts`)
 
-* **Profil aktiv** (`enabled`)
-* **Name der Türklingel** (`name`)
-* **Herstellerprofil** (`adapter`)
-* **Klingel-Entität** (`trigger_entity`): Wenn möglich eine Event-Entität wählen. Binärsensoren reagieren auf den gewählten Klingelzustand.
-* **Klingel-Typ** (`trigger_kind`)
-* **Klingel-Zustand** (`trigger_state`)
-* **Event-Typ** (`trigger_event_type`): Exakten Wert aus den event_types der Event-Entität übernehmen; nur für beliebiges Event leer lassen.
-* **Kamera-Entität** (`camera_entity`). Universelle Livequelle. Der Player liest direkt die Home-Assistant-Kamera.
-* **Ereignisbild** (`image_entity`): Schnelle Posterquelle. Fallback ist der Kamera-Proxy.
-* **go2rtc-Streamname (optional)** (`stream`): Erweiterter go2rtc-Override; für direkte HA-Kamera leer lassen.
-* **Stream vorbereiten per Skript (optional)** (`prepare_script`): Optionale Alternative zum Herstelleradapter. Darf den Stream wecken, aber kein Schloss öffnen.
-* **Türöffner-Skript (optional)** (`unlock_script`): Nur ein dashboard-sicheres Skript. Es muss Impulsdauer, Absicherung und Protokollierung selbst enthalten.
-* **Overlay schließen nach** (`timeout_s`)
-* **Nur diese Stationen (leer = alle offenen Stationen)** (`target_stations`): Leer lassen, um alle aktuell verbundenen lokalen Stationen zu erreichen.
-* **Dieses Profil löschen** (`delete`): Nur das Profil wird entfernt; Kamera und Integration bleiben bestehen.
-* **Push aufs Handy (Companion-App)** (`notify_targets`): Kommt auch an, wenn keine HA-Seite offen ist: Ereignisbild, Live-Kamera beim langen Drücken, zeitkritisch.
-* **Knopf „Tür öffnen“ in der Push-Nachricht** (`notify_unlock`): Nur mit Türöffner-Skript. Das iPhone verlangt vorher Entsperren; gilt nur während des Klingelns (max. 3 Minuten).
+[Einrichtung Schritt für Schritt](Freunde-und-Remote-Verbindungen#großeltern-netz-beta)
 
----
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Gemeinsamer HA-Freund** (`friend`) | Keiner | Der Haushalt am anderen Ende. Er muss als gemeinsamer Freund verbunden sein. |
+| **Von diesem Freund empfangen** (`receive`) | Aus | Nimmt Hilfe- und Rauchmeldungen an. |
+| **Alarmmeldungen laut zustellen** (`loud`) | An | Umgeht die Ruhezeit. Braucht ausgewählte Handys oder die Echo-Ansage. |
+| **Handys für kritische Meldungen** (`phones`) | Keine | 🌍 Meldung über Apple oder Google. |
+| **Alarm auf Echo ansagen** (`announce`) | Aus | 🌍 Alexa nennt die Alarmart ohne Namen. |
+| **An diesen Freund senden** (`send`) | Aus | Meldet den Wechsel der folgenden Sensoren von aus auf an. |
+| **Hilfe-Knopf** (`help`), **Rauchmelder** (`smoke`) | Keiner | Je ein `binary_sensor`. |
 
-## 6. Kameras (`cameras`)
+## 4. 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`)
 
-- **Kamera hinzufügen** (`camera_add`). Wähle eine Kamera (`camera_entity`), einen Namen für den Reiter (`name`) und bei Bedarf einen go2rtc-Stream (`stream`).
-- **Kamera bearbeiten oder entfernen** (`camera_choose` / `camera_choose_edit`). Wähle den Reiter (`camera_id`), ändere dieselben Felder oder entferne ihn (`delete`). Siehe [Kamera-Reiter](Türklingel#kamera-reiter).
+Ein Tipp auf eine Anrufmeldung öffnet ChatAssistant. Eine Schnellantwort sendet Text und lehnt den Anruf ab. Für verpasste Anrufe gibt es **Zurückrufen**. Android zeigt höchstens drei Knöpfe. Unter iOS die Meldung gedrückt halten, um alle Knöpfe zu sehen.
 
-## 7. 📝 Transkription (Untertitel & Sprachnachrichten) (`transcription`)
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Handys** (`push_targets`) | Keine | Wählt Geräte mit der Home-Assistant-Companion-App. Ohne Auswahl gibt es keine Push-Meldungen für Anrufe. 🌍 Anrufer- und Gerätenamen können über Apple oder Google übertragen werden. Anonymisierung ist unter Datenschutz verfügbar. |
+| **Nur die Handys der angerufenen Person** (`push_own_user_only`) | An | Bei persönlichen Stationen geht die Meldung nur an ausgewählte Handys des angerufenen Benutzers. Rundumrufe und Stationen ohne angemeldeten Benutzer melden an alle ausgewählten Handys. |
+| **Push bei** (`push_events`) | **Eingehendem Anruf** und **Verpasstem Anruf** | Bestimmt, wann eine Meldung verschickt wird. Meldungen bei verpassten Anrufen benötigen das Anrufbuch. |
+| **Antwort-Knöpfe (eine pro Zeile)** (`push_replies`) | „Geht gerade nicht“, „Bin einkaufen“, „Bin unterwegs“, „Rufe gleich zurück“ | Legt die Schnellantworten fest. Bis zu 10 Zeilen mit je höchstens 60 Zeichen. |
+| **Xplora-Nachrichten melden** (`xplora_notify`) | Aus | Meldet neue Nachrichten von Xplora-Uhren außerhalb der Ruhezeit für Echo-Ansagen. Der Benutzer des Handys muss den Uhrenchat lesen dürfen und erhält keine Meldung, solange er ihn geöffnet hat. |
+| **Handys für Xplora-Nachrichten** (`xplora_notify_targets`) | Keine | Wähle die Handys mit Companion-App unabhängig von den Anrufmeldungen aus. Ohne Auswahl erhält kein Handy Xplora-Meldungen. 🌍 Uhrenname und Nachrichtentext können über Apple oder Google laufen. Unter **Datenschutz** kannst du beides ausblenden. |
 
-> ChatAssistant schreibt mit, was gesagt wird: Live-Untertitel in Anrufen und den Text von Sprachnachrichten. Dafür nutzt es die Spracherkennung von Home Assistant (Home Assistant Cloud, Whisper …), dieselbe wie Assist.
->
-> … Aktuell: **…**, Sprache **…**.
+## 5. 📢 Ansagen auf Echo & Benutzernamen (`announce`)
 
-* **Untertitel in Anrufen** (`call_transcription`): „Nur Home Assistant“: Untertitel nur mit eingerichteter Spracherkennung, sonst aus. „Automatisch“ und „Browser“ nutzen sonst die Spracherkennung des Browsers. 🌍 Verlässt das Haus: Chrome und Edge schicken dafür das Mikrofon-Audio an Google bzw. Microsoft.
-* **Spracherkennung** (`stt_engine`): Leer = die Spracherkennung deiner bevorzugten Assist-Pipeline. 🌍 Verlässt das Haus: Bei Home Assistant Cloud geht das Audio an Nabu Casa; Whisper bleibt lokal.
-* **Sprache** (`stt_language`): z. B. de-DE. Leer = Sprache der Assist-Pipeline bzw. von Home Assistant.
-* **Eingehende Sprachnachrichten automatisch abschreiben** (`voice_auto_transcribe`): Der Text erscheint unter der Sprachnachricht. Aus: auf 📝 an der Sprachnachricht tippen.
-* **Gesprächsprotokolle speichern** (`save_transcripts`): Was im Gespräch gesagt wurde, wird als Textdatei in /config/chatassistant/transcripts gespeichert (die neuesten 200), auch für bewusst eingeschaltete FRITZ!Box- und SIP-Festnetzgespräche. Audio wird nicht gespeichert. Im Anrufverlauf öffnet sich das Protokoll über „Protokoll“. Aus: der Text steht für zugelassene automatische KI-Zusammenfassungen zur Verfügung.
+Für beide Ansagetexte stehen `{anrufer}` (Anrufer), `{ziel}` (Zielgerät oder alle) und `{art}` (Anrufart) als Platzhalter zur Verfügung.
 
----
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Benutzernamen neben dem Gerätenamen zeigen** (`show_user_name`) | An | Ergänzt den Gerätenamen in Stationsliste, Anrufen, Chats und Protokollen um den Namen des angemeldeten Home-Assistant-Benutzers. |
+| **Echo-Geräte für Ansagen** (`announce_echos`) | Keine | Wählt Echo-Geräte über Alexa Media Player für Ansagen während des Klingelns. 🌍 Der Ansagetext geht an Amazon. |
+| **Text bei Anrufen** (`announce_text`) | `{art} von {anrufer} für {ziel}` | Legt die Echo-Ansage bei Anrufen fest. Ein leerer Text stellt die Vorlage wieder her. |
+| **Text bei Hauskonferenz** (`announce_conference_text`) | `{anrufer} startet eine Hauskonferenz` | Legt die Echo-Ansage beim Start der Hauskonferenz fest. Ein leerer Text stellt die Vorlage wieder her. |
+| **Ruhezeit von** (`announce_quiet_from`) | Leer | Legt den Beginn des Zeitraums fest, in dem Ansagen und das Vorlesen auf Echo-Geräten und Lautsprechern pausieren. Die Ruhezeit braucht eine Start- und eine Endzeit. |
+| **Ruhezeit bis** (`announce_quiet_to`) | Leer | Legt das Ende der Ruhezeit fest. Der Zeitraum kann über Mitternacht reichen. |
+| **Xplora-Textnachrichten ansagen** (`xplora_announce`) | Aus | Liest neue Textnachrichten von Xplora-Uhren außerhalb der Ruhezeit auf den ausgewählten Echos vor. 🌍 Uhrenname und Nachrichtentext können an Amazon gehen. Unter **Datenschutz** kannst du beides durch einen allgemeinen Hinweis ersetzen. |
+| **Lautstärke nach Uhrzeit** (`announce_volume_enabled`) | Aus | Passt die Lautstärke für Ansagen auf den ausgewählten Echos vorübergehend an. 🌍 Amazon erhält die Lautstärkebefehle. |
 
-## 8. 🤖 KI-Assistent (Zusammenfassung & Protokolle) (`ai`)
+### 📢 Ansagen & Namen → Lautstärke nach Uhrzeit
 
-> Welcher Assistent Anrufe zusammenfasst und Protokolle auswertet (Zusammenfassung, Aufgaben, Brainstorm). Der eingebaute Home-Assistant-Assistent kennt nur Gerätebefehle; bitte eine KI wie Google AI, OpenAI oder Anthropic wählen. Läuft der Assistent in der Cloud, verlässt der Text dafür das Haus.
+**🧪 Experimentell** · Aktiviere die Option und gehe auf **Weiter**. In der Vorschau kannst du den Zeitplan und die Ausnahmen bearbeiten. Bestätige deine Änderungen am Ende mit **💾 Speichern**.
 
-* **KI-Assistent** (`conversation_agent`): Wird im Protokoll-Dialog vorgewählt und für Zusammenfassungen genutzt. 🌍 Verlässt das Haus: Die Mitschrift geht an diesen Assistenten. Bei einem Cloud-Dienst (z. B. Google AI, OpenAI) landet sie dort. Bei einem lokal eingerichteten Assistenten wie Ollama bleibt sie im Heimnetz.
-* **Anrufe automatisch zusammenfassen** (`ai_summary_enabled`): Nach einem Anruf mit Mitschrift schreibt der Assistent eine kurze Zusammenfassung. Ab Werk aus. 🌍 Verlässt das Haus: die ganze Mitschrift, wenn der Assistent ein Cloud-Dienst ist.
-* **Anweisung für die Zusammenfassung** (`ai_prompt`): Was der Assistent mit der Mitschrift eines Anrufs tun soll.
-* **Automatische Brainstorm-Vorschläge** (`brainstorm_auto_suggestions`). Ab Werk aus. Erfordert den Brainstorm-Datenschutzmodus, einen unterstützten Assistenten und die Zustimmung zur Auswertung.
+#### 🕒 Zeitplan ändern (`announce_schedule`)
 
----
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Lautstärke am Tag** (`announce_volume_day`) | 6 | Tageswert auf der Echo-Skala bis 10. |
+| **Niedrigste Lautstärke** (`announce_volume_min`) | 3 | Untergrenze für Ansagen, höchstens so hoch wie der Tageswert. |
+| **Erstmals leiser um** (`announce_volume_start`) | 18:00 | Erste Absenkung außerhalb der Ruhezeit, danach stündlich eine Stufe bis zur Untergrenze. |
 
-## 9. Wochenrückblick (`weekly_review`)
+Mit diesen Werten hörst du Ansagen ab 18 Uhr auf Stufe 5, ab 19 Uhr auf 4 und ab 20 Uhr auf 3. Während der Ruhezeit pausieren Ansagen. Ohne Ruhezeit gilt ab Mitternacht wieder der Tageswert.
 
-- **Wochenrückblick aktivieren** (`weekly_review_enabled`). Ab Werk aus. Wertet gespeicherte Protokolle der letzten sieben Tage aus.
-- **Wochentag und Uhrzeit** (`weekly_review_day`, `weekly_review_time`). Standard Sonntag, 18 Uhr, in der Home-Assistant-Zeitzone.
-- **KI-Assistent** (`weekly_review_agent`). Ein unterstützter Conversation-Agent ohne Gerätesteuerung. Siehe [Wochenrückblick](Transkription-Protokolle-und-KI#wochenrückblick).
+Mit Zeitplan erhalten nur inaktive, nicht stummgeschaltete Einzelgeräte mit regelbarer Lautstärke über null Ansagen. Danach stellt ChatAssistant die vorherige Lautstärke wieder her. Bei Verbindungsabbruch kann der geänderte Pegel bestehen bleiben.
 
-## 10. 📊 Anrufbuch & Statistik (`statistics`)
+#### 🔕 Ausnahmen & Echo-Lautstärke (`announce_exceptions`)
 
-> Home Assistant schreibt jeden Anruf mit (wer, wann, wie lange, angenommen oder verpasst). Die Anrufliste ist dann auf allen Geräten gleich, und die Karte zeigt einen Reiter **Statistik**. Alles bleibt lokal in Home Assistant.
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Immer mit Tageslautstärke** (`announce_volume_exceptions`) | Keine | Wähle Audioanrufe, Videoanrufe, Hauskonferenzen oder Xplora-Nachrichten aus. Für diese Ansagen gilt auch abends die Tageslautstärke des jeweiligen Echos. Die Ruhezeit bleibt bestehen. |
+| **Echo bearbeiten** (`echo`) | Keine Vorauswahl | Wähle eines der für Ansagen eingerichteten Echos, um seine Lautstärke anzupassen. Ohne Auswahl kehrst du zur Vorschau zurück. |
 
-* **Anrufbuch führen** (`call_log_enabled`): Aus: Es wird nichts gespeichert, der Reiter Statistik verschwindet auf allen Geräten.
-* **Einträge aufbewahren** (`call_log_days`): Ältere Einträge werden automatisch gelöscht. 0 = unbegrenzt.
-* **Wer sieht welche Anrufe** (`call_log_visibility`): Administratoren sehen immer alle Anrufe.
-* **Messenger-Nachrichten zählen** (`message_stats_enabled`): Zählt ab jetzt empfangene und gesendete Nachrichten pro Chat und Tag (Telegram, WhatsApp, Signal, Matrix, Discord). Gespeichert werden nur Zahlen und Chatnamen, nie Texte. Sichtbar für Administratoren im Reiter Statistik.
-* **Statistik-Sensoren** (`stats_sensors`): Legt am Hub-Gerät Sensoren an: Gesprächszeit heute und im Monat, verpasste Anrufe heute und mit dem Zähler die Nachrichten heute. Für Dashboards und Automationen.
-* **Alle gespeicherten Einträge jetzt löschen** (`call_log_clear`): Löscht beim Speichern einmalig das ganze Anrufbuch. Lässt sich nicht rückgängig machen.
+#### Echo-Lautstärke (`announce_echo`)
 
----
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Eigene Werte verwenden** (`custom`) | Aus | Aktiviert eigene Werte für dieses Echo. Schalte die Option aus, um die eigenen Werte zu löschen und wieder die gemeinsamen zu verwenden. Die Startzeit bleibt für alle Echos gleich. |
+| **Lautstärke am Tag** (`announce_volume_day`) | Gemeinsamer Tageswert (ab Werk 6) | Legt die Tageslautstärke dieses Echos auf einer Skala von 1 bis 10 fest. |
+| **Niedrigste Lautstärke** (`announce_volume_min`) | Gemeinsame Untergrenze (ab Werk 3) | Begrenzt die abendliche Absenkung für dieses Echo. Wähle eine Stufe zwischen 1 und dem Tageswert des Geräts. |
 
-## 11. ✈️ Messenger: Telegram (eigenes Konto) (`telegram`)
+## 6. 🔊 Vorlesen (Stimme & Lautsprecher) (`read_aloud`)
 
-> Telegram mit deinem eigenen Konto – wie die App am Handy: alle Chats, Gruppen und Verlauf im eigenen Reiter der Karte.
->
-> API-ID und API-Hash bekommst du auf https://my.telegram.org unter „API development tools“. Danach schickt Telegram dir einen Login-Code in die App.
+Ungelesene Chats und einzelne Nachrichten lassen sich auch direkt auf dem Gerät vorlesen, auf dem die Karte geöffnet ist.
 
-* **Telegram-Modul aktiv** (`messenger_telegram_enabled`)
-* **API-ID** (`tg_api_id`)
-* **API-Hash** (`tg_api_hash`)
-* **Telefonnummer (mit Ländervorwahl)** (`tg_phone`)
-* **Abmelden und Sitzung löschen** (`tg_logout`): Entfernt die Anmeldung von diesem Home Assistant und schaltet das Modul aus. In Telegram unter Einstellungen → Geräte siehst du die Sitzung als „Home Assistant“.
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Stimme (Sprachausgabe)** (`read_tts_engine`) | Leer | Wählt eine TTS-Stimme für gewöhnliche Lautsprecher. Ohne Auswahl verwendet ChatAssistant Home Assistant Cloud, falls eingerichtet, sonst die erste verfügbare TTS-Stimme. Echos verwenden Alexa. 🌍 Bei Cloud-TTS geht der Text an den Anbieter. Mit lokalem Piper bleibt er im Heimnetz. |
+| **Echos und Lautsprecher zum Vorlesen** (`read_targets`) | Keine | Fügt Echo-Geräte über Alexa Media Player und andere Media-Player zur Auswahl der Vorlese-Ausgaben hinzu. Für diese Geräte gilt die Ruhezeit aus **Ansagen auf Echo & Benutzernamen**. |
+| **Lange Nachricht ab** (`read_long_chars`) | 300 Zeichen | Kürzt lange Nachrichten beim Sammel-Vorlesen. Einzelne Nachrichten werden vollständig vorgelesen. Einstellbar von 80 bis 2.000 Zeichen. |
+| **In Gruppen den Absender nennen** (`read_sender`) | An | Liest in Gruppenchats den Absender mit vor. |
+| **Stummgeschaltete Chats überspringen** (`read_skip_muted`) | An | Lässt stummgeschaltete Chats beim Sammel-Vorlesen aus. |
+| **Messenger per Sprache (Assist)** (`voice_messages`) | Aus | Nachrichten [per Assist](Messenger-Module#messenger-per-sprache-experimentell) senden und vorlesen lassen. ⚠️ Gilt für alle, die mit einem Assist-Gerät sprechen. |
+| **Vor dem Senden nachfragen** (`voice_confirm`) | An | Assist liest die Nachricht vor und wartet auf „senden“ oder „nicht senden“. |
 
-### Folgeschritt: Telegram-Login-Code (`telegram_code`)
+<a name="5--türklingel-bild--liveansicht-doorbell"></a>
 
-> Telegram hat dir einen Code geschickt – meist als Nachricht vom Konto „Telegram“ in der App. Gib ihn hier ein.
+## 7. 🔔 Türklingel-Bild & Liveansicht (`doorbell`)
 
-* **Login-Code** (`code`)
+Richte für jede Türklingel ein Profil ein. Der Assistent kann das Klingelsignal, ein Ereignisbild und das Herstellerprofil anhand der Kamera vorschlagen.
 
-### Folgeschritt: Zweistufige Bestätigung (`telegram_password`)
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Türklingel zum Einrichten** (`profile_action`) | **➕ Türklingel hinzufügen** | Öffnet die Kameraauswahl für ein neues Profil oder direkt das Formular eines vorhandenen Profils. |
 
-> Dein Konto ist mit einem zusätzlichen Passwort geschützt. Gib das Telegram-Cloud-Passwort ein.
+### 🤖 KI-Türassistent (lokaler Pilot) (`door_assistant`)
 
-* **Passwort** (`password`)
+| Einstellung | Standard | Wirkung |
+| --- | --- | --- |
+| Aktiviert (`door_ai`) | Aus | Schaltet den Bereich Türklingel in den Karteneinstellungen für Administratoren frei. |
+| Assist-Pipeline (`door_pipeline`) | Keine | Wählt die lokale Sprachverarbeitung. Ohne passende Pipeline kann kein Gespräch starten. |
+| Mitschrift (`door_keep`) | Aus | Zeigt die lokale Ersatzbenachrichtigung für höchstens 24 Stunden. Telegram wird separat freigegeben. |
 
----
+1. Wähle in den Integrationsoptionen **🤖 KI-Türassistent** und eine eigene lokale Assist-Pipeline. Sie braucht Wyoming für Erkennung und Ausgabe sowie Ollama ohne Gerätezugriff oder Werkzeuge. Prüfe, dass alle drei Dienste lokal laufen. Aktiviere den Assistenten ausdrücklich.
+2. Öffne als Administrator in der Karte **Einstellungen → Türklingel**. Trage unter **Infos für die Tür** pro Zeile eine vollständige öffentliche Antwort ein. Lege ebenso die **Kurztexte** fest. Beide Listen erlauben je zwölf Zeilen mit höchstens 200 Zeichen. Aktiviere den Schalter und speichere. Die Einstellungen gelten für alle Klingelprofile.
+3. Tippe bei echtem Klingeln an der Station **direkt an der Tür** auf **KI übernimmt** und erlaube den Mikrofonzugriff. Die Karte verwendet das Mikrofon und den Lautsprecher dieses Browsers. Halte die Karte offen. Eine Kamera allein stellt keinen Rückkanal bereit.
 
-## 12. 🟢 Messenger: WhatsApp (gekoppeltes Gerät) (`whatsapp`)
+Beispiele für **Infos für die Tür**
 
-> WhatsApp als gekoppeltes Gerät – wie WhatsApp Web – über die lokale App „WAHA WhatsApp (ChatAssistant)“. Nach dem Speichern erscheint im Messenger-Reiter ein QR-Code: am Handy WhatsApp → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen.
->
-> ⚠️ WAHA nutzt das inoffizielle WhatsApp-Web-Protokoll (verstößt gegen die WhatsApp-Nutzungsbedingungen, Sperre selten, aber möglich).
+```text
+Pakete bitte vor die Garage stellen.
+Bitte keine Werbung einwerfen.
+Handwerker bitte anrufen unter …
+```
 
-* **WhatsApp-Modul aktiv** (`messenger_whatsapp_enabled`)
-* **Adresse der WAHA-App** (`waha_url`): Lokale App: http://local-waha:3000
-* **API-Key der WAHA-App** (`waha_api_key`)
-* **WhatsApp-Präsenz abonnieren** (`waha_subscribe_presence`). Ab Werk aus. Fragt über WAHA Präsenz und Tippstatus für Einzelchats ab.
-* **WhatsApp abmelden (Kopplung aufheben)** (`wa_logout`)
+Der Assistent nennt sich zuerst, hört dann jeweils sechs Sekunden lang zu und wählt eine passende Zeile. Bei unbekannten Anliegen sagt er zu, sie auszurichten. Gib nur Inhalte ein, die jeder Besucher hören darf. Der Wortfilter kann indirekte Hinweise auf Anwesenheit übersehen. Ein Kurztext ersetzt eine ausstehende KI-Antwort. **Stoppen** beendet den Besuch auf allen Stationen. Die Höchstdauer ab KI-Start beträgt drei Minuten.
 
----
+**Automatische Übernahme** ist ab Werk aus. Aktiviere sie direkt in der Karte an der Tür. Damit wählst du diese eine Station für den automatischen Start 15 Sekunden nach echtem Klingeln. Halte die Karte offen und erlaube Mikrofon und Tonwiedergabe im Browser. Wähle eine Einblenddauer über 15 Sekunden. Wer vorher annimmt oder stoppt, verhindert den Start. Testklingeln, Push und das Öffnen des Fensters starten keinen Timer.
 
-## 13. 💬 Messenger: Signal (neue Nummer oder gekoppeltes Gerät) (`signal`)
+**Gegensprechen.** Tippe während der KI-Unterhaltung an einer zweiten angemeldeten Admin-Station im Zielkreis auf **Annehmen**. KI und Mitschrift enden sofort. Erlaube das Mikrofon. Zuerst hörst du den Besucher. Mit **Sprechen** und **Zuhören** wechselst du die Richtung. Schließen oder Verbindungsverlust an einer der beiden Stationen beendet das Gespräch. Ohne zweite Station oder vor KI-Start bleibt bei Annahme nur das Kamerabild.
 
-> Signal über die lokale App „Signal (ChatAssistant)“. Was möchtest du tun?
->
-> • **Neue Nummer registrieren** – die Nummer wird ein eigenes Signal-Konto von Home Assistant (keine Handy-App nötig; ein Handy, das diese Nummer in Signal nutzt, wird abgemeldet).
-> • **Mit Handy koppeln** – nach dem Speichern zeigt der Messenger-Reiter einen QR-Code: am Handy Signal → Einstellungen → Gekoppelte Geräte → ➕.
->
-> Signal speichert keinen Verlauf auf dem Server: Die Chats beginnen mit der Verbindung und werden lokal in Home Assistant gespeichert.
+**Foto und Aufbewahrung** sind separat einschaltbar und ab Werk aus. Mit Foto ruft der Assistent nach dem Hinweis und der ersten gesprochenen Antwort ein JPEG der Klingelkamera ab. Bei Stopp, fehlendem Bild oder ohne Zusammenfassungsziel entfällt das Foto. Ohne Zielchat erscheint die Zusammenfassung bei eingeschalteter Aufbewahrung als HA-Benachrichtigung für alle Nutzer mit Benachrichtigungszugriff. Sie verschwindet nach spätestens 24 Stunden, beim Neuladen oder Neustart. ChatAssistant speichert keinen Ton.
 
-* **Signal-Modul aktiv** (`messenger_signal_enabled`)
-* **Adresse der Signal-App** (`signal_url`): Lokale App: http://local-signal:8080
-* **Telefonnummer mit Ländervorwahl** (`signal_number`): Für die Registrierung nötig; beim Koppeln leer lassen.
-* **Aktion** (`signal_action`)
+**Telegram optional freigeben.** Wähle unter **Türklingel** einen in Home Assistant zugelassenen Chat eines Telegram-Bots mit Polling oder Webhook (angezeigt mit @Botname) oder lade die Chats des verbundenen Telegram-Benutzerkontos. Dafür muss das lokale Messenger-Archiv aus sein. Prüfe die Ziel-ID und wähle für jede gewünschte Besuchsart **Telegram-Zielchat**. Bei **Kein Versand** bleibt Telegram aus.
 
-### Folgeschritt: Signal: Captcha (`signal_captcha`)
+Alle Chatmitglieder sehen die laufend aktualisierte Nachricht mit Mitschrift, Kurztexten und gegebenenfalls Foto. Im Einzelchat darf der Kontakt antworten. Trage für Gruppen die numerischen Telegram-Nutzer-IDs der freigegebenen Bewohner kommagetrennt ein. Nur diese Personen dürfen an der Tür sprechen. Ein Bot zeigt die Kurztexte der aktuellen Besuchsart als Schaltflächen, ein Benutzerkonto als nummerierte Liste. Nutze **Antworten** auf genau diese Nachricht für eine Nummer wie **1** oder einen kurzen Satz. Nach einer Korrektur gelten die neuen Kurztexte. Telegram verwaltet seine eigene Aufbewahrung. Die lokale Löschung entfernt keine Telegram-Kopien.
 
-> Signal möchte sicher sein, dass ein Mensch **…** registriert.
->
-> 1. … öffnen und das Captcha lösen.
-> 2. Den Link **„Open Signal“** mit Rechtsklick (oder lange drücken) kopieren – er beginnt mit `signalcaptcha://`.
-> 3. Hier einfügen. Der Link gilt etwa eine Minute.
+#### Besuchsarten
 
-* **Captcha-Link** (`captcha`)
+Unter **Einstellungen → Türklingel → Besuchsarten** gelten die bisherigen Infos und Kurztexte für **Unbekannt**. Ein bisheriger Telegram-Zielchat bleibt dafür vorausgewählt. Aktiviere weitere Profile einzeln und trage jeweils eigene öffentliche Infos und Kurztexte ein. Bei der ersten passenden Aussage wählt der Assistent ein Profil. Im laufenden Gespräch steht die Besuchsart über der Mitschrift. Tippe auf eine andere aktive Besuchsart, um die Wahl für diesen Besuch festzulegen. Bereits verschickte Meldungen bleiben bestehen.
 
-### Folgeschritt: Signal: Bestätigungscode (`signal_verify`)
+| Profil | Erkennung und Reaktion |
+| --- | --- |
+| Termin/Physio | Wähle einen Kalender und trage Stichwörter durch Kommas getrennt ein. Dasselbe Stichwort muss im Gespräch und im Titel eines Termins mit Beginn innerhalb von ±30 Minuten vorkommen. Ganztägige Termine zählen nicht. Nach „Einen Moment, ich sage Bescheid“ kann eine Echo-Ansage folgen. |
+| Paket | Nenne Paketdienste als Stichwörter. Ein gesprochenes Paketstichwort hat Vorrang vor einem passenden Termin. Optional genügt ein passendes Frigate-Label oder ein Sendungssensor mit `on`, `heute`, `today` oder dem heutigen ISO-Datum. Trage einen öffentlichen Satz zum Ablageort ein und wähle für eine kurze Meldung Push. |
+| Einkaufsdienst | Ein Stichwort oder das tägliche Lieferfenster in HA-Ortszeit genügt. Beide Uhrzeiten angeben, auch über Mitternacht. |
+| Privatbesuch | Bei einer Vorstellung wie „Ich bin …“ vergleicht der Assistent den Namen mit HA-Personen und Telefonbuchkontakten. Er begrüßt passende Gäste mit Namen und lässt standardmäßig die Zielstationen erneut klingeln. |
+| Unbekannt | Ohne Treffer gelten die allgemeinen öffentlichen Antworten. Verwende keine Angaben zur Anwesenheit. |
 
-> Signal hat einen Code an **…** geschickt (SMS oder Anruf). Bitte hier eingeben.
+Gesprochene Hinweise haben Vorrang vor Sensoren und Zeitfenstern. Für Frigate wähle einen HA-Sensor, dessen Zustand das aktuelle Label bzw. den angelernten Namen enthält. Nur die letzten 90 Sekunden zählen. Für Gesichter zusätzlich **Frigate-Gesicht als Hinweis verwenden** aktivieren und die erlaubten angelernten Namen durch Kommas getrennt eintragen. Das ist ab Werk aus. Bei einem Gesichtshinweis bleibt die Begrüßung namenlos. Es gibt keine Stimmerkennung. Keine Zuordnung öffnet die Tür.
 
-* **Bestätigungscode** (`code`)
-* **Profilname (für deine Kontakte sichtbar)** (`profile_name`)
-* **Signal-PIN (optional, 4–20 Zeichen)** (`pin`): Schützt die Nummer davor, dass jemand anderes sie neu registriert. Gut aufbewahren.
+Externe Wege sind ab Werk aus. Push über die Companion App und Echo über Alexa Media Player senden nur die Besuchsart mit einem festen Titel. Wähle jeweils ein Ziel. Bei Wechsel zum Telegram-Chat beginnt die Weitergabe mit der auslösenden Aussage, bei manueller Wahl mit dem nächsten Gesprächsteil. Ein Wechsel weg vom Chat beendet die Weitergabe. Die Besuchsart steht auch im Titel der jeweiligen Zusammenfassung.
 
----
+### Kamera auswählen (`doorbell_camera`)
 
-## 14. 🟩 Messenger: Matrix (beliebiger Homeserver, auch Bridges) (`matrix`)
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Kamera** (`doorbell_camera_entity`) | Keine Vorauswahl | Wählt die Home-Assistant-Kamera für das neue Profil. Erkannte passende Kameras stehen zuerst. Die Auswahl füllt das nächste Formular vor. |
 
-> Dein Matrix-Konto (matrix.org oder eigener Homeserver). Räume von Bridges (Discord, Slack, IRC …) erscheinen als normale Chats.
->
-> Anmeldung mit Benutzername und Passwort oder mit einem Zugangstoken (Element: Einstellungen → Hilfe & Info → Zugriffstoken), falls dein Server nur Single Sign-on erlaubt. Das Token liegt im privaten Speicher von Home Assistant, das Passwort wird nicht gespeichert.
->
-> 🔒 Ende-zu-Ende-verschlüsselte Räume können hier nicht gelesen oder beschrieben werden; sie sind mit einem Schloss markiert.
+### Türklingel-Profil (`doorbell_edit`)
 
-* **Matrix-Modul eingeschaltet** (`messenger_matrix_enabled`)
-* **Homeserver** (`matrix_homeserver`): z. B. matrix.org – kann leer bleiben, wenn du eine volle Matrix-ID wie @name:matrix.org einträgst
-* **Matrix-ID oder Benutzername** (`matrix_user`)
-* **Passwort (nur zum Anmelden)** (`matrix_password`): Leer lassen, um die bestehende Anmeldung zu behalten.
-* **Zugangstoken (statt Passwort)** (`matrix_token`)
-* **Abmelden (dieses Gerät aus dem Konto entfernen)** (`mx_logout`)
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Profil aktiv** (`enabled`) | An für neue Profile | Aktiviert das Profil. Ein aktives Profil benötigt eine Kamera und ein gültiges Klingelsignal. |
+| **Name der Türklingel** (`name`) | Name der gewählten Kamera, ersatzweise Entitäts-ID | Benennt das Profil in der Karte und in Meldungen. |
+| **Herstellerprofil** (`adapter`) | Erkannter Hersteller, sonst `generic` | Wählt die allgemeine Home-Assistant-Anbindung oder die herstellerspezifische Vorbereitung für Eufy. |
+| **Klingel-Entität** (`trigger_entity`) | Erkannte Entität oder leer | Wählt die Event-Entität oder den Binärsensor, der das Klingeln meldet. |
+| **Klingel-Typ** (`trigger_kind`) | Erkannter Typ, sonst `binary_sensor` | Bestimmt, ob ein Entitätsereignis (`event`) oder ein Zustand des Binärsensors (`binary_sensor`) auslöst. |
+| **Klingel-Zustand** (`trigger_state`) | `on` | Legt den auslösenden Zustand eines Binärsensors fest. |
+| **Event-Typ** (`trigger_event_type`) | Erkannter Ereignistyp oder leer | Filtert Ereignisse nach einem exakten Typ aus `event_types` der Event-Entität. Leer erlaubt jeden Ereignistyp dieser Entität. |
+| **Kamera-Entität** (`camera_entity`) | Zuvor gewählte Kamera | Legt die Home-Assistant-Kamera für Livebild und Ersatz-Standbild fest. |
+| **Ereignisbild** (`image_entity`) | Erkannte Bild-Entität oder leer | Legt das Standbild zum Klingelereignis fest. Ohne Bild-Entität dient die Kamera als Quelle. |
+| **go2rtc-Streamname (optional)** (`stream`) | Leer | Verwendet einen vorhandenen go2rtc-Stream. Leer nutzt direkt die Home-Assistant-Kamera. |
+| **Stream vorbereiten per Skript (optional)** (`prepare_script`) | Leer | Wählt optional ein Home-Assistant-Skript zum Wecken des Streams. Das Skript darf keinen Türöffner auslösen. |
+| **Türöffner-Skript (optional)** (`unlock_script`) | Leer | Wählt ein für Dashboards geeignetes Türöffner-Skript für den Knopf in der Karte. Das Skript muss Impulsdauer, Absicherung und Protokollierung selbst verwalten. |
+| **Overlay schließen nach** (`timeout_s`) | 45 Sekunden | Schließt die Klingelansicht nach 10 bis 180 Sekunden. |
+| **Nur diese Stationen (leer = alle offenen Stationen)** (`target_stations`) | Keine Auswahl, alle offenen lokalen Stationen | Beschränkt die Klingelansicht auf ausgewählte Stationen. Das Feld erscheint, wenn lokale Stationen zur Auswahl stehen. |
+| **Push aufs Handy (Companion-App)** (`notify_targets`) | Keine | Sendet Klingelmeldungen mit Bild an Geräte mit Companion-App, auch wenn keine HA-Seite geöffnet ist. Das Feld erscheint bei verfügbaren oder bereits gespeicherten Push-Zielen. 🌍 Die Meldung kann über einen Push-Dienst zugestellt werden. |
+| **Knopf „Tür öffnen“ in der Push-Nachricht** (`notify_unlock`) | Aus | Fügt der Push-Meldung einen Türöffner-Knopf hinzu. Benötigt ein Push-Ziel und ein Türöffner-Skript. Die Aktion gilt nur während des Klingelns, höchstens drei Minuten. iOS verlangt vorher das Entsperren. |
+| **Dieses Profil löschen** (`delete`) | Aus | Erscheint bei einem gespeicherten Profil und entfernt es beim Speichern. |
 
----
+## 8. 📷 Kameras (`cameras`)
 
-## 15. 🎮 Messenger: Discord (eigener Bot) (`discord`)
+Fügt vorhandene Home-Assistant-Kameras als Reiter in der Karte hinzu. **✏️ Kamera bearbeiten oder entfernen** erscheint erst, wenn ein Reiter eingerichtet ist. [Kamera-Reiter](Türklingel#kamera-reiter)
 
-> Discord über einen eigenen Bot. Lege im Discord Developer Portal (discord.com/developers) eine Anwendung an, füge einen Bot hinzu, schalte unter Bot → Privileged Gateway Intents den **Message Content Intent** ein, kopiere das Token und lade den Bot auf deinen Server ein (OAuth2 → URL Generator: Scope bot, Rechte Kanäle ansehen, Nachrichten senden, Nachrichtenverlauf lesen, Dateien anhängen).
->
-> Der Bot sieht die Textkanäle seiner Server und Direktnachrichten an ihn. Das Token liegt im geschützten Speicher von Home Assistant.
->
-> Aktueller Bot: …
+### ➕ Kamera hinzufügen (`camera_add`)
 
-* **Discord-Modul aktiv** (`messenger_discord_enabled`)
-* **Bot-Token** (`discord_token`): Leer lassen, um den aktuellen Bot zu behalten.
-* **Bot-Token vergessen** (`discord_forget`)
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Kamera** (`camera_entity`) | Keine Vorauswahl | Wählt die Home-Assistant-Kamera für den neuen Reiter. |
+| **Name des Reiters (optional)** (`name`) | Leer | Vergibt einen eigenen Reiternamen. Leer übernimmt den Namen der Kamera. |
+| **go2rtc-Streamname (optional)** (`stream`) | Leer | Verwendet einen vorhandenen go2rtc-Stream. Leer nutzt direkt die Home-Assistant-Kamera. |
 
----
+### ✏️ Kamera bearbeiten oder entfernen (`camera_choose`)
 
-## 16. Xplora-Freigaben (`xplora_access`)
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Kamera-Reiter** (`camera_id`) | Keine Vorauswahl | Öffnet den gewählten Reiter zum Bearbeiten oder Entfernen. |
 
-- Wähle die Uhr unter dem passenden Konto (`watch`). Im nächsten Schritt (`xplora_users`) wählst du die Benutzer aus (`users`).
-- Die Home-Assistant-Entitätsrechte gelten weiterhin. Die berechtigten Benutzer können den Reiter gemäß der [Xplora-Anleitung](Xplora-Uhr) nutzen.
+### Kamera-Reiter bearbeiten (`camera_choose_edit`)
 
-## 17. ☎️ Festnetz (FRITZ!Box über die App Telefon) (`phone`)
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Kamera** (`camera_entity`) | Gespeicherte Kamera | Wechselt die Home-Assistant-Kamera für diesen Reiter. |
+| **Name des Reiters (optional)** (`name`) | Gespeicherter Name oder leer | Ändert den Reiternamen. Leer übernimmt den Namen der Kamera. |
+| **go2rtc-Streamname (optional)** (`stream`) | Gespeicherter Streamname oder leer | Ändert den go2rtc-Stream für diesen Reiter. Leer nutzt direkt die Home-Assistant-Kamera. |
+| **Diesen Reiter entfernen** (`delete`) | Aus | Entfernt beim Speichern den Reiter. Die Kamera bleibt in Home Assistant verfügbar. |
 
-> Festnetz-Anrufe in der Karte: Die App **Telefon (ChatAssistant)** meldet sich als IP-Telefon an der FRITZ!Box an, die Karten klingeln und rufen darüber an. Installiere zuerst die App (siehe Anleitung), trage dort das FRITZ!Box-Konto und dasselbe Geheimnis wie hier ein.
->
-> Geheimnis gespeichert: …
->
-> **Telefonbuch:** Namen bei Anrufen und die Suche beim Wählen kommen aus dem FRITZ!Box-Telefonbuch. Wähle deinen Eintrag „FRITZ!Box Tools“ oder ✏️ für einen eigenen FRITZ!Box-Zugang (ein FRITZ!Box-Benutzer mit dem Recht *FRITZ!Box Einstellungen* oder *Sprachnachrichten, Faxnachrichten, FRITZ!App Fon und Anrufliste*). Kontakte der Smartphones kommen über den Google-/iCloud-Abgleich der FRITZ!Box dorthin. Telefonbuch jetzt: …
+## 9. 📝 Transkription (Untertitel & Sprachnachrichten) (`transcription`)
 
-* **Festnetz verwenden** (`phone_enabled`)
-* **Adresse der App** (`phone_host`): Verwende die vorbelegte lokale Adresse, wenn die App auf diesem Home Assistant läuft, sonst ihre IP-Adresse (dann in der App listen_lan einschalten).
-* **Geheimnis (wie in der App)** (`phone_secret`): Mindestens 16 Zeichen. Leer lassen, um das gespeicherte zu behalten.
-* **Manager-Port (AMI)** (`phone_ami_port`): Standard 5038.
-* **WebSocket-Port** (`phone_ws_port`): Standard 8188.
-* **Telefonbuch aus** (`phonebook_entry`): Wird alle 6 Stunden gelesen und gemerkt, falls die FRITZ!Box nicht antwortet.
-* **FRITZ!Box-Adresse (nur ✏️)** (`phonebook_host`): z. B. FRITZBOX-ADRESSE oder fritz.box
-* **FRITZ!Box-Benutzer (nur ✏️)** (`phonebook_user`)
-* **FRITZ!Box-Kennwort (nur ✏️)** (`phonebook_password`): Leer lassen, um das gespeicherte zu behalten.
-* **CardDAV-URL (ohne FRITZ!Box)** (`carddav_url`): z. B. https://contacts.icloud.com (iCloud mit App-Passwort) oder Nextcloud-/Synology-CardDAV-Link.
-* **CardDAV-Benutzer / E-Mail** (`carddav_user`)
-* **CardDAV-Passwort / App-Passwort** (`carddav_password`): Leer lassen, um das gespeicherte zu behalten.
+Das Formular zeigt die verfügbare Spracherkennung und ihre Sprache. Gespeicherte Mitschriften lassen sich über **Protokoll** im Anrufverlauf öffnen. Das gilt auch für Festnetzgespräche, bei denen die Mitschrift eingeschaltet wurde.
 
----
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Untertitel in Anrufen** (`call_transcription`) | **Nur Home Assistant (empfohlen)** | Wählt die Quelle der Live-Untertitel oder schaltet sie aus. **Automatisch** bevorzugt Home Assistant und weicht bei Bedarf auf den Browser aus. **Spracherkennung des Browsers** nutzt den Browser. 🌍 Browser können Mikrofon-Audio an ihren Anbieter senden. |
+| **Spracherkennung** (`stt_engine`) | Leer | Wählt die Home-Assistant-Spracherkennung. Leer verwendet die bevorzugte Assist-Pipeline oder die Standard-Spracherkennung von Home Assistant. 🌍 Bei Cloud-Spracherkennung geht Audio an den Anbieter. Lokal eingerichtetes Whisper verarbeitet es im Heimnetz. |
+| **Sprache** (`stt_language`) | Leer | Gibt die Sprache vor, etwa `de-DE`. Ohne Angabe verwendet ChatAssistant eine passende Sprache aus der Assist-Pipeline oder der Home-Assistant-Konfiguration, soweit die Spracherkennung sie unterstützt. |
+| **Eingehende Sprachnachrichten automatisch abschreiben** (`voice_auto_transcribe`) | An | Schreibt eingehende Sprachnachrichten mit der eingerichteten Spracherkennung ab. Bei ausgeschalteter Automatik kannst du die Abschrift an der Nachricht starten. |
+| **Gesprächsprotokolle speichern** (`save_transcripts`) | An | Speichert verfügbare Gesprächsmitschriften als Text unter `/config/chatassistant/transcripts` (höchstens 200 Dateien und gemäß Aufbewahrungsfrist). Audio gehört nicht zum Protokoll. Bei aktivierten automatischen KI-Zusammenfassungen kann der Text auch ohne Speicherung ausgewertet werden. |
+| **KI-Aufgabe für Übersetzungen (experimentell)** (`translation_agent`) | Leer | Übersetzt Messenger-Nachrichten und Untertitel im Anruf. Leer schaltet die [Live-Übersetzung](Messenger-Module#live-übersetzung-experimentell) aus. 🌍 Bei einer Cloud-KI gehen die Texte an den Anbieter. |
+| **Haussprache** (`translation_language`) | Leer | Zielsprache, etwa `de`. Leer verwendet die Sprache von Home Assistant. |
+| **Fremdsprachige Nachrichten automatisch übersetzen** (`translation_auto`) | An | Wirkt nur mit ausgewählter KI-Aufgabe. Aus: einzeln über das Nachrichtenmenü. |
 
-## 18. 🌐 Fernverbindung & Raum-Code (für Fortgeschrittene) (`remote`)
+## 10. 🤖 KI-Assistent (Zusammenfassung & Protokolle) (`ai`)
 
-> Freunde mit eigenem Home Assistant lädst du am einfachsten in der Karte ein (Freunde → Hinzufügen). Hier stellst du nur Sonderfälle ein: eine feste Verbindung zu einem Partner, einen festen Raum-Code oder einen eigenen TURN-Server.
->
-> Erkannte eigene Nabu-Casa-Adresse: …
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **KI-Assistent** (`conversation_agent`) | Keine Auswahl | Legt den Assistenten für die Protokollauswertung und Anrufzusammenfassungen fest. Die Liste zeigt unterstützte Assistenten ohne Gerätesteuerung. 🌍 Bei einem Cloud-Assistenten geht der ausgewertete Text an dessen Anbieter. |
+| **Anrufe automatisch zusammenfassen** (`ai_summary_enabled`) | Aus | Fasst verfügbare Mitschriften nach Anrufen mit dem gewählten Assistenten automatisch zusammen. 🌍 Sind Telegram-, WhatsApp- oder Signal-Meldedienste unter **Fernverbindung & Raum-Code** aktiv, wird die Zusammenfassung auch dorthin gesendet. |
+| **Nach dem Speichern von Gesprächen automatisch Brainstorm-Vorschläge suchen** (`brainstorm_auto_suggestions`) | Aus | Sucht nach dem Speichern automatisch nach Brainstorm-Vorschlägen. Das Feld erscheint bei verfügbarer Brainstorm-Integration und unterstütztem Assistenten. Benötigt den Brainstorm-Datenschutzmodus und die Zustimmung zur automatischen Auswertung. Für die Übernahme wird eine private, unsynchronisierte Kategorie benötigt. Raum-Anrufe sind ausgeschlossen. 🌍 Bei Cloud-KI gehen Gesprächsdaten und Brainstorm-Kategorien an den Anbieter. |
+| **Anweisung für die Zusammenfassung** (`ai_prompt`) | Deutsche Zusammenfassung in 1–3 Sätzen, bei Türbesuch mit Anliegen | Legt die Anweisung für automatische Anrufzusammenfassungen fest. `{transcript}` steht für die Mitschrift. Ein leeres Feld stellt die Standardanweisung wieder her. |
 
-* **Feste Partner-Verbindung einschalten** (`remote_enabled`): Nur nötig für eine fest eingetragene Verbindung ohne Einladungscode.
-* **Verbindungsweg** (`remote_provider`): Wie das Home Assistant des Partners von außen erreichbar ist.
-* **Name des Partners** (`remote_name`): z. B. „Demo-Partner“. Erscheint in der Stationsliste.
-* **Adresse des Partners** (`remote_url`): z. B. https://xyz.ui.nabu.casa, eine Cloudflare- oder Tailscale-Adresse.
-* **Gemeinsamer Schlüssel** (`shared_secret`): Beide Seiten tragen denselben Schlüssel ein.
+## 11. 📅 Wochenrückblick (`weekly_review`)
 
-### Eigene Adressen · Abschnitt (einklappbar)
+Der Rückblick fasst gespeicherte Gesprächsprotokolle der letzten sieben Tage auf Abruf oder nach Zeitplan zusammen. 🌍 Bei einem Cloud-Assistenten gehen die ausgewählten Protokolle an den Anbieter. [Wochenrückblick](Transkription-Protokolle-und-KI#wochenrückblick)
 
-> Damit deine Freunde dich erreichen. Meist wird die Nabu-Casa-Adresse erkannt.
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Wochenrückblick aktivieren** (`weekly_review_enabled`) | Aus | Schaltet den Wochenrückblick ein. Benötigt gespeicherte Protokolle und einen unterstützten Assistenten. |
+| **Wochentag** (`weekly_review_day`) | Sonntag | Legt den Wochentag für die automatische Auswertung fest. |
+| **Uhrzeit** (`weekly_review_time`) | 18:00 Uhr | Legt die Uhrzeit für die automatische Auswertung in der Home-Assistant-Zeitzone fest. |
+| **KI-Assistent** (`weekly_review_agent`) | Keine Auswahl | Wählt den Assistenten für diesen Rückblick. Die Liste bietet unterstützte Assistenten ohne Gerätesteuerung an. |
 
-* **Eigene Nabu-Casa- oder Fernzugriffs-Adresse** (`my_nabu_url`)
-* **Weitere eigene Adressen (eine pro Zeile)** (`my_extra_urls`): z. B. Tailscale oder eigene Domain. Nur in deiner eigenen Karte sichtbar.
+## 12. 📊 Anrufbuch & Statistik (`statistics`)
 
-### Fester Raum-Code · Abschnitt (einklappbar)
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Anrufbuch führen** (`call_log_enabled`) | An | Speichert Anrufe mit Beteiligten, Zeitpunkt, Dauer und Ergebnis in Home Assistant. Benötigt für den Statistik-Reiter und Push bei verpassten Anrufen. |
+| **Einträge aufbewahren** (`call_log_days`) | 90 Tage | Löscht ältere Einträge automatisch. Bei 0 gibt es keine zeitbasierte Löschung. |
+| **Wer sieht welche Anrufe** (`call_log_visibility`) | **Jeder sieht nur die eigenen Anrufe** | Bestimmt, ob Benutzer nur ihre eigenen oder alle Anrufe sehen. Administratoren sehen immer alle Anrufe. |
+| **Messenger-Nachrichten zählen** (`message_stats_enabled`) | Aus | Zählt gesendete und empfangene Nachrichten je Chat und Tag für Telegram, WhatsApp, Signal, Matrix und Discord. Speichert Zähler und Chatnamen. Die Statistik ist für Administratoren sichtbar. |
+| **Statistik-Sensoren** (`stats_sensors`) | Aus | Legt Sensoren für Anrufzeiten und verpasste Anrufe an. Bei aktivierter Nachrichtenzählung gibt es auch einen Sensor für heutige Nachrichten. |
+| **Alle gespeicherten Einträge jetzt löschen** (`call_log_clear`) | Aus | Löscht beim Speichern einmalig das Anrufbuch und die Messenger-Nachrichtenstatistik. |
 
-> Für Partner ohne eigenes Home Assistant. Raum-Codes lassen sich auch direkt in der Karte erstellen und teilen.
+## 13. ✈️ Telegram (eigenes Konto) (`telegram`)
 
-* **Raum-Code** (`room_id`): Beide Seiten nutzen denselben Code. 🌍 Verlässt das Haus: Raum-Code und Verbindungsdaten (IP-Adressen) gehen an 0.peerjs.com; Bild und Ton gehen direkt und verschlüsselt.
-* **Name des Raum-Partners** (`room_name`)
+Das Modul zeigt Chats des eigenen Telegram-Kontos in der Karte. API-ID und API-Hash erhältst du im Telegram-Portal unter **API development tools**. [Telegram-Portal](https://my.telegram.org)
 
-### Cloudflare Access · Abschnitt (einklappbar)
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Telegram-Modul aktiv** (`messenger_telegram_enabled`) | Aus | Aktiviert das Modul. Für eine neue Anmeldung werden API-ID, API-Hash und Telefonnummer benötigt. Bei einer gültigen Sitzung mit denselben Kontodaten entfällt die erneute Anmeldung. |
+| **API-ID** (`tg_api_id`) | Leer | Identifiziert die Telegram-API-Anwendung. Beim Einschalten sind nur Ziffern zulässig. |
+| **API-Hash** (`tg_api_hash`) | Leer | Hinterlegt den API-Hash derselben Anwendung für die Telegram-Anmeldung. |
+| **Telefonnummer (mit Ländervorwahl, z. B. +49…)** (`tg_phone`) | Leer | Wählt das anzumeldende Konto. Die Nummer muss mit einem Pluszeichen und der Ländervorwahl beginnen. |
+| **Abmelden und Sitzung löschen** (`tg_logout`) | Aus | Entfernt die Telegram-Sitzung aus Home Assistant und schaltet das Modul aus. |
 
-> Nur wenn das Home Assistant des Partners hinter Cloudflare Access liegt.
+### Telegram-Login-Code (`telegram_code`)
 
-* **Client-ID (Service-Token)** (`cf_client_id`)
-* **Client-Secret (Service-Token)** (`cf_client_secret`)
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Login-Code** (`code`) | Leer | Bestätigt die neue Anmeldung mit dem von Telegram zugestellten Code. |
 
-### TURN-Server & schwierige Netze · Abschnitt (einklappbar)
+### Zweistufige Bestätigung (`telegram_password`)
 
-> Wenn Anrufe über das Internet keine Verbindung bekommen (z. B. Mobilfunk oder Anschluss ohne eigene IPv4-Adresse), leitet ein TURN-Server Bild und Ton weiter.
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Passwort** (`password`) | Leer | Bestätigt die Anmeldung mit dem Telegram-Cloud-Passwort, wenn das Konto zweistufige Bestätigung verlangt. |
 
-* **TURN-Server** (`turn_server`): z. B. turn:turn.meinedomain.de:3478
-* **Benutzername** (`turn_username`)
-* **Passwort** (`turn_password`)
-* **TURN-Secret (empfohlen)** (`turn_secret`): Mit Secret bekommt jeder Nutzer Zugangsdaten, die nach 12 Stunden ablaufen; Benutzername und Passwort werden dann ignoriert. coturn: use-auth-secret und static-auth-secret=<gleicher Wert>.
-* **Abfrage-Modus bei Anschluss ohne Portfreigabe** (`asymmetric_reverse`): Für Anschlüsse ohne erreichbaren Port (CGNAT): Dein Home Assistant fragt beim Partner nach, statt angerufen zu werden.
+## 14. 🟢 WhatsApp (gekoppeltes Gerät) (`whatsapp`)
 
-### Anruf-Meldungen über Home-Assistant-Dienste · Abschnitt (einklappbar)
+Die lokale App **WAHA WhatsApp (ChatAssistant)** stellt die Verbindung her. Nach dem Speichern zeigt der Messenger-Reiter den Kopplungs-QR-Code. Öffne in WhatsApp **Einstellungen → Verknüpfte Geräte → Gerät hinzufügen**. WAHA nutzt das inoffizielle WhatsApp-Web-Protokoll.
 
-> Ältere Variante: schickt Anrufe und Besucherfotos über vorhandene notify-Dienste. Für richtige Chats die Messenger-Module im Menü nutzen, für Push aufs Handy „Push aufs Handy“.
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **WhatsApp-Modul aktiv** (`messenger_whatsapp_enabled`) | Aus | Aktiviert das Modul. Beim Einschalten prüft ChatAssistant die Verbindung zur WAHA-App. |
+| **Adresse der WAHA-App** (`waha_url`) | `http://local-waha:3000` | Legt die von Home Assistant erreichbare HTTP- oder HTTPS-Adresse der WAHA-App fest. |
+| **API-Key der WAHA-App** (`waha_api_key`) | Leer | Authentifiziert ChatAssistant bei WAHA, wenn dort ein API-Schlüssel eingerichtet ist. |
+| **Tipp-Anzeige und Präsenz von Kontakten abonnieren** (`waha_subscribe_presence`) | Aus | Fragt Tippstatus und Präsenz an. 🌍 Dabei kann dein eigenes Konto in WhatsApp als online erscheinen. |
+| **WhatsApp abmelden (Kopplung aufheben)** (`wa_logout`) | Aus | Hebt die Kopplung über die erreichbare WAHA-App auf und schaltet das Modul aus. |
 
-* **Push-Dienst für Anrufe** (`notify_service`): z. B. notify.mobile_app_handy
-* **Über Telegram-Bot melden** (`telegram_enabled`)
-* **Telegram-Chat-ID** (`telegram_chat_id`): Leer = alle berechtigten Chats der Telegram-Bot-Integration.
-* **Besucherfoto an Telegram senden** (`telegram_send_snapshot`): 🌍 Verlässt das Haus: Das Besucherfoto geht an Telegram.
-* **Über WhatsApp-notify melden** (`whatsapp_enabled`)
-* **WhatsApp-Dienst** (`whatsapp_notify_service`): z. B. notify.whatsapp
-* **WhatsApp-Empfänger** (`whatsapp_recipient`): den Empfänger aus deiner Notify-Einrichtung eintragen
-* **Besucherfoto an WhatsApp senden** (`whatsapp_send_snapshot`): 🌍 Verlässt das Haus: Das Besucherfoto geht an WhatsApp.
-* **Über Signal-notify melden** (`signal_enabled`)
-* **Signal-Dienst** (`signal_notify_service`): z. B. notify.signal
-* **Signal-Empfänger oder Gruppe** (`signal_recipient`): den Empfänger aus deiner Notify-Einrichtung eintragen
-* **Besucherfoto an Signal senden** (`signal_send_snapshot`): 🌍 Verlässt das Haus: Das Besucherfoto geht an Signal.
+## 15. 💬 Signal (neue Nummer oder gekoppeltes Gerät) (`signal`)
 
----
+Die lokale App **Signal (ChatAssistant)** stellt die Verbindung her. Registrierst du eine Nummer neu, wird eine Signal-App, die dieselbe Nummer bereits nutzt, abgemeldet. Beim Koppeln zeigt der Messenger-Reiter nach dem Speichern einen QR-Code. Öffne in Signal **Einstellungen → Gekoppelte Geräte**. Der Chatverlauf beginnt mit der Verbindung.
 
-## 19. 🛡️ Datenschutz & Speicherdauer (`privacy`)
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Signal-Modul aktiv** (`messenger_signal_enabled`) | Aus | Aktiviert das Modul. Beim Einschalten muss die Signal-App über ihre JSON-RPC-Schnittstelle erreichbar sein. |
+| **Adresse der Signal-App** (`signal_url`) | `http://local-signal:8080` | Legt die von Home Assistant erreichbare HTTP- oder HTTPS-Adresse der Signal-App fest. |
+| **Telefonnummer (+49…)** (`signal_number`) | Leer | Wählt die Nummer mit Ländervorwahl. Für eine neue Registrierung erforderlich, beim Koppeln leer lassen. |
+| **Aktion** (`signal_action`) | **Nur speichern (Nummer ist schon registriert)** | Übernimmt die Einstellungen, registriert eine Nummer per SMS oder Anruf oder startet die Kopplung per QR-Code. Eine neue Registrierung führt zum Captcha. |
 
-> Lege fest, wie lange Fotos, Protokolle und Nachrichten aufbewahrt werden, was Ansagen und Push verraten und welche Server für den Verbindungsaufbau genutzt werden.
->
-> STUN für Anrufe übers Internet ist ab Werk an. KI-Zusammenfassungen, Browser-Spracherkennung, Push, Echo-Ansagen, Lesebestätigungen und Messenger sind aus, bis du sie einschaltest.
+### Signal: Captcha (`signal_captcha`)
 
-* **Server für den Verbindungsaufbau (STUN/TURN)** (`ice_privacy_mode`): 🌍 Verlässt das Haus: Für Anrufe übers Internet erfahren STUN-Server deine öffentliche IP-Adresse, sonst nichts. Standard nutzt Cloudflare statt Google. „Nur lokal / eigener TURN“ nutzt keine öffentlichen Server; Anrufe von außen klappen dann nur mit eigenem TURN-Server.
-* **Verhalten bei Status Abwesend** (`away_behavior`): Legt fest, ob Anrufe bei Status „Abwesend“ still klingeln oder automatisch abgewiesen werden.
-* **Automatischer Schnappschuss beim Annehmen von Videoanrufen** (`auto_snapshot_on_call`): Standardmäßig aus (Privacy by Default). Der manuelle Schnappschuss-Knopf im Gespräch bleibt verfügbar.
-* **Besucher-Schnappschüsse aufbewahren** (`snapshot_retention_days`): Ältere Schnappschüsse werden automatisch gelöscht (0 = keine automatische Löschung).
-* **Gesprächsprotokolle aufbewahren** (`transcript_retention_days`): Ältere Transkripte werden automatisch gelöscht (0 = keine automatische Löschung).
-* **Zusammenfassung im HA-Sensor verbergen** (`summary_sensor_privacy`): Verhindert, dass Anrufernamen und KI-Zusammenfassungen im HA-Sensor und den Attributen angezeigt werden.
-* **Echo-Ansagen & Push-Nachrichten anonymisieren** (`anonymize_notifications`): Lässt Anrufer- und Zielnamen in Echo-Durchsagen sowie Push-Mitteilungen weg, damit sie nicht bei Amazon, Apple oder Google landen.
-* **Messenger-Lesebestätigungen senden** (`messenger_send_read_receipts`): Ab Werk aus. 🌍 Verlässt das Haus: Eingeschaltet erfährt der Absender, wann du seinen Chat geöffnet hast.
-* **Tippstatus senden** (`messenger_send_typing`). Ab Werk aus. Unterstützte Messenger erhalten deinen Tippstatus.
-* **Lokale Linkvorschau abrufen** (`link_preview`, ab v2.74.2). Ab Werk an. Auf Anfrage holt Home Assistant Titel, Beschreibung und, falls vorhanden, ein kleines Vorschaubild direkt von der öffentlichen Zielseite. Adressen im Heimnetz werden übersprungen. Die Anzeige dieser Vorschauen in der Karte folgt in einer späteren Version. [Lokale Linkvorschau](Messenger-Module#lokale-linkvorschau)
-* **Messenger-Chats in eigener SQLite-Datenbank archivieren** (`messenger_archive_enabled`): Speichert ein-/ausgehende und angesehene Nachrichten lokal in .storage/chatassistant_archive.sqlite3 für unbegrenzten Verlauf & Suche.
-* **Nachrichtenarchiv aufbewahren** (`archive_retention_days`): 0 = unbegrenzter Verlauf; >0 löscht archivierte Nachrichten nach Ablauf dieser Tage.
-* **Alle gespeicherten Schnappschüsse jetzt löschen** (`clear_snapshots_now`): Löscht beim Speichern sofort alle gespeicherten Besucher-Schnappschüsse.
-* **Alle gespeicherten Protokolle jetzt löschen** (`clear_transcripts_now`): Löscht beim Speichern sofort alle gespeicherten Gesprächsprotokolle.
-* **SQLite-Nachrichtenarchiv jetzt leeren** (`clear_archive_now`): Löscht beim Speichern sofort alle Nachrichten aus dem lokalen SQLite-Archiv.
-* **Direktchat-Verlauf auf Home Assistant speichern** (`direct_chat_history`). Ab Werk an. Die Kopie auf dem Server übersteht Neustarts und ist deinem Benutzer zugeordnet.
-* **Strikte Ende-zu-Ende-Verschlüsselung standardmäßig anfragen** (`direct_chat_e2ee_default`). Ab Werk aus. Beide Seiten müssen zustimmen, bevor für den gespeicherten Verlauf ausschließlich Browser-Chiffretext verwendet wird.
-* **Direktchats jetzt löschen** (`clear_direct_chats_now`). Entfernt beim Speichern die gespeicherten Direktchat-Verläufe auf dieser Home-Assistant-Instanz.
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Captcha-Link** (`captcha`) | Leer | Löse das Captcha über den Link im Formular und kopiere **Open Signal** als `signalcaptcha://`-Link in das Feld. Danach fordert die App den Bestätigungscode per SMS oder Anruf an. |
+
+### Signal: Bestätigungscode (`signal_verify`)
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Bestätigungscode** (`code`) | Leer | Bestätigt die Registrierung mit dem Zahlencode aus der SMS oder dem Anruf. |
+| **Profilname (für deine Kontakte sichtbar)** (`profile_name`) | Home Assistant | Legt den Profilnamen des registrierten Kontos fest, den Kontakte sehen. |
+| **Signal-PIN (optional, 4–20 Zeichen)** (`pin`) | Leer | Hinterlegt optional eine Signal-PIN mit 4–20 Zeichen, um die Nummer vor einer erneuten Registrierung durch Dritte zu schützen. |
+
+## 16. 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`)
+
+Das Modul zeigt Räume des eigenen Kontos an, auch Räume von Bridges. Ende-zu-Ende-verschlüsselte Räume lassen sich in der Karte weder lesen noch beschreiben.
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Matrix-Modul eingeschaltet** (`messenger_matrix_enabled`) | Aus | Aktiviert das Modul mit einer vorhandenen Sitzung oder einer Anmeldung per Passwort oder Zugangstoken. |
+| **Homeserver** (`matrix_homeserver`) | Leer | Legt den Matrix-Server fest. Eine vollständige Matrix-ID kann den Server liefern, wenn das Feld leer ist. |
+| **Matrix-ID oder Benutzername** (`matrix_user`) | Leer | Identifiziert das Konto für die Anmeldung mit Passwort. Eine vollständige Matrix-ID enthält zusätzlich die Server-Domain. |
+| **Passwort (nur zum Anmelden)** (`matrix_password`) | Leer | Meldet dich zusammen mit der Matrix-ID oder dem Benutzernamen an. Das Passwort wird nicht gespeichert. Lässt du Passwort und Token leer, bleibt eine bestehende Sitzung erhalten. |
+| **Zugangstoken (statt Passwort)** (`matrix_token`) | Leer | Meldet dich mit einem bestehenden Zugangstoken an, etwa bei Single Sign-on. Home Assistant speichert das Token im privaten Speicher. |
+| **Abmelden (dieses Gerät aus dem Konto entfernen)** (`mx_logout`) | Aus | Meldet dieses Gerät ab, entfernt die gespeicherte Sitzung und schaltet das Modul aus. |
+
+## 17. 🎮 Discord (eigener Bot) (`discord`)
+
+**🧪 Experimentell** · Discord
+
+Erstelle im Discord Developer Portal einen Bot und lade ihn auf deinen Server ein. Aktiviere **Message Content Intent** und gib dem Bot Zugriff auf die gewünschten Kanäle. Für den vollen Funktionsumfang braucht er Rechte zum Anzeigen von Kanälen, Senden von Nachrichten, Lesen des Verlaufs und Anhängen von Dateien. [Discord Developer Portal](https://discord.com/developers)
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Discord-Modul aktiv** (`messenger_discord_enabled`) | Aus | Aktiviert das Modul für erreichbare Textkanäle und Direktnachrichten an den Bot. Benötigt ein gültiges Bot-Token. |
+| **Bot-Token** (`discord_token`) | Leer | Hinterlegt das Token aus dem Discord Developer Portal. Leer behält das vorhandene Token und den bisherigen Bot. Home Assistant speichert das Token im privaten Speicher. |
+| **Bot-Token vergessen** (`discord_forget`) | Aus | Löscht das gespeicherte Bot-Token aus Home Assistant und schaltet das Modul aus. |
+
+### 🧒 Kinder-Messenger (`child_messenger`)
+
+[Einrichtung Schritt für Schritt](Messenger-Module#kinder-messenger)
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **HA-Benutzer des Kindes** (`user`) | Keiner | Ein Konto ohne Administratorrechte. |
+| **Freigegebene Telegram-Kontakte** (`contacts`) | Keine | Gespeicherte Kontakte aus den letzten 200 Chats. Ohne Auswahl endet die Freigabe. |
+| **Nachrichten pro Kontakt in 10 Minuten** (`limit_10min`) | 20 | 0 schaltet die Grenze aus. |
+| **Nachrichten pro Kontakt in 24 Stunden** (`limit_24h`) | 200 | 0 schaltet die Grenze aus. |
+| **Alle Freigaben für das Kind aufheben** (`revoke`) | Aus | Beendet den Zugriff beim Speichern. |
+
+## 18. ⌚ Xplora-Freigaben (`xplora_access`)
+
+Die Freigabe setzt eine in Home Assistant eingerichtete Xplora-Integration mit aktivem Nachrichtensensor voraus. Entitätsrechte gelten weiterhin. [Xplora-Uhr](Xplora-Uhr)
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Uhr und Xplora-Konto** (`watch`) | Keine Vorauswahl | Wählt den Chat einer Uhr unter dem richtigen Xplora-Konto. |
+
+### Benutzer für die ausgewählte Uhr (`xplora_users`)
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Home-Assistant-Benutzer** (`users`) | Keine zusätzliche Freigabe | Gibt den Chat der gewählten Uhr für ausgewählte aktive, nicht systemgenerierte Benutzer ohne Administratorrechte frei. Eine leere Auswahl hebt zusätzliche Freigaben für diese Uhr auf. |
+
+## 19. ☎️ Festnetz (FRITZ!Box über die App Telefon) (`phone`)
+
+Die App **Telefon (ChatAssistant)** meldet sich als IP-Telefon an der FRITZ!Box an. Richte zuerst die App mit der FRITZ!Box-Anmeldung ein. [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox)
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Festnetz verwenden** (`phone_enabled`) | Aus | Aktiviert Festnetzanrufe in der Karte. Benötigt eine erreichbare Telefon-App und dasselbe Geheimnis wie dort. |
+| **Adresse der App** (`phone_host`) | IPv4-Loopback der Home-Assistant-Instanz | Legt die Adresse der Telefon-App fest. Läuft die App auf einem anderen Gerät, verwende dessen Adresse und aktiviere in der App `listen_lan`. |
+| **Geheimnis (wie in der App)** (`phone_secret`) | Leer | Hinterlegt das gemeinsame Geheimnis mit mindestens 16 Zeichen. Leer behält das gespeicherte Geheimnis. |
+| **Manager-Port (AMI)** (`phone_ami_port`) | 5038 | Port für den Asterisk Manager der Telefon-App. Muss zur App-Konfiguration passen. |
+| **WebSocket-Port** (`phone_ws_port`) | 8188 | Port für den WebSocket der Telefon-App. Muss zur App-Konfiguration passen. |
+| **Telefonbuch aus** (`phonebook_entry`) | **—** (kein FRITZ!Box-Telefonbuch) | Nutzt einen Eintrag von **FRITZ!Box Tools** mit hinterlegtem Kennwort oder über **✏️ …** eigene Zugangsdaten. Das Telefonbuch liefert Anrufernamen und Treffer beim Wählen. Es wird alle sechs Stunden aktualisiert und bei Verbindungsproblemen aus dem letzten Abruf bereitgestellt. |
+| **FRITZ!Box-Adresse (nur ✏️)** (`phonebook_host`) | Leer | Adresse der FRITZ!Box bei manueller Einrichtung über **✏️ …**. |
+| **FRITZ!Box-Benutzer (nur ✏️)** (`phonebook_user`) | Leer | Benutzer für das manuelle FRITZ!Box-Telefonbuch. Er braucht in der FRITZ!Box das Recht für Einstellungen oder für Sprachnachrichten, Faxnachrichten, FRITZ!App Fon und Anrufliste. |
+| **FRITZ!Box-Kennwort (nur ✏️)** (`phonebook_password`) | Leer | Kennwort für den manuellen FRITZ!Box-Zugang. Leer behält das gespeicherte Kennwort. |
+| **CardDAV-URL (ohne FRITZ!Box)** (`carddav_url`) | Leer | Legt die Adresse eines CardDAV-Adressbuchs für die Kontaktsuche fest, auch ohne FRITZ!Box-Telefonbuch. |
+| **CardDAV-Benutzer / E-Mail** (`carddav_user`) | Leer | Benutzername oder E-Mail für das CardDAV-Konto. |
+| **CardDAV-Passwort / App-Passwort** (`carddav_password`) | Leer | Kennwort oder vom CardDAV-Anbieter verlangtes App-Passwort. Leer behält das gespeicherte Kennwort. |
+
+## 20. 🌐 Fernverbindung & Raum-Code (für Fortgeschrittene) (`remote`)
+
+Für feste Partnerverbindungen, feste Raum-Codes und einen eigenen TURN-Server. Einladungen für Freunde kannst du direkt in der Karte erstellen. [Freunde und Fernverbindungen](Freunde-und-Remote-Verbindungen)
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Feste Partner-Verbindung einschalten** (`remote_enabled`) | Aus | Aktiviert eine fest eingetragene Verbindung zu einem anderen Home Assistant ohne Einladungscode. |
+| **Verbindungsweg** (`remote_provider`) | Nabu Casa oder aus der eigenen externen URL erkannt | Legt den Verbindungsweg zum Partner fest. Verfügbar sind Nabu Casa, Cloudflare Tunnel, Tailscale und eine eigene URL. |
+| **Name des Partners** (`remote_name`) | `Kumpel (Remote)` | Benennt den festen Partner in der Stationsliste. |
+| **Adresse des Partners** (`remote_url`) | Leer | Adresse des erreichbaren Home Assistant des Partners mit `http://` oder `https://`. |
+| **Gemeinsamer Schlüssel** (`shared_secret`) | Leer | Schützt die feste Verbindung. Beide Seiten tragen denselben Schlüssel ein. |
+
+### Eigene Adressen
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Eigene Nabu-Casa- oder Fernzugriffs-Adresse** (`my_nabu_url`) | Erkannte Nabu-Casa-Adresse, sonst leer | Legt deine von außen erreichbare Adresse fest, damit Freunde dich verbinden können. |
+| **Weitere eigene Adressen (eine pro Zeile)** (`my_extra_urls`) | Leer | Ergänzt weitere erreichbare Adressen, etwa eine Tailscale-Adresse oder eine eigene Domain, jeweils eine pro Zeile. |
+
+### Fester Raum-Code
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Raum-Code** (`room_id`) | Leer | Verbindet Teilnehmer mit demselben festen Code, auch ohne eigenes Home Assistant. 🌍 Der Signalisierungsdienst von PeerJS erhält den Code und Verbindungsdaten. |
+| **Name des Raum-Partners** (`room_name`) | `Kumpel (Raum)` | Benennt den Raum-Partner in der Stationsliste. |
+
+### Cloudflare Access
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Client-ID (Service-Token)** (`cf_client_id`) | Leer | Client-ID des Cloudflare-Access-Service-Tokens, wenn der Partner hinter Cloudflare Access liegt. |
+| **Client-Secret (Service-Token)** (`cf_client_secret`) | Leer | Client-Secret desselben Service-Tokens für die Verbindung zum Partner. |
+
+### TURN-Server & schwierige Netze
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **TURN-Server** (`turn_server`) | Leer | Legt einen eigenen TURN-Relay für Bild und Ton fest. Die Adresse beginnt mit `turn:` oder `turns:`. |
+| **Benutzername** (`turn_username`) | Leer | Benutzername für feste TURN-Zugangsdaten. Wird bei einem eingetragenen TURN-Secret nicht verwendet. |
+| **Passwort** (`turn_password`) | Leer | Passwort für feste TURN-Zugangsdaten. Wird bei einem eingetragenen TURN-Secret nicht verwendet. |
+| **TURN-Secret (empfohlen)** (`turn_secret`) | Leer | Erzeugt temporäre TURN-Zugangsdaten für 12 Stunden. Muss zum Secret des TURN-Servers passen, bei coturn zu `static-auth-secret` mit aktiviertem `use-auth-secret`. |
+| **Abfrage-Modus bei Anschluss ohne Portfreigabe** (`asymmetric_reverse`) | Aus | Lässt deinen Home Assistant den erreichbaren Partner regelmäßig abfragen, wenn dein Anschluss eingehende Verbindungen nicht annehmen kann. |
+
+### Anruf-Meldungen über Home-Assistant-Dienste
+
+Diese Felder nutzen vorhandene Home-Assistant-Dienste für Anrufmeldungen und Besucherfotos. Die Chat-Module werden über ihre eigenen Menüpunkte eingerichtet.
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Push-Dienst für Anrufe** (`notify_service`) | Leer | Wählt einen vorhandenen Notify-Dienst für Anrufe. |
+| **Über Telegram-Bot melden** (`telegram_enabled`) | Aus | Sendet Anrufmeldungen über die eingerichtete Telegram-Bot-Integration. |
+| **Telegram-Chat-ID** (`telegram_chat_id`) | Leer | Beschränkt die Meldungen auf eine Chat-ID. Leer nutzt alle in der Telegram-Bot-Integration berechtigten Chats. |
+| **Besucherfoto an Telegram senden** (`telegram_send_snapshot`) | An | 🌍 Sendet ein verfügbares Besucherfoto, wenn Meldungen über den Telegram-Bot aktiviert sind. |
+| **Über WhatsApp-notify melden** (`whatsapp_enabled`) | Aus | Sendet Anrufmeldungen über einen eingerichteten WhatsApp-Notify-Dienst. |
+| **WhatsApp-Dienst** (`whatsapp_notify_service`) | `notify.whatsapp` | Legt den Home-Assistant-Dienst für die WhatsApp-Meldungen fest. |
+| **WhatsApp-Empfänger** (`whatsapp_recipient`) | Leer | Legt bei Bedarf das Ziel im Format des WhatsApp-Notify-Dienstes fest. |
+| **Besucherfoto an WhatsApp senden** (`whatsapp_send_snapshot`) | An | 🌍 Sendet ein verfügbares Besucherfoto, wenn WhatsApp-Meldungen aktiviert sind. |
+| **Über Signal-notify melden** (`signal_enabled`) | Aus | Sendet Anrufmeldungen über einen eingerichteten Signal-Notify-Dienst. |
+| **Signal-Dienst** (`signal_notify_service`) | `notify.signal` | Legt den Home-Assistant-Dienst für die Signal-Meldungen fest. |
+| **Signal-Empfänger oder Gruppe** (`signal_recipient`) | Leer | Legt bei Bedarf Empfänger oder Gruppe im Format des Signal-Notify-Dienstes fest. |
+| **Besucherfoto an Signal senden** (`signal_send_snapshot`) | An | 🌍 Sendet ein verfügbares Besucherfoto, wenn Signal-Meldungen aktiviert sind. |
+
+## 21. 🛡️ Datenschutz & Speicherdauer (`privacy`)
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Server für den Verbindungsaufbau (STUN/TURN)** (`ice_privacy_mode`) | **Ohne Google STUN (nur Cloudflare & HA-TURN — empfohlen)** | Wählt die Server für den Verbindungsaufbau. 🌍 Öffentliche STUN-Server erfahren deine öffentliche IP-Adresse. Der lokale Modus verwendet bei Bedarf einen eigenen TURN-Server. Der Modus für alle Server schließt Google STUN ein. |
+| **Verhalten bei Status Abwesend** (`away_behavior`) | **Still klingeln (ohne Klingelton auf dem Bildschirm anzeigen)** | Zeigt Anrufe bei Status **Abwesend** ohne Klingelton an oder weist sie automatisch ab. |
+| **Automatischer Schnappschuss beim Annehmen von Videoanrufen** (`auto_snapshot_on_call`) | Aus | Erstellt beim Annehmen eines Videoanrufs automatisch einen Besucher-Schnappschuss. Der manuelle Schnappschuss bleibt verfügbar. |
+| **Besucher-Schnappschüsse aufbewahren** (`snapshot_retention_days`) | 14 Tage | Löscht ältere Besucher-Schnappschüsse. Bei 0 gibt es keine zeitbasierte Löschung. |
+| **Gesprächsprotokolle aufbewahren** (`transcript_retention_days`) | 30 Tage | Löscht ältere gespeicherte Gesprächsprotokolle. Bei 0 gibt es keine zeitbasierte Löschung. |
+| **Zusammenfassung im HA-Sensor verbergen** (`summary_sensor_privacy`) | Aus | Blendet Anrufernamen und KI-Zusammenfassungen im Home-Assistant-Sensor und dessen Attributen aus. |
+| **Echo-Ansagen & Push-Nachrichten anonymisieren** (`anonymize_notifications`) | Aus | Entfernt Anrufer- und Zielnamen aus Echo-Ansagen und Push-Mitteilungen. Bei Xplora ersetzt ein allgemeiner Hinweis den Namen der Uhr und den Nachrichtentext. |
+| **Messenger-Lesebestätigungen senden** (`messenger_send_read_receipts`) | Aus | 🌍 Meldet bei unterstützten Messenger-Modulen, dass du den Chat gelesen hast. |
+| **Messenger-Tipp-Anzeige senden** (`messenger_send_typing`) | Aus | 🌍 Zeigt Chatpartnern in unterstützten Messenger-Modulen an, dass du tippst. Der Entwurf bleibt lokal. |
+| **Messenger-Chats in eigener SQLite-Datenbank archivieren** (`messenger_archive_enabled`) | Aus | Speichert eingehende, ausgehende und angesehene Messenger-Nachrichten lokal in `.storage/chatassistant_archive.sqlite3` für Verlauf und Suche. |
+| **Nachrichtenarchiv aufbewahren** (`archive_retention_days`) | 0 Tage | Löscht ältere Nachrichten aus dem SQLite-Archiv. Bei 0 gibt es keine zeitbasierte Löschung. |
+| **Alle gespeicherten Schnappschüsse jetzt löschen** (`clear_snapshots_now`) | Aus | Löscht beim Speichern einmalig alle Besucher-Schnappschüsse. |
+| **Alle gespeicherten Protokolle jetzt löschen** (`clear_transcripts_now`) | Aus | Löscht beim Speichern einmalig alle gespeicherten Gesprächsprotokolle. |
+| **SQLite-Nachrichtenarchiv jetzt leeren** (`clear_archive_now`) | Aus | Leert beim Speichern einmalig das lokale SQLite-Nachrichtenarchiv. |
+| **Direkt-Chat-Verlauf auf Home Assistant speichern** (`direct_chat_history`) | An | Speichert den Verlauf von Direkt-Chats auf Home Assistant. Der Verlauf übersteht Neustarts und ist deinem Benutzer zugeordnet. |
+| **Strikte Ende-zu-Ende-Verschlüsselung standardmäßig anfragen** (`direct_chat_e2ee_default`) | Aus | Fragt beim Direkt-Chat standardmäßig strikte Ende-zu-Ende-Verschlüsselung an. Nach Zustimmung beider Seiten wird der Verlauf nur als im Browser verschlüsselter Text gespeichert. |
+| **Lokale Linkvorschau abrufen** (`link_preview`) | An | Ruft Titel, Beschreibung und gegebenenfalls ein Vorschaubild für öffentliche Links in Messenger-Chats ab. 🌍 Home Assistant ruft dafür die öffentliche Zielseite auf und überspringt Adressen im Heimnetz. [Lokale Linkvorschau](Messenger-Module#lokale-linkvorschau) |
+| **Alle gespeicherten Direkt-Chat-Verläufe jetzt löschen** (`clear_direct_chats_now`) | Aus | Löscht beim Speichern einmalig alle Direkt-Chat-Verläufe auf dieser Home-Assistant-Instanz. |

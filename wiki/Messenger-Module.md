@@ -1,6 +1,6 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Messenger-Modules)
 
-ChatAssistant bringt fünf vollwertige Messenger als **eigene Reiter** in die Karte (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, **Discord**) sowie klassische **Türklingel-Schnappschuss-Bridges**.
+ChatAssistant bringt fünf Messenger als **eigene Reiter** in die Karte (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**) sowie klassische **Türklingel-Schnappschuss-Bridges**.
 
 > [!NOTE]
 > **Datenschutz & Berechtigungen:** Messenger-Reiter sind ausschließlich für **Administratoren** sichtbar (und lassen sich pro Karte mit `show_chats: false` ausblenden). Die Karte lädt Telegram- und WhatsApp-Chats live. Das optionale lokale Archiv kann Nachrichten zusätzlich speichern.
@@ -15,19 +15,21 @@ ChatAssistant bringt fünf vollwertige Messenger als **eigene Reiter** in die Ka
 | 🟢 **WhatsApp** | Gekoppeltes Gerät via WAHA (GOWS) | Ja (`addon/waha`) | QR-Code in der Karte; am besten Zweitnummer |
 | 💬 **Signal** | `signal-cli-rest-api` (json-rpc) | Ja (`addon/signal`) | Neue Nummer registrieren oder mit Handy koppeln; lokaler Verlauf (max. 500/Chat) |
 | 🟩 **Matrix** | Beliebiger Homeserver (`matrix.org` o. a.) | Nein | Passwort oder Access-Token; auch Bridges (nur unverschlüsselte Räume) |
-| 🎮 **Discord** | Eigener Discord-Bot | Nein | Server-Textkanäle & DMs; Message Content Intent nötig |
+| 🎮 **Discord** **🧪 Experimentell** | Eigener Discord-Bot | Nein | Server-Textkanäle & DMs; Message Content Intent nötig |
 
 ---
 
 ## Telegram einrichten
 
 1. Melde dich auf [my.telegram.org](https://my.telegram.org) an → **API development tools** → App anlegen (Name beliebig). Notiere **API-ID** und **API-Hash**.
-2. Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → ✈️ Messenger: Telegram**.
+2. Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 💬 Messenger → ✈️ Telegram**.
 3. Modul aktivieren, **API-ID**, **API-Hash** und **Telefonnummer** (mit Ländervorwahl) eintragen.
 4. Gib im folgenden Dialog den **Login-Code** ein (kommt als Nachricht von *Telegram* in die App) sowie ggf. dein **Telegram-Cloud-Passwort**.
 5. Der Reiter **Telegram** erscheint in der Karte. Die Sitzung liegt geschützt in `.storage/chatassistant.telegram_session` und erscheint in Telegram unter *Einstellungen → Geräte* als *Home Assistant*.
 
 ---
+
+Gemeinsam gesendete Telegram-Fotos erscheinen im Chat als Album.
 
 ## WhatsApp einrichten
 
@@ -41,7 +43,7 @@ ChatAssistant bringt fünf vollwertige Messenger als **eigene Reiter** in die Ka
 
 1. Füge in Home Assistant das App-Repository `https://github.com/nukleuz80/ha_chatassistant` hinzu ([direkt öffnen](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant)) und installiere **WAHA WhatsApp (ChatAssistant)**.
 2. Setze in den App-Optionen einen zufälligen `api_key` (mindestens 16 Zeichen) und starte die App. Port 3000 bleibt geschlossen.
-3. Unter **ChatAssistant → Konfigurieren → 🟢 Messenger: WhatsApp**: Modul aktivieren, Adresse `http://local-waha:3000` und denselben API-Key eintragen.
+3. Unter **ChatAssistant → Konfigurieren → 💬 Messenger → 🟢 WhatsApp**: Modul aktivieren, Adresse `http://local-waha:3000` und denselben API-Key eintragen.
 4. Im Reiter **WhatsApp** erscheint ein **QR-Code** – am Handy unter *WhatsApp → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen* scannen.
 
 ### WAHA-Engines (Empfehlung)
@@ -55,7 +57,7 @@ Die App `addon/waha` nutzt standardmäßig die **GOWS**-Engine (`WHATSAPP_DEFAUL
 Die Signal-App nutzt den Open-Source-Client `signal-cli`.
 
 1. Installiere über dasselbe App-Repository (`https://github.com/nukleuz80/ha_chatassistant`) die App **Signal (ChatAssistant)** und starte sie (keine Optionen nötig, Port 8080 bleibt geschlossen).
-2. Unter **ChatAssistant → Konfigurieren → 💬 Messenger: Signal**: Modul aktivieren, Adresse `http://local-signal:8080`, Aktion wählen:
+2. Unter **ChatAssistant → Konfigurieren → 💬 Messenger → 💬 Signal**: Modul aktivieren, Adresse `http://local-signal:8080`, Aktion wählen:
    * **Neue Nummer registrieren (SMS oder Anruf):** Nummer mit Ländervorwahl eingeben, Captcha auf [signalcaptchas.org](https://signalcaptchas.org/registration/generate.html) lösen, `signalcaptcha://…`-Link von *Open Signal* kopieren/einfügen, Bestätigungscode eingeben, Profilnamen und empfohlene **Signal-PIN** (4–20 Zeichen) setzen.
    * **Mit Handy koppeln:** Im Reiter **Signal** erscheint ein QR-Code – am Handy unter *Signal → Einstellungen → Gekoppelte Geräte → ➕* scannen.
 3. Über **✏️** in der Chatliste startest du neue Chats mit jeder Signal-Nummer.
@@ -70,13 +72,15 @@ Die Signal-App nutzt den Open-Source-Client `signal-cli`.
 
 ## Matrix einrichten
 
-1. Öffne **ChatAssistant → Konfigurieren → 🟩 Messenger: Matrix** und schalte das Modul ein.
+Matrix ist mit unverschlüsselten Räumen getestet.
+
+1. Öffne **ChatAssistant → Konfigurieren → 💬 Messenger → 🟩 Matrix** und schalte das Modul ein.
 2. Trage **Homeserver** (z. B. `matrix.org`) und **Matrix-ID** (`@name:matrix.org`) ein. Bei vollständiger Matrix-ID wird der Homeserver automatisch erkannt.
 3. Melde dich mit **Passwort** an (wird nicht gespeichert) oder – bei SSO-Servern – mit einem **Zugangstoken** (in Element unter *Einstellungen → Hilfe & Info → Zugriffstoken*). Das Token liegt in `.storage/chatassistant.matrix_session`.
 4. Einladungen stehen oben in der Chatliste und werden beim Öffnen angenommen. Über **✏️** startest du neue Direktchats.
 
 > [!NOTE]
-> **Verschlüsselte Räume (E2EE):** Für verschlüsselte Matrix-Räume brauchst du deinen Matrix-Client. Die Chatliste zeigt in unverschlüsselten Räumen das Raumbild bzw. im Direktchat das Profilbild. Gruppenräume erstellst du im Matrix-Client und lädst das verbundene Konto ein. Sie tragen ein Schloss-Symbol, zeigen „Verschlüsselte Nachricht“ und das Senden ist gesperrt. Da Element neue Direktchats standardmäßig verschlüsselt, empfiehlt es sich, neue Chats aus ChatAssistant heraus zu starten. Räume von Matrix-Bridges (Discord, Slack, IRC …) funktionieren unverschlüsselt wie normale Chats.
+> **Verschlüsselte Räume (E2EE):** Für verschlüsselte Matrix-Räume brauchst du deinen Matrix-Client. Die Chatliste zeigt in unverschlüsselten Räumen das Raumbild bzw. im Direktchat das Profilbild. Über **Neue Gruppe** erstellst du einen unverschlüsselten Gruppenraum. Verschlüsselte Räume tragen ein Schloss-Symbol, zeigen „Verschlüsselte Nachricht“ und das Senden ist gesperrt. Da Element neue Direktchats standardmäßig verschlüsselt, empfiehlt es sich, neue Chats aus ChatAssistant heraus zu starten. Räume von Matrix-Bridges (Discord, Slack, IRC …) funktionieren unverschlüsselt wie normale Chats.
 
 ---
 
@@ -87,7 +91,7 @@ Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierun
 1. Im [Discord Developer Portal](https://discord.com/developers/applications) eine **Application** anlegen → **Bot** → **Reset Token** und Token kopieren.
 2. Unter **Bot → Privileged Gateway Intents** zwingend **Message Content Intent** einschalten (sonst kommen Nachrichten ohne Text an).
 3. Unter **OAuth2 → URL Generator**: Scope `bot`, Rechte *View Channels*, *Send Messages*, *Read Message History*, *Attach Files*, *Add Reactions*. Bot über den Link auf deinen Server einladen.
-4. Unter **ChatAssistant → Konfigurieren → 🎮 Messenger: Discord**: Modul einschalten und Bot-Token speichern (liegt in `.storage/chatassistant.discord_session`).
+4. Unter **ChatAssistant → Konfigurieren → 💬 Messenger → 🎮 Discord**: Modul einschalten und Bot-Token speichern (liegt in `.storage/chatassistant.discord_session`).
 
 * Kanäle erscheinen als `#kanal · Server`. Über **✏️** öffnest du eine Direktnachricht anhand der Discord-Benutzer-ID (Entwicklermodus in Discord → Rechtsklick → *ID kopieren*).
 * Texte über **2000 Zeichen** werden aufgeteilt; Dateien bis **10 MB** gesendet. `@everyone` und Rollen-Pings sind blockiert. Discord führt für Bots keinen Lesestatus; die Suche scannt die letzten 1.000 Nachrichten. Der Bot sendet Sprachaufnahmen als Audioanhang.
@@ -97,10 +101,11 @@ Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierun
 ## Chat-Funktionen in allen Messengern
 
 * **📎 Dateianhänge:** Fotos, Videos oder Dateien bis **15 MB** auswählen oder Bilder direkt per **Strg+V** einfügen (Eingabetext wird Bildunterschrift). Ausführbare Dateien werden aus Sicherheitsgründen nur als Download angeboten.
-* **🎤 Sprachnachrichten:** Bei leerem Eingabefeld wird der Senden-Knopf zum Mikrofon. Aufnahme starten, mit **➤** senden oder **🗑️** verwerfen (max. **5 Minuten**, erfordert HTTPS/Companion-App). `ffmpeg` wandelt passend in Opus (Telegram/WhatsApp) bzw. AAC (Signal) um. Eingehende Sprachnachrichten werden automatisch oder per **`📝 Text`** transkribiert.
-* **↩ Antworten:** Auf `↩` klicken (am Desktop auch Doppelklick auf die Nachricht). Zitate springen beim Anklicken zum Original.
-* **🖼️ Medien, Dokumente & Links (seit v2.21.0):** Der Bilder-Knopf im Chat-Kopf öffnet eine Monatsübersicht mit Vollbild-Viewer (Wischen, Pfeiltasten, Download, *„Im Chat zeigen“*).
-* **⏰ Geplante Nachrichten (seit v2.24.0):** Text tippen, auf das **Uhr-Symbol** neben Senden klicken und Schnellwahl (*In 1 Std.*, *Heute 18:00*, *Morgen 07:00* …) oder beliebigen Zeitpunkt wählen. Eine Leiste über dem Eingabefeld erlaubt *Jetzt senden* und *Löschen*.
+* **🎤 Sprachnachrichten:** Bei leerem Eingabefeld wird der Senden-Knopf zum Mikrofon. Aufnahme starten, mit **➤** senden oder **🗑️** verwerfen (max. **5 Minuten**, erfordert HTTPS/Companion-App). `ffmpeg` wandelt passend in Opus (Telegram/WhatsApp) bzw. AAC (Signal) um. Mit **⋯ → Transkript anzeigen** lässt sich die Abschrift in der Blase einblenden. Die automatische Transkription eingehender Nachrichten bleibt optional.
+* **Nachrichtenmenü** – Tippe auf **⋯** neben der Nachricht, halte die Blase gedrückt oder klicke mit der rechten Maustaste. Je nach Nachricht kannst du antworten, vorlesen, weiterleiten, mehrere Nachrichten auswählen oder löschen. Mit **Umschalt+F10** öffnest du das Menü, mit den Pfeiltasten wählst du eine Aktion und mit **Esc** schließt du es. Ein Doppelklick antwortet direkt.
+* **⋯ → Kopieren** kopiert den vollständigen Text mit allen Zeilenumbrüchen. Bei Sprachnachrichten wird das vorhandene Transkript auch im eingeklappten Zustand kopiert, bei Medien die Beschriftung oder der Link. Nach erfolgreichem Kopieren erscheint kurz **Kopiert**.
+* **🖼️ Medien, Dokumente & Links:** Der Bilder-Knopf im Chat-Kopf öffnet eine Monatsübersicht mit Vollbild-Viewer (Wischen, Pfeiltasten, Download, *„Im Chat zeigen“*).
+* **⏰ Geplante Nachrichten:** Text tippen, auf das **Uhr-Symbol** neben Senden klicken und Schnellwahl (*In 1 Std.*, *Heute 18:00*, *Morgen 07:00* …) oder beliebigen Zeitpunkt wählen. Eine Leiste über dem Eingabefeld erlaubt *Jetzt senden* und *Löschen*.
   * Übersteht Home-Assistant-Neustarts (`.storage/chatassistant.scheduled`).
   * War HA zur Sendezeit aus, wird bis zu **12 Stunden** später nachgeholt (danach Status *„Nicht gesendet“*).
   * Bei Verbindungsfehler versucht HA es **10 Minuten** lang jede Minute erneut und informiert danach per Benachrichtigung.
@@ -110,7 +115,7 @@ Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierun
 
 ## Entwürfe, Filter, Emojis, Erwähnungen und Standorte
 
-Diese Bedienelemente sind ab v2.73.0 verfügbar.
+Über **Alle Messenger durchsuchen** suchst du über Chatgrenzen hinweg. **Chats durchsuchen** filtert dagegen die Chatliste. In Signal findest du unter **Neuer Chat** die Signal-Kontakte des gekoppelten Handys.
 
 - **Entwürfe.** Ungesendeter Text bleibt pro Chat im aktuellen Browser und ist in der Liste als **Entwurf** erkennbar. Beim erneuten Öffnen steht er wieder im Eingabefeld. Beim Öffnen zeigt die Karte Entwürfe der letzten 30 Tage für den angemeldeten Benutzer. Beim nächsten Speichern werden ältere Entwürfe aus dem Browser-Speicher entfernt. Gespeichert wird der Text.
 - **Chatfilter.** Wähle **Alle**, **Ungelesen**, **Gruppen** oder **Angeheftet**. Mit der Namenssuche kannst du die Auswahl weiter eingrenzen. Unter **Angeheftet** erscheinen die angehefteten Chats aus Telegram und WhatsApp, sofern der Dienst diesen Status liefert.
@@ -122,34 +127,94 @@ Diese Bedienelemente sind ab v2.73.0 verfügbar.
 
 Halte eine Nachricht gedrückt oder öffne das Menü per Rechtsklick bzw. **Umschalt+F10**. Welche Aktionen erscheinen, hängt von Dienst, Chat und Nachricht ab. Tippe auf die Reaktion unter einer Nachricht, um Details zu sehen, soweit der Dienst sie liefert.
 
-| Modul | Reaktionen | Eigene Nachricht bearbeiten / für alle löschen | Weiterleiten |
-| --- | --- | --- | --- |
-| Telegram | Ja | Wenn Telegram es zulässt | Nativ in Telegram, sonst als Kopie |
-| WhatsApp | Ja | Bearbeiten bis 15 Minuten. Löschen bis zwei Tage. | Nativ in WhatsApp, sonst als Kopie |
-| Signal | Ja | Wenn das Gateway die Aktion unterstützt. Bis zu 24 Stunden, höchstens zehn Änderungen. | Als Kopie |
-| Matrix | In unverschlüsselten Räumen | In unverschlüsselten Räumen nach Raumrechten | Als Kopie |
-| Discord | Mit Bot-Rechten | Eigene Bot-Nachrichten | Nativ in Discord, sonst als Kopie |
+Tippe auf den Chatnamen, um die **Chat-Info** zu öffnen. Je nach Rechten kannst du dort Mitglieder und Gruppenbeschreibung bearbeiten. **Neue Gruppe** findest du in der Chatliste. Über das Anhangmenü kannst du Kontakte aus dem Telefonbuch teilen, Sticker oder GIFs senden und Umfragen erstellen. Zum Abstimmen tippst du im Chat auf eine Antwort.
+
+**Mehrfachauswahl.** Öffne als Home-Assistant-Admin das Nachrichtenmenü und tippe auf **Nachrichten auswählen**. Tippe auf weitere Nachrichten oder nutze die Leertaste auf einer fokussierten Nachricht. Bis zu 50 Nachrichten pro Chat sind möglich. Mit **Abbrechen** oder **Esc** beendest du die Auswahl.
+
+- **Weiterleiten** zeigt nur Ziele, die für die gesamte Auswahl infrage kommen. Prüfe Ziel und Versandart vor der Bestätigung. Die Reihenfolge im Chat bleibt erhalten.
+- **Für alle löschen** ist nur verfügbar, wenn du jede ausgewählte Nachricht noch löschen darfst. Bestätige die Rückfrage.
+
+Die Karte zeigt an, wie viele Nachrichten gelöscht oder weitergeleitet wurden. Bei Teilerfolg bleiben nur die Nachrichten ausgewählt, bei denen die Aktion fehlgeschlagen ist.
+
+**Mitglieds-Tags.** Öffne über den Chatnamen die **Chat-Info → Mitglieder**. Wenn du als Home-Assistant-Admin die Gruppe verwalten darfst und der Dienst Tags unterstützt, wähle **Mitglieds-Tag bearbeiten**. Gib bis zu 32 Zeichen ein und tippe auf **Speichern**. Zum Entfernen speichere das leere Feld. Bei Telegram sind diese Titel Admins in Supergruppen und Kanälen vorbehalten.
+
+| Modul | Reaktionen | Eigene Nachricht bearbeiten / für alle löschen | Weiterleiten | Gruppenverwaltung | Umfragen |
+| --- | --- | --- | --- | --- | --- |
+| Telegram | Ja | Wenn Telegram es zulässt | Nativ in Telegram, sonst als Kopie | Name, Beschreibung, Bild, Mitglieder, Adminrechte, Verlassen | Erstellen & abstimmen |
+| WhatsApp | Ja | Bearbeiten bis 15 Minuten. Löschen bis zwei Tage. | Nativ in WhatsApp, sonst als Kopie | Name, Beschreibung, Bild, Mitglieder, Adminrechte, Verlassen | Erstellen & abstimmen |
+| Signal | Ja | Wenn das Gateway die Aktion unterstützt. Bis zu 24 Stunden, höchstens zehn Änderungen. | Als Kopie | Nicht unterstützt | Nicht unterstützt |
+| Matrix | In unverschlüsselten Räumen | In unverschlüsselten Räumen nach Raumrechten | Als Kopie | In unverschlüsselten Räumen (Name, Thema, Bild, Einladen/Kicken, Moderator-Level, Verlassen) | In unverschlüsselten Räumen (`m.poll`) |
+| Discord | Mit Bot-Rechten | Eigene Bot-Nachrichten | Nativ in Discord, sonst als Kopie | Nicht unterstützt | Erstellen & anzeigen (Bots dürfen nicht abstimmen) |
 
 Beim Weiterleiten als Kopie wird eine neue Nachricht im ausgewählten Chat gesendet, gegebenenfalls auch an einen anderen Dienst. Die Zielauswahl zeigt den Modus an. Die Kopie braucht Zugriff auf den Text oder die Datei. Überprüfe vor dem Bestätigen den Empfänger. Importierte, gelöschte oder nur im Archiv verfügbare Nachrichten können von Aktionen ausgeschlossen sein.
 
 Unter **Datenschutz & Speicherdauer** kannst du Lesebestätigungen, Tippstatus und das lokale Nachrichtenarchiv einzeln einschalten. WhatsApp-Präsenz hat zusätzlich einen Schalter in den WhatsApp-Optionen. Über **Nachrichtenarchiv** in der Chatliste durchsuchst du gespeicherte Nachrichten oder importierst WhatsApp-Exporte ohne Medien als TXT oder ZIP. Aktiviere das Archiv in den Datenschutzoptionen, damit künftig Nachrichtenkopien gespeichert werden. Das Archiv ist ab Werk aus und kann in den Datenschutzoptionen geleert werden.
 
+Tippe auf einen Archivtreffer, um ihn mit bis zu 20 Nachrichten davor und 20 danach aus demselben Chat zu lesen. Einmalansichten werden nicht archiviert. Abgelaufene Nachrichten verschwinden aus dem Archiv.
+
 ### Markierte Nachrichten
 
-Ab v2.74.0 setzt du im Nachrichtenmenü mit **Markieren** einen Stern. Mit **Markierung entfernen** nimmst du ihn zurück. Wähle **Markiert** über der Chatliste, um deine markierten Nachrichten für diesen Messenger zu sehen. Wenn die Nachricht geladen ist, springt ein Tipp auf den Eintrag dorthin. Ist das Original nicht verfügbar, zeigt die Karte die gespeicherte Vorschau.
+Du setzt im Nachrichtenmenü mit **Markieren** einen Stern. Mit **Markierung entfernen** nimmst du ihn zurück. Wähle **Markiert** über der Chatliste, um deine markierten Nachrichten für diesen Messenger zu sehen. Wenn die Nachricht geladen ist, springt ein Tipp auf den Eintrag dorthin. Ist das Original nicht verfügbar, zeigt die Karte die gespeicherte Vorschau.
 
 Sternmarkierungen gehören zu deinem Home-Assistant-Benutzer und folgen der eingestellten Aufbewahrungsdauer des Nachrichtenarchivs. Die [Speicherreferenz](Entitäten-und-Speicher) nennt die Grenzen.
 
+## Familiengruppe (experimentell)
+
+Eine Brücke verbindet zwei bis acht Chats aus verschiedenen Messengern. So kann Oma bei Signal bleiben und trotzdem mit der WhatsApp-Gruppe schreiben. Nachrichten erscheinen in den anderen Chats als „Name: Text“.
+
+1. Richte die beteiligten Messenger ein.
+2. Wähle als Administrator in der Karte **Brücke anlegen**, vergib einen Namen und wähle die Chats aus.
+3. Jeder Chat bekommt eine Einladung und antwortet mit **JA** oder **NEIN**. Die Einladung gilt sieben Tage.
+
+Vor der Zustimmung wird nichts weitergeleitet. Mit **STOPP** steigt ein Chat jederzeit aus. Die Brücke hat in der Karte einen eigenen Reiter, dort schreibst du an alle.
+
+Selbstlöschende und einmalig sichtbare Nachrichten bleiben im ursprünglichen Chat. Pro Brücke leitet ChatAssistant höchstens 20 Nachrichten pro Minute weiter. Beachte, dass die Texte bei allen beteiligten Diensten landen, auch wenn ein Chat verschlüsselt ist.
+
+## Live-Übersetzung (experimentell)
+
+ChatAssistant kann fremdsprachige Nachrichten in deine Haussprache übersetzen und unter dem Original anzeigen.
+
+1. Öffne **Konfigurieren → 🤖 KI & Mitschrift → 📝 Transkription**.
+2. Wähle eine **KI-Aufgabe für Übersetzungen** und trage die **Haussprache** ein, zum Beispiel `de`.
+3. **Fremdsprachige Nachrichten automatisch übersetzen** ist ab Werk an. Schaltest du es aus, übersetzt du einzelne Nachrichten über das Nachrichtenmenü.
+
+Deine Antwort kannst du vor dem Senden in die Sprache des Chats übersetzen lassen. In der Chat-Info schaltest du die Automatik für einzelne Chats aus. In Anrufen erscheint die Übersetzung unter den Untertiteln, sobald alle dem Mitschreiben zugestimmt haben. Bei einer Cloud-KI gehen die Texte an deren Anbieter.
+
+## Kinder-Messenger
+
+Dein Kind bekommt in der Karte nur Telegram und nur die Kontakte, die du freigibst. Es sieht und schreibt reinen Text, ohne Medien, Links oder Weiterleitungen.
+
+1. Lege in Home Assistant einen Benutzer ohne Administratorrechte für dein Kind an.
+2. Richte Telegram am besten mit einem eigenen Konto für das Kind ein. Das Kind schreibt unter dem hier angemeldeten Konto.
+3. Wähle unter **Konfigurieren → 💬 Messenger → 🧒 Kinder-Messenger** den Benutzer und die Kontakte.
+
+Freigaben wirken sofort, auch bei geöffneter Karte. Pro Kontakt sind 20 Nachrichten in 10 Minuten und 200 in 24 Stunden erlaubt. Beide Grenzen kannst du ändern, 0 schaltet sie aus. Wird eine Grenze erreicht, erscheint in Home Assistant ein Hinweis ohne Nachrichtentext. Administratoren sehen alle Unterhaltungen des Kontos.
+
+## Messenger per Sprache (experimentell)
+
+Mit Assist kannst du Nachrichten senden und dir vorlesen lassen, in allen verbundenen Messengern.
+
+- „Schick eine Nachricht an Anna auf WhatsApp: Bin gleich da“
+- „Was hat Anna geschrieben?“
+- „Lies meine neuen Nachrichten vor“
+- „Antworte: Ok“
+
+Schalte die Funktion unter **Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 🔊 Vorlesen → Messenger per Sprache (Assist)** ein. Vor dem Senden liest Assist die Nachricht vor und wartet auf „senden“ oder „nicht senden“.
+
+> ⚠️ Danach kann jeder, der mit einem Assist-Gerät im Raum spricht, Nachrichten hören und senden. Getippte Befehle sind Administratoren vorbehalten.
+
 ## Lokale Linkvorschau
 
-Ab v2.74.2 gibt es unter **Konfigurieren → Datenschutz & Speicherdauer** die Option **Lokale Linkvorschau abrufen**. Sie ist ab Werk an. Bei einer Anfrage holt Home Assistant Titel, Beschreibung und, falls vorhanden, ein kleines Vorschaubild direkt von der öffentlichen Zielseite. Adressen im Heimnetz werden übersprungen. Die Anzeige dieser Vorschauen in der Karte folgt in einer späteren Version.
+**Lokale Linkvorschau abrufen** ist unter **Konfigurieren → 🔒 Datenschutz & Statistik → Datenschutz & Speicherdauer** ab Werk an. Die Karte zeigt beim Schreiben unter dem Eingabefeld eine Vorschau zur ersten Webadresse. Mit **✕** blendest du sie im Entwurf aus.
+
+Beim Lesen lädt die Karte die Vorschau, sobald die Nachricht sichtbar wird. Tippe auf die Vorschau, um die Seite in einem neuen Tab zu öffnen. Home Assistant holt Titel, Seitenname, Beschreibung und Bild, soweit verfügbar, direkt von der öffentlichen Seite. Interne Adressen werden übersprungen.
 
 ## 🔊 Vorlesen
 
 * **Ungelesene vorlesen:** Der Knopf oben in jedem Messenger-Reiter liest alle ungelesenen Chats nacheinander vor. Stummgeschaltete Chats werden übersprungen. Jeder Chat mit ungelesenen Nachrichten hat zusätzlich einen eigenen 🔊 in der Chatliste.
-* **Einzelne Nachricht:** Der 🔊 neben einer empfangenen Nachricht liest sie komplett vor, lange Texte abschnittsweise. Sprachnachrichten werden über ihre Abschrift gelesen, Fotos, Dokumente und Links kurz genannt. In der Sammel-Ansage werden lange Nachrichten nur angelesen.
+* **Einzelne Nachricht:** **⋯ → Vorlesen** bei einer empfangenen Nachricht liest sie komplett vor, lange Texte abschnittsweise. Sprachnachrichten werden über ihre Abschrift gelesen, Fotos, Dokumente und Links kurz genannt. In der Sammel-Ansage werden lange Nachrichten nur angelesen.
 * **Leiste beim Vorlesen** mit Pause, nächster Chat und Stopp. Ein fertig vorgelesener Chat gilt als gelesen.
-* **Echo und Lautsprecher:** Unter *Konfigurieren → 🔊 Vorlesen* wählst du Stimme und Lautsprecher. Dann fragt „Ungelesene vorlesen“ nach dem Ziel (dieses Gerät oder ein Echo/Lautsprecher), gemerkt pro Gerät. Für Echos und Lautsprecher gilt die Ruhezeit aus „Ansagen“.
+* **Echo und Lautsprecher:** Unter *Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 🔊 Vorlesen* wählst du Stimme und Lautsprecher. Dann fragt „Ungelesene vorlesen“ nach dem Ziel (dieses Gerät oder ein Echo/Lautsprecher), gemerkt pro Gerät. Für Echos und Lautsprecher gilt die Ruhezeit aus „Ansagen“.
 * **Für Automationen:** Dienst [`chatassistant.read_unread`](Dienste-und-Ereignisse#chatassistantread_unread), z. B. beim Heimkommen in der Küche.
 
 > [!NOTE]
@@ -165,10 +230,11 @@ Ab v2.74.2 gibt es unter **Konfigurieren → Datenschutz & Speicherdauer** die O
 
 ## Grenzen und Fehlerbehebung
 
+- **Zugang abgelaufen.** Folge in Home Assistant der Aufforderung zur erneuten Anmeldung für das betroffene Modul.
 - **Anmeldung oder QR-Code fehlt.** Prüfe zuerst, ob das Modul aktiviert ist. Bei Signal und WhatsApp prüfe, ob die App läuft und ChatAssistant sie unter der eingetragenen Adresse erreicht. Bei WhatsApp muss der API-Schlüssel übereinstimmen.
 - **Discord-Nachrichten sind leer.** Aktiviere den **Message Content Intent** für den Bot. Prüfe bei fehlenden Kanälen oder Reaktionen seine Kanalrechte.
 - **Matrix zeigt ein Schloss.** Öffne verschlüsselte Räume zum Lesen im Matrix-Client. ChatAssistant unterstützt die Nachrichten in unverschlüsselten Räumen.
-- **Standorte, Erwähnungen oder Sterne fehlen.** Standorte und Erwähnungen brauchen v2.73.0 und einen unterstützten Chat. Sterne lassen sich ab v2.74.0 in der Karte setzen.
+- **Standorte, Erwähnungen oder Sterne fehlen.** Prüfe, ob der Chat Standorte und Erwähnungen unterstützt. Deine Sterne findest du im jeweiligen Messenger unter **Markiert**.
 - **Du möchtest mit einer Uhr chatten?** Siehe [Xplora-Uhr](Xplora-Uhr).
 
 ## Türklingel

@@ -7,25 +7,30 @@ Alle Details zur **DSGVO-Datenschutzrichtlinie**, zur technischen **URL-Verschle
 
 ## 🌍 Was verlässt das Haus?
 
-ChatAssistant läuft lokal in deinem Home Assistant. Bild und Ton zwischen deinen Geräten bleiben im Heimnetz. Die Tabelle zeigt, welche Verbindungen und Inhalte nach außen gehen können. In den Optionen kennzeichnet **🌍 Verlässt das Haus** die entsprechenden Einstellungen.
+[Welche Daten wohin gehen](https://github.com/nukleuz80/ha_chatassistant/blob/beta/docs/DATENFLUSS.md) zeigt für jede Verbindung die Voreinstellungen, Abschaltmöglichkeiten und Codebelege. WebRTC kann verschlüsselte Medien auch über einen TURN-Server leiten.
 
 | Funktion | Was das Haus verlässt | Ab Werk |
 |---|---|---|
-| Anrufe übers Internet (STUN) | Deine öffentliche IP-Adresse an Cloudflare (bei „Alle“ auch an Google) | an, abschaltbar unter Datenschutz |
+| Verbindungsaufbau (STUN) | Deine öffentliche IP-Adresse an Cloudflare (bei „Alle“ auch an Google) | an, abschaltbar unter Datenschutz |
 | KI-Zusammenfassung, Brainstorm-Vorschläge und Wochenrückblick | Protokolltext und bei Vorschlägen Metadaten wie Namen und Kategorien gehen an deinen KI-Assistenten, wenn er ein Cloud-Dienst ist | aus |
-| Untertitel „Automatisch“ / „Browser“ | Mikrofon-Audio an Google oder Microsoft (Spracherkennung von Chrome bzw. Edge) | aus („Nur Home Assistant“) |
-| Spracherkennung / Vorlesen über Home Assistant Cloud | Audio bzw. Text an Nabu Casa (Whisper und Piper bleiben lokal) | je nach deiner Assist-Einrichtung |
-| Push aufs Handy | Anrufer- und Gerätename über den Push-Dienst von Apple bzw. Google | aus |
+| Untertitel „Automatisch“ / „Browser“ | Mikrofonton kann an einen Spracherkennungsdienst gehen. Der Anbieter hängt vom Browser ab. | aus („Nur Home Assistant“) |
+| Spracherkennung / Vorlesen über Home Assistant Cloud | Audio bzw. Text an Nabu Casa (Whisper und Piper bleiben lokal) | abhängig von der gewählten Engine und möglichen Ersatzdiensten |
+| Push aufs Handy | Anrufer- und Gerätename über den eingerichteten Benachrichtigungsdienst | aus |
 | Ansagen und Vorlesen auf Echo | Ansagetext mit Namen an Amazon | aus |
 | Messenger-Module | Deine Nachrichten an den jeweiligen Dienst (wie in der App) | aus |
 | Standort im Messenger teilen | Koordinaten und bei Zonen der Name gehen an den Messenger-Chat. Beim Öffnen der Standortkarte erhält OpenStreetMap die Koordinaten. | nur bei Nutzung |
-| Lokale Linkvorschau (v2.74.2) | Home Assistant ruft die Vorschaudaten auf Anfrage direkt bei der öffentlichen Zielseite ab. Adressen im Heimnetz werden übersprungen. | Option an. Die Anzeige dieser Vorschauen in der Karte folgt in einer späteren Version. |
+| [Lokale Linkvorschau](Messenger-Module#lokale-linkvorschau) | Schon beim Schreiben und beim Anzeigen einer Nachricht fragt Home Assistant die öffentliche Zielseite direkt ab. Auch das Bild kommt über Home Assistant. Adressen im Heimnetz werden übersprungen. | an |
+| KI-Türassistent | Sprache und Antworten bleiben bei lokaler Einrichtung im Haus. Freigegebene Telegram-Chats erhalten die Mitschrift und optional ein Foto. Push und Echo können die Besuchsart weitergeben. | aus |
 | Xplora-Uhr | Nachrichten, Medien und synchronisierte Änderungen an Xplora | nur bei Nutzung |
 | Lesebestätigungen und Tippstatus | Ob du gelesen hast oder gerade schreibst | aus |
-| Raum-Code | Raum-Code und Verbindungsdaten an 0.peerjs.com | nur bei Nutzung |
-| Freunde | Anrufe und Chat an das Home Assistant deines Freundes, Ende-zu-Ende verschlüsselt | nur bei Nutzung |
+| Raum-Code | Raum-Code, Verbindungsdaten, Schnellantworten und ggf. Untertitel an 0.peerjs.com | nur bei Nutzung |
+| Freunde | Signalisierung und Chat an das andere Home Assistant. Direktchat ist bei der Übertragung verschlüsselt, Konferenzchat kann lesbar sein. | nur bei Nutzung |
 
 Namen in Push und Ansagen lassen sich unter *Datenschutz → anonymisieren* weglassen.
+
+## Transkription komplett lokal
+
+[Whisper über Wyoming einrichten](Transkription-Protokolle-und-KI#transkription-komplett-lokal) und für Untertitel **Nur Home Assistant** wählen. Cloud-Spracherkennung (Nabu Casa, Google, OpenAI) sendet Audio an den Anbieter. Auch bei lokaler Transkription erhält ein Cloud-Agent für die KI-Zusammenfassung das Transkript. Lass die Zusammenfassung aus oder nutze einen lokalen Agenten wie Ollama.
 
 ## Grundsätze (Privacy by Design & Default)
 

@@ -65,13 +65,13 @@ cards:
 
 ## Card Tabs (`layout: detail`)
 
-* **Start:** House conference (`👥 Hauskonferenz`), ring-all (`📢`), latest transcript, online stations (with user name and status such as *Bereit*, *Bereit · lautlos*, *Klingelt*, *Im Gespräch*), **Friends**, and active **Room-Code**.
-* **Protokolle:** Saved call transcripts (searchable from five transcripts onwards), preview, export as `.txt`, `.md`, or `.vtt`, and AI assistant (see [Transcription, Transcripts & AI](Transcription-Transcripts-and-AI)).
-* **Anrufe:** Household call log with status (answered, missed, declined), snapshot lightbox, and AI summary callout.
-* **Statistik:** Talk time charts, answer rate, top contacts, weekday × hour heatmap, and (for admins with counter enabled) messenger statistics. Can be hidden per device in card settings.
-* **Telefon:** Shown whenever [Landline via FRITZ!Box](Landline-via-FRITZBox) is enabled (dial pad, contact search, recent landline calls, `*43` echo test).
-* **Messenger Tabs:** Dedicated tabs for each active module (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, **Discord**), visible to administrators only (and hidable per card via `show_chats: false`).
-* **⚙️ Settings:** Station name, Do Not Disturb, Quiet mode, Microphone & sound (device choice, DSP, loopback test, ringtones), [Doorbell on all HA pages](Doorbell), test transcription, Room-Code, Remote, and *Your addresses*.
+* **Chat:** House conference (`👥 Hauskonferenz`), ring-all (`📢`), latest transcript, online stations (with user name and status such as *Bereit*, *Bereit · lautlos*, *Klingelt*, *Im Gespräch*), **Friends**, and active **Room-Code**.
+* **Transcripts:** Saved call transcripts (searchable from five transcripts onwards), preview, export as `.txt`, `.md`, or `.vtt`, and AI assistant (see [Transcription, Transcripts & AI](Transcription-Transcripts-and-AI)). The count shows new transcripts since your last visit. Opening the tab clears it on every device using your HA profile.
+* **Calls:** Household call log with status (answered, missed, declined), snapshot lightbox, and AI summary callout.
+* **Statistics:** Talk time charts, answer rate, top contacts, weekday × hour heatmap, and (for admins with counter enabled) messenger statistics. Can be hidden per device in card settings.
+* **Phone:** Shown whenever [Landline via FRITZ!Box](Landline-via-FRITZBox) is enabled (dial pad, contact search, recent landline calls, `*43` echo test).
+* **Messenger Tabs:** Dedicated tabs for each active module (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**), visible to administrators only (and hidable per card via `show_chats: false`).
+* **⚙️ Settings:** Station name, Do Not Disturb, Quiet mode, Microphone & sound (device choice, DSP, loopback test, ringtones), [🧪 On all HA pages → Doorbell](Doorbell), test transcription, Room-Code, Remote, and *Your addresses*.
 
 * **Cameras:** A dedicated tab for each configured camera or doorbell. See [camera tabs](Doorbell#camera-tabs).
 * **Xplora:** Chat and other views for each shared watch. See [Xplora watch](Xplora-Watch).
@@ -86,13 +86,13 @@ cards:
 ## Call list and own page
 
 * The **Anrufe** tab shows the last 50 calls first; **"Show older calls"** loads more.
-* Under *Configure → 🧩 Show the card* ChatAssistant adds its own page to the sidebar (address `/chatassistant-app`) or puts the card at the top of a view in one of your dashboards. A dashboard of your own at `/chatassistant` is left alone.
+* Under *Configure → 🏠 Intercom & card → 🧩 Show the card* ChatAssistant adds its own page to the sidebar (address `/chatassistant-app`) or puts the card at the top of a view in one of your dashboards. A dashboard of your own at `/chatassistant` is left alone.
 
 ## Station Naming & User Names
 
 * Without `station_name`, the card automatically chooses a device name (`iPhone`, `iPad`, `Windows-PC`, `Android-Tablet`, …) and adds a suffix on ties (`iPhone 2`).
 * Tapping **✏️** in the top right changes the name **for that device only** and overrides `station_name`.
-* When **Show user names next to device names** is enabled under *Configure → Echo announcements & user names*, the signed-in Home Assistant user appears in parentheses, e.g., `Windows-PC (Demo)`.
+* When **Show user names next to device names** is enabled under *Configure → 🔔 Notifications & announcements → Echo announcements & user names*, the signed-in Home Assistant user appears in parentheses, e.g., `Windows-PC (Demo)`.
 
 ## Clean Call Bar (`⋯`) & Mute Detection
 
@@ -114,7 +114,7 @@ Tapping **`⋯`** opens a persistent second row above it:
 
 During a video call or house conference, tap **Share screen** (monitor with arrow) in the call bar. Choose a screen, window or tab in the browser picker. The shared picture replaces your camera feed. Your microphone keeps its current setting. Stop sharing with the same button or the browser control. Your camera feed returns if it was on.
 
-You need HTTPS, a supported desktop browser and an active video connection. Phones and tablets can view a shared screen. The card hides the control in voice-only calls. System and tab audio stay on your device. If the button is missing, check the call type, connection and browser first.
+**🧪 Experimental** · You need an active video connection and a desktop browser over HTTPS. Phones and tablets can watch. **Share audio** is off by default and only available in Chrome on a PC. The button is hidden in voice-only calls. For video calls, check [device support and permissions](Settings#3-screen-sharing-screen_share) for your account and call type.
 
 | You share your screen | What the other side sees |
 |---|---|
@@ -138,18 +138,47 @@ Under **⚙️ Settings → Calls & sound → Microphone & sound**:
 
 * **Device choice (per device/browser):** Pick default microphone, camera, and speaker with live preview, level meter, and test tone. *(Note: speaker output selection works in Chrome, Edge, and Firefox; iOS/macOS Safari manages audio output at the OS level.)*
 * **Audio DSP:** Acoustic Echo Cancellation (**AEC**), Noise Suppression (**NS**), Auto Gain Control (**AGC**), and a **4-second loopback test**.
-* **Ringtones (since v2.34.0):** Choose independently per device for **Calls** and **Landline**, with preview (`▶`):
+* **Ringtones:** Choose independently per device for **Calls** and **Landline**, with preview (`▶`):
   * **8 built-in tones:** *Klassisch*, *Telefonklingel*, *Ding-Dong*, *Marimba*, *Digital*, *Harfe*, *Sanft*, *Retro*.
   * **Custom uploads:** MP3, M4A, WAV, OGG, FLAC, AAC, or WebM up to **3 MB** (max **40** stored in Home Assistant, selectable on every device; removable by uploader or admins).
+
+### Voice message quality
+
+Go to **Settings → Calls & sound → Microphone & sound**, choose a quality level and tap **Save settings & close**. This applies to new recordings in Signal, Telegram, WhatsApp, Matrix, Discord and in-call chat. Live call audio is unchanged. The card saves your choice for your HA account in this browser so you can use smaller files on mobile, for example.
+
+| Level | Target bitrate | Approximate size per minute |
+| --- | ---: | ---: |
+| Economy | 24 kbit/s | 180 kB |
+| Standard (default) | 32 kbit/s | 240 kB |
+| High | 64 kbit/s | 480 kB |
+| HD | 128 kbit/s | 960 kB |
+
+Standard matches the previous Signal setting. Economy cuts data use by a quarter. High doubles the bitrate to capture more detail.
+
+### Recording time and file size
+
+The bar shows how much recording capacity you have used. It turns orange at **75%** and red at **88%**. Recording stops automatically when time or space runs low. The maximum is five minutes in messengers and three minutes in call, direct and room chats. Before sending a picture or file, compare its size with the limit. Remove oversized attachments and choose smaller ones.
+
+The table estimates exclude container data. Initially the card uses the selected bitrate plus 5% for container overhead. Safari, particularly on iOS, may ignore or reject `audioBitsPerSecond` and use the browser default. The card requests a chunk every second and calculates the rate from all bytes received, including the container, and elapsed time. It reserves one more chunk and 1 KiB for finalization. Delayed chunks can cause jumps in the estimate. The card checks the finished file again before uploading. Messaging services may convert audio during delivery.
+
+| Route | Limit and source |
+| --- | --- |
+| Signal, Telegram, WhatsApp, Discord | 15 MiB per file (`MESSENGER_UPLOAD_MAX_BYTES` in `const.py`, enforced by `views.py`). The [Discord default limit](https://docs.discord.com/developers/reference#uploading-files) is higher. |
+| Matrix | The lower of 15 MiB and [`m.upload.size`](https://spec.matrix.org/latest/client-server-api/#get_matrixclientv1mediaconfig). `messenger/matrix.py` checks `/_matrix/client/v1/media/config`, then `/_matrix/media/v3/config` if needed. Results are cached for one hour. If unavailable, the last known value or initially 15 MiB applies, with a retry after five minutes. |
+| Calls and direct chats | Audio and video up to 20 MiB locally or 8 MiB remotely (`CALL_MEDIA_MAX_BYTES` and `CALL_MEDIA_REMOTE_MAX_BYTES` in `call_media.py`). |
+| Room chat via relay | 1.5 MiB for audio and video (`CA_CALL_MEDIA_MAX.room` in `chatassistant-card.js`). The card subtracts 16 bytes for the AES-GCM tag on all encrypted audio and video routes. |
+| Photos in built-in chats | The preview counts the resized JPEG as a Base64 data URL. The card uses the 3 MiB cap from `remote_payload.py` (`_MAX_IMAGE_LENGTH`). |
+
+A proxy or service may impose lower limits unknown to the card.
 
 ## Do Not Disturb, Quiet Mode & Your Addresses
 
 * **Quiet mode (⚙️ → Quiet):** Calls still appear on screen without ringtone, Echo announcement, or push sound (`1h`, `8h`, `until 7 am`, `until turned off`). See [Call Log, Statistics & Push](Call-Log-Statistics-and-Push).
 * **Do Not Disturb (DND):** Declines calls and skips the station during ring-all — also supports timed durations (`1h`, `8h`, `until 7 am`, `until turned off`).
-* **Your addresses (⚙️):** Lists all detected Home Assistant URLs with one-tap copy (Nabu Casa, Tailscale MagicDNS/100.x/serve/funnel, Cloudflare Tunnel, DuckDNS, HA network URLs, plus custom entries from *Configure → 🌐 Remote connection & room code*). Visible to your own Home Assistant users only.
+* **Your addresses (⚙️):** Lists all detected Home Assistant URLs with one-tap copy (Nabu Casa, Tailscale MagicDNS/100.x/serve/funnel, Cloudflare Tunnel, DuckDNS, HA network URLs, plus custom entries from *Configure → 🌍 Friends & remote access*). Visible to your own Home Assistant users only.
 
 ## Troubleshoot
 
-- **Card missing.** Check the location selected under **Configure → Show the card**. If you use YAML, check the card type and the dashboard view. See [installation and setup](Installation-and-Setup).
+- **Card missing.** Check the location selected under **Configure → 🏠 Intercom & card → Show the card**. If you use YAML, check the card type and the dashboard view. See [installation and setup](Installation-and-Setup).
 - **Tab missing.** Check whether that feature is enabled and whether your Home Assistant user has access. Camera tabs and statistics can be hidden on individual devices.
 - **Call controls missing.** Check the browser's microphone and camera permissions. See [troubleshooting](Troubleshooting-and-FAQ).

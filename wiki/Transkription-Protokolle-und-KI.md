@@ -2,18 +2,36 @@
 
 Live-Untertitel im Gespräch, automatische Abschrift von Sprachnachrichten, Gesprächsprotokolle und KI-Zusammenfassungen via Home Assistant Assist / LLM.
 
-## 1. Live-Untertitel im Gespräch (seit v2.9.0)
+## Transkription komplett lokal
 
-* **Nur mit Zustimmung (seit v2.11.48):** Im Anruf wird nichts heimlich mitgeschrieben. Ein Klick auf **`⋯ → CC (Mitschreiben)`** fragt die Gegenseite; nur wer zustimmt, dessen Stimme wird transkribiert. Jeder Teilnehmer kann das Mitschreiben jederzeit beenden.
+ChatAssistant nutzt die Spracherkennung (STT) von Home Assistant. Die gewählte Engine entscheidet, ob Audio das Haus verlässt. Bei Cloud-Engines wie Nabu Casa, Google oder OpenAI erhält der Anbieter das Audio.
+
+1. Installiere die **Whisper**-App in Home Assistant. Wähle für Deutsch `de` und das Modell `small` oder `medium-int8`. Starte die App.
+2. Richte unter **Einstellungen → Geräte & Dienste** die entdeckte **Wyoming**-Integration für Whisper ein.
+3. Wähle in **ChatAssistant → Konfigurieren → KI & Mitschrift → Transkription** ausdrücklich **Whisper** und für Untertitel **Nur Home Assistant**. So springt bei einem Ausfall keine Browser-Spracherkennung ein.
+
+**Vosk** braucht weniger Ressourcen, erkennt freie Sprache aber meist weniger genau. **Speech-to-Phrase** eignet sich nur für feste Befehle. Die **KI-Zusammenfassung** verarbeitet das Transkript separat. Lass sie ausgeschaltet oder wähle einen lokalen Konversationsagenten wie Ollama mit einem lokal ausgeführten Modell.
+
+### Auswahl prüfen
+
+Die Liste zeigt **lokal**, **Cloud** oder **unbekannt** anhand der Integration. Bei [Wyoming](https://www.home-assistant.io/integrations/wyoming/) muss auch der verbundene Server im Heimnetz arbeiten. Prüfe bei **unbekannt** vor der ersten Aufnahme, wo der Anbieter Audio verarbeitet.
+
+Ohne feste Auswahl nutzt ChatAssistant die bevorzugte Assist-Pipeline oder, wenn dort keine Spracherkennung eingestellt ist, den HA-Standard. Dieser kann ein Cloud-Dienst sein. Prüfe nach dem Speichern die aktuelle Engine im Formular. Falls die Karte den Modus überschreibt, verwende dort `transcription: ha`.
+
+Der Türassistent hat eine eigene Pipeline. Prüfe dort auch Konversationsagent und Sprachausgabe. Für den manuellen Betrieb benötigst du Wyoming (etwa Whisper und Piper) und Ollama ohne Werkzeuge.
+
+## 1. Live-Untertitel im Gespräch
+
+* **Nur mit Zustimmung:** Im Anruf wird nichts heimlich mitgeschrieben. Ein Klick auf **`⋯ → CC (Mitschreiben)`** fragt die Gegenseite; nur wer zustimmt, dessen Stimme wird transkribiert. Jeder Teilnehmer kann das Mitschreiben jederzeit beenden.
 * **Spracherkennung (STT):** Die Karte erkennt Satzpausen automatisch und sendet jeden gesprochenen Satz über Home Assistant an die gewählte STT-Integration (Home Assistant Cloud, lokales Whisper usw.). Stummgeschaltet wird nichts übertragen.
 * **Modi (`call_transcription`):**
   * `ha` *(Standard bei neuen Installationen)*: Nur die Spracherkennung von Home Assistant. Fehlt sie oder fällt sie aus, bleiben die Untertitel aus; die Karte schaltet nie still auf den Browser um.
-  * `auto` *(Standard bei Installationen vor v2.61.11)*: Home Assistant, sonst die Spracherkennung des Browsers.
+  * `auto` *(Standard bei älteren, aktualisierten Installationen)*: Home Assistant, sonst die Spracherkennung des Browsers.
   * `browser`: Web Speech API des Browsers *(Chrome/Edge/Safari senden Audio an Google/Apple; Firefox unterstützt dies nicht)*.
   * `off`: Aus.
 * **Pro Karte überschreibbar:** `transcription: auto | ha | browser | off` in der Karten-YAML.
 
-## 2. Festnetz-Telefonate als Text protokollieren (seit v2.44.8)
+## 2. Festnetz-Telefonate als Text protokollieren
 
 * **Bewusst einschalten:** Bei einem aktiven FRITZ!Box- oder direkten SIP-Gespräch
   (auch sipgate) erscheint im Telefon-Overlay der Knopf **Protokoll**. Das
@@ -33,29 +51,29 @@ Live-Untertitel im Gespräch, automatische Abschrift von Sprachnachrichten, Gesp
 
 ## 3. Sprachnachrichten abschreiben
 
-* Eingehende Sprachnachrichten in **Telegram**, **WhatsApp**, **Signal** und **Matrix** werden (sofern unter *Konfigurieren → Transkription* aktiviert) automatisch abgeschrieben und unter der Sprechblase angezeigt.
-* Ist die Automatik aus, startet ein Tipp auf **`📝 Text`** die Abschrift bei Bedarf.
+* Eingehende Sprachnachrichten in **Telegram**, **WhatsApp**, **Signal** und **Matrix** werden (sofern unter *Konfigurieren → 🤖 KI & Mitschrift → Transkription* aktiviert) automatisch abgeschrieben und unter der Sprechblase angezeigt.
+* Ist die Automatik aus, startet ein Tipp auf **⋯ → Transkript anzeigen** die Abschrift bei Bedarf.
 * Auch mehrminütige Sprachnachrichten werden in Abschnitten vollständig transkribiert.
 * **Cache & Datenschutz:** Abgeschriebene Sprachnachrichten liegen zwischengespeichert in `.storage/chatassistant.transcripts` (maximal **3000 Einträge**) und sind nur für Administratoren sichtbar.
 
-## 4. Gesprächsprotokolle & Reiter „Protokolle“ (seit v2.11.0 / v2.11.51)
+## 4. Gesprächsprotokolle & Reiter „Protokolle“
 
-Ist unter *Konfigurieren → Transkription* **Gesprächsprotokolle speichern** aktiv:
+Ist unter *Konfigurieren → 🤖 KI & Mitschrift → Transkription* **Gesprächsprotokolle speichern** aktiv:
 * Während des Mitschreibens öffnet der Knopf **Verlauf** oben im Gespräch den bisherigen Text aller Teilnehmer.
 * Verlässt jemand eine Konferenz früher, erhält er den Teil bis zum Verlassen; am Ende bekommen alle das vollständige Protokoll.
-* **Reiter „Protokolle“:** Jeder Teilnehmer sieht seine Protokolle auf allen eigenen Geräten (Administratoren sehen alle), inklusive Vorschau des neuesten Protokolls auf der Startseite und Suchfunktion ab 5 Protokollen.
+* **Reiter „Protokolle“:** Jeder Teilnehmer sieht seine Protokolle auf allen eigenen Geräten (Administratoren sehen alle), inklusive Vorschau des neuesten Protokolls im Reiter **Chat** und Suchfunktion ab 5 Protokollen.
 * **Export:** Download als Reintext (`.txt`), Markdown (`.md`) oder Untertitel (`.vtt`).
 * **Speicherort:** Textdateien unter `/config/chatassistant/transcripts/` (maximal **200 Dateien**, ältere werden automatisch gelöscht) plus Index in `.storage/chatassistant.call_transcripts`.
 
 ## 5. KI-Funktionen (Zusammenfassungen & Protokoll-Assistent)
 
-### Automatische KI-Gesprächszusammenfassung (seit v1.8)
+### Automatische KI-Gesprächszusammenfassung
 
-* Unter *Konfigurieren → 🤖 KI-Assistent* wählst du den Assistenten aus der Liste der installierten (OpenAI, Google AI, Anthropic, Ollama …) und schaltest **Anrufe automatisch zusammenfassen** ein. Ab Werk ist das aus; Installationen vor v2.61.11 behalten ihre bisherige Einstellung.
+* Unter *Konfigurieren → 🤖 KI & Mitschrift → 🤖 KI-Assistent* wählst du den Assistenten aus der Liste der installierten (OpenAI, Google AI, Anthropic, Ollama …) und schaltest **Anrufe automatisch zusammenfassen** ein. Ab Werk ist das aus; ältere, aktualisierte Installationen behalten ihre bisherige Einstellung.
 * 🌍 Verlässt das Haus: Ist der Assistent ein Cloud-Dienst, geht die ganze Mitschrift dorthin.
 * Das Ergebnis (1–3 Sätze) erscheint im Reiter **Anrufe**, im Sensor `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung` (das Attribut `transcript` wird aus Datenschutzgründen **nicht** im Recorder gespeichert) und löst das Event `chatassistant_ai_summary_ready` aus.
 
-### KI-Assistent am Protokoll (seit v2.11.50)
+### KI-Assistent am Protokoll
 
 Im Reiter **Protokolle** lässt sich jedes gespeicherte Gespräch direkt an einen installierten Conversation-Agent übergeben:
 * **Zusammenfassung**
@@ -76,7 +94,7 @@ Ist die Integration [Brainstorm](https://github.com/nukleuz80/ha_brainstorm) ins
 * Was in Brainstorm schon offen ist, steht grau mit „schon offen in …“ da. In der Protokoll-Liste zeigt 💡 mit Zahl, wie viele Einträge übernommen wurden.
 
 
-Die automatische Auswertung braucht einen unterstützten Conversation-Agenten **ohne Zugriff auf die Gerätesteuerung**. Wähle ihn unter **Konfigurieren → KI-Assistent**. Aktiviere unter **Transkription** das Speichern von Protokollen. Für Brainstorm brauchst du außerdem die [Brainstorm-Integration](https://github.com/nukleuz80/ha_brainstorm) mit aktivem Datenschutzmodus und eine private Kategorie ohne Synchronisierung.
+Die automatische Auswertung braucht einen unterstützten Conversation-Agenten **ohne Zugriff auf die Gerätesteuerung**. Wähle ihn unter **Konfigurieren → 🤖 KI & Mitschrift → KI-Assistent**. Aktiviere unter **Transkription** das Speichern von Protokollen. Für Brainstorm brauchst du außerdem die [Brainstorm-Integration](https://github.com/nukleuz80/ha_brainstorm) mit aktivem Datenschutzmodus und eine private Kategorie ohne Synchronisierung.
 
 ### Automatische Brainstorm-Vorschläge
 
@@ -89,7 +107,7 @@ Wenn keine Vorschläge erscheinen, prüfe, ob das Gespräch gespeichert wurde, a
 
 ## Wochenrückblick
 
-Unter **Konfigurieren → Wochenrückblick** kannst du eine Auswertung gespeicherter Gesprächsprotokolle der letzten sieben Tage einschalten. Wähle Wochentag, Uhrzeit und einen unterstützten KI-Assistenten ohne Gerätesteuerung. Die Uhrzeit gilt in der Zeitzone von Home Assistant. Standard ist Sonntag, 18 Uhr.
+Unter **Konfigurieren → 🤖 KI & Mitschrift → Wochenrückblick** kannst du eine Auswertung gespeicherter Gesprächsprotokolle der letzten sieben Tage einschalten. Wähle Wochentag, Uhrzeit und einen unterstützten KI-Assistenten ohne Gerätesteuerung. Die Uhrzeit gilt in der Zeitzone von Home Assistant. Standard ist Sonntag, 18 Uhr.
 
 Als Administrator kannst du die Auswertung zusätzlich mit [`chatassistant.weekly_review`](Dienste-und-Ereignisse#chatassistantweekly_review) abrufen. Die Antwort enthält Zeitraum, Anzahl der Protokolle, Zusammenfassung und offene Punkte. Sind passende offene Einträge in Brainstorm vorhanden, werden sie gekennzeichnet. Die letzte Auswertung liegt lokal im Home-Assistant-Speicher. Der Rückblick bezieht die lokal gespeicherten Protokolle ein. Aktiviere ihn nur, wenn du diese Protokolle an den gewählten Assistenten geben darfst. Wenn der Rückblick leer ist, prüfe, ob in den letzten sieben Tagen Protokolle gespeichert wurden.
 

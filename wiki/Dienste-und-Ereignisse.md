@@ -1,6 +1,6 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Services-and-Events)
 
-Referenz der zehn Home-Assistant-Aktionen (`chatassistant.*`) und ihrer Bus-Ereignisse.
+Referenz der Home-Assistant-Aktionen (`chatassistant.*`) und ihrer Bus-Ereignisse.
 
 ## Dienste (`chatassistant.*`)
 
@@ -23,6 +23,114 @@ data:
 ```
 
 *(Hinweis: Ist `caller_id` offline, bereits im Gespräch oder gleich `target_id`, wird ein `ServiceValidationError` ausgelöst.)*
+
+---
+
+### `chatassistant.babyphone`
+
+**🧪 Experimentell** · Nur für Administratoren. Die lokale Station muss geöffnet sein und Kamera sowie Mikrofon zulassen. Zum Stoppen genügen `station_id` und `active: false`.
+
+| Feld | Pflicht | Standard | Beschreibung |
+| :--- | :--- | :--- | :--- |
+| `station_id` | Ja | – | ID der Kamerastation |
+| `active` | Ja | – | Starten oder stoppen |
+| `detect` | Nein | `[baby]` | Geräusche frei kombinieren, mindestens ein Profil |
+| `profiles` | Nein | `{}` | Einstellungen je Profil, siehe unten |
+| `priority` | Nein | `[]` | Vorrang bei gleichzeitigen Treffern, z. B. `[baby, cat]` |
+| `targets` | Nein | `[]` | Verbundene lokale Stationen für Bild, Ton und Klingeln |
+| `dark` | Nein | `false` | Anzeige bis auf Status und Bedienelemente abdunkeln |
+| `sensitivity` | Nein | 60 | 1–100, Empfindlichkeit des Lautstärkealarms bei Ausfall von YAMNet |
+| `cry_prefilter` | Nein | `auto` | 1–100, höhere Werte lassen leisere Geräusche zu YAMNet durch |
+| `cry_sensitivity` | Nein | `medium` | Weinerkennung mit `low` (0,30), `medium` (0,20) oder `high` (0,15) |
+| `duration` | Nein | 2 | Mindestdauer in Sekunden (1–30, bei Weinen mindestens 2) |
+| `cooldown` | Nein | 60 | Alarmpause in Sekunden (5–3600) |
+| `phones` | Nein | `[]` | Liste externer Push-Dienste mit Präfix `mobile_app_` ohne `notify.` |
+| `echo` | Nein | `[]` | Liste von Mediaplayern für Alexa-Durchsagen |
+| `watch` | Nein | – | Xplora-Nachrichtensensor für eine Textmeldung |
+
+Mit `auto` misst die Weinerkennung die ersten 25 Sekunden Ton. Bis dahin gilt der Vorfilterwert 80. Danach bleibt die Schwelle beim doppelten RMS-Median (rund 6 dB über dem Ruhepegel, mindestens 0,0001 RMS). Für einen festen Wert die Automatik in der Karte abwählen oder in YAML 1–100 angeben. Der Lautstärkealarm bleibt unabhängig davon.
+
+Das Babyphone fordert Mono ohne Echounterdrückung, Rauschunterdrückung und automatische Verstärkung an. Der Status zeigt die vom Browser gemeldeten Einstellungen (`?` für unbekannt). Bei `OverconstrainedError` versucht es die Standardeinstellungen.
+
+```yaml
+action: chatassistant.babyphone
+data:
+  station_id: nursery_tablet
+  active: true
+  targets: [parent_phone, living_room]
+  dark: true
+```
+
+#### Geräuschwächter (experimentell)
+
+In der Karte die gewünschten Geräusche ankreuzen. Alle Profile teilen sich Vorfilter und eine lokale YAMNet-Auswertung je Fenster. Nur `baby` nutzt die persönliche Weinerkennung, Rückmeldungen und bei Ausfall den Lautstärkealarm.
+
+- `dog` erkennt Bellen, Heulen, Winseln und Knurren, `cat` Miauen, Schnurren, Fauchen und Katzenjammer.
+- `mouse` steht für die ganze Klasse „Rodents, rats, mice“. `alarm` umfasst Rauchmelder, Glas, Zersplittern und Schreie. Fehlalarme und verpasste Geräusche sind möglich.
+- `custom` benötigt `classes` mit YAMNet-Indizes ab 0 aus `yamnet_label_list.txt` im mitgelieferten Modell. Beispielsweise bedeutet `[70, 78]` Bellen oder Miauen.
+
+Pro Profil gilt der höchste Klassenscore. `min_score` (0,001–1) ersetzt die Standardschwelle von 0,20 bzw. bei Baby die Einstellung `cry_sensitivity`. Die erste gleichzeitig erkannte Klasse in `priority` hat Vorrang vor den übrigen dort genannten Profilen. Alle anderen laufen parallel.
+
+`duration`, `cooldown`, `targets`, `phones`, `echo` und `watch` werden vom Dienst übernommen, sofern das Profil sie nicht überschreibt. Für `targets`, `phones` und `echo` sind je Liste maximal 20 Einträge erlaubt. Mit `[]` lässt sich eine Liste leeren. Jede ausgewählte Zielstation darf Bild und Ton der Sitzung abrufen. Externe Ziele sind ab Werk aus. `frigate` wählt einen Audio-Binärsensor. `mode: trigger` (Standard mit Sensor) meldet die steigende Flanke auch bei schlafender Kamera. `confirm` verlangt für lokale Treffer den Zustand `on`, `off` deaktiviert Frigate. Die zentrale Frigate-Einstellung gilt nur für Baby.
+
+```yaml
+action: chatassistant.babyphone
+data:
+  station_id: living_room
+  active: true
+  detect: [dog, cat, mouse]
+  profiles:
+    dog:
+      min_score: 0.35
+      duration: 3
+      cooldown: 600
+      targets: [hall_tablet]
+    cat:
+      frigate: binary_sensor.example_cat_audio
+      mode: confirm
+    mouse:
+      duration: 1
+```
+
+Alle sechs Profile haben dauerhaft einen standardmäßig aktivierten Binärsensor. Die Profilwahl steuert nur die Erkennung. Manuell deaktivierte Sensoren bleiben deaktiviert.
+
+Ein aktivierter Sensor bleibt ohne laufende Sitzung verfügbar und steht auf `off`. Während der Sitzung bleibt er unabhängig von der Alarmpause fünf Sekunden nach dem letzten Treffer auf `on`. Die Attribute zeigen Quelle (`source`), Mindestscore (`score`) und Treffersekunden im Prüfzeitfenster (`duration`). Frigate liefert nur die Quelle. Beispiel für fünf Minuten Bellen bei leerer Wohnung, Sensor-ID anpassen.
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.chatassistant_hub_dog_detected
+    to: "on"
+    for: "00:05:00"
+conditions:
+  - condition: state
+    entity_id: zone.home
+    state: "0"
+actions:
+  - action: persistent_notification.create
+    data:
+      message: "Der Hund bellt seit fünf Minuten."
+```
+
+---
+
+### `chatassistant.babyphone_retrain`
+
+Nur für Administratoren, ohne Felder. Home Assistant trainiert die gemeinsame Weinerkennung lokal nach jeweils 40 neuen Fenstern oder auf Abruf. Mindestens zwei Rückmeldungen sind nötig. Die neueste und jede fünfte frühere Rückmeldung dienen der Prüfung. Ausgangspunkt und Anker sind die ausgelieferten Gewichte. Bei höherem Prüfverlust bleiben die bisherigen Gewichte aktiv. Die Babyphone-Ansicht an der Kamera zeigt die Ablehnung an.
+
+```yaml
+action: chatassistant.babyphone_retrain
+```
+
+Die erste Bewertung eines YAMNet-Alarms zählt. Sie gilt nur bis zum nächsten Alarm oder Sitzungsende. Die Kamera sendet ausschließlich bewertete Merkmalsvektoren (1.024 Zahlen pro Fenster) über den angemeldeten WebSocket. Home Assistant speichert sie lokal in `.storage` und entfernt die ältesten ab 2.000 Beispielen. Kein Ton wird gespeichert. Die Merkmale gehen weder an eine KI noch an Dritte. Die Diagnose enthält nur die Anzahl je Bewertung, den letzten Trainingszeitpunkt und das Prüfergebnis (`accepted`, `rejected` oder `insufficient`). Fehlt NumPy, meldet die Diagnose `unavailable`. Die Erkennung läuft mit den bisherigen Gewichten weiter.
+
+### `chatassistant.babyphone_reset`
+
+Nur für Administratoren, ohne Felder. Löscht für alle Räume Beispiele, Prüfergebnis und persönliche Gewichte. Die Kameras verwenden wieder die mitgelieferten Gewichte. Dieselbe Aktion gibt es im Babyphone-Menü unter **Gelerntes zurücksetzen**.
+
+```yaml
+action: chatassistant.babyphone_reset
+```
 
 ---
 
@@ -83,7 +191,7 @@ data:
 
 ### `chatassistant.read_unread`
 
-Liest ungelesene Messenger-Chats auf einem Echo oder Lautsprecher vor und markiert sie danach als gelesen (ohne Lesebestätigung nur lokal). Nur für Administratoren. Stimme und Lautsprecher: *Konfigurieren → 🔊 Vorlesen*.
+Liest ungelesene Messenger-Chats auf einem Echo oder Lautsprecher vor und markiert sie danach als gelesen (ohne Lesebestätigung nur lokal). Nur für Administratoren. Stimme und Lautsprecher: *Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 🔊 Vorlesen*.
 
 | Feld | Pflicht | Beschreibung |
 | :--- | :--- | :--- |
@@ -123,6 +231,50 @@ data:
 
 ---
 
+### `chatassistant.announce_with_replies`
+
+Schickt eine Durchsage mit Antwortknöpfen an ausgewählte Handys, auf Wunsch auch an Stationen und Echos. Nur für Administratoren.
+
+| Feld | Pflicht | Standard | Beschreibung |
+| :--- | :--- | :--- | :--- |
+| `message` | Ja | – | Durchsage, bis zu 300 Zeichen |
+| `phones` | Ja | – | 1–20 Companion-Apps, z. B. `mobile_app_example` (ohne `notify.`) |
+| `replies` | Nein | „Komme“, „5 Minuten“, „Bin unterwegs“ | 1–3 Knöpfe mit je bis zu 60 Zeichen |
+| `stations` | Nein | `[]` | Stations-IDs für eine zusätzliche Chatnachricht ohne Knöpfe |
+| `echoes` | Nein | `[]` | Echo-Geräte, die die Durchsage vorlesen. Sie zählen nicht als Antwort. |
+| `timeout` | Nein | 30 | Wartezeit in Sekunden (1–300) |
+
+```yaml
+action: chatassistant.announce_with_replies
+data:
+  message: "Essen ist fertig!"
+  phones: [mobile_app_example]
+  timeout: 60
+response_variable: antworten
+```
+
+Die Rückgabe enthält `announcement_id`, `answered`, `total` und `counts` in der Reihenfolge der Knöpfe. Jede Antwort löst außerdem das Ereignis `chatassistant_announcement_progress` aus. Pro Handy zählt die erste Antwort.
+
+### `chatassistant.search_transcripts`
+
+Durchsucht deine gespeicherten Gesprächsprotokolle lokal nach einem Text. Du findest nur Protokolle, die dein Konto auch in der Karte sehen darf.
+
+| Feld | Pflicht | Standard | Beschreibung |
+| :--- | :--- | :--- | :--- |
+| `query` | Ja | – | Suchtext innerhalb einer Zeile, 1–100 Zeichen, Groß- und Kleinschreibung egal |
+| `limit` | Nein | 10 | Höchstzahl der Gespräche (1–30), neueste zuerst |
+
+```yaml
+action: chatassistant.search_transcripts
+data:
+  query: "Handwerker"
+response_variable: treffer
+```
+
+Home Assistant gibt den Suchtext im Ereignis `call_service` weiter. Suche deshalb nicht nach vertraulichen Angaben.
+
+---
+
 ### `chatassistant.transcribe`
 
 Schreibt eine Audiodatei oder eine Messenger-Sprachnachricht über Home Assistant STT ab und gibt den Text als `response_variable` zurück (`SupportsResponse.ONLY`).
@@ -151,6 +303,8 @@ response_variable: ergebnis
 
 Erzeugt über den konfigurierten Conversation-Agent eine KI-Zusammenfassung für beliebigen Text.
 
+Die Aktion meldet einen Fehler, wenn der Text leer ist, KI-Zusammenfassungen deaktiviert sind oder die Zusammenfassung fehlschlägt.
+
 | Feld | Pflicht | Standard | Beschreibung |
 | :--- | :--- | :--- | :--- |
 | `text` | Ja | – | Gesprächs- oder Nachrichtentext |
@@ -167,7 +321,9 @@ data:
 
 ### `chatassistant.test_doorbell`
 
-Administratoren können ein Klingeln für ein aktives Türklingelprofil auslösen. Ohne `profile_id` verwendet die Aktion das erste aktive Profil. `push` ist standardmäßig `true`. Mit `false` prüfst du die Anzeige ohne Handy-Benachrichtigungen. Die optionale Antwort enthält `profile`, `stations` und die Ergebnisse je Push-Ziel in `push`. Filtere in Automationen nach `action: ring`, damit sie nur auf echtes Klingeln reagieren.
+Administratoren können ein Klingeln für ein aktives Türklingelprofil auslösen. Ohne `profile_id` verwendet die Aktion das erste aktive Profil. `push` ist standardmäßig `true`. Mit `false` prüfst du die Anzeige ohne Handy-Benachrichtigungen. Filtere in Automationen nach `action: ring`, damit sie nur auf echtes Klingeln reagieren.
+
+Die optionale Antwort enthält `profile`, die Anzahl der erreichten Stationen in `stations` und einen Eintrag je Push-Ziel in `push`. `result` ist `sent` bei erfolgreicher Übergabe an Home Assistant, `missing` bei fehlender Notify-Aktion oder `failed` bei einem Versandfehler. Bei `failed` enthält `error` den Typ des Fehlers. Die Aktion versucht weiterhin die übrigen Push-Ziele. Bei `push: false` oder ohne konfigurierte Ziele ist `push` eine leere Liste.
 
 | Feld | Pflicht | Standard | Beschreibung |
 | :--- | :--- | :--- | :--- |
@@ -207,11 +363,11 @@ Wird bei Anrufereignissen und gespeicherten Protokollen ausgelöst:
 
 ### `chatassistant_phone_event`
 
-Seit **v2.32.0** bei Festnetz-Anrufen über die FRITZ!Box:
+Das Ereignis meldet Anrufe und Verbindungsprobleme. Ist die Telefon-App über AMI zwei Minuten lang nicht erreichbar, meldet ChatAssistant `ami_unreachable` als `action` und `reason` und legt einen Reparaturhinweis an. Bei Wiederverbindung folgt `ami_recovered`. Die Anruffelder entfallen bei diesen Meldungen.
 
 | Feld | Werte / Beispiel |
 | :--- | :--- |
-| `action` | `incoming`, `outgoing`, `answered`, `ended`, `hold`, `unhold`, `transferred`, `transferred_in`, `fritz_unreachable`, `fritz_recovered` |
+| `action` | `incoming`, `outgoing`, `answered`, `ended`, `hold`, `unhold`, `transferred`, `transferred_in`, `fritz_unreachable`, `fritz_recovered`, `ami_unreachable`, `ami_recovered` |
 | `direction` | `in` oder `out` |
 | `number` | Rufnummer |
 | `name` | Kontaktname (aus FRITZ!Box-Telefonbuch bzw. Caller-ID) |
@@ -259,8 +415,6 @@ Liefert Metadaten, Stummschaltungs-/Anpinn-Status, Zähler (`media`, `documents`
 
 Antwort: `{name, kind, avatar?, description?, members?: [{id, name, admin?}], muted, pinned, counts: {media, documents, links}}`. `kind` ist `direct`, `group` oder `channel`. `members` wird weggelassen, wenn das Modul keine Mitglieder liefert.
 
-## Messenger-WebSocket-Befehle
-
 ### `chatassistant/messenger/search_all`
 
 Durchsucht parallel alle eingeschalteten Messenger-Module sowie das lokale SQLite-Archiv (nur Administratoren). Langsame oder fehlerhafte Module blockieren nicht, sondern erscheinen unter `errors[modul]`. Live- und Archiv-Treffer werden ohne Doppelte zusammengeführt, neueste zuerst.
@@ -274,3 +428,15 @@ Durchsucht parallel alle eingeschalteten Messenger-Module sowie das lokale SQLit
 | `before` | Nein | – | Paging-Cursor (`next_before` aus vorheriger Antwort oder Zeitstempel) |
 
 Antwort: `{messages, has_more, next_before, errors}`. Jeder Treffer enthält `module`, `chat_id`, `chat_name`, `message_id`, `ts`, `sender`, `kind`, `snippet` (`{text, matches: [{start, end}]}` ohne HTML) sowie vorhandene `media`-, `file`-, `link`-, `links`- und `anchor`-Felder.
+
+### `chatassistant/messenger/messages`
+
+Übergebe als Administrator neben `module` und `chat_id` die ID eines Archivtreffers als `archive_context_id`. Das Feld `messages` enthält den Treffer mit bis zu 20 Nachrichten davor und danach in zeitlicher Reihenfolge.
+
+### Mehrere Nachrichten und Gruppen
+
+Diese WebSocket-Befehle erfordern Administratorrechte und die Unterstützung des jeweiligen Moduls.
+
+* `chatassistant/messenger/delete_many` löscht Nachrichten aus einem Chat. Gib `module`, `chat_id` und eine Liste `message_ids` mit 1 bis 50 IDs an.
+* `chatassistant/messenger/forward_many` leitet die Auswahl weiter. Ergänze `target_module` und `target_chat_id`. Prüfe bei beiden Befehlen für jede ID in `results` das Feld `ok` und bei Fehlern `error`.
+* `chatassistant/messenger/group_member_tag` setzt mit `module`, `chat_id`, `member_id` und `tag` eine Mitgliederkennzeichnung mit bis zu 32 Zeichen. Ein leerer Text entfernt sie. Gruppenänderungen meldet der Messenger intern als `group_changed` mit Details in `group_event`.

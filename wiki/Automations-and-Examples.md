@@ -2,7 +2,7 @@
 
 Ready-to-use YAML automations for doorbells, door release, bedtime quiet mode, landline calls, and voice transcription.
 
-## ChatAssistant Automations Tab (v2.47.0)
+## ChatAssistant Automations Tab
 
 Administrators get an **Automations** tab in the ChatAssistant card. It does not run
 a second automation engine. It lists native Home Assistant automations that are
@@ -175,17 +175,21 @@ actions:
 
 You can preview the ring display using [`chatassistant.test_doorbell`](Services-and-Events#chatassistanttest_doorbell). The example responds only to real rings because it filters for `action: ring`. See [doorbell setup](Doorbell) for the profile and push options.
 
+## Find the station ID
+
+Open the card on the desired station. In **Developer tools → States**, find the ChatAssistant Hub’s **Online stations** sensor. Under `stations`, copy the `station_id` next to the matching name. In the YAML editor for a new automation, use it for `caller_id` (example 1) or `station_id` (example 4).
+
 ## 1. Doorbell Triggers a Ring-All Video Call
 
-Starts a video ring-all call from your entrance station whenever the doorbell button is pressed:
+Replace `binary_sensor.front_door_bell` with your doorbell sensor and `entrance_station` with the entrance station ID. Keep the card open there and allow camera and microphone access. The station must be idle. When the sensor changes to `on`, Home Assistant asks the card to call all stations.
 
 ```yaml
 alias: "Front Door: Ring-All Video Call"
-trigger:
+triggers:
   - trigger: state
     entity_id: binary_sensor.front_door_bell
     to: "on"
-action:
+actions:
   - action: chatassistant.call
     data:
       caller_id: entrance_station
@@ -234,14 +238,14 @@ action:
 
 ## 4. Automatic Bedtime Quiet Mode
 
-Switches the kids' room tablet into quiet mode every evening until 7:00 am (calls still appear silently on screen):
+Replace `kids_tablet` with the station ID of a local tablet that has connected before. From 8 pm, calls appear without a ringtone. With `morning`, quiet mode ends at 7 am local time, even if the tablet was offline when the automation started.
 
 ```yaml
 alias: "Kids Room: Quiet Mode at Bedtime"
-trigger:
+triggers:
   - trigger: time
     at: "20:00:00"
-action:
+actions:
   - action: chatassistant.set_quiet
     data:
       station_id: kids_tablet
@@ -265,15 +269,17 @@ action:
       entity_id: media_player.living_room_tv
 ```
 
-## 6. Inject Parcel Alert into Active Call Chat
+## 6. Parcel alerts for all local stations
+
+Replace `binary_sensor.parcel_box` with your parcel box contact sensor. When it changes to `on`, ChatAssistant sends the message to all connected local stations. Choose a message everyone in the house can read.
 
 ```yaml
-alias: "Parcel Box: Notify Active Call"
-trigger:
+alias: "Parcel Box: Notify All Stations"
+triggers:
   - trigger: state
     entity_id: binary_sensor.parcel_box
     to: "on"
-action:
+actions:
   - action: chatassistant.send_broadcast_message
     data:
       message: "The parcel box was just opened."

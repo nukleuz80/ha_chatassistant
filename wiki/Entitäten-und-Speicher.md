@@ -5,13 +5,24 @@ Alle Entitäten des Geräts **ChatAssistant Hub**, Attribute, Speicherpfade und 
 > [!NOTE]
 > Die Entitäts-IDs richten sich nach der Sprache, die Home Assistant bei der ersten Einrichtung der Integration aktiv hatte. Unten stehen jeweils die **deutschen** und **englischen** Standard-IDs.
 
+## Datenaktualisierung
+
+Die Karte meldet Änderungen über die lokale WebSocket-Verbindung zu Home Assistant.
+Wenn eine Station beitritt, klingelt oder auflegt, aktualisiert ChatAssistant die
+Stations- und Anrufsensoren direkt. Du musst die Seite dafür nicht neu laden.
+
+- **Freunde.** ChatAssistant prüft die Erreichbarkeit alle fünf Minuten. Der Online-Status kann daher einige Minuten hinterherhinken.
+- **Messenger.** Telegram meldet neue Nachrichten über Ereignisse. WhatsApp (WAHA), Signal und 🧪 Discord nutzen WebSockets. Bei Matrix wartet der Server bei laufender Synchronisierung bis zu 30 Sekunden auf Änderungen und antwortet bei neuen Nachrichten sofort.
+- **Xplora.** Für Benachrichtigungen gilt das Intervall der Uhrenintegration. [Chat und Benachrichtigungen](Automationen-und-Beispiele#xplora-auslöser) werden getrennt abgerufen.
+- **Lokale Speicherung.** ChatAssistant bündelt Schreibvorgänge nach Änderungen. Die Verzögerung beträgt eine Sekunde für den Lautlos-Modus, zwei für das Anrufbuch und fünf für die Nachrichtenstatistik. Diese Zeiten bestimmen nicht, wann die Karte neue Daten zeigt.
+
 ## Sensoren
 
 | Entität (DE / EN) | Zustand | Attribute & Hinweise |
 | :--- | :--- | :--- |
 | `sensor.chatassistant_hub_online_stationen`<br>`sensor.chatassistant_hub_online_stations` | Anzahl registrierter Stationen | `stations` (Liste mit Details), `station_names` |
 | `sensor.chatassistant_hub_aktive_gesprache`<br>`sensor.chatassistant_hub_active_calls` | Anzahl aktiver Gespräche | Berechnet aus verbundenen Stationen |
-| `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung`<br>`sensor.chatassistant_hub_last_ai_call_summary` | Text der letzten KI-Zusammenfassung *(max. 255 Zeichen im State; `unknown` bis zur ersten Zusammenfassung)* | `summary`, `caller`, `timestamp`, `transcript`, `agent_used`. `summary` und `transcript` sind vom Recorder ausgenommen (`_unrecorded_attributes`). |
+| `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung`<br>`sensor.chatassistant_hub_last_ai_call_summary` | Ab Werk deaktiviert. Text der letzten KI-Zusammenfassung *(max. 255 Zeichen im State; `unknown` bis zur ersten Zusammenfassung)* | `summary`, `caller`, `timestamp`, `transcript`, `agent_used`. `summary` und `transcript` sind vom Recorder ausgenommen (`_unrecorded_attributes`). |
 | `sensor.chatassistant_hub_gesprachszeit_heute`<br>`sensor.chatassistant_hub_talk_time_today` | Heutige Gesprächszeit in `min` *(optional)* | `calls` (Anzahl angenommener Anrufe). Nur mit *Statistik-Sensoren = an*. |
 | `sensor.chatassistant_hub_gesprachszeit_diesen_monat`<br>`sensor.chatassistant_hub_talk_time_this_month` | Monatliche Gesprächszeit in `min` *(optional)* | `calls`. Nur mit *Statistik-Sensoren = an*. |
 | `sensor.chatassistant_hub_anrufe_heute`<br>`sensor.chatassistant_hub_calls_today` | Angenommene Anrufe heute *(optional)* | Reset um 00:00 Uhr. Nur mit *Statistik-Sensoren = an*. |
@@ -82,6 +93,6 @@ Medien, Klingeltöne und Telefon-Proxy verlangen eine Home-Assistant-Anmeldung u
 
 ## Backups
 
-* **Was im Home-Assistant-Backup liegt:** Alle geschützten Konfigurations- und Verlaufsdaten unter `/config/.storage/chatassistant*` (inklusive `chatassistant_archive.sqlite3`) sowie lokale Medien, Schnappschüsse, Protokolle und Klingeltöne unter `/config/chatassistant/`. Vor jedem Home-Assistant-Backup flusht ChatAssistant verzögerte Speicherdateien, pausiert Archiv-Schreibzugriffe und führt ein SQLite-`wal_checkpoint(TRUNCATE)` durch (eingehende Nachrichten während des Backups werden gepuffert und danach geschrieben).
+* **Was im Home-Assistant-Backup liegt:** Alle geschützten Konfigurations- und Verlaufsdaten unter `/config/.storage/chatassistant*` (inklusive `chatassistant_archive.sqlite3`) sowie lokale Medien, Schnappschüsse, Protokolle und Klingeltöne unter `/config/chatassistant/`. Vor dem Backup schreibt ChatAssistant ausstehende Änderungen auf die Festplatte. Nur bei aktiviertem Archiv pausiert ChatAssistant die Schreibzugriffe und führt ein SQLite-`wal_checkpoint(TRUNCATE)` durch (eingehende Nachrichten während des Backups werden gepuffert und danach geschrieben).
 * **Verschlüsselung empfohlen:** Backups enthalten aktive Messenger-Sitzungen, Freunde-Geheimnisse und lokale Verläufe. Bewahre Backups daher immer **verschlüsselt** auf (z. B. Home-Assistant-Backup-Verschlüsselung aktivieren).
 * **Strenger E2EE-Modus (Geräteschlüssel):** Im strengen E2EE-Modus liegt der private Chat-Schlüssel ausschließlich lokal im Browser des jeweiligen Geräts und **nicht** im Home-Assistant-Backup. Nach einem Browser-Reset oder Geräteverlust ohne gesicherten Schlüssel sind streng E2EE-verschlüsselte Direktchat-Verläufe nicht wiederherstellbar.

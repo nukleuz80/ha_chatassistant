@@ -1,6 +1,6 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Dienste-und-Ereignisse)
 
-Reference for the ten Home Assistant actions (`chatassistant.*`) and their bus events.
+Reference for the Home Assistant actions (`chatassistant.*`) and their bus events.
 
 ## Services (`chatassistant.*`)
 
@@ -23,6 +23,114 @@ data:
 ```
 
 *(Note: Raises `ServiceValidationError` if `caller_id` is offline, already in a call/conference, or equals `target_id`.)*
+
+---
+
+### `chatassistant.babyphone`
+
+**🧪 Experimental** · Administrators only. The local station must be open with camera and microphone permission. To stop, send just `station_id` and `active: false`.
+
+| Field | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `station_id` | Yes | – | Camera station ID |
+| `active` | Yes | – | Start or stop |
+| `detect` | No | `[baby]` | Combine any sounds, at least one profile |
+| `profiles` | No | `{}` | Settings by profile, see below |
+| `priority` | No | `[]` | Priority for simultaneous hits, e.g. `[baby, cat]` |
+| `targets` | No | `[]` | Connected local stations for video, audio and ringing |
+| `dark` | No | `false` | Dim the display except for status and controls |
+| `sensitivity` | No | 60 | 1–100, volume alert sensitivity if YAMNet fails |
+| `cry_prefilter` | No | `auto` | 1–100, higher values pass quieter sounds to YAMNet |
+| `cry_sensitivity` | No | `medium` | Cry detection with `low` (0.30), `medium` (0.20) or `high` (0.15) |
+| `duration` | No | 2 | Minimum duration in seconds (1–30, at least 2 for crying) |
+| `cooldown` | No | 60 | Alert interval in seconds (5–3600) |
+| `phones` | No | `[]` | List of external push services starting with `mobile_app_` without `notify.` |
+| `echo` | No | `[]` | List of media players for Alexa announcements |
+| `watch` | No | – | Xplora message sensor for a text alert |
+
+With `auto`, cry detection measures the first 25 seconds of audio. The pre-filter starts at 80, then stays at twice the median RMS (about 6 dB above ambient, minimum 0.0001 RMS). For a fixed value, disable automatic calibration in the card or set 1–100 in YAML. The volume alarm is independent.
+
+The baby monitor requests mono without echo cancellation, noise suppression or automatic gain control. The status shows the settings reported by the browser (`?` means unknown). On `OverconstrainedError` it retries with browser defaults.
+
+```yaml
+action: chatassistant.babyphone
+data:
+  station_id: nursery_tablet
+  active: true
+  targets: [parent_phone, living_room]
+  dark: true
+```
+
+#### Sound monitor (experimental)
+
+Check the sounds to detect in the card. All profiles share the pre-filter and one local YAMNet inference per window. Only `baby` uses personal cry detection, feedback and the fallback volume alert.
+
+- `dog` detects barking, howling, whimpering and growling. `cat` covers meowing, purring, hissing and caterwauling.
+- `mouse` covers the entire “Rodents, rats, mice” class. `alarm` includes smoke detectors, glass, shattering and screaming. False alerts and missed sounds are possible.
+- `custom` requires `classes` with zero-based YAMNet indices from `yamnet_label_list.txt` inside the bundled model. For example, `[70, 78]` means barking or meowing.
+
+Each profile uses its highest class score. `min_score` (0.001–1) overrides the default 0.20 threshold or the baby's `cry_sensitivity`. For simultaneous hits in `priority`, the first matching profile wins. Unlisted profiles run independently.
+
+Profiles inherit `duration`, `cooldown`, `targets`, `phones`, `echo` and `watch` unless overridden. Each `targets`, `phones` or `echo` list accepts up to 20 entries. Use `[]` to clear a list. Every selected target station can access the session's video and audio. External destinations are off by default. Set `frigate` to an audio binary sensor. With a sensor, `mode: trigger` defaults to alerting on a rising edge even when the camera sleeps. Use `confirm` to require an `on` state for local hits or `off` to disable Frigate. The integration-wide Frigate setting applies only to Baby.
+
+```yaml
+action: chatassistant.babyphone
+data:
+  station_id: living_room
+  active: true
+  detect: [dog, cat, mouse]
+  profiles:
+    dog:
+      min_score: 0.35
+      duration: 3
+      cooldown: 600
+      targets: [hall_tablet]
+    cat:
+      frigate: binary_sensor.example_cat_audio
+      mode: confirm
+    mouse:
+      duration: 1
+```
+
+All six profiles have permanent binary sensors enabled by default. Profile selection controls only sound detection. Manually disabled sensors stay disabled.
+
+An enabled sensor stays available and `off` when no session is running. During a session it stays `on` for five seconds after the last hit, independently of notification cooldown. Attributes show the source (`source`), minimum score (`score`) and matching seconds in the detection window (`duration`). Frigate provides only the source. Adapt the sensor ID for this example of five minutes of barking while nobody is home.
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.chatassistant_hub_dog_detected
+    to: "on"
+    for: "00:05:00"
+conditions:
+  - condition: state
+    entity_id: zone.home
+    state: "0"
+actions:
+  - action: persistent_notification.create
+    data:
+      message: "The dog has been barking for five minutes."
+```
+
+---
+
+### `chatassistant.babyphone_retrain`
+
+Administrators only, no fields. Home Assistant retrains the shared cry detector locally after every 40 new windows or on demand. It needs at least two reports. The latest report and every fifth earlier report are reserved for validation. Training starts from and stays anchored to the bundled weights. If validation loss increases, the camera keeps the previous weights and displays a notice.
+
+```yaml
+action: chatassistant.babyphone_retrain
+```
+
+The first rating counts. A YAMNet alert can be rated until the next alert or the end of the session. The camera sends only rated feature vectors (1,024 numbers per window) over the authenticated WebSocket. Home Assistant stores them locally in `.storage`, dropping the oldest beyond 2,000 examples. No audio is saved. Features never go to AI services or third parties. Diagnostics include only counts by label, the last training time and validation result (`accepted`, `rejected` or `insufficient`). If NumPy is missing, diagnostics report `unavailable` and detection continues with the previous weights.
+
+### `chatassistant.babyphone_reset`
+
+Administrators only, no fields. Deletes examples, validation results and personal weights for all rooms. Cameras resume using the bundled weights. The same action is available under **Reset learning** in the baby monitor menu.
+
+```yaml
+action: chatassistant.babyphone_reset
+```
 
 ---
 
@@ -83,7 +191,7 @@ data:
 
 ### `chatassistant.read_unread`
 
-Reads unread messenger chats on an Echo or speaker and marks them as read afterwards (only locally without read receipts). Administrators only. Voice and speakers: *Configure → 🔊 Read aloud*.
+Reads unread messenger chats on an Echo or speaker and marks them as read afterwards (only locally without read receipts). Administrators only. Voice and speakers: *Configure → 🔔 Notifications & announcements → 🔊 Read aloud*.
 
 | Field | Required | Description |
 | :--- | :--- | :--- |
@@ -123,6 +231,50 @@ data:
 
 ---
 
+### `chatassistant.announce_with_replies`
+
+Sends an announcement with reply buttons to selected phones, and to stations and Echo devices if you want. Administrators only.
+
+| Field | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `message` | Yes | – | Announcement, up to 300 characters |
+| `phones` | Yes | – | 1–20 companion apps, e.g. `mobile_app_example` (without `notify.`) |
+| `replies` | No | Three standard replies | 1–3 buttons with up to 60 characters each |
+| `stations` | No | `[]` | Station IDs for an additional chat message without buttons |
+| `echoes` | No | `[]` | Echo devices that read the announcement. They do not count as replies. |
+| `timeout` | No | 30 | Waiting time in seconds (1–300) |
+
+```yaml
+action: chatassistant.announce_with_replies
+data:
+  message: "Dinner is ready!"
+  phones: [mobile_app_example]
+  timeout: 60
+response_variable: replies
+```
+
+The response contains `announcement_id`, `answered`, `total` and `counts` in button order. Each reply also fires the `chatassistant_announcement_progress` event. The first reply per phone counts.
+
+### `chatassistant.search_transcripts`
+
+Searches your stored call transcripts locally. You only find transcripts your account can also see in the card.
+
+| Field | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `query` | Yes | – | Text within one line, 1–100 characters, not case-sensitive |
+| `limit` | No | 10 | Maximum number of calls (1–30), newest first |
+
+```yaml
+action: chatassistant.search_transcripts
+data:
+  query: "plumber"
+response_variable: matches
+```
+
+Home Assistant passes the search text on in the `call_service` event, so do not search for confidential details.
+
+---
+
 ### `chatassistant.transcribe`
 
 Transcribes an audio file or a messenger voice message via Home Assistant STT and returns the text in `response_variable` (`SupportsResponse.ONLY`).
@@ -151,6 +303,8 @@ response_variable: result
 
 Triggers an AI summary via the configured conversation agent for any text.
 
+The action raises an error if the text is blank, AI summaries are disabled, or the summary cannot be generated.
+
 | Field | Required | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `text` | Yes | – | Transcript or voicemail text |
@@ -167,7 +321,9 @@ data:
 
 ### `chatassistant.test_doorbell`
 
-Administrators can simulate a ring on an enabled doorbell profile. Omit `profile_id` to use the first enabled profile. `push` defaults to `true`. Set it to `false` to test the display without sending mobile notifications. The optional response includes `profile`, `stations` and per-target results in `push`. Filter automations on `action: ring` to skip test rings.
+Administrators can simulate a ring on an enabled doorbell profile. Omit `profile_id` to use the first enabled profile. `push` defaults to `true`. Set it to `false` to test the display without sending mobile notifications. Filter automations on `action: ring` to skip test rings.
+
+The optional response includes `profile`, the number of stations reached in `stations`, and one entry per push target in `push`. The `result` is `sent` when Home Assistant accepts the request, `missing` when the notify action is unavailable, or `failed` when the send attempt fails. For `failed`, `error` contains the exception type. The action continues with the remaining push targets. With `push: false` or no configured targets, `push` is an empty list.
 
 | Field | Required | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -207,11 +363,11 @@ Fired on intercom call lifecycle events and saved transcripts:
 
 ### `chatassistant_phone_event`
 
-Fired since **v2.32.0** for FRITZ!Box landline calls:
+This event reports calls and connection issues. If the Telefon app is unreachable via AMI for two minutes, ChatAssistant emits `ami_unreachable` as both `action` and `reason` and creates a repair issue. Reconnection triggers `ami_recovered`. These events omit call details.
 
 | Field | Values / Example |
 | :--- | :--- |
-| `action` | `incoming`, `outgoing`, `answered`, `ended`, `hold`, `unhold`, `transferred`, `transferred_in`, `fritz_unreachable`, `fritz_recovered` |
+| `action` | `incoming`, `outgoing`, `answered`, `ended`, `hold`, `unhold`, `transferred`, `transferred_in`, `fritz_unreachable`, `fritz_recovered`, `ami_unreachable`, `ami_recovered` |
 | `direction` | `in` or `out` |
 | `number` | Phone number |
 | `name` | Contact name (from FRITZ!Box phone book or caller ID) |
@@ -259,8 +415,6 @@ Returns metadata, mute/pin state, media/document/link counts, and optional membe
 
 Response: `{name, kind, avatar?, description?, members?: [{id, name, admin?}], muted, pinned, counts: {media, documents, links}}`. `kind` is `direct`, `group`, or `channel`. `members` is omitted when the module does not provide it.
 
-## Messenger WebSocket Commands
-
 ### `chatassistant/messenger/search_all`
 
 Searches all enabled messenger modules and the local SQLite archive in parallel (admin users only). Slow or failing modules do not block other results and are reported under `errors[module]`. Live and archive hits are merged without duplicates, newest first.
@@ -274,3 +428,15 @@ Searches all enabled messenger modules and the local SQLite archive in parallel 
 | `before` | No | – | Paging cursor (`next_before` from previous response or timestamp) |
 
 Response: `{messages, has_more, next_before, errors}`. Each hit includes `module`, `chat_id`, `chat_name`, `message_id`, `ts`, `sender`, `kind`, `snippet` (`{text, matches: [{start, end}]}` without HTML), plus existing `media`, `file`, `link`, `links`, and `anchor` fields when present.
+
+### `chatassistant/messenger/messages`
+
+As an administrator, supply `module`, `chat_id` and the archive hit ID as `archive_context_id`. The `messages` field returns the hit with up to 20 messages on each side in chronological order.
+
+### Multiple messages and groups
+
+These WebSocket commands require administrator privileges and support from the relevant module.
+
+* `chatassistant/messenger/delete_many` deletes messages from one chat. Supply `module`, `chat_id` and a list of 1 to 50 IDs in `message_ids`.
+* `chatassistant/messenger/forward_many` forwards the selection. Add `target_module` and `target_chat_id`. For both commands, check `ok` and, on failure, `error` for each ID in `results`.
+* `chatassistant/messenger/group_member_tag` takes `module`, `chat_id`, `member_id` and a `tag` of up to 32 characters. An empty string clears the tag. The messenger reports group changes internally as `group_changed` with details in `group_event`.
