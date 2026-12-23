@@ -59,6 +59,14 @@ Under **Fine-tuning → Sleep music**, choose one of three sources:
 
 With **Start with the baby monitor**, the music starts by itself. Otherwise, tap **Start music** while the baby monitor is running. The device remembers your selection.
 
+### Control it from the parent device
+
+While you watch the baby monitor, your device shows a bar with the current title and the time left. Start and stop the music there or skip ahead. The arrow opens volume, timer and source. **My music** and **Speaker** are only offered if you set them up on the device in the nursery. With a speaker, there is no skip button.
+
+On the device in the nursery, **Minimum volume** and **Maximum volume** limit what the parent devices can set.
+
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_babyphone_remote_mobile.png" alt="Music bar on the parent device with title, time left, volume, timer and source" width="300">
+
 ### Your own music from a media folder
 
 1. Upload your tracks in Home Assistant under **Media**, ideally to a separate folder.

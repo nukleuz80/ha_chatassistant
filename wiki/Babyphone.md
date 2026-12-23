@@ -59,6 +59,14 @@ Unter **Feineinstellungen → Einschlafmusik** wählst du eine von drei Quellen:
 
 Mit **Mit dem Babyphone starten** beginnt die Musik von selbst. Sonst tippst du im laufenden Babyphone auf **Musik starten**. Die Auswahl merkt sich das Gerät.
 
+### Vom Elterngerät steuern
+
+Sobald du das Babyphone ansiehst, zeigt dein Gerät eine Leiste mit dem laufenden Titel und der Restzeit. Dort startest und stoppst du die Musik oder schaltest weiter. Der Pfeil öffnet Lautstärke, Timer und Quelle. **Eigene Musik** und **Lautsprecher** stehen nur zur Wahl, wenn du sie am Gerät im Kinderzimmer eingerichtet hast. Bei einem Lautsprecher fehlt der Knopf zum Weiterschalten.
+
+Mit **Minimale Lautstärke** und **Maximale Lautstärke** begrenzt du am Gerät im Kinderzimmer, was die Elterngeräte einstellen können.
+
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_babyphone_remote_mobile.png" alt="Musikleiste am Elterngerät mit Titel, Restzeit, Lautstärke, Timer und Quelle" width="300">
+
 ### Eigene Musik aus einem Medienordner
 
 1. Lade deine Titel in Home Assistant unter **Medien** hoch, am besten in einen eigenen Ordner.

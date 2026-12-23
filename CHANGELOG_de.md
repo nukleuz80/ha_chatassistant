@@ -5,6 +5,22 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.29] - 2026-12-23
+
+### ✨ Neu
+- **Einschlafmusik vom Elterngerät steuern:** In der Babyphone-Ansicht zeigt eine Leiste, was läuft und wie lange noch. Von dort startest und stoppst du die Musik, schaltest weiter und änderst Lautstärke, Timer und Quelle. Bei Musik über einen Lautsprecher gibt es kein „Weiter“.
+- **Lautstärke begrenzen:** Am Kindergerät legst du die kleinste und größte Lautstärke fest. Das gilt auch für die Fernbedienung.
+- **Liedtitel im Bildschirmschoner:** Er erscheint passend zum Motiv. Ist „Bewegung reduzieren“ eingeschaltet, steht er still.
+
+### 🐛 Behoben
+- **Ein Gerät, ein Eintrag:** Dasselbe Gerät erscheint nicht mehr mehrfach, wenn sich die Adresse ändert (zu Hause und unterwegs) oder der Speicher der App geleert wurde. Vorhandene Doppelte werden zusammengeführt, ein von Hand vergebener Name bleibt. Nach einer neuen Anmeldung im Browser kann trotzdem ein neuer Eintrag entstehen.
+- **Alte Geräte:** Nie benannte Geräte verschwinden nach 7 statt 30 Tagen.
+- **Geplante Nachrichten:** Eine während des Versands geänderte oder gelöschte Nachricht wird nicht mehr versehentlich gesendet, und Wiederholungen nach einem Fehler laufen zuverlässig.
+- **Matrix:** Eine leere Antwort des Servers bringt den Abruf nicht mehr durcheinander.
+- **Protokoll:** Der WhatsApp-Zugangsschlüssel und Inhalte geplanter Nachrichten stehen nicht mehr darin.
+
+---
+
 ## [1.0.0-rc.28] - 2026-12-23
 
 ### ✨ Neu

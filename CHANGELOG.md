@@ -5,6 +5,22 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.29] - 2026-12-23
+
+### ✨ New
+- **Control the sleep music from the parent device:** A bar in the baby monitor view shows what is playing and for how long. Start and stop the music there, skip ahead and change volume, timer and source. Music on a speaker has no skip button.
+- **Limit the volume:** Set the lowest and highest volume on the child's device. The remote control respects it too.
+- **Song title in the screensaver:** It appears in the style of the scene. If the device is set to reduce motion, it stays still.
+
+### 🐛 Fixed
+- **One device, one entry:** The same device no longer appears several times when its address changes (at home and away) or the app storage was cleared. Existing duplicates are merged, and a name set by hand is kept. Signing in again in a browser can still create a new entry.
+- **Old devices:** Devices nobody named disappear after 7 instead of 30 days.
+- **Scheduled messages:** A message changed or deleted during sending is no longer sent by mistake, and retries after an error work reliably.
+- **Matrix:** An empty server reply no longer disturbs fetching messages.
+- **Log:** It no longer contains the WhatsApp access key or content of scheduled messages.
+
+---
+
 ## [1.0.0-rc.28] - 2026-12-23
 
 ### ✨ New
