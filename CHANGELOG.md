@@ -5,6 +5,17 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.32] - 2026-12-23
+
+**Please restart Home Assistant after the update.**
+
+### 🐛 Fixed
+- **Unread messages in the sidebar:** The number was missing when the Custom Sidebar plugin is installed. It now shows there too.
+- **Number too low:** If you read a chat in ChatAssistant first and on your phone afterwards, new messages were not fully counted. This affected installations without read receipts. WhatsApp does not report reading on the phone, so the number can still be too low there.
+- **Room code chat:** Messages, pictures, videos and voice messages did not arrive. Both sides need this version. The header now correctly says that this chat is not saved.
+
+---
+
 ## [1.0.0-rc.31] - 2026-12-23
 
 **Please restart Home Assistant after the update.** Until then, the music controls do not appear on the parent device.

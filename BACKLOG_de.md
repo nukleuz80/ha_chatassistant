@@ -676,6 +676,8 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Babyphone** | Geräteliste aufräumen: alte Browser-Kennungen unter „Ältere Geräte“ einklappen; Fenster hält Abstand zur Dynamic Island (Jan 23.12.) | Karte + Backend | ✅ Erledigt `v1.0.0-rc.27` |
 | **P2 – Babyphone** | Fünf neue Bildschirmschoner (Teil B von #536, Jans Auswahl) | Karte | ✅ Erledigt `v1.0.0-rc.28` |
 | **P1 – Babyphone** | Bildschirmschoner im laufenden Betrieb wechseln, am Kindergerät und vom Elterngerät aus; am Kindergerät auch die Musik direkt in der Bedienleiste wechseln (Jan 23.12.) | Integration, Karte | ✅ Erledigt `v1.0.0-rc.31` |
+| **P1 – Fehler** | Ungelesen-Zahl fehlt mit dem Plugin Custom Sidebar und ist nach dem Lesen am Handy zu niedrig (Jan 23.12., #562) | Karte, Messenger | ✅ Erledigt `v1.0.0-rc.32` |
+| **P1 – Fehler** | Raum-Code: Chat geht nicht, Schlüssel wird nie gesendet (#561) | Karte | ✅ Erledigt `v1.0.0-rc.32` |
 | **P1 – Doku** | Wiki DE/EN angleichen, englische Kartentexte und falsche Datenschutz-Aussagen (Raum-Code, Festnetz im Anrufbuch) korrigieren (#560) | Karte, Doku | ✅ Erledigt `v1.0.0-rc.31` |
 | **P3 – Aufräumen** | Nach 1.0.0: ungenutzten Code aus Karte und Integration entfernen (Codex-Prüfung 23.12.) | Integration, Karte | 📋 Geplant |
 | **P1 – Fehler** | Fehlersuche vor 1.0.0 (#545): Push-Empfänger, Festnetz-Anonymisierung, Protokoll, beschädigte Anrufliste, Aufräumen nach Startfehler | Integration | ✅ Erledigt `v1.0.0-rc.28` |

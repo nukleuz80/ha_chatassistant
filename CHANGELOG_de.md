@@ -5,6 +5,17 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.32] - 2026-12-23
+
+**Bitte nach dem Update Home Assistant neu starten.**
+
+### 🐛 Behoben
+- **Ungelesene Nachrichten in der Seitenleiste:** Die Zahl fehlte, wenn das Plugin Custom Sidebar installiert ist. Jetzt ist sie auch dort zu sehen.
+- **Zahl zu niedrig:** Hast du einen Chat erst in ChatAssistant und danach am Handy gelesen, wurden neue Nachrichten nicht vollständig gezählt. Das betraf Installationen ohne Lesebestätigungen. WhatsApp meldet das Lesen am Handy nicht, dort kann die Zahl weiterhin zu niedrig sein.
+- **Chat im Raum-Code:** Nachrichten, Bilder, Videos und Sprachnachrichten kamen nicht an. Beide Seiten brauchen diese Version. Die Kopfzeile sagt jetzt richtig, dass dieser Chat nicht gespeichert wird.
+
+---
+
 ## [1.0.0-rc.31] - 2026-12-23
 
 **Bitte nach dem Update Home Assistant neu starten.** Bis dahin erscheint die Musiksteuerung am Elterngerät nicht.
