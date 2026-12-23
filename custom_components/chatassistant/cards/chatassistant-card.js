@@ -4321,7 +4321,24 @@ class WebRTCManager {
 // 4. ConsentDialog Module
 // ==========================================
 class ConsentDialog {
-  static renderIncomingCall(callerName, callMode) {
+  static visitorReplies() {
+    return [
+      {
+        icon: 'package-variant-closed', label: caT('Paket ablegen'),
+        text: caT('Bitte legen Sie das Paket vor die Haustür. Danke!'),
+      },
+      {
+        icon: 'timer-sand', label: caT('Komme gleich'),
+        text: caT('Einen Moment bitte, ich komme gleich zur Tür!'),
+      },
+      {
+        icon: 'cancel', label: caT('Später'),
+        text: caT('Wir haben gerade keine Zeit, bitte versuchen Sie es später.'),
+      },
+    ];
+  }
+
+  static renderIncomingCall(callerName, callMode, isDoorbell = false) {
     const isVideo = callMode === 'video';
     return `
       <div class="call-modal" role="alertdialog" aria-labelledby="callModalTitle" aria-describedby="callModalCaller">
@@ -4346,22 +4363,17 @@ class ConsentDialog {
           </button>
         </div>
 
-        <div class="quick-replies-container">
+        ${isDoorbell ? `<div class="quick-replies-container">
           <div style="font-size: 0.75rem; color: var(--ca-subtext); margin-bottom: 6px;">
             ${caT('⚡ Schnellantwort an Besucher senden:')}
           </div>
           <div style="display: flex; gap: 6px; justify-content: center; flex-wrap: wrap;">
-            <button class="chip-btn" data-reply="${caEscape(caT('Bitte legen Sie das Paket vor die Haustür. Danke!'))}">
-              <ha-icon icon="mdi:package-variant-closed"></ha-icon> ${caT('Paket ablegen')}
-            </button>
-            <button class="chip-btn" data-reply="${caEscape(caT('Einen Moment bitte, ich komme gleich zur Tür!'))}">
-              <ha-icon icon="mdi:timer-sand"></ha-icon> ${caT('Komme gleich')}
-            </button>
-            <button class="chip-btn" data-reply="${caEscape(caT('Wir haben gerade keine Zeit, bitte versuchen Sie es später.'))}">
-              <ha-icon icon="mdi:cancel"></ha-icon> ${caT('Später')}
-            </button>
+            ${ConsentDialog.visitorReplies().map(({ icon, label, text }) => `
+              <button type="button" class="chip-btn" data-reply="${caEscape(text)}">
+                <ha-icon icon="mdi:${icon}"></ha-icon> ${caEscape(label)}
+              </button>`).join('')}
           </div>
-        </div>
+        </div>` : ''}
       </div>
     `;
   }
@@ -9108,7 +9120,7 @@ class ChatAssistantDock extends HTMLElement {
         ? `<span class="ring-avatar photo" style="background:${caMsgAvatarColor(name)}"><img src="${caEscape(photo)}" alt="" data-initials="${caEscape(caMsgInitials(name))}"></span>`
         : initials);
     const act = (id, cls, icon, label) => `<button type="button" class="ring-act ${cls}" id="${id}" aria-label="${caEscape(label)}"><span class="ring-round"><ha-icon icon="${icon}"></ha-icon></span>${caEscape(label)}</button>`;
-    const replies = isPhone ? [] : [caT('Ich rufe gleich zurück.'), caT('Bin gerade beschäftigt.'), caT('Schreib mir bitte.')];
+    const replies = !isPhone && call.is_doorbell ? ConsentDialog.visitorReplies() : [];
     layer.className = `dock-ring-layer${full ? ' full' : ''}`;
     layer.setAttribute('aria-modal', full ? 'true' : 'false');
     layer.innerHTML = `
@@ -9126,7 +9138,7 @@ class ChatAssistantDock extends HTMLElement {
           ${act('ringAudio', 'accept', 'mdi:phone', caT('Annehmen'))}
           ${act('ringReject', 'hangup', 'mdi:phone-hangup', caT('Ablehnen'))}
         </div>
-        ${replies.length ? `<div class="ring-replies">${replies.map((r, i) => `<button type="button" class="ring-reply" data-ring-reply="${i}">${caEscape(r)}</button>`).join('')}</div>` : ''}
+        ${replies.length ? `<div class="ring-replies">${replies.map((r, i) => `<button type="button" class="ring-reply" data-ring-reply="${i}">${caEscape(r.label)}</button>`).join('')}</div>` : ''}
         ${caRingNotificationButton(this._rt)}
         <p class="ring-audio-hint" role="status" hidden>${caT('🔇 Tippen für Klingelton')}</p>
       </div>`;
@@ -9142,7 +9154,7 @@ class ChatAssistantDock extends HTMLElement {
     on('ringAudio', () => actOnRing('audio'));
     on('ringReject', () => actOnRing('reject'));
     layer.querySelectorAll('[data-ring-reply]').forEach((btn) => {
-      btn.onclick = () => actOnRing('reply', replies[Number(btn.dataset.ringReply)]);
+      btn.onclick = () => actOnRing('reply', replies[Number(btn.dataset.ringReply)].text);
     });
     // Full screen takes the focus; the small card must not steal it from
     // whatever the user is typing on the page
@@ -12859,6 +12871,10 @@ class ChatAssistantCard extends HTMLElement {
       mode: event.call_mode,
       state: 'ringing',
       is_room: !!event.is_room,
+      // Only the offer identifies the caller. A separate doorbell popup can ring concurrently.
+      is_doorbell: !event.is_room && !event.is_broadcast && !event.is_conference
+        && !caExternalPeer(event.caller_id)
+        && (event.source === 'doorbell' || (typeof event.profile_id === 'string' && !!event.profile_id.trim())),
       // Only sent when this user may read the caller's person entity (v2.63.5)
       picture: caLocalImagePath(event.caller_picture),
     };
@@ -23648,7 +23664,7 @@ class ChatAssistantCard extends HTMLElement {
       if (cancelBtn) cancelBtn.onclick = () => this._terminateCall();
 
     } else if (this._call.state === 'ringing') {
-      container.innerHTML = ConsentDialog.renderIncomingCall(this._call.peerName, this._call.mode)
+      container.innerHTML = ConsentDialog.renderIncomingCall(this._call.peerName, this._call.mode, this._call.is_doorbell)
         + caRingNotificationButton(this._rt);
       caWireRingNotification(container, this._rt);
       const vBtn = this.shadowRoot.getElementById('btnAcceptVideo');
@@ -23665,7 +23681,7 @@ class ChatAssistantCard extends HTMLElement {
         try { answer.focus({ preventScroll: true }); } catch (e) { /* old browsers */ }
       }
 
-      container.querySelectorAll('.chip-btn').forEach((btn) => {
+      container.querySelectorAll('[data-reply]').forEach((btn) => {
         btn.onclick = () => {
           const text = btn.dataset.reply;
           this._sendQuickReply(text);
@@ -33139,9 +33155,6 @@ function caEnTexts() {
     'Video-Anruf über den Raum': 'Video call via the room',
     'Anruf über den Raum': 'Call via the room',
     'Video-Anruf': 'Video call',
-    'Ich rufe gleich zurück.': 'I will call you back shortly.',
-    'Bin gerade beschäftigt.': 'I am busy right now.',
-    'Schreib mir bitte.': 'Please send me a message.',
     'klingelt …': 'ringing …',
     'Verkleinern (Esc)': 'Minimise (Esc)',
     'Verkleinern': 'Minimise',
