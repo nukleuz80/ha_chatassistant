@@ -1023,6 +1023,33 @@ test('reduced motion shows a still night scene and follows the system setting', 
   assert.ok(idle());
 });
 
+test('a mouse shows the screensaver controls without a click, a finger does not', () => {
+  const { CaBabyphone, CaBabyScreensaver } = load({ caT: String });
+  const fields = { '[data-sky]': { focus() {}, setAttribute() {} } };
+  const controls = fields['[data-controls]'] = { hidden: true, querySelector: () => ({}) };
+  const panel = { querySelector: key => fields[key] ??= { focus() {} }, classList: { add() {}, remove() {} } };
+  const night = { ...new CaBabyphone({ _stationId: 'sender' }).night, scene: 'stars', delay: 0 };
+  const saver = new CaBabyScreensaver({ panel, context: { state: 'running' } }, night, () => {});
+  const move = (clientX, pointerType = 'mouse') => panel.onpointermove({ pointerType, clientX, clientY: 5 });
+  move(0);
+  move(50); // not showing yet
+  assert.equal(controls.hidden, true);
+  saver.show();
+  move(50);
+  move(52); // a resting mouse
+  move(200, 'touch');
+  assert.equal(controls.hidden, true);
+  move(70);
+  assert.equal(controls.hidden, false);
+  fields['[data-sky]'].onclick();
+  move(71);
+  assert.equal(controls.hidden, true);
+  move(90);
+  assert.equal(controls.hidden, false);
+  saver.close();
+  assert.equal(panel.onpointermove, null);
+});
+
 test('the screensaver runs its scene only while showing and falls back to the starry sky', async () => {
   const played = [];
   let stops = 0;

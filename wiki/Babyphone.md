@@ -45,7 +45,7 @@ Für jedes Geräusch gibt es einen Binärsensor für deine Automationen. Beispie
 
 Unter **Feineinstellungen → Bildschirmschoner** stellst du ein, was das Gerät im Kinderzimmer zeigt. Nach der eingestellten Zeit erscheint ein dunkles, ruhiges Motiv: Sternenhimmel, Mond, Glühwürmchen-Wiese, Schäfchen zählen, Pilzwald, Kleiner Drache oder Wolkenzug der Kuscheltiere. Ist am Gerät „Bewegung reduzieren“ eingeschaltet, steht das Bild still. Die Helligkeit ist einstellbar, 0 Sekunden schaltet ihn aus.
 
-Während der Bildschirmschoner läuft, öffnet ein Tipp auf das Bild die Steuerleiste. Dort wechselst du **Musik** und **Motiv**, ohne das Babyphone zu stoppen. Vom Elterngerät aus geht beides auch, siehe [Vom Elterngerät steuern](#vom-elterngerät-steuern).
+Während der Bildschirmschoner läuft, öffnet ein Tipp auf das Bild die Steuerleiste. Mit einer Maus reicht es, sie zu bewegen. Dort wechselst du **Musik** und **Motiv**, ohne das Babyphone zu stoppen. Vom Elterngerät aus geht beides auch, siehe [Vom Elterngerät steuern](#vom-elterngerät-steuern).
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_babyphone_screensaver_mobile.png" alt="Bildschirmschoner mit schlafendem Drachen auf einer Wolke und eingeblendeter Steuerleiste" width="300">
 

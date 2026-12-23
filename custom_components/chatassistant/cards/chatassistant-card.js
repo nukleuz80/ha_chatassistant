@@ -10773,6 +10773,7 @@ class CaBabyScreensaver {
       this.hide();
     };
     d.onpointerdown = d.onkeydown = d.oninput = () => this.schedule();
+    d.onpointermove = event => this.hover(event);
     this.setRunning(session.context.state === 'running');
     this.changed();
   }
@@ -10941,6 +10942,18 @@ class CaBabyScreensaver {
     }
   }
 
+  // A mouse shows the bar without a click. Browsers also report moves of a
+  // resting mouse when the page changes below it, so ask for a real distance.
+  hover({ pointerType, clientX, clientY }) {
+    if (!this.showing || pointerType !== 'mouse') return;
+    const [x, y] = this.pointer ?? [clientX, clientY];
+    this.pointer ??= [x, y];
+    if (Math.hypot(clientX - x, clientY - y) < 8) return;
+    this.pointer = [clientX, clientY];
+    if (this.controls.hidden) this.toolbar(true);
+    else this.schedule();
+  }
+
   toolbar(visible) {
     this.controls.hidden = !visible;
     this.sky.setAttribute('aria-expanded', String(visible));
@@ -10950,6 +10963,7 @@ class CaBabyScreensaver {
 
   show() {
     this.showing = true;
+    this.pointer = null;
     this.panel.classList.add('sleeping');
     this.toolbar(false);
     void this.draw();
@@ -10980,7 +10994,7 @@ class CaBabyScreensaver {
     clearInterval(this.titles);
     this.showing = false;
     this.endScene?.();
-    this.panel.onpointerdown = this.panel.onkeydown = this.panel.oninput = this.panel.oncancel = null;
+    this.panel.onpointerdown = this.panel.onpointermove = this.panel.onkeydown = this.panel.oninput = this.panel.oncancel = null;
     this.music.close(preserve);
   }
 }
