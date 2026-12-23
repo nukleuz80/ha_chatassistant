@@ -45,9 +45,41 @@ Für jedes Geräusch gibt es einen Binärsensor für deine Automationen. Beispie
 
 Unter **Feineinstellungen → Bildschirmschoner** stellst du ein, was das Gerät im Kinderzimmer zeigt. Nach der eingestellten Zeit erscheint ein dunkles, ruhiges Motiv: Sternenhimmel, Mond, Glühwürmchen-Wiese, Schäfchen zählen, Pilzwald, Kleiner Drache, Wolkenzug der Kuscheltiere, Wal und Quallen, Fuchs im Winterwald, Leuchtturm, Weltraum-Reise, Schlittenfahrt, Eulenfamilie, Heißluftballons oder Seerosenteich. Ist am Gerät „Bewegung reduzieren“ eingeschaltet, steht das Bild still. Die Helligkeit ist einstellbar, 0 Sekunden schaltet ihn aus.
 
-Während der Bildschirmschoner läuft, öffnet ein Tipp auf das Bild die Steuerleiste. Dort wechselst du **Musik** und **Motiv**, ohne das Babyphone zu stoppen. Vom Elterngerät aus geht beides auch, siehe [Vom Elterngerät steuern](#vom-elterngerät-steuern).
+Während der Bildschirmschoner läuft, öffnet ein Tipp auf das Bild die Steuerleiste. Mit einer Maus reicht es, sie zu bewegen. Dort wechselst du **Musik** und **Motiv**, ohne das Babyphone zu stoppen. Vom Elterngerät aus geht beides auch, siehe [Vom Elterngerät steuern](#vom-elterngerät-steuern).
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_babyphone_screensaver_mobile.png" alt="Bildschirmschoner mit schlafendem Drachen auf einer Wolke und eingeblendeter Steuerleiste" width="300">
+
+### Eigene Bilder und Videos
+
+1. Wähle unter **Feineinstellungen → Bildschirmschoner** das Motiv **Eigene Bilder**.
+2. Tippe auf **Dateien hochladen** und wähle Bilder oder kurze Videos. Sie landen in den Medien von Home Assistant im Ordner `babyphone/pictures` und sind gleich ausgewählt.
+
+Du kannst Dateien auch selbst in diesen Ordner legen, zum Beispiel über die Netzwerkfreigabe `media`. Das Babyphone findet ihn, solange nichts anderes gewählt ist. Über **Medien durchsuchen** nimmst du einen anderen Ordner oder eine einzelne Datei.
+
+Hochladen dürfen nur Administratoren. Wer in Home Assistant angemeldet ist, kann die Dateien unter **Medien** sehen.
+
+#### Welche Dateien geeignet sind
+
+| | Bilder | Videos |
+| --- | --- | --- |
+| **Format** | JPEG, PNG, WebP, GIF | MP4 mit H.264, WebM |
+| **Größe je Datei** | Höchstens 20 MB, am besten unter 2 MB | Höchstens 20 MB |
+| **Auflösung** | Am besten 1920 Pixel an der langen Seite | Am besten höchstens Full HD (1920 × 1080) |
+| **Anzeigedauer** | 30 Sekunden | Bis zum Ende. Ein einzelnes Video läuft in Schleife |
+| **Ton** | – | Wird nicht abgespielt |
+
+- **Ausrichtung.** Nimm Hochformat, wenn das Gerät im Kinderzimmer hochkant steht, sonst Querformat. Es wird nichts abgeschnitten. Passt das Seitenverhältnis nicht, bleiben dunkle Ränder.
+- **Helligkeit.** Dunkle, ruhige Motive stören am wenigsten. Zusätzlich dimmst du im Bildschirmschoner mit **Helligkeit**.
+- **Nicht möglich.** HEIC, SVG und MOV. Wandle solche Dateien vorher um, zum Beispiel in JPEG oder MP4.
+- **Fotos vom iPhone.** Das iPhone wandelt HEIC beim Hochladen in der Regel selbst in JPEG um. Lehnt das Babyphone ein Foto ab, exportiere es als JPEG.
+- **MP4 bleibt schwarz oder fehlt.** Meist steckt H.265 (HEVC) darin, das viele Browser nicht abspielen. Wandle das Video in H.264 um.
+- **Reihenfolge.** Die Dateien laufen in der Reihenfolge, in der Home Assistant den Ordner auflistet. Unterordner werden nicht gezeigt.
+- **Neue Dateien.** Sie erscheinen von selbst in der nächsten Runde. Dateien, die der Browser nicht anzeigen kann, werden übersprungen.
+- **Gleicher Name.** Beim Hochladen wird nichts überschrieben, die neue Datei bekommt eine Nummer, zum Beispiel `bild-2.jpg`.
+- **Größere Dateien.** Die 20 MB gelten nur fürs Hochladen. Größere Dateien kannst du selbst in den Ordner legen.
+- **Löschen.** Entferne Dateien in Home Assistant unter **Medien** oder direkt im Ordner.
+
+Kann eine Datei nicht hochgeladen werden, nennt der Startdialog den Grund.
 
 ## Einschlafmusik
 
@@ -82,12 +114,19 @@ Mit **Minimale Lautstärke** und **Maximale Lautstärke** begrenzt du am Gerät 
 
 ### Eigene Musik aus einem Medienordner
 
-1. Lade deine Titel in Home Assistant unter **Medien** hoch, am besten in einen eigenen Ordner.
-2. Wähle im Startdialog die Quelle **Eigene Musik** und tippe auf **Medien durchsuchen**.
-3. Tippe auf einen einzelnen Titel oder im geöffneten Ordner auf **Diesen Ordner wählen**.
+1. Wähle im Startdialog die Quelle **Eigene Musik**.
+2. Tippe auf **Dateien hochladen** (nur Administratoren). Die Titel landen in den Medien von Home Assistant im Ordner `babyphone/music` und sind gleich ausgewählt. Legst du sie selbst dort ab, findet das Babyphone sie auch.
+3. Für andere Musik tippe auf **Medien durchsuchen**, dann auf einen einzelnen Titel oder im geöffneten Ordner auf **Diesen Ordner wählen**.
 4. Schalte bei Bedarf **Zufällige Reihenfolge** und **Wiederholen** ein. Ohne **Wiederholen** endet die Musik nach dem letzten Titel.
 
 Gespielt werden nur Audiodateien direkt im Ordner, Unterordner nicht. Neue Titel sind beim nächsten Start dabei.
+
+**Geeignete Musikdateien:**
+
+- **Format.** MP3 und M4A (AAC) laufen auf praktisch allen Geräten. WAV, FLAC und OGG hängen vom Browser im Kinderzimmer ab.
+- **Größe.** Beim Hochladen höchstens 20 MB je Datei, das reicht bei MP3 mit 128 kbit/s für gut 20 Minuten. Größere Dateien legst du selbst in den Ordner.
+- **Kopierschutz.** Geschützte Titel aus Streaming-Diensten laufen nicht. Für Spotify nimm die Quelle **Lautsprecher**.
+- **Titel.** Angezeigt wird der Dateiname ohne Endung. Benenne die Datei also so, wie das Lied heißen soll.
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_babyphone_music_mobile.png" alt="Einschlafmusik mit eigenem Ordner, zufälliger Reihenfolge, Lautstärke und Timer" width="300">
 

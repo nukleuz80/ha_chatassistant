@@ -45,9 +45,41 @@ Each sound has a binary sensor for your automations. Examples and all fields are
 
 Under **Fine-tuning → Screensaver**, choose what the device in the nursery shows. After the chosen time, a dark, calm scene appears: starry sky, moon, firefly meadow, counting sheep, mushroom forest, little dragon, cuddly toy cloud train, whale and jellyfish, fox in the winter forest, lighthouse, space journey, sleigh ride, owl family, hot-air balloons or water lily pond. If the device is set to reduce motion, the picture stays still. Brightness is adjustable, and 0 seconds turns it off.
 
-While the screensaver is running, tap the picture to open the controls. There you change **Music** and **Scene** without stopping the baby monitor. You can do both from the parent device too, see [Control it from the parent device](#control-it-from-the-parent-device).
+While the screensaver is running, tap the picture to open the controls. With a mouse, just move it. There you change **Music** and **Scene** without stopping the baby monitor. You can do both from the parent device too, see [Control it from the parent device](#control-it-from-the-parent-device).
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_babyphone_screensaver_mobile.png" alt="Screensaver with a dragon asleep on a cloud and the controls shown" width="300">
+
+### Your own pictures and videos
+
+1. Under **Fine-tuning → Screensaver**, select the scene **My pictures**.
+2. Tap **Upload files** and choose pictures or short videos. They go to the folder `babyphone/pictures` in your Home Assistant media and are selected right away.
+
+You can also put files into this folder yourself, for example through the `media` network share. The baby monitor finds it as long as nothing else is selected. Use **Browse media** to pick another folder or a single file.
+
+Only administrators can upload. Everyone signed in to Home Assistant can see the files under **Media**.
+
+#### Which files work
+
+| | Pictures | Videos |
+| --- | --- | --- |
+| **Format** | JPEG, PNG, WebP, GIF | MP4 with H.264, WebM |
+| **Size per file** | 20 MB at most, ideally below 2 MB | 20 MB at most |
+| **Resolution** | Ideally 1920 pixels on the long side | Ideally Full HD (1920 × 1080) at most |
+| **Display time** | 30 seconds | Until the end. A single video loops |
+| **Sound** | – | Not played |
+
+- **Orientation.** Use portrait if the device in the nursery stands upright, otherwise landscape. Nothing is cropped. If the aspect ratio does not match, dark borders remain.
+- **Brightness.** Dark, calm pictures disturb the least. You can also dim the screensaver with **Brightness**.
+- **Not possible.** HEIC, SVG and MOV. Convert such files first, for example to JPEG or MP4.
+- **Photos from an iPhone.** The iPhone usually converts HEIC to JPEG while uploading. If the baby monitor refuses a photo, export it as JPEG.
+- **An MP4 stays black or is missing.** It usually contains H.265 (HEVC), which many browsers cannot play. Convert the video to H.264.
+- **Order.** The files run in the order in which Home Assistant lists the folder. Subfolders are not shown.
+- **New files.** They appear in the next round. Files the browser cannot show are skipped.
+- **Same name.** Uploading never overwrites a file. The new file gets a number, for example `picture-2.jpg`.
+- **Larger files.** The 20 MB only apply to uploads. You can put larger files into the folder yourself.
+- **Deleting.** Remove files in Home Assistant under **Media** or directly in the folder.
+
+If a file cannot be uploaded, the start dialog tells you why.
 
 ## Sleep music
 
@@ -82,12 +114,19 @@ On the device in the nursery, **Minimum volume** and **Maximum volume** limit wh
 
 ### Your own music from a media folder
 
-1. Upload your tracks in Home Assistant under **Media**, ideally to a separate folder.
-2. In the start dialog, select **My music** as the source and tap **Browse media**.
-3. Tap a single track, or open a folder and tap **Select this folder**.
+1. In the start dialog, select **My music** as the source.
+2. Tap **Upload files** (administrators only). The tracks go to the folder `babyphone/music` in your Home Assistant media and are selected right away. The baby monitor also finds tracks you put there yourself.
+3. For other music, tap **Browse media**, then tap a single track, or open a folder and tap **Select this folder**.
 4. Turn on **Shuffle** and **Repeat** if you like. Without **Repeat**, the music ends after the last track.
 
 Only audio files directly in the folder are played, not those in subfolders. New tracks are included the next time you start the music.
+
+**Suitable music files:**
+
+- **Format.** MP3 and M4A (AAC) work on practically every device. WAV, FLAC and OGG depend on the browser in the nursery.
+- **Size.** 20 MB per file at most when uploading. For MP3 at 128 kbit/s, that is a good 20 minutes. Put larger files into the folder yourself.
+- **Copy protection.** Protected tracks from streaming services do not play. For Spotify, use the source **Speaker**.
+- **Title.** The file name is shown without its extension, so name the file the way the song should appear.
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_babyphone_music_mobile.png" alt="Sleep music with your own folder, shuffle, volume and timer" width="300">
 

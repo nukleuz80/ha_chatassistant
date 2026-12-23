@@ -120,6 +120,7 @@ MUSIC_STATE = {
     vol.Optional("minutes"): MUSIC_MINUTES,
     vol.Optional("skip"): bool,
     vol.Optional("scene"): MUSIC_SCENE,
+    vol.Optional("own_scene"): bool,
     vol.Optional("sources"): vol.All([MUSIC_SOUND], vol.Length(max=32), vol.Unique()),
 }
 # WebSocket-only flags never configure external sender routes.
