@@ -79,6 +79,14 @@ function glow(c, x, y, r, rgb, alpha) {
   }
   fade(c, alpha, () => c.drawImage(light, x - r, y - r, r * 2, r * 2));
 }
+// Large soft light is drawn small and enlarged once, which saves most of the work.
+let dim;
+function soft(c, w, h, draw) {
+  dim ??= document.createElement('canvas');
+  dim.width = dim.height = 100;
+  draw(dim.getContext('2d'));
+  c.drawImage(dim, 0, 0, w, h);
+}
 // Older tablets have no CanvasRenderingContext2D.roundRect.
 function box(c, x, y, w, h, r) {
   c.moveTo(x + r, y);
@@ -559,6 +567,769 @@ export const scenes = {
   },
 };
 
+function snowfall(c, w, h, u, t, flakes, speed, size) {
+  for (const [x, y, pace, phase] of flakes) {
+    const py = mod(y + t * speed * (0.6 + pace * 0.6), 1.05) * h;
+    const r = u * size * (0.6 + pace * 0.7);
+    fade(c, 0.35 + phase * 0.3, () => oval(c, mod(x * w + sin(t * 0.25 + phase * TAU) * u * 5, w), py, r, r, '#c9bfc2'));
+  }
+}
+function pine(c, x, y, scale, color, snow) {
+  at(c, x, y, scale, 0, () => {
+    fill(c, '#2c2328', () => c.rect(-1.4, -4, 2.8, 5));
+    for (const [top, bottom, half] of [[-19, -3, 11], [-28, -13, 8.6], [-36, -22, 6]]) {
+      fill(c, color, () => {
+        c.moveTo(0, top - 3);
+        c.quadraticCurveTo(half * 0.35, (top + bottom) / 2, half, bottom);
+        c.quadraticCurveTo(0, bottom + 3, -half, bottom);
+        c.quadraticCurveTo(-half * 0.35, (top + bottom) / 2, 0, top - 3);
+      });
+      if (snow) fill(c, snow, () => {
+        c.moveTo(0, top - 3);
+        c.quadraticCurveTo(half * 0.35, (top + bottom) / 2, half, bottom);
+        c.quadraticCurveTo(half * 0.45, bottom - 3.4, half * 0.2, bottom - 5);
+        c.quadraticCurveTo(-half * 0.1, bottom - 8, 0, top - 3);
+      });
+    }
+  });
+}
+// Water surface with rounded waves that drift sideways.
+function waves(c, w, h, y, height, length, shift, color) {
+  fill(c, color, () => {
+    c.moveTo(0, h);
+    for (let x = 0; x <= w + length / 8; x += length / 8) {
+      c.lineTo(x, y + height * sin((x + shift) / length * TAU) + height * 0.4 * sin((x - shift * 0.6) / length * 2.6 * TAU));
+    }
+    c.lineTo(w + length, h);
+  });
+}
+
+function whale(c, t, body, shade, belly) {
+  at(c, -30, 1, 1, sin(t * 0.5) * 0.12, () => fill(c, shade, () => { // flukes
+    c.moveTo(6, -3);
+    c.quadraticCurveTo(-6, -3, -11, -8);
+    c.bezierCurveTo(-15, -16, -23, -19, -28, -17);
+    c.bezierCurveTo(-27, -9, -21, -4, -15, -2);
+    c.bezierCurveTo(-21, 0, -25, 4, -25, 10);
+    c.bezierCurveTo(-18, 11, -11, 6, -8, 2);
+    c.quadraticCurveTo(-2, 4, 6, 4);
+  }));
+  fill(c, gradient(c, 0, -20, 0, 18, body, shade), () => {
+    c.moveTo(-36, -1);
+    c.bezierCurveTo(-20, -5, -12, -20, 12, -20);
+    c.bezierCurveTo(34, -20, 43, -7, 42, 4);
+    c.bezierCurveTo(40, 17, 18, 20, 0, 17);
+    c.bezierCurveTo(-16, 14, -24, 6, -36, 3);
+  });
+  fill(c, belly, () => {
+    c.moveTo(42, 4);
+    c.bezierCurveTo(28, 9, 12, 6, -12, 13);
+    c.bezierCurveTo(4, 20, 38, 20, 42, 4);
+  });
+  for (let i = 0; i < 4; i++) line(c, 'rgba(50,55,80,.35)', 0.6, () => {
+    c.moveTo(36 - i * 2, 9 + i * 1.9);
+    c.quadraticCurveTo(20 - i, 9.4 + i * 2.1, 4 + i * 2, 12 + i * 1.6);
+  });
+  sleepingEye(c, 28, 0, 2.3, '#1b2136', 1.1);
+  oval(c, 32, 4.6, 2.4, 1.3, 'rgba(190,115,105,.35)');
+  at(c, 10, 11, 1, 0.5 + sin(t * 0.45) * 0.16, () => fill(c, shade, () => {
+    c.moveTo(4, -2);
+    c.bezierCurveTo(4, 9, -4, 16, -13, 17);
+    c.bezierCurveTo(-11, 9, -9, 1, -4, -2);
+  }));
+  for (const [x, y, r] of [[-4, -12, 1.2], [3, -14.5, 0.9], [-10, -8, 0.9], [9, -12, 0.7]]) oval(c, x, y, r, r * 0.8, 'rgba(205,200,220,.18)');
+}
+const JELLIES = [ // x, y, size, light, color, phase
+  [0.16, 0.24, 0.62, '190,120,150', '#a4708a', 0], [0.83, 0.17, 0.8, '150,130,190', '#7d74a4', 2],
+  [0.9, 0.74, 0.5, '205,150,110', '#a98263', 4], [0.12, 0.76, 0.72, '150,130,190', '#7d74a4', 5],
+];
+function jellyfish(c, t, light, color) {
+  const pulse = sin(t * 0.7) * 0.06;
+  glow(c, 0, 0, 30, light, 0.38);
+  for (let i = -3; i <= 3; i++) fade(c, 0.5, () => line(c, color, i % 2 ? 0.8 : 1.5, () => {
+    c.moveTo(i * 2.7, 0);
+    for (let k = 1; k <= 8; k++) c.lineTo(i * 2.7 + sin(t * 0.7 - k * 0.6 + i) * k * 0.4, k * (i % 2 ? 3.6 : 2.6));
+  }));
+  c.save();
+  c.scale(1 + pulse, 1 - pulse);
+  fill(c, color, () => {
+    c.moveTo(-11, 1);
+    c.bezierCurveTo(-12, -17, 12, -17, 11, 1);
+    for (let i = 0; i < 5; i++) c.quadraticCurveTo(8.8 - i * 4.4, 4, 6.6 - i * 4.4, 1);
+  });
+  oval(c, -3.4, -6.4, 3.4, 2, 'rgba(240,215,205,.25)', -0.5);
+  c.restore();
+}
+
+function fox(c, t) {
+  const breath = 1 + sin(t * 0.75) * 0.02;
+  oval(c, 0, 13, 31, 4, 'rgba(20,18,30,.35)');
+  c.save();
+  c.translate(0, 13);
+  c.scale(1, breath);
+  c.translate(0, -13);
+  fill(c, gradient(c, 0, -17, 0, 14, '#a8663f', '#7a452f'), () => {
+    c.moveTo(-24, 10);
+    c.bezierCurveTo(-27, -8, -8, -18, 8, -17);
+    c.bezierCurveTo(26, -15, 32, 2, 25, 12);
+    c.quadraticCurveTo(0, 16, -24, 10);
+  });
+  c.restore();
+  fill(c, gradient(c, -20, 0, 26, 0, '#b0704a', '#8c5136'), () => { // tail around the body
+    c.moveTo(27, 0);
+    c.bezierCurveTo(37, 15, 12, 20, -4, 15);
+    c.bezierCurveTo(-10, 12, -7, 5, 1, 6);
+    c.bezierCurveTo(12, 8, 20, 5, 27, 0);
+  });
+  fill(c, '#c9b096', () => {
+    c.moveTo(4, 6.3);
+    c.bezierCurveTo(-4, 5, -11, 8, -14, 13.5);
+    c.bezierCurveTo(-8, 17, 0, 17, 5, 16.6);
+    c.quadraticCurveTo(1, 14, 5, 12.4);
+    c.quadraticCurveTo(0, 9.5, 4, 6.3);
+  });
+  at(c, -17, 3 + sin(t * 0.75) * 0.3, 1.05, -0.08, () => {
+    for (const side of [-1, 1]) {
+      fill(c, '#8c5136', () => {
+        c.moveTo(side * 2.5, -7);
+        c.quadraticCurveTo(side * 6, -15, side * 9.5, -17);
+        c.quadraticCurveTo(side * 12, -9, side * 10.4, -2);
+      });
+      fill(c, '#3b2529', () => {
+        c.moveTo(side * 5.4, -8);
+        c.quadraticCurveTo(side * 7.4, -12.4, side * 9, -13.6);
+        c.quadraticCurveTo(side * 10, -8.6, side * 9, -4.6);
+      });
+    }
+    fill(c, '#b0704a', () => {
+      c.moveTo(-11.5, -2);
+      c.bezierCurveTo(-9, -11, 9, -11, 11.5, -2);
+      c.bezierCurveTo(9, 5, 4, 8, 0, 10.6);
+      c.bezierCurveTo(-4, 8, -9, 5, -11.5, -2);
+    });
+    for (const side of [-1, 1]) fill(c, '#d0b89e', () => {
+      c.moveTo(side * 11.5, -2);
+      c.bezierCurveTo(side * 8, 1, side * 3, 1.5, 0, 10.6);
+      c.bezierCurveTo(side * 4, 8, side * 9, 5, side * 11.5, -2);
+    });
+    oval(c, 0, 9.4, 1.8, 1.4, '#241a1c');
+    for (const side of [-1, 1]) sleepingEye(c, side * 5, -1.6, 2, '#33211f', 1);
+  });
+}
+
+function lighthouse(c) {
+  fill(c, gradient(c, -10, 0, 10, 0, '#a08d84', '#5b4d55'), () => {
+    c.moveTo(-7, -58);
+    c.lineTo(7, -58);
+    c.lineTo(11, 2);
+    c.lineTo(-11, 2);
+  });
+  for (const y of [-48, -26, -4]) {
+    const half = a => 7 + (a + 58) / 60 * 4;
+    fill(c, gradient(c, -10, 0, 10, 0, '#8d4c48', '#54303a'), () => {
+      c.moveTo(-half(y - 5), y - 5);
+      c.lineTo(half(y - 5), y - 5);
+      c.lineTo(half(y + 6), y + 6);
+      c.lineTo(-half(y + 6), y + 6);
+    });
+  }
+  for (const y of [-36, -15]) fill(c, '#d6a765', () => box(c, -1.7, y, 3.4, 5, 1.6));
+  fill(c, '#3b2f3d', () => box(c, -10, -61, 20, 3.4, 1.2));
+  fill(c, '#c99c5e', () => c.rect(-5, -70, 10, 9));
+  for (const x of [-5, 0, 5]) line(c, '#3b2f3d', 0.9, () => {
+    c.moveTo(x, -70);
+    c.lineTo(x, -61);
+  });
+  fill(c, '#7c4545', () => {
+    c.moveTo(-7, -70);
+    c.quadraticCurveTo(-1, -73, 0, -79);
+    c.quadraticCurveTo(1, -73, 7, -70);
+  });
+}
+function boat(c) {
+  line(c, '#6d5140', 1.1, () => {
+    c.moveTo(0, -1);
+    c.lineTo(0, -25);
+  });
+  fill(c, '#a58c78', () => {
+    c.moveTo(1.4, -24);
+    c.quadraticCurveTo(13, -13, 13.5, -4.5);
+    c.quadraticCurveTo(7, -3, 1.4, -4.5);
+  });
+  fill(c, '#8a5f58', () => {
+    c.moveTo(-1.4, -21);
+    c.quadraticCurveTo(-9, -12, -10, -4.5);
+    c.quadraticCurveTo(-5, -3.4, -1.4, -4.5);
+  });
+  fill(c, gradient(c, 0, -2, 0, 7, '#7d5a48', '#4a3538'), () => {
+    c.moveTo(-16, -2);
+    c.quadraticCurveTo(0, 0.5, 17, -3);
+    c.quadraticCurveTo(13, 7, 8, 7);
+    c.lineTo(-9, 7);
+    c.quadraticCurveTo(-14, 6, -16, -2);
+  });
+  glow(c, -12, -6, 11, '236,185,110', 0.6);
+  oval(c, -12, -5.4, 1.5, 1.9, '#e2b472');
+}
+
+function planet(c, r, light, mid, dark, bands) {
+  c.save();
+  c.beginPath();
+  c.arc(0, 0, r, 0, TAU);
+  c.clip();
+  c.fillStyle = gradient(c, -r, -r * 0.6, r, r * 0.6, light, mid, dark);
+  c.fillRect(-r, -r, r * 2, r * 2);
+  for (const [y, height] of bands) oval(c, 0, y * r, r * 1.1, height * r, 'rgba(60,35,60,.22)', 0);
+  c.restore();
+}
+function rocket(c, t) {
+  for (let i = 0; i < 7; i++) { // soft puffs instead of a flame
+    const age = mod(t * 0.07 + i / 7, 1);
+    fade(c, sin(age * Math.PI) * 0.35, () => oval(c, sin(age * 5 + i) * 3, 27 + age * 34, 3 + age * 6, 3 + age * 6, '#a07f86'));
+  }
+  glow(c, 0, 27, 17, '236,170,100', 0.42 + sin(t * 0.8) * 0.1);
+  for (const side of [-1, 1]) fill(c, '#8d4c48', () => {
+    c.moveTo(side * 9, 5);
+    c.quadraticCurveTo(side * 21, 13, side * 19, 27);
+    c.quadraticCurveTo(side * 13, 20, side * 7, 20);
+  });
+  fill(c, '#4a3a48', () => box(c, -6, 19, 12, 6, 2));
+  fill(c, gradient(c, -13, 0, 13, 0, '#b3a094', '#6a5b68'), () => {
+    c.moveTo(0, -36);
+    c.bezierCurveTo(15, -22, 16, 4, 9, 21);
+    c.lineTo(-9, 21);
+    c.bezierCurveTo(-16, 4, -15, -22, 0, -36);
+  });
+  fill(c, '#93504b', () => {
+    c.moveTo(0, -36);
+    c.quadraticCurveTo(7.6, -29, 10.4, -20);
+    c.quadraticCurveTo(0, -16.6, -10.4, -20);
+    c.quadraticCurveTo(-7.6, -29, 0, -36);
+  });
+  oval(c, 0, -4, 10.4, 10.4, '#c08f5c');
+  oval(c, 0, -4, 8.8, 8.8, '#3a2f45');
+  glow(c, 0, -4, 10, '226,175,110', 0.35);
+  c.save();
+  c.beginPath();
+  c.arc(0, -4, 8.7, 0, TAU);
+  c.clip();
+  at(c, 0, -1 + sin(t * 0.7) * 0.3, 0.86, 0.12, () => bear(c));
+  c.restore();
+  star(c, 0, 13, 3.4, '#d9b57a');
+}
+
+function reindeer(c, step, color, shade) {
+  const leg = (x, phase, tone) => {
+    const swing = sin(step + phase) * 0.4;
+    at(c, x, 5, 1, swing, () => {
+      line(c, tone, 2.1, () => {
+        c.moveTo(0, 0);
+        c.lineTo(0, 7);
+      });
+      at(c, 0, 7, 1, max(0, -swing) * 1.4, () => line(c, tone, 1.6, () => {
+        c.moveTo(0, 0);
+        c.lineTo(0, 6);
+      }));
+    });
+  };
+  leg(-8, 2.2, shade);
+  leg(7, 4, shade);
+  oval(c, 0, 0, 13, 7.6, color);
+  oval(c, -12.6, -3, 2.6, 2, '#b09a86', 0.6);
+  fill(c, color, () => { // neck
+    c.moveTo(4, -4);
+    c.quadraticCurveTo(11, -8, 13, -16);
+    c.lineTo(19, -14);
+    c.quadraticCurveTo(18, -2, 11, 4);
+  });
+  leg(-6, 5.3, color);
+  leg(9, 1, color);
+  for (const back of [1, 0]) line(c, back ? '#6d5444' : '#94765a', 1.2, () => {
+    const x = 14.5 + back * 2.5;
+    c.moveTo(x, -18);
+    c.bezierCurveTo(x - 5, -23, x - 4, -28, x - 1, -32);
+    c.moveTo(x - 3.6, -24);
+    c.quadraticCurveTo(x + 1, -25, x + 2.4, -29);
+    c.moveTo(x - 3.4, -26);
+    c.quadraticCurveTo(x - 7, -27, x - 8, -30);
+  });
+  oval(c, 12, -17.6, 3.2, 1.4, shade, 0.4);
+  oval(c, 18.6, -15, 6.2, 4.2, color, 0.32);
+  oval(c, 23.6, -12.8, 1.4, 1.2, '#33211f');
+  sleepingEye(c, 18.4, -16, 1.3, '#2b1f22', 0.8);
+  line(c, '#93504b', 1.8, () => {
+    c.moveTo(9.6, -6.4);
+    c.quadraticCurveTo(14, -4.4, 17.4, -6);
+  });
+  oval(c, 13.8, -4, 1.3, 1.3, '#d9b57a');
+}
+function sleigh(c, t) {
+  at(c, -7, -16, 1, sin(t * 0.4) * 0.05, () => bear(c));
+  at(c, 6, -14, 0.9, sin(t * 0.4 + 1) * 0.05, () => bunny(c));
+  fill(c, gradient(c, 0, -14, 0, 9, '#93504b', '#5a3236'), () => {
+    c.moveTo(-23, -19);
+    c.bezierCurveTo(-17, -19, -17, -9, -8, -9);
+    c.lineTo(9, -9);
+    c.bezierCurveTo(15, -9, 14, -14, 20, -15);
+    c.bezierCurveTo(21, 2, 14, 8, 6, 8);
+    c.lineTo(-10, 8);
+    c.bezierCurveTo(-20, 8, -20, -6, -23, -19);
+  });
+  line(c, '#d0a066', 1.1, () => {
+    c.moveTo(-15.4, -4);
+    c.quadraticCurveTo(-14, 4, -7, 4.4);
+    c.lineTo(6, 4.4);
+    c.quadraticCurveTo(13, 4, 15.6, -4);
+  });
+  star(c, 0, -2.4, 3, '#d9b57a');
+  line(c, '#a98560', 1.6, () => {
+    c.moveTo(-22, 14);
+    c.lineTo(17, 14);
+    c.bezierCurveTo(26, 14, 27, 5, 21, 5);
+    for (const x of [-10, 8]) {
+      c.moveTo(x, 8);
+      c.lineTo(x, 14);
+    }
+  });
+  glow(c, 23, -16, 19, '236,185,110', 0.55);
+  fill(c, '#e2b472', () => box(c, 21.2, -18.6, 3.8, 5, 1.4));
+}
+
+function owl(c, t, body, shade, phase, awake) {
+  const breath = sin(t * 0.7 + phase);
+  at(c, 0, 0, 1, sin(t * 0.3 + phase) * 0.025, () => {
+    for (const side of [-1, 1]) fill(c, body, () => { // ear tufts
+      c.moveTo(side * 3, -30);
+      c.quadraticCurveTo(side * 8, -34, side * 11.6, -37);
+      c.quadraticCurveTo(side * 12.6, -30, side * 11.6, -24);
+    });
+    fill(c, gradient(c, 0, -34, 0, 2, body, shade), () => {
+      c.moveTo(0, -33 - breath * 0.3);
+      c.bezierCurveTo(17, -33, 16 + breath * 0.4, -14, 14 + breath * 0.4, -8);
+      c.bezierCurveTo(12, 3, 5, 3, 0, 3);
+      c.bezierCurveTo(-5, 3, -12, 3, -14 - breath * 0.4, -8);
+      c.bezierCurveTo(-16 - breath * 0.4, -14, -17, -33, 0, -33 - breath * 0.3);
+    });
+    oval(c, 0, -7, 8.4, 8.6, '#a48c74');
+    for (let row = 0; row < 3; row++) for (let i = -1; i <= 1; i++) line(c, shade, 0.8, () =>
+      c.arc(i * 4.4 + (row % 2) * 2.2 - (row % 2 ? 1.1 : 0), -11.5 + row * 4, 1.7, 0.1 * Math.PI, 0.9 * Math.PI));
+    for (const side of [-1, 1]) {
+      oval(c, side * 12.4, -9, 4, 10, shade, side * 0.16);
+      oval(c, side * 5.6, -22, 6.8, 7, '#b39c82');
+      if (awake > 0.02) {
+        oval(c, side * 5.6, -22, 4, 4 * awake, '#d9a95c');
+        oval(c, side * 5.6, -22, 2.3, min(2.3, 4 * awake), '#241a1c');
+      }
+      if (awake < 0.6) fade(c, 1 - awake / 0.6, () => sleepingEye(c, side * 5.6, -22.6, 2.9, '#33262a', 1.1));
+      for (const toe of [-1.4, 1.4]) oval(c, side * 4.4 + toe, 3, 1.2, 2, '#b98a55');
+    }
+    fill(c, '#c0924f', () => {
+      c.moveTo(-1.9, -20);
+      c.quadraticCurveTo(0, -21.4, 1.9, -20);
+      c.quadraticCurveTo(1, -16.4, 0, -15.4);
+      c.quadraticCurveTo(-1, -16.4, -1.9, -20);
+    });
+  });
+}
+
+function balloon(c, t, one, two, phase, passenger) {
+  const flame = 0.5 + 0.5 * sin(t * 0.35 + phase);
+  glow(c, 0, -34, 40, '226,165,105', 0.16 + flame * 0.16);
+  const skin = half => {
+    c.moveTo(0, -62);
+    c.bezierCurveTo(half * 1.32, -62, half * 1.3, -30, half * 0.26, -14);
+    c.lineTo(-half * 0.26, -14);
+    c.bezierCurveTo(-half * 1.3, -30, -half * 1.32, -62, 0, -62);
+  };
+  [[25, one], [17.5, two], [9, one], [2.6, two]].forEach(([half, color]) => fill(c, color, () => skin(half)));
+  fill(c, gradient(c, -24, 0, 24, 0, 'rgba(240,205,160,.12)', 'rgba(20,15,35,.05)', 'rgba(20,15,35,.42)'), () => skin(25));
+  glow(c, 0, -20, 17, '240,185,110', 0.2 + flame * 0.35);
+  for (const x of [-1, 1]) line(c, '#7d6350', 0.6, () => {
+    c.moveTo(x * 6, -14);
+    c.lineTo(x * 5.6, 1);
+  });
+  at(c, 0, -2.6, 0.62, sin(t * 0.4 + phase) * 0.07, () => passenger(c));
+  fill(c, gradient(c, 0, 0, 0, 9, '#8f6a48', '#5b4336'), () => box(c, -7, 0.6, 14, 9, 2.4));
+  line(c, '#b58c60', 1, () => {
+    c.moveTo(-6.4, 1.2);
+    c.lineTo(6.4, 1.2);
+  });
+  line(c, 'rgba(50,34,34,.5)', 0.6, () => {
+    for (const y of [4, 6.6]) {
+      c.moveTo(-6, y);
+      c.lineTo(6, y);
+    }
+  });
+}
+
+function duck(c, body, shade, small) {
+  fill(c, gradient(c, 0, -8, 0, 7, body, shade), () => {
+    c.moveTo(-17, -6);
+    c.bezierCurveTo(-13, -5, -8, -7, 0, -6);
+    c.bezierCurveTo(8, -6, 13, -5, 13, 1);
+    c.bezierCurveTo(12, 7, -11, 7, -14, 1);
+    c.quadraticCurveTo(-15, -2, -17, -6);
+  });
+  fill(c, shade, () => {
+    c.moveTo(-10, -4);
+    c.bezierCurveTo(-3, -7, 5, -5, 5, -1);
+    c.bezierCurveTo(1, 4, -7, 3, -10, -4);
+  });
+  const size = small ? 1.2 : 1;
+  fill(c, body, () => {
+    c.moveTo(4, -3);
+    c.quadraticCurveTo(6, -8, 6, -12);
+    c.lineTo(13, -12);
+    c.quadraticCurveTo(14, -5, 12, 0);
+  });
+  oval(c, 9.6, -13, 5.4 * size, 5 * size, body);
+  fill(c, '#b98a4a', () => {
+    c.moveTo(13.4 * (small ? 1.05 : 1), -14.6);
+    c.quadraticCurveTo(18, -13.6, 20, -11.8);
+    c.quadraticCurveTo(17, -10, 13.4, -10.8);
+  });
+  sleepingEye(c, 11, -14, 1.5, '#2b1f22', 0.9);
+}
+function lilyPad(c, r, color, flower) {
+  fill(c, color, () => {
+    c.save();
+    c.scale(1, 0.34);
+    c.moveTo(0, 0);
+    c.arc(0, 0, r, -0.5, TAU - 1);
+    c.closePath();
+    c.restore();
+  });
+  if (!flower) return;
+  glow(c, 0, -4, 15, '215,140,140', 0.3);
+  for (const [angle, length, tone] of [[-1.15, 7.4, '#8d5a68'], [1.15, 7.4, '#8d5a68'], [-0.62, 8.4, '#a86f78'], [0.62, 8.4, '#a86f78'], [0, 8.8, '#bd8786']]) {
+    at(c, 0, 0, 1, angle, () => oval(c, 0, -length / 2, 2.4, length / 2, tone));
+  }
+  oval(c, 0, -1.4, 2.2, 1.4, '#d9ab66');
+}
+function frog(c, t) {
+  oval(c, 0, -4, 9.5, 6 + sin(t * 0.8) * 0.25, '#6c8258');
+  for (const side of [-1, 1]) {
+    oval(c, side * 8, -1, 4, 2.4, '#56694a');
+    oval(c, side * 4.4, -9.4, 2.9, 2.9, '#6c8258');
+    sleepingEye(c, side * 4.4, -9.6, 1.6, '#24301f', 0.9);
+    oval(c, side * 6, -4.4, 1.5, 0.9, 'rgba(200,125,100,.4)');
+  }
+  oval(c, 0, -1.8, 5.4, 2.8, '#93996a');
+  line(c, '#24301f', 0.8, () => c.arc(0, -7, 3.6, 0.2 * Math.PI, 0.8 * Math.PI));
+}
+function lantern(c, t, phase) {
+  const light = 0.5 + 0.5 * sin(t * 0.5 + phase);
+  glow(c, 0, -5, 22, '232,170,95', 0.36 + light * 0.2);
+  fill(c, gradient(c, 0, -13, 0, 0, '#a8693f', '#dba35d'), () => box(c, -5, -13, 10, 13, 2));
+  oval(c, 0, -3.6, 1.6, 2.8, '#f0cf92');
+  oval(c, 0, 0.4, 8, 1.8, '#4b3a44');
+  for (let i = 0; i < 5; i++) fade(c, 0.34 - i * 0.055, () =>
+    line(c, '#d6a05c', 1.2, () => {
+      const y = 4 + i * 3, half = (4.6 - i * 0.5) * (0.8 + 0.2 * sin(t * 0.8 + i * 1.7 + phase));
+      c.moveTo(-half, y);
+      c.lineTo(half, y);
+    }));
+}
+
+Object.assign(scenes, {
+  whale: {
+    back(c, w, h, u) {
+      sky(c, w, h, '#1d3142', '#16263a', '#101a2c', '#0b1120');
+      for (const [x, y, size] of [[0.08, 0.95, 26], [0.34, 1, 30], [0.7, 0.99, 34], [0.97, 0.96, 24]]) oval(c, x * w, y * h + u * 6, u * size, u * 15, '#0d1522');
+    },
+    draw(c, w, h, u, t) {
+      soft(c, w, h * 0.75, g => { // light from the surface
+        const across = w / u / 100;
+        for (let i = 0; i < 5; i++) {
+          const x = 8 + i * 21 + sin(t * 0.09 + i * 2) * 6 / across;
+          fade(g, 0.1 + 0.05 * sin(t * 0.2 + i * 1.9), () => fill(g, gradient(g, 0, 0, 0, 100, 'rgba(150,180,180,.8)', 'rgba(150,180,180,0)'), () => {
+            g.moveTo(x, 0);
+            g.lineTo(x + 9 / across, 0);
+            g.lineTo(x + 2 / across, 100);
+            g.lineTo(x - 26 / across, 100);
+          }));
+        }
+      });
+      for (const [x, y, size, light, color, phase] of JELLIES) {
+        at(c, x * w + sin(t * 0.11 + phase) * u * 4, y * h + sin(t * 0.17 + phase) * u * 5, u * size, sin(t * 0.15 + phase) * 0.12,
+          () => jellyfish(c, t + phase, light, color));
+      }
+      const scale = min(w / 112, h / 100) * (h > w ? 1 : 0.95), y = h * 0.47 + sin(t * 0.22) * u * 3;
+      glow(c, w / 2, y, scale * 66, '95,120,165', 0.3);
+      at(c, w * 0.53, y, scale, -0.05 + sin(t * 0.22 + 1) * 0.03, () => whale(c, t, '#62749a', '#3b4868', '#9c95a3'));
+      at(c, w * 0.4 + sin(t * 0.13) * u * 3, y + scale * 33 + sin(t * 0.27 + 2) * u * 2, scale * 0.42, -0.1, () => whale(c, t * 1.2, '#7d83a4', '#525a7a', '#aca3ab'));
+      for (const [x, y0, size, phase] of SPORES) {
+        const height = mod(y0 - t * 0.014 * (0.5 + size), 1), r = u * (0.5 + size * 1.1);
+        fade(c, sin(height * Math.PI) * 0.4, () => line(c, '#a9c0c8', u * 0.22, () =>
+          c.arc(x * w + sin(t * 0.3 + phase * 9) * u * 2, height * h, r, 0, TAU)));
+      }
+      for (let i = 0; i < 13; i++) { // seaweed
+        const [x, size, , phase] = GRASS[i * 3], left = x * w, tall = u * (14 + size * 20);
+        line(c, i % 2 ? '#1b3436' : '#172a33', u * 1.7, () => {
+          c.moveTo(left, h + u);
+          c.bezierCurveTo(left + sin(t * 0.3 + phase * 6) * u * 4, h - tall * 0.4, left - sin(t * 0.3 + phase * 6) * u * 4, h - tall * 0.7,
+            left + sin(t * 0.3 + phase * 6 + 1) * u * 6, h - tall);
+        });
+      }
+    },
+  },
+
+  fox: {
+    back(c, w, h, u) {
+      sky(c, w, h, '#141a2c', '#272a42', '#453a4c');
+      glow(c, w * 0.24, h * 0.2, u * 32, '205,165,115', 0.28);
+      hills(c, w, h, h * 0.6, u * 3, 5, 1, '#343650');
+      for (let i = 0; i < 9; i++) pine(c, (i + TRUNKS[i][0] * 0.7) / 8.6 * w, h * 0.645, u * (0.55 + TRUNKS[i][2] * 0.3), '#2a3146');
+      hills(c, w, h, h * 0.67, u * 2.5, 6, 3, '#403f59');
+      for (const [x, y, size] of [[0.06, 0.75, 1.35], [0.9, 0.74, 1.6], [0.72, 0.71, 0.95], [0.26, 0.71, 0.85]]) pine(c, x * w, y * h, u * size, '#22303a', '#5f5d75');
+      hills(c, w, h, h * 0.75, u * 2, 4, 5, '#544f69');
+    },
+    draw(c, w, h, u, t) {
+      starrySky(c, w, h, u, t, 45, 0.45);
+      moon(c, w * 0.24, h * 0.2, u * 7);
+      snowfall(c, w, h, u, t, SPORES, 0.018, 0.4);
+      const scale = u * (h > w ? 1.12 : 0.85), y = h * (h > w ? 0.79 : 0.81);
+      glow(c, w / 2, y, scale * 48, '215,150,100', 0.26);
+      at(c, w * 0.51, y, scale, 0, () => fox(c, t));
+      hills(c, w, h, y + scale * 17, u * 1.4, 7, 2, '#5f5a73');
+      snowfall(c, w, h, u, t, FLIES, 0.026, 0.75);
+    },
+  },
+
+  lighthouse: {
+    back(c, w, h, u) {
+      sky(c, w, h * 0.7, '#121728', '#242541', '#4a3a4c');
+      hills(c, w, h * 0.7, h * 0.645, u, 5, 2, '#2f2c43');
+    },
+    draw(c, w, h, u, t) {
+      const upright = h > w, x = w * (upright ? 0.7 : 0.74), base = h * 0.68, scale = upright ? w / 118 : h / 125;
+      starrySky(c, w, h, u, t, 80, 0.55);
+      for (let i = 0; i < 3; i++) cloud(c, mod(i * 0.5 * w - t * u * 0.35, w * 1.5) - w * 0.25, h * (0.16 + i * 0.09), u * 0.5, 'rgba(90,75,105,.4)');
+      const lampY = base - 65.5 * scale;
+      for (const turn of [0, Math.PI]) { // the beam turns once in 40 seconds
+        const side = cos(t * 0.157 + turn), reach = side * max(w, h) * 0.95;
+        if (abs(side) > 0.03) fade(c, abs(side) ** 1.5 * 0.34, () => fill(c, gradient(c, x, 0, x + reach, 0, 'rgba(232,195,130,.85)', 'rgba(232,195,130,.25)', 'rgba(232,195,130,0)'), () => {
+          c.moveTo(x, lampY - scale);
+          c.lineTo(x + reach, lampY - abs(reach) * 0.15);
+          c.lineTo(x + reach, lampY + abs(reach) * 0.09);
+          c.lineTo(x, lampY + scale);
+        }));
+      }
+      waves(c, w, h, h * 0.655, u * 0.4, u * 26, t * u * 0.7, '#272d47');
+      fill(c, '#241f2f', () => { // rock
+        c.moveTo(x - scale * 34, base + scale * 14);
+        c.quadraticCurveTo(x - scale * 27, base + scale, x - scale * 14, base);
+        c.quadraticCurveTo(x, base - scale * 3, x + scale * 15, base - scale);
+        c.quadraticCurveTo(x + scale * 34, base + scale * 3, x + scale * 46, base + scale * 16);
+      });
+      at(c, x, base, scale, 0, () => lighthouse(c));
+      glow(c, x, lampY, scale * 24, '240,195,120', 0.55);
+      waves(c, w, h, h * 0.715, u * 0.7, u * 34, -t * u * 0.9, '#222740');
+      for (let i = 0; i < 9; i++) { // lamp light on the water
+        const half = u * (7 - i * 0.45) * (0.7 + 0.3 * sin(t * 0.5 + i * 2.1));
+        fade(c, 0.22 - i * 0.018, () => line(c, '#d9ab6b', u * 0.7, () => {
+          c.moveTo(x - half + sin(t * 0.3 + i) * u, h * 0.735 + i * u * 2.6);
+          c.lineTo(x + half + sin(t * 0.3 + i) * u, h * 0.735 + i * u * 2.6);
+        }));
+      }
+      at(c, w * 0.27 + sin(t * 0.06) * u * 9, h * 0.772 + sin(t * 0.5) * u * 0.7, u * (upright ? 1.05 : 0.75), sin(t * 0.5 + 1) * 0.045, () => boat(c));
+      waves(c, w, h, h * 0.8, u, u * 46, t * u * 1.3, '#1c2036');
+      waves(c, w, h, h * 0.89, u * 1.2, u * 58, -t * u * 1.6, '#161a2c');
+    },
+  },
+
+  space: {
+    back(c, w, h, u) {
+      sky(c, w, h, '#0e1022', '#1a1733', '#251a36');
+      glow(c, w * 0.2, h * 0.7, u * 60, '110,70,120', 0.32);
+      glow(c, w * 0.85, h * 0.4, u * 55, '70,80,140', 0.3);
+    },
+    draw(c, w, h, u, t) {
+      starrySky(c, w, h, u, t, 90, 1);
+      at(c, w * 0.15, h * 0.2, u, 0, () => planet(c, 8, '#8f9a8c', '#5b6c74', '#2c3348', [[-0.3, 0.12], [0.35, 0.16]]));
+      at(c, w * 0.88, h * 0.63, u, 0, () => planet(c, 5, '#a87a72', '#74505f', '#3a2b42', [[0.1, 0.18]]));
+      at(c, w * 0.1, h * 1.02, u, 0, () => planet(c, 30, '#6c6187', '#463f66', '#231f3a', []));
+      for (const [x, y, r] of [[0.02, 0.9, 5], [0.2, 0.94, 3.4], [0.13, 0.985, 6]]) oval(c, x * w, y * h, r * u, r * u * 0.6, 'rgba(30,25,55,.4)', 0.3);
+      at(c, w * (h > w ? 0.7 : 0.78), h * (h > w ? 0.21 : 0.27) + sin(t * 0.12) * u, u * 0.95, -0.36, () => {
+        const ring = (from, to) => [[29, '#94785f', 2.6], [24.6, '#6d5660', 2.2]].forEach(([r, color, width]) =>
+          line(c, color, width, () => c.ellipse(0, 0, r, r * 0.26, 0, from, to)));
+        glow(c, 0, 0, 36, '215,155,105', 0.28);
+        ring(Math.PI, TAU);
+        planet(c, 16, '#c39465', '#94635a', '#4b3350', [[-0.45, 0.1], [0, 0.14], [0.5, 0.12]]);
+        ring(0, Math.PI);
+      });
+      const scale = u * (h > w ? 1.02 : 0.8);
+      const x = w * (h > w ? 0.48 : 0.42) + sin(t * 0.1) * u * 9, y = h * (h > w ? 0.55 : 0.46) + sin(t * 0.2) * u * 3;
+      glow(c, x, y, scale * 52, '160,115,110', 0.25);
+      at(c, x, y, scale, 0.42 + sin(t * 0.1 + 1.5) * 0.12, () => rocket(c, t));
+    },
+  },
+
+  sleigh: {
+    back: (c, w, h) => sky(c, w, h, '#101a2b', '#1c2a40', '#3a3852'),
+    draw(c, w, h, u, t) {
+      starrySky(c, w, h, u, t, 80, 0.55);
+      soft(c, w, h * 0.7, g => { // northern lights
+        for (const [y, color, phase] of [[39, '90,150,130', 0], [49, '120,105,160', 2.4]]) {
+          for (let i = 0; i < 18; i++) {
+            const x = i / 17;
+            at(g, x * 100, y + 7 * sin(x * 5 + t * 0.07 + phase) + 3 * sin(x * 11 - t * 0.05), 1, 0, () => {
+              g.scale(1, 1.65 + 0.45 * sin(x * 7 + t * 0.1 + phase));
+              glow(g, 0, 0, 13, color, 0.2 + 0.1 * sin(x * 9 + t * 0.16 + phase));
+            });
+          }
+        }
+      });
+      const upright = h > w, scale = upright ? w / 138 : min(w / 165, h / 95), ground = h * (upright ? 0.7 : 0.74);
+      const row = (count, speed, y, size, color, snow) => {
+        for (let i = 0; i < count; i++) {
+          const span = w + u * 50;
+          pine(c, mod((i + TRUNKS[i][0] * 0.6) / count * span - t * u * speed, span) - u * 25, y + sin(i * 3) * u * 1.2, u * size * (0.8 + TRUNKS[i][2] * 0.5), color, snow);
+        }
+      };
+      hills(c, w, h, ground - u * 13, u * 3.4, 5, 1 + t * 0.006, '#2c3450');
+      row(10, 0.8, ground - u * 9, 0.62, '#24304a');
+      hills(c, w, h, ground - u * 7, u * 1.6, 6, 3 + t * 0.012, '#434663');
+      row(6, 1.8, ground - u * 1.5, 1.05, '#20303c', '#555870');
+      fill(c, gradient(c, 0, ground, 0, h, '#54536f', '#2f304a'), () => c.rect(0, ground - u * 3, w, h));
+      glow(c, w * 0.42, ground, scale * 58, '220,160,100', 0.24);
+      at(c, w / 2 - scale * 3, ground + scale * 5, scale, 0, () => {
+        line(c, '#94765a', 0.8, () => {
+          c.moveTo(-19, -5);
+          c.quadraticCurveTo(4, 1, 13, -8);
+          c.moveTo(13, -8);
+          c.quadraticCurveTo(28, -2, 41, -10);
+        });
+        at(c, 9, -11 + sin(t * 1.3) * 0.4, 0.92, 0, () => reindeer(c, t * 1.3, '#7d5c48', '#57403a'));
+        at(c, 42, -11 + sin(t * 1.3 + 2) * 0.4, 0.92, 0, () => reindeer(c, t * 1.3 + 2, '#8a6850', '#5f473e'));
+        at(c, -37, -13 + sin(t * 0.7) * 0.3, 1, sin(t * 0.5) * 0.012, () => sleigh(c, t));
+      });
+      line(c, 'rgba(48,46,72,.5)', u * 0.6, () => {
+        c.moveTo(0, ground + scale * 6.4);
+        c.lineTo(w / 2 - scale * 59, ground + scale * 6.4);
+      });
+      snowfall(c, w, h, u, t, FLIES, 0.022, 0.6);
+    },
+  },
+
+  owls: {
+    back(c, w, h, u) {
+      sky(c, w, h, '#131426', '#252038', '#3d2c3e');
+      const r = u * (h > w ? 33 : 34);
+      glow(c, w / 2, h * 0.43, r * 2.1, '215,165,105', 0.3);
+      hills(c, w, h, h * 0.87, u * 4, 7, 1, '#1d1a2a');
+    },
+    draw(c, w, h, u, t) {
+      starrySky(c, w, h, u, t, 60, 0.6);
+      const r = u * (h > w ? 33 : 34);
+      oval(c, w / 2, h * 0.43, r, r, '#a88560');
+      for (const [x, y, size] of [[-0.45, -0.35, 0.2], [0.4, -0.5, 0.14], [0.55, 0.1, 0.17], [-0.15, -0.65, 0.1]]) oval(c, w / 2 + x * r, h * 0.43 + y * r, size * r, size * r * 0.85, '#977552');
+      const scale = u * (h > w ? 0.86 : 0.82), y = h * (h > w ? 0.6 : 0.68);
+      for (let i = 0; i < 2; i++) cloud(c, mod(i * 0.7 * w - t * u * 0.4, w * 1.6) - w * 0.3, h * (0.34 + i * 0.13), u * 0.7, 'rgba(70,52,78,.45)');
+      at(c, w / 2, y, scale, sin(t * 0.25) * 0.006, () => {
+        fill(c, '#2f2530', () => { // branch
+          c.moveTo(-w / scale, 1);
+          c.bezierCurveTo(-40, 6, -10, 1, 20, 2);
+          c.bezierCurveTo(40, 3, 60, -4, w / scale, -14);
+          c.lineTo(w / scale, -4);
+          c.bezierCurveTo(60, 7, 40, 11, 20, 9);
+          c.bezierCurveTo(-10, 8, -40, 15, -w / scale, 14);
+        });
+        for (const [x, y0, angle] of [[-50, 9, 0.5], [-29, 9, 0.1], [47, 7, -0.2], [54, -3, -2.6], [-55, 2, 2.8], [18, 8, 0.2]]) {
+          at(c, x, y0, 1, angle + sin(t * 0.35 + x) * 0.09, () => {
+            for (const [dy, side] of [[4, 1], [8, -1], [12, 1], [15, 0]]) oval(c, side * 3, dy, 2, 4.2, dy % 8 ? '#4c4a48' : '#5d5247', side * -0.7);
+          });
+        }
+        // One owl at a time slowly opens its eyes, looks and falls asleep again.
+        const awake = turn => max(0, min(1, sin(t * 0.14 + turn) * 3 - 1.9));
+        at(c, 34, 1.5, 0.98, 0, () => owl(c, t, '#7f6250', '#54403c', 1, awake(4.2)));
+        at(c, -31, 4, 0.88, 0, () => owl(c, t, '#8a7480', '#594a5a', 3, awake(2.1)));
+        at(c, 2, 1.5, 0.64, 0, () => owl(c, t, '#a07c58', '#6f5342', 5, awake(0)));
+      });
+      for (const [x, y0, speed, phase] of SPORES.slice(0, 9)) { // drifting leaves
+        const fall = mod(y0 + t * 0.011 * (0.6 + speed), 1.1);
+        at(c, x * w + sin(t * 0.3 + phase * 8) * u * 7, fall * h, u, t * 0.3 + phase * 9, () => fade(c, 0.6, () => oval(c, 0, 0, 1.7, 0.8, '#94603f')));
+      }
+    },
+  },
+
+  balloons: {
+    back(c, w, h, u) {
+      sky(c, w, h, '#15172c', '#322743', '#5d4048');
+      hills(c, w, h, h * 0.74, u * 7, 9, 1, '#443349');
+      hills(c, w, h, h * 0.82, u * 6, 7, 4, '#352a3f');
+    },
+    draw(c, w, h, u, t) {
+      starrySky(c, w, h, u, t, 60, 0.55);
+      const drift = (x, y, scale, phase, one, two, passenger) => at(c, x * w + sin(t * 0.07 + phase) * u * 7, y * h + sin(t * 0.13 + phase * 2) * u * 4,
+        u * scale, sin(t * 0.2 + phase) * 0.03, () => balloon(c, t, one, two, phase, passenger));
+      const upright = h > w;
+      drift(upright ? 0.78 : 0.84, upright ? 0.3 : 0.47, upright ? 0.5 : 0.52, 4, '#5b6d72', '#8a7a6a', elephant);
+      for (let i = 0; i < 4; i++) cloud(c, mod(i * 0.45 * w - t * u * 0.5, w * 1.8) - w * 0.4, h * (0.42 + i % 2 * 0.2), u * 0.7, 'rgba(110,80,100,.35)');
+      drift(upright ? 0.2 : 0.17, upright ? 0.38 : 0.65, 0.6, 2, '#6a5678', '#a07c62', bunny);
+      drift(upright ? 0.6 : 0.5, upright ? 0.76 : 0.74, upright ? 1.08 : 0.8, 0, '#8c4b46', '#b98a55', bear);
+      for (let i = 0; i < 7; i++) cloud(c, mod(i / 7 * w * 1.5 - t * u * 1.1, w * 1.5) - w * 0.25, h * 0.93 + sin(i * 2.3) * u * 3, u * (0.95 + sin(i * 5) * 0.2), '#4d3a50');
+      for (let i = 0; i < 7; i++) cloud(c, mod(i / 7 * w * 1.5 + w * 0.1 - t * u * 1.7, w * 1.5) - w * 0.25, h + sin(i * 1.7) * u * 2, u * 1.25, '#3a2c42');
+    },
+  },
+
+  pond: {
+    back(c, w, h, u) {
+      const shore = h * 0.42;
+      sky(c, w, shore + u, '#131a2a', '#25293c', '#41373f');
+      glow(c, w * 0.66, h * 0.22, u * 32, '215,170,110', 0.32);
+      hills(c, w, shore + u, h * 0.37, u * 2, 9, 2, '#242c33');
+      for (let i = 0; i < 12; i++) oval(c, (i + TRUNKS[i][0]) / 11.5 * w, shore - u, u * (6 + TRUNKS[i][1] * 6), u * (4 + TRUNKS[i][2] * 6), '#1b2429');
+      c.fillStyle = gradient(c, 0, shore, 0, h, '#37353f', '#1d2836', '#101824');
+      c.fillRect(0, shore, w, h);
+    },
+    draw(c, w, h, u, t) {
+      const shore = h * 0.42, upright = h > w, size = u * (upright ? 1 : 0.8);
+      starrySky(c, w, h, u, t, 45, 0.28);
+      moon(c, w * 0.66, h * 0.22, u * 8);
+      for (let i = 0; i < 15; i++) { // moonlight on the water
+        const half = u * (3 + i * 0.55) * (0.65 + 0.35 * sin(t * 0.45 + i * 1.9)), x = w * 0.66 + sin(t * 0.25 + i * 1.3) * u * 1.4;
+        fade(c, 0.4 - i * 0.02, () => line(c, '#c69a66', u * (0.4 + i * 0.03), () => {
+          c.moveTo(x - half, shore + u * 2.5 + i * i * u * 0.22 + i * u * 1.4);
+          c.lineTo(x + half, shore + u * 2.5 + i * i * u * 0.22 + i * u * 1.4);
+        }));
+      }
+      for (const [x, y, scale, phase] of [[0.2, 0.5, 0.55, 0], [0.87, 0.58, 0.72, 2], [0.42, 0.47, 0.42, 4]]) {
+        at(c, x * w + sin(t * 0.08 + phase) * u * 3, y * h + sin(t * 0.4 + phase) * u * 0.4, size * scale, 0, () => lantern(c, t, phase));
+      }
+      const pad = (x, y, r, flower, color, extra) => at(c, x * w + sin(t * 0.1 + x * 9) * u, y * h + sin(t * 0.35 + x * 7) * u * 0.3, size, 0, () => {
+        oval(c, 0, 1.4, r * 1.05, r * 0.36, 'rgba(10,15,25,.4)');
+        lilyPad(c, r, color, flower);
+        extra?.();
+      });
+      pad(0.13, 0.62, 9, true, '#3b5446');
+      const span = w + u * 110, lead = mod(t * u * 0.9 + w * 0.62 + u * 55, span) - u * 55;
+      const swim = (behind, scale, phase, body, shade, small) => {
+        const x = lead - behind * size, y = h * 0.7 + sin(t * 0.6 + phase) * u * 0.4;
+        for (let i = 1; i <= 3; i++) fade(c, 0.2 - i * 0.045, () => line(c, '#a9a5a4', u * 0.35, () =>
+          c.ellipse(x - size * scale * i * 3, y + size * scale * 5, size * scale * (13 + i * 7), size * scale * (2 + i * 1.3), 0, 0.15, Math.PI - 0.15)));
+        at(c, x, y, size * scale, sin(t * 0.6 + phase) * 0.025, () => duck(c, body, shade, small));
+      };
+      swim(82, 0.44, 3, '#b0935e', '#84683f', true);
+      swim(59, 0.44, 1.6, '#a88a58', '#7c613c', true);
+      swim(36, 0.44, 0.7, '#b0935e', '#84683f', true);
+      swim(0, 1.15, 0, '#8f7a6a', '#5f4e4a', false);
+      pad(0.8, 0.8, 13, false, '#40594a', () => at(c, -1, 0, 1, 0, () => frog(c, t)));
+      pad(0.3, 0.83, 12, true, '#34503f');
+      pad(0.55, 0.9, 9, false, '#3b5446');
+      for (let i = 0; i < 16; i++) { // reeds on both sides
+        const [x, tall, lean, phase] = GRASS[i + 40], left = (i % 2 ? 1 - x * 0.16 : x * 0.16) * w, top = u * (24 + tall * 26);
+        const sway = sin(t * 0.35 + phase * 6) * u * 2 + (lean - 0.5) * u * 7;
+        line(c, i % 3 ? '#17231f' : '#1e2d26', u * 0.9, () => {
+          c.moveTo(left, h + u);
+          c.quadraticCurveTo(left, h - top * 0.6, left + sway, h - top);
+        });
+        if (i % 3 === 0) at(c, left + sway, h - top, u, sway / u * 0.03, () => oval(c, 0, 1, 1.5, 5, '#5b4034'));
+      }
+    },
+  },
+});
+
 // Where and how the song title moves: [motion, height across, height upright].
 const TITLES = {
   dragon: ['fall', 0.9, 0.78],
@@ -566,6 +1337,14 @@ const TITLES = {
   sheep: ['float', 0.16, 0.2],
   mushrooms: ['fall', 0.18, 0.2],
   train: ['band', 0.93, 0.92],
+  whale: ['rise', 0.13, 0.12],
+  fox: ['fall', 0.15, 0.36],
+  lighthouse: ['float', 0.93, 0.93],
+  space: ['float', 0.9, 0.88],
+  sleigh: ['band', 0.92, 0.9],
+  owls: ['fall', 0.92, 0.12],
+  balloons: ['rise', 0.12, 0.09],
+  pond: ['float', 0.1, 0.09],
 };
 function lines(c, text, width) {
   const rows = [];
@@ -603,11 +1382,15 @@ export function drawTitle(c, name, w, h, t, text, age, gone, still) {
     const base = y + (i - (rows.length - 1) / 2) * size * 1.25;
     for (const letter of row) {
       const delay = (n * 7 % 11) * 0.22 + n * 0.04;
-      const shown = still ? 1 : max(0, min(1, (age - delay) / (motion === 'fall' ? 5 : 2.5)));
+      const shown = still ? 1 : max(0, min(1, (age - delay) / (motion === 'float' ? 2.5 : 5)));
       const rest = (1 - shown) ** 3;
       let dx = 0, dy = still ? 0 : sin(t * 0.45 + n * 0.32) * u * (motion === 'float' ? 1.3 : 0.5);
       if (motion === 'fall') {
         dy -= rest * u * 26;
+        dx = sin(t * 0.8 + n) * u * 3 * rest;
+      }
+      if (motion === 'rise') {
+        dy += rest * u * 26;
         dx = sin(t * 0.8 + n) * u * 3 * rest;
       }
       c.globalAlpha = 0.82 * shown * visible;
