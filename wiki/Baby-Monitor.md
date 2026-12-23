@@ -17,6 +17,14 @@ Keep the card in the foreground in the nursery and the device unlocked. Test sou
 
 Audio and video go directly between the devices. The parent device tries to reconnect after standby or a reload.
 
+### Which devices you can select
+
+- **At the top** are devices that are online, already selected, named by you or assigned to a user. Your selection is ticked again the next time you start.
+- **Offline** devices can be selected too. They may watch and listen as soon as they are back online.
+- **Older devices** holds everything else, folded away. Each browser has its own ID. If you clear its website data or use another browser, the same device appears as a new entry. The old one disappears after it has not been seen for 30 days.
+
+Give your devices [a name](Quick-Start#3-name-your-station--test-audio) to recognize them in the list right away.
+
 ## Outage and crying alerts
 
 - **On the parent device**, a warning appears after 20 seconds without a connection. A tone repeats every 10 seconds. Tap **Silence warning** to mute it for this outage. The warning clears when the connection returns. Keep the viewer open and allow the browser to play sound.
