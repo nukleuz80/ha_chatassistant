@@ -677,6 +677,8 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Babyphone** | Fünf neue Bildschirmschoner (Teil B von #536, Jans Auswahl) | Karte | ✅ Erledigt `v1.0.0-rc.28` |
 | **P1 – Babyphone** | Bildschirmschoner im laufenden Betrieb wechseln, am Kindergerät und vom Elterngerät aus; am Kindergerät auch die Musik direkt in der Bedienleiste wechseln (Jan 23.12.) | Integration, Karte | ✅ Erledigt `v1.0.0-rc.31` |
 | **P1 – Idee** | Babyphone: weitere Motive für den Bildschirmschoner (Jan 23.12., Entwurf bei Chat Assistant 2) | Karte | 🚧 In Arbeit |
+| **P1 – Idee** | Babyphone: eigene Bilder, Videos und Musik hochladen oder in einem Ordner ablegen (Jan 23.12.) | Karte | 🚧 In Arbeit |
+| **P2 – Fehler** | Zwei wackelige CI-Tests: Optionen-Menü nach Kontosprache und Telefon-Weiterleitung | Tests | 📋 Geplant |
 | **P1 – Idee** | Babyphone: Kamerabild als Bild im Bild auf dem Bildschirmschoner (Jan 23.12.) | Karte | 📋 Geplant |
 | **P2 – Idee** | Babyphone: Steuerleiste des Bildschirmschoners schon beim Bewegen der Maus zeigen (Jan 23.12.) | Karte | 🚧 In Arbeit |
 | **P1 – Fehler** | Ungelesen-Zahl fehlt mit dem Plugin Custom Sidebar und ist nach dem Lesen am Handy zu niedrig (Jan 23.12., #562) | Karte, Messenger | ✅ Erledigt `v1.0.0-rc.32` |

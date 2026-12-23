@@ -49,6 +49,15 @@ While the screensaver is running, tap the picture to open the controls. With a m
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_babyphone_screensaver_mobile.png" alt="Screensaver with a dragon asleep on a cloud and the controls shown" width="300">
 
+### Your own pictures and videos
+
+1. Under **Fine-tuning → Screensaver**, select the scene **My pictures**.
+2. Tap **Upload files** and choose pictures or short videos. They go to the folder `babyphone/pictures` in your Home Assistant media and are selected right away.
+
+You can also put files into this folder yourself, for example through the `media` network share. The baby monitor finds it as long as nothing else is selected. Use **Browse media** to pick another folder or a single file.
+
+Each picture stays for 30 seconds, videos play without sound. New files appear in the next round. JPEG, PNG, WebP, GIF, MP4 and WebM work. Only administrators can upload, up to 20 MB per file. Everyone signed in to Home Assistant can see the files under **Media**.
+
 ## Sleep music
 
 Under **Fine-tuning → Sleep music**, choose one of three sources:
@@ -82,9 +91,9 @@ On the device in the nursery, **Minimum volume** and **Maximum volume** limit wh
 
 ### Your own music from a media folder
 
-1. Upload your tracks in Home Assistant under **Media**, ideally to a separate folder.
-2. In the start dialog, select **My music** as the source and tap **Browse media**.
-3. Tap a single track, or open a folder and tap **Select this folder**.
+1. In the start dialog, select **My music** as the source.
+2. Tap **Upload files** (administrators only, up to 20 MB per file). The tracks go to the folder `babyphone/music` in your Home Assistant media and are selected right away. The baby monitor also finds tracks you put there yourself.
+3. For other music, tap **Browse media**, then tap a single track, or open a folder and tap **Select this folder**.
 4. Turn on **Shuffle** and **Repeat** if you like. Without **Repeat**, the music ends after the last track.
 
 Only audio files directly in the folder are played, not those in subfolders. New tracks are included the next time you start the music.

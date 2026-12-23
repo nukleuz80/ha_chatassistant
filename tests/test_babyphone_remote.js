@@ -275,6 +275,11 @@ test('the parent shows the mirrored player and counts the timer down', () => {
   remote.show({ ...state, scene: 'moon' });
   assert.equal(fields['[data-motif]'].parentElement.hidden, false);
   assert.equal(fields['[data-motif]'].value, 'moon');
+  assert.doesNotMatch(fields['[data-motif]'].innerHTML, /"own"/);
+  remote.show({ ...state, scene: 'own', own_scene: true });
+  assert.match(fields['[data-motif]'].innerHTML, /value="own" selected/);
+  remote.show({ ...state, scene: 'moon' });
+  assert.doesNotMatch(fields['[data-motif]'].innerHTML, /"own"/);
   assert.equal(fields['[data-play]'].attributes['aria-label'], 'Musik stoppen');
   assert.equal(fields['[data-play]'].icon.icon, 'mdi:stop');
   assert.deepEqual([fields['[data-level]'].min, fields['[data-level]'].value, fields['[data-level]'].max], [5, 24, 40]);

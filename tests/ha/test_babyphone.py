@@ -1237,7 +1237,8 @@ async def test_music_timer(hass: HomeAssistant, hass_ws_client: Any) -> None:
     assert await command(cam, "ready", token="live")
     assert await command(first, "watch", **WATCH)
     state = {**MUSIC_STATE, "minutes": 15, "skip": True, "sources": ["box", "ocean"]}
-    state["scene"] = "moon"
+    state["scene"] = "own"
+    state["own_scene"] = True
     with patch.object(babyphone, "monotonic", return_value=100.0) as clock:
         assert await command(cam, "music_state", token="live", state=state)
         clock.return_value = 160.5

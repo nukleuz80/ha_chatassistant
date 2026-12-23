@@ -694,7 +694,7 @@ test('the start menu submits only the selected profiles and overrides and reveal
   submit();
   const defaults = {
     source: 'sound', tone: 'box', libraryId: '', libraryTitle: '', folder: false, shuffle: false, repeat: false,
-    player: '', mediaId: '', mediaType: '', volumeMin: 1, volumeMax: 100,
+    player: '', mediaId: '', mediaType: '', volumeMin: 1, volumeMax: 100, imageId: '', imageTitle: '', imageFolder: false,
   };
   assert.deepEqual(structuredClone(new CaBabyphone(monitor.card).night), { ...night, ...defaults });
   saved.set(monitor.nightKey, JSON.stringify(night)); // A device using the older format.
@@ -1888,6 +1888,9 @@ test('sleep browser selects audio folders or player media and saves only device 
   source.value = 'library';
   source.onchange();
   assert.deepEqual(sections.map(s => s.hidden), [true, false, true]);
+  await new Promise(resolve => { setImmediate(resolve); });
+  assert.equal(requests.splice(0)[0].media_content_id, 'media-source://media_source', 'looks for an own folder');
+  fields['[data-selection]'].textContent = '';
   await browse.onclick();
   await buttons[0].onclick();
   assert.deepEqual(requests[1], { type: 'media_source/browse_media', media_content_id: folder.media_content_id });
@@ -2375,4 +2378,133 @@ test('the admin can disable urgent push without starting capture', async () => {
   toggle.checked = false;
   await toggle.onchange();
   assert.deepEqual(commands.at(-1), { action: 'list', view: 'settings', urgent: false });
+});
+
+const ownRoot = 'media-source://media_source/local';
+
+function ownMedia(existing = [], admin = true) {
+  const uploads = [], picked = [], fields = {};
+  const dialog = { querySelector: key => fields[key] ??= {} };
+  const context = load({
+    caT: (text, ...values) => text.replace(/\{(\d)\}/g, (_, i) => values[i]),
+    FormData: class { append(key, value, name) { this[key] = name ?? value; } },
+  });
+  const card = { _hass: {
+    user: { is_admin: admin },
+    async callWS({ media_content_id: id }) {
+      if (id === 'media-source://media_source') return { media_content_id: ownRoot + '/.', children: [] };
+      if (!existing.length && !uploads.length) throw Error('missing');
+      return { children: existing };
+    },
+    async fetchWithAuth(url, { body }) {
+      uploads.push([url, body.media_content_id, body.file]);
+      return { ok: body.file !== 'refused.mp3' };
+    },
+  } };
+  const status = {};
+  let chosen = '';
+  const use = kind => context.caOwnMedia(dialog, card, kind, {
+    status, reset() {}, chosen: () => chosen, choose: (item, folder) => { chosen = item.media_content_id; picked.push([item.media_content_id, folder]); },
+  });
+  return { ...context, card, fields, uploads, picked, status, use };
+}
+
+test('uploads go to one folder, keep files of the same name and name what failed', async () => {
+  const m = ownMedia([{ title: 'image.jpg' }]);
+  m.use('pictures');
+  const input = m.fields['[data-files="pictures"]'];
+  input.files = [
+    { name: 'image.jpg', size: 1 }, { name: 'image.jpg', size: 1 }, { name: '../a~b.png', size: 1 },
+    { name: 'long.mp4', size: 21 * 1024 * 1024 },
+  ];
+  await input.onchange();
+  const target = ownRoot + '/babyphone/pictures';
+  assert.deepEqual(m.uploads.map(u => u[2]), ['image-2.jpg', 'image-3.jpg', '__a_b.png']);
+  assert.ok(m.uploads.every(u => u[0] === '/api/media_source/local_source/upload' && u[1] === target));
+  assert.deepEqual(m.picked, [[target, true]]);
+  assert.match(m.status.textContent, /babyphone\/pictures: 3 · Nicht hochgeladen .*long\.mp4$/);
+
+  const music = ownMedia();
+  music.use('music');
+  const files = music.fields['[data-files="music"]'];
+  files.files = [{ name: 'refused.mp3', size: 1 }];
+  await files.onchange();
+  assert.deepEqual(music.picked, [], 'nothing arrived, so nothing is selected');
+  assert.match(music.status.textContent, /^Nicht hochgeladen/);
+  assert.equal(music.fields['[data-upload="music"]'].disabled, false);
+
+  assert.match(music.caUploadHtml(music.card, 'music'), /data-upload="music"/);
+  assert.equal(music.caUploadHtml(ownMedia([], false).card, 'music'), '');
+});
+
+test('files put into the folder by hand are found, but never replace a choice', async () => {
+  const song = { title: 'a.mp3', media_content_id: 'x', can_play: true, media_content_type: 'audio/mpeg' };
+  const found = ownMedia([song]);
+  await found.use('music')();
+  assert.deepEqual(found.picked, [[ownRoot + '/babyphone/music', true]]);
+  await found.use('music')();
+  assert.equal(found.picked.length, 1);
+  const wrong = ownMedia([song]);
+  await wrong.use('pictures')();
+  assert.deepEqual(wrong.picked, []);
+});
+
+test('own pictures change, skip broken files, pick up new ones and leave nothing behind', async () => {
+  const timers = new Map(), elements = [];
+  const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(resolve => { setImmediate(resolve); }); };
+  const element = tag => {
+    const e = {
+      tagName: tag.toUpperCase(), load() {}, removeAttribute(key) { delete this[key]; },
+      remove() { stage.children = stage.children.filter(c => c !== e); },
+      set src(url) {
+        this.url = url;
+        setImmediate(() => url.includes('broken') ? e.onerror(Error()) : (e.onload ?? e.onloadeddata)());
+      },
+    };
+    elements.push(e);
+    return e;
+  };
+  const stage = { children: [], append(e) { this.children.push(e); } };
+  const { caPlayPictures, caPictureItem } = load({
+    document: { createElement: element },
+    setTimeout(fn, ms) { const id = {}; timers.set(id, [fn, ms]); return id; },
+    clearTimeout(id) { timers.delete(id); },
+  });
+  const run = async ms => {
+    const [id, [fn]] = [...timers].find(([, t]) => t[1] === ms);
+    timers.delete(id);
+    fn();
+    await settle();
+  };
+  const file = (name, type) => ({ title: name, media_content_id: name, media_content_type: type, can_play: true });
+  assert.ok(!caPictureItem(file('x.svg', 'image/svg+xml')));
+  let children = [file('a.jpg', 'image/jpeg'), file('broken.png', 'image/png'), file('b.mp4', 'video/mp4'), file('c.mp3', 'audio/mpeg')];
+  const card = { _hass: { async callWS(request) {
+    if (request.type === 'media_source/browse_media') return { children };
+    return { url: '/media/' + request.media_content_id, mime_type: request.media_content_id.endsWith('mp4') ? 'video/mp4' : 'image/jpeg' };
+  } } };
+  const end = caPlayPictures(card, { imageId: 'folder', imageFolder: true }, stage);
+  await settle();
+  assert.deepEqual(stage.children.map(e => [e.url, e.className]), [['/media/a.jpg', 'shown']]);
+  await run(30000);
+  await run(0); // the broken one is skipped at once
+  const video = stage.children.at(-1);
+  assert.equal(video.url, '/media/b.mp4');
+  assert.ok(video.muted && video.playsInline && !video.loop);
+  await run(2500);
+  assert.equal(stage.children.length, 1, 'the old picture is gone after the fade');
+  children = [file('new.jpg', 'image/jpeg')];
+  video.onended();
+  await settle();
+  assert.equal(stage.children.at(-1).url, '/media/new.jpg');
+  const count = elements.length;
+  await run(30000);
+  assert.equal(elements.length, count, 'the only picture is not loaded again');
+  end();
+  assert.equal(stage.children.length, 0);
+
+  const early = caPlayPictures(card, { imageId: 'one.jpg', imageFolder: false }, stage);
+  early();
+  await settle();
+  assert.equal(stage.children.length, 0, 'closed before the address arrived');
 });

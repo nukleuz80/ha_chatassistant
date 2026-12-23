@@ -49,6 +49,15 @@ Während der Bildschirmschoner läuft, öffnet ein Tipp auf das Bild die Steuerl
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_babyphone_screensaver_mobile.png" alt="Bildschirmschoner mit schlafendem Drachen auf einer Wolke und eingeblendeter Steuerleiste" width="300">
 
+### Eigene Bilder und Videos
+
+1. Wähle unter **Feineinstellungen → Bildschirmschoner** das Motiv **Eigene Bilder**.
+2. Tippe auf **Dateien hochladen** und wähle Bilder oder kurze Videos. Sie landen in den Medien von Home Assistant im Ordner `babyphone/pictures` und sind gleich ausgewählt.
+
+Du kannst Dateien auch selbst in diesen Ordner legen, zum Beispiel über die Netzwerkfreigabe `media`. Das Babyphone findet ihn, solange nichts anderes gewählt ist. Über **Medien durchsuchen** nimmst du einen anderen Ordner oder eine einzelne Datei.
+
+Jedes Bild bleibt 30 Sekunden stehen, Videos laufen ohne Ton. Neue Dateien erscheinen von selbst in der nächsten Runde. Es gehen JPEG, PNG, WebP, GIF, MP4 und WebM. Hochladen dürfen nur Administratoren, höchstens 20 MB je Datei. Wer in Home Assistant angemeldet ist, kann die Dateien unter **Medien** sehen.
+
 ## Einschlafmusik
 
 Unter **Feineinstellungen → Einschlafmusik** wählst du eine von drei Quellen:
@@ -82,9 +91,9 @@ Mit **Minimale Lautstärke** und **Maximale Lautstärke** begrenzt du am Gerät 
 
 ### Eigene Musik aus einem Medienordner
 
-1. Lade deine Titel in Home Assistant unter **Medien** hoch, am besten in einen eigenen Ordner.
-2. Wähle im Startdialog die Quelle **Eigene Musik** und tippe auf **Medien durchsuchen**.
-3. Tippe auf einen einzelnen Titel oder im geöffneten Ordner auf **Diesen Ordner wählen**.
+1. Wähle im Startdialog die Quelle **Eigene Musik**.
+2. Tippe auf **Dateien hochladen** (nur Administratoren, höchstens 20 MB je Datei). Die Titel landen in den Medien von Home Assistant im Ordner `babyphone/music` und sind gleich ausgewählt. Legst du sie selbst dort ab, findet das Babyphone sie auch.
+3. Für andere Musik tippe auf **Medien durchsuchen**, dann auf einen einzelnen Titel oder im geöffneten Ordner auf **Diesen Ordner wählen**.
 4. Schalte bei Bedarf **Zufällige Reihenfolge** und **Wiederholen** ein. Ohne **Wiederholen** endet die Musik nach dem letzten Titel.
 
 Gespielt werden nur Audiodateien direkt im Ordner, Unterordner nicht. Neue Titel sind beim nächsten Start dabei.

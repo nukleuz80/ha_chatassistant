@@ -639,6 +639,8 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Baby monitor** | Five new screensavers (part B of #536) | Card | ✅ Done `v1.0.0-rc.28` |
 | **P1 – Baby monitor** | Change the screensaver while the monitor is running, on the nursery device and from the parent device; also change the music right in the control bar of the nursery device (Jan 12/23) | Integration, card | ✅ Done `v1.0.0-rc.31` |
 | **P1 – Idea** | Baby monitor: more screensaver scenes | Card | 🚧 In progress |
+| **P1 – Idea** | Baby monitor: upload your own pictures, videos and music or put them into a folder | Card | 🚧 In progress |
+| **P2 – Bug** | Two flaky CI tests: options menu by account language and phone transfer | Tests | 📋 Planned |
 | **P1 – Idea** | Baby monitor: camera picture-in-picture on the screensaver | Card | 📋 Planned |
 | **P2 – Idea** | Baby monitor: show the screensaver controls as soon as the mouse moves | Card | 🚧 In progress |
 | **P1 – Bug** | Unread number is missing with the Custom Sidebar plugin and too low after reading on the phone (#562) | Card, messengers | ✅ Done `v1.0.0-rc.32` |
