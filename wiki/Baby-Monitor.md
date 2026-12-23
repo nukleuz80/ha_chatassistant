@@ -15,7 +15,17 @@ Turn a tablet or phone with a camera into a baby monitor. Watch and listen from 
 
 Keep the card in the foreground in the nursery and the device unlocked. Test sound and alerts before you rely on them. Some browsers only play sound after you tap the screen.
 
-Audio and video go directly between the devices. After standby or a reload, the parent device reconnects by itself until you stop the baby monitor. An alert push opens the live view.
+Audio and video go directly between the devices. The parent device tries to reconnect after standby or a reload.
+
+## Outage and crying alerts
+
+- **On the parent device**, a warning appears after 20 seconds without a connection. A tone repeats every 10 seconds. Tap **Silence warning** to mute it for this outage. The warning clears when the connection returns. Keep the viewer open and allow the browser to play sound.
+- **Phone alerts** are off by default. In the live view, choose one of your phones under **Mobile app alerts for this sender**. Home Assistant remembers your choice for your account and this sender, even with the viewer closed and in later sessions. Choose **Off** to forget it. The `phones` configured in the action or server app are independent of this choice.
+- If the sender is offline or noise detection pauses for 30 seconds, the phones selected for crying alerts receive one outage notification. If the session fails permanently, the notification comes immediately. Audio and video continue while **Noise detection paused** is shown. Tap **Enable noise detection** on the sender. The all-clear comes only once detection is running again.
+- Brief interruptions and tapping **Stop** in the card do not trigger outage notifications. Shutting down the server app directly in Supervisor also avoids a notification if the app can deliver its stop signal to Home Assistant.
+- With push enabled, **crying** and **outage** alerts are urgent by default. Allow critical alerts on iOS and check the `alarm_stream` channel on Android. An administrator can turn off urgency for all senders and the app under **Baby monitor → Fine-tuning → Urgent push for crying and outages on all baby monitors**. Outages then use ordinary notifications. Crying uses the same time-sensitive delivery as other sounds and volume alerts.
+
+Home Assistant saves the active session in private storage and checks accounts and permissions again after a restart or reload. Leave the sender tab open. The browser has two minutes after setup to reactivate the camera and microphone. If that fails, check browser permissions and restart the monitor. Home Assistant cannot send push notifications while it is down.
 
 ## Choose sounds
 

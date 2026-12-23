@@ -193,6 +193,9 @@ rules:
       Die Listener für Frigate und Babyphone-Push-Aktionen sind an den
       Eintrag gebunden (__init__.py, test_babyphone.py). Zusätzliche
       Frigate-Listener und Profil-Timer enden mit der Sitzung (babyphone.py).
+      Für #539 prüfen test_outage_and_reload und test_server_reload_and_explicit_stop
+      die Wiederaufnahme nach dem Laden, die erneute Rechteprüfung und den
+      Abbau der Ausfalltimer auch bei getrennter Server-App.
       Beim Entladen wartet session_manager.py auch auf das Ende der
       Lautsprecherwiedergabe nach einem Verbindungsabbruch. test_babyphone.py
       prüft das Abmelden des Stopp-Listeners, das Entfernen der Timer und
@@ -330,10 +333,17 @@ rules:
       Stream-Abruf. Zusammen mit test_babyphone.py und test_websocket_commands.py
       erfasst Coverage.py alle geänderten ausführbaren Backend-Zeilen
       (102/102 mit Python 3.13 und 101/101 mit Python 3.14, Abgleich mit Git).
-      Die Babyphone-Tests decken in babyphone.py 100 % der ausführbaren Zeilen ab,
-      einschließlich Profilauswahl, Zielgrenzen, Vorrang, Schwellen und
-      Frigate bei getrennter Kamera sowie Rückmeldungen, Speichergrenze,
-      Rechte, Prüfung und Zurücksetzen.
+      Für #539 prüfen test_babyphone.py und test_babyphone_server.py die
+      gespeicherte Handywahl, Ausfall und Entwarnung, absichtliches Stoppen,
+      unabhängige Alarmwege und die abschaltbare Dringlichkeit. Die Kartentests
+      in tests/test_babyphone.js prüfen Warnfrist, Quittierung, Wiederholung
+      fehlgeschlagener Meldungen und die Erneuerung des Wake Locks.
+      Zusammen mit test_family_alerts.py und test_i18n.py erfasst Coverage.py
+      240 von 243 geänderten ausführbaren Python-Zeilen und 100 von 110
+      Verzweigungen in babyphone.py und family_alerts.py (Abgleich mit Git).
+      Die Babyphone-Tests prüfen außerdem Profilauswahl, Zielgrenzen, Vorrang,
+      Schwellen und Frigate bei getrennter Kamera sowie Rückmeldungen,
+      Speichergrenze, Rechte, Prüfung und Zurücksetzen.
       Das Artefakt ha-coverage aus CI-Lauf 50477062142 (dbbd729) belegt
       97,36 % Zeilenabdeckung (23 115 von 23 742 ausführbaren Zeilen).
       Alle damaligen 89 Module liegen einzeln über 95 %. Für door_audio.py,

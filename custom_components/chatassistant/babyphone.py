@@ -6,6 +6,7 @@ import asyncio
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from hashlib import sha256
 from importlib import import_module
 import json
 import logging
@@ -44,6 +45,7 @@ from homeassistant.util import slugify
 from .announce import async_announce
 from .const import CARD_DASHBOARD_PATH, DOMAIN
 from .dashboard_setup import async_card_path
+from .family_alerts import critical_push_data
 from .push import phone_targets
 from .runtime_data import get_runtime_data
 
@@ -54,6 +56,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 RECONNECT_GRACE = 120
+OUTAGE_DELAY = 30
 SIGNAL_MONITOR = f"{DOMAIN}_babyphone"
 CRY_THRESHOLDS = {"low": 0.30, "medium": 0.20, "high": 0.15}
 PROFILES = ("baby", "dog", "cat", "mouse", "alarm", "custom")
@@ -96,10 +99,14 @@ START_OPTIONS: dict[str | vol.Marker, Any] = {
     PROFILE_KEY: {vol.In(PROFILES): LOCAL},
     vol.Optional("dark", default=False): cv.boolean,
 }
-# Viewer fields are WebSocket-only. They never configure sender routes.
+# WebSocket-only flags never configure external sender routes.
 OPTIONS = {
     **START_OPTIONS,
-    vol.Optional("view"): vol.In(["menu", "late"]),
+    vol.Optional("failed"): bool,
+    vol.Optional("paused"): bool,
+    vol.Optional("probe"): bool,
+    vol.Optional("urgent"): bool,
+    vol.Optional("view"): vol.In(["menu", "late", "settings"]),
     vol.Optional("video"): cv.boolean,
     vol.Optional("phone"): vol.Match(r"^(?:mobile_app_[a-z0-9_]+)?$"),
     vol.Optional("link"): vol.Match(r"^[0-9a-f]{32}$"),
@@ -118,6 +125,30 @@ SERVICE_SCHEMA = vol.Schema(
                 vol.Optional("mode"): vol.In(["trigger", "confirm", "off"]),
             }
         },
+    }
+)
+
+
+RECOVERY_SESSION = vol.Schema(
+    {
+        vol.Required("token"): vol.All(str, vol.Length(min=1, max=64)),
+        vol.Required("targets"): [str],
+        vol.Required("options"): vol.Any(
+            SERVICE_SCHEMA,
+            {
+                **START_OPTIONS,
+                **EXTERNAL,
+                vol.Optional("camera"): cv.entity_domain("camera"),
+                vol.Optional("learning"): bool,
+            },
+        ),
+        vol.Required("owners"): {str: str},
+        vol.Required("remember_receivers"): bool,
+        vol.Required("late"): [str],
+        vol.Required("viewers"): {str: str},
+        vol.Required("server_owner"): str,
+        vol.Required("users"): [str],
+        vol.Required("warned"): bool,
     }
 )
 
@@ -148,6 +179,7 @@ SERVER_MESSAGE = vol.Any(
         vol.Optional("watch"): cv.entity_domain("sensor"),
     },
     {vol.Required("action"): "status", vol.Required("ready"): bool},
+    {vol.Required("action"): "stop"},
     {
         vol.Required("action"): "noise",
         vol.Required("score"): vol.All(float, vol.Range(min=0, max=1)),
@@ -225,14 +257,13 @@ class Viewer:
 
     owner: str
     sleeping: bool = False
-    webhook: str | None = None
 
 
 @dataclass
 class Monitor:
     """One capture and its explicitly authorized local viewers."""
 
-    token: str
+    token: str = field(repr=False)
     targets: set[str]
     options: dict[str, Any]
     owners: dict[str, str]
@@ -243,11 +274,16 @@ class Monitor:
     link: str = field(default_factory=lambda: uuid4().hex)
     server: ActiveConnection | None = None
     server_source: str = ""
-    stream_key: str = ""
+    server_owner: str = ""
+    outage: asyncio.TimerHandle | None = None
+    warned: bool = False
+    notifications: asyncio.Lock = field(default_factory=asyncio.Lock)
+    stream_key: str = field(default="", repr=False)
     users: set[str] = field(default_factory=set)
     subscription: int = 0
     pending: asyncio.TimerHandle | None = None
     ready: bool = False
+    paused: bool = False
     sleeping: bool = False
     resuming: bool = False
     learning: bool = False
@@ -258,6 +294,10 @@ class Monitor:
     hits: dict[str, dict[str, Any]] = field(default_factory=dict)
     timers: dict[str, asyncio.TimerHandle] = field(default_factory=dict)
     unsubscribe: Callable[[], None] | None = None
+
+    def sender_account(self, source: str) -> str:
+        """Bind saved phone choices to both the source and its account."""
+        return self.server_owner or self.owners[source]
 
     def settings(self, profile: str) -> dict[str, Any]:
         """Inherit common routes and timing unless explicitly overridden."""
@@ -503,9 +543,22 @@ class Babyphones:
         self._receiver_lock = asyncio.Lock()
         self._accounts: dict[str, str] = {}
         self._choices: dict[str, dict[str, Any]] = {}
+        self._phone_choices: dict[str, dict[str, dict[str, str]]] = {}
+        self.urgent = True
         self._menus: dict[str, dict[str, str]] = {}
         self._loaded = False
         self.sessions: dict[str, Monitor] = {}
+        self._restoring: asyncio.Task[None] | None = None
+        # A lost app socket can re-register under its original administrator.
+        self._detached: dict[str, Monitor] = {}
+        self._failed: dict[str, str] = {}
+        self.recovery = Store[dict[str, Any]](
+            manager.hass,
+            1,
+            f"{DOMAIN}.babyphone_recovery",
+            private=True,
+            atomic_writes=True,
+        )
         self.speakers: dict[str, Speaker] = {}
         self.noise: asyncio.TimerHandle | None = None
 
@@ -513,14 +566,21 @@ class Babyphones:
         self.frigate_mode = "off"
         self.frigate_sensor = ""
 
-    async def _load_receivers(self) -> None:
-        """Attach verified local accounts to the persistent quiet directory."""
+    async def _load_choices(self) -> None:
+        """Load preferences even before the station directory is available."""
         async with self._receiver_lock:
             if not self._loaded:
                 data = await self.receivers.async_load() or {}
                 self._accounts = data.get("accounts", {}) | self._accounts
                 self._choices = data.get("choices", {})
+                self._phone_choices = data.get("phones", {})
+                self.urgent = data.get("urgent", True)
                 self._loaded = True
+
+    async def _load_receivers(self) -> None:
+        """Attach verified local accounts to the persistent quiet directory."""
+        await self._load_choices()
+        async with self._receiver_lock:
             local = self.manager._local_ids()
             known = self.manager.quiet.stations.keys() | local
             accounts = {k: v for k, v in self._accounts.items() if k in known}
@@ -535,7 +595,12 @@ class Babyphones:
 
     async def _save_receivers(self) -> None:
         await self.receivers.async_save(
-            {"accounts": self._accounts, "choices": self._choices}
+            {
+                "accounts": self._accounts,
+                "choices": self._choices,
+                "phones": self._phone_choices,
+                "urgent": self.urgent,
+            }
         )
 
     def _menu(self, source: str, sources: dict[str, str]) -> dict[str, Any]:
@@ -573,6 +638,7 @@ class Babyphones:
 
         return {
             "sources": sources,
+            "urgent": self.urgent,
             "stations": stations,
             "targets": selected(saved.get("targets", [])),
             "detect": saved.get("detect", ["baby"]),
@@ -733,9 +799,162 @@ class Babyphones:
                 return
 
     def configure(self, options: dict[str, Any]) -> None:
-        """Read the optional Frigate settings on entry setup."""
+        """Restore grants during entry setup, before processing station commands."""
         self.frigate_sensor = options.get("sensor", "")
         self.frigate_mode = options.get("mode", "off") if self.frigate_sensor else "off"
+
+        hass = self.manager.hass
+        self._restoring = hass.async_create_task(self._restore())
+        runtime = get_runtime_data(hass)
+        for entry in hass.config_entries.async_entries(DOMAIN):
+            if runtime and getattr(entry, "runtime_data", None) is runtime:
+                entry.async_on_unload(self._unload)
+                break
+
+    @callback
+    def _unload(self) -> None:
+        if self._restoring:
+            self._restoring.cancel()
+            self._restoring = None
+        for session in self._detached.values():
+            if session.outage:
+                session.outage.cancel()
+        self._detached.clear()
+
+    def _checkpoint(self) -> None:
+        """Save active grants privately, never streams, SDP or camera credentials."""
+        snapshot = {
+            source: {
+                "token": session.token,
+                "options": session.options,
+                "owners": dict(session.owners),
+                "targets": list(session.targets),
+                "late": list(session.late),
+                "viewers": {k: v.owner for k, v in session.viewers.items()},
+                "remember_receivers": session.remember_receivers,
+                "server_owner": session.server_owner,
+                "users": list(session.users),
+                "warned": session.warned,
+            }
+            for source, session in (self.sessions | self._detached).items()
+            if session.ready or session.sleeping or session.server_source
+        }
+        failures = dict(self._failed)
+        self.recovery.async_delay_save(
+            lambda: (
+                {"sessions": snapshot, "failed": failures}
+                if snapshot or failures
+                else {}
+            )
+        )
+
+    async def _restore(self) -> None:
+        """Rebuild sleeping sessions. Capture still needs an authenticated resume."""
+        try:
+            await self._load_choices()
+            self._restore_sessions(await self.recovery.async_load() or {})
+        except Exception as err:  # noqa: BLE001 - keep both command paths usable
+            _LOGGER.warning("Baby monitor recovery failed (%s)", type(err).__name__)
+
+    def _restore_sessions(self, saved: dict[str, Any]) -> None:
+        self._failed = vol.Schema({str: str})(saved.get("failed", {}))
+        discarded = False
+        for source, entry in saved.get("sessions", {}).items():
+            if source in self.sessions:
+                continue
+            try:
+                data = RECOVERY_SESSION(entry)
+                if not data["server_owner"] and not data["owners"].get(source):
+                    raise ValueError
+                server = data["server_owner"]
+                session = Monitor(
+                    data["token"],
+                    set(data["targets"]),
+                    data["options"],
+                    data["owners"],
+                    remember_receivers=data["remember_receivers"],
+                    late=set(data["late"]),
+                    viewers={
+                        k: Viewer(v, sleeping=True) for k, v in data["viewers"].items()
+                    },
+                    server_source=source if server else "",
+                    server_owner=server,
+                    users=set(data["users"]),
+                    sleeping=True,
+                    warned=data["warned"],
+                )
+            except Exception as err:  # noqa: BLE001 - isolate untrusted stored entries
+                _LOGGER.warning(
+                    "Skipping baby monitor session (%s)", type(err).__name__
+                )
+                discarded = True
+                continue
+            self._schedule_warning(source, session)
+            if server:
+                self._detached[source] = session
+                continue
+            self.sessions[source] = session
+            session.pending = self.manager.hass.loop.call_later(
+                RECONNECT_GRACE, self.stop, source, True
+            )
+            # On entry reload there is no new station registration.
+            self._send(session, source, "restore")
+        if discarded:
+            self._checkpoint()
+
+    def _schedule_warning(self, source: str, session: Monitor) -> None:
+        if not session.warned and not session.outage:
+            session.outage = self.manager.hass.loop.call_later(
+                OUTAGE_DELAY, self._warn, source, session
+            )
+
+    def _detection(self, source: str, session: Monitor, paused: bool) -> None:
+        """Media can be live while the browser's audio context is suspended."""
+        session.paused = paused
+        if paused:
+            self._schedule_warning(source, session)
+            self._checkpoint()
+        else:
+            self._online(source, session)
+
+    def _warn(self, source: str, session: Monitor) -> None:
+        if session.warned:
+            return
+        session.warned = True
+        if source in self.sessions or source in self._detached:
+            self._checkpoint()
+        self.manager.hass.async_create_task(self._status_push(source, session, "down"))
+
+    def _online(self, source: str, session: Monitor) -> None:
+        if session.outage:
+            session.outage.cancel()
+            session.outage = None
+        self._failed.pop(source, None)
+        if session.warned:
+            session.warned = False
+            self.manager.hass.async_create_task(
+                self._status_push(source, session, "up")
+            )
+        self._checkpoint()
+
+    async def _status_push(self, source: str, session: Monitor, state: str) -> None:
+        """Serialize warning and all-clear, never send a camera link during loss."""
+        opts = session.settings("baby")
+        if not opts.get("phones") and not self._phone_choices.get(source):
+            return
+        hass = self.manager.hass
+        async with session.notifications:
+            strings = await async_get_translations(
+                hass, hass.config.language, "common", [DOMAIN]
+            )
+            await self._deliver(
+                source,
+                session,
+                session.targets.intersection(opts["targets"]),
+                {"phones": opts.get("phones", [])},
+                strings[f"component.{DOMAIN}.common.babyphone_{state}"],
+                critical_push_data() if self.urgent and state == "down" else {},
+            )
 
     def frigate(self, session: Monitor, profile: str) -> tuple[str, str]:
         """The existing entry setting applies only to baby monitoring."""
@@ -784,7 +1003,7 @@ class Babyphones:
         if not station or station.is_remote or not station.user_id:
             return None
         owner = station.user_id
-        if session.server:
+        if session.server_source:
             if key == session.server_source or not (
                 station.connection
                 and station.connection.user.id == owner
@@ -841,14 +1060,17 @@ class Babyphones:
         return users, skipped
 
     def _send(self, session: Monitor, station: str, action: str, **data: Any) -> None:
-        if session.server and station == session.server_source:
-            session.server.send_event(session.subscription, {"action": action, **data})
-            return
-        if not self._owner(session, station):
-            return
-        self.manager.send_to_station(
-            station, {"event_type": "babyphone", "action": action, **data}
-        )
+        try:
+            if session.server and station == session.server_source:
+                session.server.send_event(
+                    session.subscription, {"action": action, **data}
+                )
+            elif self._owner(session, station):
+                self.manager.send_to_station(
+                    station, {"event_type": "babyphone", "action": action, **data}
+                )
+        except Exception as err:  # noqa: BLE001 - never log an event payload
+            _LOGGER.warning("Baby monitor signaling failed (%s)", type(err).__name__)
 
     def _phones(self, owner: str) -> dict[str, tuple[str, str]]:
         """Resolve only unambiguous Companion registrations owned by this user."""
@@ -872,6 +1094,26 @@ class Babyphones:
             and devices[device] == services[service] == 1
         }
 
+    def _selected(self, source: str, session: Monitor, owner: str, key: str) -> bool:
+        choice = self._phone_choices.get(source, {}).get(owner)
+        return bool(
+            choice
+            and choice["sender"] == session.sender_account(source)
+            and choice["device"] == sha256(key.encode()).hexdigest()
+        )
+
+    def _can_open_link(
+        self, source: str, session: Monitor, sender: str, owner: str
+    ) -> bool:
+        """A saved phone can get a push before its first visit this session."""
+        viewer = session.viewers.get(sender)
+        if viewer and viewer.owner == owner:
+            return True
+        return any(
+            self._selected(source, session, owner, key)
+            for _, key in self._phones(owner).values()
+        )
+
     def _viewer_status(self, source: str, session: Monitor) -> None:
         self._send(
             session,
@@ -888,6 +1130,8 @@ class Babyphones:
         self, connection: ActiveConnection, msg: dict[str, Any]
     ) -> Any:
         """Bind one source to its admin socket, independent of browser IDs."""
+        if self._restoring:
+            await asyncio.shield(self._restoring)
         source = "Server · " + msg["name"]
         data = msg["data"]
         action = data["action"]
@@ -921,16 +1165,44 @@ class Babyphones:
                 owners,
                 server=connection,
                 server_source=source,
+                server_owner=connection.user.id,
                 users=users,
                 subscription=sub,
             )
+            previous = self._detached.pop(source, None)
+            if previous and previous.server_owner == registered.server_owner:
+                registered.token = previous.token
+                registered.viewers = {
+                    k: v
+                    for k, v in previous.viewers.items()
+                    if v.owner in users or owners.get(k) == v.owner
+                }
+                registered.sleeping = True
+                registered.warned = previous.warned
+                registered.notifications = previous.notifications
+            if previous and previous.outage:
+                previous.outage.cancel()
+                if not registered.warned:
+                    registered.outage = self.manager.hass.loop.call_at(
+                        previous.outage.when(), self._warn, source, registered
+                    )
             self.sessions[source] = registered
+            self._schedule_warning(source, registered)
+            self._checkpoint()
 
             @callback
             def disconnected() -> None:
                 # HA iterates the subscriptions dictionary during close.
                 if self.sessions.get(source) is registered:
                     registered.unsubscribe = None
+                    self._detached[source] = registered
+                    registered.server = None
+                    registered.ready = False
+                    registered.sleeping = True
+                    registered.stream_key = ""
+                    for viewer in registered.viewers.values():
+                        viewer.sleeping = True
+                    self._schedule_warning(source, registered)
                     self.stop(source)
 
             connection.subscriptions[sub] = disconnected
@@ -956,10 +1228,17 @@ class Babyphones:
             return result
         if not session or session.server is not connection:
             return False
+        if action == "stop":
+            self.stop(source)
+            return True
         if action == "status":
             if session.ready != data["ready"]:
                 session.ready = data["ready"]
                 session.sleeping = not session.ready
+                if session.ready:
+                    self._online(source, session)
+                else:
+                    self._schedule_warning(source, session)
                 for target in self._targets(session):
                     self._send(
                         session,
@@ -1020,7 +1299,7 @@ class Babyphones:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="self_call"
             )
-        if source in self.sessions:
+        if source in self.sessions or source in self._detached:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key="station_busy",
@@ -1033,10 +1312,20 @@ class Babyphones:
             options,
             owners,
             remember_receivers=bool(token),
+            warned=self._failed.get(source) == owners[source],
             late=late,
             learning="baby" in options["detect"]
             and (not token or options.get("learning", False)),
         )
+        self._track_sensors(source, session)
+        self.sessions[source] = session
+        # Older cards and unanswered browser permission prompts never send ready.
+        session.pending = self.manager.hass.loop.call_later(60, self.stop, source, True)
+        if not token:
+            self._request_capture(source, session)
+
+    def _track_sensors(self, source: str, session: Monitor) -> None:
+        options = session.options
         sensors = {
             sensor
             for profile in options["detect"]
@@ -1053,11 +1342,6 @@ class Babyphones:
             session.unsubscribe = async_track_state_change_event(
                 self.manager.hass, list(sensors), changed
             )
-        self.sessions[source] = session
-        # Older cards and unanswered browser permission prompts never send ready.
-        session.pending = self.manager.hass.loop.call_later(60, self.stop, source)
-        if not token:
-            self._request_capture(source, session)
 
     def _request_capture(self, source: str, session: Monitor) -> None:
         """Send only browser settings, never external notification routes."""
@@ -1153,9 +1437,11 @@ class Babyphones:
         """Drain in-flight commands and detached timers before entry unload."""
         await asyncio.gather(*(speaker.stop() for speaker in self.speakers.values()))
 
-    def stop(self, source: str, expired: bool = False) -> None:
+    def stop(self, source: str, expired: bool = False, *, failed: bool = False) -> None:
         """Revoke grants and close both ends, including pending captures."""
-        if session := self.sessions.pop(source, None):
+        if session := self.sessions.pop(source, None) or self._detached.pop(
+            source, None
+        ):
             speaker = self.speakers.get(source)
             if (
                 speaker
@@ -1169,8 +1455,36 @@ class Babyphones:
                 timer.cancel()
             if session.pending:
                 session.pending.cancel()
+            # SessionManager also calls stop while unloading a config entry.
+            unloading = get_runtime_data(self.manager.hass) is None
+            detached = self._detached.get(source) is session
+            if not detached and session.outage:
+                session.outage.cancel()
+            if not unloading:
+                if expired or failed:
+                    self._failed[source] = session.sender_account(source)
+                    self._warn(source, session)
+                elif not detached:
+                    self._failed.pop(source, None)
+                self._checkpoint()
             for key in self._targets(session) | {source}:
-                self._send(session, key, "stop", source=source, token=session.token)
+                action = "stop"
+                if detached or (unloading and key != source):
+                    action = "offline"
+                elif (
+                    unloading
+                    and not session.server
+                    and (session.ready or session.sleeping)
+                ):
+                    action = "suspend"
+                self._send(
+                    session,
+                    key,
+                    action,
+                    source=source,
+                    token=session.token,
+                    failed=expired or failed,
+                )
             if not self.sessions and self.noise:
                 self.noise.cancel()
                 self.noise = None
@@ -1191,6 +1505,7 @@ class Babyphones:
             session.ready = False
             # The sender panel is gone. Issue fresh tickets when it resumes.
             session.confirmations.clear()
+            self._schedule_warning(station, session)
             session.pending = self.manager.hass.loop.call_later(
                 RECONNECT_GRACE, self.stop, station, True
             )
@@ -1203,7 +1518,7 @@ class Babyphones:
             # A second disconnect invalidates ready without extending the deadline.
             session.resuming = False
         elif session:
-            self.stop(station)
+            self.stop(station, failed=True)
         for source, session in self.sessions.items():
             if pending := session.confirmations.pop(station, None):
                 self._send(
@@ -1219,7 +1534,7 @@ class Babyphones:
                 self._send(session, source, "leave", peer=station, token=session.token)
                 self._viewer_status(source, session)
 
-    def _watch(
+    async def _watch(
         self,
         session: Monitor,
         source: str,
@@ -1234,7 +1549,7 @@ class Babyphones:
             viewer = None
         token = session.token
         if msg["action"] == "resume":
-            if not viewer:
+            if not viewer and not self._can_open_link(source, session, sender, owner):
                 return False
             if session.sleeping:
                 return "offline"
@@ -1245,12 +1560,29 @@ class Babyphones:
             phone = msg["phone"]
             if not viewer or (phone and phone not in phones):
                 return False
-            viewer.webhook = phones[phone][1] if phone else None
+            async with self._receiver_lock:
+                if (
+                    self.sessions.get(source) is not session
+                    or self._owner(session, sender) != owner
+                    or session.viewers.get(sender) is not viewer
+                ):
+                    return False
+                choices = self._phone_choices.setdefault(source, {})
+                if phone:
+                    choices[owner] = {
+                        "sender": session.sender_account(source),
+                        "device": sha256(phones[phone][1].encode()).hexdigest(),
+                    }
+                else:
+                    choices.pop(owner, None)
+                await self._save_receivers()
             return True
         if not session.server and not self._owner(session, source):
             return False
-        session.late.discard(sender)
-        viewer = session.viewers.setdefault(sender, Viewer(owner))
+        if not viewer:
+            session.late.discard(sender)
+            viewer = session.viewers[sender] = Viewer(owner)
+            self._checkpoint()
         viewer.sleeping = False
         self._viewer_status(source, session)
         if session.learning and session.can_train(sender):
@@ -1266,10 +1598,15 @@ class Babyphones:
         if "video" not in msg:
             return True
         return {
+            **({"paused": True} if session.paused else {}),
             "phones": [
-                {"service": service, "name": name, "selected": key == viewer.webhook}
+                {
+                    "service": service,
+                    "name": name,
+                    "selected": self._selected(source, session, owner, key),
+                }
                 for service, (name, key) in phones.items()
-            ]
+            ],
         }
 
     async def command(
@@ -1281,6 +1618,11 @@ class Babyphones:
     ) -> Any:
         """Handle a command from a verified local station."""
         sender, action = msg["station_id"], msg["action"]
+        if self._restoring:
+            station = self.manager.get_station(sender)
+            await asyncio.shield(self._restoring)
+            if self.manager.get_station(sender) is not station:
+                return False
         view = msg.get("view")
         if action == "start" or (action == "list" and view):
             station = self.manager.get_station(sender)
@@ -1288,6 +1630,13 @@ class Babyphones:
             if not station or self.manager.get_station(sender) is not station:
                 return False
         if action == "list":
+            if view == "settings":
+                if not admin or "urgent" not in msg:
+                    return False
+                async with self._receiver_lock:
+                    self.urgent = msg["urgent"]
+                    await self._save_receivers()
+                return True
             if view == "late":
                 for key, monitor in self.sessions.items():
                     if (
@@ -1305,11 +1654,7 @@ class Babyphones:
                 and (owner := self._owner(s, sender))
                 and (
                     (not link and s.ready)
-                    or (
-                        link == s.link
-                        and sender in s.viewers
-                        and s.viewers[sender].owner == owner
-                    )
+                    or (link == s.link and self._can_open_link(key, s, sender, owner))
                 )
             }
             return self._menu(sender, sources) if view == "menu" else sources
@@ -1332,6 +1677,8 @@ class Babyphones:
             return self.sessions.get(sender) is started
         source = msg.get("source", sender)
         session = self.sessions.get(source)
+        if not session and action == "resume" and source != sender:
+            session = self._detached.get(source)
         if not session or session.token != token:
             return False
         if sender == source and session.server:
@@ -1340,7 +1687,7 @@ class Babyphones:
         elif not (owner := self._owner(session, sender)):
             return False
         elif sender != source and action in ("watch", "resume"):
-            return self._watch(session, source, sender, owner, msg)
+            return await self._watch(session, source, sender, owner, msg)
         if (
             session.ready
             and session.learning
@@ -1385,7 +1732,7 @@ class Babyphones:
                 return True
         if sender == source:
             if action == "stop":
-                self.stop(source)
+                self.stop(source, failed=msg.get("failed", False))
                 return True
             peer = msg.get("peer", "")
             if action == "watch" and peer in session.confirmations:
@@ -1398,6 +1745,7 @@ class Babyphones:
                 ):
                     return False
                 _, session.owners[peer] = session.confirmations.pop(peer)
+                self._checkpoint()
                 self._invite(source, session, peer)
                 if session.remember_receivers:
                     await self._remember(source, session)
@@ -1407,6 +1755,7 @@ class Babyphones:
                 del session.viewers[peer]
                 session.targets.remove(peer)
                 del session.owners[peer]
+                self._checkpoint()
                 self._viewer_status(source, session)
                 if session.remember_receivers:
                     for config in [
@@ -1420,10 +1769,31 @@ class Babyphones:
                     await self._remember(source, session)
                 return True
             if action == "resume":
+                if msg.get("probe"):
+                    return True
                 if not session.sleeping or session.resuming:
                     return False
+                session.learning = (
+                    admin
+                    and "baby" in session.options["detect"]
+                    and session.options.get("learning", True)
+                )
                 session.resuming = True
                 self._request_capture(sender, session)
+                return True
+            if action == "ready" and session.ready and "paused" in msg:
+                if session.paused != msg["paused"]:
+                    self._detection(source, session, msg["paused"])
+                    for key, connected in session.viewers.items():
+                        if not connected.sleeping:
+                            self._send(
+                                session,
+                                key,
+                                "detection",
+                                source=source,
+                                token=token,
+                                paused=session.paused,
+                            )
                 return True
             if action == "ready" and session.pending:
                 if session.sleeping and not session.resuming:
@@ -1432,6 +1802,9 @@ class Babyphones:
                 session.pending.cancel()
                 session.pending = None
                 session.ready = True
+                if session.sleeping and not session.unsubscribe:
+                    self._track_sensors(source, session)
+                self._detection(source, session, msg.get("paused", False))
                 for key in session.late:
                     self._invite(source, session, key)
                 resumed = session.sleeping
@@ -1588,12 +1961,9 @@ class Babyphones:
                 trigger=trigger,
                 live=session.ready,
             )
-        viewers = [
-            key
-            for key in recipients
-            if key in session.viewers and session.viewers[key].webhook
-        ]
-        if not viewers and not any(opts.get(k) for k in ("phones", "echo", "watch")):
+        if not self._phone_choices.get(source) and not any(
+            opts.get(k) for k in ("phones", "echo", "watch")
+        ):
             return
         strings = await async_get_translations(
             hass, hass.config.language, "common", [DOMAIN]
@@ -1605,64 +1975,105 @@ class Babyphones:
             message = (
                 strings[f"component.{DOMAIN}.common.sound_{profile}"] + f" ({origin})"
             )
-        # A link selects a session, never a station or a bearer credential.
-        phones = set(opts.get("phones", []))
-        data: dict[str, Any] = {}
-        if phones or viewers:
-            path = await async_card_path(hass) or CARD_DASHBOARD_PATH
-            link = f"{path}?ca_babyphone={session.link}"
-            data = {"url": link, "clickAction": link}
-        sent: set[str] = set()
-        for key in viewers:
-            if self.sessions.get(source) is not session:
-                return
-            viewer = session.viewers.get(key)
-            if not viewer or not viewer.webhook or viewer.webhook in sent:
-                continue
-            # Recheck ownership after awaits. Never fall back to another phone.
-            own = self._phones(viewer.owner)
-            if not any(
-                service not in phones and webhook == viewer.webhook
-                for service, (_, webhook) in own.items()
-            ):
-                continue
-            sent.add(viewer.webhook)
+        data: dict[str, Any] = (
+            critical_push_data()
+            if self.urgent and profile == "baby" and trigger == "yamnet"
+            else {"push": {"interruption-level": "time-sensitive"}}
+        )
+        if opts.get("phones") or self._phone_choices.get(source):
             try:
-                async with asyncio.timeout(10):
-                    await hass.data["mobile_app"]["notify"].async_send_message(
-                        message, target=[viewer.webhook], data=data
-                    )
-            except Exception as err:  # noqa: BLE001 - independent phone providers
-                _LOGGER.warning("Baby monitor push failed (%s)", type(err).__name__)
-        if alert_id:
-            data = {
-                **data,
-                "actions": [
-                    {
-                        "action": f"{PUSH_PREFIX}{choice}_{alert_id}",
-                        "title": strings[
-                            f"component.{DOMAIN}.common.babyphone_{choice}"
-                        ],
-                    }
-                    for choice in ("yes", "no")
-                ],
-            }
-        routes: list[tuple[str, str, dict[str, Any]]] = [
-            ("notify", phone, {"message": message, "data": data}) for phone in phones
-        ]
-        if watch := opts.get("watch"):
-            routes.append(
-                (
-                    "xplora_watch",
-                    "send_message",
-                    {"entity_id": [watch], "message": message},
+                async with asyncio.timeout(5):
+                    path = await async_card_path(hass) or CARD_DASHBOARD_PATH
+            except Exception as err:  # noqa: BLE001 - optional deep link
+                _LOGGER.warning(
+                    "Baby monitor link unavailable (%s)", type(err).__name__
                 )
-            )
-        if opts.get("echo"):
-            await async_announce(hass, opts["echo"], message)
-        for domain, service, data in routes:
+                path = CARD_DASHBOARD_PATH
+            link = f"{path}?ca_babyphone={session.link}"
+            data.update(url=link, clickAction=link)
+        if self.sessions.get(source) is not session:
+            return
+        actions = (
+            [
+                {
+                    "action": f"{PUSH_PREFIX}{choice}_{alert_id}",
+                    "title": strings[f"component.{DOMAIN}.common.babyphone_{choice}"],
+                }
+                for choice in ("yes", "no")
+            ]
+            if alert_id
+            else []
+        )
+        await self._deliver(source, session, recipients, opts, message, data, actions)
+
+    async def _deliver(
+        self,
+        source: str,
+        session: Monitor,
+        recipients: set[str],
+        opts: dict[str, Any],
+        message: str,
+        data: dict[str, Any],
+        actions: list[dict[str, str]] | None = None,
+    ) -> None:
+        """Isolate providers, including failures before the first await."""
+        hass = self.manager.hass
+        phones = set(opts.get("phones", []))
+
+        async def send(domain: str, service: str, **payload: Any) -> None:
             try:
                 async with asyncio.timeout(10):
-                    await hass.services.async_call(domain, service, data, blocking=True)
-            except Exception as err:  # noqa: BLE001 - independent third-party providers
+                    if domain == "echo":
+                        await async_announce(hass, opts["echo"], message)
+                    elif domain == "mobile_app":
+                        await viewer_push(service)
+                    else:
+                        await hass.services.async_call(
+                            domain,
+                            service,
+                            {"message": message, **payload},
+                            blocking=True,
+                        )
+            except Exception as err:  # noqa: BLE001 - providers can echo private data
                 _LOGGER.warning("Baby monitor alert failed (%s)", type(err).__name__)
+
+        async def viewer_push(owner: str) -> None:
+            # A selected device can receive alerts even with its browser closed.
+            user = await hass.auth.async_get_user(owner)
+            if not user or not user.is_active:
+                return
+            if (camera := session.options.get("camera")) and not (
+                user.permissions.check_entity(camera, POLICY_READ)
+            ):
+                return
+            if owner not in session.users and not any(
+                session.owners.get(key) == owner
+                and key in session.targets
+                and (
+                    not (station := self.manager.get_station(key))
+                    or (not station.is_remote and station.user_id == owner)
+                )
+                for key in recipients
+            ):
+                return
+            for service, (_, key) in self._phones(owner).items():
+                if service not in phones and self._selected(
+                    source, session, owner, key
+                ):
+                    await hass.data["mobile_app"]["notify"].async_send_message(
+                        message, target=[key], data=data
+                    )
+
+        # Only service targets can submit training feedback.
+        payload = {**data, "actions": actions} if actions else data
+        routes = [send("notify", phone, data=payload) for phone in phones]
+        if watch := opts.get("watch"):
+            routes.append(send("xplora_watch", "send_message", entity_id=[watch]))
+        if opts.get("echo"):
+            routes.append(send("echo", ""))
+        owners = session.users | {session.owners.get(k, "") for k in recipients}
+        routes.extend(
+            send("mobile_app", owner)
+            for owner in owners.intersection(self._phone_choices.get(source, {}))
+        )
+        await asyncio.gather(*routes)

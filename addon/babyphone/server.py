@@ -9,6 +9,7 @@ import logging
 import os
 from pathlib import Path
 import re
+import signal
 import socket
 from time import monotonic
 from typing import Any
@@ -128,17 +129,31 @@ class Station:
         self.ids = count(1)
         self.ws: aiohttp.ClientWebSocketResponse
 
-    async def send(self, **data: Any) -> None:
+    async def send(self, **data: Any) -> int:
+        message_id = next(self.ids)
         await self.ws.send_json(
             {
-                "id": next(self.ids),
+                "id": message_id,
                 "type": "chatassistant/babyphone_server",
                 "name": self.config["name"],
                 "data": data,
             }
         )
+        return message_id
 
-    async def connect(self, token: str) -> None:
+    async def stop(self) -> None:
+        """Best effort after the receive loop has stopped. Older HA rejects stop."""
+        try:
+            async with asyncio.timeout(2):
+                message_id = await self.send(action="stop")
+                async for message in self.ws:
+                    reply = message.json()
+                    if reply.get("type") == "result" and reply.get("id") == message_id:
+                        return
+        except (aiohttp.ClientError, OSError, ValueError, RuntimeError) as err:
+            _LOGGER.warning("Station shutdown failed (%s)", type(err).__name__)
+
+    async def connect(self, token: str, shutdown: asyncio.Event | None = None) -> None:
         async with self.http.ws_connect(WS, heartbeat=15) as ws:
             self.ws = ws
             async with asyncio.timeout(20):
@@ -166,6 +181,10 @@ class Station:
                 async with asyncio.TaskGroup() as tasks:
                     tasks.create_task(self.listen())
                     tasks.create_task(self.receive())
+            except asyncio.CancelledError:
+                if shutdown and shutdown.is_set():
+                    await self.stop()
+                raise
             finally:
                 await self.viewers.close()
 
@@ -276,13 +295,18 @@ class Station:
             delay = min(delay * 2, 60)
 
 
-async def run(http: aiohttp.ClientSession, config: dict[str, Any], token: str) -> None:
+async def run(
+    http: aiohttp.ClientSession,
+    config: dict[str, Any],
+    token: str,
+    shutdown: asyncio.Event | None = None,
+) -> None:
     model = await asyncio.to_thread(Classifier)
     delay = 1
     while True:
         started = monotonic()
         try:
-            await Station(http, config, model).connect(token)
+            await Station(http, config, model).connect(token, shutdown)
         except Exception as err:  # noqa: BLE001 - retry one station independently
             _LOGGER.warning("Reconnecting to HA (%s)", type(err).__name__)
         if monotonic() - started > 60:
@@ -293,6 +317,9 @@ async def run(http: aiohttp.ClientSession, config: dict[str, Any], token: str) -
 
 async def main(streams: list[dict[str, Any]], token: str) -> None:
     names: set[str] = set()
+    shutdown = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    stations = []
     async with (
         aiohttp.ClientSession(headers={"Authorization": f"Bearer {token}"}) as http,
         asyncio.TaskGroup() as tasks,
@@ -309,7 +336,18 @@ async def main(streams: list[dict[str, Any]], token: str) -> None:
             ):
                 raise ValueError
             names.add(name)
-            tasks.create_task(run(http, {**config, "index": index}, token))
+            stations.append(
+                tasks.create_task(
+                    run(http, {**config, "index": index}, token, shutdown)
+                )
+            )
+        loop.add_signal_handler(signal.SIGTERM, shutdown.set)
+        try:
+            await shutdown.wait()
+            for station in stations:
+                station.cancel()
+        finally:
+            loop.remove_signal_handler(signal.SIGTERM)
 
 
 if __name__ == "__main__":

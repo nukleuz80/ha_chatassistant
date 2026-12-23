@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from test_babyphone import command
 from test_live_call_log import _setup
 from test_live_transcripts import Card, _card
@@ -13,6 +15,7 @@ from custom_components.chatassistant.binary_sensor import BabyphoneSensor
 from homeassistant.auth.models import Credentials
 from homeassistant.const import HASSIO_USER_NAME
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 WS = "chatassistant/babyphone_server"
 SOURCE = "Server · Test"
@@ -98,7 +101,7 @@ async def test_server(
     assert sound.is_on and sound.extra_state_attributes == {"source": "yamnet"}
     alerts = [e for e in viewer.of("babyphone") if e["action"] == "alert"]
     assert len(alerts) == 1 and alerts[0]["source"] == SOURCE
-    assert [c.domain for c in calls] == ["notify", "xplora_watch"]
+    assert sorted(c.domain for c in calls) == ["notify", "xplora_watch"]
     assert await send(app, {**UP, "ready": False})
     assert not active.is_on
     assert not await send(app, HIT)
@@ -269,3 +272,131 @@ async def test_camera_source(
     await app.ws.close()
     await hass.async_block_till_done()
     assert (await client.post(path, data=key)).status == 404
+
+
+async def test_server_outage(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """A stream error followed by socket loss is a single incident."""
+    entry = await _setup(hass)
+    monitors = entry.runtime_data.session_manager.babyphones
+    app = Card(await hass_ws_client(), "")
+    calls = []
+    hass.services.async_register("notify", "mobile_app_test", calls.append)
+    config = {**REGISTER, "phones": ["mobile_app_test"]}
+    assert await send(app, config)
+    assert await send(app, UP)
+    assert await send(app, {"action": "status", "ready": False})
+    timer = monitors.sessions[SOURCE].outage
+    assert await send(app, UP)
+    assert timer.cancelled() and not calls
+    assert await send(app, {"action": "status", "ready": False})
+    await app.ws.close()
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
+    await hass.async_block_till_done()
+    assert len(calls) == 1 and calls[0].data["data"]["channel"] == "alarm_stream"
+    app = Card(await hass_ws_client(), "")
+    assert await send(app, config)
+    assert await send(app, UP)
+    assert await send(app, UP)
+    await hass.async_block_till_done()
+    assert len(calls) == 2 and calls[1].data["data"] == {}
+    await app.ws.close()
+    await hass.async_block_till_done()
+    app = Card(await hass_ws_client(), "")
+    assert await send(app, config)
+    assert await send(app, UP)
+    await hass.async_block_till_done()
+    assert len(calls) == 2
+    await app.ws.close()
+
+
+async def test_server_reload_and_explicit_stop(
+    hass: HomeAssistant, hass_ws_client: Any, hass_admin_user: Any
+) -> None:
+    """Re-register before the timeout and recheck the current camera grant."""
+    entry = await _setup(hass)
+    monitors = entry.runtime_data.session_manager.babyphones
+    app = Card(await hass_ws_client(), "")
+    viewer = await _card(hass_ws_client, "viewer", "Viewer")
+    calls = []
+    hass.services.async_register("notify", "mobile_app_test", calls.append)
+    config = {
+        **REGISTER,
+        "targets": [{"station_id": "viewer", "user_id": hass_admin_user.id}],
+        "camera": "camera.test",
+        "phones": ["mobile_app_test"],
+    }
+    assert await send(app, config)
+    assert await send(app, UP)
+    token = (await command(viewer, "list"))[SOURCE]
+    args = {"source": SOURCE, "token": token}
+    assert await command(viewer, "watch", **args)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await command(viewer, "resume", **args) == "offline"
+    assert await send(app, config)
+    assert await send(app, UP)
+    with patch.object(hass_admin_user.permissions, "check_entity", return_value=False):
+        assert not await command(viewer, "resume", **args)
+    assert await command(viewer, "resume", **args)
+    assert await send(app, {"action": "stop"})
+    assert not monitors.sessions
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
+    await hass.async_block_till_done()
+    assert not calls
+    assert await send(app, config)
+    await app.ws.close()
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
+    await hass.async_block_till_done()
+    assert not calls
+
+
+async def test_offline_phone_needs_current_camera_access(
+    hass: HomeAssistant, hass_ws_client: Any, hass_admin_user: Any
+) -> None:
+    """Check permissions at delivery even when the viewer is no longer online."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    app = Card(await hass_ws_client(), "")
+    viewer = await _card(hass_ws_client, "viewer", "Viewer")
+    push = AsyncMock()
+    hass.data["mobile_app"] = {
+        "config_entries": {
+            "test": SimpleNamespace(
+                data={
+                    "device_name": "Test",
+                    "device_id": "test",
+                    "user_id": hass_admin_user.id,
+                }
+            )
+        },
+        "notify": SimpleNamespace(
+            registered_targets={"mobile_app_test": "test"}, async_send_message=push
+        ),
+    }
+    config = {
+        **REGISTER,
+        "targets": [{"station_id": "viewer", "user_id": hass_admin_user.id}],
+        "camera": "camera.test",
+    }
+    assert await send(app, config)
+    assert await send(app, UP)
+    session = manager.babyphones.sessions[SOURCE]
+    args = {"source": SOURCE, "token": session.token}
+    assert await command(viewer, "watch", **args)
+    assert await command(viewer, "watch", phone="mobile_app_test", **args)
+    manager.unregister_station("viewer")
+    with patch.object(hass_admin_user.permissions, "check_entity", return_value=False):
+        assert await send(app, HIT)
+    session.cooldowns.clear()
+    with patch.object(hass.auth, "async_get_user", return_value=None):
+        assert await send(app, HIT)
+    push.assert_not_awaited()
+    session.cooldowns.clear()
+    assert await send(app, HIT)
+    push.assert_awaited_once()
+    assert push.await_args.kwargs["target"] == ["test"]
+    assert await send(app, {"action": "stop"})
+    await app.ws.close()
