@@ -99,6 +99,7 @@ START_OPTIONS: dict[str | vol.Marker, Any] = {
 # Viewer fields are WebSocket-only. They never configure sender routes.
 OPTIONS = {
     **START_OPTIONS,
+    vol.Optional("view"): vol.In(["menu", "late"]),
     vol.Optional("video"): cv.boolean,
     vol.Optional("phone"): vol.Match(r"^(?:mobile_app_[a-z0-9_]+)?$"),
     vol.Optional("link"): vol.Match(r"^[0-9a-f]{32}$"),
@@ -235,6 +236,9 @@ class Monitor:
     targets: set[str]
     options: dict[str, Any]
     owners: dict[str, str]
+    remember_receivers: bool = False
+    late: set[str] = field(default_factory=set)
+    confirmations: dict[str, tuple[str, str]] = field(default_factory=dict)
     viewers: dict[str, Viewer] = field(default_factory=dict)
     link: str = field(default_factory=lambda: uuid4().hex)
     server: ActiveConnection | None = None
@@ -488,6 +492,19 @@ class Babyphones:
             serialize_in_event_loop=False,
         )
         self.lock = asyncio.Lock()
+        # Separate from training data so resetting the model keeps receiver choices.
+        self.receivers = Store[dict[str, Any]](
+            manager.hass,
+            1,
+            f"{DOMAIN}.babyphone_receivers",
+            private=True,
+            atomic_writes=True,
+        )
+        self._receiver_lock = asyncio.Lock()
+        self._accounts: dict[str, str] = {}
+        self._choices: dict[str, dict[str, Any]] = {}
+        self._menus: dict[str, dict[str, str]] = {}
+        self._loaded = False
         self.sessions: dict[str, Monitor] = {}
         self.speakers: dict[str, Speaker] = {}
         self.noise: asyncio.TimerHandle | None = None
@@ -495,6 +512,130 @@ class Babyphones:
         self.noise_source: str | None = None
         self.frigate_mode = "off"
         self.frigate_sensor = ""
+
+    async def _load_receivers(self) -> None:
+        """Attach verified local accounts to the persistent quiet directory."""
+        async with self._receiver_lock:
+            if not self._loaded:
+                data = await self.receivers.async_load() or {}
+                self._accounts = data.get("accounts", {}) | self._accounts
+                self._choices = data.get("choices", {})
+                self._loaded = True
+            local = self.manager._local_ids()
+            known = self.manager.quiet.stations.keys() | local
+            accounts = {k: v for k, v in self._accounts.items() if k in known}
+            for key in local:
+                station = self.manager.get_station(key)
+                if station and station.user_id:
+                    accounts[key] = station.user_id
+            if accounts != self._accounts or self._choices.keys() - known:
+                self._accounts = accounts
+                self._choices = {k: v for k, v in self._choices.items() if k in known}
+                await self._save_receivers()
+
+    async def _save_receivers(self) -> None:
+        await self.receivers.async_save(
+            {"accounts": self._accounts, "choices": self._choices}
+        )
+
+    def _menu(self, source: str, sources: dict[str, str]) -> dict[str, Any]:
+        """Only preselect stations still belonging to the original accounts."""
+        saved = self._choices.get(source, {})
+        if saved.get("owner") != self._accounts.get(source):
+            saved = {}
+        stations = []
+        snapshot: dict[str, str] = {}
+        self._menus[source] = snapshot
+        known = self.manager.quiet.stations
+        for key in sorted(known.keys() | self.manager._local_ids()):
+            station = self.manager.get_station(key)
+            if key == source or (station and station.is_remote):
+                continue
+            snapshot[key] = self._accounts.get(key, "")
+            stations.append(
+                {
+                    "station_id": key,
+                    "name": station.label if station else known[key]["name"],
+                    "online": bool(
+                        station
+                        and station.connection
+                        and station.subscription_id is not None
+                    ),
+                }
+            )
+
+        def selected(keys: list[str]) -> list[str]:
+            return [
+                k
+                for k in keys
+                if k in snapshot and snapshot[k] == saved["owners"].get(k)
+            ]
+
+        return {
+            "sources": sources,
+            "stations": stations,
+            "targets": selected(saved.get("targets", [])),
+            "detect": saved.get("detect", ["baby"]),
+            "classes": saved.get("classes", []),
+            "profiles": {
+                p: selected(ids) for p, ids in saved.get("profiles", {}).items()
+            },
+        }
+
+    async def _remember(self, source: str, session: Monitor) -> None:
+        """Keep local routing preferences separate from tokens and external routes."""
+        async with self._receiver_lock:
+            if self.sessions.get(source) is not session:
+                return
+            options = session.options
+            profiles = {
+                name: config["targets"]
+                for name, config in options["profiles"].items()
+                if name in options["detect"] and "targets" in config
+            }
+            targets = options["targets"]
+            previous = self._choices.get(source)
+            if targets or profiles:
+                self._choices[source] = {
+                    "owner": session.owners[source],
+                    "targets": targets,
+                    "profiles": profiles,
+                    # Restore active overrides, including custom sound classes.
+                    "detect": options["detect"] if profiles else ["baby"],
+                    "classes": options["profiles"].get("custom", {}).get("classes", [])
+                    if profiles and "custom" in options["detect"]
+                    else [],
+                    "owners": {
+                        k: session.owners.get(k, self._accounts.get(k, ""))
+                        for k in set(targets).union(*profiles.values())
+                    },
+                }
+            else:
+                self._choices.pop(source, None)
+            if self._choices.get(source) != previous:
+                await self._save_receivers()
+
+    def _invite(self, source: str, session: Monitor, peer: str) -> None:
+        """Older directory entries have no account. Ask before granting access."""
+        station = self.manager.get_station(peer)
+        if not station or station.is_remote or not station.user_id:
+            return
+        if session.owners.get(peer):
+            self._send(session, peer, "invite", source=source, token=session.token)
+            return
+        if peer in session.confirmations:
+            return
+        ticket = uuid4().hex
+        session.confirmations[peer] = (ticket, station.user_id)
+        self._send(
+            session,
+            source,
+            "confirm",
+            token=session.token,
+            peer=peer,
+            name=station.label,
+            ticket=ticket,
+        )
 
     async def diagnostics(self) -> dict[str, Any]:
         """Only anonymous counters and validation status leave the store."""
@@ -848,21 +989,31 @@ class Babyphones:
             for key in profiles.get(profile, {}).get("targets", options["targets"])
         }
         owners = {}
+        late = set()
+        snapshot = self._menus.get(source, {}) if token else {}
         for key in targets | {source}:
             station = self.manager.get_station(key)
+            online = bool(
+                station and station.connection and station.subscription_id is not None
+            )
+            owner = station.user_id if station else self._accounts.get(key)
+            # A registration while the dialog is open must not transfer a grant.
             if (
-                not station
-                or not station.user_id
-                or station.is_remote
-                or not station.connection
-                or station.subscription_id is None
+                (station and (station.is_remote or not owner))
+                or (
+                    not online
+                    and (key == source or key not in self.manager.quiet.stations)
+                )
+                or (snapshot.get(key) and owner != snapshot[key])
             ):
                 raise ServiceValidationError(
                     translation_domain=DOMAIN,
                     translation_key="unknown_station",
                     translation_placeholders={"station_id": key},
                 )
-            owners[key] = station.user_id
+            owners[key] = snapshot.get(key, owner or "")
+            if not online or not owners[key]:
+                late.add(key)
         if source in targets:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="self_call"
@@ -879,6 +1030,8 @@ class Babyphones:
             targets,
             options,
             owners,
+            remember_receivers=bool(token),
+            late=late,
             learning="baby" in options["detect"]
             and (not token or options.get("learning", False)),
         )
@@ -1024,6 +1177,10 @@ class Babyphones:
 
     def disconnect(self, station: str, *, sleeping: bool = False) -> None:
         """Keep verified grants, but tear down the interrupted media path."""
+        self._menus.pop(station, None)
+        current = self.manager.get_station(station)
+        if current and not current.is_remote and current.user_id:
+            self._accounts[station] = current.user_id
         session = self.sessions.get(station)
         if session and session.server:
             session = None
@@ -1044,6 +1201,7 @@ class Babyphones:
         elif session:
             self.stop(station)
         for source, session in self.sessions.items():
+            session.confirmations.pop(station, None)
             if (viewer := session.viewers.get(station)) and not viewer.sleeping:
                 viewer.sleeping = True
                 self._send(session, source, "leave", peer=station, token=session.token)
@@ -1079,6 +1237,7 @@ class Babyphones:
             return True
         if not session.server and not self._owner(session, source):
             return False
+        session.late.discard(sender)
         viewer = session.viewers.setdefault(sender, Viewer(owner))
         viewer.sleeping = False
         self._viewer_status(source, session)
@@ -1110,12 +1269,27 @@ class Babyphones:
     ) -> Any:
         """Handle a command from a verified local station."""
         sender, action = msg["station_id"], msg["action"]
+        view = msg.get("view")
+        if action == "start" or (action == "list" and view):
+            station = self.manager.get_station(sender)
+            await self._load_receivers()
+            if not station or self.manager.get_station(sender) is not station:
+                return False
         if action == "list":
+            if view == "late":
+                for key, monitor in self.sessions.items():
+                    if (
+                        monitor.ready
+                        and sender in monitor.late
+                        and not monitor.owners.get(sender)
+                    ):
+                        self._invite(key, monitor, sender)
             link = msg.get("link")
-            return {
+            sources = {
                 key: s.token
                 for key, s in self.sessions.items()
                 if (s.server or sender in s.targets)
+                and (view != "late" or sender in s.late)
                 and (owner := self._owner(s, sender))
                 and (
                     (not link and s.ready)
@@ -1126,6 +1300,7 @@ class Babyphones:
                     )
                 )
             }
+            return self._menu(sender, sources) if view == "menu" else sources
         token = msg.get("token")
         if not token:
             return False
@@ -1139,7 +1314,10 @@ class Babyphones:
                 {str(k): msg[str(k)] for k in START_OPTIONS} | {"learning": admin},
                 token,
             )
-            return True
+            started = self.sessions[sender]
+            self._menus.pop(sender, None)
+            await self._remember(sender, started)
+            return self.sessions.get(sender) is started
         source = msg.get("source", sender)
         session = self.sessions.get(source)
         if not session or session.token != token:
@@ -1198,12 +1376,36 @@ class Babyphones:
                 self.stop(source)
                 return True
             peer = msg.get("peer", "")
+            if action == "watch" and peer in session.confirmations:
+                station = self.manager.get_station(peer)
+                if (
+                    not station
+                    or station.is_remote
+                    or session.confirmations[peer]
+                    != (msg.get("ticket"), station.user_id)
+                ):
+                    return False
+                _, session.owners[peer] = session.confirmations.pop(peer)
+                self._invite(source, session, peer)
+                if session.remember_receivers:
+                    await self._remember(source, session)
+                return True
             if action == "leave" and peer in session.viewers:
                 self._send(session, peer, "stop", source=source, token=token)
                 del session.viewers[peer]
                 session.targets.remove(peer)
                 del session.owners[peer]
                 self._viewer_status(source, session)
+                if session.remember_receivers:
+                    for config in [
+                        session.options,
+                        *session.options["profiles"].values(),
+                    ]:
+                        if "targets" in config:
+                            config["targets"] = [
+                                k for k in config["targets"] if k != peer
+                            ]
+                    await self._remember(source, session)
                 return True
             if action == "resume":
                 if not session.sleeping or session.resuming:
@@ -1218,6 +1420,8 @@ class Babyphones:
                 session.pending.cancel()
                 session.pending = None
                 session.ready = True
+                for key in session.late:
+                    self._invite(source, session, key)
                 resumed = session.sleeping
                 if resumed:
                     session.sleeping = False

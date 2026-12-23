@@ -585,6 +585,62 @@ test('the start menu defaults to baby with fine-tuning closed and only offers pr
   }
 });
 
+test('the menu puts saved receivers first, marks offline devices and shows active profile grants', async () => {
+  const { CaBabyphone } = load({
+    caT: String, caEscape: value => value.replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
+  });
+  const monitor = new CaBabyphone({ _stationId: 'cam', _stations: [], _hass: {} });
+  monitor.send = async (action, data) => {
+    assert.equal(action, 'list');
+    assert.equal(data.view, 'menu');
+    return {
+      sources: { other: 'session' }, targets: ['asleep'], profiles: { dog: ['other'], custom: [] },
+      detect: ['dog', 'custom'], classes: [70, 78],
+      stations: [
+        { station_id: 'cam', name: 'Self' },
+        { station_id: 'remote', name: 'Remote', is_remote: true },
+        { station_id: 'other', name: 'Other', online: true },
+        { station_id: 'asleep', name: '<Tablet>', online: false },
+        { station_id: 'third', name: 'Third', status: 'offline' },
+      ],
+    };
+  };
+  const chip = { dataset: { detect: 'dog' }, setAttribute() {} };
+  const override = { checked: true }, switches = {};
+  const route = { querySelector: key => key === '[data-stations]' ? switches : override };
+  const settings = { disabled: false };
+  const fields = { '[data-route="dog"]': route, '[data-options="dog"]': settings };
+  monitor.panel = html => {
+    assert.match(html, /data-watch="other"/);
+    assert.doesNotMatch(html, /Self|Remote|<Tablet>/);
+    const common = html.split('data-route=')[0];
+    assert.match(common, /&lt;Tablet><small>Offline<\/small>/);
+    assert.equal((common.match(/<small>Offline/g) ?? []).length, 2);
+    assert.deepEqual(common.match(/name="targets" value="[^"]+"[^>]*>/g), [
+      'name="targets" value="asleep" checked>', 'name="targets" value="other">',
+      'name="targets" value="third">',
+    ]);
+    assert.match(html, /name="override_dog" checked>[^]*name="targets_dog" value="other" checked>/);
+    assert.match(html, /name="override_custom" checked>/);
+    assert.doesNotMatch(html, /name="targets_custom" value="[^"]+" checked/);
+    assert.match(html, /data-detect="dog" aria-pressed="true"/);
+    assert.match(html, /data-detect="baby" aria-pressed="false"/);
+    assert.match(html, /name="classes"[^>]+value="70, 78"/);
+    return {
+      querySelector: key => fields[key] ?? {},
+      querySelectorAll: key => key === '[data-detect]' ? [chip] : [],
+    };
+  };
+  await monitor.menu();
+  chip.onclick();
+  assert.ok(settings.disabled && route.disabled && route.hidden);
+  chip.onclick();
+  assert.ok(!settings.disabled && !route.disabled && !route.hidden);
+  override.checked = false;
+  override.onchange();
+  assert.ok(switches.hidden);
+});
+
 test('the start menu submits only the selected profiles and overrides and reveals invalid fields', async () => {
   const saved = new Map();
   const night = { scene: 'moon', delay: 45, brightness: 35, music: true, sound: 'ocean', volume: 18, minutes: 60, duck: true };
@@ -1195,10 +1251,10 @@ test('only an interrupted sender requests its own token after registration', asy
   const resumed = new CaBabyphone(card);
   resumed.send = async (action, data) => { commands.push({ action, ...data }); return false; };
   await resumed.reconnect();
-  assert.deepEqual(commands, [{ action: 'resume', token: 'live' }]);
+  assert.deepEqual(commands, [{ action: 'resume', token: 'live' }, { action: 'list', view: 'late' }]);
   assert.equal(values.size, 0);
   await resumed.reconnect();
-  assert.equal(commands.length, 1);
+  assert.deepEqual(commands[2], { action: 'list', view: 'late' });
   sender.open({ token: 'live' }, '');
   sender.remember('live');
   sender.close(false);
@@ -1231,6 +1287,7 @@ function viewerFixture(audioSession) {
     };
     monitor.send = async (action, data) => {
       commands.push({ action, ...data });
+      if (action === 'list') return {};
       return { phones: [{ service: 'mobile_app_test', name: 'Test' }] };
     };
     return monitor;
@@ -1276,6 +1333,71 @@ test('sound toggle preserves mute across media changes and releases only playbac
   }
 });
 
+test('a late viewer joins with audio first and never reopens a manually closed session', async () => {
+  const { create, commands, document } = viewerFixture();
+  const monitor = create();
+  const send = monitor.send;
+  let invited = true;
+  monitor.send = async (action, data) => {
+    const result = await send(action, data);
+    return invited && action === 'list' ? { cam: 'live' } : result;
+  };
+  document.hidden = true;
+  await monitor.reconnect();
+  assert.deepEqual(commands, []);
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(commands, [
+    { action: 'list', view: 'late' },
+    { action: 'watch', source: 'cam', token: 'live', video: false },
+  ]);
+  await monitor.event({ action: 'invite', source: 'cam', token: 'live' });
+  assert.equal(commands.length, 2);
+  monitor.close();
+  invited = false;
+  await monitor.reconnect();
+  assert.equal(monitor.session, null);
+  assert.deepEqual(commands.at(-1), { action: 'list', view: 'late' });
+  await monitor.event({ action: 'invite', source: 'cam', token: 'new' });
+  assert.deepEqual(commands.at(-1), { action: 'watch', source: 'cam', token: 'new', video: false });
+  monitor.destroy();
+});
+
+test('an expired viewer token cannot hide a new invitation on registration', async () => {
+  const { create, commands } = viewerFixture();
+  const monitor = create();
+  await monitor.watch('cam', 'old');
+  const send = monitor.send;
+  monitor.send = async (action, data) => {
+    const result = await send(action, data);
+    if (action === 'resume') return false;
+    return action === 'list' ? { cam: 'new' } : result;
+  };
+  await monitor.reconnect();
+  assert.deepEqual(commands.slice(1), [
+    { action: 'resume', source: 'cam', token: 'old', video: false },
+    { action: 'list', view: 'late' },
+    { action: 'watch', source: 'cam', token: 'new', video: false },
+  ]);
+  assert.equal(monitor.session.token, 'new');
+  monitor.destroy();
+});
+
+test('a station without a verified account requires confirmation from the active sender', async () => {
+  const { create, commands, window } = viewerFixture();
+  const monitor = create();
+  monitor.session = { token: 'live' };
+  const request = { action: 'confirm', peer: 'legacy', token: 'live', ticket: 'once', name: 'Tablet' };
+  window.confirm = () => false;
+  await monitor.event(request);
+  window.confirm = text => text.includes('Tablet');
+  await monitor.event({ ...request, token: 'old' });
+  assert.deepEqual(commands, []);
+  await monitor.event(request);
+  assert.deepEqual(commands, [{ action: 'watch', peer: 'legacy', token: 'live', ticket: 'once' }]);
+});
+
 test('standby, page cache, app restart and WS registration resume only the remembered viewer', async () => {
   const { values, commands, create, document, window } = viewerFixture();
   const monitor = create();
@@ -1302,7 +1424,8 @@ test('standby, page cache, app restart and WS registration resume only the remem
     await other.reconnect();
     other.destroy();
   }
-  assert.equal(commands.length, 0);
+  assert.deepEqual(commands, Array(2).fill({ action: 'list', view: 'late' }));
+  commands.length = 0;
   const reopened = create();
   await reopened.reconnect();
   reopened.connection.dispatchEvent(new Event('disconnected'));
