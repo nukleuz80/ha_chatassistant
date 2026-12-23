@@ -341,7 +341,7 @@ The review summarizes saved call transcripts from the last seven days on demand 
 | --- | --- | --- |
 | **Keep a call log** (`call_log_enabled`) | On | Stores call participants, time, duration and outcome in Home Assistant. Required for the statistics tab and missed-call push alerts. |
 | **Keep entries for** (`call_log_days`) | 90 days | Automatically deletes older records. A value of 0 disables time-based deletion. |
-| **Who sees which calls** (`call_log_visibility`) | **Everyone sees only their own calls** | Controls whether users see only their own calls or all calls. Administrators can always see all calls. |
+| **Who sees which calls** (`call_log_visibility`) | **Own calls only, plus all landline calls** | Controls whether users see only their own calls or all calls. Everyone in the household always sees landline calls. Administrators can always see all calls. |
 | **Count messenger messages** (`message_stats_enabled`) | Off | Counts sent and received messages per chat and day for Telegram, WhatsApp, Signal, Matrix and Discord. Stores counts and chat names. Administrators can see these statistics. |
 | **Statistics sensors** (`stats_sensors`) | Off | Creates sensors for call time and missed calls. With message counting enabled, it also creates a sensor for today's messages. |
 | **Delete all saved entries now** (`call_log_clear`) | Off | Clears the call log and messenger message statistics once when you save. |

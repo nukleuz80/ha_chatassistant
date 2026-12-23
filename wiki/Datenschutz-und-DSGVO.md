@@ -23,7 +23,7 @@ Alle Details zur **DSGVO-Datenschutzrichtlinie**, zur technischen **URL-Verschle
 | KI-Türassistent | Sprache und Antworten bleiben bei lokaler Einrichtung im Haus. Freigegebene Telegram-Chats erhalten die Mitschrift und optional ein Foto. Push und Echo können die Besuchsart weitergeben. | aus |
 | Xplora-Uhr | Nachrichten, Medien und synchronisierte Änderungen an Xplora | nur bei Nutzung |
 | Lesebestätigungen und Tippstatus | Ob du gelesen hast oder gerade schreibst | aus |
-| Raum-Code | Raum-Code, Verbindungsdaten, Schnellantworten und ggf. Untertitel an 0.peerjs.com | nur bei Nutzung |
+| Raum-Code | Raum-Code, Name, IP-Adresse, die geöffnete Home-Assistant-Adresse, Schnellantworten und ggf. Untertitel an 0.peerjs.com. Dein Gegenüber kann deine IP-Adresse erfahren. | nur bei Nutzung |
 | Freunde | Signalisierung und Chat an das andere Home Assistant. Direktchat ist bei der Übertragung verschlüsselt, Konferenzchat kann lesbar sein. | nur bei Nutzung |
 
 Namen in Push und Ansagen lassen sich unter *Datenschutz → anonymisieren* weglassen.

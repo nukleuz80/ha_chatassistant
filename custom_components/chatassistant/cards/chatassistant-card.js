@@ -23014,7 +23014,7 @@ class ChatAssistantCard extends HTMLElement {
       <div class="ca-set-group">
         <div class="ca-set-row">
           <ha-icon icon="mdi:shield-key-outline"></ha-icon>
-          <div class="ca-set-text"><div>${caT('Raum-Code')}</div><small>${this._roomId ? `${this._escape(this._roomName || caT('Kumpel'))} · ${this._roomPartnerOnline ? caT('verbunden') : (this._roomRelayBroken ? caT('Vermittlung gestört') : caT('wartet'))}` : caT('Anonym mit Freunden verbinden, ohne URL oder IP')}</small></div>
+          <div class="ca-set-text"><div>${caT('Raum-Code')}</div><small>${this._roomId ? `${this._escape(this._roomName || caT('Kumpel'))} · ${this._roomPartnerOnline ? caT('verbunden') : (this._roomRelayBroken ? caT('Vermittlung gestört') : caT('wartet'))}` : caT('Mit Freunden über einen gemeinsamen Code verbinden')}</small></div>
           <button class="chip-btn" id="btnOpenRoomModal">${this._roomId ? caT('Verwalten') : caT('Einrichten')}</button>
         </div>
         ${remote ? `
@@ -24022,7 +24022,7 @@ class ChatAssistantCard extends HTMLElement {
                 <button id="btnCloseRoomModal" class="modal-close" title="${caT('Schließen')}" aria-label="${caT('Schließen')}"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div class="modal-desc">
-                ${caT('Die Verbindung wird anonym über den weltweiten WebRTC-Signaling-Broker (0.peerjs.com) vermittelt. Weder deine Nabu Casa URL noch deine IP-Adresse werden weitergegeben.')}
+                ${caT('Der öffentliche Server 0.peerjs.com vermittelt die Verbindung. Er sieht unter anderem deine IP-Adresse, den Raum-Code, deinen Namen und die Home-Assistant-Adresse, über die du die Karte geöffnet hast. Auch dein Gegenüber kann deine IP-Adresse erfahren. Bild und Ton sind verschlüsselt.')}
               </div>
 
               <div class="form-group">
@@ -33802,7 +33802,7 @@ function caEnTexts() {
     'Anzeigen': 'Show',
     'Freunde & Remote': 'Friends & remote',
     'Raum-Code': 'Room code',
-    'Anonym mit Freunden verbinden, ohne URL oder IP': 'Connect with friends anonymously, without URL or IP',
+    'Mit Freunden über einen gemeinsamen Code verbinden': 'Connect with friends using a shared code',
     'Verwalten': 'Manage',
     'Einrichten': 'Set up',
     'Prüfen': 'Check',
@@ -33903,7 +33903,7 @@ function caEnTexts() {
     'Gegensprechanlage öffnen': 'Open intercom',
     'Nachricht an {0} …': 'Message to {0} …',
     'Freunde per Raum-Code': 'Friends via room code',
-    'Die Verbindung wird anonym über den weltweiten WebRTC-Signaling-Broker (0.peerjs.com) vermittelt. Weder deine Nabu Casa URL noch deine IP-Adresse werden weitergegeben.': 'The connection is relayed anonymously via the worldwide WebRTC signalling broker (0.peerjs.com). Neither your Nabu Casa URL nor your IP address is shared.',
+    'Der öffentliche Server 0.peerjs.com vermittelt die Verbindung. Er sieht unter anderem deine IP-Adresse, den Raum-Code, deinen Namen und die Home-Assistant-Adresse, über die du die Karte geöffnet hast. Auch dein Gegenüber kann deine IP-Adresse erfahren. Bild und Ton sind verschlüsselt.': 'The public server 0.peerjs.com sets up the connection. Among other things, it sees your IP address, the room code, your name and the Home Assistant address you used to open the card. The other person can also learn your IP address. Video and audio are encrypted.',
     'Geheimer Raum-Code:': 'Secret room code:',
     'z. B. kumpel-chat-2026': 'e.g. buddy-chat-2026',
     'Zufälligen Code generieren': 'Generate random code',

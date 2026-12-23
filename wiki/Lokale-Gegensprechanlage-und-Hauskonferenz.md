@@ -78,7 +78,7 @@ Während jedes Gesprächs (lokal, Konferenz, Partner/Freund, Raum-Code) lassen s
 | :--- | :--- | :--- |
 | **Eigenes Home Assistant** | **20 MB** | `/config/chatassistant/call_media/`, automatische Löschung nach **24 Stunden** |
 | **Partner / Freund (HA)** | **8 MB** | Inline-Übertragung über die gesicherte Verbindung |
-| **Anonymer Raum-Code** | **1,5 MB** | P2P-Übertragung über den Datenkanal |
+| **Raum-Code** | **1,5 MB** | Verschlüsselt über den öffentlichen Broker `0.peerjs.com` |
 
 Video- und Audiodateien spielen direkt in der Chatblase ab und bieten einen Download-Link (Zugriff nur mit Login).
 

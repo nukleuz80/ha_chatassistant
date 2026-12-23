@@ -12,7 +12,7 @@ All layout modes, YAML options, tabs, audio/video settings, and call controls of
 | `station_name` | String | Device name | Default station name for devices without a manual name (`✏️`) |
 | `station_id` | String | auto | Fixed station ID for this card |
 | `door_entity` | String | – | Door opener entity (`lock.*`, `button.*`, `switch.*`) |
-| `room_id` | String | – | Fixed anonymous room code for this card |
+| `room_id` | String | – | Fixed room code for this card |
 | `room_name` | String | – | Display name of the room partner |
 | `transcription` | String | `auto` | Override caption mode for this card (`auto`, `ha`, `browser`, `off`) |
 | `show_chats` | Boolean | `true` | Set `false` to hide all messenger tabs on this card |

@@ -1032,7 +1032,7 @@
         "data_description": {
           "call_log_enabled": "Off: nothing is saved and the Statistics tab disappears on all devices.",
           "call_log_days": "Older entries are deleted automatically. 0 = keep forever.",
-          "call_log_visibility": "Administrators always see all calls.",
+          "call_log_visibility": "Everyone in the household always sees landline calls. Administrators always see all calls.",
           "message_stats_enabled": "Counts received and sent messages per chat and day from now on (Telegram, WhatsApp, Signal, Matrix, Discord). Only numbers and chat names are stored, never text. Shown to administrators in the statistics tab.",
           "stats_sensors": "Adds sensors to the hub device: talk time today and this month, missed calls today and, with the counter, messages today. For dashboards and automations.",
           "call_log_clear": "Deletes the whole call log and all messenger counters once when saving. Cannot be undone."
@@ -1500,7 +1500,7 @@
     },
     "call_log_visibility": {
       "options": {
-        "own": "Everyone sees only their own calls",
+        "own": "Own calls only, plus all landline calls",
         "all": "Everyone sees all calls of the household"
       }
     },
