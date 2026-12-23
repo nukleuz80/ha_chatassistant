@@ -1473,3 +1473,112 @@ async def test_new_manager_restores_only_verified_sender(
     assert await command(cam, "stop", token=args["token"])
     await hass.async_block_till_done()
     assert not await monitors.recovery.async_load()
+
+
+async def test_partial_recovery(
+    hass: HomeAssistant, hass_ws_client: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Discard a broken grant without leaking it or losing the next sender."""
+    entry = await _setup(hass)
+    monitors = entry.runtime_data.session_manager.babyphones
+    cam = await _card(hass_ws_client, "cam", "Camera")
+    assert await command(cam, "start", token="valid")
+    assert await command(cam, "ready", token="valid")
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    saved = await monitors.recovery.async_load()
+    saved["sessions"] = {
+        "private-source": {"token": "private-token"},
+        **saved["sessions"],
+    }
+    await monitors.recovery.async_save(saved)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert await command(cam, "resume", token="valid")
+    logs = [r for r in caplog.records if r.name == babyphone.__name__]
+    assert any("Skipping baby monitor session (" in r.message for r in logs)
+    assert all(
+        "private-token" not in r.message
+        and "private-source" not in r.message
+        and not r.exc_info
+        for r in logs
+    )
+    assert set((await monitors.recovery.async_load())["sessions"]) == {"cam"}
+    assert await command(cam, "ready", token="valid")
+    assert await command(cam, "stop", token="valid")
+
+
+async def test_recovery_load_failure(
+    hass: HomeAssistant, hass_ws_client: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    cam = await _card(hass_ws_client, "cam", "Camera")
+    monitors = manager.babyphones
+    with patch.object(
+        monitors.recovery, "async_load", side_effect=ValueError("secret")
+    ):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        assert await command(cam, "list") == {}
+        result = await cam.cmd(
+            "chatassistant/babyphone_server", name="Test", data={"action": "stop"}
+        )
+        assert result["success"] and result["result"] is False
+    assert "Baby monitor recovery failed (ValueError)" in caplog.text
+    assert "secret" not in caplog.text
+
+
+async def test_paused_detection(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """Suspended Web Audio and lost transport share one outage deadline."""
+    entry = await _setup(hass)
+    monitors = entry.runtime_data.session_manager.babyphones
+    cam = await _card(hass_ws_client, "cam", "Camera")
+    viewer = await _card(hass_ws_client, "viewer", "Viewer")
+    pushes = []
+    hass.services.async_register("notify", "mobile_app_test", pushes.append)
+    await hass.services.async_call(
+        "chatassistant",
+        "babyphone",
+        {
+            "station_id": "cam",
+            "active": True,
+            "targets": ["viewer"],
+            "phones": ["mobile_app_test"],
+        },
+        blocking=True,
+    )
+    session = monitors.sessions["cam"]
+    token = session.token
+    args = {"source": "cam", "token": token, "video": True}
+    assert await command(cam, "ready", token=token, paused=True)
+    assert (await command(viewer, "watch", **args))["paused"]
+    assert await command(cam, "offer", peer="viewer", token=token, sdp="offer")
+    assert not await command(viewer, "ready", source="cam", token=token, paused=False)
+    first = session.outage
+    assert first.when() - hass.loop.time() == pytest.approx(30, abs=1)
+    assert await command(cam, "ready", token=token, paused=False)
+    assert first.cancelled() and not pushes
+    assert await command(cam, "ready", token=token, paused=True)
+    deadline = session.outage
+    assert await command(cam, "ready", token=token, paused=True)
+    assert session.outage is deadline
+    await viewer.drain()
+    events = [e for e in viewer.of("babyphone") if e["action"] == "detection"]
+    assert [e["paused"] for e in events] == [False, True]
+    assert await command(viewer, "answer", source="cam", token=token, sdp="answer")
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
+    await hass.async_block_till_done()
+    assert len(pushes) == 1 and pushes[0].data["data"] == babyphone.critical_push_data()
+    assert await command(cam, "offer", peer="viewer", token=token, sdp="offer")
+    monitors.disconnect("cam")
+    assert session.outage is deadline
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    assert await command(cam, "resume", token=token)
+    assert await command(cam, "ready", token=token, paused=True)
+    assert (await command(viewer, "resume", **args))["paused"]
+    await hass.async_block_till_done()
+    assert len(pushes) == 1
+    assert await command(cam, "ready", token=token, paused=False)
+    assert await command(cam, "ready", token=token, paused=False)
+    await hass.async_block_till_done()
+    assert len(pushes) == 2 and not pushes[1].data["data"]
+    assert await command(cam, "stop", token=token)

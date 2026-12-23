@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator
 import json
 from pathlib import Path
+import signal
 from unittest.mock import AsyncMock, patch
 
 import aiohttp
@@ -12,7 +13,7 @@ from classifier import HOP, ROOT, WINDOW, YAMNET, Classifier, Detector, Head
 from media import PACKET, Viewers
 import numpy as np
 import pytest
-from server import Station, local_url, registration, run, windows
+from server import Station, local_url, main, registration, run, windows
 
 
 def test_assets_and_scores(tmp_path: Path) -> None:
@@ -308,6 +309,68 @@ def test_stream_fallback(caplog: pytest.LogCaptureFixture) -> None:
                     await anext(stream_audio)
                 assert attempts == [fallback, camera, fallback, camera]
             assert camera not in caplog.text and fallback not in caplog.text
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("reply", ["accepted", "unsupported", "timeout", "cancel"])
+def test_shutdown_signal(reply: str) -> None:
+    """Only Supervisor shutdown stops a registered source, even on older HA."""
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+
+    commands = []
+    config = {"name": "Test", "camera": "camera.test"}
+
+    async def supervisor(request: web.Request) -> web.WebSocketResponse:
+        socket = web.WebSocketResponse()
+        await socket.prepare(request)
+        await socket.send_json({"type": "auth_ok"})
+        commands.append((await socket.receive_json())["data"])
+        await socket.send_json(
+            {"type": "result", "success": True, "result": {"weights": None}}
+        )
+        async for message in socket:
+            data = message.json()
+            commands.append(data["data"])
+            if reply != "timeout":
+                await socket.send_json(
+                    {"type": "result", "id": data["id"], "success": reply == "accepted"}
+                )
+        return socket
+
+    async def check() -> None:
+        listening = asyncio.Event()
+
+        async def listen(station: Station) -> None:
+            listening.set()
+            await asyncio.Event().wait()
+
+        app = web.Application()
+        app.router.add_get("/ws", supervisor)
+        loop = asyncio.get_running_loop()
+        async with TestServer(app) as api, asyncio.timeout(5):
+            with (
+                patch("server.WS", str(api.make_url("/ws"))),
+                patch("server.Classifier"),
+                patch.object(Station, "listen", new=listen),
+                patch.object(loop, "add_signal_handler") as handler,
+                patch.object(loop, "remove_signal_handler") as remove,
+            ):
+                task = asyncio.create_task(main([config], "test"))
+                await listening.wait()
+                sig, shutdown = handler.call_args.args
+                assert sig == signal.SIGTERM
+                if reply == "cancel":
+                    task.cancel()
+                    with pytest.raises(asyncio.CancelledError):
+                        await task
+                    assert commands == [registration(config)]
+                else:
+                    shutdown()
+                    await task
+                    assert commands == [registration(config), {"action": "stop"}]
+                remove.assert_called_once_with(signal.SIGTERM)
 
     asyncio.run(check())
 

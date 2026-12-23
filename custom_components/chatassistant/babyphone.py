@@ -103,6 +103,7 @@ START_OPTIONS: dict[str | vol.Marker, Any] = {
 OPTIONS = {
     **START_OPTIONS,
     vol.Optional("failed"): bool,
+    vol.Optional("paused"): bool,
     vol.Optional("probe"): bool,
     vol.Optional("urgent"): bool,
     vol.Optional("view"): vol.In(["menu", "late", "settings"]),
@@ -124,6 +125,30 @@ SERVICE_SCHEMA = vol.Schema(
                 vol.Optional("mode"): vol.In(["trigger", "confirm", "off"]),
             }
         },
+    }
+)
+
+
+RECOVERY_SESSION = vol.Schema(
+    {
+        vol.Required("token"): vol.All(str, vol.Length(min=1, max=64)),
+        vol.Required("targets"): [str],
+        vol.Required("options"): vol.Any(
+            SERVICE_SCHEMA,
+            {
+                **START_OPTIONS,
+                **EXTERNAL,
+                vol.Optional("camera"): cv.entity_domain("camera"),
+                vol.Optional("learning"): bool,
+            },
+        ),
+        vol.Required("owners"): {str: str},
+        vol.Required("remember_receivers"): bool,
+        vol.Required("late"): [str],
+        vol.Required("viewers"): {str: str},
+        vol.Required("server_owner"): str,
+        vol.Required("users"): [str],
+        vol.Required("warned"): bool,
     }
 )
 
@@ -258,6 +283,7 @@ class Monitor:
     subscription: int = 0
     pending: asyncio.TimerHandle | None = None
     ready: bool = False
+    paused: bool = False
     sleeping: bool = False
     resuming: bool = False
     learning: bool = False
@@ -824,29 +850,45 @@ class Babyphones:
 
     async def _restore(self) -> None:
         """Rebuild sleeping sessions. Capture still needs an authenticated resume."""
-        await self._load_choices()
-        saved = await self.recovery.async_load() or {}
-        self._failed = saved.get("failed", {})
-        for source, data in saved.get("sessions", {}).items():
+        try:
+            await self._load_choices()
+            self._restore_sessions(await self.recovery.async_load() or {})
+        except Exception as err:  # noqa: BLE001 - keep both command paths usable
+            _LOGGER.warning("Baby monitor recovery failed (%s)", type(err).__name__)
+
+    def _restore_sessions(self, saved: dict[str, Any]) -> None:
+        self._failed = vol.Schema({str: str})(saved.get("failed", {}))
+        discarded = False
+        for source, entry in saved.get("sessions", {}).items():
             if source in self.sessions:
                 continue
-            server = data["server_owner"]
-            session = Monitor(
-                data["token"],
-                set(data["targets"]),
-                data["options"],
-                data["owners"],
-                remember_receivers=data["remember_receivers"],
-                late=set(data["late"]),
-                viewers={
-                    k: Viewer(v, sleeping=True) for k, v in data["viewers"].items()
-                },
-                server_source=source if server else "",
-                server_owner=server,
-                users=set(data["users"]),
-                sleeping=True,
-                warned=data["warned"],
-            )
+            try:
+                data = RECOVERY_SESSION(entry)
+                if not data["server_owner"] and not data["owners"].get(source):
+                    raise ValueError
+                server = data["server_owner"]
+                session = Monitor(
+                    data["token"],
+                    set(data["targets"]),
+                    data["options"],
+                    data["owners"],
+                    remember_receivers=data["remember_receivers"],
+                    late=set(data["late"]),
+                    viewers={
+                        k: Viewer(v, sleeping=True) for k, v in data["viewers"].items()
+                    },
+                    server_source=source if server else "",
+                    server_owner=server,
+                    users=set(data["users"]),
+                    sleeping=True,
+                    warned=data["warned"],
+                )
+            except Exception as err:  # noqa: BLE001 - isolate untrusted stored entries
+                _LOGGER.warning(
+                    "Skipping baby monitor session (%s)", type(err).__name__
+                )
+                discarded = True
+                continue
             self._schedule_warning(source, session)
             if server:
                 self._detached[source] = session
@@ -857,12 +899,23 @@ class Babyphones:
             )
             # On entry reload there is no new station registration.
             self._send(session, source, "restore")
+        if discarded:
+            self._checkpoint()
 
     def _schedule_warning(self, source: str, session: Monitor) -> None:
         if not session.warned and not session.outage:
             session.outage = self.manager.hass.loop.call_later(
                 OUTAGE_DELAY, self._warn, source, session
             )
+
+    def _detection(self, source: str, session: Monitor, paused: bool) -> None:
+        """Media can be live while the browser's audio context is suspended."""
+        session.paused = paused
+        if paused:
+            self._schedule_warning(source, session)
+            self._checkpoint()
+        else:
+            self._online(source, session)
 
     def _warn(self, source: str, session: Monitor) -> None:
         if session.warned:
@@ -1545,6 +1598,7 @@ class Babyphones:
         if "video" not in msg:
             return True
         return {
+            **({"paused": True} if session.paused else {}),
             "phones": [
                 {
                     "service": service,
@@ -1552,7 +1606,7 @@ class Babyphones:
                     "selected": self._selected(source, session, owner, key),
                 }
                 for service, (name, key) in phones.items()
-            ]
+            ],
         }
 
     async def command(
@@ -1727,6 +1781,20 @@ class Babyphones:
                 session.resuming = True
                 self._request_capture(sender, session)
                 return True
+            if action == "ready" and session.ready and "paused" in msg:
+                if session.paused != msg["paused"]:
+                    self._detection(source, session, msg["paused"])
+                    for key, connected in session.viewers.items():
+                        if not connected.sleeping:
+                            self._send(
+                                session,
+                                key,
+                                "detection",
+                                source=source,
+                                token=token,
+                                paused=session.paused,
+                            )
+                return True
             if action == "ready" and session.pending:
                 if session.sleeping and not session.resuming:
                     return False
@@ -1736,7 +1804,7 @@ class Babyphones:
                 session.ready = True
                 if session.sleeping and not session.unsubscribe:
                     self._track_sensors(source, session)
-                self._online(source, session)
+                self._detection(source, session, msg.get("paused", False))
                 for key in session.late:
                     self._invite(source, session, key)
                 resumed = session.sleeping

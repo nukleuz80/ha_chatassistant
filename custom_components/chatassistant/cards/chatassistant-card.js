@@ -11064,7 +11064,7 @@ class CaBabyphone {
       const resume = document.createElement('button');
       resume.className = 'doorbell-btn';
       resume.textContent = caT('Geräuscherkennung aktivieren');
-      resume.onclick = () => ctx.resume().catch(() => this.fail(session));
+      resume.onclick = () => ctx.resume().catch(() => this.error());
       const mic = document.createElement('p');
       mic.textContent = this.microphoneStatus(session);
       session.enableEcho = async () => {
@@ -11072,18 +11072,24 @@ class CaBabyphone {
         mic.textContent = this.microphoneStatus(session);
       };
       status.after(resume, mic);
+      let lastPaused = ctx.state !== 'running';
       const updateStatus = () => {
-        const running = ctx.state === 'running';
-        session.saver?.setRunning(running);
-        resume.style.display = running ? 'none' : 'flex';
-        status.textContent = this.cameraStatus(running);
+        const paused = ctx.state !== 'running';
+        session.saver?.setRunning(!paused);
+        resume.style.display = paused ? 'flex' : 'none';
+        status.textContent = this.cameraStatus(!paused);
+        if (paused !== lastPaused) {
+          lastPaused = paused;
+          void this.reportDetection(session, paused);
+        }
       };
-      ctx.onstatechange = updateStatus;
       updateStatus();
-      const ready = await this.send('ready', { token });
+      const ready = await this.send('ready', { token, paused: lastPaused });
       if (!ready) return this.fail(session);
       session.speaker = ready.speaker;
       if (this.session !== session) return;
+      ctx.onstatechange = updateStatus;
+      updateStatus(); // The context may have changed while waiting for HA.
       this.remember(token);
       const info = document.createElement('p');
       info.setAttribute('role', 'status');
@@ -11133,6 +11139,17 @@ class CaBabyphone {
       .finally(() => { s.requestingLock = false; });
   }
 
+  async reportDetection(s, paused, delay = 1000) {
+    clearTimeout(s.detectionRetry);
+    const attempt = s.detectionAttempt = {};
+    try {
+      if (await this.send('ready', { token: s.token, paused })) return;
+    } catch { /* Retry only the latest state without interrupting WebRTC. */ }
+    if (this.session !== s || s.detectionAttempt !== attempt) return;
+    s.detectionRetry = setTimeout(() =>
+      this.reportDetection(s, paused, Math.min(16000, delay * 2)), delay);
+  }
+
   async report(s, evidence, detector, delay = 1000) {
     if (this.session !== s) return;
     // Keep at most one retry per sound, independent of capture and WebRTC.
@@ -11171,6 +11188,7 @@ class CaBabyphone {
         <div role="alert">${caT('Babyphone getrennt! Bitte sofort nachsehen.')}</div>
         <button type="button" class="doorbell-btn" data-ack>${caT('Warnton quittieren')}</button>
       </div>
+      <p class="baby-body" data-paused role="alert" hidden>${caT('Geräuscherkennung pausiert')}</p>
       <audio autoplay></audio>
       <div class="doorbell-media" hidden>
         <video class="doorbell-player" autoplay playsinline></video>
@@ -11184,6 +11202,7 @@ class CaBabyphone {
         <label data-push hidden>${caT('Alarm per Mobile-App für diesen Sender')}<select></select></label>
       </div>`);
     s.warning = d.querySelector('[data-outage]');
+    s.paused = d.querySelector('[data-paused]');
     s.ack = d.querySelector('[data-ack]');
     s.ack.onclick = () => {
       s.ack.hidden = true;
@@ -11313,6 +11332,7 @@ class CaBabyphone {
       return this.retry(s);
     }
     s.offline = false;
+    s.paused.hidden = !result.paused;
     s.remembered = true;
     this.rememberViewer({ source: s.source, token: s.token });
     const phones = result.phones || [];
@@ -11534,6 +11554,10 @@ class CaBabyphone {
       return;
     }
     if (session.source && e.source === session.source) {
+      if (e.action === 'detection') {
+        session.paused.hidden = !e.paused;
+        return;
+      }
       if (e.action === 'offline') {
         session.offline = true;
         return this.retry(session);
@@ -11609,6 +11633,7 @@ class CaBabyphone {
     this.connection = null;
     window.removeEventListener('pagehide', this.hide);
     clearInterval(s.timer);
+    clearTimeout(s.detectionRetry);
     s.reports?.forEach(attempt => clearTimeout(attempt.timer));
     if (s.source) {
       this.clearWarning(s);
@@ -31719,6 +31744,7 @@ function caEnTexts() {
     'Kamera und Mikrofon werden angefordert …': 'Requesting camera and microphone …',
     'Dunkelmodus umschalten': 'Toggle dark mode',
     'Geräuscherkennung aktivieren': 'Enable noise detection',
+    'Geräuscherkennung pausiert': 'Noise detection paused',
     '🟢 Kamera und Mikrofon aktiv': '🟢 Camera and microphone active',
     '🟢 Kamera und Mikrofon aktiv · Geräuscherkennung pausiert': '🟢 Camera and microphone active · Noise detection paused',
     'Lokale Weinerkennung lädt …': 'Loading local crying detection …',

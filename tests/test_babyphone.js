@@ -769,6 +769,8 @@ function confirmationList() {
 
 test('sender keeps reporting noise under the screensaver with a receiver request open', async () => {
   const context = sleepContext();
+  context.state = 'suspended';
+  context.resume = async () => {}; // Automatic resume without a tap can stay blocked.
   const requests = confirmationList();
   const timers = new Map(), commands = [], sent = [], peerTracks = [];
   let worker, time = 0, released = 0, constraints;
@@ -825,6 +827,12 @@ test('sender keeps reporting noise under the screensaver with a receiver request
   monitor.send = async (action, data) => { commands.push([action, data]); return action !== 'weights'; };
   await monitor.start({ ...options, token: 'test' });
   const { saver, cry, input } = monitor.session;
+  const states = () => commands.filter(([action]) => action === 'ready').map(([, data]) => data.paused);
+  assert.deepEqual(states(), [true]);
+  assert.match(fields.p.textContent, /Geräuscherkennung pausiert/);
+  context.state = 'running';
+  context.onstatechange();
+  assert.deepEqual(states(), [true, false]);
   worker.onmessage({ data: { ready: true } });
   const fire = ms => {
     const fn = [...timers.keys()].find(fn => timers.get(fn) === ms);
@@ -891,10 +899,15 @@ test('sender keeps reporting noise under the screensaver with a receiver request
   assert.ok(classes.has('sleeping'));
   context.state = 'suspended';
   context.onstatechange();
+  context.state = 'interrupted';
+  context.onstatechange();
+  assert.deepEqual(states(), [true, false, true]);
+  assert.ok(monitor.peers.has('viewer'));
   assert.equal(classes.has('sleeping'), false);
   assert.equal(timers.size, 0);
   context.state = 'running';
   context.onstatechange();
+  assert.deepEqual(states(), [true, false, true, false]);
   fire(30000);
   panel.oncancel({ preventDefault() {} });
   assert.equal(classes.has('sleeping'), false);
@@ -1063,6 +1076,7 @@ test('viewer uses the doorbell panel, escaped title, media overlay and grouped c
   monitor.send = async () => true;
   await monitor.watch('cam', 'live');
   assert.ok(dialog.open);
+  assert.match(dialog.innerHTML, /data-paused role="alert" hidden>Geräuscherkennung pausiert/);
   assert.match(dialog.className, /doorbell-panel/);
   const html = dialog.innerHTML.split('</style>')[1];
   assert.match(html, /doorbell-head[^]*mdi:baby-face-outline[^]*doorbell-title">Test &lt;cam>[^]*doorbell-clock/);
@@ -1076,6 +1090,49 @@ test('viewer uses the doorbell panel, escaped title, media overlay and grouped c
   fields['[data-close]'].onclick();
   assert.ok(host.removed);
   assert.equal(monitor.session, null);
+});
+
+test('only the latest detector state is retried after a signaling failure', async () => {
+  const timers = new Map(), states = [];
+  const { CaBabyphone } = load({
+    setTimeout(fn, ms) { timers.set(fn, ms); return fn; },
+    clearTimeout(id) { timers.delete(id); },
+  });
+  const monitor = new CaBabyphone({});
+  const s = monitor.session = { token: 'live' };
+  monitor.send = async (action, data) => {
+    states.push([action, data.paused]);
+    if (states.length === 1) throw Error();
+    return !data.paused;
+  };
+  await monitor.reportDetection(s, true);
+  assert.equal(timers.get(s.detectionRetry), 1000);
+  await s.detectionRetry();
+  assert.equal(timers.get(s.detectionRetry), 2000);
+  await monitor.reportDetection(s, false);
+  assert.equal(timers.size, 0);
+  assert.deepEqual(states, [['ready', true], ['ready', true], ['ready', false]]);
+});
+
+test('a paused detector is visible on join and changes without reconnecting the viewer', async () => {
+  const monitor = viewerFixture().create();
+  monitor.send = async () => ({ phones: [], paused: true });
+  await monitor.watch('cam', 'live', true);
+  const s = monitor.session;
+  const stream = s.media.srcObject = {};
+  const pc = { iceConnectionState: 'connected', close() {} };
+  monitor.peers.set('cam', pc);
+  monitor.observePeer(s, 'cam', pc);
+  pc.oniceconnectionstatechange();
+  assert.equal(s.paused.hidden, false);
+  for (const paused of [false, true]) {
+    await monitor.event({ action: 'detection', token: 'live', source: 'cam', paused });
+    assert.equal(s.paused.hidden, !paused);
+    assert.equal(s.media.srcObject, stream);
+    assert.equal(monitor.peers.get('cam'), pc);
+    assert.ok(s.connected);
+  }
+  monitor.close();
 });
 
 test('viewer starts with audio, recovers blocked playback and checks video only on request', async () => {
