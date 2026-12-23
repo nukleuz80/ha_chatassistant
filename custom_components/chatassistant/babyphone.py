@@ -104,6 +104,7 @@ START_OPTIONS: dict[str | vol.Marker, Any] = {
 MUSIC_INTEGER = vol.truth(lambda value: type(value) is int)
 MUSIC_VOLUME = vol.All(MUSIC_INTEGER, vol.Range(min=0, max=100))
 MUSIC_SOUND = vol.All(str, vol.Length(min=1, max=255), vol.Match(r"^[\w.-][\w .-]*\Z"))
+MUSIC_SCENE = vol.All(str, vol.Match(r"^[a-z]{1,32}\Z"))
 MUSIC_TEXT = vol.All(str, vol.Length(max=200))
 MUSIC_MINUTES = vol.All(MUSIC_INTEGER, vol.In([0, 15, 30, 60]))
 MEDIA_ADDRESS = re.compile(r"[/\\]|\b[a-z][a-z0-9+.-]*:\S", re.IGNORECASE)
@@ -118,17 +119,19 @@ MUSIC_STATE = {
     vol.Required("error"): MUSIC_TEXT,
     vol.Optional("minutes"): MUSIC_MINUTES,
     vol.Optional("skip"): bool,
+    vol.Optional("scene"): MUSIC_SCENE,
     vol.Optional("sources"): vol.All([MUSIC_SOUND], vol.Length(max=32), vol.Unique()),
 }
 # WebSocket-only flags never configure external sender routes.
 OPTIONS = {
     **START_OPTIONS,
     vol.Optional("command"): vol.In(
-        ["play", "stop", "next", "previous", "volume", "source", "timer"]
+        ["play", "stop", "next", "previous", "volume", "source", "timer", "scene"]
     ),
     vol.Optional("volume"): MUSIC_VOLUME,
     vol.Optional("sound"): MUSIC_SOUND,
     vol.Optional("minutes"): MUSIC_MINUTES,
+    vol.Optional("scene"): MUSIC_SCENE,
     vol.Optional("state"): MUSIC_STATE,
     vol.Optional("failed"): bool,
     vol.Optional("paused"): bool,
@@ -1501,6 +1504,7 @@ class Babyphones:
             or ("volume" in msg) != (command == "volume")
             or ("sound" in msg) != (command == "source")
             or ("minutes" in msg) != (command == "timer")
+            or ("scene" in msg) != (command == "scene")
         ):
             return False
         # Allow short slider bursts without queueing stale controls for later.
@@ -1520,6 +1524,8 @@ class Babyphones:
             data["sound"] = msg["sound"]
         elif command == "timer":
             data["minutes"] = msg["minutes"]
+        elif command == "scene":
+            data["scene"] = msg["scene"]
         self._send(
             session, source, "music_command", peer=sender, token=session.token, **data
         )

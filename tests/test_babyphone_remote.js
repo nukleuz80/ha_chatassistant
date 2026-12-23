@@ -51,6 +51,7 @@ function sender(night = {}, globals = {}) {
   });
   const fields = { '[data-sky]': { focus() {}, setAttribute() {}, firstElementChild: { style: {} } } };
   fields['[data-controls]'] = { hidden: true, querySelector: key => fields[key] ??= {} };
+  fields['.sky svg'] = { toggleAttribute() {} };
   const calls = [], reports = [];
   const session = {
     context: audioContext(), token: 'live',
@@ -86,7 +87,7 @@ test('a parent controls playback, volume, sound and timer; the sender mirrors ev
   await settle();
   assert.deepEqual(reports, [{
     playing: false, sound: 'box', title: 'Spieluhr', volume: 25, volume_min: 5, volume_max: 40, error: '',
-    minutes: 15, sources: SOUNDS, skip: true, remaining: 0,
+    minutes: 15, sources: SOUNDS, skip: true, scene: 'stars', remaining: 0,
   }]);
   await saver.control({ command: 'play' });
   await settle();
@@ -124,6 +125,15 @@ test('a parent controls playback, volume, sound and timer; the sender mirrors ev
   assert.equal(reports.at(-1).sound, 'pink');
   await saver.control({ command: 'next' });
   assert.equal(settings.sound, 'ocean');
+  // The same choices are in the control bar of the sender.
+  fields['[data-sound]'].value = 'rain';
+  assert.equal(typeof fields['[data-sound]'].onchange, 'function');
+  await saver.control({ command: 'scene', scene: 'sheep' });
+  await settle();
+  assert.equal(settings.scene, 'sheep');
+  assert.equal(reports.at(-1).scene, 'sheep');
+  assert.equal(fields['[data-motif]'].value, 'sheep');
+  assert.equal(reports.at(-1).playing, true, 'the music goes on');
   await saver.control({ command: 'source', sound: 'library' }); // nothing chosen on the sender
   assert.equal(settings.source, 'sound');
   assert.ok(saved() > 5);
@@ -236,6 +246,7 @@ function parent() {
     setAttribute(key, value) { this.attributes[key] = value; },
     querySelector() { return { setAttribute: (key, value) => { this.icon[key] = value; } }; },
     replaceChildren(...items) { this.items = items; },
+    parentElement: { hidden: true },
   });
   const { CaBabyRemote } = load({
     Date: { now: () => now.value }, document: { createElement: () => element({}) },
@@ -260,6 +271,10 @@ test('the parent shows the mirrored player and counts the timer down', () => {
   assert.equal(fields['[data-remote]'].hidden, false);
   assert.equal(fields['[data-title]'].textContent, 'Meeresrauschen', 'built-in sounds use the local language');
   assert.equal(fields['[data-left]'].textContent, 'noch 23 min');
+  assert.equal(fields['[data-motif]'].parentElement.hidden, true, 'an older sender has no scene');
+  remote.show({ ...state, scene: 'moon' });
+  assert.equal(fields['[data-motif]'].parentElement.hidden, false);
+  assert.equal(fields['[data-motif]'].value, 'moon');
   assert.equal(fields['[data-play]'].attributes['aria-label'], 'Musik stoppen');
   assert.equal(fields['[data-play]'].icon.icon, 'mdi:stop');
   assert.deepEqual([fields['[data-level]'].min, fields['[data-level]'].value, fields['[data-level]'].max], [5, 24, 40]);

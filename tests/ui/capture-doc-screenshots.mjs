@@ -398,7 +398,7 @@ const scenes = {
         session.status.textContent = card._hass.language === 'en' ? 'Connected' : 'Verbunden';
         session.remote.show({
           playing: true, sound: 'moon', title: '', volume: 24, volume_min: 5, volume_max: 40,
-          remaining: 1360, error: '', minutes: 30, skip: true,
+          remaining: 1360, error: '', minutes: 30, skip: true, scene: 'sheep',
           sources: ['box', 'pink', 'ocean', 'rain', 'heart', 'wind', 'brook', 'fire',
             'songs', 'brahms', 'stars', 'kindlein', 'moon', 'flowers', 'prince', 'twinkle', 'library'],
         });
