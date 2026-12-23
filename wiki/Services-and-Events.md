@@ -239,7 +239,7 @@ Sends an announcement with reply buttons to selected phones, and to stations and
 | :--- | :--- | :--- | :--- |
 | `message` | Yes | – | Announcement, up to 300 characters |
 | `phones` | Yes | – | 1–20 companion apps, e.g. `mobile_app_example` (without `notify.`) |
-| `replies` | No | Three standard replies | 1–3 buttons with up to 60 characters each |
+| `replies` | No | “Coming”, “5 minutes”, “On my way” | 1–3 buttons with up to 60 characters each |
 | `stations` | No | `[]` | Station IDs for an additional chat message without buttons |
 | `echoes` | No | `[]` | Echo devices that read the announcement. They do not count as replies. |
 | `timeout` | No | 30 | Waiting time in seconds (1–300) |

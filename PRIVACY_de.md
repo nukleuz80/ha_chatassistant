@@ -97,7 +97,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 | **Sprachnachrichten-Abschriften** | `.storage/chatassistant.transcripts` | Max. 3.000 Einträge (Cache) | Nur Admins (Messenger-Reiter) |
 | **Chatmedien** | `/config/chatassistant/call_media/` | Direktchat-Medien als Ciphertext. Automatische Löschung nach **24 Stunden** | Nur angemeldete Benutzer mit unerratbarer ID; bei verschlüsselten Medien Entschlüsselung im Browser |
 | **Direktchat-Verlauf (abschaltbar)** | `.storage/chatassistant.direct_chats` | Max. 200 Nachrichten pro Thread; geschützt via `privacy_key` (oder reiner Browser-E2EE-Ciphertext nach beidseitigem Einverständnis) | Nur eigener HA-Benutzer; pro Thread oder in den Datenschutz-Optionen löschbar |
-| **Anrufbuch** | `.storage/chatassistant.call_log` | Max. 10.000 Einträge; konfigurierbare Aufbewahrungsfrist (Standard 90 Tage) | Konfigurierbar (`own` / `all`); Löschung durch Admin |
+| **Anrufbuch** | `.storage/chatassistant.call_log` | Max. 10.000 Einträge; konfigurierbare Aufbewahrungsfrist (Standard 90 Tage) | Konfigurierbar (`own` / `all`); Festnetzanrufe sehen immer alle Benutzer im Haushalt; Löschung durch Admin |
 | **Messenger-Verlauf / Sessions** | `.storage/chatassistant.telegram_session`, `.matrix_session`, `.discord_session`, `.signal_history`, `.scheduled` | Signal-Cache max. 500 Nachrichten / 300 Chats | Ausschließlich Home-Assistant-Administratoren |
 | **Wochenrückblick** | `.storage/chatassistant.weekly_review` | Letzter Rückblick mit Zusammenfassung und offenen Punkten | Administratoren |
 | **Optionales Messenger-Archiv** | `.storage/chatassistant_archive.sqlite3` | Ab Werk aus. Speicherdauer einstellbar. Archiv kann geleert werden. | Administratoren |

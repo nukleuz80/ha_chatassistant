@@ -33,7 +33,7 @@ door_entity: lock.front_door
 
 ### 2. Full Intercom Console (`layout: detail`)
 
-Standard WashData / Bubble Card Pro style view with all tabs.
+Default view with all available tabs.
 
 ```yaml
 type: custom:chatassistant-card
@@ -175,7 +175,7 @@ A proxy or service may impose lower limits unknown to the card.
 
 * **Quiet mode (⚙️ → Quiet):** Calls still appear on screen without ringtone, Echo announcement, or push sound (`1h`, `8h`, `until 7 am`, `until turned off`). See [Call Log, Statistics & Push](Call-Log-Statistics-and-Push).
 * **Do Not Disturb (DND):** Declines calls and skips the station during ring-all — also supports timed durations (`1h`, `8h`, `until 7 am`, `until turned off`).
-* **Your addresses (⚙️):** Lists all detected Home Assistant URLs with one-tap copy (Nabu Casa, Tailscale MagicDNS/100.x/serve/funnel, Cloudflare Tunnel, DuckDNS, HA network URLs, plus custom entries from *Configure → 🌍 Friends & remote access*). Visible to your own Home Assistant users only.
+* **Your addresses (⚙️):** Lists all detected Home Assistant URLs with one-tap copy (Nabu Casa, Tailscale MagicDNS/100.x/serve/funnel, Cloudflare Tunnel, DuckDNS, HA network URLs, plus custom entries from *Configure → 🌍 Friends & remote access*). Only administrators can see this overview.
 
 ## Troubleshoot
 

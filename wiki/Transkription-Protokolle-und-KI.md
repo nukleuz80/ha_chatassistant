@@ -61,7 +61,7 @@ Der Türassistent hat eine eigene Pipeline. Prüfe dort auch Konversationsagent 
 Ist unter *Konfigurieren → 🤖 KI & Mitschrift → Transkription* **Gesprächsprotokolle speichern** aktiv:
 * Während des Mitschreibens öffnet der Knopf **Verlauf** oben im Gespräch den bisherigen Text aller Teilnehmer.
 * Verlässt jemand eine Konferenz früher, erhält er den Teil bis zum Verlassen; am Ende bekommen alle das vollständige Protokoll.
-* **Reiter „Protokolle“:** Jeder Teilnehmer sieht seine Protokolle auf allen eigenen Geräten (Administratoren sehen alle), inklusive Vorschau des neuesten Protokolls im Reiter **Chat** und Suchfunktion ab 5 Protokollen.
+* **Reiter „Protokolle“:** Wer am Gespräch teilgenommen hat, sieht das Protokoll auf allen Geräten, auf denen er mit demselben Home-Assistant-Benutzer angemeldet ist (Administratoren sehen alle), inklusive Vorschau des neuesten Protokolls im Reiter **Chat** und Suchfunktion ab 5 Protokollen.
 * **Export:** Download als Reintext (`.txt`), Markdown (`.md`) oder Untertitel (`.vtt`).
 * **Speicherort:** Textdateien unter `/config/chatassistant/transcripts/` (maximal **200 Dateien**, ältere werden automatisch gelöscht) plus Index in `.storage/chatassistant.call_transcripts`.
 
@@ -89,7 +89,7 @@ Der in den Optionen gewählte Assistent ist vorgewählt und mit „(Standard)“
 ### Protokoll → Brainstorm
 
 Ist die Integration [Brainstorm](https://github.com/nukleuz80/ha_brainstorm) installiert, sucht der KI-Assistent mit **Nach Brainstorm** im Gespräch Aufgaben, Einkäufe, Termine und Ideen.
-* Zu jedem Eintrag schlägt er eine vorhandene Brainstorm-Kategorie vor, dazu Fälligkeit, Person und Priorität, wenn sie im Gespräch vorkommen. Ist er sich bei der Kategorie unsicher, ist der Eintrag zur Prüfung markiert und schlägt eine verfügbare private Kategorie vor.
+* Zu jedem Eintrag schlägt er eine deiner privaten Brainstorm-Kategorien vor, dazu Fälligkeit, Person und Priorität, wenn sie im Gespräch vorkommen. Ist er sich bei der Kategorie unsicher, ist der Eintrag zur Prüfung markiert. Vorgeschlagen wird dann eine zur Art passende Kategorie oder *Inbox*. Gibt es keine davon, wählst du die Kategorie selbst.
 * Die Vorschläge stehen nach Listen gruppiert mit Häkchen da; Text und Kategorie lassen sich pro Eintrag ändern. **„n nach Brainstorm“** legt alle angehakten auf einmal an, mit dem Satz aus dem Gespräch als Beschreibung.
 * Was in Brainstorm schon offen ist, steht grau mit „schon offen in …“ da. In der Protokoll-Liste zeigt 💡 mit Zahl, wie viele Einträge übernommen wurden.
 

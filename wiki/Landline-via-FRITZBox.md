@@ -60,10 +60,10 @@ FRITZ!Box and CardDAV share a limit of 5,000 contacts.
 
 ## Everyday Usage
 
-* **Incoming calls:** All open cards show the caller’s name and number. One card per browser tab registers with the phone app. You can control the call from any card. *Do Not Disturb* declines; *Quiet mode* rings silently. Mobile push notifications (*Open* / *Decline*), Echo announcements, and call log entries trigger automatically. Unanswered calls emit a *Missed call* push with **Call back**.
-* **Outgoing calls ("Telefon" tab):** Dial pad, instant search by name or digits in the phone book (Enter / *Call* dials the top match), recent landline history for one-tap redial, plus the **`*43` echo test** to test audio without involving the FRITZ!Box.
-* **During a call:** Mute, **DTMF keypad** for tone dialing (IVR menus), hang up, and optionally **Protocol**. Landline transcription stores only text labelled `Ich`/`Gegenstelle`; the required prompt asks whether the other party was informed and consented. No call audio is stored.
-* **Dedicated ringtone:** Under **⚙️ Settings → Microphone & sound**, pick a separate ringtone for **Landline** (including custom uploaded audio files).
+* **Incoming calls:** All open cards show the caller’s name and number. One card per browser tab registers with the phone app. You can control the call from any card. *Do Not Disturb* declines; *Quiet mode* rings silently. Mobile push notifications (*Open* / *Decline*), optional Echo announcements and a call log entry follow. Unanswered calls emit a *Missed call* push with **Call back**.
+* **Outgoing calls ("Phone" tab):** Dial pad, instant search by name or digits in the phone book (Enter / *Call* dials the top match), recent landline history for one-tap redial, plus the **`*43` echo test** to test audio without involving the FRITZ!Box.
+* **During a call:** Mute, **DTMF keypad** for tone dialing (IVR menus), hang up, and optionally **Transcript**. Landline transcription stores only text labelled `Ich`/`Gegenstelle`; the required prompt asks whether the other party was informed and consented. No call audio is stored.
+* **Dedicated ringtone:** Under **⚙️ Settings → Calls & sound → Microphone & sound**, pick a separate ringtone for **Landline** (including custom uploaded audio files).
 * **Auto-reconnect:** Returning the Companion app from background automatically refreshes credentials.
 - **Hold or transfer a call.** Use **Hold** to pause the call or **Transfer** to send it to another available local station. The target station must have access to the phone app.
 - **Two lines.** Configure an optional second SIP provider with the `sip2_*` app options. The **Line** control in the phone tab lets you choose which line to dial from.
@@ -103,7 +103,7 @@ Incomplete, invalid or late entries receive no response. Three incorrect PINs bl
 
 ## Sensors & Automations
 
-* **`binary_sensor.chatassistant_hub_landline_connected`** (`phone_connected`): `on` when the add-on responds and is registered with the FRITZ!Box. Attributes: `app_connected`, `registered`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`.
+* **`binary_sensor.chatassistant_hub_landline_connected`** (`phone_connected`): `on` when the app is connected and at least one SIP line (FRITZ!Box or provider) is registered. Attributes: `app_connected`, `registered`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`.
 * **`chatassistant_phone_event`:** Bus event for automations (e.g., mute TV on incoming call) — see [Services & Events](Services-and-Events#chatassistant_phone_event).
 
 ## Security & Ports

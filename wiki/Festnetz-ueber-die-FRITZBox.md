@@ -103,7 +103,7 @@ Unvollständige, ungültige oder verspätete Eingaben bleiben ohne Antwort. Nach
 
 ## Sensoren & Automationen
 
-* **`binary_sensor.chatassistant_hub_festnetz_verbunden`** (`phone_connected`): `on`, wenn die App verbunden und eine SIP-Leitung registriert ist. Attribute: `app_connected`, `registered`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`.
+* **`binary_sensor.chatassistant_hub_festnetz_verbunden`** (`phone_connected`): `on`, wenn die App verbunden und mindestens eine SIP-Leitung (FRITZ!Box oder Anbieter) registriert ist. Attribute: `app_connected`, `registered`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`.
 * **`chatassistant_phone_event`:** Bus-Ereignis für eigene Automationen (z. B. Fernseher stumm bei Anruf) – Details unter [Dienste & Ereignisse](Dienste-und-Ereignisse#chatassistant_phone_event).
 
 ## Sicherheit & Ports
