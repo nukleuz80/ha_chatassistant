@@ -246,14 +246,19 @@ async def async_mark_read(hass: HomeAssistant, module: Any, chat_id: str) -> Non
     hub = runtime_data.messenger_hub
     if manager.messenger_send_read_receipts:
         await asyncio.wait_for(module.async_mark_read(chat_id), 30)
-        return
-    await hub.read_markers.async_load()
-    try:
-        count = await asyncio.wait_for(module.async_unread_count(chat_id), 15)
-    except Exception as err:  # noqa: BLE001 - marking read must not fail
-        _LOGGER.debug("Unread count of %s failed: %s", chat_id, err)
-        count = None
-    hub.read_markers.mark(module.key, chat_id, count)
+    else:
+        await hub.read_markers.async_load()
+        try:
+            count = await asyncio.wait_for(module.async_unread_count(chat_id), 15)
+        except Exception as err:  # noqa: BLE001 - marking read must not fail
+            _LOGGER.debug(
+                "Unread count of %s failed (%s)", module.key, type(err).__name__
+            )
+            count = None
+        hub.read_markers.mark(module.key, chat_id, count)
+    hub.emit(
+        {"type": "read", "module": module.key, "chat_id": chat_id, "outbox": False}
+    )
 
 
 async def async_collect_unread(

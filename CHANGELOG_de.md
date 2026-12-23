@@ -5,6 +5,22 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.28] - 2026-12-23
+
+### ✨ Neu
+- **Ungelesene Nachrichten in der HA-Seitenleiste:** Am ChatAssistant-Eintrag steht auf jeder HA-Seite, wie viele Nachrichten ungelesen sind. Gezählt werden Messenger, Xplora und Chats zwischen deinen Geräten, stummgeschaltete Messenger-Chats nicht. Die Messenger-Zahl sehen nur Administratoren. Abschalten: Einstellungen → Gerät.
+- **Fünf neue Bildschirmschoner fürs Babyphone:** Glühwürmchen-Wiese, Schäfchen zählen, Pilzwald, Kleiner Drache und Wolkenzug der Kuscheltiere. Ist am Gerät „Bewegung reduzieren“ eingeschaltet, steht das Bild still.
+
+### 🐛 Behoben
+- **„Nur die Handys der angerufenen Person“:** Ist zu dieser Person kein Handy hinterlegt, geht der Anruf-Push nicht mehr an die Handys der anderen.
+- **Anonyme Benachrichtigungen:** gelten jetzt auch für Festnetzanrufe, ohne Name, Nummer und Rückruflink.
+- **Anrufliste:** Ein beschädigter Eintrag stört die übrigen nicht mehr.
+- **Protokoll:** Fehler beim Senden von Anruf-Pushs enthalten keine Handynamen oder Inhalte mehr.
+- **Start nach einem Speicherfehler:** Beim erneuten Versuch bleiben keine Reste des ersten zurück.
+- **Gelesen in einem Tab:** senkt die Zahl auch in anderen Tabs und Geräten, selbst ohne Lesebestätigungen.
+
+---
+
 ## [1.0.0-rc.27] - 2026-12-23
 
 ### 🎨 Verbessert

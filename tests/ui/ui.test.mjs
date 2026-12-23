@@ -68,7 +68,10 @@ before(async () => {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   origin = `http://127.0.0.1:${server.address().port}`;
-  const args = ['--force-color-profile=srgb'];
+  // Pretend a mouse is attached: without one, `hover: none` changes the desktop pictures
+  // depending on the machine. Touch viewports still override this.
+  const args = ['--force-color-profile=srgb',
+    '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'];
   if (process.env.CA_UI_NO_SANDBOX === '1') args.push('--no-sandbox');
   browser = await puppeteer.launch({ headless: 'shell', args });
 });

@@ -12,7 +12,7 @@ const code = source.slice(source.indexOf('function caCameraStatusHtml'), source.
 
 function load(globals = {}) {
   const ctx = { clearInterval, clearTimeout, setTimeout, CA_VERSION: "test", window: new EventTarget(), crypto: globalThis.crypto, ...globals };
-  vm.runInNewContext(code + '\nObject.assign(this, { CaSoundProfiles, CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor, CaCryBuffer, CaSleepMusic, CaSleepSpeaker });', ctx);
+  vm.runInNewContext(code + '\nObject.assign(this, { CaSoundProfiles, CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor, CaCryBuffer, CaSleepMusic, CaSleepSpeaker, CaBabyScreensaver, CA_NIGHT_SCENES });', ctx);
   return ctx;
 }
 
@@ -700,6 +700,10 @@ test('the start menu submits only the selected profiles and overrides and reveal
   saved.set(monitor.nightKey, JSON.stringify(night)); // A device using the older format.
   assert.deepEqual(structuredClone(new CaBabyphone(monitor.card).night), { ...night, ...defaults });
   assert.equal(new CaBabyphone({ _stationId: 'other' }).night.music, false);
+  for (const [scene, expected] of [['train', 'train'], ['constructor', 'stars']]) {
+    saved.set(monitor.nightKey, JSON.stringify({ scene }));
+    assert.equal(new CaBabyphone(monitor.card).night.scene, expected);
+  }
   saved.set(monitor.nightKey, JSON.stringify({ scene: '<script>', volume: 120, minutes: -1, music: 'on' }));
   assert.deepEqual(structuredClone(new CaBabyphone(monitor.card).night), {
     ...defaults, scene: 'stars', delay: 30, brightness: 40, music: false, sound: 'box', volume: 25, minutes: 30, duck: false,
@@ -919,6 +923,149 @@ test('sender keeps reporting noise under the screensaver with a receiver request
   assert.equal(music.source, null);
   assert.equal(context.state, 'closed');
   assert.equal(released, 1);
+});
+
+// A canvas context that only accepts finite coordinates and balanced save/restore calls.
+function sceneContext() {
+  const state = { calls: 0, depth: 0, globalAlpha: 1 };
+  return new Proxy(state, {
+    get(target, key) {
+      if (key in target) return target[key];
+      return (...args) => {
+        target.calls++;
+        for (const arg of args) if (typeof arg === 'number') assert.ok(Number.isFinite(arg), `${String(key)}(${args})`);
+        if (key === 'save') target.depth++;
+        if (key === 'restore') target.depth--;
+        if (/Gradient$/.test(String(key))) return { addColorStop() {} };
+      };
+    },
+  });
+}
+
+async function nightScenes(t, reduced) {
+  const frames = new Map();
+  let id = 0, observers = 0, changed;
+  const canvas = () => {
+    const ctx = sceneContext();
+    return { getContext: () => ctx, ctx, clientWidth: 390, clientHeight: 844 };
+  };
+  const still = {
+    matches: reduced,
+    addEventListener(type, fn) { changed = fn; },
+    removeEventListener(type, fn) { if (changed === fn) changed = null; },
+  };
+  const globals = {
+    document: { createElement: canvas },
+    window: { devicePixelRatio: 3, matchMedia: () => still },
+    requestAnimationFrame: fn => { frames.set(++id, fn); return id; },
+    cancelAnimationFrame: key => frames.delete(key),
+    ResizeObserver: class { observe() { observers++; } disconnect() { observers--; } },
+  };
+  const before = Object.fromEntries(Object.keys(globals).map(key => [key, globalThis[key]]));
+  Object.assign(globalThis, globals);
+  t.after(() => Object.assign(globalThis, before));
+  const module = await import('../custom_components/chatassistant/cards/babyphone/scenes.mjs');
+  return { ...module, canvas, frames, still, change: () => changed(), idle: () => !frames.size && !observers && !changed };
+}
+
+test('every night scene of the menu draws upright and across, moves and stops', async t => {
+  const { scenes, play, canvas, frames, idle } = await nightScenes(t, false);
+  const { CA_NIGHT_SCENES } = load({ caT: String });
+  assert.deepEqual(Object.keys(scenes).sort(), Object.keys(CA_NIGHT_SCENES).sort());
+  for (const [name, scene] of Object.entries(scenes)) {
+    for (const [w, h] of [[390, 844], [1024, 768]]) {
+      const ctx = sceneContext();
+      scene.back(ctx, w, h, Math.min(w, h) / 100);
+      for (const time of [0, 3, 24, 61, 40000]) scene.draw(ctx, w, h, Math.min(w, h) / 100, time);
+      assert.equal(ctx.depth, 0, name);
+      assert.equal(ctx.globalAlpha, 1, name);
+    }
+    const target = canvas();
+    const stop = play(target, name);
+    assert.equal(target.hidden, false);
+    assert.ok(Math.max(target.width, target.height) <= 1600);
+    const tick = now => {
+      const [[key, fn]] = frames;
+      const { calls } = target.ctx;
+      frames.delete(key);
+      fn(now);
+      return target.ctx.calls > calls;
+    };
+    assert.ok(tick(1000));
+    assert.equal(tick(1010), false, 'limits the frame rate');
+    assert.ok(tick(1050));
+    const { width } = target;
+    for (let now = 1200; now < 5000; now += 150) tick(now);
+    assert.ok(target.width < width, 'slow devices get a coarser picture');
+    stop();
+    assert.ok(idle());
+  }
+});
+
+test('reduced motion shows a still night scene and follows the system setting', async t => {
+  const { play, canvas, frames, still, change, idle } = await nightScenes(t, true);
+  const target = canvas();
+  const stop = play(target, 'dragon');
+  assert.ok(target.ctx.calls > 0);
+  assert.equal(frames.size, 0);
+  still.matches = false;
+  change();
+  assert.equal(frames.size, 1);
+  still.matches = true;
+  change();
+  assert.equal(frames.size, 0);
+  stop();
+  assert.ok(idle());
+});
+
+test('the screensaver runs its scene only while showing and falls back to the starry sky', async () => {
+  const played = [];
+  let stops = 0;
+  const context = load({ caT: String });
+  const { CaBabyphone, CaBabyScreensaver, caNightHtml } = context;
+  const run = (scene, scenes) => {
+    context.caNightScenes = scenes;
+    const fields = { '[data-sky]': { focus() {}, setAttribute() {} } };
+    fields['[data-controls]'] = { querySelector: () => ({}) };
+    const panel = {
+      querySelector: key => fields[key] ??= { focus() {} },
+      classList: { add() {}, remove() {} },
+    };
+    const night = { ...new CaBabyphone({ _stationId: 'sender' }).night, scene, delay: 0 };
+    return new CaBabyScreensaver({ panel, context: { state: 'running' } }, night, () => {});
+  };
+  const module = async () => ({ play: (canvas, scene) => { played.push(scene); return () => { stops++; }; } });
+  const settle = () => new Promise(resolve => { setImmediate(resolve); });
+  const saver = run('train', module);
+  await settle();
+  assert.deepEqual(played, []);
+  saver.show();
+  await settle();
+  assert.deepEqual(played, ['train']);
+  saver.hide();
+  assert.equal(stops, 1);
+  saver.show();
+  saver.hide(); // closed again before the module answers
+  await settle();
+  assert.equal(played.length, 1);
+  saver.show();
+  await settle();
+  saver.close();
+  assert.equal(played.length, 2);
+  assert.equal(stops, 2);
+
+  const offline = run('sheep', async () => { throw Error('offline'); });
+  offline.show();
+  await settle();
+  offline.close();
+  const stars = run('stars', () => assert.fail('must not load the module'));
+  stars.show();
+  await settle();
+  stars.close();
+  assert.equal(played.length, 2);
+  const settings = new CaBabyphone({ _stationId: 'sender' }).night;
+  assert.match(caNightHtml({ ...settings, scene: 'sheep' }), /<i style[^]*<canvas data-scene hidden>/);
+  assert.doesNotMatch(caNightHtml(settings), /<canvas/);
 });
 
 test('local loops fade on the audio clock, with an independent timer and manual stop', async () => {

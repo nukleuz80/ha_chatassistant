@@ -5,6 +5,22 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.28] - 2026-12-23
+
+### ✨ New
+- **Unread messages in the Home Assistant sidebar:** The ChatAssistant entry shows on every page how many messages are unread. It counts messengers, Xplora and chats between your devices, but not muted messenger chats. Only administrators see the messenger count. Turn it off under Settings → Device.
+- **Five new baby monitor screensavers:** firefly meadow, counting sheep, mushroom forest, little dragon and cuddly toy cloud train. If the device is set to reduce motion, the picture stays still.
+
+### 🐛 Fixed
+- **"Only the phones of the called person":** If no phone is linked to that person, the call push no longer goes to everyone else's phones.
+- **Anonymous notifications:** now also cover landline calls, without name, number and callback link.
+- **Call log:** A damaged entry no longer affects the others.
+- **Log:** Errors while sending call pushes no longer contain phone names or content.
+- **Start after a storage error:** A retry no longer leaves parts of the first attempt behind.
+- **Read in one tab:** lowers the number in other tabs and devices too, even without read receipts.
+
+---
+
 ## [1.0.0-rc.27] - 2026-12-23
 
 ### 🎨 Improved

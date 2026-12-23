@@ -164,6 +164,8 @@ rules:
       bei lokalem Speicher-/Ladefehler; nicht erreichbare optionale Messenger
       oder Telefonie verhindern den Integrationsstart nicht (geprüft in
       tests/ha/test_setup_checks.py).
+      test_store_boundaries.py prüft für #545, dass fehlerhafte Anrufdaten
+      das Laden und die Sichtbarkeitsprüfung intakter Einträge nicht verhindern.
   unique-config-entry:
     status: done
     comment: >-
@@ -207,6 +209,10 @@ rules:
       Ablehnung des Stream-Abrufs nach Sitzungsende.
       tests/ha/test_s_a1_messenger_unload.py und tests/ha/test_s_a2_unload_cleanup.py
       prüfen langsamen Start, Setup-Abbruch und erneutes Laden.
+      Für #545 prüft test_storage_failure_removes_listeners_before_retry
+      auch, dass bei einem Speicherfehler vor dem Start der Plattformen
+      der Push-Listener entfernt und die regelmäßige Erreichbarkeitsprüfung
+      für Freunde gestoppt wird.
       tests/ha/test_assist_media.py prüft das Schließen lokaler AudioSockets
       beim Entladen, bei Zeitablauf und beim Auflegen sowie das Entfernen
       der an den Ruf gebundenen DTMF-Eingabe.
@@ -288,6 +294,15 @@ rules:
       bei Versandfehlern. test_messenger_matrix.py prüft den erneuten Abruf
       nach leerer Synchronisationsantwort und test_messenger_whatsapp.py
       die Protokollierung ohne API-Schlüssel beim Verbindungsabbruch.
+      Für #544 prüft test_babyphone.py die Kontobindung der Musiksteuerung,
+      Lautstärkegrenzen, Drosselung je Zuschauer und die Verteilung des
+      Musikstands ohne Medienadressen oder Speicherung bei einem Neustart.
+      Der gezielte Lauf mit test_babyphone_server.py und test_websocket_commands.py
+      erfasst alle 53 geänderten ausführbaren Backend-Zeilen und alle 26
+      Verzweigungen (Coverage.py unter HA 2026.10.4, Abgleich mit Git).
+      Für #545 prüft test_live_push.py die Empfängerauswahl bei fehlendem
+      Handy und getrennter Station, die Anonymisierung von Festnetzanrufen
+      und die Protokollierung von Zustellfehlern ohne private Inhalte.
       Für #524 deckt der gezielte HA-Lauf mit test_door_options.py,
       test_live_doorbell.py, test_door_dialog.py, test_config_flow_steps.py,
       test_stt_options.py und test_i18n.py alle 316 geänderten ausführbaren

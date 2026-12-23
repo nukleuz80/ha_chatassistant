@@ -167,6 +167,7 @@ __all__ = [
             [
                 "start", "resume", "stop", "ready", "list", "noise", "watch", "offer",
                 "answer", "leave", "weights", "feedback", "missed", "examples",
+                "music_command", "music_state",
             ]
         ),
         vol.Optional("source"): str,
