@@ -20,8 +20,10 @@ from custom_components.chatassistant.config_flow_steps import (
 )
 from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.weekly_review import CONF_WEEKLY_REVIEW_ENABLED
+from homeassistant.components.frontend.storage import async_user_store
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult, FlowResultType
+from homeassistant.setup import async_setup_component
 
 
 def test_options_flow_mixins_present() -> None:
@@ -227,6 +229,41 @@ async def test_options_menu_status(
             data_privacy="Anrufbuch" if de else "Call log",
         )
     assert menu["description_placeholders"] == expected
+
+
+@pytest.mark.parametrize(
+    ("server", "account", "house", "empty"),
+    [
+        ("de", "en", "Reachability", "Not set up"),
+        ("en", "de", "Erreichbarkeit", "Nicht eingerichtet"),
+        ("de", None, "Erreichbarkeit", "Nicht eingerichtet"),
+    ],
+)
+async def test_options_menu_account_language(
+    hass: HomeAssistant,
+    hass_client: Any,
+    hass_admin_user: Any,
+    server: str,
+    account: str | None,
+    house: str,
+    empty: str,
+) -> None:
+    """Open options over HTTP without injecting a language into the flow."""
+    hass.config.language = server
+    assert await async_setup_component(hass, "config", {})
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    if account is not None:
+        store = await async_user_store(hass, hass_admin_user.id)
+        await store.async_set_item("language", {"language": account})
+    client = await hass_client()
+    response = await client.post(
+        "/api/config/config_entries/options/flow", json={"handler": entry.entry_id}
+    )
+    assert response.status == 200
+    status = (await response.json())["description_placeholders"]
+    assert status["house"] == house
+    assert status["notifications"] == empty
 
 
 async def test_options_menu_round_trip(hass: HomeAssistant) -> None:

@@ -217,7 +217,7 @@
       },
       "card": {
         "title": "Show the ChatAssistant card",
-        "description": "Where should the card appear? An own page in the sidebar is the easiest way. You can also add the card to the top of a view of one of your {count} dashboards. Only dashboards edited in the UI are listed; YAML dashboards and the automatic overview stay untouched. You can change this later in the options.",
+        "description": "Where should the card appear? A dedicated sidebar page is the easiest option. If you have a dashboard you can edit in the UI, you can also add the card to the top of a view. YAML dashboards and the automatic overview stay unchanged. You can change your choice later in the options.",
         "data": {
           "place": "Place"
         },
@@ -1143,7 +1143,7 @@
       },
       "card": {
         "title": "Show the ChatAssistant card",
-        "description": "Where should the card appear? An own page in the sidebar is the easiest way. You can also add the card to the top of a view of one of your {count} dashboards. Only dashboards edited in the UI are listed; YAML dashboards and the automatic overview stay untouched. You can change this later in the options.",
+        "description": "Where should the card appear? A dedicated sidebar page is the easiest option. If you have a dashboard you can edit in the UI, you can also add the card to the top of a view. YAML dashboards and the automatic overview stay unchanged. You can change your choice later in the options.",
         "data": {
           "place": "Place",
           "back": "↩ Back"
@@ -1549,6 +1549,7 @@
     "card_place": {
       "options": {
         "panel": "🧭 Own page \"ChatAssistant\" in the sidebar",
+        "panel_keep": "Keep the \"ChatAssistant\" page in the sidebar",
         "panel_off": "🧭 Remove the \"ChatAssistant\" page from the sidebar",
         "none": "No, I will add the card myself"
       }

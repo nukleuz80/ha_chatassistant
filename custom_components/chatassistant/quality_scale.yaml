@@ -37,6 +37,11 @@ rules:
   config-flow-test-coverage:
     status: done
     comment: >-
+      Für #530 prüft test_live_dashboard_setup.py das Beibehalten der Seite
+      bei einfacher Bestätigung und das ausdrückliche Entfernen.
+      test_config_flow_steps.py öffnet die Optionen über HTTP mit abweichender
+      Konto- und Serversprache sowie ohne gespeicherte Kontosprache.
+      test_live_setup_wizard.py prüft die Ortsauswahl in allen Sprachdateien.
       test_child_messenger.py prüft die Telegram-Freigabe, ihren Widerruf,
       beide Sendelimits sowie Auswahl, Beibehaltung bei vorübergehendem
       Ausfall und Abwahl der Eltern-Handys.
@@ -60,7 +65,11 @@ rules:
     comment: >-
       Vollständiger UI-ConfigFlow (ChatAssistantConfigFlow) und OptionsFlow
       (ChatAssistantOptionsFlow) inkl. data_description für card/card_view in
-      strings.json und translations/ (de/en). Die Gruppe Türassistent
+      strings.json und translations/ (de/en). Die Ortsauswahl kommt ohne
+      Dashboard-Zahl aus und behält eine bestehende Seite standardmäßig bei.
+      Die Statuszeilen im Optionsmenü verwenden die Sprache aus dem Flow
+      oder dem angemeldeten Konto, ersatzweise die Serversprache.
+      Die Gruppe Türassistent
       bündelt Klingelprofile, klassische KI an der Station und eigene
       autonome Abläufe. Besuchstexte und Telegram-Daten bleiben im privaten
       Store chatassistant.door, Abläufe in chatassistant.door_flows.

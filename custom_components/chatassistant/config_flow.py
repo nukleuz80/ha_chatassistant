@@ -16,9 +16,12 @@ else:
     import voluptuous as vol
 
 from homeassistant import config_entries
+from homeassistant.components.frontend.storage import async_user_store
+from homeassistant.components.http.const import KEY_HASS_USER
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import section
+from homeassistant.helpers.http import current_request
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
@@ -135,6 +138,7 @@ from .messenger.whatsapp_waha import WahaClient, async_test_connection
 from .phonebook import async_test_carddav, async_test_login
 from .push import phone_targets
 from .telephony import async_test_app
+from .translation import normalize_language
 from .websocket_xplora import async_xplora_message_entries, async_xplora_thread_name
 
 _LOGGER = logging.getLogger(__name__)
@@ -1004,11 +1008,26 @@ class ChatAssistantOptionsFlow(
             for section, states in sections.items()
         }
 
+    async def _async_menu_language(self) -> str:
+        """Prefer the flow language, then the signed-in user's frontend locale."""
+        if language := normalize_language(self.context.get("language")):
+            return language
+        # HA's options HTTP endpoint can start the flow with an empty context.
+        request = current_request.get()
+        if request is not None and (user := request.get(KEY_HASS_USER)):
+            store = await async_user_store(self.hass, user.id)
+            locale = store.data.get("language")
+            if isinstance(locale, Mapping):
+                locale = locale.get("language")
+            if language := normalize_language(locale):
+                return language
+        return str(self.hass.config.language)
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Show the init menu."""
-        language = str(self.context.get("language") or self.hass.config.language)
+        language = await self._async_menu_language()
         translations = await async_get_translations(
             self.hass, language, "common", [DOMAIN]
         )

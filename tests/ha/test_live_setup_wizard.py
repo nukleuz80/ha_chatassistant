@@ -69,6 +69,16 @@ async def test_remote_step_sections_store_flat(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
 
 
+def test_card_placement_translations() -> None:
+    """Placement works for any dashboard count and labels the safe default."""
+    for name in ("strings.json", "translations/de.json", "translations/en.json"):
+        catalog = _load(name)
+        for flow in ("config", "options"):
+            assert "{count}" not in catalog[flow]["step"]["card"]["description"]
+        choices = catalog["selector"]["card_place"]["options"]
+        assert choices["panel_keep"] and choices["panel_keep"] != choices["panel_off"]
+
+
 def test_sections_translated_everywhere() -> None:
     """Each section and each of its fields has a label in every language file."""
     source = (COMPONENT / "config_flow.py").read_text(encoding="utf-8")

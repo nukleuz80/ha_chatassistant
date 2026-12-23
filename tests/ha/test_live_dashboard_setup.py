@@ -54,6 +54,7 @@ async def test_card_placement(hass: HomeAssistant, hass_ws_client: Any) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["step_id"] == "card", result
+    assert result["data_schema"]({})["place"] == "panel"
     values = [o["value"] for o in result["data_schema"].schema["place"].config["options"]]
     assert values == ["panel", "dash:haus-tablet", "none"], values
 
@@ -98,6 +99,13 @@ async def test_card_placement(hass: HomeAssistant, hass_ws_client: Any) -> None:
     panel = hass.data[DATA_PANELS]["chatassistant-app"]
     assert panel.sidebar_title == "ChatAssistant"
     assert panel.config["_panel_custom"]["name"] == "chatassistant-panel"
+
+    # Confirming the default must leave the existing page untouched.
+    res = await options({})
+    assert res["type"] is FlowResultType.ABORT
+    assert res["reason"] == "card_unchanged"
+    assert entry.options["sidebar_panel"] is True
+    assert hass.data[DATA_PANELS]["chatassistant-app"] is panel
 
     res = await options({"place": "panel_off"})
     await hass.async_block_till_done()
