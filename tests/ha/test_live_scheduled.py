@@ -6,13 +6,18 @@ fails, a missed message after a long downtime, and the stored data.
 """
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
+import logging
 from typing import Any
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
+import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from test_live_media import FakeModule, _setup
 
 from custom_components.chatassistant.messenger.base import MessengerError
+from custom_components.chatassistant.runtime_data import require_runtime_data
 from custom_components.chatassistant.scheduled import MAX_TRIES, RETRY_DELAY
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -132,6 +137,86 @@ async def test_schedule_send_change_cancel(
     assert first["id"]  # ids are handed out
 
 
+@pytest.mark.parametrize("action", ["cancel", "postpone", "send_now"])
+async def test_schedule_rechecks_batch(
+    hass: HomeAssistant, hass_ws_client: Any, freezer: Any, action: str
+) -> None:
+    """A later item can change while the first delivery awaits the gateway."""
+    module, _ = await _prepare(hass, hass_ws_client)
+    scheduled = require_runtime_data(hass).scheduled
+    due = dt_util.utcnow() + timedelta(seconds=10)
+    scheduled.add("fake", "c1", "", "first", due, None)
+    second = scheduled.add("fake", "c2", "", "second", due, None)
+    send = module.async_send_text
+
+    async def deliver(chat_id: str, text: str, reply_to: str | None) -> dict[str, Any]:
+        if chat_id == "c1":
+            if action == "cancel":
+                assert scheduled.cancel(second["id"])
+            elif action == "postpone":
+                scheduled.update(second["id"], None, due + timedelta(hours=1))
+            else:
+                await scheduled.async_send_now(second["id"])
+        return await send(chat_id, text, reply_to)
+
+    with patch.object(module, "async_send_text", side_effect=deliver):
+        await _tick(hass, freezer, 11)
+    expected = [("c2", "second")] if action == "send_now" else []
+    assert module.sent == [*expected, ("c1", "first")]
+    if action == "postpone":
+        await _tick(hass, freezer, 3600)
+        assert module.sent == [("c1", "first"), ("c2", "second")]
+
+
+@pytest.mark.parametrize(
+    "start",
+    ["2026-03-29T00:59:40Z", "2026-10-25T00:59:40Z", "2026-12-31T22:59:40Z"],
+    ids=["spring", "autumn", "new-year"],
+)
+async def test_schedule_retry_waits_for_each_message(
+    hass: HomeAssistant, hass_ws_client: Any, freezer: Any, start: str
+) -> None:
+    """Keep independent retry deadlines across local clock and year changes."""
+    freezer.move_to(datetime.fromisoformat(start))
+    module, _ = await _prepare(hass, hass_ws_client)
+    scheduled = require_runtime_data(hass).scheduled
+    now = dt_util.utcnow()
+    module.fail = 2
+    for chat_id, delay in (("c1", 10), ("c2", 30)):
+        due = (now + timedelta(seconds=delay)).astimezone(ZoneInfo("Europe/Berlin"))
+        scheduled.add("fake", chat_id, "", "test", due, None)
+    await _tick(hass, freezer, 10)
+    await _tick(hass, freezer, 20)
+    assert module.sent == []
+    assert [item["tries"] for item in scheduled.items()] == [1, 1]
+    await _tick(hass, freezer, RETRY_DELAY - 20)
+    assert module.sent == [("c1", "test")]
+    await _tick(hass, freezer, 20)
+    assert module.sent == [("c1", "test"), ("c2", "test")]
+
+
+async def test_schedule_failure_privacy(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    freezer: Any,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Neither retry nor permanent failure may log chat names or response bodies."""
+    module, _ = await _prepare(hass, hass_ws_client)
+    scheduled = require_runtime_data(hass).scheduled
+    item = scheduled.add("fake", "c1", "private-chat", "test", dt_util.utcnow(), None)
+    error = MessengerError("HTTP 503 private-body https://example.org/private-path")
+    with (
+        caplog.at_level(logging.DEBUG, logger=type(scheduled).__module__),
+        patch.object(module, "async_send_text", side_effect=error),
+    ):
+        await _tick(hass, freezer, 1)
+        failed = await scheduled.async_send_now(item["id"])
+    assert failed["status"] == "failed"
+    assert "private-" not in caplog.text
+    assert "private-path" not in failed["error"]
+
+
 async def test_schedule_retries_then_fails(
     hass: HomeAssistant, hass_ws_client: Any, freezer: Any
 ) -> None:
@@ -163,7 +248,13 @@ async def test_schedule_retries_then_fails(
     assert module.sent[-1] == ("c1", "Klappt nie")
 
 
-async def test_schedule_missed_after_downtime(hass: HomeAssistant, hass_storage: dict[str, Any], hass_ws_client: Any) -> None:
+async def test_schedule_missed_after_downtime(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    hass_ws_client: Any,
+    freezer: Any,
+) -> None:
+    """Keep the clock still until the fake module is registered after setup."""
     now = dt_util.utcnow().timestamp()
     base = {"module": "fake", "chat_id": "c1", "chat_name": "Oma", "created": now - 90000, "user_id": None, "status": "pending", "tries": 0, "error": None, "finished": None}
     hass_storage["chatassistant.scheduled"] = {
@@ -175,8 +266,7 @@ async def test_schedule_missed_after_downtime(hass: HomeAssistant, hass_storage:
         ]},
     }
     module, ws = await _prepare(hass, hass_ws_client)
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=2))
-    await hass.async_block_till_done()
+    await _tick(hass, freezer, 2)
     assert module.sent == [("c1", "Etwas spät")]
     items = (await ws.cmd("chatassistant/messenger/scheduled"))["result"]["items"]
     assert [(i["id"], i["status"], i["error"]) for i in items] == [("old", "failed", "missed")]

@@ -17,13 +17,14 @@ import uuid
 
 from homeassistant.components import persistent_notification
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.helpers.event import async_call_later, async_track_point_in_utc_time
+from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import SCHEDULED_STORE_KEY
 from .flush_store import FlushableStore
 from .messenger.base import MessengerError
+from .privacy import redact_sensitive_text
 
 if TYPE_CHECKING:
     from .messenger import MessengerHub
@@ -51,7 +52,6 @@ class ScheduledMessages:
         )
         self._items: list[dict[str, Any]] = []
         self._unsub: CALLBACK_TYPE | None = None
-        self._retry: CALLBACK_TYPE | None = None
         self._loaded = False
         self._running = False
         self._sending: set[str] = set()
@@ -83,12 +83,11 @@ class ScheduledMessages:
 
     @callback
     def async_stop(self) -> None:
-        """Stop the timers and cancel running delivery tasks (entry unload)."""
+        """Stop the timer and cancel running delivery tasks (entry unload)."""
         self._running = False
-        for unsub in (self._unsub, self._retry):
-            if unsub is not None:
-                unsub()
-        self._unsub = self._retry = None
+        if self._unsub is not None:
+            self._unsub()
+            self._unsub = None
         for task in list(self._tasks):
             if not task.done():
                 task.cancel()
@@ -172,6 +171,7 @@ class ScheduledMessages:
             item["due"] = due_ts
         if text is not None:
             item["text"] = text
+        item.pop("retry_at", None)
         item.update(status="pending", tries=0, error=None, finished=None)
         self._save()
         self._arm()
@@ -182,6 +182,7 @@ class ScheduledMessages:
         item = self._find(item_id)
         item["status"] = "pending"
         await self._async_send(item, final=True)
+        self._arm()
         return dict(item)
 
     def _find(self, item_id: str) -> dict[str, Any]:
@@ -197,7 +198,11 @@ class ScheduledMessages:
             self._unsub = None
         if not self._running:
             return
-        pending = [i["due"] for i in self._items if i["status"] == "pending"]
+        pending = [
+            item.get("retry_at", item["due"])
+            for item in self._items
+            if item["status"] == "pending" and item["id"] not in self._sending
+        ]
         if not pending:
             return
         when = dt_util.utc_from_timestamp(max(min(pending), time.time() + 0.5))
@@ -209,10 +214,14 @@ class ScheduledMessages:
         self._spawn(self._async_run_due())
 
     async def _async_run_due(self) -> None:
-        now = time.time()
-        due = [i for i in self._items if i["status"] == "pending" and i["due"] <= now + 0.5]
-        for item in due:
-            await self._async_send(item, final=False)
+        for item in list(self._items):
+            # A previous delivery may have yielded to cancel, update or send_now.
+            if (
+                item["status"] == "pending"
+                and item.get("retry_at", item["due"]) <= time.time()
+                and item in self._items
+            ):
+                await self._async_send(item, final=False)
         self._arm()
 
     async def _async_send(self, item: dict[str, Any], final: bool) -> None:
@@ -226,12 +235,13 @@ class ScheduledMessages:
             )
         except (MessengerError, TimeoutError, OSError) as err:
             item["tries"] = int(item.get("tries") or 0) + 1
-            item["error"] = str(err) or type(err).__name__
+            item["error"] = redact_sensitive_text(err) or type(err).__name__
             if final or item["tries"] >= MAX_TRIES:
+                item.pop("retry_at", None)
                 self._failed(item)
             else:
-                _LOGGER.debug("Scheduled message %s: retry (%s)", item["id"], err)
-                self._schedule_retry()
+                _LOGGER.debug("Scheduled message retry (%s)", type(err).__name__)
+                item["retry_at"] = time.time() + RETRY_DELAY
             self._save()
             return
         finally:
@@ -242,28 +252,10 @@ class ScheduledMessages:
             self._hub.emit({"type": "sent", "module": item["module"], "message": sent})
         self._save()
 
-    def _schedule_retry(self) -> None:
-        if self._retry is not None or not self._running:
-            return
-
-        @callback
-        def _again(_now: datetime) -> None:
-            self._retry = None
-            self._spawn(self._async_retry())
-
-        self._retry = async_call_later(self._hass, RETRY_DELAY, _again)
-
-    async def _async_retry(self) -> None:
-        for item in [i for i in self._items if i["status"] == "pending" and i.get("tries")]:
-            await self._async_send(item, final=False)
-
     def _failed(self, item: dict[str, Any]) -> None:
         item["status"] = "failed"
         item["finished"] = time.time()
-        _LOGGER.warning(
-            "Scheduled %s message to %s could not be sent: %s",
-            item["module"], item["chat_name"], item["error"],
-        )
+        _LOGGER.warning("Scheduled %s message could not be sent", item["module"])
         persistent_notification.async_create(
             self._hass,
             f"Die geplante Nachricht an **{item['chat_name']}** ({item['module']}) "

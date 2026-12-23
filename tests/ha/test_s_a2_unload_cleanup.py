@@ -58,6 +58,7 @@ async def test_setup_unload_restores_listeners_and_session_continuity(
         None,
     )
     assert sched._unsub is not None
+    cancel_timer = sched._unsub = MagicMock(wraps=sched._unsub)
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
@@ -66,7 +67,7 @@ async def test_setup_unload_restores_listeners_and_session_continuity(
     assert runtime.transcriber._unsub_messages is None
     assert runtime.transcriber._tasks == set()
     assert sched._unsub is None
-    assert sched._retry is None
+    cancel_timer.assert_called_once_with()
     assert sched._tasks == set()
     assert runtime.weekly_review is None
 

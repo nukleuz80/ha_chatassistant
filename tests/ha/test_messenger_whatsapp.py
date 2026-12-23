@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Coroutine
 import json
+import logging
 from time import time
 from typing import Any, Self
 from unittest.mock import AsyncMock, MagicMock, call, patch
@@ -706,6 +707,29 @@ def connected_waha() -> ConnectedWaha:
     request = AsyncMock(return_value={})
     mod._client.request = request
     return mod, hub, request
+
+
+async def test_waha_handshake_error_privacy(caplog: pytest.LogCaptureFixture) -> None:
+    """The socket URL in a handshake error contains the gateway API key."""
+    mod, _ = _make_module()
+    gateway = MagicMock()
+    gateway.request.return_value = _FakeWahaResp(200, json_data={"status": "WORKING"})
+    info = MagicMock(real_url="wss://example.org/ws?x-api-key=test-secret")
+    gateway.ws_connect.side_effect = aiohttp.WSServerHandshakeError(
+        info, (), status=503, message="Unavailable"
+    )
+
+    async def stop(delay: float) -> None:
+        mod._stopping = True
+
+    with (
+        caplog.at_level(logging.DEBUG, logger=whatsapp_waha.__name__),
+        patch.object(whatsapp_waha, "async_get_clientsession", return_value=gateway),
+        patch.object(whatsapp_waha.asyncio, "sleep", stop),
+    ):
+        await mod._run()
+    assert "WAHA event connection lost" in caplog.text
+    assert "test-secret" not in caplog.text
 
 
 async def test_waha_socket_error_reconnects_until_stopped() -> None:
