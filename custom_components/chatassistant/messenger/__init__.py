@@ -58,6 +58,7 @@ from .base import (
     telegram_channel,
 )
 from .read_markers import ReadMarkers
+from .unread import UnreadCounter
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -113,6 +114,7 @@ class MessengerHub:
         self.stats = MessageStats(hass)
         self.archive = MessageArchive(hass)
         self.read_markers = ReadMarkers(hass)
+        self.unread = UnreadCounter(self)
         self.send_typing = False
         self._typing: OrderedDict[tuple[str, str], _TypingActivity] = OrderedDict()
         self._presence: OrderedDict[tuple[str, str], _PresenceActivity] = OrderedDict()
@@ -903,6 +905,7 @@ class MessengerHub:
                 )
             self._start_tasks.add(task)
             task.add_done_callback(self._start_tasks.discard)
+        self.unread.start()
 
     async def _async_start_module(self, module: MessengerModule) -> None:
         try:
@@ -923,6 +926,8 @@ class MessengerHub:
         tasks = [t for t in self._start_tasks if not t.done()]
         for task in tasks:
             task.cancel()
+        if unread_task := self.unread.stop():
+            tasks.append(unread_task)
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
         self._start_tasks.clear()

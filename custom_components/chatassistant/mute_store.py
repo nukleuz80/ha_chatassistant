@@ -52,6 +52,7 @@ class UserMuteStore:
         self._users: dict[str, dict[str, dict[str, float | None]]] = {}
         self.loaded = False
         self.on_change: Callable[[str], None] | None = None
+        self._listeners: set[Callable[[], None]] = set()
         self._timer: CALLBACK_TYPE | None = None
 
     @staticmethod
@@ -94,6 +95,21 @@ class UserMuteStore:
             self._timer()
             self._timer = None
 
+    @callback
+    def async_listen(self, listener: Callable[[], None]) -> CALLBACK_TYPE:
+        """Observe changes alongside the existing per-user station callback."""
+        if self._timer is None:
+            # The loaded store survives entry reload, its expiry timer does not.
+            self._expire()
+        self._listeners.add(listener)
+        return lambda: self._listeners.discard(listener)
+
+    def _notify(self, uid: str) -> None:
+        if self.on_change:
+            self.on_change(uid)
+        for listener in tuple(self._listeners):
+            listener()
+
     def _arm_timer(self) -> None:
         self.async_stop()
         now = dt_util.utcnow().timestamp()
@@ -135,9 +151,8 @@ class UserMuteStore:
         self._arm_timer()
         if changed_users:
             self._save()
-            if self.on_change:
-                for uid in changed_users:
-                    self.on_change(uid)
+            for uid in changed_users:
+                self._notify(uid)
 
     def set_mute(
         self,
@@ -163,8 +178,7 @@ class UserMuteStore:
             entries[target_key] = mute_until(duration)
         self._arm_timer()
         self._save()
-        if self.on_change:
-            self.on_change(uid)
+        self._notify(uid)
         return self.list_for(user_id)
 
     def is_muted(self, user_id: str | None, kind: str, target: str) -> bool:

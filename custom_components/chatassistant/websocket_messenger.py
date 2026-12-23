@@ -2160,6 +2160,33 @@ async def ws_new_chat(
 
 
 @ws_decorators.websocket_command(
+    {vol.Required("type"): "chatassistant/messenger/subscribe_unread"}
+)
+@ws_decorators.require_admin
+@callback
+def ws_subscribe_unread(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Stream only changes to this administrator's unread total."""
+    hub = _hub(hass)
+    if connection.user is None:
+        raise Unauthorized
+    last: int | None = None
+
+    @callback
+    def forward(total: int) -> None:
+        nonlocal last
+        if total != last:
+            last = total
+            connection.send_message(event_message(msg["id"], {"total": total}))
+
+    connection.send_result(msg["id"])
+    connection.subscriptions[msg["id"]] = hub.unread.subscribe(
+        connection.user.id, forward
+    )
+
+
+@ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/messenger/subscribe"}
 )
 @_admin_or_child
@@ -2517,6 +2544,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_new_chat,
         ws_contacts,
         ws_subscribe,
+        ws_subscribe_unread,
         ws_typing,
         ws_schedule,
         ws_scheduled,
