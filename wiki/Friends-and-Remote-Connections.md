@@ -1,6 +1,6 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Freunde-und-Remote-Verbindungen)
 
-All ways to call beyond your local network: **Friends** (other Home Assistants), anonymous **Room-Code** (no HA URL needed), and **Multi-Provider Federation**.
+All ways to call beyond your local network: **Friends** (other Home Assistants), **Room-Code** (no HA URL needed), and **Multi-Provider Federation**.
 
 ## Comparison: Which Method Should You Use?
 

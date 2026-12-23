@@ -1,6 +1,6 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Friends-and-Remote-Connections)
 
-Alle Möglichkeiten, über das eigene Heimnetz hinaus zu telefonieren: **Freunde** (andere Home Assistants), anonymer **Raum-Code** (ohne eigenes HA) und **Multi-Provider Federation**.
+Alle Möglichkeiten, über das eigene Heimnetz hinaus zu telefonieren: **Freunde** (andere Home Assistants), **Raum-Code** (ohne eigenes HA) und **Multi-Provider Federation**.
 
 ## Überblick: Welcher Weg passt zu wem?
 
