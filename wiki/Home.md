@@ -1,8 +1,8 @@
 # ChatAssistant Wiki
 
-ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale und Messenger für Home Assistant. Im Dashboard kannst du anrufen und chatten, sehen, wer vor der Tür steht, und Festnetz, Messenger-Konten oder eine Xplora-Uhr einbinden.
+ChatAssistant ist Video-Gegensprechanlage, Türklingelzentrale, Babyphone und Messenger für Home Assistant. Ruf an und chatte von Dashboard zu Dashboard, sieh, wer vor der Tür steht, und binde Festnetz (SIP oder FRITZ!Box), WhatsApp, Telegram, Signal, Matrix, Discord oder eine Xplora-Uhr ein.
 
-ChatAssistant is a video and voice intercom, doorbell console and messenger for Home Assistant. Call or chat from your dashboard, see who is at the door, and connect your landline, messenger accounts or an Xplora watch.
+ChatAssistant is a video intercom, doorbell console, baby monitor and messenger for Home Assistant. Call or chat between dashboards, see who is at the door, and connect your landline (SIP or FRITZ!Box), WhatsApp, Telegram, Signal, Matrix, Discord or an Xplora watch.
 
 **Funktionswünsche sind ausdrücklich willkommen!** Fehlt dir etwas in ChatAssistant? [Eröffne ein neues Issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) und erzähl uns, was dir helfen würde.
 
