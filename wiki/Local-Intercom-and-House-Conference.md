@@ -78,7 +78,7 @@ During any call (intercom, house conference, friend/partner, or room code), the 
 | :--- | :--- | :--- |
 | **Own Home Assistant** | **20 MB** | `/config/chatassistant/call_media/`, auto-deleted after **24 hours** |
 | **Partner / Friend (HA)** | **8 MB** | Sent inline over the paired HTTPS connection |
-| **Anonymous Room-Code** | **1.5 MB** | Transferred over the P2P data channel |
+| **Room code** | **1.5 MB** | Sent encrypted through the public broker `0.peerjs.com` |
 
 Videos and audio clips play right inside the chat bubble with an authenticated download link.
 

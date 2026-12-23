@@ -34,7 +34,7 @@ call sensors directly. You can leave the page open without refreshing it.
 | Entity (EN / DE) | Device Class | Attributes & Notes |
 | :--- | :--- | :--- |
 | `binary_sensor.chatassistant_hub_call_ringing`<br>`binary_sensor.chatassistant_hub_anruf_klingelt` | – | `on` while any station is ringing. Attribute: `ringing_stations`. |
-| `binary_sensor.chatassistant_hub_landline_connected`<br>`binary_sensor.chatassistant_hub_festnetz_verbunden` | `connectivity` | `on` when `addon/telefon` responds and is registered at the FRITZ!Box (`unavailable` when landline is disabled). Attributes: `app_connected`, `registered`, `fritz_reachable`, `fritz_error`, `lines`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`. |
+| `binary_sensor.chatassistant_hub_landline_connected`<br>`binary_sensor.chatassistant_hub_festnetz_verbunden` | `connectivity` | `on` when the phone app is connected and at least one SIP line is registered (`unavailable` when landline is disabled). Attributes: `app_connected`, `registered`, `fritz_reachable`, `fritz_error`, `lines`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`. |
 | `binary_sensor.chatassistant_hub_<name>_online` | `connectivity` | One per HA friend; checked every 5 min. Attributes: `last_seen`, `last_talked`, `in_call`, `shared`. **Personal friends start disabled** and can be enabled under *Settings → Entities*. Room friends have no online sensor. |
 
 ## Switches

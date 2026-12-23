@@ -5,8 +5,8 @@ Haushaltsweites Anrufbuch, Statistik-Reiter, Messenger-Zähler, Push aufs Handy 
 ## 1. Anrufbuch & Reiter „Statistik“
 
 * **Zentral in Home Assistant:** Jeder Anruf (lokal, Rundruf, Hauskonferenz, Freunde, Raum-Code, Festnetz) wird mit Teilnehmern, Klingel- und Gesprächsdauer sowie Status (*Angenommen*, *Verpasst*, *Abgelehnt*) gespeichert (`.storage/chatassistant.call_log`, max. **10.000 Einträge**).
-* **Synchron auf allen Geräten:** Der Reiter **Anrufe** nutzt den zentralen Verlauf entsprechend der gewählten Sichtbarkeit. Frühere lokale Browser-Verläufe können einmalig übernommen werden.
-* **Sichtbarkeit & Aufbewahrung:** Einstellbar unter *Konfigurieren → 🔒 Datenschutz & Statistik → Anrufbuch & Statistik* (Standard: **90 Tage**, `0` = unbegrenzt; Sichtbarkeit: *Nur eigene Anrufe* oder *Alle im Haushalt* – Administratoren sehen immer alle, mit Umschalter „Ich / Haushalt“).
+* **Synchron auf allen Geräten:** Der Reiter **Anrufe** nutzt den zentralen Verlauf entsprechend der gewählten Sichtbarkeit. Alte Verläufe aus dem Browser übernimmt die Karte einmalig (bis zu 200 Einträge).
+* **Sichtbarkeit & Aufbewahrung:** Einstellbar unter *Konfigurieren → 🔒 Datenschutz & Statistik → Anrufbuch & Statistik* (Standard: **90 Tage**, `0` = unbegrenzt; Sichtbarkeit: *Nur eigene Anrufe* oder *Alle im Haushalt* – Administratoren sehen immer alle, mit Umschalter „Ich / Haushalt“). **Festnetzanrufe sehen immer alle im Haushalt**, auch bei *Nur eigene Anrufe*.
 * **Statistik-Reiter:** Gesprächszeit im Vergleich zum Vorzeitraum, Anrufe, Verpasste, Annahmequote, Rangliste *„Mit wem du sprichst“* (mit direktem Anruf-Knopf), Verlauf pro Tag/Monat, Heatmap Wochentag × Uhrzeit, Anrufarten, Geräte, Rekorde und *„Lange nicht gesprochen“* (> 14 Tage). Pro Gerät unter **⚙️ Einstellungen** ausblendbar.
 
 ## 2. Messenger-Zähler & Statistik-Sensoren

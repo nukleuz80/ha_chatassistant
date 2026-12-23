@@ -73,7 +73,7 @@ Find optional modules under **Settings → Devices & services → ChatAssistant 
 | Goal | Method | Guide |
 | :--- | :--- | :--- |
 | **Friends with Home Assistant** | **Chat → Friends → Add → Create invitation code**. Choose visibility under **For whom?** and share the one-time PIN separately from the code or QR code. | [Friends & Remote Connections](Friends-and-Remote-Connections#friends-other-home-assistants) |
-| **Connection by room code** | **⚙️ Settings → Friends & remote → Room code → Set up**. Tap **New** to generate a code, then select **Copy invitation** and **Save & connect**. | [Friends & Remote Connections](Friends-and-Remote-Connections#anonymous-room-code--magic-invite) |
+| **Connection by room code** | **⚙️ Settings → Friends & remote → Room code → Set up**. Tap **New** to generate a code, then select **Copy invitation** and **Save & connect**. | [Friends & Remote Connections](Friends-and-Remote-Connections#room-code--magic-invite) |
 | **FRITZ!Box Landline** | Set up and start **Telefon (ChatAssistant)**. Under **Configure → 📞 Phone**, enable **Use the landline** and enter the secret. Then open **Phone**. | [Landline via FRITZ!Box](Landline-via-FRITZBox) |
 | **Xplora watch** | Connect HA Xplora Watch and open **Xplora** as an administrator. Manage access under **Configure → 💬 Messengers → Xplora sharing**. | [Xplora watch](Xplora-Watch) |
 | **Telegram / WhatsApp / Signal / Matrix / Discord** | Under **Configure**, select the corresponding entry under **💬 Messengers** and enable the module. | [Messenger Modules](Messenger-Modules) |

@@ -12,7 +12,7 @@ All layout modes, YAML options, tabs, audio/video settings, and call controls of
 | `station_name` | String | Device name | Default station name for devices without a manual name (`✏️`) |
 | `station_id` | String | auto | Fixed station ID for this card |
 | `door_entity` | String | – | Door opener entity (`lock.*`, `button.*`, `switch.*`) |
-| `room_id` | String | – | Fixed anonymous room code for this card |
+| `room_id` | String | – | Fixed room code for this card |
 | `room_name` | String | – | Display name of the room partner |
 | `transcription` | String | `auto` | Override caption mode for this card (`auto`, `ha`, `browser`, `off`) |
 | `show_chats` | Boolean | `true` | Set `false` to hide all messenger tabs on this card |
@@ -33,7 +33,7 @@ door_entity: lock.front_door
 
 ### 2. Full Intercom Console (`layout: detail`)
 
-Standard WashData / Bubble Card Pro style view with all tabs.
+Default view with all available tabs.
 
 ```yaml
 type: custom:chatassistant-card
@@ -175,7 +175,7 @@ A proxy or service may impose lower limits unknown to the card.
 
 * **Quiet mode (⚙️ → Quiet):** Calls still appear on screen without ringtone, Echo announcement, or push sound (`1h`, `8h`, `until 7 am`, `until turned off`). See [Call Log, Statistics & Push](Call-Log-Statistics-and-Push).
 * **Do Not Disturb (DND):** Declines calls and skips the station during ring-all — also supports timed durations (`1h`, `8h`, `until 7 am`, `until turned off`).
-* **Your addresses (⚙️):** Lists all detected Home Assistant URLs with one-tap copy (Nabu Casa, Tailscale MagicDNS/100.x/serve/funnel, Cloudflare Tunnel, DuckDNS, HA network URLs, plus custom entries from *Configure → 🌍 Friends & remote access*). Visible to your own Home Assistant users only.
+* **Your addresses (⚙️):** Lists all detected Home Assistant URLs with one-tap copy (Nabu Casa, Tailscale MagicDNS/100.x/serve/funnel, Cloudflare Tunnel, DuckDNS, HA network URLs, plus custom entries from *Configure → 🌍 Friends & remote access*). Only administrators can see this overview.
 
 ## Troubleshoot
 

@@ -41,7 +41,7 @@ ChatAssistant folgt den Prinzipien **Privacy by Design** und **Privacy by Defaul
 | :--- | :--- | :--- | :--- |
 | **Lokale Gegensprechanlage & Hauskonferenz** | Stations-ID, Gerätename, optional Benutzername, Status (`idle`/`dnd`/`ringing`/`connected`), WebRTC-SDP/ICE-Kandidaten, verschlüsselte 1:1-Chats/Medien | Echtzeit-Kommunikation im Haushalt | Art. 6 Abs. 1 lit. b / f (Nutzung der Hauskommunikation) bzw. lit. a (Einwilligung bei Kamera/Mikrofon) |
 | **Freunde (HA ↔ HA)** | Freundesname, verschlüsselte Ziel-URL, 256-Bit-Geheimnis, `last_talked`, optional Erreichbarkeitsstatus | Verschlüsselte Signalisierung zwischen zwei berechtigten HA-Haushalten | Art. 6 Abs. 1 lit. a (Einwilligung durch Einladungsaustausch) |
-| **Anonymer Raum-Code** | Temporäre Raum-ID / Peer-ID, WebRTC-SDP/ICE | Kommunikation ohne Austausch von HA-URLs oder Portfreigaben | Art. 6 Abs. 1 lit. a (aktive Teilnahme am Raum) |
+| **Raum-Code** | Temporäre Raum-ID / Peer-ID, WebRTC-SDP/ICE | Kommunikation ohne Austausch von HA-URLs mit der Gegenseite oder Portfreigaben | Art. 6 Abs. 1 lit. a (aktive Teilnahme am Raum) |
 | **Besucher-Schnappschüsse** | JPEG-Standbild aus dem Videostream | Nachweis verpasster/angenommener Türklingel-Kontakte | Art. 6 Abs. 1 lit. f (berechtigtes Interesse Haussicherheit) bzw. lit. a |
 | **Türklingel-Liveoverlay** | Klingelzeitpunkt sowie bestehende Kamera-/Bildzustände, die verbundene Stationen abrufen | Sofortige lokale Ansicht und optional bestätigtes Öffnen | Art. 6 Abs. 1 lit. f (berechtigtes Interesse Haussicherheit) bzw. lit. a; es entsteht kein neues Audio-/Videoarchiv |
 | **Live-Transkription & Protokolle (`CC`)** | Gesprochene/erkannte Textzeilen, Zeitstempel, Teilnehmernamen | Barrierefreiheit, Gesprächsnotiz und optionale KI-Zusammenfassung | Art. 6 Abs. 1 lit. a (**explizite beidseitige Zustimmung**) |
@@ -68,8 +68,8 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
    * **STUN/TURN-Server sehen die öffentliche IP-Adresse** der verbindenden Endgeräte (IP-Adressen sind personenbezogene Daten).
    * Bei Verwendung von `stun:stun.l.google.com:19302` (Google LLC, USA) oder `stun:stun.cloudflare.com:3478` (Cloudflare) erfolgt eine Anfrage an externe Server (Drittlandbezug USA, ggf. EU-US Data Privacy Framework).
    * Für maximale Datensparsamkeit empfiehlt sich der Betrieb eines eigenen **`coturn`**-Servers (mit zeitlich auf 12 Stunden begrenzten `use-auth-secret`-Zugangsdaten) und die Deaktivierung externer STUN-Server für lokale Gespräche.
-3. **Anonymer Raum-Code (`0.peerjs.com`):**
-   * Bei Nutzung des Raum-Codes werden Peer-IDs und Verbindungs-Metadaten (inkl. IP-Adresse) ausschließlich für den Signalisierungs-Handshake über den öffentlichen Broker `wss://0.peerjs.com/peerjs` ausgetauscht. Medien bleiben mit WebRTC verschlüsselt und können über TURN weitergeleitet werden.
+3. **Raum-Code (`0.peerjs.com`):**
+   * Der öffentliche Broker `wss://0.peerjs.com/peerjs` erhält Raum-Code, Namen, Version, Verbindungsdaten (inkl. IP-Adresse) und über den Browser die Home-Assistant-Adresse, über die die Karte geöffnet wurde. Schnellantworten und geteilte Untertitel können lesbar mitgehen. Auch die Gegenseite kann die IP-Adresse erfahren. Medien bleiben mit WebRTC verschlüsselt und können über TURN weitergeleitet werden.
 4. **Spracherkennung (STT) & KI-Zusammenfassung:**
    * Bei Nutzung lokaler Engines (z. B. **Whisper**, **Ollama**) verlassen keine Sprach- oder Textdaten das Heimnetz.
    * Bei Auswahl Cloud-basierter Assistenten (z. B. Home Assistant Cloud STT, Google AI, OpenAI) werden Audio bzw. Transkripte an den jeweiligen Anbieter übermittelt.
@@ -97,7 +97,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 | **Sprachnachrichten-Abschriften** | `.storage/chatassistant.transcripts` | Max. 3.000 Einträge (Cache) | Nur Admins (Messenger-Reiter) |
 | **Chatmedien** | `/config/chatassistant/call_media/` | Direktchat-Medien als Ciphertext. Automatische Löschung nach **24 Stunden** | Nur angemeldete Benutzer mit unerratbarer ID; bei verschlüsselten Medien Entschlüsselung im Browser |
 | **Direktchat-Verlauf (abschaltbar)** | `.storage/chatassistant.direct_chats` | Max. 200 Nachrichten pro Thread; geschützt via `privacy_key` (oder reiner Browser-E2EE-Ciphertext nach beidseitigem Einverständnis) | Nur eigener HA-Benutzer; pro Thread oder in den Datenschutz-Optionen löschbar |
-| **Anrufbuch** | `.storage/chatassistant.call_log` | Max. 10.000 Einträge; konfigurierbare Aufbewahrungsfrist (Standard 90 Tage) | Konfigurierbar (`own` / `all`); Löschung durch Admin |
+| **Anrufbuch** | `.storage/chatassistant.call_log` | Max. 10.000 Einträge; konfigurierbare Aufbewahrungsfrist (Standard 90 Tage) | Konfigurierbar (`own` / `all`); Festnetzanrufe sehen immer alle Benutzer im Haushalt; Löschung durch Admin |
 | **Messenger-Verlauf / Sessions** | `.storage/chatassistant.telegram_session`, `.matrix_session`, `.discord_session`, `.signal_history`, `.scheduled` | Signal-Cache max. 500 Nachrichten / 300 Chats | Ausschließlich Home-Assistant-Administratoren |
 | **Wochenrückblick** | `.storage/chatassistant.weekly_review` | Letzter Rückblick mit Zusammenfassung und offenen Punkten | Administratoren |
 | **Optionales Messenger-Archiv** | `.storage/chatassistant_archive.sqlite3` | Ab Werk aus. Speicherdauer einstellbar. Archiv kann geleert werden. | Administratoren |
@@ -122,7 +122,7 @@ Beide Beteiligten stimmen der strikten Verschlüsselung neu gespeicherter Direkt
 
 ## 7. Empfehlungen für einen maximal datensparsamen Betrieb
 
-1. **Freunde ohne Klartext-Austausch:** Für höchste Anonymität den **anonymen Raum-Code** nutzen (kein Austausch von Instanz-URLs).
+1. **Freunde ohne Klartext-Austausch:** Mit dem **Raum-Code** erfährt die Gegenseite deine Instanz-URL nicht. Der öffentliche Broker `0.peerjs.com` sieht sie.
 2. **Lokale Verarbeitung bevorzugen:** Für Transkription und KI-Zusammenfassung lokale Engines (z. B. Whisper + Ollama) statt Cloud-Anbietern wählen.
 3. **Eigener TURN-Server:** Für Fernanrufe hinter CGNAT einen eigenen `coturn` mit `turn_secret` betreiben.
 4. **HA-Sicherheit aktivieren:** In Home Assistant `http: ip_ban_enabled: true` aktivieren, um Brute-Force-Versuche automatisch dauerhaft zu sperren.

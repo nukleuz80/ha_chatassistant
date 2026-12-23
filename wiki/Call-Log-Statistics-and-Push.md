@@ -5,15 +5,15 @@ Household call log, statistics tab, optional messenger counter, mobile push noti
 ## 1. Call Log & "Statistik" Tab
 
 * **Stored centrally in Home Assistant:** Every call (intercom, ring-all, house conference, friends, room code, landline) is logged with participants, ring/talk duration, and status (answered, missed, declined) in `.storage/chatassistant.call_log` (max **10,000 records**).
-* **Consistent across all devices:** The **Anrufe** tab stays identical across every tablet, phone, and browser; existing browser histories are migrated once automatically.
-* **Retention & visibility:** Configure under *Configure → 🔒 Privacy & statistics → Call log & statistics* (default retention: **90 days**, `0` = keep forever; visibility: *Own calls only* or *All household calls* — administrators always see everything with an *Me / Household* toggle).
-* **Statistik tab:** Talk time vs. previous period, call counts, missed calls, answer rate, top contacts ranking (with call button), daily/monthly charts, weekday × hour heatmap, call types, devices, records, and "not talked for a while" (> 14 days). Can be hidden per device in **⚙️ Settings**.
+* **Consistent across all devices:** The **Calls** tab uses the central history and follows the visibility you choose. The card imports old browser histories once (up to 200 entries).
+* **Retention & visibility:** Configure under *Configure → 🔒 Privacy & statistics → Call log & statistics* (default retention: **90 days**, `0` = keep forever; visibility: *Own calls only* or *All household calls* — administrators always see everything with a *Me / Household* toggle). **Everyone in the household always sees landline calls**, even with *Own calls only*.
+* **Statistics tab:** Talk time vs. previous period, call counts, missed calls, answer rate, top contacts ranking (with call button), daily/monthly charts, weekday × hour heatmap, call types, devices, records, and "not talked for a while" (> 14 days). Can be hidden per device in **⚙️ Settings**.
 
 ## 2. Messenger Counter & Statistics Sensors
 
 Under *Configure → 🔒 Privacy & statistics → Call log & statistics*, two optional features can be enabled (both off by default):
 
-* **Count messenger messages:** Counts received and sent messages per chat and day across all five messenger modules from the moment it is switched on. Only numbers and chat names are stored — **never message text** (`.storage/chatassistant.message_stats`). Visible to administrators in the **Statistik** tab.
+* **Count messenger messages:** Counts received and sent messages per chat and day across all five messenger modules from the moment it is switched on. Only numbers and chat names are stored — **never message text** (`.storage/chatassistant.message_stats`). Visible to administrators in the **Statistics** tab.
 * **Statistics sensors:** Exposes *Talk time today*, *Talk time this month*, *Calls today*, *Missed calls today* (`last_caller` attribute), and — when the counter is enabled — *Messages today* (`received`, `sent`) on the hub device. Daily sensors reset at midnight.
 
 ## 3. Mobile Push with Reply Buttons

@@ -341,7 +341,7 @@ Der Rückblick fasst gespeicherte Gesprächsprotokolle der letzten sieben Tage a
 | --- | --- | --- |
 | **Anrufbuch führen** (`call_log_enabled`) | An | Speichert Anrufe mit Beteiligten, Zeitpunkt, Dauer und Ergebnis in Home Assistant. Benötigt für den Statistik-Reiter und Push bei verpassten Anrufen. |
 | **Einträge aufbewahren** (`call_log_days`) | 90 Tage | Löscht ältere Einträge automatisch. Bei 0 gibt es keine zeitbasierte Löschung. |
-| **Wer sieht welche Anrufe** (`call_log_visibility`) | **Jeder sieht nur die eigenen Anrufe** | Bestimmt, ob Benutzer nur ihre eigenen oder alle Anrufe sehen. Administratoren sehen immer alle Anrufe. |
+| **Wer sieht welche Anrufe** (`call_log_visibility`) | **Nur eigene Anrufe, dazu alle Festnetzanrufe** | Bestimmt, ob Benutzer nur ihre eigenen oder alle Anrufe sehen. Festnetzanrufe sehen immer alle im Haushalt. Administratoren sehen immer alle Anrufe. |
 | **Messenger-Nachrichten zählen** (`message_stats_enabled`) | Aus | Zählt gesendete und empfangene Nachrichten je Chat und Tag für Telegram, WhatsApp, Signal, Matrix und Discord. Speichert Zähler und Chatnamen. Die Statistik ist für Administratoren sichtbar. |
 | **Statistik-Sensoren** (`stats_sensors`) | Aus | Legt Sensoren für Anrufzeiten und verpasste Anrufe an. Bei aktivierter Nachrichtenzählung gibt es auch einen Sensor für heutige Nachrichten. |
 | **Alle gespeicherten Einträge jetzt löschen** (`call_log_clear`) | Aus | Löscht beim Speichern einmalig das Anrufbuch und die Messenger-Nachrichtenstatistik. |

@@ -23071,7 +23071,7 @@ class ChatAssistantCard extends HTMLElement {
       <div class="ca-set-group">
         <div class="ca-set-row">
           <ha-icon icon="mdi:shield-key-outline"></ha-icon>
-          <div class="ca-set-text"><div>${caT('Raum-Code')}</div><small>${this._roomId ? `${this._escape(this._roomName || caT('Kumpel'))} · ${this._roomPartnerOnline ? caT('verbunden') : (this._roomRelayBroken ? caT('Vermittlung gestört') : caT('wartet'))}` : caT('Anonym mit Freunden verbinden, ohne URL oder IP')}</small></div>
+          <div class="ca-set-text"><div>${caT('Raum-Code')}</div><small>${this._roomId ? `${this._escape(this._roomName || caT('Kumpel'))} · ${this._roomPartnerOnline ? caT('verbunden') : (this._roomRelayBroken ? caT('Vermittlung gestört') : caT('wartet'))}` : caT('Mit Freunden über einen gemeinsamen Code verbinden')}</small></div>
           <button class="chip-btn" id="btnOpenRoomModal">${this._roomId ? caT('Verwalten') : caT('Einrichten')}</button>
         </div>
         ${remote ? `
@@ -24079,7 +24079,7 @@ class ChatAssistantCard extends HTMLElement {
                 <button id="btnCloseRoomModal" class="modal-close" title="${caT('Schließen')}" aria-label="${caT('Schließen')}"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div class="modal-desc">
-                ${caT('Die Verbindung wird anonym über den weltweiten WebRTC-Signaling-Broker (0.peerjs.com) vermittelt. Weder deine Nabu Casa URL noch deine IP-Adresse werden weitergegeben.')}
+                ${caT('Der öffentliche Server 0.peerjs.com vermittelt die Verbindung. Er sieht unter anderem deine IP-Adresse, den Raum-Code, deinen Namen und die Home-Assistant-Adresse, über die du die Karte geöffnet hast. Auch dein Gegenüber kann deine IP-Adresse erfahren. Bild und Ton sind verschlüsselt.')}
               </div>
 
               <div class="form-group">
@@ -28911,7 +28911,7 @@ class ChatAssistantMessenger extends HTMLElement {
     else if (search.loading || !search.loaded) message = caT('Suche läuft …');
     else if (search.error) message = caT('Die globale Suche ist fehlgeschlagen.');
     else if (!search.hits.length) message = caT('Nichts gefunden für „{0}“.', search.query);
-    else message = caT('{0} Treffer', search.hits.length);
+    else message = search.hits.length === 1 ? caT('1 Treffer') : caT('{0} Treffer', search.hits.length);
     if (search.partial) message += ` ${caT('Einige Quellen waren nicht erreichbar.')}`;
     status.textContent = message;
     buttons.setAttribute('aria-busy', String(search.loading));
@@ -29096,7 +29096,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (!search.results.length) return `<div class="hint">${caT('Nichts gefunden für „{0}“.', caEscape(search.query))}</div>`;
     const isImported = !!(this._open && String(this._open.id || '').startsWith('import_'));
     const note = isImported ? `<div class="hint small">${caT('SQLite-Archiv: durchsucht den importierten Chatverlauf.')}</div>` : (this._open && this._open.module === 'whatsapp' ? `<div class="hint small">${caT('WhatsApp: durchsucht die letzten 1000 Nachrichten sowie gespeichertes SQLite-Archiv.')}</div>` : (this._open && this._open.module === 'signal' ? `<div class="hint small">${caT('Signal: durchsucht den hier gespeicherten Verlauf.')}</div>` : (this._open && this._open.module === 'matrix' ? `<div class="hint small">${caT('Matrix: Suche auf dem Server &amp; SQLite-Archiv; verschlüsselte Räume lassen sich nicht auf dem Server durchsuchen.')}</div>` : (this._open && this._open.module === 'discord' ? `<div class="hint small">${caT('Discord: durchsucht die letzten 1000 Nachrichten &amp; SQLite-Archiv.')}</div>` : ''))));
-    return `<div class="hits-count">${caT('{0} Treffer', search.results.length)}</div>` + search.results.map((m, i) => `
+    return `<div class="hits-count">${search.results.length === 1 ? caT('1 Treffer') : caT('{0} Treffer', search.results.length)}</div>` + search.results.map((m, i) => `
       <div class="hit" data-idx="${i}" data-message-id="${caEscape(String(m.id))}" role="button" tabindex="0">
         <div class="row"><span class="name">${caEscape(m.out ? caT('Du') : (m.sender || this._open.name || ''))}</span><span class="time">${this._editedLabel(m)}${caEscape(caMsgTime(m.ts, true))}</span></div>
         <div class="hit-text">${caMsgHighlight(this._msgPreview(m), search.query)}</div>
@@ -32714,12 +32714,12 @@ function caEnTexts() {
     'Nachricht schreiben …': 'Write a message …',
     'Xplora-Integration öffnen': 'Open Xplora integration',
     'Schulzeiten': 'School times',
-    'Für diese Uhr sind keine Schulzeiten hinterlegt.': 'There are no school schedules for this watch.',
-    'Schulzeiten sind für diese Uhr nicht verfügbar.': 'School schedules are not available for this watch.',
-    'Die Schulzeiten konnten nicht geladen werden.': 'Could not load school schedules.',
+    'Für diese Uhr sind keine Schulzeiten hinterlegt.': 'There are no school times for this watch.',
+    'Schulzeiten sind für diese Uhr nicht verfügbar.': 'School times are not available for this watch.',
+    'Die Schulzeiten konnten nicht geladen werden.': 'Could not load school times.',
     'Xplora hat die Änderung nicht bestätigt.': 'Xplora did not confirm the change.',
     'Änderung der Verschlüsselung nicht bestätigt.': 'The encryption change was not confirmed.',
-    'Schulzeit hinzufügen': 'Add school schedule',
+    'Schulzeit hinzufügen': 'Add school time',
     'Erinnerung hinzufügen': 'Add reminder',
     'Das Anlegen konnte nicht bestätigt werden. Aktualisiere vor einem erneuten Versuch die Liste.': 'Creation could not be confirmed. Refresh the list before trying again.',
     'Erinnerungen': 'Reminders',
@@ -33129,7 +33129,7 @@ function caEnTexts() {
     'Gesprächsfenster': 'Call window',
     'ChatAssistant · Aktives Gespräch': 'ChatAssistant · Active call',
     'Zur Karte': 'To the card',
-    'Minimieren': 'Minimize',
+    'Minimieren': 'Minimise',
     'Es klingelt': 'Someone is at the door',
     'Türklingel Kamera': 'Doorbell camera',
     'Weiter ansehen': 'Keep watching',
@@ -33151,7 +33151,7 @@ function caEnTexts() {
     'Kamera-Reiter': 'Camera tab',
     'Kamera-Reiter {0}': 'Camera tab {0}',
     '{0} klingelt': '{0} is ringing',
-    'Türöffner hat nicht reagiert.': 'Door release did not respond.',
+    'Türöffner hat nicht reagiert.': 'Door opener did not respond.',
     'Ton': 'Sound',
     'Tür öffnen': 'Open door',
     'Standbild': 'Still image',
@@ -33217,7 +33217,7 @@ function caEnTexts() {
     'Nicht stören aus': 'Do not disturb off',
     'Dein Kumpel': 'Your buddy',
     '{0} ist nicht mehr im Raum.': '{0} is no longer in the room.',
-    'Diese Seite ist im Raum schon belegt (anderer Tab oder anderes Gerät). Schließe den anderen oder tausche in den Raum-Optionen die Seite.': 'This page is already taken in the room (another tab or device). Close the other one or swap the page in the room options.',
+    'Diese Seite ist im Raum schon belegt (anderer Tab oder anderes Gerät). Schließe den anderen oder tausche in den Raum-Optionen die Seite.': 'This side is already taken in the room (another tab or device). Close the other one or swap sides in the room options.',
     'Die Raum-Vermittlung (0.peerjs.com) leitet gerade keine Nachrichten weiter. Anrufe über den Raum-Code sind im Moment nicht möglich.': 'The room relay (0.peerjs.com) is not forwarding messages right now. Calls via room code are not possible at the moment.',
     '{0} hat die Einladung abgelehnt.': '{0} declined the invitation.',
     '{0} hat nicht geantwortet.': '{0} did not answer.',
@@ -33411,7 +33411,7 @@ function caEnTexts() {
     '{0} probehören': 'Preview {0}',
     'Löschen': 'Delete',
     '{0} löschen': 'Delete {0}',
-    'Noch keine eigenen Töne.': 'No own sounds yet.',
+    'Noch keine eigenen Töne.': 'No custom sounds yet.',
     'Klingelton löschen?': 'Delete ringtone?',
     '„{0}“ verschwindet auf allen Geräten. Wo er gewählt ist, klingelt es danach klassisch.': '“{0}” disappears on all devices. Where it is selected, the classic ring is used instead.',
     'Löschen fehlgeschlagen: {0}': 'Deleting failed: {0}',
@@ -33419,7 +33419,7 @@ function caEnTexts() {
     '„{0}“ wird hochgeladen …': 'Uploading “{0}” …',
     'Die Datei ist zu groß (höchstens 3 MB).': 'The file is too large (at most 3 MB).',
     'Dieses Format kennt der Browser nicht. Nimm MP3, M4A, WAV, OGG oder FLAC.': 'The browser does not know this format. Use MP3, M4A, WAV, OGG or FLAC.',
-    'Es sind schon 40 eigene Töne gespeichert. Lösche erst einen.': '40 own sounds are already saved. Delete one first.',
+    'Es sind schon 40 eigene Töne gespeichert. Lösche erst einen.': '40 custom sounds are already saved. Delete one first.',
     'Die Datei passt nicht.': 'The file does not fit.',
     'Hochladen fehlgeschlagen ({0}).': 'Upload failed ({0}).',
     '„{0}“ ist gespeichert, aber dieser Browser kann es nicht abspielen. Hier klingelt es dann klassisch.': '“{0}” is saved, but this browser cannot play it. The classic ring is used here instead.',
@@ -33627,7 +33627,7 @@ function caEnTexts() {
     'Zurückrufen': 'Call back',
     'Noch keine Festnetz-Anrufe.': 'No landline calls yet.',
     'Im gewählten Kontakt war keine Rufnummer.': 'The chosen contact had no phone number.',
-    'Kontakt konnte nicht übernommen werden.': 'The contact could not be taken over.',
+    'Kontakt konnte nicht übernommen werden.': 'Could not import the contact.',
     'Protokolle ({0})': 'Transcripts ({0})',
     'Telefon ({0})': 'Phone ({0})',
     'Protokolle': 'Transcripts',
@@ -33671,6 +33671,10 @@ function caEnTexts() {
     'Reagiert auf die Akkuwarnung von Xplora.': 'Responds to a low battery alert from Xplora.',
     'Xplora-Uhr ausgeschaltet': 'Xplora watch powered off',
     'Reagiert, wenn die Uhr das Ausschalten meldet.': 'Responds when the watch reports that it powered off.',
+    'Xplora-Uhr eingeschaltet': 'Xplora watch powered on',
+    'Reagiert, wenn die Uhr das Einschalten meldet.': 'Responds when the watch reports that it powered on.',
+    'Xplora-Anruf': 'Xplora call',
+    'Reagiert auf alle Anrufereignisse der Uhr (eingehend/ausgehend).': 'Responds to all call events from the watch (incoming/outgoing).',
     'Neue Xplora-Chat-Nachricht': 'New Xplora chat message',
     'Reagiert auf neue Nachrichten der Uhr beim Abruf des Verlaufs.': 'Responds to new messages from the watch when the history is refreshed.',
     'Xplora-Akkustand unter einer Schwelle': 'Xplora battery below a threshold',
@@ -33856,7 +33860,7 @@ function caEnTexts() {
     'Anzeigen': 'Show',
     'Freunde & Remote': 'Friends & remote',
     'Raum-Code': 'Room code',
-    'Anonym mit Freunden verbinden, ohne URL oder IP': 'Connect with friends anonymously, without URL or IP',
+    'Mit Freunden über einen gemeinsamen Code verbinden': 'Connect with friends using a shared code',
     'Verwalten': 'Manage',
     'Einrichten': 'Set up',
     'Prüfen': 'Check',
@@ -33957,7 +33961,7 @@ function caEnTexts() {
     'Gegensprechanlage öffnen': 'Open intercom',
     'Nachricht an {0} …': 'Message to {0} …',
     'Freunde per Raum-Code': 'Friends via room code',
-    'Die Verbindung wird anonym über den weltweiten WebRTC-Signaling-Broker (0.peerjs.com) vermittelt. Weder deine Nabu Casa URL noch deine IP-Adresse werden weitergegeben.': 'The connection is relayed anonymously via the worldwide WebRTC signalling broker (0.peerjs.com). Neither your Nabu Casa URL nor your IP address is shared.',
+    'Der öffentliche Server 0.peerjs.com vermittelt die Verbindung. Er sieht unter anderem deine IP-Adresse, den Raum-Code, deinen Namen und die Home-Assistant-Adresse, über die du die Karte geöffnet hast. Auch dein Gegenüber kann deine IP-Adresse erfahren. Bild und Ton sind verschlüsselt.': 'The public server 0.peerjs.com sets up the connection. Among other things, it sees your IP address, the room code, your name and the Home Assistant address you used to open the card. The other person can also learn your IP address. Video and audio are encrypted.',
     'Geheimer Raum-Code:': 'Secret room code:',
     'z. B. kumpel-chat-2026': 'e.g. buddy-chat-2026',
     'Zufälligen Code generieren': 'Generate random code',
@@ -33977,7 +33981,7 @@ function caEnTexts() {
     'Klingeltöne auf diesem Gerät': 'Ringtones on this device',
     'Klingelton für Anrufe probehören': 'Preview the ringtone for calls',
     'Klingelton für Festnetz probehören': 'Preview the ringtone for the landline',
-    'Eigene Töne': 'Own sounds',
+    'Eigene Töne': 'Custom sounds',
     'für alle Geräte in diesem Home Assistant': 'for all devices in this Home Assistant',
     'Ton hochladen': 'Upload sound',
     'MP3, M4A, WAV, OGG oder FLAC, höchstens 3 MB.': 'MP3, M4A, WAV, OGG or FLAC, at most 3 MB.',
@@ -34149,6 +34153,7 @@ function caEnTexts() {
     'Signal: durchsucht den hier gespeicherten Verlauf.': 'Signal: searches the history stored here.',
     'Matrix: Suche auf dem Server &amp; SQLite-Archiv; verschlüsselte Räume lassen sich nicht auf dem Server durchsuchen.': 'Matrix: search on the server &amp; SQLite archive; encrypted rooms cannot be searched on the server.',
     'Discord: durchsucht die letzten 1000 Nachrichten &amp; SQLite-Archiv.': 'Discord: searches the last 1000 messages &amp; SQLite archive.',
+    '1 Treffer': '1 result',
     '{0} Treffer': '{0} results',
     'Die Nachricht konnte nicht geladen werden.': 'The message could not be loaded.',
     'Die zitierte Nachricht ist nicht mehr geladen.': 'The quoted message is no longer loaded.',
@@ -34156,7 +34161,7 @@ function caEnTexts() {
     'Kein Messenger aktiv. Einschalten unter Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren.': 'No messenger active. Turn one on under Settings → Devices & services → ChatAssistant → Configure.',
     '{0} verbindet …': '{0} connecting …',
     '{0}: Die Nummer ist noch nicht registriert – bitte in den ChatAssistant-Optionen registrieren oder koppeln.': '{0}: the number is not registered yet – please register or link it in the ChatAssistant options.',
-    '{0}: bitte in den ChatAssistant-Optionen anmelden.': '{0}: please sign in in the ChatAssistant options.',
+    '{0}: bitte in den ChatAssistant-Optionen anmelden.': '{0}: please sign in via the ChatAssistant options.',
     '{0} koppeln': 'Link {0}',
     'Am Handy: {0} → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen, dann diesen Code scannen.': 'On the phone: {0} → Settings → Linked devices → Link a device, then scan this code.',
     'QR-Code wird geladen …': 'Loading QR code …',
@@ -34325,7 +34330,7 @@ function caEnTexts() {
     'Strikte Ende-zu-Ende-Verschlüsselung aktiv': 'Strict end-to-end encryption active',
     'Auf Home Assistant gespeichert (Transport E2EE)': 'Saved on Home Assistant (transport E2EE)',
     'Strikte Verschlüsselung beenden': 'End strict encryption',
-    'Strikte E2EE-Verschlüsselung anfragen': 'Request strict E2EE encryption',
+    'Strikte E2EE-Verschlüsselung anfragen': 'Request strict end-to-end encryption',
     'Chat-Verschlüsselung': 'Chat encryption',
     'Chatverlauf auf Home Assistant löschen': 'Delete chat history on Home Assistant',
     'Chatverlauf löschen': 'Delete chat history',
@@ -34333,7 +34338,7 @@ function caEnTexts() {
     'Neue Nachrichten werden dann wieder normal über Home Assistant gespeichert.': 'New messages will then be stored normally via Home Assistant again.',
     'Beenden': 'End',
     'Strikte Verschlüsselung beendet.': 'Strict encryption ended.',
-    'Strikte E2EE-Verschlüsselung anfragen?': 'Request strict E2EE encryption?',
+    'Strikte E2EE-Verschlüsselung anfragen?': 'Request strict end-to-end encryption?',
     'Nach Zustimmung beider Seiten speichert Home Assistant nur noch Browser-verschlüsselte Nachrichten (für HA selbst nicht lesbar).': 'Once both sides consent, Home Assistant only stores browser-encrypted messages (unreadable to HA itself).',
     'Anfragen': 'Request',
     'Anfrage zur strikten Verschlüsselung gesendet – wird erst nach Zustimmung aktiv.': 'Strict encryption request sent – activates only after consent.',
