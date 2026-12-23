@@ -637,6 +637,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Architecture (after modules)** | Separate cards for users: baby monitor, doorbell, chat cards placed freely in dashboards, on a shared core (station, calls, ring popup only once per device) (Jan 12/23, keep) | Card | 💡 Idea |
 | **P1 – Baby monitor** | Tidy the device list: fold old browser IDs under "Older devices"; window keeps clear of the Dynamic Island (Jan 12/23) | Card + backend | ✅ Done `v1.0.0-rc.27` |
 | **P2 – Baby monitor** | Five new screensavers (part B of #536) | Card | ✅ Done `v1.0.0-rc.28` |
+| **P1 – Baby monitor** | Change the screensaver while the monitor is running, on the nursery device and from the parent device; also change the music right in the control bar of the nursery device (Jan 12/23) | Integration, card | 📋 Planned |
 | **P1 – Bug** | Bug hunt before 1.0.0 (#545): push recipients, landline anonymization, log, damaged call log, cleanup after a failed start | Integration | ✅ Done `v1.0.0-rc.28` |
 | **P2 – Usability** | Unread number in the sidebar for non-administrators with shared Telegram contacts too | Integration | 💡 Idea |
 | **P3 – Technical** | Tests that vary under load: test_search_all (0.05 s limit), test_options_menu_account_language ("frozen router" in CI) | Tests | 📋 Planned |
