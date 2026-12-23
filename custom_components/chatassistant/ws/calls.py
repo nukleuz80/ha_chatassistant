@@ -6,6 +6,7 @@ import asyncio
 import base64
 import binascii
 from collections.abc import Callable
+from hashlib import sha256
 import json
 import logging
 import re
@@ -17,6 +18,7 @@ if TYPE_CHECKING:
 else:
     import voluptuous as vol
 
+from homeassistant.auth.models import TOKEN_TYPE_NORMAL
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components.websocket_api import decorators as ws_decorators
 from homeassistant.components.websocket_api.connection import ActiveConnection
@@ -130,6 +132,15 @@ async def ws_screen_share(
     connection.send_result(msg["id"], settings)
 
 
+def _device_login(hass: HomeAssistant, connection: ActiveConnection) -> str | None:
+    """Identify one app or browser login. Long-lived tokens may be shared."""
+    token_id = connection.refresh_token_id
+    token = hass.auth.async_get_refresh_token(token_id) if token_id else None
+    if token is None or token.token_type != TOKEN_TYPE_NORMAL:
+        return None
+    return sha256(token.id.encode()).hexdigest()[:32]
+
+
 @ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/register",
@@ -141,6 +152,8 @@ async def ws_screen_share(
         vol.Optional("public_key"): dict,
         vol.Optional("version"): vol.All(str, vol.Length(max=40)),
         vol.Optional("protocol"): vol.All(int, vol.Range(min=1, max=9999)),
+        # The card can switch to the id this device already had
+        vol.Optional("adopt", default=False): bool,
     }
 )
 @ws_decorators.async_response
@@ -185,6 +198,15 @@ async def ws_register_station(
             msg["id"], "invalid_public_key", "Invalid station encryption key"
         )
         return
+    login = _device_login(hass, connection)
+    if (
+        msg["adopt"]
+        and login
+        and not msg["resume"]
+        and (twin := manager.stations.adopt_station(station_id, login))
+    ):
+        connection.send_result(msg["id"], {"success": True, "adopt": twin})
+        return
     registered = manager.register_station(
         station_id,
         name,
@@ -203,6 +225,7 @@ async def ws_register_station(
         resume=bool(msg.get("resume", False)),
         version=clean_version(msg.get("version")),
         protocol=msg.get("protocol"),
+        login=login,
     )
 
     @callback

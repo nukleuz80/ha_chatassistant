@@ -33,6 +33,8 @@ DURATIONS = [DURATION_1H, DURATION_8H, DURATION_MORNING, DURATION_ALWAYS, DURATI
 MORNING_HOUR = 7
 # A station not seen for this long loses its switch
 FORGET_AFTER = 30 * 24 * 3600
+# Browsers nobody named go sooner. They return with the same id when used again.
+FORGET_UNNAMED = 7 * 24 * 3600
 MAX_NAME = 64
 
 
@@ -92,6 +94,7 @@ class QuietStore:
                 "label": str(v.get("label") or v.get("name") or k)[: 2 * MAX_NAME + 3],
                 "seen": float(v.get("seen") or 0),
                 "manual": v.get("manual") is True,
+                "login": str(v.get("login") or ""),
             }
             for k, v in (data.get("stations") or {}).items()
             if isinstance(v, dict)
@@ -103,8 +106,17 @@ class QuietStore:
     @callback
     def prune(self) -> None:
         """Remove expired stations and orphaned quiet settings in one batch."""
-        cutoff = time.time() - FORGET_AFTER
-        stale = {sid for sid, info in self.stations.items() if info["seen"] < cutoff}
+        now = time.time()
+        stale = {
+            sid
+            for sid, info in self.stations.items()
+            if now - info["seen"]
+            > (
+                FORGET_AFTER
+                if info.get("manual") or sid in self.quiet
+                else FORGET_UNNAMED
+            )
+        }
         self.forget(stale | (self.quiet.keys() - self.stations.keys()))
 
     @callback
@@ -152,6 +164,7 @@ class QuietStore:
         *,
         label: str | None = None,
         manual: bool | None = None,
+        login: str | None = None,
     ) -> bool:
         """Remember a local station; True when it is new or renamed."""
         name = (name or station_id).strip()[:MAX_NAME] or station_id
@@ -161,6 +174,8 @@ class QuietStore:
             manual = was_manual
         now = time.time()
         label = label or name
+        old_login = known.get("login", "") if known else ""
+        login = login or old_login
         changed = (
             known is None or known["name"] != name or known.get("label") != label
         )
@@ -168,13 +183,40 @@ class QuietStore:
             known is None
             or changed
             or manual != was_manual
+            or login != old_login
             or now - known["seen"] >= 3600
         ):
             self.stations[station_id] = {
-                "name": name, "label": label, "seen": now, "manual": manual
+                "name": name,
+                "label": label,
+                "seen": now,
+                "manual": manual,
+                "login": login,
             }
             self._save()
         return changed
+
+    def twin(self, station_id: str, login: str) -> str | None:
+        """Find the same device under another id, by its Home Assistant login.
+
+        The id lives in the browser storage, which is separate for every address
+        and can be cleared. The login of the Companion app outlives both.
+        """
+        return next(
+            (
+                sid
+                for sid, info in self.stations.items()
+                if sid != station_id and login and info.get("login") == login
+            ),
+            None,
+        )
+
+    @callback
+    def merge(self, old: str, new: str) -> None:
+        """Drop a duplicate of a device, but keep its quiet time."""
+        if old in self.quiet and new not in self.quiet:
+            self.quiet[new] = self.quiet[old]
+        self.forget({old})
 
     # ----- quiet mode -----
 

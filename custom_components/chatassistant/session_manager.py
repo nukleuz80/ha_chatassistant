@@ -618,8 +618,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
     async def async_setup_quiet(self) -> None:
         return await self.stations.async_setup_quiet()
 
-    def _remember_station(self, station_id: str, name: str) -> None:
-        return self.stations._remember_station(station_id, name)
+    def _remember_station(
+        self, station_id: str, name: str, *, login: str | None = None
+    ) -> None:
+        return self.stations._remember_station(station_id, name, login=login)
 
     def rename_station(
         self, station_id: str, name: str, *, manual: bool = True
@@ -891,8 +893,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         resume: bool = False,
         version: str | None = None,
         protocol: int | None = None,
+        login: str | None = None,
     ) -> StationInfo:
-        return self.stations.register_station(station_id, name, connection, dnd, user_name, user_id, public_key, resume=resume, version=version, protocol=protocol)
+        return self.stations.register_station(station_id, name, connection, dnd, user_name, user_id, public_key, resume=resume, version=version, protocol=protocol, login=login)
 
     def unregister_station(
         self,
