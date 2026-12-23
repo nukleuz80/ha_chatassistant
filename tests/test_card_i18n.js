@@ -21,7 +21,7 @@ function keys() {
 }
 
 const cardScript = new vm.Script(`${source}
-  Object.assign(this, { ChatAssistantCard, ChatAssistantMessenger, ChatOverlay, ConsentDialog, TranscriptionEngine });
+  Object.assign(this, { ChatAssistantCard, ChatAssistantDock, ChatAssistantMessenger, ChatOverlay, ConsentDialog, TranscriptionEngine });
 `);
 
 function loadTranslations(language = 'de-DE', globals = {}) {
@@ -67,15 +67,64 @@ test('German keeps the source text, other languages get English', () => {
   assert.equal(caT('Anruf an {0} …', 'Flur'), 'Calling Flur …');
 });
 
+test('only doorbell calls show visitor replies in the card and dock', () => {
+  const { ChatAssistantCard, ChatAssistantDock } = loadTranslations('de', { document: {} });
+  const layer = {
+    addEventListener() {}, setAttribute() {}, querySelector: () => null,
+    querySelectorAll(selector) {
+      if (selector !== '[data-ring-reply]') return [];
+      this.buttons = [...this.innerHTML.matchAll(/data-ring-reply="(\d+)"/g)]
+        .map(([, ringReply]) => ({ dataset: { ringReply } }));
+      return this.buttons;
+    },
+  };
+  const dock = { updateRingAudioHint() {} };
+  for (const [event, doorbell] of [
+    [{ caller_id: 'station_a' }, false],
+    [{ caller_id: 'station_a', profile_id: ' ' }, false],
+    [{ caller_id: 'room_partner', is_room: true, source: 'doorbell' }, false],
+    [{ caller_id: 'friend_a', profile_id: 'front' }, false],
+    [{ caller_id: 'station_b', profile_id: 'front' }, true],
+    [{ caller_id: 'station_c', source: 'doorbell' }, true],
+  ]) {
+    const card = {
+      _isDnd: true, _chat: { activate() {} }, _initCallModules() {}, _armRoomRingGuard() {},
+      _doorbell: { profile_id: 'other' }, // A simultaneous ring must not affect a station call.
+      _updateView: ChatAssistantCard.prototype._updateView,
+      _broadcastSync() {}, _selectTranscriptLink() {}, _disposeCameraView() {},
+      _renderHeaderBadges() {}, _updateXploraUnread() {}, _renderXploraBanner() {},
+      shadowRoot: { getElementById: id => id === 'viewContainer' ? layer : null, querySelector: () => null },
+    };
+    ChatAssistantCard.prototype._handleIncomingCall.call(card, {
+      event_type: 'incoming_call', caller_name: 'Türklingel', call_mode: 'video', ...event,
+    });
+    assert.match(layer.innerHTML, /btnAcceptVideo.*btnAcceptAudio.*btnReject/s);
+    assert.equal(layer.innerHTML.includes('Schnellantwort an Besucher'), doorbell, event.caller_id);
+    assert.equal(layer.innerHTML.includes('data-reply='), doorbell, event.caller_id);
+    const actions = [];
+    ChatAssistantDock.prototype.showRinging.call(dock, layer, {
+      call: card._call, actOnRing: (...args) => actions.push(args),
+    });
+    assert.equal(layer.buttons.length, doorbell ? 3 : 0, event.caller_id);
+    if (doorbell) {
+      assert.match(layer.innerHTML, /Paket ablegen/);
+      layer.buttons[0].onclick();
+      assert.deepEqual(actions, [['reply', 'Bitte legen Sie das Paket vor die Haustür. Danke!']]);
+    }
+  }
+  ChatAssistantDock.prototype.showRinging.call(dock, layer, { isPhone: true, phoneCall: {} });
+  assert.doesNotMatch(layer.innerHTML, /data-ring-reply=/);
+});
+
 test('incoming call names are escaped and quick replies follow the card language', () => {
   const { caSetLang, caRejectText, ConsentDialog } = loadTranslations();
-  const german = ConsentDialog.renderIncomingCall('A & <B>', 'video');
+  const german = ConsentDialog.renderIncomingCall('A & <B>', 'video', true);
   assert.match(german, /von <strong>A &amp; &lt;B&gt;<\/strong>/);
   assert.match(german, /data-reply="Bitte legen Sie das Paket vor die Haustür\. Danke!"/);
   assert.equal(caRejectText('Quick reply: Hello: there'), 'Schnellantwort:\nHello: there');
 
   caSetLang({ locale: { language: 'en' } });
-  const english = ConsentDialog.renderIncomingCall('A & <B>', 'video');
+  const english = ConsentDialog.renderIncomingCall('A & <B>', 'video', true);
   assert.match(english, /from <strong>A &amp; &lt;B&gt;<\/strong>/);
   assert.deepEqual([...english.matchAll(/data-reply="([^"]+)"/g)].map(([, reply]) => reply), [
     'Please leave the parcel at the front door. Thank you!',
