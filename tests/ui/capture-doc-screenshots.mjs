@@ -18,6 +18,9 @@ const files = new Map([
   ['/chatassistant_card/xplora-chat.js', [
     '../../custom_components/chatassistant/cards/xplora-chat.js', 'text/javascript; charset=utf-8',
   ]],
+  ['/chatassistant_card/babyphone/scenes.mjs', [
+    '../../custom_components/chatassistant/cards/babyphone/scenes.mjs', 'text/javascript; charset=utf-8',
+  ]],
   ['/chatassistant_card/icon.svg', ['../../custom_components/chatassistant/cards/icon.svg', 'image/svg+xml']],
 ]);
 
@@ -381,9 +384,11 @@ const scenes = {
     async show(page, lang) {
       await useDemoCamera(page);
       await openBabyphone(page, lang);
+      await page.$eval(inDialog('[name="scene"]'), (el) => { el.value = 'dragon'; });
       await page.click(inDialog('form [type="submit"]'));
       await page.waitForSelector(inDialog('[data-saver]:not([disabled])'), { visible: true });
       await page.click(inDialog('[data-saver]'));
+      await page.waitForSelector(inDialog('[data-scene]:not([hidden])'));
       await page.click(inDialog('[data-sky]'));
       await page.waitForSelector(inDialog('[data-controls]'), { visible: true });
     },
