@@ -282,6 +282,8 @@ class MessengerHub:
                 )
                 return
             event = self._message_event(event, msg)
+        elif event.get("type") == "read" and not event.get("outbox"):
+            self.read_markers.clear(str(event.get("module")), str(event.get("chat_id")))
         self.stats.observe(event)
         async_dispatcher_send(self.hass, SIGNAL_MESSENGER_EVENT, event)
         self._maybe_emit_group_changed(event)

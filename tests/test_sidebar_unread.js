@@ -33,6 +33,7 @@ function element(id = "") {
     id, children: [], parentNode: null, style: {}, textContent: "", className: "", slot: "", attrs,
     setAttribute(key, value) { attrs[key] = value; },
     getAttribute: (key) => attrs[key] ?? null,
+    removeAttribute(key) { delete attrs[key]; },
     append(child) { child.parentNode = this; this.children.push(child); },
     remove() { this.parentNode.children.splice(this.parentNode.children.indexOf(this), 1); },
     querySelector(selector) {
@@ -166,6 +167,19 @@ test("a late or missing sidebar never raises an error", () => {
   t.page.sidebar = true;
   t.timers[0].fn();
   assert.deepEqual(t.shown(), { "chatassistant-app": ["3", "3"] });
+});
+
+test("the Custom Sidebar plugin does not hide the number", () => {
+  const { page, unread } = setup();
+  const [own, energy] = page.items;
+  unread.set("messenger", 4);
+  assert.equal(own.attrs["data-notification"], "true");
+  delete own.attrs["data-notification"]; // the plugin takes it away again
+  unread.render();
+  assert.equal(own.attrs["data-notification"], "true");
+  assert.equal(energy.attrs["data-notification"], undefined);
+  unread.set("messenger", 0);
+  assert.equal(own.attrs["data-notification"], undefined);
 });
 
 test("switching off removes the number and ends the subscriptions", async () => {

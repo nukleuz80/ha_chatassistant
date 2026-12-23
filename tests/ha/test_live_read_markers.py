@@ -7,6 +7,8 @@ from typing import Any
 
 from test_live_privacy_v3 import _setup
 
+from custom_components.chatassistant.messenger.read_markers import ReadMarkers
+from custom_components.chatassistant.read_aloud import async_mark_read
 from homeassistant.core import HomeAssistant
 
 DOMAIN = "chatassistant"
@@ -65,6 +67,39 @@ async def test_read_chat_stays_read_after_reload(
     assert await _unread(client, 5) == 1
     mod.unread = 3
     assert await _unread(client, 6) == 3
+
+
+async def test_read_on_phone_drops_marker(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """New messages count in full, even if nothing loaded the list in between."""
+    await _setup(hass)
+    hub = hass.data[DOMAIN]["messenger_hub"]
+    mod = _FakeMod()
+    hub.modules["fake"] = mod
+    client = await hass_ws_client()
+    await async_mark_read(hass, mod, "c1")
+    assert await _unread(client, 1) == 0
+    hub.emit({"type": "read", "module": "fake", "chat_id": "c1", "outbox": True})
+    assert await _unread(client, 2) == 0
+    hub.emit({"type": "read", "module": "fake", "chat_id": "c1", "outbox": False})
+    assert await _unread(client, 3) == 5
+
+
+async def test_read_before_markers_are_loaded(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """A chat read elsewhere during startup does not get its old marker back."""
+    hass_storage["chatassistant.read_markers"] = {
+        "version": 1,
+        "data": {"base": {"fake:c1": 5, "fake:c2": 2}},
+    }
+    markers = ReadMarkers(hass)
+    markers.clear("fake", "c1")
+    await markers.async_load()
+    chats = [{"module": "fake", "id": cid, "unread": 5} for cid in ("c1", "c2")]
+    markers.apply(chats)
+    assert [chat["unread"] for chat in chats] == [5, 3]
 
 
 def test_messenger_opens_at_newest_message() -> None:

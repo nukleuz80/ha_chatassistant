@@ -255,10 +255,12 @@ async def async_mark_read(hass: HomeAssistant, module: Any, chat_id: str) -> Non
                 "Unread count of %s failed (%s)", module.key, type(err).__name__
             )
             count = None
-        hub.read_markers.mark(module.key, chat_id, count)
     hub.emit(
         {"type": "read", "module": module.key, "chat_id": chat_id, "outbox": False}
     )
+    if not manager.messenger_send_read_receipts:
+        # After the event, which drops the marker of chats read elsewhere
+        hub.read_markers.mark(module.key, chat_id, count)
 
 
 async def async_collect_unread(

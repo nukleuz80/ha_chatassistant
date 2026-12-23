@@ -1807,7 +1807,16 @@ class CaSidebarUnread {
     for (const old of root.querySelectorAll('.ca-unread')) {
       if (old.parentNode !== item) old.remove();
     }
+    // The Custom Sidebar plugin hides every badge on entries without this mark.
+    if (this._marked && this._marked !== item) {
+      if (!this._marked.querySelector('.badge[slot="end"]')) this._marked.removeAttribute('data-notification');
+      this._marked = null;
+    }
     if (item) {
+      if (item.getAttribute('data-notification') !== 'true') {
+        item.setAttribute('data-notification', 'true');
+        this._marked = item;
+      }
       const text = count > 99 ? '99+' : String(count);
       const label = count === 1 ? caT('1 ungelesene Nachricht') : caT('{0} ungelesene Nachrichten', count);
       for (const slot of ['start', 'end']) {
@@ -1834,7 +1843,7 @@ class CaSidebarUnread {
     } else if (this._observed !== root && typeof MutationObserver === 'function') {
       this._observer ||= new MutationObserver(() => this.render());
       this._observer.disconnect();
-      this._observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['id'] });
+      this._observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['id', 'data-notification'] });
       this._observed = root;
     }
   }
