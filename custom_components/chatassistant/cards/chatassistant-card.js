@@ -9956,6 +9956,10 @@ const CA_NIGHT_SCENES = {
   train: 'Wolkenzug der Kuscheltiere',
 };
 
+const CA_SLEEP_SOUNDS = { box: 'Spieluhr', pink: 'Rosa Rauschen', ocean: 'Meeresrauschen' };
+const CA_SLEEP_MINUTES = [0, 15, 30, 60];
+const caSleepMinutes = n => n ? n + ' min' : caT('Aus');
+
 function caNightScenes() {
   return import(`/chatassistant_card/babyphone/scenes.mjs?v=${encodeURIComponent(CA_VERSION)}`);
 }
@@ -9965,13 +9969,15 @@ function caNightSettings(raw) {
   const number = (value, min, max, fallback) =>
     Number.isInteger(value) && value >= min && value <= max ? value : fallback;
   const text = value => typeof value === 'string' ? value.trim() : '';
+  const volumeMin = number(raw?.volumeMin, 1, 100, 1);
+  const volumeMax = Math.max(volumeMin, number(raw?.volumeMax, 1, 100, 100));
   return {
     scene: raw?.scene === 'moon' || Object.hasOwn(CA_NIGHT_SCENES, raw?.scene) ? raw.scene : 'stars',
     delay: number(raw?.delay, 0, 3600, 30),
     brightness: number(raw?.brightness, 5, 100, 40),
     music: raw?.music === true,
     source: ['library', 'speaker'].includes(raw?.source) ? raw.source : 'sound',
-    sound: ['box', 'pink', 'ocean'].includes(raw?.sound) ? raw.sound : 'box',
+    sound: Object.hasOwn(CA_SLEEP_SOUNDS, raw?.sound) ? raw.sound : 'box',
     libraryId: text(raw?.libraryId),
     libraryTitle: text(raw?.libraryTitle),
     folder: raw?.folder === true,
@@ -9980,8 +9986,10 @@ function caNightSettings(raw) {
     player: text(raw?.player),
     mediaId: text(raw?.mediaId),
     mediaType: text(raw?.mediaType),
-    volume: number(raw?.volume, 1, 100, 25),
-    minutes: [0, 15, 30, 60].includes(raw?.minutes) ? raw.minutes : 30,
+    volumeMin,
+    volumeMax,
+    volume: Math.min(volumeMax, Math.max(volumeMin, number(raw?.volume, 1, 100, 25))),
+    minutes: CA_SLEEP_MINUTES.includes(raw?.minutes) ? raw.minutes : 30,
     duck: raw?.duck === true,
   };
 }
@@ -10134,7 +10142,9 @@ class CaSleepMusic {
 
   get active() { return !!this.source; }
 
-  async play() {
+  get skips() { return this.settings.source !== 'library' || this.settings.folder; }
+
+  async play(seconds = 60 * this.settings.minutes) {
     if (this.active || this.pending || this.closed) return;
     this.pending = true;
     const { context: ctx, stream } = this.session;
@@ -10149,15 +10159,15 @@ class CaSleepMusic {
       }
       let tracks, audio;
       if (library) {
-        const { libraryId, folder } = this.settings;
+        const { libraryId, libraryTitle, folder } = this.settings;
         if (!libraryId) throw Error();
-        tracks = [libraryId];
+        tracks = [{ media_content_id: libraryId, title: libraryTitle }];
         if (folder) {
           const result = await this.session.card._hass.callWS({
             type: 'media_source/browse_media', media_content_id: libraryId,
           });
           if (this.closed) return;
-          tracks = result.children.filter(caAudioItem).map(item => item.media_content_id);
+          tracks = result.children.filter(caAudioItem);
           if (!tracks.length) throw Error();
         }
         audio = new Audio();
@@ -10203,15 +10213,7 @@ class CaSleepMusic {
         source.start(ctx.currentTime);
       }
       const now = ctx.currentTime;
-      envelope.gain.setValueAtTime(0, now);
-      envelope.gain.linearRampToValueAtTime(1, now + 2);
-      if (this.settings.minutes) {
-        const end = now + 60 * this.settings.minutes;
-        envelope.gain.setValueAtTime(1, end - 10);
-        envelope.gain.linearRampToValueAtTime(0, end);
-        if (audio) this.timer = setTimeout(this.finish, this.settings.minutes * 60000);
-        else source.stop(end);
-      }
+      this.schedule(0, seconds);
       this.update(true);
       this.watchClock(source, now, true);
     } catch {
@@ -10221,6 +10223,32 @@ class CaSleepMusic {
     } finally {
       this.pending = false;
     }
+  }
+
+  // Fade in from the given level, and out again when the timer ends.
+  schedule(level, seconds) {
+    const now = this.session.context.currentTime;
+    const { envelope } = this;
+    envelope.setValueAtTime(level, now);
+    envelope.linearRampToValueAtTime(1, now + 2);
+    this.endsAt = seconds ? Date.now() + 1000 * seconds : 0;
+    if (!seconds) return;
+    const end = now + seconds;
+    envelope.setValueAtTime(1, end - 10);
+    envelope.linearRampToValueAtTime(0, end);
+    if (this.settings.source === 'library') this.timer = setTimeout(this.finish, 1000 * seconds);
+    else this.source.stop(end);
+  }
+
+  setTimer() {
+    if (!this.source || this.stopping) return;
+    clearTimeout(this.timer);
+    const now = this.session.context.currentTime;
+    const level = this.envelope.value;
+    this.envelope.cancelScheduledValues(now);
+    // A scheduled stop can only be moved, so push it far away without a timer.
+    if (this.settings.source !== 'library') this.source.stop(now + 1e8);
+    this.schedule(level, 60 * this.settings.minutes);
   }
 
   watchClock(source, start, retry) {
@@ -10242,33 +10270,44 @@ class CaSleepMusic {
   playTracks(audio, tracks) {
     const { source, finish } = this;
     const failed = () => finish(caT('Medien nicht verfügbar. Verbindung und Berechtigungen prüfen.'));
-    let index = 0;
+    let index = 0, request = 0;
     audio.onerror = failed;
-    const next = async () => {
+    const next = async (step = 0) => {
       if (this.source !== source || this.stopping) return;
-      if (index === tracks.length) {
-        if (!this.settings.repeat) return finish();
+      const current = ++request;
+      // The index already points to the following track.
+      if (step < 0) index = (index + tracks.length - 2) % tracks.length;
+      if (index >= tracks.length) {
+        if (!step && !this.settings.repeat) return finish();
         index = 0;
       }
-      if (!index && this.settings.shuffle) {
+      if (!index && this.settings.shuffle && step >= 0) {
         for (let i = tracks.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
           [tracks[i], tracks[j]] = [tracks[j], tracks[i]];
         }
       }
+      const track = tracks[index++];
       try {
         // Signed URLs can expire while earlier tracks are still playing.
         const hass = this.session.card._hass;
         const { url, mime_type } = await hass.callWS({
-          type: 'media_source/resolve_media', media_content_id: tracks[index++],
+          type: 'media_source/resolve_media', media_content_id: track.media_content_id,
         });
-        if (this.source !== source || this.stopping) return;
+        if (this.source !== source || this.stopping || current !== request) return;
         if (!url || (mime_type && !mime_type.startsWith('audio/'))) throw Error();
         audio.src = url.startsWith('/') && hass.hassUrl ? hass.hassUrl(url) : url;
         await audio.play();
-      } catch { failed(); }
+        if (current !== request) return;
+        this.title = track.title || '';
+        this.changed?.();
+      } catch {
+        // Skipping aborts the previous start.
+        if (current === request) failed();
+      }
     };
-    audio.onended = next;
+    audio.onended = () => next();
+    this.skip = next;
     return next();
   }
 
@@ -10315,6 +10354,10 @@ class CaSleepSpeaker {
     if (this.active) update(true);
   }
 
+  get title() {
+    return caSleepPlayer(this.card._hass, this.settings.player)?.attributes?.media_title || '';
+  }
+
   async call(action, data = {}) {
     const ok = await this.card._hass.callWS({
       type: 'chatassistant/babyphone_music', station_id: this.card._stationId,
@@ -10331,6 +10374,7 @@ class CaSleepSpeaker {
     if (this.active || this.pending || this.stopping || this.closed) return;
     this.pending = true;
     const { player, mediaId, mediaType, minutes, volume } = this.settings;
+    this.endsAt = 0;
     try {
       const state = caSleepPlayer(this.card._hass, player);
       if (!mediaId || !state || ['off', 'unavailable', 'unknown'].includes(state.state)) throw Error();
@@ -10339,6 +10383,7 @@ class CaSleepSpeaker {
         media_content_type: mediaType || (mediaId.startsWith('spotify:playlist:') ? 'playlist' : 'music'),
       });
       this.active = true;
+      if (minutes) this.endsAt = Date.now() + 60000 * minutes;
       if (this.closed) return this.preserve ? undefined : this.stop();
       this.update(true);
     } catch { this.error(); }
@@ -10349,6 +10394,16 @@ class CaSleepSpeaker {
     if (!this.active || this.stopping) return;
     try { await this.call('volume', { volume: this.settings.volume / 100 }); }
     catch { this.error(); }
+  }
+
+  async setTimer() {
+    if (!this.active || this.stopping) return;
+    const { minutes } = this.settings;
+    try {
+      await this.call('timer', { minutes });
+      this.endsAt = minutes ? Date.now() + 60000 * minutes : 0;
+      this.changed?.();
+    } catch { this.error(); }
   }
 
   duck() {
@@ -10405,6 +10460,12 @@ function caNightHtml(settings) {
     @keyframes ca-twinkle {from {opacity:.25} to {opacity:.95}}
     @keyframes ca-float {from {transform:translateY(-3%) rotate(-3deg)} to {transform:translateY(3%) rotate(2deg)}}
     @media (prefers-reduced-motion:reduce) {.sky i,.sky svg {animation:none}}
+    .sky [data-song] {position:absolute;inset:auto 8% 10%;margin:0;color:#ecd2a4;font:600 clamp(18px,5vmin,40px)/1.3 ui-rounded,system-ui,sans-serif;
+      text-align:center;text-wrap:balance;overflow-wrap:anywhere;opacity:0;transition:opacity 2.5s;animation:ca-song 18s ease-in-out infinite alternate}
+    .sky [data-song].shown {opacity:.8}
+    .sky:has(canvas:not([hidden])) [data-song] {display:none}
+    @keyframes ca-song {from {transform:translate(-3%,20%)} to {transform:translate(3%,-20%)}}
+    @media (prefers-reduced-motion:reduce) {.sky [data-song] {animation:none}}
     .night [data-controls]:not([hidden]) {position:absolute;inset:auto 0 0;max-height:100%;box-sizing:border-box;
       display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;
       padding:12px max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
@@ -10426,12 +10487,13 @@ function caNightHtml(settings) {
             fill="none" stroke="#58404a" stroke-width="4" stroke-linecap="round"/>
         </svg>` : ''}
         ${CA_NIGHT_SCENES[settings.scene] ? '<canvas data-scene hidden></canvas>' : ''}
+        <span data-song></span>
       </span>
     </button>
     <div data-controls hidden>
       <button type="button" data-back>${caT('Zurück')}</button>
       <button type="button" data-music>${caT('Musik starten')}</button>
-      <label>${caT('Lautstärke')}<input data-volume type="range" min="1" max="100" value="${settings.volume}"></label>
+      <label>${caT('Lautstärke')}<input data-volume type="range" min="${settings.volumeMin}" max="${settings.volumeMax}" value="${settings.volume}"></label>
       <label>${caT('Helligkeit')}<input data-brightness type="range" min="5" max="100" value="${settings.brightness}"></label>
       <button type="button" data-stop>${caT('Babyphone stoppen')}</button>
       <span role="status"></span>
@@ -10440,9 +10502,12 @@ function caNightHtml(settings) {
 }
 
 class CaBabyScreensaver {
-  constructor(session, settings, save) {
+  constructor(session, settings, save, report) {
     const d = this.panel = session.panel;
+    this.session = session;
     this.settings = settings;
+    this.save = save;
+    this.send = report;
     this.start = d.querySelector('[data-saver]');
     this.sky = d.querySelector('[data-sky]');
     this.controls = d.querySelector('[data-controls]');
@@ -10459,21 +10524,11 @@ class CaBabyScreensaver {
     };
     brightness.onchange = save;
     const music = d.querySelector('[data-music]');
-    const Music = settings.source === 'speaker' ? CaSleepSpeaker : CaSleepMusic;
-    this.music = new Music(session, settings, (active, message = '') => {
-      music.textContent = active ? caT('Musik stoppen') : caT('Musik starten');
-      this.controls.querySelector('[role=status]').textContent = message;
-      d.querySelector('[data-music-status]').textContent = message;
-    });
+    this.setMusic();
     music.onclick = () => {
       // iOS only resumes audio inside the tap itself.
       if (session.context.state !== 'running') void session.context.resume?.().catch(() => {});
-      if (this.music.active) {
-        this.musicStopped = true;
-        return this.music.stop();
-      }
-      this.musicStopped = false;
-      return this.music.play();
+      return this.toggleMusic(!this.music.active);
     };
     const volume = this.controls.querySelector('[data-volume]');
     volume.oninput = () => {
@@ -10484,6 +10539,7 @@ class CaBabyScreensaver {
     volume.onchange = () => {
       if (settings.source === 'speaker') void this.music.setVolume();
       save();
+      this.changed();
     };
     // On reconnect, keep the server's timer, even if it already expired.
     if (settings.music && (settings.source !== 'speaker' || session.speaker === undefined)) {
@@ -10497,6 +10553,130 @@ class CaBabyScreensaver {
     };
     d.onpointerdown = d.onkeydown = d.oninput = () => this.schedule();
     this.setRunning(session.context.state === 'running');
+    this.changed();
+  }
+
+  setMusic() {
+    const { session, settings, panel } = this;
+    const Music = settings.source === 'speaker' ? CaSleepSpeaker : CaSleepMusic;
+    const own = this.musicKey = {};
+    this.message = '';
+    const music = new Music(session, settings, (active, message = '') => {
+      if (this.musicKey !== own) return; // still fading out after a change
+      this.message = message;
+      panel.querySelector('[data-music]').textContent = active ? caT('Musik stoppen') : caT('Musik starten');
+      this.controls.querySelector('[role=status]').textContent = message;
+      panel.querySelector('[data-music-status]').textContent = message;
+      this.changed();
+    });
+    music.changed = () => { if (this.musicKey === own) this.changed(); };
+    this.music = music;
+    clearInterval(this.titles);
+    // Players report the next song through their entity only.
+    if (settings.source === 'speaker') this.titles = setInterval(music.changed, 5000);
+  }
+
+  toggleMusic(on) {
+    this.musicStopped = !on;
+    return on ? this.music.play() : this.music.stop();
+  }
+
+  async selectMusic(id) {
+    const { settings } = this;
+    const speaker = settings.source === 'speaker';
+    if (id === (settings.source === 'sound' ? settings.sound : settings.source)) return this.toggleMusic(true);
+    if (!this.sources().includes(id)) return;
+    const old = this.music;
+    const { endsAt } = old;
+    const left = old.active && endsAt ? Math.max(15, Math.round((endsAt - Date.now()) / 1000)) : undefined;
+    // Playback reads its settings while fading out, so give the old one a copy.
+    old.settings = { ...settings };
+    this.musicKey = null;
+    settings.source = Object.hasOwn(CA_SLEEP_SOUNDS, id) ? 'sound' : id;
+    if (settings.source === 'sound') settings.sound = id;
+    this.save();
+    if (old.active) {
+      const stopped = old.stop();
+      // The server only accepts a new start after the speaker is free.
+      if (speaker) await stopped;
+    } else old.close();
+    if (this.closed || this.musicKey) return; // closed, or a newer choice won
+    this.setMusic();
+    this.musicStopped = false;
+    return this.music.play(left);
+  }
+
+  sources() {
+    const { libraryId, player, mediaId } = this.settings;
+    return [...Object.keys(CA_SLEEP_SOUNDS), ...(libraryId ? ['library'] : []), ...(player && mediaId ? ['speaker'] : [])];
+  }
+
+  skipMusic(step) {
+    const { settings, music } = this;
+    if (settings.source === 'library' && settings.folder) return music.active ? music.skip?.(step) : this.toggleMusic(true);
+    if (settings.source !== 'sound') return;
+    const sounds = Object.keys(CA_SLEEP_SOUNDS);
+    return this.selectMusic(sounds[(sounds.indexOf(settings.sound) + step + sounds.length) % sounds.length]);
+  }
+
+  // A connected parent device pressed something. This device keeps the limits.
+  control({ command, volume, sound, minutes }) {
+    const { settings, session } = this;
+    if (session.context.state !== 'running') void session.context.resume?.().catch(() => {});
+    if (command === 'play' || command === 'stop') return this.toggleMusic(command === 'play');
+    if (command === 'next' || command === 'previous') return this.skipMusic(command === 'next' ? 1 : -1);
+    if (command === 'source') return this.selectMusic(sound);
+    if (command === 'timer') {
+      settings.minutes = minutes;
+      void this.music.setTimer();
+    } else if (command === 'volume') {
+      settings.volume = Math.min(settings.volumeMax, Math.max(settings.volumeMin, volume));
+      this.controls.querySelector('[data-volume]').value = settings.volume;
+      void this.music.setVolume();
+    } else return;
+    this.save();
+    this.changed();
+  }
+
+  // Show the song in the scene and mirror the player to the connected parents.
+  changed() {
+    const { settings, music } = this;
+    if (!music || this.closed) return;
+    const active = !!music.active;
+    const name = settings.source === 'sound' ? caT(CA_SLEEP_SOUNDS[settings.sound])
+      : music.title || (settings.source === 'library' ? settings.libraryTitle : '');
+    const song = active ? name : '';
+    if (song !== this.song) {
+      this.song = song;
+      const line = this.panel.querySelector('[data-song]');
+      if (song) line.textContent = song;
+      line.className = song ? 'shown' : '';
+    }
+    const endsAt = active ? music.endsAt || 0 : 0;
+    const state = {
+      playing: active, sound: settings.source === 'sound' ? settings.sound : settings.source,
+      title: name.slice(0, 200), volume: settings.volume,
+      volume_min: settings.volumeMin, volume_max: settings.volumeMax, error: this.message.slice(0, 200),
+      minutes: settings.minutes, sources: this.sources(), skip: !!music.skips,
+    };
+    const key = JSON.stringify([state, endsAt]);
+    if (key === this.reported) return;
+    this.reported = key;
+    this.state = () => ({ ...state,
+      remaining: endsAt ? Math.min(3600, Math.max(1, Math.round((endsAt - Date.now()) / 1000))) : 0 });
+    void this.report();
+  }
+
+  // One message at a time: a moving slider only sends its latest value.
+  async report() {
+    if (!this.send || this.reporting) return;
+    this.reporting = true;
+    let sent;
+    do {
+      sent = this.state;
+      try { await this.send(sent()); } catch { /* repeated when a parent connects */ }
+    } while (sent !== this.state && !this.closed);
+    this.reporting = false;
   }
 
   setRunning(running) {
@@ -10536,7 +10716,7 @@ class CaBabyScreensaver {
     // Without the module, the starry sky underneath simply stays.
     const scenes = await this.scenes;
     if (!scenes || !this.showing || this.endScene) return;
-    this.endScene = scenes.play(this.panel.querySelector('[data-scene]'), this.settings.scene);
+    this.endScene = scenes.play(this.panel.querySelector('[data-scene]'), this.settings.scene, () => this.song || '');
   }
 
   hide() {
@@ -10549,11 +10729,142 @@ class CaBabyScreensaver {
   }
 
   close(preserve) {
+    this.closed = true;
     clearTimeout(this.timer);
+    clearInterval(this.titles);
     this.showing = false;
     this.endScene?.();
     this.panel.onpointerdown = this.panel.onkeydown = this.panel.oninput = this.panel.oncancel = null;
     this.music.close(preserve);
+  }
+}
+
+function caBabyRemoteHtml() {
+  const button = (attributes, icon, label) => `<button type="button" ${attributes} aria-label="${label}" title="${label}">
+    <ha-icon icon="mdi:${icon}" aria-hidden="true"></ha-icon></button>`;
+  return `<section class="baby-remote" data-remote hidden aria-label="${caT('Einschlafmusik')}">
+    <div class="bar">
+      ${button('data-play', 'play', caT('Musik starten'))}
+      <div><span data-title></span><small data-left role="status"></small></div>
+      ${button('data-next', 'skip-next', caT('Nächster Titel'))}
+      ${button('data-more aria-expanded="false"', 'chevron-down', caT('Lautstärke, Klang und Timer'))}
+    </div>
+    <p data-error role="alert"></p>
+    <div data-details hidden>
+      <label class="vol"><ha-icon icon="mdi:volume-medium" aria-hidden="true"></ha-icon>
+        <input type="range" data-level aria-label="${caT('Lautstärke')}"><output></output></label>
+      <small class="limits"><span data-min></span><span data-max></span></small>
+      <small>${caT('Musik-Timer')}</small>
+      <div class="chips" role="group" aria-label="${caT('Musik-Timer')}">${[15, 30, 60, 0].map(n =>
+        `<button type="button" data-minutes="${n}">${caSleepMinutes(n)}</button>`).join('')}</div>
+      <small>${caT('Quelle')}</small>
+      <div data-sources></div>
+    </div>
+  </section>`;
+}
+
+// The sleep music player of the sender, mirrored on a parent device.
+class CaBabyRemote {
+  constructor(panel, send) {
+    const find = key => panel.querySelector(key);
+    Object.assign(this, {
+      send, root: find('[data-remote]'), start: find('[data-play]'), title: find('[data-title]'), left: find('[data-left]'),
+      next: find('[data-next]'), error: find('[data-error]'), level: find('[data-level]'), output: find('output'),
+      min: find('[data-min]'), max: find('[data-max]'), sources: find('[data-sources]'),
+      timers: panel.querySelectorAll?.('[data-minutes]') ?? [],
+    });
+    const more = find('[data-more]'), details = find('[data-details]');
+    more.onclick = () => {
+      details.hidden = !details.hidden;
+      more.setAttribute('aria-expanded', String(!details.hidden));
+      more.querySelector('ha-icon').setAttribute('icon', details.hidden ? 'mdi:chevron-down' : 'mdi:chevron-up');
+    };
+    this.start.onclick = () => this.command({ command: this.state.playing ? 'stop' : 'play' });
+    this.next.onclick = () => this.command({ command: 'next' });
+    for (const b of this.timers) b.onclick = () => this.command({ command: 'timer', minutes: Number(b.dataset.minutes) });
+    this.level.oninput = () => {
+      this.output.textContent = this.level.value + ' %';
+      this.dragged = Date.now();
+      // Stay below the server limit for commands and always send the last value.
+      this.slide ??= setTimeout(() => {
+        this.slide = null;
+        void this.command({ command: 'volume', volume: Number(this.level.value) });
+      }, 150);
+    };
+  }
+
+  async command(data) {
+    this.error.textContent = this.state.error;
+    try {
+      if (!await this.send(data)) throw Error();
+    } catch {
+      this.error.textContent = caT('Musik konnte nicht gesteuert werden. Bitte erneut versuchen.');
+    }
+  }
+
+  name(id) {
+    return id === 'library' ? caT('Eigene Musik') : id === 'speaker' ? caT('Lautsprecher')
+      : Object.hasOwn(CA_SLEEP_SOUNDS, id) ? caT(CA_SLEEP_SOUNDS[id]) : id;
+  }
+
+  show(state) {
+    const label = state.playing ? caT('Musik stoppen') : caT('Musik starten');
+    this.state = state;
+    this.root.hidden = false;
+    this.start.setAttribute('aria-label', label);
+    this.start.title = label;
+    this.start.querySelector('ha-icon').setAttribute('icon', state.playing ? 'mdi:stop' : 'mdi:play');
+    // Sounds have a name in the language of this device.
+    this.title.textContent = Object.hasOwn(CA_SLEEP_SOUNDS, state.sound) ? this.name(state.sound)
+      : state.title || this.name(state.sound);
+    this.next.hidden = !state.skip;
+    this.error.textContent = state.error;
+    this.min.textContent = caT('min. {0}', state.volume_min + ' %');
+    this.max.textContent = caT('max. {0}', state.volume_max + ' %');
+    this.level.min = state.volume_min;
+    this.level.max = state.volume_max;
+    // Do not pull the slider away under the finger.
+    if (!this.slide && Date.now() - (this.dragged || 0) > 1000) {
+      this.level.value = state.volume;
+      this.output.textContent = state.volume + ' %';
+    }
+    for (const b of this.timers) b.setAttribute('aria-pressed', String(Number(b.dataset.minutes) === state.minutes));
+    this.list(state);
+    this.endsAt = state.playing && state.remaining ? Date.now() + 1000 * state.remaining : 0;
+    this.count();
+  }
+
+  list({ sources = [], sound }) {
+    const key = sources.join();
+    if (key !== this.listed) {
+      this.listed = key;
+      this.buttons = sources.map(id => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = this.name(id);
+        b.onclick = () => this.command({ command: 'source', sound: id });
+        return [id, b];
+      });
+      this.sources.replaceChildren(...this.buttons.map(([, b]) => b));
+    }
+    for (const [id, b] of this.buttons ?? []) b.setAttribute('aria-pressed', String(id === sound));
+  }
+
+  count() {
+    clearTimeout(this.timer);
+    const { playing, minutes } = this.state;
+    const left = Math.max(1, Math.ceil((this.endsAt - Date.now()) / 60000));
+    const text = !playing ? caT('Aus') : this.endsAt ? caT('noch {0} min', left)
+      : minutes === 0 ? caT('Läuft ohne Timer') : caT('Läuft');
+    if (this.left.textContent !== text) this.left.textContent = text;
+    if (this.endsAt) this.timer = setTimeout(() => this.count(), 10000);
+  }
+
+  hide() {
+    clearTimeout(this.timer);
+    clearTimeout(this.slide);
+    this.slide = null;
+    this.root.hidden = true;
   }
 }
 
@@ -10838,6 +11149,28 @@ class CaBabyphone {
       .ca-baby [data-ack] {min-height:44px;margin-top:8px}
       .ca-baby [hidden],.ca-camera-tiles label:has(button[hidden]),
       .doorbell-media:has([data-preview][hidden]),.dark .doorbell-media {display:none}
+      .baby-remote {border-block:1px solid var(--divider-color);padding:10px 12px 12px;margin-bottom:8px}
+      .baby-remote button {font:inherit;color:inherit;background:none;border:0;min-width:44px;min-height:44px;
+        padding:0;border-radius:var(--ca-r-full);cursor:pointer}
+      .baby-remote button:disabled {opacity:.5;cursor:default}
+      .baby-remote [data-play] {background:var(--ca-primary-fill);color:var(--ca-on-accent)}
+      .baby-remote .bar {display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;align-items:center;gap:8px}
+      .baby-remote [data-title] {font-weight:500;line-height:1.25;overflow:hidden;overflow-wrap:anywhere;
+        display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+      .baby-remote small,.baby-remote p {display:block;margin:0;color:var(--secondary-text-color);font-size:var(--ca-fs-sm)}
+      .baby-remote [data-error]:not(:empty) {color:var(--error-color);margin-top:6px}
+      .baby-remote [data-details] {border-top:1px solid var(--divider-color);margin-top:8px;padding-top:4px}
+      .baby-remote .vol {display:grid;grid-template-columns:24px minmax(0,1fr) 3.4em;align-items:center;gap:8px}
+      .baby-remote input {width:100%;min-height:44px;margin:0;accent-color:var(--primary-color)}
+      .baby-remote output {text-align:end;font-size:var(--ca-fs-sm);font-variant-numeric:tabular-nums}
+      .baby-remote .limits {display:flex;justify-content:space-between;margin:-8px 3.9em 8px 32px}
+      .baby-remote .chips {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:4px 0 10px}
+      .baby-remote .chips button {border:1px solid var(--divider-color);font-size:var(--ca-fs-sm)}
+      .baby-remote [aria-pressed=true] {border-color:var(--primary-color);font-weight:600;
+        background:color-mix(in srgb,var(--primary-color) 14%,transparent)}
+      .baby-remote [data-sources] {margin-top:4px;border:1px solid var(--divider-color);border-radius:var(--ca-r-sm);overflow:hidden}
+      .baby-remote [data-sources] button {display:block;width:100%;padding:0 12px;border-radius:0;text-align:start}
+      .baby-remote [data-sources] button + button {border-top:1px solid var(--divider-color)}
       .dark {background:black;color:#ddd;--card-background-color:#292929;
         --primary-text-color:#ddd;--ca-primary-text:#ddd;color-scheme:dark}
       .dark::backdrop {background:black}
@@ -10938,9 +11271,7 @@ class CaBabyphone {
               ${option('speaker', caT('Lautsprecher'), night.source)}
             </select></label>
             <label data-source="sound">${caT('Klang')}<select name="sound">
-              ${option('box', caT('Spieluhr'), night.sound)}
-              ${option('pink', caT('Rosa Rauschen'), night.sound)}
-              ${option('ocean', caT('Meeresrauschen'), night.sound)}
+              ${Object.entries(CA_SLEEP_SOUNDS).map(([id, name]) => option(id, caT(name), night.sound)).join('')}
             </select></label>
             <div data-source="library">
               <p data-selection role="status"></p>
@@ -10959,8 +11290,10 @@ class CaBabyphone {
             <div role="status" data-media-status></div>
             <div data-media-list></div>
             <label>${caT('Lautstärke')}<input type="range" name="volume" min="1" max="100" value="${night.volume}"></label>
+            <label>${caT('Minimale Lautstärke (%)')}<input required type="number" name="volumeMin" min="1" max="100" value="${night.volumeMin}"></label>
+            <label>${caT('Maximale Lautstärke (%)')}<input required type="number" name="volumeMax" min="1" max="100" value="${night.volumeMax}"></label>
             <label>${caT('Musik-Timer')}<select name="minutes">
-              ${[0, 15, 30, 60].map(n => option(n, n ? n + ' min' : caT('Aus'), night.minutes)).join('')}
+              ${CA_SLEEP_MINUTES.map(n => option(n, caSleepMinutes(n), night.minutes)).join('')}
             </select></label>
             <label>${caT('Bei Weinen leiser stellen')}<input type="checkbox" role="switch" name="duck" ${night.duck ? 'checked' : ''}></label>
           </details>
@@ -11081,6 +11414,7 @@ class CaBabyphone {
       this.night = caNightSettings({
         scene: f.get('scene'), delay: Number(f.get('delay')), brightness: Number(f.get('brightness')),
         music: f.has('music'), sound: f.get('sound'), volume: Number(f.get('volume')),
+        volumeMin: Number(f.get('volumeMin')), volumeMax: Number(f.get('volumeMax')),
         source: f.get('source'), ...library, shuffle: f.has('shuffle'), repeat: f.has('repeat'),
         player: f.get('player'), mediaId: f.get('mediaId'), mediaType: f.get('mediaType'),
         minutes: Number(f.get('minutes')), duck: f.has('duck'),
@@ -11377,7 +11711,8 @@ class CaBabyphone {
       session.rating = document.createElement('div');
       info.after(session.training, session.rating);
       void session.cry.start();
-      session.saver = new CaBabyScreensaver(session, this.night, () => this.saveNight());
+      session.saver = new CaBabyScreensaver(session, this.night, () => this.saveNight(),
+        state => this.send('music_state', { token, state }));
       if (detect.includes('baby')) this.send('weights', { token }).then(result => {
         if (!result || this.session !== session) return;
         session.cry.update(result.weights);
@@ -11456,10 +11791,12 @@ class CaBabyphone {
       ${this.actions(this.tile('data-sound aria-pressed="false" disabled', 'volume-off', caT('Ton')) +
         this.tile('data-retry', 'refresh', caT('Neu verbinden')) +
         this.tile('data-missed hidden', 'baby-face-outline', caT('Weinen wurde übersehen')))}
+      ${caBabyRemoteHtml()}
       <div class="baby-body">
         <label><input data-picture type="checkbox">${caT('Bild einschalten')}</label>
         <label data-push hidden>${caT('Alarm per Mobile-App für diesen Sender')}<select></select></label>
       </div>`);
+    s.remote = new CaBabyRemote(d, data => this.send('music_command', { source, token, ...data }));
     s.warning = d.querySelector('[data-outage]');
     s.paused = d.querySelector('[data-paused]');
     s.ack = d.querySelector('[data-ack]');
@@ -11556,6 +11893,7 @@ class CaBabyphone {
     s.attempt = null;
     s.connected = false;
     this.drop(s.source);
+    s.remote?.hide(); // the server repeats the state on every connection
     s.media.onplaying = s.media.onpause = null;
     s.media.srcObject = null;
     s.media.onresize = null;
@@ -11765,7 +12103,9 @@ class CaBabyphone {
       return this.confirmReceiver(session, e);
     }
     if (e.action === 'music_stopped') return session.saver?.music.stopped?.(e.success);
+    if (e.action === 'music_command' && !session.source) return session.saver?.control(e);
     if (e.action === 'viewers' && !session.source) {
+      void session.saver?.report();
       const list = session.panel.querySelector('[data-viewers]');
       list.innerHTML = e.viewers.length ? `<strong>${caT('Gemerkte Geräte')}</strong>` : '';
       for (const { station, sleeping } of e.viewers) {
@@ -11817,6 +12157,7 @@ class CaBabyphone {
         session.paused.hidden = !e.paused;
         return;
       }
+      if (e.action === 'music_state') return session.remote.show(e.state);
       if (e.action === 'offline') {
         session.offline = true;
         return this.retry(session);
@@ -31959,6 +32300,16 @@ function caEnTexts() {
     'Meeresrauschen': 'Ocean waves',
     'Lautstärke': 'Volume',
     'Musik-Timer': 'Sleep timer',
+    'Minimale Lautstärke (%)': 'Minimum volume (%)',
+    'Maximale Lautstärke (%)': 'Maximum volume (%)',
+    'Nächster Titel': 'Next track',
+    'Lautstärke, Klang und Timer': 'Volume, sound and timer',
+    'Musik konnte nicht gesteuert werden. Bitte erneut versuchen.': 'The music could not be controlled. Please try again.',
+    'min. {0}': 'min. {0}',
+    'max. {0}': 'max. {0}',
+    'noch {0} min': '{0} min left',
+    'Läuft ohne Timer': 'Playing without a timer',
+    'Läuft': 'Playing',
     'Bei Weinen leiser stellen': 'Lower volume when crying is detected',
     'Steuerleiste': 'Controls',
     'Musik starten': 'Start music',

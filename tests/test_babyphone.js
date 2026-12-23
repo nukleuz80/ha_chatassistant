@@ -694,7 +694,7 @@ test('the start menu submits only the selected profiles and overrides and reveal
   submit();
   const defaults = {
     source: 'sound', libraryId: '', libraryTitle: '', folder: false, shuffle: false, repeat: false,
-    player: '', mediaId: '', mediaType: '',
+    player: '', mediaId: '', mediaType: '', volumeMin: 1, volumeMax: 100,
   };
   assert.deepEqual(structuredClone(new CaBabyphone(monitor.card).night), { ...night, ...defaults });
   saved.set(monitor.nightKey, JSON.stringify(night)); // A device using the older format.
