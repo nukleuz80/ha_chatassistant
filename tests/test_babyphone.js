@@ -755,17 +755,31 @@ function sleepContext() {
   };
 }
 
-test('sender inactivity, toolbar and wake lock leave the mic, classifier and outgoing track live', async () => {
+function confirmationList() {
+  const rows = new Set();
+  return {
+    rows,
+    append(row) { rows.add(row); },
+    createElement() {
+      const buttons = { '[data-allow]': {}, '[data-decline]': {} };
+      return { querySelector: key => buttons[key], remove() { rows.delete(this); } };
+    },
+  };
+}
+
+test('sender keeps reporting noise under the screensaver with a receiver request open', async () => {
   const context = sleepContext();
+  const requests = confirmationList();
   const timers = new Map(), commands = [], sent = [], peerTracks = [];
   let worker, time = 0, released = 0, constraints;
   const mic = { kind: 'audio', getSettings: () => ({ echoCancellation: constraints.audio.echoCancellation }), stop() {} };
   const stream = { getTracks: () => [mic], getAudioTracks: () => [mic] };
   const { CaBabyphone } = load({
-    caT: String, console: { info() {} }, performance: { now: () => time },
+    caT: String, caEscape: String, console: { info() {} }, performance: { now: () => time },
     // The audio clock watchdog (1500 ms) has its own test.
     setTimeout(fn, ms) { if (ms !== 1500) timers.set(fn, ms); return fn; }, clearTimeout(fn) { timers.delete(fn); },
-    document: { createElement: () => ({ style: {}, setAttribute() {}, after() {} }) },
+    document: { createElement: tag => tag === 'fieldset' ? requests.createElement()
+      : { style: {}, setAttribute() {}, after() {} } },
     navigator: {
       mediaDevices: { getUserMedia: async request => { constraints = request; return stream; } },
       wakeLock: { request: async () => ({ release() { released++; } }) },
@@ -796,6 +810,7 @@ test('sender inactivity, toolbar and wake lock leave the mic, classifier and out
     p: { after() {} },
     '[data-sky]': { focus() {}, setAttribute() {}, firstElementChild: { style: {} } },
     '[data-controls]': { hidden: true, querySelector: key => fields[key] },
+    '[data-confirmations]': requests,
     '[data-saver]': { focus() {} }, '[data-brightness]': {}, '[data-volume]': {}, '[role=status]': {},
   };
   const panel = {
@@ -803,7 +818,10 @@ test('sender inactivity, toolbar and wake lock leave the mic, classifier and out
     classList: { toggle() {}, add: key => classes.add(key), remove: key => classes.delete(key) },
     close() {},
   };
-  monitor.panel = html => { assert.match(html, /data-sky[^]*<svg/); return panel; };
+  monitor.panel = html => {
+    assert.match(html, /data-confirmations[^]*data-sky[^]*<svg/);
+    return panel;
+  };
   monitor.send = async (action, data) => { commands.push([action, data]); return action !== 'weights'; };
   await monitor.start({ ...options, token: 'test' });
   const { saver, cry, input } = monitor.session;
@@ -829,6 +847,10 @@ test('sender inactivity, toolbar and wake lock leave the mic, classifier and out
   assert.ok(fields['[data-controls]'].hidden);
   assert.equal(released, 0);
 
+  await monitor.event({ action: 'confirm', token: 'test', peer: 'legacy', ticket: 'once', name: 'Tablet' });
+  assert.equal(requests.rows.size, 1);
+  assert.ok(classes.has('sleeping'));
+  assert.ok(fields['[data-controls]'].hidden);
   await monitor.event({ action: 'watch', token: 'test', peer: 'viewer' });
   assert.deepEqual(peerTracks, [mic]);
   assert.equal(input.stream, stream);
@@ -857,6 +879,8 @@ test('sender inactivity, toolbar and wake lock leave the mic, classifier and out
   for (let i = 0; i < 3; i++) sample(0.1);
   assert.equal(sent.length, 3);
   assert.equal(commands.filter(([action]) => action === 'noise').length, 1);
+  assert.equal(requests.rows.size, 1);
+  assert.ok(classes.has('sleeping'));
   fields['[data-volume]'].value = '35';
   fields['[data-volume]'].oninput();
   assert.deepEqual(music.volume.events, [['target', 0.35, 10, 0.03]]);
@@ -1384,18 +1408,38 @@ test('an expired viewer token cannot hide a new invitation on registration', asy
   monitor.destroy();
 });
 
-test('a station without a verified account requires confirmation from the active sender', async () => {
-  const { create, commands, window } = viewerFixture();
+test('sender handles concurrent receiver requests and only approves a current ticket once', async () => {
+  const { create, commands, document } = viewerFixture();
   const monitor = create();
-  monitor.session = { token: 'live' };
+  const requests = confirmationList();
+  document.createElement = requests.createElement;
+  const panel = { querySelector: key => key === '[data-confirmations]' && requests };
+  monitor.session = { token: 'live', panel, confirmations: new Map() };
   const request = { action: 'confirm', peer: 'legacy', token: 'live', ticket: 'once', name: 'Tablet' };
-  window.confirm = () => false;
-  await monitor.event(request);
-  window.confirm = text => text.includes('Tablet');
   await monitor.event({ ...request, token: 'old' });
-  assert.deepEqual(commands, []);
+  assert.equal(requests.rows.size, 0);
   await monitor.event(request);
-  assert.deepEqual(commands, [{ action: 'watch', peer: 'legacy', token: 'live', ticket: 'once' }]);
+  await monitor.event(request);
+  await monitor.event({ ...request, peer: 'other', ticket: 'two', name: 'Phone' });
+  assert.equal(requests.rows.size, 2);
+  const [tablet, phone] = requests.rows;
+  assert.match(tablet.innerHTML, /Tablet[^]*Freigeben[^]*Ablehnen/);
+  assert.match(phone.innerHTML, /Phone/);
+  phone.querySelector('[data-decline]').onclick();
+  assert.deepEqual([...requests.rows], [tablet]);
+  await monitor.event({ ...request, action: 'cancel_confirm' });
+  assert.equal(requests.rows.size, 0);
+  await monitor.event({ ...request, ticket: 'new' });
+  await monitor.event({ ...request, action: 'cancel_confirm' });
+  await tablet.querySelector('[data-allow]').onclick();
+  assert.deepEqual(commands, []);
+  assert.equal(requests.rows.size, 1);
+  const [current] = requests.rows;
+  const allow = current.querySelector('[data-allow]');
+  await allow.onclick();
+  await allow.onclick();
+  assert.equal(requests.rows.size, 0);
+  assert.deepEqual(commands, [{ action: 'watch', peer: 'legacy', token: 'live', ticket: 'new' }]);
 });
 
 test('standby, page cache, app restart and WS registration resume only the remembered viewer', async () => {

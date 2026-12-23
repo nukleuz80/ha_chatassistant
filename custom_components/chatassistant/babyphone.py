@@ -623,6 +623,8 @@ class Babyphones:
         if session.owners.get(peer):
             self._send(session, peer, "invite", source=source, token=session.token)
             return
+        if not station.connection or station.subscription_id is None:
+            return
         if peer in session.confirmations:
             return
         ticket = uuid4().hex
@@ -1187,6 +1189,8 @@ class Babyphones:
         if session and session.ready:
             session.sleeping = True
             session.ready = False
+            # The sender panel is gone. Issue fresh tickets when it resumes.
+            session.confirmations.clear()
             session.pending = self.manager.hass.loop.call_later(
                 RECONNECT_GRACE, self.stop, station, True
             )
@@ -1201,7 +1205,15 @@ class Babyphones:
         elif session:
             self.stop(station)
         for source, session in self.sessions.items():
-            session.confirmations.pop(station, None)
+            if pending := session.confirmations.pop(station, None):
+                self._send(
+                    session,
+                    source,
+                    "cancel_confirm",
+                    peer=station,
+                    token=session.token,
+                    ticket=pending[0],
+                )
             if (viewer := session.viewers.get(station)) and not viewer.sleeping:
                 viewer.sleeping = True
                 self._send(session, source, "leave", peer=station, token=session.token)

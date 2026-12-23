@@ -221,6 +221,26 @@ async def test_legacy_offline_receiver(
     request = a.of("babyphone")[-1]
     assert request["action"] == "confirm"
     args = {"peer": "legacy", "token": "live", "ticket": request["ticket"]}
+    manager.unregister_station("legacy")
+    await a.drain()
+    assert a.of("babyphone")[-1] == {
+        "event_type": "babyphone",
+        "action": "cancel_confirm",
+        **args,
+    }
+    b = await _card(hass_ws_client, "legacy", "B")
+    assert await command(b, "list", view="late") == {}
+    assert not await command(a, "watch", **args)
+    request = a.of("babyphone")[-1]
+    assert request["action"] == "confirm"
+    args["ticket"] = request["ticket"]
+    manager.babyphones.disconnect("cam")
+    assert await command(a, "resume", token="live")
+    assert await command(a, "ready", token="live")
+    assert not await command(a, "watch", **args)
+    request = [e for e in a.of("babyphone") if e["action"] == "confirm"][-1]
+    assert request["ticket"] != args["ticket"]
+    args["ticket"] = request["ticket"]
     with patch.object(manager.get_station("legacy"), "user_id", "different"):
         assert not await command(a, "watch", **args)
     assert await command(b, "list", view="late") == {}

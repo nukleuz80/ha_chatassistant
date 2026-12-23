@@ -10543,6 +10543,8 @@ class CaBabyphone {
       .baby-body [data-picture],.baby-body [data-toggle] {order:1}
       .baby-body [data-push] select {min-width:44px;max-width:50%}
       .baby-body .doorbell-btn,.baby-body .ring-reply {margin:4px 0;max-width:100%}
+      [data-confirmations] {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:8px}
+      [data-confirmations] fieldset {min-width:0;margin:0;border:1px solid var(--divider-color);border-radius:var(--ca-r-sm)}
       .ca-camera-actions {padding:8px}
       .ca-camera-tiles label {display:flex;align-items:center;flex-direction:column;cursor:pointer;text-align:center;
         font-size:var(--ca-fs-sm);gap:4px}
@@ -10966,7 +10968,7 @@ class CaBabyphone {
     }
     if (!options.token && !globalThis.crypto?.randomUUID) return this.error();
     const token = options.token || crypto.randomUUID();
-    const session = { token, card: this.card };
+    const session = { token, card: this.card, confirmations: new Map() };
     const d = this.open(session, `
       <div class="doorbell-media" data-phase="live">
         <video class="doorbell-player" data-preview autoplay muted playsinline aria-label="${caT('Vorschau')}"></video>
@@ -10976,6 +10978,7 @@ class CaBabyphone {
         <label><input data-toggle type="checkbox" checked>${caT('Vorschau')}</label>
         <select hidden data-camera aria-label="${caT('Kamera wechseln')}"></select>
         <p data-music-status role="status"></p>
+        <div data-confirmations aria-live="polite"></div>
         <div data-viewers></div>
       </div>
       <div class="sender-actions">${this.actions(this.tile('data-dark', 'theme-light-dark', caT('Dunkelmodus umschalten')) +
@@ -11291,6 +11294,40 @@ class CaBabyphone {
     };
   }
 
+  confirmReceiver(session, { action, peer, ticket, name }) {
+    if (!ticket) return;
+    const pending = session.confirmations;
+    const previous = pending.get(peer);
+    if (action === 'cancel_confirm') {
+      if (previous?.ticket === ticket) previous.dismiss();
+      return;
+    }
+    if (previous?.ticket === ticket) return;
+    previous?.dismiss();
+    const row = document.createElement('fieldset');
+    row.innerHTML = `<legend>${caEscape(name)}</legend>
+      <p>${caT('Dieses Gerät zum ersten Mal für das Babyphone freigeben?')}</p>
+      <button type="button" class="doorbell-btn" data-allow>${caT('Freigeben')}</button>
+      <button type="button" class="ring-reply" data-decline>${caT('Ablehnen')}</button>`;
+    const dismiss = () => {
+      if (pending.get(peer)?.ticket !== ticket) return false;
+      pending.delete(peer);
+      row.remove();
+      return true;
+    };
+    pending.set(peer, { ticket, dismiss });
+    row.querySelector('[data-decline]').onclick = dismiss;
+    row.querySelector('[data-allow]').onclick = async () => {
+      if (this.session !== session || !dismiss()) return;
+      try {
+        await this.send('watch', { token: session.token, peer, ticket });
+      } catch {
+        if (this.session === session && !session.saver?.showing) this.error();
+      }
+    };
+    session.panel.querySelector('[data-confirmations]').append(row);
+  }
+
   async event(e) {
     if (e.action === 'start') return this.start(e);
     if (e.action === 'invite') return this.joinLate(e.source, e.token);
@@ -11327,12 +11364,8 @@ class CaBabyphone {
     const session = this.session;
     if (!session || e.token !== session.token) return;
     if (e.action === 'stop') return this.close(false);
-    if (e.action === 'confirm' && !session.source) {
-      if (!window.confirm(e.name + '\n' + caT('Dieses Gerät zum ersten Mal für das Babyphone freigeben?'))) return;
-      try {
-        if (!await this.send('watch', { token: e.token, peer: e.peer, ticket: e.ticket })) throw Error();
-      } catch { this.error(); }
-      return;
+    if (!session.source && (e.action === 'confirm' || e.action === 'cancel_confirm')) {
+      return this.confirmReceiver(session, e);
     }
     if (e.action === 'music_stopped') return session.saver?.music.stopped?.(e.success);
     if (e.action === 'viewers' && !session.source) {
@@ -31522,6 +31555,7 @@ function caEnTexts() {
     'Babyphone': 'Baby monitor',
     'experimentell': 'experimental',
     'Dieses Gerät zum ersten Mal für das Babyphone freigeben?': 'Allow this device to access the baby monitor for the first time?',
+    'Freigeben': 'Allow',
     'Wer darf zusehen, mithören und Alarme erhalten?': 'Who can watch, listen and receive alerts?',
     'Empfindlichkeit bei Lautstärkealarm': 'Volume alert sensitivity',
     'Weinerkennung': 'Crying detection',
