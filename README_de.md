@@ -2,7 +2,9 @@
 
 <img src="brand/logo.svg?v=2" alt="ChatAssistant Logo" width="560">
 
-ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale und Messenger für Home Assistant. Im Dashboard kannst du anrufen und chatten, sehen, wer vor der Tür steht, und Festnetz, Messenger-Konten oder eine Xplora-Uhr einbinden.
+# ChatAssistant: Video-Gegensprechanlage, Türklingel und Babyphone für Home Assistant
+
+ChatAssistant ist Video-Gegensprechanlage, Türklingelzentrale, Babyphone und Messenger für Home Assistant. Ruf an und chatte von Dashboard zu Dashboard, sieh, wer vor der Tür steht, und binde Festnetz (SIP oder FRITZ!Box), WhatsApp, Telegram, Signal, Matrix, Discord oder eine Xplora-Uhr ein.
 
 **[🇩🇪 Deutsch](README_de.md)** &nbsp;|&nbsp; **[🇬🇧 English](README.md)** &nbsp;|&nbsp; **[📚 Wiki](https://github.com/nukleuz80/ha_chatassistant/wiki)**
 
@@ -11,8 +13,8 @@ ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale 
 [![Release](https://img.shields.io/github/v/release/nukleuz80/ha_chatassistant?include_prereleases&label=Release&style=flat-square)](CHANGELOG_de.md)
 [![Datenschutz](https://img.shields.io/badge/DSGVO-Datenschutzrichtlinie-green.svg?style=flat-square)](PRIVACY_de.md)
 [![Wiki](https://img.shields.io/badge/Doku-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
-[![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](https://opensource.org/licenses/MIT)
+[![Anrufe: WebRTC-verschlüsselt](https://img.shields.io/badge/Anrufe-WebRTC--verschl%C3%BCsselt-green.svg?style=flat-square)](docs/DATENFLUSS.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 ![Vibe Coded](https://img.shields.io/badge/Entwickelt%20mit-Vibe%20Coding-ff69b4?style=flat-square)
 
 </div>
@@ -21,6 +23,7 @@ ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale 
 
 - **Anrufen von Raum zu Raum.** Jedes Tablet, Handy und jeder PC mit deinem Dashboard wird zur Sprechstelle mit Video und Chat.
 - **Sehen, wer klingelt.** Das Livebild der Türklingel erscheint in der Karte, auf Wunsch auch auf allen anderen HA-Seiten.
+- **Babyphone.** 🧪 Ein Tablet, Handy oder eine Kamera hört im Kinderzimmer mit und meldet, wenn dein Kind weint. Die Erkennung läuft lokal.
 - **Alle Messenger an einem Ort.** Telegram, WhatsApp, Signal, Matrix und 🧪 Discord in derselben Karte.
 - **Festnetz im Dashboard.** Telefonieren über FRITZ!Box oder SIP-Anbieter.
 - **Lokal zuerst.** Gespräche im Haus laufen direkt und verschlüsselt zwischen deinen Geräten. Cloud-Dienste sind optional.

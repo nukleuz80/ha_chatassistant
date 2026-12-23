@@ -105,51 +105,41 @@
   </g>
 
   <!-- Right: Typography & Feature Pills (x=468..1178, width=710) -->
-  <g transform="translate(468, 168)">
+  <g transform="translate(468, 142)">
     <!-- Top Badges -->
     <g transform="translate(0, 0)">
-      <rect x="0" y="0" width="186" height="32" rx="16" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.45" stroke-width="1.2" />
-      <circle cx="18" cy="16" r="4.5" fill="#10b981" />
-      <text x="32" y="21" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="13" fill="#34d399" letter-spacing="0.5">100% LOKAL E2EE</text>
-
-      <rect x="200" y="0" width="204" height="32" rx="16" fill="#38bdf8" fill-opacity="0.14" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.2" />
-      <circle cx="218" cy="16" r="4.5" fill="#38bdf8" />
-      <text x="232" y="21" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="13" fill="#38bdf8" letter-spacing="0.5">WEBRTC FULL-MESH</text>
-
-      <rect x="418" y="0" width="182" height="32" rx="16" fill="#a855f7" fill-opacity="0.14" stroke="#a855f7" stroke-opacity="0.45" stroke-width="1.2" />
-      <circle cx="436" cy="16" r="4.5" fill="#c084fc" />
-      <text x="450" y="21" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="13" fill="#d8b4fe" letter-spacing="0.5">HOME ASSISTANT</text>
+      <rect x="0" y="0" width="140" height="40" rx="20" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.45" stroke-width="1.2" />
+      <text x="70" y="26" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="17" fill="#34d399">Local first</text>
+      <rect x="154" y="0" width="214" height="40" rx="20" fill="#38bdf8" fill-opacity="0.14" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.2" />
+      <text x="261" y="26" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="17" fill="#38bdf8">For Home Assistant</text>
     </g>
 
     <!-- Main Brand Wordmark -->
-    <text x="0" y="106" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="62" letter-spacing="1.5">
+    <text x="0" y="118" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="62" letter-spacing="1.5">
       <tspan fill="url(#chatGrad)">CHAT</tspan><tspan fill="url(#assistGrad)">ASSISTANT</tspan>
     </text>
 
     <!-- Divider -->
-    <rect x="0" y="128" width="706" height="3" rx="1.5" fill="url(#assistGrad)" opacity="0.45" />
+    <rect x="0" y="140" width="706" height="3" rx="1.5" fill="url(#assistGrad)" opacity="0.45" />
 
     <!-- Taglines -->
-    <text x="0" y="168" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="19.5" fill="#e2e8f0">
-      Video- &amp; Sprach-Intercom • Messenger Hub • FRITZ!Box Festnetz
-    </text>
-    <text x="0" y="200" font-family="DejaVu Sans, sans-serif" font-weight="400" font-size="15.5" fill="#94a3b8">
-      Hauskonferenz • Freunde &amp; Raum-Code • Telegram, WhatsApp, Signal, Matrix &amp; Discord
-    </text>
+    <text x="0" y="190" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="29" fill="#e2e8f0">Video intercom • Doorbell</text>
+    <text x="0" y="230" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="29" fill="#e2e8f0">Baby monitor • Messenger</text>
 
-    <!-- Bottom Feature Chips (centered text inside generous pills, total width = 706) -->
-    <g transform="translate(0, 242)">
-      <rect x="0" y="0" width="174" height="36" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.2" />
-      <text x="87" y="23" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-weight="600" font-size="13" fill="#cbd5e1">Live-Untertitel &amp; KI</text>
-
-      <rect x="186" y="0" width="204" height="36" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.2" />
-      <text x="288" y="23" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-weight="600" font-size="13" fill="#cbd5e1">FRITZ!Box Telefonbuch</text>
-
-      <rect x="402" y="0" width="194" height="36" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.2" />
-      <text x="499" y="23" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-weight="600" font-size="13" fill="#cbd5e1">Push-Schnellantwort</text>
-
-      <rect x="608" y="0" width="98" height="36" rx="10" fill="#064e3b" stroke="#10b981" stroke-opacity="0.6" stroke-width="1.2" />
-      <text x="657" y="23" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="13" fill="#6ee7b7">v2.34.0</text>
+    <!-- Bottom Feature Chips (total width = 706) -->
+    <g transform="translate(0, 258)">
+      <rect x="0" y="0" width="230" height="46" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1.2" />
+      <text x="115" y="30" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-weight="600" font-size="18" fill="#cbd5e1">SIP &amp; FRITZ!Box</text>
+      <rect x="242" y="0" width="220" height="46" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1.2" />
+      <text x="352" y="30" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-weight="600" font-size="18" fill="#cbd5e1">WhatsApp</text>
+      <rect x="474" y="0" width="232" height="46" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1.2" />
+      <text x="590" y="30" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-weight="600" font-size="18" fill="#cbd5e1">Telegram</text>
+      <rect x="0" y="58" width="230" height="46" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1.2" />
+      <text x="115" y="88" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-weight="600" font-size="18" fill="#cbd5e1">Signal</text>
+      <rect x="242" y="58" width="220" height="46" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1.2" />
+      <text x="352" y="88" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-weight="600" font-size="18" fill="#cbd5e1">Matrix</text>
+      <rect x="474" y="58" width="232" height="46" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1.2" />
+      <text x="590" y="88" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-weight="600" font-size="18" fill="#cbd5e1">Discord</text>
     </g>
   </g>
 </svg>
