@@ -28,3 +28,7 @@ Alle drei Pakete werden als signierte/veröffentlichte Releases über PyPI bezog
 ## 4. Lokale Weinerkennung im Babyphone
 
 [MediaPipe Tasks Audio 0.10.14](https://www.npmjs.com/package/@mediapipe/tasks-audio/v/0.10.14) und [YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet) (TFLite, float32, Modellversion 1) liegen mit der portablen WebAssembly-Laufzeit in [cards/babyphone](../custom_components/chatassistant/cards/babyphone/). Die Kamerastation lädt sie erst beim Einschalten von der eigenen Home-Assistant-Instanz. Die [NOTICE](../custom_components/chatassistant/cards/babyphone/NOTICE) enthält die Quellen und SHA-256-Prüfsummen der unveränderten Dateien. Für beide gilt die [Apache-Lizenz 2.0](../custom_components/chatassistant/cards/babyphone/LICENSE).
+
+## 5. Gesichtseffekte im Videoanruf
+
+[MediaPipe Tasks Vision 1.3.0](https://www.npmjs.com/package/@mediapipe/tasks-vision/v/1.3.0) und das Modell Face Landmarker (float16, Modellversion 1) liegen in [cards/mediapipe](../custom_components/chatassistant/cards/mediapipe/). In `vision_bundle.mjs` ist das Senden von Nutzungsdaten an Google ausgebaut, alle anderen Dateien sind unverändert. Die [NOTICE](../custom_components/chatassistant/cards/mediapipe/NOTICE) enthält Quellen und SHA-256-Prüfsummen. Es gilt die [Apache-Lizenz 2.0](../custom_components/chatassistant/cards/mediapipe/LICENSE).

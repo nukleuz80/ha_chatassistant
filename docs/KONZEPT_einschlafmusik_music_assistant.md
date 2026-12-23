@@ -3,7 +3,7 @@
 Stand 22.12.2026 · Idee Jan · **erst nach 1.0.0** (Jan 22.12.) · Folge zu #505/#507 (Klänge) und #509 (MP3-Ordner, media_player)
 
 ## Ziel
-Das Babyphone startet die Einschlafmusik auf einem Music-Assistant-Lautsprecher im Kinderzimmer (z. B. Echo Dot Lenja/Jonathan über MA, AirPlay, Snapcast) – mit Playlists, Radio und Spotify aus der MA-Bibliothek, gesteuert von Timer, Ausblenden und „Bei Weinen leiser“.
+Das Babyphone startet die Einschlafmusik auf einem Music-Assistant-Lautsprecher im Kinderzimmer (z. B. Echo Dot Mia/Ben über MA, AirPlay, Snapcast) – mit Playlists, Radio und Spotify aus der MA-Bibliothek, gesteuert von Timer, Ausblenden und „Bei Weinen leiser“.
 
 ## Warum MA statt nur media_player (#509)
 - **Suche und Bibliothek:** `music_assistant.search` / `get_library` liefern Playlists, Alben, Radiosender aller Anbieter (Spotify, lokale Dateien, TuneIn) in einer Liste – ohne Medien-IDs zu kennen.

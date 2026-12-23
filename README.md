@@ -2,7 +2,9 @@
 
 <img src="brand/logo.svg?v=2" alt="ChatAssistant Logo" width="560">
 
-ChatAssistant is a video and voice intercom, doorbell console and messenger for Home Assistant. Call or chat from your dashboard, see who is at the door, and connect your landline, messenger accounts or an Xplora watch.
+# ChatAssistant: video intercom, doorbell and baby monitor for Home Assistant
+
+ChatAssistant is a video intercom, doorbell console, baby monitor and messenger for Home Assistant. Call or chat between dashboards, see who is at the door, and connect your landline (SIP or FRITZ!Box), WhatsApp, Telegram, Signal, Matrix, Discord or an Xplora watch.
 
 **[🇩🇪 Deutsch](README_de.md)** &nbsp;|&nbsp; **[🇬🇧 English](README.md)** &nbsp;|&nbsp; **[📚 Wiki](https://github.com/nukleuz80/ha_chatassistant/wiki)**
 
@@ -11,8 +13,8 @@ ChatAssistant is a video and voice intercom, doorbell console and messenger for 
 [![Release](https://img.shields.io/github/v/release/nukleuz80/ha_chatassistant?include_prereleases&label=Release&style=flat-square)](CHANGELOG.md)
 [![Privacy](https://img.shields.io/badge/GDPR-Privacy%20Policy-green.svg?style=flat-square)](PRIVACY.md)
 [![Wiki](https://img.shields.io/badge/Docs-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
-[![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](https://opensource.org/licenses/MIT)
+[![Calls: WebRTC encrypted](https://img.shields.io/badge/Calls-WebRTC%20encrypted-green.svg?style=flat-square)](docs/DATA_FLOWS.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 ![Vibe Coded](https://img.shields.io/badge/Built%20with-Vibe%20Coding-ff69b4?style=flat-square)
 
 </div>
@@ -21,6 +23,7 @@ ChatAssistant is a video and voice intercom, doorbell console and messenger for 
 
 - **Call from room to room.** Every tablet, phone and PC that shows your dashboard becomes an intercom station with video and chat.
 - **See who is at the door.** The live view of your doorbell appears in the card, and on all other HA pages if you want.
+- **Baby monitor.** 🧪 A tablet, phone or camera listens in the nursery and alerts you when your child cries. Detection runs locally.
 - **All messengers in one place.** Telegram, WhatsApp, Signal, Matrix and 🧪 Discord in the same card.
 - **Landline in your dashboard.** Make calls through a FRITZ!Box or SIP provider.
 - **Local first.** Calls inside your home go directly between your devices, encrypted. Cloud services are optional.

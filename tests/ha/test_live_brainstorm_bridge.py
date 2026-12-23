@@ -41,9 +41,9 @@ ANSWER = json.dumps(
         {"text": "Milch kaufen", "kind": "shopping", "category": "Einkauf", "due": None,
          "person": None, "priority": None, "quote": "Bring bitte Milch mit"},
         {"text": "Hecke schneiden", "kind": "task", "category": "Haus & Garten",
-         "due": "2026-12-12", "person": "Lenja", "priority": "high", "quote": "Die Hecke …"},
-        {"text": "Zahnarzt Jonathan", "kind": "appointment", "category": "Arzt",
-         "due": "2026-12-10T15:30", "person": "jonathan", "priority": "urgent", "quote": ""},
+         "due": "2026-12-12", "person": "Mia", "priority": "high", "quote": "Die Hecke …"},
+        {"text": "Zahnarzt Ben", "kind": "appointment", "category": "Arzt",
+         "due": "2026-12-10T15:30", "person": "ben", "priority": "urgent", "quote": ""},
         {"text": "Milch kaufen!", "kind": "shopping", "category": "Einkauf"},
         {"text": "Brot", "kind": "quatsch", "category": "Einkauf"},
         "kein Objekt",
@@ -143,8 +143,8 @@ async def test_brainstorm_bridge(
     reg = er.async_get(hass)
     ov = reg.async_get_or_create("sensor", "brainstorm", "overview_test")
     hass.states.async_set(ov.entity_id, "3", {"categories": CATS})
-    hass.states.async_set("person.lenja", "home", {"friendly_name": "Lenja"})
-    hass.states.async_set("person.jonathan", "home", {"friendly_name": "Jonathan"})
+    hass.states.async_set("person.mia", "home", {"friendly_name": "Mia"})
+    hass.states.async_set("person.ben", "home", {"friendly_name": "Ben"})
     entry = MockConfigEntry(
         domain=DOMAIN, data={},
         options={"ai_summary": False, "conversation_agent": "conversation.claude",
@@ -165,22 +165,22 @@ async def test_brainstorm_bridge(
 
     res = await a.cmd("chatassistant/brainstorm/extract", text="Jan: Bring bitte Milch mit und Brot.")
     assert res["success"], res
-    assert '"Haus & Garten"' in prompts[-1] and "Lenja" in prompts[-1]
+    assert '"Haus & Garten"' in prompts[-1] and "Mia" in prompts[-1]
     assert "category auf null" in prompts[-1]
     assert "Bring bitte Milch mit" in prompts[-1]
     items = res["result"]["items"]
-    assert [i["text"] for i in items] == ["Milch kaufen", "Hecke schneiden", "Zahnarzt Jonathan", "Brot"]
+    assert [i["text"] for i in items] == ["Milch kaufen", "Hecke schneiden", "Zahnarzt Ben", "Brot"]
     milk, hedge, doc, bread = items
     assert milk["kind"] == "shopping" and milk["category"] == "Einkauf"
     assert not milk["duplicate"]
     assert milk["unsure"] is False and hedge["unsure"] is False
-    assert hedge["assignee"] == "person.lenja" and hedge["due"] == "2026-12-12"
+    assert hedge["assignee"] == "person.mia" and hedge["due"] == "2026-12-12"
     assert hedge["priority"] == "high"
     assert doc["category"] == "Inbox" and doc["unsure"] is True
-    assert doc["assignee"] == "person.jonathan"
+    assert doc["assignee"] == "person.ben"
     assert doc["due"].startswith("2026-12-10T15:30")
     assert bread["kind"] == "task" and bread["duplicate"] is True
-    assert {p["entity_id"] for p in res["result"]["persons"]} == {"person.lenja", "person.jonathan"}
+    assert {p["entity_id"] for p in res["result"]["persons"]} == {"person.mia", "person.ben"}
 
     # Saved protocol: suggestions from the file, count kept in the index
     res = await a.cmd("chatassistant/transcript/save_test", station_id="st_a", lines=[
@@ -195,7 +195,7 @@ async def test_brainstorm_bridge(
 
     res = await a.cmd("chatassistant/brainstorm/add", filename=filename, source="Protokoll: Test", items=[
         {"text": "Hecke schneiden", "category": "Haus & Garten", "due": "2026-12-12",
-         "assignee": "person.lenja", "priority": "high", "quote": "Die Hecke …", "kind": "task"},
+         "assignee": "person.mia", "priority": "high", "quote": "Die Hecke …", "kind": "task"},
         {"text": "Zahnarzt", "category": "Gibtsnicht", "assignee": "person.fremd", "priority": "egal"},
     ])
     assert res["success"], res
@@ -211,7 +211,7 @@ async def test_brainstorm_bridge(
     assert imported[0] == {
         "text": "Hecke schneiden", "source": "Protokoll: Test",
         "category": "Haus & Garten", "priority": "high", "due": "2026-12-12",
-        "assignee": "person.lenja", "description": "Aus dem Gespräch: „Die Hecke …“",
+        "assignee": "person.mia", "description": "Aus dem Gespräch: „Die Hecke …“",
     }
     assert imported[1] == {
         "text": "Zahnarzt", "source": "Protokoll: Test", "category": "Inbox",
@@ -232,7 +232,7 @@ async def test_brainstorm_bridge(
     assert res["success"] and added[-1] == {"text": "Rasen mähen", "category": "Haus & Garten"}
     answer["text"] = json.dumps([{"text": "Geschenk für Mama", "kind": "idea", "category": "Familie"}])
     res = await a.cmd("chatassistant/message/act", action="note", text="Geschenk für Mama",
-                      target="brainstorm", category="auto", sender="Lenja")
+                      target="brainstorm", category="auto", sender="Mia")
     assert res["success"] and res["result"]["category"] == "Familie", res
     assert added[-1] == {"text": "Geschenk für Mama", "category": "Familie"}
     res = await a.cmd("chatassistant/message/act", action="note", text="x",
