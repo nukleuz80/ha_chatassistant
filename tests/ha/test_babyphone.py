@@ -638,6 +638,7 @@ async def test_local_classifier_files(hass: HomeAssistant, hass_client: Any) -> 
     for name in (
         "classifier.js",
         "scenes.mjs",
+        "songs.mjs",
         "pcm.js",
         "audio_bundle.mjs",
         "audio_wasm_nosimd_internal.js",
@@ -1270,7 +1271,7 @@ async def test_music_timer(hass: HomeAssistant, hass_ws_client: Any) -> None:
     for changes in (
         {"sources": ["box", "box"]},
         {"sources": ["media-source://test"]},
-        {"sources": [str(i) for i in range(9)]},
+        {"sources": [str(i) for i in range(33)]},
         {"skip": 1},
         {"minutes": 5},
     ):

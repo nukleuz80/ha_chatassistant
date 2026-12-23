@@ -10085,12 +10085,34 @@ const CA_NIGHT_SCENES = {
   train: 'Wolkenzug der Kuscheltiere',
 };
 
-const CA_SLEEP_SOUNDS = { box: 'Spieluhr', pink: 'Rosa Rauschen', ocean: 'Meeresrauschen' };
+// The notes and the newer sounds are in babyphone/songs.mjs.
+const CA_SLEEP_SONGS = {
+  songs: 'Alle Lieder',
+  brahms: 'Guten Abend, gut’ Nacht',
+  stars: 'Weißt du, wie viel Sternlein stehen',
+  kindlein: 'Schlaf, Kindlein, schlaf',
+  moon: 'Der Mond ist aufgegangen',
+  flowers: 'Die Blümelein, sie schlafen',
+  prince: 'Schlafe, mein Prinzchen, schlaf ein',
+  twinkle: 'Funkel, funkel, kleiner Stern',
+};
+const CA_SLEEP_NOISES = {
+  box: 'Spieluhr', pink: 'Rosa Rauschen', ocean: 'Meeresrauschen',
+  rain: 'Regen', heart: 'Herzschlag', wind: 'Sanfter Wind', brook: 'Bachplätschern', fire: 'Lagerfeuer',
+};
+const CA_SLEEP_SOUNDS = { ...CA_SLEEP_NOISES, ...CA_SLEEP_SONGS };
+const CA_SLEEP_TONES = {
+  box: 'Spieluhr', harp: 'Harfe', bells: 'Glockenspiel', piano: 'Sanftes Klavier', kalimba: 'Kalimba',
+};
 const CA_SLEEP_MINUTES = [0, 15, 30, 60];
 const caSleepMinutes = n => n ? n + ' min' : caT('Aus');
 
 function caNightScenes() {
   return import(`/chatassistant_card/babyphone/scenes.mjs?v=${encodeURIComponent(CA_VERSION)}`);
+}
+
+function caSleepSongs() {
+  return import(`/chatassistant_card/babyphone/songs.mjs?v=${encodeURIComponent(CA_VERSION)}`);
 }
 
 // Sender preferences stay on this device, outside the station protocol.
@@ -10107,6 +10129,7 @@ function caNightSettings(raw) {
     music: raw?.music === true,
     source: ['library', 'speaker'].includes(raw?.source) ? raw.source : 'sound',
     sound: Object.hasOwn(CA_SLEEP_SOUNDS, raw?.sound) ? raw.sound : 'box',
+    tone: Object.hasOwn(CA_SLEEP_TONES, raw?.tone) ? raw.tone : 'box',
     libraryId: text(raw?.libraryId),
     libraryTitle: text(raw?.libraryTitle),
     folder: raw?.folder === true,
@@ -10152,8 +10175,12 @@ function caSleepBrowser(dialog, card, night) {
     for (const section of dialog.querySelectorAll('[data-source]')) {
       section.hidden = section.dataset.source !== source.value;
     }
+    const song = source.value === 'sound' && Object.hasOwn(CA_SLEEP_SONGS, field('sound').value);
+    dialog.querySelector('[data-tone]').hidden = !song;
+    // Both the song list and an own folder can be shuffled.
+    dialog.querySelector('[data-shuffle]').hidden = source.value !== 'library' && !(song && field('sound').value === 'songs');
   }
-  source.onchange = player.onchange = reset;
+  source.onchange = player.onchange = field('sound').onchange = reset;
   reset();
 
   function button(label, click, ariaLabel) {
@@ -10302,7 +10329,18 @@ class CaSleepMusic {
         audio = new Audio();
         audio.crossOrigin = 'anonymous';
       }
-      const source = audio ? ctx.createMediaElementSource(audio) : ctx.createBufferSource();
+      const { sound, tone, shuffle } = this.settings;
+      let made;
+      if (!library && !['box', 'pink', 'ocean'].includes(sound)) {
+        const songs = await caSleepSongs();
+        if (this.closed) return;
+        made = songs.create(ctx, { sound, tone, shuffle, title: id => {
+          this.title = caT(CA_SLEEP_SONGS[id]);
+          this.changed?.();
+        } });
+        if (made.skip) this.skip = step => made.skip(step);
+      }
+      const source = made || (audio ? ctx.createMediaElementSource(audio) : ctx.createBufferSource());
       const envelope = ctx.createGain();
       const ducking = ctx.createGain();
       const volume = ctx.createGain();
@@ -10336,8 +10374,10 @@ class CaSleepMusic {
         await this.playTracks(audio, tracks);
         if (this.source !== source || this.stopping) return;
       } else {
-        source.buffer = caSleepBuffer(ctx, this.settings.sound);
-        source.loop = true;
+        if (!made) {
+          source.buffer = caSleepBuffer(ctx, sound);
+          source.loop = true;
+        }
         source.onended = () => this.finish?.();
         source.start(ctx.currentTime);
       }
@@ -10757,7 +10797,7 @@ class CaBabyScreensaver {
 
   skipMusic(step) {
     const { settings, music } = this;
-    if (settings.source === 'library' && settings.folder) return music.active ? music.skip?.(step) : this.toggleMusic(true);
+    if (settings.source === 'library' ? settings.folder : settings.source === 'sound' && settings.sound === 'songs') return music.active ? music.skip?.(step) : this.toggleMusic(true);
     if (settings.source !== 'sound') return;
     const sounds = Object.keys(CA_SLEEP_SOUNDS);
     return this.selectMusic(sounds[(sounds.indexOf(settings.sound) + step + sounds.length) % sounds.length]);
@@ -10787,7 +10827,8 @@ class CaBabyScreensaver {
     const { settings, music } = this;
     if (!music || this.closed) return;
     const active = !!music.active;
-    const name = settings.source === 'sound' ? caT(CA_SLEEP_SOUNDS[settings.sound])
+    const name = settings.source === 'sound'
+      ? active && settings.sound === 'songs' && music.title || caT(CA_SLEEP_SOUNDS[settings.sound])
       : music.title || (settings.source === 'library' ? settings.libraryTitle : '');
     const song = active ? name : '';
     if (song !== this.song) {
@@ -10922,6 +10963,9 @@ class CaBabyRemote {
       details.hidden = !details.hidden;
       more.setAttribute('aria-expanded', String(!details.hidden));
       more.querySelector('ha-icon').setAttribute('icon', details.hidden ? 'mdi:chevron-down' : 'mdi:chevron-up');
+      // The list is longer than its box, so start at the current sound.
+      const current = this.buttons?.find(([id]) => id === this.state.sound)?.[1];
+      if (current) this.sources.scrollTop = current.offsetTop - this.sources.offsetTop - 44;
     };
     this.start.onclick = () => this.command({ command: this.state.playing ? 'stop' : 'play' });
     this.next.onclick = () => this.command({ command: 'next' });
@@ -10959,7 +11003,7 @@ class CaBabyRemote {
     this.start.title = label;
     this.start.querySelector('ha-icon').setAttribute('icon', state.playing ? 'mdi:stop' : 'mdi:play');
     // Sounds have a name in the language of this device.
-    this.title.textContent = Object.hasOwn(CA_SLEEP_SOUNDS, state.sound) ? this.name(state.sound)
+    this.title.textContent = state.sound !== 'songs' && Object.hasOwn(CA_SLEEP_SOUNDS, state.sound) ? this.name(state.sound)
       : state.title || this.name(state.sound);
     this.next.hidden = !state.skip;
     this.error.textContent = state.error;
@@ -11312,7 +11356,8 @@ class CaBabyphone {
       .baby-remote .chips button {border:1px solid var(--divider-color);font-size:var(--ca-fs-sm)}
       .baby-remote [aria-pressed=true] {border-color:var(--primary-color);font-weight:600;
         background:color-mix(in srgb,var(--primary-color) 14%,transparent)}
-      .baby-remote [data-sources] {margin-top:4px;border:1px solid var(--divider-color);border-radius:var(--ca-r-sm);overflow:hidden}
+      .baby-remote [data-sources] {margin-top:4px;border:1px solid var(--divider-color);border-radius:var(--ca-r-sm);
+        max-height:286px;overflow-y:auto}
       .baby-remote [data-sources] button {display:block;width:100%;padding:0 12px;border-radius:0;text-align:start}
       .baby-remote [data-sources] button + button {border-top:1px solid var(--divider-color)}
       .dark {background:black;color:#ddd;--card-background-color:#292929;
@@ -11415,13 +11460,17 @@ class CaBabyphone {
               ${option('speaker', caT('Lautsprecher'), night.source)}
             </select></label>
             <label data-source="sound">${caT('Klang')}<select name="sound">
-              ${Object.entries(CA_SLEEP_SOUNDS).map(([id, name]) => option(id, caT(name), night.sound)).join('')}
+              ${[['Lieder', CA_SLEEP_SONGS], ['Klänge', CA_SLEEP_NOISES]].map(([group, sounds]) => `<optgroup label="${caT(group)}">
+                ${Object.entries(sounds).map(([id, name]) => option(id, caT(name), night.sound)).join('')}</optgroup>`).join('')}
+            </select></label>
+            <label data-tone>${caT('Instrument')}<select name="tone">
+              ${Object.entries(CA_SLEEP_TONES).map(([id, name]) => option(id, caT(name), night.tone)).join('')}
             </select></label>
             <div data-source="library">
               <p data-selection role="status"></p>
-              <label>${caT('Zufällige Reihenfolge')}<input type="checkbox" role="switch" name="shuffle" ${night.shuffle ? 'checked' : ''}></label>
               <label>${caT('Wiederholen')}<input type="checkbox" role="switch" name="repeat" ${night.repeat ? 'checked' : ''}></label>
             </div>
+            <label data-shuffle>${caT('Zufällige Reihenfolge')}<input type="checkbox" role="switch" name="shuffle" ${night.shuffle ? 'checked' : ''}></label>
             <div data-source="speaker">
               <label>${caT('Lautsprecher')}<select name="player">
                 <option value="">–</option>
@@ -11557,7 +11606,7 @@ class CaBabyphone {
       if (detect.includes('custom')) profiles.custom = { ...profiles.custom, classes: classes.map(Number) };
       this.night = caNightSettings({
         scene: f.get('scene'), delay: Number(f.get('delay')), brightness: Number(f.get('brightness')),
-        music: f.has('music'), sound: f.get('sound'), volume: Number(f.get('volume')),
+        music: f.has('music'), sound: f.get('sound'), tone: f.get('tone'), volume: Number(f.get('volume')),
         volumeMin: Number(f.get('volumeMin')), volumeMax: Number(f.get('volumeMax')),
         source: f.get('source'), ...library, shuffle: f.has('shuffle'), repeat: f.has('repeat'),
         player: f.get('player'), mediaId: f.get('mediaId'), mediaType: f.get('mediaType'),
@@ -32455,6 +32504,25 @@ function caEnTexts() {
     'Spieluhr': 'Music box',
     'Rosa Rauschen': 'Pink noise',
     'Meeresrauschen': 'Ocean waves',
+    'Regen': 'Rain',
+    'Herzschlag': 'Heartbeat',
+    'Sanfter Wind': 'Gentle wind',
+    'Bachplätschern': 'Babbling brook',
+    'Lagerfeuer': 'Campfire',
+    'Lieder': 'Songs',
+    'Klänge': 'Sounds',
+    'Alle Lieder': 'All songs',
+    'Guten Abend, gut’ Nacht': 'Brahms’ Lullaby',
+    'Weißt du, wie viel Sternlein stehen': 'Do You Know How Many Stars',
+    'Schlaf, Kindlein, schlaf': 'Sleep, Baby, Sleep',
+    'Der Mond ist aufgegangen': 'The Moon Has Risen',
+    'Die Blümelein, sie schlafen': 'The Little Sandman',
+    'Schlafe, mein Prinzchen, schlaf ein': 'Sleep, My Little Prince',
+    'Funkel, funkel, kleiner Stern': 'Twinkle, Twinkle, Little Star',
+    'Instrument': 'Instrument',
+    'Glockenspiel': 'Glockenspiel',
+    'Sanftes Klavier': 'Soft piano',
+    'Kalimba': 'Kalimba',
     'Lautstärke': 'Volume',
     'Musik-Timer': 'Sleep timer',
     'Minimale Lautstärke (%)': 'Minimum volume (%)',

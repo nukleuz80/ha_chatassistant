@@ -38,6 +38,8 @@ function audioContext() {
   };
 }
 
+const SOUNDS = ['box', 'pink', 'ocean', 'rain', 'heart', 'wind', 'brook', 'fire',
+  'songs', 'brahms', 'stars', 'kindlein', 'moon', 'flowers', 'prince', 'twinkle'];
 const speaker = 'media_player.test_speaker';
 const tracks = ['one', 'two', 'three'].map(title => ({
   title, media_content_id: 'media-source://test/' + title, media_content_type: 'audio/mpeg', can_play: true,
@@ -84,7 +86,7 @@ test('a parent controls playback, volume, sound and timer; the sender mirrors ev
   await settle();
   assert.deepEqual(reports, [{
     playing: false, sound: 'box', title: 'Spieluhr', volume: 25, volume_min: 5, volume_max: 40, error: '',
-    minutes: 15, sources: ['box', 'pink', 'ocean'], skip: true, remaining: 0,
+    minutes: 15, sources: SOUNDS, skip: true, remaining: 0,
   }]);
   await saver.control({ command: 'play' });
   await settle();
@@ -120,8 +122,7 @@ test('a parent controls playback, volume, sound and timer; the sender mirrors ev
   await settle();
   assert.equal(reports.at(-1).playing, true);
   assert.equal(reports.at(-1).sound, 'pink');
-  await saver.control({ command: 'previous' });
-  await saver.control({ command: 'previous' });
+  await saver.control({ command: 'next' });
   assert.equal(settings.sound, 'ocean');
   await saver.control({ command: 'source', sound: 'library' }); // nothing chosen on the sender
   assert.equal(settings.source, 'sound');
@@ -185,7 +186,7 @@ test('leaving the speaker waits until the server has freed it; the last choice w
   await settle();
   assert.equal(reports.at(-1).title, 'Lullaby');
   assert.equal(reports.at(-1).skip, false);
-  assert.deepEqual(reports.at(-1).sources, ['box', 'pink', 'ocean', 'speaker']);
+  assert.deepEqual(reports.at(-1).sources, [...SOUNDS, 'speaker']);
   await saver.control({ command: 'timer', minutes: 15 });
   await settle();
   assert.deepEqual([calls.at(-1).action, calls.at(-1).minutes], ['timer', 15]);
@@ -269,6 +270,8 @@ test('the parent shows the mirrored player and counts the timer down', () => {
   now.value += 61000;
   timers.at(-1)[1]();
   assert.equal(fields['[data-left]'].textContent, 'noch 22 min');
+  remote.show({ ...state, sound: 'songs', title: 'Sleep, Baby, Sleep' });
+  assert.equal(fields['[data-title]'].textContent, 'Sleep, Baby, Sleep', 'the song, not "all songs"');
   remote.show({ ...state, sound: 'library', title: 'Song', remaining: 0, minutes: 0, skip: false });
   assert.equal(fields['[data-sources]'].items, list, 'the list keeps its focus');
   assert.equal(fields['[data-title]'].textContent, 'Song');

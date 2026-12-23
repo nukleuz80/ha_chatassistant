@@ -21,6 +21,9 @@ const files = new Map([
   ['/chatassistant_card/babyphone/scenes.mjs', [
     '../../custom_components/chatassistant/cards/babyphone/scenes.mjs', 'text/javascript; charset=utf-8',
   ]],
+  ['/chatassistant_card/babyphone/songs.mjs', [
+    '../../custom_components/chatassistant/cards/babyphone/songs.mjs', 'text/javascript; charset=utf-8',
+  ]],
   ['/chatassistant_card/icon.svg', ['../../custom_components/chatassistant/cards/icon.svg', 'image/svg+xml']],
 ]);
 
@@ -394,8 +397,10 @@ const scenes = {
         session.connected = true;
         session.status.textContent = card._hass.language === 'en' ? 'Connected' : 'Verbunden';
         session.remote.show({
-          playing: true, sound: 'ocean', title: '', volume: 24, volume_min: 5, volume_max: 40,
-          remaining: 1360, error: '', minutes: 30, sources: ['box', 'pink', 'ocean', 'library'], skip: true,
+          playing: true, sound: 'moon', title: '', volume: 24, volume_min: 5, volume_max: 40,
+          remaining: 1360, error: '', minutes: 30, skip: true,
+          sources: ['box', 'pink', 'ocean', 'rain', 'heart', 'wind', 'brook', 'fire',
+            'songs', 'brahms', 'stars', 'kindlein', 'moon', 'flowers', 'prince', 'twinkle', 'library'],
         });
       }, cardSelector);
       await page.click(inDialog('[data-more]'));
