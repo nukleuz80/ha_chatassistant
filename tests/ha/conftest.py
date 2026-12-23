@@ -7,6 +7,10 @@ import sys
 from typing import Any
 
 import pytest
+
+# pytest-aiohttp ships a fixture of the same name, and which plugin wins depends
+# on the install order. Only this one lets HA register views after server start.
+from pytest_homeassistant_custom_component.plugins import aiohttp_client  # noqa: F401
 from yarl import URL
 
 # custom_components/ of this repository must be importable as a package

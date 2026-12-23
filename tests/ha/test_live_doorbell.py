@@ -29,7 +29,7 @@ from custom_components.chatassistant.const import (
 )
 from custom_components.chatassistant.doorbell import discovery_candidates
 from custom_components.chatassistant.notify_channels import CONF_XPLORA_NOTIFY_TARGETS
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -73,7 +73,7 @@ async def test_doorbell_broadcast_replay_and_deduplication(
     bus_events: list[dict[str, Any]] = []
     hass.bus.async_listen(
         "chatassistant_doorbell_event",
-        lambda event: bus_events.append(dict(event.data)),
+        callback(lambda event: bus_events.append(dict(event.data))),
     )
 
     async def start_stream(call: ServiceCall) -> None:

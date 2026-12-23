@@ -9,7 +9,7 @@ import pytest
 from test_live_call_log import _setup
 from test_live_transcripts import _card
 
-from homeassistant.core import Context, HomeAssistant
+from homeassistant.core import Context, HomeAssistant, callback
 from homeassistant.exceptions import (
     HomeAssistantError,
     ServiceValidationError,
@@ -70,7 +70,7 @@ async def test_progress(
     echo = AsyncMock()
     hass.services.async_register("notify", "alexa_media", echo)
     events = []
-    hass.bus.async_listen(EVENT, events.append)
+    hass.bus.async_listen(EVENT, callback(lambda event: events.append(event)))
 
     async def press(message: str, *, target: list[str], data: dict[str, Any]) -> None:
         assert message == "Private text"

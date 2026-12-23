@@ -29,7 +29,7 @@ from custom_components.chatassistant.transcript_index import INDEX_STORE_KEY
 from homeassistant.components import conversation
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_CALL_SERVICE
-from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.intent import IntentResponse
@@ -378,7 +378,7 @@ async def test_brainstorm_import_rechecks_private_category(
 
     events = []
     for event_type in (EVENT_CALL_SERVICE, "brainstorm_idea_added", "state_changed"):
-        hass.bus.async_listen(event_type, events.append)
+        hass.bus.async_listen(event_type, callback(lambda event: events.append(event)))
     # A stale or crafted selection must be checked again on submit.
     rejected = await card.cmd(add, items=initial_items, **target)
     assert rejected["error"]["code"] == "brainstorm_failed"
@@ -558,7 +558,9 @@ async def test_auto_brainstorm_private_review_and_count_push(
     for event_type in (
         f"{DOMAIN}_call_event", EVENT_CALL_SERVICE, "brainstorm_idea_added"
     ):
-        hass.bus.async_listen(event_type, lambda event: events.append(event.data))
+        hass.bus.async_listen(
+            event_type, callback(lambda event: events.append(event.data))
+        )
     card = await _card(hass_ws_client, "test_station", "Teststation")
     manager = hass.data[DOMAIN]["session_manager"]
     user_id = manager.get_station(card.station_id).user_id
