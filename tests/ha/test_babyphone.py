@@ -1045,6 +1045,208 @@ def test_route_limits(field: str, value: str, per_profile: bool) -> None:
             schema(options(21))
 
 
+MUSIC_STATE = {
+    "playing": True,
+    "sound": "ocean",
+    "title": "Meeresrauschen",
+    "volume": 25,
+    "volume_min": 5,
+    "volume_max": 40,
+    "remaining": 900,
+    "error": "",
+}
+WATCH = {"source": "cam", "token": "live"}
+
+
+def music_events(card: Card, action: str) -> list[dict[str, Any]]:
+    return [e for e in card.of("babyphone") if e["action"] == action]
+
+
+async def test_music_relay(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """Mirror only sender updates and route controls from both viewers in order."""
+    entry = await _setup(hass)
+    monitors = entry.runtime_data.session_manager.babyphones
+    cam, first, late = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "first", "late")
+    ]
+    assert await command(cam, "start", token="live", targets=["first", "late"])
+    assert not await command(cam, "music_state", token="live", state=MUSIC_STATE)
+    assert await command(cam, "ready", token="live")
+    assert await command(first, "watch", **WATCH)
+    for _ in range(2):
+        assert await command(cam, "music_state", token="live", state=MUSIC_STATE)
+    await late.drain()
+    assert not music_events(late, "music_state")
+    assert await command(late, "watch", **WATCH)
+    event = {"event_type": "babyphone", "action": "music_state", **WATCH}
+    assert music_events(late, "music_state") == [{**event, "state": MUSIC_STATE}]
+
+    controls = [
+        (first, {"command": "play"}),
+        (first, {"command": "source", "sound": "library"}),
+        (late, {"command": "next"}),
+        (first, {"command": "previous"}),
+        (first, {"command": "volume", "volume": 0}),
+        (late, {"command": "volume", "volume": 100}),
+        (first, {"command": "stop"}),
+    ]
+    for card, data in controls:
+        assert await command(card, "music_command", **WATCH, **data)
+    await cam.drain()
+    expected = [
+        {
+            "event_type": "babyphone",
+            "action": "music_command",
+            "peer": card.station_id,
+            "token": "live",
+            **data,
+        }
+        for card, data in controls
+    ]
+    expected[4]["volume"] = 5
+    expected[5]["volume"] = 40
+    assert music_events(cam, "music_command") == expected
+    stopped = {**MUSIC_STATE, "playing": False, "remaining": 0, "volume": 40}
+    assert await command(cam, "music_state", token="live", state=stopped)
+    for card in (first, late):
+        await card.drain()
+        assert music_events(card, "music_state") == [
+            {**event, "state": MUSIC_STATE},
+            {**event, "state": stopped},
+        ]
+        assert not music_events(card, "music_command")
+    session = monitors.sessions["cam"]
+    assert MUSIC_STATE["title"] not in repr(session)
+    assert await command(cam, "stop", token="live")
+    assert session.music_state is None
+    assert not await command(first, "music_command", **WATCH, command="play")
+    assert await command(cam, "start", token="new", targets=["first"])
+    assert await command(cam, "ready", token="new")
+    assert await command(first, "watch", source="cam", token="new")
+    assert len(music_events(first, "music_state")) == 2
+    assert await command(cam, "stop", token="new")
+
+
+async def test_music_viewer_rights(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    cam, viewer, other = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "viewer", "other")
+    ]
+    assert await command(cam, "start", token="live", targets=["viewer"])
+    assert await command(cam, "ready", token="live")
+    play = {**WATCH, "command": "play"}
+    assert not await command(viewer, "music_command", **play)
+    assert await command(viewer, "watch", **WATCH)
+    assert not await command(other, "music_command", **play)
+    forged = await other.cmd(WS, station_id="viewer", action="music_command", **play)
+    assert not forged["success"] and forged["error"]["code"] == "not_owner"
+    assert not await command(viewer, "music_command", **{**play, "token": "wrong"})
+    assert not await command(viewer, "music_state", **WATCH, state=MUSIC_STATE)
+    with patch.object(manager.get_station("viewer"), "user_id", "other"):
+        assert not await command(viewer, "music_command", **play)
+        assert await command(cam, "music_state", token="live", state=MUSIC_STATE)
+    with patch.object(manager.get_station("viewer"), "subscription_id", None):
+        assert not await command(viewer, "music_command", **play)
+    with patch.object(manager.get_station("cam"), "user_id", "other"):
+        assert not await command(viewer, "music_command", **play)
+    manager.babyphones.disconnect("viewer")
+    assert not await command(viewer, "music_command", **play)
+    updated = {**MUSIC_STATE, "remaining": 899}
+    assert await command(cam, "music_state", token="live", state=updated)
+    await viewer.drain()
+    assert not music_events(viewer, "music_state")
+    assert await command(viewer, "resume", **WATCH)
+    assert music_events(viewer, "music_state")[-1]["state"] == updated
+    assert await command(cam, "leave", token="live", peer="viewer")
+    assert not await command(viewer, "music_command", **play)
+    assert not music_events(cam, "music_command")
+    assert await command(cam, "stop", token="live")
+
+
+async def test_music_validation(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """Enforce the message shape and never relay media addresses as metadata."""
+    await _setup(hass)
+    cam = await _card(hass_ws_client, "cam", "Camera")
+    viewer = await _card(hass_ws_client, "viewer", "Viewer")
+    assert await command(cam, "start", token="live", targets=["viewer"])
+    assert await command(cam, "ready", token="live")
+    assert await command(viewer, "watch", **WATCH)
+    for changes in (
+        {"playing": 1},
+        {"volume": True},
+        {"volume_min": -1},
+        {"volume_max": 101},
+        {"remaining": -1},
+        {"remaining": 3601},
+        {"title": "a" * 201},
+        {"error": "a" * 201},
+        {"sound": "a" * 256},
+        {"sound": "media-source://test/private"},
+        {"media_content_id": "private"},
+    ):
+        response = await cam.cmd(
+            WS,
+            station_id="cam",
+            action="music_state",
+            token="live",
+            state={**MUSIC_STATE, **changes},
+        )
+        assert not response["success"], changes
+    assert not await command(
+        cam, "music_state", token="live", state={**MUSIC_STATE, "volume_min": 41}
+    )
+    for data in (
+        {"command": "pause"},
+        {"command": "volume", "volume": 101},
+        {"command": "volume", "volume": False},
+        {"command": "source", "sound": "a" * 256},
+    ):
+        response = await viewer.cmd(
+            WS, station_id="viewer", action="music_command", **WATCH, **data
+        )
+        assert not response["success"], data
+    for data in (
+        {},
+        {"command": "volume"},
+        {"command": "source"},
+        {"command": "play", "volume": 20},
+    ):
+        assert not await command(viewer, "music_command", **WATCH, **data)
+    state = {
+        **MUSIC_STATE,
+        "title": "media-source://test/private",
+        "error": "Failed https://example.invalid/private",
+    }
+    assert await command(cam, "music_state", token="live", state=state)
+    await viewer.drain()
+    assert [e["state"] for e in music_events(viewer, "music_state")] == [
+        {**MUSIC_STATE, "title": ""}
+    ]
+    assert await command(cam, "stop", token="live")
+
+
+async def test_music_throttle(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    await _setup(hass)
+    cam, first, second = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "first", "second")
+    ]
+    assert await command(cam, "start", token="live", targets=["first", "second"])
+    assert await command(cam, "ready", token="live")
+    for card in (first, second):
+        assert await command(card, "watch", **WATCH)
+    with patch.object(babyphone, "monotonic", return_value=1) as clock:
+        for _ in range(12):
+            assert await command(first, "music_command", **WATCH, command="next")
+        assert not await command(first, "music_command", **WATCH, command="next")
+        assert await command(second, "music_command", **WATCH, command="stop")
+        clock.return_value = 2
+        assert await command(first, "music_command", **WATCH, command="play")
+    await cam.drain()
+    assert len(music_events(cam, "music_command")) == 14
+    assert await command(cam, "stop", token="live")
+
+
 MUSIC = "chatassistant/babyphone_music"
 PLAYER = "media_player.test_speaker"
 PLAYLIST = {
@@ -1504,8 +1706,11 @@ async def test_new_manager_restores_only_verified_sender(
     assert await command(cam, "start", token=args["token"], targets=["viewer"])
     assert await command(cam, "ready", token=args["token"])
     assert await command(viewer, "watch", **args)
+    assert await command(cam, "music_state", token=args["token"], state=MUSIC_STATE)
     await hass.async_block_till_done()
     assert await hass.config_entries.async_unload(entry.entry_id)
+    saved = await manager.babyphones.recovery.async_load()
+    assert MUSIC_STATE["title"] not in str(saved)
     manager.babyphones = monitors = babyphone.Babyphones(manager)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
@@ -1517,6 +1722,11 @@ async def test_new_manager_restores_only_verified_sender(
     assert await command(cam, "ready", token=args["token"])
     assert not await command(cam, "weights", token=args["token"])
     assert await command(viewer, "resume", **args)
+    assert len(music_events(viewer, "music_state")) == 1
+    assert await command(viewer, "music_command", **args, command="play")
+    assert await command(cam, "music_state", token=args["token"], state=MUSIC_STATE)
+    await viewer.drain()
+    assert len(music_events(viewer, "music_state")) == 2
     assert await command(cam, "stop", token=args["token"])
     await hass.async_block_till_done()
     assert not await monitors.recovery.async_load()

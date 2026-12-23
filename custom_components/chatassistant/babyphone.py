@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from hashlib import sha256
@@ -12,6 +12,7 @@ import json
 import logging
 from math import isclose
 from pathlib import Path
+import re
 from time import monotonic, time
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -46,6 +47,7 @@ from .announce import async_announce
 from .const import CARD_DASHBOARD_PATH, DOMAIN
 from .dashboard_setup import async_card_path
 from .family_alerts import critical_push_data
+from .privacy import redact_sensitive_text
 from .push import phone_targets
 from .runtime_data import get_runtime_data
 
@@ -99,9 +101,30 @@ START_OPTIONS: dict[str | vol.Marker, Any] = {
     PROFILE_KEY: {vol.In(PROFILES): LOCAL},
     vol.Optional("dark", default=False): cv.boolean,
 }
+MUSIC_INTEGER = vol.truth(lambda value: type(value) is int)
+MUSIC_VOLUME = vol.All(MUSIC_INTEGER, vol.Range(min=0, max=100))
+MUSIC_SOUND = vol.All(str, vol.Length(min=1, max=255), vol.Match(r"^[\w.-][\w .-]*\Z"))
+MUSIC_TEXT = vol.All(str, vol.Length(max=200))
+MEDIA_ADDRESS = re.compile(r"[/\\]|\b[a-z][a-z0-9+.-]*:\S", re.IGNORECASE)
+MUSIC_STATE = {
+    vol.Required("playing"): bool,
+    vol.Required("sound"): MUSIC_SOUND,
+    vol.Required("title"): MUSIC_TEXT,
+    vol.Required("volume"): MUSIC_VOLUME,
+    vol.Required("volume_min"): MUSIC_VOLUME,
+    vol.Required("volume_max"): MUSIC_VOLUME,
+    vol.Required("remaining"): vol.All(MUSIC_INTEGER, vol.Range(min=0, max=3600)),
+    vol.Required("error"): MUSIC_TEXT,
+}
 # WebSocket-only flags never configure external sender routes.
 OPTIONS = {
     **START_OPTIONS,
+    vol.Optional("command"): vol.In(
+        ["play", "stop", "next", "previous", "volume", "source"]
+    ),
+    vol.Optional("volume"): MUSIC_VOLUME,
+    vol.Optional("sound"): MUSIC_SOUND,
+    vol.Optional("state"): MUSIC_STATE,
     vol.Optional("failed"): bool,
     vol.Optional("paused"): bool,
     vol.Optional("probe"): bool,
@@ -257,6 +280,7 @@ class Viewer:
 
     owner: str
     sleeping: bool = False
+    music_times: deque[float] = field(default_factory=lambda: deque(maxlen=12))
 
 
 @dataclass
@@ -271,6 +295,7 @@ class Monitor:
     late: set[str] = field(default_factory=set)
     confirmations: dict[str, tuple[str, str]] = field(default_factory=dict)
     viewers: dict[str, Viewer] = field(default_factory=dict)
+    music_state: dict[str, Any] | None = field(default=None, repr=False)
     link: str = field(default_factory=lambda: uuid4().hex)
     server: ActiveConnection | None = None
     server_source: str = ""
@@ -1017,13 +1042,15 @@ class Babyphones:
             )
         )
 
-    def _owner(self, session: Monitor, key: str) -> str | None:
+    def _owner(
+        self, session: Monitor, key: str, *, connected: bool = False
+    ) -> str | None:
         """Check the current station account and camera grant on every delivery."""
         station = self.manager.get_station(key)
         if not station or station.is_remote or not station.user_id:
             return None
         owner = station.user_id
-        if session.server_source:
+        if connected or session.server_source:
             if key == session.server_source or not (
                 station.connection
                 and station.connection.user.id == owner
@@ -1395,6 +1422,82 @@ class Babyphones:
             },
         )
 
+    def _send_music_state(self, session: Monitor, source: str, peer: str) -> None:
+        """Only send to a live, still authorized viewer, never the reconnect queue."""
+        viewer = session.viewers[peer]
+        if (
+            session.music_state is not None
+            and not viewer.sleeping
+            and self._owner(session, peer, connected=True) == viewer.owner
+        ):
+            self._send(
+                session,
+                peer,
+                "music_state",
+                source=source,
+                token=session.token,
+                state=session.music_state,
+            )
+
+    def _music_signal(
+        self, session: Monitor, source: str, sender: str, msg: dict[str, Any]
+    ) -> bool:
+        """Relay controls in arrival order. Only the sender reports playback."""
+        if not session.ready or not self._owner(session, source, connected=True):
+            return False
+        if msg["action"] == "music_state":
+            state = msg.get("state")
+            if (
+                sender != source
+                or not state
+                or state["volume_min"] > state["volume_max"]
+            ):
+                return False
+            # A media browser may fall back to the media address as the title.
+            for key in ("title", "error"):
+                text = state[key]
+                state[key] = (
+                    ""
+                    if MEDIA_ADDRESS.search(text)
+                    else redact_sensitive_text(text)[:200]
+                )
+            if state != session.music_state:
+                session.music_state = state
+                for peer in session.viewers:
+                    self._send_music_state(session, source, peer)
+            return True
+
+        viewer = session.viewers.get(sender)
+        command = msg.get("command")
+        if (
+            not viewer
+            or viewer.sleeping
+            or self._owner(session, sender, connected=True) != viewer.owner
+            or not command
+            or ("volume" in msg) != (command == "volume")
+            or ("sound" in msg) != (command == "source")
+        ):
+            return False
+        # Allow short slider bursts without queueing stale controls for later.
+        times = viewer.music_times
+        now = monotonic()
+        if len(times) == times.maxlen and now - times[0] < 1:
+            return False
+        times.append(now)
+        data: dict[str, Any] = {"command": command}
+        if command == "volume":
+            bounds = session.music_state or {}
+            data["volume"] = min(
+                bounds.get("volume_max", 100),
+                max(bounds.get("volume_min", 1), msg["volume"]),
+            )
+        elif command == "source":
+            data["sound"] = msg["sound"]
+        self._send(
+            session, source, "music_command", peer=sender, token=session.token, **data
+        )
+        return True
+
     async def music(self, connection: ActiveConnection, msg: dict[str, Any]) -> bool:
         """Only the live sender may start or control its own speaker."""
         source, entity = msg["station_id"], msg["entity_id"]
@@ -1462,6 +1565,7 @@ class Babyphones:
         if session := self.sessions.pop(source, None) or self._detached.pop(
             source, None
         ):
+            session.music_state = None
             speaker = self.speakers.get(source)
             if (
                 speaker
@@ -1605,6 +1709,7 @@ class Babyphones:
             self._checkpoint()
         viewer.sleeping = False
         self._viewer_status(source, session)
+        self._send_music_state(session, source, sender)
         if session.learning and session.can_train(sender):
             self._send(session, sender, "learning", token=token)
         self._send(
@@ -1708,6 +1813,8 @@ class Babyphones:
             return False
         elif sender != source and action in ("watch", "resume"):
             return await self._watch(session, source, sender, owner, msg)
+        if action in ("music_command", "music_state"):
+            return self._music_signal(session, source, sender, msg)
         if (
             session.ready
             and session.learning

@@ -287,6 +287,12 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      Für #544 prüft test_babyphone.py die Kontobindung der Musiksteuerung,
+      Lautstärkegrenzen, Drosselung je Zuschauer und die Verteilung des
+      Musikstands ohne Medienadressen oder Speicherung bei einem Neustart.
+      Der gezielte Lauf mit test_babyphone_server.py und test_websocket_commands.py
+      erfasst alle 53 geänderten ausführbaren Backend-Zeilen und alle 26
+      Verzweigungen (Coverage.py unter HA 2026.10.4, Abgleich mit Git).
       Für #545 prüft test_live_push.py die Empfängerauswahl bei fehlendem
       Handy und getrennter Station, die Anonymisierung von Festnetzanrufen
       und die Protokollierung von Zustellfehlern ohne private Inhalte.
