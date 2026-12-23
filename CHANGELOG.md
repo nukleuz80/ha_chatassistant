@@ -5,6 +5,20 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.30] - 2026-12-23
+
+**Please restart Home Assistant after the update.** Until then, the music controls do not appear on the parent device.
+
+### ✨ New
+- **Seven lullabies:** Including Brahms’ Lullaby and “Twinkle, Twinkle, Little Star”, played by music box, harp, glockenspiel, soft piano or kalimba. **All songs** plays them in order or shuffled. All melodies are in the public domain, and the device generates the sound itself.
+- **Five nature sounds:** Rain, heartbeat, gentle wind, babbling brook and campfire.
+
+### 🐛 Fixed
+- **False alarms from sleep music:** If the baby monitor hears crying while a sound or your own music is playing, it fades the music out for up to four seconds. If the crying is still there, the alarm goes off at once. Otherwise it was the music. This does not apply to music on an external speaker.
+- **Sensitivity:** Music that is playing no longer makes automatic cry detection less sensitive.
+
+---
+
 ## [1.0.0-rc.29] - 2026-12-23
 
 ### ✨ New

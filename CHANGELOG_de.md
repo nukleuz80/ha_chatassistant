@@ -5,6 +5,20 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.30] - 2026-12-23
+
+**Bitte nach dem Update Home Assistant neu starten.** Bis dahin erscheint die Musiksteuerung am Elterngerät nicht.
+
+### ✨ Neu
+- **Sieben Einschlaflieder:** Darunter „Guten Abend, gut’ Nacht“ und „Der Mond ist aufgegangen“, gespielt von Spieluhr, Harfe, Glockenspiel, sanftem Klavier oder Kalimba. **Alle Lieder** spielt sie nacheinander oder zufällig. Alle Melodien sind gemeinfrei, das Gerät erzeugt den Klang selbst.
+- **Fünf Naturklänge:** Regen, Herzschlag, sanfter Wind, Bachplätschern und Lagerfeuer.
+
+### 🐛 Behoben
+- **Fehlalarm durch Einschlafmusik:** Hört das Babyphone bei laufendem Klang oder eigener Musik ein Weinen, blendet es die Musik für höchstens vier Sekunden aus. Ist das Weinen noch da, kommt sofort der Alarm. Sonst war es die Musik. Das gilt nicht für Musik über einen externen Lautsprecher.
+- **Empfindlichkeit:** Laufende Musik macht die automatische Weinerkennung nicht mehr unempfindlicher.
+
+---
+
 ## [1.0.0-rc.29] - 2026-12-23
 
 ### ✨ Neu
