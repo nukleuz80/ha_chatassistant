@@ -21,7 +21,7 @@ Bild und Ton laufen direkt zwischen den Geräten. Nach Standby oder Neuladen ver
 
 - **Oben** stehen Geräte, die gerade online, schon ausgewählt, von dir benannt oder einem Benutzer zugeordnet sind. Deine Auswahl ist beim nächsten Start wieder angehakt.
 - **Offline** ist kein Hindernis. Ein ausgewähltes Gerät darf zusehen und mithören, sobald es wieder online ist.
-- **Ältere Geräte** enthält zugeklappt alles Übrige. Jeder Browser hat eine eigene Kennung. Löschst du seine Websitedaten oder nimmst du einen anderen Browser, erscheint dasselbe Gerät als neuer Eintrag. Der alte verschwindet, wenn er 30 Tage lang nicht mehr gesehen wurde.
+- **Ältere Geräte** enthält zugeklappt alles Übrige. Home Assistant erkennt ein Gerät an seiner Anmeldung wieder, auch unter einer anderen Adresse mit derselben Anmeldung oder mit geleertem App-Speicher. Meldest du dich neu an oder nimmst einen anderen Browser, kann ein neuer Eintrag entstehen. Geräte ohne eigenen Namen und ohne Ruhezeit verschwinden nach 7 Tagen ohne Verbindung, alle anderen nach 30 Tagen.
 
 Gib deinen Geräten [einen Namen](Schnellstart#3-gerät-benennen--audio-prüfen), dann erkennst du sie in der Liste sofort.
 
@@ -96,6 +96,7 @@ Anders als bei den beiden anderen Quellen kann das Mikrofon Musik aus einem Laut
 - **Musik-Timer.** Nach 15, 30 oder 60 Minuten ist Schluss, mit **Aus** läuft die Musik, bis du sie oder das Babyphone stoppst. Klang und eigene Musik werden am Ende sanft ausgeblendet, ein Lautsprecher stoppt direkt.
 - **Wenn das Tablet ausfällt.** Den Timer für den Lautsprecher führt Home Assistant. Die Musik endet also auch dann zur eingestellten Zeit. Ohne Timer stoppt der Lautsprecher, wenn sich das Gerät nicht innerhalb von zwei Minuten wieder verbindet.
 - **Bei Weinen leiser stellen.** Erkennt das Babyphone Weinen, sinkt die Musik auf ein Fünftel der Lautstärke. Etwa zehn Sekunden nach dem letzten erkannten Weinen wird sie wieder lauter.
+- **Kurze Pause zur Kontrolle.** Hört das Babyphone bei laufendem Klang oder eigener Musik ein Weinen, blendet es die Musik für höchstens vier Sekunden aus. Ist das Weinen noch da, kommt sofort der Alarm. Sonst war es die Musik, und sie läuft ohne Alarm weiter.
 
 ## Erkennung an dein Kind anpassen
 

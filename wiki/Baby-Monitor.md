@@ -21,7 +21,7 @@ Audio and video go directly between the devices. The parent device tries to reco
 
 - **At the top** are devices that are online, already selected, named by you or assigned to a user. Your selection is ticked again the next time you start.
 - **Offline** devices can be selected too. They may watch and listen as soon as they are back online.
-- **Older devices** holds everything else, folded away. Each browser has its own ID. If you clear its website data or use another browser, the same device appears as a new entry. The old one disappears after it has not been seen for 30 days.
+- **Older devices** holds everything else, folded away. Home Assistant recognizes a device by its login, even at another address with the same login or with cleared app storage. If you sign in again or use another browser, a new entry can appear. Devices without a name of their own and without quiet hours disappear after 7 days without a connection, all others after 30 days.
 
 Give your devices [a name](Quick-Start#3-name-your-station--test-audio) to recognize them in the list right away.
 
@@ -96,6 +96,7 @@ Unlike with the other two sources, the microphone can pick up music from a speak
 - **Sleep timer.** The music ends after 15, 30 or 60 minutes. With **Off**, it plays until you stop the music or the baby monitor. Sounds and your own music fade out gently at the end, while a speaker stops at once.
 - **If the tablet fails.** Home Assistant runs the timer for the speaker, so the music still ends at the set time. Without a timer, the speaker stops if the device does not reconnect within two minutes.
 - **Lower volume when crying is detected.** When the baby monitor detects crying, the music drops to a fifth of its volume. It gets louder again about ten seconds after crying was last detected.
+- **Short pause to check.** If the baby monitor hears crying while a sound or your own music is playing, it fades the music out for up to four seconds. If the crying is still there, the alarm goes off at once. Otherwise it was the music, which continues without an alarm.
 
 ## Adapt detection to your child
 
