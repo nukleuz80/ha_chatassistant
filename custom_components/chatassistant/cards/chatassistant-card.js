@@ -1607,6 +1607,215 @@ function caGlobalReachability(stationId = caExistingStationId()) {
   }
 }
 
+const CA_SIDEBAR_UNREAD_KEY = 'chatassistant_sidebar_unread';
+const CA_SIDEBAR_PATH_KEY = 'chatassistant_sidebar_path';
+const CA_CHAT_UNREAD_KEY = 'chatassistant_chat_unread';
+
+/**
+ * Unread messages of all modules as a number on our entry in the HA sidebar.
+ * HA has no API for this. The badge copies the markup of "Notifications"; if
+ * HA changes the sidebar, only the badge disappears.
+ */
+class CaSidebarUnread {
+  constructor() {
+    this._counts = { messenger: 0, xplora: 0, chat: 0 };
+    this._connection = null;
+    this._unsubs = [];
+    this._run = 0;
+    this._tries = 0;
+    this._onReady = () => this._subscribe();
+  }
+
+  get enabled() {
+    return safeGetStorage(CA_SIDEBAR_UNREAD_KEY, '1') !== '0';
+  }
+
+  get total() {
+    return Object.values(this._counts).reduce((sum, n) => sum + n, 0);
+  }
+
+  setEnabled(on) {
+    safeSetStorage(CA_SIDEBAR_UNREAD_KEY, on ? '1' : '0');
+    if (on) this.start(caGlobalFrontendHass());
+    else this.stop();
+  }
+
+  start(hass) {
+    if (!hass?.connection?.subscribeMessage || !this.enabled) return;
+    this._hass = hass;
+    if (this._connection !== hass.connection) {
+      this.stop();
+      this._connection = hass.connection;
+      this._connection.addEventListener?.('ready', this._onReady);
+      this._subscribe();
+      this.savedChats(safeGetStorage('chatassistant_station_id', ''));
+    }
+    this.render();
+  }
+
+  stop() {
+    this._run += 1;
+    this._timers?.forEach((timer) => clearTimeout(timer));
+    this._timers?.clear();
+    this._connection?.removeEventListener?.('ready', this._onReady);
+    this._connection = null;
+    for (const unsub of this._unsubs.splice(0)) Promise.resolve(unsub()).catch(() => {});
+    Object.assign(this._counts, { messenger: 0, xplora: 0 });
+    this.render();
+  }
+
+  _later(fn, ms) {
+    this._timers ||= new Set();
+    const timer = setTimeout(() => {
+      this._timers.delete(timer);
+      fn();
+    }, ms);
+    this._timers.add(timer);
+  }
+
+  // Own resubscribe: after a HA restart the commands can be missing for a moment.
+  _subscribe() {
+    const run = ++this._run;
+    this._unsubs = [];
+    this._listen(run, 'chatassistant/messenger/subscribe_unread', ({ total }) => this.set('messenger', total));
+    this._listen(run, 'chatassistant/xplora/subscribe_threads', () => this._loadXplora(run));
+  }
+
+  _listen(run, type, onEvent, attempt = 0) {
+    if (this._run !== run) return;
+    this._connection.subscribeMessage((event) => {
+      if (this._run === run) onEvent(event || {});
+    }, { type }, { resubscribe: false }).then((unsub) => {
+      if (this._run === run) this._unsubs.push(unsub);
+      else return unsub();
+    }).catch((err) => {
+      if (this._run !== run || err?.code === 'unauthorized' || attempt >= 5) return;
+      this._later(() => this._listen(run, type, onEvent, attempt + 1), 30000);
+    });
+  }
+
+  _loadXplora(run) {
+    if (this._xploraRun === run) {
+      this._xploraAgain = true;
+      return;
+    }
+    this._xploraRun = run;
+    this._xploraAgain = false;
+    this._connection.sendMessagePromise({ type: 'chatassistant/xplora/threads' }).then(({ threads }) => {
+      if (this._run === run) this.set('xplora', (threads || []).reduce((sum, t) => sum + (t.unread || 0), 0));
+    }).catch(() => {}).finally(() => {
+      if (this._xploraRun !== run) return;
+      this._xploraRun = null;
+      if (this._xploraAgain && this._run === run) this._loadXplora(run);
+    });
+  }
+
+  set(module, count) {
+    const next = Math.max(0, Number(count) || 0);
+    if (this._counts[module] === next) return;
+    this._counts[module] = next;
+    this.render();
+  }
+
+  /** Conference and room threads end with the call, they have no list entry. */
+  setChats(threads, stationId) {
+    const open = [...threads].filter(([id]) => !['all', 'default', 'room_partner'].includes(id));
+    try {
+      window.sessionStorage.setItem(CA_CHAT_UNREAD_KEY, JSON.stringify({ stationId, open }));
+    } catch {
+      // Private mode: the number then starts at zero after a reload.
+    }
+    this.set('chat', open.reduce((sum, [, n]) => sum + n, 0));
+  }
+
+  savedChats(stationId) {
+    try {
+      const saved = JSON.parse(window.sessionStorage.getItem(CA_CHAT_UNREAD_KEY));
+      if (saved?.stationId !== stationId) return [];
+      const open = saved.open.filter(([id, n]) => typeof id === 'string' && n > 0);
+      this.set('chat', open.reduce((sum, [, n]) => sum + n, 0));
+      return open;
+    } catch {
+      return [];
+    }
+  }
+
+  /** Remember the first dashboard with the card for homes without our own page. */
+  notePage() {
+    const path = window.location?.pathname?.split('/')[1];
+    const known = safeGetStorage(CA_SIDEBAR_PATH_KEY, '');
+    if (path && path !== known && !(known && this._item(known))) {
+      safeSetStorage(CA_SIDEBAR_PATH_KEY, path);
+      this.render();
+    }
+  }
+
+  _sidebar() {
+    if (typeof document === 'undefined') return null;
+    return document.querySelector?.('home-assistant')?.shadowRoot
+      ?.querySelector('home-assistant-main')?.shadowRoot?.querySelector('ha-sidebar')?.shadowRoot || null;
+  }
+
+  _item(path) {
+    return this._sidebar()?.getElementById(`sidebar-panel-${path}`) || null;
+  }
+
+  render() {
+    const count = this.enabled ? this.total : 0;
+    const root = this._sidebar();
+    if (!root) {
+      this._observer?.disconnect();
+      this._observed = null;
+      // The sidebar can appear after the card script.
+      if (count && this._tries < 60 && !this._waiting) {
+        this._tries += 1;
+        this._waiting = true;
+        setTimeout(() => { this._waiting = false; this.render(); }, 1000);
+      }
+      return;
+    }
+    this._tries = 0;
+    const paths = ['chatassistant-app', 'chatassistant', safeGetStorage(CA_SIDEBAR_PATH_KEY, '')];
+    const item = count ? paths.map((path) => path && this._item(path)).find(Boolean) : null;
+    // HA reuses entries for other pages when the order changes.
+    for (const old of root.querySelectorAll('.ca-unread')) {
+      if (old.parentNode !== item) old.remove();
+    }
+    if (item) {
+      const text = count > 99 ? '99+' : String(count);
+      const label = count === 1 ? caT('1 ungelesene Nachricht') : caT('{0} ungelesene Nachrichten', count);
+      for (const slot of ['start', 'end']) {
+        let badge = item.querySelector(`.ca-unread[slot="${slot}"]`);
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = 'badge ca-unread';
+          badge.slot = slot;
+          if (slot === 'start') {
+            // HA positions this one only next to its own ha-svg-icon.
+            badge.setAttribute('aria-hidden', 'true');
+            badge.style.cssText = 'position:absolute;top:var(--ha-space-1,4px);left:26px;padding:0 var(--ha-space-1,4px);'
+              + 'font-size:.65em;line-height:var(--ha-line-height-expanded,2);border-radius:var(--ha-border-radius-md,8px)';
+          } else badge.setAttribute('role', 'img');
+          item.append(badge);
+        }
+        if (badge.textContent !== text) badge.textContent = text;
+        if (slot === 'end' && badge.getAttribute('aria-label') !== label) badge.setAttribute('aria-label', label);
+      }
+    }
+    if (!count) {
+      this._observer?.disconnect();
+      this._observed = null;
+    } else if (this._observed !== root && typeof MutationObserver === 'function') {
+      this._observer ||= new MutationObserver(() => this.render());
+      this._observer.disconnect();
+      this._observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['id'] });
+      this._observed = root;
+    }
+  }
+}
+
+const caSidebarUnread = new CaSidebarUnread();
+
 const CA_SETTINGS_TAB_KEY = 'chatassistant_settings_tab';
 const CA_COMMUNITY_LINKS = {
   github: 'https://github.com/nukleuz80/ha_chatassistant/issues/new/choose',
@@ -5344,6 +5553,14 @@ class ChatOverlay {
     this._activeThread = 'default';
     this._unread = new Map();
     this._messages = [];
+    this.onUnreadChange = null;
+  }
+
+  _setUnread(key, count) {
+    if (this.unread(key) === count) return;
+    if (count) this._unread.set(key, count);
+    else this._unread.delete(key);
+    this.onUnreadChange?.(this._unread);
   }
 
   restoreMessages(threadId, items, pin = null) {
@@ -5398,7 +5615,7 @@ class ChatOverlay {
       if (m.media && m.media.src && m.media.src.startsWith('blob:')) URL.revokeObjectURL(m.media.src);
     });
     this._threads.delete(key);
-    this._unread.delete(key);
+    this._setUnread(key, 0);
     if (this._pins) this._pins.delete(key);
     if (key === this._activeThread) this._messages = [];
   }
@@ -5413,12 +5630,17 @@ class ChatOverlay {
     const key = String(threadId || 'default');
     this._activeThread = key;
     this._messages = this._threadMessages(key);
-    this._unread.set(key, 0);
+    this._setUnread(key, 0);
     return this._messages;
   }
 
   unread(threadId = this._activeThread) {
     return Number(this._unread.get(String(threadId || 'default')) || 0);
+  }
+
+  /** Unread direct chats survive a page reload in the same tab. */
+  restoreUnread(threads) {
+    this._unread = new Map(threads);
   }
 
   unreadTotal() {
@@ -5427,7 +5649,7 @@ class ChatOverlay {
 
   markUnread(threadId) {
     const key = String(threadId || 'default');
-    this._unread.set(key, this.unread(key) + 1);
+    this._setUnread(key, this.unread(key) + 1);
   }
 
   addMessage(senderName, text, image, isMe, platform = 'intercom', media = null, threadId = this._activeThread, extra = {}) {
@@ -5460,7 +5682,7 @@ class ChatOverlay {
     const messages = this._threadMessages(key);
     messages.push(message);
     if (!isMe && key !== this._activeThread) {
-      this._unread.set(key, this.unread(key) + 1);
+      this._setUnread(key, this.unread(key) + 1);
     }
     if (key === this._activeThread) this._messages = messages;
     return message;
@@ -5586,7 +5808,7 @@ class ChatOverlay {
       if (m.media && m.media.src && m.media.src.startsWith('blob:')) URL.revokeObjectURL(m.media.src);
     });
     messages.length = 0;
-    this._unread.set(key, 0);
+    this._setUnread(key, 0);
     if (key === this._activeThread) this._messages = messages;
   }
 
@@ -7251,6 +7473,7 @@ class ChatAssistantRuntime {
     if (!card || card._isPreview || card._isEngineHost) return;
     const newCard = !this.cards.has(card) && !card._isDockExpanded;
     this.cards.add(card);
+    if (newCard) caSidebarUnread.notePage();
     this.boot(hass, config);
     if (newCard) {
       this.updateStationTabs();
@@ -9725,13 +9948,25 @@ async function caMonitorDescription(pc, description) {
   return pc.localDescription.sdp;
 }
 
+const CA_NIGHT_SCENES = {
+  fireflies: 'Glühwürmchen-Wiese',
+  sheep: 'Schäfchen zählen',
+  mushrooms: 'Pilzwald',
+  dragon: 'Kleiner Drache',
+  train: 'Wolkenzug der Kuscheltiere',
+};
+
+function caNightScenes() {
+  return import(`/chatassistant_card/babyphone/scenes.mjs?v=${encodeURIComponent(CA_VERSION)}`);
+}
+
 // Sender preferences stay on this device, outside the station protocol.
 function caNightSettings(raw) {
   const number = (value, min, max, fallback) =>
     Number.isInteger(value) && value >= min && value <= max ? value : fallback;
   const text = value => typeof value === 'string' ? value.trim() : '';
   return {
-    scene: raw?.scene === 'moon' ? 'moon' : 'stars',
+    scene: raw?.scene === 'moon' || Object.hasOwn(CA_NIGHT_SCENES, raw?.scene) ? raw.scene : 'stars',
     delay: number(raw?.delay, 0, 3600, 30),
     brightness: number(raw?.brightness, 5, 100, 40),
     music: raw?.music === true,
@@ -10164,6 +10399,8 @@ function caNightHtml(settings) {
       animation:ca-twinkle 9s ease-in-out infinite alternate}
     .sky i:nth-child(4n) {width:clamp(7px,1.3vmin,16px);
       clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)}
+    .sky canvas {position:absolute;width:100%;height:100%}
+    .sky:has(canvas:not([hidden])) i {display:none}
     .sky svg {width:43vmin;position:relative;animation:ca-float 14s ease-in-out infinite alternate}
     @keyframes ca-twinkle {from {opacity:.25} to {opacity:.95}}
     @keyframes ca-float {from {transform:translateY(-3%) rotate(-3deg)} to {transform:translateY(3%) rotate(2deg)}}
@@ -10188,6 +10425,7 @@ function caNightHtml(settings) {
           <path d="M39 87Q50 102 62 87M43 91l-4 5M51 94v6M61 116q8 11 19 3"
             fill="none" stroke="#58404a" stroke-width="4" stroke-linecap="round"/>
         </svg>` : ''}
+        ${CA_NIGHT_SCENES[settings.scene] ? '<canvas data-scene hidden></canvas>' : ''}
       </span>
     </button>
     <div data-controls hidden>
@@ -10208,6 +10446,8 @@ class CaBabyScreensaver {
     this.start = d.querySelector('[data-saver]');
     this.sky = d.querySelector('[data-sky]');
     this.controls = d.querySelector('[data-controls]');
+    // Load early, so the scene is there even if the connection drops later.
+    if (CA_NIGHT_SCENES[settings.scene]) this.scenes = caNightScenes().catch(() => null);
     this.start.onclick = () => this.show();
     this.sky.onclick = () => this.toolbar(this.controls.hidden);
     d.querySelector('[data-back]').onclick = () => this.hide();
@@ -10286,13 +10526,23 @@ class CaBabyScreensaver {
     this.showing = true;
     this.panel.classList.add('sleeping');
     this.toolbar(false);
+    void this.draw();
     // Music set to start with the monitor also starts with the screensaver,
     // unless it was stopped by hand.
     if (this.settings.music && !this.musicStopped && !this.music.active) void this.music.play();
   }
 
+  async draw() {
+    // Without the module, the starry sky underneath simply stays.
+    const scenes = await this.scenes;
+    if (!scenes || !this.showing || this.endScene) return;
+    this.endScene = scenes.play(this.panel.querySelector('[data-scene]'), this.settings.scene);
+  }
+
   hide() {
     this.showing = false;
+    this.endScene?.();
+    this.endScene = null;
     this.panel.classList.remove('sleeping');
     this.start.focus();
     this.schedule();
@@ -10300,6 +10550,8 @@ class CaBabyScreensaver {
 
   close(preserve) {
     clearTimeout(this.timer);
+    this.showing = false;
+    this.endScene?.();
     this.panel.onpointerdown = this.panel.onkeydown = this.panel.oninput = this.panel.oncancel = null;
     this.music.close(preserve);
   }
@@ -10672,6 +10924,7 @@ class CaBabyphone {
             <label>${caT('Motiv')}<select name="scene">
               ${option('stars', caT('Sternenhimmel'), night.scene)}
               ${option('moon', caT('Mond'), night.scene)}
+              ${Object.entries(CA_NIGHT_SCENES).map(([id, name]) => option(id, caT(name), night.scene)).join('')}
             </select></label>
             <label>${caT('Start nach Inaktivität (s, 0 = aus)')}
               <input required type="number" name="delay" min="0" max="3600" value="${night.delay}"></label>
@@ -12029,6 +12282,8 @@ class ChatAssistantCard extends HTMLElement {
   _initChat() {
     if (this._chat) return;
     this._chat = new ChatOverlay();
+    this._chat.restoreUnread(caSidebarUnread.savedChats(this._stationId));
+    this._chat.onUnreadChange = (threads) => caSidebarUnread.setChats(threads, this._stationId);
     this._chat.onReact = (mid, emoji) => this._sendChatReaction(mid, emoji);
     this._chat.onAction = (act, message) => this._chatMessageAction(act, message);
     this._chat.canReply = () => Boolean(this._chatTarget());
@@ -22155,6 +22410,11 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-set-text"><div>${caT('Navigation anpassen')}</div><small id="navSummary">${this._navSummary()}</small></div>
           <button type="button" class="chip-btn" id="btnNavSettings" aria-haspopup="dialog" aria-label="${caT('Navigation anpassen')}">${caT('Anpassen')}</button>
         </div>
+        <div class="ca-set-row">
+          <ha-icon icon="mdi:numeric-1-circle-outline"></ha-icon>
+          <div class="ca-set-text"><div>${caT('Ungelesene Nachrichten in der Seitenleiste')}</div><small>${caT('Zahl am ChatAssistant-Eintrag, aus allen Chats')}</small></div>
+          <button type="button" class="chip-btn ${caSidebarUnread.enabled ? 'dnd-active' : ''}" id="btnSidebarUnread" aria-pressed="${caSidebarUnread.enabled}">${caSidebarUnread.enabled ? caT('Ausschalten') : caT('Einschalten')}</button>
+        </div>
       </div>`)}
       ${panel('calls', `
       <div class="ca-set-group">
@@ -23750,6 +24010,13 @@ class ChatAssistantCard extends HTMLElement {
         btnOpenIntegration.onclick = () => {
           window.history.pushState(null, '', '/config/integrations/integration/chatassistant');
           window.dispatchEvent(new Event('location-changed'));
+        };
+      }
+      const btnSidebarUnread = this.shadowRoot.getElementById('btnSidebarUnread');
+      if (btnSidebarUnread) {
+        btnSidebarUnread.onclick = () => {
+          caSidebarUnread.setEnabled(!caSidebarUnread.enabled);
+          this._updateView();
         };
       }
       const btnRingPhoto = this.shadowRoot.getElementById('btnRingPhoto');
@@ -31609,6 +31876,7 @@ function caScheduleGlobalDoorbellRuntime(attempt = 0) {
   };
   const hass = caGlobalFrontendHass();
   if (hass?.connection && hass.user) {
+    caSidebarUnread.start(hass);
     void caStartGlobalDoorbellRuntime(hass).then((started) => {
       if (started === null) retry();
     });
@@ -31639,6 +31907,7 @@ if (typeof window !== 'undefined') {
     }
   });
   window.addEventListener?.('location-changed', () => {
+    caSidebarUnread.render();
     if (!window.__caRuntime?.booted && caGlobalReachability().enabled === true) {
       void caStartGlobalDoorbellRuntime();
     }
@@ -31660,6 +31929,11 @@ function caEnTexts() {
     'Motiv': 'Scene',
     'Sternenhimmel': 'Starry sky',
     'Mond': 'Moon',
+    'Glühwürmchen-Wiese': 'Firefly meadow',
+    'Schäfchen zählen': 'Counting sheep',
+    'Pilzwald': 'Mushroom forest',
+    'Kleiner Drache': 'Little dragon',
+    'Wolkenzug der Kuscheltiere': 'Cuddly toy cloud train',
     'Start nach Inaktivität (s, 0 = aus)': 'Start after inactivity (s, 0 = off)',
     'Helligkeit': 'Brightness',
     'Einschlafmusik': 'Sleep music',
@@ -31710,6 +31984,10 @@ function caEnTexts() {
     'Freigeben': 'Allow',
     'Wer darf zusehen, mithören und Alarme erhalten?': 'Who can watch, listen and receive alerts?',
     'Ältere Geräte': 'Older devices',
+    'Ungelesene Nachrichten in der Seitenleiste': 'Unread messages in the sidebar',
+    'Zahl am ChatAssistant-Eintrag, aus allen Chats': 'Number on the ChatAssistant entry, from all chats',
+    '1 ungelesene Nachricht': '1 unread message',
+    '{0} ungelesene Nachrichten': '{0} unread messages',
     'Keine weiteren Geräte bekannt.': 'No other devices known.',
     'Empfindlichkeit bei Lautstärkealarm': 'Volume alert sensitivity',
     'Weinerkennung': 'Crying detection',

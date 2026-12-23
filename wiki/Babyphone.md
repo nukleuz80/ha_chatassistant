@@ -17,6 +17,14 @@ Lass die Karte im Kinderzimmer im Vordergrund und das Gerät entsperrt. Teste To
 
 Bild und Ton laufen direkt zwischen den Geräten. Nach Standby oder Neuladen versucht das Elterngerät, sich wieder zu verbinden.
 
+### Welche Geräte zur Auswahl stehen
+
+- **Oben** stehen Geräte, die gerade online, schon ausgewählt, von dir benannt oder einem Benutzer zugeordnet sind. Deine Auswahl ist beim nächsten Start wieder angehakt.
+- **Offline** ist kein Hindernis. Ein ausgewähltes Gerät darf zusehen und mithören, sobald es wieder online ist.
+- **Ältere Geräte** enthält zugeklappt alles Übrige. Jeder Browser hat eine eigene Kennung. Löschst du seine Websitedaten oder nimmst du einen anderen Browser, erscheint dasselbe Gerät als neuer Eintrag. Der alte verschwindet, wenn er 30 Tage lang nicht mehr gesehen wurde.
+
+Gib deinen Geräten [einen Namen](Schnellstart#3-gerät-benennen--audio-prüfen), dann erkennst du sie in der Liste sofort.
+
 ## Warnungen bei Ausfall und Weinen
 
 - **Am Elterngerät** erscheint nach 20 Sekunden ohne Verbindung eine Warnung. Der Warnton wiederholt sich alle 10 Sekunden. **Warnton quittieren** schaltet ihn für diesen Ausfall aus. Bei Rückkehr verschwindet die Warnung automatisch. Dazu muss die Ansicht geöffnet bleiben und der Browser Ton erlauben.
@@ -35,9 +43,9 @@ Für jedes Geräusch gibt es einen Binärsensor für deine Automationen. Beispie
 
 ## Bildschirmschoner
 
-Unter **Feineinstellungen → Bildschirmschoner** stellst du ein, was das Gerät im Kinderzimmer zeigt. Nach der eingestellten Zeit zeigt das Gerät einen dunklen Sternenhimmel oder den Mond. Die Helligkeit ist einstellbar, 0 Sekunden schaltet ihn aus.
+Unter **Feineinstellungen → Bildschirmschoner** stellst du ein, was das Gerät im Kinderzimmer zeigt. Nach der eingestellten Zeit erscheint ein dunkles, ruhiges Motiv: Sternenhimmel, Mond, Glühwürmchen-Wiese, Schäfchen zählen, Pilzwald, Kleiner Drache oder Wolkenzug der Kuscheltiere. Ist am Gerät „Bewegung reduzieren“ eingeschaltet, steht das Bild still. Die Helligkeit ist einstellbar, 0 Sekunden schaltet ihn aus.
 
-<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_babyphone_screensaver_mobile.png" alt="Bildschirmschoner mit Sternenhimmel und eingeblendeter Steuerleiste" width="300">
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_babyphone_screensaver_mobile.png" alt="Bildschirmschoner mit schlafendem Drachen auf einer Wolke und eingeblendeter Steuerleiste" width="300">
 
 ## Einschlafmusik
 

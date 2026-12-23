@@ -82,3 +82,36 @@ def test_statistics_ignore_unidentified_chats(hass: HomeAssistant) -> None:
     stats.configure(True, 0)
     stats.observe({"type": "message", "message": {"id": "a"}})
     assert stats.days() == {}
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        None,
+        {"started": "invalid", "participants": []},
+        {"started": 1, "participants": [None]},
+        {"started": 1, "participants": [{}]},
+        {"started": 1, "ended": "invalid", "participants": []},
+        {"started": 1, "talk_s": "invalid", "participants": []},
+    ],
+)
+async def test_call_log_keeps_valid_records(
+    hass: HomeAssistant, broken: object
+) -> None:
+    """A damaged row must not block setup or the participant visibility check."""
+    log = CallLog(hass)
+    valid = {"id": "ok", "started": 2, "participants": [{"id": "desk"}]}
+    await log._store.async_save({"records": [broken, valid]})
+    log.configure(True, 0, "own")
+    await log.async_load()
+    assert log.records("desk", None, False) == [valid]
+    assert log.records(None, None, True) == [valid]
+
+
+@pytest.mark.parametrize("data", [["bad"], {"records": 42}])
+async def test_call_log_invalid_container(hass: HomeAssistant, data: object) -> None:
+    """A damaged store can be opened even with retention enabled."""
+    log = CallLog(hass)
+    log._store = Mock(async_load=AsyncMock(return_value=data))
+    await log.async_load()
+    assert log.records(None, None, True) == []

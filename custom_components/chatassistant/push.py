@@ -45,6 +45,8 @@ PREFIX = "CA_"
 QUICK_REPLY = "⚡ Schnellantwort: "
 MAX_REPLIES_IOS = 6
 MAX_TEXT = 300
+ANONYMOUS_INCOMING = "Eingehender ChatAssistant-Anruf"
+ANONYMOUS_MISSED = "Verpasster ChatAssistant-Anruf"
 # Quiet mode (v2.31.0): no sound on iOS, a low-importance channel on Android
 SILENT_PUSH: dict[str, Any] = {
     "push": {"sound": "none", "interruption-level": "passive"},
@@ -137,18 +139,15 @@ class PushNotifier:
         return bool(self.targets)
 
     # -------------------------------------------------------------- targets
-    def _phones_for(self, station_ids: set[str]) -> list[PhoneTarget]:
+    def _phones_for(
+        self, users: set[str], *, broadcast: bool = False
+    ) -> list[PhoneTarget]:
+        """Never widen a personal call to other accounts if no phone matches."""
         chosen = [t for t in phone_targets(self._hass) if t.service in self.targets]
-        if not self.own_user_only:
+        if not self.own_user_only or not users:
             return chosen
-        users = {
-            s.user_id
-            for sid in station_ids
-            if (s := self._manager.get_station(sid)) is not None and s.user_id
-        }
         own = [t for t in chosen if t.user_id in users]
-        # Station without a known user (e.g. a wall tablet): every chosen phone
-        return own or chosen
+        return chosen if broadcast and not own else own
 
     async def async_transcript_suggestions(
         self, filename: str, count: int, participant_users: set[str]
@@ -224,8 +223,14 @@ class PushNotifier:
         """A call starts ringing: push to the phones of the called user(s)."""
         if not self.enabled or PUSH_EVENT_INCOMING not in self.events:
             return
+        broadcast = stations is None
         stations = stations or set(self._ringing(caller_id))
-        phones = self._phones_for(stations)
+        users = {
+            station.user_id
+            for sid in stations
+            if (station := self._manager.get_station(sid)) and station.user_id
+        }
+        phones = self._phones_for(users, broadcast=broadcast)
         if not phones:
             return
         token = str(int(time.time()))
@@ -244,7 +249,7 @@ class PushNotifier:
             self._send(
                 phone,
                 title=(
-                    f"{icon} Eingehender ChatAssistant-Anruf"
+                    f"{icon} {ANONYMOUS_INCOMING}"
                     if anonymize
                     else f"{icon} {caller_name} ruft an"
                 ),
@@ -305,9 +310,9 @@ class PushNotifier:
             return
         caller_id = record.get("caller")
         parts = record.get("participants") or []
-        callees = {
-            p["id"] for p in parts if p.get("id") != caller_id and not p.get("remote")
-        }
+        callees = [
+            p for p in parts if p.get("id") != caller_id and not p.get("remote")
+        ]
         if not caller_id or not callees:
             return
         self._active.pop(caller_id, None)
@@ -317,11 +322,14 @@ class PushNotifier:
         when = time.strftime("%H:%M", time.localtime(record.get("started") or time.time()))
         back = f"{CARD_DASHBOARD_PATH}?ca_call={quote(caller_id)}"
         anonymize = self._manager.anonymize_notifications
-        for phone in self._phones_for(callees):
+        # A station may have disconnected or changed users since it rang.
+        users = {p["user_id"] for p in callees if p.get("user_id")}
+        broadcast = record.get("kind") == "broadcast"
+        for phone in self._phones_for(users, broadcast=broadcast):
             self._send(
                 phone,
                 title=(
-                    "Verpasster ChatAssistant-Anruf"
+                    ANONYMOUS_MISSED
                     if anonymize
                     else f"Verpasster Anruf von {name}"
                 ),
@@ -352,11 +360,18 @@ class PushNotifier:
         token = secrets.token_urlsafe(24)
         self._phone_active[call.key] = _Active(call.key, token, phones)
         silent = self._manager.quiet.all_quiet(stations)
-        number = f" · {call.number}" if call.name and call.number else ""
+        anonymize = self._manager.anonymize_notifications
+        number = (
+            f" · {call.number}" if not anonymize and call.name and call.number else ""
+        )
         for phone in phones:
             self._send(
                 phone,
-                title=f"☎️ {call.label} ruft an",
+                title=(
+                    f"☎️ {ANONYMOUS_INCOMING}"
+                    if anonymize
+                    else f"☎️ {call.label} ruft an"
+                ),
                 message=f"Festnetz{number} · tippen zum Öffnen",
                 tag=f"phone_{call.key}",
                 actions=[
@@ -384,13 +399,18 @@ class PushNotifier:
             return
         when = time.strftime("%H:%M", time.localtime(call.started))
         actions: list[dict[str, Any]] = []
-        if call.number:
+        anonymize = self._manager.anonymize_notifications
+        if call.number and not anonymize:
             back = f"{CARD_DASHBOARD_PATH}?ca_dial={quote(call.number)}"
             actions.append({"action": "URI", "title": "☎️ Zurückrufen", "uri": back})
         for phone in phones:
             self._send(
                 phone,
-                title=f"Verpasster Anruf von {call.label}",
+                title=(
+                    ANONYMOUS_MISSED
+                    if anonymize
+                    else f"Verpasster Anruf von {call.label}"
+                ),
                 message=f"Festnetz um {when} Uhr",
                 tag=f"phone_missed_{call.key}",
                 actions=actions,
@@ -503,6 +523,6 @@ class PushNotifier:
             try:
                 await self._hass.services.async_call("notify", service, data, blocking=True)
             except Exception as err:  # noqa: BLE001 - any notify service may fail
-                _LOGGER.warning("Push via notify.%s failed: %s", service, err)
+                _LOGGER.warning("Push notification failed (%s)", type(err).__name__)
 
         self._hass.async_create_task(_run(), eager_start=True)
