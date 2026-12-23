@@ -24,7 +24,7 @@ from test_live_transcripts import _card
 
 from custom_components.chatassistant import telephony
 from homeassistant.const import STATE_UNAVAILABLE
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
 
@@ -193,7 +193,9 @@ async def test_phone_incoming_push_announce_log(
         assert env["sip_frames"] == ["REGISTER sip:chatassistant"]
 
         events: list[dict[str, Any]] = []
-        hass.bus.async_listen(f"{DOMAIN}_phone_event", lambda e: events.append(dict(e.data)))
+        hass.bus.async_listen(
+            f"{DOMAIN}_phone_event", callback(lambda e: events.append(dict(e.data)))
+        )
 
         # Incoming call: push with Öffnen/Ablehnen, announcement digit by digit
         ami.event(Event="UserEvent", UserEvent="CAIncoming", Uniqueid="100.1",
@@ -337,7 +339,9 @@ async def test_phone_hold_and_transfer(
     try:
         b = await _card(hass_ws_client, "st_b", "Wohnzimmer")
         events: list[dict[str, Any]] = []
-        hass.bus.async_listen(f"{DOMAIN}_phone_event", lambda e: events.append(dict(e.data)))
+        hass.bus.async_listen(
+            f"{DOMAIN}_phone_event", callback(lambda e: events.append(dict(e.data)))
+        )
 
         # 1. Incoming call answered on st_a
         ami.event(
@@ -477,7 +481,9 @@ async def test_fritz_unreachable_and_auth_errors(
     ami, a = env["ami"], env["a"]
     try:
         events: list[dict[str, Any]] = []
-        hass.bus.async_listen(f"{DOMAIN}_phone_event", lambda e: events.append(dict(e.data)))
+        hass.bus.async_listen(
+            f"{DOMAIN}_phone_event", callback(lambda e: events.append(dict(e.data)))
+        )
 
         # 1. Rejected / auth error -> fritz_auth
         ami.event(Event="Registry", Status="Rejected", Cause="401 Unauthorized")
@@ -592,7 +598,9 @@ async def test_ami_outage_creates_and_clears_repair_issue(
     ami = FakeAmi()
     await ami.start()
     events: list[dict[str, Any]] = []
-    unsub = hass.bus.async_listen(f"{DOMAIN}_phone_event", lambda e: events.append(e.data))
+    unsub = hass.bus.async_listen(
+        f"{DOMAIN}_phone_event", callback(lambda e: events.append(e.data))
+    )
     try:
         entry = await _setup(
             hass,
@@ -893,7 +901,7 @@ async def test_phone_transfer_handles_rejected_redirect_and_remote_hangup(
     monkeypatch.setattr(ami, "_answer", respond)
     events: list[dict[str, Any]] = []
     unsubscribe = hass.bus.async_listen(
-        f"{DOMAIN}_phone_event", lambda e: events.append(e.data)
+        f"{DOMAIN}_phone_event", callback(lambda e: events.append(e.data))
     )
     try:
         phone = _phone(hass)

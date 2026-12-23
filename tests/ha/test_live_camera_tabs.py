@@ -25,7 +25,7 @@ from custom_components.chatassistant.const import (
     DOMAIN,
 )
 from custom_components.chatassistant.doorbell import EVENT_DOORBELL, DoorVisit
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.recorder import async_initialize_recorder
 from homeassistant.setup import async_setup_component
@@ -215,7 +215,7 @@ async def test_camera_prepare_is_limited_and_does_not_ring(
 
     hass.services.async_register("script", "turn_on", prepare)
     hass.bus.async_listen(
-        EVENT_DOORBELL, lambda event: events.append(event.data["action"])
+        EVENT_DOORBELL, callback(lambda event: events.append(event.data["action"]))
     )
 
     async def wake(card: Card, profile_id: str) -> dict[str, Any]:

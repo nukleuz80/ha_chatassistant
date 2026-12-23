@@ -249,7 +249,9 @@ async def test_dialog(
     messages = []
     steps = []
     decisions = []
-    hass.bus.async_listen("chatassistant_door_step", lambda e: steps.append(e.data))
+    hass.bus.async_listen(
+        "chatassistant_door_step", callback(lambda e: steps.append(e.data))
+    )
     hass.services.async_register(
         "notify", "mobile_app_example", lambda c: messages.append(c.data["message"])
     )
@@ -1596,7 +1598,7 @@ async def test_language_change(hass: HomeAssistant) -> None:
     speaker.async_get_tts_audio = AsyncMock(return_value=("wav", b"test"))
     events = []
     hass.bus.async_listen(
-        "chatassistant_door_step", lambda e: events.append(e.data["step"])
+        "chatassistant_door_step", callback(lambda e: events.append(e.data["step"]))
     )
     flow = door_flow.standard(Identity())
     flow["steps"][0]["text_en"] = "Who is there?"
@@ -2122,7 +2124,9 @@ async def test_leave_message(
 
     manager.save = save
     events = []
-    hass.bus.async_listen("chatassistant_door_step", lambda e: events.append(e.data))
+    hass.bus.async_listen(
+        "chatassistant_door_step", callback(lambda e: events.append(e.data))
+    )
     services = []
     hass.services.async_register(
         "notify", "mobile_app_example", lambda c: services.append(c.data)

@@ -680,7 +680,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Idee** | Babyphone: eigene Bilder, Videos und Musik hochladen oder in einem Ordner ablegen (Jan 23.12.) | Karte | ✅ Erledigt `v1.0.0-rc.33` |
 | **P1 – Fehler** | Klingel-Einstellungen und Xplora-Handys: Speichern scheiterte bei ausgewähltem Offline-Gerät (Jan 23.12.) | Optionen | ✅ Erledigt `v1.0.0-rc.33` |
 | **P1 – Fehler** | iPhone: Mikrofon nach Babyphone oder Klingel gesperrt (Jan 23.12.) | Karte | ✅ Erledigt `v1.0.0-rc.33` |
-| **P2 – Fehler** | Zwei wackelige CI-Tests: Optionen-Menü nach Kontosprache und Telefon-Weiterleitung | Tests | 📋 Geplant |
+| **P2 – Fehler** | Zwei wackelige CI-Tests: Optionen-Menü nach Kontosprache und Telefon-Weiterleitung | Tests | 🚧 In Arbeit |
 | **P2 – Idee** | Nach 1.0.0: SIP- und ESP32-Geräte als Station einbinden (SIP-Klingel, Tischtelefon, ESP32-Sprechstelle), damit es auch ohne offenes Dashboard klingelt. Keine eigene Telefonanlage (Jan 23.12.) | Telefonie | 💡 Idee |
 | **P1 – Idee** | Babyphone: Kamerabild als Bild im Bild auf dem Bildschirmschoner (Jan 23.12.) | Karte | 📋 Geplant |
 | **P2 – Idee** | Babyphone: Steuerleiste des Bildschirmschoners schon beim Bewegen der Maus zeigen (Jan 23.12.) | Karte | ✅ Erledigt `v1.0.0-rc.33` |
