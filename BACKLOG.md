@@ -643,6 +643,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Bug** | Doorbell settings and Xplora phones: saving failed when a selected device was offline | Options | ✅ Done `v1.0.0-rc.33` |
 | **P1 – Bug** | iPhone: microphone blocked after the baby monitor or doorbell | Card | ✅ Done `v1.0.0-rc.33` |
 | **P2 – Bug** | Two flaky CI tests: options menu by account language and phone transfer | Tests | 🚧 In progress |
+| **P2 – Idea** | After 1.0.0: SIP and ESP32 devices as stations (SIP doorbell, desk phone, ESP32 intercom), so that calls ring without an open dashboard. No PBX of our own | Telephony | 💡 Idea |
 | **P1 – Idea** | Baby monitor: camera picture-in-picture on the screensaver | Card | 📋 Planned |
 | **P2 – Idea** | Baby monitor: show the screensaver controls as soon as the mouse moves | Card | ✅ Done `v1.0.0-rc.33` |
 | **P1 – Bug** | Unread number is missing with the Custom Sidebar plugin and too low after reading on the phone (#562) | Card, messengers | ✅ Done `v1.0.0-rc.32` |
