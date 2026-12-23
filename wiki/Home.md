@@ -21,7 +21,7 @@ ChatAssistant is a video and voice intercom, doorbell console and messenger for 
 | **Einstieg** | **Getting started** |
 | 🚀 [Schnellstart in 5 Minuten](Schnellstart) | 🚀 [Quick Start in 5 minutes](Quick-Start) |
 | 📦 [Installation & Einrichtung](Installation-und-Einrichtung) | 📦 [Installation & Setup](Installation-and-Setup) |
-| 🔍 [Warum ich dich einlade, ChatAssistant zu prüfen](https://github.com/nukleuz80/ha_chatassistant/blob/beta/README_de.md#warum-es-chatassistant-gibt--und-warum-du-es-prüfen-sollst) | 🔍 [Why I invite you to test ChatAssistant](https://github.com/nukleuz80/ha_chatassistant/blob/main/README.md#why-chatassistant-exists--and-why-you-should-test-it) |
+| 🔍 [Warum ich dich einlade, ChatAssistant zu prüfen](https://github.com/nukleuz80/ha_chatassistant/blob/beta/README_de.md#warum-es-chatassistant-gibt--und-warum-du-es-prüfen-sollst) | 🔍 [Why I invite you to test ChatAssistant](https://github.com/nukleuz80/ha_chatassistant/blob/beta/README.md#why-chatassistant-exists--and-why-you-should-test-it) |
 
 | 🇩🇪 Funktionen auf einen Blick | 🇬🇧 Features at a glance |
 | :--- | :--- |
