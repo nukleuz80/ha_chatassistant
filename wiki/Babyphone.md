@@ -53,11 +53,22 @@ Unter **Feineinstellungen → Einschlafmusik** wählst du eine von drei Quellen:
 
 | Quelle | Was spielt | Wo es spielt |
 | --- | --- | --- |
-| **Klang** | Spieluhr, rosa Rauschen oder Meeresrauschen, vom Gerät selbst erzeugt | Gerät im Kinderzimmer |
+| **Klang** | Schlaflieder, Spieluhr, Rauschen und Naturklänge, vom Gerät selbst erzeugt | Gerät im Kinderzimmer |
 | **Eigene Musik** | Ein Titel oder ein Ordner aus den Medien von Home Assistant | Gerät im Kinderzimmer |
 | **Lautsprecher** | Alles, was der Lautsprecher in Home Assistant abspielen kann, z. B. eine Spotify-Playlist | Gewählter Lautsprecher |
 
 Mit **Mit dem Babyphone starten** beginnt die Musik von selbst. Sonst tippst du im laufenden Babyphone auf **Musik starten**. Die Auswahl merkt sich das Gerät.
+
+### Schlaflieder und Klänge
+
+Bei der Quelle **Klang** stehen zur Wahl:
+
+- **Lieder:** „Guten Abend, gut’ Nacht“, „Weißt du, wie viel Sternlein stehen“, „Schlaf, Kindlein, schlaf“, „Der Mond ist aufgegangen“, „Die Blümelein, sie schlafen“, „Schlafe, mein Prinzchen, schlaf ein“ und „Funkel, funkel, kleiner Stern“
+- **Klänge:** Spieluhr, rosa Rauschen, Meeresrauschen, Regen, Herzschlag, sanfter Wind, Bachplätschern und Lagerfeuer
+
+Für die Lieder wählst du ein **Instrument**: Spieluhr, Harfe, Glockenspiel, sanftes Klavier oder Kalimba. **Alle Lieder** spielt eins nach dem anderen, auf Wunsch in **zufälliger Reihenfolge**. Ein einzelnes Lied wiederholt sich, bis der Timer endet oder du stoppst.
+
+Lieder und Klänge brauchen kein Internet und keine Musikdateien. Die Melodien sind gemeinfrei, die Herkunft steht in der [Liederliste](https://github.com/nukleuz80/ha_chatassistant/blob/main/custom_components/chatassistant/cards/babyphone/SONGS.md).
 
 ### Vom Elterngerät steuern
 
