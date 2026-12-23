@@ -1226,6 +1226,65 @@ async def test_music_validation(hass: HomeAssistant, hass_ws_client: Any) -> Non
     assert await command(cam, "stop", token="live")
 
 
+async def test_music_timer(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """Age the timer for late viewers and relay only valid timer choices."""
+    await _setup(hass)
+    cam, first, late = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "first", "late")
+    ]
+    assert await command(cam, "start", token="live", targets=["first", "late"])
+    assert await command(cam, "ready", token="live")
+    assert await command(first, "watch", **WATCH)
+    state = {**MUSIC_STATE, "minutes": 15, "skip": True, "sources": ["box", "ocean"]}
+    with patch.object(babyphone, "monotonic", return_value=100.0) as clock:
+        assert await command(cam, "music_state", token="live", state=state)
+        clock.return_value = 160.5
+        assert await command(late, "watch", **WATCH)
+        assert music_events(late, "music_state")[-1]["state"] == {
+            **state,
+            "remaining": 840,
+        }
+        # The same timer started again is a change for everyone watching.
+        assert await command(cam, "music_state", token="live", state=state)
+        await first.drain()
+        assert [e["state"]["remaining"] for e in music_events(first, "music_state")] == [
+            900,
+            900,
+        ]
+        clock.return_value = 5000
+        assert await command(late, "resume", **WATCH)
+        assert music_events(late, "music_state")[-1]["state"]["remaining"] == 0
+    timer = {**WATCH, "command": "timer"}
+    assert await command(first, "music_command", **timer, minutes=60)
+    await cam.drain()
+    assert music_events(cam, "music_command")[-1]["minutes"] == 60
+    assert not await command(first, "music_command", **timer)
+    assert not await command(
+        first, "music_command", **WATCH, command="play", minutes=15
+    )
+    for changes in ({"minutes": 20}, {"minutes": True}, {"minutes": "15"}):
+        response = await first.cmd(
+            WS, station_id="first", action="music_command", **{**timer, **changes}
+        )
+        assert not response["success"], changes
+    for changes in (
+        {"sources": ["box", "box"]},
+        {"sources": ["media-source://test"]},
+        {"sources": [str(i) for i in range(9)]},
+        {"skip": 1},
+        {"minutes": 5},
+    ):
+        response = await cam.cmd(
+            WS,
+            station_id="cam",
+            action="music_state",
+            token="live",
+            state={**state, **changes},
+        )
+        assert not response["success"], changes
+    assert await command(cam, "stop", token="live")
+
+
 async def test_music_throttle(hass: HomeAssistant, hass_ws_client: Any) -> None:
     await _setup(hass)
     cam, first, second = [

@@ -203,7 +203,7 @@ async def ws_babyphone(
         vol.Required("station_id"): str,
         vol.Required("token"): vol.All(str, vol.Length(min=1, max=64)),
         vol.Required("entity_id"): cv.entity_domain("media_player"),
-        vol.Required("action"): vol.In(["start", "stop", "volume", "duck"]),
+        vol.Required("action"): vol.In(["start", "stop", "volume", "duck", "timer"]),
         vol.Optional("minutes", default=0): vol.All(int, vol.Range(min=0, max=60)),
         vol.Optional("volume"): vol.All(vol.Any(float, int), vol.Range(min=0, max=1)),
         vol.Optional("media_content_id"): vol.All(str, vol.Length(min=1, max=4096)),

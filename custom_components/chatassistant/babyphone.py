@@ -105,6 +105,7 @@ MUSIC_INTEGER = vol.truth(lambda value: type(value) is int)
 MUSIC_VOLUME = vol.All(MUSIC_INTEGER, vol.Range(min=0, max=100))
 MUSIC_SOUND = vol.All(str, vol.Length(min=1, max=255), vol.Match(r"^[\w.-][\w .-]*\Z"))
 MUSIC_TEXT = vol.All(str, vol.Length(max=200))
+MUSIC_MINUTES = vol.All(MUSIC_INTEGER, vol.In([0, 15, 30, 60]))
 MEDIA_ADDRESS = re.compile(r"[/\\]|\b[a-z][a-z0-9+.-]*:\S", re.IGNORECASE)
 MUSIC_STATE = {
     vol.Required("playing"): bool,
@@ -115,15 +116,19 @@ MUSIC_STATE = {
     vol.Required("volume_max"): MUSIC_VOLUME,
     vol.Required("remaining"): vol.All(MUSIC_INTEGER, vol.Range(min=0, max=3600)),
     vol.Required("error"): MUSIC_TEXT,
+    vol.Optional("minutes"): MUSIC_MINUTES,
+    vol.Optional("skip"): bool,
+    vol.Optional("sources"): vol.All([MUSIC_SOUND], vol.Length(max=8), vol.Unique()),
 }
 # WebSocket-only flags never configure external sender routes.
 OPTIONS = {
     **START_OPTIONS,
     vol.Optional("command"): vol.In(
-        ["play", "stop", "next", "previous", "volume", "source"]
+        ["play", "stop", "next", "previous", "volume", "source", "timer"]
     ),
     vol.Optional("volume"): MUSIC_VOLUME,
     vol.Optional("sound"): MUSIC_SOUND,
+    vol.Optional("minutes"): MUSIC_MINUTES,
     vol.Optional("state"): MUSIC_STATE,
     vol.Optional("failed"): bool,
     vol.Optional("paused"): bool,
@@ -296,6 +301,7 @@ class Monitor:
     confirmations: dict[str, tuple[str, str]] = field(default_factory=dict)
     viewers: dict[str, Viewer] = field(default_factory=dict)
     music_state: dict[str, Any] | None = field(default=None, repr=False)
+    music_at: float = 0
     link: str = field(default_factory=lambda: uuid4().hex)
     server: ActiveConnection | None = None
     server_source: str = ""
@@ -319,6 +325,13 @@ class Monitor:
     hits: dict[str, dict[str, Any]] = field(default_factory=dict)
     timers: dict[str, asyncio.TimerHandle] = field(default_factory=dict)
     unsubscribe: Callable[[], None] | None = None
+
+    def current_music(self) -> dict[str, Any] | None:
+        """The sender only reports changes, so count its timer down here."""
+        if not self.music_state:
+            return None
+        left = self.music_state["remaining"] - int(monotonic() - self.music_at)
+        return {**self.music_state, "remaining": max(0, left)}
 
     def sender_account(self, source: str) -> str:
         """Bind saved phone choices to both the source and its account."""
@@ -394,14 +407,24 @@ class Speaker:
             return False
         return True
 
+    def set_timer(self, minutes: int) -> bool:
+        """Restart the sleep timer without touching playback. Zero turns it off."""
+        if not self.active:
+            return False
+        if self.timer:
+            self.timer.cancel()
+        self.timer = (
+            self.hass.loop.call_later(minutes * 60, self.end) if minutes else None
+        )
+        return True
+
     async def start(self, msg: dict[str, Any]) -> bool:
         """Reserve the speaker before the first await and roll back failed starts."""
         self.monitors.speakers[self.source] = self
         self.unsubscribe = self.hass.bus.async_listen(
             EVENT_HOMEASSISTANT_STOP, self._shutdown
         )
-        if msg["minutes"]:
-            self.timer = self.hass.loop.call_later(msg["minutes"] * 60, self.end)
+        self.set_timer(msg["minutes"])
         async with self.lock:
             playing = requested = False
             try:
@@ -1436,7 +1459,7 @@ class Babyphones:
                 "music_state",
                 source=source,
                 token=session.token,
-                state=session.music_state,
+                state=session.current_music(),
             )
 
     def _music_signal(
@@ -1461,8 +1484,9 @@ class Babyphones:
                     if MEDIA_ADDRESS.search(text)
                     else redact_sensitive_text(text)[:200]
                 )
-            if state != session.music_state:
+            if state != session.current_music():
                 session.music_state = state
+                session.music_at = monotonic()
                 for peer in session.viewers:
                     self._send_music_state(session, source, peer)
             return True
@@ -1476,6 +1500,7 @@ class Babyphones:
             or not command
             or ("volume" in msg) != (command == "volume")
             or ("sound" in msg) != (command == "source")
+            or ("minutes" in msg) != (command == "timer")
         ):
             return False
         # Allow short slider bursts without queueing stale controls for later.
@@ -1493,6 +1518,8 @@ class Babyphones:
             )
         elif command == "source":
             data["sound"] = msg["sound"]
+        elif command == "timer":
+            data["minutes"] = msg["minutes"]
         self._send(
             session, source, "music_command", peer=sender, token=session.token, **data
         )
@@ -1525,6 +1552,8 @@ class Babyphones:
                 return False
             if action == "stop":
                 return await speaker.stop()
+            if action == "timer":
+                return speaker.set_timer(msg["minutes"])
             if action == "volume" and "volume" not in msg:
                 return False
             return await speaker.adjust(msg["volume"] if action == "volume" else None)

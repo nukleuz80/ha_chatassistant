@@ -258,7 +258,7 @@ async function startDemoVideoCall(page, { partnerShares = false } = {}) {
 }
 
 // CA_DOC_ONLY renders one group: start, chat, call, incoming, doorbell, camera,
-// babyphone, babyphone-music, babyphone-screensaver, reachability or screen-share.
+// babyphone, babyphone-music, babyphone-remote, babyphone-screensaver, reachability or screen-share.
 const only = process.env.CA_DOC_ONLY;
 const wants = (group) => !only || only === group;
 const inDock = (selector) => `chatassistant-dock >>> ${selector}`;
@@ -376,6 +376,29 @@ const scenes = {
         el.scrollIntoView({ block: 'start' });
         el.getRootNode().activeElement?.blur();
       });
+    },
+  },
+  'babyphone-remote': {
+    name: 'doc_babyphone_remote',
+    mobileOnly: true,
+    async show(page, lang) {
+      await openBabyphone(page, lang);
+      await page.click(inDialog('[data-close]'));
+      await page.evaluate((host) => {
+        const card = document.querySelector(host);
+        const babyphone = window.__caRuntime.engine._babyphone ?? card._babyphone;
+        void babyphone.watch('ui_demo_workshop', 'demo');
+        const { session } = babyphone;
+        clearTimeout(session.warningTimer);
+        babyphone.viewerStatus = () => {};
+        session.connected = true;
+        session.status.textContent = card._hass.language === 'en' ? 'Connected' : 'Verbunden';
+        session.remote.show({
+          playing: true, sound: 'ocean', title: '', volume: 24, volume_min: 5, volume_max: 40,
+          remaining: 1360, error: '', minutes: 30, sources: ['box', 'pink', 'ocean', 'library'], skip: true,
+        });
+      }, cardSelector);
+      await page.click(inDialog('[data-more]'));
     },
   },
   'babyphone-screensaver': {
