@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 1.0.0-rc.26
+ * Version: 1.0.0-rc.27
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '1.0.0-rc.26';
+const CA_VERSION = '1.0.0-rc.27';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -10510,6 +10510,7 @@ class CaBabyphone {
     d.innerHTML = `<style>
       ${CA_DOORBELL_CSS}
       dialog.ca-baby {max-width:calc(100vw - 36px);padding:0;
+        max-height:calc(100dvh - 2*max(18px,var(--safe-area-inset-top,env(safe-area-inset-top,0px)),var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))));
         font-family:var(--paper-font-body1_-_font-family,Roboto,system-ui,sans-serif)}
       .ca-baby::backdrop {background:rgba(0,0,0,.5)}
       .doorbell-clock {max-width:45%;text-align:end}
@@ -10630,9 +10631,14 @@ class CaBabyphone {
     const stationInputs = (name, selected) => {
       const checked = s => selected.includes(s.station_id);
       const sorted = [...stations].sort((a, b) => checked(b) - checked(a));
-      return `<div class="stations">${sorted.map(s => `
+      const list = items => `<div class="stations">${items.map(s => `
         <label><span>${caEscape(s.name)}${s.online === false || s.status === 'offline' ? `<small>${caT('Offline')}</small>` : ''}</span>
           <input type="checkbox" role="switch" name="${name}" value="${caEscape(s.station_id)}"${checked(s) ? ' checked' : ''}></label>`).join('')}</div>`;
+      // Old browsers and test devices stay reachable without filling the menu.
+      const main = sorted.filter(s => checked(s) || s.current !== false);
+      const rest = sorted.filter(s => !main.includes(s));
+      return `${main.length ? list(main) : `<p>${caT('Keine weiteren Geräte bekannt.')}</p>`}${rest.length ? `
+        <details><summary>${caT('Ältere Geräte')} (${rest.length})</summary>${list(rest)}</details>` : ''}`;
     };
     const sounds = Object.entries(caSoundNames);
     const overrideInputs = id => `
@@ -31703,6 +31709,8 @@ function caEnTexts() {
     'Dieses Gerät zum ersten Mal für das Babyphone freigeben?': 'Allow this device to access the baby monitor for the first time?',
     'Freigeben': 'Allow',
     'Wer darf zusehen, mithören und Alarme erhalten?': 'Who can watch, listen and receive alerts?',
+    'Ältere Geräte': 'Older devices',
+    'Keine weiteren Geräte bekannt.': 'No other devices known.',
     'Empfindlichkeit bei Lautstärkealarm': 'Volume alert sensitivity',
     'Weinerkennung': 'Crying detection',
     'Niedrig': 'Low',

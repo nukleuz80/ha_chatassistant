@@ -612,20 +612,40 @@ class Babyphones:
         snapshot: dict[str, str] = {}
         self._menus[source] = snapshot
         known = self.manager.quiet.stations
-        for key in sorted(known.keys() | self.manager._local_ids()):
+        chosen = set(saved.get("targets", [])).union(
+            *saved.get("profiles", {}).values()
+        )
+        labels: set[str] = set()
+
+        def order(key: str) -> tuple[bool, float, str]:
+            """Connected stations first, then the most recently seen."""
+            station = self.manager.get_station(key)
+            online = bool(
+                station and station.connection and station.subscription_id is not None
+            )
+            return not online, -known.get(key, {}).get("seen", 0), key
+
+        for key in sorted(known.keys() | self.manager._local_ids(), key=order):
             station = self.manager.get_station(key)
             if key == source or (station and station.is_remote):
                 continue
             snapshot[key] = self._accounts.get(key, "")
+            online = not order(key)[0]
+            info = known.get(key, {})
+            label = station.label if station else info["label"]
+            # A cleared browser returns under a new ID. Keep only its latest entry
+            # and devices of a known user up front, the card folds away the rest.
+            current = label not in labels and bool(
+                snapshot[key] or info.get("manual") or label != info.get("name", label)
+            )
+            if online or current:
+                labels.add(label)
             stations.append(
                 {
                     "station_id": key,
-                    "name": station.label if station else known[key]["name"],
-                    "online": bool(
-                        station
-                        and station.connection
-                        and station.subscription_id is not None
-                    ),
+                    "name": label,
+                    "online": online,
+                    "current": online or current or key in chosen,
                 }
             )
 

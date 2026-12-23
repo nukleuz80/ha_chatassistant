@@ -5,6 +5,16 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.27] - 2026-12-23
+
+### 🎨 Verbessert
+- **Babyphone zeigt nur noch passende Geräte:** Oben stehen Geräte, die online, schon ausgewählt, selbst benannt oder einem Benutzer zugeordnet sind. Gleichnamige Offline-Geräte erscheinen nur einmal. Alles Übrige liegt zugeklappt unter „Ältere Geräte“ und bleibt wählbar.
+
+### 🐛 Behoben
+- **Babyphone-Fenster auf dem iPhone:** hält Abstand zur Dynamic Island und zum unteren Rand.
+
+---
+
 ## [1.0.0-rc.26] - 2026-12-23
 
 ### ✨ Neu

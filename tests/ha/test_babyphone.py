@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from time import time
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -128,6 +129,45 @@ async def test_monitor(hass: HomeAssistant, hass_ws_client: Any) -> None:
     assert await command(a, "stop", token="new")
 
 
+async def test_menu_folds_old_devices(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """Only connected, chosen and recognizable devices stay up front."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    a = await _card(hass_ws_client, "cam", "cam")
+    for key, name, label, seen, manual in (
+        ("old", "iPhone", "iPhone (Jan)", 10, False),
+        ("new", "iPhone", "iPhone (Jan)", 20, False),
+        ("test", "Linux-PC", "Linux-PC", 30, False),
+        ("named", "Kitchen", "Kitchen", 5, True),
+        ("picked", "Tablet", "Tablet", 1, False),
+    ):
+        manager.quiet.stations[key] = {
+            "name": name,
+            "label": label,
+            "seen": time() - 1000 + seen,
+            "manual": manual,
+        }
+    await command(a, "list", view="menu")
+    owner = manager.get_station("cam").user_id
+    manager.babyphones._accounts["picked"] = owner
+    manager.babyphones._choices["cam"] = {
+        "owner": owner,
+        "targets": ["picked"],
+        "owners": {"picked": owner},
+    }
+    menu = await command(a, "list", view="menu")
+    assert [(s["station_id"], s["name"], s["current"]) for s in menu["stations"]] == [
+        ("test", "Linux-PC", False),
+        ("new", "iPhone (Jan)", True),
+        ("old", "iPhone (Jan)", False),
+        ("named", "Kitchen", True),
+        ("picked", "Tablet", True),
+    ]
+    # Folded devices can still be granted access.
+    assert await command(a, "start", token="t", targets=["test"])
+    assert await command(a, "stop", token="t")
+
+
 async def test_offline_receivers(hass: HomeAssistant, hass_ws_client: Any) -> None:
     """A saved local grant survives both browser and server restarts."""
     entry = await _setup(hass)
@@ -142,8 +182,14 @@ async def test_offline_receivers(hass: HomeAssistant, hass_ws_client: Any) -> No
             "station_id": "other",
             "name": manager.get_station("other").label,
             "online": True,
+            "current": True,
         },
-        {"station_id": "viewer", "name": "viewer", "online": False},
+        {
+            "station_id": "viewer",
+            "name": manager.quiet.stations["viewer"]["label"],
+            "online": False,
+            "current": True,
+        },
     ]
     assert not menu["targets"] and not menu["profiles"]
     with patch.object(manager.get_station("other"), "user_id", "changed"):

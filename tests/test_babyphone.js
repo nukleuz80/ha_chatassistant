@@ -602,6 +602,7 @@ test('the menu puts saved receivers first, marks offline devices and shows activ
         { station_id: 'other', name: 'Other', online: true },
         { station_id: 'asleep', name: '<Tablet>', online: false },
         { station_id: 'third', name: 'Third', status: 'offline' },
+        { station_id: 'dusty', name: 'Linux-PC', online: false, current: false },
       ],
     };
   };
@@ -613,7 +614,8 @@ test('the menu puts saved receivers first, marks offline devices and shows activ
   monitor.panel = html => {
     assert.match(html, /data-watch="other"/);
     assert.doesNotMatch(html, /Self|Remote|<Tablet>/);
-    const common = html.split('data-route=')[0];
+    const [common, older] = html.split('data-route=')[0].split('<details>');
+    assert.match(older, /Ältere Geräte \(1\)[^]*name="targets" value="dusty">/);
     assert.match(common, /&lt;Tablet><small>Offline<\/small>/);
     assert.equal((common.match(/<small>Offline/g) ?? []).length, 2);
     assert.deepEqual(common.match(/name="targets" value="[^"]+"[^>]*>/g), [

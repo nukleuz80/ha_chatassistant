@@ -5,6 +5,16 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.27] - 2026-12-23
+
+### 🎨 Improved
+- **Baby monitor only lists relevant devices:** Devices that are online, already selected, named by you or assigned to a user come first. Offline devices with the same name appear once. Everything else is folded under "Older devices" and can still be selected.
+
+### 🐛 Fixed
+- **Baby monitor window on iPhone:** keeps clear of the Dynamic Island and the bottom edge.
+
+---
+
 ## [1.0.0-rc.26] - 2026-12-23
 
 ### ✨ New
