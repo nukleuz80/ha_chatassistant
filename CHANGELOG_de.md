@@ -5,6 +5,22 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.31] - 2026-12-23
+
+**Bitte nach dem Update Home Assistant neu starten.** Bis dahin erscheint die Musiksteuerung am Elterngerät nicht.
+
+### ✨ Neu
+- **Musik und Bildschirmschoner im laufenden Babyphone wechseln:** Tippe am Kindergerät auf den Bildschirmschoner und wähle **Musik** oder **Motiv**. Am Elterngerät findest du das Motiv in der aufgeklappten Musikleiste.
+
+### 🔒 Datenschutz-Texte berichtigt
+- **Raum-Code:** Die Karte behauptete, deine IP-Adresse werde nicht weitergegeben. Das war falsch. Der öffentliche Vermittlungsserver `0.peerjs.com` sieht unter anderem IP-Adresse, Namen und Home-Assistant-Adresse, und auch dein Gegenüber kann deine IP-Adresse erfahren. Am Verhalten hat sich nichts geändert.
+- **Anrufbuch:** Festnetzanrufe sehen immer alle im Haushalt, auch bei der Einstellung für eigene Anrufe. Das steht jetzt dabei.
+
+### 🐛 Behoben
+- **Englische Texte:** Vier fehlende Übersetzungen ergänzt und mehrere Formulierungen verbessert.
+
+---
+
 ## [1.0.0-rc.30] - 2026-12-23
 
 **Bitte nach dem Update Home Assistant neu starten.** Bis dahin erscheint die Musiksteuerung am Elterngerät nicht.

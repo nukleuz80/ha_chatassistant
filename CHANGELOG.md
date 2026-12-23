@@ -5,6 +5,22 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.31] - 2026-12-23
+
+**Please restart Home Assistant after the update.** Until then, the music controls do not appear on the parent device.
+
+### ✨ New
+- **Change music and screensaver while the baby monitor is running:** Tap the screensaver on the child's device and choose **Music** or **Scene**. On the parent device, the scene is in the expanded music bar.
+
+### 🔒 Privacy texts corrected
+- **Room code:** The card claimed that your IP address is not shared. That was wrong. The public server `0.peerjs.com` sees your IP address, name and Home Assistant address, among other things, and the other person can also learn your IP address. The behavior has not changed.
+- **Call log:** Everyone in the household always sees landline calls, even with the setting for own calls. The option now says so.
+
+### 🐛 Fixed
+- **English texts:** Added four missing translations and improved several phrases.
+
+---
+
 ## [1.0.0-rc.30] - 2026-12-23
 
 **Please restart Home Assistant after the update.** Until then, the music controls do not appear on the parent device.
