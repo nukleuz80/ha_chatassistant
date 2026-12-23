@@ -2414,27 +2414,30 @@ test('uploads go to one folder, keep files of the same name and name what failed
   m.use('pictures');
   const input = m.fields['[data-files="pictures"]'];
   input.files = [
-    { name: 'image.jpg', size: 1 }, { name: 'image.jpg', size: 1 }, { name: '../a~b.png', size: 1 },
-    { name: 'long.mp4', size: 21 * 1024 * 1024 },
+    { name: 'image.jpg', size: 1, type: 'image/jpeg' }, { name: 'image.jpg', size: 1, type: 'image/jpeg' },
+    { name: '../a~b.png', size: 1, type: 'image/png' }, { name: 'photo.heic', size: 1, type: 'image/heic' },
+    { name: 'long.mp4', size: 21 * 1024 * 1024, type: 'video/mp4' },
   ];
   await input.onchange();
   const target = ownRoot + '/babyphone/pictures';
   assert.deepEqual(m.uploads.map(u => u[2]), ['image-2.jpg', 'image-3.jpg', '__a_b.png']);
   assert.ok(m.uploads.every(u => u[0] === '/api/media_source/local_source/upload' && u[1] === target));
   assert.deepEqual(m.picked, [[target, true]]);
-  assert.match(m.status.textContent, /babyphone\/pictures: 3 · Nicht hochgeladen .*long\.mp4$/);
+  assert.match(m.status.textContent, /babyphone\/pictures: 3 · Nicht hochgeladen: photo\.heic \(Format nicht unterstützt\), long\.mp4 \(21 MB, höchstens 20 MB\)$/);
 
   const music = ownMedia();
   music.use('music');
   const files = music.fields['[data-files="music"]'];
-  files.files = [{ name: 'refused.mp3', size: 1 }];
+  files.files = [{ name: 'refused.mp3', size: 1, type: 'audio/mpeg' }];
   await files.onchange();
   assert.deepEqual(music.picked, [], 'nothing arrived, so nothing is selected');
-  assert.match(music.status.textContent, /^Nicht hochgeladen/);
+  assert.match(music.status.textContent, /refused\.mp3 \(Übertragung fehlgeschlagen\)$/);
   assert.equal(music.fields['[data-upload="music"]'].disabled, false);
 
   assert.match(music.caUploadHtml(music.card, 'music'), /data-upload="music"/);
-  assert.equal(music.caUploadHtml(ownMedia([], false).card, 'music'), '');
+  const guest = music.caUploadHtml(ownMedia([], false).card, 'pictures');
+  assert.match(guest, /JPEG, PNG, WebP oder GIF[^]*20 MB[^]*HEIC/, 'everyone sees the requirements');
+  assert.doesNotMatch(guest, /<button|<input/);
 });
 
 test('files put into the folder by hand are found, but never replace a choice', async () => {

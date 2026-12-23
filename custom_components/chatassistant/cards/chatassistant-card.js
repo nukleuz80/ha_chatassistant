@@ -10181,9 +10181,21 @@ function caPictureItem(item) {
 
 // iPhones only convert their photos to JPEG if the list names the formats.
 const CA_OWN_MEDIA = {
-  music: { folder: 'babyphone/music', accept: 'audio/*', fits: caAudioItem },
+  music: {
+    folder: 'babyphone/music', accept: 'audio/*', fits: caAudioItem, hints: [
+      'Format: am besten MP3 oder M4A (AAC). Andere Formate hängen vom Browser ab.',
+      'Größe: höchstens 20 MB je Datei.',
+      'Ohne Kopierschutz. Der Dateiname erscheint als Titel.',
+    ],
+  },
   pictures: {
-    folder: 'babyphone/pictures', accept: 'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm', fits: caPictureItem,
+    folder: 'babyphone/pictures', accept: 'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm', fits: caPictureItem, hints: [
+      'Bilder: JPEG, PNG, WebP oder GIF, am besten 1920 Pixel an der langen Seite.',
+      'Videos: MP4 (H.264) oder WebM. Sie laufen ohne Ton, am besten höchstens Full HD.',
+      'Größe: höchstens 20 MB je Datei.',
+      'Ausrichtung wie beim Gerät im Kinderzimmer, sonst bleiben dunkle Ränder. Dunkle, ruhige Motive eignen sich am besten.',
+      'Nicht möglich: HEIC, SVG und MOV.',
+    ],
   },
 };
 // Home Assistant accepts 20 MB for the whole request.
@@ -10201,6 +10213,7 @@ async function caOwnFolder(card, kind) {
 }
 
 async function caUploadMedia(card, kind, files, progress) {
+  const { accept } = CA_OWN_MEDIA[kind];
   const target = await caOwnFolder(card, kind);
   // Home Assistant would overwrite a file of the same name, and phones like to
   // call every photo the same. The first upload creates the folder.
@@ -10213,8 +10226,16 @@ async function caUploadMedia(card, kind, files, progress) {
     const [, base, end] = /^(.*?)(\.[^.]*)?$/.exec(file.name.replace(/[\\/~]|\.{2,}/g, '_'));
     let name = base + (end || '');
     for (let i = 2; names.has(name); i++) name = `${base}-${i}${end || ''}`;
+    const refuse = reason => { failed.push(`${file.name} (${reason})`); };
+    if (!accept.split(',').some(type => type.endsWith('/*') ? file.type.startsWith(type.slice(0, -1)) : type === file.type)) {
+      refuse(caT('Format nicht unterstützt'));
+      continue;
+    }
+    if (file.size > CA_UPLOAD_MAX) {
+      refuse(caT('{0} MB, höchstens 20 MB', Math.ceil(file.size / 1048576)));
+      continue;
+    }
     try {
-      if (file.size > CA_UPLOAD_MAX) throw Error();
       const form = new FormData();
       form.append('media_content_id', target);
       form.append('file', file, name);
@@ -10222,7 +10243,7 @@ async function caUploadMedia(card, kind, files, progress) {
       if (!answer.ok) throw Error();
       names.add(name);
       done++;
-    } catch { failed.push(file.name); }
+    } catch { refuse(caT('Übertragung fehlgeschlagen')); }
   }
   return { target, done, failed };
 }
@@ -10297,9 +10318,12 @@ function caMediaList(card, { browse, list, status }, { fits, speaker, choose }) 
 }
 
 function caUploadHtml(card, kind) {
+  // The hints also help with files put into the folder by other means.
+  const { hints, accept } = CA_OWN_MEDIA[kind];
+  const list = `<ul class="media-hints" id="ca-hints-${kind}">${hints.map(hint => `<li>${caT(hint)}</li>`).join('')}</ul>`;
   // Home Assistant only accepts media uploads from administrators.
-  return card._hass.user?.is_admin ? `<button type="button" data-upload="${kind}">${caT('Dateien hochladen')}</button>
-    <input type="file" data-files="${kind}" accept="${CA_OWN_MEDIA[kind].accept}" multiple hidden>` : '';
+  return list + (card._hass.user?.is_admin ? `<button type="button" data-upload="${kind}" aria-describedby="ca-hints-${kind}">${caT('Dateien hochladen')}</button>
+    <input type="file" data-files="${kind}" accept="${accept}" multiple hidden>` : '');
 }
 
 // Upload files into the folder of this kind and select it, or select it as
@@ -10323,7 +10347,7 @@ function caOwnMedia(dialog, card, kind, { status, chosen, choose, reset }) {
         if (done) select(target);
         status.textContent = [
           done && caT('Hochgeladen nach {0}: {1}', folder, done),
-          failed.length && caT('Nicht hochgeladen (höchstens 20 MB je Datei): {0}', failed.join(', ')),
+          failed.length && caT('Nicht hochgeladen: {0}', failed.join(', ')),
         ].filter(Boolean).join(' · ');
       } catch {
         status.textContent = caT('Medien nicht verfügbar. Verbindung und Berechtigungen prüfen.');
@@ -11641,6 +11665,7 @@ class CaBabyphone {
         border-radius:var(--ca-r-sm);color:inherit;background:var(--ca-surface-1);overflow-wrap:anywhere}
       .baby-menu :is([data-media-list],[data-picture-list]) {max-height:32dvh;overflow:auto}
       .baby-menu .night-options [data-upload] {margin-top:8px}
+      .baby-menu .media-hints {margin:8px 0;padding-inline-start:20px;font-size:var(--ca-fs-sm);color:var(--secondary-text-color)}
       .baby-menu :is([data-media-list],[data-picture-list]) button {text-align:start;padding:6px 12px}
       .baby-menu :is([data-selection],[data-media-status],[data-picture-selection],[data-picture-status]) {overflow-wrap:anywhere}
       .ca-baby .sender-actions .ca-camera-tiles {grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr))}
@@ -32832,7 +32857,17 @@ function caEnTexts() {
     'Dateien hochladen': 'Upload files',
     'Hochladen {0} von {1} …': 'Uploading {0} of {1} …',
     'Hochgeladen nach {0}: {1}': 'Uploaded to {0}: {1}',
-    'Nicht hochgeladen (höchstens 20 MB je Datei): {0}': 'Not uploaded (20 MB per file at most): {0}',
+    'Nicht hochgeladen: {0}': 'Not uploaded: {0}',
+    'Format nicht unterstützt': 'format not supported',
+    '{0} MB, höchstens 20 MB': '{0} MB, 20 MB at most',
+    'Übertragung fehlgeschlagen': 'transfer failed',
+    'Format: am besten MP3 oder M4A (AAC). Andere Formate hängen vom Browser ab.': 'Format: ideally MP3 or M4A (AAC). Other formats depend on the browser.',
+    'Größe: höchstens 20 MB je Datei.': 'Size: 20 MB per file at most.',
+    'Ohne Kopierschutz. Der Dateiname erscheint als Titel.': 'No copy protection. The file name is shown as the title.',
+    'Bilder: JPEG, PNG, WebP oder GIF, am besten 1920 Pixel an der langen Seite.': 'Pictures: JPEG, PNG, WebP or GIF, ideally 1920 pixels on the long side.',
+    'Videos: MP4 (H.264) oder WebM. Sie laufen ohne Ton, am besten höchstens Full HD.': 'Videos: MP4 (H.264) or WebM. They play without sound, ideally Full HD at most.',
+    'Ausrichtung wie beim Gerät im Kinderzimmer, sonst bleiben dunkle Ränder. Dunkle, ruhige Motive eignen sich am besten.': 'Same orientation as the device in the nursery, otherwise dark borders remain. Dark, calm pictures work best.',
+    'Nicht möglich: HEIC, SVG und MOV.': 'Not possible: HEIC, SVG and MOV.',
     'Diesen Ordner wählen': 'Select this folder',
     '{0} öffnen': 'Open {0}',
     '{0} auswählen': 'Select {0}',
