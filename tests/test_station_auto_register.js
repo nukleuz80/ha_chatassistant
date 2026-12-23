@@ -38,6 +38,8 @@ async function openTab(settings, storage = new Map(), locks) {
     },
     connection: {
       subscribeMessage: async (_, msg) => {
+        // The sidebar number subscribes on every page as well (#541).
+        if (/unread|xplora/.test(msg.type)) return () => {};
         registrations.push({ ...msg });
         return () => {};
       },
