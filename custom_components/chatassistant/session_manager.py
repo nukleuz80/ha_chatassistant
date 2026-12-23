@@ -747,9 +747,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 },
             )
         except Exception as err:  # noqa: BLE001 - push failure must not break call setup
-            _LOGGER.warning(
-                "Could not send push notification via %s: %s", self.notify_service, err
-            )
+            _LOGGER.warning("Could not send push notification (%s)", type(err).__name__)
 
     async def async_clear_push_notification(self, session_id: str) -> None:
         """Clear active call notification from mobile device."""
@@ -770,7 +768,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 },
             )
         except Exception as err:  # noqa: BLE001 - any notify service may fail
-            _LOGGER.debug("Could not clear the call notification: %s", err)
+            _LOGGER.debug(
+                "Could not clear the call notification (%s)", type(err).__name__
+            )
 
     async def async_generate_call_summary(
         self,

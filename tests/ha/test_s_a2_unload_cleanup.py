@@ -106,3 +106,31 @@ async def test_mid_setup_failure_cleans_up_background_work(
     assert entry.runtime_data.transcriber._tasks == set()
     assert entry.runtime_data.scheduled._running is False
     assert entry.runtime_data.session_manager._friend_ping_unsub is None
+
+
+async def test_storage_failure_removes_listeners_before_retry(
+    hass: HomeAssistant,
+) -> None:
+    """A failed load after manager setup must release listeners before retry."""
+    assert await async_setup_component(hass, "http", {})
+    entry = MockConfigEntry(
+        domain=DOMAIN, data={}, options={"push_targets": ["mobile_app_test"]}
+    )
+    entry.add_to_hass(hass)
+    action = "mobile_app_notification_action"
+    before = hass.bus.async_listeners().get(action, 0)
+    with patch(
+        "custom_components.chatassistant.SessionManager.async_setup_quiet",
+        side_effect=OSError("storage unavailable"),
+    ):
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    manager = hass.data[DOMAIN]["session_manager"]
+    after_failure = hass.bus.async_listeners().get(action, 0)
+    ping_stopped = manager._friend_ping_unsub is None
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert hass.bus.async_listeners().get(action, 0) == before
+    assert after_failure == before
+    assert ping_stopped

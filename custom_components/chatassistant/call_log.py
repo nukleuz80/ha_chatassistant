@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 import logging
+from math import isfinite
 import time
 from typing import TYPE_CHECKING, Any
 import uuid
@@ -69,6 +70,25 @@ def _participant(station: StationInfo | None, station_id: str, now: float) -> di
     }
 
 
+def _valid_record(record: Any) -> bool:
+    """Check fields used for retention, statistics and participant visibility."""
+    if not isinstance(record, dict) or not isinstance(record.get("participants"), list):
+        return False
+    for value in (
+        record.get("started"),
+        record.get("ended", 0),
+        record.get("talk_s", 0),
+    ):
+        if type(value) is not int and not (
+            isinstance(value, float) and isfinite(value)
+        ):
+            return False
+    return all(
+        isinstance(part, dict) and isinstance(part.get("id"), str)
+        for part in record["participants"]
+    )
+
+
 class CallLog:
     """Stored call records, newest first, plus the calls still running."""
 
@@ -96,7 +116,14 @@ class CallLog:
         if self._loaded:
             return
         data = await self._store.async_load()
-        loaded = list((data or {}).get("records", []))
+        records = data.get("records", []) if isinstance(data, dict) else None
+        if not isinstance(records, list):
+            if data is not None:
+                _LOGGER.warning("Ignoring invalid call log storage format")
+            records = []
+        loaded = [record for record in records if _valid_record(record)]
+        if len(loaded) != len(records):
+            _LOGGER.warning("Ignoring invalid call log records")
         # Records finished before the load completed come first (newest)
         self._records = self._records + loaded
         self._loaded = True

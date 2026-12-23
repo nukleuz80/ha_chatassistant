@@ -10,6 +10,7 @@ buttons do nothing; an older notify_service option keeps working.
 from __future__ import annotations
 
 from datetime import timedelta
+import logging
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -249,3 +250,75 @@ async def test_landline_push_token(
     manager.push.phone_done(call)
     await hass.async_block_till_done()
     assert len(phones.clears("mobile_app_test")) == 1
+
+
+@pytest.mark.parametrize("event", ["incoming", "missed", "disconnected"])
+async def test_push_respects_recipient_without_selected_phone(
+    hass: HomeAssistant, phones: Phones, event: str
+) -> None:
+    """A signed-in recipient without a chosen phone must not notify others."""
+    entry = await _setup(
+        hass, push_targets=["mobile_app_other"], push_own_user_only=True
+    )
+    phones.add("Other", "mobile_app_other", "other", "Android")
+    manager = entry.runtime_data.session_manager
+    manager.register_station("desk", "Desk", None, user_id="recipient")
+    if event == "incoming":
+        manager.push.incoming_call("source", "Source", "Desk", "audio", {"desk"})
+    else:
+        if event == "disconnected":
+            manager._stations.pop("desk")
+        manager.push.call_finished(
+            {
+                "caller": "source",
+                "status": "missed",
+                "participants": [{"id": "desk", "user_id": "recipient"}],
+            }
+        )
+    await hass.async_block_till_done()
+    assert phones.sent == []
+    # Keep the fallback for broadcasts and stations without an account.
+    assert manager.push._phones_for({"recipient"}, broadcast=True)
+    assert manager.push._phones_for(set())
+
+
+async def test_anonymous_landline_push(hass: HomeAssistant, phones: Phones) -> None:
+    """Neither the notification nor the callback link may reveal the caller."""
+    from custom_components.chatassistant.telephony import PhoneCall
+
+    entry = await _setup(
+        hass, push_targets=["mobile_app_test"], anonymize_notifications=True
+    )
+    phones.add("Test", "mobile_app_test", None, "Android")
+    push = entry.runtime_data.session_manager.push
+    call = PhoneCall("test.1", "in", "5550199", "Private Caller", 1)
+    push.phone_incoming(call, set())
+    push.phone_done(call, missed=True)
+    await hass.async_block_till_done()
+    incoming, missed = phones.pushes()
+    for notification in (incoming, missed):
+        assert call.name not in str(notification)
+        assert call.number not in str(notification)
+    assert any(a["action"].startswith("CA_P|") for a in incoming["data"]["actions"])
+    assert "ca_dial" not in str(missed)
+
+
+async def test_push_errors_keep_provider_details_private(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Providers can echo message contents in exceptions, including on clear."""
+    entry = await _setup(hass, notify_service="notify.private_target")
+    manager = entry.runtime_data.session_manager
+    caplog.set_level(logging.DEBUG, logger="custom_components.chatassistant")
+    failure = AsyncMock(side_effect=RuntimeError("private message"))
+    monkeypatch.setattr(type(hass.services), "async_call", failure)
+    manager.push._call_notify("private_target", {"message": "test"})
+    await manager.async_send_push_notification("Source", "desk", "test", "audio")
+    await manager.async_clear_push_notification("test")
+    await hass.async_block_till_done()
+    assert failure.await_count == 3
+    assert "private message" not in caplog.text
+    assert "private_target" not in caplog.text
+    assert caplog.text.count("RuntimeError") == 3
