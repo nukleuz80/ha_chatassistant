@@ -256,7 +256,7 @@ actions:
 
 ## 5. Festnetz-Anruf pausiert den Fernseher
 
-Nutzt `chatassistant_phone_event` aus der FRITZ!Box-Telefonie, um beim Klingeln oder Annehmen den Media-Player zu pausieren:
+Nutzt `chatassistant_phone_event` aus der FRITZ!Box-Telefonie, um beim Klingeln den Media-Player zu pausieren:
 
 ```yaml
 alias: "Festnetz: TV bei Anruf pausieren"

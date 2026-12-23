@@ -23,7 +23,7 @@ Full overview of ChatAssistant's **GDPR Privacy Policy**, technical **URL obfusc
 | AI door assistant | With local processing, speech and replies stay in the home. Approved Telegram chats receive the transcript and optionally a photo. Push and Echo can share the visit type. | off |
 | Xplora watch | Messages, media and synced changes to Xplora | Only when used |
 | Read receipts and typing indicators | Whether you have read a chat or are typing | off |
-| Room code | Room code, connection details, quick replies and any shared captions to 0.peerjs.com | only when used |
+| Room code | Room code, name, IP address, the Home Assistant address you opened, quick replies and any shared captions to 0.peerjs.com. The other person can learn your IP address. | only when used |
 | Friends | Signalling and chat to the other Home Assistant. Direct chat is encrypted in transit. Conference chat can be readable. | only when used |
 
 Names in push and announcements can be left out under *Privacy → anonymize*.

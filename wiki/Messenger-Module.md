@@ -3,7 +3,7 @@
 ChatAssistant bringt fünf Messenger als **eigene Reiter** in die Karte (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**) sowie klassische **Türklingel-Schnappschuss-Bridges**.
 
 > [!NOTE]
-> **Datenschutz & Berechtigungen:** Messenger-Reiter sind ausschließlich für **Administratoren** sichtbar (und lassen sich pro Karte mit `show_chats: false` ausblenden). Die Karte lädt Telegram- und WhatsApp-Chats live. Das optionale lokale Archiv kann Nachrichten zusätzlich speichern.
+> **Datenschutz & Berechtigungen:** Messenger-Reiter sind ausschließlich für **Administratoren** sichtbar (und lassen sich pro Karte mit `show_chats: false` ausblenden). Die Karte lädt Telegram- und WhatsApp-Chats live. Den Signal-Verlauf speichert ChatAssistant [lokal](#signal-einrichten). Schaltest du das lokale Archiv ein, speichert Home Assistant Nachrichten zusätzlich auf dem Datenträger. Es ist ab Werk aus.
 
 ---
 
@@ -199,7 +199,7 @@ Mit Assist kannst du Nachrichten senden und dir vorlesen lassen, in allen verbun
 - „Lies meine neuen Nachrichten vor“
 - „Antworte: Ok“
 
-Schalte die Funktion unter **Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 🔊 Vorlesen → Messenger per Sprache (Assist)** ein. Vor dem Senden liest Assist die Nachricht vor und wartet auf „senden“ oder „nicht senden“.
+Schalte die Funktion unter **Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 🔊 Vorlesen → Messenger per Sprache (Assist)** ein. Ab Werk liest Assist die Nachricht vor dem Senden vor und wartet auf „senden“ oder „nicht senden“. Das schaltest du mit **Vor dem Senden nachfragen** ab.
 
 > ⚠️ Danach kann jeder, der mit einem Assist-Gerät im Raum spricht, Nachrichten hören und senden. Getippte Befehle sind Administratoren vorbehalten.
 

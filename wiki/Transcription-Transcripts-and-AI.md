@@ -34,7 +34,7 @@ The door assistant has its own pipeline. Check its conversation agent and speech
 ## 2. Landline Calls as Text
 
 * **Opt-in only:** During an active FRITZ!Box or direct SIP call (including
-  sipgate), the phone overlay shows a **Protocol** button. Recording text starts
+  sipgate), the phone overlay shows a **Transcript** button. Recording text starts
   only after an explicit confirmation.
 * **Consent notice:** The dialog reminds the user to inform the other party and
   obtain consent, and suggests a short spoken notice. This is a technical
@@ -44,7 +44,7 @@ The door assistant has its own pipeline. Check its conversation agent and speech
   Home Assistant STT engine. Only text lines labelled `Ich` and `Gegenstelle`
   are stored; Asterisk does not record call audio.
 * **No live captions:** The landline transcript is not displayed over the call.
-  After hang-up it appears in **Protokolle** and links to the landline call log.
+  After hang-up it appears in **Transcripts** and links to the landline call log.
 * **Availability limit:** Closing the browser/tab or losing the station
   connection provides no server-side fallback recording.
 
@@ -60,7 +60,7 @@ The door assistant has its own pipeline. Check its conversation agent and speech
 When **Save call transcripts** is enabled under *Configure → 🤖 AI & transcription → Transcription*:
 * While transcribing, the **Verlauf** (history) button at the top of the call shows everything spoken so far by all participants.
 * Anyone leaving a house conference early keeps the portion recorded up to that point; at the end, everyone receives the complete transcript.
-* **Transcripts tab:** Accessible on every device that participated (administrators see all), with the newest transcript highlighted on the **Chat** tab and built-in search once 5+ transcripts exist.
+* **Transcripts tab:** People who took part can read the transcript on every device where they are signed in as the same Home Assistant user (administrators see all), with the newest transcript highlighted on the **Chat** tab and built-in search once 5+ transcripts exist.
 * **Export:** Download as plain text (`.txt`), Markdown (`.md`), or WebVTT subtitles (`.vtt`).
 * **Storage:** Saved as text files in `/config/chatassistant/transcripts/` (max **200 files**, oldest auto-pruned) alongside an index in `.storage/chatassistant.call_transcripts`.
 
@@ -70,7 +70,7 @@ When **Save call transcripts** is enabled under *Configure → 🤖 AI & transcr
 
 * Under *Configure → 🤖 AI & transcription → 🤖 AI assistant* pick the assistant from the list of installed ones (OpenAI, Google AI, Anthropic, Ollama …) and turn on **Summarize calls automatically**. It is off by default; older, updated installs keep their previous setting.
 * 🌍 Leaves your home: if the assistant is a cloud service, the whole transcript goes there.
-* The 1–3 sentence summary appears in the **Anrufe** tab, updates `sensor.chatassistant_hub_last_ai_call_summary` (the `transcript` attribute is excluded from the recorder for privacy), and fires `chatassistant_ai_summary_ready`.
+* The 1–3 sentence summary appears in the **Calls** tab, updates `sensor.chatassistant_hub_last_ai_call_summary` (the `transcript` attribute is excluded from the recorder for privacy), and fires `chatassistant_ai_summary_ready`.
 
 ### AI Assistant on Transcripts
 
@@ -87,7 +87,7 @@ The assistant chosen in the options is preselected and marked "(default)"; the c
 ### Transcript → Brainstorm
 
 With the [Brainstorm](https://github.com/nukleuz80/ha_brainstorm) integration installed, **To Brainstorm** lets the AI assistant find tasks, shopping items, dates and ideas in the conversation.
-* For each entry it suggests an existing Brainstorm category, plus due date, person and priority when the conversation mentions them. If it is unsure about the category, the item is flagged so you can review its suggested category.
+* For each entry it suggests one of your private Brainstorm categories, plus due date, person and priority when the conversation mentions them. If it is unsure about the category, the item is flagged for review. It then suggests a category that fits the type of entry, or *Inbox*. If neither exists, you choose the category yourself.
 * Suggestions are grouped by list with checkboxes; text and category can be changed per entry. **"n to Brainstorm"** creates all checked entries at once, with the sentence from the conversation as description.
 * Entries already open in Brainstorm are greyed out with "already open in …". In the transcript list 💡 with a number shows how many entries were taken over.
 

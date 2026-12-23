@@ -3,7 +3,7 @@
 ChatAssistant brings five messenger clients as **dedicated tabs** inside the card (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**), plus classic **doorbell snapshot bridges**.
 
 > [!NOTE]
-> **Privacy & permissions:** Messenger tabs are visible to **administrators only** (and can be hidden per card with `show_chats: false`). Telegram and WhatsApp chats are loaded live rather than stored on disk.
+> **Privacy & permissions:** Messenger tabs are visible to **administrators only** (and can be hidden per card with `show_chats: false`). The card loads Telegram and WhatsApp chats live. ChatAssistant keeps Signal history [locally](#setting-up-signal). If you turn on the local archive, Home Assistant also stores messages on disk. The archive is off by default.
 
 ---
 
@@ -107,7 +107,7 @@ Discord runs through a **bot of your own** (Discord forbids automating user acco
 * **🖼️ Media, documents & links:** The gallery button in the chat header opens a monthly overview with a full-screen viewer (swipe, arrow keys, download, *Show in chat*).
 * **⏰ Scheduled messages:** Type text, tap the **clock icon** next to Send, and choose a preset (*In 1 hour*, *Today at 6 p.m.*, *Tomorrow at 7 a.m.*, …) or any date and time. A bar above the input lets you *Send now* or *Delete*.
   * Survives restarts (`.storage/chatassistant.scheduled`).
-  * If Home Assistant was offline at the scheduled time, it sends on startup if less than **12 hours** late (otherwise marked *Not sent*).
+  * If Home Assistant was offline at the scheduled time, it sends the message after startup if it is no more than **12 hours** late (otherwise marked *Not sent*).
   * On temporary send failures, Home Assistant retries every minute for **10 minutes**, then raises a notification.
 * **🔍 Search:** In the chat header; Telegram searches server history, Matrix searches unencrypted rooms on the server, WhatsApp and Discord scan up to 1,000 recent messages, and Signal searches its local history.
 
@@ -194,11 +194,12 @@ Approvals take effect at once, even while the card is open. Each contact is limi
 
 Use Assist to send messages and have them read to you, in every connected messenger.
 
-- “Send a message to Anna”
+- “Send a message to Anna on WhatsApp: On my way”
 - “What did Anna write?”
 - “Read my new messages”
+- “Reply OK”
 
-Turn it on under **Configure → 🔔 Notifications & announcements → 🔊 Read aloud → Messengers by voice (Assist)**. Before sending, Assist reads the message back and waits for your confirmation.
+Turn it on under **Configure → 🔔 Notifications & announcements → 🔊 Read aloud → Messengers by voice (Assist)**. By default, Assist reads the message back before sending and waits for “send it” or “don't send”. You can turn this off with **Ask before sending**.
 
 > ⚠️ Anyone who can talk to an Assist device in the room can then hear and send messages. Typed commands are limited to administrators.
 

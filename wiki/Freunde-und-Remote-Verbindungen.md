@@ -1,13 +1,13 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Friends-and-Remote-Connections)
 
-Alle Möglichkeiten, über das eigene Heimnetz hinaus zu telefonieren: **Freunde** (andere Home Assistants), anonymer **Raum-Code** (ohne eigenes HA) und **Multi-Provider Federation**.
+Alle Möglichkeiten, über das eigene Heimnetz hinaus zu telefonieren: **Freunde** (andere Home Assistants), **Raum-Code** (ohne eigenes HA) und **Multi-Provider Federation**.
 
 ## Überblick: Welcher Weg passt zu wem?
 
 | Verfahren | Voraussetzung Gegenseite | Erreichbarkeit / Status | Empfehlung |
 | :--- | :--- | :--- | :--- |
 | **🤝 Freunde** | Eigenes Home Assistant + ChatAssistant + externer HTTPS-Zugang | Live-Erreichbarkeit, `binary_sensor.…_online`, Einladung in Hauskonferenzen | **Beste Wahl** zwischen zwei HA-Haushalten |
-| **🔑 Anonymer Raum-Code** | Zugriff auf eine ChatAssistant-Karte im Browser | `🟢 Raum Online` bei offenem Raum, als **Raum-Freund** speicherbar | Ohne Austausch der Home-Assistant-Adressen |
+| **🔑 Raum-Code** | Zugriff auf eine ChatAssistant-Karte im Browser | `🟢 Raum Online` bei offenem Raum, als **Raum-Freund** speicherbar | Ohne Austausch der Home-Assistant-Adressen |
 | **🌐 Partner-Federation** | Eigenes HA + feste URL + gemeinsames Secret | Dauerhafte Kopplung inkl. Cloudflare Access, Tailscale, TURN, Polling | Spezialfälle / Legacy-Kompatibilität |
 
 ---
@@ -69,9 +69,9 @@ Kritische Meldungen klingeln auch bei Stummschalter, Fokus und in der Ruhezeit. 
 
 ---
 
-## Anonymer Raum-Code & Magic Invite
+## Raum-Code & Magic Invite
 
-Mit dem Raum-Code verbindet ihr zwei ChatAssistant-Karten, ohne eure Home-Assistant-Adressen auszutauschen. Beide Seiten brauchen Zugriff auf eine Karte. Die Einladung enthält einen Code und die passende Seite. Der öffentliche Broker sowie verwendete STUN- und TURN-Server können Verbindungsdaten wie die öffentliche IP-Adresse sehen.
+Mit dem Raum-Code verbindet ihr zwei ChatAssistant-Karten, ohne eure Home-Assistant-Adressen auszutauschen. Beide Seiten brauchen Zugriff auf eine Karte. Die Einladung enthält einen Code und die passende Seite. Der öffentliche Broker sowie verwendete STUN- und TURN-Server können Verbindungsdaten wie die öffentliche IP-Adresse sehen. Der Broker sieht außerdem Raum-Code, Namen und die Home-Assistant-Adresse, über die du die Karte geöffnet hast. Auch dein Gegenüber kann deine IP-Adresse erfahren.
 
 1. Öffne **⚙️ Einstellungen → Freunde & Remote → Raum-Code** (oder tippe im Reiter **Chat** auf **„Raum-Code beitreten oder erstellen“**).
 2. Vereinbare ein Codewort (z. B. `kumpel-chat-2026`) oder erzeuge per **`🎲 Neu`** einen Zufallscode (`ca-…`).

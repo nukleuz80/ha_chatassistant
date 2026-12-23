@@ -1,13 +1,13 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Freunde-und-Remote-Verbindungen)
 
-All ways to call beyond your local network: **Friends** (other Home Assistants), anonymous **Room-Code** (no HA URL needed), and **Multi-Provider Federation**.
+All ways to call beyond your local network: **Friends** (other Home Assistants), **Room-Code** (no HA URL needed), and **Multi-Provider Federation**.
 
 ## Comparison: Which Method Should You Use?
 
 | Method | Remote Requirement | Presence / Status | Recommendation |
 | :--- | :--- | :--- | :--- |
 | **🤝 Friends** | Own Home Assistant + ChatAssistant + external HTTPS URL | Live reachability, `binary_sensor.…_online`, invite into house conferences | **Best choice** between two Home Assistant homes |
-| **🔑 Anonymous Room-Code** | Access to a ChatAssistant card in a browser | `🟢 Raum Online` while in room, savable as **Room friend** | Without exchanging Home Assistant URLs |
+| **🔑 Room code** | Access to a ChatAssistant card in a browser | `🟢 Raum Online` while in room, savable as **Room friend** | Without exchanging Home Assistant URLs |
 | **🌐 Partner Federation** | Own HA + fixed URL + shared secret | Permanent hook incl. Cloudflare Access, Tailscale, TURN, polling | Special setups / legacy compatibility |
 
 ---
@@ -69,9 +69,9 @@ Critical alerts ring even with the silent switch, a Focus or quiet hours. On an 
 
 ---
 
-## Anonymous Room-Code & Magic Invite
+## Room code & Magic Invite
 
-A room code connects two ChatAssistant cards without exchanging Home Assistant URLs. Each person needs access to a card. The invitation includes a code and the side to select. The public broker and any STUN or TURN servers in use can see connection data such as your public IP address.
+A room code connects two ChatAssistant cards without exchanging Home Assistant URLs. Each person needs access to a card. The invitation includes a code and the side to select. The public broker and any STUN or TURN servers in use can see connection data such as your public IP address. The broker also sees the room code, names and the Home Assistant address you used to open the card. The other person can learn your IP address too.
 
 1. Open **⚙️ Settings → Friends & remote → Room code** (or tap **"Raum-Code beitreten oder erstellen"** on the **Chat** tab).
 2. Agree on a shared codeword (e.g., `buddy-chat-2026`) or tap **`🎲 Neu`** to generate a random code (`ca-…`).

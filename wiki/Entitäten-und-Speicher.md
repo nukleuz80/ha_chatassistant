@@ -34,7 +34,7 @@ Stations- und Anrufsensoren direkt. Du musst die Seite dafür nicht neu laden.
 | Entität (DE / EN) | Typ | Attribute & Hinweise |
 | :--- | :--- | :--- |
 | `binary_sensor.chatassistant_hub_anruf_klingelt`<br>`binary_sensor.chatassistant_hub_call_ringing` | – | `on`, sobald mindestens eine Station klingelt. Attribut: `ringing_stations`. |
-| `binary_sensor.chatassistant_hub_festnetz_verbunden`<br>`binary_sensor.chatassistant_hub_landline_connected` | `connectivity` | `on`, wenn die Telefon-App verbunden und eine SIP-Leitung registriert ist (`unavailable`, wenn Festnetz deaktiviert). Attribute: `app_connected`, `registered`, `fritz_reachable`, `fritz_error`, `lines`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`. |
+| `binary_sensor.chatassistant_hub_festnetz_verbunden`<br>`binary_sensor.chatassistant_hub_landline_connected` | `connectivity` | `on`, wenn die Telefon-App verbunden und mindestens eine SIP-Leitung registriert ist (`unavailable`, wenn Festnetz deaktiviert). Attribute: `app_connected`, `registered`, `fritz_reachable`, `fritz_error`, `lines`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`. |
 | `binary_sensor.chatassistant_hub_<name>_online` | `connectivity` | Einer pro HA-Freund; Prüfung alle 5 Min. Attribute: `last_seen`, `last_talked`, `in_call`, `shared`. **Persönliche Freunde starten deaktiviert** und können unter *Einstellungen → Entitäten* aktiviert werden. Raum-Freunde haben keinen Online-Sensor. |
 
 ## Schalter (`switch`)

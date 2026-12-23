@@ -1,6 +1,6 @@
 # 🛡️ Datenschutzrichtlinie (DSGVO) – ChatAssistant
 
-**Stand:** 2026-12-05 · **Version:** `v2.48.0`
+**Stand:** 2026-12-22 · **Version:** `1.0.0`
 
 Diese Datenschutzrichtlinie beschreibt detailliert, welche personenbezogenen Daten **ChatAssistant** in Home Assistant verarbeitet, zu welchen Zwecken und auf welcher Rechtsgrundlage dies geschieht, wie externe Verbindungen (Nabu Casa, Cloudflare Tunnel, Tailscale, STUN/TURN, Messenger, KI) technisch abgesichert sind und welche Rechte Betroffene nach der Datenschutz-Grundverordnung (**EU-DSGVO**) haben.
 
@@ -41,7 +41,7 @@ ChatAssistant folgt den Prinzipien **Privacy by Design** und **Privacy by Defaul
 | :--- | :--- | :--- | :--- |
 | **Lokale Gegensprechanlage & Hauskonferenz** | Stations-ID, Gerätename, optional Benutzername, Status (`idle`/`dnd`/`ringing`/`connected`), WebRTC-SDP/ICE-Kandidaten, verschlüsselte 1:1-Chats/Medien | Echtzeit-Kommunikation im Haushalt | Art. 6 Abs. 1 lit. b / f (Nutzung der Hauskommunikation) bzw. lit. a (Einwilligung bei Kamera/Mikrofon) |
 | **Freunde (HA ↔ HA)** | Freundesname, verschlüsselte Ziel-URL, 256-Bit-Geheimnis, `last_talked`, optional Erreichbarkeitsstatus | Verschlüsselte Signalisierung zwischen zwei berechtigten HA-Haushalten | Art. 6 Abs. 1 lit. a (Einwilligung durch Einladungsaustausch) |
-| **Anonymer Raum-Code** | Temporäre Raum-ID / Peer-ID, WebRTC-SDP/ICE | Kommunikation ohne Austausch von HA-URLs oder Portfreigaben | Art. 6 Abs. 1 lit. a (aktive Teilnahme am Raum) |
+| **Raum-Code** | Temporäre Raum-ID / Peer-ID, WebRTC-SDP/ICE | Kommunikation ohne Austausch von HA-URLs mit der Gegenseite oder Portfreigaben | Art. 6 Abs. 1 lit. a (aktive Teilnahme am Raum) |
 | **Besucher-Schnappschüsse** | JPEG-Standbild aus dem Videostream | Nachweis verpasster/angenommener Türklingel-Kontakte | Art. 6 Abs. 1 lit. f (berechtigtes Interesse Haussicherheit) bzw. lit. a |
 | **Türklingel-Liveoverlay** | Klingelzeitpunkt sowie bestehende Kamera-/Bildzustände, die verbundene Stationen abrufen | Sofortige lokale Ansicht und optional bestätigtes Öffnen | Art. 6 Abs. 1 lit. f (berechtigtes Interesse Haussicherheit) bzw. lit. a; es entsteht kein neues Audio-/Videoarchiv |
 | **Live-Transkription & Protokolle (`CC`)** | Gesprochene/erkannte Textzeilen, Zeitstempel, Teilnehmernamen | Barrierefreiheit, Gesprächsnotiz und optionale KI-Zusammenfassung | Art. 6 Abs. 1 lit. a (**explizite beidseitige Zustimmung**) |
@@ -49,6 +49,10 @@ ChatAssistant folgt den Prinzipien **Privacy by Design** und **Privacy by Defaul
 | **Anrufbuch & Statistik** | Teilnehmer, Richtung, Status, Start-/Endzeit, Gesprächsdauer | Übersicht über verpasste/geführte Anrufe im Haushalt | Art. 6 Abs. 1 lit. f / a |
 | **FRITZ!Box-Festnetz & Telefonbuch** | Rufnummern, Anrufrichtung, Telefonbuch-Kontaktnamen | Führen von Festnetzanrufen und Anzeige bekannter Anrufer | Art. 6 Abs. 1 lit. b / f |
 | **Messenger-Module** | Konto-/Bot-Sitzungsdaten, Chat-IDs, Nachrichten, Medien, optionale Zähler | Integration eigener Messenger-Konten im Admin-Dashboard | Art. 6 Abs. 1 lit. a (bewusste Aktivierung und Anmeldung) |
+| **Babyphone** | Live-Bild und -Ton, abstrakte Klangmerkmale nach einer Bewertung | Aufsicht über Kinder oder Haustiere im eigenen Haushalt | Art. 6 Abs. 1 lit. a / f. Keine Tonaufnahmen durch ChatAssistant. |
+| **Familiengruppe** | Nachrichten, Medien und Anzeigenamen der verbundenen Chats | Gemeinsame Unterhaltung über mehrere Messenger | Art. 6 Abs. 1 lit. a (Zustimmung jedes Chats mit JA, Widerruf mit STOPP) |
+| **Kinder-Messenger** | HA-Benutzer des Kindes, freigegebene Kontakte, Textnachrichten, Sendezähler im Arbeitsspeicher | Begrenzter Messenger-Zugang für Kinder | Art. 6 Abs. 1 lit. a / f (Einrichtung durch die Sorgeberechtigten) |
+| **Großeltern-Netz** | Art der Meldung (Hilfe oder Rauch), Haushaltsname, Empfangszeit | Benachrichtigung eines befreundeten Haushalts | Art. 6 Abs. 1 lit. a / d |
 
 ---
 
@@ -64,8 +68,8 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
    * **STUN/TURN-Server sehen die öffentliche IP-Adresse** der verbindenden Endgeräte (IP-Adressen sind personenbezogene Daten).
    * Bei Verwendung von `stun:stun.l.google.com:19302` (Google LLC, USA) oder `stun:stun.cloudflare.com:3478` (Cloudflare) erfolgt eine Anfrage an externe Server (Drittlandbezug USA, ggf. EU-US Data Privacy Framework).
    * Für maximale Datensparsamkeit empfiehlt sich der Betrieb eines eigenen **`coturn`**-Servers (mit zeitlich auf 12 Stunden begrenzten `use-auth-secret`-Zugangsdaten) und die Deaktivierung externer STUN-Server für lokale Gespräche.
-3. **Anonymer Raum-Code (`0.peerjs.com`):**
-   * Bei Nutzung des Raum-Codes werden Peer-IDs und Verbindungs-Metadaten (inkl. IP-Adresse) ausschließlich für den Signalisierungs-Handshake über den öffentlichen Broker `wss://0.peerjs.com/peerjs` ausgetauscht. Medien bleiben mit WebRTC verschlüsselt und können über TURN weitergeleitet werden.
+3. **Raum-Code (`0.peerjs.com`):**
+   * Der öffentliche Broker `wss://0.peerjs.com/peerjs` erhält Raum-Code, Namen, Version, Verbindungsdaten (inkl. IP-Adresse) und über den Browser die Home-Assistant-Adresse, über die die Karte geöffnet wurde. Schnellantworten und geteilte Untertitel können lesbar mitgehen. Auch die Gegenseite kann die IP-Adresse erfahren. Medien bleiben mit WebRTC verschlüsselt und können über TURN weitergeleitet werden.
 4. **Spracherkennung (STT) & KI-Zusammenfassung:**
    * Bei Nutzung lokaler Engines (z. B. **Whisper**, **Ollama**) verlassen keine Sprach- oder Textdaten das Heimnetz.
    * Bei Auswahl Cloud-basierter Assistenten (z. B. Home Assistant Cloud STT, Google AI, OpenAI) werden Audio bzw. Transkripte an den jeweiligen Anbieter übermittelt.
@@ -78,6 +82,8 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 7. **Xplora-Uhr:** Die separate Xplora-Integration liefert Uhrendaten und übermittelt Nachrichten, Medien und synchronisierte Änderungen an Xplora.
 8. **Brainstorm-Vorschläge und Wochenrückblick:** Wenn du diese Funktionen einschaltest, erhält der gewählte Assistent Protokolltext und für Vorschläge den relevanten Kontext, etwa Namen und Kategorien. Bei einem Cloud-Assistenten gehen diese Daten an seinen Anbieter. Bestätigte Vorschläge werden an Brainstorm übergeben.
 9. **Messenger-Standorte:** Der gewählte Messenger erhält Koordinaten und bei einer Home-Assistant-Zone deren Namen. Beim Öffnen einer Standortkarte in einem neuen Tab erhält OpenStreetMap die Koordinaten.
+10. **Live-Übersetzung:** Die gewählte KI-Aufgabe erhält Nachrichten, Antworten und Untertitel. Bei einer Cloud-KI gehen die Texte an deren Anbieter. Ohne KI-Aufgabe ist die Funktion aus.
+11. **Familiengruppe:** Jeder beteiligte Messenger-Dienst erhält die weitergeleiteten Nachrichten und Medien.
 
 ---
 
@@ -91,13 +97,15 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 | **Sprachnachrichten-Abschriften** | `.storage/chatassistant.transcripts` | Max. 3.000 Einträge (Cache) | Nur Admins (Messenger-Reiter) |
 | **Chatmedien** | `/config/chatassistant/call_media/` | Direktchat-Medien als Ciphertext. Automatische Löschung nach **24 Stunden** | Nur angemeldete Benutzer mit unerratbarer ID; bei verschlüsselten Medien Entschlüsselung im Browser |
 | **Direktchat-Verlauf (abschaltbar)** | `.storage/chatassistant.direct_chats` | Max. 200 Nachrichten pro Thread; geschützt via `privacy_key` (oder reiner Browser-E2EE-Ciphertext nach beidseitigem Einverständnis) | Nur eigener HA-Benutzer; pro Thread oder in den Datenschutz-Optionen löschbar |
-| **Anrufbuch** | `.storage/chatassistant.call_log` | Max. 10.000 Einträge; konfigurierbare Aufbewahrungsfrist (Standard 90 Tage) | Konfigurierbar (`own` / `all`); Löschung durch Admin |
+| **Anrufbuch** | `.storage/chatassistant.call_log` | Max. 10.000 Einträge; konfigurierbare Aufbewahrungsfrist (Standard 90 Tage) | Konfigurierbar (`own` / `all`); Festnetzanrufe sehen immer alle Benutzer im Haushalt; Löschung durch Admin |
 | **Messenger-Verlauf / Sessions** | `.storage/chatassistant.telegram_session`, `.matrix_session`, `.discord_session`, `.signal_history`, `.scheduled` | Signal-Cache max. 500 Nachrichten / 300 Chats | Ausschließlich Home-Assistant-Administratoren |
 | **Wochenrückblick** | `.storage/chatassistant.weekly_review` | Letzter Rückblick mit Zusammenfassung und offenen Punkten | Administratoren |
 | **Optionales Messenger-Archiv** | `.storage/chatassistant_archive.sqlite3` | Ab Werk aus. Speicherdauer einstellbar. Archiv kann geleert werden. | Administratoren |
 | **Messenger-Sternmarkierungen** | `.storage/chatassistant.starred` | Backend-Funktion, bis zu 2.000 Einträge je Benutzer mit Textvorschauen | Zugeordneter Home-Assistant-Benutzer |
 | **Messenger-Entwürfe** | Browser-Speicher je Home-Assistant-Benutzer | Text je Chat. Nach 30 Tagen ausgeblendet und beim nächsten Speichern bereinigt. | Aktueller Browser |
 | **Lautlos-Status** | `.storage/chatassistant.quiet` | Stationen ohne Aktivität > 30 Tage werden vergessen | Haushalt |
+| **Babyphone-Training** | `.storage/chatassistant.babyphone` | Max. 2.000 bewertete Beispiele als Klangmerkmale und persönliche Gewichte, kein Ton. Jederzeit zurücksetzbar. | Wird nicht angezeigt; Zurücksetzen durch Administratoren |
+| **Familiengruppen** | `.storage/chatassistant.bridges` | Namen, Mitglieder und Zustimmungen. Einladungen verfallen nach 7 Tagen. | Administratoren |
 | **Browser-Speicher (Karte)** | `window.localStorage` (`chatassistant_*`) | Gerätename, lokale ID, privater P-256-Chatschlüssel, Audio-Gerätewahl, lokaler Fallback-Verlauf | Nur jeweiliges Endgerät; der private Schlüssel wird nie hochgeladen |
 
 Beide Beteiligten stimmen der strikten Verschlüsselung neu gespeicherter Direktchat-Nachrichten zu. Bei zwei Home-Assistant-Instanzen sind dafür eine bestätigte Verbindung und die aktualisierte Integration auf beiden Seiten erforderlich.
@@ -114,7 +122,7 @@ Beide Beteiligten stimmen der strikten Verschlüsselung neu gespeicherter Direkt
 
 ## 7. Empfehlungen für einen maximal datensparsamen Betrieb
 
-1. **Freunde ohne Klartext-Austausch:** Für höchste Anonymität den **anonymen Raum-Code** nutzen (kein Austausch von Instanz-URLs).
+1. **Freunde ohne Klartext-Austausch:** Mit dem **Raum-Code** erfährt die Gegenseite deine Instanz-URL nicht. Der öffentliche Broker `0.peerjs.com` sieht sie.
 2. **Lokale Verarbeitung bevorzugen:** Für Transkription und KI-Zusammenfassung lokale Engines (z. B. Whisper + Ollama) statt Cloud-Anbietern wählen.
 3. **Eigener TURN-Server:** Für Fernanrufe hinter CGNAT einen eigenen `coturn` mit `turn_secret` betreiben.
 4. **HA-Sicherheit aktivieren:** In Home Assistant `http: ip_ban_enabled: true` aktivieren, um Brute-Force-Versuche automatisch dauerhaft zu sperren.

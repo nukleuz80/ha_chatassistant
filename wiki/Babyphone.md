@@ -45,6 +45,8 @@ Für jedes Geräusch gibt es einen Binärsensor für deine Automationen. Beispie
 
 Unter **Feineinstellungen → Bildschirmschoner** stellst du ein, was das Gerät im Kinderzimmer zeigt. Nach der eingestellten Zeit erscheint ein dunkles, ruhiges Motiv: Sternenhimmel, Mond, Glühwürmchen-Wiese, Schäfchen zählen, Pilzwald, Kleiner Drache oder Wolkenzug der Kuscheltiere. Ist am Gerät „Bewegung reduzieren“ eingeschaltet, steht das Bild still. Die Helligkeit ist einstellbar, 0 Sekunden schaltet ihn aus.
 
+Während der Bildschirmschoner läuft, öffnet ein Tipp auf das Bild die Steuerleiste. Dort wechselst du **Musik** und **Motiv**, ohne das Babyphone zu stoppen. Vom Elterngerät aus geht beides auch, siehe [Vom Elterngerät steuern](#vom-elterngerät-steuern).
+
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_babyphone_screensaver_mobile.png" alt="Bildschirmschoner mit schlafendem Drachen auf einer Wolke und eingeblendeter Steuerleiste" width="300">
 
 ## Einschlafmusik
@@ -68,11 +70,11 @@ Bei der Quelle **Klang** stehen zur Wahl:
 
 Für die Lieder wählst du ein **Instrument**: Spieluhr, Harfe, Glockenspiel, sanftes Klavier oder Kalimba. **Alle Lieder** spielt eins nach dem anderen, auf Wunsch in **zufälliger Reihenfolge**. Ein einzelnes Lied wiederholt sich, bis der Timer endet oder du stoppst.
 
-Lieder und Klänge brauchen kein Internet und keine Musikdateien. Die Melodien sind gemeinfrei, die Herkunft steht in der [Liederliste](https://github.com/nukleuz80/ha_chatassistant/blob/main/custom_components/chatassistant/cards/babyphone/SONGS.md).
+Lieder und Klänge brauchen kein Internet und keine Musikdateien. Die Melodien sind gemeinfrei, die Herkunft steht in der [Liederliste](https://github.com/nukleuz80/ha_chatassistant/blob/beta/custom_components/chatassistant/cards/babyphone/SONGS.md).
 
 ### Vom Elterngerät steuern
 
-Sobald du das Babyphone ansiehst, zeigt dein Gerät eine Leiste mit dem laufenden Titel und der Restzeit. Dort startest und stoppst du die Musik oder schaltest weiter. Der Pfeil öffnet Lautstärke, Timer und Quelle. **Eigene Musik** und **Lautsprecher** stehen nur zur Wahl, wenn du sie am Gerät im Kinderzimmer eingerichtet hast. Bei einem Lautsprecher fehlt der Knopf zum Weiterschalten.
+Sobald du das Babyphone ansiehst, zeigt dein Gerät eine Leiste mit dem laufenden Titel und der Restzeit. Dort startest und stoppst du die Musik oder schaltest weiter. Der Pfeil öffnet Lautstärke, Timer, Quelle und das Motiv des Bildschirmschoners. **Eigene Musik** und **Lautsprecher** stehen nur zur Wahl, wenn du sie am Gerät im Kinderzimmer eingerichtet hast. Bei einem Lautsprecher fehlt der Knopf zum Weiterschalten.
 
 Mit **Minimale Lautstärke** und **Maximale Lautstärke** begrenzt du am Gerät im Kinderzimmer, was die Elterngeräte einstellen können.
 

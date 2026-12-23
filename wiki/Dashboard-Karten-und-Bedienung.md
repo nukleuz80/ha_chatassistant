@@ -12,7 +12,7 @@ Alle Layout-Modi, YAML-Optionen, Reiter, Audio-/Video-Einstellungen und Bedienel
 | `station_name` | String | Gerätename | Vorgabename für alle Geräte ohne manuell gesetzten Stationsnamen (`✏️`) |
 | `station_id` | String | automatisch | Feste Stations-ID für diese Karte |
 | `door_entity` | String | – | Entität für den Türöffner (`lock.*`, `button.*`, `switch.*`) |
-| `room_id` | String | – | Fester anonymer Raum-Code für diese Karte |
+| `room_id` | String | – | Fester Raum-Code für diese Karte |
 | `room_name` | String | – | Anzeigename des Raum-Partners |
 | `transcription` | String | `auto` | Überschreibt den Untertitel-Modus für diese Karte (`auto`, `ha`, `browser`, `off`) |
 | `show_chats` | Boolean | `true` | `false` blendet alle Messenger-Reiter auf dieser Karte aus |
