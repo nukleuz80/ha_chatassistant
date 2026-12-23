@@ -2753,7 +2753,7 @@ class RoomSignalingClient {
     if (!this._publicKey) return;
     try {
       const publicKey = await this._publicKey;
-      if (publicKey) this.sendSignal('CHATKEY', { public_key });
+      if (publicKey) this.sendSignal('CHATKEY', { public_key: publicKey });
     } catch (err) {
       console.warn('[ChatAssistant Room] Chat-Schlüssel konnte nicht gesendet werden:', err);
     }
@@ -16387,7 +16387,7 @@ class ChatAssistantCard extends HTMLElement {
           <button id="btnCloseChat" class="chat-back" title="${caT('Zurück')}" aria-label="${caT('Chat schließen')}"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
           <div class="chat-top-title">
             <div class="chat-top-name">${this._escape(title)}</div>
-            <div class="chat-top-sub"><ha-icon class="ca-i" icon="${this._isDirectChatE2ee(this._directChat && this._directChat.id) ? 'mdi:lock-check' : 'mdi:database-lock-outline'}"></ha-icon> ${this._isDirectChatE2ee(this._directChat && this._directChat.id) ? caT('Strikte Ende-zu-Ende-Verschlüsselung aktiv') : caT('Auf Home Assistant gespeichert (Transport E2EE)')}</div>
+            <div class="chat-top-sub"><ha-icon class="ca-i" icon="${this._isDirectChatE2ee(this._directChat && this._directChat.id) || this._directChat?.room ? 'mdi:lock-check' : 'mdi:database-lock-outline'}"></ha-icon> ${this._directChat?.room ? caT('Ende-zu-Ende verschlüsselt, nicht gespeichert') : this._isDirectChatE2ee(this._directChat && this._directChat.id) ? caT('Strikte Ende-zu-Ende-Verschlüsselung aktiv') : caT('Auf Home Assistant gespeichert (Transport E2EE)')}</div>
           </div>
           ${this._directChat && !this._directChat.room ? `
             <button type="button" id="btnChatE2ee" class="chat-round ghost" title="${this._isDirectChatE2ee(this._directChat.id) ? caT('Strikte Verschlüsselung beenden') : caT('Strikte E2EE-Verschlüsselung anfragen')}" aria-label="${caT('Chat-Verschlüsselung')}"><ha-icon icon="${this._isDirectChatE2ee(this._directChat.id) ? 'mdi:lock-check' : 'mdi:lock-open-outline'}"></ha-icon></button>
@@ -34328,6 +34328,7 @@ function caEnTexts() {
     'Kleine Karte': 'Small card',
     'Vollbild': 'Full screen',
     'Strikte Ende-zu-Ende-Verschlüsselung aktiv': 'Strict end-to-end encryption active',
+    'Ende-zu-Ende verschlüsselt, nicht gespeichert': 'End-to-end encrypted, not saved',
     'Auf Home Assistant gespeichert (Transport E2EE)': 'Saved on Home Assistant (transport E2EE)',
     'Strikte Verschlüsselung beenden': 'End strict encryption',
     'Strikte E2EE-Verschlüsselung anfragen': 'Request strict end-to-end encryption',
