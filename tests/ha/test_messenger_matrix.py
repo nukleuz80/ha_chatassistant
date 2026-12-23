@@ -539,6 +539,42 @@ async def test_matrix_client_discovery_login_session_and_run_loop() -> None:
     assert mod.status == STATUS_ERROR
 
 
+@pytest.mark.parametrize("invalid", [None, [], {}, {"next_batch": ""}])
+async def test_matrix_empty_sync_retries_initial_history(invalid: Any) -> None:
+    """A broken first response must not turn old history into new messages."""
+    mod, hub = _make_module()
+    hub.archive.enabled = False
+    history = {
+        "type": "m.room.message",
+        "event_id": "$old",
+        "sender": "@peer:example.org",
+        "content": {"msgtype": "m.text", "body": "history"},
+    }
+
+    async def sync(*args: Any, **kwargs: Any) -> Any:
+        if request.await_count == 1:
+            return invalid
+        mod._stopping = True
+        room = {"timeline": {"events": [history]}}
+        return {
+            "next_batch": "s1",
+            "rooms": {"join": {"!room:example.org": room}},
+        }
+
+    request = AsyncMock(side_effect=sync)
+    wait = AsyncMock()
+    with (
+        patch.object(mod._client, "request", request),
+        patch("custom_components.chatassistant.messenger.matrix.asyncio.sleep", wait),
+    ):
+        await mod._run()
+    assert mod._since == "s1"
+    assert mod.status == STATUS_CONNECTED
+    assert "$old" in mod._events
+    assert not any(c.args[0]["type"] == "message" for c in hub.emit.call_args_list)
+    wait.assert_awaited_once_with(2)
+
+
 def test_matrix_group_events_sync_state_receipts_and_evictions() -> None:
     """Test _matrix_group_event, room state/leave/receipt/unread handling, polls, reactions, and caches."""
     assert _matrix_group_event({"type": "m.room.name", "content": {"name": "New"}}, "Alice")["type"] == "name_changed"

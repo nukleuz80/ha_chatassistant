@@ -439,7 +439,8 @@ class WahaWhatsAppModule(MessengerModule):
                 self.error = str(err)
                 self._hub.emit({"type": "status", **self.as_dict()})
             except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-                _LOGGER.debug("WAHA event connection lost: %s", err)
+                # Handshake exceptions include the socket URL with the API key.
+                _LOGGER.debug("WAHA event connection lost: %s", type(err).__name__)
                 if self.status == STATUS_CONNECTED:
                     self.status = STATUS_STARTING
                     self._hub.emit({"type": "status", **self.as_dict()})

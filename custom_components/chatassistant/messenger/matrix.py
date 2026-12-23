@@ -579,11 +579,15 @@ class MatrixModule(MessengerModule):
                     params=params,
                     timeout=SYNC_TIMEOUT_MS / 1000 + 30 if self._since else 120,
                 )
+                next_batch = data.get("next_batch") if isinstance(data, dict) else None
+                if not isinstance(next_batch, str) or not next_batch:
+                    # Keep the previous cursor and initial history semantics on retry.
+                    raise MessengerError("Invalid Matrix sync response")
                 initial = self._since is None
                 if not initial or self._hub.archive.enabled:
                     await self._fetch_edit_targets(data)
-                self._since = str(data.get("next_batch") or self._since or "")
                 self._apply_sync(data, emit=not initial)
+                self._since = next_batch
                 self._set_status(STATUS_CONNECTED)
                 backoff = 2
                 continue
