@@ -869,7 +869,7 @@ test('sender keeps reporting noise under the screensaver with a receiver request
   assert.deepEqual(peerTracks, [mic]);
   assert.equal(input.stream, stream);
   assert.ok(input.outputs.includes(cry.pcm));
-  assert.equal(constraints.audio.echoCancellation, true);
+  assert.equal(constraints.audio.echoCancellation, 'all');
   const { music } = saver;
   const [envelope] = music.source.outputs;
   const [ducking] = envelope.outputs;
@@ -892,7 +892,12 @@ test('sender keeps reporting noise under the screensaver with a receiver request
   assert.equal(sent.length, 0);
   for (let i = 0; i < 3; i++) sample(0.1);
   assert.equal(sent.length, 3);
-  assert.equal(commands.filter(([action]) => action === 'noise').length, 1);
+  // The own music pauses first, to be sure that the crying is not a part of it.
+  const noises = () => commands.filter(([action]) => action === 'noise').length;
+  assert.equal(noises(), 0);
+  assert.deepEqual(music.ducking.events.at(-1), ['target', 0, 10, 0.08]);
+  for (let i = 0; i < 4 && !noises(); i++) sample(0.1);
+  assert.equal(noises(), 1);
   assert.equal(requests.rows.size, 1);
   assert.ok(classes.has('sleeping'));
   fields['[data-volume]'].value = '35';

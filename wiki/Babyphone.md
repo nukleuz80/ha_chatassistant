@@ -96,6 +96,7 @@ Anders als bei den beiden anderen Quellen kann das Mikrofon Musik aus einem Laut
 - **Musik-Timer.** Nach 15, 30 oder 60 Minuten ist Schluss, mit **Aus** läuft die Musik, bis du sie oder das Babyphone stoppst. Klang und eigene Musik werden am Ende sanft ausgeblendet, ein Lautsprecher stoppt direkt.
 - **Wenn das Tablet ausfällt.** Den Timer für den Lautsprecher führt Home Assistant. Die Musik endet also auch dann zur eingestellten Zeit. Ohne Timer stoppt der Lautsprecher, wenn sich das Gerät nicht innerhalb von zwei Minuten wieder verbindet.
 - **Bei Weinen leiser stellen.** Erkennt das Babyphone Weinen, sinkt die Musik auf ein Fünftel der Lautstärke. Etwa zehn Sekunden nach dem letzten erkannten Weinen wird sie wieder lauter.
+- **Kurze Pause zur Kontrolle.** Hört das Babyphone bei laufendem Klang oder eigener Musik ein Weinen, blendet es die Musik für höchstens vier Sekunden aus. Ist das Weinen noch da, kommt sofort der Alarm. Sonst war es die Musik, und sie läuft ohne Alarm weiter.
 
 ## Erkennung an dein Kind anpassen
 

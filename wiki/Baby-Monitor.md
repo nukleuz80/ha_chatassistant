@@ -96,6 +96,7 @@ Unlike with the other two sources, the microphone can pick up music from a speak
 - **Sleep timer.** The music ends after 15, 30 or 60 minutes. With **Off**, it plays until you stop the music or the baby monitor. Sounds and your own music fade out gently at the end, while a speaker stops at once.
 - **If the tablet fails.** Home Assistant runs the timer for the speaker, so the music still ends at the set time. Without a timer, the speaker stops if the device does not reconnect within two minutes.
 - **Lower volume when crying is detected.** When the baby monitor detects crying, the music drops to a fifth of its volume. It gets louder again about ten seconds after crying was last detected.
+- **Short pause to check.** If the baby monitor hears crying while a sound or your own music is playing, it fades the music out for up to four seconds. If the crying is still there, the alarm goes off at once. Otherwise it was the music, which continues without an alarm.
 
 ## Adapt detection to your child
 

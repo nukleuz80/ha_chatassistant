@@ -9716,9 +9716,10 @@ class CaCryDetector extends CaNoiseDetector {
     this.reset();
   }
 
-  loud(samples) {
+  // Never learn the room's level from the device's own music.
+  loud(samples, playing = false) {
     const rms = this.rms(samples);
-    if (this.levels) {
+    if (this.levels && !playing) {
       this.levels.push(rms);
       // 49 overlapping windows cover 25 s. Double the median (+6 dB),
       // keeping digital silence below the gate even after a muted start.
@@ -9822,11 +9823,14 @@ class CaSoundProfiles {
     for (const { detector } of this.entries) detector.reset();
   }
 
-  classify({ score, scores }, now) {
+  value({ profile, classes }, { score, scores }) {
+    return profile === 'baby' ? score : Math.max(...classes.map(i => scores?.[i] ?? 0));
+  }
+
+  classify(data, now) {
     const hits = [];
     for (const entry of this.entries) {
-      const value = entry.profile === 'baby' ? score : Math.max(...entry.classes.map(i => scores?.[i] ?? 0));
-      const evidence = entry.detector.classify(value, now, true);
+      const evidence = entry.detector.classify(this.value(entry, data), now, true);
       if (evidence) hits.push({ entry, evidence });
     }
     // Resolve conflicts before applying cooldown, even while the winner is muted.
@@ -9842,6 +9846,88 @@ class CaSoundProfiles {
       reports.push(profile === 'baby' ? evidence : { ...evidence, profile });
     }
     return reports;
+  }
+}
+
+// Sleep music from this device can leak into its own microphone. Instead of
+// guessing, fade it out for a moment and listen: what remains is no music.
+// When in doubt (no window analysed), the alarm goes through.
+const CA_HUSH_MS = 4000;
+const CA_HUSH_SETTLE_MS = 600; // fade and output latency
+
+class CaMusicCheck {
+  constructor(session, report, dismissed) {
+    this.session = session;
+    this.report = report;
+    this.dismissed = dismissed;
+    this.confirmed = new Map();
+    this.rejected = new Map();
+  }
+
+  // Older hits can still contain music for a moment after it ended.
+  playing(now = performance.now()) {
+    const music = this.session.saver?.music;
+    if (music?.active && music.hush) this.until = now + 3000;
+    return now < this.until;
+  }
+
+  // The rearm callback lifts the cooldown that a dismissed hit has started.
+  hear(evidence, strength, rearm) {
+    const now = performance.now();
+    const key = evidence.profile ?? evidence.trigger;
+    if (!this.playing(now)) return this.report(evidence);
+    if (now < this.confirmed.get(key)) {
+      this.confirmed.set(key, now + 15000);
+      return this.report(evidence);
+    }
+    if (this.items?.has(key)) return;
+    // The same sound again needs no new pause, a clearly stronger one does.
+    const before = this.rejected.get(key);
+    if (before && now < before.until && strength <= 1.25 * before.strength) return rearm();
+    this.items ??= new Map();
+    this.items.set(key, { evidence, strength, rearm, windows: 0, hits: 0 });
+    if (this.timer) return;
+    this.session.saver.music.hush();
+    this.quietAt = now + CA_HUSH_SETTLE_MS;
+    this.timer = setTimeout(() => this.finish(), CA_HUSH_MS);
+  }
+
+  // One analysed piece of sound that began at the given time.
+  window(from, hit, needed = 1) {
+    if (!this.items || from < this.quietAt) return;
+    for (const [key, item] of this.items) {
+      const result = hit(key);
+      if (result === undefined) continue;
+      item.windows++;
+      if (result && ++item.hits >= needed) return this.finish(key);
+    }
+  }
+
+  finish(heard) {
+    const { items } = this;
+    clearTimeout(this.timer);
+    this.items = this.timer = null;
+    this.session.saver?.music.release?.();
+    const now = performance.now();
+    for (const [key, item] of items) {
+      if (key === heard || (!heard && !item.windows)) {
+        this.rejected.delete(key);
+        this.confirmed.set(key, now + 15000);
+        this.report(item.evidence);
+        continue;
+      }
+      item.rearm();
+      if (heard) continue; // not tested to the end, may ask again
+      const before = this.rejected.get(key);
+      const wait = before && now < before.until + 60000 ? Math.min(30000, 2 * before.wait) : 10000;
+      this.rejected.set(key, { strength: item.strength, wait, until: now + wait });
+      this.dismissed(item.evidence);
+    }
+  }
+
+  close() {
+    clearTimeout(this.timer);
+    this.items = this.timer = null;
   }
 }
 
@@ -9898,8 +9984,10 @@ class CaCryMonitor {
         if (this.skipped) this.profiles.classify({}, now);
         for (const evidence of reports) {
           if (!evidence.profile) this.alarmAt = this.sentAt;
-          this.report(evidence);
+          const entry = this.profiles.entries.find(e => e.profile === (evidence.profile ?? 'baby'));
+          this.report(evidence, evidence.score, () => { entry.detector.next = entry.refresh = 0; });
         }
+        this.listen(data); // last, so a confirmed hit is reported once
       };
     } catch { fallback(); }
   }
@@ -9910,17 +9998,27 @@ class CaCryMonitor {
     if (this.connected) this.worker.postMessage({ weights });
   }
 
+  // Every window covers the second before it arrived.
+  listen(data) {
+    this.session.check?.window(this.sentAt - 1000, key => {
+      const entry = this.profiles.entries.find(e => e.profile === (key === 'yamnet' ? 'baby' : key));
+      return entry && this.profiles.value(entry, data) >= entry.detector.cutoff;
+    });
+  }
+
   window(samples) {
     if (this.closed) return;
-    const loud = this.detect.loud(samples);
+    const loud = this.detect.loud(samples, this.session.check?.playing());
     if (this.busy) {
       // A slow worker can still analyse every other window without a queue.
       this.skipped++;
       return;
     }
     if (!loud) {
-      this.buffer.expire(performance.now());
-      this.profiles.classify({}, performance.now());
+      this.sentAt = performance.now();
+      this.buffer.expire(this.sentAt);
+      this.listen({});
+      this.profiles.classify({}, this.sentAt);
       return;
     }
     this.skipped = 0;
@@ -10344,6 +10442,21 @@ class CaSleepMusic {
 
   setVolume() {
     if (this.active) this.volume.setTargetAtTime(this.settings.volume / 100, this.session.context.currentTime, 0.03);
+  }
+
+  // Silence for a listening check, independent of the volume setting.
+  hush() {
+    if (!this.source) return;
+    const now = this.session.context.currentTime;
+    this.ducking.cancelScheduledValues(now);
+    this.ducking.setTargetAtTime(0, now, 0.08);
+  }
+
+  release() {
+    if (!this.source) return;
+    const now = this.session.context.currentTime;
+    this.ducking.cancelScheduledValues(now);
+    this.ducking.setTargetAtTime(1, now, 0.8);
   }
 
   duck() {
@@ -11519,8 +11632,9 @@ class CaBabyphone {
 
   async capture(session) {
     try {
+      // 'all' also removes sound from other apps. Older browsers read it as true.
       return await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: this.night.music, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+        audio: { echoCancellation: this.night.music && 'all', noiseSuppression: false, autoGainControl: false, channelCount: 1 },
         video: true,
       });
     } catch (error) {
@@ -11723,7 +11837,14 @@ class CaBabyphone {
         if (evidence.trigger === 'yamnet' && !evidence.profile) session.saver?.music.duck();
         void this.report(session, evidence, detector);
       };
-      session.cry = new CaCryMonitor(session, options, report, mode => {
+      const dismissed = document.createElement('p');
+      dismissed.setAttribute('role', 'status');
+      session.check = new CaMusicCheck(session, report, evidence => {
+        console.info('[Babyphone] own music, no alarm', evidence);
+        dismissed.textContent = caT('{0}: Kein Alarm, es war die eigene Musik.', new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      });
+      const hear = (...args) => session.check.hear(...args);
+      session.cry = new CaCryMonitor(session, options, hear, mode => {
         if (mode === 'yamnet') {
           info.textContent = 'YAMNet · ' + detect.map(id => caT(caSoundNames[id])).join(', ');
           return;
@@ -11734,13 +11855,16 @@ class CaBabyphone {
         session.timer = setInterval(() => {
           if (ctx.state !== 'running') return;
           analyser.getFloatTimeDomainData(samples);
-          if (detector.sample(samples, performance.now())) report({ trigger: 'level' });
+          const now = performance.now();
+          const heard = detector.sample(samples, now);
+          session.check.window(now - 100, key => key === 'level' ? detector.loud(samples) : undefined, 3);
+          if (heard) hear({ trigger: 'level' }, detector.rms(samples), () => { detector.next = 0; });
         }, 100);
       });
       session.training = document.createElement('p');
       session.training.setAttribute('role', 'status');
       session.rating = document.createElement('div');
-      info.after(session.training, session.rating);
+      info.after(dismissed, session.training, session.rating);
       void session.cry.start();
       session.saver = new CaBabyScreensaver(session, this.night, () => this.saveNight(),
         state => this.send('music_state', { token, state }));
@@ -12274,6 +12398,7 @@ class CaBabyphone {
     for (const peer of this.peers.keys()) this.drop(peer);
     s.stream?.getTracks().forEach(t => t.stop());
     s.cry?.close();
+    s.check?.close();
     s.saver?.close(preserve);
     s.input?.disconnect();
     if (s.context) {
@@ -32357,6 +32482,7 @@ function caEnTexts() {
     'Bitte die YAMNet-Klassen prüfen.': 'Check the YAMNet classes.',
     'Lokale Geräuscherkennung lädt …': 'Loading local sound detection …',
     'Geräuscherkennung nicht verfügbar.': 'Sound detection unavailable.',
+    '{0}: Kein Alarm, es war die eigene Musik.': '{0}: No alarm, it was the music from this device.',
     'Nur Babyphone-Lautstärkealarm aktiv.': 'Only baby monitor volume alerts are active.',
     'Babyphone und Geräuschwächter (experimentell)': 'Baby and sound monitor (experimental)',
     'Senden oder zusehen': 'Broadcast or watch',
