@@ -693,7 +693,7 @@ test('the start menu submits only the selected profiles and overrides and reveal
   const submit = () => form.onsubmit({ preventDefault() {}, target: form });
   submit();
   const defaults = {
-    source: 'sound', libraryId: '', libraryTitle: '', folder: false, shuffle: false, repeat: false,
+    source: 'sound', tone: 'box', libraryId: '', libraryTitle: '', folder: false, shuffle: false, repeat: false,
     player: '', mediaId: '', mediaType: '', volumeMin: 1, volumeMax: 100,
   };
   assert.deepEqual(structuredClone(new CaBabyphone(monitor.card).night), { ...night, ...defaults });
