@@ -225,11 +225,16 @@ class StationRegistry:
         self._mgr.quiet.prune()
 
     def _remember_station(
-        self, station_id: str, name: str, *, manual: bool | None = None
+        self,
+        station_id: str,
+        name: str,
+        *,
+        manual: bool | None = None,
+        login: str | None = None,
     ) -> None:
         station = self._mgr._stations[station_id]
         if self._mgr.quiet.loaded and self._mgr.quiet.seen(
-            station_id, name, label=station.label, manual=manual
+            station_id, name, label=station.label, manual=manual, login=login
         ):
             async_dispatcher_send(self._mgr.hass, SIGNAL_QUIET_STATIONS)
 
@@ -245,6 +250,26 @@ class StationRegistry:
         self._mgr.broadcast_station_list()
         return True
 
+    def adopt_station(self, station_id: str, login: str) -> str | None:
+        """Return the id this device already has, or None to keep the new one.
+
+        A name set by hand marks the entry to keep.
+        """
+        quiet = self._mgr.quiet
+        twin = quiet.twin(station_id, login) if quiet.loaded else None
+        if twin is None:
+            return None
+        active = self._mgr._stations.get(twin)
+        if self._mgr.babyphones.involves(twin) or (
+            active and (active.current_peer_id or active.conference_id)
+        ):
+            return None
+        if quiet.manual_name(station_id) and not quiet.manual_name(twin):
+            quiet.merge(twin, station_id)
+            return None
+        quiet.merge(station_id, twin)
+        return twin
+
     def register_station(
         self,
         station_id: str,
@@ -258,6 +283,7 @@ class StationRegistry:
         resume: bool = False,
         version: str | None = None,
         protocol: int | None = None,
+        login: str | None = None,
     ) -> StationInfo:
         """Register a new station or resume an interrupted active connection."""
         old = self._mgr._stations.get(station_id)
@@ -295,7 +321,7 @@ class StationRegistry:
                 old.public_key = public_key
                 old.version = version
                 old.protocol = protocol
-                self._mgr._remember_station(station_id, name)
+                self._mgr._remember_station(station_id, name, login=login)
                 _LOGGER.debug(
                     "Station resumed active call/conference: %s (%s)", name, station_id
                 )
@@ -331,7 +357,7 @@ class StationRegistry:
             protocol=protocol,
         )
         self._mgr._stations[station_id] = station
-        self._mgr._remember_station(station_id, name)
+        self._mgr._remember_station(station_id, name, login=login)
         _LOGGER.debug("Station registered: %s (%s)", name, station_id)
         self._mgr.broadcast_station_list()
         return station

@@ -1644,6 +1644,12 @@ class Babyphones:
                 self.noise_source = None
             async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
 
+    def involves(self, station: str) -> bool:
+        """True while the station sends or watches."""
+        return station in self.sessions or any(
+            station in session.viewers for session in self.sessions.values()
+        )
+
     def disconnect(self, station: str, *, sleeping: bool = False) -> None:
         """Keep verified grants, but tear down the interrupted media path."""
         self._menus.pop(station, None)
