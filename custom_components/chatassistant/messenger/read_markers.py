@@ -28,6 +28,7 @@ class ReadMarkers:
         self._base: dict[str, int] = {}
         self._seen: dict[str, int] = {}
         self._loaded = False
+        self._cleared: set[str] = set()
 
     @staticmethod
     def key(module: str, chat_id: str) -> str:
@@ -43,9 +44,12 @@ class ReadMarkers:
         self._base = {
             str(k): int(v)
             for k, v in base.items()
-            if isinstance(v, int) and v > 0
+            if isinstance(v, int) and v > 0 and str(k) not in self._cleared
         }
         self._loaded = True
+        if self._cleared:
+            self._cleared.clear()
+            self._save()
 
     def _save(self) -> None:
         if len(self._base) > MAX_MARKERS:
@@ -69,6 +73,14 @@ class ReadMarkers:
                 continue
             chat["unread"] = server - base
         if changed:
+            self._save()
+
+    def clear(self, module: str, chat_id: str) -> None:
+        """Drop the marker: the chat was read elsewhere, the server count is right."""
+        key = self.key(module, chat_id)
+        if not self._loaded:
+            self._cleared.add(key)
+        elif self._base.pop(key, None) is not None:
             self._save()
 
     def mark(self, module: str, chat_id: str, server_unread: int | None) -> None:
