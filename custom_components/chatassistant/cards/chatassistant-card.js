@@ -10396,13 +10396,34 @@ class CaBabyphone {
       for (const alert of this.alerts.values()) alert.dialog.close();
       this.rememberViewer({ source, token });
     }
+    const checkLate = this.checkLate;
+    this.checkLate = false;
     const s = this.session;
     if (s?.source) {
       s.delay = 1000;
       s.picture.checked = false;
-      return this.connectViewer(s);
+      await this.connectViewer(s);
+    } else if (this.viewer) {
+      await this.watch(this.viewer.source, this.viewer.token, true);
     }
-    if (this.viewer) return this.watch(this.viewer.source, this.viewer.token, true);
+    if (!checkLate || this.session || this.viewer || this.destroyed) return;
+    try {
+      // Only grants made while this station was offline, never a closed viewer.
+      const sources = await this.send('list', { view: 'late' });
+      const [item] = Object.entries(sources);
+      if (item) return this.joinLate(...item);
+    } catch { /* Retry after the next station registration. */ }
+  }
+
+  joinLate(source, token) {
+    const tabs = this.card._rt?.tabs;
+    if (this.destroyed || this.session || this.viewer || this.resumeToken ||
+        this.link() || (tabs && !tabs.leader)) return;
+    if (globalThis.document?.hidden) {
+      this.checkLate = true;
+      return;
+    }
+    return this.watch(source, token);
   }
 
   remember(token) {
@@ -10418,15 +10439,20 @@ class CaBabyphone {
   }
 
   async reconnect() {
-    if (!this.resumeToken) return this.resumeViewer();
+    if (!this.resumeToken) {
+      this.checkLate = !this.link();
+      return this.resumeViewer();
+    }
     if (this.session) return;
     const token = this.resumeToken;
     const paused = this.paused;
     this.paused = null;
     paused?.close();
     try {
-      if (!await this.send('resume', { token })) {
-        if (this.resumeToken === token) this.remember(null);
+      if (!await this.send('resume', { token }) && this.resumeToken === token) {
+        this.remember(null);
+        this.checkLate = !this.link();
+        return this.resumeViewer();
       }
     } catch { /* retry after the next station registration */ }
   }
@@ -10485,6 +10511,7 @@ class CaBabyphone {
       .baby-menu .stations,.baby-menu .sounds {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
       .baby-menu .stations label {padding:0 8px;border-radius:var(--ca-r-sm);background:var(--ca-surface-1);
         font-size:var(--ca-fs-sm)}
+      .baby-menu .stations span {overflow-wrap:anywhere;min-width:0}
       .baby-menu fieldset {min-width:0;padding:0;margin:0;border:0}
       .baby-menu legend {padding:12px 0 8px;font-weight:500}
       .baby-menu .sounds {grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -10516,6 +10543,8 @@ class CaBabyphone {
       .baby-body [data-picture],.baby-body [data-toggle] {order:1}
       .baby-body [data-push] select {min-width:44px;max-width:50%}
       .baby-body .doorbell-btn,.baby-body .ring-reply {margin:4px 0;max-width:100%}
+      [data-confirmations] {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:8px}
+      [data-confirmations] fieldset {min-width:0;margin:0;border:1px solid var(--divider-color);border-radius:var(--ca-r-sm)}
       .ca-camera-actions {padding:8px}
       .ca-camera-tiles label {display:flex;align-items:center;flex-direction:column;cursor:pointer;text-align:center;
         font-size:var(--ca-fs-sm);gap:4px}
@@ -10555,18 +10584,28 @@ class CaBabyphone {
 
   async menu() {
     if (this.session) return;
-    let sources;
+    let menu;
     try {
       const tabs = this.card._rt?.tabs;
       if (tabs && !tabs.leader && !await tabs.take()) return this.error();
-      sources = await this.send('list');
+      menu = await this.send('list', { view: 'menu' });
     } catch { this.error(); return; }
-    if (this.session) return;
-    const stations = this.card._stations.filter(s => s.station_id !== this.card._stationId &&
-      !s.is_remote && s.online !== false && s.status !== 'offline');
-    const stationInputs = name => `<div class="stations">${stations.map(s => `
-      <label>${caEscape(s.name)}<input type="checkbox" role="switch" name="${name}" value="${caEscape(s.station_id)}"></label>`).join('')}</div>`;
+    if (this.session || this.destroyed || !menu) return;
+    const { sources = {}, targets = [], profiles = {}, detect = ['baby'], classes = [] } = menu;
+    const stations = (menu.stations ?? this.card._stations).filter(s =>
+      s.station_id !== this.card._stationId && !s.is_remote);
+    const stationInputs = (name, selected) => {
+      const checked = s => selected.includes(s.station_id);
+      const sorted = [...stations].sort((a, b) => checked(b) - checked(a));
+      return `<div class="stations">${sorted.map(s => `
+        <label><span>${caEscape(s.name)}${s.online === false || s.status === 'offline' ? `<small>${caT('Offline')}</small>` : ''}</span>
+          <input type="checkbox" role="switch" name="${name}" value="${caEscape(s.station_id)}"${checked(s) ? ' checked' : ''}></label>`).join('')}</div>`;
+    };
     const sounds = Object.entries(caSoundNames);
+    const overrideInputs = id => `
+      <label>${caT('Eigene Zielstationen')}${profiles[id] ? ' · ' + caT(caSoundNames[id]) : ''}
+        <input type="checkbox" role="switch" name="override_${id}"${profiles[id] ? ' checked' : ''}></label>
+      <div data-stations${profiles[id] ? '' : ' hidden'}>${stationInputs('targets_' + id, profiles[id] ?? [])}</div>`;
     const night = this.night;
     const players = Object.keys(this.card._hass.states || {}).filter(id => caSleepPlayer(this.card._hass, id)).sort();
     const option = (value, label, current) =>
@@ -10577,10 +10616,12 @@ class CaBabyphone {
         ${caT('Ansehen und hören')} · ${caEscape(this.name(id))}</button>`).join('')}
       <form>
         <p>${caT('Wer darf zusehen, mithören und Alarme erhalten?')}</p>
-        ${stationInputs('targets')}
+        ${stationInputs('targets', targets)}
+        ${sounds.filter(([id]) => profiles[id]).map(([id]) =>
+          `<fieldset data-route="${id}">${overrideInputs(id)}</fieldset>`).join('')}
         <fieldset><legend>${caT('Was erkennen?')}</legend>
           <div class="sounds">${sounds.map(([id, name]) => `
-            <button type="button" data-detect="${id}" aria-pressed="${id === 'baby'}">${id === 'custom' ? caT('Eigenes') : caT(name)}</button>`).join('')}
+            <button type="button" data-detect="${id}" aria-pressed="${detect.includes(id)}">${id === 'custom' ? caT('Eigenes') : caT(name)}</button>`).join('')}
           </div>
           <p role="alert" data-invalid hidden>${caT('Bitte mindestens ein Geräusch wählen.')}</p>
         </fieldset>
@@ -10629,15 +10670,14 @@ class CaBabyphone {
             <label>${caT('Bei Weinen leiser stellen')}<input type="checkbox" role="switch" name="duck" ${night.duck ? 'checked' : ''}></label>
           </details>
           ${sounds.map(([id, name]) => `
-            <fieldset data-options="${id}" ${id === 'baby' ? '' : 'hidden disabled'}>
+            <fieldset data-options="${id}" ${detect.includes(id) ? '' : 'hidden disabled'}>
               <input type="hidden" name="detect" value="${id}">
-              ${id === 'custom' ? `<label>${caT('YAMNet-Klassen (0–520, mit Komma trennen)')}<input name="classes" placeholder="70, 78"></label>` : ''}
+              ${id === 'custom' ? `<label>${caT('YAMNet-Klassen (0–520, mit Komma trennen)')}<input name="classes" placeholder="70, 78" value="${classes.join(', ')}"></label>` : ''}
               <details><summary>${caT('Einstellungen')} · ${caT(name)}</summary>
                 <label>${caT('Mindestscore')}<input type="number" name="min_score_${id}" min="0.001" max="1" step="0.001" placeholder="${id === 'baby' ? '–' : '0.2'}"></label>
                 <label>${caT('Mindestdauer (s)')}<input type="number" name="duration_${id}" min="${id === 'baby' ? 2 : 1}" max="30"></label>
                 <label>${caT('Alarmpause (s)')}<input type="number" name="cooldown_${id}" min="5" max="3600"></label>
-                ${stations.length ? `<label>${caT('Eigene Zielstationen')}<input type="checkbox" role="switch" name="override_${id}"></label>
-                  <div data-stations hidden>${stationInputs('targets_' + id)}</div>` : ''}
+                ${stations.length && !profiles[id] ? overrideInputs(id) : ''}
               </details>
             </fieldset>
           `).join('')}
@@ -10668,25 +10708,32 @@ class CaBabyphone {
         d.close();
       } catch { this.error(); }
     };
+    const updateProfiles = () => {
+      const baby = !d.querySelector('[data-options="baby"]').disabled;
+      for (const field of d.querySelectorAll('[data-baby]')) field.hidden = !baby;
+      const priority = d.querySelector('[name="priority"]');
+      priority.disabled = !baby || d.querySelector('[data-options="cat"]').disabled;
+      d.querySelector('[data-priority]').hidden = priority.disabled;
+    };
     for (const chip of d.querySelectorAll('[data-detect]')) {
-      // A disabled fieldset omits both the profile ID and its overrides from FormData.
-      const settings = d.querySelector(`[data-options="${chip.dataset.detect}"]`);
+      // Keep saved grants visible next to the common list, even with fine-tuning closed.
+      const id = chip.dataset.detect;
+      const settings = d.querySelector(`[data-options="${id}"]`);
+      const route = profiles[id] ? d.querySelector(`[data-route="${id}"]`) : settings;
       chip.onclick = () => {
         const selected = settings.disabled;
         chip.setAttribute('aria-pressed', String(selected));
         settings.hidden = settings.disabled = !selected;
+        if (route !== settings) route.hidden = route.disabled = !selected;
         d.querySelector('[data-invalid]').hidden = true;
-        const baby = !d.querySelector('[data-options="baby"]').disabled;
-        for (const field of d.querySelectorAll('[data-baby]')) field.hidden = !baby;
-        const priority = d.querySelector('[name="priority"]');
-        priority.disabled = !baby || d.querySelector('[data-options="cat"]').disabled;
-        d.querySelector('[data-priority]').hidden = priority.disabled;
+        updateProfiles();
       };
-      const override = settings.querySelector('[name^="override_"]');
+      const override = route.querySelector('[name^="override_"]');
       if (override) override.onchange = () => {
-        settings.querySelector('[data-stations]').hidden = !override.checked;
+        route.querySelector('[data-stations]').hidden = !override.checked;
       };
     }
+    updateProfiles();
     const auto = d.querySelector('[name="auto"]');
     auto.onchange = () => { d.querySelector('[name="cry_prefilter"]').disabled = auto.checked; };
     // Reveal invalid controls before the browser tries to focus them, even in nested details.
@@ -10921,7 +10968,7 @@ class CaBabyphone {
     }
     if (!options.token && !globalThis.crypto?.randomUUID) return this.error();
     const token = options.token || crypto.randomUUID();
-    const session = { token, card: this.card };
+    const session = { token, card: this.card, confirmations: new Map() };
     const d = this.open(session, `
       <div class="doorbell-media" data-phase="live">
         <video class="doorbell-player" data-preview autoplay muted playsinline aria-label="${caT('Vorschau')}"></video>
@@ -10931,6 +10978,7 @@ class CaBabyphone {
         <label><input data-toggle type="checkbox" checked>${caT('Vorschau')}</label>
         <select hidden data-camera aria-label="${caT('Kamera wechseln')}"></select>
         <p data-music-status role="status"></p>
+        <div data-confirmations aria-live="polite"></div>
         <div data-viewers></div>
       </div>
       <div class="sender-actions">${this.actions(this.tile('data-dark', 'theme-light-dark', caT('Dunkelmodus umschalten')) +
@@ -11246,8 +11294,43 @@ class CaBabyphone {
     };
   }
 
+  confirmReceiver(session, { action, peer, ticket, name }) {
+    if (!ticket) return;
+    const pending = session.confirmations;
+    const previous = pending.get(peer);
+    if (action === 'cancel_confirm') {
+      if (previous?.ticket === ticket) previous.dismiss();
+      return;
+    }
+    if (previous?.ticket === ticket) return;
+    previous?.dismiss();
+    const row = document.createElement('fieldset');
+    row.innerHTML = `<legend>${caEscape(name)}</legend>
+      <p>${caT('Dieses Gerät zum ersten Mal für das Babyphone freigeben?')}</p>
+      <button type="button" class="doorbell-btn" data-allow>${caT('Freigeben')}</button>
+      <button type="button" class="ring-reply" data-decline>${caT('Ablehnen')}</button>`;
+    const dismiss = () => {
+      if (pending.get(peer)?.ticket !== ticket) return false;
+      pending.delete(peer);
+      row.remove();
+      return true;
+    };
+    pending.set(peer, { ticket, dismiss });
+    row.querySelector('[data-decline]').onclick = dismiss;
+    row.querySelector('[data-allow]').onclick = async () => {
+      if (this.session !== session || !dismiss()) return;
+      try {
+        await this.send('watch', { token: session.token, peer, ticket });
+      } catch {
+        if (this.session === session && !session.saver?.showing) this.error();
+      }
+    };
+    session.panel.querySelector('[data-confirmations]').append(row);
+  }
+
   async event(e) {
     if (e.action === 'start') return this.start(e);
+    if (e.action === 'invite') return this.joinLate(e.source, e.token);
     if (e.action === 'stop') {
       if (this.viewer?.token === e.token) this.rememberViewer(null);
       for (const alert of this.alerts.values()) {
@@ -11281,6 +11364,9 @@ class CaBabyphone {
     const session = this.session;
     if (!session || e.token !== session.token) return;
     if (e.action === 'stop') return this.close(false);
+    if (!session.source && (e.action === 'confirm' || e.action === 'cancel_confirm')) {
+      return this.confirmReceiver(session, e);
+    }
     if (e.action === 'music_stopped') return session.saver?.music.stopped?.(e.success);
     if (e.action === 'viewers' && !session.source) {
       const list = session.panel.querySelector('[data-viewers]');
@@ -31468,6 +31554,8 @@ function caEnTexts() {
     'Ansehen und hören': 'Watch and listen',
     'Babyphone': 'Baby monitor',
     'experimentell': 'experimental',
+    'Dieses Gerät zum ersten Mal für das Babyphone freigeben?': 'Allow this device to access the baby monitor for the first time?',
+    'Freigeben': 'Allow',
     'Wer darf zusehen, mithören und Alarme erhalten?': 'Who can watch, listen and receive alerts?',
     'Empfindlichkeit bei Lautstärkealarm': 'Volume alert sensitivity',
     'Weinerkennung': 'Crying detection',

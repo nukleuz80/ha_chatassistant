@@ -585,6 +585,62 @@ test('the start menu defaults to baby with fine-tuning closed and only offers pr
   }
 });
 
+test('the menu puts saved receivers first, marks offline devices and shows active profile grants', async () => {
+  const { CaBabyphone } = load({
+    caT: String, caEscape: value => value.replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
+  });
+  const monitor = new CaBabyphone({ _stationId: 'cam', _stations: [], _hass: {} });
+  monitor.send = async (action, data) => {
+    assert.equal(action, 'list');
+    assert.equal(data.view, 'menu');
+    return {
+      sources: { other: 'session' }, targets: ['asleep'], profiles: { dog: ['other'], custom: [] },
+      detect: ['dog', 'custom'], classes: [70, 78],
+      stations: [
+        { station_id: 'cam', name: 'Self' },
+        { station_id: 'remote', name: 'Remote', is_remote: true },
+        { station_id: 'other', name: 'Other', online: true },
+        { station_id: 'asleep', name: '<Tablet>', online: false },
+        { station_id: 'third', name: 'Third', status: 'offline' },
+      ],
+    };
+  };
+  const chip = { dataset: { detect: 'dog' }, setAttribute() {} };
+  const override = { checked: true }, switches = {};
+  const route = { querySelector: key => key === '[data-stations]' ? switches : override };
+  const settings = { disabled: false };
+  const fields = { '[data-route="dog"]': route, '[data-options="dog"]': settings };
+  monitor.panel = html => {
+    assert.match(html, /data-watch="other"/);
+    assert.doesNotMatch(html, /Self|Remote|<Tablet>/);
+    const common = html.split('data-route=')[0];
+    assert.match(common, /&lt;Tablet><small>Offline<\/small>/);
+    assert.equal((common.match(/<small>Offline/g) ?? []).length, 2);
+    assert.deepEqual(common.match(/name="targets" value="[^"]+"[^>]*>/g), [
+      'name="targets" value="asleep" checked>', 'name="targets" value="other">',
+      'name="targets" value="third">',
+    ]);
+    assert.match(html, /name="override_dog" checked>[^]*name="targets_dog" value="other" checked>/);
+    assert.match(html, /name="override_custom" checked>/);
+    assert.doesNotMatch(html, /name="targets_custom" value="[^"]+" checked/);
+    assert.match(html, /data-detect="dog" aria-pressed="true"/);
+    assert.match(html, /data-detect="baby" aria-pressed="false"/);
+    assert.match(html, /name="classes"[^>]+value="70, 78"/);
+    return {
+      querySelector: key => fields[key] ?? {},
+      querySelectorAll: key => key === '[data-detect]' ? [chip] : [],
+    };
+  };
+  await monitor.menu();
+  chip.onclick();
+  assert.ok(settings.disabled && route.disabled && route.hidden);
+  chip.onclick();
+  assert.ok(!settings.disabled && !route.disabled && !route.hidden);
+  override.checked = false;
+  override.onchange();
+  assert.ok(switches.hidden);
+});
+
 test('the start menu submits only the selected profiles and overrides and reveals invalid fields', async () => {
   const saved = new Map();
   const night = { scene: 'moon', delay: 45, brightness: 35, music: true, sound: 'ocean', volume: 18, minutes: 60, duck: true };
@@ -699,17 +755,31 @@ function sleepContext() {
   };
 }
 
-test('sender inactivity, toolbar and wake lock leave the mic, classifier and outgoing track live', async () => {
+function confirmationList() {
+  const rows = new Set();
+  return {
+    rows,
+    append(row) { rows.add(row); },
+    createElement() {
+      const buttons = { '[data-allow]': {}, '[data-decline]': {} };
+      return { querySelector: key => buttons[key], remove() { rows.delete(this); } };
+    },
+  };
+}
+
+test('sender keeps reporting noise under the screensaver with a receiver request open', async () => {
   const context = sleepContext();
+  const requests = confirmationList();
   const timers = new Map(), commands = [], sent = [], peerTracks = [];
   let worker, time = 0, released = 0, constraints;
   const mic = { kind: 'audio', getSettings: () => ({ echoCancellation: constraints.audio.echoCancellation }), stop() {} };
   const stream = { getTracks: () => [mic], getAudioTracks: () => [mic] };
   const { CaBabyphone } = load({
-    caT: String, console: { info() {} }, performance: { now: () => time },
+    caT: String, caEscape: String, console: { info() {} }, performance: { now: () => time },
     // The audio clock watchdog (1500 ms) has its own test.
     setTimeout(fn, ms) { if (ms !== 1500) timers.set(fn, ms); return fn; }, clearTimeout(fn) { timers.delete(fn); },
-    document: { createElement: () => ({ style: {}, setAttribute() {}, after() {} }) },
+    document: { createElement: tag => tag === 'fieldset' ? requests.createElement()
+      : { style: {}, setAttribute() {}, after() {} } },
     navigator: {
       mediaDevices: { getUserMedia: async request => { constraints = request; return stream; } },
       wakeLock: { request: async () => ({ release() { released++; } }) },
@@ -740,6 +810,7 @@ test('sender inactivity, toolbar and wake lock leave the mic, classifier and out
     p: { after() {} },
     '[data-sky]': { focus() {}, setAttribute() {}, firstElementChild: { style: {} } },
     '[data-controls]': { hidden: true, querySelector: key => fields[key] },
+    '[data-confirmations]': requests,
     '[data-saver]': { focus() {} }, '[data-brightness]': {}, '[data-volume]': {}, '[role=status]': {},
   };
   const panel = {
@@ -747,7 +818,10 @@ test('sender inactivity, toolbar and wake lock leave the mic, classifier and out
     classList: { toggle() {}, add: key => classes.add(key), remove: key => classes.delete(key) },
     close() {},
   };
-  monitor.panel = html => { assert.match(html, /data-sky[^]*<svg/); return panel; };
+  monitor.panel = html => {
+    assert.match(html, /data-confirmations[^]*data-sky[^]*<svg/);
+    return panel;
+  };
   monitor.send = async (action, data) => { commands.push([action, data]); return action !== 'weights'; };
   await monitor.start({ ...options, token: 'test' });
   const { saver, cry, input } = monitor.session;
@@ -773,6 +847,10 @@ test('sender inactivity, toolbar and wake lock leave the mic, classifier and out
   assert.ok(fields['[data-controls]'].hidden);
   assert.equal(released, 0);
 
+  await monitor.event({ action: 'confirm', token: 'test', peer: 'legacy', ticket: 'once', name: 'Tablet' });
+  assert.equal(requests.rows.size, 1);
+  assert.ok(classes.has('sleeping'));
+  assert.ok(fields['[data-controls]'].hidden);
   await monitor.event({ action: 'watch', token: 'test', peer: 'viewer' });
   assert.deepEqual(peerTracks, [mic]);
   assert.equal(input.stream, stream);
@@ -801,6 +879,8 @@ test('sender inactivity, toolbar and wake lock leave the mic, classifier and out
   for (let i = 0; i < 3; i++) sample(0.1);
   assert.equal(sent.length, 3);
   assert.equal(commands.filter(([action]) => action === 'noise').length, 1);
+  assert.equal(requests.rows.size, 1);
+  assert.ok(classes.has('sleeping'));
   fields['[data-volume]'].value = '35';
   fields['[data-volume]'].oninput();
   assert.deepEqual(music.volume.events, [['target', 0.35, 10, 0.03]]);
@@ -1195,10 +1275,10 @@ test('only an interrupted sender requests its own token after registration', asy
   const resumed = new CaBabyphone(card);
   resumed.send = async (action, data) => { commands.push({ action, ...data }); return false; };
   await resumed.reconnect();
-  assert.deepEqual(commands, [{ action: 'resume', token: 'live' }]);
+  assert.deepEqual(commands, [{ action: 'resume', token: 'live' }, { action: 'list', view: 'late' }]);
   assert.equal(values.size, 0);
   await resumed.reconnect();
-  assert.equal(commands.length, 1);
+  assert.deepEqual(commands[2], { action: 'list', view: 'late' });
   sender.open({ token: 'live' }, '');
   sender.remember('live');
   sender.close(false);
@@ -1231,6 +1311,7 @@ function viewerFixture(audioSession) {
     };
     monitor.send = async (action, data) => {
       commands.push({ action, ...data });
+      if (action === 'list') return {};
       return { phones: [{ service: 'mobile_app_test', name: 'Test' }] };
     };
     return monitor;
@@ -1276,6 +1357,91 @@ test('sound toggle preserves mute across media changes and releases only playbac
   }
 });
 
+test('a late viewer joins with audio first and never reopens a manually closed session', async () => {
+  const { create, commands, document } = viewerFixture();
+  const monitor = create();
+  const send = monitor.send;
+  let invited = true;
+  monitor.send = async (action, data) => {
+    const result = await send(action, data);
+    return invited && action === 'list' ? { cam: 'live' } : result;
+  };
+  document.hidden = true;
+  await monitor.reconnect();
+  assert.deepEqual(commands, []);
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(commands, [
+    { action: 'list', view: 'late' },
+    { action: 'watch', source: 'cam', token: 'live', video: false },
+  ]);
+  await monitor.event({ action: 'invite', source: 'cam', token: 'live' });
+  assert.equal(commands.length, 2);
+  monitor.close();
+  invited = false;
+  await monitor.reconnect();
+  assert.equal(monitor.session, null);
+  assert.deepEqual(commands.at(-1), { action: 'list', view: 'late' });
+  await monitor.event({ action: 'invite', source: 'cam', token: 'new' });
+  assert.deepEqual(commands.at(-1), { action: 'watch', source: 'cam', token: 'new', video: false });
+  monitor.destroy();
+});
+
+test('an expired viewer token cannot hide a new invitation on registration', async () => {
+  const { create, commands } = viewerFixture();
+  const monitor = create();
+  await monitor.watch('cam', 'old');
+  const send = monitor.send;
+  monitor.send = async (action, data) => {
+    const result = await send(action, data);
+    if (action === 'resume') return false;
+    return action === 'list' ? { cam: 'new' } : result;
+  };
+  await monitor.reconnect();
+  assert.deepEqual(commands.slice(1), [
+    { action: 'resume', source: 'cam', token: 'old', video: false },
+    { action: 'list', view: 'late' },
+    { action: 'watch', source: 'cam', token: 'new', video: false },
+  ]);
+  assert.equal(monitor.session.token, 'new');
+  monitor.destroy();
+});
+
+test('sender handles concurrent receiver requests and only approves a current ticket once', async () => {
+  const { create, commands, document } = viewerFixture();
+  const monitor = create();
+  const requests = confirmationList();
+  document.createElement = requests.createElement;
+  const panel = { querySelector: key => key === '[data-confirmations]' && requests };
+  monitor.session = { token: 'live', panel, confirmations: new Map() };
+  const request = { action: 'confirm', peer: 'legacy', token: 'live', ticket: 'once', name: 'Tablet' };
+  await monitor.event({ ...request, token: 'old' });
+  assert.equal(requests.rows.size, 0);
+  await monitor.event(request);
+  await monitor.event(request);
+  await monitor.event({ ...request, peer: 'other', ticket: 'two', name: 'Phone' });
+  assert.equal(requests.rows.size, 2);
+  const [tablet, phone] = requests.rows;
+  assert.match(tablet.innerHTML, /Tablet[^]*Freigeben[^]*Ablehnen/);
+  assert.match(phone.innerHTML, /Phone/);
+  phone.querySelector('[data-decline]').onclick();
+  assert.deepEqual([...requests.rows], [tablet]);
+  await monitor.event({ ...request, action: 'cancel_confirm' });
+  assert.equal(requests.rows.size, 0);
+  await monitor.event({ ...request, ticket: 'new' });
+  await monitor.event({ ...request, action: 'cancel_confirm' });
+  await tablet.querySelector('[data-allow]').onclick();
+  assert.deepEqual(commands, []);
+  assert.equal(requests.rows.size, 1);
+  const [current] = requests.rows;
+  const allow = current.querySelector('[data-allow]');
+  await allow.onclick();
+  await allow.onclick();
+  assert.equal(requests.rows.size, 0);
+  assert.deepEqual(commands, [{ action: 'watch', peer: 'legacy', token: 'live', ticket: 'new' }]);
+});
+
 test('standby, page cache, app restart and WS registration resume only the remembered viewer', async () => {
   const { values, commands, create, document, window } = viewerFixture();
   const monitor = create();
@@ -1302,7 +1468,8 @@ test('standby, page cache, app restart and WS registration resume only the remem
     await other.reconnect();
     other.destroy();
   }
-  assert.equal(commands.length, 0);
+  assert.deepEqual(commands, Array(2).fill({ action: 'list', view: 'late' }));
+  commands.length = 0;
   const reopened = create();
   await reopened.reconnect();
   reopened.connection.dispatchEvent(new Event('disconnected'));

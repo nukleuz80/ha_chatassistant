@@ -128,6 +128,139 @@ async def test_monitor(hass: HomeAssistant, hass_ws_client: Any) -> None:
     assert await command(a, "stop", token="new")
 
 
+async def test_offline_receivers(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """A saved local grant survives both browser and server restarts."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    a, b, c = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "viewer", "other")
+    ]
+    manager.unregister_station("viewer")
+    menu = await command(a, "list", view="menu")
+    assert menu["stations"] == [
+        {
+            "station_id": "other",
+            "name": manager.get_station("other").label,
+            "online": True,
+        },
+        {"station_id": "viewer", "name": "viewer", "online": False},
+    ]
+    assert not menu["targets"] and not menu["profiles"]
+    with patch.object(manager.get_station("other"), "user_id", "changed"):
+        result = await a.cmd(
+            WS, station_id="cam", action="start", token="stale", targets=["other"]
+        )
+        assert not result["success"] and not manager.babyphones.sessions
+    assert await command(
+        a,
+        "start",
+        token="first",
+        targets=["viewer"],
+        detect=["baby", "dog"],
+        profiles={"dog": {"targets": ["other"]}},
+    )
+    assert await command(a, "stop", token="first")
+    manager.unregister_station("cam")
+    manager.babyphones = babyphone.Babyphones(manager)
+    a = await _card(hass_ws_client, "cam", "again")
+    menu = await command(a, "list", view="menu")
+    assert menu["detect"] == ["baby", "dog"]
+    assert menu["targets"] == ["viewer"] and menu["profiles"] == {"dog": ["other"]}
+    assert not (await command(c, "list", view="menu"))["targets"]
+    with patch.object(manager.get_station("cam"), "user_id", "different"):
+        assert not (await command(a, "list", view="menu"))["targets"]
+    menu = await command(a, "list", view="menu")
+    assert await command(
+        a, "start", token="second", targets=menu["targets"] + ["other"]
+    )
+    assert await command(a, "ready", token="second")
+    assert await command(c, "list", view="late") == {}
+    b = await _card(hass_ws_client, "viewer", "back")
+    args = {"source": "cam", "token": "second", "video": False}
+    with patch.object(manager.get_station("viewer"), "user_id", "different"):
+        assert await command(b, "list", view="late") == {}
+        assert not await command(b, "watch", **args)
+        assert (await command(a, "list", view="menu"))["targets"] == ["other"]
+        assert await command(a, "noise", token="second")
+        await b.drain()
+        assert not b.of("babyphone")
+    assert await command(b, "list", view="late") == {"cam": "second"}
+    assert await command(b, "watch", **args) == {"phones": []}
+    await a.drain()
+    assert a.of("babyphone")[-1]["action"] == "watch"
+    assert await command(a, "offer", token="second", peer="viewer", sdp="offer")
+    assert await command(b, "answer", **args, sdp="answer")
+    manager.babyphones.sessions["cam"].cooldowns.clear()
+    assert await command(a, "noise", token="second")
+    await b.drain()
+    assert b.of("babyphone")[-1]["action"] == "alert"
+    assert await command(b, "leave", **args)
+    assert await command(b, "list", view="late") == {}
+    assert await command(a, "leave", peer="viewer", token="second")
+    assert await command(a, "stop", token="second")
+    assert (await command(a, "list", view="menu"))["targets"] == ["other"]
+    assert await command(a, "start", token="empty", targets=[])
+    assert await command(a, "stop", token="empty")
+    assert not (await command(a, "list", view="menu"))["targets"]
+
+
+async def test_legacy_offline_receiver(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """An old directory name alone must never authorize the next login."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    manager.quiet.seen("legacy", "Legacy")
+    a = await _card(hass_ws_client, "cam", "A")
+    assert await command(a, "start", token="live", targets=["legacy"])
+    assert await command(a, "ready", token="live")
+    b = await _card(hass_ws_client, "legacy", "B")
+    assert await command(b, "list", view="late") == {}
+    assert not await command(b, "watch", source="cam", token="live")
+    await a.drain()
+    request = a.of("babyphone")[-1]
+    assert request["action"] == "confirm"
+    args = {"peer": "legacy", "token": "live", "ticket": request["ticket"]}
+    manager.unregister_station("legacy")
+    await a.drain()
+    assert a.of("babyphone")[-1] == {
+        "event_type": "babyphone",
+        "action": "cancel_confirm",
+        **args,
+    }
+    b = await _card(hass_ws_client, "legacy", "B")
+    assert await command(b, "list", view="late") == {}
+    assert not await command(a, "watch", **args)
+    request = a.of("babyphone")[-1]
+    assert request["action"] == "confirm"
+    args["ticket"] = request["ticket"]
+    manager.babyphones.disconnect("cam")
+    assert await command(a, "resume", token="live")
+    assert await command(a, "ready", token="live")
+    assert not await command(a, "watch", **args)
+    request = [e for e in a.of("babyphone") if e["action"] == "confirm"][-1]
+    assert request["ticket"] != args["ticket"]
+    args["ticket"] = request["ticket"]
+    with patch.object(manager.get_station("legacy"), "user_id", "different"):
+        assert not await command(a, "watch", **args)
+    assert await command(b, "list", view="late") == {}
+    assert await command(a, "watch", **args)
+    assert not await command(a, "watch", **args)
+    await b.drain()
+    assert b.of("babyphone")[-1]["action"] == "invite"
+    assert await command(b, "watch", source="cam", token="live")
+    assert await command(a, "stop", token="live")
+    manager.unregister_station("legacy")
+    assert (await command(a, "list", view="menu"))["targets"] == ["legacy"]
+    assert await command(a, "start", token="again", targets=["legacy"])
+    b = await _card(hass_ws_client, "legacy", "B")
+    assert await command(b, "list", view="late") == {}
+    assert await command(a, "ready", token="again")
+    await b.drain()
+    assert b.of("babyphone")[-1]["action"] == "invite"
+    assert await command(a, "stop", token="again")
+
+
 @pytest.mark.parametrize("register_again", [False, True])
 async def test_monitor_resume(
     hass: HomeAssistant, hass_ws_client: Any, register_again: bool
