@@ -1203,7 +1203,7 @@ test('viewer starts with audio, recovers blocked playback and checks video only 
   assert.equal(status.textContent, 'Verbinde wieder …');
   elements['[data-retry]'].onclick();
   monitor.connection.dispatchEvent(new Event('disconnected'));
-  assert.equal(timers.size, 0);
+  assert.deepEqual([...timers.values()], [20000]);
   await monitor.reconnect();
   monitor.close();
   assert.equal(timers.size, 0);
@@ -1273,8 +1273,11 @@ test('only an interrupted sender requests its own token after registration', asy
   assert.equal(stopped, 1);
   assert.equal(sender.session, null);
   const resumed = new CaBabyphone(card);
+  let error;
+  resumed.panel = html => { error = html; };
   resumed.send = async (action, data) => { commands.push({ action, ...data }); return false; };
   await resumed.reconnect();
+  assert.match(error, /role="alert"/);
   assert.deepEqual(commands, [{ action: 'resume', token: 'live' }, { action: 'list', view: 'late' }]);
   assert.equal(values.size, 0);
   await resumed.reconnect();
@@ -1925,4 +1928,183 @@ test('manual stop of a loop also ends by wall clock when the audio clock stands'
   fire(1000);
   assert.equal(music.active, false);
   assert.deepEqual(states.map(s => s[0]), [true, false]);
+});
+
+test('outage warning waits 20 s across retries, repeats until acknowledged and rearms on recovery', async () => {
+  const timers = new Map(), rings = [];
+  const { CaBabyphone } = load({
+    caT: String,
+    setTimeout(fn, ms) { timers.set(fn, ms); return fn; },
+    clearTimeout(id) { timers.delete(id); },
+  });
+  const monitor = new CaBabyphone({
+    _hass: { connection: new EventTarget() }, _stations: [],
+    _audioSynth: { playRingChime: (...args) => rings.push(args) },
+  });
+  const fields = viewerFields();
+  monitor.panel = html => {
+    assert.match(html, /data-outage hidden[^]*role="alert"[^]*data-ack/);
+    return { querySelector: key => fields[key] ??= {}, close() {} };
+  };
+  monitor.send = async () => 'offline';
+  await monitor.watch('cam', 'test');
+  const s = monitor.session;
+  const first = s.warningTimer;
+  assert.equal(timers.get(first), 20000);
+  monitor.retry(s);
+  assert.equal(first, s.warningTimer);
+  const connect = () => {
+    const pc = { iceConnectionState: 'connected', close() {} };
+    monitor.peers.set('cam', pc);
+    monitor.observePeer(s, 'cam', pc);
+    pc.oniceconnectionstatechange();
+  };
+  connect();
+  assert.ok(!timers.has(first));
+  assert.equal(rings.length, 0);
+  monitor.disconnect();
+  const fire = ms => {
+    const timer = s.warningTimer;
+    assert.equal(timers.get(timer), ms);
+    timers.delete(timer);
+    timer();
+  };
+  fire(20000);
+  assert.equal(s.warning.hidden, false);
+  assert.deepEqual(rings, [['classic', true]]);
+  fire(10000);
+  s.ack.onclick();
+  monitor.retry(s);
+  assert.equal(rings.length, 2);
+  assert.ok(!timers.has(s.warningTimer));
+  connect();
+  assert.equal(s.warning.hidden, true);
+  await monitor.event({ action: 'stop', token: 'test', failed: true });
+  fire(20000);
+  assert.equal(rings.length, 3);
+  s.ack.onclick();
+  assert.equal(monitor.session, null);
+  assert.equal(timers.size, 0);
+});
+
+test('noise reports retry with backoff and only a rejected session probe ends capture', async () => {
+  const timers = new Map(), commands = [];
+  const { CaBabyphone } = load({
+    caT: String, setTimeout(fn, ms) { timers.set(fn, ms); return fn; },
+    clearTimeout(fn) { timers.delete(fn); },
+  });
+  const monitor = new CaBabyphone({ _hass: { connection: new EventTarget() } });
+  monitor.panel = () => ({ close() {} });
+  const s = { token: 'live' };
+  monitor.open(s, '');
+  monitor.remember(s.token);
+  const responses = [Error(), false, true, true, false, false];
+  monitor.send = async (action, data) => {
+    commands.push({ action, ...data });
+    const result = responses.shift();
+    if (result instanceof Error) throw result;
+    return result;
+  };
+  const retry = async ms => {
+    const [[fn, wait]] = timers;
+    assert.equal(wait, ms);
+    timers.delete(fn);
+    await fn();
+    assert.equal(monitor.session, s);
+  };
+  const hit = { trigger: 'level' };
+  await monitor.report(s, hit);
+  await retry(1000);
+  await retry(2000);
+  assert.equal(timers.size, 0);
+  assert.deepEqual(commands.map(c => c.action), ['noise', 'noise', 'resume', 'noise']);
+  assert.ok(commands[2].probe);
+  await monitor.report(s, hit);
+  assert.equal(monitor.session, null);
+  assert.deepEqual(commands.at(-1), { action: 'stop', token: 'live', failed: true });
+});
+
+test('visibility renews a released wake lock only for the active sender', async () => {
+  const document = new EventTarget(), locks = [];
+  const { CaBabyphone } = load({
+    document, navigator: { wakeLock: { request: async type => {
+      assert.equal(type, 'screen');
+      const lock = { released: false, release() { this.released = true; } };
+      locks.push(lock);
+      return lock;
+    } } },
+  });
+  const monitor = new CaBabyphone({ _hass: { connection: new EventTarget() } });
+  monitor.panel = () => ({ close() {} });
+  monitor.open({ token: 'test' }, '');
+  const show = async hidden => {
+    document.hidden = hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  await show(false);
+  await show(false);
+  assert.equal(locks.length, 1);
+  locks[0].release();
+  await show(true);
+  assert.equal(locks.length, 1);
+  await show(false);
+  assert.equal(locks.length, 2);
+  monitor.close(false);
+  await show(false);
+  assert.ok(locks[1].released);
+  assert.equal(locks.length, 2);
+});
+
+test('entry reload pauses the sender and requests capture again unless Stop was pressed', async () => {
+  const { CaBabyphone } = load({ caT: String });
+  const commands = [];
+  const monitor = new CaBabyphone({ _stationId: 'cam', _hass: { connection: new EventTarget() } });
+  let dismiss, offline = false;
+  monitor.panel = (_html, onClose) => {
+    dismiss = onClose;
+    return { close() { onClose(); } };
+  };
+  monitor.send = async (action, data) => {
+    commands.push({ action, ...data });
+    if (offline) throw Error();
+    return action === 'list' ? {} : true;
+  };
+  const pause = async () => {
+    monitor.open({ token: 'live' }, '');
+    monitor.remember('live');
+    await monitor.event({ action: 'suspend', token: 'live' });
+    assert.equal(monitor.session, null);
+  };
+  await pause();
+  await monitor.event({ action: 'restore' });
+  assert.deepEqual(commands, [{ action: 'resume', token: 'live' }]);
+  await pause();
+  offline = true;
+  dismiss();
+  offline = false;
+  await monitor.event({ action: 'restore' });
+  assert.deepEqual(commands.slice(1).map(c => c.action), ['stop', 'stop', 'list']);
+  assert.ok(!commands[2].failed);
+  assert.equal(monitor.resumeToken, null);
+});
+
+test('the admin can disable urgent push without starting capture', async () => {
+  const { CaBabyphone } = load({ caT: String });
+  const monitor = new CaBabyphone({ _stations: [], _hass: { user: { is_admin: true } } });
+  const commands = [];
+  monitor.send = async (action, data) => {
+    commands.push({ action, ...data });
+    return { urgent: true };
+  };
+  const toggle = {};
+  monitor.panel = html => {
+    assert.match(html, /data-urgent checked/);
+    return { querySelectorAll: () => [], querySelector: key => key === '[data-urgent]' ? toggle : {} };
+  };
+  await monitor.menu();
+  toggle.checked = false;
+  await toggle.onchange();
+  assert.deepEqual(commands.at(-1), { action: 'list', view: 'settings', urgent: false });
 });

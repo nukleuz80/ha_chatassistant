@@ -15,7 +15,16 @@ Mit dem Babyphone wird ein Tablet oder Handy mit Kamera zum Babyphone. Du siehst
 
 Lass die Karte im Kinderzimmer im Vordergrund und das Gerät entsperrt. Teste Ton und Alarm, bevor du dich darauf verlässt. Manche Browser spielen Ton erst nach einem Tipp auf den Bildschirm ab.
 
-Bild und Ton laufen direkt zwischen den Geräten. Nach Standby oder einem Neuladen verbindet sich das Elterngerät von selbst wieder, bis du das Babyphone stoppst. Ein Alarm-Push öffnet die Live-Ansicht.
+Bild und Ton laufen direkt zwischen den Geräten. Nach Standby oder Neuladen versucht das Elterngerät, sich wieder zu verbinden.
+
+## Warnungen bei Ausfall und Weinen
+
+- **Am Elterngerät** erscheint nach 20 Sekunden ohne Verbindung eine Warnung. Der Warnton wiederholt sich alle 10 Sekunden. **Warnton quittieren** schaltet ihn für diesen Ausfall aus. Bei Rückkehr verschwindet die Warnung automatisch. Dazu muss die Ansicht geöffnet bleiben und der Browser Ton erlauben.
+- **Auf dem Handy** ist Push ab Werk aus. Wähle in der Live-Ansicht unter **Alarm per Mobile-App für diesen Sender** ein eigenes Handy. Die Wahl gilt für dein Konto und diesen Sender, auch bei geschlossener Ansicht und in späteren Sitzungen. Mit **Aus** löschst du sie. Die über die Aktion oder die Server-App eingerichteten `phones` bleiben davon unabhängig.
+- Fehlt der Sender 30 Sekunden lang oder bricht die Sitzung endgültig ab, erhalten die Handys für den Weinalarm eine Ausfallmeldung. Bei Rückkehr folgt eine Entwarnung. Kurze Unterbrechungen und **Stoppen** in der Karte lösen keinen Ausfall-Push aus. Wenn du die Server-App direkt abschaltest, erkennt Home Assistant nur den Verbindungsabbruch und warnt nach 30 Sekunden.
+- Bei aktivem Push sind erkanntes **Babyweinen** und **Ausfall** standardmäßig dringend. Erlaube kritische Mitteilungen unter iOS und prüfe unter Android den Kanal `alarm_stream`. Als Administrator kannst du unter **Babyphone → Feineinstellungen → Dringender Push bei Weinen und Ausfall für alle Babyphones** die Dringlichkeit für alle Sender und die App abschalten. Dann kommt der Ausfall als normale Mitteilung. Weinen wird wie die anderen Geräusche und der Lautstärkealarm als zeitkritisch gemeldet.
+
+Home Assistant hält die laufende Sitzung im privaten Speicher fest. Nach einem Neustart oder Neuladen prüft es die Konten und Freigaben erneut. Lass den Sendertab geöffnet. Der Browser hat nach dem Laden zwei Minuten Zeit, Kamera und Mikrofon wieder zu aktivieren. Wenn das fehlschlägt, prüfe die Browserfreigaben und starte das Babyphone neu. Solange Home Assistant selbst nicht läuft, kann es keinen Push versenden.
 
 ## Geräusche wählen
 

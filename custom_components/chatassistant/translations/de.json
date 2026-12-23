@@ -26,6 +26,8 @@
     "family_failed": "Der Empfang der Meldung wurde nicht bestätigt. Bitte kontaktiere den Haushalt direkt.",
     "babyphone_yes": "Stimmt",
     "babyphone_no": "Fehlalarm",
+    "babyphone_down": "Babyphone ausgefallen. Bitte sofort nachsehen.",
+    "babyphone_up": "Das Babyphone ist wieder verbunden.",
     "babyphone_level": "Babyphone meldet ein Geräusch (Lautstärke)",
     "babyphone_yamnet": "Babyphone meldet Weinen (YAMNet)",
     "babyphone_frigate": "Babyphone meldet einen Audioalarm (Frigate)",

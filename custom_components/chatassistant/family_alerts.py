@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from time import monotonic
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components import persistent_notification
 from homeassistant.const import STATE_OFF, STATE_ON
@@ -24,6 +24,19 @@ ALERTS = ("help", "smoke")
 _COOLDOWN = 30
 _PREFIX = f"component.{DOMAIN}.common.family_"
 _LOGGER = logging.getLogger(__name__)
+
+
+def critical_push_data() -> dict[str, Any]:
+    """Companion critical sound on iOS and alarm channel on Android."""
+    return {
+        "push": {
+            "sound": {"name": "default", "critical": 1, "volume": 1.0},
+            "interruption-level": "critical",
+        },
+        "channel": "alarm_stream",
+        "priority": "high",
+        "ttl": 0,
+    }
 
 
 def shared_friend(friend: Friend | None) -> bool:
@@ -89,15 +102,7 @@ class FamilyAlerts:
                     message,
                     title=self.texts[_PREFIX + "title"],
                     target=list(targets),
-                    data={
-                        "push": {
-                            "sound": {"name": "default", "critical": 1, "volume": 1.0},
-                            "interruption-level": "critical",
-                        },
-                        "channel": "alarm_stream",
-                        "priority": "high",
-                        "ttl": 0,
-                    },
+                    data=critical_push_data(),
                 )
         except Exception as err:  # noqa: BLE001 - providers may echo the message
             _LOGGER.warning("Family alert push failed (%s)", type(err).__name__)

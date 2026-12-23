@@ -433,7 +433,11 @@ async def test_viewer_push(hass: HomeAssistant, hass_ws_client: Any) -> None:
     send.assert_awaited_once()
     assert send.await_args.kwargs["target"] == ["mine"]
     link = f"/test/card?ca_babyphone={session.link}"
-    assert send.await_args.kwargs["data"] == {"url": link, "clickAction": link}
+    assert send.await_args.kwargs["data"] == {
+        "url": link,
+        "clickAction": link,
+        **babyphone.critical_push_data(),
+    }
     assert "secret" not in link
     b = await _card(hass_ws_client, "viewer", "again")
     assert await command(b, "list", link=session.link) == {"cam": "secret"}
@@ -1238,3 +1242,234 @@ async def test_music_shutdown(hass: HomeAssistant, speaker: SimpleNamespace) -> 
     assert speaker.calls[2:] == [("media_stop", None), ("volume_set", 0.7)]
     assert not speaker.monitors.speakers
     assert "test_shutdown" not in hass.bus.async_listeners()
+
+
+async def test_outage_and_reload(
+    hass: HomeAssistant, hass_ws_client: Any, hass_admin_user: Any
+) -> None:
+    """Keep routes and verified owners across reload and an interrupted resume."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    monitors = manager.babyphones
+    cam = await _card(hass_ws_client, "cam", "Camera")
+    viewer = await _card(hass_ws_client, "viewer", "Viewer")
+    pushes = []
+    hass.services.async_register("notify", "mobile_app_test", pushes.append)
+    await hass.services.async_call(
+        "chatassistant",
+        "babyphone",
+        {
+            "station_id": "cam",
+            "active": True,
+            "targets": ["viewer"],
+            "phones": ["mobile_app_test"],
+            "duration": 7,
+        },
+        blocking=True,
+    )
+    token = monitors.sessions["cam"].token
+    args = {"source": "cam", "token": token}
+    assert await command(cam, "ready", token=token)
+    assert await command(viewer, "watch", **args)
+    monitors.disconnect("cam")
+    deadline = monitors.sessions["cam"].outage
+    assert deadline.when() - hass.loop.time() == pytest.approx(30, abs=1)
+    assert await command(cam, "resume", token=token)
+    assert await command(cam, "ready", token=token)
+    assert deadline.cancelled() and not pushes
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await cam.drain()
+    assert [e["action"] for e in cam.of("babyphone")][-2:] == ["suspend", "restore"]
+    assert token not in str(await monitors.diagnostics())
+    assert token not in repr(monitors.sessions["cam"])
+    assert await command(viewer, "resume", **args) == "offline"
+    with patch.object(manager.get_station("cam"), "user_id", "another"):
+        assert not await command(cam, "resume", token=token)
+    with patch.object(manager.get_station("viewer"), "user_id", "another"):
+        assert not await command(viewer, "resume", **args)
+    assert not await command(cam, "resume", token="other")
+    monitors.disconnect("cam")
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
+    await hass.async_block_till_done()
+    assert len(pushes) == 1
+    assert pushes[0].data["data"] == babyphone.critical_push_data()
+    assert await command(cam, "resume", token=token)
+    assert cam.of("babyphone")[-1]["duration"] == 7
+    assert await command(cam, "ready", token=token)
+    assert await command(cam, "resume", token=token, probe=True)
+    assert await command(viewer, "resume", **args)
+    await hass.async_block_till_done()
+    assert len(pushes) == 2 and not pushes[-1].data["data"]
+    assert pushes[0].data["message"] != pushes[-1].data["message"]
+    monitors.disconnect("cam")
+    assert await command(cam, "stop", token=token)
+    await hass.async_block_till_done()
+    assert not await monitors.recovery.async_load()
+    assert len(pushes) == 2
+
+
+async def test_saved_phone_and_failed_capture(
+    hass: HomeAssistant, hass_ws_client: Any, hass_admin_user: Any
+) -> None:
+    """A closed viewer receives outages until it opts out, across manager instances."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    cam = await _card(hass_ws_client, "cam", "Camera")
+    viewer = await _card(hass_ws_client, "viewer", "Viewer")
+    send = AsyncMock()
+    hass.data["mobile_app"] = {
+        "config_entries": {
+            "private": SimpleNamespace(
+                data={
+                    "device_name": "Test",
+                    "device_id": "device",
+                    "user_id": hass_admin_user.id,
+                }
+            )
+        },
+        "notify": SimpleNamespace(
+            registered_targets={"mobile_app_test": "private"},
+            async_send_message=send,
+        ),
+    }
+    assert await command(cam, "start", token="one", targets=["viewer"])
+    assert await command(cam, "ready", token="one")
+    args = {"source": "cam", "token": "one", "video": False}
+    assert await command(viewer, "watch", **args)
+    assert await command(viewer, "watch", phone="mobile_app_test", **args)
+    assert await command(cam, "stop", token="one")
+    await hass.async_block_till_done()
+    send.assert_not_awaited()
+    manager.babyphones = monitors = babyphone.Babyphones(manager)
+    assert await command(cam, "start", token="two", targets=["viewer"])
+    assert await command(cam, "ready", token="two")
+    manager.unregister_station("viewer")
+    monitors.disconnect("cam")
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
+    await hass.async_block_till_done()
+    send.assert_awaited_once()
+    assert send.await_args.kwargs["target"] == ["private"]
+    assert await command(cam, "stop", token="two", failed=True)
+    await hass.async_block_till_done()
+    send.assert_awaited_once()
+    viewer = await _card(hass_ws_client, "viewer", "Viewer")
+    assert await command(cam, "start", token="three", targets=["viewer"])
+    assert await command(cam, "ready", token="three")
+    await hass.async_block_till_done()
+    assert send.await_count == 2 and send.await_args.kwargs["data"] == {}
+    args["token"] = "three"
+    session = monitors.sessions["cam"]
+    assert await command(viewer, "list", link=session.link) == {"cam": "three"}
+    assert (await command(viewer, "resume", **args))["phones"][0]["selected"]
+    with patch.object(manager.get_station("viewer"), "user_id", "other"):
+        await monitors.alert("cam", session, "yamnet", "baby")
+    assert send.await_count == 2
+    assert await command(viewer, "watch", phone="", **args)
+    assert await command(cam, "stop", token="three", failed=True)
+    await hass.async_block_till_done()
+    assert send.await_count == 2
+
+
+async def test_alert_isolation_and_urgency(
+    hass: HomeAssistant, hass_ws_client: Any, caplog: Any
+) -> None:
+    entry = await _setup(hass)
+    monitors = entry.runtime_data.session_manager.babyphones
+    cam = await _card(hass_ws_client, "cam", "Camera")
+    calls = []
+    hass.services.async_register("notify", "mobile_app_test", calls.append)
+    hass.services.async_register("xplora_watch", "send_message", calls.append)
+    await hass.services.async_call(
+        "chatassistant",
+        "babyphone",
+        {
+            "station_id": "cam",
+            "active": True,
+            "detect": ["baby", "dog"],
+            "phones": ["mobile_app_test", "mobile_app_unavailable"],
+            "echo": ["media_player.test"],
+            "watch": "sensor.watch",
+        },
+        blocking=True,
+    )
+    session = monitors.sessions["cam"]
+    assert await command(cam, "ready", token=session.token)
+    with (
+        patch.object(
+            monitors.manager, "send_to_station", side_effect=RuntimeError("secret_ws")
+        ),
+        patch.object(
+            babyphone, "async_announce", side_effect=RuntimeError("secret_body")
+        ),
+        patch.object(
+            babyphone, "async_card_path", side_effect=RuntimeError("secret_path")
+        ),
+    ):
+        for profile in ("baby", "dog"):
+            assert await command(
+                cam,
+                "noise",
+                token=session.token,
+                trigger="yamnet",
+                seconds=2,
+                score=0.8,
+                profile=profile,
+            )
+    assert all(
+        value not in caplog.text
+        for value in ("secret_ws", "secret_body", "secret_path")
+    )
+    assert sum(c.domain == "xplora_watch" for c in calls) == 2
+    phones = [c.data["data"] for c in calls if c.domain == "notify"]
+    assert len(phones) == 2
+    data = phones[0]
+    assert data["push"]["sound"]["critical"] == 1
+    assert data["channel"] == "alarm_stream" and data["ttl"] == 0
+    assert phones[1]["push"]["interruption-level"] == "time-sensitive"
+    settings = {
+        "station_id": "cam",
+        "action": "list",
+        "view": "settings",
+        "urgent": False,
+    }
+    assert not await monitors.command(settings)
+    assert await command(cam, "list", view="settings", urgent=False)
+    assert not (await command(cam, "list", view="menu"))["urgent"]
+    session.cooldowns.clear()
+    await monitors.alert("cam", session, "yamnet", "baby")
+    phones = [c.data["data"] for c in calls if c.domain == "notify"]
+    assert len(phones) == 3 and "channel" not in phones[-1]
+    assert await command(cam, "stop", token=session.token, failed=True)
+    await hass.async_block_till_done()
+    assert len(calls) == 7 and calls[-1].data["data"] == {}
+
+
+async def test_new_manager_restores_only_verified_sender(
+    hass: HomeAssistant, hass_ws_client: Any, hass_admin_user: Any
+) -> None:
+    """A fresh instance can recover a live camera without restoring admin status."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    cam = await _card(hass_ws_client, "cam", "Camera")
+    viewer = await _card(hass_ws_client, "viewer", "Viewer")
+    args = {"source": "cam", "token": "private-token"}
+    assert await command(cam, "start", token=args["token"], targets=["viewer"])
+    assert await command(cam, "ready", token=args["token"])
+    assert await command(viewer, "watch", **args)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    manager.babyphones = monitors = babyphone.Babyphones(manager)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not await command(cam, "resume", token="other")
+    assert await command(viewer, "resume", **args) == "offline"
+    hass_admin_user.groups = []
+    hass_admin_user.is_owner = False
+    assert await command(cam, "resume", token=args["token"])
+    assert await command(cam, "ready", token=args["token"])
+    assert not await command(cam, "weights", token=args["token"])
+    assert await command(viewer, "resume", **args)
+    assert await command(cam, "stop", token=args["token"])
+    await hass.async_block_till_done()
+    assert not await monitors.recovery.async_load()

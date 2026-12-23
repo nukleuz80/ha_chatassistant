@@ -10318,17 +10318,15 @@ class CaBabyphone {
         this.viewerStatus(s, caT('Verbinde wieder …'));
       } else {
         this.close(false, true);
-        if (this.resumeToken) {
-          const paused = this.paused = this.panel(`<p class="baby-body" role="status">${caT('Sender getrennt')}</p>`, () => {
-            if (this.paused !== paused) return;
-            this.remember(null);
-            this.paused = null;
-          }, { stop: true });
-        }
+        if (this.resumeToken) this.pauseSender();
       }
     };
     this.hide = () => this.close(!!this.session?.source, true);
-    this.visible = () => { void this.resumeViewer(); };
+    this.visible = () => {
+      if (globalThis.document?.hidden) return;
+      if (this.session && !this.session.source) this.wake(this.session);
+      else void this.resumeViewer();
+    };
     this.show = event => { if (event.persisted && !this.session) this.visible(); };
     this.navigate = () => { if (this.link()) this.visible(); };
     globalThis.document?.addEventListener?.('visibilitychange', this.visible);
@@ -10354,7 +10352,10 @@ class CaBabyphone {
     globalThis.document?.removeEventListener?.('visibilitychange', this.visible);
     window.removeEventListener('pageshow', this.show);
     window.removeEventListener('location-changed', this.navigate);
-    this.close(true, !!this.session?.source);
+    clearTimeout(this.resumeRetry);
+    this.close(!!this.session?.source, true);
+    this.paused?.close();
+    this.paused = null;
     for (const alert of this.alerts.values()) alert.dialog.close();
   }
 
@@ -10438,7 +10439,32 @@ class CaBabyphone {
     try { localStorage.setItem(this.nightKey, JSON.stringify(this.night)); } catch { /* memory only */ }
   }
 
+  pauseSender() {
+    if (this.paused) return;
+    const paused = this.paused = this.panel(
+      `<p class="baby-body" role="alert">${caT('Sender getrennt')}</p>`, () => {
+        if (this.paused !== paused) return;
+        this.paused = null;
+        clearTimeout(this.resumeRetry);
+        const token = this.resumeToken;
+        this.remember(null);
+        void this.stopSender(token);
+      }, { stop: true });
+  }
+
+  async stopSender(token, failed = false) {
+    // A user can press Stop while the connection is still down.
+    const request = this.pendingStop = { token, ...(failed ? { failed } : {}) };
+    try {
+      await this.send('stop', request);
+      if (this.pendingStop === request) this.pendingStop = null;
+    } catch { /* Retry after registration. The server also has a deadline. */ }
+  }
+
   async reconnect() {
+    clearTimeout(this.resumeRetry);
+    if (this.destroyed) return;
+    if (this.pendingStop) await this.stopSender(this.pendingStop.token, this.pendingStop.failed);
     if (!this.resumeToken) {
       this.checkLate = !this.link();
       return this.resumeViewer();
@@ -10449,12 +10475,17 @@ class CaBabyphone {
     this.paused = null;
     paused?.close();
     try {
-      if (!await this.send('resume', { token }) && this.resumeToken === token) {
+      if (!await this.send('resume', { token }) && this.resumeToken === token && !this.session) {
         this.remember(null);
+        this.error();
         this.checkLate = !this.link();
         return this.resumeViewer();
       }
-    } catch { /* retry after the next station registration */ }
+    } catch {
+      if (this.resumeToken !== token || this.session || this.destroyed) return;
+      this.resumeRetry = setTimeout(() => this.reconnect(), 5000);
+      this.pauseSender();
+    }
   }
 
   send(action, data = {}) {
@@ -10550,6 +10581,8 @@ class CaBabyphone {
         font-size:var(--ca-fs-sm);gap:4px}
       .ca-camera-actions .ca-camera-tiles label button {
         width:48px;min-height:48px;border-radius:50%;--mdc-icon-size:24px}
+      .ca-baby [data-outage] {border:3px solid var(--error-color);margin:8px;padding:12px;font-weight:bold}
+      .ca-baby [data-ack] {min-height:44px;margin-top:8px}
       .ca-baby [hidden],.ca-camera-tiles label:has(button[hidden]),
       .doorbell-media:has([data-preview][hidden]),.dark .doorbell-media {display:none}
       .dark {background:black;color:#ddd;--card-background-color:#292929;
@@ -10626,6 +10659,9 @@ class CaBabyphone {
           <p role="alert" data-invalid hidden>${caT('Bitte mindestens ein Geräusch wählen.')}</p>
         </fieldset>
         <details class="fine"><summary>${caT('Feineinstellungen')}</summary>
+          ${this.card._hass.user?.is_admin && typeof menu.urgent === 'boolean' ? `
+            <label>${caT('Dringender Push bei Weinen und Ausfall für alle Babyphones')}
+              <input type="checkbox" role="switch" data-urgent ${menu.urgent ? 'checked' : ''}></label>` : ''}
           <details class="night-options"><summary>${caT('Bildschirmschoner')}</summary>
             <label>${caT('Motiv')}<select name="scene">
               ${option('stars', caT('Sternenhimmel'), night.scene)}
@@ -10700,6 +10736,16 @@ class CaBabyphone {
         </footer>
       </form></div>`, undefined, { menu: true });
     const library = caSleepBrowser(d, this.card, night);
+    const urgent = d.querySelector('[data-urgent]');
+    if (urgent) urgent.onchange = async () => {
+      urgent.disabled = true;
+      try {
+        if (!await this.send('list', { view: 'settings', urgent: urgent.checked })) throw Error();
+      } catch {
+        urgent.checked = !urgent.checked;
+        this.error();
+      } finally { urgent.disabled = false; }
+    };
     const reset = d.querySelector('[data-reset]');
     if (reset) reset.onclick = async () => {
       if (!window.confirm(caT('Alle Beispiele und persönlichen Gewichte löschen?'))) return;
@@ -10962,7 +11008,7 @@ class CaBabyphone {
   async start(options) {
     if (this.session) {
       if (options.token && options.token !== this.session.token) {
-        await this.send('stop', { token: options.token }).catch(() => this.error());
+        await this.send('stop', { token: options.token, failed: true }).catch(() => this.error());
       }
       return;
     }
@@ -11045,15 +11091,7 @@ class CaBabyphone {
       resume.after(info);
       const report = evidence => {
         if (evidence.trigger === 'yamnet' && !evidence.profile) session.saver?.music.duck();
-        this.send('noise', { token, ...evidence }).then(ok => {
-          if (!ok) this.fail(session);
-          if (ok === 'unconfirmed') {
-            // No alert was sent. Check again if the sound continues.
-            detector.next = performance.now() + 1000;
-            const entry = session.cry.profiles.entries.find(item => item.profile === (evidence.profile ?? 'baby'));
-            if (entry) entry.refresh = detector.next;
-          }
-        }, () => this.fail(session));
+        void this.report(session, evidence, detector);
       };
       session.cry = new CaCryMonitor(session, options, report, mode => {
         if (mode === 'yamnet') {
@@ -11080,19 +11118,59 @@ class CaBabyphone {
         session.cry.update(result.weights);
         this.missed(session);
       }).catch(() => { /* Keep the bundled head on older backends. */ });
-      if (navigator.wakeLock && this.session === session) {
-        navigator.wakeLock.request('screen').then(lock => {
-          if (this.session === session) session.lock = lock;
-          else lock.release();
-        }).catch(() => { /* screen wake lock is optional */ });
-      }
+      this.wake(session);
     } catch { this.fail(session); }
+  }
+
+  wake(s) {
+    if (!navigator.wakeLock || this.session !== s || s.requestingLock ||
+        (s.lock && !s.lock.released) || globalThis.document?.hidden) return;
+    s.requestingLock = true;
+    navigator.wakeLock.request('screen').then(lock => {
+      if (this.session === s) s.lock = lock;
+      else lock.release();
+    }).catch(() => { /* screen wake lock is optional */ })
+      .finally(() => { s.requestingLock = false; });
+  }
+
+  async report(s, evidence, detector, delay = 1000) {
+    if (this.session !== s) return;
+    // Keep at most one retry per sound, independent of capture and WebRTC.
+    const profile = evidence.profile ?? 'baby';
+    const pending = s.reports ??= new Map();
+    const previous = pending.get(profile);
+    if (previous) clearTimeout(previous.timer);
+    const attempt = {};
+    pending.set(profile, attempt);
+    const current = () => this.session === s && pending.get(profile) === attempt;
+    try {
+      const result = await this.send('noise', { token: s.token, ...evidence });
+      if (!current()) return;
+      if (result) {
+        pending.delete(profile);
+        if (result === 'unconfirmed') {
+          detector.next = performance.now() + 1000;
+          const entry = s.cry.profiles.entries.find(item => item.profile === profile);
+          if (entry) entry.refresh = detector.next;
+        }
+        return;
+      }
+      // A rejected detection alone does not invalidate the capture.
+      const valid = await this.send('resume', { token: s.token, probe: true });
+      if (current() && valid === false) return this.fail(s);
+    } catch { /* Retry temporary transport and provider errors. */ }
+    if (current()) attempt.timer = setTimeout(() =>
+      this.report(s, evidence, detector, Math.min(16000, delay * 2)), delay);
   }
 
   watch(source, token, remembered = false) {
     if (this.session) return;
     const s = { source, token, remembered, delay: 1000, muted: false };
     const d = this.open(s, `
+      <div data-outage hidden>
+        <div role="alert">${caT('Babyphone getrennt! Bitte sofort nachsehen.')}</div>
+        <button type="button" class="doorbell-btn" data-ack>${caT('Warnton quittieren')}</button>
+      </div>
       <audio autoplay></audio>
       <div class="doorbell-media" hidden>
         <video class="doorbell-player" autoplay playsinline></video>
@@ -11103,8 +11181,15 @@ class CaBabyphone {
         this.tile('data-missed hidden', 'baby-face-outline', caT('Weinen wurde übersehen')))}
       <div class="baby-body">
         <label><input data-picture type="checkbox">${caT('Bild einschalten')}</label>
-        <label data-push hidden>${caT('Alarm per Mobile-App für diese Sitzung')}<select></select></label>
+        <label data-push hidden>${caT('Alarm per Mobile-App für diesen Sender')}<select></select></label>
       </div>`);
+    s.warning = d.querySelector('[data-outage]');
+    s.ack = d.querySelector('[data-ack]');
+    s.ack.onclick = () => {
+      s.ack.hidden = true;
+      clearTimeout(s.warningTimer);
+      if (s.ended) this.close(false);
+    };
     s.status = d.querySelector('.doorbell-clock');
     s.frame = d.querySelector('.doorbell-media');
     s.overlay = d.querySelector('.doorbell-status-text');
@@ -11135,7 +11220,27 @@ class CaBabyphone {
     return this.connectViewer(s);
   }
 
+  clearWarning(s) {
+    clearTimeout(s.warningTimer);
+    s.warningTimer = null;
+    s.warnPending = false;
+    s.warning.hidden = true;
+  }
+
   viewerStatus(s, text, live = false) {
+    // Retries reset the peer timeout, never the outage deadline or acknowledgement.
+    if (!s.connected && !s.warnPending) {
+      s.warnPending = true;
+      s.ack.hidden = false;
+      const warn = () => {
+        if (this.session !== s || s.connected || s.ack.hidden) return;
+        s.warning.hidden = false;
+        s.warning.scrollIntoView?.({ block: 'nearest' });
+        s.warningTimer = setTimeout(warn, 10000);
+        this.card._audioSynth?.playRingChime('classic', true);
+      };
+      s.warningTimer = setTimeout(warn, 20000);
+    }
     s.status.textContent = text;
     s.frame.dataset.phase = live ? 'live' : 'poster';
     s.overlay.textContent = live ? caT('Live') : text;
@@ -11180,7 +11285,7 @@ class CaBabyphone {
   }
 
   async connectViewer(s) {
-    if (this.session !== s) return;
+    if (this.session !== s || s.ended) return;
     this.resetViewer(s);
     if (globalThis.document?.hidden) return; // visibilitychange resumes immediately.
     this.listen();
@@ -11268,6 +11373,7 @@ class CaBabyphone {
       void this.logCandidate(pc);
       if (!s.source || s.connected) return;
       s.connected = true;
+      this.clearWarning(s);
       s.delay = 1000;
       clearTimeout(s.timeout);
       s.status.textContent = caT('Verbunden');
@@ -11329,6 +11435,7 @@ class CaBabyphone {
   }
 
   async event(e) {
+    if (e.action === 'restore' && (this.resumeToken || this.pendingStop)) return this.reconnect();
     if (e.action === 'start') return this.start(e);
     if (e.action === 'invite') return this.joinLate(e.source, e.token);
     if (e.action === 'stop') {
@@ -11363,7 +11470,18 @@ class CaBabyphone {
     }
     const session = this.session;
     if (!session || e.token !== session.token) return;
-    if (e.action === 'stop') return this.close(false);
+    if (e.action === 'suspend') return this.disconnect();
+    if (e.action === 'stop') {
+      if (e.failed && session.source) {
+        this.resetViewer(session);
+        session.ended = true;
+        this.viewerStatus(session, caT('Sender getrennt'));
+        return;
+      }
+      this.close(false);
+      if (e.failed) this.error();
+      return;
+    }
     if (!session.source && (e.action === 'confirm' || e.action === 'cancel_confirm')) {
       return this.confirmReceiver(session, e);
     }
@@ -11467,7 +11585,7 @@ class CaBabyphone {
 
   fail(session) {
     if (this.session !== session) return;
-    this.close();
+    this.close(true, false, true);
     this.error();
   }
 
@@ -11477,7 +11595,7 @@ class CaBabyphone {
     pc?.close();
   }
 
-  close(notify = true, preserve = false) {
+  close(notify = true, preserve = false, failed = false) {
     const s = this.session;
     if (!preserve && !s?.source) {
       this.remember(null);
@@ -11491,7 +11609,9 @@ class CaBabyphone {
     this.connection = null;
     window.removeEventListener('pagehide', this.hide);
     clearInterval(s.timer);
+    s.reports?.forEach(attempt => clearTimeout(attempt.timer));
     if (s.source) {
+      this.clearWarning(s);
       this.resetViewer(s);
       caPlaybackSession(false);
     }
@@ -11506,9 +11626,10 @@ class CaBabyphone {
     }
     s.lock?.release();
     s.panel.close();
-    if (notify) this.send(s.source ? 'leave' : 'stop', {
-      token: s.token, ...(s.source ? { source: s.source } : {}),
-    }).catch(() => { /* server expires disconnected senders */ });
+    if (!notify) return;
+    if (!s.source) void this.stopSender(s.token, failed);
+    else this.send('leave', { token: s.token, source: s.source })
+      .catch(() => { /* Station disconnect also suspends the viewer. */ });
   }
 }
 
@@ -31580,12 +31701,15 @@ function caEnTexts() {
     'Verbinde …': 'Connecting …',
     'Verbinde wieder …': 'Reconnecting …',
     'Bild einschalten': 'Enable video',
-    'Alarm per Mobile-App für diese Sitzung': 'Mobile app alerts for this session',
+    'Alarm per Mobile-App für diesen Sender': 'Mobile app alerts for this sender',
     'Gemerkte Geräte': 'Remembered devices',
     'Schläft': 'Sleeping',
     'Verbunden': 'Connected',
     'Kein Videobild empfangen': 'No video received',
+    'Dringender Push bei Weinen und Ausfall für alle Babyphones': 'Urgent push for crying and outages on all baby monitors',
     'Sender getrennt': 'Sender disconnected',
+    'Babyphone getrennt! Bitte sofort nachsehen.': 'Baby monitor disconnected! Please check immediately.',
+    'Warnton quittieren': 'Silence warning',
     'Verbindung unterbrochen': 'Connection lost',
     'Ton an': 'Enable audio',
     'Ton aus': 'Mute audio',
