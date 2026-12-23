@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Beim Abschalten meldet sich die App bei ChatAssistant ab (ab 1.0.0-rc.26). So löst das keine Ausfallmeldung aus.
+
 ## 0.2.0
 
 - Die App bezieht den lokalen RTSP-Stream über die Kamera-Entität. Eine manuelle Adresse bleibt als Ersatz möglich.

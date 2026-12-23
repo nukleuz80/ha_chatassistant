@@ -5,6 +5,26 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.26] - 2026-12-23
+
+### ✨ Neu
+- **Babyphone meldet Ausfälle:** Fällt das Gerät im Kinderzimmer 30 Sekunden aus oder pausiert die Geräuscherkennung, geht ein Push an die Handys, die auch den Weinalarm bekommen. Bei Rückkehr folgt eine Entwarnung, beim normalen Stoppen kommt nichts. Am Elterngerät ertönt nach 20 Sekunden ohne Verbindung ein Warnton, bis du ihn quittierst.
+- **Babyphone übersteht einen HA-Neustart:** Bleibt der Tab im Kinderzimmer offen, macht es danach von selbst weiter.
+- **Weinen und Ausfall als dringender Push:** kommt auch bei Stummschaltung durch, wenn iOS kritische Hinweise für die HA-App erlaubt. Administratoren können das in den Feineinstellungen für alle Babyphones abschalten.
+- **Empfänger merken:** Einmal angehakte Geräte sind beim nächsten Start vorausgewählt. Auch Geräte, die gerade offline sind, lassen sich wählen und verbinden sich später von selbst. Die Handywahl für den Alarm bleibt ebenfalls gespeichert.
+
+### 🐛 Behoben
+- **Ein Fehler beim Melden beendet das Babyphone nicht mehr:** Die Meldung wird wiederholt, Bild, Ton und Erkennung laufen weiter.
+- **Bildschirm bleibt an:** auch nachdem am Sendegerät die App gewechselt wurde.
+- **Schnellantworten für Besucher** („Paket ablegen“ …) erscheinen nur noch bei Türklingel-Anrufen, nicht mehr zwischen Stationen im Haus.
+- **Optionen → Karte anzeigen:** Gibt es die Seite schon, ist „beibehalten“ vorausgewählt. Ein schnelles OK entfernt sie nicht mehr aus der Seitenleiste.
+- **Optionsmenü:** Statuszeilen erscheinen in der Sprache des Benutzerkontos.
+
+### 🧩 App „Babyphone (ChatAssistant)“ 0.2.1
+- Meldet sich beim Abschalten ordentlich ab, damit kein Fehlalarm kommt.
+
+---
+
 ## [1.0.0-rc.25] - 2026-12-22
 
 ### ✨ Neu

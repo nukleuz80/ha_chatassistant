@@ -5,6 +5,26 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.26] - 2026-12-23
+
+### ✨ New
+- **Baby monitor reports outages:** If the nursery device is gone for 30 seconds or sound detection is paused, the phones that receive the crying alert get a push. An all-clear follows when it returns; a normal stop sends nothing. The parent device sounds a warning after 20 seconds without a connection until you silence it.
+- **Baby monitor survives a Home Assistant restart:** If the tab in the nursery stays open, it resumes on its own.
+- **Crying and outages as urgent push:** gets through on silent if iOS allows critical alerts for the HA app. Administrators can turn this off for all baby monitors in the fine-tuning settings.
+- **Remembered receivers:** Devices ticked once are preselected next time. Devices that are offline can be selected too and connect on their own later. The phone chosen for alerts is remembered as well.
+
+### 🐛 Fixed
+- **A failed report no longer ends the baby monitor:** The report is retried while video, audio and detection keep running.
+- **Screen stays on:** even after switching apps on the sending device.
+- **Quick replies for visitors** ("Leave parcel" …) only appear on doorbell calls, no longer between stations in the house.
+- **Options → Show card:** If the page already exists, "keep" is preselected. A quick OK no longer removes it from the sidebar.
+- **Options menu:** Status lines appear in the language of the user account.
+
+### 🧩 App "Babyphone (ChatAssistant)" 0.2.1
+- Signs off properly when switched off, so there is no false alarm.
+
+---
+
 ## [1.0.0-rc.25] - 2026-12-22
 
 ### ✨ New

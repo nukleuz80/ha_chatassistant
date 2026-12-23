@@ -1,6 +1,6 @@
 name: "Babyphone (ChatAssistant)"
 description: "Weinen lokal im Kameraton erkennen und über ChatAssistant melden"
-version: "0.2.0"
+version: "0.2.1"
 slug: "chatassistant_babyphone"
 url: "https://github.com/nukleuz80/ha_chatassistant/tree/beta/addon/babyphone"
 arch:
