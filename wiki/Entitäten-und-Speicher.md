@@ -58,7 +58,7 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 | Pfad | Inhalt | Limit / Aufbewahrung |
 | :--- | :--- | :--- |
 | `/config/chatassistant/snapshots/` | Besucher-Schnappschüsse (`snap_*.jpg`) | Max. **50 Dateien** (max. 5 MB/Bild), standardmäßig 14 Tage |
-| `/config/chatassistant/call_media/` | Videos & Sprachnachrichten aus dem Anruf-Chat | Max. 20 MB; automatische Löschung nach **24 Stunden** |
+| `/config/chatassistant/call_media/` | Videos & Sprachnachrichten aus dem Anruf-Chat, Nachrichten an der Tür | Max. 20 MB; automatische Löschung nach **24 Stunden** |
 | `/config/chatassistant/transcripts/` | Gesprächsprotokolle (`call_*.txt`) | Max. **200 Dateien**, standardmäßig 30 Tage |
 | `/config/chatassistant/ringtones/` | Hochgeladene eigene Klingeltöne | Max. **40 Dateien** (max. 3 MB/Datei) |
 
@@ -72,6 +72,12 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 * `chatassistant.message_stats` – Tageszähler der Messenger-Nachrichten (nur Zahlen & Chatnamen)
 * `chatassistant.babyphone_stats` – Tageszähler für Babyphone und Geräuschwächter (nur Zahlen, Gerätekennung & Gerätename)
 * `chatassistant.child_unread` – Ungelesen-Zähler des Kinder-Messengers (Benutzer-, Konto- und Kontaktkennung, nur Zahlen)
+* `chatassistant.babyphone` – gelernte Klangmerkmale des Babyphones, kein Ton
+* `chatassistant.babyphone_receivers` – gewählte Handys für Babyphone-Alarme
+* `chatassistant.door` – Einstellungen und öffentliche Texte des klassischen Türassistenten
+* `chatassistant.door_flows` – eigene Gesprächsabläufe des autonomen Türassistenten
+* `chatassistant.bridges` – Familiengruppen mit Mitgliedern und Zustimmungen
+* `chatassistant.translations` – Zwischenspeicher der Live-Übersetzung
 * `chatassistant.scheduled` – Geplante Messenger-Nachrichten (überstehen Neustarts)
 * `chatassistant.phonebook` – Gecachtes FRITZ!Box-Telefonbuch
 * `chatassistant.ringtones` – Metadaten und Besitzer hochgeladener Klingeltöne

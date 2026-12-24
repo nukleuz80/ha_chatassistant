@@ -66,9 +66,9 @@ Detection can miss crying or confuse it with other sounds. Do not rely on it as 
 
 **🧪 Experimental** · This feature is new and its behavior may change. We welcome [feedback via GitHub Issues](https://github.com/nukleuz80/ha_chatassistant/issues/new).
 
-When someone rings, the assistant asks who’s there and can let you know when a parcel arrives. **It never opens the door automatically.**
+When someone rings, the assistant asks who’s there and can let you know when a parcel arrives. **It never opens the door itself.**
 
-Choose **Off**, **Assisted** (via a station) or **Autonomous** (a conversation at the doorbell) for each doorbell. Autonomous mode requires an Eufy doorbell with two-way audio via `eufy-security-ws`, FFmpeg and an Assist pipeline with speech-to-text (STT) and text-to-speech (TTS). Audio was tested on the Eufy T8200. Everyday use remains untested.
+For each doorbell, choose **Off**, **Classic AI (station)** or **Autonomous (doorbell)** with a conversation directly at the doorbell. Autonomous mode requires an Eufy doorbell with two-way audio via `eufy-security-ws`, FFmpeg and an Assist pipeline with speech-to-text (STT) and text-to-speech (TTS). Audio was tested on the Eufy T8200. Everyday use remains untested.
 
 [Set up a station and test the conversation flow](https://github.com/nukleuz80/ha_chatassistant/wiki/Autonomous-Door-Assistant)
 
@@ -84,9 +84,9 @@ Each invited chat has seven days to reply **YES** (JA) to join or **NO** (NEIN) 
 
 **🧪 Experimental** · This feature is new and its behavior may change. We welcome [feedback via GitHub Issues](https://github.com/nukleuz80/ha_chatassistant/issues/new).
 
-In the integration options, open **Transcription & live translation** and select an **AI task for translation** and the **Household language**. Translation stays off until you select an AI task. If you use cloud AI, the provider receives the text.
+In the integration options, open **🤖 AI & transcription → 📝 Transcription** and select an **AI task for translation** and the **Household language**. Translation stays off until you select an AI task. If you use cloud AI, the provider receives the text.
 
-Choose **Translate** from the message menu or turn on automatic translation. With automatic translation on, you also see translations below other speakers’ foreign-language captions once everyone agrees to transcription.
+ChatAssistant then translates foreign-language messages automatically. If you turn that off, choose **Translate** from the message menu. With automatic translation on, you also see translations below other speakers’ foreign-language captions once everyone agrees to transcription.
 
 ## Screenshots
 

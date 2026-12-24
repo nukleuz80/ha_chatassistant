@@ -1,6 +1,6 @@
 # 🛡️ Datenschutzrichtlinie (DSGVO) – ChatAssistant
 
-**Stand:** 2026-12-22 · **Version:** `1.0.0`
+**Stand:** 2026-12-24
 
 Diese Datenschutzrichtlinie beschreibt detailliert, welche personenbezogenen Daten **ChatAssistant** in Home Assistant verarbeitet, zu welchen Zwecken und auf welcher Rechtsgrundlage dies geschieht, wie externe Verbindungen (Nabu Casa, Cloudflare Tunnel, Tailscale, STUN/TURN, Messenger, KI) technisch abgesichert sind und welche Rechte Betroffene nach der Datenschutz-Grundverordnung (**EU-DSGVO**) haben.
 
@@ -44,6 +44,7 @@ ChatAssistant folgt den Prinzipien **Privacy by Design** und **Privacy by Defaul
 | **Raum-Code** | Temporäre Raum-ID / Peer-ID, WebRTC-SDP/ICE | Kommunikation ohne Austausch von HA-URLs mit der Gegenseite oder Portfreigaben | Art. 6 Abs. 1 lit. a (aktive Teilnahme am Raum) |
 | **Besucher-Schnappschüsse** | JPEG-Standbild aus dem Videostream | Nachweis verpasster/angenommener Türklingel-Kontakte | Art. 6 Abs. 1 lit. f (berechtigtes Interesse Haussicherheit) bzw. lit. a |
 | **Türklingel-Liveoverlay** | Klingelzeitpunkt sowie bestehende Kamera-/Bildzustände, die verbundene Stationen abrufen | Sofortige lokale Ansicht und optional bestätigtes Öffnen | Art. 6 Abs. 1 lit. f (berechtigtes Interesse Haussicherheit) bzw. lit. a; es entsteht kein neues Audio-/Videoarchiv |
+| **KI-Türassistent** | Sprache und Antworten des Besuchs, optional Kamerafoto, Textprotokoll und hinterlassene Nachricht (Ton und Text) | Anliegen an der Tür klären und Bewohner informieren | Art. 6 Abs. 1 lit. f bzw. lit. a. Ab Werk aus. Protokoll und hinterlassene Nachricht im autonomen Betrieb nur nach ausdrücklichem Ja. |
 | **Live-Transkription & Protokolle (`CC`)** | Gesprochene/erkannte Textzeilen, Zeitstempel, Teilnehmernamen | Barrierefreiheit, Gesprächsnotiz und optionale KI-Zusammenfassung | Art. 6 Abs. 1 lit. a (**explizite beidseitige Zustimmung**) |
 | **Festnetz-/SIP-Textprotokolle** | Erkannte Textzeilen mit Sprecherrolle „Ich“/„Gegenstelle“, Zeitstempel, Rufnummer-/Leitungsbezug | Optionale Gesprächsnotiz nach vorheriger Information und Zustimmung der Gegenseite | Art. 6 Abs. 1 lit. a (Einwilligung; technische Bestätigung ersetzt keine Rechtsprüfung). **Kein Audio-Recording durch ChatAssistant.** |
 | **Anrufbuch & Statistik** | Teilnehmer, Richtung, Status, Start-/Endzeit, Gesprächsdauer | Übersicht über verpasste/geführte Anrufe im Haushalt | Art. 6 Abs. 1 lit. f / a |
@@ -73,6 +74,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 4. **Spracherkennung (STT) & KI-Zusammenfassung:**
    * Bei Nutzung lokaler Engines (z. B. **Whisper**, **Ollama**) verlassen keine Sprach- oder Textdaten das Heimnetz.
    * Bei Auswahl Cloud-basierter Assistenten (z. B. Home Assistant Cloud STT, Google AI, OpenAI) werden Audio bzw. Transkripte an den jeweiligen Anbieter übermittelt.
+   * Der autonome Türassistent sendet Sprache und Antworten an die gewählte Assist-Pipeline. Es gelten dieselben Regeln für lokale und Cloud-Dienste.
 5. **Benachrichtigungen & Echo-Ansagen:**
    * **Mobile Push:** Übermittlung von Benachrichtigungstexten (und ggf. signierten Snapshot-Pfaden) über die Home Assistant Companion App (Apple APNs / Google FCM).
    * **Alexa Echo-Ansagen:** Über `alexa_media` werden Ansagetexte (inkl. konfigurierter Platzhalter wie Anrufername) an Amazon-Server gesendet.
@@ -107,6 +109,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 | **Lautlos-Status** | `.storage/chatassistant.quiet` | Stationen ohne Aktivität > 30 Tage werden vergessen | Haushalt |
 | **Babyphone-Training** | `.storage/chatassistant.babyphone` | Max. 2.000 bewertete Beispiele als Klangmerkmale und persönliche Gewichte, kein Ton. Jederzeit zurücksetzbar. | Wird nicht angezeigt; Zurücksetzen durch Administratoren |
 | **Familiengruppen** | `.storage/chatassistant.bridges` | Namen, Mitglieder und Zustimmungen. Einladungen verfallen nach 7 Tagen. | Administratoren |
+| **Türassistent** | `.storage/chatassistant.door`, `.storage/chatassistant.door_flows`, hinterlassene Nachrichten unter `/config/chatassistant/call_media/` | Einstellungen und Gesprächsabläufe bis zur Änderung. Ton der Nachrichten **24 Stunden** | Einstellungen für Administratoren; Nachrichten für die gewählten Handys |
 | **Browser-Speicher (Karte)** | `window.localStorage` (`chatassistant_*`) | Gerätename, lokale ID, privater P-256-Chatschlüssel, Audio-Gerätewahl, lokaler Fallback-Verlauf | Nur jeweiliges Endgerät; der private Schlüssel wird nie hochgeladen |
 
 Beide Beteiligten stimmen der strikten Verschlüsselung neu gespeicherter Direktchat-Nachrichten zu. Bei zwei Home-Assistant-Instanzen sind dafür eine bestätigte Verbindung und die aktualisierte Integration auf beiden Seiten erforderlich.

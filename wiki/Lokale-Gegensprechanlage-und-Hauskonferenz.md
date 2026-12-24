@@ -5,7 +5,7 @@ Lokale 1:1-Gespräche, Rundrufe, WebRTC Full-Mesh-Hauskonferenzen, Türöffner u
 ## 1:1-Anruf & Beidseitige Zustimmung (*Mutual Consent*)
 
 1. Öffne den Reiter **Chat**. Dort siehst du die Stationen. Eine [automatisch angemeldete Station](Einstellungen#2-erreichbarkeit-auf-allen-ha-seiten-reachability) ist sichtbar, auch wenn sie keine Anrufe empfangen kann. **🧪 Experimentell** · Passive Stationen und Erreichbarkeit auf allen HA-Seiten.
-2. Tippe bei einer Station auf **📹 Video** oder **🎙️ Audio** (oder auf **📢 Alle anrufen** für einen Rundruf – *First-to-answer*-Prinzip).
+2. Tippe bei einer Station auf **📹 Video** oder **🎙️ Audio** (oder auf **Rundruf** für alle Stationen – *First-to-answer*-Prinzip).
 3. Auf der angerufenen Station klingelt es bis zu **45 Sekunden** (`CALL_RING_TIMEOUT`). Kamera und Mikrofon werden **erst nach Klick** auf *Mit Video annehmen* oder *Nur Audio annehmen* freigegeben.
 
 > [!NOTE]
@@ -61,7 +61,7 @@ Hinterlegst du in der Kartenkonfiguration `door_entity`, erscheint in der Anrufl
 | `button.*` | `button.press` |
 | `switch.*` | `switch.turn_on` |
 
-Ein Erfolgs-Toast (`🔓 Haustür entriegelt! ✓`) bestätigt die Auslösung. Zusätzlich stehen vordefinierte 1-Klick-Schnellantworten (`📦 Paket ablegen`, `⏳ Komme gleich`, `🚫 Später`) im Gesprächschat bereit.
+Die Einblendung **Haustür entriegelt! ✓** bestätigt die Auslösung. Klingelt eine Türklingel bei dir an, stehen im Anruffenster zusätzlich die Schnellantworten **Paket ablegen**, **Komme gleich** und **Später**. Bei Anrufen zwischen Stationen erscheinen sie nicht.
 
 ## Besucher-Schnappschüsse & DSGVO-Archiv
 

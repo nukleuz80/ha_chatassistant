@@ -6,7 +6,7 @@ Start with an audio check, then ask a local voice assistant a question and final
 
 ## Before you start
 
-This guide covers **ChatAssistant 1.0.0** and **Telefon (ChatAssistant) 2026.12.9** on the same Home Assistant system. If needed, install the phone app as described in [step 2 of the landline guide](Landline-via-FRITZBox). You can leave both provider lines unconfigured for this test.
+This guide covers ChatAssistant and the **Telefon (ChatAssistant)** app on the same Home Assistant system. If needed, install the phone app as described in [step 2 of the landline guide](Landline-via-FRITZBox). You can leave both provider lines unconfigured for this test.
 
 The extension is off by default. Only a SIP phone registered directly with the app can call it. Your FRITZ!Box can provide Wi-Fi. Calls to `*44` through its phone system or either provider line are blocked because internal and external callers can look identical there.
 
@@ -18,7 +18,7 @@ Use a trusted private IPv4 network (`10.0.0.0/8`, `172.16.0.0/12` or `192.168.0.
 2. Enable **Internal Assist extension (\*44)** (`assist_enabled`). For **Separate password for caassist** (`assist_password`), generate at least 20 random characters using only `A–Z`, `a–z`, `0–9`, `_` and `-`.
 3. This password must differ from `secret`, `sip_password`, `sip2_password` and the card’s SIP password derived from `secret`. Leave `listen_lan` and `debug` off. If the password fails any check or either switch is on, the app silently disables the extension.
 4. Save, restart the app and open **Log**. Look for `Manager 127.0.0.1:5038` in the `Asterisk startet` line. With both provider lines unconfigured, `nur der Echo-Test (*43) geht` means only the card’s echo test is available and `*44` is off. There is no positive status message. With a provider line configured, even this warning is absent. Confirm the extension works in stage 1.
-5. Go to **Settings → Devices & services → ChatAssistant → Configure → Landline**. Enable **Use landline**. Enter exactly `127.0.0.1` as the app address and the same `secret` as in step 1. Keep the default ports AMI `5038` and WebSocket `8188`. Save to test the connection.
+5. Go to **Settings → Devices & services → ChatAssistant → Configure → 📞 Phone**. Enable **Use the landline**. Enter exactly `127.0.0.1` as the app address and the same `secret` as in step 1. Keep the default ports AMI `5038` and WebSocket `8188`. Save to test the connection.
 
 The **Landline connected** sensor tracks provider registration. If you have no provider line, check its attributes for `app_connected` set to `true`. This confirms that ChatAssistant is connected to the app.
 

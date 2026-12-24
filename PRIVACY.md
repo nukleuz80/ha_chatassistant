@@ -1,6 +1,6 @@
 # 🛡️ Privacy Policy (GDPR) – ChatAssistant
 
-**Effective:** 2026-12-22 · **Version:** `1.0.0`
+**Effective:** 2026-12-24
 
 This Privacy Policy explains which personal data **ChatAssistant** processes inside Home Assistant, for which purposes and legal bases, how remote connections (Nabu Casa, Cloudflare Tunnel, Tailscale, STUN/TURN, messengers, AI) are protected, and which rights data subjects have under the **EU General Data Protection Regulation (GDPR)**.
 
@@ -44,6 +44,7 @@ ChatAssistant implements **Privacy by Design** and **Privacy by Default**:
 | **Room Code** | Temporary room/peer ID, WebRTC SDP/ICE | Remote calls without exchanging HA URLs with the other person or opening router ports | Art. 6(1)(a) (active participation in room) |
 | **Visitor Snapshots** | JPEG still image from video stream | Recording answered/missed doorbell visitors | Art. 6(1)(f) (legitimate home security interest) or Art. 6(1)(a) |
 | **Doorbell live overlay** | Ring timestamp plus existing Home Assistant camera/image states requested by connected stations | Immediate local viewing and optional confirmed unlock | Art. 6(1)(f) (legitimate security interest) / (a); no new audio/video archive is created |
+| **AI Door Assistant** | The visitor's speech and replies, optionally a camera snapshot, text transcript and message left at the door (audio and text) | Clarifying the visitor's request and informing residents | Art. 6(1)(f) or (a). Off by default. In autonomous mode, the transcript and any message are saved only after an explicit yes. |
 | **Live Transcription & Transcripts (`CC`)** | Spoken/recognized text lines, timestamps, participant labels | Accessibility, call notes, optional AI summary | Art. 6(1)(a) (**explicit mutual consent**) |
 | **Landline/SIP Text Transcripts** | Recognized lines with speaker role `Ich`/`Gegenstelle`, timestamps, phone number/line reference | Optional call notes after informing and obtaining the other party's consent | Art. 6(1)(a) (consent; the technical confirmation is not legal advice). **No audio recording by ChatAssistant.** |
 | **Call Log & Statistics** | Participants, direction, status, start/end timestamps, duration | Household call overview | Art. 6(1)(f)/(a) |
@@ -60,10 +61,10 @@ ChatAssistant implements **Privacy by Design** and **Privacy by Default**:
 
 Depending on configuration, the following external services may be involved:
 
-1. **Remote Access / Tunnels (operator-chosen):** Home Assistant Cloud (**Nabu Casa**), **Cloudflare Tunnel / Zero Trust**, or **Tailscale** (WireGuard mesh / Funnel).
+1. **Remote Access / Tunnels (operator-chosen):** Home Assistant Cloud (**Nabu Casa**), **Cloudflare Tunnel / Zero Trust**, or **Tailscale** (WireGuard mesh / Funnel). Cloudflare can optionally use the service tokens `CF-Access-Client-Id` / `CF-Access-Client-Secret`.
 2. **WebRTC ICE / STUN / TURN:** STUN/TURN servers observe the public IP addresses of connecting browsers (IP addresses constitute personal data under GDPR). When using `stun:stun.l.google.com:19302` or `stun:stun.cloudflare.com:3478` (or Nabu Casa's Cloudflare TURN), requests traverse external infrastructure. Operators seeking full data sovereignty can deploy a self-hosted **`coturn`** server with 12-hour `use-auth-secret` credentials.
 3. **Room Code (`0.peerjs.com`):** The public broker `wss://0.peerjs.com/peerjs` receives the room code, names, version, connection data (including IP addresses) and, through the browser, the Home Assistant address used to open the card. Quick replies and shared captions can pass through as readable text. The other side can learn the IP address too; media streams remain encrypted with WebRTC and may travel through TURN.
-4. **Speech-to-Text (STT) & AI Summaries:** Local engines (e.g., **Whisper**, **Ollama**) keep all data on-premises; cloud STT/LLM integrations forward audio or text to the configured provider.
+4. **Speech-to-Text (STT) & AI Summaries:** Local engines (e.g., **Whisper**, **Ollama**) keep all data on-premises; cloud STT/LLM integrations forward audio or text to the configured provider. The autonomous door assistant sends speech and replies to the selected Assist pipeline, and the same rules apply.
 5. **Notifications & Echo Announcements:** Companion App push uses Apple APNs / Google FCM; `alexa_media` announcements transmit announcement text (including caller names) to Amazon servers.
 6. **Messenger Modules & Doorbell Bridges:** Telegram, WhatsApp (via local WAHA gateway), Signal (via local `signal-cli` container), Matrix, and Discord communicate with their respective messaging networks.
 
@@ -95,6 +96,7 @@ Depending on configuration, the following external services may be involved:
 | **Quiet Mode** | `.storage/chatassistant.quiet` | Inactive stations pruned after 30 days | Household |
 | **Baby Monitor Training** | `.storage/chatassistant.babyphone` | Max. 2,000 rated examples as sound features and personal weights, no audio. Can be reset at any time. | Not displayed; reset by administrators |
 | **Family Groups** | `.storage/chatassistant.bridges` | Names, members and approvals. Invitations expire after 7 days. | Administrators |
+| **Door Assistant** | `.storage/chatassistant.door`, `.storage/chatassistant.door_flows`, messages left at the door in `/config/chatassistant/call_media/` | Settings and conversation flows until changed. Message audio **24 hours** | Settings for administrators; messages for the selected phones |
 | **Browser Storage (Card)** | `window.localStorage` (`chatassistant_*`) | Device name, local ID, P-256 private chat key, audio device choices, fallback history | Local browser only; private key is never uploaded |
 
 Both participants confirm strict storage encryption for new direct-chat messages. Consent between two Home Assistant instances requires an acknowledged connection and the updated integration on both sides.
@@ -106,3 +108,12 @@ Both participants confirm strict storage encryption for new direct-chat messages
 * **Right of Access (Art. 15):** Users may request access to their stations, call records, transcripts, and personal friends from the instance administrator.
 * **Rectification & Erasure (Art. 16, 17):** Snapshots, transcripts, and call logs can be deleted via the UI/WebSocket commands; removing a friend deletes the pairing on both sides.
 * **Withdrawal of Consent (Art. 7(3)):** Camera/microphone and live transcription (`CC`) can be stopped at any time; messenger sessions can be logged out and purged in options.
+
+---
+
+## 7. Recommendations for Minimal Data Use
+
+1. **Friends without exchanging addresses:** With the **room code**, the other person does not learn your instance URL. The public broker `0.peerjs.com` does see it.
+2. **Prefer local processing:** For transcription and AI summaries, choose local engines (e.g., Whisper + Ollama) instead of cloud providers.
+3. **Your own TURN server:** For remote calls behind CGNAT, run your own `coturn` with `turn_secret`.
+4. **Enable Home Assistant security:** Turn on `http: ip_ban_enabled: true` in Home Assistant to block brute-force attempts permanently.

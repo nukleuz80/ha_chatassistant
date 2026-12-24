@@ -66,9 +66,9 @@ Die Erkennung kann Weinen überhören oder andere Geräusche verwechseln. Verlas
 
 **🧪 Experimentell** · Diese Funktion ist neu und kann sich noch ändern. Wir freuen uns über [Rückmeldungen auf GitHub](https://github.com/nukleuz80/ha_chatassistant/issues/new).
 
-Beim Klingeln fragt der Assistent, wer da ist, und meldet dir zum Beispiel eine Paketlieferung. **Er öffnet die Tür nie automatisch.**
+Beim Klingeln fragt der Assistent, wer da ist, und meldet dir zum Beispiel eine Paketlieferung. **Er öffnet die Tür nie selbst.**
 
-Wähle pro Türklingel **Aus**, **Assistiert** (über eine Station) oder **Autonom** (Gespräch direkt an der Klingel). Für den autonomen Betrieb brauchst du eine Eufy-Klingel mit Gegensprechen über `eufy-security-ws`, FFmpeg und eine Assist-Pipeline mit Spracherkennung (STT) und Sprachausgabe (TTS). Der Ton wurde an der Eufy T8200 getestet. Der Alltagstest steht noch aus.
+Wähle pro Türklingel **Aus**, **Klassische KI (Station)** oder **Autonom (Klingel)** mit einem Gespräch direkt an der Klingel. Für den autonomen Betrieb brauchst du eine Eufy-Klingel mit Gegensprechen über `eufy-security-ws`, FFmpeg und eine Assist-Pipeline mit Spracherkennung (STT) und Sprachausgabe (TTS). Der Ton wurde an der Eufy T8200 getestet. Der Alltagstest steht noch aus.
 
 [Station einrichten und Gesprächsablauf testen](https://github.com/nukleuz80/ha_chatassistant/wiki/Autonomer-Türassistent)
 
@@ -84,9 +84,9 @@ Jeder eingeladene Chat hat sieben Tage Zeit, mit **JA** zuzustimmen oder mit **N
 
 **🧪 Experimentell** · Diese Funktion ist neu und kann sich noch ändern. Wir freuen uns über [Rückmeldungen auf GitHub](https://github.com/nukleuz80/ha_chatassistant/issues/new).
 
-Wähle in den Integrationsoptionen unter **Transkription & Live-Übersetzung** eine **KI-Aufgabe für Übersetzungen** und die **Haussprache**. Ohne KI-Aufgabe bleibt die Übersetzung aus. Bei einer Cloud-KI erhält der Anbieter die Texte.
+Wähle in den Integrationsoptionen unter **🤖 KI & Mitschrift → 📝 Transkription** eine **KI-Aufgabe für Übersetzungen** und die **Haussprache**. Ohne KI-Aufgabe bleibt die Übersetzung aus. Bei einer Cloud-KI erhält der Anbieter die Texte.
 
-Wähle im Nachrichtenmenü **Übersetzen** oder aktiviere die automatische Übersetzung. Dann siehst du auch bei Anrufen die Übersetzung unter den fremdsprachigen Untertiteln der anderen, sobald alle der Mitschrift zugestimmt haben.
+Danach übersetzt ChatAssistant fremdsprachige Nachrichten automatisch. Schaltest du das ab, wählst du im Nachrichtenmenü **Übersetzen**. Ist die Automatik an, siehst du auch bei Anrufen die Übersetzung unter den fremdsprachigen Untertiteln der anderen, sobald alle der Mitschrift zugestimmt haben.
 
 ## Bildschirmfotos
 

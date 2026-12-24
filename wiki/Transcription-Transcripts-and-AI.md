@@ -22,7 +22,7 @@ The door assistant has its own pipeline. Check its conversation agent and speech
 
 ## 1. Live Call Captions
 
-* **Consent-first:** Nothing is transcribed automatically during a call. Tapping **`⋯ → CC (Mitschreiben)`** asks the other party first; only the voices of participants who consent are transcribed, and anyone can stop it at any time.
+* **Consent-first:** Nothing is transcribed automatically during a call. Tapping **⋯ → Transcribe (captions)** asks the other party first; only the voices of participants who consent are transcribed, and anyone can stop it at any time.
 * **Speech-to-text (STT):** The card detects speech pauses locally and sends each spoken sentence over the Home Assistant WebSocket to your configured STT engine (Home Assistant Cloud, local Whisper, etc.). Nothing is sent while muted.
 * **Modes (`call_transcription`):**
   * `ha` *(default on new installs)*: Home Assistant speech recognition only. If it is missing or fails, captions stay off; the card never silently switches to the browser.
@@ -55,10 +55,12 @@ The door assistant has its own pipeline. Check its conversation agent and speech
 * Multi-minute voice messages are split and transcribed completely.
 * **Caching & privacy:** Transcripts are cached in `.storage/chatassistant.transcripts` (latest **3000 entries** only) and visible to administrators only.
 
-## 4. Call Transcripts & "Protokolle" Tab
+<a name="4-call-transcripts--protokolle-tab"></a>
+
+## 4. Call Transcripts & "Transcripts" Tab
 
 When **Save call transcripts** is enabled under *Configure → 🤖 AI & transcription → Transcription*:
-* While transcribing, the **Verlauf** (history) button at the top of the call shows everything spoken so far by all participants.
+* While transcribing, the **Transcription** button in the call shows everything spoken so far by all participants.
 * Anyone leaving a house conference early keeps the portion recorded up to that point; at the end, everyone receives the complete transcript.
 * **Transcripts tab:** People who took part can read the transcript on every device where they are signed in as the same Home Assistant user (administrators see all), with the newest transcript highlighted on the **Chat** tab and built-in search once 5+ transcripts exist.
 * **Export:** Download as plain text (`.txt`), Markdown (`.md`), or WebVTT subtitles (`.vtt`).
@@ -74,7 +76,7 @@ When **Save call transcripts** is enabled under *Configure → 🤖 AI & transcr
 
 ### AI Assistant on Transcripts
 
-In the **Protokolle** tab, any saved transcript can be handed directly to an installed conversation agent for:
+In the **Transcripts** tab, any saved transcript can be handed directly to an installed conversation agent for:
 * **Summary**
 * **Tasks & dates**
 * **Minutes with decisions**
@@ -111,7 +113,7 @@ Administrators can also run [`chatassistant.weekly_review`](Services-and-Events#
 
 ## Test transcription
 
-Under **⚙️ Settings → Calls & sound → Test transcription** you speak or type without calling anyone. Up to three people with their own names; tapping the icon sets who is speaking. **Save as transcript** stores the conversation under "Protokolle" ("Testgespräch: …") so you can try the AI features.
+Under **⚙️ Settings → Calls & sound → Test transcription** you speak or type without calling anyone. Up to three people with their own names; tapping the icon sets who is speaking. **Save as transcript** stores the conversation under **Transcripts** ("Test conversation: …") so you can try the AI features.
 
 ## Services `chatassistant.transcribe` & `chatassistant.generate_summary`
 

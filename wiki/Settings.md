@@ -1,6 +1,6 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Einstellungen)
 
-Open the 23 settings pages under **Settings → Devices & services → ChatAssistant → Configure**. The tables show the defaults before you save a choice. When you reopen a form, saved values or detected devices may be prefilled.
+Find all settings pages under **Settings → Devices & services → ChatAssistant → Configure**. The tables show the defaults before you save a choice. When you reopen a form, saved values or detected devices may be prefilled.
 
 **🌍 Leaves your home** marks settings that can send data outside your home. [Privacy & GDPR](Privacy-and-GDPR)
 
@@ -8,21 +8,21 @@ Open the 23 settings pages under **Settings → Devices & services → ChatAssis
 
 Select one of the eight sections by its icon, then a page. **Phone** and **Friends & remote access** open forms directly. ✅ means enabled or configured, – means off or unconfigured.
 
-**↩ Back** in a submenu returns to the main menu. On forms the switch defaults to off. Turn it on to stay in the menu after saving. With the switch off, saving closes the dialog. Complete any required steps such as Telegram sign-in first. **✅ Done** closes the dialog and keeps all saved changes.
+**↩ Back** in a submenu returns to the main menu. On forms the switch defaults to off. Turn it on to stay in the menu after saving. With the switch off, saving closes the dialog. Complete any required steps such as Telegram sign-in first. **🏁 Done** closes the dialog and keeps all saved changes.
 
-Expand **Advanced** for door assistant transcripts, the conference announcement text, phone ports or Telegram sign-out.
+Expand **Advanced** for classic AI assistant transcripts, the conference announcement text, phone ports or Telegram sign-out.
 
 | Main menu | Pages and step IDs |
 | --- | --- |
 | 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 📷 Cameras (`cameras`) |
 | 🔔 Notifications & announcements | 📱 Push to phones (with reply buttons) (`push`) · 📢 Echo announcements & user names (`announce`) · 🔊 Read aloud (voice & speakers) (`read_aloud`) |
-| 🚪 Doorbell | 🔔 Doorbell image & live view (`doorbell`) · 🤖 AI door assistant (`door_assistant`) |
+| 🚪 Door assistant | 🔔 Doorbells, operating mode and autonomous dialogue (`doorbell`) · 🤖 Classic AI assistant at the station (`door_assistant`) · 💬 Custom autonomous conversation (`door_dialog`) |
 | 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · 🧒 Child messenger (`child_messenger`) · ⌚ Xplora sharing (`xplora_access`) |
 | 📞 Phone | ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`) |
 | 🌍 Friends & remote access | 🌐 Remote connection & room code (advanced) (`remote`) |
 | 🤖 AI & transcription | 📝 Transcription (captions & voice messages) (`transcription`) · 🤖 AI assistant (summaries & protocols) (`ai`) · 📅 Weekly review (`weekly_review`) |
 | 🔒 Privacy & statistics | 🛡️ Privacy & data retention (`privacy`) · 📊 Call log & statistics (`statistics`) |
-| ✅ Done | — |
+| 🏁 Done | — |
 
 ## 1. 🧩 Show the card (sidebar page or dashboard) (`card`)
 
@@ -112,7 +112,7 @@ In independent mode, only alert routes stay active when the camera disconnects. 
 | **Phones for critical alerts** (`phones`) | None | 🌍 Delivered through Apple or Google. |
 | **Announce alerts on Echo devices** (`announce`) | Off | 🌍 Alexa speaks the alert type without a name. |
 | **Send to this friend** (`send`) | Off | Reports when one of the following sensors changes from off to on. |
-| **Help button** (`help`), **Smoke detector** (`smoke`) | None | One `binary_sensor` each. |
+| **Help button (binary sensor)** (`help`), **Smoke detector (binary sensor)** (`smoke`) | None | One `binary_sensor` each. |
 
 ## 4. 📱 Push to phones (with reply buttons) (`push`)
 
@@ -188,26 +188,37 @@ You can also read unread chats and individual messages aloud on the device where
 | **Ask before sending** (`voice_confirm`) | On | Assist reads the message back and waits for your confirmation. |
 
 <a name="5--doorbell-image--live-view-doorbell"></a>
+<a name="7--doorbell-image--live-view-doorbell"></a>
 
-## 7. 🔔 Doorbell image & live view (`doorbell`)
+## 7. 🔔 Doorbells, operating mode and autonomous dialogue (`doorbell`)
 
 Set up one profile per doorbell. The wizard can suggest a ring signal, event image and provider profile based on the camera.
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
-| **Doorbell to configure** (`profile_action`) | **➕ Türklingel hinzufügen** (add doorbell) | Opens the camera picker for a new profile or goes directly to the form for an existing profile. |
+| **Doorbell to configure** (`profile_action`) | **➕ Add doorbell** | Opens the camera picker for a new profile or goes directly to the form for an existing profile. |
 
-### 🤖 AI door assistant (local pilot) (`door_assistant`)
+### 🤖 Classic AI assistant at the station (`door_assistant`)
 
-| Setting | Default | Effect |
+**🧪 Experimental** · A station at the door talks to the visitor. All texts and switches are on this page and apply to all doorbell profiles.
+
+| Field | Default | Effect and prerequisites |
 | --- | --- | --- |
-| Enabled (`door_ai`) | Off | Makes the Doorbell section in card settings available to administrators. |
-| Assist pipeline (`door_pipeline`) | None | Selects local speech processing. Visits require a compatible pipeline. |
-| Transcript (`door_keep`) | Off | Shows the local fallback notification for up to 24 hours. Telegram requires separate authorization. |
+| **Enable classic AI** (`door_ai`) | Off | Allows the assistant. Also select **Classic AI (station)** in the doorbell profile. |
+| **Assist pipeline** (`door_pipeline`) | None | Selects local speech processing. Visits require a compatible pipeline. |
+| **Take over automatically after 15 seconds (microphone and speaker)** (`auto_station`) | **Start manually** | Selects the station that starts the conversation on its own. |
+| **Include a camera snapshot in the summary (also for Telegram)** (`snapshot`) | Off | Adds a picture from the doorbell camera. |
+| **Telegram destination chat** (`telegram`) | **No target** | Everyone in the chat sees the transcript and quick replies. User accounts require the messenger archive to be off. 🌍 |
+| **Load Telegram chats on submit without saving yet** (`load_chats`) | Off | Loads the chats of the connected Telegram account into the list and shows the form again. |
+| **Allowed Telegram user IDs for groups** (`senders`) | Empty | Only these people can speak at the door from a group. |
+| **Advanced → Show transcript in an HA notification for up to 24 hours** (`door_keep`) | Off | Applies when no Telegram chat is selected. |
 
-1. In the integration options, select **🤖 AI door assistant** and a dedicated local Assist pipeline. Use Wyoming for recognition and speech output and Ollama with device control and tools disabled. Check that all three services run locally. Enable the assistant explicitly.
-2. As an administrator, open **Settings → Doorbell** in the card. Under **Information for the door**, enter one complete public answer per line. Set up **Quick replies** the same way. Each list accepts twelve lines of up to 200 characters each. Enable the switch and save. These settings apply to all doorbells.
-3. When the doorbell rings, tap **Let AI answer** on the station **at the door** and allow microphone access. Keep the card open. It uses this browser’s microphone and speaker. A camera alone cannot provide two-way audio.
+Expandable sections for the [visit types](#visit-types) follow below.
+
+1. Select a dedicated local Assist pipeline. Use Wyoming for recognition and speech output and Ollama with device control and tools disabled. Check that all three services run locally. Turn on **Enable classic AI**.
+2. Open **Unknown visitors and default texts**. Under **Information for the door**, enter one complete public answer per line. Set up **Quick replies** the same way. Each list accepts twelve lines of up to 200 characters each. Save.
+3. Open **🔔 Doorbells, operating mode and autonomous dialogue** and set **Door assistant (experimental)** to **Classic AI (station)** in the doorbell profile.
+4. When the doorbell rings, tap **Let AI answer** on the station **at the door** and allow microphone access. Keep the card open. It uses this browser’s microphone and speaker. A camera alone cannot provide two-way audio.
 
 Examples for **Information for the door**
 
@@ -219,31 +230,53 @@ Contractors, please call …
 
 The assistant introduces itself, listens in six-second intervals and selects a matching line. For unknown requests it offers to pass the message on. Only enter public information. The word filter can miss indirect clues about occupancy. A quick reply replaces a pending AI response. **Stop** ends the visit on all stations. Visits last at most three minutes after the assistant starts.
 
-**Automatic takeover** defaults to off. Enable it on the card at the door to select that single station for automatic start 15 seconds after a real ring. Keep the card open, allow microphone access and audio playback in the browser, and choose an overlay timeout longer than 15 seconds. Answering or stopping first cancels the start. Test rings, push notifications and opening the overlay do not start a timer.
+**Automatic takeover.** The selected station starts 15 seconds after a real ring. Keep the card open there, allow microphone access and audio playback in the browser, and choose an overlay timeout longer than 15 seconds in the doorbell profile. Answering or stopping first cancels the start. Test rings, push notifications and opening the overlay do not start a timer.
 
-**Two-way audio.** During an AI conversation, tap **Answer** on a second registered admin station targeted by the doorbell. The assistant and transcription stop immediately. Allow microphone access. You hear the visitor first. Switch between **Speak** and **Listen**. Closing either station or losing the connection ends the conversation. Answering on the same station or before the assistant starts leaves only the camera view.
+**Two-way audio.** During an AI conversation, tap **Answer** on a second registered admin station targeted by the doorbell. The assistant and transcription stop immediately. Allow microphone access. You hear the visitor first. Switch between **Speak** and **Listen**. Closing either station or losing the connection ends the conversation. Answering without a second station or before the assistant starts leaves only the camera view.
 
-**Snapshot and retention** are separate options, both off by default. With snapshots enabled, after the announcement and first spoken response the assistant requests a JPEG from the doorbell camera. It skips the photo on a stop request, if no image is available or if there is no summary destination. Without a chat, retention shows the summary in an HA notification visible to all users with notification access. It expires after 24 hours or on reload or restart, whichever comes first. ChatAssistant does not save audio.
+**Snapshot and transcript.** With the snapshot enabled, after the announcement and first spoken response the assistant requests a JPEG from the doorbell camera. It skips the photo on a stop request, if no image is available or if there is no summary destination. Without a Telegram chat, the transcript appears, if enabled, in an HA notification visible to all users with notification access. It expires after 24 hours or on reload or restart, whichever comes first. ChatAssistant does not save audio.
 
-**Optional Telegram access.** Under **Doorbell**, choose an allowed Home Assistant Telegram bot chat using polling or webhooks (shown with @botname), or load chats from the connected Telegram user account. User accounts require local messenger archiving to be off. Check the destination ID and choose **Selected Telegram chat** for each relevant visit type. Choose **Do not send** to disable Telegram.
+**Optional Telegram access.** Under **Telegram destination chat**, choose an allowed Home Assistant Telegram bot chat using polling or webhooks (shown with @botname), or load chats from the connected Telegram user account. User accounts require local messenger archiving to be off. Check the selected chat and choose **Telegram destination chat** under **Notification** for each relevant visit type. With **Off**, nothing is sent for that visit type.
 
 Everyone in the chat sees one continuously updated message with the transcript, quick replies and optional photo. The direct contact can reply. For groups, enter a comma-separated list of approved residents’ numeric Telegram user IDs. Only these users can speak at the door. A bot shows buttons for the current visit type, a user account shows a numbered list. Use **Reply** on that exact message to send a number such as **1** or a short sentence. Correcting the visit type updates the available replies. Telegram has its own retention. Local deletion does not remove Telegram copies.
 
 #### Visit types
 
-Under **Settings → Doorbell → Visit types**, **Unknown** keeps your existing information, quick replies and any selected Telegram chat. Enable other profiles individually and give each its own public information and quick replies. The assistant selects a profile on the first match. The current type appears above the live transcript. Tap another enabled type to override the choice for this visit. Alerts already sent cannot be recalled.
+Each visit type has its own section with **Information for the door**, **Quick replies**, **Notification** and **Push or Echo target**. **Unknown visitors and default texts** always applies. Turn on the others individually with **Enable visit type**. Under **Notification**, choose **Off**, **Ring stations**, **Telegram destination chat**, **Echo announcement** or **Mobile push**.
 
-| Profile | Detection and response |
+The assistant selects a visit type on the first match. The current type appears above the live transcript. Tap another enabled type to override the choice for this visit. Alerts already sent cannot be recalled.
+
+| Visit type | Detection and response |
 | --- | --- |
-| Appointment/physiotherapy | Choose a calendar and enter comma-separated keywords. A keyword must occur both in speech and in the title of an appointment starting within 30 minutes either side of now. All-day events are excluded. The assistant asks the visitor to wait. Select Echo for an announcement. |
-| Parcel | Enter courier names as keywords. Spoken parcel keywords take priority over an appointment. An optional matching Frigate label or a shipment sensor showing `on`, `today`, `heute` or today’s ISO date also qualifies. Enter public delivery instructions and select push for a short alert. |
-| Grocery delivery | A keyword or the daily delivery window in HA local time is sufficient. Set both times. The window can span midnight. |
-| Personal visit | When visitors introduce themselves with “I am …” or similar, the assistant checks HA person names and phonebook contacts. It greets matches by name and rings the target stations again by default. |
-| Unknown | Without a match, the general public replies apply. Avoid any indication of occupancy. |
+| **Appointment or physiotherapy** | Choose a calendar and enter comma-separated keywords. A keyword must occur both in speech and in the title of an appointment starting within 30 minutes either side of now. All-day events are excluded. The assistant asks the visitor to wait. Select Echo for an announcement. |
+| **Parcel** | Enter courier names as keywords. Spoken parcel keywords take priority over an appointment. An optional matching label in the **Frigate label sensor** also qualifies, as does a sensor under **Shipment expected today** showing `on`, `today`, `heute` or today’s ISO date. Enter a sentence under **Public drop-off instructions** and select push for a short alert. |
+| **Grocery delivery** | A keyword or the daily delivery window in HA local time is sufficient. Set both times. The window can span midnight. |
+| **Personal visit** | When visitors introduce themselves with “I am …” or similar, the assistant checks HA person names and phonebook contacts. It greets matches by name and rings the target stations again by default. |
+| **Unknown visitors** | Without a match, the general public replies apply. Avoid any indication of occupancy. |
 
-Speech takes priority over sensors and time windows. For Frigate, choose an HA sensor whose state contains the current label or trained name. Only updates within 90 seconds count. For faces, also enable **Use Frigate face recognition as a hint** and list allowed trained names separated by commas. This defaults to off. A face hint alone gets a greeting without a name. There is no voice recognition. No profile opens the door.
+Speech takes priority over sensors and time windows. For Frigate, choose an HA sensor whose state contains the current label or trained name. Only updates within 90 seconds count. For faces, also enable **Use Frigate face recognition as a hint** and list allowed trained names separated by commas. This defaults to off. A face hint alone gets a greeting without a name. There is no voice recognition. No visit type opens the door.
 
 External routes default to off. Companion App push and Alexa Media Player announcements only send the visit type with a fixed title. Choose a target for each. Telegram sharing starts with the triggering utterance, or the next turn after a manual selection. Switching away stops sharing. The summary title also includes the visit type.
+
+### 💬 Custom autonomous conversation (`door_dialog`)
+
+| Field | Default | Effect and prerequisites |
+| --- | --- | --- |
+| **Doorbell** (`profile`) | No preselection | Opens the flow for this doorbell. If the list is empty, create a doorbell profile first. |
+
+### Edit conversation flow (`door_dialog_edit`)
+
+[Guide with examples](Autonomous-Door-Assistant#edit-and-test-the-flow)
+
+| Field | Default | Effect and prerequisites |
+| --- | --- | --- |
+| **First step ID** (`start`) | From the default flow | Sets where the conversation begins. |
+| **Repeat automatically and detect English** (`auto_repeat`) | On | Repeats the question after “Pardon?” and switches to English after “English please”. |
+| **Conversation steps** (`steps`) | Default flow | List of all steps with prompt, response type and destinations. |
+| **Action on submit** (`action`) | **Save** | **Test flow without devices** checks the flow without saving. **Delete custom flow and restore default** discards it. |
+| **Test from step ID (empty to start)** (`current`) | Empty | Starts the test in the middle of the flow. |
+| **Test answers** (`answer`) | Empty | One answer per line. An empty line stands for silence. |
+| **Someone is home during the test** (`presence`) | On | Tests the path with or without someone at home. |
 
 ### Choose the camera (`doorbell_camera`)
 
@@ -271,6 +304,17 @@ External routes default to off. Companion App push and Alexa Media Player announ
 | **Only these stations (empty = all open stations)** (`target_stations`) | No selection, all open local stations | Limits the overlay to selected stations. The field appears when local stations are available to select. |
 | **Push to phones (Companion app)** (`notify_targets`) | None | Sends doorbell alerts with a picture to Companion app devices, even when no HA page is open. The field appears when push destinations are available or already saved. 🌍 A push service may deliver the alert. |
 | **"Open door" button in the push** (`notify_unlock`) | Off | Adds a door-release button to the push notification. Requires a push destination and a door-release script. The action is valid only while ringing, up to three minutes. iOS requires the device to be unlocked. |
+| **Door assistant (experimental)** (`dialog_mode`) | **Off** | **Classic AI (station)** uses a station's microphone and speaker. **Autonomous (doorbell)** talks directly through a Eufy doorbell. [Autonomous door assistant](Autonomous-Door-Assistant) |
+| **Listen for Eufy rings directly** (`dialog_rings`) | Off | In autonomous mode, replaces the ring entity with the signal from the Eufy WebSocket. |
+| **Eufy WS URL** (`dialog_url`) | Empty | Address of `eufy-security-ws` using `ws://` or `wss://`, without credentials. |
+| **Eufy doorbell serial number** (`dialog_serial`) | Empty | Selects the doorbell used for the conversation. |
+| **Assist pipeline for autonomous mode** (`dialog_pipeline`) | Empty or the saved pipeline | Provides speech recognition and speech output. 🌍 Cloud services receive audio or text depending on the step. |
+| **Conversation flow (experimental)** (`dialog_flow`) | **Default** | **Custom** uses the steps from **💬 Custom autonomous conversation**. The default applies until you save your own flow. |
+| **Indoor alerts after each reply** (`dialog_targets`) | None | Selects mobile push, Echo or media players in the house. Speakers only announce when someone is home. Quiet hours apply. 🌍 Push and Echo use external services. |
+| **Presence entities** (`dialog_presence`) | None | When nobody is home, the visitor can leave a message. [Message when nobody is home](Autonomous-Door-Assistant#message-when-nobody-is-home) |
+| **Parcel placement approval sensor** (`dialog_delivery`) | Empty | Allows the drop-off location to be announced only for a delivery expected today. [Allow parcel drop-off](Autonomous-Door-Assistant#allow-parcel-drop-off) |
+| **Ask for transcript consent** (`dialog_transcript`) | Off | Saves the text only if transcripts are enabled and the visitor explicitly says yes. Only administrators can see it. |
+| **Quick replies (German)** (`dialog_replies_de`), **Quick replies (English)** (`dialog_replies_en`) | Default texts | One line per action with up to 100 characters, in this order: **I’ll be right there**, **Please leave it here** (only with delivery clearance), **Please come back tomorrow**, **I’ll take over** (not spoken). Missing lines use the default. |
 | **Delete this profile** (`delete`) | Off | Appears for an existing profile and removes that profile when you save. |
 
 ## 8. 📷 Cameras (`cameras`)
@@ -344,7 +388,7 @@ The review summarizes saved call transcripts from the last seven days on demand 
 | **Who sees which calls** (`call_log_visibility`) | **Own calls only, plus all landline calls** | Controls whether users see only their own calls or all calls. Everyone in the household always sees landline calls. Administrators can always see all calls. |
 | **Count messenger messages** (`message_stats_enabled`) | Off | Counts sent and received messages per chat and day for Telegram, WhatsApp, Signal, Matrix and Discord. Stores counts and chat names. Administrators can see these statistics. |
 | **Statistics sensors** (`stats_sensors`) | Off | Creates sensors for call time and missed calls. With message counting enabled, it also creates a sensor for today's messages. |
-| **Delete all saved entries now** (`call_log_clear`) | Off | Clears the call log and messenger message statistics once when you save. |
+| **Delete all saved entries now** (`call_log_clear`) | Off | Clears the call log, messenger message statistics and baby monitor counts once when you save. |
 
 ## 13. ✈️ Telegram (your own account) (`telegram`)
 
@@ -442,6 +486,7 @@ Create a bot in the Discord Developer Portal and invite it to your server. Enabl
 | **Approved Telegram contacts** (`contacts`) | None | Saved contacts from the latest 200 chats. An empty selection ends sharing. |
 | **Messages per contact in 10 minutes** (`limit_10min`) | 20 | 0 turns the limit off. |
 | **Messages per contact in 24 hours** (`limit_24h`) | 200 | 0 turns the limit off. |
+| **Parents’ phones (optional)** (`parent_phones`) | None | Only these phones receive the notice when a limit is reached. Without a selection, it appears for all users in Home Assistant. |
 | **Revoke all child access** (`revoke`) | Off | Ends access when you save. |
 
 ## 18. ⌚ Xplora sharing (`xplora_access`)

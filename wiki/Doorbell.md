@@ -4,7 +4,7 @@ When the doorbell rings, every open ChatAssistant station shows the camera at on
 
 ## Setup
 
-Under **Settings → Devices & services → ChatAssistant → Configure → 🚪 Doorbell → 🔔 Doorbell image & live view** you add one profile per doorbell. The wizard suggests cameras, matching ring entities and event images and says why. All fields are listed under [Settings → Doorbell](Settings#7--doorbell-image--live-view-doorbell).
+Under **Settings → Devices & services → ChatAssistant → Configure → 🚪 Door assistant → 🔔 Doorbells, operating mode and autonomous dialogue** you add one profile per doorbell. The wizard suggests cameras, matching ring entities and event images and says why. All fields are listed under [Settings → Door assistant](Settings#7--doorbells-operating-mode-and-autonomous-dialogue-doorbell).
 
 ## Overlay in the card and on every page
 
@@ -12,7 +12,7 @@ Under **Settings → Devices & services → ChatAssistant → Configure → 🚪
   Every selected connected local station opens the overlay immediately.
 * The latest event image or camera proxy appears first; go2rtc WebRTC/MSE takes
   over after the first decoded video frame.
-* ChatAssistant reuses an active Eufy stream. If the camera is idle, ringing starts the P2P stream. If the connection to the Eufy app breaks, ChatAssistant tries to reload the integration at most once every ten minutes.
+* ChatAssistant reuses an active Eufy stream. If the camera is idle, ringing starts the P2P stream. If a stream hangs, ChatAssistant restarts it once. If the connection to the Eufy app breaks, ChatAssistant tries to reload the integration at most once every ten minutes.
 * The default live source is the Home Assistant `camera.*`; go2rtc remains an
   optional advanced fast path.
 * **Open door** asks for one confirmation and then calls only the configured
@@ -33,9 +33,12 @@ Under **Settings → Devices & services → ChatAssistant → Configure → 🚪
 
 ## AI door assistant
 
-The local pilot is off by default. Set up a local Assist pipeline under **Configure → 🚪 Doorbell → 🤖 AI door assistant**. In the card, open **Settings → Doorbell** and enter only information suitable for any visitor. [Setup and visit types](Settings#visit-types)
+**🧪 Experimental** · Off by default. In the doorbell profile, **Door assistant (experimental)** sets who talks to the visitor:
 
-When the bell rings, tap **Let AI answer** on the station at the door or enable automatic answering there after 15 seconds. Keep the card open and allow microphone access and audio playback. The assistant introduces itself and never unlocks the door. You can correct the visit type above the transcript.
+* **Classic AI (station).** A station at the door talks using its microphone and speaker. The Assist pipeline, public answers and visit types are under **Configure → 🚪 Door assistant → 🤖 Classic AI assistant at the station**. [Setup and visit types](Settings#visit-types)
+* **Autonomous (doorbell).** A Eufy doorbell asks what the visitor wants. [Autonomous door assistant](Autonomous-Door-Assistant)
+
+With classic AI, tap **Let AI answer** on the station at the door when the bell rings. Or select a station in the options that takes over by itself after 15 seconds. Keep the card open there and allow microphone access and audio playback. The assistant introduces itself and never unlocks the door. You can correct the visit type above the transcript.
 
 Approved residents can intervene via Telegram with a quick reply or their own text. A photo is optional. For two-way audio, tap **Answer** on a second eligible admin station during the AI conversation. This stops the assistant and transcription. Switch between **Speak** and **Listen**.
 
@@ -48,7 +51,10 @@ Approved residents can intervene via Telegram with a quick reply or their own te
 
 **Listen** turns on camera audio. Tap **Speak** to talk to the door even before anyone rings. Tap **Stop** to turn off your microphone. Pausing or leaving the view also ends transmission.
 
-**Speak** appears on a second admin station with microphone access when the door assistant is enabled and the admin station configured for automatic takeover at the door is connected. Both stations must be allowed by the doorbell profile. Keep the card open at the door and allow audio playback. Speech plays through that station’s speaker. Its microphone stays off. An existing door conversation takes priority.
+Where your voice comes out depends on the doorbell. **Speak** only appears for administrators with microphone access.
+
+* **Eufy doorbell.** In the doorbell profile, set the Eufy provider profile, the **Eufy WS URL** and the serial number. You then speak and listen directly through the doorbell, in the camera view and when it rings. You do not need a station at the door. Turn on **Half-duplex** if there is an echo. With an Assist pipeline in the profile you also get **Quick replies**, which the doorbell reads aloud.
+* **Other doorbells.** The classic AI assistant must be enabled and the admin station selected for automatic takeover must be connected. You speak from a second admin station. Both must be allowed by the doorbell profile. Keep the card open at the door and allow audio playback. Speech plays through that station’s speaker and its microphone stays off. An existing door conversation takes priority.
 
 **Recent doorbell events** initially shows only the count. Tap the heading to expand the table. The card remembers this choice per device and doorbell. Rings appear newest first, grouped by day, with all associated push results in the same row.
 
@@ -82,9 +88,10 @@ Every accepted ring fires `chatassistant_doorbell_event` (`profile_id`, `profile
 Separate from the messenger tabs, *Configure → 🌍 Friends & remote access → Call alerts via Home Assistant services* supports automatic visitor alerts:
 
 * **Telegram Bridge (`telegram_bot`):** Sends a snapshot from `/config/chatassistant/snapshots/` on ring events (requires `allowlist_external_dirs: [/config/chatassistant]` in `configuration.yaml`) with inline buttons:
-  * `[📦 Leave package]` / `[⏳ Coming soon]` → Sends quick replies into active station call chats
-  * `[🔓 Open door]` → Fires `chatassistant_door_unlock_requested` *(requires `telegram_chat_id` to be configured for sender verification!)*
-  * `[🚫 Dismiss]` → Cancels the call
+  * `[📦 Paket ablegen]` (leave the parcel) / `[⏳ Gleich da]` (coming soon) → Sends quick replies into active station call chats
+  * `[🔓 Haustür öffnen]` (open the door) → Fires `chatassistant_door_unlock_requested` *(requires `telegram_chat_id` to be configured for sender verification!)*
+  * `[🚫 Beenden]` (end) → Cancels the call
+  * These buttons are always labeled in German.
   * Text replies in Telegram appear live in active call chats with a blue `✈️ Telegram` badge.
 * **WhatsApp & Signal Bridges (`notify.whatsapp` / `notify.signal`):** Send visitor snapshots and notifications to configured recipients.
 

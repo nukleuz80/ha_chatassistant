@@ -81,7 +81,7 @@ Local calls need no router changes. Room-code calls use a public signaling broke
 ## Live Captions Don't Appear or Firefox Doesn't Support Browser STT
 
 * **Firefox:** Does not support the browser Web Speech API (`browser`). Set up a Home Assistant STT integration (e.g. Whisper or Home Assistant Cloud) and set transcription mode to `auto` or `ha`.
-* **Consent:** Live captions only transcribe speakers who explicitly consented when **Mitschreiben (`CC`)** was requested.
+* **Consent:** Live captions only transcribe speakers who explicitly consented when **Transcribe (captions)** was requested.
 
 ## Can WhatsApp or Signal ban or sign out my number?
 

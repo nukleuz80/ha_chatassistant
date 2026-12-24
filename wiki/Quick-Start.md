@@ -50,7 +50,7 @@ Use `layout: tile` for a compact single-row card on main dashboards, or `layout:
 | Incoming Call (Desktop) | Incoming Call (Mobile) |
 | :---: | :---: |
 | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_incoming_call_desktop.png" alt="Incoming video call on desktop with buttons to answer and decline" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_incoming_call_mobile.png" alt="Incoming video call on a phone" width="240"> |
-| <sub>Answer with video or audio only, decline, or send a quick reply</sub> | <sub>The same buttons stacked within easy reach of your thumb</sub> |
+| <sub>Answer with video or audio only, or decline</sub> | <sub>The same buttons stacked within easy reach of your thumb</sub> |
 
 | Active Call / Conference (Desktop) | Active Call / Conference (Mobile) |
 | :---: | :---: |
