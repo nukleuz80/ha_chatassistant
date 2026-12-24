@@ -24,7 +24,7 @@ Bild und Ton laufen direkt zwischen den Geräten. Nach Standby oder Neuladen ver
 - **Aktiv** oben rechts heißt: Kamera, Mikrofon und Geräuscherkennung laufen. Bei **Pausiert** tippe auf **Geräuscherkennung aktivieren**.
 - **Der Balken** zeigt, wie laut das Mikrofon den Raum gerade hört. Darunter stehen die Geräusche, auf die das Babyphone achtet.
 - **Das Auge** im Bild blendet nur die Vorschau aus. Die Kamera läuft für die Elterngeräte weiter.
-- **Technische Details** enthält die Mikrofoneinstellungen des Browsers für die Fehlersuche.
+- **Technische Details** zeigt mit einem farbigen Punkt, ob das Erkennungsmodell läuft: Grün läuft, Gelb lädt oder pausiert, Rot ist nicht verfügbar. Darunter stehen die Mikrofoneinstellungen, soweit der Browser sie verrät.
 
 ### Beim nächsten Mal: ein Tipp genügt
 
@@ -120,7 +120,7 @@ Unter **Feineinstellungen → Einschlafmusik** wählst du eine von drei Quellen:
 | **Eigene Musik** | Ein Titel oder ein Ordner aus den Medien von Home Assistant | Gerät im Kinderzimmer |
 | **Lautsprecher** | Alles, was der Lautsprecher in Home Assistant abspielen kann, z. B. eine Spotify-Playlist | Gewählter Lautsprecher |
 
-Mit **Mit dem Babyphone starten** beginnt die Musik von selbst. Sonst tippst du im laufenden Babyphone auf **Musik starten**. Die Auswahl merkt sich das Gerät.
+Unter **Musik automatisch starten** wählst du, ob sie **mit dem Babyphone** oder erst **mit dem Bildschirmschoner** beginnt. Tippst du auf den Bildschirm, spielt sie weiter. Ist der Timer abgelaufen oder hast du die Musik gestoppt, bleibt sie aus, bis du den Bildschirmschoner selbst startest. Bei **Aus** tippst du im laufenden Babyphone auf **Musik starten**. Die Auswahl merkt sich das Gerät.
 
 ### Schlaflieder und Klänge
 

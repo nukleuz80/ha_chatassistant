@@ -661,4 +661,5 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Statistics** | Baby monitor and sound guard in the statistics: running time, alarms per sound, outages (#554) | Integration, card | ✅ Done `v1.0.0-rc.35` |
 | **P2 – Bug** | Eufy doorbell: if the stream has already ended by itself before it is stopped, the live view now still restarts | Integration | ✅ Done `v1.0.0-rc.36` |
 | **P2 – Design** | Running baby monitor view in the style of doorbell and chats: status, preview, microphone level, device list, round stop button | Card | ✅ Done `v1.0.0-rc.36` |
-| **P2 – Design** | Baby monitor view: detection model with a green dot and plain text instead of just "YAMNet", microphone values without question marks (Safari does not report all of them), portrait preview without black bars | Card | ⏳ Open |
+| **P2 – Design** | Baby monitor view: detection model with a green dot and plain text instead of just "YAMNet", microphone values without question marks (Safari does not report all of them), portrait preview without black bars | Card | 🔵 In progress |
+| **P2 – Feature** | Baby monitor: start the music together with the screensaver, as a choice of "off / with the baby monitor / with the screensaver" | Card | 🔵 In progress |

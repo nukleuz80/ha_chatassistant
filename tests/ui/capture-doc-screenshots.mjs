@@ -396,7 +396,8 @@ const scenes = {
       await page.click(inDialog('[data-media-list] button'));
       await page.waitForSelector(inDialog('[data-media-list] button:nth-of-type(3)'));
       await page.click(inDialog('[data-media-list] button:nth-of-type(2)'));
-      for (const name of ['music', 'shuffle', 'repeat', 'duck']) {
+      await page.select(inDialog('[name="music"]'), 'saver');
+      for (const name of ['shuffle', 'repeat', 'duck']) {
         const toggle = inDialog(`[name="${name}"]`);
         if (!await page.$eval(toggle, (el) => el.checked)) await page.click(toggle);
       }
