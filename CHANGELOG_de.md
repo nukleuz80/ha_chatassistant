@@ -5,6 +5,20 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.1] - 2026-12-25
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Erlaubte Bereiche je Benutzer:** Lege als Administrator fest, was ein Benutzer in ChatAssistant nutzen darf, zum Beispiel nur Chat und Xplora. Alles andere verschwindet aus der Karte und wird auch von Home Assistant abgelehnt. Du findest es unter **Konfigurieren → Datenschutz & Statistik → Erlaubte Bereiche je Benutzer**. Ohne Eintrag bleibt alles wie bisher.
+- **Neue Motive und Schlaflieder fürs Babyphone:** Sechs Bildschirmschoner (Igelfamilie, Kätzchen, Koalas, Segelboot, Pinguine, Einhorn), fünf Lieder und die Klänge Grillen, Katzenschnurren und Zugfahrt.
+
+### ⚠️ Gut zu wissen
+- Die Bereiche gelten nur für ChatAssistant, nicht für Entitäten, Kameras und Dashboards von Home Assistant selbst.
+- Meldungen von Babyphone und Türklingel mit Kamera gehen weiter an alle Handys, die du dort ausgewählt hast.
+
+---
+
 ## [1.1.0-beta.9] - 2026-12-24
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

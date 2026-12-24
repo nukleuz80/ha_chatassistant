@@ -5,6 +5,20 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.1] - 2026-12-25
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Allowed areas per user:** As an administrator, decide what a user may use in ChatAssistant, for example only chat and Xplora. Everything else disappears from the card and is also refused by Home Assistant. Find it under **Configure → Privacy & statistics → Allowed areas per user**. Without an entry, everything stays as it was.
+- **New scenes and lullabies for the baby monitor:** Six screensavers (hedgehog family, kitten, koalas, sailboat, penguins, unicorn), five songs and the sounds crickets, purring cat and train ride.
+
+### ⚠️ Good to know
+- The areas only apply to ChatAssistant, not to entities, cameras and dashboards of Home Assistant itself.
+- Notifications from the baby monitor and from doorbells with a camera still go to all phones you selected there.
+
+---
+
 ## [1.1.0-beta.9] - 2026-12-24
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.

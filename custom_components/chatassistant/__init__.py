@@ -171,6 +171,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     manager: SessionManager = hass.data[DOMAIN]["session_manager"]
     hub: MessengerHub = hass.data[DOMAIN]["messenger_hub"]
     transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
+    # Before any command can use the runtime data
+    await manager.access.async_update(
+        {**entry.data, **entry.options}.get(CONF_USER_AREAS)
+    )
     entry.runtime_data = ChatAssistantRuntimeData(
         session_manager=manager,
         stt_bridge=hass.data[DOMAIN]["stt_bridge"],
@@ -190,7 +194,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     try:
         if not manager.phone.phonebook.loaded:
             await manager.phone.phonebook.async_load()
-        await manager.access.async_update(options.get(CONF_USER_AREAS))
         manager.update_config(options)
         await manager.call_log.async_load()
         await manager.door_signs.async_start()
