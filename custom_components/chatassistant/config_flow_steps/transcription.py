@@ -353,6 +353,7 @@ class TranscriptionOptionsMixin(_OptionsBase):
                 )
                 if manager is not None:
                     await manager.call_log.async_clear()
+                    await manager.babyphones.clear_statistics()
                 hub = (
                     runtime_data.messenger_hub
                     if runtime_data is not None

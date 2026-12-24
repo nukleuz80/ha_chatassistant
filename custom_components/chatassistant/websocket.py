@@ -237,6 +237,35 @@ async def ws_babyphone_server(
     connection.send_result(msg["id"], result)
 
 
+@websocket_command(
+    {
+        vol.Required("type"): "chatassistant/babyphone_stats/list",
+        vol.Required("station_id"): cv.string,
+    }
+)
+@async_response
+@_require_station("station_id")
+async def ws_babyphone_stats_list(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return local daily counts visible to this station and account."""
+    result = await _get_manager(hass).babyphones.statistics(
+        msg["station_id"], connection.user.id, connection.user.is_admin
+    )
+    connection.send_result(msg["id"], result)
+
+
+@websocket_command({vol.Required("type"): "chatassistant/babyphone_stats/clear"})
+@require_admin
+@async_response
+async def ws_babyphone_stats_clear(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Clear the complete monitor history, including current session counters."""
+    removed = await _get_manager(hass).babyphones.clear_statistics()
+    connection.send_result(msg["id"], {"removed": removed})
+
+
 def async_setup_websocket(hass: HomeAssistant) -> None:
     """Register all ChatAssistant WebSocket commands."""
     hass.http.register_view(BabyphoneStreamView(hass))
@@ -260,6 +289,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_babyphone,
         ws_babyphone_music,
         ws_babyphone_server,
+        ws_babyphone_stats_list,
+        ws_babyphone_stats_clear,
         ws_call_offer,
         ws_renegotiate,
         ws_screen_share,

@@ -596,6 +596,9 @@ async def test_frigate(hass: HomeAssistant, hass_ws_client: Any, mode: str) -> N
     hass.states.async_set(sensor, "off")
     hass.states.async_set(sensor, "on")
     await hass.async_block_till_done()
+    stats = await manager.babyphones.statistics("st_b", "", True)
+    row = stats["days"][dt_util.now().date().isoformat()]["st_a"]
+    assert row["alarms"] == {"baby": 1}
     assert len(calls) == 1
     await hass.services.async_call(
         "chatassistant",
@@ -778,7 +781,7 @@ async def test_learning(
     diag = (await async_get_config_entry_diagnostics(hass, entry))["babyphone"]
     assert diag["cry"] == 2 and diag["false_alarm"] == 1
     assert diag["last_training"] and diag["result"] == "accepted"
-    assert set(diag) == {"cry", "false_alarm", "last_training", "result"}
+    assert set(diag) == {"cry", "false_alarm", "last_training", "result", "stats"}
     weights = (await command(a, "weights", token=token))["weights"]
     assert len(weights["kernel"]) == 1024
     assert await command(a, "missed", token=token)

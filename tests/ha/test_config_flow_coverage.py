@@ -229,6 +229,7 @@ async def test_options_phone_ai_review_and_media_steps(hass: HomeAssistant) -> N
     mgr.phone.phonebook.enabled = True
     mgr.phone.phonebook.status.return_value = {"error": "", "count": 12}
     mgr.call_log.async_clear = AsyncMock()
+    mgr.babyphones.clear_statistics = AsyncMock()
     for m in ("snapshots", "transcripts", "archive", "direct_chats"):
         setattr(mgr, f"async_clear_{m}", AsyncMock())
     hub = MagicMock()
@@ -321,6 +322,7 @@ async def test_options_phone_ai_review_and_media_steps(hass: HomeAssistant) -> N
     )
     assert st_ok["type"] is FlowResultType.CREATE_ENTRY
     mgr.call_log.async_clear.assert_awaited_once()
+    mgr.babyphones.clear_statistics.assert_awaited_once()
     hub.stats.async_clear.assert_awaited_once()
 
     pr_form = await _open_step(hass, entry.entry_id, "privacy")

@@ -1035,7 +1035,7 @@
           "call_log_visibility": "Everyone in the household always sees landline calls. Administrators always see all calls.",
           "message_stats_enabled": "Counts received and sent messages per chat and day from now on (Telegram, WhatsApp, Signal, Matrix, Discord). Only numbers and chat names are stored, never text. Shown to administrators in the statistics tab.",
           "stats_sensors": "Adds sensors to the hub device: talk time today and this month, missed calls today and, with the counter, messages today. For dashboards and automations.",
-          "call_log_clear": "Deletes the whole call log and all messenger counters once when saving. Cannot be undone."
+          "call_log_clear": "Deletes the whole call log and all messenger and baby monitor counters once when saving. Cannot be undone."
         }
       },
       "privacy": {
