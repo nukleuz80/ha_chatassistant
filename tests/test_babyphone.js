@@ -2055,6 +2055,44 @@ test('library playlist resolves each track again on repeat, fades and stops only
   assert.deepEqual(states.map(s => s[0]), [true, false]);
 });
 
+test('own music and videos drop their signed address as soon as the connection is lost', async () => {
+  // After a restart, HA would count another request with the old one as a failed login.
+  const { music, played } = sleepPlayback({ source: 'library', libraryId: tracks[0].media_content_id, volume: 20, repeat: true });
+  await music.play();
+  const { audio } = music.source;
+  assert.match(audio.src, /signature=/);
+
+  const made = [];
+  const stage = { children: [], append(e) { this.children.push(e); } };
+  const { CaBabyphone, CaBabyScreensaver, caPlayPictures } = load({
+    document: { createElement: () => {
+      const e = {
+        tagName: 'VIDEO', load() {}, removeAttribute(name) { delete this[name]; },
+        remove() { stage.children = stage.children.filter(c => c !== e); },
+        set src(url) { Object.defineProperty(e, 'src', { value: url, configurable: true }); setImmediate(() => e.onloadeddata()); },
+      };
+      made.push(e);
+      return e;
+    } },
+  });
+  const card = { _stationId: 'source', _hass: {
+    connection: new EventTarget(), callWS: async () => ({ url: '/media/long.mp4?signature=1', mime_type: 'video/mp4' }),
+  } };
+  const saver = Object.assign(Object.create(CaBabyScreensaver.prototype), {
+    panel: {}, music, endScene: caPlayPictures(card, { imageId: 'long.mp4', imageFolder: false }, stage),
+  });
+  for (let i = 0; i < 3; i++) await new Promise(resolve => { setImmediate(resolve); });
+  assert.match(stage.children[0].src, /signature=/);
+
+  const monitor = new CaBabyphone(card);
+  monitor.panel = () => ({ close() {}, querySelector: () => ({}) });
+  monitor.open({ token: 'live', saver }, '');
+  card._hass.connection.dispatchEvent(new Event('disconnected'));
+  assert.deepEqual([audio.paused, audio.src, music.active], [true, undefined, false]);
+  assert.deepEqual([stage.children.length, made[0].src], [0, undefined]);
+  assert.equal(played.length, 1);
+});
+
 test('shuffle plays each audio file once and late signed URLs cannot restart a closed sender', async () => {
   const settings = { source: 'library', libraryId: folder.media_content_id, folder: true, volume: 20, shuffle: true };
   const { music, calls } = sleepPlayback(settings, { Math: { floor: Math.floor, random: () => 0 } });

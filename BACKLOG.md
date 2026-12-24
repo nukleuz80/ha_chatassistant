@@ -616,7 +616,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2** | Baby monitor: your own sleep music from an HA media folder or on an HA speaker/Spotify (Codex #509/PR #511) | Codex | ✅ Done `v1.0.0-rc.24` |
 | **P2** | Baby monitor app 0.2.0: camera entity instead of URL, recipients by name, autostart (Codex #510/PR #512) | Codex | ✅ Done `v1.0.0-rc.24` |
 | **P3 – Security** | Child messenger: send-limit notice by push to parent phones only (Codex #516/PR #518) | Codex | ✅ Done `v1.0.0-rc.24` |
-| **P3 – Feature** | Reset statistics ("Count from today"): a button in the "Statistics" tab only moves the starting point for call statistics and messenger counters, the call list is kept, can be undone (22.12.; after 1.0.0) | Card, call log | 📋 Planned |
+| **P3 – Feature** | Reset statistics ("Count from today"): a button in the "Statistics" tab only moves the starting point for call statistics and messenger counters, the call list is kept, can be undone, only for the person themselves; also covers the baby monitor numbers (22.12.) | Card, call log | 🔵 In progress |
 | **P3** | Help text for "Delete all saved entries now" (`call_log_clear`) only mentions the call log, but the messenger counters are deleted too (22.12.) | Texts | ✅ Done `v1.0.0-rc.25` |
 | **P1 – Usability** | Door assistant: all settings bundled in the integration options, status in the card (#524/#528) | Options + Card | ✅ Done `v1.0.0-rc.25` |
 | **P1 – Bug** | iPhone: sleep music (sound/own music) stays silent while the button shows "Stop music" with no message. Suspected: output to the earpiece while the mic is on, or a suspended AudioContext without `resume()` in the tap. Changing the source only applies after restarting the baby monitor; auto-start with the screensaver too (Jan, 22.12.) | Card | ✅ Done `v1.0.0-rc.25` |
@@ -646,7 +646,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Bug** | Two flaky CI tests: options menu by account language and phone transfer | Tests | ✅ Done `v1.0.0-rc.34` |
 | **P2 – Idea** | After 1.0.0: SIP and ESP32 devices as stations (SIP doorbell, desk phone, ESP32 intercom), so that calls ring without an open dashboard. No PBX of our own | Telephony | 💡 Idea |
 | **P1 – Bug** | After an HA restart, an open card keeps using old signed URLs (chat pictures, media, doorbell snapshots): HA reports invalid login attempts, and with IP banning enabled the user's own device could be banned. Drop the URLs on reconnect and after expiry; before 1.0.0 | Card | ✅ Done `v1.0.0-rc.34` |
-| **P3 – Bug** | Remainder: a long song or single video in the baby monitor that is playing and not fully loaded during an HA restart can request the old URL once; after 1.0.0 | Card | 📋 Planned |
+| **P3 – Bug** | Remainder: a long song or single video in the baby monitor that is playing and not fully loaded during an HA restart can request the old URL once. Checked: does not happen, music and video already end when the connection is lost; covered by a test | Card | 🔵 In progress |
 | **P1 – Idea** | Baby monitor: camera picture-in-picture on the screensaver | Card | 📋 Planned |
 | **P2 – Idea** | Baby monitor: show the screensaver controls as soon as the mouse moves | Card | ✅ Done `v1.0.0-rc.33` |
 | **P1 – Bug** | Unread number is missing with the Custom Sidebar plugin and too low after reading on the phone (#562) | Card, messengers | ✅ Done `v1.0.0-rc.32` |
