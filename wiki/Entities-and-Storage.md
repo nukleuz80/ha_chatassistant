@@ -59,6 +59,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 | :--- | :--- | :--- |
 | `/config/chatassistant/snapshots/` | Visitor snapshots (`snap_*.jpg`) | Max **50 files** (max 5 MB each), 14 days by default |
 | `/config/chatassistant/call_media/` | In-call chat videos & voice clips, messages left at the door | Max 20 MB; available for **24 hours**, then the next cleanup deletes the file (every 6 hours and at startup) |
+| `/config/chatassistant/door_messages/` | Voice messages from visitors of the QR doorbell | Max **50 messages** (max 1 MB/file), same period as the call log |
 | `/config/chatassistant/transcripts/` | Saved call transcripts (`call_*.txt`) | Max **200 files**, 30 days by default |
 | `/config/chatassistant/ringtones/` | Uploaded custom ringtones | Max **40 files** (max 3 MB each) |
 
@@ -76,6 +77,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 * `chatassistant.babyphone_receivers` – Phones selected for baby monitor alerts
 * `chatassistant.door` – Settings and public texts of the classic door assistant
 * `chatassistant.door_flows` – Custom conversation flows of the autonomous door assistant
+* `chatassistant.door_signs` – signs of the QR doorbell with their codes, and messages left
 * `chatassistant.bridges` – Family groups with members and approvals
 * `chatassistant.translations` – Live translation cache
 * `chatassistant.scheduled` – Scheduled messenger messages (persists across restarts)
@@ -94,6 +96,8 @@ Media, ringtones and the phone proxy require Home Assistant authentication and t
 
 * `/chatassistant_card/chatassistant-card.js` – Bundled Lovelace card
 * `/api/chatassistant/snapshot/{filename}` – Visitor snapshots
+* `/api/chatassistant/door/{code}` & `/api/chatassistant/door/{code}/{action}` – page of the QR doorbell, **without login**. Without a sign it always answers "not found".
+* `/api/chatassistant/door_message/{message_id}` – voice messages from visitors, login required
 * `/api/chatassistant/call_media` & `/api/chatassistant/call_media/{media_id}` – In-call chat media
 * `/api/chatassistant/messenger/media/{module}/{chat_id}/{message_id}` & `/api/chatassistant/messenger/upload/{module}/{chat_id}` – Messenger media
 * `/api/chatassistant/ringtones` & `/api/chatassistant/ringtones/{tone_id}` – Custom ringtones

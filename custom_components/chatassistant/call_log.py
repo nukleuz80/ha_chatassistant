@@ -404,8 +404,8 @@ class CallLog:
         for record in self._records:
             if since and record.get("started", 0) < since:
                 break
-            # The landline belongs to the household: everyone sees its calls
-            if everything or record.get("kind") == "phone" or any(
+            # Landline and door belong to the household: everyone sees them
+            if everything or record.get("kind") in ("phone", "door_sign") or any(
                 not p.get("remote")
                 and ((station_id and p["id"] == station_id) or (user_id and p.get("user_id") == user_id))
                 for p in record["participants"]
@@ -466,6 +466,49 @@ class CallLog:
             "transcript_lines": call.transcript_lines,
         }
         self._records.insert(0, record)
+        self.prune(now)
+        self._save()
+
+    def add_door_sign(
+        self,
+        name: str,
+        started: float,
+        answered: float | None,
+        station_id: str | None,
+        declined: bool,
+        mode: str,
+    ) -> None:
+        """A visitor rang through a QR door sign. No address is kept."""
+        if not self.enabled:
+            return
+        now = time.time()
+        participants = [
+            {
+                "id": "ext:door_sign", "name": name, "user_id": None, "friend_id": None,
+                "remote": True, "joined": started, "left": now, "answered": answered is not None,
+            }
+        ]
+        if station_id:
+            participants.append(
+                {
+                    "id": station_id, "name": self._station_name(station_id),
+                    "user_id": self._station_user(station_id), "friend_id": None,
+                    "remote": False, "joined": answered or started, "left": now,
+                    "answered": answered is not None,
+                }
+            )
+        status = "answered" if answered else "declined" if declined else "missed"
+        self._records.insert(
+            0,
+            {
+                "id": uuid.uuid4().hex[:12], "kind": "door_sign", "started": started,
+                "answered": answered, "ended": now, "mode": mode, "caller": "ext:door_sign",
+                "status": status, "reason": "declined" if status == "declined" else None,
+                "participants": participants, "source": "door_sign",
+                "ring_s": round((answered or now) - started, 1),
+                "talk_s": round(now - answered, 1) if answered else 0,
+            },
+        )
         self.prune(now)
         self._save()
 

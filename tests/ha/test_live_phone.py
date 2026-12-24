@@ -43,16 +43,19 @@ class FakeAmi:
         self.writers: list[asyncio.StreamWriter] = []
         self.server: asyncio.base_events.Server | None = None
         self.port = 0
+        self.stopping = False
 
     async def start(self) -> None:
         self.server = await asyncio.start_server(self._client, "127.0.0.1", 0)
         self.port = self.server.sockets[0].getsockname()[1]
 
     async def stop(self) -> None:
+        self.stopping = True
+        if self.server is not None:
+            self.server.close()
         for writer in self.writers:
             writer.close()
         if self.server is not None:
-            self.server.close()
             await self.server.wait_closed()
 
     @staticmethod
@@ -60,6 +63,10 @@ class FakeAmi:
         return ("".join(f"{k}: {v}\r\n" for k, v in fields.items()) + "\r\n").encode()
 
     async def _client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if self.stopping:
+            # Connected while the server stops: nobody else would close it.
+            writer.close()
+            return
         writer.write(b"Asterisk Call Manager/9.0.0\r\n")
         self.writers.append(writer)
         msg: dict[str, str] = {}

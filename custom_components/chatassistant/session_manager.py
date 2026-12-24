@@ -116,6 +116,7 @@ from .const import (
     TURN_CREDENTIAL_TTL,
 )
 from .direct_chat_store import DirectChatStore
+from .door_sign import DoorSigns
 from .doorbell import DoorbellManager, DoorbellProfile
 from .friend_conference import FriendConference
 from .friend_manager import FriendsMixin
@@ -322,6 +323,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._conference_users: dict[str, dict[str, set[str]]] = {}
         self._conferences_without_verified_consent: set[str] = set()
         self.babyphones = Babyphones(self)
+        self.door_signs = DoorSigns(hass, self)
         self.tablets = TabletWake(self)
         self.doorbells.on_question = self.tablets.doorbell
         self.stations = StationRegistry(self)
@@ -1391,6 +1393,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         if self._asymmetric_poll_task and not self._asymmetric_poll_task.done():
             self._asymmetric_poll_task.cancel()
         self._asymmetric_poll_task = None
+        await self.door_signs.async_stop()
         self.push.async_stop()
         self.tablets.async_stop()
         self.quiet.async_stop()

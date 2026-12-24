@@ -85,6 +85,7 @@ from .ws.calls import (
     ws_subscribe_events,
 )
 from .ws.common import _get_manager, _get_stt_bridge, _require_station
+from .ws.door_sign import COMMANDS as DOOR_SIGN_COMMANDS
 from .ws.error_report import ws_error_report
 from .ws.friends import (
     ws_conference_decline_friend,
@@ -292,6 +293,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_babyphone_server,
         ws_babyphone_stats_list,
         ws_babyphone_stats_clear,
+        *DOOR_SIGN_COMMANDS,
         ws_call_offer,
         ws_renegotiate,
         ws_screen_share,

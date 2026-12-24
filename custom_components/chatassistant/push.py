@@ -424,6 +424,54 @@ class PushNotifier:
                 urgent=False,
             )
 
+    # ------------------------------------------------------------ door sign
+    @callback
+    def door_sign_ringing(self, key: str, name: str, stations: set[str]) -> None:
+        """A visitor rings by QR code. The push only opens the card."""
+        if not self.enabled or PUSH_EVENT_INCOMING not in self.events:
+            return
+        phones = [t for t in phone_targets(self._hass) if t.service in self.targets]
+        self._phone_active[key] = _Active(key, "", phones)
+        silent = self._manager.quiet.all_quiet(stations)
+        if self._manager.anonymize_notifications:
+            name = home_text(self._hass, "door_sign_visitor")
+        for phone in phones:
+            self._send(
+                phone,
+                title=f"🔔 {name}",
+                message=home_text(self._hass, "door_sign_ring"),
+                tag=f"door_sign_{key}",
+                actions=[],
+                urgent=not silent,
+                silent=silent,
+            )
+
+    @callback
+    def door_sign_done(self, key: str) -> None:
+        """Answered or over: clear the push."""
+        if active := self._phone_active.pop(key, None):
+            for phone in active.targets:
+                self._clear(phone, f"door_sign_{key}")
+
+    @callback
+    def door_sign_message(self, name: str, text: str) -> None:
+        """A visitor left a message."""
+        if not self.enabled:
+            return
+        hidden = self._manager.anonymize_notifications
+        title = home_text(self._hass, "door_sign_visitor") if hidden else name
+        message = home_text(self._hass, "door_sign_message", name=title)
+        if text and not hidden:
+            # The quotes also keep words like "clear_notification" from being
+            # read as a command by the Android app.
+            message = f"„{text}“"
+        for phone in phone_targets(self._hass):
+            if phone.service in self.targets:
+                self._send(
+                    phone, title=f"✉️ {title}", message=message,
+                    tag=f"door_sign_message_{secrets.token_hex(4)}", actions=[], urgent=False,
+                )
+
     # --------------------------------------------------------------- replies
     async def _async_on_action(self, event: Event) -> None:
         action = str(event.data.get("action") or "")

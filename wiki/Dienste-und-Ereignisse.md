@@ -433,6 +433,13 @@ Ausgelöst, wenn jemand in Telegram auf `[🔓 Haustür öffnen]` (`/ca_door`) t
 - `action: ring` bei echtem Klingeln, `test_ring` beim Testklingeln. Felder sind `profile_id`, `profile_name`, `adapter`, `ring_entity`, `camera_entity`, `stations` und `push_targets`.
 - `action: push` meldet einen Sendeversuch je Ziel. Felder sind `profile_id`, `profile_name`, `target`, `result`, `error` und `test`. Eine erfolgreiche Übergabe bedeutet, dass Home Assistant den Versandauftrag angenommen hat.
 
+### `chatassistant_door_sign_event`
+
+Meldet Besuche über die QR-Klingel. `action` ist `ring`, `answered`, `missed` oder `message`. Weitere Felder sind `sign_id` und `sign_name`. Texte und Daten des Besuchers stehen nicht darin.
+
+> [!IMPORTANT]
+> Jeder mit dem Code kann dieses Ereignis auslösen, auch von weit weg. Öffne damit keine Tür.
+
 ### `chatassistant_door_step` und `chatassistant_door_decision`
 
 Melden den Fortschritt des autonomen Türassistenten und offene Rückfragen ans Haus. Felder und eine Beispielautomation stehen unter [Autonomer Türassistent](Autonomer-Türassistent#ereignisse-und-rückfrage-ans-haus).

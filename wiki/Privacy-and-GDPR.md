@@ -22,6 +22,7 @@ Full overview of ChatAssistant's **GDPR Privacy Policy**, technical **URL obfusc
 | [Local link previews](Messenger-Modules#local-link-previews) | Home Assistant contacts the public site directly while you type and when a message comes into view. Images also go through Home Assistant. Home network addresses are skipped. | on |
 | Classic AI door assistant | With local processing, speech and replies stay in the home. Approved Telegram chats receive the transcript and optionally a photo. Push and Echo can share the visit type. | off |
 | Autonomous door assistant | Speech and replies go to the selected Assist pipeline, which means outside your home with cloud services. Mobile push contains what the visitor said and, after explicit consent, a message they left. | off |
+| QR doorbell | Your Home Assistant address is in the QR code. After acceptance visitors can see the IP address of the station, with your own TURN server only that server's address. Mobile push contains the text of messages left. | off |
 | Xplora watch | Messages, media and synced changes to Xplora | Only when used |
 | Read receipts and typing indicators | Whether you have read a chat or are typing | off |
 | Room code | Room code, name, IP address, the Home Assistant address you opened, quick replies and any shared captions to 0.peerjs.com. The other person can learn your IP address. | only when used |

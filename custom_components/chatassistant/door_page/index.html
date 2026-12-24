@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>{{name}}</title>
+<style nonce="{{nonce}}">
+  :root { color-scheme: light dark; --bg: #f4f6f8; --card: #fff; --text: #1b1f24; --sub: #57606a; --main: #0277bd; --on: #fff; --line: #c5ccd3; --end: #b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111418; --card: #1c2127; --text: #eef1f4; --sub: #a9b3bd; --main: #4fc3f7; --on: #06222f; --line: #46505a; --end: #ffb4ab; } }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--bg); color: var(--text); font: 17px/1.45 system-ui, sans-serif; }
+  main { width: 100%; max-width: 420px; background: var(--card); border-radius: 20px; padding: 24px; text-align: center; }
+  h1 { margin: 0 0 12px; font-size: 1.5rem; overflow-wrap: anywhere; }
+  p { margin: 12px 0; }
+  .sub, small { color: var(--sub); }
+  small { display: block; margin-top: 20px; font-size: .82rem; text-align: left; }
+  button { width: 100%; min-height: 52px; margin-top: 10px; border: 1px solid var(--line); border-radius: 26px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+  button.main { border: 0; background: var(--main); color: var(--on); }
+  button.end { border-color: var(--end); color: var(--end); }
+  button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
+  button:disabled { opacity: .5; cursor: default; }
+  label.check { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; }
+  input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--main); }
+  textarea { width: 100%; min-height: 96px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: inherit; font: inherit; }
+  video { width: 100%; max-height: 50vh; border-radius: 14px; background: #000; }
+</style>
+</head>
+<body>
+<main>
+  <h1>{{name}}</h1>
+  <p id="status" role="status"></p>
+  <p id="hint" class="sub" hidden></p>
+  <video id="remote" autoplay playsinline hidden></video>
+  <video id="local" autoplay playsinline muted hidden></video>
+  <section id="start">
+    <label class="check"><input type="checkbox" id="camera" checked><span data-t="camera"></span></label>
+    <button id="ring" class="main" data-t="ring"></button>
+    <small data-t="privacy"></small>
+  </section>
+  <button id="leave" class="end" hidden></button>
+  <section id="note" hidden>
+    <textarea id="text" maxlength="500"></textarea>
+    <button id="send" class="main" data-t="send"></button>
+    <button id="voice"></button>
+  </section>
+</main>
+<script nonce="{{nonce}}">
+'use strict';
+const TEXTS = {
+  de: {
+    camera: 'Mit Kamera', ring: 'Klingeln', send: 'Nachricht senden', record: 'Sprachnachricht aufnehmen', stop: 'Aufnahme beenden und senden',
+    privacy: 'Beim Klingeln werden dein Ton und, wenn du möchtest, dein Bild erst nach dem Annehmen verschlüsselt an den Haushalt übertragen. Dabei werden Verbindungsdaten wie deine IP-Adresse verwendet. Gespräche werden hier nicht aufgezeichnet. Klingelzeit und hinterlassene Nachrichten speichert der Haushalt.',
+    ready: 'Tippe auf „Klingeln“.', ringing: 'Es klingelt …', connecting: 'Verbindung wird aufgebaut …', talking: 'Verbunden',
+    unavailable: 'Gerade ist niemand erreichbar. Du kannst eine kurze Nachricht hinterlassen.', ended: 'Das Gespräch ist beendet.', sent: 'Danke, deine Nachricht wurde gesendet.',
+    limit: 'Gerade ist kein Klingeln möglich. Bitte versuche es später noch einmal.', failed: 'Das hat nicht geklappt. Bitte versuche es noch einmal.',
+    audioOnly: 'Ohne Kamera. Der Ton funktioniert.', noMic: 'Kein Mikrofon. Du kannst trotzdem klingeln und zuhören. Zum Sprechen erlaube das Mikrofon in den Einstellungen deines Browsers für diese Seite und lade sie neu.',
+    cancel: 'Abbrechen', hangup: 'Auflegen', message: 'Deine Nachricht',
+  },
+  en: {
+    camera: 'With camera', ring: 'Ring', send: 'Send message', record: 'Record voice message', stop: 'Stop and send recording',
+    privacy: 'When you ring, your sound and, if you like, your picture are sent encrypted to the household, only after somebody accepts. This uses connection data such as your IP address. Calls are not recorded here. The household stores the time of the ring and any message you leave.',
+    ready: 'Tap “Ring”.', ringing: 'Ringing …', connecting: 'Connecting …', talking: 'Connected',
+    unavailable: 'Nobody is available right now. You can leave a short message.', ended: 'The call has ended.', sent: 'Thank you, your message has been sent.',
+    limit: 'Ringing is not possible right now. Please try again later.', failed: 'That did not work. Please try again.',
+    audioOnly: 'Without camera. Sound works.', noMic: 'No microphone. You can still ring and listen. To talk, allow the microphone for this page in your browser settings and reload.',
+    cancel: 'Cancel', hangup: 'Hang up', message: 'Your message',
+  },
+};
+const lang = (navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en';
+const t = TEXTS[lang];
+const $ = (id) => document.getElementById(id);
+document.documentElement.lang = lang;
+document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t[el.dataset.t]; });
+$('text').placeholder = t.message;
+$('text').setAttribute('aria-label', t.message);
+$('voice').textContent = t.record;
+
+let visit = '';
+let stream = null;
+let pc = null;
+let timer = null;
+let recorder = null;
+
+const show = (id, on) => { $(id).hidden = !on; };
+const say = (key) => { $('status').textContent = t[key]; };
+const hint = (key) => { $('hint').textContent = key ? t[key] : ''; show('hint', Boolean(key)); };
+say('ready');
+
+async function post(action, body, type = 'application/json') {
+  const response = await fetch(`${location.pathname.replace(/\/$/, '')}/${action}`, {
+    method: 'POST', credentials: 'omit', cache: 'no-store', keepalive: action === 'leave',
+    headers: { 'Content-Type': type, ...(visit ? { 'X-Visit': visit } : {}) },
+    body: type === 'application/json' ? JSON.stringify(body || {}) : body,
+  });
+  if (!response.ok) throw Object.assign(new Error(), { status: response.status });
+  return response.json();
+}
+
+async function media(camera) {
+  const get = (constraints) => navigator.mediaDevices.getUserMedia(constraints);
+  if (camera) {
+    try { stream = await get({ audio: true, video: { facingMode: 'user' } }); hint(''); return 'video'; } catch { /* sound only */ }
+  }
+  try { stream = await get({ audio: true }); hint(camera ? 'audioOnly' : ''); return 'audio'; } catch { /* just ring */ }
+  hint('noMic');
+  return 'none';
+}
+
+function stopCall() {
+  clearTimeout(timer);
+  timer = null;
+  pc?.close();
+  pc = null;
+  stream?.getTracks().forEach((track) => track.stop());
+  stream = null;
+  for (const id of ['remote', 'local']) { $(id).srcObject = null; show(id, false); }
+  show('leave', false);
+  hint('');
+}
+
+function finish(key, note = false) {
+  stopCall();
+  say(key);
+  show('note', note);
+  show('voice', note && Boolean(window.MediaRecorder && navigator.mediaDevices));
+  show('start', !note);
+  $('ring').disabled = false;
+  if (!note) visit = '';
+}
+
+async function ring() {
+  $('ring').disabled = true;
+  const kind = await media($('camera').checked);
+  try {
+    visit = '';
+    visit = (await post('ring', { media: kind })).visit;
+  } catch (err) {
+    finish(err.status === 429 ? 'limit' : 'failed');
+    return;
+  }
+  say('ringing');
+  show('start', false);
+  show('leave', true);
+  $('leave').textContent = t.cancel;
+  if (kind === 'video') { $('local').srcObject = stream; show('local', true); }
+  poll(0);
+}
+
+async function poll(errors) {
+  const mine = visit;
+  let next = errors;
+  try {
+    const { state, sdp, stun } = await post('poll');
+    if (mine !== visit) return;
+    next = 0;
+    if (state === 'unavailable') { finish('unavailable', true); return; }
+    if (state === 'ended') { finish('ended'); return; }
+    if (state === 'offered' && !pc) await connect(sdp, stun);
+  } catch (err) {
+    if (mine !== visit) return;
+    next += 1;
+    if (err.status === 404 || next > 4) { hangup('ended'); return; }
+  }
+  if (mine === visit) timer = setTimeout(() => poll(next), 2000);
+}
+
+async function connect(sdp, stun) {
+  say('connecting');
+  const peer = pc = new RTCPeerConnection({ iceServers: stun.length ? [{ urls: stun }] : [] });
+  const remote = new MediaStream();
+  peer.ontrack = ({ track }) => {
+    remote.addTrack(track);
+    $('remote').srcObject = remote;
+    if (track.kind === 'video') track.onunmute = () => show('remote', true);
+    $('remote').play().catch(() => {});
+  };
+  peer.onconnectionstatechange = () => {
+    if (peer !== pc) return;
+    if (peer.connectionState === 'connected') { say('talking'); $('leave').textContent = t.hangup; }
+    if (peer.connectionState === 'failed') hangup('failed');
+  };
+  await peer.setRemoteDescription({ type: 'offer', sdp });
+  stream?.getTracks().forEach((track) => peer.addTrack(track, stream));
+  await peer.setLocalDescription(await peer.createAnswer());
+  await new Promise((resolve) => {
+    if (peer.iceGatheringState === 'complete') resolve();
+    peer.onicegatheringstatechange = () => { if (peer.iceGatheringState === 'complete') resolve(); };
+    setTimeout(resolve, 4000);
+  });
+  if (peer === pc) await post('answer', { sdp: peer.localDescription.sdp });
+}
+
+function hangup(key = 'ended') {
+  if (visit) post('leave').catch(() => {});
+  finish(key);
+}
+
+async function sendNote(action, body, type) {
+  $('send').disabled = $('voice').disabled = true;
+  try {
+    await post(action, body, type);
+    visit = '';
+    show('note', false);
+    show('start', true);
+    say('sent');
+  } catch (err) {
+    say(err.status === 429 ? 'limit' : 'failed');
+  } finally {
+    $('send').disabled = $('voice').disabled = false;
+  }
+}
+
+async function record() {
+  if (recorder) { recorder.stop(); return; }
+  let voice;
+  try { voice = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { hint('noMic'); return; }
+  const type = ['audio/webm', 'audio/mp4', 'audio/ogg'].find((item) => MediaRecorder.isTypeSupported(item));
+  const chunks = [];
+  recorder = new MediaRecorder(voice, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32000 });
+  const limit = setTimeout(() => recorder?.stop(), 30000);
+  recorder.ondataavailable = ({ data }) => chunks.push(data);
+  recorder.onstop = () => {
+    clearTimeout(limit);
+    const mime = (recorder.mimeType || type || '').split(';')[0];
+    recorder = null;
+    voice.getTracks().forEach((track) => track.stop());
+    $('voice').textContent = t.record;
+    $('send').disabled = false;
+    sendNote('voice', new Blob(chunks, { type: mime }), mime);
+  };
+  recorder.start();
+  $('send').disabled = true;
+  $('voice').textContent = t.stop;
+}
+
+$('ring').onclick = ring;
+$('leave').onclick = () => hangup('ended');
+$('send').onclick = () => { const text = $('text').value.trim(); if (text) sendNote('text', { text }); };
+$('voice').onclick = record;
+addEventListener('pagehide', () => { if (visit && $('note').hidden) hangup(); });
+</script>
+</body>
+</html>

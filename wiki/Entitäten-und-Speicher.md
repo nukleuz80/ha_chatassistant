@@ -59,6 +59,7 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 | :--- | :--- | :--- |
 | `/config/chatassistant/snapshots/` | Besucher-Schnappschüsse (`snap_*.jpg`) | Max. **50 Dateien** (max. 5 MB/Bild), standardmäßig 14 Tage |
 | `/config/chatassistant/call_media/` | Videos & Sprachnachrichten aus dem Anruf-Chat, Nachrichten an der Tür | Max. 20 MB; **24 Stunden** abrufbar, danach löscht die nächste Bereinigung die Datei (alle 6 Stunden und beim Start) |
+| `/config/chatassistant/door_messages/` | Sprachnachrichten von Besuchern der QR-Klingel | Max. **50 Nachrichten** (max. 1 MB/Datei), Frist wie beim Anrufbuch |
 | `/config/chatassistant/transcripts/` | Gesprächsprotokolle (`call_*.txt`) | Max. **200 Dateien**, standardmäßig 30 Tage |
 | `/config/chatassistant/ringtones/` | Hochgeladene eigene Klingeltöne | Max. **40 Dateien** (max. 3 MB/Datei) |
 
@@ -76,6 +77,7 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 * `chatassistant.babyphone_receivers` – gewählte Handys für Babyphone-Alarme
 * `chatassistant.door` – Einstellungen und öffentliche Texte des klassischen Türassistenten
 * `chatassistant.door_flows` – eigene Gesprächsabläufe des autonomen Türassistenten
+* `chatassistant.door_signs` – Schilder der QR-Klingel mit ihren Codes und hinterlassene Nachrichten
 * `chatassistant.bridges` – Familiengruppen mit Mitgliedern und Zustimmungen
 * `chatassistant.translations` – Zwischenspeicher der Live-Übersetzung
 * `chatassistant.scheduled` – Geplante Messenger-Nachrichten (überstehen Neustarts)
@@ -94,6 +96,8 @@ Medien, Klingeltöne und Telefon-Proxy verlangen eine Home-Assistant-Anmeldung u
 
 * `/chatassistant_card/chatassistant-card.js` – Selbst ausgelieferte Frontend-Karte
 * `/api/chatassistant/snapshot/{filename}` – Besucher-Schnappschüsse
+* `/api/chatassistant/door/{code}` & `/api/chatassistant/door/{code}/{action}` – Seite der QR-Klingel, **ohne Anmeldung**. Ohne angelegtes Schild antwortet sie immer mit „nicht gefunden“.
+* `/api/chatassistant/door_message/{message_id}` – Sprachnachrichten von Besuchern, nur angemeldet
 * `/api/chatassistant/call_media` & `/api/chatassistant/call_media/{media_id}` – Anruf-Chat-Medien
 * `/api/chatassistant/messenger/media/{module}/{chat_id}/{message_id}` & `/api/chatassistant/messenger/upload/{module}/{chat_id}` – Messenger-Medien
 * `/api/chatassistant/ringtones` & `/api/chatassistant/ringtones/{tone_id}` – Eigene Klingeltöne
