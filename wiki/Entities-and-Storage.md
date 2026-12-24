@@ -58,7 +58,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 | Path | Contents | Limit / Retention |
 | :--- | :--- | :--- |
 | `/config/chatassistant/snapshots/` | Visitor snapshots (`snap_*.jpg`) | Max **50 files** (max 5 MB each), 14 days by default |
-| `/config/chatassistant/call_media/` | In-call chat videos & voice clips | Max 20 MB; auto-deleted after **24 hours** |
+| `/config/chatassistant/call_media/` | In-call chat videos & voice clips, messages left at the door | Max 20 MB; available for **24 hours**, then the next cleanup deletes the file (every 6 hours and at startup) |
 | `/config/chatassistant/transcripts/` | Saved call transcripts (`call_*.txt`) | Max **200 files**, 30 days by default |
 | `/config/chatassistant/ringtones/` | Uploaded custom ringtones | Max **40 files** (max 3 MB each) |
 
@@ -72,6 +72,12 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 * `chatassistant.message_stats` – Daily messenger counts (counts & chat names only)
 * `chatassistant.babyphone_stats` – Daily counts for the baby monitor and noise guard (counts, device ID & device name only)
 * `chatassistant.child_unread` – Unread counts of the child messenger (user, account and contact IDs, counts only)
+* `chatassistant.babyphone` – Learned sound features of the baby monitor, no audio
+* `chatassistant.babyphone_receivers` – Phones selected for baby monitor alerts
+* `chatassistant.door` – Settings and public texts of the classic door assistant
+* `chatassistant.door_flows` – Custom conversation flows of the autonomous door assistant
+* `chatassistant.bridges` – Family groups with members and approvals
+* `chatassistant.translations` – Live translation cache
 * `chatassistant.scheduled` – Scheduled messenger messages (persists across restarts)
 * `chatassistant.phonebook` – Cached FRITZ!Box phone book
 * `chatassistant.ringtones` – Metadata & owners of uploaded custom ringtones

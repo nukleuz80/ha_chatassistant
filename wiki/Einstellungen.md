@@ -1,6 +1,6 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Settings)
 
-Die 23 Einstellungsseiten findest du unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren**. Die Tabellen zeigen die Voreinstellungen ohne gespeicherte Auswahl. Beim erneuten Öffnen können gespeicherte Werte oder erkannte Geräte vorausgewählt sein.
+Alle Einstellungsseiten findest du unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren**. Die Tabellen zeigen die Voreinstellungen ohne gespeicherte Auswahl. Beim erneuten Öffnen können gespeicherte Werte oder erkannte Geräte vorausgewählt sein.
 
 **🌍 Verlässt das Haus** kennzeichnet Einstellungen, bei denen Daten nach außen gehen können. [Datenschutz & DSGVO](Datenschutz-und-DSGVO)
 
@@ -8,21 +8,21 @@ Die 23 Einstellungsseiten findest du unter **Einstellungen → Geräte & Dienste
 
 Wähle einen der acht Bereiche anhand seines Symbols und dann eine Seite. **Telefon** und **Freunde & Fernzugriff** öffnen direkt ein Formular. ✅ bedeutet aktiv oder eingerichtet, – bedeutet aus oder nicht eingerichtet.
 
-**↩ Zurück** im Untermenü führt zum Hauptmenü. Im Formular ist der Schalter standardmäßig aus. Schalte ihn ein, um nach dem Speichern im Menü zu bleiben. Ohne den Schalter endet der Dialog nach dem Speichern. Schließe mehrstufige Eingaben wie die Telegram-Anmeldung zuerst ab. **✅ Fertig** beendet den Dialog. Bereits gespeicherte Änderungen bleiben erhalten.
+**↩ Zurück** im Untermenü führt zum Hauptmenü. Im Formular ist der Schalter standardmäßig aus. Schalte ihn ein, um nach dem Speichern im Menü zu bleiben. Ohne den Schalter endet der Dialog nach dem Speichern. Schließe mehrstufige Eingaben wie die Telegram-Anmeldung zuerst ab. **🏁 Fertig** beendet den Dialog. Bereits gespeicherte Änderungen bleiben erhalten.
 
-Unter **Erweitert** findest du die Mitschrift des Türassistenten, den Ansagetext für Konferenzen, die Telefon-Ports und die Telegram-Abmeldung.
+Unter **Erweitert** findest du die Mitschrift des klassischen KI-Assistenten, den Ansagetext für Konferenzen, die Telefon-Ports und die Telegram-Abmeldung.
 
 | Hauptmenü | Seiten und Schritt-IDs |
 | --- | --- |
 | 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 👶 Babyphone (experimentell) (`babyphone`) · 🛟 Großeltern-Netz (Beta) (`family_alerts`) · 📷 Kameras (`cameras`) |
 | 🔔 Benachrichtigungen & Ansagen | 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`) · 📢 Ansagen auf Echo & Benutzernamen (`announce`) · 🔊 Vorlesen (Stimme & Lautsprecher) (`read_aloud`) |
-| 🚪 Türklingel | 🔔 Türklingel-Bild & Liveansicht (`doorbell`) · 🤖 KI-Türassistent (`door_assistant`) |
+| 🚪 Türassistent | 🔔 Klingeln, Betriebsart und autonomer Dialog (`doorbell`) · 🤖 Klassischer KI-Assistent an der Station (`door_assistant`) · 💬 Eigener autonomer Gesprächsablauf (`door_dialog`) |
 | 💬 Messenger | ✈️ Telegram (eigenes Konto) (`telegram`) · 🟢 WhatsApp (gekoppeltes Gerät) (`whatsapp`) · 💬 Signal (neue Nummer oder gekoppeltes Gerät) (`signal`) · 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`) · 🎮 Discord (eigener Bot) (`discord`) · 🧒 Kinder-Messenger (`child_messenger`) · ⌚ Xplora-Freigaben (`xplora_access`) |
 | 📞 Telefon | ☎️ Festnetz (FRITZ!Box über die App Telefon) (`phone`) |
 | 🌍 Freunde & Fernzugriff | 🌐 Fernverbindung & Raum-Code (für Fortgeschrittene) (`remote`) |
 | 🤖 KI & Mitschrift | 📝 Transkription (Untertitel & Sprachnachrichten) (`transcription`) · 🤖 KI-Assistent (Zusammenfassung & Protokolle) (`ai`) · 📅 Wochenrückblick (`weekly_review`) |
 | 🔒 Datenschutz & Statistik | 🛡️ Datenschutz & Speicherdauer (`privacy`) · 📊 Anrufbuch & Statistik (`statistics`) |
-| ✅ Fertig | — |
+| 🏁 Fertig | — |
 
 ## 1. 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`)
 
@@ -112,7 +112,7 @@ Im eigenständigen Modus bleiben bei Verbindungsabbruch nur die Alarmwege aktiv.
 | **Handys für kritische Meldungen** (`phones`) | Keine | 🌍 Meldung über Apple oder Google. |
 | **Alarm auf Echo ansagen** (`announce`) | Aus | 🌍 Alexa nennt die Alarmart ohne Namen. |
 | **An diesen Freund senden** (`send`) | Aus | Meldet den Wechsel der folgenden Sensoren von aus auf an. |
-| **Hilfe-Knopf** (`help`), **Rauchmelder** (`smoke`) | Keiner | Je ein `binary_sensor`. |
+| **Hilfe-Knopf (Binärsensor)** (`help`), **Rauchmelder (Binärsensor)** (`smoke`) | Keiner | Je ein `binary_sensor`. |
 
 ## 4. 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`)
 
@@ -188,8 +188,9 @@ Ungelesene Chats und einzelne Nachrichten lassen sich auch direkt auf dem Gerät
 | **Vor dem Senden nachfragen** (`voice_confirm`) | An | Assist liest die Nachricht vor und wartet auf „senden“ oder „nicht senden“. |
 
 <a name="5--türklingel-bild--liveansicht-doorbell"></a>
+<a name="7--türklingel-bild--liveansicht-doorbell"></a>
 
-## 7. 🔔 Türklingel-Bild & Liveansicht (`doorbell`)
+## 7. 🔔 Klingeln, Betriebsart und autonomer Dialog (`doorbell`)
 
 Richte für jede Türklingel ein Profil ein. Der Assistent kann das Klingelsignal, ein Ereignisbild und das Herstellerprofil anhand der Kamera vorschlagen.
 
@@ -197,17 +198,27 @@ Richte für jede Türklingel ein Profil ein. Der Assistent kann das Klingelsigna
 | --- | --- | --- |
 | **Türklingel zum Einrichten** (`profile_action`) | **➕ Türklingel hinzufügen** | Öffnet die Kameraauswahl für ein neues Profil oder direkt das Formular eines vorhandenen Profils. |
 
-### 🤖 KI-Türassistent (lokaler Pilot) (`door_assistant`)
+### 🤖 Klassischer KI-Assistent an der Station (`door_assistant`)
 
-| Einstellung | Standard | Wirkung |
+**🧪 Experimentell** · Eine Station an der Tür spricht mit dem Besuch. Alle Texte und Schalter stehen auf dieser Seite und gelten für alle Klingelprofile.
+
+| Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
-| Aktiviert (`door_ai`) | Aus | Schaltet den Bereich Türklingel in den Karteneinstellungen für Administratoren frei. |
-| Assist-Pipeline (`door_pipeline`) | Keine | Wählt die lokale Sprachverarbeitung. Ohne passende Pipeline kann kein Gespräch starten. |
-| Mitschrift (`door_keep`) | Aus | Zeigt die lokale Ersatzbenachrichtigung für höchstens 24 Stunden. Telegram wird separat freigegeben. |
+| **Klassische KI aktivieren** (`door_ai`) | Aus | Erlaubt den Assistenten. Wähle zusätzlich im Klingelprofil **Klassische KI (Station)**. |
+| **Assist-Pipeline** (`door_pipeline`) | Keine | Wählt die lokale Sprachverarbeitung. Ohne passende Pipeline kann kein Gespräch starten. |
+| **Nach 15 Sekunden automatisch übernehmen (Mikrofon und Lautsprecher)** (`auto_station`) | **Manuell starten** | Wählt die Station, die das Gespräch von selbst beginnt. |
+| **Kamerafoto in die Zusammenfassung aufnehmen (auch für Telegram)** (`snapshot`) | Aus | Fügt ein Bild der Klingelkamera hinzu. |
+| **Telegram-Zielchat** (`telegram`) | **Kein Ziel** | Alle im Chat sehen Mitschrift und Kurztexte. Für Benutzerkonten muss das Messenger-Archiv aus sein. 🌍 |
+| **Beim Bestätigen zuerst Telegram-Chats laden, noch nicht speichern** (`load_chats`) | Aus | Holt die Chats des verbundenen Telegram-Kontos in die Auswahl und zeigt das Formular erneut. |
+| **Erlaubte Telegram-Nutzer-IDs für Gruppen** (`senders`) | Leer | Nur diese Personen dürfen aus einer Gruppe an der Tür sprechen. |
+| **Erweitert → Mitschrift als HA-Benachrichtigung für bis zu 24 Stunden anzeigen** (`door_keep`) | Aus | Gilt, wenn kein Telegram-Chat gewählt ist. |
 
-1. Wähle in den Integrationsoptionen **🤖 KI-Türassistent** und eine eigene lokale Assist-Pipeline. Sie braucht Wyoming für Erkennung und Ausgabe sowie Ollama ohne Gerätezugriff oder Werkzeuge. Prüfe, dass alle drei Dienste lokal laufen. Aktiviere den Assistenten ausdrücklich.
-2. Öffne als Administrator in der Karte **Einstellungen → Türklingel**. Trage unter **Infos für die Tür** pro Zeile eine vollständige öffentliche Antwort ein. Lege ebenso die **Kurztexte** fest. Beide Listen erlauben je zwölf Zeilen mit höchstens 200 Zeichen. Aktiviere den Schalter und speichere. Die Einstellungen gelten für alle Klingelprofile.
-3. Tippe bei echtem Klingeln an der Station **direkt an der Tür** auf **KI übernimmt** und erlaube den Mikrofonzugriff. Die Karte verwendet das Mikrofon und den Lautsprecher dieses Browsers. Halte die Karte offen. Eine Kamera allein stellt keinen Rückkanal bereit.
+Darunter folgen aufklappbare Abschnitte für die [Besuchsarten](#besuchsarten).
+
+1. Wähle eine eigene lokale Assist-Pipeline. Sie braucht Wyoming für Erkennung und Ausgabe sowie Ollama ohne Gerätezugriff oder Werkzeuge. Prüfe, dass alle drei Dienste lokal laufen. Schalte **Klassische KI aktivieren** ein.
+2. Öffne **Unbekannter Besuch und Standardtexte**. Trage unter **Infos für die Tür** pro Zeile eine vollständige öffentliche Antwort ein. Lege ebenso die **Kurztexte** fest. Beide Listen erlauben je zwölf Zeilen mit höchstens 200 Zeichen. Speichere.
+3. Öffne **🔔 Klingeln, Betriebsart und autonomer Dialog** und stelle im Klingelprofil **Türassistent (experimentell)** auf **Klassische KI (Station)**.
+4. Tippe bei echtem Klingeln an der Station **direkt an der Tür** auf **KI übernimmt** und erlaube den Mikrofonzugriff. Die Karte verwendet das Mikrofon und den Lautsprecher dieses Browsers. Halte die Karte offen. Eine Kamera allein stellt keinen Rückkanal bereit.
 
 Beispiele für **Infos für die Tür**
 
@@ -219,31 +230,53 @@ Handwerker bitte anrufen unter …
 
 Der Assistent nennt sich zuerst, hört dann jeweils sechs Sekunden lang zu und wählt eine passende Zeile. Bei unbekannten Anliegen sagt er zu, sie auszurichten. Gib nur Inhalte ein, die jeder Besucher hören darf. Der Wortfilter kann indirekte Hinweise auf Anwesenheit übersehen. Ein Kurztext ersetzt eine ausstehende KI-Antwort. **Stoppen** beendet den Besuch auf allen Stationen. Die Höchstdauer ab KI-Start beträgt drei Minuten.
 
-**Automatische Übernahme** ist ab Werk aus. Aktiviere sie direkt in der Karte an der Tür. Damit wählst du diese eine Station für den automatischen Start 15 Sekunden nach echtem Klingeln. Halte die Karte offen und erlaube Mikrofon und Tonwiedergabe im Browser. Wähle eine Einblenddauer über 15 Sekunden. Wer vorher annimmt oder stoppt, verhindert den Start. Testklingeln, Push und das Öffnen des Fensters starten keinen Timer.
+**Automatisch übernehmen.** Die gewählte Station startet 15 Sekunden nach echtem Klingeln. Halte dort die Karte offen und erlaube Mikrofon und Tonwiedergabe im Browser. Wähle im Klingelprofil eine Einblenddauer über 15 Sekunden. Wer vorher annimmt oder stoppt, verhindert den Start. Testklingeln, Push und das Öffnen des Fensters starten keinen Timer.
 
 **Gegensprechen.** Tippe während der KI-Unterhaltung an einer zweiten angemeldeten Admin-Station im Zielkreis auf **Annehmen**. KI und Mitschrift enden sofort. Erlaube das Mikrofon. Zuerst hörst du den Besucher. Mit **Sprechen** und **Zuhören** wechselst du die Richtung. Schließen oder Verbindungsverlust an einer der beiden Stationen beendet das Gespräch. Ohne zweite Station oder vor KI-Start bleibt bei Annahme nur das Kamerabild.
 
-**Foto und Aufbewahrung** sind separat einschaltbar und ab Werk aus. Mit Foto ruft der Assistent nach dem Hinweis und der ersten gesprochenen Antwort ein JPEG der Klingelkamera ab. Bei Stopp, fehlendem Bild oder ohne Zusammenfassungsziel entfällt das Foto. Ohne Zielchat erscheint die Zusammenfassung bei eingeschalteter Aufbewahrung als HA-Benachrichtigung für alle Nutzer mit Benachrichtigungszugriff. Sie verschwindet nach spätestens 24 Stunden, beim Neuladen oder Neustart. ChatAssistant speichert keinen Ton.
+**Foto und Mitschrift.** Mit Kamerafoto ruft der Assistent nach dem Hinweis und der ersten gesprochenen Antwort ein JPEG der Klingelkamera ab. Bei Stopp, fehlendem Bild oder ohne Ziel für die Zusammenfassung entfällt das Foto. Ohne Telegram-Chat erscheint die Mitschrift, falls eingeschaltet, als HA-Benachrichtigung für alle Nutzer mit Benachrichtigungszugriff. Sie verschwindet nach spätestens 24 Stunden, beim Neuladen oder Neustart. ChatAssistant speichert keinen Ton.
 
-**Telegram optional freigeben.** Wähle unter **Türklingel** einen in Home Assistant zugelassenen Chat eines Telegram-Bots mit Polling oder Webhook (angezeigt mit @Botname) oder lade die Chats des verbundenen Telegram-Benutzerkontos. Dafür muss das lokale Messenger-Archiv aus sein. Prüfe die Ziel-ID und wähle für jede gewünschte Besuchsart **Telegram-Zielchat**. Bei **Kein Versand** bleibt Telegram aus.
+**Telegram optional freigeben.** Wähle unter **Telegram-Zielchat** einen in Home Assistant zugelassenen Chat eines Telegram-Bots mit Polling oder Webhook (angezeigt mit @Botname) oder lade die Chats des verbundenen Telegram-Benutzerkontos. Dafür muss das lokale Messenger-Archiv aus sein. Prüfe den gewählten Chat und wähle für jede gewünschte Besuchsart unter **Benachrichtigung** den Eintrag **Telegram-Zielchat**. Bei **Aus** wird für diese Besuchsart nichts verschickt.
 
 Alle Chatmitglieder sehen die laufend aktualisierte Nachricht mit Mitschrift, Kurztexten und gegebenenfalls Foto. Im Einzelchat darf der Kontakt antworten. Trage für Gruppen die numerischen Telegram-Nutzer-IDs der freigegebenen Bewohner kommagetrennt ein. Nur diese Personen dürfen an der Tür sprechen. Ein Bot zeigt die Kurztexte der aktuellen Besuchsart als Schaltflächen, ein Benutzerkonto als nummerierte Liste. Nutze **Antworten** auf genau diese Nachricht für eine Nummer wie **1** oder einen kurzen Satz. Nach einer Korrektur gelten die neuen Kurztexte. Telegram verwaltet seine eigene Aufbewahrung. Die lokale Löschung entfernt keine Telegram-Kopien.
 
 #### Besuchsarten
 
-Unter **Einstellungen → Türklingel → Besuchsarten** gelten die bisherigen Infos und Kurztexte für **Unbekannt**. Ein bisheriger Telegram-Zielchat bleibt dafür vorausgewählt. Aktiviere weitere Profile einzeln und trage jeweils eigene öffentliche Infos und Kurztexte ein. Bei der ersten passenden Aussage wählt der Assistent ein Profil. Im laufenden Gespräch steht die Besuchsart über der Mitschrift. Tippe auf eine andere aktive Besuchsart, um die Wahl für diesen Besuch festzulegen. Bereits verschickte Meldungen bleiben bestehen.
+Jede Besuchsart hat einen eigenen Abschnitt mit **Infos für die Tür**, **Kurztexte**, **Benachrichtigung** und **Ziel für Push oder Echo**. **Unbekannter Besuch und Standardtexte** gilt immer. Alle anderen schaltest du mit **Besuchsart aktivieren** einzeln ein. Unter **Benachrichtigung** wählst du **Aus**, **Stationen klingeln lassen**, **Telegram-Zielchat**, **Echo-Ansage** oder **Push ans Mobilgerät**.
 
-| Profil | Erkennung und Reaktion |
+Bei der ersten passenden Aussage wählt der Assistent eine Besuchsart. Im laufenden Gespräch steht sie über der Mitschrift. Tippe auf eine andere aktive Besuchsart, um die Wahl für diesen Besuch festzulegen. Bereits verschickte Meldungen bleiben bestehen.
+
+| Besuchsart | Erkennung und Reaktion |
 | --- | --- |
-| Termin/Physio | Wähle einen Kalender und trage Stichwörter durch Kommas getrennt ein. Dasselbe Stichwort muss im Gespräch und im Titel eines Termins mit Beginn innerhalb von ±30 Minuten vorkommen. Ganztägige Termine zählen nicht. Nach „Einen Moment, ich sage Bescheid“ kann eine Echo-Ansage folgen. |
-| Paket | Nenne Paketdienste als Stichwörter. Ein gesprochenes Paketstichwort hat Vorrang vor einem passenden Termin. Optional genügt ein passendes Frigate-Label oder ein Sendungssensor mit `on`, `heute`, `today` oder dem heutigen ISO-Datum. Trage einen öffentlichen Satz zum Ablageort ein und wähle für eine kurze Meldung Push. |
-| Einkaufsdienst | Ein Stichwort oder das tägliche Lieferfenster in HA-Ortszeit genügt. Beide Uhrzeiten angeben, auch über Mitternacht. |
-| Privatbesuch | Bei einer Vorstellung wie „Ich bin …“ vergleicht der Assistent den Namen mit HA-Personen und Telefonbuchkontakten. Er begrüßt passende Gäste mit Namen und lässt standardmäßig die Zielstationen erneut klingeln. |
-| Unbekannt | Ohne Treffer gelten die allgemeinen öffentlichen Antworten. Verwende keine Angaben zur Anwesenheit. |
+| **Termin oder Physio** | Wähle einen Kalender und trage Stichwörter durch Kommas getrennt ein. Dasselbe Stichwort muss im Gespräch und im Titel eines Termins mit Beginn innerhalb von ±30 Minuten vorkommen. Ganztägige Termine zählen nicht. Nach „Einen Moment, ich sage Bescheid“ kann eine Echo-Ansage folgen. |
+| **Paket** | Nenne Paketdienste als Stichwörter. Ein gesprochenes Paketstichwort hat Vorrang vor einem passenden Termin. Optional genügt ein passendes Label im **Frigate-Label-Sensor** oder unter **Sendung heute erwartet** ein Sensor mit `on`, `heute`, `today` oder dem heutigen ISO-Datum. Trage unter **Öffentliche Ansage zum Ablageort** einen Satz ein und wähle für eine kurze Meldung Push. |
+| **Einkaufsdienst** | Ein Stichwort oder das tägliche Lieferfenster in HA-Ortszeit genügt. Gib beide Uhrzeiten an, auch über Mitternacht. |
+| **Privatbesuch** | Bei einer Vorstellung wie „Ich bin …“ vergleicht der Assistent den Namen mit HA-Personen und Telefonbuchkontakten. Er begrüßt passende Gäste mit Namen und lässt standardmäßig die Zielstationen erneut klingeln. |
+| **Unbekannter Besuch** | Ohne Treffer gelten die allgemeinen öffentlichen Antworten. Verwende keine Angaben zur Anwesenheit. |
 
 Gesprochene Hinweise haben Vorrang vor Sensoren und Zeitfenstern. Für Frigate wähle einen HA-Sensor, dessen Zustand das aktuelle Label bzw. den angelernten Namen enthält. Nur die letzten 90 Sekunden zählen. Für Gesichter zusätzlich **Frigate-Gesicht als Hinweis verwenden** aktivieren und die erlaubten angelernten Namen durch Kommas getrennt eintragen. Das ist ab Werk aus. Bei einem Gesichtshinweis bleibt die Begrüßung namenlos. Es gibt keine Stimmerkennung. Keine Zuordnung öffnet die Tür.
 
 Externe Wege sind ab Werk aus. Push über die Companion App und Echo über Alexa Media Player senden nur die Besuchsart mit einem festen Titel. Wähle jeweils ein Ziel. Bei Wechsel zum Telegram-Chat beginnt die Weitergabe mit der auslösenden Aussage, bei manueller Wahl mit dem nächsten Gesprächsteil. Ein Wechsel weg vom Chat beendet die Weitergabe. Die Besuchsart steht auch im Titel der jeweiligen Zusammenfassung.
+
+### 💬 Eigener autonomer Gesprächsablauf (`door_dialog`)
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Klingel** (`profile`) | Keine Vorauswahl | Öffnet den Ablauf dieser Klingel. Lege zuerst ein Klingelprofil an, wenn die Liste leer ist. |
+
+### Gesprächsablauf bearbeiten (`door_dialog_edit`)
+
+[Anleitung mit Beispielen](Autonomer-Türassistent#ablauf-bearbeiten-und-testen)
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Erste Schritt-ID** (`start`) | Aus dem Standardablauf | Legt fest, womit das Gespräch beginnt. |
+| **Automatisch wiederholen und Englisch erkennen** (`auto_repeat`) | An | Wiederholt die Frage bei „Wie bitte?“ und wechselt bei „English please“ auf Englisch. |
+| **Gesprächsschritte** (`steps`) | Standardablauf | Liste aller Schritte mit Ansage, Antworttyp und Zielen. |
+| **Aktion beim Bestätigen** (`action`) | **Speichern** | **Ablauf ohne Geräte testen** prüft den Ablauf, ohne zu speichern. **Eigenen Ablauf löschen und Standard wiederherstellen** verwirft ihn. |
+| **Test ab Schritt-ID (leer für Start)** (`current`) | Leer | Beginnt den Test mitten im Ablauf. |
+| **Testantworten** (`answer`) | Leer | Eine Antwort pro Zeile. Eine Leerzeile steht für Stille. |
+| **Beim Test ist jemand zu Hause** (`presence`) | An | Prüft den Weg mit oder ohne Anwesenheit. |
 
 ### Kamera auswählen (`doorbell_camera`)
 
@@ -271,6 +304,17 @@ Externe Wege sind ab Werk aus. Push über die Companion App und Echo über Alexa
 | **Nur diese Stationen (leer = alle offenen Stationen)** (`target_stations`) | Keine Auswahl, alle offenen lokalen Stationen | Beschränkt die Klingelansicht auf ausgewählte Stationen. Das Feld erscheint, wenn lokale Stationen zur Auswahl stehen. |
 | **Push aufs Handy (Companion-App)** (`notify_targets`) | Keine | Sendet Klingelmeldungen mit Bild an Geräte mit Companion-App, auch wenn keine HA-Seite geöffnet ist. Das Feld erscheint bei verfügbaren oder bereits gespeicherten Push-Zielen. 🌍 Die Meldung kann über einen Push-Dienst zugestellt werden. |
 | **Knopf „Tür öffnen“ in der Push-Nachricht** (`notify_unlock`) | Aus | Fügt der Push-Meldung einen Türöffner-Knopf hinzu. Benötigt ein Push-Ziel und ein Türöffner-Skript. Die Aktion gilt nur während des Klingelns, höchstens drei Minuten. iOS verlangt vorher das Entsperren. |
+| **Türassistent (experimentell)** (`dialog_mode`) | **Aus** | **Klassische KI (Station)** nutzt Mikrofon und Lautsprecher einer Station. **Autonom (Klingel)** spricht direkt über eine Eufy-Klingel. [Autonomer Türassistent](Autonomer-Türassistent) |
+| **Direkt auf Eufy-Klingeln hören** (`dialog_rings`) | Aus | Ersetzt im autonomen Betrieb die Klingel-Entität durch das Signal des Eufy-WebSockets. |
+| **Eufy-WS-URL** (`dialog_url`) | Leer | Adresse von `eufy-security-ws` mit `ws://` oder `wss://`, ohne Zugangsdaten. |
+| **Eufy-Klingel (Seriennummer)** (`dialog_serial`) | Leer | Legt die Klingel fest, über die gesprochen wird. |
+| **Assist-Pipeline für autonomen Betrieb** (`dialog_pipeline`) | Leer oder gespeicherte Pipeline | Liefert Spracherkennung und Sprachausgabe. 🌍 Cloud-Dienste erhalten je nach Schritt Audio oder Text. |
+| **Gesprächsablauf (experimentell)** (`dialog_flow`) | **Standard** | **Eigener Ablauf** nutzt die Schritte aus **💬 Eigener autonomer Gesprächsablauf**. Ohne gespeicherten Ablauf gilt der Standard. |
+| **Innenmeldungen nach jeder Antwort** (`dialog_targets`) | Keine | Wählt Handy-Push, Echo oder Mediaplayer im Haus. Lautsprecher melden sich nur bei Anwesenheit. Ruhezeiten gelten. 🌍 Push und Echo laufen über externe Dienste. |
+| **Anwesenheitsentitäten** (`dialog_presence`) | Keine | Ist niemand da, kann der Besuch eine Nachricht hinterlassen. [Nachricht bei Abwesenheit](Autonomer-Türassistent#nachricht-bei-abwesenheit) |
+| **Freigabesensor für Paketablage** (`dialog_delivery`) | Leer | Erlaubt die Ansage des Ablageorts nur für eine heute erwartete Sendung. [Paketablage freigeben](Autonomer-Türassistent#paketablage-freigeben) |
+| **Um Zustimmung zum Protokoll bitten** (`dialog_transcript`) | Aus | Speichert den Text nur bei eingeschalteten Protokollen und ausdrücklichem Ja des Besuchs. Nur Administratoren sehen ihn. |
+| **Schnellantworten (Deutsch)** (`dialog_replies_de`), **Schnellantworten (Englisch)** (`dialog_replies_en`) | Standardtexte | Eine Zeile je Aktion mit höchstens 100 Zeichen, in dieser Reihenfolge: **Komme gleich**, **Bitte abstellen** (nur bei freigegebener Ablage), **Bitte morgen wiederkommen**, **Ich übernehme** (ohne Ansage). Fehlende Zeilen übernehmen den Standard. |
 | **Dieses Profil löschen** (`delete`) | Aus | Erscheint bei einem gespeicherten Profil und entfernt es beim Speichern. |
 
 ## 8. 📷 Kameras (`cameras`)
@@ -344,7 +388,7 @@ Der Rückblick fasst gespeicherte Gesprächsprotokolle der letzten sieben Tage a
 | **Wer sieht welche Anrufe** (`call_log_visibility`) | **Nur eigene Anrufe, dazu alle Festnetzanrufe** | Bestimmt, ob Benutzer nur ihre eigenen oder alle Anrufe sehen. Festnetzanrufe sehen immer alle im Haushalt. Administratoren sehen immer alle Anrufe. |
 | **Messenger-Nachrichten zählen** (`message_stats_enabled`) | Aus | Zählt gesendete und empfangene Nachrichten je Chat und Tag für Telegram, WhatsApp, Signal, Matrix und Discord. Speichert Zähler und Chatnamen. Die Statistik ist für Administratoren sichtbar. |
 | **Statistik-Sensoren** (`stats_sensors`) | Aus | Legt Sensoren für Anrufzeiten und verpasste Anrufe an. Bei aktivierter Nachrichtenzählung gibt es auch einen Sensor für heutige Nachrichten. |
-| **Alle gespeicherten Einträge jetzt löschen** (`call_log_clear`) | Aus | Löscht beim Speichern einmalig das Anrufbuch und die Messenger-Nachrichtenstatistik. |
+| **Alle gespeicherten Einträge jetzt löschen** (`call_log_clear`) | Aus | Löscht beim Speichern einmalig das Anrufbuch, die Messenger-Nachrichtenstatistik und die Babyphone-Zähler. |
 
 ## 13. ✈️ Telegram (eigenes Konto) (`telegram`)
 
@@ -442,6 +486,7 @@ Erstelle im Discord Developer Portal einen Bot und lade ihn auf deinen Server ei
 | **Freigegebene Telegram-Kontakte** (`contacts`) | Keine | Gespeicherte Kontakte aus den letzten 200 Chats. Ohne Auswahl endet die Freigabe. |
 | **Nachrichten pro Kontakt in 10 Minuten** (`limit_10min`) | 20 | 0 schaltet die Grenze aus. |
 | **Nachrichten pro Kontakt in 24 Stunden** (`limit_24h`) | 200 | 0 schaltet die Grenze aus. |
+| **Eltern-Handys (optional)** (`parent_phones`) | Keine | Nur diese Handys erhalten den Hinweis, wenn eine Grenze erreicht ist. Ohne Auswahl erscheint er für alle Benutzer in Home Assistant. |
 | **Alle Freigaben für das Kind aufheben** (`revoke`) | Aus | Beendet den Zugriff beim Speichern. |
 
 ## 18. ⌚ Xplora-Freigaben (`xplora_access`)

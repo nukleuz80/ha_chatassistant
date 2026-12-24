@@ -7,7 +7,7 @@ All ways to call beyond your local network: **Friends** (other Home Assistants),
 | Method | Remote Requirement | Presence / Status | Recommendation |
 | :--- | :--- | :--- | :--- |
 | **🤝 Friends** | Own Home Assistant + ChatAssistant + external HTTPS URL | Live reachability, `binary_sensor.…_online`, invite into house conferences | **Best choice** between two Home Assistant homes |
-| **🔑 Room code** | Access to a ChatAssistant card in a browser | `🟢 Raum Online` while in room, savable as **Room friend** | Without exchanging Home Assistant URLs |
+| **🔑 Room code** | Access to a ChatAssistant card in a browser | **In the room and ready** once both are connected, savable as **Room friend** | Without exchanging Home Assistant URLs |
 | **🌐 Partner Federation** | Own HA + fixed URL + shared secret | Permanent hook incl. Cloudflare Access, Tailscale, TURN, polling | Special setups / legacy compatibility |
 
 ---
@@ -31,10 +31,10 @@ When sharing is enabled, the button appears greyed out if permission is missing,
 
 ### Inviting & Pairing
 
-1. **Friends → Add → "Create invite code":**
+1. **Friends → Add → "Create invitation code":**
    * **Just me:** Only visible to you on all your devices, and only your devices ring.
    * **Shared contacts:** Visible to everyone in the house.
-2. Send the generated code (`CAF2.…`) to your friend via messenger or show the **QR code** and share the **6-digit one-time PIN** separately (legacy `CAF1.` codes remain supported). The code is valid for **24 hours and single use**.
+2. Send the generated code (`CAF2.…`) to your friend via messenger or show the **QR code** and share the **12-digit one-time PIN** separately (older codes remain supported). The code is valid for **24 hours and single use**.
 3. In their own card, your friend selects **Friends → Add → Scan QR code**, then **Start camera** or **Choose image** for a photo or screenshot. The card reads the image locally. They can also paste the code or link under **Enter invite code**.
 
 With an external HA URL, the QR code links to the sender’s card and opens **Accept invitation** with the code filled in. To connect two households, scan the QR code in your own card, since the link points to the other household. Without an external HA URL, the QR code contains just the code.
@@ -73,14 +73,14 @@ Critical alerts ring even with the silent switch, a Focus or quiet hours. On an 
 
 A room code connects two ChatAssistant cards without exchanging Home Assistant URLs. Each person needs access to a card. The invitation includes a code and the side to select. The public broker and any STUN or TURN servers in use can see connection data such as your public IP address. The broker also sees the room code, names and the Home Assistant address you used to open the card. The other person can learn your IP address too.
 
-1. Open **⚙️ Settings → Friends & remote → Room code** (or tap **"Raum-Code beitreten oder erstellen"** on the **Chat** tab).
-2. Agree on a shared codeword (e.g., `buddy-chat-2026`) or tap **`🎲 Neu`** to generate a random code (`ca-…`).
-3. Pick **Side 1** or **Side 2** and tap **`📋 Einladung kopieren`** to send the invite text. *(If both picked the same side, tap **`🔄 Tauschen`** to swap.)*
-4. Once both join, the partner shows **`🟢 Raum Online`**. The connection is coordinated through `0.peerjs.com`. Audio and video stay encrypted with DTLS-SRTP even when sent through a TURN relay.
+1. Open **⚙️ Settings → Friends & remote → Room code**.
+2. Agree on a shared codeword (e.g., `buddy-chat-2026`) or tap **New** to generate a random code (`ca-…`).
+3. Pick **Side 1** or **Side 2** and tap **Copy invitation** to send the invite text. *(If both picked the same side, tap **Swap** to swap.)*
+4. Once both join, the partner shows **In the room and ready** on the **Chat** tab. The connection is coordinated through `0.peerjs.com`. Audio and video stay encrypted with DTLS-SRTP even when sent through a TURN relay.
 
 ### Saving Room Friends
 
-When a room partner is visible on the **Chat** tab, tapping **`☆`** saves that room as a **room friend** (personal or shared) in Home Assistant's protected storage (`.storage/chatassistant.friends`). On any of your devices, tap **`🔗 Verbinden`** to jump back into that room with one click.
+When a room partner is visible on the **Chat** tab, tapping **`☆`** saves that room as a **room friend** (personal or shared) in Home Assistant's protected storage (`.storage/chatassistant.friends`). On any of your devices, tap **Connect** to jump back into that room with one click.
 
 ---
 
@@ -106,7 +106,7 @@ Connect two Home Assistant instances or your phone to ChatAssistant without a pu
    * *Same Tailnet or Node Sharing:* `https://<node>.<tailnet>.ts.net` (proxied to `localhost:8123`) connects directly over WireGuard without exposing a public endpoint.
    * *Friends outside your Tailnet:* Enable **Tailscale Funnel** on the node so your friend can pair with an encrypted `CAF2.…` invite code.
 4. **Verify your address in ChatAssistant:** As an administrator, open *Settings → Your addresses* in the card — the detected Tailscale URL appears automatically for copying (or add it under *Configure → 🌍 Friends & remote access → Own addresses*).
-5. **Pair via `CAF2.` code + PIN:** Generate an encrypted invite under *Friends → Invite* and share the code and 6-digit PIN over separate channels. ChatAssistant stores the friend URL encrypted at rest and masks it in logs as `[tailscale#…]`.
+5. **Pair via `CAF2.` code + PIN:** Generate an encrypted invite under *Friends → Add → Create invitation code* and share the code and 12-digit PIN over separate channels. ChatAssistant stores the friend URL encrypted at rest and masks it in logs as `[tailscale#…]`.
 
 ---
 

@@ -337,6 +337,50 @@ data:
 response_variable: doorbell_test
 ```
 
+### `chatassistant.door_talkback_test`
+
+Speaks a test phrase outside through the Eufy doorbell, without ringing or sending notifications. Administrators only. The doorbell profile must be set to **Autonomous (doorbell)**.
+
+| Field | Required | Description |
+| :--- | :--- | :--- |
+| `text` | Yes | Up to 300 characters and 30 seconds |
+| `profile_id` | *(with several autonomous profiles)* | Doorbell profile ID |
+| `variant` | No | Sound variant, `standard` by default. The action editor explains the other audio fields. |
+
+```yaml
+action: chatassistant.door_talkback_test
+data:
+  text: "This is a test."
+```
+
+---
+
+### `chatassistant.door_flow_get`, `door_flow_set`, `door_flow_reset`
+
+Read, save or discard the [custom conversation flow](Autonomous-Door-Assistant#edit-and-test-the-flow) of a doorbell. Administrators only. For manual editing, the form in the integration options is easier.
+
+| Field | Action | Description |
+| :--- | :--- | :--- |
+| `profile_id` | all, required | Doorbell profile ID from `chatassistant_doorbell_event` |
+| `revision` | `set`, `reset` | Revision from `door_flow_get`. Prevents overwriting changes made in the meantime. |
+| `flow` | `set`, required | Object with `schema: 1`, `start` and `steps` |
+
+`door_flow_get` returns `flow`, `revision` and `custom` and needs a response variable.
+
+---
+
+### `chatassistant.door_decision`
+
+Answers a pending question from the autonomous door assistant or ends the conversation with a quick reply. Administrators only. Never opens a door.
+
+| Field | Required | Description |
+| :--- | :--- | :--- |
+| `session` | Yes | Session from `chatassistant_door_step` or `chatassistant_door_decision` |
+| `answer` | *(either `answer` or `reply`)* | `true` for yes, `false` for no |
+| `reply` | *(either `answer` or `reply`)* | `coming`, `leave`, `tomorrow` or `takeover`, see [Reply from your phone](Autonomous-Door-Assistant#reply-from-your-phone) |
+
+---
+
 ### `chatassistant.weekly_review`
 
 Administrators can run the enabled [weekly review](Transcription-Transcripts-and-AI#weekly-review) on demand. The action has no input fields and requires a response variable. The result has `period_start`, `period_end`, `transcript_count`, `summary` and `open_points`. Each open point has `text`, `in_brainstorm` and `brainstorm_category`.
@@ -381,13 +425,17 @@ Call events can include `line` and `line_label`. Transfer events include source 
 
 ### `chatassistant_door_unlock_requested`
 
-Fired when someone taps `[🔓 Open door]` (`/ca_door`) in Telegram *(only active when `telegram_chat_id` is configured in ChatAssistant options)*:
+Fired when someone taps `[🔓 Haustür öffnen]` (open the front door, `/ca_door`) in Telegram *(only active when `telegram_chat_id` is configured in ChatAssistant options)*:
 * Fields: `source` (`"telegram"`), `chat_id`, `user_id`
 
 ### `chatassistant_doorbell_event`
 
 - `action: ring` for a real ring, `test_ring` for a simulated ring. Fields include `profile_id`, `profile_name`, `adapter`, `ring_entity`, `camera_entity`, `stations` and `push_targets`.
 - `action: push` reports a send attempt for a target. Fields include `profile_id`, `profile_name`, `target`, `result`, `error` and `test`. A successful handoff means Home Assistant accepted the request.
+
+### `chatassistant_door_step` and `chatassistant_door_decision`
+
+Report the progress of the autonomous door assistant and pending questions to the house. Fields and a sample automation are under [Autonomous door assistant](Autonomous-Door-Assistant#events-and-indoor-decisions).
 
 ### `chatassistant_ai_summary_ready`
 

@@ -1,7 +1,9 @@
 # WAHA WhatsApp (ChatAssistant)
 
+🇬🇧 [English version](#english)
+
 Verbindet dein WhatsApp-Konto als **gekoppeltes Gerät** (wie WhatsApp Web) mit
-ChatAssistant. Die Chats erscheinen im Reiter „💬 Chats“ der ChatAssistant-Karte.
+ChatAssistant. Die Chats erscheinen im Reiter **WhatsApp** der ChatAssistant-Karte.
 
 **Hinweis:** WAHA nutzt das inoffizielle WhatsApp-Web-Protokoll. Das verstößt
 gegen die Nutzungsbedingungen von WhatsApp. WhatsApp kann deshalb das Konto
@@ -13,8 +15,8 @@ trennen jederzeit unter WhatsApp → Einstellungen → Verknüpfte Geräte.
 
 ## Einrichtung
 1. In den App-Optionen einen zufälligen `api_key` (mindestens 16 Zeichen) setzen und die App starten.
-2. In Home Assistant: ChatAssistant → Konfigurieren → „Messenger: WhatsApp“, Adresse `http://local-waha:3000` und denselben API-Key eintragen.
-3. Im Chats-Reiter erscheint ein QR-Code. Am Handy: WhatsApp → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen → QR-Code scannen.
+2. In Home Assistant: ChatAssistant → Konfigurieren → 💬 Messenger → 🟢 WhatsApp, Adresse `http://local-waha:3000` und denselben API-Key eintragen.
+3. Im Reiter **WhatsApp** erscheint ein QR-Code. Am Handy: WhatsApp → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen → QR-Code scannen.
 
 Der Port 3000 ist standardmäßig **nicht** freigegeben; ChatAssistant erreicht die
 App über das interne Home-Assistant-Netz. Die Sitzung liegt in `/data/sessions`
@@ -35,3 +37,32 @@ Ein erneuter Build derselben App-Version verwendet denselben WAHA-Tag.
    den Tag `gows-arm-<Version>` eintragen.
 3. Die App-Version in `config.yaml` erhöhen und die Änderung im
    `CHANGELOG.md` der App dokumentieren.
+
+## English
+
+Connects your WhatsApp account to ChatAssistant as a **linked device** (like
+WhatsApp Web). The chats appear in the **WhatsApp** tab of the ChatAssistant card.
+
+**Note:** WAHA uses the unofficial WhatsApp Web protocol. This violates the
+WhatsApp terms of service. WhatsApp can therefore block the account (rarely,
+often temporarily, and you can appeal in the app). The phone number itself
+remains usable. The main triggers are bulk messages, messages to many strangers,
+data center IPs and newly activated SIM cards. It is safest to test with a second
+number first. Your phone stays the primary device. Unlink at any time under
+WhatsApp → Settings → Linked devices.
+
+### Setup
+1. Set a random `api_key` (at least 16 characters) in the app options and start the app.
+2. In Home Assistant, go to ChatAssistant → Configure → 💬 Messengers → 🟢 WhatsApp and enter the address `http://local-waha:3000` and the same API key.
+3. A QR code appears in the **WhatsApp** tab. On your phone, open WhatsApp → Settings → Linked devices → Link a device and scan the QR code.
+
+Port 3000 is **not** exposed by default. ChatAssistant reaches the app through the
+internal Home Assistant network. The session is stored in `/data/sessions` and is
+included in HA backups.
+
+### Updating
+
+The app uses a fixed WAHA version. To use a new version, open the app **WAHA
+WhatsApp (ChatAssistant)** in Home Assistant under **Settings → Apps** and select
+**Update** as soon as an update is available. Rebuilding the same app version
+uses the same WAHA tag.

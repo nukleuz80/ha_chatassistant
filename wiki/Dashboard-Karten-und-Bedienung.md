@@ -65,13 +65,13 @@ cards:
 
 ## Reiter der Karte (`layout: detail`)
 
-* **Chat:** Hauskonferenz (`👥 Hauskonferenz`), Rundruf (`📢 Alle anrufen`), letztes Gesprächsprotokoll, verbundene Stationen (inkl. Benutzername und Status wie *Bereit*, *Bereit · lautlos*, *Klingelt*, *Im Gespräch*), **Freunde** und aktiver **Raum-Code**.
+* **Chat:** Kacheln für [Babyphone](Babyphone), **Hauskonferenz** und **Rundruf** (ab zwei weiteren Stationen), nach dem ersten Babyphone-Start auch **Babyphone starten**, dazu letztes Gesprächsprotokoll, verbundene Stationen (inkl. Benutzername und Status wie *Bereit*, *Bereit · lautlos*, *Klingelt*, *Im Gespräch*), **Freunde** und aktiver **Raum-Code**.
 * **Protokolle:** Gespeicherte Gesprächsmitschriften (ab fünf Protokollen mit Suchfeld), Vorschau und Export als Text (`.txt`), Markdown (`.md`) oder Untertitel (`.vtt`) sowie KI-Assistent (siehe [Transkription, Protokolle & KI](Transkription-Protokolle-und-KI)). Die Zahl zeigt neue Protokolle seit dem letzten Öffnen. Öffnen setzt sie für dein HA-Profil auf allen Geräten zurück.
 * **Anrufe:** Haushaltsweites Anrufbuch mit Status (*Angenommen*, *Verpasst*, *Abgelehnt*), Schnappschuss-Lightbox und KI-Zusammenfassung.
-* **Statistik:** Auswertung von Gesprächszeiten, Annahmequote, Top-Kontakten, Wochentag × Uhrzeit und (für Admins mit aktiviertem Zähler) Messenger-Nachrichten. Pro Gerät unter **⚙️ Einstellungen** ausblendbar.
+* **Statistik:** Auswertung von Gesprächszeiten, Annahmequote, Top-Kontakten, Wochentag × Uhrzeit Babyphone und Geräuschwächter sowie (für Admins mit aktiviertem Zähler) Messenger-Nachrichten. Pro Gerät unter **⚙️ Einstellungen** ausblendbar.
 * **Telefon:** Erscheint, sobald [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox) aktiviert ist (Wählfeld, Kontakt-Suche, letzte Festnetz-Anrufe, `*43` Echo-Test).
-* **Messenger-Reiter:** Eigene Reiter für jedes aktive Modul (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**), nur für Administratoren sichtbar (und über `show_chats: false` pro Karte ausblendbar).
-* **⚙️ Einstellungen:** Gerätename, Nicht stören, Lautlos, Mikrofon & Ton (Geräteauswahl, Audio-DSP, Test, Klingeltöne), [🧪 Auf allen HA-Seiten → Türklingel](Türklingel), Transkription testen, Raum-Code, Remote und *Deine Adressen*.
+* **Messenger-Reiter:** Eigene Reiter für jedes aktive Modul (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**), nur für Administratoren sichtbar (und über `show_chats: false` pro Karte ausblendbar). Ausnahme ist der [Kinder-Messenger](Messenger-Module#kinder-messenger).
+* **⚙️ Einstellungen:** Aufgeteilt in **Gerät**, **Anrufe & Ton**, **Freunde & Remote**, **Datenschutz**, **Türklingel** (nur Administratoren) und **Hilfe & Kontakt**. Dort findest du unter anderem Gerätename, Nicht stören, Lautlos, Mikrofon & Ton, [🧪 Auf allen HA-Seiten → Türklingel](Türklingel), Transkription testen, Raum-Code und *Deine Adressen*.
 
 * **Kameras:** Eine eigene Ansicht je eingerichteter Kamera oder Türklingel. Siehe [Kamera-Reiter](Türklingel#kamera-reiter).
 * **Xplora:** Chat und weitere Ansichten je freigegebener Uhr. Siehe [Xplora-Uhr](Xplora-Uhr).
@@ -88,6 +88,14 @@ cards:
 * Der Reiter **Anrufe** zeigt zuerst die letzten 50 Anrufe; **„Ältere Anrufe anzeigen“** lädt weitere dazu.
 * Unter *Konfigurieren → 🏠 Hausfunk & Karte → 🧩 Karte anzeigen* legt ChatAssistant eine eigene Seite in der Seitenleiste an (Adresse `/chatassistant-app`) oder fügt die Karte oben in eine Ansicht eines deiner Dashboards ein. Ein selbst angelegtes Dashboard `/chatassistant` bleibt unberührt.
 
+### Ungelesene Nachrichten in der Seitenleiste
+
+Die Seite **ChatAssistant** zeigt in der Seitenleiste, wie viele Nachrichten noch ungelesen sind. Du schaltest die Zahl pro Gerät unter **⚙️ Einstellungen → Gerät → Ungelesene Nachrichten in der Seitenleiste** ein oder aus.
+
+* Gezählt werden Messenger (nur für Administratoren), Xplora und Chats zwischen deinen Geräten. Stummgeschaltete Chats zählen nicht mit.
+* Kinder sehen nur die Zahl für ihre eigenen Chats.
+* WhatsApp meldet nicht, was du auf dem Handy liest. Die Zahl kann deshalb abweichen.
+
 ## Gerätename & Benutzernamen
 
 * Ohne `station_name` vergibt die Karte einen Gerätenamen (`iPhone`, `iPad`, `Windows-PC`, `Android-Tablet` …) und nummeriert bei Gleichstand automatisch hoch (`iPhone 2`).
@@ -102,7 +110,7 @@ Die Hauptleiste im Gespräch enthält **Stumm**, **Kamera an/aus**, **Kamera dre
 
 Bei erreichbaren Stationen, Freunden und verbundenen Raum-Partnern steht direkt neben **Sprachanruf** und **Videoanruf** ein dritter Aktionsknopf bereit. Er öffnet denselben gemeinsamen Chat-Drawer mit Text, Fotos, Videos und Sprachnotizen, startet aber kein WebRTC und fragt weder Kamera noch Mikrofon an. Eingehende Direktnachrichten werden pro Kontakt gruppiert, mit Unread-Badge angezeigt und bleiben beim Wechsel der Home-Assistant-Ansicht oder im Floating Dock verfügbar.
 
-Standalone- und 1:1-Chatinhalte werden im Browser mit P-256-ECDH und AES-GCM verschlüsselt. Jedes Gerät behält seinen privaten Schlüssel im lokalen Browserspeicher; Home Assistant und der öffentliche Raum-Signaling-Broker sehen nur öffentliche Schlüssel, verschlüsselte Envelopes und verschlüsselte Mediendateien. Unverschlüsselte Standalone-Nachrichten werden abgewiesen. Hochgeladene Chatdateien laufen nach 24 Stunden automatisch ab.
+Standalone- und 1:1-Chatinhalte werden im Browser mit P-256-ECDH und AES-GCM verschlüsselt. Jedes Gerät behält seinen privaten Schlüssel im lokalen Browserspeicher; Home Assistant und der öffentliche Raum-Signaling-Broker sehen nur öffentliche Schlüssel, verschlüsselte Envelopes und verschlüsselte Mediendateien. Unverschlüsselte Standalone-Nachrichten werden abgewiesen. Hochgeladene Chatdateien sind 24 Stunden abrufbar. Danach löscht sie die nächste Bereinigung (alle 6 Stunden und beim Start).
 
 Ein Tipp auf **`⋯`** klappt eine zweite Zeile darüber auf (bleibt offen, bis du sie schließt):
 * **Geräte:** Mikrofon, Kamera und Lautsprecher direkt im Gespräch wechseln, ohne aufzulegen. Wird ein neues Headset angesteckt, erscheint ein Hinweis zum schnellen Wechsel.
@@ -163,7 +171,8 @@ Die Tabelle enthält Schätzwerte ohne Containerdaten. Anfangs rechnet die Karte
 
 | Versandweg | Grenze und Quelle |
 | --- | --- |
-| Signal, Telegram, WhatsApp, Discord | 15 MiB pro Datei (`MESSENGER_UPLOAD_MAX_BYTES` in `const.py`, geprüft in `views.py`). Auch das [Standardlimit von Discord](https://docs.discord.com/developers/reference#uploading-files) liegt darüber. |
+| Signal, Telegram, WhatsApp | 15 MiB pro Datei (`MESSENGER_UPLOAD_MAX_BYTES` in `const.py`, geprüft in `views.py`). |
+| Discord | 10 MiB pro Datei (`UPLOAD_MAX` in `messenger/discord.py`), passend zum [Standardlimit von Discord](https://docs.discord.com/developers/reference#uploading-files). |
 | Matrix | Der kleinere Wert aus 15 MiB und [`m.upload.size`](https://spec.matrix.org/latest/client-server-api/#get_matrixclientv1mediaconfig). `messenger/matrix.py` fragt zuerst `/_matrix/client/v1/media/config`, dann bei Bedarf `/_matrix/media/v3/config` ab. Das Ergebnis gilt eine Stunde. Ohne Antwort gilt der letzte Wert oder zunächst 15 MiB. Nach fünf Minuten ist eine neue Abfrage möglich. |
 | Anruf und Direktchat | Audio und Video lokal 20 MiB, remote 8 MiB (`CALL_MEDIA_MAX_BYTES` und `CALL_MEDIA_REMOTE_MAX_BYTES` in `call_media.py`). |
 | Raum-Chat über das Relay | Audio und Video 1,5 MiB (`CA_CALL_MEDIA_MAX.room` in `chatassistant-card.js`). Bei verschlüsseltem Audio und Video zieht die Karte auf allen Wegen 16 Byte für den AES-GCM-Tag ab. |

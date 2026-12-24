@@ -22,7 +22,7 @@ Der Türassistent hat eine eigene Pipeline. Prüfe dort auch Konversationsagent 
 
 ## 1. Live-Untertitel im Gespräch
 
-* **Nur mit Zustimmung:** Im Anruf wird nichts heimlich mitgeschrieben. Ein Klick auf **`⋯ → CC (Mitschreiben)`** fragt die Gegenseite; nur wer zustimmt, dessen Stimme wird transkribiert. Jeder Teilnehmer kann das Mitschreiben jederzeit beenden.
+* **Nur mit Zustimmung:** Im Anruf wird nichts heimlich mitgeschrieben. Ein Klick auf **⋯ → Mitschreiben (Untertitel)** fragt die Gegenseite; nur wer zustimmt, dessen Stimme wird transkribiert. Jeder Teilnehmer kann das Mitschreiben jederzeit beenden.
 * **Spracherkennung (STT):** Die Karte erkennt Satzpausen automatisch und sendet jeden gesprochenen Satz über Home Assistant an die gewählte STT-Integration (Home Assistant Cloud, lokales Whisper usw.). Stummgeschaltet wird nichts übertragen.
 * **Modi (`call_transcription`):**
   * `ha` *(Standard bei neuen Installationen)*: Nur die Spracherkennung von Home Assistant. Fehlt sie oder fällt sie aus, bleiben die Untertitel aus; die Karte schaltet nie still auf den Browser um.
@@ -59,7 +59,7 @@ Der Türassistent hat eine eigene Pipeline. Prüfe dort auch Konversationsagent 
 ## 4. Gesprächsprotokolle & Reiter „Protokolle“
 
 Ist unter *Konfigurieren → 🤖 KI & Mitschrift → Transkription* **Gesprächsprotokolle speichern** aktiv:
-* Während des Mitschreibens öffnet der Knopf **Verlauf** oben im Gespräch den bisherigen Text aller Teilnehmer.
+* Während des Mitschreibens öffnet der Knopf **Mitschrift** im Gespräch den bisherigen Text aller Teilnehmer.
 * Verlässt jemand eine Konferenz früher, erhält er den Teil bis zum Verlassen; am Ende bekommen alle das vollständige Protokoll.
 * **Reiter „Protokolle“:** Wer am Gespräch teilgenommen hat, sieht das Protokoll auf allen Geräten, auf denen er mit demselben Home-Assistant-Benutzer angemeldet ist (Administratoren sehen alle), inklusive Vorschau des neuesten Protokolls im Reiter **Chat** und Suchfunktion ab 5 Protokollen.
 * **Export:** Download als Reintext (`.txt`), Markdown (`.md`) oder Untertitel (`.vtt`).

@@ -4,7 +4,7 @@ Klingelt es, zeigt jede offene ChatAssistant-Station sofort das Kamerabild, auf 
 
 ## Einrichten
 
-Unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🚪 Türklingel → 🔔 Türklingel-Bild & Liveansicht** legst du pro Türklingel ein Profil an. Der Assistent schlägt Kameras, passende Klingel-Entitäten und Ereignisbilder vor und sagt, warum. Alle Felder stehen unter [Einstellungen → Türklingel](Einstellungen#7--türklingel-bild--liveansicht-doorbell).
+Unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🚪 Türassistent → 🔔 Klingeln, Betriebsart und autonomer Dialog** legst du pro Türklingel ein Profil an. Der Assistent schlägt Kameras, passende Klingel-Entitäten und Ereignisbilder vor und sagt, warum. Alle Felder stehen unter [Einstellungen → Türassistent](Einstellungen#7--klingeln-betriebsart-und-autonomer-dialog-doorbell).
 
 ## Overlay in der Karte und auf allen Seiten
 
@@ -14,7 +14,7 @@ Unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren 
 * Das letzte Ereignisbild bzw. der Kamera-Proxy erscheint zuerst; danach schaltet
   der go2rtc-WebRTC/MSE-Player nach dem ersten wirklich decodierten Frame auf
   Livevideo um.
-* Bei Eufy nutzt ChatAssistant einen laufenden Stream mit. Ist die Kamera inaktiv, startet beim Klingeln der P2P-Stream. Bricht die Verbindung zur Eufy-App ab, versucht ChatAssistant, die Integration neu zu laden, höchstens einmal in zehn Minuten.
+* Bei Eufy nutzt ChatAssistant einen laufenden Stream mit. Ist die Kamera inaktiv, startet beim Klingeln der P2P-Stream. Hängt ein Stream, startet ChatAssistant ihn einmal neu. Bricht die Verbindung zur Eufy-App ab, versucht ChatAssistant, die Integration neu zu laden, höchstens einmal in zehn Minuten.
 * Die Livequelle ist standardmäßig die Home-Assistant-`camera.*`; go2rtc bleibt
   als optionaler Advanced-Schnellpfad verfügbar.
 * **Tür öffnen** verlangt genau eine Bestätigung und ruft anschließend nur das
@@ -36,9 +36,12 @@ Unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren 
 
 ## KI-Türassistent
 
-Der lokale Pilot ist ab Werk aus. Richte unter **Konfigurieren → 🚪 Türklingel → 🤖 KI-Türassistent** eine lokale Assist-Pipeline ein. Hinterlege in der Karte unter **Einstellungen → Türklingel** nur öffentlich geeignete Antworten. [Einrichtung und Besuchsarten](Einstellungen#besuchsarten)
+**🧪 Experimentell** · Ab Werk aus. Im Klingelprofil wählst du unter **Türassistent (experimentell)**, wer mit dem Besuch spricht:
 
-Tippe beim Klingeln an der Station an der Tür auf **KI übernimmt** oder aktiviere dort die automatische Übernahme nach 15 Sekunden. Die Karte muss geöffnet bleiben und Mikrofon und Lautsprecher nutzen dürfen. Der Assistent stellt sich vor und öffnet nie die Tür. Du kannst die Besuchsart über der Mitschrift korrigieren.
+* **Klassische KI (Station).** Eine Station an der Tür spricht mit ihrem Mikrofon und Lautsprecher. Assist-Pipeline, öffentliche Antworten und Besuchsarten stehen unter **Konfigurieren → 🚪 Türassistent → 🤖 Klassischer KI-Assistent an der Station**. [Einrichtung und Besuchsarten](Einstellungen#besuchsarten)
+* **Autonom (Klingel).** Eine Eufy-Klingel fragt selbst nach dem Anliegen. [Autonomer Türassistent](Autonomer-Türassistent)
+
+Bei der klassischen KI tippst du beim Klingeln an der Station an der Tür auf **KI übernimmt**. Oder du wählst in den Optionen eine Station, die nach 15 Sekunden von selbst übernimmt. Dort muss die Karte geöffnet bleiben und Mikrofon und Lautsprecher nutzen dürfen. Der Assistent stellt sich vor und öffnet nie die Tür. Du kannst die Besuchsart über der Mitschrift korrigieren.
 
 Freigegebene Bewohner können per Telegram mit Kurztexten oder einer eigenen Antwort eingreifen. Ein Foto ist optional. Zum Gegensprechen tippe während des KI-Gesprächs an einer zweiten berechtigten Admin-Station auf **Annehmen**. Damit enden KI und Mitschrift. Wechsle zwischen **Sprechen** und **Zuhören**.
 
@@ -51,7 +54,10 @@ Freigegebene Bewohner können per Telegram mit Kurztexten oder einer eigenen Ant
 
 **Zuhören** schaltet den Kameraton ein. Mit **Sprechen** kannst du auch ohne vorheriges Klingeln zur Tür sprechen. Tippe auf **Stoppen**, um dein Mikrofon auszuschalten. Beim Verlassen oder Pausieren der Ansicht endet die Übertragung ebenfalls.
 
-**Sprechen** erscheint auf einer zweiten Admin-Station mit Mikrofonzugriff, wenn der Türassistent aktiviert und die für die automatische Übernahme eingerichtete Admin-Station an der Tür verbunden ist. Beide Stationen müssen für das Klingelprofil freigegeben sein. Die Türstation braucht eine offene Karte mit erlaubter Tonwiedergabe. Die Sprache kommt aus ihrem Lautsprecher. Ihr Mikrofon bleibt aus. Ein laufendes Türgespräch hat Vorrang.
+Wo deine Stimme herauskommt, hängt von der Klingel ab. **Sprechen** erscheint nur für Administratoren mit Mikrofonzugriff.
+
+* **Eufy-Klingel.** Trage im Klingelprofil das Herstellerprofil Eufy, die **Eufy-WS-URL** und die Seriennummer ein. Dann sprichst und hörst du direkt über die Klingel, in der Kameraansicht und beim Klingeln. Eine Station an der Tür brauchst du nicht. Schalte **Halb-Duplex** ein, wenn es hallt. Mit einer Assist-Pipeline im Profil gibt es zusätzlich **Kurzantworten**, die die Klingel vorliest.
+* **Andere Klingeln.** Der klassische KI-Assistent muss eingeschaltet und die Admin-Station für die automatische Übernahme verbunden sein. Du sprichst von einer zweiten Admin-Station aus. Beide müssen für das Klingelprofil freigegeben sein. Die Türstation braucht eine offene Karte mit erlaubter Tonwiedergabe. Die Sprache kommt aus ihrem Lautsprecher, ihr Mikrofon bleibt aus. Ein laufendes Türgespräch hat Vorrang.
 
 **Letzte Klingel-Ereignisse** zeigt zunächst nur die Anzahl. Tippe auf die Überschrift, um die Tabelle zu öffnen. Die Karte merkt sich die Auswahl pro Gerät und Klingel. Die neuesten Einträge stehen oben, gruppiert nach Tag. Jede Zeile enthält ein Klingeln und die zugehörigen Push-Ergebnisse.
 

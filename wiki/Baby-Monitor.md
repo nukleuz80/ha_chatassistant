@@ -168,7 +168,7 @@ For Spotify, the speaker must be able to play Spotify links in Home Assistant. I
 
 During playback, the volume set in the baby monitor applies. Afterwards, Home Assistant restores the previous volume. If someone has changed the volume by hand in the meantime, it stays that way.
 
-Only the device running the baby monitor can control the music. Its Home Assistant account must be allowed to operate the speaker. A speaker only ever plays for one baby monitor.
+Set up the speaker on the device in the nursery. That device's Home Assistant account must be allowed to operate it. You can then control the music [from the parent device](#control-it-from-the-parent-device) too. A speaker only ever plays for one baby monitor.
 
 Unlike with the other two sources, the microphone can pick up music from a speaker. Do not place it right next to the baby monitor, and test beforehand that crying is still detected.
 
@@ -205,7 +205,7 @@ If the nursery already has a camera with sound, you do not need a tablet there. 
 
 - **Camera entity.** The app gets the stream through Home Assistant, so you normally do not need an RTSP address. The camera must provide audio. If it does not, you can add your own address with `url`.
 - **Recipients by name.** Enter the username or display name of the Home Assistant account. This covers all stations of that account, including those added later. Without recipients, nobody has access. Each account also needs read access to the camera.
-- **Automatic startup.** The app starts with Home Assistant and reconnects by itself after an interruption. If you are updating from version 0.1.0, check **Start on boot**.
+- **Automatic startup.** The app starts with Home Assistant and reconnects by itself after an interruption. After an update, check that **Start on boot** is turned on.
 
 All options: [app guide](https://github.com/nukleuz80/ha_chatassistant/blob/main/addon/babyphone/DOCS.md#english)
 
