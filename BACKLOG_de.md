@@ -702,3 +702,4 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Design** | Babyphone-Ansicht: Erkennungsmodell mit grünem Punkt und Klartext statt nur „YAMNet“, Mikrofonwerte ohne Fragezeichen (Safari meldet nicht alle), Vorschau im Hochformat ohne schwarze Ränder (Jan 24.12.) | Karte | ✅ Erledigt `v1.0.0-rc.37` |
 | **P2 – Funktion** | Babyphone: Musik zusammen mit dem Bildschirmschoner starten, als Auswahl „Aus / mit dem Babyphone / mit dem Bildschirmschoner“ (Jan 24.12.) | Karte | ✅ Erledigt `v1.0.0-rc.37` |
 | **P1 – Start** | Aufnahme in den Marketplace: Kategorien im Manifest, Hassfest verpflichtend, Lizenz auf main, HACS-Prüfung ohne Ausnahme, stabiles Release, Antrag bei hacs/default (Jan 24.12.) | Repo | 🔵 In Arbeit |
+| **P1 – Datenschutz** | Abgelaufene Türnachrichten und Anruf-Medien löschen sich nach 24 Stunden von selbst, nicht erst beim nächsten Speichern | Integration | 🔵 In Arbeit |

@@ -27,6 +27,7 @@ from .announce import (
 )
 from .babyphone import Babyphones
 from .call_log import CallLog
+from .call_media import prune_media
 from .const import (
     AWAY_BEHAVIOR_REJECT,
     AWAY_BEHAVIOR_RING,
@@ -1099,6 +1100,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
 
     async def async_prune_privacy_files(self, _now: Any = None) -> dict[str, int]:
         """Prune expired snapshots, transcripts, and archived messages per TTLs."""
+        try:
+            await self.hass.async_add_executor_job(prune_media, self.hass)
+        except OSError as err:
+            _LOGGER.warning("Call media cleanup failed: %s", type(err).__name__)
         removed_snaps = await self.hass.async_add_executor_job(
             prune_snapshots, self.hass, self.snapshot_retention_days
         )

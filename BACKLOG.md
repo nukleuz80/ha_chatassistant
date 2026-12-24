@@ -664,3 +664,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Design** | Baby monitor view: detection model with a green dot and plain text instead of just "YAMNet", microphone values without question marks (Safari does not report all of them), portrait preview without black bars | Card | ✅ Done `v1.0.0-rc.37` |
 | **P2 – Feature** | Baby monitor: start the music together with the screensaver, as a choice of "off / with the baby monitor / with the screensaver" | Card | ✅ Done `v1.0.0-rc.37` |
 | **P1 – Launch** | Inclusion in the Marketplace: categories in the manifest, mandatory hassfest, license on main, HACS validation without exceptions, stable release, request at hacs/default | Repo | 🔵 In progress |
+| **P1 – Privacy** | Expired door messages and call media are deleted on their own after 24 hours, not only when the next file is stored | Integration | 🔵 In progress |

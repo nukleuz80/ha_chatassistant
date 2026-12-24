@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import base64
+import os
 from pathlib import Path
 import shutil
+import time
 from typing import Any
 
 import aiohttp
@@ -11,6 +13,11 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_live_transcripts import DOMAIN, _card
 
+from custom_components.chatassistant.call_media import (
+    CALL_MEDIA_TTL,
+    media_dir,
+    save_media,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
@@ -175,3 +182,23 @@ def test_media_limit_when_cleanup_fails(tmp_path: Path, monkeypatch: Any) -> Non
     ):
         call_media.save_media(None, b"abcd", "audio/ogg", "voice")
     assert list(tmp_path.iterdir()) == [existing]
+
+
+async def test_expired_media_is_deleted_without_a_new_upload(hass: HomeAssistant) -> None:
+    """A message left at the door leaves the disk after a day on its own."""
+    entry = MockConfigEntry(domain=DOMAIN, data={}, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    old = await hass.async_add_executor_job(save_media, hass, VOICE, "audio/ogg", "audio")
+    new = await hass.async_add_executor_job(save_media, hass, VOICE, "audio/ogg", "audio")
+    folder = media_dir(hass)
+    path = next(folder.glob(f"{old.media_id}.*"))
+    expired = time.time() - CALL_MEDIA_TTL - 60
+    os.utime(path, (expired, expired))
+
+    manager = entry.runtime_data.session_manager
+    await manager.async_prune_privacy_files()
+
+    assert not path.exists()
+    assert list(folder.glob(f"{new.media_id}.*"))

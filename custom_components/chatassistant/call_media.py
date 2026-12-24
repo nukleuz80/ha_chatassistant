@@ -102,6 +102,14 @@ def _cleanup(folder: Path, incoming: int) -> None:
         raise OSError("Call media storage limit reached")
 
 
+def prune_media(hass: HomeAssistant) -> None:
+    """Delete expired files even when nothing new is stored (blocking)."""
+    folder = media_dir(hass)
+    if folder.is_dir():
+        with _SAVE_LOCK:
+            _cleanup(folder, 0)
+
+
 def save_media(hass: HomeAssistant, data: bytes, mime: str, kind: str) -> CallMedia:
     """Store a file and return its description (blocking)."""
     plain = normalize_mime(mime)
