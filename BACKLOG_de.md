@@ -701,3 +701,4 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Design** | Ansicht am laufenden Babyphone im Stil von Türklingel und Chats: Status, Vorschau, Mikrofonpegel, Geräteliste, runder Stoppknopf (Jan 24.12.) | Karte | ✅ Erledigt `v1.0.0-rc.36` |
 | **P2 – Design** | Babyphone-Ansicht: Erkennungsmodell mit grünem Punkt und Klartext statt nur „YAMNet“, Mikrofonwerte ohne Fragezeichen (Safari meldet nicht alle), Vorschau im Hochformat ohne schwarze Ränder (Jan 24.12.) | Karte | ✅ Erledigt `v1.0.0-rc.37` |
 | **P2 – Funktion** | Babyphone: Musik zusammen mit dem Bildschirmschoner starten, als Auswahl „Aus / mit dem Babyphone / mit dem Bildschirmschoner“ (Jan 24.12.) | Karte | ✅ Erledigt `v1.0.0-rc.37` |
+| **P1 – Start** | Aufnahme in den Marketplace: Kategorien im Manifest, Hassfest verpflichtend, Lizenz auf main, HACS-Prüfung ohne Ausnahme, stabiles Release, Antrag bei hacs/default (Jan 24.12.) | Repo | 🔵 In Arbeit |
