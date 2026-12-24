@@ -15,6 +15,10 @@ Mit dem Babyphone wird ein Tablet oder Handy mit Kamera zum Babyphone. Du siehst
 
 Lass die Karte im Kinderzimmer im Vordergrund und das Gerät entsperrt. Teste Ton und Alarm, bevor du dich darauf verlässt. Manche Browser spielen Ton erst nach einem Tipp auf den Bildschirm ab.
 
+Das Elterngerät lässt den Bildschirm an, solange die Live-Ansicht offen ist, damit Ton und Bild nicht abbrechen. Stört dich das Licht, nimm in der Live-Ansicht den Haken bei **Bildschirm anlassen** weg. Ob der Ton danach bei gesperrtem Gerät weiterläuft, hängt vom Browser ab. Wähle dann zusätzlich den [Alarm per Mobile-App](#warnungen-bei-ausfall-und-weinen).
+
+Solange du den Ton hörst, meldet sich das Babyphone auf Geräten, die das unterstützen, als laufende Wiedergabe an. Die Pausetaste am Kopfhörer oder auf dem Sperrbildschirm schaltet es nicht stumm, das geht nur mit **Ton aus** in der Ansicht.
+
 Bild und Ton laufen direkt zwischen den Geräten. Nach Standby oder Neuladen versucht das Elterngerät, sich wieder zu verbinden.
 
 ### Die Ansicht am Babyphone
