@@ -5,6 +5,18 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.35] - 2026-12-24
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.
+
+### ✨ Neu
+- **Babyphone mit einem Tipp starten:** Neben der Babyphone-Kachel steht jetzt **Babyphone starten**. Ein Tipp startet sofort mit den Einstellungen und Empfängern vom letzten Mal. Die Kachel erscheint auf jedem Gerät nach dem ersten normalen Start. Der Startdialog zeigt jetzt auch deine letzten Feineinstellungen.
+- **Akku-Warnung für das Gerät im Kinderzimmer:** Hängt es nicht am Strom oder fällt der Akku unter 20 %, bekommt das Elterngerät einen Hinweis und das Handy eine Mitteilung. Chrome und Edge melden den Akkustand von selbst. Auf iPhone und iPad wählst du einmal den Akkusensor der Home-Assistant-App aus. In Safari und Firefox geht es nicht.
+- **Babyphone in der Statistik:** Der Reiter **Statistik** zeigt Laufzeit, Alarme je Geräusch und Ausfälle.
+- **Ungelesene Nachrichten für Kinder:** Im Kinder-Messenger zeigen die Chats und die Seitenleiste, wie viele Nachrichten noch ungelesen sind. Telegram erfährt nicht, wann dein Kind liest.
+
+---
+
 ## [1.0.0-rc.34] - 2026-12-24
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.

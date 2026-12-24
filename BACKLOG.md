@@ -628,8 +628,8 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Baby monitor** | Do not treat the nursery device's own sleep music as crying/noise: briefly fade the music out and listen again (Jan 12/23, #535) | Card | ✅ Done `v1.0.0-rc.30` |
 | **P2 – Baby monitor** | More sleep songs (public-domain melodies as our own Web Audio arrangements, no royalties, no files; several timbres, nature sounds) and imaginative new screensavers (mockups, Jan picks) (Jan 12/23, #536) | Card | ✅ Done `v1.0.0-rc.30` |
 | **P1 – Baby monitor** | Remember receiving devices: tick once, selectable while offline, devices joining later connect automatically (Jan 12/23, urgent, #537) | Card + backend | ✅ Done `v1.0.0-rc.26` |
-| **P3 – Baby monitor** | Quick start: start the baby monitor with the saved settings in one tap (left over from #537) | Card | 🚧 In progress |
-| **P2 – Baby monitor** | Battery warning: notify the parent device when the sending device is not plugged in or drops below 20%; on iPhone/iPad via the selected battery sensor of the HA app | Card + backend | 🚧 In progress |
+| **P3 – Baby monitor** | Quick start: start the baby monitor with the saved settings in one tap (left over from #537) | Card | ✅ Done `v1.0.0-rc.35` |
+| **P2 – Baby monitor** | Battery warning: notify the parent device when the sending device is not plugged in or drops below 20%; on iPhone/iPad via the selected battery sensor of the HA app | Card + backend | ✅ Done `v1.0.0-rc.35` |
 | **P1 – Baby monitor (reliability)** | Code review 12/23: (1) no push when the sender fails/ends; (2) parent device shows connection loss as text only, no warning sound; (3) HA restart/reload ends the session and resume ends silently; (4) one failed sound report ends the monitor; (5) cry push has no urgency (iOS critical as in family alerts); (6) phone alerts must be chosen again per session; (7) wake lock not renewed after switching apps (#539) | Card + backend | ✅ Done `v1.0.0-rc.26` |
 | **P1 – Usability** | Unread messages from all modules as a number on the ChatAssistant entry in the HA sidebar, like notifications (Jan 12/23, must have, #541) | Card + backend | ✅ Done `v1.0.0-rc.28` |
 | **P2 – Baby monitor** | Talk back from the parent device to the nursery (receive-only today) + level meter on the parent device (code review 12/23) | Card + backend | 💡 Idea |
@@ -654,8 +654,8 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Docs** | Align the German and English wiki, fix English card texts and wrong privacy statements (room code, landline calls in the call log) (#560) | Card, docs | ✅ Done `v1.0.0-rc.31` |
 | **P3 – Cleanup** | After 1.0.0: remove unused code from the card and the integration (Codex check 12/23) | Integration, card | 📋 Planned |
 | **P1 – Bug** | Bug hunt before 1.0.0 (#545): push recipients, landline anonymization, log, damaged call log, cleanup after a failed start | Integration | ✅ Done `v1.0.0-rc.28` |
-| **P2 – Usability** | Unread number in the sidebar for non-administrators with shared Telegram contacts too | Integration | 🚧 In progress |
+| **P2 – Usability** | Unread number in the sidebar for non-administrators with shared Telegram contacts too | Integration | ✅ Done `v1.0.0-rc.35` |
 | **P3 – Technical** | Tests that vary under load: test_search_all (0.05 s limit), test_options_menu_account_language ("frozen router" in CI) | Tests | 📋 Planned |
 | **P1 – Bug** | Recognize a device exactly once: same id at another address or with cleared browser storage, merge duplicates (#556) | Integration, card | ✅ Done `v1.0.0-rc.29` |
 | **P1 – Bug** | Bug hunt before 1.0.0, round 2 (#551): scheduled messages, Matrix sync, private data in the log | Integration | ✅ Done `v1.0.0-rc.29` |
-| **P2 – Statistics** | Baby monitor and sound guard in the statistics: running time, alarms per sound, outages (#554) | Integration, card | 🛠️ In progress |
+| **P2 – Statistics** | Baby monitor and sound guard in the statistics: running time, alarms per sound, outages (#554) | Integration, card | ✅ Done `v1.0.0-rc.35` |

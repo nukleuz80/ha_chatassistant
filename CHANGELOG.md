@@ -5,6 +5,18 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.35] - 2026-12-24
+
+**Please restart Home Assistant after the update.** Then reload any open dashboards once.
+
+### ✨ New
+- **Start the baby monitor with one tap:** **Start baby monitor** now sits next to the baby monitor tile. One tap starts right away with the settings and receivers from last time. The tile appears on each device after the first regular start. The start dialog now also shows your last fine-tuning settings.
+- **Battery warning for the device in the nursery:** If it is not plugged in or its battery drops below 20%, the parent device shows a notice and the phone gets a notification. Chrome and Edge report the battery level on their own. On iPhone and iPad, select the battery sensor of the Home Assistant app once. It does not work in Safari and Firefox.
+- **Baby monitor in the statistics:** The **Statistics** tab shows running time, alarms per sound and outages.
+- **Unread messages for children:** In the child messenger, the chats and the sidebar show how many messages are still unread. Telegram does not learn when your child reads them.
+
+---
+
 ## [1.0.0-rc.34] - 2026-12-24
 
 **Please restart Home Assistant after the update.** Then reload any open dashboards once.

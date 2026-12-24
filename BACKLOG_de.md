@@ -666,8 +666,8 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Babyphone** | Eigene Einschlafmusik am Kinderzimmer-Gerät nicht als Weinen/Geräusch werten: bei Verdacht Musik kurz ausblenden und nachhören (Jan 23.12., #535) | Karte | ✅ Erledigt `v1.0.0-rc.30` |
 | **P2 – Babyphone** | Mehr Einschlaflieder (gemeinfreie Melodien als eigene Arrangements in Web Audio, keine GEMA, keine Dateien; mehrere Klangfarben, Naturklänge) und fantasievolle neue Bildschirmschoner (Mockups, Jan wählt) (Jan 23.12., #536) | Karte | ✅ Erledigt `v1.0.0-rc.30` |
 | **P1 – Babyphone** | Empfängergeräte merken: einmal anhaken, auch offline wählbar, später dazukommende verbinden automatisch (Jan 23.12., dringend, #537) | Karte + Backend | ✅ Erledigt `v1.0.0-rc.26` |
-| **P3 – Babyphone** | Schnellstart: Babyphone mit einem Tipp mit den gespeicherten Einstellungen starten (Rest aus #537) | Karte | 🚧 In Arbeit |
-| **P2 – Babyphone** | Akku-Warnung: Hinweis ans Elterngerät, wenn das sendende Gerät nicht am Strom hängt oder unter 20 % fällt; auf iPhone/iPad über den ausgewählten Akkusensor der HA-App | Karte + Backend | 🚧 In Arbeit |
+| **P3 – Babyphone** | Schnellstart: Babyphone mit einem Tipp mit den gespeicherten Einstellungen starten (Rest aus #537) | Karte | ✅ Erledigt `v1.0.0-rc.35` |
+| **P2 – Babyphone** | Akku-Warnung: Hinweis ans Elterngerät, wenn das sendende Gerät nicht am Strom hängt oder unter 20 % fällt; auf iPhone/iPad über den ausgewählten Akkusensor der HA-App | Karte + Backend | ✅ Erledigt `v1.0.0-rc.35` |
 | **P1 – Babyphone (Ausfallsicherheit)** | Codeprüfung 23.12.: (1) kein Push, wenn Sender ausfällt/endet; (2) Elterngerät zeigt Verbindungsverlust nur als Text, ohne Warnton; (3) HA-Neustart/Neuladen beendet Sitzung, Wiederaufnahme endet still; (4) ein Fehler beim Melden eines Geräuschs beendet das Babyphone; (5) Weinalarm-Push ohne Dringlichkeit (iOS kritisch wie bei Familienalarm); (6) Handy-Alarm je Sitzung neu zu wählen; (7) Wake Lock nach App-Wechsel nicht erneuert (#539) | Karte + Backend | ✅ Erledigt `v1.0.0-rc.26` |
 | **P1 – Bedienung** | Ungelesene Nachrichten aller Module als Zahl am ChatAssistant-Eintrag der HA-Seitenleiste, wie bei Benachrichtigungen (Jan 23.12., auf jeden Fall nötig, #541) | Karte + Backend | ✅ Erledigt `v1.0.0-rc.28` |
 | **P2 – Babyphone** | Gegensprechen vom Elterngerät ins Kinderzimmer (bisher nur Empfang) + Pegelanzeige am Elterngerät (Codeprüfung 23.12.) | Karte + Backend | 💡 Idee |
@@ -692,8 +692,8 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Doku** | Wiki DE/EN angleichen, englische Kartentexte und falsche Datenschutz-Aussagen (Raum-Code, Festnetz im Anrufbuch) korrigieren (#560) | Karte, Doku | ✅ Erledigt `v1.0.0-rc.31` |
 | **P3 – Aufräumen** | Nach 1.0.0: ungenutzten Code aus Karte und Integration entfernen (Codex-Prüfung 23.12.) | Integration, Karte | 📋 Geplant |
 | **P1 – Fehler** | Fehlersuche vor 1.0.0 (#545): Push-Empfänger, Festnetz-Anonymisierung, Protokoll, beschädigte Anrufliste, Aufräumen nach Startfehler | Integration | ✅ Erledigt `v1.0.0-rc.28` |
-| **P2 – Bedienung** | Ungelesen-Zahl in der Seitenleiste auch für Nicht-Administratoren mit freigegebenen Telegram-Kontakten | Integration | 🚧 In Arbeit |
+| **P2 – Bedienung** | Ungelesen-Zahl in der Seitenleiste auch für Nicht-Administratoren mit freigegebenen Telegram-Kontakten | Integration | ✅ Erledigt `v1.0.0-rc.35` |
 | **P3 – Technik** | Tests, die unter Last schwanken: test_search_all (Zeitlimit 0,05 s), test_options_menu_account_language („frozen router“ in der CI) | Tests | 📋 Geplant |
 | **P1 – Fehler** | Ein Gerät genau einmal erkennen: gleiche Kennung bei anderer Adresse oder gelöschtem Browserspeicher, Doppelte zusammenführen (#556, Jan 23.12.) | Integration, Karte | ✅ Erledigt `v1.0.0-rc.29` |
 | **P1 – Fehler** | Fehlersuche vor 1.0.0, Runde 2 (#551): geplante Nachrichten, Matrix-Abruf, private Daten im Protokoll | Integration | ✅ Erledigt `v1.0.0-rc.29` |
-| **P2 – Statistik** | Babyphone und Geräuschwächter in der Statistik: Laufzeit, Alarme je Geräusch, Ausfälle (#554, Jan 23.12.) | Integration, Karte | 🛠️ In Arbeit |
+| **P2 – Statistik** | Babyphone und Geräuschwächter in der Statistik: Laufzeit, Alarme je Geräusch, Ausfälle (#554, Jan 23.12.) | Integration, Karte | ✅ Erledigt `v1.0.0-rc.35` |
