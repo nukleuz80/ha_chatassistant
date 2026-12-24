@@ -21,7 +21,7 @@ from .const import PRESENCE_DND, PRESENCE_INVISIBLE, STATUS_IDLE, STATUS_RINGING
 from .dashboard_setup import async_card_path
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Collection, Mapping
 
     from .doorbell import DoorbellProfile
     from .session_manager import SessionManager
@@ -123,6 +123,13 @@ class TabletWake:
                     urlencode({"ca_tab": f"cam:{profile.id}"}),
                     seconds or profile.timeout_s,
                 )
+
+    @callback
+    def door_sign(self, stations: Collection[str], seconds: float) -> None:
+        """A visitor rings by QR code. The opened card asks for the ring again."""
+        for station_id in self._browsers:
+            if not stations or station_id in stations:
+                self._wake(station_id, seconds=seconds)
 
     # ---------------------------------------------------------------- wake
     def _status(self, station_id: str) -> str:

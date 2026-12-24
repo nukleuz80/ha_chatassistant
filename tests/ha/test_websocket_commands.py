@@ -98,6 +98,8 @@ EXPECTED_WEBSOCKET_COMMANDS = [
     "chatassistant/set_quiet",
     "chatassistant/snapshots/clear",
     "chatassistant/subscribe_events",
+    "chatassistant/tablet_wake/get",
+    "chatassistant/tablet_wake/save",
     "chatassistant/transcript/current",
     "chatassistant/transcript/delete",
     "chatassistant/transcript/get",

@@ -133,6 +133,7 @@ from .ws.settings import (
     ws_set_presence,
     ws_set_quiet,
 )
+from .ws.tablet_wake import COMMANDS as TABLET_WAKE_COMMANDS
 from .ws.transcripts import (
     ws_privacy_diagnostics,
     ws_privacy_export_my_data,
@@ -294,6 +295,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_babyphone_stats_list,
         ws_babyphone_stats_clear,
         *DOOR_SIGN_COMMANDS,
+        *TABLET_WAKE_COMMANDS,
         ws_call_offer,
         ws_renegotiate,
         ws_screen_share,

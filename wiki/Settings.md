@@ -61,7 +61,7 @@ Passive stations do not receive ring-all calls. Device name changes appear in th
 
 ### 🖼️ Wake wall tablets (`tablet_wake`)
 
-This page only appears with [Browser Mod](https://github.com/thomasloven/hass-browser_mod) installed. Assign the tablet's browser to a station. For a call, the doorbell and a question from the door assistant, the screen switches on and ChatAssistant opens, for the doorbell with the camera tab.
+This page only appears with [Browser Mod](https://github.com/thomasloven/hass-browser_mod) installed. Assign the tablet's browser to a station. For a call, the doorbell, the QR doorbell and a question from the door assistant, the screen switches on and ChatAssistant opens, for the doorbell with the camera tab.
 
 | Field | Default | Effect and requirements |
 | --- | --- | --- |
@@ -69,6 +69,7 @@ This page only appears with [Browser Mod](https://github.com/thomasloven/hass-br
 | **Browser from Browser Mod** (`browser`) | Empty | The tablet must be registered in Browser Mod. Leave empty to remove the assignment. |
 | **Return to the previous page afterwards** (`return_page`) | On | Opens the earlier page again after the call or ring, unless somebody has opened another one in the meantime. |
 
+- The quickest way is on the tablet itself: in the card **Settings → Device → Wake wall tablet**. The browser of the device is already selected there (administrators only).
 - The tablet must be connected to Home Assistant. For calls to ring there, the station must be reachable, for example through **On all HA pages**.
 - Quiet mode and do not disturb still apply. During a call or baby monitor the page stays as it is.
 - Landline calls do not wake the tablet.
