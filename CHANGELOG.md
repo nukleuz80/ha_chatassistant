@@ -5,6 +5,24 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-beta.9] - 2026-12-24
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Doorbell for any camera:** As an administrator, set up a doorbell in four steps in the card under **Settings → Doorbell**, even for cameras without a doorbell button. The camera's own button, another button from Home Assistant or a button in the card can ring. You can test it before saving. Existing doorbells stay as they are.
+- **Lock as door opener:** Besides a script, you can now choose a lock directly. The card always asks before opening, and Home Assistant checks whether you may control the lock. A lock never opens from the push notification.
+- **Baby monitor keeps the screen on:** The parent device no longer falls asleep while the live view is open. Turn this off with **Keep screen on**. The pause key on a headset no longer mutes the baby monitor.
+
+### 🔧 Fixed
+- **Door assistant understands short answers better:** Some speech engines write a German "Ja" as "Yeah" or "Ya". That now counts as yes, as do "Ja, bitte" and "Ja, gerne". "Ja, aber" (yes, but) still does not count as consent. It also recognizes spelled-out parcel carriers better.
+
+### ⚠️ Good to know
+- If a tablet with the ring button hangs outside, give it its own user account that may control neither lock nor script.
+- The new setup has not been tested with real locks or with Reolink and Ring doorbells yet. Talking through these doorbells is not possible yet.
+
+---
+
 ## [1.1.0-beta.8] - 2026-12-24
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once.

@@ -5,6 +5,24 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-beta.9] - 2026-12-24
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Türklingel für jede Kamera:** Als Administrator richtest du in der Karte unter **Einstellungen → Türklingel** in vier Schritten eine Türklingel ein, auch für Kameras ohne eigene Klingeltaste. Klingeln kann die Taste der Kamera, ein anderer Knopf aus Home Assistant oder ein Knopf in der Karte. Vor dem Speichern kannst du testklingeln. Bestehende Türklingeln bleiben unverändert.
+- **Schloss als Türöffner:** Neben einem Skript kannst du jetzt direkt ein Schloss auswählen. Die Karte fragt vor dem Öffnen immer nach, und Home Assistant prüft, ob du das Schloss bedienen darfst. Aus der Push-Nachricht öffnet ein Schloss nie.
+- **Babyphone lässt den Bildschirm an:** Das Elterngerät schläft nicht mehr ein, solange die Live-Ansicht offen ist. Mit **Bildschirm anlassen** schaltest du das ab. Die Pausetaste am Kopfhörer schaltet das Babyphone nicht mehr stumm.
+
+### 🔧 Behoben
+- **Türassistent versteht kurze Antworten besser:** Manche Spracherkennungen schreiben ein deutsches „Ja“ als „Yeah“ oder „Ya“. Das gilt jetzt als Ja, ebenso „Ja, bitte“ und „Ja, gerne“. „Ja, aber“ gilt weiter nicht als Zustimmung. Auch buchstabierte Paketdienste erkennt er besser.
+
+### ⚠️ Gut zu wissen
+- Hängt ein Tablet mit Klingelknopf draußen, gib ihm ein eigenes Benutzerkonto, das weder Schloss noch Skript bedienen darf.
+- Mit echten Schlössern sowie Reolink- und Ring-Klingeln ist die neue Einrichtung noch nicht getestet. Sprechen über diese Klingeln geht noch nicht.
+
+---
+
 ## [1.1.0-beta.8] - 2026-12-24
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.
