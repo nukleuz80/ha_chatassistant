@@ -425,7 +425,7 @@ Call events can include `line` and `line_label`. Transfer events include source 
 
 ### `chatassistant_door_unlock_requested`
 
-Fired when someone taps `[🔓 Haustür öffnen]` (open the front door, `/ca_door`) in Telegram *(only active when `telegram_chat_id` is configured in ChatAssistant options)*:
+Fired when someone taps `[🔓 Open front door]` (`/ca_door`) in Telegram *(only active when `telegram_chat_id` is configured in ChatAssistant options)*:
 * Fields: `source` (`"telegram"`), `chat_id`, `user_id`
 
 ### `chatassistant_doorbell_event`

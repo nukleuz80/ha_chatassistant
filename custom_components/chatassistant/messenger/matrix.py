@@ -34,6 +34,7 @@ from ..const import (
     MESSENGER_MEDIA_MAX_BYTES,
     MESSENGER_UPLOAD_MAX_BYTES,
 )
+from ..texts import home_text
 from .base import (
     STATUS_CONNECTED,
     STATUS_ERROR,
@@ -83,8 +84,6 @@ MESSAGE_TYPES = [
     "m.poll.start",
     "org.matrix.msc3381.poll.start",
 ]
-ENCRYPTED_TEXT = "🔒 Verschlüsselte Nachricht – in ChatAssistant nicht lesbar"
-INVITE_TEXT = "📩 Einladung – Öffnen nimmt sie an"
 AVATAR_PREFIX = "avatar-"
 AVATAR_MAX_BYTES = 2 * 1024 * 1024
 AVATAR_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
@@ -1226,7 +1225,7 @@ class MatrixModule(MessengerModule):
             "upload_max_bytes": self._upload_limit,
             "name": name,
             "unread": 1 if room.invite else room.unread,
-            "last_text": INVITE_TEXT if room.invite else self._preview(last),
+            "last_text": home_text(self.hass, "matrix_invite") if room.invite else self._preview(last),
             "last_out": bool(last and last.get("sender") == self.user_id),
             "last_ts": _iso(last.get("origin_server_ts")) if last else None,
             "last_message_id": last.get("event_id") if last else None,
@@ -1264,7 +1263,7 @@ class MatrixModule(MessengerModule):
         mime = str(info.get("mimetype") or "") if isinstance(info, dict) else ""
         location = None
         if event.get("type") == "m.room.encrypted":
-            text = ENCRYPTED_TEXT
+            text = home_text(self.hass, "matrix_encrypted")
         elif content.get("msgtype") == "m.location":
             coords = geo_uri_coords(content.get("geo_uri"))
             body = str(content.get("body") or "")
@@ -1417,7 +1416,8 @@ class MatrixModule(MessengerModule):
         self._require_connected()
         await self._refresh_upload_limit()
         chats = [self._chat_dict(room_id, room) for room_id, room in self._rooms.items()]
-        chats.sort(key=lambda c: (c["last_text"] == INVITE_TEXT, c["last_ts"] or ""), reverse=True)
+        invite = home_text(self.hass, "matrix_invite")
+        chats.sort(key=lambda c: (c["last_text"] == invite, c["last_ts"] or ""), reverse=True)
         return chats[:limit]
 
     async def _ensure_joined(self, room_id: str) -> None:

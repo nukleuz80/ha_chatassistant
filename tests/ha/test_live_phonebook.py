@@ -38,6 +38,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.util import dt as dt_util
 
+pytestmark = pytest.mark.usefixtures("german")
+
 READ = "custom_components.chatassistant.phonebook.read_phonebooks"
 BOOK = [
     Contact("Oma", "+49 711 123456", "Telefonbuch"),

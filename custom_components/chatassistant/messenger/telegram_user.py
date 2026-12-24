@@ -19,6 +19,7 @@ from ..const import (
     TELEGRAM_SESSION_STORE_KEY,
     TELEGRAM_SESSION_STORE_VERSION,
 )
+from ..texts import home_text
 from .base import (
     STATUS_CONNECTED,
     STATUS_STARTING,
@@ -510,7 +511,7 @@ class TelegramUserModule(MessengerModule):
         return {
             "id": reply_id,
             "text": _preview(quoted)[:200],
-            "sender": "Du" if quoted.out else _display_name(quoted.sender),
+            "sender": home_text(self.hass, "messenger_you") if quoted.out else _display_name(quoted.sender),
         }
 
     def _message(
@@ -1415,7 +1416,7 @@ class TelegramUserModule(MessengerModule):
         try:
             raw_options = [bytes.fromhex(str(oid)) for oid in option_ids]
         except ValueError as err:
-            raise MessengerError(f"Ungültige Umfrage-Option-ID: {err}") from err
+            raise MessengerError(home_text(self.hass, "poll_invalid_option", error=err)) from err
         await client(
             functions.messages.SendVoteRequest(
                 peer=entity,

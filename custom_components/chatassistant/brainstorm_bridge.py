@@ -22,6 +22,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from .texts import home_text
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -223,29 +224,20 @@ def _match_person(value: Any, people: list[dict[str, str]]) -> str | None:
     return None
 
 
-def build_prompt(cats: list[str], people: list[dict[str, str]], now: datetime) -> str:
+def build_prompt(
+    hass: HomeAssistant, cats: list[str], people: list[dict[str, str]], now: datetime
+) -> str:
     """Ask for a JSON list only, with the real categories and people."""
-    names = ", ".join(p["name"] for p in people) or "keine"
-    return (
-        "Lies das Gesprächsprotokoll und finde alles, was man festhalten sollte: "
-        "Aufgaben (task), Ideen (idea), Einkäufe (shopping) und Termine "
-        "(appointment). Nur Dinge, die wirklich besprochen wurden; nichts "
-        "erfinden.\n"
-        "Antworte ausschließlich mit einem JSON-Array, ohne Text davor oder "
-        "danach. Jedes Element: "
-        '{"text": kurz und eigenständig verständlich, "kind": task|idea|'
-        'shopping|appointment, "category": genau eine dieser Kategorien: '
-        f"{json.dumps(cats, ensure_ascii=False)}, "
-        '"due": ISO-Datum oder Datum mit Uhrzeit (YYYY-MM-DD oder '
-        'YYYY-MM-DDTHH:MM) oder null, "person": wer es erledigt (einer von: '
-        f"{names}) oder null, "
-        '"priority": low|medium|high|urgent oder null, "quote": der Satz aus '
-        "dem Gespräch}.\n"
-        f"Heute ist {now.strftime('%A, %Y-%m-%d %H:%M')}; rechne „morgen“, "
-        "„Freitag“ usw. in Daten um. Bist du dir bei der Kategorie nicht "
-        "sicher, setze category auf null. Jeder Einkaufsartikel ist ein "
-        "eigenes Element. Gibt "
-        "es nichts, antworte mit []."
+    return home_text(
+        hass,
+        "ai_brainstorm",
+        # Braces are placeholders in translations
+        open="{",
+        close="}",
+        categories=json.dumps(cats, ensure_ascii=False),
+        people=", ".join(p["name"] for p in people)
+        or home_text(hass, "ai_brainstorm_nobody"),
+        now=now.strftime("%A, %Y-%m-%d %H:%M"),
     )
 
 
@@ -379,7 +371,7 @@ async def async_add_items(
             data["assignee"] = item["assignee"]
         quote = " ".join(str(item.get("quote") or "").split())[:QUOTE_MAX]
         if quote:
-            data["description"] = f"Aus dem Gespräch: „{quote}“"
+            data["description"] = home_text(hass, "note_from_call", quote=quote)
         pending[index] = data
     if pending:
         try:

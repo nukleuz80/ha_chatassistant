@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_live_transcripts import DOMAIN, _card
 
@@ -16,6 +17,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.setup import async_setup_component
 
 
+@pytest.mark.usefixtures("german")
 async def test_message_actions(hass: HomeAssistant, hass_ws_client: Any) -> None:
     calls: list[tuple[str, str, dict[str, Any]]] = []
 

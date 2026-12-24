@@ -30,6 +30,7 @@ from .const import (
     DOMAIN,
 )
 from .runtime_data import require_runtime_data
+from .texts import home_text
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,14 +47,7 @@ _LANGUAGES = {
     "es": "es-ES",
     "nl": "nl-NL",
 }
-_MEDIA = {
-    "photo": "Foto",
-    "video": "Video",
-    "voice": "Sprachnachricht",
-    "audio": "Audio",
-    "document": "Dokument",
-    "sticker": "Sticker",
-}
+_MEDIA = {"photo", "video", "voice", "audio", "document", "sticker"}
 _URL = re.compile(r"https?://\S+")
 _MARKUP = re.compile(r"[*_~`]+")
 
@@ -96,15 +90,15 @@ def clean(text: Any) -> str:
     return " ".join(_MARKUP.sub("", text).split())
 
 
-def describe(message: Mapping[str, Any], long_limit: int | None) -> str:
+def describe(
+    hass: HomeAssistant, message: Mapping[str, Any], long_limit: int | None
+) -> str:
     """Spoken form of one message; None limit reads it completely."""
-    media = (
-        _MEDIA.get(str(message.get("media") or ""), "Anhang")
-        if message.get("media")
-        else ""
-    )
+    media = str(message.get("media") or "")
+    if media:
+        media = home_text(hass, f"read_{media if media in _MEDIA else 'attachment'}")
     transcript = message.get("transcript")
-    text = clean(
+    body = clean(
         message.get("text") or (transcript if isinstance(transcript, str) else "")
     )
     file = message.get("file") or {}
@@ -113,16 +107,17 @@ def describe(message: Mapping[str, Any], long_limit: int | None) -> str:
         and isinstance(file, Mapping)
         and file.get("name")
     ):
-        text = f"{file['name']}. {text}" if text else str(file["name"])
-    if long_limit is not None and len(text) > long_limit:
-        cut = text.rfind(" ", 0, 200)
-        text = f"{text[: cut if cut > 80 else 200]} … lange Nachricht, einzeln anhören."
-    if media and text:
-        return f"{media}: {text}"
-    return media or text
+        body = f"{file['name']}. {body}" if body else str(file["name"])
+    if long_limit is not None and len(body) > long_limit:
+        cut = body.rfind(" ", 0, 200)
+        body = home_text(hass, "read_long", text=body[: cut if cut > 80 else 200])
+    if media and body:
+        return f"{media}: {body}"
+    return media or body
 
 
 def chat_texts(
+    hass: HomeAssistant,
     chat: Mapping[str, Any],
     messages: Sequence[Mapping[str, Any]],
     options: Mapping[str, Any],
@@ -132,13 +127,15 @@ def chat_texts(
     if not incoming:
         return []
     count = len(incoming)
-    name = str(chat.get("name") or "Unbekannt")
+    name = str(chat.get("name") or home_text(hass, "call_unknown"))
     texts = [
-        f"{name}, {'eine neue Nachricht' if count == 1 else f'{count} neue Nachrichten'}."
+        home_text(hass, "read_new_one", name=name)
+        if count == 1
+        else home_text(hass, "read_new_many", name=name, count=count)
     ]
     group = chat.get("kind") == "group" and options.get("sender", True)
     for message in incoming:
-        body = describe(message, int(options.get("long") or DEFAULT_READ_LONG))
+        body = describe(hass, message, int(options.get("long") or DEFAULT_READ_LONG))
         if not body:
             continue
         sender = str(message.get("sender") or "")
@@ -301,7 +298,7 @@ async def async_collect_unread(
                 _LOGGER.warning("Read aloud: messages of %s failed: %s", key, err)
                 continue
             incoming = [m for m in messages if not m.get("out")][-unread:]
-            texts = chat_texts(chat, incoming, options)
+            texts = chat_texts(hass, chat, incoming, options)
             if texts:
                 found.append((module, chat, texts))
     found.sort(key=lambda item: str(item[1].get("last_ts") or ""), reverse=True)
@@ -325,12 +322,12 @@ async def async_read_unread(
     found = await async_collect_unread(hass, modules, include_muted, max_chats)
     if not found:
         await async_speak(
-            hass, target, ["Keine ungelesenen Nachrichten."], options["engine"]
+            hass, target, [home_text(hass, "read_none")], options["engine"]
         )
         return 0
     texts: list[str] = []
     if len(found) > 1:
-        texts.append(f"{len(found)} ungelesene Chats.")
+        texts.append(home_text(hass, "read_chats", count=len(found)))
     for _module, _chat, chat_lines in found:
         texts.extend(chat_lines)
     await async_speak(hass, target, texts, options["engine"])

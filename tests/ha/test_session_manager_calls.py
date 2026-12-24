@@ -35,6 +35,8 @@ from homeassistant.components import web_rtc
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.setup import async_setup_component
 
+pytestmark = pytest.mark.usefixtures("german")
+
 RELAY = "turn:relay.example:3478"
 
 

@@ -3329,6 +3329,7 @@ async def test_batch_actions_report_individual_failures(
     ]
 
 
+@pytest.mark.usefixtures("german")
 async def test_copy_many_reports_missing_and_formats_media_placeholder(
     telegram_websocket: tuple[MessengerHub, Mock, Any],
     monkeypatch: pytest.MonkeyPatch,

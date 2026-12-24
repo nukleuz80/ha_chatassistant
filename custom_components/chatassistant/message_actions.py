@@ -17,6 +17,7 @@ from homeassistant.helpers import entity_registry as er
 from . import brainstorm_bridge
 from .announce import async_announce
 from .const import DOMAIN
+from .texts import home_text
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -24,17 +25,6 @@ MESSAGE_TEXT_MAX = 4000
 SPEAK_MAX = 450
 TODO_SUMMARY_MAX = 200
 AI_ACTIONS = ("summary", "translate", "reply")
-MESSAGE_AI_PROMPTS: dict[str, str] = {
-    "summary": "Fasse die folgende Chat-Nachricht in ein bis zwei Sätzen auf Deutsch zusammen.",
-    "translate": (
-        "Übersetze die folgende Chat-Nachricht ins Deutsche. Ist sie schon auf "
-        "Deutsch, übersetze sie ins Englische."
-    ),
-    "reply": (
-        "Schlage eine kurze, freundliche Antwort auf die folgende Chat-Nachricht "
-        "vor, in derselben Sprache wie die Nachricht."
-    ),
-}
 _BUILTIN_AGENTS = ("", "homeassistant", "conversation.home_assistant")
 
 
@@ -92,7 +82,7 @@ async def async_speak(
     spoken = " ".join(text.split())
     if len(spoken) > SPEAK_MAX:
         spoken = spoken[:SPEAK_MAX].rsplit(" ", 1)[0] + " …"
-    message = f"Nachricht von {sender}: {spoken}" if sender else spoken
+    message = home_text(hass, "read_message_from", name=sender, text=spoken) if sender else spoken
     if not await async_announce(hass, [entity_id], message):
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="echo_refused")
 
@@ -125,7 +115,7 @@ async def async_save_note(
     if len(clean) > TODO_SUMMARY_MAX:
         extra.append(text)
     if sender:
-        extra.append(f"Aus dem Chat mit {sender}")
+        extra.append(home_text(hass, "note_from_chat", name=sender))
     if extra:
         data["description"] = "\n\n".join(extra)
     try:
@@ -153,9 +143,11 @@ async def async_ask_ai(hass: HomeAssistant, agent: str, action: str, text: str) 
         "process",
         {
             "agent_id": agent,
-            "text": (
-                f"{MESSAGE_AI_PROMPTS[action]}\n\nAntworte nur mit dem Ergebnis, ohne "
-                f"Einleitung und ohne Rückfragen.\n\nNachricht:\n{text}"
+            "text": home_text(
+                hass,
+                "ai_message_wrapper",
+                task=home_text(hass, f"ai_message_{action}"),
+                text=text,
             ),
         },
         blocking=True,

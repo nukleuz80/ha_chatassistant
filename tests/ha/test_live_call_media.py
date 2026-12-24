@@ -21,6 +21,8 @@ from custom_components.chatassistant.call_media import (
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
+pytestmark = pytest.mark.usefixtures("german")
+
 VOICE = b"OggS" + bytes(range(256)) * 40
 
 

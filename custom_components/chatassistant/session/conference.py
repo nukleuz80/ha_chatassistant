@@ -9,6 +9,7 @@ from homeassistant.core import callback
 
 from ..const import MODE_VIDEO, REMOTE_STATION_PREFIX, STATUS_CONFERENCE, STATUS_IDLE
 from ..friend_conference import GUEST_CONF_PREFIX
+from ..texts import home_text
 
 if TYPE_CHECKING:
     from ..session_manager import SessionManager
@@ -20,7 +21,6 @@ HELD_EVENT_SECONDS = 60.0
 HELD_EVENT_MAX = 200
 _RENEGOTIATE_TYPES = ("offer", "answer")
 _RENEGOTIATE_MAX_SDP = 32_000
-_MEDIA_LOG_LABEL = {"voice": "🎤 Sprachnachricht", "video": "🎬 Video", "audio": "🎵 Audio"}
 SUMMARY_TRANSCRIPT_MAX = 20000
 
 
@@ -51,7 +51,7 @@ class ConferenceCoordinator:
             self._mgr._conference_hosts[conference_id] = station_id
             self._mgr.announce_call(
                 station.label,
-                "alle",
+                home_text(self._mgr.hass, "call_everyone"),
                 MODE_VIDEO,
                 conference=True,
                 stations=self._mgr._local_ids(exclude=station_id),
@@ -143,8 +143,12 @@ class ConferenceCoordinator:
                         self._mgr._async_save_transcript(
                             entries,
                             {station_id},
-                            "Hauskonferenz",
-                            f"{self._conference_title(conference_id)} (bis zum Verlassen)",
+                            home_text(self._mgr.hass, "conference_house"),
+                            home_text(
+                                self._mgr.hass,
+                                "transcript_until_left",
+                                title=self._conference_title(conference_id),
+                            ),
                             self._mgr._transcript_users({station_id}),
                             analysis_allowed=analysis_allowed,
                             is_conference=True,
@@ -164,7 +168,7 @@ class ConferenceCoordinator:
                 self._mgr._finish_transcript(
                     key,
                     members,
-                    "Hauskonferenz",
+                    home_text(self._mgr.hass, "conference_house"),
                     self._mgr._conference_title(conference_id),
                     participant_users={
                         user_id
@@ -266,10 +270,9 @@ class ConferenceCoordinator:
             if not s.is_remote:
                 self._mgr.send_to_station(s.station_id, payload)
 
-    @staticmethod
-    def _conference_title(conference_id: str) -> str:
+    def _conference_title(self, conference_id: str) -> str:
         """Readable name of a conference for transcript titles."""
         if conference_id.lower() == "hauskonferenz":
-            return "Hauskonferenz"
-        return f"Konferenz {conference_id}"
+            return home_text(self._mgr.hass, "conference_house")
+        return home_text(self._mgr.hass, "conference_named", name=conference_id)
 

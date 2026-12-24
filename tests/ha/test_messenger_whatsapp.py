@@ -51,6 +51,8 @@ from custom_components.chatassistant.messenger.whatsapp_waha import (
 )
 from homeassistant.exceptions import HomeAssistantError
 
+pytestmark = pytest.mark.usefixtures("german_texts")
+
 
 def _make_module() -> tuple[WahaWhatsAppModule, MagicMock]:
     hass = MagicMock()

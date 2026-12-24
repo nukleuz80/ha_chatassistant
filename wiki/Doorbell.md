@@ -88,10 +88,10 @@ Every accepted ring fires `chatassistant_doorbell_event` (`profile_id`, `profile
 Separate from the messenger tabs, *Configure → 🌍 Friends & remote access → Call alerts via Home Assistant services* supports automatic visitor alerts:
 
 * **Telegram Bridge (`telegram_bot`):** Sends a snapshot from `/config/chatassistant/snapshots/` on ring events (requires `allowlist_external_dirs: [/config/chatassistant]` in `configuration.yaml`) with inline buttons:
-  * `[📦 Paket ablegen]` (leave the parcel) / `[⏳ Gleich da]` (coming soon) → Sends quick replies into active station call chats
-  * `[🔓 Haustür öffnen]` (open the door) → Fires `chatassistant_door_unlock_requested` *(requires `telegram_chat_id` to be configured for sender verification!)*
+  * `[📦 Leave parcel]` / `[⏳ Be right there]` → Sends quick replies into active station call chats
+  * `[🔓 Open front door]` → Fires `chatassistant_door_unlock_requested` *(requires `telegram_chat_id` to be configured for sender verification!)*
   * `[🚫 Beenden]` (end) → Cancels the call
-  * These buttons are always labeled in German.
+  * The buttons are labeled in German if Home Assistant is set to German, otherwise in English.
   * Text replies in Telegram appear live in active call chats with a blue `✈️ Telegram` badge.
 * **WhatsApp & Signal Bridges (`notify.whatsapp` / `notify.signal`):** Send visitor snapshots and notifications to configured recipients.
 

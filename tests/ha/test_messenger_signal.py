@@ -50,6 +50,8 @@ from custom_components.chatassistant.views import ChatAssistantMessengerUploadVi
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
+pytestmark = pytest.mark.usefixtures("german_texts")
+
 UUID_ALICE = "11111111-1111-1111-1111-111111111111"
 UUID_BOB = "22222222-2222-2222-2222-222222222222"
 PHONE_ALICE = "+15550000001"

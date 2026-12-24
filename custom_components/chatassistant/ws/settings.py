@@ -31,6 +31,7 @@ from ..mute_store import MUTE_DURATIONS, MUTE_KINDS
 from ..quiet import DURATIONS
 from ..runtime_data import get_runtime_data
 from ..session_manager import SessionManager
+from ..texts import home_text
 from .common import _LOGGER, _get_manager, _require_station
 from .transcripts import _async_read_saved_transcript, _async_transcript_access
 
@@ -66,7 +67,7 @@ async def ws_automations_prepare(
     """Prepare a bounded native HA automation config."""
     try:
         automation_id, config = starter_config(
-            msg["starter"], msg.get("profile_id") or None
+            hass, msg["starter"], msg.get("profile_id") or None
         )
     except ValueError as err:
         connection.send_error(msg["id"], "invalid_starter", str(err))
@@ -658,7 +659,7 @@ async def ws_message_act(
                 # Let the AI pick one of the existing categories (v2.61.0)
                 try:
                     found = await manager.async_brainstorm_extract(
-                        f"{msg['sender'] or 'Nachricht'}: {text}"
+                        f"{msg['sender'] or home_text(hass, 'note_message')}: {text}"
                     )
                     items = found["items"]
                     category = items[0]["category"] if items else ""

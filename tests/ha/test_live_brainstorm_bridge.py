@@ -104,6 +104,7 @@ def _brainstorm_store(hass: HomeAssistant) -> _BrainstormStore:
     return store
 
 
+@pytest.mark.usefixtures("german")
 async def test_brainstorm_bridge(
     hass: HomeAssistant, hass_ws_client: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

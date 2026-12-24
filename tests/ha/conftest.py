@@ -69,3 +69,22 @@ def aioclient_mock(aioclient_mock: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
 
     monkeypatch.setattr(friend_manager, "_async_friend_addresses", mock_addresses)
     return aioclient_mock
+
+
+@pytest.fixture
+def german(hass: Any) -> None:
+    """Run the test on a German Home Assistant."""
+    hass.config.language = "de"
+
+
+@pytest.fixture
+def german_texts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """German backend texts for tests with a mocked Home Assistant."""
+    import json
+
+    from custom_components.chatassistant import texts
+
+    path = Path(texts.__file__).parent / "translations" / "de.json"
+    common = json.loads(path.read_text(encoding="utf-8"))["common"]
+    monkeypatch.setattr(texts, "_language", lambda _hass: "de")
+    monkeypatch.setattr(texts, "_lookup", lambda _hass, _language, key: common[key])

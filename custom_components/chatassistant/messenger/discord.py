@@ -31,6 +31,7 @@ from ..const import (
     DISCORD_SESSION_STORE_VERSION,
     MESSENGER_MEDIA_MAX_BYTES,
 )
+from ..texts import home_text
 from .base import (
     STATUS_CONNECTED,
     STATUS_ERROR,
@@ -930,7 +931,7 @@ class DiscordModule(MessengerModule):
             data = await self._client.request("GET", f"/channels/{chat_id}/messages", params=params)
         except DiscordApiError as err:
             if err.status == 403:
-                raise MessengerError("Der Bot darf diesen Kanal nicht lesen (Berechtigung „Nachrichtenverlauf lesen“).") from err
+                raise MessengerError(home_text(self.hass, "discord_no_read")) from err
             raise
         messages = [self._remember(m) for m in (data or []) if isinstance(m, dict)]
         if (
@@ -948,7 +949,7 @@ class DiscordModule(MessengerModule):
                 result = await self._client.request("POST", f"/channels/{chat_id}/messages", json_body=body)
         except DiscordApiError as err:
             if err.status == 403 or err.code in (50001, 50013, 50007):
-                raise MessengerError("Der Bot darf hier nicht schreiben (Berechtigung fehlt oder Direktnachrichten gesperrt).") from err
+                raise MessengerError(home_text(self.hass, "discord_no_write")) from err
             raise
         self._remember(result)
         channel = self._channels.get(chat_id)
@@ -1136,10 +1137,13 @@ class DiscordModule(MessengerModule):
         self._require_connected()
         self._require_channel(chat_id)
         if len(media.data) > UPLOAD_MAX:
-            raise MessengerError("Die Datei ist zu groß für Discord (höchstens 10 MB).")
+            raise MessengerError(home_text(self.hass, "discord_too_large"))
         body = self._base_body(reply_to)
         body["content"] = caption[:MAX_TEXT]
-        filename = media.filename or ("Sprachnachricht.ogg" if media.kind == "voice" else "datei")
+        filename = media.filename or home_text(
+            self.hass,
+            "discord_voice_file" if media.kind == "voice" else "discord_file",
+        )
         body["attachments"] = [{"id": 0, "filename": filename}]
         form = aiohttp.FormData()
         form.add_field("payload_json", json.dumps(body), content_type="application/json")
@@ -1222,11 +1226,11 @@ class DiscordModule(MessengerModule):
         self._require_connected()
         user_id = address.strip()
         if not SNOWFLAKE_RE.match(user_id):
-            raise MessengerError("Bitte die Benutzer-ID eingeben (eine lange Zahl).")
+            raise MessengerError(home_text(self.hass, "discord_user_id"))
         channel = await self._client.request("POST", "/users/@me/channels", json_body={"recipient_id": user_id})
         entry = self._add_channel(channel or {})
         if entry is None:
-            raise MessengerError("Direktnachricht konnte nicht geöffnet werden.")
+            raise MessengerError(home_text(self.hass, "discord_dm_failed"))
         cid = str(channel["id"])
         return self._chat_dict(cid, entry)
 

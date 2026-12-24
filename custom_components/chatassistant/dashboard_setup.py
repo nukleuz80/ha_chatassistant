@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
 from .const import DOMAIN
+from .texts import home_text
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -58,7 +59,7 @@ async def async_list_dashboards(hass: HomeAssistant) -> dict[str, str]:
         if not isinstance(config, dict) or "strategy" in config or not config.get("views"):
             continue
         item = getattr(dash, "config", None) or {}
-        title = item.get("title") or config.get("title") or (url_path or "Übersicht")
+        title = item.get("title") or config.get("title") or (url_path or home_text(hass, "dashboard_overview"))
         out[_key(url_path)] = str(title)
     return dict(sorted(out.items(), key=lambda kv: kv[1].lower()))
 

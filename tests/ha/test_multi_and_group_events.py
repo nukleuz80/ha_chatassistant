@@ -87,6 +87,7 @@ def _attach_hub(hass: HomeAssistant, hub: MessengerHub) -> MockConfigEntry:
     return entry
 
 
+@pytest.mark.usefixtures("german_texts")
 @pytest.mark.asyncio
 async def test_f19_delete_forward_copy_many_and_limits(
     hass: HomeAssistant,

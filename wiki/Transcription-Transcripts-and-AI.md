@@ -41,7 +41,7 @@ The door assistant has its own pipeline. Check its conversation agent and speech
   privacy hint, not legal advice.
 * **Two speakers, no audio archive:** ChatAssistant processes the local
   microphone and remote WebRTC audio stream separately through the selected
-  Home Assistant STT engine. Only text lines labelled `Ich` and `Gegenstelle`
+  Home Assistant STT engine. Only text lines labelled `Me` and `Other side`
   are stored; Asterisk does not record call audio.
 * **No live captions:** The landline transcript is not displayed over the call.
   After hang-up it appears in **Transcripts** and links to the landline call log.

@@ -20,6 +20,7 @@ from homeassistant.helpers import (
 )
 
 from .const import CONF_DOORBELL_PROFILES, DOMAIN
+from .texts import home_text
 from .websocket_xplora import EVENT_XPLORA_MESSAGE
 
 AUTOMATION_LABEL = "ChatAssistant"
@@ -68,6 +69,7 @@ _XPLORA_CHARGING_STATES = {
     "xplora_charging_ended": ("on", "off"),
 }
 
+# The card translates these names for each user
 STARTERS: tuple[dict[str, Any], ...] = (
     {
         "id": "call_incoming",
@@ -399,7 +401,7 @@ def automation_context(hass: HomeAssistant) -> dict[str, Any]:
         profiles = [
             {
                 "id": str(profile.get("id") or ""),
-                "name": str(profile.get("name") or "Türklingel"),
+                "name": str(profile.get("name") or home_text(hass, "doorbell_name")),
             }
             for profile in raw_profiles
             if isinstance(profile, Mapping) and profile.get("id")
@@ -427,6 +429,7 @@ def _event_trigger(event_type: str, **event_data: str | bool) -> dict[str, Any]:
 
 
 def starter_config(
+    hass: HomeAssistant,
     starter_id: str, profile_id: str | None = None
 ) -> tuple[str, dict[str, Any]]:
     """Return one bounded, HA-native starter automation."""
@@ -490,11 +493,8 @@ def starter_config(
     automation_id = f"chatassistant_{uuid.uuid4().hex[:12]}"
     config: dict[str, Any] = {
         "id": automation_id,
-        "alias": f"ChatAssistant: {starter['name']}",
-        "description": (
-            "Von ChatAssistant vorbereitet. Bedingungen und Aktionen "
-            "im Home-Assistant-Automation-Editor ergänzen."
-        ),
+        "alias": f"ChatAssistant: {home_text(hass, 'automation_' + starter_id)}",
+        "description": home_text(hass, "automation_note"),
         "mode": "single",
         "triggers": triggers,
         "conditions": [],

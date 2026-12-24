@@ -32,6 +32,7 @@ from ..const import (
     SIGNAL_HISTORY_STORE_KEY,
     SIGNAL_HISTORY_STORE_VERSION,
 )
+from ..texts import home_text
 from .base import (
     STATUS_CONNECTED,
     STATUS_ERROR,
@@ -504,7 +505,9 @@ class SignalModule(MessengerModule):
                 chat_id = group_chat_id(str(group.get("internal_id") or ""))
                 if chat_id and group.get("member", True) and not group.get("blocked"):
                     self._groups[chat_id] = group
-                    self._names[chat_id] = str(group.get("name") or "Gruppe")
+                    self._names[chat_id] = str(group.get("name")
+                        or home_text(self.hass, "messenger_group")
+                    )
         except MessengerError as err:
             _LOGGER.debug("Signal directory not available: %s", err)
 
@@ -550,12 +553,13 @@ class SignalModule(MessengerModule):
             "avatar_id": self._avatars.get(chat_id, ""),
         }
 
-    @staticmethod
-    def _fallback_name(chat_id: str) -> str:
+    def _fallback_name(self, chat_id: str) -> str:
         kind, _, value = chat_id.partition(":")
         if kind == "n":
             return f"+{value}"
-        return "Gruppe" if kind == "g" else "Signal-Kontakt"
+        return home_text(
+            self.hass, "messenger_group" if kind == "g" else "signal_contact"
+        )
 
     @staticmethod
     def _preview(message: dict[str, Any] | None) -> str:
@@ -687,12 +691,12 @@ class SignalModule(MessengerModule):
         if deleted:
             return {"id": message_id, "text": "", "sender": "", "deleted": True}
         if match is not None:
-            sender = "Du" if match["out"] else match.get("sender") or self._author_name(author)
+            sender = home_text(self.hass, "messenger_you") if match["out"] else match.get("sender") or self._author_name(author)
             return {"id": match["id"], "text": self._preview(match)[:200], "sender": sender}
         return {
             "id": message_id,
             "text": str(info.get("text") or "")[:200],
-            "sender": "Du" if own else self._author_name(author),
+            "sender": home_text(self.hass, "messenger_you") if own else self._author_name(author),
         }
 
     def _author_name(self, author: str | None) -> str:
@@ -1674,13 +1678,13 @@ class SignalModule(MessengerModule):
         if number.startswith("00"):
             number = "+" + number[2:]
         if not valid_phone(number):
-            raise MessengerError("Bitte die Nummer mit + und Ländervorwahl eingeben")
+            raise MessengerError(home_text(self.hass, "signal_number_format"))
         result = await self._client.request(
             "GET", f"/v1/search/{SignalClient.num(account)}", params={"numbers": number}
         )
         entry = next((r for r in result or [] if isinstance(r, dict)), {})
         if not entry.get("registered"):
-            raise MessengerError("Diese Nummer nutzt Signal nicht")
+            raise MessengerError(home_text(self.hass, "signal_number_unused"))
         uuid = self._by_number.get(number)
         chat_id = f"u:{uuid}" if uuid else f"n:{number[1:]}"
         self._names.setdefault(chat_id, number)

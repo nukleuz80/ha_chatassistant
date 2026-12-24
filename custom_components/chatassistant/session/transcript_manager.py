@@ -13,6 +13,7 @@ from homeassistant.util import dt as dt_util
 from .. import brainstorm_bridge
 from ..const import DOMAIN, REMOTE_STATION_PREFIX, STATUS_CONNECTED
 from ..telephony import ECHO_TEST, clean_number
+from ..texts import home_text
 from ..transcript_index import PREVIEW_LINES
 from ..transcripts import (
     async_analyze_transcript,
@@ -32,7 +33,6 @@ HELD_EVENT_SECONDS = 60.0
 HELD_EVENT_MAX = 200
 _RENEGOTIATE_TYPES = ("offer", "answer")
 _RENEGOTIATE_MAX_SDP = 32_000
-_MEDIA_LOG_LABEL = {"voice": "🎤 Sprachnachricht", "video": "🎬 Video", "audio": "🎵 Audio"}
 SUMMARY_TRANSCRIPT_MAX = 20000
 
 
@@ -65,12 +65,9 @@ class TranscriptCoordinator:
             if not task:
                 raise HomeAssistantError(translation_domain=DOMAIN, translation_key="prompt_missing")
         else:
-            from ..session_manager import TRANSCRIPT_ACTIONS
-
-            task = TRANSCRIPT_ACTIONS[action]
-        text = (
-            f"{task}\n\nAntworte nur mit dem Ergebnis, ohne Rückfragen."
-            f"\n\nGesprächsprotokoll:\n{transcript}"
+            task = home_text(self._mgr.hass, f"ai_call_{action}")
+        text = home_text(
+            self._mgr.hass, "ai_call_wrapper", task=task, transcript=transcript
         )
         answer = await async_analyze_transcript(
             self._mgr.hass,
@@ -89,7 +86,9 @@ class TranscriptCoordinator:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="brainstorm_missing")
         cats = brainstorm_bridge.categories(self._mgr.hass)
         people = brainstorm_bridge.persons(self._mgr.hass)
-        prompt = brainstorm_bridge.build_prompt(cats, people, dt_util.now())
+        prompt = brainstorm_bridge.build_prompt(
+            self._mgr.hass, cats, people, dt_util.now()
+        )
         answer = await self._mgr.async_process_transcript(
             transcript, "custom", prompt, agent_id
         )
@@ -358,7 +357,12 @@ class TranscriptCoordinator:
             )
         lines = [
             {
-                "sender": "Ich" if str(entry.get("sender")) == "Ich" else "Gegenstelle",
+                "sender": home_text(
+                    self._mgr.hass,
+                    "transcript_me"
+                    if str(entry.get("sender")) == "Ich"
+                    else "transcript_other",
+                ),
                 "text": str(entry.get("text") or "").strip()[:2000],
                 "time": float(entry.get("time") or time.time()),
             }
@@ -367,7 +371,7 @@ class TranscriptCoordinator:
         lines = [line for line in lines if line["text"]]
         if not lines:
             return None
-        title = f"Telefonat mit {call.label}"
+        title = home_text(self._mgr.hass, "transcript_phone", name=call.label)
         full_transcript = "\n".join(
             f"{entry['sender']}: {entry['text']}" for entry in lines
         )
@@ -497,10 +501,10 @@ class TranscriptCoordinator:
         lines = [line for line in lines if line["text"]]
         if not lines:
             return False
-        partner = (partner_name or "Kumpel").strip()[:80] or "Kumpel"
+        partner = partner_name.strip()[:80] or home_text(self._mgr.hass, "transcript_partner")
         # HA cannot verify the room partner's consent to automatic AI analysis.
         filename = await self._mgr._async_save_transcript(
-            lines, {station_id}, partner, f"Raum-Anruf mit {partner}",
+            lines, {station_id}, partner, home_text(self._mgr.hass, "transcript_room", name=partner),
             self._mgr._transcript_users({station_id}),
         )
         return filename is not None
@@ -532,7 +536,7 @@ class TranscriptCoordinator:
             lines,
             {station_id},
             ", ".join(names),
-            f"Testgespräch: {', '.join(names)}",
+            home_text(self._mgr.hass, "transcript_test", names=", ".join(names)),
             self._mgr._transcript_users({station_id}),
             analysis_allowed=True,
             extra={"test": True},

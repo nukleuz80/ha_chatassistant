@@ -47,6 +47,7 @@ from ..friend_conference import GUEST_CONF_PREFIX, is_virtual
 from ..privacy import redact_sensitive_text
 from ..session_manager import SessionManager
 from ..snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
+from ..texts import home_text
 from ..versioning import clean_chat_meta, clean_version, own_version_info
 from .common import _get_manager, _require_station
 
@@ -1263,7 +1264,7 @@ async def ws_save_snapshot(
         {"success": True, "url": snapshot_url(filename), "filename": filename},
     )
 
-    peer_name = (msg.get("peer_name") or "Besucher")[:64]
+    peer_name = (msg.get("peer_name") or home_text(hass, "call_visitor"))[:64]
     path = str(filepath)
     if manager.telegram_enabled and manager.telegram_send_snapshot:
         hass.async_create_task(manager.async_send_telegram_snapshot(path, peer_name))
@@ -1387,7 +1388,7 @@ async def ws_conference_mute_all(
         connection.send_error(
             msg["id"],
             err or "mute_all_failed",
-            "Nur der Gastgeber der Konferenz kann alle anderen stummschalten.",
+            home_text(hass, "conference_error_host"),
         )
         return
     connection.send_result(msg["id"], {"muted_count": count})

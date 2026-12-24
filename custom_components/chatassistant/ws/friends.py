@@ -18,17 +18,22 @@ from homeassistant.helpers import config_validation as cv
 from ..const import FRIEND_VISIBILITIES
 from ..error_text import async_error_text
 from ..friends import ROOM_ID_RE, invite_qr
+from ..texts import home_text
 from .common import _get_manager, _require_station
 
 _FRIEND_ERRORS = {
-    "unreachable": "Der andere Home Assistant ist gerade nicht erreichbar.",
-    "not_in_conference": "Du bist gerade in keiner Hauskonferenz.",
-    "too_many_guests": "Es sind schon drei Freunde als Gäste dabei.",
-    "already_in_conference": "Dieser Freund ist schon in der Konferenz.",
-    "expired": "Die Einladung ist abgelaufen oder die Konferenz schon vorbei.",
-    "busy": "Dieses Gerät ist gerade in einem Gespräch.",
-    "friend_busy": "Bei deinem Freund ist gerade kein Gerät frei.",
+    "unreachable",
+    "not_in_conference",
+    "too_many_guests",
+    "already_in_conference",
+    "expired",
+    "busy",
+    "friend_busy",
 }
+
+
+def _friend_error(hass: HomeAssistant, error: str) -> str:
+    return home_text(hass, f"friend_error_{error}") if error in _FRIEND_ERRORS else error
 
 
 def _my_friend_name(
@@ -192,13 +197,13 @@ def ws_friends_update(
     manager = _get_manager(hass)
     friend = manager.friend_for_user(msg["friend_id"], connection.user.id)
     if friend is None:
-        connection.send_error(msg["id"], "not_found", "Freund nicht gefunden")
+        connection.send_error(msg["id"], "not_found", home_text(hass, "friend_error_not_found"))
         return
     if not _may_manage(friend.owner is None or msg.get("shared", False), connection):
         connection.send_error(
             msg["id"],
             "unauthorized",
-            "Gemeinsame Kontakte ändern nur Administratoren",
+            home_text(hass, "friend_error_edit"),
         )
         return
     manager.update_friend(
@@ -221,10 +226,10 @@ async def ws_friends_remove(
     manager = _get_manager(hass)
     friend = manager.friend_for_user(msg["friend_id"], connection.user.id)
     if friend is None:
-        connection.send_error(msg["id"], "not_found", "Freund nicht gefunden")
+        connection.send_error(msg["id"], "not_found", home_text(hass, "friend_error_not_found"))
         return
     if not _may_manage(friend.owner is None, connection):
-        connection.send_error(msg["id"], "unauthorized", "Gemeinsame Kontakte entfernen nur Administratoren")
+        connection.send_error(msg["id"], "unauthorized", home_text(hass, "friend_error_remove"))
         return
     await manager.async_remove_friend(friend)
     connection.send_result(msg["id"], {"success": True})
@@ -246,11 +251,11 @@ async def ws_conference_invite_friend(
     manager = _get_manager(hass)
     friend = manager.friend_for_user(msg["friend_id"], connection.user.id)
     if friend is None or friend.kind != "ha":
-        connection.send_error(msg["id"], "not_found", "Freund nicht gefunden")
+        connection.send_error(msg["id"], "not_found", home_text(hass, "friend_error_not_found"))
         return
     error = await manager.fconf.async_invite(msg["station_id"], friend)
     if error:
-        connection.send_error(msg["id"], error, _FRIEND_ERRORS.get(error, error))
+        connection.send_error(msg["id"], error, _friend_error(hass, error))
         return
     connection.send_result(msg["id"], {"success": True})
 
@@ -271,12 +276,12 @@ async def ws_conference_join_friend(
     manager = _get_manager(hass)
     friend = manager.friend_for_user(msg["friend_id"], connection.user.id)
     if friend is None or friend.kind != "ha":
-        connection.send_error(msg["id"], "not_found", "Freund nicht gefunden")
+        connection.send_error(msg["id"], "not_found", home_text(hass, "friend_error_not_found"))
         return
     result = await manager.fconf.async_join(msg["station_id"], friend)
     if "error" in result:
         error = result["error"]
-        connection.send_error(msg["id"], error, _FRIEND_ERRORS.get(error, error))
+        connection.send_error(msg["id"], error, _friend_error(hass, error))
         return
     connection.send_result(msg["id"], result)
 
@@ -297,6 +302,6 @@ async def ws_conference_decline_friend(
     manager = _get_manager(hass)
     friend = manager.friend_for_user(msg["friend_id"], connection.user.id)
     if friend is None:
-        connection.send_error(msg["id"], "not_found", "Freund nicht gefunden")
+        connection.send_error(msg["id"], "not_found", home_text(hass, "friend_error_not_found"))
         return
     connection.send_result(msg["id"], {"declined": manager.fconf.decline(msg["station_id"], friend)})

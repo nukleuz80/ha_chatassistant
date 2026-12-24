@@ -45,6 +45,8 @@ from custom_components.chatassistant.messenger.telegram_user import (
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
+pytestmark = pytest.mark.usefixtures("german_texts")
+
 
 def _fake_telethon(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     class UserStatusOnline:
