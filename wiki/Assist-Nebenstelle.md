@@ -6,7 +6,7 @@ Teste zuerst die Tonverbindung, dann eine lokale Sprachfrage und zuletzt den Son
 
 ## Vorbereitung
 
-Diese Anleitung gilt für **ChatAssistant 1.0.0** und **Telefon (ChatAssistant) 2026.12.9** auf demselben Home-Assistant-System. Installiere die Telefon-App bei Bedarf wie in [Schritt 2 der Festnetz-Anleitung](Festnetz-ueber-die-FRITZBox) beschrieben. Für den Test kannst du beide Amtsleitungen leer lassen.
+Diese Anleitung gilt für ChatAssistant und die App **Telefon (ChatAssistant)** auf demselben Home-Assistant-System. Installiere die Telefon-App bei Bedarf wie in [Schritt 2 der Festnetz-Anleitung](Festnetz-ueber-die-FRITZBox) beschrieben. Für den Test kannst du beide Amtsleitungen leer lassen.
 
 Die Nebenstelle ist ab Werk aus. Nur ein direkt an der App angemeldetes SIP-Telefon darf sie anrufen. Die FRITZ!Box kann das WLAN bereitstellen. Über ihre Telefonanlage oder eine Amtsleitung bleibt `*44` gesperrt, weil sich interne und externe Anrufer dort nicht zuverlässig unterscheiden lassen.
 
@@ -18,7 +18,7 @@ Verwende ein vertrauenswürdiges privates IPv4-Netz (`10.0.0.0/8`, `172.16.0.0/1
 2. Schalte **Interne Assist-Nebenstelle (\*44)** (`assist_enabled`) ein. Erzeuge für **Eigenes Passwort für caassist** (`assist_password`) mindestens 20 zufällige Zeichen. Erlaubt sind nur `A–Z`, `a–z`, `0–9`, `_` und `-`.
 3. Verwende dafür weder `secret` noch `sip_password`, `sip2_password` oder das aus `secret` abgeleitete SIP-Passwort der Karte. Lass **Im LAN lauschen** (`listen_lan`) und **Debug-Protokoll** (`debug`) aus. Bei einem Passwortverstoß oder einem dieser beiden aktiven Schalter lässt die App die Nebenstelle ohne eigene Fehlermeldung aus.
 4. Speichere und starte die App neu. Öffne **Protokoll**. Bei `Asterisk startet` sollte `Manager 127.0.0.1:5038` stehen. Ohne konfigurierte Amtsleitungen bedeutet `nur der Echo-Test (*43) geht`, dass `*44` aus ist. Eine positive Statusmeldung fehlt. Mit Amtsleitung entfällt auch dieser Warnhinweis. Prüfe deshalb die Funktion in Stufe 1.
-5. Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Festnetz**. Aktiviere **Festnetz verwenden**. Trage als App-Adresse genau `127.0.0.1` ein und als Geheimnis dasselbe `secret` wie in Schritt 1. Lass die Standardports AMI `5038` und WebSocket `8188` stehen. Speichere, um die Verbindung zu prüfen.
+5. Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 📞 Telefon**. Aktiviere **Festnetz verwenden**. Trage als App-Adresse genau `127.0.0.1` ein und als Geheimnis dasselbe `secret` wie in Schritt 1. Lass die Standardports AMI `5038` und WebSocket `8188` stehen. Speichere, um die Verbindung zu prüfen.
 
 Der Sensor **Festnetz verbunden** zeigt die Registrierung einer Amtsleitung an. Ohne Amtsleitung prüfst du in seinen Attributen, ob `app_connected` auf `true` steht. Das bestätigt die Verbindung zwischen ChatAssistant und App.
 

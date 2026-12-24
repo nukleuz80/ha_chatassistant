@@ -100,7 +100,7 @@ Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierun
 
 ## Chat-Funktionen in allen Messengern
 
-* **📎 Dateianhänge:** Fotos, Videos oder Dateien bis **15 MB** auswählen oder Bilder direkt per **Strg+V** einfügen (Eingabetext wird Bildunterschrift). Ausführbare Dateien werden aus Sicherheitsgründen nur als Download angeboten.
+* **📎 Dateianhänge:** Fotos, Videos oder Dateien bis **15 MB** (Discord **10 MB**) auswählen oder Bilder direkt per **Strg+V** einfügen (Eingabetext wird Bildunterschrift). Ausführbare Dateien werden aus Sicherheitsgründen nur als Download angeboten.
 * **🎤 Sprachnachrichten:** Bei leerem Eingabefeld wird der Senden-Knopf zum Mikrofon. Aufnahme starten, mit **➤** senden oder **🗑️** verwerfen (max. **5 Minuten**, erfordert HTTPS/Companion-App). `ffmpeg` wandelt passend in Opus (Telegram/WhatsApp) bzw. AAC (Signal) um. Mit **⋯ → Transkript anzeigen** lässt sich die Abschrift in der Blase einblenden. Die automatische Transkription eingehender Nachrichten bleibt optional.
 * **Nachrichtenmenü** – Tippe auf **⋯** neben der Nachricht, halte die Blase gedrückt oder klicke mit der rechten Maustaste. Je nach Nachricht kannst du antworten, vorlesen, weiterleiten, mehrere Nachrichten auswählen oder löschen. Mit **Umschalt+F10** öffnest du das Menü, mit den Pfeiltasten wählst du eine Aktion und mit **Esc** schließt du es. Ein Doppelklick antwortet direkt.
 * **⋯ → Kopieren** kopiert den vollständigen Text mit allen Zeilenumbrüchen. Bei Sprachnachrichten wird das vorhandene Transkript auch im eingeklappten Zustand kopiert, bei Medien die Beschriftung oder der Link. Nach erfolgreichem Kopieren erscheint kurz **Kopiert**.
@@ -188,7 +188,7 @@ Dein Kind bekommt in der Karte nur Telegram und nur die Kontakte, die du freigib
 2. Richte Telegram am besten mit einem eigenen Konto für das Kind ein. Das Kind schreibt unter dem hier angemeldeten Konto.
 3. Wähle unter **Konfigurieren → 💬 Messenger → 🧒 Kinder-Messenger** den Benutzer und die Kontakte.
 
-Freigaben wirken sofort, auch bei geöffneter Karte. Pro Kontakt sind 20 Nachrichten in 10 Minuten und 200 in 24 Stunden erlaubt. Beide Grenzen kannst du ändern, 0 schaltet sie aus. Wird eine Grenze erreicht, erscheint in Home Assistant ein Hinweis ohne Nachrichtentext. Administratoren sehen alle Unterhaltungen des Kontos.
+Freigaben wirken sofort, auch bei geöffneter Karte. Pro Kontakt sind 20 Nachrichten in 10 Minuten und 200 in 24 Stunden erlaubt. Beide Grenzen kannst du ändern, 0 schaltet sie aus. Wird eine Grenze erreicht, erscheint in Home Assistant ein Hinweis ohne Nachrichtentext. Wählst du unter **Eltern-Handys (optional)** eigene Handys, geht der Hinweis nur dorthin, höchstens einmal je Kontakt und Zeitraum. Administratoren sehen alle Unterhaltungen des Kontos.
 
 Wie viele Nachrichten dein Kind noch nicht gelesen hat, steht an den Chats und in der Seitenleiste. Gezählt wird nur für dein Kind, solange Home Assistant läuft. Telegram und die Absender erfahren nicht, wann dein Kind liest.
 

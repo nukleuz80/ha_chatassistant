@@ -24,7 +24,7 @@ Audio and video go directly between the devices. The parent device tries to reco
 - **Active** at the top right means that camera, microphone and noise detection are running. If it says **Paused**, tap **Enable noise detection**.
 - **The bar** shows how loud the microphone hears the room right now. Below it are the sounds the baby monitor listens for.
 - **The eye** in the picture only hides the preview. The camera keeps running for the parent devices.
-- **Technical details** holds the browser's microphone settings for troubleshooting.
+- **Technical details** shows with a colored dot whether the detection model is running: green is running, yellow is loading or paused, red is unavailable. Below it are the microphone settings, as far as the browser reports them.
 
 ### Next time: a single tap
 
@@ -120,7 +120,7 @@ Under **Fine-tuning → Sleep music**, choose one of three sources:
 | **My music** | A track or a folder from your Home Assistant media | Device in the nursery |
 | **Speaker** | Anything the speaker can play in Home Assistant, such as a Spotify playlist | Selected speaker |
 
-With **Start with the baby monitor**, the music starts by itself. Otherwise, tap **Start music** while the baby monitor is running. The device remembers your selection.
+Under **Start music automatically**, choose whether it begins **with the baby monitor** or only **with the screensaver**. It keeps playing when you tap the screen. Once the timer has ended or you stopped the music, it stays off until you start the screensaver yourself. With **Off**, tap **Start music** while the baby monitor is running. The device remembers your selection.
 
 ### Lullabies and sounds
 
@@ -168,7 +168,7 @@ For Spotify, the speaker must be able to play Spotify links in Home Assistant. I
 
 During playback, the volume set in the baby monitor applies. Afterwards, Home Assistant restores the previous volume. If someone has changed the volume by hand in the meantime, it stays that way.
 
-Only the device running the baby monitor can control the music. Its Home Assistant account must be allowed to operate the speaker. A speaker only ever plays for one baby monitor.
+Set up the speaker on the device in the nursery. That device's Home Assistant account must be allowed to operate it. You can then control the music [from the parent device](#control-it-from-the-parent-device) too. A speaker only ever plays for one baby monitor.
 
 Unlike with the other two sources, the microphone can pick up music from a speaker. Do not place it right next to the baby monitor, and test beforehand that crying is still detected.
 
@@ -205,7 +205,7 @@ If the nursery already has a camera with sound, you do not need a tablet there. 
 
 - **Camera entity.** The app gets the stream through Home Assistant, so you normally do not need an RTSP address. The camera must provide audio. If it does not, you can add your own address with `url`.
 - **Recipients by name.** Enter the username or display name of the Home Assistant account. This covers all stations of that account, including those added later. Without recipients, nobody has access. Each account also needs read access to the camera.
-- **Automatic startup.** The app starts with Home Assistant and reconnects by itself after an interruption. If you are updating from version 0.1.0, check **Start on boot**.
+- **Automatic startup.** The app starts with Home Assistant and reconnects by itself after an interruption. After an update, check that **Start on boot** is turned on.
 
 All options: [app guide](https://github.com/nukleuz80/ha_chatassistant/blob/beta/addon/babyphone/DOCS.md#english)
 

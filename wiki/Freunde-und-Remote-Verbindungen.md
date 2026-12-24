@@ -7,7 +7,7 @@ Alle Möglichkeiten, über das eigene Heimnetz hinaus zu telefonieren: **Freunde
 | Verfahren | Voraussetzung Gegenseite | Erreichbarkeit / Status | Empfehlung |
 | :--- | :--- | :--- | :--- |
 | **🤝 Freunde** | Eigenes Home Assistant + ChatAssistant + externer HTTPS-Zugang | Live-Erreichbarkeit, `binary_sensor.…_online`, Einladung in Hauskonferenzen | **Beste Wahl** zwischen zwei HA-Haushalten |
-| **🔑 Raum-Code** | Zugriff auf eine ChatAssistant-Karte im Browser | `🟢 Raum Online` bei offenem Raum, als **Raum-Freund** speicherbar | Ohne Austausch der Home-Assistant-Adressen |
+| **🔑 Raum-Code** | Zugriff auf eine ChatAssistant-Karte im Browser | **Im Raum und bereit**, sobald beide verbunden sind, als **Raum-Freund** speicherbar | Ohne Austausch der Home-Assistant-Adressen |
 | **🌐 Partner-Federation** | Eigenes HA + feste URL + gemeinsames Secret | Dauerhafte Kopplung inkl. Cloudflare Access, Tailscale, TURN, Polling | Spezialfälle / Legacy-Kompatibilität |
 
 ---
@@ -34,7 +34,7 @@ Ist die Freigabe eingeschaltet, bleibt der Knopf bei fehlender Berechtigung, uns
 1. **Freunde → Hinzufügen → „Einladungscode erstellen“:**
    * **Nur für mich:** Nur du siehst diesen Freund auf allen deinen Geräten, und nur deine Geräte klingeln.
    * **Gemeinsame Kontakte:** Für alle Benutzer im Haus sichtbar.
-2. Sende den erzeugten Code (`CAF2.…`) an deinen Freund (z. B. über Messenger) oder zeige den **QR-Code** und teile den **6-stelligen Einmal-PIN** getrennt mit (ältere `CAF1.`-Codes bleiben weiter nutzbar). Der Code gilt **24 Stunden und genau einmal**.
+2. Sende den erzeugten Code (`CAF2.…`) an deinen Freund (z. B. über Messenger) oder zeige den **QR-Code** und teile den **12-stelligen Einmal-PIN** getrennt mit (ältere Codes bleiben weiter nutzbar). Der Code gilt **24 Stunden und genau einmal**.
 3. Dein Freund wählt in seiner eigenen Karte **Freunde → Hinzufügen → QR-Code scannen** und dann **Kamera starten** oder **Bild auswählen** für ein Foto oder einen Screenshot. Die Karte liest das Bild lokal. Unter **Einladungscode eingeben** kann er auch den Code oder Link einfügen.
 
 Mit externer HA-URL enthält der QR-Code einen Link zur Karte des Einladenden. Dort öffnet sich **Einladung annehmen** mit vorausgefülltem Code. Für die Verbindung zwischen zwei Haushalten den QR-Code in der eigenen Karte scannen, da der Link zum anderen Haushalt führt. Ohne externe HA-URL enthält der QR-Code nur den Code.
@@ -73,14 +73,14 @@ Kritische Meldungen klingeln auch bei Stummschalter, Fokus und in der Ruhezeit. 
 
 Mit dem Raum-Code verbindet ihr zwei ChatAssistant-Karten, ohne eure Home-Assistant-Adressen auszutauschen. Beide Seiten brauchen Zugriff auf eine Karte. Die Einladung enthält einen Code und die passende Seite. Der öffentliche Broker sowie verwendete STUN- und TURN-Server können Verbindungsdaten wie die öffentliche IP-Adresse sehen. Der Broker sieht außerdem Raum-Code, Namen und die Home-Assistant-Adresse, über die du die Karte geöffnet hast. Auch dein Gegenüber kann deine IP-Adresse erfahren.
 
-1. Öffne **⚙️ Einstellungen → Freunde & Remote → Raum-Code** (oder tippe im Reiter **Chat** auf **„Raum-Code beitreten oder erstellen“**).
-2. Vereinbare ein Codewort (z. B. `kumpel-chat-2026`) oder erzeuge per **`🎲 Neu`** einen Zufallscode (`ca-…`).
-3. Wähle **Seite 1** bzw. **Seite 2** und sende per **`📋 Einladung kopieren`** den Text an deinen Partner. *(Haben beide dieselbe Seite, reicht ein Tipp auf **`🔄 Tauschen`**.)*
-4. Sobald beide verbunden sind, leuchtet das Badge **`🟢 Raum Online`**. Die Verbindung wird über `0.peerjs.com` vermittelt. Bild und Ton bleiben per DTLS-SRTP verschlüsselt, auch wenn ein TURN-Relay vermittelt.
+1. Öffne **⚙️ Einstellungen → Freunde & Remote → Raum-Code**.
+2. Vereinbare ein Codewort (z. B. `kumpel-chat-2026`) oder erzeuge per **Neu** einen Zufallscode (`ca-…`).
+3. Wähle **Seite 1** bzw. **Seite 2** und sende per **Einladung kopieren** den Text an deinen Partner. *(Haben beide dieselbe Seite, reicht ein Tipp auf **Tauschen**.)*
+4. Sobald beide verbunden sind, steht beim Partner im Reiter **Chat** **Im Raum und bereit**. Die Verbindung wird über `0.peerjs.com` vermittelt. Bild und Ton bleiben per DTLS-SRTP verschlüsselt, auch wenn ein TURN-Relay vermittelt.
 
 ### Raum-Freunde speichern
 
-Steht ein aktiver Raum-Partner im Reiter **Chat**, speichert ein Klick auf **`☆`** den Raum als **Raum-Freund** (privat oder gemeinsam) im geschützten Home-Assistant-Speicher (`.storage/chatassistant.friends`). Auf jedem deiner Geräte genügt danach ein Tipp auf **`🔗 Verbinden`**, um sofort wieder in diesen Raum zu wechseln.
+Steht ein aktiver Raum-Partner im Reiter **Chat**, speichert ein Klick auf **`☆`** den Raum als **Raum-Freund** (privat oder gemeinsam) im geschützten Home-Assistant-Speicher (`.storage/chatassistant.friends`). Auf jedem deiner Geräte genügt danach ein Tipp auf **Verbinden**, um sofort wieder in diesen Raum zu wechseln.
 
 ---
 
@@ -106,7 +106,7 @@ Ohne eigene Domain und ohne Router-Portfreigabe verbindet Tailscale zwei Home-As
    * *Im selben Tailnet oder per Node-Sharing:* Die `https://<node>.<tailnet>.ts.net`-Adresse (Proxy auf `localhost:8123`) reicht direkt für Ende-zu-Ende-verschlüsselten Zugriff ohne öffentliches Internet.
    * *Für Freunde außerhalb deines Tailnets:* **Tailscale Funnel** für diesen Host freigeben – dann ist dein Home Assistant unter `https://<node>.<tailnet>.ts.net` auch per Freundes-Einladung (`CAF2.…`) erreichbar.
 4. **Adresse in ChatAssistant prüfen:** Als Administrator in der Karte auf *Einstellungen → Deine Adressen* prüfen – die erkannte Tailscale-URL erscheint dort automatisch und kann mit einem Tipp kopiert werden (alternativ unter *Konfigurieren → 🌍 Freunde & Fernzugriff → Eigene Adressen* bei *Weitere eigene Adressen* eintragen).
-5. **Freund per `CAF2.`-Code + PIN verbinden:** Unter *Freunde → Einladen* einen neuen verschlüsselten `CAF2.`-Code erzeugen und Code sowie 6-stelligen Einmal-PIN auf zwei getrennten Wegen weitergeben. ChatAssistant speichert die Adresse verschlüsselt und maskiert sie in allen Logs als `[tailscale#…]`.
+5. **Freund per `CAF2.`-Code + PIN verbinden:** Unter *Freunde → Hinzufügen → Einladungscode erstellen* einen neuen verschlüsselten `CAF2.`-Code erzeugen und Code sowie 12-stelligen Einmal-PIN auf zwei getrennten Wegen weitergeben. ChatAssistant speichert die Adresse verschlüsselt und maskiert sie in allen Logs als `[tailscale#…]`.
 
 ---
 

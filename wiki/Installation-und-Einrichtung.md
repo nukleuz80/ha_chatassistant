@@ -88,9 +88,9 @@ Unter **Konfigurieren** wählst du das jeweilige Modul. Ersetze `APP-HOST` durch
 
 | Modul | Felder |
 | :--- | :--- |
-| **Festnetz** | **Festnetz verwenden** aktivieren, **Adresse der App** auf `APP-HOST` setzen und `secret` unter **Geheimnis (wie in der App)** eintragen. |
-| **Messenger: Signal** | **Signal-Modul aktiv** einschalten und **Adresse der Signal-App** auf `http://APP-HOST:8080` setzen. |
-| **Messenger: WhatsApp** | **WhatsApp-Modul aktiv** einschalten, **Adresse der WAHA-App** auf `http://APP-HOST:3000` setzen und `WAHA_API_KEY` unter **API-Key der WAHA-App** eintragen. |
+| **📞 Telefon** | **Festnetz verwenden** aktivieren, **Adresse der App** auf `APP-HOST` setzen und `secret` unter **Geheimnis (wie in der App)** eintragen. |
+| **💬 Messenger → Signal** | **Signal-Modul aktiv** einschalten und **Adresse der Signal-App** auf `http://APP-HOST:8080` setzen. |
+| **💬 Messenger → WhatsApp** | **WhatsApp-Modul aktiv** einschalten, **Adresse der WAHA-App** auf `http://APP-HOST:3000` setzen und `WAHA_API_KEY` unter **API-Key der WAHA-App** eintragen. |
 
 **Images und Updates** – Signal verwendet in beiden Varianten `bbernhard/signal-cli-rest-api:0.102`. Die WAHA-App verwendet für AMD64 `devlikeapro/waha:gows-2026.11.1` und für ARM64 `devlikeapro/waha:gows-arm-2026.11.1`. Die Compose-Datei nutzt die oben genannten Tags ohne Versionsnummer. Aktualisiere einzelne Dienste mit `docker compose pull signal && docker compose up -d signal` (für WhatsApp jeweils `waha` einsetzen). Für Telefon nutze `docker compose build --pull telefon && docker compose up -d telefon` mit derselben Basis wie beim ersten Start.
 
@@ -112,9 +112,9 @@ Wenn du ChatAssistant vollständig aus Home Assistant entfernen möchtest:
 2. **Integrationsdateien entfernen:**
    - **Über den Marketplace:** Öffne den Marketplace, wähle **ChatAssistant → ⋮ → Entfernen**.
    - **Manuelle Installation:** Lösche den Ordner `/config/custom_components/chatassistant/`.
-3. **Optionale Apps / Container entfernen (falls genutzt):** Deinstalliere die optionalen Apps (*Telefon*, *WAHA WhatsApp*, *Signal*) unter **Einstellungen → Apps** bzw. stoppe und entferne die zugehörigen Docker-Container.
+3. **Optionale Apps / Container entfernen (falls genutzt):** Deinstalliere die optionalen Apps (*Telefon*, *WAHA WhatsApp*, *Signal*, *Babyphone*) unter **Einstellungen → Apps** bzw. stoppe und entferne die zugehörigen Docker-Container.
 4. **Home Assistant neu starten.**
-5. **Gespeicherte Daten bereinigen (optional):** Lokale Daten (Einstellungen, Anrufprotokolle, Freunde, Sternmarkierungen, Transkripte und Klingeltöne unter `/config/.storage/chatassistant*` sowie Schnappschüsse/Medien unter `/config/chatassistant/`) bleiben beim Löschen der Integration erhalten und können bei Bedarf manuell gelöscht werden. Falls du `/config/chatassistant` in `configuration.yaml` unter `allowlist_external_dirs` eingetragen hast, entferne diesen Eintrag ebenfalls.
+5. **Gespeicherte Daten bereinigen (optional):** Lokale Daten (Einstellungen, Anrufprotokolle, Freunde, Sternmarkierungen, Transkripte und Klingeltöne unter `/config/.storage/chatassistant*` sowie Schnappschüsse/Medien unter `/config/chatassistant/`) bleiben beim Löschen der Integration erhalten und können bei Bedarf manuell gelöscht werden. Eigene Bilder und Musik fürs Babyphone liegen in den Medien von Home Assistant unter `babyphone/pictures` und `babyphone/music`. Falls du `/config/chatassistant` in `configuration.yaml` unter `allowlist_external_dirs` eingetragen hast, entferne diesen Eintrag ebenfalls.
 
 ## Wie geht es weiter?
 

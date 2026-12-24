@@ -5,7 +5,7 @@ Local 1:1 intercom calls, ring-all, WebRTC Full-Mesh house conferences, door rel
 ## 1:1 Calls & Mutual Consent
 
 1. Open the **Chat** tab to see stations. An [automatically registered station](Settings#2-reachability-on-all-ha-pages-reachability) can appear even when it cannot receive calls. **🧪 Experimental** · Passive stations and reachability on all HA pages.
-2. Tap **📹 Video** or **🎙️ Audio** on a station (or **📢 Ring All** for a simultaneous broadcast call — first-to-answer wins).
+2. Tap **📹 Video** or **🎙️ Audio** on a station (or **Broadcast** to ring all stations at once — first-to-answer wins).
 3. The target rings for up to **45 seconds** (`CALL_RING_TIMEOUT`). Camera and microphone stay off until the callee taps *Accept with Video* or *Accept Audio Only* (mutual consent).
 
 > [!NOTE]
@@ -61,14 +61,14 @@ When `door_entity` is set in card YAML, the **🔓** unlock button appears on th
 | `button.*` | `button.press` |
 | `switch.*` | `switch.turn_on` |
 
-A floating toast confirms the unlock (`🔓 Door unlocked! ✓`). One-tap quick replies (`📦 Leave package`, `⏳ Coming soon`, `🚫 Later`) are also available in the call chat.
+The message **Front door unlocked! ✓** confirms the unlock. When a doorbell calls you, the incoming call window also offers the quick replies **Leave the parcel**, **Coming right away** and **Later**. They do not appear for calls between stations.
 
 ## Visitor Snapshots & GDPR Archive
 
 * **Snapshots.** Use **`⋯ → 📸`** during a video call. If you also want a snapshot when you answer a video call, turn on automatic snapshots under **Configure → 🔒 Privacy & statistics → Privacy & data retention**. The option is off by default.
 * **Protected storage:** Files live in `/config/chatassistant/snapshots/` (never exposed under `/config/www/`) and are served only to signed-in Home Assistant users via `/api/chatassistant/snapshot/<filename>`.
 * **Auto-pruning:** Keeps at most **50 snapshots** (max 5 MB per image); files older than 14 days are removed by default. Change the retention period in the privacy options.
-* **Lightbox in "Anrufe":** Tap any thumbnail for full-screen zoom, download (`⬇️`), or instant deletion (`🗑️`).
+* **Lightbox in "Calls":** Tap any thumbnail for full-screen zoom, download (`⬇️`), or instant deletion (`🗑️`).
 
 ## In-Call Chat Media
 
@@ -76,7 +76,7 @@ During any call (intercom, house conference, friend/partner, or room code), the 
 
 | Connection Type | Max File Size | Storage / Retention |
 | :--- | :--- | :--- |
-| **Own Home Assistant** | **20 MB** | `/config/chatassistant/call_media/`, auto-deleted after **24 hours** |
+| **Own Home Assistant** | **20 MB** | `/config/chatassistant/call_media/`, available for **24 hours**, then the next cleanup deletes the file (every 6 hours and at startup) |
 | **Partner / Friend (HA)** | **8 MB** | Sent inline over the paired HTTPS connection |
 | **Room code** | **1.5 MB** | Sent encrypted through the public broker `0.peerjs.com` |
 

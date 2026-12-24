@@ -65,13 +65,13 @@ cards:
 
 ## Card Tabs (`layout: detail`)
 
-* **Chat:** House conference (`👥 Hauskonferenz`), ring-all (`📢`), latest transcript, online stations (with user name and status such as *Bereit*, *Bereit · lautlos*, *Klingelt*, *Im Gespräch*), **Friends**, and active **Room-Code**.
+* **Chat:** Tiles for the [baby monitor](Baby-Monitor), **House conference** and **Broadcast** (with two or more other stations), plus **Start baby monitor** after the first start, latest transcript, online stations (with user name and status such as *Ready*, *Ready · silent*, *Ringing*, *On a call*), **Friends**, and the active **room code**.
 * **Transcripts:** Saved call transcripts (searchable from five transcripts onwards), preview, export as `.txt`, `.md`, or `.vtt`, and AI assistant (see [Transcription, Transcripts & AI](Transcription-Transcripts-and-AI)). The count shows new transcripts since your last visit. Opening the tab clears it on every device using your HA profile.
 * **Calls:** Household call log with status (answered, missed, declined), snapshot lightbox, and AI summary callout.
-* **Statistics:** Talk time charts, answer rate, top contacts, weekday × hour heatmap, and (for admins with counter enabled) messenger statistics. Can be hidden per device in card settings.
+* **Statistics:** Talk time charts, answer rate, top contacts, weekday × hour heatmap, baby and sound monitor, and (for admins with counter enabled) messenger statistics. Can be hidden per device in card settings.
 * **Phone:** Shown whenever [Landline via FRITZ!Box](Landline-via-FRITZBox) is enabled (dial pad, contact search, recent landline calls, `*43` echo test).
-* **Messenger Tabs:** Dedicated tabs for each active module (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**), visible to administrators only (and hidable per card via `show_chats: false`).
-* **⚙️ Settings:** Station name, Do Not Disturb, Quiet mode, Microphone & sound (device choice, DSP, loopback test, ringtones), [🧪 On all HA pages → Doorbell](Doorbell), test transcription, Room-Code, Remote, and *Your addresses*.
+* **Messenger Tabs:** Dedicated tabs for each active module (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**), visible to administrators only (and hidable per card via `show_chats: false`). The exception is the [child messenger](Messenger-Modules#child-messenger).
+* **⚙️ Settings:** Divided into **Device**, **Calls & sound**, **Friends & remote**, **Privacy**, **Doorbell** (administrators only) and **Help & contact**. This includes the station name, Do Not Disturb, Quiet mode, Microphone & sound, [🧪 On all HA pages → Doorbell](Doorbell), test transcription, room code and *Your addresses*.
 
 * **Cameras:** A dedicated tab for each configured camera or doorbell. See [camera tabs](Doorbell#camera-tabs).
 * **Xplora:** Chat and other views for each shared watch. See [Xplora watch](Xplora-Watch).
@@ -85,8 +85,16 @@ cards:
 
 ## Call list and own page
 
-* The **Anrufe** tab shows the last 50 calls first; **"Show older calls"** loads more.
+* The **Calls** tab shows the last 50 calls first; **"Show older calls"** loads more.
 * Under *Configure → 🏠 Intercom & card → 🧩 Show the card* ChatAssistant adds its own page to the sidebar (address `/chatassistant-app`) or puts the card at the top of a view in one of your dashboards. A dashboard of your own at `/chatassistant` is left alone.
+
+### Unread messages in the sidebar
+
+The **ChatAssistant** page shows the number of unread messages in the sidebar. Turn the count on or off per device under **⚙️ Settings → Device → Unread messages in the sidebar**.
+
+* It covers messengers (administrators only), Xplora and chats between your devices. Muted chats are not counted.
+* Children only see the count for their own chats.
+* WhatsApp does not report what you read on your phone, so the count can be off.
 
 ## Station Naming & User Names
 
@@ -102,7 +110,7 @@ The primary in-call bar shows **Mute**, **Camera on/off**, **Flip camera** (fron
 
 Reachable stations, online friends, and connected room partners expose a third action button beside **Voice call** and **Video call**. It opens the same shared chat drawer with text, photos, videos, and voice notes, but never starts WebRTC or asks for camera/microphone permission. Incoming direct messages are grouped by contact, show an unread badge, and remain available while switching Home Assistant views or using the floating dock.
 
-Standalone and 1:1 chat payloads are encrypted in the browser with P-256 ECDH plus AES-GCM. Each device keeps its private key in local browser storage; Home Assistant and the public room signaling broker only see public keys, encrypted envelopes, and encrypted media files. Unencrypted standalone messages are refused. Uploaded chat files are automatically deleted after 24 hours.
+Standalone and 1:1 chat payloads are encrypted in the browser with P-256 ECDH plus AES-GCM. Each device keeps its private key in local browser storage; Home Assistant and the public room signaling broker only see public keys, encrypted envelopes, and encrypted media files. Unencrypted standalone messages are refused. Uploaded chat files are available for 24 hours. The next cleanup then deletes them (every 6 hours and at startup).
 
 Tapping **`⋯`** opens a persistent second row above it:
 * **Devices:** Switch microphone, camera, and speaker mid-call without hanging up. Plugging in a headset shows a quick-switch prompt.
@@ -129,7 +137,7 @@ During a video call or house conference, open **⋯ → Effects** to add a mask,
 ### Mute & `M` Key
 
 * On a desktop browser, pressing **M** toggles mute during a call (ignored while typing in chat).
-* Your own preview shows **„Du bist stumm“**; others see **„… ist stumm“** or a red microphone badge on your conference tile.
+* Your own preview shows **“You are muted”**; others see **“… is muted”** or a red microphone badge on your conference tile.
 * If you speak while muted, a local browser-only check displays a clickable reminder to unmute without sending any audio.
 
 ## Device Selection, Audio DSP & Ringtones
@@ -139,7 +147,7 @@ Under **⚙️ Settings → Calls & sound → Microphone & sound**:
 * **Device choice (per device/browser):** Pick default microphone, camera, and speaker with live preview, level meter, and test tone. *(Note: speaker output selection works in Chrome, Edge, and Firefox; iOS/macOS Safari manages audio output at the OS level.)*
 * **Audio DSP:** Acoustic Echo Cancellation (**AEC**), Noise Suppression (**NS**), Auto Gain Control (**AGC**), and a **4-second loopback test**.
 * **Ringtones:** Choose independently per device for **Calls** and **Landline**, with preview (`▶`):
-  * **8 built-in tones:** *Klassisch*, *Telefonklingel*, *Ding-Dong*, *Marimba*, *Digital*, *Harfe*, *Sanft*, *Retro*.
+  * **8 built-in tones:** *Classic*, *Phone ring*, *Ding-dong*, *Marimba*, *Digital*, *Harp*, *Gentle*, *Retro*.
   * **Custom uploads:** MP3, M4A, WAV, OGG, FLAC, AAC, or WebM up to **3 MB** (max **40** stored in Home Assistant, selectable on every device; removable by uploader or admins).
 
 ### Voice message quality
@@ -163,7 +171,8 @@ The table estimates exclude container data. Initially the card uses the selected
 
 | Route | Limit and source |
 | --- | --- |
-| Signal, Telegram, WhatsApp, Discord | 15 MiB per file (`MESSENGER_UPLOAD_MAX_BYTES` in `const.py`, enforced by `views.py`). The [Discord default limit](https://docs.discord.com/developers/reference#uploading-files) is higher. |
+| Signal, Telegram, WhatsApp | 15 MiB per file (`MESSENGER_UPLOAD_MAX_BYTES` in `const.py`, enforced by `views.py`). |
+| Discord | 10 MiB per file (`UPLOAD_MAX` in `messenger/discord.py`), matching the [Discord default limit](https://docs.discord.com/developers/reference#uploading-files). |
 | Matrix | The lower of 15 MiB and [`m.upload.size`](https://spec.matrix.org/latest/client-server-api/#get_matrixclientv1mediaconfig). `messenger/matrix.py` checks `/_matrix/client/v1/media/config`, then `/_matrix/media/v3/config` if needed. Results are cached for one hour. If unavailable, the last known value or initially 15 MiB applies, with a retry after five minutes. |
 | Calls and direct chats | Audio and video up to 20 MiB locally or 8 MiB remotely (`CALL_MEDIA_MAX_BYTES` and `CALL_MEDIA_REMOTE_MAX_BYTES` in `call_media.py`). |
 | Room chat via relay | 1.5 MiB for audio and video (`CA_CALL_MEDIA_MAX.room` in `chatassistant-card.js`). The card subtracts 16 bytes for the AES-GCM tag on all encrypted audio and video routes. |
@@ -174,7 +183,7 @@ A proxy or service may impose lower limits unknown to the card.
 ## Do Not Disturb, Quiet Mode & Your Addresses
 
 * **Quiet mode (⚙️ → Quiet):** Calls still appear on screen without ringtone, Echo announcement, or push sound (`1h`, `8h`, `until 7 am`, `until turned off`). See [Call Log, Statistics & Push](Call-Log-Statistics-and-Push).
-* **Do Not Disturb (DND):** Declines calls and skips the station during ring-all — also supports timed durations (`1h`, `8h`, `until 7 am`, `until turned off`).
+* **Do Not Disturb (DND):** Declines calls and skips the station during broadcasts — also supports timed durations (`1h`, `8h`, `until 7 am`, `until turned off`).
 * **Your addresses (⚙️):** Lists all detected Home Assistant URLs with one-tap copy (Nabu Casa, Tailscale MagicDNS/100.x/serve/funnel, Cloudflare Tunnel, DuckDNS, HA network URLs, plus custom entries from *Configure → 🌍 Friends & remote access*). Only administrators can see this overview.
 
 ## Troubleshoot

@@ -100,7 +100,7 @@ Discord runs through a **bot of your own** (Discord forbids automating user acco
 
 ## Chat Features Across All Messengers
 
-* **📎 Attachments:** Pick photos, videos, or files up to **15 MB**, or paste images with **Ctrl+V** (input text becomes the caption). Executable file types are offered as downloads only.
+* **📎 Attachments:** Pick photos, videos, or files up to **15 MB** (Discord **10 MB**), or paste images with **Ctrl+V** (input text becomes the caption). Executable file types are offered as downloads only.
 * **🎤 Voice messages:** When the input field is empty, the send button turns into a microphone. Tap to record, **➤** to send, or **🗑️** to discard (max **5 minutes**, requires HTTPS or the Companion app). `ffmpeg` converts audio to Opus (Telegram/WhatsApp) or AAC (Signal). Choose **⋯ → Show transcript** to display the text in the bubble. Automatic transcription of incoming messages remains optional.
 * **Message menu** – Tap **⋯** next to a message, long-press the bubble or right-click. Depending on the message, you can reply, read aloud, forward, select multiple messages or delete. Press **Shift+F10** to open the menu, use the arrow keys to navigate and press **Esc** to close it. Double-click to reply directly.
 * **⋯ → Copy** copies the entire message, including line breaks. For voice messages, it copies the transcript if available, even when collapsed. For media, it copies the caption or link. **Copied** briefly confirms success.
@@ -188,7 +188,7 @@ Your child only gets Telegram in the card, and only the contacts you approve. Th
 2. Set up Telegram, ideally with a separate account for the child. The child writes as the account signed in here.
 3. Under **Configure → 💬 Messengers → 🧒 Child messenger**, choose the user and the contacts.
 
-Approvals take effect at once, even while the card is open. Each contact is limited to 20 messages in 10 minutes and 200 in 24 hours. You can change both limits, and 0 turns them off. When a limit is reached, Home Assistant shows a notice without the message text. Administrators see all conversations of the account.
+Approvals take effect at once, even while the card is open. Each contact is limited to 20 messages in 10 minutes and 200 in 24 hours. You can change both limits, and 0 turns them off. When a limit is reached, Home Assistant shows a notice without the message text. If you select phones under **Parents’ phones (optional)**, the notice only goes there, at most once per contact and period. Administrators see all conversations of the account.
 
 The number of messages your child has not read yet appears on the chats and in the sidebar. It is counted only for your child, while Home Assistant is running. Telegram and the senders do not learn when your child reads.
 

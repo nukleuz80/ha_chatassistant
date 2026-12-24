@@ -24,7 +24,7 @@ Bild und Ton laufen direkt zwischen den Geräten. Nach Standby oder Neuladen ver
 - **Aktiv** oben rechts heißt: Kamera, Mikrofon und Geräuscherkennung laufen. Bei **Pausiert** tippe auf **Geräuscherkennung aktivieren**.
 - **Der Balken** zeigt, wie laut das Mikrofon den Raum gerade hört. Darunter stehen die Geräusche, auf die das Babyphone achtet.
 - **Das Auge** im Bild blendet nur die Vorschau aus. Die Kamera läuft für die Elterngeräte weiter.
-- **Technische Details** enthält die Mikrofoneinstellungen des Browsers für die Fehlersuche.
+- **Technische Details** zeigt mit einem farbigen Punkt, ob das Erkennungsmodell läuft: Grün läuft, Gelb lädt oder pausiert, Rot ist nicht verfügbar. Darunter stehen die Mikrofoneinstellungen, soweit der Browser sie verrät.
 
 ### Beim nächsten Mal: ein Tipp genügt
 
@@ -120,7 +120,7 @@ Unter **Feineinstellungen → Einschlafmusik** wählst du eine von drei Quellen:
 | **Eigene Musik** | Ein Titel oder ein Ordner aus den Medien von Home Assistant | Gerät im Kinderzimmer |
 | **Lautsprecher** | Alles, was der Lautsprecher in Home Assistant abspielen kann, z. B. eine Spotify-Playlist | Gewählter Lautsprecher |
 
-Mit **Mit dem Babyphone starten** beginnt die Musik von selbst. Sonst tippst du im laufenden Babyphone auf **Musik starten**. Die Auswahl merkt sich das Gerät.
+Unter **Musik automatisch starten** wählst du, ob sie **mit dem Babyphone** oder erst **mit dem Bildschirmschoner** beginnt. Tippst du auf den Bildschirm, spielt sie weiter. Ist der Timer abgelaufen oder hast du die Musik gestoppt, bleibt sie aus, bis du den Bildschirmschoner selbst startest. Bei **Aus** tippst du im laufenden Babyphone auf **Musik starten**. Die Auswahl merkt sich das Gerät.
 
 ### Schlaflieder und Klänge
 
@@ -168,7 +168,7 @@ Für Spotify muss der Lautsprecher in Home Assistant Spotify-Links abspielen kö
 
 Während der Wiedergabe gilt die im Babyphone eingestellte Lautstärke. Danach stellt Home Assistant die vorherige wieder her. Hat inzwischen jemand die Lautstärke von Hand geändert, bleibt sie so.
 
-Steuern kann die Musik nur das Gerät, auf dem das Babyphone läuft. Sein Home-Assistant-Konto muss den Lautsprecher bedienen dürfen. Ein Lautsprecher spielt immer nur für ein Babyphone.
+Den Lautsprecher richtest du am Gerät im Kinderzimmer ein. Dessen Home-Assistant-Konto muss ihn bedienen dürfen. Danach steuerst du die Musik auch [vom Elterngerät](#vom-elterngerät-steuern). Ein Lautsprecher spielt immer nur für ein Babyphone.
 
 Anders als bei den beiden anderen Quellen kann das Mikrofon Musik aus einem Lautsprecher mithören. Stelle ihn nicht direkt neben das Babyphone und teste vorher, ob Weinen noch erkannt wird.
 
@@ -205,7 +205,7 @@ Hast du im Kinderzimmer schon eine Kamera mit Ton, brauchst du dort kein Tablet.
 
 - **Kamera-Entität.** Den Stream holt sich die App über Home Assistant, eine RTSP-Adresse brauchst du normalerweise nicht. Die Kamera muss Ton liefern. Fehlt er, kannst du mit `url` eine eigene Adresse ergänzen.
 - **Empfänger per Namen.** Trage den Benutzer- oder Anzeigenamen des Home-Assistant-Kontos ein. Das gilt für alle Stationen dieses Kontos, auch für später hinzugefügte. Ohne Empfänger hat niemand Zugriff. Jedes Konto braucht außerdem Leserechte für die Kamera.
-- **Autostart.** Die App startet mit Home Assistant und verbindet sich nach einer Unterbrechung selbst wieder. Kommst du von Version 0.1.0, prüfe **Beim Booten starten**.
+- **Autostart.** Die App startet mit Home Assistant und verbindet sich nach einer Unterbrechung selbst wieder. Prüfe nach einem Update, ob **Beim Booten starten** eingeschaltet ist.
 
 Alle Optionen: [Anleitung der App](https://github.com/nukleuz80/ha_chatassistant/blob/beta/addon/babyphone/DOCS.md)
 

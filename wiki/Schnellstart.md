@@ -50,7 +50,7 @@ Für eine schmale Zeile auf dem Hauptdashboard nutze `layout: tile`, für ein Ki
 | Eingehender Anruf (Desktop) | Eingehender Anruf (Handy) |
 | :---: | :---: |
 | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_incoming_call_desktop.png" alt="Eingehender Videoanruf am Desktop mit Knöpfen zum Annehmen und Ablehnen" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_incoming_call_mobile.png" alt="Eingehender Videoanruf auf dem Handy" width="240"> |
-| <sub>Mit Video oder nur mit Ton annehmen, ablehnen oder eine Schnellantwort senden</sub> | <sub>Dieselben Knöpfe untereinander, gut mit dem Daumen erreichbar</sub> |
+| <sub>Mit Video oder nur mit Ton annehmen oder ablehnen</sub> | <sub>Dieselben Knöpfe untereinander, gut mit dem Daumen erreichbar</sub> |
 
 | Laufender Anruf / Konferenz (Desktop) | Laufender Anruf / Konferenz (Handy) |
 | :---: | :---: |

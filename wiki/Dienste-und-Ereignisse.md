@@ -337,6 +337,50 @@ data:
 response_variable: klingeltest
 ```
 
+### `chatassistant.door_talkback_test`
+
+Spricht einen Testsatz draußen über die Eufy-Klingel, ohne Klingeln und ohne Benachrichtigung. Nur für Administratoren. Das Klingelprofil muss auf **Autonom (Klingel)** stehen.
+
+| Feld | Pflicht | Beschreibung |
+| :--- | :--- | :--- |
+| `text` | Ja | Bis zu 300 Zeichen und 30 Sekunden |
+| `profile_id` | *(bei mehreren autonomen Profilen)* | ID des Klingelprofils |
+| `variant` | Nein | Klangvariante, Standard ist `standard`. Weitere Felder zur Tonübertragung erklärt der Aktionseditor. |
+
+```yaml
+action: chatassistant.door_talkback_test
+data:
+  text: "Das ist ein Test."
+```
+
+---
+
+### `chatassistant.door_flow_get`, `door_flow_set`, `door_flow_reset`
+
+Lesen, speichern oder verwerfen den [eigenen Gesprächsablauf](Autonomer-Türassistent#ablauf-bearbeiten-und-testen) einer Klingel. Nur für Administratoren. Für die Bedienung von Hand ist das Formular in den Integrationsoptionen einfacher.
+
+| Feld | Aktion | Beschreibung |
+| :--- | :--- | :--- |
+| `profile_id` | alle, Pflicht | ID des Klingelprofils aus `chatassistant_doorbell_event` |
+| `revision` | `set`, `reset` | Revision aus `door_flow_get`. Verhindert, dass du zwischenzeitliche Änderungen überschreibst. |
+| `flow` | `set`, Pflicht | Objekt mit `schema: 1`, `start` und `steps` |
+
+`door_flow_get` gibt `flow`, `revision` und `custom` zurück und braucht eine Antwortvariable.
+
+---
+
+### `chatassistant.door_decision`
+
+Beantwortet eine offene Rückfrage des autonomen Türassistenten oder beendet das Gespräch mit einer Schnellantwort. Nur für Administratoren. Öffnet keine Tür.
+
+| Feld | Pflicht | Beschreibung |
+| :--- | :--- | :--- |
+| `session` | Ja | Sitzung aus `chatassistant_door_step` oder `chatassistant_door_decision` |
+| `answer` | *(entweder `answer` oder `reply`)* | `true` für Ja, `false` für Nein |
+| `reply` | *(entweder `answer` oder `reply`)* | `coming`, `leave`, `tomorrow` oder `takeover`, siehe [Antworten vom Handy](Autonomer-Türassistent#antworten-vom-handy) |
+
+---
+
 ### `chatassistant.weekly_review`
 
 Administratoren können den aktivierten [Wochenrückblick](Transkription-Protokolle-und-KI#wochenrückblick) auf Abruf starten. Die Aktion hat keine Eingabefelder und braucht eine Antwortvariable. Das Ergebnis enthält `period_start`, `period_end`, `transcript_count`, `summary` und `open_points`. Jeder offene Punkt enthält `text`, `in_brainstorm` und `brainstorm_category`.
@@ -388,6 +432,10 @@ Ausgelöst, wenn jemand in Telegram auf `[🔓 Haustür öffnen]` (`/ca_door`) t
 
 - `action: ring` bei echtem Klingeln, `test_ring` beim Testklingeln. Felder sind `profile_id`, `profile_name`, `adapter`, `ring_entity`, `camera_entity`, `stations` und `push_targets`.
 - `action: push` meldet einen Sendeversuch je Ziel. Felder sind `profile_id`, `profile_name`, `target`, `result`, `error` und `test`. Eine erfolgreiche Übergabe bedeutet, dass Home Assistant den Versandauftrag angenommen hat.
+
+### `chatassistant_door_step` und `chatassistant_door_decision`
+
+Melden den Fortschritt des autonomen Türassistenten und offene Rückfragen ans Haus. Felder und eine Beispielautomation stehen unter [Autonomer Türassistent](Autonomer-Türassistent#ereignisse-und-rückfrage-ans-haus).
 
 ### `chatassistant_ai_summary_ready`
 
