@@ -3287,6 +3287,83 @@ test('Matrix shows chat photos and retains initials when an image fails', async 
   }
 });
 
+test('Protokollsuche zeigt die Fundstelle im Gesprächstext und verwirft veraltete Antworten', async () => {
+  const page = await browser.newPage();
+  const search = inCard('#txSearch');
+  try {
+    await openMock(page, 'light', viewports.mobile, 'transcript-suggestions', { transcriptLink: '0123456789abcdef' });
+    await page.waitForSelector(inCard('#tabTranscripts[aria-selected="true"]'));
+    await page.evaluate((host) => {
+      const el = document.querySelector(host);
+      const callWS = el._hass.connection.sendMessagePromise.bind(el._hass.connection);
+      window.txSearches = [];
+      el._hass.connection.sendMessagePromise = (msg) => {
+        if (msg.type !== 'chatassistant/transcript/search') return callWS(msg);
+        return new Promise((resolve, reject) => {
+          window.txSearches.push({ query: msg.query, resolve: (matches) => resolve({ matches }), reject });
+        });
+      };
+      const get = el._hass.callWS.bind(el._hass);
+      el._hass.callWS = (msg) => (msg.type === 'chatassistant/transcript/get'
+        ? Promise.resolve({ text: `Paket\n\n${'[12:00:00] Mia: Zeile\n'.repeat(200)}[12:30:00] Ben: Das <b>Paket</b> ist da` })
+        : get(msg));
+      el._transcripts = [1, 2, 3, 4, 5].map((n) => ({ filename: `call_${n}.txt`, link_id: `id${n}`, title: `Gespräch ${n}`, lines: 1, started: 1, preview: [] }));
+      el._updateView();
+    }, card);
+    await page.tap(search);
+    await page.keyboard.type('Pak');
+    await page.waitForFunction(() => window.txSearches.length === 1);
+    await page.waitForSelector(inCard('#txStatus:not(:empty)'));
+    await page.keyboard.type('et');
+    await page.waitForFunction(() => window.txSearches.length === 2);
+    const searches = await page.evaluate(() => window.txSearches.map(({ query }) => query));
+    assert.deepEqual(searches, ['Pak', 'Paket']);
+    await page.evaluate(() => {
+      window.txSearches[1].resolve([{ link_id: 'id3', excerpt: '[12:30:00] Ben: Das <b>Paket</b> ist da' }]);
+    });
+    await page.waitForSelector(inCard('.ca-tx-hit'));
+    await page.evaluate(() => window.txSearches[0].resolve([{ link_id: 'id1', excerpt: 'veraltet' }]));
+    await page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 50); }));
+    const shown = await page.evaluate((host) => {
+      const root = document.querySelector(host).shadowRoot;
+      const hits = [...root.querySelectorAll('.ca-tx-hit')];
+      return {
+        rows: [...root.querySelectorAll('#txList .ca-tx-item')].map((row) => row.dataset.file),
+        text: hits[0].textContent, marks: hits[0].querySelectorAll('mark').length, injected: hits[0].querySelectorAll('b').length,
+        field: [root.querySelector('#txSearch').offsetHeight >= 44, parseFloat(getComputedStyle(root.querySelector('#txSearch')).fontSize) >= 16],
+        height: hits[0].getBoundingClientRect().height, wide: root.querySelector('#txList').scrollWidth <= root.querySelector('#txList').clientWidth,
+        focus: root.activeElement?.id, value: root.querySelector('#txSearch').value, status: root.querySelector('#txStatus').textContent,
+      };
+    }, card);
+    assert.deepEqual(shown.rows, ['call_3.txt']);
+    assert.equal(shown.text, '[12:30:00] Ben: Das <b>Paket</b> ist da');
+    assert.deepEqual([shown.marks, shown.injected], [1, 0]);
+    assert.deepEqual(shown.field, [true, true]);
+    assert.ok(shown.height >= 44 && shown.wide);
+    assert.deepEqual([shown.focus, shown.value, shown.status], ['txSearch', 'Paket', '']);
+    if (process.env.TX_SHOT) await page.screenshot({ path: `${process.env.TX_SHOT}-list.png` });
+
+    await page.tap(inCard('.ca-tx-hit'));
+    await page.waitForSelector(inCard('.ca-tx-text mark'));
+    const visible = await page.$eval(inCard('.ca-tx-text'), (box) => {
+      const outer = box.getBoundingClientRect();
+      const inner = box.querySelector('mark').getBoundingClientRect();
+      return { marks: box.querySelectorAll('mark').length, seen: inner.top >= outer.top && inner.bottom <= outer.bottom, scrolled: box.scrollTop > 0 };
+    });
+    assert.deepEqual(visible, { marks: 1, seen: true, scrolled: true });
+    if (process.env.TX_SHOT) await page.screenshot({ path: `${process.env.TX_SHOT}-dialog.png` });
+    await page.keyboard.press('Escape');
+
+    await page.tap(search);
+    await page.keyboard.type('x');
+    await page.waitForFunction(() => window.txSearches.length === 3);
+    await page.evaluate(() => window.txSearches[2].reject(new Error('x')));
+    await page.waitForFunction((host) => /nicht durchsuchen/.test(document.querySelector(host).shadowRoot.querySelector('#txStatus').textContent), {}, card);
+  } finally {
+    await page.close();
+  }
+});
+
 test('Protokoll-Link fokussiert das Gespräch und Vorschläge lassen sich verwerfen', async () => {
   const page = await browser.newPage();
   const filename = 'call_1767225600000_0123456789abcdef.txt';

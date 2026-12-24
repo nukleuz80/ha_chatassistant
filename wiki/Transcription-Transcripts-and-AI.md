@@ -62,7 +62,8 @@ The door assistant has its own pipeline. Check its conversation agent and speech
 When **Save call transcripts** is enabled under *Configure → 🤖 AI & transcription → Transcription*:
 * While transcribing, the **Transcription** button in the call shows everything spoken so far by all participants.
 * Anyone leaving a house conference early keeps the portion recorded up to that point; at the end, everyone receives the complete transcript.
-* **Transcripts tab:** People who took part can read the transcript on every device where they are signed in as the same Home Assistant user (administrators see all), with the newest transcript highlighted on the **Chat** tab and built-in search once 5+ transcripts exist.
+* **Transcripts tab:** People who took part can read the transcript on every device where they are signed in as the same Home Assistant user (administrators see all), with the newest transcript highlighted on the **Chat** tab.
+* **Search:** A search field appears once there are 5 transcripts. From two characters on it also finds what was said in the conversation and shows the matching line. Tap it to open the transcript at that place. The search runs only on your Home Assistant and only covers transcripts you may see.
 * **Export:** Download as plain text (`.txt`), Markdown (`.md`), or WebVTT subtitles (`.vtt`).
 * **Storage:** Saved as text files in `/config/chatassistant/transcripts/` (max **200 files**, oldest auto-pruned) alongside an index in `.storage/chatassistant.call_transcripts`.
 

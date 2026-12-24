@@ -316,6 +316,48 @@ def read_transcript(hass: HomeAssistant, filename: str) -> str | None:
     return path.read_text(encoding="utf-8")
 
 
+def search_transcripts(
+    hass: HomeAssistant,
+    visible: list[dict[str, Any]],
+    query: str,
+    limit: int,
+    *,
+    skip_title: bool = False,
+) -> list[dict[str, Any]]:
+    """Read only permitted files in the executor, newest first."""
+    needle = query.casefold()
+    matches = []
+    for item in visible:
+        try:
+            text = read_transcript(hass, item["filename"])
+        except (OSError, UnicodeDecodeError):
+            _LOGGER.debug("Skipping unreadable transcript during search")
+            continue
+        if not text:
+            continue
+        for line in text.splitlines()[skip_title:]:
+            offset = line.casefold().find(needle)
+            if offset < 0:
+                continue
+            # Map the folded position back to the original (e.g. ß becomes ss).
+            start = 0
+            while offset > 60:
+                offset -= len(line[start].casefold())
+                start += 1
+            matches.append(
+                {
+                    "link_id": item["link_id"],
+                    "title": item["title"],
+                    "started": item["started"],
+                    "excerpt": line[start : start + 240],
+                }
+            )
+            break
+        if len(matches) == limit:
+            break
+    return matches
+
+
 def delete_transcript(hass: HomeAssistant, filename: str) -> bool:
     """Delete a transcript; return True when a file was removed."""
     path = transcript_path(hass, filename)

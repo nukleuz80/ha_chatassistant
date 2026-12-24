@@ -1,6 +1,7 @@
 """ChatAssistant WebSocket handlers: transcripts."""
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -14,9 +15,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
-from ..const import DOMAIN
+from ..const import DOMAIN, TRANSCRIPT_MAX_FILES
 from ..error_text import async_error_text
-from ..transcripts import delete_transcript, read_transcript, transcript_path
+from ..transcripts import (
+    delete_transcript,
+    read_transcript,
+    search_transcripts,
+    transcript_path,
+)
 from .common import (
     _LOGGER,
     _ROOM_CONSENT_ID,
@@ -326,6 +332,45 @@ async def ws_transcript_list(
         msg["station_id"], connection.user.is_admin, connection.user.id
     )
     connection.send_result(msg["id"], {"transcripts": items})
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/transcript/search",
+        vol.Required("query"): vol.All(str, vol.Strip, vol.Length(min=1, max=100)),
+    }
+)
+@ws_decorators.async_response
+async def ws_transcript_search(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Find what was said in the transcripts this user may read."""
+    user = connection.user
+    try:
+        visible = await _get_manager(hass).transcript_index.async_list(
+            None, user.is_admin, user.id
+        )
+    except (HomeAssistantError, OSError, UnicodeDecodeError):
+        error = HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="search_index_failed"
+        )
+        connection.send_error(
+            msg["id"], "search_failed", await async_error_text(hass, error)
+        )
+        return
+    matches = await hass.async_add_executor_job(
+        partial(
+            search_transcripts,
+            hass,
+            visible,
+            msg["query"],
+            TRANSCRIPT_MAX_FILES,
+            skip_title=True,
+        )
+    )
+    connection.send_result(msg["id"], {"matches": matches})
 
 
 @ws_decorators.websocket_command(

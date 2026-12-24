@@ -68,7 +68,7 @@ async def test_search_transcripts(
         broken = await add("Straße defekt", [member], 5)
         await hass.async_add_executor_job((tmp_path / broken).write_bytes, b"\xff")
         with patch(
-            "custom_components.chatassistant.services.read_transcript",
+            "custom_components.chatassistant.transcripts.read_transcript",
             wraps=read_transcript,
         ) as read:
             result = await search(member)
