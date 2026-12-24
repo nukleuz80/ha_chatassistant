@@ -14,7 +14,7 @@ Unter **Erweitert** findest du die Mitschrift des klassischen KI-Assistenten, de
 
 | Hauptmenü | Seiten und Schritt-IDs |
 | --- | --- |
-| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 👶 Babyphone (experimentell) (`babyphone`) · 🛟 Großeltern-Netz (Beta) (`family_alerts`) · 📷 Kameras (`cameras`) |
+| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 👶 Babyphone (experimentell) (`babyphone`) · 🛟 Großeltern-Netz (Beta) (`family_alerts`) · 📷 Kameras (`cameras`) · 🖼️ Wandtablets aufwecken (Browser Mod) (`tablet_wake`, nur mit Browser Mod) |
 | 🔔 Benachrichtigungen & Ansagen | 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`) · 📢 Ansagen auf Echo & Benutzernamen (`announce`) · 🔊 Vorlesen (Stimme & Lautsprecher) (`read_aloud`) |
 | 🚪 Türassistent | 🔔 Klingeln, Betriebsart und autonomer Dialog (`doorbell`) · 🤖 Klassischer KI-Assistent an der Station (`door_assistant`) · 💬 Eigener autonomer Gesprächsablauf (`door_dialog`) |
 | 💬 Messenger | ✈️ Telegram (eigenes Konto) (`telegram`) · 🟢 WhatsApp (gekoppeltes Gerät) (`whatsapp`) · 💬 Signal (neue Nummer oder gekoppeltes Gerät) (`signal`) · 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`) · 🎮 Discord (eigener Bot) (`discord`) · 🧒 Kinder-Messenger (`child_messenger`) · ⌚ Xplora-Freigaben (`xplora_access`) |
@@ -58,6 +58,20 @@ Aktiviere **Auf diesem Gerät einschalten** und wähle, was auf Seiten ohne Kart
 Unter **Auf allen HA-Seiten** kannst du pro Gerät auch **Neue Nachrichten** einschalten. Dann erscheinen auf Seiten ohne Karte der Absender und die erste Zeile. Tippe auf den Hinweis, um den Chat zu öffnen. Die Vorschau ist standardmäßig aus.
 
 Eine passive Station nimmt auch am Rundruf nicht teil. Änderungen am Gerätenamen erscheinen in der Stationsliste.
+
+### 🖼️ Wandtablets aufwecken (`tablet_wake`)
+
+Diese Seite erscheint nur, wenn [Browser Mod](https://github.com/thomasloven/hass-browser_mod) installiert ist. Ordne einer Station den Browser des Tablets zu. Bei einem Anruf, beim Klingeln an der Tür und bei einer Rückfrage des Türassistenten geht der Bildschirm an und ChatAssistant öffnet sich, bei der Türklingel mit dem Kamera-Reiter.
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Station** (`station`) | Leer | Pro Speichern eine Station. |
+| **Browser aus Browser Mod** (`browser`) | Leer | Das Tablet muss in Browser Mod registriert sein. Leer lassen entfernt die Zuordnung. |
+| **Danach zur vorherigen Seite zurück** (`return_page`) | An | Öffnet nach dem Anruf oder Klingeln wieder die Seite von vorher, außer jemand hat inzwischen eine andere geöffnet. |
+
+- Das Tablet muss mit Home Assistant verbunden sein. Damit Anrufe dort klingeln, muss die Station erreichbar sein, zum Beispiel über **Auf allen HA-Seiten**.
+- Lautlos und „Nicht stören“ gelten weiter. Während eines Gesprächs oder Babyphones bleibt die Seite stehen.
+- Festnetzanrufe wecken das Tablet nicht.
 
 <a name="3-bildschirmfreigabe-screen_share"></a>
 

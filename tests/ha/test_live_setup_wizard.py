@@ -115,7 +115,9 @@ def test_navigation_translations() -> None:
     for name in ("strings.json", "translations/de.json", "translations/en.json"):
         steps = _load(name)["options"]["step"]
         for menu, choices in _MENUS.items():
-            expected = choices if menu == "init" else [*choices, "init"]
+            # The Browser Mod page only shows up with Browser Mod installed.
+            extra = ["tablet_wake"] if menu == "house" else []
+            expected = choices if menu == "init" else [*choices, *extra, "init"]
             assert list(steps[menu]["menu_options"]) == expected
         assert set(steps["init"]["menu_option_descriptions"]) == set(
             _MENUS["init"][:-1]

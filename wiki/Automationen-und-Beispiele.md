@@ -201,6 +201,8 @@ actions:
 
 ## 2. Pop-up auf Wandtablets bei eingehendem Anruf (`browser_mod`)
 
+Für einzelne Stationen geht das ohne Automation: [Wandtablets aufwecken](Einstellungen#2-erreichbarkeit-auf-allen-ha-seiten-reachability). Die Automation passt, wenn alle Browser gleichzeitig wechseln sollen.
+
 Öffnet per `browser_mod` automatisch das Gegensprech-Dashboard, sobald `chatassistant_call_event` mit `action: incoming_call` oder `broadcast_incoming_call` eintrifft:
 
 ```yaml

@@ -46,6 +46,8 @@ _LOGGER = logging.getLogger(__name__)
 REPLY_PREFIX = "CHATASSISTANT_REPLY_"
 # Lock screens show about two lines; the full talk is in the transcript.
 SPOKEN_MAX = 160
+# How long the house may answer whether to open the door
+QUESTION_S = 15
 REPLIES = ("coming", "leave", "tomorrow", "takeover")
 
 
@@ -537,11 +539,13 @@ class Dialog:
     async def ask_inside(self) -> None:
         self.decision = self.hass.loop.create_future()
         self.notify("open")
+        if on_question := self.visit.manager.on_question:
+            on_question(self.visit.profile, QUESTION_S)
         self.hass.bus.async_fire(
             f"{DOMAIN}_door_decision", {"session": self.session, "state": "requested"}
         )
         try:
-            async with asyncio.timeout(15):
+            async with asyncio.timeout(QUESTION_S):
                 state = "yes" if await self.decision else "no"
         except TimeoutError:
             state = "expired"

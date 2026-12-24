@@ -199,6 +199,8 @@ actions:
 
 ## 2. Wake Wall Tablets on Incoming Call (`browser_mod`)
 
+For single stations this works without an automation: [Wake wall tablets](Settings#2-reachability-on-all-ha-pages-reachability). Use the automation to move all browsers at once.
+
 Automatically navigates tablets to your intercom dashboard on `incoming_call` or `broadcast_incoming_call`:
 
 ```yaml

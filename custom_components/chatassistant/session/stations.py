@@ -522,6 +522,7 @@ class StationRegistry:
         # Every call state change ends here: the call log follows it (v2.22.0)
         self._mgr.call_log.observe(self._mgr._stations, self._mgr._sessions.values())
         self._mgr.push.observe()
+        self._mgr.tablets.observe()
         by_user: dict[str | None, list[dict[str, Any]]] = {}
         for station in self._mgr._stations.values():
             if (

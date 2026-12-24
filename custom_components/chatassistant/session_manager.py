@@ -138,6 +138,7 @@ from .session import (
     TranscriptCoordinator,
 )
 from .snapshots import clear_snapshots, prune_snapshots
+from .tablet_wake import TabletWake
 from .telephony import PhoneManager
 from .texts import home_text, preset
 from .transcript_index import TranscriptIndex
@@ -321,6 +322,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._conference_users: dict[str, dict[str, set[str]]] = {}
         self._conferences_without_verified_consent: set[str] = set()
         self.babyphones = Babyphones(self)
+        self.tablets = TabletWake(self)
+        self.doorbells.on_question = self.tablets.doorbell
         self.stations = StationRegistry(self)
         self.conference = ConferenceCoordinator(self)
         self.calls = CallCoordinator(self)
@@ -365,6 +368,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             # Older setups named one phone as notify service: keep it, now with buttons
             push_targets = [self.notify_service]
         replies = options.get(CONF_PUSH_REPLIES)
+        self.tablets.configure(options)
         self.push.configure(
             list(push_targets or []),
             bool(options.get(CONF_PUSH_OWN_USER_ONLY, True)),
@@ -548,6 +552,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 continue
             if self.send_to_station(station_id, payload):
                 sent += 1
+        self.tablets.doorbell(profile)
         return sent
 
     def doorbell_payloads(self, station_id: str | None = None) -> list[dict[str, Any]]:
@@ -1387,6 +1392,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             self._asymmetric_poll_task.cancel()
         self._asymmetric_poll_task = None
         self.push.async_stop()
+        self.tablets.async_stop()
         self.quiet.async_stop()
         self.presence.async_stop()
         self.user_mutes.async_stop()
