@@ -6692,7 +6692,7 @@ const CA_SHARED_PROPS = [
   '_remoteStreams', '_peerMutes', '_peerMuted', '_peerVolumes', '_peerLocalMuted',
   '_callStartTime', '_callClockTimer', '_activeCallHistoryId',
   '_currentCallSnapshot', '_currentCallSnapshotUrl',
-  '_callHistory', '_callLog', '_babyStats', '_callLogLoading', '_callLogTimer', '_missedCalls',
+  '_callHistory', '_callLog', '_babyStats', '_statsSince', '_callLogLoading', '_callLogTimer', '_missedCalls',
   '_transcripts', '_transcriptsLoaded', '_txLoading', '_txReload', '_txState', '_txAskers', '_txLog',
   '_isMuted', '_isVideoDisabled', '_isChatOpen', '_chatUnread', '_moreOpen',
   '_faceFx', '_faceEffect', '_isFaceFxOpen', '_faceFxLoading',
@@ -6794,6 +6794,7 @@ function caMakeInitialState() {
     _callHistory: callHistory,
     _callLog: null,
     _babyStats: null,
+    _statsSince: '',
     _callLogLoading: false,
     _callLogTimer: null,
     _missedCalls: new Map(),
@@ -20760,6 +20761,9 @@ class ChatAssistantCard extends HTMLElement {
           .ca-reachability-label input { accent-color: var(--primary-color); margin: 0; width: 18px; height: 18px; flex-shrink: 0; }
           /* Statistics tab (v2.22.0) */
           .st-toolbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-bottom: 12px; }
+          .st-since { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 12px; font-size: 0.8rem; color: var(--ca-subtext); }
+          .st-since span { margin-right: auto; }
+          .st-since .chip-btn { min-height: 44px; padding: 0 14px; font-size: 0.8rem; }
           .st-segs { display: inline-flex; background: var(--ca-surface-1); border: 1px solid var(--ca-border); border-radius: 999px; padding: 2px; }
           .st-seg { border: none; background: none; color: var(--ca-subtext); font: inherit; font-size: 0.8rem; font-weight: 600; padding: 6px 12px; min-height: 32px; border-radius: 999px; cursor: pointer; }
           .st-seg.on { background: var(--ca-primary-fill, var(--ca-primary)); color: var(--text-primary-color, #fff); }
@@ -24174,6 +24178,7 @@ class ChatAssistantCard extends HTMLElement {
     // Always counted, also without a call log. Missing on an older backend.
     const babyStats = this._hass.callWS({ type: 'chatassistant/babyphone_stats/list', station_id: this._stationId })
       .then((res) => { this._babyStats = res?.days || {}; }, () => {});
+    const since = this._loadStatsSince();
     try {
       const res = await this._hass.callWS({ type: 'chatassistant/call_log/list', station_id: this._stationId, limit: 10000 });
       this._callLog = res || { enabled: false, records: [] };
@@ -24182,7 +24187,7 @@ class ChatAssistantCard extends HTMLElement {
       // Older backend or the station is not registered yet
       if (!this._callLog) this._callLog = { enabled: false, records: [] };
     } finally {
-      await babyStats;
+      await Promise.all([babyStats, since]);
       this._callLogLoading = false;
     }
     if (this._currentTab === 'stats' && !this._statsAvailable()) this._currentTab = 'stations';
@@ -24191,6 +24196,42 @@ class ChatAssistantCard extends HTMLElement {
     if (this._currentTab === 'phone') this._markPhoneMissedSeen();
     else this._updatePhoneTab();
     if (changed && !this._call && ['history', 'stats', 'stations', 'phone'].includes(this._currentTab)) this._queueView();
+  }
+
+  // "Count from today": each person's own first day, kept in the HA user
+  // profile for all devices. It only filters the view and deletes nothing.
+  async _loadStatsSince() {
+    const saved = this._statsSinceSaved;
+    try {
+      const res = await this._hass.callWS({ type: 'frontend/get_user_data', key: CA_STATS_SINCE_KEY });
+      if (saved !== this._statsSinceSaved) return; // changed here in the meantime
+      this._statsSince = /^\d{4}-\d\d-\d\d$/.test(res?.value) ? res.value : '';
+    } catch (_err) { /* keep the day we know */ }
+  }
+
+  async _setStatsSince(day) {
+    if (day && !await caDialog(this.shadowRoot, {
+      title: caT('Ab heute neu zählen?'),
+      message: caT('Deine Statistik zeigt dann nur noch Anrufe, Nachrichten und Babyphone-Zeiten ab heute, 0 Uhr. Ältere Zahlen, Rekorde und der Vergleich zum Zeitraum davor verschwinden aus der Ansicht. Gelöscht wird nichts: Anrufliste und Protokolle bleiben, andere Personen sehen ihre Statistik wie bisher. Du kannst es jederzeit rückgängig machen.'),
+      confirmText: caT('Ab heute zählen'),
+    })) return;
+    try {
+      await this._hass.callWS({ type: 'frontend/set_user_data', key: CA_STATS_SINCE_KEY, value: day });
+      this._statsSinceSaved = {};
+      this._statsSince = day;
+      this._updateView();
+    } catch (_err) {
+      caToast(this.shadowRoot, caT('Konnte nicht gespeichert werden.'), 'error');
+    }
+  }
+
+  _statsSinceHtml() {
+    const since = this._statsSince;
+    const date = since ? new Date(`${since}T00:00:00`).toLocaleDateString(caLocale()) : '';
+    return `<div class="st-since">
+        ${since ? `<span>${caT('Gezählt seit {0}', date)}</span><button type="button" class="chip-btn" data-since="">${caT('Alles wieder zeigen')}</button>` : ''}
+        ${since !== caDayKey(new Date()) ? `<button type="button" class="chip-btn" data-since="today">${caT('Neu zählen ab heute')}</button>` : ''}
+      </div>`;
   }
 
   // Data that arrives in the background (stations, call log, friends,
@@ -24211,7 +24252,7 @@ class ChatAssistantCard extends HTMLElement {
     const recs = log.records || [];
     const first = recs[0] || {};
     const last = recs[recs.length - 1] || {};
-    return [log.enabled, log.everything, recs.length, first.id, first.ended, first.transcript_file, last.id, JSON.stringify(this._babyStats || {})].join('|');
+    return [log.enabled, log.everything, recs.length, first.id, first.ended, first.transcript_file, last.id, this._statsSince, JSON.stringify(this._babyStats || {})].join('|');
   }
 
   // The calls this browser remembered before v2.22.0 go to Home Assistant once
@@ -24268,7 +24309,7 @@ class ChatAssistantCard extends HTMLElement {
     const callsOn = Boolean(this._callLog.enabled);
     if (!callsOn) me.everything = false;
     const scope = me.everything ? this._statsScope : 'me';
-    const st = caCallStats(callsOn ? (this._callLog.records || []) : [], me, this._statsPeriod, scope);
+    const st = caCallStats(callsOn ? (this._callLog.records || []) : [], me, this._statsPeriod, scope, this._statsSince);
     const messages = this._statsMessagesHtml() + this._statsBabyphoneHtml();
     const callable = (id) => this._stations.some((s) => s.station_id === id && s.status !== 'offline');
     const periodBtns = CA_STATS_PERIODS.map((p) => `<button class="st-seg ${p.id === st.period.id ? 'on' : ''}" data-period="${p.id}" aria-pressed="${p.id === st.period.id}">${p.label}</button>`).join('');
@@ -24276,7 +24317,7 @@ class ChatAssistantCard extends HTMLElement {
         <button class="st-seg ${scope === 'me' ? 'on' : ''}" data-scope="me" aria-pressed="${scope === 'me'}">${caT('Ich')}</button>
         <button class="st-seg ${scope === 'house' ? 'on' : ''}" data-scope="house" aria-pressed="${scope === 'house'}">${caT('Haushalt')}</button>
       </div>` : '';
-    const head = `<div class="st-toolbar"><div class="st-segs" role="group" aria-label="${caT('Zeitraum')}">${periodBtns}</div>${scopeBtns}</div>`;
+    const head = `<div class="st-toolbar"><div class="st-segs" role="group" aria-label="${caT('Zeitraum')}">${periodBtns}</div>${scopeBtns}</div>${this._statsSinceHtml()}`;
     if (!callsOn) return `${head}${messages || `<div class="ca-empty"><ha-icon icon="mdi:message-text-outline"></ha-icon><div>${caT('Noch keine Nachrichten gezählt.')}</div></div>`}`;
     if (st.empty) {
       return `${head}<div class="ca-empty"><ha-icon icon="mdi:chart-bar"></ha-icon><div>${caT('Im gewählten Zeitraum gab es keine Anrufe.')}</div></div>${this._statsQuietHtml(st, callable)}${messages}`;
@@ -24331,7 +24372,7 @@ class ChatAssistantCard extends HTMLElement {
   _statsMessagesHtml() {
     const info = this._callLog && this._callLog.messages;
     if (!info || !info.enabled) return '';
-    const ms = caMsgStats(info.days, this._statsPeriod);
+    const ms = caMsgStats(info.days, this._statsPeriod, this._statsSince);
     const title = `<div class="ca-section-title"><span>${caT('Nachrichten (alle Messenger)')}</span></div>`;
     if (ms.empty) return `${title}<div class="st-foot st-left">${caT('Im gewählten Zeitraum wurden keine Nachrichten gezählt. Gezählt wird ab dem Einschalten.')}</div>`;
     const delta = ms.delta == null ? '' : ` <span class="st-delta ${ms.delta >= 0 ? 'up' : 'down'}">${ms.delta >= 0 ? '+' : ''}${ms.delta} %</span>`;
@@ -24357,7 +24398,7 @@ class ChatAssistantCard extends HTMLElement {
 
   // Baby monitor and noise guard: running time, alarms per sound, outages
   _statsBabyphoneHtml() {
-    const bs = caBabyStats(this._babyStats, this._statsPeriod);
+    const bs = caBabyStats(this._babyStats, this._statsPeriod, this._statsSince);
     if (bs.empty) return '';
     const kpi = (icon, value, label) => `<div class="st-kpi"><ha-icon icon="${icon}"></ha-icon><div class="st-kpi-val">${value}</div><div class="st-kpi-label">${label}</div></div>`;
     const max = Math.max(1, bs.stations[0].seconds);
@@ -24402,6 +24443,9 @@ class ChatAssistantCard extends HTMLElement {
     });
     container.querySelectorAll('[data-scope]').forEach((btn) => {
       btn.onclick = () => { this._statsScope = btn.dataset.scope; this._updateView(); };
+    });
+    container.querySelectorAll('[data-since]').forEach((btn) => {
+      btn.onclick = () => this._setStatsSince(btn.dataset.since && caDayKey(new Date()));
     });
     container.querySelectorAll('[data-call]').forEach((btn) => {
       btn.onclick = () => this._startCall(btn.dataset.call, btn.dataset.name, 'video');
@@ -26090,7 +26134,14 @@ function caSchedLabel(ms) {
 }
 
 // Messenger counter (v2.23.0): {"2026-12-03": {"telegram|1": {module, chat, name, in, out}}}
-function caMsgStats(days, periodId, nowMs = Date.now()) {
+const CA_STATS_SINCE_KEY = 'chatassistant_stats_since';
+
+// The day counters from the day on which this person started to count anew
+function caDaysSince(days, since) {
+  return Object.fromEntries(Object.entries(days || {}).filter(([day]) => day >= since));
+}
+
+function caMsgStats(days, periodId, since = '', nowMs = Date.now()) {
   const period = CA_STATS_PERIODS.find((p) => p.id === periodId) || CA_STATS_PERIODS[1];
   const keyAgo = (n) => caDayKey(new Date(nowMs - n * 86400e3));
   const from = period.days ? keyAgo(period.days - 1) : '';
@@ -26100,7 +26151,7 @@ function caMsgStats(days, periodId, nowMs = Date.now()) {
   let received = 0;
   let sent = 0;
   let prevTotal = 0;
-  Object.entries(days || {}).forEach(([day, items]) => {
+  Object.entries(caDaysSince(days, since)).forEach(([day, items]) => {
     const current = day >= from;
     const previous = period.days && !current && day >= prevFrom;
     Object.entries(items || {}).forEach(([key, it]) => {
@@ -26121,7 +26172,7 @@ function caMsgStats(days, periodId, nowMs = Date.now()) {
   const total = received + sent;
   return {
     period, received, sent, total, prevTotal,
-    delta: period.days && prevTotal ? Math.round(((total - prevTotal) / prevTotal) * 100) : null,
+    delta: period.days && prevTotal && since <= prevFrom ? Math.round(((total - prevTotal) / prevTotal) * 100) : null,
     chats: [...chats.values()].sort((a, b) => b.total - a.total),
     modules,
     empty: total === 0,
@@ -26129,7 +26180,7 @@ function caMsgStats(days, periodId, nowMs = Date.now()) {
 }
 
 // Baby monitor counter: {"2026-12-24": {"station": {name, seconds, starts, failures, alarms: {baby: 2}}}}
-function caBabyStats(days, periodId, nowMs = Date.now()) {
+function caBabyStats(days, periodId, since = '', nowMs = Date.now()) {
   const period = CA_STATS_PERIODS.find((p) => p.id === periodId) || CA_STATS_PERIODS[1];
   const today = new Date(nowMs);
   const from = period.days
@@ -26137,7 +26188,7 @@ function caBabyStats(days, periodId, nowMs = Date.now()) {
   const total = { seconds: 0, starts: 0, failures: 0, alarms: 0 };
   const sounds = {};
   const stations = new Map();
-  for (const [day, items] of Object.entries(days || {}).sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [day, items] of Object.entries(caDaysSince(days, since)).sort(([a], [b]) => a.localeCompare(b))) {
     if (day < from) continue;
     for (const [id, it] of Object.entries(items || {})) {
       const s = stations.get(id) || { id, seconds: 0, starts: 0, failures: 0, alarms: 0 };
@@ -26163,9 +26214,10 @@ function caBabyStats(days, periodId, nowMs = Date.now()) {
 }
 
 // Everything the statistics tab shows, from the records of one period
-function caCallStats(records, me, periodId, scope, nowMs = Date.now()) {
+function caCallStats(records, me, periodId, scope, since = '', nowMs = Date.now()) {
   const period = CA_STATS_PERIODS.find((p) => p.id === periodId) || CA_STATS_PERIODS[1];
-  const all = records.map((r) => caCallView(r, me)).filter((v) => scope === 'house' || v.mine);
+  const sinceMs = since ? new Date(`${since}T00:00:00`).getTime() : 0;
+  const all = records.map((r) => caCallView(r, me)).filter((v) => (scope === 'house' || v.mine) && v.timestamp >= sinceMs);
   const from = period.days ? nowMs - period.days * 86400e3 : 0;
   const prevFrom = period.days ? from - period.days * 86400e3 : 0;
   const inPeriod = all.filter((v) => v.timestamp >= from);
@@ -26270,7 +26322,7 @@ function caCallStats(records, me, periodId, scope, nowMs = Date.now()) {
     period,
     total,
     prevTotal,
-    delta: period.days && prevTotal > 0 ? Math.round(((total - prevTotal) / prevTotal) * 100) : null,
+    delta: period.days && prevTotal > 0 && sinceMs <= prevFrom ? Math.round(((total - prevTotal) / prevTotal) * 100) : null,
     calls: answered.length,
     avg: answered.length ? total / answered.length : 0,
     missed: missed.length,
@@ -34884,6 +34936,13 @@ function caEnTexts() {
     'Zeitraum': 'Period',
     'Noch keine Nachrichten gezählt.': 'No messages counted yet.',
     'Im gewählten Zeitraum gab es keine Anrufe.': 'There were no calls in the chosen period.',
+    'Neu zählen ab heute': 'Count from today',
+    'Konnte nicht gespeichert werden.': 'Could not be saved.',
+    'Gezählt seit {0}': 'Counted since {0}',
+    'Alles wieder zeigen': 'Show everything again',
+    'Ab heute neu zählen?': 'Start counting from today?',
+    'Ab heute zählen': 'Count from today',
+    'Deine Statistik zeigt dann nur noch Anrufe, Nachrichten und Babyphone-Zeiten ab heute, 0 Uhr. Ältere Zahlen, Rekorde und der Vergleich zum Zeitraum davor verschwinden aus der Ansicht. Gelöscht wird nichts: Anrufliste und Protokolle bleiben, andere Personen sehen ihre Statistik wie bisher. Du kannst es jederzeit rückgängig machen.': 'Your statistics will then only show calls, messages and baby monitor times from midnight today. Older numbers, records and the comparison with the previous period disappear from the view. Nothing is deleted: the call list and transcripts stay, and other people see their statistics as before. You can undo this at any time.',
     'Gesprächszeit': 'Talk time',
     'Gespräche': 'Calls',
     ' · {0} % angenommen': ' · {0} % answered',
