@@ -266,7 +266,7 @@ Ideas for what makes ChatAssistant unique. Recommended for the marketing launch:
 | 2 | **Kids' watch as a family member** | "I'm home" on the watch: Echo greets, parents get a chat message; if it doesn't arrive by the expected time, a gentle check-in | 💡 Idea |
 | 3 | **One message, the right channel** | "Tell the kids dinner is ready" goes to Echo, watch, phone or Fire TV depending on presence and quiet hours | 💡 Idea |
 | 4 | **Grow the house-to-house network** | Grandma's doorbell rings through, shared shopping lists across homes, emergency button for elderly relatives | 💡 Idea |
-| 5 | **Conversation memory** | Ask about transcripts and chats ("What did the plumber say?"), send dates/tasks to Brainstorm or the calendar on request | 💡 Idea |
+| 5 | **Conversation memory** | Ask about transcripts and chats ("What did the plumber say?"), send dates/tasks to Brainstorm or the calendar on request. Questions across all transcripts: answers link to the transcript, own ones only, off by default (Yogurt research 24 Dec) | 💡 Idea |
 | 6 | **Voice message without a phone** | Say "Send Dad a voice message" to an Echo → real WhatsApp/Signal voice message; replies are read aloud | 💡 Idea |
 | 7 | **Family daily recap** | Evening summary in the chat: who was home when, missed calls, unread watch messages, doorbell rings | 💡 Idea |
 | 8 | **Everything local (marketing)** | Chats, calls and transcripts stay in your own HA – highlight as a selling point for families | 💡 Idea |
@@ -666,3 +666,6 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Launch** | Inclusion in the Marketplace: categories in the manifest, mandatory hassfest, license on main, HACS validation without exceptions, stable release, request at hacs/default | Repo | 🔵 In progress |
 | **P1 – Privacy** | Expired door messages and call media are deleted on their own after 24 hours, not only when the next file is stored | Integration | ✅ Done `v1.0.0` |
 | **P2 – Language** | Preset push replies, announcements, Telegram buttons and other backend texts in English unless Home Assistant is set to German (Jan 24 Dec) | Integration | 🔵 In progress |
+| **P2 – Feature** | Evaluate long conversations completely: parts are evaluated one by one and merged instead of dropping the middle; anything missing is named above the result (Jan 24 Dec) | Integration + card | 🔵 In progress |
+| **P3 – Idea** | Own keywords during a call: type them and the AI summary picks them up; visible only to their author (Yogurt research 24 Dec) | Integration + card | 💡 Idea |
+| **P3 – Idea** | Word list for names and terms so the AI evaluation spells misheard names correctly; the transcript itself stays unchanged (Yogurt research 24 Dec) | Integration | 💡 Idea |

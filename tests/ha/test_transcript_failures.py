@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
-from custom_components.chatassistant import transcripts as files
+from custom_components.chatassistant import long_transcripts, transcripts as files
 from custom_components.chatassistant.session import transcript_manager as tm
 from homeassistant.exceptions import HomeAssistantError
 
@@ -57,13 +57,13 @@ async def test_analysis_limits(monkeypatch: pytest.MonkeyPatch) -> None:
         await coordinator.async_process_transcript(" ", "custom")
     assert err.value.translation_key == "transcript_empty"
     analyze = AsyncMock(return_value=" ok ")
-    monkeypatch.setattr(tm, "async_analyze_transcript", analyze)
-    monkeypatch.setattr(tm, "SUMMARY_TRANSCRIPT_MAX", 6)
+    monkeypatch.setattr(long_transcripts, "async_analyze_transcript", analyze)
     assert (
         await coordinator.async_process_transcript("abc123xyz", "custom", "test")
         == "ok"
     )
-    assert analyze.call_args.args[2].endswith("abc\n…\nxyz")
+    assert analyze.call_args.args[2].endswith("\nabc123xyz")
+    analyze.assert_awaited_once()
     monkeypatch.setattr(tm.brainstorm_bridge, "available", lambda hass: False)
     with pytest.raises(HomeAssistantError) as err:
         await coordinator.async_brainstorm_extract("test")

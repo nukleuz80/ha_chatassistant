@@ -146,12 +146,20 @@ class TranscriptIndex:
         return False
 
     async def async_set_suggestions(
-        self, filename: str, suggestions: list[dict[str, Any]], added: int = 0
+        self,
+        filename: str,
+        suggestions: list[dict[str, Any]],
+        added: int = 0,
+        note: str = "",
     ) -> int | None:
         """Update proposals and the accepted count if the transcript still exists."""
         for item in await self._async_items():
             if item.get("filename") == filename:
                 item["brainstorm_suggestions"] = suggestions
+                if note:
+                    item["suggestion_note"] = note
+                elif not suggestions:
+                    item.pop("suggestion_note", None)
                 total = int(item.get("brainstorm") or 0) + added
                 if added:
                     item["brainstorm"] = total
@@ -176,6 +184,13 @@ class TranscriptIndex:
                 )
                 return suggestions
         return []
+
+    async def async_suggestion_note(self, filename: str) -> str:
+        """Return what the background analysis had to leave out."""
+        for item in await self._async_items():
+            if item.get("filename") == filename:
+                return str(item.get("suggestion_note") or "")
+        return ""
 
     async def async_remove(self, filename: str) -> None:
         """Forget a deleted transcript."""

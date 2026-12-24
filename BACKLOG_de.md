@@ -272,7 +272,7 @@ Ideen, was ChatAssistant einmalig macht. Empfehlung für den Marketingstart: 1 u
 | 2 | **Kinderuhr als Familienmitglied** | „Bin da“ auf der Uhr: Echo begrüßt, Eltern bekommen Meldung im Chat; fehlt sie bis zur erwarteten Zeit, sanfte Rückfrage | 💡 Idee |
 | 3 | **Eine Nachricht, der richtige Kanal** | „Sag den Kindern, Essen ist fertig“ landet je nach Anwesenheit und Ruhezeit auf Echo, Uhr, Handy oder Fire TV | 💡 Idee |
 | 4 | **Haus-zu-Haus-Netz ausbauen** | Klingel bei Oma klingelt mit durch, gemeinsame Einkaufslisten über Häuser hinweg, Notfall-Knopf für ältere Angehörige | 💡 Idee |
-| 5 | **Gesprächsgedächtnis** | Fragen an Protokolle und Chats („Was hat der Handwerker gesagt?“), Termine/Aufgaben auf Wunsch nach Brainstorm oder Kalender | 💡 Idee |
+| 5 | **Gesprächsgedächtnis** | Fragen an Protokolle und Chats („Was hat der Handwerker gesagt?“), Termine/Aufgaben auf Wunsch nach Brainstorm oder Kalender. Fragen über alle Protokolle: Antwort mit Verweis auf das Protokoll, nur eigene, ab Werk aus (Yogurt-Recherche 24.12.) | 💡 Idee |
 | 6 | **Sprachnachricht ohne Handy** | Am Echo „Schick Papa eine Sprachnachricht“ → echte WhatsApp-/Signal-Sprachnachricht; Antworten liest das Echo vor | 💡 Idee |
 | 7 | **Familien-Tagesrückblick** | Abends Zusammenfassung im Chat: wer wann zu Hause war, verpasste Anrufe, offene Uhr-Nachrichten, Klingeln | 💡 Idee |
 | 8 | **Alles lokal (Marketing)** | Chats, Anrufe und Protokolle bleiben im eigenen HA – als Verkaufsargument für Familien herausstellen | 💡 Idee |
@@ -704,3 +704,6 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Start** | Aufnahme in den Marketplace: Kategorien im Manifest, Hassfest verpflichtend, Lizenz auf main, HACS-Prüfung ohne Ausnahme, stabiles Release, Antrag bei hacs/default (Jan 24.12.) | Repo | 🔵 In Arbeit |
 | **P1 – Datenschutz** | Abgelaufene Türnachrichten und Anruf-Medien löschen sich nach 24 Stunden von selbst, nicht erst beim nächsten Speichern | Integration | ✅ Erledigt `v1.0.0` |
 | **P2 – Sprache** | Vorgegebene Push-Antworten, Ansagen, Telegram-Knöpfe und weitere Backend-Texte auf Englisch, wenn Home Assistant nicht auf Deutsch steht (Jan 24.12.) | Integration | 🔵 In Arbeit |
+| **P2 – Funktion** | Lange Gespräche ganz auswerten: Abschnitte einzeln auswerten und zusammenführen, statt die Mitte wegzulassen; fehlt etwas, steht es über dem Ergebnis (Jan 24.12.) | Integration + Karte | 🔵 In Arbeit |
+| **P3 – Idee** | Eigene Stichworte im Gespräch: tippen, die KI-Zusammenfassung greift sie auf; sichtbar nur für den Verfasser (Yogurt-Recherche 24.12.) | Integration + Karte | 💡 Idee |
+| **P3 – Idee** | Wörterliste für Namen und Begriffe, damit die KI-Auswertung falsch verstandene Namen richtig schreibt; die Mitschrift selbst bleibt unverändert (Yogurt-Recherche 24.12.) | Integration | 💡 Idee |
