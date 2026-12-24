@@ -56,5 +56,5 @@ As of 1.0.0-rc.23. This document describes what ChatAssistant is meant to protec
 - CI on every push: CodeQL, Bandit, pip-audit (manifest), strict mypy, Ruff, Hassfest, HACS, Node and HA tests ([ci.yml](../.github/workflows/ci.yml)).
 - Dependabot and secret scanning on GitHub.
 - Before every version: check new WebSocket commands, HTTP views, actions and friend actions against this table. A new boundary gets a new row with a test.
-- Last reviewed: all interfaces up to 1.0.0-rc.19 (22.12.2026). One finding was fixed: typed Assist commands from non-admins.
-- Open: an external review by a reviewer using their own AI.
+- Last reviewed by the project itself: all interfaces up to 1.0.0-rc.19 (22.12.2026). One finding was fixed: typed Assist commands from non-admins.
+- No external review has taken place yet. One is planned after 1.0.0.

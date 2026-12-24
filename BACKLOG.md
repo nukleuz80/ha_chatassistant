@@ -164,7 +164,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1** | Version numbers restarted at 1.0.0 (old releases/tags backed up and removed, changelog in docs/archive) | Maintainer 20.12. | `v1.0.0-rc.1` | ✅ Done |
 | **P2** | Quick replies in the doorbell push (#391) | Maintainer | `v1.0.0-rc.1` | ✅ Done |
 | **P1 – Security** | External security check by a reviewer with their own AI (report findings privately) | Maintainer 20.12. | after 1.0.0 | ⏳ Open, to be done later |
-| **P2 – Marketing** | Announcement "version numbers restarted at 1.0.0" (Discussion/pinned issue, note to fork @DIAZGZA: Sync fork is enough) – text ready | Maintainer 20.12. | Jan 1, 2027 with stable 1.0.0, only after the security check is complete | ⏳ Open |
+| **P2 – Marketing** | Announcement "version numbers restarted at 1.0.0" (Discussion/pinned issue, note to fork @DIAZGZA: Sync fork is enough) – text ready | Maintainer 20.12. | Jan 1, 2027 with stable 1.0.0 | ⏳ Open |
 | **P2 – Design** | All chats (messenger tabs + call chat) in a WhatsApp-like style: bubbles left/right, ticks, time inside the bubble, header with avatar, input bar at the bottom, chat list with preview – no third-party logo/name/pattern/colours, colours from the HA theme | Maintainer 20.12. | after the maintainer's screenshots, Codex (label karte) | ⏳ Waiting for screenshots |
 | **P2 – Calls** | **Quiet mode per station (no ringtone/announcement/push sound) with duration, also for do-not-disturb; switch + service `chatassistant.set_quiet`** | Calls | – | ✅ Done `v2.31.0` |
 | **P2 – Calls** | **Mute contacts and messenger chats (8 h/1 week/always), 🔕 in the list, per user** | Calls/Messenger | `v2.35.5` | ✅ Done `v2.35.5` |
