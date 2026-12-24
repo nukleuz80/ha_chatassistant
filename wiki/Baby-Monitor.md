@@ -24,7 +24,7 @@ Audio and video go directly between the devices. The parent device tries to reco
 - **Active** at the top right means that camera, microphone and noise detection are running. If it says **Paused**, tap **Enable noise detection**.
 - **The bar** shows how loud the microphone hears the room right now. Below it are the sounds the baby monitor listens for.
 - **The eye** in the picture only hides the preview. The camera keeps running for the parent devices.
-- **Technical details** holds the browser's microphone settings for troubleshooting.
+- **Technical details** shows with a colored dot whether the detection model is running: green is running, yellow is loading or paused, red is unavailable. Below it are the microphone settings, as far as the browser reports them.
 
 ### Next time: a single tap
 

@@ -11883,8 +11883,10 @@ class CaBabyphone {
       .baby-pill[data-pill=paused] {background:color-mix(in srgb,var(--ca-amber) 18%,transparent)}
       .baby-pill[data-pill=paused]::before {background:var(--ca-amber)}
       .baby-sender .doorbell-media,.baby-sender .doorbell-media:has([data-preview][hidden]) {display:block;
-        margin:0 12px;width:auto;border-radius:var(--ca-r-md)}
-      .baby-sender .doorbell-media:has([data-preview][hidden]) {aspect-ratio:auto;height:148px;
+        margin:0 auto;aspect-ratio:var(--ratio,4/3);max-height:none;border-radius:var(--ca-r-md);
+        width:min(100% - 24px,var(--tall,36dvh)*var(--ratio,1.3333))}
+      @media (max-height:620px) { .baby-sender .doorbell-media {--tall:32dvh} }
+      .baby-sender .doorbell-media:has([data-preview][hidden]) {aspect-ratio:auto;height:148px;width:calc(100% - 24px);
         background:linear-gradient(160deg,#1b2145,#0b0e20)}
       .baby-sender.dark .doorbell-media {display:none}
       .baby-off {position:absolute;inset:0 0 48px;display:grid;place-content:center;justify-items:center;gap:6px;
@@ -11895,7 +11897,7 @@ class CaBabyphone {
       .baby-media-tools :is(button,select) {font:inherit;font-size:var(--ca-fs-sm);height:44px;color:#fff;border:0;
         background:rgba(15,18,32,.72);border-radius:var(--ca-r-full);cursor:pointer}
       .baby-media-tools button {display:grid;place-items:center;flex:none;width:44px;padding:0;--mdc-icon-size:22px}
-      .baby-media-tools select {min-width:0;max-width:calc(100% - 52px);padding:0 14px;text-overflow:ellipsis}
+      .baby-media-tools select {field-sizing:content;min-width:0;max-width:min(170px,100% - 52px);padding:0 14px;text-overflow:ellipsis}
       .baby-media-tools option {color:#fff;background:#1b1e2e}
       .baby-sender :is(button,select,summary):focus-visible {outline:2px solid var(--primary-color);outline-offset:2px}
       .baby-sender .baby-body {padding:0 16px}
@@ -11921,6 +11923,10 @@ class CaBabyphone {
       .baby-device button {display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;
         border-radius:50%;background:none;color:var(--secondary-text-color);cursor:pointer;--mdc-icon-size:20px}
       .baby-sender details {margin-top:4px;color:var(--secondary-text-color);font-size:var(--ca-fs-sm);overflow-wrap:anywhere}
+      [data-engine]::before {content:"";display:inline-block;width:8px;height:8px;margin-inline-end:8px;border-radius:50%;
+        background:var(--ca-amber)}
+      [data-engine=on]::before {background:var(--ca-green)}
+      [data-engine=off]::before {background:var(--ca-red)}
       .baby-sender .ca-camera-actions {padding:8px 12px 14px}
       .baby-sender .ca-camera-actions .ca-camera-tiles label button {width:56px;min-height:56px}
       .baby-sender .ca-camera-actions .ca-camera-tiles button.baby-stop {background:var(--ca-red);color:var(--ca-on-accent);border-color:transparent}
@@ -12380,10 +12386,15 @@ class CaBabyphone {
 
   microphoneStatus(session) {
     const settings = session.stream.getAudioTracks()[0]?.getSettings?.() ?? {};
-    const values = ['echoCancellation', 'noiseSuppression', 'autoGainControl', 'channelCount']
-      .map(key => key + ': ' + (settings[key] ?? '?'));
+    // Safari reports only some of these. Leave out what the browser does not tell.
+    const values = [
+      ['echoCancellation', caT('Echounterdrückung')], ['noiseSuppression', caT('Rauschunterdrückung')],
+      ['autoGainControl', caT('Automatische Lautstärke')],
+    ].filter(([key]) => settings[key] != null)
+      .map(([key, label]) => label + ': ' + (settings[key] ? caT('An') : caT('Aus')));
+    if (settings.channelCount) values.push(caT('Kanäle') + ': ' + settings.channelCount);
     if (session.fallback) values.unshift(caT('Standardmikrofoneinstellungen') + ' (' + session.fallback + ')');
-    return values.join(' · ');
+    return values.length ? caT('Mikrofon') + ' – ' + values.join(' · ') : '';
   }
 
   observeLocalTrack(s, track) {
@@ -12400,6 +12411,10 @@ class CaBabyphone {
   async preview(s) {
     const video = s.panel.querySelector('[data-preview]');
     video.muted = true;
+    // The frame follows the camera, so a portrait picture has no black bars.
+    video.onresize = () => {
+      if (video.videoWidth) video.parentElement.style.setProperty('--ratio', video.videoWidth / video.videoHeight);
+    };
     video.srcObject = s.stream;
     const toggle = s.panel.querySelector('[data-toggle]');
     toggle.onclick = () => {
@@ -12467,7 +12482,8 @@ class CaBabyphone {
         <p data-music-status role="status"></p>
         <div data-confirmations aria-live="polite"></div>
         <div class="baby-devices" data-viewers></div>
-        <details><summary>${caT('Technische Details')}</summary><p data-engine></p><p data-mic></p></details>
+        <details><summary>${caT('Technische Details')}</summary><p data-engine></p>
+          <p data-mic></p></details>
       </div>
       <div class="sender-actions">${this.actions(this.tile('data-dark', 'theme-light-dark', caT('Dunkel')) +
         this.tile('data-saver disabled', 'weather-night', caT('Bildschirmschoner').replace('schirms', 'schirm\u00ads')) +
@@ -12520,8 +12536,18 @@ class CaBabyphone {
         level.value = Math.round(Math.max(0, Math.min(100, (20 * Math.log10(rms || 1e-6) + 60) * 2)));
       };
       let lastPaused = ctx.state !== 'running';
+      const engine = d.querySelector('[data-engine]');
+      let model = 'loading';
+      const showModel = () => {
+        const paused = ctx.state !== 'running';
+        (engine.dataset ??= {}).engine = paused && model === 'on' ? 'paused' : model;
+        engine.textContent = model === 'loading' ? caT('Erkennungsmodell lädt …')
+          : model === 'off' ? caT('Erkennungsmodell nicht verfügbar')
+          : paused ? caT('Erkennungsmodell pausiert (YAMNet)') : caT('Erkennungsmodell läuft (YAMNet)');
+      };
       const updateStatus = () => {
         const paused = ctx.state !== 'running';
+        showModel();
         session.saver?.setRunning(!paused);
         resume.hidden = !paused;
         hearing.hidden = paused;
@@ -12558,9 +12584,10 @@ class CaBabyphone {
       });
       const hear = (...args) => session.check.hear(...args);
       session.cry = new CaCryMonitor(session, options, hear, mode => {
+        model = mode === 'yamnet' ? 'on' : 'off';
+        showModel();
         if (mode === 'yamnet') {
           info.innerHTML = detect.map(id => `<span>${caEscape(caT(caSoundNames[id]))}</span>`).join('');
-          d.querySelector('[data-engine]').textContent = 'YAMNet';
           return;
         }
         info.textContent = caT('Geräuscherkennung nicht verfügbar.');
@@ -33387,6 +33414,14 @@ function caEnTexts() {
     'Weinen übersehen': 'Crying missed',
     'Mikrofonpegel': 'Microphone level',
     '{0} entfernen': 'Remove {0}',
+    'Echounterdrückung': 'Echo cancellation',
+    'Rauschunterdrückung': 'Noise suppression',
+    'Automatische Lautstärke': 'Automatic gain',
+    'Kanäle': 'Channels',
+    'Erkennungsmodell lädt …': 'Detection model loading …',
+    'Erkennungsmodell nicht verfügbar': 'Detection model unavailable',
+    'Erkennungsmodell pausiert (YAMNet)': 'Detection model paused (YAMNet)',
+    'Erkennungsmodell läuft (YAMNet)': 'Detection model running (YAMNet)',
     'Mit dem Babyphone starten': 'Start with the baby monitor',
     'Klang': 'Sound',
     'Spieluhr': 'Music box',

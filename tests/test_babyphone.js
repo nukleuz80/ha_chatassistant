@@ -327,6 +327,7 @@ test('babyphone requests unprocessed mono and shows only reported settings', asy
     echoCancellation: true, noiseSuppression: false, channelCount: 2, deviceId: 'private',
   }) }] };
   const { CaBabyphone } = load({
+    caT: String,
     navigator: { mediaDevices: { getUserMedia: async constraints => {
       calls.push(constraints);
       return stream;
@@ -340,7 +341,9 @@ test('babyphone requests unprocessed mono and shows only reported settings', asy
     video: true,
   }]);
   assert.equal(baby.microphoneStatus(session),
-    'echoCancellation: true · noiseSuppression: false · autoGainControl: ? · channelCount: 2');
+    'Mikrofon – Echounterdrückung: An · Rauschunterdrückung: Aus · Kanäle: 2');
+  session.stream = { getAudioTracks: () => [{ getSettings: () => ({}) }] };
+  assert.equal(baby.microphoneStatus(session), '');
 });
 
 test('only an active overconstrained request retries and reports the reason', async () => {
@@ -840,9 +843,11 @@ test('sender keeps reporting noise under the screensaver with a receiver request
   context.onstatechange();
   assert.deepEqual(states(), [true, false]);
   assert.equal(fields['[data-pill]'].textContent, 'Aktiv');
+  assert.equal(fields['[data-engine]'].dataset.engine, 'loading');
   worker.onmessage({ data: { ready: true } });
   assert.match(fields['[data-info]'].innerHTML, /^<span>/);
-  assert.equal(fields['[data-engine]'].textContent, 'YAMNet');
+  assert.match(fields['[data-engine]'].textContent, /läuft/);
+  assert.equal(fields['[data-engine]'].dataset.engine, 'on');
   monitor.session.meter(0);
   assert.equal(fields['[data-level]'].value, 0);
   monitor.session.meter(0.1);
