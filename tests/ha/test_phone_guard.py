@@ -418,7 +418,9 @@ async def test_push_names_the_caller_unless_notifications_are_anonymous(
     push = manager.push
     push.targets, push.events = ["mobile_app_a"], ["missed"]
     monkeypatch.setattr(
-        push_module, "phone_targets", lambda _: [SimpleNamespace(service="mobile_app_a")]
+        push_module,
+        "phone_targets",
+        lambda _: [SimpleNamespace(service="mobile_app_a", user_id=None)],
     )
     sent: list[dict[str, Any]] = []
     monkeypatch.setattr(push, "_send", lambda _, **data: sent.append(data))
