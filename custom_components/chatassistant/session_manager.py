@@ -554,9 +554,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         for station_id in self._local_ids():
             if targets and station_id not in targets:
                 continue
+            if station_id == payload.get("rung_by"):
+                continue
             if self.send_to_station(station_id, payload):
                 sent += 1
-        self.tablets.doorbell(profile)
+        self.tablets.doorbell(profile, rung_by=str(payload.get("rung_by") or ""))
         return sent
 
     def doorbell_payloads(self, station_id: str | None = None) -> list[dict[str, Any]]:

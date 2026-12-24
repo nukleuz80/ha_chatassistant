@@ -19,7 +19,11 @@ from typing import Any, cast
 import uuid
 
 from homeassistant.components import frontend, persistent_notification
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.const import (
+    EVENT_HOMEASSISTANT_STOP,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
 from homeassistant.core import (
     CALLBACK_TYPE,
     Context,
@@ -72,7 +76,13 @@ EVENT_DOORBELL = "chatassistant_doorbell_event"
 
 TRIGGER_BINARY = "binary_sensor"
 TRIGGER_EVENT = "event"
-TRIGGER_KINDS = (TRIGGER_BINARY, TRIGGER_EVENT)
+TRIGGER_BUTTONS = ("button", "input_button")
+# No entity at all: only the button in the card rings
+TRIGGER_CARD = "card"
+TRIGGER_KINDS = (TRIGGER_BINARY, TRIGGER_EVENT, *TRIGGER_BUTTONS, TRIGGER_CARD)
+CARD_RING_COOLDOWN_S = 10.0
+LOCK_UNLOCK = "unlock"
+LOCK_OPEN = "open"
 ADAPTER_GENERIC = "generic"
 ADAPTER_EUFY = "eufy"
 ADAPTERS = (ADAPTER_GENERIC, ADAPTER_EUFY)
@@ -122,6 +132,9 @@ class DoorbellProfile:
     image_entity: str = ""
     stream: str = ""
     unlock_script: str = ""
+    unlock_lock: str = ""
+    lock_action: str = LOCK_UNLOCK
+    card_button: bool = False
     prepare_script: str = ""
     timeout_s: int = DEFAULT_DOORBELL_TIMEOUT
     enabled: bool = True
@@ -138,6 +151,9 @@ class DoorbellProfile:
         live = data.get("live") or {}
         actions = data.get("actions") or {}
         presentation = data.get("presentation") or {}
+        lock = _optional_entity(actions.get("unlock_lock"))
+        if not lock.startswith("lock."):
+            lock = ""
         profile_id = str(data.get("id") or uuid.uuid4().hex[:12])
         name = str(data.get("name") or "Türklingel").strip()[:120]
         adapter = str(data.get("adapter") or ADAPTER_GENERIC).strip()
@@ -169,6 +185,12 @@ class DoorbellProfile:
             image_entity=_optional_entity(poster.get("image_entity")),
             stream=str(live.get("go2rtc_stream") or "").strip(),
             unlock_script=_optional_entity(actions.get("unlock_script")),
+            unlock_lock=lock,
+            lock_action=(
+                LOCK_OPEN if actions.get("lock_action") == LOCK_OPEN else LOCK_UNLOCK
+            ),
+            card_button=trigger_kind == TRIGGER_CARD
+            or trigger.get("card_button") is True,
             prepare_script=_optional_entity(actions.get("prepare_script")),
             timeout_s=max(
                 10,
@@ -203,6 +225,7 @@ class DoorbellProfile:
                 "kind": self.trigger_kind,
                 "state": self.trigger_state,
                 "event_type": self.trigger_event_type,
+                **({"card_button": True} if self.card_button else {}),
             },
             "poster": {
                 "image_entity": self.image_entity,
@@ -215,6 +238,14 @@ class DoorbellProfile:
             "actions": {
                 "prepare_script": self.prepare_script,
                 "unlock_script": self.unlock_script,
+                **(
+                    {
+                        "unlock_lock": self.unlock_lock,
+                        "lock_action": self.lock_action,
+                    }
+                    if self.unlock_lock
+                    else {}
+                ),
             },
             "presentation": {
                 "timeout_s": self.timeout_s,
@@ -233,11 +264,16 @@ class DoorbellProfile:
         )
 
     @property
+    def opener(self) -> str:
+        """The script or lock that opens this door."""
+        return self.unlock_lock or self.unlock_script
+
+    @property
     def valid(self) -> bool:
         """Return whether the profile can show a ring and some media."""
         return bool(
             self.name
-            and self.trigger_entity
+            and (self.trigger_entity or self.trigger_kind == TRIGGER_CARD)
             and self.camera_entity
             and self.trigger_kind in TRIGGER_KINDS
         )
@@ -565,7 +601,8 @@ def _payload(
         "camera_entity": profile.camera_entity,
         "image_entity": profile.image_entity,
         "stream": profile.stream,
-        "unlock_script": profile.unlock_script,
+        "unlock_script": "" if profile.unlock_lock else profile.unlock_script,
+        **({"unlock_lock": True} if profile.unlock_lock else {}),
         "timeout_seconds": profile.timeout_s,
         "ringing": True,
         "ring_changed_at": changed,
@@ -1551,6 +1588,7 @@ class DoorbellManager:
         self._active: dict[str, dict[str, Any]] = {}
         self._unlocks: dict[str, tuple[str, asyncio.TimerHandle]] = {}
         self._last_events: dict[str, str] = {}
+        self._card_rings: dict[str, float] = {}
         self._camera_prepared_at: dict[str, float] = {}
         self._camera_preparing: set[str] = set()
         self._stop_unsub: CALLBACK_TYPE | None = None
@@ -1619,6 +1657,8 @@ class DoorbellManager:
                 )
                 self.listeners.add(task)
                 task.add_done_callback(self.listeners.discard)
+                continue
+            if not profile.trigger_entity:
                 continue
             self._unsubs[profile.id] = async_track_state_change_event(
                 self.hass, [profile.trigger_entity], self._on_state
@@ -1691,6 +1731,15 @@ class DoorbellManager:
                     continue
                 if old_state is not None and old_state.state == profile.trigger_state:
                     continue
+            elif profile.trigger_kind in TRIGGER_BUTTONS:
+                # The state is the time of the last press. "unknown" means never
+                # pressed; coming back from "unavailable" is a restored time.
+                if (
+                    old_state is None
+                    or old_state.state in (STATE_UNAVAILABLE, new_state.state)
+                    or new_state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE)
+                ):
+                    continue
             else:
                 if old_state is None and not profile.trigger_event_type:
                     continue
@@ -1710,6 +1759,39 @@ class DoorbellManager:
             self._last_events[profile.id] = payload["event_id"]
             self._active[profile.id] = payload
             self._ring(profile, payload, test=False)
+
+    @callback
+    def async_card_ring(self, profile: DoorbellProfile, station_id: str) -> bool:
+        """Ring from the button in the card; False while the cooldown runs.
+
+        The ringing device may hang outside, so it never shows the ring itself.
+        """
+        now = time.monotonic()
+        if now - self._card_rings.get(profile.id, float("-inf")) < CARD_RING_COOLDOWN_S:
+            return False
+        self._card_rings[profile.id] = now
+        if self.dialog and self.dialog.visit.profile is profile:
+            return True
+        payload = _payload(
+            profile,
+            time.time(),
+            uuid.uuid4().hex,
+            "wake" if profile.adapter == ADAPTER_EUFY else "none",
+        )
+        payload["rung_by"] = station_id
+        self._active[profile.id] = payload
+        self._ring(profile, payload, test=False)
+        return True
+
+    def rung_by(self, profile: DoorbellProfile) -> str:
+        """Station that rang with the card button, while the ring is active."""
+        payload = self._active.get(profile.id)
+        if (
+            payload is None
+            or time.time() - payload["ring_changed_at"] > profile.timeout_s
+        ):
+            return ""
+        return str(payload.get("rung_by") or "")
 
     def _ring(
         self, profile: DoorbellProfile, payload: dict[str, Any], *, test: bool
@@ -1779,7 +1861,13 @@ class DoorbellManager:
         if not profile.notify_targets:
             return stations, None
         token = None
-        if not test and profile.notify_unlock and profile.unlock_script:
+        # A lock is only opened after the question in the card, never by push.
+        if (
+            not test
+            and profile.notify_unlock
+            and profile.unlock_script
+            and not profile.unlock_lock
+        ):
             if previous := self._unlocks.pop(profile.id, None):
                 previous[1].cancel()
             # Keep the separator unambiguous even for IDs containing underscores.
@@ -1807,6 +1895,12 @@ class DoorbellManager:
                 translation_key="doorbell_profile_missing",
                 translation_placeholders={"profile": profile_id or "-"},
             )
+        return await self.async_test_profile(profile, push=push)
+
+    async def async_test_profile(
+        self, profile: DoorbellProfile, *, push: bool = True
+    ) -> dict[str, Any]:
+        """Ring once with a profile, which need not be saved yet."""
         if not push:
             profile = replace(profile, notify_targets=[])
         payload = _payload(
@@ -1909,6 +2003,7 @@ class DoorbellManager:
             or not profile.enabled
             or not profile.notify_unlock
             or not profile.unlock_script
+            or profile.unlock_lock
         ):
             return
         user_id = event.context.user_id
@@ -1996,15 +2091,18 @@ class DoorbellManager:
             ):
                 continue
             payload = self._active.get(profile.id)
-            if payload is None:
+            if payload is None or (station_id and payload.get("rung_by") == station_id):
                 continue
             state = self.hass.states.get(profile.trigger_entity)
             age = now - float(payload.get("ring_changed_at") or 0)
             if age > profile.timeout_s:
                 self._active.pop(profile.id, None)
                 continue
-            if not profile.direct_rings and profile.trigger_kind == TRIGGER_BINARY and (
-                state is None or state.state != profile.trigger_state
+            if (
+                not profile.direct_rings
+                and not payload.get("rung_by")
+                and profile.trigger_kind == TRIGGER_BINARY
+                and (state is None or state.state != profile.trigger_state)
             ):
                 self._active.pop(profile.id, None)
                 continue
@@ -2038,6 +2136,28 @@ class DoorbellManager:
         self._unlocks.clear()
         self._active.clear()
         self._last_events.clear()
+
+
+_DOORBELL_KEYS = ("doorbell", "visitor", "ding", "ringing", "ring")
+
+
+def is_doorbell_trigger(entry: er.RegistryEntry) -> bool:
+    """Whether the integration itself says that this entity is a doorbell button."""
+    if entry.domain not in (TRIGGER_BINARY, TRIGGER_EVENT):
+        return False
+    device_class = entry.device_class or entry.original_device_class
+    if device_class:
+        return device_class == "doorbell"
+    if (entry.translation_key or "") in _DOORBELL_KEYS:
+        return True
+    names = " ".join(
+        str(value or "").casefold()
+        for value in (entry.original_name, entry.name, entry.entity_id)
+    )
+    return any(
+        word in names
+        for word in ("doorbell", "klingel", "visitor", "besucher", "ringing")
+    ) and not any(word in names for word in ("motion", "bewegung", "person", "sound"))
 
 
 def discovery_candidates(hass: HomeAssistant) -> list[dict[str, Any]]:
@@ -2100,6 +2220,10 @@ def discovery_candidates(hass: HomeAssistant) -> list[dict[str, Any]]:
             if _confidence_name(name):
                 score += 30
                 reasons.append("doorbell name")
+            # Beats a motion sensor of the same camera, whatever its name is.
+            if device_id and item.device_id == device_id and is_doorbell_trigger(item):
+                score += 60
+                reasons.append("doorbell signal")
             if item.domain == "event":
                 score += 10
                 reasons.append("event entity")
@@ -2126,6 +2250,11 @@ def discovery_candidates(hass: HomeAssistant) -> list[dict[str, Any]]:
                 trigger_event_types = [str(value) for value in raw_types]
             if len(trigger_event_types) == 1:
                 trigger_event_type = trigger_event_types[0]
+            elif is_doorbell_trigger(trigger_entry):
+                trigger_event_type = next(
+                    (kind for kind in ("ring", "ding") if kind in trigger_event_types),
+                    "",
+                )
         image_entry = next(
             (
                 item
@@ -2160,6 +2289,10 @@ def discovery_candidates(hass: HomeAssistant) -> list[dict[str, Any]]:
                 "trigger_event_type": trigger_event_type,
                 "trigger_event_types": trigger_event_types,
                 "trigger_reason": trigger_reason,
+                "trigger_certain": trigger_entry is not None
+                and bool(camera.device_id)
+                and trigger_entry.device_id == camera.device_id
+                and is_doorbell_trigger(trigger_entry),
                 "image_entity": image_entry.entity_id if image_entry else "",
                 "confidence": min(100, score),
                 "source_description": labels,

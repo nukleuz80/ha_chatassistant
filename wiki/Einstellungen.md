@@ -308,15 +308,17 @@ Externe Wege sind ab Werk aus. Push über die Companion App und Echo über Alexa
 | **Profil aktiv** (`enabled`) | An für neue Profile | Aktiviert das Profil. Ein aktives Profil benötigt eine Kamera und ein gültiges Klingelsignal. |
 | **Name der Türklingel** (`name`) | Name der gewählten Kamera, ersatzweise Entitäts-ID | Benennt das Profil in der Karte und in Meldungen. |
 | **Herstellerprofil** (`adapter`) | Erkannter Hersteller, sonst `generic` | Wählt die allgemeine Home-Assistant-Anbindung oder die herstellerspezifische Vorbereitung für Eufy. |
-| **Klingel-Entität** (`trigger_entity`) | Erkannte Entität oder leer | Wählt die Event-Entität oder den Binärsensor, der das Klingeln meldet. |
-| **Klingel-Typ** (`trigger_kind`) | Erkannter Typ, sonst `binary_sensor` | Bestimmt, ob ein Entitätsereignis (`event`) oder ein Zustand des Binärsensors (`binary_sensor`) auslöst. |
+| **Klingel-Entität** (`trigger_entity`) | Erkannte Entität oder leer | Wählt die Event-Entität, den Binärsensor oder die Taste, die das Klingeln meldet. Bleibt leer, wenn nur der Knopf in der Karte klingelt. |
+| **Klingel-Typ** (`trigger_kind`) | Erkannter Typ, sonst `binary_sensor` | Bestimmt, was klingelt: ein Ereignis (`event`), ein Zustand (`binary_sensor`), ein Tastendruck (`button`, `input_button`) oder nur der Knopf in der Karte (`card`). |
+| **Klingelknopf in der Karte** (`card_button`) | Aus | Zeigt im Kamera-Reiter den Knopf **Klingeln**. Klingeln kann jeder angemeldete Benutzer, der die Kamera sehen darf. In dieser Kameraansicht gibt es dann keinen Türöffner. |
 | **Klingel-Zustand** (`trigger_state`) | `on` | Legt den auslösenden Zustand eines Binärsensors fest. |
 | **Event-Typ** (`trigger_event_type`) | Erkannter Ereignistyp oder leer | Filtert Ereignisse nach einem exakten Typ aus `event_types` der Event-Entität. Leer erlaubt jeden Ereignistyp dieser Entität. |
 | **Kamera-Entität** (`camera_entity`) | Zuvor gewählte Kamera | Legt die Home-Assistant-Kamera für Livebild und Ersatz-Standbild fest. |
 | **Ereignisbild** (`image_entity`) | Erkannte Bild-Entität oder leer | Legt das Standbild zum Klingelereignis fest. Ohne Bild-Entität dient die Kamera als Quelle. |
 | **go2rtc-Streamname (optional)** (`stream`) | Leer | Verwendet einen vorhandenen go2rtc-Stream. Leer nutzt direkt die Home-Assistant-Kamera. |
 | **Stream vorbereiten per Skript (optional)** (`prepare_script`) | Leer | Wählt optional ein Home-Assistant-Skript zum Wecken des Streams. Das Skript darf keinen Türöffner auslösen. |
-| **Türöffner-Skript (optional)** (`unlock_script`) | Leer | Wählt ein für Dashboards geeignetes Türöffner-Skript für den Knopf in der Karte. Das Skript muss Impulsdauer, Absicherung und Protokollierung selbst verwalten. |
+| **Türöffner: Skript oder Schloss (optional)** (`unlock_script`) | Leer | Wählt ein für Dashboards geeignetes Skript oder ein Schloss (`lock.*`). Das Skript muss Impulsdauer, Absicherung und Protokollierung selbst enthalten. Ein Schloss öffnet nur aus der Karte nach einer Rückfrage, nie aus der Push-Nachricht. Schlösser, die einen Code verlangen, werden nicht unterstützt. |
+| **Tür aufziehen statt nur aufschließen** (`lock_open`) | Aus | Zieht die Tür bei Schlössern auf, die das können. Sonst wird nur aufgeschlossen. |
 | **Overlay schließen nach** (`timeout_s`) | 45 Sekunden | Schließt die Klingelansicht nach 10 bis 180 Sekunden. |
 | **Nur diese Stationen (leer = alle offenen Stationen)** (`target_stations`) | Keine Auswahl, alle offenen lokalen Stationen | Beschränkt die Klingelansicht auf ausgewählte Stationen. Das Feld erscheint, wenn lokale Stationen zur Auswahl stehen. |
 | **Push aufs Handy (Companion-App)** (`notify_targets`) | Keine | Sendet Klingelmeldungen mit Bild an Geräte mit Companion-App, auch wenn keine HA-Seite geöffnet ist. Das Feld erscheint bei verfügbaren oder bereits gespeicherten Push-Zielen. 🌍 Die Meldung kann über einen Push-Dienst zugestellt werden. |

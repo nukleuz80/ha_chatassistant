@@ -642,7 +642,26 @@ async function callWS(message) {
         { timestamp: Date.UTC(2026, 0, 14, 17, 24, 1) / 1000, action: 'push', result: 'failed' },
         { timestamp: Date.UTC(2026, 0, 14, 17, 24) / 1000, action: 'ring', stations: 2 },
       ] };
+    case 'chatassistant/doorbell_setup/options':
+      return {
+        cameras: [
+          { entity_id: 'camera.demo_front', name: 'Einfahrt', trigger: 'binary_sensor.demo_visitor' },
+          { entity_id: 'camera.demo_yard', name: 'Hof', trigger: '' },
+        ],
+        triggers: [
+          { entity_id: 'binary_sensor.demo_visitor', name: 'Einfahrt Besucher' },
+          { entity_id: 'input_button.demo_bell', name: 'Klingeltaste' },
+        ],
+        scripts: [{ entity_id: 'script.demo_unlock', name: 'Türsummer' }],
+        locks: [{ entity_id: 'lock.demo_front', name: 'Schloss <b>Haustür</b>', can_open: true }],
+        stations: [{ station_id: 'ui_demo_tablet', name: 'Küche' }, { station_id: 'ui_demo_workshop', name: 'Werkstatt' }],
+      };
+    case 'chatassistant/doorbell_setup/test':
+    case 'chatassistant/doorbell_setup/save':
+      cameraCommands.push(message);
+      return { stations: 2 };
     case 'chatassistant/camera_prepare':
+    case 'chatassistant/camera_ring':
     case 'chatassistant/camera_unlock':
       cameraCommands.push(message);
       return {};
@@ -814,6 +833,10 @@ window.uiMock = {
   xploraCalls,
   disableTalk() {
     cameras = [{ ...doorbell, can_talk: false }, yard];
+    emit({ event_type: 'cameras_updated' });
+  },
+  useCardButton() {
+    cameras = [{ ...doorbell, can_talk: false, card_button: true, has_unlock: false }, yard];
     emit({ event_type: 'cameras_updated' });
   },
   updateCameras(ids, reconnect = false) {

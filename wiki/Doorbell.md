@@ -1,22 +1,44 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Türklingel)
 
-When the doorbell rings, every open ChatAssistant station shows the camera at once, on any Home Assistant page if you want. Phones with the Companion app get a push with a picture, even when the app is closed. The door only opens through a script you choose.
+When the doorbell rings, every open ChatAssistant station shows the camera at once, on any Home Assistant page if you want. Phones with the Companion app get a push with a picture, even when the app is closed. The door only opens through a script or lock you choose.
 
 ## Setup
 
-Under **Settings → Devices & services → ChatAssistant → Configure → 🚪 Door assistant → 🔔 Doorbells, operating mode and autonomous dialogue** you add one profile per doorbell. The wizard suggests cameras, matching ring entities and event images and says why. All fields are listed under [Settings → Door assistant](Settings#7--doorbells-operating-mode-and-autonomous-dialogue-doorbell).
+Every camera in Home Assistant can become a doorbell, even without a button of its own. As an administrator, open **Settings → Doorbell → Doorbell with camera → Set up** in the card:
+
+1. **Camera.** Cameras with a detected doorbell button are at the top.
+2. **Bell.** Use the detected button, another button from Home Assistant or only a button in the card.
+3. **Door opener.** Choose a lock, a script or none.
+4. **Test.** Enter a name, choose the devices and tap **Test ring**. Only **Done** saves. ChatAssistant then reloads briefly and running calls end.
+
+A remote without an entity of its own rings through an automation: create a helper button (`input_button`) in Home Assistant, let the automation press it and choose it in step 2.
+
+### Ring button in the card
+
+The **Ring** button appears in the camera tab and is off by default. Every signed-in user who may see the camera and whose device shows this doorbell can ring, at most once every ten seconds. The device that rings does not show the ring window. The camera view of this doorbell has no door opener; on the other devices it is in the ring window.
+
+> [!IMPORTANT]
+> If a tablet hangs outside, give it its own user account that may control neither the lock nor the script, and lock it into a kiosk mode.
+
+### Lock as door opener
+
+A lock (`lock.*`) is unlocked. If it can also pull the door open, you set that in step 3. The card asks first and Home Assistant checks whether you may control the lock. The push notification has no button for it. Locks that ask for a code are not supported.
+
+### All fields
+
+Push, ring duration, Eufy and the door assistant are set in the profile. Under **Settings → Devices & services → ChatAssistant → Configure → 🚪 Door assistant → 🔔 Doorbells, operating mode and autonomous dialogue** you add one profile per doorbell. The wizard suggests cameras, matching ring entities and event images and says why. All fields are listed under [Settings → Door assistant](Settings#7--doorbells-operating-mode-and-autonomous-dialogue-doorbell).
 
 ## Overlay in the card and on every page
 
-* Ring signals can be `event.*` or `binary_sensor.*`; `event.*` is preferred.
+* Ring signals can be `event.*`, `binary_sensor.*`, `button.*` and `input_button.*`.
   Every selected connected local station opens the overlay immediately.
 * The latest event image or camera proxy appears first; go2rtc WebRTC/MSE takes
   over after the first decoded video frame.
 * ChatAssistant reuses an active Eufy stream. If the camera is idle, ringing starts the P2P stream. If a stream hangs, ChatAssistant restarts it once. If the connection to the Eufy app breaks, ChatAssistant tries to reload the integration at most once every ten minutes.
 * The default live source is the Home Assistant `camera.*`; go2rtc remains an
   optional advanced fast path.
-* **Open door** asks for one confirmation and then calls only the configured
-  `script.*`. The raw relay or `switch.*` is never exposed to the card.
+* **Open door** asks for one confirmation and then calls only the chosen
+  script or lock. The raw relay or `switch.*` is never exposed to the card.
 * During an active house conference or landline call, the doorbell stays compact
   in the persistent dock and does not interrupt the call.
 * Concurrent rings remain separate and show as profile tabs; unlock actions stay
@@ -45,7 +67,7 @@ Approved residents can intervene via Telegram with a quick reply or their own te
 ## Camera tabs
 
 1. As an administrator, go to **Settings → Devices & services → ChatAssistant → Configure → 🏠 Intercom & card → Cameras**. Add a `camera.*` entity and give the tab a name. If you have go2rtc, you can enter its stream name. Use the same menu to edit or remove a camera.
-2. Open the camera icon in the card. Doorbell profiles with a camera also appear here. A doorbell tab shows recent rings and push handoff status. Where configured, the door control asks before running the unlock script.
+2. Open the camera icon in the card. Doorbell profiles with a camera also appear here. A doorbell tab shows recent rings and push handoff status. Where configured, the door control asks before opening.
 3. Use **Live**, **Listen** or full screen in the player. The camera view pauses after two minutes or when you leave it. Use the play button to reopen the live view.
 4. To hide a tab on one device, go to **Settings → Device → Cameras** in the card and choose **Hide** next to the camera.
 

@@ -891,13 +891,15 @@
           "adapter": "Herstellerprofil",
           "trigger_entity": "Klingel-Entität",
           "trigger_kind": "Klingel-Typ",
+          "card_button": "Klingelknopf in der Karte",
           "trigger_state": "Klingel-Zustand",
           "trigger_event_type": "Event-Typ",
           "camera_entity": "Kamera-Entität",
           "image_entity": "Ereignisbild",
           "stream": "go2rtc-Streamname (optional)",
           "prepare_script": "Stream vorbereiten per Skript (optional)",
-          "unlock_script": "Türöffner-Skript (optional)",
+          "unlock_script": "Türöffner: Skript oder Schloss (optional)",
+          "lock_open": "Tür aufziehen statt nur aufschließen",
           "timeout_s": "Overlay schließen nach",
           "target_stations": "Nur diese Stationen (leer = alle offenen Stationen)",
           "delete": "Dieses Profil löschen",
@@ -917,13 +919,14 @@
           "dialog_presence": "Leer lassen für den bisherigen Ablauf. Bei home, on oder einer belegten Zone gilt jemand als anwesend. Sonst kann der Besuch eine Nachricht hinterlassen. Bei Ja erhalten ausgewählte Companion-Apps den Text und einen geschützten Audiolink (24 Stunden). Ruhezeiten gelten. Mindestens ein Mobilziel wählen und genug Gesprächszeit einplanen.",
           "dialog_delivery": "Nur bei heute erwarteter Sendung den Dienstnamen als Zustand setzen (maximal 30 Minuten alt). Sonst wird kein Ablageort genannt.",
           "dialog_transcript": "Nur bei aktivierten Protokollen und ausdrücklichem Ja des Besuchs. Nur für Administratoren.",
-          "trigger_entity": "Wenn möglich eine Event-Entität wählen. Binärsensoren reagieren auf den gewählten Klingelzustand.",
+          "trigger_entity": "Wenn möglich eine Event-Entität wählen. Binärsensoren reagieren auf den gewählten Klingelzustand. Bei „Nur der Knopf in der Karte“ leer lassen.",
           "trigger_event_type": "Exakten Wert aus den event_types der Event-Entität übernehmen; nur für beliebiges Event leer lassen.",
           "camera_entity": "Universelle Livequelle. Der Player liest direkt die Home-Assistant-Kamera.",
           "image_entity": "Schnelle Posterquelle. Fallback ist der Kamera-Proxy.",
           "stream": "Erweiterter go2rtc-Override; für direkte HA-Kamera leer lassen.",
           "prepare_script": "Optionale Alternative zum Herstelleradapter. Darf den Stream wecken, aber kein Schloss öffnen.",
-          "unlock_script": "Nur ein dashboard-sicheres Skript. Es muss Impulsdauer, Absicherung und Protokollierung selbst enthalten.",
+          "unlock_script": "Skript: nur ein dashboard-sicheres, es muss Impulsdauer, Absicherung und Protokollierung selbst enthalten. Schloss: nur aus der Karte nach einer Rückfrage, nie aus der Push-Nachricht. Schlösser, die einen Code verlangen, werden nicht unterstützt.",
+          "lock_open": "Nur bei Schlössern, die das können.",
           "target_stations": "Leer lassen, um alle aktuell verbundenen lokalen Stationen zu erreichen.",
           "delete": "Nur das Profil wird entfernt; Kamera und Integration bleiben bestehen.",
           "notify_targets": "Kommt auch an, wenn keine HA-Seite offen ist: Ereignisbild, Live-Kamera beim langen Drücken, zeitkritisch.",
@@ -931,7 +934,8 @@
           "dialog_flow": "Den eigenen Ablauf bearbeitest du unter „Eigener autonomer Gesprächsablauf“. Ohne gespeicherten Ablauf gilt der Standard.",
           "dialog_faces": "Entitäten einer vorhandenen Gesichtserkennung. Erkennt sie jemanden aus der Liste, begrüßt der autonome Türassistent die Person mit Namen und fragt nicht mehr, wer da ist. Die Tür öffnet das nie. Leer lassen zum Ausschalten.",
           "dialog_face_names": "Eine Zeile je Person: Name aus der Gesichtserkennung = Anrede, zum Beispiel „erika = Oma“. Wer nicht in der Liste steht, wird wie jeder andere Besuch behandelt.",
-          "dialog_face_seconds": "So viele Sekunden vor oder nach dem Klingeln darf das Gesicht erkannt worden sein."
+          "dialog_face_seconds": "So viele Sekunden vor oder nach dem Klingeln darf das Gesicht erkannt worden sein.",
+          "card_button": "Klingeln kann jeder angemeldete Benutzer, der die Kamera sehen darf. In der Kameraansicht dieser Türklingel gibt es dann keinen Türöffner."
         }
       },
       "remote": {
@@ -1820,6 +1824,15 @@
         "set": "Speichern",
         "preview": "Ablauf ohne Geräte testen",
         "reset": "Eigenen Ablauf löschen und Standard wiederherstellen"
+      }
+    },
+    "doorbell_trigger": {
+      "options": {
+        "event": "Ereignis-Entität",
+        "binary_sensor": "Sensor (an/aus)",
+        "button": "Taste",
+        "input_button": "Helfer-Taste",
+        "card": "Nur der Knopf in der Karte"
       }
     }
   },

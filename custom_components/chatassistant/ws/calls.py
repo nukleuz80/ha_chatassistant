@@ -552,8 +552,12 @@ async def ws_cameras(
             if profile.image_entity and can_access(profile.image_entity, POLICY_READ)
             else "",
             "stream": _camera_stream_name(profile.stream),
-            "has_unlock": bool(profile.unlock_script)
-            and can_access(profile.unlock_script, POLICY_CONTROL),
+            # A device that shows the ring button may hang outside.
+            "has_unlock": bool(profile.opener)
+            and not profile.card_button
+            and can_access(profile.opener, POLICY_CONTROL),
+            **({"unlock_lock": True} if profile.unlock_lock else {}),
+            **({"card_button": True} if profile.card_button else {}),
         }
         for profile in _camera_profiles(manager, connection, msg["station_id"])
     ]
@@ -648,19 +652,22 @@ async def ws_camera_unlock(
     connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Call the configured unlock script with the same HA user as the dock."""
-    if (profile := _get_camera_profile(_get_manager(hass), connection, msg)) is None:
+    """Open with the configured script or lock as the same HA user as the dock."""
+    manager = _get_manager(hass)
+    if (profile := _get_camera_profile(manager, connection, msg)) is None:
         return
-    if not profile.unlock_script or not connection.user.permissions.check_entity(
-        profile.unlock_script, POLICY_CONTROL
+    if (
+        not profile.opener
+        or manager.doorbells.rung_by(profile) == msg["station_id"]
+        or not connection.user.permissions.check_entity(profile.opener, POLICY_CONTROL)
     ):
         connection.send_error(msg["id"], "unauthorized", "Unlock unavailable")
         return
     try:
         await hass.services.async_call(
-            "script",
-            "turn_on",
-            {"entity_id": profile.unlock_script},
+            "lock" if profile.unlock_lock else "script",
+            profile.lock_action if profile.unlock_lock else "turn_on",
+            {"entity_id": profile.opener},
             blocking=True,
             context=connection.context(msg),
         )
@@ -668,6 +675,27 @@ async def ws_camera_unlock(
         raise HomeAssistantError(
             translation_domain=DOMAIN, translation_key="camera_unlock_failed"
         ) from None
+    connection.send_result(msg["id"])
+
+
+@_camera_profile_command("chatassistant/camera_ring")
+@ws_decorators.async_response
+@_require_station("station_id")
+async def ws_camera_ring(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Ring from the button in the card, for every user who may see the camera."""
+    manager = _get_manager(hass)
+    if (profile := _get_camera_profile(manager, connection, msg)) is None:
+        return
+    if not profile.card_button:
+        connection.send_error(msg["id"], "unauthorized", "Ring button disabled")
+        return
+    if not manager.doorbells.async_card_ring(profile, msg["station_id"]):
+        connection.send_error(msg["id"], "too_soon", "Just rung")
+        return
     connection.send_result(msg["id"])
 
 

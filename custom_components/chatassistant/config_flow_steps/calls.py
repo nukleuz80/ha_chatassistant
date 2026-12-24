@@ -61,6 +61,10 @@ from ..door_flow import (
 from ..doorbell import (
     ADAPTER_GENERIC,
     ADAPTERS,
+    LOCK_OPEN,
+    LOCK_UNLOCK,
+    TRIGGER_CARD,
+    TRIGGER_KINDS,
     VISIT_TYPES,
     DoorbellProfile,
     door_bots,
@@ -947,14 +951,24 @@ class CallsOptionsMixin(_OptionsBase):
         errors: dict[str, str] = {}
         if user_input is not None:
             self._read_form(user_input)
+            opener = str(user_input.get("unlock_script") or "").strip()
+            lock = opener if opener.startswith("lock.") else ""
+            trigger_kind = str(user_input["trigger_kind"])
             updated = {
                 "id": model.id,
                 "enabled": bool(user_input["enabled"]),
                 "name": str(user_input["name"]).strip()[:120],
                 "adapter": str(user_input["adapter"]),
                 "trigger": {
-                    "entity_id": str(user_input.get("trigger_entity") or "").strip(),
-                    "kind": str(user_input["trigger_kind"]),
+                    "entity_id": ""
+                    if trigger_kind == TRIGGER_CARD
+                    else str(user_input.get("trigger_entity") or "").strip(),
+                    "kind": trigger_kind,
+                    **(
+                        {"card_button": True}
+                        if user_input.get("card_button") or trigger_kind == TRIGGER_CARD
+                        else {}
+                    ),
                     "state": str(user_input.get("trigger_state") or "on").strip(),
                     "event_type": str(
                         user_input.get("trigger_event_type") or ""
@@ -974,7 +988,17 @@ class CallsOptionsMixin(_OptionsBase):
                     "prepare_script": str(
                         user_input.get("prepare_script") or ""
                     ).strip(),
-                    "unlock_script": str(user_input.get("unlock_script") or "").strip(),
+                    "unlock_script": "" if lock else opener,
+                    **(
+                        {
+                            "unlock_lock": lock,
+                            "lock_action": LOCK_OPEN
+                            if user_input.get("lock_open")
+                            else LOCK_UNLOCK,
+                        }
+                        if lock
+                        else {}
+                    ),
                 },
                 "presentation": {
                     "timeout_s": int(user_input["timeout_s"]),
@@ -1089,15 +1113,21 @@ class CallsOptionsMixin(_OptionsBase):
                     mode=SelectSelectorMode.DROPDOWN,
                 )
             ),
-            vol.Required(
-                "trigger_entity", default=model.trigger_entity
-            ): EntitySelector(EntitySelectorConfig(domain=["binary_sensor", "event"])),
-            vol.Required("trigger_kind", default=model.trigger_kind): SelectSelector(
-                SelectSelectorConfig(
-                    options=["event", "binary_sensor"],
-                    mode=SelectSelectorMode.LIST,
+            vol.Optional(
+                "trigger_entity", default=model.trigger_entity or vol.UNDEFINED
+            ): EntitySelector(
+                EntitySelectorConfig(
+                    domain=[kind for kind in TRIGGER_KINDS if kind != TRIGGER_CARD]
                 )
             ),
+            vol.Required("trigger_kind", default=model.trigger_kind): SelectSelector(
+                SelectSelectorConfig(
+                    options=list(TRIGGER_KINDS),
+                    mode=SelectSelectorMode.DROPDOWN,
+                    translation_key="doorbell_trigger",
+                )
+            ),
+            vol.Optional("card_button", default=model.card_button): bool,
             vol.Optional("trigger_state", default=model.trigger_state): str,
             vol.Optional("trigger_event_type", default=model.trigger_event_type): str,
             vol.Required("camera_entity", default=model.camera_entity): EntitySelector(
@@ -1114,8 +1144,9 @@ class CallsOptionsMixin(_OptionsBase):
             ): EntitySelector(EntitySelectorConfig(domain="script")),
             vol.Optional(
                 "unlock_script",
-                description={"suggested_value": model.unlock_script},
-            ): EntitySelector(EntitySelectorConfig(domain="script")),
+                description={"suggested_value": model.opener},
+            ): EntitySelector(EntitySelectorConfig(domain=["script", "lock"])),
+            vol.Optional("lock_open", default=model.lock_action == LOCK_OPEN): bool,
             vol.Required("timeout_s", default=model.timeout_s): NumberSelector(
                 NumberSelectorConfig(
                     min=10,

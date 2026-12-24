@@ -25,6 +25,7 @@ const files = new Map([
   ]],
   ['/chatassistant_card/jsqr.min.js', ['../../custom_components/chatassistant/cards/jsqr.min.js', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/door-sign.mjs', ['../../custom_components/chatassistant/cards/door-sign.mjs', 'text/javascript; charset=utf-8']],
+  ['/chatassistant_card/doorbell-setup.mjs', ['../../custom_components/chatassistant/cards/doorbell-setup.mjs', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/icon.svg', ['../../custom_components/chatassistant/cards/icon.svg', 'image/svg+xml']],
 ]);
 const themes = ['light', 'dark'];
@@ -132,7 +133,7 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
   });
   const sceneQuery = {
     'report-logs': '&cameras&phone',
-    kameras: '&cameras', 'tuerklingel-dock': '&doorbell',
+    kameras: '&cameras', 'klingel-einrichten': '&cameras', 'tuerklingel-dock': '&doorbell',
     messenger: '&messengers', reactions: '&messengers&reactions',
     'reaction-poll': '&messengers&reaction_poll', activity: '&messengers&activity',
     edits: '&messengers&edits',
@@ -297,6 +298,54 @@ const scenarios = [
     await page.waitForSelector(inCard('#doorStatus .ca-set-text'), { visible: true });
     assert.match(await page.$eval(inCard('#doorStatus'), el => el.textContent), /Demo · Autonom/);
     assert.equal(await page.$(inCard('#doorStatus a, #doorStatus input, #doorStatus button')), null);
+  }],
+  ['klingel-einrichten', async (page, shot) => {
+    const setup = (selector) => `dialog[open] ${selector}`;
+    const inSetup = (fn, ...args) => page.evaluate(`(${fn})(${['[...document.body.children].at(-1).shadowRoot', ...args.map((arg) => JSON.stringify(arg))].join(', ')})`);
+    const click = (selector) => inSetup('(root, target) => root.querySelector(target).click()', selector);
+    const step = async (number) => {
+      await page.waitForFunction((n) => [...document.body.children].at(-1).shadowRoot
+        ?.querySelector('dialog[open] header span')?.textContent === `${n} von 4`, {}, number);
+      const layout = await inSetup(`(root) => {
+        const main = root.querySelector('main');
+        const small = [...root.querySelectorAll('button, select, .option')]
+          .filter((item) => item.offsetHeight && item.offsetHeight < 44).length;
+        return { wide: main.scrollWidth > main.clientWidth, small };
+      }`);
+      assert.deepEqual(layout, { wide: false, small: 0 });
+    };
+    await page.click(inCard('#tabSettings'));
+    await page.click(inCard('#setTab-door'));
+    await page.click(inCard('#btnDoorbellSetup'));
+    await step(1);
+    assert.equal(await inSetup("(root) => root.querySelector('input:checked').closest('label').querySelector('b').textContent"), 'Einfahrt');
+    await click(setup('footer .main'));
+    await step(2);
+    await click(setup('footer .main'));
+    await step(3);
+    assert.equal(await inSetup("(root) => root.querySelector('.option b').textContent"), 'Schloss <b>Haustür</b>');
+    await click(setup('.option input'));
+    await shot('klingel-einrichten-tueroeffner');
+    await click(setup('footer .main'));
+    await step(4);
+    await click(setup('main button.wide'));
+    await page.waitForFunction(() => [...document.body.children].at(-1).shadowRoot
+      .querySelector('.status').textContent === 'Auf 2 Geräten angezeigt');
+    await click(setup('footer .main'));
+    await page.waitForFunction(() => window.uiMock.cameraCommands
+      .some((message) => message.type === 'chatassistant/doorbell_setup/save'));
+    const saved = await page.evaluate(() => window.uiMock.cameraCommands.at(-1));
+    assert.equal(saved.opener, 'lock.demo_front');
+    assert.equal(saved.lock_action, 'unlock');
+    assert.equal(saved.trigger_entity, 'binary_sensor.demo_visitor');
+    assert.equal(saved.card_button, false);
+
+    await page.evaluate(() => window.uiMock.useCardButton());
+    await page.click(inCard('[id="cam:demo_front"]'));
+    await page.waitForSelector(inCard('#cameraRing'), { visible: true });
+    assert.equal(await page.$eval(inCard('.ca-camera-view'), (view) => Boolean(view.querySelector('#cameraUnlock:not([hidden])'))), false);
+    await page.click(inCard('#cameraRing'));
+    await page.waitForFunction(() => window.uiMock.cameraCommands.at(-1).type === 'chatassistant/camera_ring');
   }],
   ['eingehender-anruf', async (page, shot) => {
     await page.evaluate(() => window.uiMock.ring());
