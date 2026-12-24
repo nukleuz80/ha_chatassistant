@@ -20578,6 +20578,7 @@ class ChatAssistantCard extends HTMLElement {
           .ca-row-main { flex: 1; min-width: 0; }
           .ca-row-name { font-weight: 600; font-size: 0.92rem; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
           .ca-row-sub { font-size: 0.74rem; color: var(--ca-subtext); margin-top: 1px; }
+          .ph-note { color: var(--primary-text-color); white-space: normal; overflow-wrap: anywhere; margin-top: 3px; }
           .ca-row-actions { display: flex; gap: 6px; flex-shrink: 0; }
           .ca-row-more { display: none; }
           @container (max-width: 520px) {
@@ -21491,7 +21492,7 @@ class ChatAssistantCard extends HTMLElement {
       const peer = (r.participants || []).find((p) => String(p.id).startsWith('tel:')) || {};
       const number = peer.number || '';
       const known = peer.name && peer.name !== number && peer.name !== 'Unbekannt' && peer.name !== caT('Unbekannt') ? peer.name : '';
-      return { id: r.id, name: known || this._phoneLookup(number) || number || caT('Unbekannt'), number, direction: r.direction, status: r.status, started: r.started, talk: r.talk_s || 0 };
+      return { id: r.id, name: known || this._phoneLookup(number) || number || caT('Unbekannt'), number, direction: r.direction, status: r.status, started: r.started, talk: r.talk_s || 0, summary: r.summary || '' };
     });
   }
 
@@ -21542,6 +21543,7 @@ class ChatAssistantCard extends HTMLElement {
             <div class="ca-row-main">
               <div class="ca-row-name"><ha-icon class="ca-i" icon="${icon}"></ha-icon> ${caEscape(r.name)}</div>
               <div class="ca-row-sub">${caMsgDayLabel(d)} ${caFmt({ hour: '2-digit', minute: '2-digit' }).format(d)} · ${statusLabel[r.status] || r.status}${r.talk ? ` · ${caDuration(Math.round(r.talk))}` : ''}${r.name !== r.number && r.number ? ` · ${caEscape(r.number)}` : ''}</div>
+              ${r.summary ? `<div class="ca-row-sub ph-note"><ha-icon class="ca-i" icon="mdi:account-tie-voice-outline" title="${caT('Telefon-Türsteher')}"></ha-icon> ${caEscape(r.summary)}</div>` : ''}
             </div>
             ${r.number ? `<div class="ca-row-actions"><button class="ca-icon-btn" data-phone-dial="${caEscape(r.number)}" ${ready ? '' : 'disabled'} title="${caT('Zurückrufen')}" aria-label="${caT('{0} anrufen', caEscape(r.name))}"><ha-icon icon="mdi:phone"></ha-icon></button></div>` : ''}
           </div>`;
@@ -23845,7 +23847,9 @@ class ChatAssistantCard extends HTMLElement {
                   ${h.summary ? `
                     <div class="ca-summary-box">
                       <div class="ca-summary-header">
-                        <span class="ca-summary-badge"><ha-icon class="ca-i" icon="mdi:creation"></ha-icon> ${caT('KI-Zusammenfassung')}</span>
+                        <span class="ca-summary-badge">${h.guarded
+                          ? `<ha-icon class="ca-i" icon="mdi:account-tie-voice-outline"></ha-icon> ${caT('Telefon-Türsteher')}`
+                          : `<ha-icon class="ca-i" icon="mdi:creation"></ha-icon> ${caT('KI-Zusammenfassung')}`}</span>
                       </div>
                       <div class="ca-summary-text">${this._escape(h.summary)}</div>
                     </div>
@@ -24427,7 +24431,7 @@ class ChatAssistantCard extends HTMLElement {
       const idx = local.findIndex((h) => Math.abs((h.timestamp || 0) - end) < 15000);
       if (idx >= 0) {
         const h = local.splice(idx, 1)[0];
-        return { ...v, id: h.id, recordId: r.id, ownRecord, snapshotUrl: h.snapshotUrl, snapshotData: h.snapshotData, transcriptFile: r.transcript_file || h.transcriptFile, transcriptLines: r.transcript_lines || h.transcriptLines || 0, transcriptPartial: h.transcriptPartial, summary: h.summary };
+        return { ...v, id: h.id, recordId: r.id, ownRecord, snapshotUrl: h.snapshotUrl, snapshotData: h.snapshotData, transcriptFile: r.transcript_file || h.transcriptFile, transcriptLines: r.transcript_lines || h.transcriptLines || 0, transcriptPartial: h.transcriptPartial, summary: v.summary || h.summary };
       }
       return { ...v, recordId: r.id, ownRecord };
     });
@@ -26235,6 +26239,9 @@ function caCallView(record, me) {
   else peerName = counterpart.filter((p) => record.kind !== 'broadcast' || p.answered || p.id === record.caller).map((p) => p.name).join(', ') || caT('Unbekannt');
   if (!mine.length && me.everything) peerName = parts.map((p) => p.name).join(' ↔ ');
   return {
+    // The phone doorman's note comes with the call, unlike summaries made on this device.
+    summary: record.summary || '',
+    guarded: record.kind === 'phone' && Boolean(record.summary),
     id: record.id,
     record,
     timestamp: record.started * 1000,
@@ -35010,6 +35017,7 @@ function caEnTexts() {
     'Eigenen Eintrag löschen (DSGVO Art. 17)': 'Delete own entry (GDPR Art. 17)',
     'Eigenen Eintrag löschen': 'Delete own entry',
     'KI-Zusammenfassung': 'AI summary',
+    'Telefon-Türsteher': 'Phone doorman',
     'Dieses Gerät': 'This device',
     'Name': 'Name',
     'Ändern': 'Change',
