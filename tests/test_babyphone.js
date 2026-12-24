@@ -11,7 +11,7 @@ const code = source.slice(source.indexOf('function caCameraStatusHtml'), source.
   source.slice(source.indexOf('class CaNoiseDetector'), source.indexOf('class ChatAssistantCard extends'));
 
 function load(globals = {}) {
-  const ctx = { clearInterval, clearTimeout, setTimeout, CA_VERSION: "test", window: new EventTarget(), crypto: globalThis.crypto, ...globals };
+  const ctx = { clearInterval, clearTimeout, setTimeout, setInterval() {}, performance, CA_VERSION: "test", window: new EventTarget(), crypto: globalThis.crypto, ...globals };
   vm.runInNewContext(code + '\nObject.assign(this, { caBabyStart, caBabyReceivers, caAppBatteries, caBattery, CaSoundProfiles, CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor, CaCryBuffer, CaSleepMusic, CaSleepSpeaker, CaBabyScreensaver, CA_NIGHT_SCENES });', ctx);
   return ctx;
 }
@@ -2839,4 +2839,186 @@ test('the start tile appears only with a remembered start and counts each receiv
   assert.match(tile._babyStartTileHtml(), /ohne Empfänger/);
   save(null);
   assert.equal(tile._babyStartTileHtml(), '');
+});
+
+function talkSetup({ capture, replies = {} } = {}) {
+  const log = [];
+  const button = { dataset: {}, querySelector: () => (button.label ??= {}), setPointerCapture() {} };
+  const { CaBabyphone } = load({
+    caT: (text, ...args) => args.reduce((out, arg, i) => out.replace(`{${i}}`, arg), text), caEscape: String,
+    console: { info() {} }, setTimeout: () => 1,
+    navigator: { mediaDevices: { getUserMedia: capture ?? (async () => ({ getAudioTracks: () => [{ stop() { log.push('mic off'); } }] })) } },
+    RTCPeerConnection: class {
+      constructor() {
+        this.iceGatheringState = 'complete';
+        this.audio = { direction: 'recvonly', receiver: { track: { kind: 'audio' } },
+          sender: { replaceTrack: async track => { log.push(track ? 'send' : 'silent'); } } };
+      }
+      getTransceivers() { return [this.audio]; }
+      async getStats() { return new Map(); }
+      setRemoteDescription() {}
+      createAnswer() { return { sdp: 'answer' }; }
+      setLocalDescription(desc) { this.localDescription = desc; }
+      close() {}
+    },
+  });
+  const monitor = new CaBabyphone({ _initialIceServers: [], _hass: { connection: new EventTarget() }, _stations: [] });
+  const elements = { ...viewerFields(), '[data-talk]': button };
+  for (const key of ['[data-talk-box]', '[data-talk-status]']) elements[key] = {};
+  elements['[data-hearing]'] = { querySelector: () => ({ setAttribute() {} }) };
+  monitor.panel = () => ({ querySelector: key => elements[key] ??= {}, close() {} });
+  monitor.send = async (action, data) => {
+    log.push(action);
+    const reply = replies[action];
+    return typeof reply === 'function' ? reply(data) : reply ?? true;
+  };
+  const connect = async (extra = {}) => {
+    await monitor.watch('cam', 'live');
+    Object.assign(monitor.session.media, { srcObject: {}, play: async () => { log.push('play'); } });
+    await monitor.event({ action: 'offer', peer: 'cam', token: 'live', sdp: 'offer', ...extra });
+    const pc = monitor.peers.get('cam');
+    pc.iceConnectionState = 'connected';
+    pc.oniceconnectionstatechange();
+    log.length = 0;
+    return pc;
+  };
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const press = async () => { button.onpointerdown({ button: 0, preventDefault() {} }); await settle(); };
+  return { monitor, elements, button, log, connect, press, settle };
+}
+
+test('talking needs a sender that offers it, an older one keeps the plain connection', async () => {
+  const { monitor, elements, connect, press, log } = talkSetup();
+  const pc = await connect();
+  assert.equal(pc.audio.direction, 'recvonly');
+  assert.equal(elements['[data-talk-box]'].hidden, true);
+  await press();
+  assert.deepEqual(log, []);
+  monitor.close();
+  const newer = talkSetup();
+  const both = await newer.connect({ talk: true });
+  assert.equal(both.audio.direction, 'sendrecv');
+  assert.equal(newer.elements['[data-talk-box]'].hidden, false);
+});
+
+test('an older Home Assistant part without the field still gets a viewer', async () => {
+  const requests = [];
+  const { monitor } = talkSetup({ replies: { watch: data => {
+    requests.push('talk' in data);
+    if (data.talk) throw Object.assign(Error(), { code: 'invalid_format' });
+    return {};
+  } } });
+  await monitor.watch('cam', 'live');
+  await monitor.connectViewer(monitor.session);
+  assert.deepEqual(requests, [true, false]);
+  assert.equal(monitor.session.remembered, true);
+});
+
+test('the sender offers a way back only to a viewer that asks for it', async () => {
+  const seen = [];
+  const { CaBabyphone } = load({ RTCPeerConnection: class {
+    constructor() { this.iceGatheringState = 'complete'; }
+    addTransceiver(track, init) { seen.push(track.kind + ' ' + init.direction); }
+    createOffer() { return { sdp: 'offer' }; }
+    setLocalDescription(desc) { this.localDescription = desc; }
+    close() {}
+  } });
+  const monitor = new CaBabyphone({ _initialIceServers: [] });
+  monitor.session = { token: 'live', stream: { getTracks: () => [{ kind: 'audio' }, { kind: 'video' }] } };
+  monitor.send = async (action, data) => { seen.push(JSON.stringify(data)); return true; };
+  await monitor.event({ action: 'watch', token: 'live', peer: 'old' });
+  await monitor.event({ action: 'watch', token: 'live', peer: 'new', talk: true });
+  assert.deepEqual(seen, [
+    'audio sendonly', 'video sendonly', '{"peer":"old","token":"live","sdp":"offer"}',
+    'audio sendrecv', 'video sendonly', '{"peer":"new","token":"live","sdp":"offer","talk":true}',
+  ]);
+});
+
+test('hold to talk mutes the nursery, opens the microphone after the turn and frees it on release', async () => {
+  const { monitor, button, connect, press, settle, log } = talkSetup();
+  await connect({ talk: true });
+  const { media } = monitor.session;
+  await press();
+  assert.deepEqual(log, ['talk', 'send']);
+  assert.equal(media.muted, true);
+  assert.equal(button.dataset.state, 'on');
+  await monitor.session.sound.onclick(); // cannot undo the mute while talking
+  assert.equal(media.muted, true);
+  monitor.session.muted = false;
+  log.length = 0;
+  button.onpointerup();
+  button.onlostpointercapture();
+  await settle();
+  assert.deepEqual(log, ['mic off', 'silent', 'talk_end', 'play']);
+  assert.equal(media.muted, false);
+});
+
+test('every way out frees the microphone, even while the browser is still asking', async () => {
+  for (const way of ['release', 'close', 'lost', 'expired', 'busy', 'denied']) {
+    let grant;
+    const late = new Promise(resolve => { grant = resolve; });
+    let open = 0;
+    const track = { stop() { open--; } };
+    const { monitor, button, connect, press, settle, log } = talkSetup({
+      capture: way === 'denied' ? async () => { throw Error(); } : () => late,
+      replies: { talk: way === 'busy' ? 'busy' : true },
+    });
+    await connect({ talk: true });
+    const s = monitor.session;
+    await press();
+    if (way === 'release') button.onpointerup();
+    if (way === 'close') monitor.close();
+    if (way === 'lost') monitor.retry(s);
+    if (way === 'expired') await monitor.event({ action: 'talk_end', source: 'cam', token: 'live', reason: 'expired' });
+    open++;
+    grant({ getAudioTracks: () => [track] });
+    await settle();
+    assert.equal(open, way === 'busy' || way === 'denied' ? 1 : 0, way);
+    assert.equal(s.voice, null, way);
+    assert.equal(s.media.muted, false, way);
+    assert.ok(!log.includes('send'), way);
+    if (way === 'expired') {
+      assert.match(s.talkStatus.textContent, /neu drücken/);
+      assert.ok(!log.includes('talk_end'));
+    }
+  }
+});
+
+test('detection rests only during a turn, forgets that sound and then hears crying again', async () => {
+  let now = 1000;
+  const timers = [];
+  const { CaBabyphone, CaCryMonitor } = load({
+    caT: String, performance: { now: () => now }, MediaStream: class {},
+    setTimeout(fn, ms) { timers.push([fn, ms]); return timers.length; }, clearTimeout() {},
+  });
+  const monitor = new CaBabyphone({ _stations: [] });
+  const ducks = [];
+  const audio = { play: async () => {}, pause() {} }, text = {};
+  const s = monitor.session = { token: 'live', saver: { music: { talk: on => ducks.push(on) } },
+    panel: { querySelector: key => key === '[data-voice]' ? audio : text } };
+  monitor.peers.set('mum', { voiceTrack: {} });
+  const posted = [];
+  const cry = new CaCryMonitor(s, { detect: ['baby'], sensitivity: 60, duration: 2, cooldown: 5, cry_sensitivity: 'medium', cry_prefilter: 60 }, () => {}, () => {});
+  cry.worker = { postMessage: () => posted.push(now) };
+  const loud = () => { cry.busy = false; cry.window(new Float32Array([0.5, -0.5])); };
+  loud();
+  assert.equal(posted.length, 1);
+  await monitor.event({ action: 'talk', token: 'live', peer: 'mum', seconds: 60, quiet: 2 });
+  assert.deepEqual([...ducks], [true]);
+  for (now = 1500; now < 5000; now += 500) loud();
+  assert.equal(posted.length, 1);
+  await monitor.event({ action: 'talk_end', token: 'live', quiet: 2 });
+  assert.deepEqual([...ducks], [true, false]);
+  now = 6900; loud();
+  assert.equal(posted.length, 1, 'two more seconds');
+  now = 7100; loud();
+  assert.equal(posted.length, 2);
+  // Without any word from Home Assistant it still ends by itself.
+  await monitor.event({ action: 'talk', token: 'live', peer: 'mum', seconds: 60, quiet: 2 });
+  assert.equal(timers.at(-1)[1], 62000);
+  now += 62001;
+  timers.at(-1)[0]();
+  loud();
+  assert.equal(posted.length, 3);
+  assert.equal(s.voiceOut, null);
 });

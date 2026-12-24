@@ -10108,6 +10108,8 @@ class CaCryMonitor {
         }
         this.busy = false;
         const now = performance.now();
+        // The parent's voice from the speaker is no alarm.
+        if (now < this.session.talking) return this.profiles.reset();
         if (context.state !== 'running' || this.skipped > 1 || now - this.sentAt > 1100) {
           return this.profiles.reset();
         }
@@ -10140,6 +10142,10 @@ class CaCryMonitor {
 
   window(samples) {
     if (this.closed) return;
+    if (performance.now() < this.session.talking) {
+      this.session.meter?.(this.detect.rms(samples));
+      return this.profiles.reset();
+    }
     const loud = this.detect.loud(samples, this.session.check?.playing());
     this.session.meter?.(this.detect.rms(samples));
     if (this.busy) {
@@ -10177,6 +10183,11 @@ class CaCryMonitor {
     this.pcm?.disconnect();
     if (this.connected) this.session.input.disconnect(this.pcm);
   }
+}
+
+// -60 dB is a quiet room, -10 dB is crying next to the microphone.
+function caSoundLevel(rms) {
+  return Math.round(Math.max(0, Math.min(100, (20 * Math.log10(rms || 1e-6) + 60) * 2)));
 }
 
 // Send complete descriptions over the authenticated local station channel.
@@ -10835,6 +10846,7 @@ class CaSleepMusic {
       source.connect(envelope).connect(ducking).connect(volume).connect(ctx.destination);
       volume.gain.value = this.settings.volume / 100;
       envelope.gain.value = 0;
+      if (this.talking) ducking.gain.value = 0.2;
       this.source = source;
       this.envelope = envelope.gain;
       this.ducking = ducking.gain;
@@ -10983,11 +10995,17 @@ class CaSleepMusic {
     if (!this.source) return;
     const now = this.session.context.currentTime;
     this.ducking.cancelScheduledValues(now);
-    this.ducking.setTargetAtTime(1, now, 0.8);
+    this.ducking.setTargetAtTime(this.talking ? 0.2 : 1, now, 0.8);
+  }
+
+  // Quieter for as long as a parent talks.
+  talk(on) {
+    this.talking = on;
+    this.release();
   }
 
   duck() {
-    if (!this.source || !this.settings.duck) return;
+    if (!this.source || !this.settings.duck || this.talking) return;
     const now = this.session.context.currentTime;
     this.ducking.cancelScheduledValues(now);
     this.ducking.setTargetAtTime(0.2, now, 0.2);
@@ -11642,7 +11660,10 @@ class CaBabyphone {
     };
     this.hide = () => this.close(!!this.session?.source, true);
     this.visible = () => {
-      if (globalThis.document?.hidden) return;
+      if (globalThis.document?.hidden) {
+        if (this.session?.source) this.stopTalk(this.session);
+        return;
+      }
       if (this.session && !this.session.source) this.wake(this.session);
       else void this.resumeViewer();
     };
@@ -11977,6 +11998,10 @@ class CaBabyphone {
       .baby-hearing progress::-webkit-progress-bar {background:var(--ca-surface-1)}
       .baby-hearing progress::-webkit-progress-value {background:var(--ca-green);border-radius:var(--ca-r-full);transition:width .3s ease-out}
       .baby-hearing progress::-moz-progress-bar {background:var(--ca-green);border-radius:var(--ca-r-full)}
+      .baby-talk .doorbell-btn {width:100%;min-height:64px;display:flex;align-items:center;justify-content:center;gap:10px;
+        touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+      .baby-talk .doorbell-btn > * {pointer-events:none}
+      .baby-talk [data-state=on] {background:var(--ca-primary-fill);color:var(--ca-on-accent);border-color:transparent}
       .baby-chips {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0;font-size:var(--ca-fs-sm)}
       .baby-chips span {padding:4px 12px;border-radius:var(--ca-r-full);
         background:color-mix(in srgb,var(--primary-color) 14%,transparent)}
@@ -12548,6 +12573,8 @@ class CaBabyphone {
         </div>
         <div class="baby-chips" data-info role="status"></div>
         <p data-dismissed role="status"></p>
+        <p data-talking role="status"></p>
+        <audio data-voice></audio>
         <p data-training role="status"></p>
         <div data-rating></div>
         <p data-music-status role="status"></p>
@@ -12602,10 +12629,7 @@ class CaBabyphone {
       };
       const hearing = d.querySelector('[data-hearing]');
       const level = d.querySelector('[data-level]');
-      // -60 dB is a quiet room, -10 dB is crying next to the microphone.
-      session.meter = rms => {
-        level.value = Math.round(Math.max(0, Math.min(100, (20 * Math.log10(rms || 1e-6) + 60) * 2)));
-      };
+      session.meter = rms => { level.value = caSoundLevel(rms); };
       let lastPaused = ctx.state !== 'running';
       const engine = d.querySelector('[data-engine]');
       let model = 'loading';
@@ -12668,6 +12692,10 @@ class CaBabyphone {
           if (ctx.state !== 'running') return;
           analyser.getFloatTimeDomainData(samples);
           const now = performance.now();
+          if (now < session.talking) {
+            detector.since = null;
+            return session.meter(detector.rms(samples));
+          }
           const heard = detector.sample(samples, now);
           session.meter(detector.rms(samples));
           session.check.window(now - 100, key => key === 'level' ? detector.loud(samples) : undefined, 3);
@@ -12782,6 +12810,15 @@ class CaBabyphone {
         <video class="doorbell-player" autoplay playsinline></video>
         ${caCameraStatusHtml()}
       </div>
+      <div class="baby-body baby-talk" hidden data-talk-box>
+        <button type="button" class="doorbell-btn" data-talk>
+          <ha-icon icon="mdi:microphone" aria-hidden="true"></ha-icon><span>${caT('Zum Sprechen gedrückt halten')}</span></button>
+        <p data-talk-status role="status"></p>
+      </div>
+      <div class="baby-body baby-hearing" data-hearing hidden>
+        <ha-icon icon="mdi:baby-face-outline" aria-hidden="true"></ha-icon>
+        <progress max="100" value="0" data-level aria-label="${caT('Pegel im Kinderzimmer')}"></progress>
+      </div>
       ${this.actions(this.tile('data-sound aria-pressed="false" disabled', 'volume-off', caT('Ton')) +
         this.tile('data-retry', 'refresh', caT('Neu verbinden')) +
         this.tile('data-missed hidden', 'baby-face-outline', caT('Weinen wurde übersehen')))}
@@ -12791,6 +12828,7 @@ class CaBabyphone {
         <label data-push hidden>${caT('Alarm per Mobile-App für diesen Sender')}<select></select></label>
       </div>`);
     s.remote = new CaBabyRemote(d, data => this.send('music_command', { source, token, ...data }));
+    this.bindTalk(s, d);
     s.warning = d.querySelector('[data-outage]');
     s.paused = d.querySelector('[data-paused]');
     s.power = d.querySelector('[data-power]');
@@ -12810,7 +12848,8 @@ class CaBabyphone {
     s.play.onclick = () => this.play(s);
     s.sound = d.querySelector('[data-sound]');
     s.sound.onclick = () => {
-      s.media.muted = s.muted = s.playing && !s.muted;
+      s.muted = s.playing && !s.muted;
+      s.media.muted = s.muted || !!s.voice;
       if (!s.muted) return this.play(s);
       caPlaybackSession(false);
       this.playbackState(s, true);
@@ -12880,7 +12919,145 @@ class CaBabyphone {
     }
   }
 
+  // Hold to talk. Home Assistant hands out the turn and ends it by itself;
+  // the microphone is only open while the button is held.
+  bindTalk(s, d) {
+    s.talkBox = d.querySelector('[data-talk-box]');
+    s.talkStatus = d.querySelector('[data-talk-status]');
+    s.hearing = d.querySelector('[data-hearing]');
+    const button = s.talkButton = d.querySelector('[data-talk]');
+    button.onpointerdown = event => {
+      if (event.button) return;
+      event.preventDefault();
+      try { button.setPointerCapture(event.pointerId); } catch { /* the release events below still work */ }
+      void this.startTalk(s);
+    };
+    button.onpointerup = button.onpointercancel = button.onlostpointercapture = button.onblur = () => this.stopTalk(s);
+    button.oncontextmenu = event => event.preventDefault(); // long press on touch screens
+    button.onkeydown = event => {
+      if (event.key !== ' ' && event.key !== 'Enter') return;
+      event.preventDefault();
+      if (!event.repeat) void this.startTalk(s);
+    };
+    button.onkeyup = event => {
+      if (event.key === ' ' || event.key === 'Enter') this.stopTalk(s);
+    };
+  }
+
+  canTalk() {
+    return !this.noTalk && !!globalThis.navigator?.mediaDevices?.getUserMedia;
+  }
+
+  talkState(s, state, text = '') {
+    s.talkButton.dataset.state = state;
+    s.talkButton.querySelector('span').textContent = state === 'on' ? caT('Du sprichst. Loslassen zum Beenden')
+      : state === 'wait' ? caT('Einen Moment …') : caT('Zum Sprechen gedrückt halten');
+    s.talkStatus.textContent = text;
+    s.hearing.querySelector('ha-icon').setAttribute('icon', state === 'on' ? 'mdi:microphone' : 'mdi:baby-face-outline');
+    s.hearing.querySelector('progress').ariaLabel = state === 'on' ? caT('Mikrofonpegel') : caT('Pegel im Kinderzimmer');
+  }
+
+  async startTalk(s) {
+    if (this.session !== s || s.voice || !s.connected || !s.voiceSender) return;
+    const voice = s.voice = { sender: s.voiceSender };
+    // Without this, the nursery sends the own voice back with a delay.
+    s.media.muted = true;
+    this.talkState(s, 'wait');
+    try {
+      const turn = await this.send('talk', { source: s.source, token: s.token });
+      if (s.voice !== voice) return;
+      if (turn !== true) {
+        return this.stopTalk(s, turn === 'busy' ? caT('Gerade geht es nicht, versuche es gleich noch einmal.') : caT('Sprechen ist gerade nicht möglich.'));
+      }
+      const stream = await caCapture({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      const [track] = stream.getAudioTracks();
+      if (s.voice !== voice) {
+        // Released while the browser was still asking.
+        track.stop();
+        if (this.session === s && s.connected && !s.voice) void this.play(s);
+        return;
+      }
+      voice.track = track;
+      track.onended = () => { if (s.voice === voice) this.stopTalk(s); };
+      await voice.sender.replaceTrack(track);
+      if (s.voice === voice) this.talkState(s, 'on');
+    } catch {
+      if (s.voice === voice) this.stopTalk(s, caT('Mikrofon nicht verfügbar. Bitte die Freigabe im Browser prüfen.'));
+    }
+  }
+
+  // Safe to call at any time. The microphone is released before anything else.
+  stopTalk(s, text = '', notify = true) {
+    const { voice } = s;
+    if (!voice) return;
+    s.voice = null;
+    if (voice.track) {
+      voice.track.onended = null;
+      voice.track.stop();
+      voice.sender.replaceTrack(null).catch(() => { /* the connection is gone */ });
+    }
+    s.media.muted = s.muted;
+    this.talkState(s, 'off', text);
+    if (notify) this.send('talk_end', { source: s.source, token: s.token }).catch(() => { /* Home Assistant ends the turn */ });
+    if (this.session === s && s.connected) void this.play(s);
+  }
+
+  // Levels come from the connection itself, without another audio context.
+  watchLevel(s, pc) {
+    clearInterval(s.levelTimer);
+    s.levelTimer = setInterval(async () => {
+      let room, own;
+      try {
+        (await pc.getStats()).forEach(report => {
+          if (report.kind !== 'audio') return;
+          if (report.type === 'inbound-rtp') room = report.audioLevel;
+          if (report.type === 'media-source') own = report.audioLevel;
+        });
+      } catch { return; }
+      if (this.peers.get(s.source) !== pc) return;
+      const level = s.voice ? own : room;
+      if (level == null && !s.voice) return; // this browser does not report it
+      s.hearing.hidden = false;
+      s.hearing.querySelector('progress').value = caSoundLevel(level);
+    }, 250);
+  }
+
+  // The sending device: play the one voice Home Assistant announced.
+  hearTalk(s, { peer, seconds, quiet }) {
+    this.endHearTalk(s);
+    const track = this.peers.get(peer)?.voiceTrack;
+    s.talking = performance.now() + 1000 * (seconds + quiet);
+    s.saver?.music.talk?.(true);
+    // Only a safety net. Home Assistant says when the turn is over.
+    s.talkTimer = setTimeout(() => this.endHearTalk(s), 1000 * (seconds + quiet));
+    s.panel.querySelector('[data-talking]').textContent = caT('{0} spricht. Geräuscherkennung kurz pausiert.', this.name(peer));
+    const audio = s.voiceOut = s.panel.querySelector('[data-voice]');
+    const blocked = () => {
+      if (s.voiceOut === audio && this.session === s) {
+        this.send('talk_end', { token: s.token }).catch(() => { /* the turn expires */ });
+      }
+    };
+    if (!track) return blocked();
+    audio.srcObject = new MediaStream([track]);
+    audio.play().catch(blocked);
+  }
+
+  endHearTalk(s, quiet = 0) {
+    clearTimeout(s.talkTimer);
+    if (!s.voiceOut) return;
+    s.voiceOut.pause();
+    s.voiceOut.srcObject = null;
+    s.voiceOut = null;
+    s.talking = performance.now() + 1000 * quiet;
+    s.saver?.music.talk?.(false);
+    s.panel.querySelector('[data-talking]').textContent = '';
+  }
+
   resetViewer(s) {
+    this.stopTalk(s);
+    s.voiceSender = null;
+    clearInterval(s.levelTimer);
+    if (s.talkBox) s.talkBox.hidden = s.hearing.hidden = true;
     clearTimeout(s.retry);
     clearTimeout(s.timeout);
     clearTimeout(s.noImage);
@@ -12913,7 +13090,18 @@ class CaBabyphone {
     s.timeout = setTimeout(() => this.retry(s), 20000);
     let result;
     try {
-      result = await this.send(s.remembered ? 'resume' : 'watch', { source: s.source, token: s.token, video });
+      const action = s.remembered ? 'resume' : 'watch';
+      const request = { source: s.source, token: s.token, video };
+      const talk = this.canTalk();
+      try {
+        result = await this.send(action, talk ? { ...request, talk } : request);
+      } catch (error) {
+        // An older Home Assistant part does not know the field. Listening comes first.
+        if (!talk || error?.code !== 'invalid_format') throw error;
+        this.noTalk = true;
+        if (s.attempt !== attempt) return;
+        result = await this.send(action, request);
+      }
     } catch {
       if (s.attempt === attempt) this.retry(s);
       return;
@@ -12991,6 +13179,8 @@ class CaBabyphone {
       s.delay = 1000;
       clearTimeout(s.timeout);
       s.status.textContent = caT('Verbunden');
+      if (s.talkBox) s.talkBox.hidden = !s.voiceSender;
+      if (pc.getStats) this.watchLevel(s, pc);
       this.checkVideo(s, pc);
     };
     pc.oniceconnectionstatechange = pc.onconnectionstatechange = update;
@@ -13099,6 +13289,12 @@ class CaBabyphone {
     if (!session.source && (e.action === 'confirm' || e.action === 'cancel_confirm')) {
       return this.confirmReceiver(session, e);
     }
+    if (e.action === 'talk' && !session.source) return this.hearTalk(session, e);
+    if (e.action === 'talk_end') {
+      if (!session.source) return this.endHearTalk(session, e.quiet);
+      return this.stopTalk(session, e.reason === 'expired' ? caT('Die Zeit ist um. Zum Weitersprechen neu drücken.')
+        : e.reason === 'blocked' ? caT('Das Gerät im Kinderzimmer kann gerade keinen Ton abspielen.') : '', false);
+    }
     if (e.action === 'music_stopped') return session.saver?.music.stopped?.(e.success);
     if (e.action === 'music_command' && !session.source) return session.saver?.control(e);
     if (e.action === 'viewers' && !session.source) {
@@ -13196,23 +13392,35 @@ class CaBabyphone {
       if (session.source) {
         session.offline = false;
         await pc.setRemoteDescription({ type: 'offer', sdp: e.sdp });
+        if (e.talk) this.offerVoice(session, pc);
         const sdp = await caMonitorDescription(pc, await pc.createAnswer());
         if (this.peers.get(peer) !== pc) return;
         if (!await this.send('answer', { source: peer, token: e.token, sdp })) throw Error();
       } else {
         for (const track of session.stream.getTracks()) {
           if (track.kind === 'video' && e.video === false) continue;
-          pc.addTransceiver(track, { direction: 'sendonly', streams: [session.stream] });
+          const both = e.talk && track.kind === 'audio';
+          pc.addTransceiver(track, { direction: both ? 'sendrecv' : 'sendonly', streams: [session.stream] });
         }
+        if (e.talk) pc.ontrack = ({ track }) => { if (track.kind === 'audio') pc.voiceTrack = track; };
         const sdp = await caMonitorDescription(pc, await pc.createOffer());
         if (this.peers.get(peer) !== pc) return;
-        if (!await this.send('offer', { peer, token: e.token, sdp })) throw Error();
+        if (!await this.send('offer', { peer, token: e.token, sdp, ...(e.talk ? { talk: true } : {}) })) throw Error();
       }
     } catch {
       if (this.session !== session || this.peers.get(peer) !== pc) return;
       if (session.source) this.retry(session);
       else this.drop(peer);
     }
+  }
+
+  // The way back stays silent until the button is held. Never risk the monitor for it.
+  offerVoice(s, pc) {
+    try {
+      const audio = pc.getTransceivers().find(item => item.receiver.track.kind === 'audio');
+      audio.direction = 'sendrecv';
+      s.voiceSender = audio.sender;
+    } catch { s.voiceSender = null; }
   }
 
   fail(session) {
@@ -13243,6 +13451,7 @@ class CaBabyphone {
     clearInterval(s.timer);
     clearInterval(s.batteryTimer);
     clearTimeout(s.detectionRetry);
+    clearTimeout(s.talkTimer);
     s.reports?.forEach(attempt => clearTimeout(attempt.timer));
     if (s.source) {
       this.clearWarning(s);
@@ -33804,6 +34013,16 @@ function caEnTexts() {
     'Bildschirm abdunkeln': 'Dim screen',
     'Stimmt': 'Correct',
     'Fehlalarm': 'False alarm',
+    'Zum Sprechen gedrückt halten': 'Hold to talk',
+    'Du sprichst. Loslassen zum Beenden': 'You are talking. Release to stop',
+    'Einen Moment …': 'One moment …',
+    'Pegel im Kinderzimmer': 'Sound level in the nursery',
+    'Gerade geht es nicht, versuche es gleich noch einmal.': 'Not possible right now. Try again in a moment.',
+    'Sprechen ist gerade nicht möglich.': 'Talking is not possible right now.',
+    'Mikrofon nicht verfügbar. Bitte die Freigabe im Browser prüfen.': 'Microphone unavailable. Check the permission in your browser.',
+    '{0} spricht. Geräuscherkennung kurz pausiert.': '{0} is talking. Sound detection is briefly paused.',
+    'Die Zeit ist um. Zum Weitersprechen neu drücken.': 'Time is up. Press again to keep talking.',
+    'Das Gerät im Kinderzimmer kann gerade keinen Ton abspielen.': 'The device in the nursery cannot play sound right now.',
     'Weinen wurde übersehen': 'Crying was missed',
     'Gelerntes zurücksetzen': 'Reset learning',
     'Alle Beispiele und persönlichen Gewichte löschen?': 'Delete all examples and personal weights?',

@@ -26,6 +26,19 @@ Audio and video go directly between the devices. The parent device tries to reco
 - **The eye** in the picture only hides the preview. The camera keeps running for the parent devices.
 - **Technical details** shows with a colored dot whether the detection model is running: green is running, yellow is loading or paused, red is unavailable. Below it are the microphone settings, as far as the browser reports them.
 
+### Talk to the nursery
+
+Press and hold **Hold to talk** on the parent device and speak. Your voice comes out of the device in the nursery. Release to listen again. The first time, the browser asks for the microphone.
+
+> ⚠️ **While someone is talking, the baby monitor does not trigger alerts.** Otherwise your own voice would trigger one. Sound detection continues no later than two seconds after you release. Talking ends by itself after 60 seconds, and you have to press again. An additional Frigate sensor still reports during that time.
+
+- **Who can talk.** Every device that may listen. Only one talks at a time.
+- **Music.** Sleep music gets quieter and then returns to its previous volume.
+- **No echo.** While you talk, the sound from the nursery is muted on your device.
+- **Microphone.** It is only on while you hold the button.
+- **The bar** on the parent device shows how loud the nursery is and, while you talk, how loud you are.
+- **No button?** Then the source is the baby monitor app, your browser does not allow the microphone (this needs HTTPS), or one of the devices still runs an older card. Reload the card on both.
+
 ### Next time: a single tap
 
 After the first successful start, this device shows a **Start baby monitor** tile next to **Baby monitor**. Tap it to start right away with the settings and receivers from last time. Receivers that are offline join later.

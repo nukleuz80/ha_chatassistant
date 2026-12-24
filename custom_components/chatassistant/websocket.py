@@ -170,7 +170,7 @@ __all__ = [
             [
                 "start", "resume", "stop", "ready", "list", "noise", "watch", "offer",
                 "answer", "leave", "weights", "feedback", "missed", "examples",
-                "music_command", "music_state", "battery",
+                "music_command", "music_state", "battery", "talk", "talk_end",
             ]
         ),
         vol.Optional("source"): str,
@@ -185,6 +185,7 @@ __all__ = [
         vol.Optional("ticket"): str,
         vol.Optional("label"): bool,
         vol.Optional("frames"): list,
+        vol.Optional("talk"): bool,
         **BABYPHONE_OPTIONS,
     }
 )
