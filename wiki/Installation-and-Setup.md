@@ -34,7 +34,7 @@ All ways to install ChatAssistant and its optional local add-ons.
 
 [![Add ChatAssistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
 
-Use the button or go to **Settings → Devices & services → Add integration → ChatAssistant**. Confirm the first dialogs with **OK** without entering anything. Then choose where to place the card. You can skip the name and area at the end.
+Use the button or go to **Settings → Devices & services → Add integration → ChatAssistant**. Confirm the first dialogs with **OK** and **Submit** without entering anything. Then choose where to place the card. You can skip the name and area at the end.
 
 ChatAssistant creates a single integration entry and the **ChatAssistant Hub** device. Set up optional modules afterwards under **Settings → Devices & services → ChatAssistant → Configure** (gear icon, see [Settings](Settings)).
 

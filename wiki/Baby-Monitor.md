@@ -17,6 +17,14 @@ Keep the card in the foreground in the nursery and the device unlocked. Test sou
 
 Audio and video go directly between the devices. The parent device tries to reconnect after standby or a reload.
 
+### Next time: a single tap
+
+After the first successful start, this device shows a **Start baby monitor** tile next to **Baby monitor**. Tap it to start right away with the settings and receivers from last time. Receivers that are offline join later.
+
+- **Change something.** Tap **Baby monitor** as before. The dialog shows your last settings, including sensitivity, minimum duration, alert cooldown, pre-filter and **Dim screen**. The next successful start remembers the change.
+- **The dialog opens instead of starting.** The camera or microphone is blocked, or a receiver no longer exists or now belongs to another account. The reason is shown at the top of the dialog.
+- **The tile is missing.** It applies to this device and your account. Start the baby monitor there once from the dialog. A start by a Home Assistant action does not count.
+
 ### Which devices you can select
 
 - **At the top** are devices that are online, already selected, named by you or assigned to a user. Your selection is ticked again the next time you start.
@@ -34,6 +42,18 @@ Give your devices [a name](Quick-Start#3-name-your-station--test-audio) to recog
 - With push enabled, **crying** and **outage** alerts are urgent by default. Allow critical alerts on iOS and check the `alarm_stream` channel on Android. An administrator can turn off urgency for all senders and the app under **Baby monitor → Fine-tuning → Urgent push for crying and outages on all baby monitors**. Outages then use ordinary notifications. Crying uses the same time-sensitive delivery as other sounds and volume alerts.
 
 Home Assistant saves the active session in private storage and checks accounts and permissions again after a restart or reload. Leave the sender tab open. The browser has two minutes after setup to reactivate the camera and microphone. If that fails, check browser permissions and restart the monitor. Home Assistant cannot send push notifications while it is down.
+
+### When the device in the nursery runs on battery
+
+If the device is not plugged in or its battery drops below 20%, the live view on the parent device shows a notice with the battery level. The phones that receive outage alerts also get a normal notification, not an urgent alert. It arrives once per cause. For the battery level, the baby monitor only reports again after it has risen to 25% in between, for the charger only after at least five minutes on power.
+
+| Device in the nursery | Where the battery level comes from |
+| --- | --- |
+| **Chrome, Edge and other Chromium browsers** | From the browser, no setup needed |
+| **iPhone and iPad in the Home Assistant app** | From the app's battery sensor. Select it once under **Baby monitor → Fine-tuning → Battery sensor of this device**, then start the baby monitor. The option only appears if the sensor is enabled in the app |
+| **Safari and Firefox** | Not available. There is no notice and no notification |
+
+So a missing notice does not mean that the device is charging. Check that the charger is plugged in before the night.
 
 ## Choose sounds
 

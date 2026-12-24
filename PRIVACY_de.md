@@ -51,7 +51,7 @@ ChatAssistant folgt den Prinzipien **Privacy by Design** und **Privacy by Defaul
 | **Messenger-Module** | Konto-/Bot-Sitzungsdaten, Chat-IDs, Nachrichten, Medien, optionale Zähler | Integration eigener Messenger-Konten im Admin-Dashboard | Art. 6 Abs. 1 lit. a (bewusste Aktivierung und Anmeldung) |
 | **Babyphone** | Live-Bild und -Ton, abstrakte Klangmerkmale nach einer Bewertung | Aufsicht über Kinder oder Haustiere im eigenen Haushalt | Art. 6 Abs. 1 lit. a / f. Keine Tonaufnahmen durch ChatAssistant. |
 | **Familiengruppe** | Nachrichten, Medien und Anzeigenamen der verbundenen Chats | Gemeinsame Unterhaltung über mehrere Messenger | Art. 6 Abs. 1 lit. a (Zustimmung jedes Chats mit JA, Widerruf mit STOPP) |
-| **Kinder-Messenger** | HA-Benutzer des Kindes, freigegebene Kontakte, Textnachrichten, Sendezähler im Arbeitsspeicher | Begrenzter Messenger-Zugang für Kinder | Art. 6 Abs. 1 lit. a / f (Einrichtung durch die Sorgeberechtigten) |
+| **Kinder-Messenger** | HA-Benutzer des Kindes, freigegebene Kontakte, Textnachrichten, Zahl ungelesener Nachrichten pro Kontakt, Sendezähler im Arbeitsspeicher | Begrenzter Messenger-Zugang für Kinder | Art. 6 Abs. 1 lit. a / f (Einrichtung durch die Sorgeberechtigten) |
 | **Großeltern-Netz** | Art der Meldung (Hilfe oder Rauch), Haushaltsname, Empfangszeit | Benachrichtigung eines befreundeten Haushalts | Art. 6 Abs. 1 lit. a / d |
 
 ---
@@ -98,6 +98,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 | **Chatmedien** | `/config/chatassistant/call_media/` | Direktchat-Medien als Ciphertext. Automatische Löschung nach **24 Stunden** | Nur angemeldete Benutzer mit unerratbarer ID; bei verschlüsselten Medien Entschlüsselung im Browser |
 | **Direktchat-Verlauf (abschaltbar)** | `.storage/chatassistant.direct_chats` | Max. 200 Nachrichten pro Thread; geschützt via `privacy_key` (oder reiner Browser-E2EE-Ciphertext nach beidseitigem Einverständnis) | Nur eigener HA-Benutzer; pro Thread oder in den Datenschutz-Optionen löschbar |
 | **Anrufbuch** | `.storage/chatassistant.call_log` | Max. 10.000 Einträge; konfigurierbare Aufbewahrungsfrist (Standard 90 Tage) | Konfigurierbar (`own` / `all`); Festnetzanrufe sehen immer alle Benutzer im Haushalt; Löschung durch Admin |
+| **Babyphone-Zähler** | `.storage/chatassistant.babyphone_stats` | Laufzeit, Starts, Alarme und Ausfälle pro Tag mit Gerätekennung und Gerätename, kein Ton. Frist wie beim Anrufbuch | Administratoren alle, andere nur selbst gestartete oder freigegebene Babyphones; Löschung durch Admin |
 | **Messenger-Verlauf / Sessions** | `.storage/chatassistant.telegram_session`, `.matrix_session`, `.discord_session`, `.signal_history`, `.scheduled` | Signal-Cache max. 500 Nachrichten / 300 Chats | Ausschließlich Home-Assistant-Administratoren |
 | **Wochenrückblick** | `.storage/chatassistant.weekly_review` | Letzter Rückblick mit Zusammenfassung und offenen Punkten | Administratoren |
 | **Optionales Messenger-Archiv** | `.storage/chatassistant_archive.sqlite3` | Ab Werk aus. Speicherdauer einstellbar. Archiv kann geleert werden. | Administratoren |

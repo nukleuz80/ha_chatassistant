@@ -190,6 +190,8 @@ Dein Kind bekommt in der Karte nur Telegram und nur die Kontakte, die du freigib
 
 Freigaben wirken sofort, auch bei geöffneter Karte. Pro Kontakt sind 20 Nachrichten in 10 Minuten und 200 in 24 Stunden erlaubt. Beide Grenzen kannst du ändern, 0 schaltet sie aus. Wird eine Grenze erreicht, erscheint in Home Assistant ein Hinweis ohne Nachrichtentext. Administratoren sehen alle Unterhaltungen des Kontos.
 
+Wie viele Nachrichten dein Kind noch nicht gelesen hat, steht an den Chats und in der Seitenleiste. Gezählt wird nur für dein Kind, solange Home Assistant läuft. Telegram und die Absender erfahren nicht, wann dein Kind liest.
+
 ## Messenger per Sprache (experimentell)
 
 Mit Assist kannst du Nachrichten senden und dir vorlesen lassen, in allen verbundenen Messengern.

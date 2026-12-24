@@ -8,6 +8,7 @@ Haushaltsweites Anrufbuch, Statistik-Reiter, Messenger-Zähler, Push aufs Handy 
 * **Synchron auf allen Geräten:** Der Reiter **Anrufe** nutzt den zentralen Verlauf entsprechend der gewählten Sichtbarkeit. Alte Verläufe aus dem Browser übernimmt die Karte einmalig (bis zu 200 Einträge).
 * **Sichtbarkeit & Aufbewahrung:** Einstellbar unter *Konfigurieren → 🔒 Datenschutz & Statistik → Anrufbuch & Statistik* (Standard: **90 Tage**, `0` = unbegrenzt; Sichtbarkeit: *Nur eigene Anrufe* oder *Alle im Haushalt* – Administratoren sehen immer alle, mit Umschalter „Ich / Haushalt“). **Festnetzanrufe sehen immer alle im Haushalt**, auch bei *Nur eigene Anrufe*.
 * **Statistik-Reiter:** Gesprächszeit im Vergleich zum Vorzeitraum, Anrufe, Verpasste, Annahmequote, Rangliste *„Mit wem du sprichst“* (mit direktem Anruf-Knopf), Verlauf pro Tag/Monat, Heatmap Wochentag × Uhrzeit, Anrufarten, Geräte, Rekorde und *„Lange nicht gesprochen“* (> 14 Tage). Pro Gerät unter **⚙️ Einstellungen** ausblendbar.
+* **Babyphone und Geräuschwächter:** Der Reiter zeigt Laufzeit, Starts, Alarme je Geräusch und Ausfälle. Gezählt wird immer, auch ohne Anrufbuch. Gespeichert werden nur Zahlen, Gerätekennung und Gerätename, so lange wie beim Anrufbuch eingestellt. Administratoren sehen alle Geräte, andere nur Babyphones, die sie selbst gestartet haben oder gerade ansehen dürfen. **Alle gespeicherten Einträge jetzt löschen** entfernt auch diese Zähler.
 
 ## 2. Messenger-Zähler & Statistik-Sensoren
 

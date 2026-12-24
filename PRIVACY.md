@@ -51,7 +51,7 @@ ChatAssistant implements **Privacy by Design** and **Privacy by Default**:
 | **Messenger Modules** | Account/bot session tokens, chat IDs, messages, media, optional counters | Integrating user-owned messenger accounts for admins | Art. 6(1)(a) (explicit configuration & login) |
 | **Baby Monitor** | Live video and audio, abstract sound features after a rating | Watching over children or pets in the household | Art. 6(1)(a)/(f). ChatAssistant makes no audio recordings. |
 | **Family Group** | Messages, media and display names of the connected chats | Shared conversation across messengers | Art. 6(1)(a) (each chat agrees with YES and withdraws with STOP) |
-| **Child Messenger** | The child's HA user, approved contacts, text messages, send counters in memory | Limited messenger access for children | Art. 6(1)(a)/(f) (set up by the parents or guardians) |
+| **Child Messenger** | The child's HA user, approved contacts, text messages, number of unread messages per contact, send counters in memory | Limited messenger access for children | Art. 6(1)(a)/(f) (set up by the parents or guardians) |
 | **Grandparents Network** | Alert type (help or smoke), household name, time received | Alerting a befriended household | Art. 6(1)(a)/(d) |
 
 ---
@@ -86,6 +86,7 @@ Depending on configuration, the following external services may be involved:
 | **Chat Media** | `/config/chatassistant/call_media/` | Direct-chat media is ciphertext. Automatically deleted after **24 hours** | Authenticated users via unguessable ID; encrypted media is decoded in the browser |
 | **Direct Chat History (can be disabled)** | `.storage/chatassistant.direct_chats` | Max. 200 messages per thread; protected via `privacy_key` (or browser-only E2EE ciphertext after mutual consent) | Owning HA user only; clearable per thread or in Privacy options |
 | **Call Log** | `.storage/chatassistant.call_log` | Max. 10,000 records; configurable retention (90 days by default) | Configurable (`own` / `all`); landline calls are always visible to every household user; admin clear |
+| **Baby monitor counters** | `.storage/chatassistant.babyphone_stats` | Running time, starts, alarms and outages per day with device ID and device name, no audio. Same retention as the call log | Administrators see all, others only baby monitors they started or may view; admin clear |
 | **Messenger Sessions & History** | `.storage/chatassistant.telegram_session`, `.matrix_session`, `.discord_session`, `.signal_history`, `.scheduled` | Signal cache max. 500 messages / 300 chats | Home Assistant admins only |
 | **Weekly Review** | `.storage/chatassistant.weekly_review` | Latest review, including summary and open points | Administrators |
 | **Optional Messenger Archive** | `.storage/chatassistant_archive.sqlite3` | Off by default. Retention can be configured or the archive cleared. | Administrators |
