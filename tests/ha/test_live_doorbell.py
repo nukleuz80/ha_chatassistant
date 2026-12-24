@@ -480,6 +480,71 @@ async def test_eufy_stream_status_restart_and_reload(
     assert "cooldown active" in caplog.text
 
 
+@pytest.mark.parametrize(
+    ("stop_error", "second_start_error", "expected_error", "expected_calls"),
+    [
+        ("device_livestream_not_running", None, None, ["start", "stop", "start"]),
+        ("device_not_found", None, "device_not_found", ["start", "stop"]),
+        (
+            "device_livestream_not_running",
+            "device_livestream_already_running",
+            "device_livestream_already_running",
+            ["start", "stop", "start"],
+        ),
+    ],
+)
+async def test_eufy_stream_ended_before_stop(
+    hass: HomeAssistant,
+    stop_error: str,
+    second_start_error: str | None,
+    expected_error: str | None,
+    expected_calls: list[str],
+) -> None:
+    """A stream that ended by itself is started again exactly once."""
+    from custom_components.chatassistant.doorbell import (
+        ADAPTER_EUFY,
+        DoorbellProfile,
+        EufyDoorbellAdapter,
+    )
+
+    class EufyError(Exception):
+        pass
+
+    calls: list[str] = []
+    start_errors = ["device_livestream_already_running", second_start_error]
+
+    async def fake_start(call: ServiceCall) -> None:
+        calls.append("start")
+        if error := start_errors.pop(0):
+            raise EufyError(f"{{'errorCode': '{error}'}}")
+
+    async def fake_stop(call: ServiceCall) -> None:
+        calls.append("stop")
+        raise EufyError(f"{{'errorCode': '{stop_error}'}}")
+
+    hass.services.async_register("eufy_security", "start_p2p_livestream", fake_start)
+    hass.services.async_register("eufy_security", "stop_p2p_livestream", fake_stop)
+    hass.states.async_set("camera.test_door", "idle")
+    profile = DoorbellProfile(
+        id="test_door",
+        name="Test",
+        adapter=ADAPTER_EUFY,
+        trigger_entity="binary_sensor.test_ring",
+        trigger_kind="binary",
+        trigger_state="on",
+        trigger_event_type="",
+        camera_entity="camera.test_door",
+    )
+
+    prepare = EufyDoorbellAdapter().async_prepare(hass, profile)
+    if expected_error is None:
+        await prepare
+    else:
+        with pytest.raises(EufyError, match=expected_error):
+            await prepare
+    assert calls == expected_calls
+
+
 async def test_visit_manual_and_takeover(
     hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any
 ) -> None:
