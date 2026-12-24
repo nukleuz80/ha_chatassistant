@@ -402,9 +402,19 @@ exten => s,1,Set(__CA_LINE=siptrunk2)
 [from-fritz]
 exten => _[0-9a-zA-Z+*#].,1,Goto(ring,1)
 exten => s,1,Goto(ring,1)
-exten => ring,1,UserEvent(CAIncoming,Number: ${CALLERID(num)},Name: ${CALLERID(name)},Line: ${CA_LINE})
+exten => ring,1,Set(CA_GUARD=)
+ same => n,UserEvent(CAIncoming,Number: ${CALLERID(num)},Name: ${CALLERID(name)},Line: ${CA_LINE})
  same => n,Ringing()
  same => n,Set(TRIES=0)
+ same => n,GotoIf($["${DB(ca/guard)}" != "1"]?look)
+; Phone doorman switched on: the integration says within half a second
+; whether it may take this call later, and after how many seconds.
+ same => n(ask),Wait(0.1)
+ same => n,Set(TRIES=$[${TRIES} + 1])
+ same => n,GotoIf($["${CA_GUARD}" = "" & ${TRIES} < 5]?ask)
+ same => n,Set(CA_START=${EPOCH})
+ same => n,GotoIf($[0${CA_GUARD} > 0]?ca-guard,wait,1)
+ same => n(plain),Set(TRIES=0)
  same => n(look),Set(DIALS=${PJSIP_DIAL_CONTACTS(ca)})
  same => n,GotoIf($["${DIALS}" != ""]?dial)
  same => n,Set(TRIES=$[${TRIES} + 1])
@@ -413,6 +423,34 @@ exten => ring,1,UserEvent(CAIncoming,Number: ${CALLERID(num)},Name: ${CALLERID(n
  same => n,Goto(look)
  same => n(dial),Dial(${DIALS},60,b(add-line^s^1))
  same => n(gone),Hangup()
+
+; Phone doorman: ring as usual, then hand an unanswered call to the integration.
+; Dial() decides about the time, so an answered call can never be taken away.
+[ca-guard]
+exten => wait,1,Set(LEFT=$[${CA_GUARD} - ${EPOCH} + ${CA_START}])
+ same => n,GotoIf($[${LEFT} < 1]?take,1)
+ same => n,Set(DIALS=${PJSIP_DIAL_CONTACTS(ca)})
+ same => n,GotoIf($["${DIALS}" = ""]?later)
+ same => n,Dial(${DIALS},${LEFT},b(add-line^s^1))
+ same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL"]?later)
+ same => n,GotoIf($[${CA_GUARD} - ${EPOCH} + ${CA_START} < 2]?take,1)
+ same => n,Hangup()
+ same => n(later),Ringing()
+ same => n,Wait(1)
+ same => n,Goto(wait,1)
+; Without an answer from the integration, or with "-", it simply rings on.
+exten => take,1,Set(CA_MEDIA=)
+ same => n,Ringing()
+ same => n,UserEvent(CAGuard)
+ same => n,Set(TRIES=0)
+ same => n(media),Wait(0.1)
+ same => n,Set(TRIES=$[${TRIES} + 1])
+ same => n,GotoIf($["${CA_MEDIA}" = "" & ${TRIES} < 100]?media)
+ same => n,GotoIf($["${CA_MEDIA}" = "" | "${CA_MEDIA}" = "-"]?from-fritz,ring,plain)
+ same => n,Set(TIMEOUT(absolute)=150)
+ same => n,Answer()
+ same => n,AudioSocket(${CA_MEDIA})
+ same => n,Hangup()
 
 ; From the cards: *43 is the echo test; outgoing calls honor optional X-CA-Line header
 [from-ca]

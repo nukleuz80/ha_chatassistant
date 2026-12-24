@@ -192,6 +192,7 @@ async def test_options_menu_status(
         c.CONF_MSG_MATRIX_ENABLED: active,
         c.CONF_MSG_DISCORD_ENABLED: full,
         c.CONF_PHONE_ENABLED: full,
+        c.CONF_PHONE_GUARD: {"enabled": full},
         c.CONF_REMOTE_ENABLED: full,
         c.CONF_AI_SUMMARY_ENABLED: full,
         c.CONF_SAVE_TRANSCRIPTS: full,
@@ -204,7 +205,9 @@ async def test_options_menu_status(
     )
     de = language == "de"
     empty = "Nicht eingerichtet" if de else "Not set up"
-    expected = dict.fromkeys(menu["menu_options"][:-1], empty)
+    # The doorman page only shows up with the landline.
+    assert ("phone_guard" in menu["menu_options"]) is full
+    expected = dict.fromkeys([*menu["menu_options"][:-1], "phone_guard"], empty)
     if active:
         expected.update(
             notifications="Push, Ansagen" if de else "Push, Announcements",
@@ -222,6 +225,7 @@ async def test_options_menu_status(
             doors="Klingel, Klassische KI" if de else "Doorbell, Classic AI",
             messengers="Telegram, Signal, WhatsApp, Matrix, Discord",
             phone="Festnetz" if de else "Landline",
+            phone_guard="An" if de else "On",
             remote="Fernverbindung" if de else "Remote connection",
             intelligence="KI-Zusammenfassung, Mitschriften speichern"
             if de

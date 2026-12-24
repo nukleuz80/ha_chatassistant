@@ -61,6 +61,7 @@ from .const import (
     CONF_NOTIFY_SERVICE,
     CONF_PHONE_AMI_PORT,
     CONF_PHONE_ENABLED,
+    CONF_PHONE_GUARD,
     CONF_PHONE_HOST,
     CONF_PHONE_SECRET,
     CONF_PHONE_WS_PORT,
@@ -492,6 +493,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._setup_signal_listeners()
         self._setup_generic_listener()
 
+        self.phone.guard.configure(options.get(CONF_PHONE_GUARD) or {})
         self.phone.configure(
             bool(options.get(CONF_PHONE_ENABLED, False)),
             str(options.get(CONF_PHONE_HOST) or DEFAULT_PHONE_HOST).strip(),

@@ -411,7 +411,7 @@ This event reports calls and connection issues. If the Telefon app is unreachabl
 
 | Field | Values / Example |
 | :--- | :--- |
-| `action` | `incoming`, `outgoing`, `answered`, `ended`, `hold`, `unhold`, `transferred`, `transferred_in`, `fritz_unreachable`, `fritz_recovered`, `ami_unreachable`, `ami_recovered` |
+| `action` | `incoming`, `outgoing`, `answered`, `ended`, `hold`, `unhold`, `transferred`, `transferred_in`, `assistant`, `fritz_unreachable`, `fritz_recovered`, `ami_unreachable`, `ami_recovered` |
 | `direction` | `in` or `out` |
 | `number` | Phone number |
 | `name` | Contact name (from FRITZ!Box phone book or caller ID) |

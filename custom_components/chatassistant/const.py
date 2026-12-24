@@ -281,6 +281,9 @@ CONF_PHONE_HOST = "phone_host"
 CONF_PHONE_SECRET = "phone_secret"
 CONF_PHONE_AMI_PORT = "phone_ami_port"
 CONF_PHONE_WS_PORT = "phone_ws_port"
+# Phone doorman: {"enabled", "pipeline", "delay"}
+CONF_PHONE_GUARD = "phone_guard"
+DEFAULT_PHONE_GUARD_DELAY = 25
 DEFAULT_PHONE_HOST = "127.0.0.1"
 DEFAULT_PHONE_AMI_PORT = 5038
 DEFAULT_PHONE_WS_PORT = 8188

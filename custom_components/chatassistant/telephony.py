@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import logging
 import re
@@ -26,6 +26,7 @@ from homeassistant.helpers.event import async_call_later
 from .assist_media import Keypad, PinLimit, echo_call, internal_request
 from .const import DOMAIN, MODE_AUDIO, SIGNAL_PHONE_UPDATED
 from .messenger.base import AvailabilityLogger
+from .phone_guard import PhoneGuard
 from .phonebook import Phonebook
 from .privacy import mask_host, redact_sensitive_text
 from .texts import home_text
@@ -108,6 +109,11 @@ class PhoneCall:
     transcript_lines: int = 0
     ended_at: float | None = None
     unknown: str = "Unbekannt"
+    # The phone doorman took the call: the household never answered it.
+    guarded: bool = False
+    summary: str = ""
+    sales: bool = False
+    gone: asyncio.Event = field(default_factory=asyncio.Event)
 
     @property
     def label(self) -> str:
@@ -334,6 +340,7 @@ class PhoneManager:
         # station_id, number, when, line: the card that is about to dial
         self._dialing: list[tuple[str, str, float, str]] = []
         self._pending_transfer: PendingTransfer | None = None
+        self.guard = PhoneGuard(hass, manager, self)
         # Names for numbers (v2.33.0)
         self.phonebook = Phonebook(hass)
         self.phonebook.on_change = self._changed
@@ -362,7 +369,14 @@ class PhoneManager:
             self._clear_ami_issue()
         self._changed()
 
+    async def async_action(self, fields: dict[str, str]) -> dict[str, str]:
+        """Send one manager action over the current connection."""
+        if self._ami is None:
+            raise ConnectionError("not connected")
+        return await self._ami.action(fields)
+
     def _cancel_media(self) -> None:
+        self.guard.cancel()
         for task in self._media.values():
             task.cancel()
 
@@ -373,6 +387,7 @@ class PhoneManager:
             self._ami = None
         self._cancel_media()
         await asyncio.gather(*self._media.values(), return_exceptions=True)
+        await self.guard.async_stop()
         self._clear_ami_issue()
         self._availability.reset()
         self.phonebook.async_stop()
@@ -485,6 +500,7 @@ class PhoneManager:
             if was_ami_bad:
                 self._fire_line_health("ami_recovered", "ami")
             self._hass.async_create_task(self._async_check_registration())
+            self._hass.async_create_task(self.guard.async_announce())
         else:
             self._cancel_media()
             self.registered = None
@@ -567,6 +583,10 @@ class PhoneManager:
                     task.add_done_callback(cleanup)
             elif kind == "CAIncoming":
                 self._incoming(event)
+            elif kind == "CAGuard":
+                call = self.calls.get(event.get("Uniqueid", ""))
+                if call is not None:
+                    self.guard.take(call, event)
             elif kind == "CAOutgoing":
                 self._outgoing(event)
         elif name == "DialBegin":
@@ -597,7 +617,7 @@ class PhoneManager:
                     self._changed()
         elif name == "Newstate" and event.get("ChannelState") == STATE_UP:
             call = self._call_of(event)
-            if call is not None and call.answered is None:
+            if call is not None and call.answered is None and not call.guarded:
                 call.answered = time.time()
                 self._answered(call)
         elif name == "Hangup":
@@ -607,6 +627,13 @@ class PhoneManager:
                 return
             call = self.calls.get(uid)
             pt = self._pending_transfer
+            if call is not None and call.guarded:
+                # The doorman still sums up what the caller said
+                call.ended_at = time.time()
+                call.gone.set()
+                self.calls.pop(uid, None)
+                self._changed()
+                return
             if call is not None:
                 if (
                     call.transferring_to
@@ -811,6 +838,7 @@ class PhoneManager:
                 unknown=home_text(self._hass, "call_unknown"),
             )
             self.calls[uid] = call
+            self.guard.incoming(call, known=True)
             target = self._manager.get_station(pt.target_station_id)
             stations = (
                 {pt.target_station_id}
@@ -834,9 +862,16 @@ class PhoneManager:
         name = clean_number(event.get("Name"))
         if name == number:
             name = ""
-        # The FRITZ!Box sends a name only for some callers: ask the phone book
-        name = name or self.phonebook.lookup(number)
         line = str(event.get("Line") or "").strip()
+        # A name from the FRITZ!Box is a contact, from a provider it is any text
+        listed = self.phonebook.lookup(number)
+        # and withheld numbers arrive with a name like "Anonymous"
+        known = bool(
+            listed
+            or (name and any(map(str.isdigit, number)) and line in ("", "fritzbox"))
+        )
+        # The FRITZ!Box sends a name only for some callers: ask the phone book
+        name = name or listed
         call = PhoneCall(
             uid,
             "in",
@@ -850,6 +885,7 @@ class PhoneManager:
             unknown=home_text(self._hass, "call_unknown"),
         )
         self.calls[uid] = call
+        self.guard.incoming(call, known)
         stations = self._ringing_stations()
         self._fire("incoming", call)
         self._manager.push.phone_incoming(call, stations)
@@ -898,7 +934,8 @@ class PhoneManager:
 
     def _finish(self, call: PhoneCall) -> None:
         self.calls.pop(call.key, None)
-        now = time.time()
+        self.guard.forget(call)
+        now = call.ended_at or time.time()
         if call.direction == "in" and call.answered is None:
             status = "declined" if call.declined else "missed"
         elif call.answered is None:
@@ -907,11 +944,20 @@ class PhoneManager:
             status = "answered"
         self._fire("ended", call, status=status)
         if call.direction == "in":
-            self._manager.push.phone_done(call, missed=status == "missed")
+            self._manager.push.phone_done(call, missed=status == "missed" and not call.guarded)
         if call.number != ECHO_TEST:
             self._manager.call_log.add_phone(call, now, status)
         self._remember_recent(call, now)
         self._changed()
+
+    def fire_assistant(self, call: PhoneCall) -> None:
+        """The doorman talks to the caller now."""
+        self._fire("assistant", call)
+        self._changed()
+
+    def finish_guarded(self, call: PhoneCall) -> None:
+        """The doorman is done: log the call once."""
+        self._finish(call)
 
     def _remember_recent(self, call: PhoneCall, now: float) -> None:
         """Keep finished calls briefly so browser transcription can beat AMI races."""
@@ -1083,7 +1129,12 @@ class PhoneManager:
     async def async_hangup(self, key: str) -> bool:
         """Decline a ringing incoming call (push button)."""
         call = self.calls.get(key)
-        if call is None or self._ami is None or call.answered is not None:
+        if (
+            call is None
+            or self._ami is None
+            or call.answered is not None
+            or call.guarded
+        ):
             return False
         call.declined = True
         try:

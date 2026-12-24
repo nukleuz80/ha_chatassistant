@@ -70,6 +70,38 @@ FRITZ!Box und CardDAV teilen sich die Grenze von 5.000 Kontakten.
 
 - **Verpasste Anrufe.** Der Reiter **Telefon** zählt verpasste Anrufe aus höchstens sieben Tagen. Öffnen setzt die Zahl für dein Profil auf allen Geräten zurück.
 
+## Telefon-Türsteher
+
+Nimmt niemand ab, kann ein Assistent rangehen. Er fragt den Anrufer nach Name und Anliegen und schickt dir eine kurze Zusammenfassung. Ab Werk ist das aus.
+
+> ⚖️ **Prüfe vor dem Einschalten selbst, ob du das bei dir verwenden darfst.** In Deutschland ist das heimliche Aufnehmen von Gesprächen strafbar (§ 201 StGB). Der Türsteher sagt deshalb immer zuerst, was passiert, und ChatAssistant speichert keinen Ton. Ob das in deinem Fall reicht, können wir nicht beurteilen. Diese Seite ist keine Rechtsberatung.
+
+**So läuft ein Anruf ab**
+
+1. Zuerst klingeln alle Karten und Telefone wie immer.
+2. Nach 25 Sekunden ohne Annahme geht der Assistent ran. Er sagt, dass er ein automatischer Assistent ist, dass das Gesagte in Text umgewandelt und weitergegeben wird und dass man einfach auflegen kann.
+3. Erst nach dem Ton hört er zu. Was vorher gesagt wird, wird nicht ausgewertet.
+4. Fehlen Name oder Anliegen, fragt er einmal nach. Nach gut zwei Minuten ist in jedem Fall Schluss.
+5. Du bekommst einen Push mit der Zusammenfassung und **Zurückrufen**. Im Anrufbuch steht der Anruf als verpasst, mit der Zusammenfassung dazu.
+
+Eindeutige Werbung beendet er höflich. Sie steht nur im Anrufbuch, ohne Push. Im Zweifel bekommst du die Nachricht. Die KI kann sich irren, verlass dich bei wichtigen Anrufen also nicht allein auf die Zusammenfassung.
+
+**Einrichten**
+
+1. Installiere die aktuelle Version der App **Telefon (ChatAssistant)**. Sie muss auf demselben Home Assistant laufen (Adresse `127.0.0.1`).
+2. Lege unter **Einstellungen → Sprachassistenten** einen Assistenten auf Deutsch oder Englisch an, mit Spracherkennung, Stimme und einer KI. Die KI darf **keine Geräte steuern**.
+3. Öffne die Optionen von ChatAssistant, dann **🤵 Telefon-Türsteher**. Wähle den Assistenten, lies die Hinweise und bestätige sie.
+4. Ruf dich einmal von einer Nummer an, die nicht im Telefonbuch steht, und hör dir die Ansage an.
+
+**Gut zu wissen**
+
+- Nummern aus dem Telefonbuch klingeln immer nur. Kommt der Name von einem SIP-Anbieter, zählt er nicht, denn den kann jeder frei wählen.
+- Läuft Spracherkennung, Stimme oder KI nicht nachweislich bei dir zu Hause, geht das Gesprochene an diesen Dienst. Die Ansage sagt das dann dazu.
+- Geht der Assistent ran, hören alle anderen Telefone auf zu klingeln. Der Anrufer zahlt wie bei einem Anrufbeantworter.
+- Hat die FRITZ!Box einen eigenen Anrufbeantworter, stell ihn auf eine längere Zeit ein. Sonst ist er schneller.
+- Er nimmt einen Anruf zur Zeit an und höchstens 20 in 24 Stunden. Steht keine Stimme bereit, klingelt es einfach weiter.
+- Den Push bekommst du nur, wenn unter **📱 Push aufs Handy** Handys gewählt und verpasste Anrufe eingeschaltet sind. Mit anonymen Benachrichtigungen stehen Nummer und Anliegen nicht darin.
+
 ## Interne Assist-Nebenstelle (`*44`)
 
 [Schritt für Schritt einrichten und testen](Assist-Nebenstelle) – mit SIP-Kontodaten, Fehlersuche und Checkliste.

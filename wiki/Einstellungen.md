@@ -6,7 +6,7 @@ Alle Einstellungsseiten findest du unter **Einstellungen → Geräte & Dienste �
 
 ## Hauptmenü
 
-Wähle einen der acht Bereiche anhand seines Symbols und dann eine Seite. **Telefon** und **Freunde & Fernzugriff** öffnen direkt ein Formular. ✅ bedeutet aktiv oder eingerichtet, – bedeutet aus oder nicht eingerichtet.
+Wähle einen der acht Bereiche anhand seines Symbols und dann eine Seite. **Telefon**, **Telefon-Türsteher** und **Freunde & Fernzugriff** öffnen direkt ein Formular. ✅ bedeutet aktiv oder eingerichtet, – bedeutet aus oder nicht eingerichtet.
 
 **↩ Zurück** im Untermenü führt zum Hauptmenü. Im Formular ist der Schalter standardmäßig aus. Schalte ihn ein, um nach dem Speichern im Menü zu bleiben. Ohne den Schalter endet der Dialog nach dem Speichern. Schließe mehrstufige Eingaben wie die Telegram-Anmeldung zuerst ab. **🏁 Fertig** beendet den Dialog. Bereits gespeicherte Änderungen bleiben erhalten.
 
@@ -18,7 +18,7 @@ Unter **Erweitert** findest du die Mitschrift des klassischen KI-Assistenten, de
 | 🔔 Benachrichtigungen & Ansagen | 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`) · 📢 Ansagen auf Echo & Benutzernamen (`announce`) · 🔊 Vorlesen (Stimme & Lautsprecher) (`read_aloud`) |
 | 🚪 Türassistent | 🔔 Klingeln, Betriebsart und autonomer Dialog (`doorbell`) · 🤖 Klassischer KI-Assistent an der Station (`door_assistant`) · 💬 Eigener autonomer Gesprächsablauf (`door_dialog`) |
 | 💬 Messenger | ✈️ Telegram (eigenes Konto) (`telegram`) · 🟢 WhatsApp (gekoppeltes Gerät) (`whatsapp`) · 💬 Signal (neue Nummer oder gekoppeltes Gerät) (`signal`) · 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`) · 🎮 Discord (eigener Bot) (`discord`) · 🧒 Kinder-Messenger (`child_messenger`) · ⌚ Xplora-Freigaben (`xplora_access`) |
-| 📞 Telefon | ☎️ Festnetz (FRITZ!Box über die App Telefon) (`phone`) |
+| 📞 Telefon | ☎️ Festnetz (FRITZ!Box über die App Telefon) (`phone`) · 🤵 Telefon-Türsteher (`phone_guard`, nur mit Festnetz) |
 | 🌍 Freunde & Fernzugriff | 🌐 Fernverbindung & Raum-Code (für Fortgeschrittene) (`remote`) |
 | 🤖 KI & Mitschrift | 📝 Transkription (Untertitel & Sprachnachrichten) (`transcription`) · 🤖 KI-Assistent (Zusammenfassung & Protokolle) (`ai`) · 📅 Wochenrückblick (`weekly_review`) |
 | 🔒 Datenschutz & Statistik | 🛡️ Datenschutz & Speicherdauer (`privacy`) · 📊 Anrufbuch & Statistik (`statistics`) |
@@ -538,6 +538,17 @@ Die App **Telefon (ChatAssistant)** meldet sich als IP-Telefon an der FRITZ!Box 
 | **CardDAV-URL (ohne FRITZ!Box)** (`carddav_url`) | Leer | Legt die Adresse eines CardDAV-Adressbuchs für die Kontaktsuche fest, auch ohne FRITZ!Box-Telefonbuch. |
 | **CardDAV-Benutzer / E-Mail** (`carddav_user`) | Leer | Benutzername oder E-Mail für das CardDAV-Konto. |
 | **CardDAV-Passwort / App-Passwort** (`carddav_password`) | Leer | Kennwort oder vom CardDAV-Anbieter verlangtes App-Passwort. Leer behält das gespeicherte Kennwort. |
+
+### 🤵 Telefon-Türsteher (`phone_guard`)
+
+Erscheint, sobald das Festnetz eingeschaltet ist. Nimmt Anrufe an, die niemand annimmt, und schickt dir eine Zusammenfassung. **Prüfe vorher selbst, ob du das rechtlich verwenden darfst.** [Ablauf und Hinweise](Festnetz-ueber-die-FRITZBox#telefon-türsteher)
+
+| Option | Standard | Wirkung |
+|---|---|---|
+| **Telefon-Türsteher verwenden** (`enabled`) | Aus | Lässt sich erst nach der Bestätigung einschalten. Die Telefon-App muss auf demselben Home Assistant laufen. |
+| **Assistent** (`pipeline`) | Leer | Assist-Pipeline auf Deutsch oder Englisch mit Spracherkennung, Stimme und einer KI ohne Gerätesteuerung. 🌍 Bei Cloud-Diensten geht das Gesprochene an deren Anbieter. |
+| **Nimmt an nach (Sekunden)** (`delay`) | 25 | 10 bis 60 Sekunden. |
+| **Ich habe die Hinweise gelesen …** (`confirmed`) | Aus | Zum ersten Einschalten nötig. |
 
 ## 20. 🌐 Fernverbindung & Raum-Code (für Fortgeschrittene) (`remote`)
 
