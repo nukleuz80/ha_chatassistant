@@ -14673,6 +14673,7 @@ class ChatAssistantCard extends HTMLElement {
         }
         this._rt?.setAreas(event.areas);
         if (this._roomId && !this._roomClient) this._initRoomClient();
+        if (event.phone_enabled) this._phoneInit();
         break;
 
       case 'init_info':
@@ -23069,7 +23070,7 @@ class ChatAssistantCard extends HTMLElement {
     // Conference, ring all and the baby monitor start here too.
     if (this._may('chat', 'calls', 'babyphone')) {
       const only = !this._may('chat', 'calls');
-      tabs.push({ id: 'stations', el: 'tabStations', icon: only ? 'mdi:baby-face-outline' : 'mdi:phone-outline', label: only ? caT('Babyphone') : caT('Chat') });
+      tabs.push({ id: 'stations', el: 'tabStations', icon: only ? 'mdi:baby-face-outline' : this._may('calls') ? 'mdi:phone-outline' : 'mdi:chat-outline', label: only ? caT('Babyphone') : caT('Chat') });
     }
     if (this._may('history')) tabs.push(
       { id: 'transcripts', el: 'tabTranscripts', icon: 'mdi:text-box-multiple-outline', label: txCount ? caT('Protokolle ({0})', txCount) : caT('Protokolle'), count: txCount },
@@ -23906,6 +23907,8 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _friendsHtml(friends) {
+    // Only who may call can invite somebody.
+    if (!friends.length && !this._may('calls')) return '';
     const roomRows = (this._may('calls') ? this._roomFriends() : []).map((f) => this._roomFriendHtml(f)).join('');
     const rows = roomRows + friends.map((s) => {
       const st = this._stationState(s);
