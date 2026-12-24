@@ -59,6 +59,7 @@ from .const import (
     CONF_NOTIFY_SERVICE,
     CONF_PHONE_AMI_PORT,
     CONF_PHONE_ENABLED,
+    CONF_PHONE_GUARD,
     CONF_PHONE_HOST,
     CONF_PHONE_SECRET,
     CONF_PHONE_WS_PORT,
@@ -652,6 +653,7 @@ _MENUS = {
         "doors",
         "messengers",
         "phone",
+        "phone_guard",
         "remote",
         "intelligence",
         "data_privacy",
@@ -974,7 +976,12 @@ class ChatAssistantOptionsFlow(
             )
         return self.async_show_menu(
             step_id="init",
-            menu_options=_MENUS["init"],
+            menu_options=[
+                option
+                for option in _MENUS["init"]
+                if option != "phone_guard"
+                or self.config_entry.options.get(CONF_PHONE_ENABLED)
+            ],
             description_placeholders=self._menu_status(),
         )
 
@@ -1010,6 +1017,9 @@ class ChatAssistantOptionsFlow(
             },
             "phone": {
                 "phone": current.get(CONF_PHONE_ENABLED),
+            },
+            "phone_guard": {
+                "phone_guard": (current.get(CONF_PHONE_GUARD) or {}).get("enabled"),
             },
             "remote": {
                 "remote": current.get(CONF_REMOTE_ENABLED),

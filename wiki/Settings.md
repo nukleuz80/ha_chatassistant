@@ -6,7 +6,7 @@ Find all settings pages under **Settings → Devices & services → ChatAssistan
 
 ## Main menu
 
-Select one of the eight sections by its icon, then a page. **Phone** and **Friends & remote access** open forms directly. ✅ means enabled or configured, – means off or unconfigured.
+Select one of the eight sections by its icon, then a page. **Phone**, **Phone doorman** and **Friends & remote access** open forms directly. ✅ means enabled or configured, – means off or unconfigured.
 
 **↩ Back** in a submenu returns to the main menu. On forms the switch defaults to off. Turn it on to stay in the menu after saving. With the switch off, saving closes the dialog. Complete any required steps such as Telegram sign-in first. **🏁 Done** closes the dialog and keeps all saved changes.
 
@@ -18,7 +18,7 @@ Expand **Advanced** for classic AI assistant transcripts, the conference announc
 | 🔔 Notifications & announcements | 📱 Push to phones (with reply buttons) (`push`) · 📢 Echo announcements & user names (`announce`) · 🔊 Read aloud (voice & speakers) (`read_aloud`) |
 | 🚪 Door assistant | 🔔 Doorbells, operating mode and autonomous dialogue (`doorbell`) · 🤖 Classic AI assistant at the station (`door_assistant`) · 💬 Custom autonomous conversation (`door_dialog`) |
 | 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · 🧒 Child messenger (`child_messenger`) · ⌚ Xplora sharing (`xplora_access`) |
-| 📞 Phone | ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`) |
+| 📞 Phone | ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`) · 🤵 Phone doorman (`phone_guard`, only with the landline) |
 | 🌍 Friends & remote access | 🌐 Remote connection & room code (advanced) (`remote`) |
 | 🤖 AI & transcription | 📝 Transcription (captions & voice messages) (`transcription`) · 🤖 AI assistant (summaries & protocols) (`ai`) · 📅 Weekly review (`weekly_review`) |
 | 🔒 Privacy & statistics | 🛡️ Privacy & data retention (`privacy`) · 📊 Call log & statistics (`statistics`) |
@@ -538,6 +538,17 @@ The **Telefon (ChatAssistant)** app registers with the FRITZ!Box as an IP phone.
 | **CardDAV URL (without FRITZ!Box)** (`carddav_url`) | Empty | Sets the URL of a CardDAV address book for contact search, including when no FRITZ!Box phone book is configured. |
 | **CardDAV user / email** (`carddav_user`) | Empty | Username or email address for the CardDAV account. |
 | **CardDAV password / app password** (`carddav_password`) | Empty | Password or app-specific password required by the CardDAV provider. Empty retains the saved password. |
+
+### 🤵 Phone doorman (`phone_guard`)
+
+Appears once the landline is switched on. Takes calls nobody answers and sends you a summary. **Check yourself first whether you may legally use it.** [How it works and notes](Landline-via-FRITZBox#phone-doorman)
+
+| Option | Default | Effect |
+|---|---|---|
+| **Use the phone doorman** (`enabled`) | Off | Can only be switched on after confirming the notes. The phone app must run on the same Home Assistant. |
+| **Assistant** (`pipeline`) | Empty | Assist pipeline in German or English with speech recognition, a voice and an AI without device control. 🌍 With cloud services, what callers say goes to their providers. |
+| **Takes the call after (seconds)** (`delay`) | 25 | 10 to 60 seconds. |
+| **I have read the notes …** (`confirmed`) | Off | Needed the first time you switch it on. |
 
 ## 20. 🌐 Remote connection & room code (advanced) (`remote`)
 

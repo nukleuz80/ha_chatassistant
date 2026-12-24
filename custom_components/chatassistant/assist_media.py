@@ -149,36 +149,48 @@ async def _read(peer: socket.socket, size: int) -> bytes:
     return bytes(data)
 
 
-async def echo_call(keypad: Keypad, action: Action) -> None:
+async def open_media(channel: str, action: Action) -> socket.socket | None:
     """Give one local AMI channel a single-use AudioSocket media session."""
     loop = asyncio.get_running_loop()
     token = uuid4()
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        listener.setblocking(False)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        port = listener.getsockname()[1]
+        async with asyncio.timeout(3):
+            result = await action(
+                {
+                    "Action": "Setvar",
+                    "Channel": channel,
+                    "Variable": "CA_MEDIA",
+                    "Value": f"{token},127.0.0.1:{port}",
+                }
+            )
+            if result.get("Response") != "Success":
+                return None
+            peer, _ = await loop.sock_accept(listener)
+    try:
+        peer.setblocking(False)
+        async with asyncio.timeout(2):
+            if await _read(peer, 3) == b"\x01\x00\x10" and hmac.compare_digest(
+                await _read(peer, 16), token.bytes
+            ):
+                return peer
+    except BaseException:
+        peer.close()
+        raise
+    peer.close()
+    return None
+
+
+async def echo_call(keypad: Keypad, action: Action) -> None:
+    """Answer the internal extension *44."""
     try:
         async with asyncio.timeout(CALL_SECONDS):
-            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-                listener.setblocking(False)
-                listener.bind(("127.0.0.1", 0))
-                listener.listen(1)
-                port = listener.getsockname()[1]
-                async with asyncio.timeout(3):
-                    result = await action(
-                        {
-                            "Action": "Setvar",
-                            "Channel": keypad.channel,
-                            "Variable": "CA_MEDIA",
-                            "Value": f"{token},127.0.0.1:{port}",
-                        }
-                    )
-                    if result.get("Response") != "Success":
-                        return
-                    peer, _ = await loop.sock_accept(listener)
+            if (peer := await open_media(keypad.channel, action)) is None:
+                return
             with peer:
-                peer.setblocking(False)
-                async with asyncio.timeout(2):
-                    if await _read(peer, 3) != b"\x01\x00\x10":
-                        return
-                    if not hmac.compare_digest(await _read(peer, 16), token.bytes):
-                        return
                 hass = async_get_hass()
                 pipeline = _phone_pipeline(hass)
                 if pipeline is None:
@@ -238,6 +250,39 @@ def _local_agent(hass: HomeAssistant, pipeline: Pipeline) -> OllamaConversationE
     ):
         raise ValueError
     return agent
+
+
+def local_pipeline(hass: HomeAssistant, pipeline: Pipeline) -> bool:
+    """True only if speech, voice and AI are known to stay in the home network."""
+    from homeassistant.components.tts.const import DATA_COMPONENT
+
+    registry = er.async_get(hass)
+    try:
+        _local_agent(hass, pipeline)
+        return all(
+            getattr(registry.async_get(entity or ""), "platform", None) == "wyoming"
+            and _local(engine.service.host)
+            for entity, engine in (
+                (
+                    pipeline.stt_engine,
+                    cast(
+                        "WyomingSttProvider",
+                        stt.async_get_speech_to_text_entity(
+                            hass, pipeline.stt_engine or ""
+                        ),
+                    ),
+                ),
+                (
+                    pipeline.tts_engine,
+                    cast(
+                        "WyomingTtsProvider",
+                        hass.data[DATA_COMPONENT].get_entity(pipeline.tts_engine or ""),
+                    ),
+                ),
+            )
+        )
+    except (AttributeError, KeyError, ValueError):
+        return False
 
 
 async def _frames(peer: socket.socket) -> AsyncIterator[bytes]:

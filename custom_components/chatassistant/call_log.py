@@ -464,6 +464,7 @@ class CallLog:
             "talk_s": round(now - answered, 1) if answered is not None else 0,
             "transcript_file": call.transcript_filename or None,
             "transcript_lines": call.transcript_lines,
+            **({"summary": call.summary} if call.summary else {}),
         }
         self._records.insert(0, record)
         self.prune(now)

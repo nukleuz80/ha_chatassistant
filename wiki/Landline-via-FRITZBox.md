@@ -70,6 +70,38 @@ FRITZ!Box and CardDAV share a limit of 5,000 contacts.
 
 - **Missed calls.** The **Phone** tab counts missed calls from the last seven days at most. Opening it clears the count across all devices using your profile.
 
+## Phone doorman
+
+If nobody answers, an assistant can take the call. It asks the caller for their name and reason and sends you a short summary. It is off by default.
+
+> ⚖️ **Before you switch it on, check yourself whether you may use this where you live.** In Germany, secretly recording calls is a crime (§ 201 StGB). That is why the doorman always says first what happens, and ChatAssistant stores no sound. We cannot judge whether that is enough in your case. This page is not legal advice.
+
+**How a call works**
+
+1. First, all cards and phones ring as usual.
+2. After 25 seconds without an answer, the assistant takes the call. It says that it is an automatic assistant, that what is said is turned into text and passed on, and that callers can simply hang up.
+3. It listens only after the tone. Anything said earlier is not processed.
+4. If the name or reason is missing, it asks once more. The call ends after a little over two minutes at the latest.
+5. You get a push with the summary and a button to call back. The call log shows the call as missed, together with the summary.
+
+Obvious advertising is ended politely. It appears only in the call log, without a push. When in doubt, you get the message. The AI can be wrong, so do not rely on the summary alone for important calls.
+
+**Setup**
+
+1. Install the current version of the app **Telefon (ChatAssistant)**. It must run on the same Home Assistant (address `127.0.0.1`).
+2. Under **Settings → Voice assistants**, create an assistant in German or English with speech recognition, a voice and an AI. The AI must **not control devices**.
+3. Open the ChatAssistant options, then **🤵 Phone doorman**. Choose the assistant, read the notes and confirm them.
+4. Call yourself once from a number that is not in the phone book and listen to the announcement.
+
+**Good to know**
+
+- Numbers from the phone book always just ring. A name sent by a SIP provider does not count, because callers can choose it freely.
+- If speech recognition, voice or AI are not known to run in your home, what callers say goes to that service. The announcement then says so.
+- Once the assistant takes the call, all other phones stop ringing. The caller pays as with an answering machine.
+- If the FRITZ!Box has its own answering machine, set it to a longer time. Otherwise it is faster.
+- It takes one call at a time and at most 20 in 24 hours. If no voice is available, the phone simply keeps ringing.
+- You only get the push if phones are selected and missed calls are enabled under **📱 Push to phones**. With anonymous notifications, it contains neither number nor reason.
+
 ## Internal Assist extension (`*44`)
 
 [Set up and test the extension step by step](Assist-Extension) with SIP account settings, troubleshooting and a checklist.

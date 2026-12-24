@@ -411,7 +411,7 @@ Das Ereignis meldet Anrufe und Verbindungsprobleme. Ist die Telefon-App über AM
 
 | Feld | Werte / Beispiel |
 | :--- | :--- |
-| `action` | `incoming`, `outgoing`, `answered`, `ended`, `hold`, `unhold`, `transferred`, `transferred_in`, `fritz_unreachable`, `fritz_recovered`, `ami_unreachable`, `ami_recovered` |
+| `action` | `incoming`, `outgoing`, `answered`, `ended`, `hold`, `unhold`, `transferred`, `transferred_in`, `assistant`, `fritz_unreachable`, `fritz_recovered`, `ami_unreachable`, `ami_recovered` |
 | `direction` | `in` oder `out` |
 | `number` | Rufnummer |
 | `name` | Kontaktname (aus FRITZ!Box-Telefonbuch bzw. Caller-ID) |

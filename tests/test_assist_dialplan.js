@@ -30,7 +30,7 @@ function render(options) {
 
 test('Both trunks keep ringing cards and only the authenticated SIP account enters *44', () => {
   const [normal, accounts] = render({});
-  assert.doesNotMatch(normal + accounts, /ca-assist|caassist|AudioSocket/);
+  assert.doesNotMatch(normal + accounts, /ca-assist|caassist|CAAssist/);
   const [plan, sip] = render({assist_enabled: true, assist_password: 'b'.repeat(24)});
   assert.equal(plan.split('[ca-assist]')[0].trim(), normal.trim());
   for (const line of ['from-line1', 'from-line2']) {
@@ -48,6 +48,20 @@ test('Both trunks keep ringing cards and only the authenticated SIP account ente
 test('Assist stays locked with missing credentials, exposed AMI or verbose logging', () => {
   for (const override of [{assist_password: ''}, {listen_lan: true}, {debug: true}]) {
     const files = render({assist_enabled: true, assist_password: 'b'.repeat(24), ...override});
-    assert.doesNotMatch(files.join(''), /ca-assist|caassist|AudioSocket/);
+    assert.doesNotMatch(files.join(''), /ca-assist|caassist|CAAssist/);
   }
+});
+
+test('The doorman is asked only when switched on and takes only unanswered calls', () => {
+  const [plan] = render({});
+  const ring = plan.split('[from-fritz]')[1].split('\n\n')[0];
+  // Off: straight to the usual ringing, before anything waits
+  assert.match(ring, /GotoIf\(\$\["\$\{DB\(ca\/guard\)\}" != "1"\]\?look\)[\s\S]*Wait\(/);
+  assert.doesNotMatch(ring, /AudioSocket|Answer\(/);
+  const guard = plan.split('[ca-guard]')[1].split('\n\n')[0];
+  const [wait, take] = guard.split('exten => take,1,');
+  assert.match(wait, /Dial\(\$\{DIALS\},\$\{LEFT\}/);
+  assert.doesNotMatch(wait, /AudioSocket|Answer\(/);
+  // Refused or no reply: rings on, and only then answer
+  assert.match(take, /"\$\{CA_MEDIA\}" = "-"\]\?from-fritz,ring,plain\)[\s\S]*TIMEOUT\(absolute\)=150[\s\S]*Answer\(\)[\s\S]*AudioSocket\(/);
 });

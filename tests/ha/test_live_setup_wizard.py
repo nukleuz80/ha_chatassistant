@@ -102,6 +102,9 @@ def test_german_uses_du_and_no_jargon_titles() -> None:
     for key in ("who", "whom", "wait", "service", "signature", "drop",
                 "liability", "help", "retry", "consent", "message", "record"):
         assert translations["common"].pop(f"dialog_{key}")
+    # So does the phone doorman towards callers.
+    for key in ("notice", "online", "start", "again", "more", "bye", "sales"):
+        assert translations["common"].pop(f"phone_guard_say_{key}")
     text = json.dumps(translations, ensure_ascii=False)
     assert not re.search(r"\b(Sie|Ihre?[mnrs]?|Ihnen)\b", text)
     assert "Multi-Provider Federation" not in text

@@ -424,6 +424,44 @@ class PushNotifier:
                 urgent=False,
             )
 
+    @callback
+    def phone_guard(self, call: PhoneCall) -> None:
+        """The doorman took a call: who it was and what about."""
+        if not self.enabled or PUSH_EVENT_MISSED not in self.events:
+            return
+        when = time.strftime("%H:%M", time.localtime(call.started))
+        actions: list[dict[str, Any]] = []
+        if self._manager.anonymize_notifications:
+            title = home_text(self._hass, "push_private_missed")
+            message = home_text(self._hass, "push_landline_missed", time=when)
+        else:
+            title = f"☎️ {home_text(self._hass, 'phone_guard_call', name=call.label)}"
+            # The quotes also keep words like "clear_notification" from being
+            # read as a command by the Android app.
+            message = f"„{call.summary}“"
+            if call.number:
+                back = f"{CARD_DASHBOARD_PATH}?ca_dial={quote(call.number)}"
+                actions.append(
+                    {
+                        "action": "URI",
+                        "title": f"☎️ {home_text(self._hass, 'push_call_back')}",
+                        "uri": back,
+                    }
+                )
+        # Any other action only closes the message
+        actions.append(
+            {
+                "action": "CHATASSISTANT_IGNORE",
+                "title": home_text(self._hass, "phone_guard_ignore"),
+            }
+        )
+        for phone in phone_targets(self._hass):
+            if phone.service in self.targets:
+                self._send(
+                    phone, title=title, message=message,
+                    tag=f"phone_missed_{call.key}", actions=actions, urgent=False,
+                )
+
     # ------------------------------------------------------------ door sign
     @callback
     def door_sign_ringing(self, key: str, name: str, stations: set[str]) -> None:
