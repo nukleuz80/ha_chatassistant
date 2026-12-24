@@ -269,15 +269,15 @@ Ideen, was ChatAssistant einmalig macht. Empfehlung für den Marketingstart: 1 u
 | Nr. | Idee | Beschreibung | Status |
 | :--- | :--- | :--- | :--- |
 | 1 | **Das Haus als Chat-Partner** | Im Familienchat (WhatsApp/Signal/Telegram/Xplora-Uhr) fragen „Ist die Haustür zu?“ oder „Licht im Kinderzimmer aus“, HA antwortet direkt dort | 💡 Idee |
-| 2 | **Kinderuhr als Familienmitglied** | „Bin da“ auf der Uhr: Echo begrüßt, Eltern bekommen Meldung im Chat; fehlt sie bis zur erwarteten Zeit, sanfte Rückfrage | 💡 Idee |
+| 2 | **Kinderuhr als Familienmitglied** | „Bin da“ auf der Uhr: Echo begrüßt, Eltern bekommen Meldung im Chat; fehlt sie bis zur erwarteten Zeit, sanfte Rückfrage | ✅ Erledigt `v3.0.0-beta.6` |
 | 3 | **Eine Nachricht, der richtige Kanal** | „Sag den Kindern, Essen ist fertig“ landet je nach Anwesenheit und Ruhezeit auf Echo, Uhr, Handy oder Fire TV | 💡 Idee |
 | 4 | **Haus-zu-Haus-Netz ausbauen** | Klingel bei Oma klingelt mit durch, gemeinsame Einkaufslisten über Häuser hinweg, Notfall-Knopf für ältere Angehörige | 💡 Idee |
 | 5 | **Gesprächsgedächtnis** | Fragen an Protokolle und Chats („Was hat der Handwerker gesagt?“), Termine/Aufgaben auf Wunsch nach Brainstorm oder Kalender. Fragen über alle Protokolle: Antwort mit Verweis auf das Protokoll, nur eigene, ab Werk aus (Yogurt-Recherche 24.12.) | 💡 Idee |
 | 6 | **Sprachnachricht ohne Handy** | Am Echo „Schick Papa eine Sprachnachricht“ → echte WhatsApp-/Signal-Sprachnachricht; Antworten liest das Echo vor | 💡 Idee |
 | 7 | **Familien-Tagesrückblick** | Abends Zusammenfassung im Chat: wer wann zu Hause war, verpasste Anrufe, offene Uhr-Nachrichten, Klingeln | 💡 Idee |
 | 8 | **Alles lokal (Marketing)** | Chats, Anrufe und Protokolle bleiben im eigenen HA – als Verkaufsargument für Familien herausstellen | 💡 Idee |
-| 9 | **Freunde-QR: Scanner für alle Browser** | Eingebaute Scan-Bibliothek (z. B. jsQR) als Rückfall ohne BarcodeDetector, damit „QR-Code scannen“ auch auf iPhone/iPad/PC erscheint; zusätzlich Code per Bild-Upload (Foto/Screenshot) einlesen (17.12., Maintainer) | 💡 Idee |
-| 10 | **Freunde-QR als Link** | QR-Code enthält einen Link, der beim Freund die HA-App direkt in „Einladung annehmen“ mit vorausgefülltem Code öffnet (iPhone-Kamera reicht) | 💡 Idee |
+| 9 | **Freunde-QR: Scanner für alle Browser** | Eingebaute Scan-Bibliothek (z. B. jsQR) als Rückfall ohne BarcodeDetector, damit „QR-Code scannen“ auch auf iPhone/iPad/PC erscheint; zusätzlich Code per Bild-Upload (Foto/Screenshot) einlesen (17.12., Maintainer) | ✅ Erledigt `v3.0.0-beta.4` |
+| 10 | **Freunde-QR als Link** | QR-Code enthält einen Link, der beim Freund die HA-App direkt in „Einladung annehmen“ mit vorausgefülltem Code öffnet (iPhone-Kamera reicht) | ✅ Erledigt `v3.0.0-beta.4` |
 
 ---
 
@@ -358,8 +358,8 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | F3 | **P1 – Messenger** | 2027 · E2 | **Bearbeiten** | „bearbeitet“ anzeigen, eigene Nachrichten bearbeiten | ✅ Erledigt `v2.68.0` |
 | F4 | **P1 – Messenger** | 2027 · E2 | **Für alle löschen** | Löschen für alle + gelöschte Nachrichten anzeigen | ✅ Erledigt `v2.68.0` |
 | F5 | **P1 – Messenger** | 2027 · E2 | **Weiterleiten** | Nativ, soweit unterstützt; zwischen Messengern als neues Senden | ✅ Erledigt `v2.70.0` |
-| F6 | **P1 – Messenger** | 2027 · E3 | **Globale Suche** | Über alle Chats und Messenger, Reiter Nachrichten/Medien/Links/Dokumente, Suchwort markiert, Sprung zur Stelle. Einzelchat- und Archivsuche gibt es schon; Abnahme: eine Suche liefert Treffer aus mehreren Chats und Messengern, filtert nach Typ und springt zur Fundstelle | 🟡 Geplant |
-| F7 | **P1 – Messenger** | 2027 · E3 | **Chat-Info-Seite** | Reiter Info, Medien, Dokumente, Links, Mitglieder; Stummschalten, Anpinnen. Abnahme: bündelt vorhandene Galerien, Stummschalten und Anpinnen; Mitglieder dort, wo das Modul sie liefert | 🟡 Geplant |
+| F6 | **P1 – Messenger** | 2027 · E3 | **Globale Suche** | Über alle Chats und Messenger, Reiter Nachrichten/Medien/Links/Dokumente, Suchwort markiert, Sprung zur Stelle. Einzelchat- und Archivsuche gibt es schon; Abnahme: eine Suche liefert Treffer aus mehreren Chats und Messengern, filtert nach Typ und springt zur Fundstelle | ✅ Erledigt `v2.76.0-beta.2` |
+| F7 | **P1 – Messenger** | 2027 · E3 | **Chat-Info-Seite** | Reiter Info, Medien, Dokumente, Links, Mitglieder; Stummschalten, Anpinnen. Abnahme: bündelt vorhandene Galerien, Stummschalten und Anpinnen; Mitglieder dort, wo das Modul sie liefert | ✅ Erledigt `v2.76.0-beta.2` |
 | F8 | **P2 – Messenger** | 2027 · E4 | **Emoji-Auswahl** | Emoji-Picker im Eingabefeld | ✅ Erledigt `v2.73.0` |
 | F9 | **P2 – Messenger** | 2027 · E4 | **@Erwähnungen** | In Gruppen erwähnen und Erwähnungen hervorheben | ✅ Erledigt `v2.73.0` |
 | F10 | **P2 – Messenger** | 2027 · E4 | **Entwürfe** | Entwurf pro Chat behalten | ✅ Erledigt `v2.73.0` |
@@ -367,9 +367,9 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | F12 | **P2 – Messenger** | 2027 · E3 | **Markierte Nachrichten** | Stern setzen, Liste aller markierten (lokal, wo das Netz es nicht kennt) | ✅ Erledigt `v2.74.0` |
 | F13 | **P2 – Messenger** | 2027 · E4 | **Linkvorschau** | Beim Senden/Empfangen, lokal abgerufen, abschaltbar | ✅ Erledigt `v2.75.0` |
 | F14 | **P2 – Messenger** | 2027 · E5 | **Standort** | Senden/anzeigen, HA-Zonen („bin zu Hause“) | ✅ Erledigt `v2.73.0` |
-| F15 | **P3 – Messenger** | 2027 · E5 | **Kontakt teilen** | vCard aus dem Telefonbuch | 🟠 Backend+Karte `v2.76.0-beta.2` |
+| F15 | **P3 – Messenger** | 2027 · E5 | **Kontakt teilen** | vCard aus dem Telefonbuch | ✅ Erledigt `v2.76.0-beta.2` |
 | F16 | **P3 – Messenger** | 2027 · E5 | **Umfragen** | Erstellen/abstimmen, soweit unterstützt; Discord-Apps dürfen nicht abstimmen | ✅ Erledigt `v2.76.0-beta.2` |
-| F17 | **P3 – Messenger** | 2027 · E5 | **Sticker & GIF** | Senden, nicht nur anzeigen | 🟠 Backend+Karte `v2.76.0-beta.2` |
+| F17 | **P3 – Messenger** | 2027 · E5 | **Sticker & GIF** | Senden, nicht nur anzeigen | ✅ Erledigt `v2.76.0-beta.2` |
 | F18 | **P3 – Messenger** | 2027 · E6 | **Gruppen verwalten** | Mitglieder, Admin, Beschreibung | ✅ Erledigt `v2.76.0-beta.2` |
 | F19 | **P3 – Messenger** | 2027 · E6 | **Mehrfachauswahl** | Mehrere Nachrichten löschen/weiterleiten/kopieren | 🟠 Backend `v2.76.0-beta.2`, Karte offen |
 | F20 | **P4 – Messenger** | 2027 · E7 | **Selbstlöschend / einmal ansehen** | Wo das Netz es kann | 🟠 Backend `v2.76.0-beta.2`, Karte offen |
@@ -626,7 +626,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Wichtig** | USP: Messenger per Sprache (Assist/Alexa) – nach Babyphone (#478) | Integration + Karte | ✅ Erledigt `v1.0.0-rc.19` (erste Stufe) |
 | **P2 – Wichtig** | USP: Haus-Durchsage mit gesammelten Antworten – nach Babyphone (#479) | Integration + Karte | ✅ Erledigt `v1.0.0-rc.19` (erste Stufe) |
 | **P2 – Wichtig** | USP: Haus mit Gedächtnis (durchsuchbare Protokolle, Fragen per Assist, Abendzusammenfassung) – nach Babyphone (#480) | Integration + Karte | ✅ Erledigt `v1.0.0-rc.19` (erste Stufe) |
-| **P3 – Idee** | Babyphone Server-Modus: eigene App (ffmpeg + ai-edge-litert + YAMNet + Klassifikator aus #472) am Kamerastream, ohne Tablet; nicht in der Integration, da keine musl-Wheels für HA OS | App/Integration | 💡 Idee |
+| **P3 – Idee** | Babyphone Server-Modus: eigene App (ffmpeg + ai-edge-litert + YAMNet + Klassifikator aus #472) am Kamerastream, ohne Tablet; nicht in der Integration, da keine musl-Wheels für HA OS | App/Integration | ✅ Erledigt `v1.0.0-rc.23` |
 | **P3 – Idee** | Dienst für Festnetz-Anrufe per Service Call: Nummer wählen, Leitung wählbar (lokale FRITZ!Box oder direkt sipgate.de), optional Ansage per TTS, Antwort per Tastendruck als Rückgabe/Event (Idee 21.12.) | Integration/Telefon-App | 💡 Idee |
 | **P3 – Idee** | Geräuschwächter: Baby, Hund, Katze, Alarm parallel erkennen (#468) | Integration/Karte | ✅ Erledigt `v1.0.0-rc.18` |
 | **P2 – UI** | Kamera-/Klingel-Ansicht in Gruppen aufräumen (#469) | Karte | ✅ Erledigt `v1.0.0-rc.18` |

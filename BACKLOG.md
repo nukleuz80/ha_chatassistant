@@ -263,15 +263,15 @@ Ideas for what makes ChatAssistant unique. Recommended for the marketing launch:
 | No. | Idea | Description | Status |
 | :--- | :--- | :--- | :--- |
 | 1 | **The house as a chat partner** | Ask in the family chat (WhatsApp/Signal/Telegram/Xplora watch) "Is the front door locked?" or "Kids' room light off", HA answers right there | 💡 Idea |
-| 2 | **Kids' watch as a family member** | "I'm home" on the watch: Echo greets, parents get a chat message; if it doesn't arrive by the expected time, a gentle check-in | 💡 Idea |
+| 2 | **Kids' watch as a family member** | "I'm home" on the watch: Echo greets, parents get a chat message; if it doesn't arrive by the expected time, a gentle check-in | ✅ Done `v3.0.0-beta.6` |
 | 3 | **One message, the right channel** | "Tell the kids dinner is ready" goes to Echo, watch, phone or Fire TV depending on presence and quiet hours | 💡 Idea |
 | 4 | **Grow the house-to-house network** | Grandma's doorbell rings through, shared shopping lists across homes, emergency button for elderly relatives | 💡 Idea |
 | 5 | **Conversation memory** | Ask about transcripts and chats ("What did the plumber say?"), send dates/tasks to Brainstorm or the calendar on request. Questions across all transcripts: answers link to the transcript, own ones only, off by default (Yogurt research 24 Dec) | 💡 Idea |
 | 6 | **Voice message without a phone** | Say "Send Dad a voice message" to an Echo → real WhatsApp/Signal voice message; replies are read aloud | 💡 Idea |
 | 7 | **Family daily recap** | Evening summary in the chat: who was home when, missed calls, unread watch messages, doorbell rings | 💡 Idea |
 | 8 | **Everything local (marketing)** | Chats, calls and transcripts stay in your own HA – highlight as a selling point for families | 💡 Idea |
-| 9 | **Friend QR: scanner in every browser** | Bundled scan library (e.g. jsQR) as a fallback without BarcodeDetector, so "Scan QR code" also shows on iPhone/iPad/PC; also read the code from an uploaded image (photo/screenshot) (12/17, Maintainer) | 💡 Idea |
-| 10 | **Friend QR as a link** | The QR code holds a link that opens the friend's HA app directly in "Accept invitation" with the code filled in (iPhone camera is enough) | 💡 Idea |
+| 9 | **Friend QR: scanner in every browser** | Bundled scan library (e.g. jsQR) as a fallback without BarcodeDetector, so "Scan QR code" also shows on iPhone/iPad/PC; also read the code from an uploaded image (photo/screenshot) (12/17, Maintainer) | ✅ Done `v3.0.0-beta.4` |
+| 10 | **Friend QR as a link** | The QR code holds a link that opens the friend's HA app directly in "Accept invitation" with the code filled in (iPhone camera is enough) | ✅ Done `v3.0.0-beta.4` |
 
 ---
 
@@ -352,8 +352,8 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | F3 | **P1 – Messenger** | 2027 · E2 | **Edit** | Show “edited”, edit own messages | ✅ Done `v2.68.0` |
 | F4 | **P1 – Messenger** | 2027 · E2 | **Delete for everyone** | Delete for all + show deleted messages | ✅ Done `v2.68.0` |
 | F5 | **P1 – Messenger** | 2027 · E2 | **Forward** | Native where supported; across messengers as a new send | ✅ Done `v2.70.0` |
-| F6 | **P1 – Messenger** | 2027 · E3 | **Global search** | Across all chats and messengers, tabs messages/media/links/documents, term highlighted, jump to position. Single-chat and archive search exist; acceptance: one search returns hits from several chats and messengers, filters by type and jumps to the spot | 🟡 Planned |
-| F7 | **P1 – Messenger** | 2027 · E3 | **Chat info page** | Tabs info, media, documents, links, members; mute, pin. Acceptance: bundles existing galleries, mute and pin; members where the module provides them | 🟡 Planned |
+| F6 | **P1 – Messenger** | 2027 · E3 | **Global search** | Across all chats and messengers, tabs messages/media/links/documents, term highlighted, jump to position. Single-chat and archive search exist; acceptance: one search returns hits from several chats and messengers, filters by type and jumps to the spot | ✅ Done `v2.76.0-beta.2` |
+| F7 | **P1 – Messenger** | 2027 · E3 | **Chat info page** | Tabs info, media, documents, links, members; mute, pin. Acceptance: bundles existing galleries, mute and pin; members where the module provides them | ✅ Done `v2.76.0-beta.2` |
 | F8 | **P2 – Messenger** | 2027 · E4 | **Emoji picker** | Emoji picker in the composer | ✅ Done `v2.73.0` |
 | F9 | **P2 – Messenger** | 2027 · E4 | **@Mentions** | Mention in groups and highlight mentions | ✅ Done `v2.73.0` |
 | F10 | **P2 – Messenger** | 2027 · E4 | **Drafts** | Keep a draft per chat | ✅ Done `v2.73.0` |
@@ -361,9 +361,9 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | F12 | **P2 – Messenger** | 2027 · E3 | **Starred messages** | Star and list (stored locally where the network lacks it) | ✅ Done `v2.74.0` |
 | F13 | **P2 – Messenger** | 2027 · E4 | **Link preview** | On send/receive, fetched locally, can be turned off | ✅ Done `v2.75.0` |
 | F14 | **P2 – Messenger** | 2027 · E5 | **Location** | Send/show, HA zones (“I’m home”) | ✅ Done `v2.73.0` |
-| F15 | **P3 – Messenger** | 2027 · E5 | **Share contact** | vCard from the phonebook | 🟠 Backend+card `v2.76.0-beta.2` |
+| F15 | **P3 – Messenger** | 2027 · E5 | **Share contact** | vCard from the phonebook | ✅ Done `v2.76.0-beta.2` |
 | F16 | **P3 – Messenger** | 2027 · E5 | **Polls** | Create and vote where supported; Discord apps cannot vote | ✅ Done `v2.76.0-beta.2` |
-| F17 | **P3 – Messenger** | 2027 · E5 | **Stickers & GIFs** | Send, not only display | 🟠 Backend+card `v2.76.0-beta.2` |
+| F17 | **P3 – Messenger** | 2027 · E5 | **Stickers & GIFs** | Send, not only display | ✅ Done `v2.76.0-beta.2` |
 | F18 | **P3 – Messenger** | 2027 · E6 | **Manage groups** | Members, admin, description | ✅ Done `v2.76.0-beta.2` |
 | F19 | **P3 – Messenger** | 2027 · E6 | **Multi-select** | Delete/forward/copy several messages | 🟠 Backend `v2.76.0-beta.2`, card open |
 | F20 | **P4 – Messenger** | 2027 · E7 | **Disappearing / view once** | Where the network supports it | 🟠 Backend `v2.76.0-beta.2`, card open |
@@ -588,7 +588,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Important** | USP: Messenger by voice (Assist/Alexa) – after baby monitor (#478) | Integration + Card | ✅ Done `v1.0.0-rc.19` (first stage) |
 | **P2 – Important** | USP: House announcement with collected replies – after baby monitor (#479) | Integration + Card | ✅ Done `v1.0.0-rc.19` (first stage) |
 | **P2 – Important** | USP: House with memory (searchable transcripts, Assist questions, evening summary) – after baby monitor (#480) | Integration + Card | ✅ Done `v1.0.0-rc.19` (first stage) |
-| **P3 – Idea** | Baby monitor server mode: own app (ffmpeg + ai-edge-litert + YAMNet + classifier from #472) on the camera stream, no tablet needed; not inside the integration (no musl wheels for HA OS) | App/Integration | 💡 Idea |
+| **P3 – Idea** | Baby monitor server mode: own app (ffmpeg + ai-edge-litert + YAMNet + classifier from #472) on the camera stream, no tablet needed; not inside the integration (no musl wheels for HA OS) | App/Integration | ✅ Done `v1.0.0-rc.23` |
 | **P3 – Idea** | Service for landline calls: dial a number, selectable line (local FRITZ!Box or sipgate.de directly), optional TTS message, keypress answer as response/event (idea 12/21) | Integration/Phone app | 💡 Idea |
 | **P3 – Idea** | Sound watcher: detect baby, dog, cat, alarm in parallel (#468) | Integration/Card | ✅ Done `v1.0.0-rc.18` |
 | **P2 – UI** | Tidy up camera/doorbell view into groups (#469) | Card | ✅ Done `v1.0.0-rc.18` |
