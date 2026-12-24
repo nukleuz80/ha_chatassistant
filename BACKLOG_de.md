@@ -700,4 +700,4 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Fehler** | Türklingel Eufy: Ist der Stream vor dem Stoppen schon selbst abgelaufen, startet das Livebild jetzt trotzdem neu | Integration | ✅ Erledigt `v1.0.0-rc.36` |
 | **P2 – Design** | Ansicht am laufenden Babyphone im Stil von Türklingel und Chats: Status, Vorschau, Mikrofonpegel, Geräteliste, runder Stoppknopf (Jan 24.12.) | Karte | ✅ Erledigt `v1.0.0-rc.36` |
 | **P2 – Design** | Babyphone-Ansicht: Erkennungsmodell mit grünem Punkt und Klartext statt nur „YAMNet“, Mikrofonwerte ohne Fragezeichen (Safari meldet nicht alle), Vorschau im Hochformat ohne schwarze Ränder (Jan 24.12.) | Karte | 🔵 In Arbeit |
-| **P2 – Funktion** | Babyphone: Musik zusammen mit dem Bildschirmschoner starten, als Auswahl „Aus / mit dem Babyphone / mit dem Bildschirmschoner“ (Jan 24.12.) | Karte | ⏳ Offen |
+| **P2 – Funktion** | Babyphone: Musik zusammen mit dem Bildschirmschoner starten, als Auswahl „Aus / mit dem Babyphone / mit dem Bildschirmschoner“ (Jan 24.12.) | Karte | 🔵 In Arbeit |

@@ -120,7 +120,7 @@ Unter **Feineinstellungen → Einschlafmusik** wählst du eine von drei Quellen:
 | **Eigene Musik** | Ein Titel oder ein Ordner aus den Medien von Home Assistant | Gerät im Kinderzimmer |
 | **Lautsprecher** | Alles, was der Lautsprecher in Home Assistant abspielen kann, z. B. eine Spotify-Playlist | Gewählter Lautsprecher |
 
-Mit **Mit dem Babyphone starten** beginnt die Musik von selbst. Sonst tippst du im laufenden Babyphone auf **Musik starten**. Die Auswahl merkt sich das Gerät.
+Unter **Musik automatisch starten** wählst du, ob sie **mit dem Babyphone** oder erst **mit dem Bildschirmschoner** beginnt. Tippst du auf den Bildschirm, spielt sie weiter. Ist der Timer abgelaufen oder hast du die Musik gestoppt, bleibt sie aus, bis du den Bildschirmschoner selbst startest. Bei **Aus** tippst du im laufenden Babyphone auf **Musik starten**. Die Auswahl merkt sich das Gerät.
 
 ### Schlaflieder und Klänge
 

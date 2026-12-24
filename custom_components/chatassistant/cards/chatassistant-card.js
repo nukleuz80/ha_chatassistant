@@ -10253,6 +10253,7 @@ function caNightSettings(raw) {
     delay: number(raw?.delay, 0, 3600, 30),
     brightness: number(raw?.brightness, 5, 100, 40),
     music: raw?.music === true,
+    musicSaver: raw?.music !== true && raw?.musicSaver === true,
     source: ['library', 'speaker'].includes(raw?.source) ? raw.source : 'sound',
     sound: Object.hasOwn(CA_SLEEP_SOUNDS, raw?.sound) ? raw.sound : 'box',
     tone: Object.hasOwn(CA_SLEEP_TONES, raw?.tone) ? raw.tone : 'box',
@@ -11146,7 +11147,7 @@ class CaBabyScreensaver {
       return this.selectScene(this.motif.value);
     };
     this.loadScenes();
-    this.start.onclick = () => this.show();
+    this.start.onclick = () => this.show(true);
     this.sky.onclick = () => this.toolbar(this.controls.hidden);
     d.querySelector('[data-back]').onclick = () => this.hide();
     d.querySelector('[data-stop]').onclick = () => d.close();
@@ -11157,6 +11158,8 @@ class CaBabyScreensaver {
     };
     brightness.onchange = save;
     const music = d.querySelector('[data-music]');
+    // After a reconnect, the server still owns the timer of a speaker.
+    this.played = settings.source === 'speaker' && session.speaker !== undefined;
     this.setMusic();
     music.onclick = () => {
       // iOS only resumes audio inside the tap itself.
@@ -11197,6 +11200,7 @@ class CaBabyScreensaver {
     this.message = '';
     const music = new Music(session, settings, (active, message = '') => {
       if (this.musicKey !== own) return; // still fading out after a change
+      this.played ||= active;
       this.message = message;
       panel.querySelector('[data-music]').textContent = active ? caT('Musik stoppen') : caT('Musik starten');
       this.controls.querySelector('[role=status]').textContent = message;
@@ -11374,15 +11378,18 @@ class CaBabyScreensaver {
     this.schedule();
   }
 
-  show() {
+  show(chosen = false) {
     this.showing = true;
     this.pointer = null;
     this.panel.classList.add('sleeping');
     this.toolbar(false);
     void this.draw();
-    // Music set to start with the monitor also starts with the screensaver,
-    // unless it was stopped by hand.
-    if (this.settings.music && !this.musicStopped && !this.music.active) void this.music.play();
+    // By itself, the screensaver starts the music once. After the timer or a stop
+    // by hand, it stays quiet until somebody starts the screensaver.
+    const { music, musicSaver } = this.settings;
+    if ((music || musicSaver) && !this.music.active && (chosen || !this.played && !this.musicStopped)) {
+      void this.toggleMusic(true);
+    }
   }
 
   async draw() {
@@ -12091,7 +12098,11 @@ class CaBabyphone {
             <label>${caT('Helligkeit')}<input type="range" name="brightness" min="5" max="100" value="${night.brightness}"></label>
           </details>
           <details class="night-options"><summary>${caT('Einschlafmusik')}</summary>
-            <label>${caT('Mit dem Babyphone starten')}<input type="checkbox" role="switch" name="music" ${night.music ? 'checked' : ''}></label>
+            <label>${caT('Musik automatisch starten')}<select name="music">
+              ${option('', caT('Aus'), night.music || night.musicSaver ? 'on' : '')}
+              ${option('baby', caT('Mit dem Babyphone'), night.music ? 'baby' : '')}
+              ${option('saver', caT('Mit dem Bildschirmschoner'), night.musicSaver ? 'saver' : '')}
+            </select></label>
             <label>${caT('Quelle')}<select name="source">
               ${option('sound', caT('Klang'), night.source)}
               ${option('library', caT('Eigene Musik'), night.source)}
@@ -12244,7 +12255,7 @@ class CaBabyphone {
       if (detect.includes('custom')) profiles.custom = { ...profiles.custom, classes: classes.map(Number) };
       this.night = caNightSettings({
         scene: f.get('scene'), delay: Number(f.get('delay')), brightness: Number(f.get('brightness')),
-        music: f.has('music'), sound: f.get('sound'), tone: f.get('tone'), volume: Number(f.get('volume')),
+        music: f.get('music') === 'baby', musicSaver: f.get('music') === 'saver', sound: f.get('sound'), tone: f.get('tone'), volume: Number(f.get('volume')),
         volumeMin: Number(f.get('volumeMin')), volumeMax: Number(f.get('volumeMax')),
         source: f.get('source'), ...library, ...pictures, shuffle: f.has('shuffle'), repeat: f.has('repeat'),
         player: f.get('player'), mediaId: f.get('mediaId'), mediaType: f.get('mediaType'),
@@ -12322,7 +12333,7 @@ class CaBabyphone {
     try {
       // 'all' also removes sound from other apps. Older browsers read it as true.
       return await caCapture({
-        audio: { echoCancellation: this.night.music && 'all', noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+        audio: { echoCancellation: (this.night.music || this.night.musicSaver) && 'all', noiseSuppression: false, autoGainControl: false, channelCount: 1 },
         video: true,
       });
     } catch (error) {
@@ -33422,7 +33433,9 @@ function caEnTexts() {
     'Erkennungsmodell nicht verfügbar': 'Detection model unavailable',
     'Erkennungsmodell pausiert (YAMNet)': 'Detection model paused (YAMNet)',
     'Erkennungsmodell läuft (YAMNet)': 'Detection model running (YAMNet)',
-    'Mit dem Babyphone starten': 'Start with the baby monitor',
+    'Musik automatisch starten': 'Start music automatically',
+    'Mit dem Babyphone': 'With the baby monitor',
+    'Mit dem Bildschirmschoner': 'With the screensaver',
     'Klang': 'Sound',
     'Spieluhr': 'Music box',
     'Rosa Rauschen': 'Pink noise',

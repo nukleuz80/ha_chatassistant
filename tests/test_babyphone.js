@@ -648,9 +648,9 @@ test('the menu puts saved receivers first, marks offline devices and shows activ
 
 test('the start menu submits only the selected profiles and overrides and reveals invalid fields', async () => {
   const saved = new Map();
-  const night = { scene: 'moon', delay: 45, brightness: 35, music: true, sound: 'ocean', volume: 18, minutes: 60, duck: true };
+  const night = { scene: 'moon', delay: 45, brightness: 35, music: true, sound: 'ocean', volume: 18, musicSaver: false, minutes: 60, duck: true };
   const values = {
-    ...night, delay: '45', brightness: '35', music: 'on', volume: '18', minutes: '60', duck: 'on',
+    ...night, delay: '45', brightness: '35', music: 'baby', volume: '18', minutes: '60', duck: 'on',
     detect: ['dog', 'mouse', 'custom'], classes: '70, 78', min_score_dog: '0.55',
     override_dog: 'on', targets_dog: ['viewer'], duration_mouse: '3', cooldown_custom: '10',
     duration: '2', cooldown: '60', targets: [], auto: 'on', sensitivity: '60', cry_sensitivity: 'medium',
@@ -683,7 +683,7 @@ test('the start menu submits only the selected profiles and overrides and reveal
   monitor.panel = html => {
     assert.equal((html.match(/name="detect"/g) ?? []).length, 6);
     assert.match(html, /class="fine"[^]*Bildschirmschoner[^]*name="delay"[^]*value="30"[^]*Einschlafmusik/);
-    assert.doesNotMatch(html, /name="music" checked/);
+    assert.match(html, /name="music">\s*<option value="" selected>/);
     return {
       querySelectorAll: key => key === 'details' ? [fine] : [],
       querySelector: key => fields[key] ?? {},
@@ -709,7 +709,7 @@ test('the start menu submits only the selected profiles and overrides and reveal
   }
   saved.set(monitor.nightKey, JSON.stringify({ scene: '<script>', volume: 120, minutes: -1, music: 'on' }));
   assert.deepEqual(structuredClone(new CaBabyphone(monitor.card).night), {
-    ...defaults, scene: 'stars', delay: 30, brightness: 40, music: false, sound: 'box', volume: 25, minutes: 30, duck: false,
+    ...defaults, scene: 'stars', delay: 30, brightness: 40, music: false, musicSaver: false, sound: 'box', volume: 25, minutes: 30, duck: false,
   });
   assert.deepEqual(JSON.parse(JSON.stringify(options)), {
     detect: ['dog', 'mouse', 'custom'], targets: [], priority: [], dark: false,
@@ -1060,6 +1060,42 @@ test('a mouse shows the screensaver controls without a click, a finger does not'
   assert.equal(controls.hidden, false);
   saver.close();
   assert.equal(panel.onpointermove, null);
+});
+
+test('music set to the screensaver starts with it once and again only by hand', () => {
+  const { CaBabyphone, CaBabyScreensaver } = load({ caT: String });
+  const run = settings => {
+    const fields = { '[data-sky]': { focus() {}, setAttribute() {} } };
+    fields['[data-controls]'] = { hidden: true, querySelector: () => ({}) };
+    const panel = { querySelector: key => fields[key] ??= { focus() {} }, classList: { add() {}, remove() {} } };
+    const night = { ...new CaBabyphone({ _stationId: 'sender' }).night, scene: 'stars', delay: 0, ...settings };
+    const saver = new CaBabyScreensaver({ panel, context: { state: 'running' } }, night, () => {});
+    let plays = 0;
+    saver.music = { play() { plays++; this.active = saver.played = true; }, stop() { this.active = false; }, close() {} };
+    return { saver, press: fields['[data-saver]'].onclick, plays: () => plays };
+  };
+  const off = run({});
+  off.saver.show();
+  off.press();
+  assert.equal(off.plays(), 0);
+
+  const { saver, press, plays } = run({ musicSaver: true });
+  assert.equal(plays(), 0, 'not with the baby monitor');
+  saver.show();
+  assert.equal(plays(), 1);
+  saver.hide();
+  assert.ok(saver.music.active, 'a tap on the screen keeps the music');
+  saver.music.active = false; // the timer ended
+  saver.show();
+  assert.equal(plays(), 1);
+  saver.hide();
+  press();
+  assert.equal(plays(), 2);
+  saver.toggleMusic(false);
+  saver.hide();
+  saver.show();
+  assert.equal(plays(), 2);
+  saver.close();
 });
 
 test('the screensaver runs its scene only while showing and falls back to the starry sky', async () => {

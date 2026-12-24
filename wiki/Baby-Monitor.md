@@ -120,7 +120,7 @@ Under **Fine-tuning → Sleep music**, choose one of three sources:
 | **My music** | A track or a folder from your Home Assistant media | Device in the nursery |
 | **Speaker** | Anything the speaker can play in Home Assistant, such as a Spotify playlist | Selected speaker |
 
-With **Start with the baby monitor**, the music starts by itself. Otherwise, tap **Start music** while the baby monitor is running. The device remembers your selection.
+Under **Start music automatically**, choose whether it begins **with the baby monitor** or only **with the screensaver**. It keeps playing when you tap the screen. Once the timer has ended or you stopped the music, it stays off until you start the screensaver yourself. With **Off**, tap **Start music** while the baby monitor is running. The device remembers your selection.
 
 ### Lullabies and sounds
 
