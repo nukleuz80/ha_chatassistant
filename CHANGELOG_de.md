@@ -5,6 +5,20 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-beta.7] - 2026-12-24
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf beiden Babyphone-Geräten einmal neu.
+
+### ✨ Neu
+- **Ins Kinderzimmer sprechen:** Halte am Elterngerät den neuen Knopf gedrückt und sprich, deine Stimme kommt im Kinderzimmer an. Laufende Einschlafmusik wird dabei leiser. Es spricht immer nur ein Gerät, höchstens 60 Sekunden am Stück.
+- **Pegel im Kinderzimmer:** Ein Balken am Elterngerät zeigt, wie laut es dort ist.
+
+### ⚠️ Gut zu wissen
+- Solange jemand spricht, löst das Babyphone keinen Alarm aus. Spätestens zwei Sekunden nach dem Loslassen läuft die Erkennung weiter.
+- Mit der Babyphone-App als Quelle gibt es den Knopf nicht.
+
+---
+
 ## [1.1.0-beta.6] - 2026-12-24
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.

@@ -5,6 +5,20 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-beta.7] - 2026-12-24
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on both baby monitor devices.
+
+### ✨ New
+- **Talk to the nursery:** Hold the new button on the parent device and talk, your voice is played in the nursery. Sleep music gets quieter meanwhile. Only one device can talk at a time, for up to 60 seconds in a row.
+- **Sound level in the nursery:** A bar on the parent device shows how loud it is there.
+
+### ⚠️ Good to know
+- While somebody talks, the baby monitor raises no alarm. Detection continues two seconds after release at the latest.
+- The button is not available when the baby monitor app is the source.
+
+---
+
 ## [1.1.0-beta.6] - 2026-12-24
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once.
