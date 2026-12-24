@@ -433,6 +433,7 @@ class DoorSigns:
         self._send(visit, visit.rung, "ringing", media=visit.media)
         self._fire(visit, "ring")
         self._manager.push.door_sign_ringing(visit.id, visit.sign.name, set(visit.rung))
+        self._manager.tablets.door_sign(visit.sign.stations, RING_S)
 
     def _rings_at(self, sign: DoorSign, station_id: str) -> bool:
         station = self._manager.get_station(station_id)

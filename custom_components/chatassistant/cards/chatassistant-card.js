@@ -23712,7 +23712,6 @@ class ChatAssistantCard extends HTMLElement {
     if (this._txSearch === search) this._updateTxList();
   }
 
-  // Collect only safe metadata while rendering, in the same order as the buttons.
   async _openDoorSign(view) {
     try {
       (await caDoorSign())[view]({
@@ -23725,6 +23724,51 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  /** Which wall tablet Browser Mod wakes for calls to this station (administrators). */
+  async _openTabletWake() {
+    const station_id = this._stationId;
+    let data;
+    try {
+      data = await this._hass.callWS({ type: 'chatassistant/tablet_wake/get', station_id });
+    } catch {
+      caToast(this.shadowRoot, caT('Die Einstellung konnte nicht geladen werden.'), 'error');
+      return;
+    }
+    // Browser Mod knows which browser this is.
+    const own = window.browser_mod?.browserID;
+    const names = { ...data.browsers };
+    if (data.browser) names[data.browser] ??= data.browser;
+    const chosen = data.browser || (own in names ? own : '');
+    const content = document.createElement('div');
+    content.innerHTML = `
+      <label for="tabletWakeBrowser">${caT('Tablet')}</label>
+        <select id="tabletWakeBrowser">
+          <option value="">${caT('Nicht aufwecken')}</option>
+          ${Object.entries(names).sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => `<option value="${caEscape(id)}" ${id === chosen ? 'selected' : ''}>${caEscape(id === own ? caT('{0} (dieses Gerät)', name) : name)}</option>`).join('')}
+        </select>
+      <label style="display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px">
+        <input type="checkbox" id="tabletWakeBack" style="flex:none;width:20px;height:20px;margin:0" ${data.back ? 'checked' : ''}>
+        <span>${caT('Danach zur vorherigen Seite zurück (gilt für alle Tablets)')}</span></label>
+      ${Object.keys(data.browsers).length ? '' : `<p>${caT('Browser Mod kennt noch keinen Browser. Registriere das Tablet zuerst dort.')}</p>`}`;
+    const ok = await caDialog(this.shadowRoot, {
+      title: caT('Wandtablet aufwecken'),
+      message: caT('Bei Anruf und Türklingel geht der Bildschirm an und ChatAssistant öffnet sich. Beim Speichern lädt ChatAssistant kurz neu, laufende Gespräche enden.'),
+      content, confirmText: caT('Speichern'),
+    });
+    if (!ok) return;
+    try {
+      await this._hass.callWS({
+        type: 'chatassistant/tablet_wake/save', station_id,
+        browser: content.querySelector('#tabletWakeBrowser').value,
+        back: content.querySelector('#tabletWakeBack').checked,
+      });
+      caToast(this.shadowRoot, caT('Gespeichert.'), 'success');
+    } catch {
+      caToast(this.shadowRoot, caT('Speichern fehlgeschlagen.'), 'error');
+    }
+  }
+
+  // Collect only safe metadata while rendering, in the same order as the buttons.
   _historyTabHtml() {
     const server = Boolean(this._callLog && this._callLog.enabled);
     // A long call log costs seconds on a phone; show it in steps (D9)
@@ -23906,6 +23950,12 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-set-text"><div>${caT('Lautlos')}</div><small>${this._quiet ? caT('An {0} – Anrufe kommen ohne Ton an', caUntilLabel(this._quietUntil)) : caT('Aus – Anrufe klingeln, Echo sagt an, Push mit Ton')}</small></div>
           <button class="chip-btn ${this._quiet ? 'dnd-active' : ''}" id="btnQuietSettings" aria-pressed="${this._quiet}">${this._quiet ? caT('Ausschalten') : caT('Einschalten')}</button>
         </div>
+        ${this._hass?.user?.is_admin && this._hass.config?.components?.includes('browser_mod') ? `
+          <div class="ca-set-row">
+            <ha-icon icon="mdi:tablet-dashboard"></ha-icon>
+            <div class="ca-set-text"><div>${caT('Wandtablet aufwecken')}</div><small>${caT('Bildschirm an und ChatAssistant öffnen, wenn es klingelt (Browser Mod)')}</small></div>
+            <button type="button" class="chip-btn" id="btnTabletWake" aria-haspopup="dialog">${caT('Einrichten')}</button>
+          </div>` : ''}
         <div class="ca-set-row">
           <ha-icon icon="mdi:tab"></ha-icon>
           <div class="ca-set-text"><div>${caT('Navigation anpassen')}</div><small id="navSummary">${this._navSummary()}</small></div>
@@ -24854,6 +24904,8 @@ class ChatAssistantCard extends HTMLElement {
     }
     const rename = this.shadowRoot.getElementById('btnRenameSettings');
     if (rename) rename.onclick = () => this._startRename();
+    const tabletWake = this.shadowRoot.getElementById('btnTabletWake');
+    if (tabletWake) tabletWake.onclick = () => this._openTabletWake();
     const dnd = this.shadowRoot.getElementById('btnDndSettings');
     if (dnd) dnd.onclick = () => this._toggleDnd();
     const presenceBtn = this.shadowRoot.getElementById('btnPresenceSettings');
@@ -34729,6 +34781,17 @@ function caEnTexts() {
     'Leitung auswählen': 'Choose line',
     ' · {0} Kontakte': ' · {0} contacts',
     'Telefonbuch aktualisieren': 'Refresh phone book',
+    'Die Einstellung konnte nicht geladen werden.': 'The setting could not be loaded.',
+    'Tablet': 'Tablet',
+    'Nicht aufwecken': 'Do not wake',
+    '{0} (dieses Gerät)': '{0} (this device)',
+    'Danach zur vorherigen Seite zurück (gilt für alle Tablets)': 'Return to the previous page afterwards (applies to all tablets)',
+    'Browser Mod kennt noch keinen Browser. Registriere das Tablet zuerst dort.': 'Browser Mod does not know any browser yet. Register the tablet there first.',
+    'Wandtablet aufwecken': 'Wake wall tablet',
+    'Bei Anruf und Türklingel geht der Bildschirm an und ChatAssistant öffnet sich. Beim Speichern lädt ChatAssistant kurz neu, laufende Gespräche enden.': 'For calls and the doorbell the screen switches on and ChatAssistant opens. Saving briefly reloads ChatAssistant, running calls end.',
+    'Gespeichert.': 'Saved.',
+    'Speichern fehlgeschlagen.': 'Saving failed.',
+    'Bildschirm an und ChatAssistant öffnen, wenn es klingelt (Browser Mod)': 'Switch the screen on and open ChatAssistant when it rings (Browser Mod)',
     'QR-Klingel': 'QR doorbell',
     'Besucher scannen ein Schild und klingeln ohne App und Konto': 'Visitors scan a sign and ring without an app or account',
     'Beende zuerst das Gespräch an der QR-Klingel.': 'End the QR doorbell call first.',

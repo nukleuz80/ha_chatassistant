@@ -4426,3 +4426,36 @@ test('QR-Klingel klingelt in der Karte, lässt sich einrichten und zeigt Nachric
   await page.click(inCard('#btnDoorMessages'));
   await says('Paket steht nebenan');
 });
+
+test('Wandtablet-Zuordnung schlägt den eigenen Browser vor und speichert', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile, 'report-logs');
+  await page.click(inCard('#tabSettings'));
+  // Browser Mod is optional: without it there is no row
+  assert.equal(await page.$(inCard('#btnTabletWake')), null);
+  await page.$eval(card, el => {
+    const callWS = el._hass.callWS.bind(el._hass);
+    window.browser_mod = { browserID: 'wall-1' };
+    window.saved = [];
+    el._hass.config = { ...el._hass.config, components: [...(el._hass.config?.components || []), 'browser_mod'] };
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/tablet_wake/get') return { browser: '', back: true, browsers: { 'wall-1': '<i>Flur</i>', 'wall-2': 'Bad' } };
+      if (msg.type !== 'chatassistant/tablet_wake/save') return callWS(msg);
+      window.saved.push(msg);
+      return null;
+    };
+    el._updateView();
+  });
+  await page.click(inCard('[data-set-tab="device"]'));
+  await page.click(inCard('#btnTabletWake'));
+  await page.waitForSelector('>>> #tabletWakeBrowser');
+  assert.deepEqual(await page.$eval('>>> #tabletWakeBrowser', (el) => [el.value, el.selectedOptions[0].textContent]), ['wall-1', '<i>Flur</i> (dieses Gerät)']);
+  if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/tablet.png` });
+  await page.click('>>> #tabletWakeBack');
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.saved.length);
+  const [saved] = await page.evaluate(() => window.saved);
+  assert.deepEqual([saved.browser, saved.back, Boolean(saved.station_id)], ['wall-1', false, true]);
+});

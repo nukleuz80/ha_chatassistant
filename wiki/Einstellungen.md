@@ -61,7 +61,7 @@ Eine passive Station nimmt auch am Rundruf nicht teil. Änderungen am Gerätenam
 
 ### 🖼️ Wandtablets aufwecken (`tablet_wake`)
 
-Diese Seite erscheint nur, wenn [Browser Mod](https://github.com/thomasloven/hass-browser_mod) installiert ist. Ordne einer Station den Browser des Tablets zu. Bei einem Anruf, beim Klingeln an der Tür und bei einer Rückfrage des Türassistenten geht der Bildschirm an und ChatAssistant öffnet sich, bei der Türklingel mit dem Kamera-Reiter.
+Diese Seite erscheint nur, wenn [Browser Mod](https://github.com/thomasloven/hass-browser_mod) installiert ist. Ordne einer Station den Browser des Tablets zu. Bei einem Anruf, beim Klingeln an der Tür oder per QR-Code und bei einer Rückfrage des Türassistenten geht der Bildschirm an und ChatAssistant öffnet sich, bei der Türklingel mit dem Kamera-Reiter.
 
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
@@ -69,6 +69,7 @@ Diese Seite erscheint nur, wenn [Browser Mod](https://github.com/thomasloven/has
 | **Browser aus Browser Mod** (`browser`) | Leer | Das Tablet muss in Browser Mod registriert sein. Leer lassen entfernt die Zuordnung. |
 | **Danach zur vorherigen Seite zurück** (`return_page`) | An | Öffnet nach dem Anruf oder Klingeln wieder die Seite von vorher, außer jemand hat inzwischen eine andere geöffnet. |
 
+- Am schnellsten geht es direkt am Tablet: in der Karte **Einstellungen → Gerät → Wandtablet aufwecken**. Der Browser des Geräts ist dort schon ausgewählt (nur Administratoren).
 - Das Tablet muss mit Home Assistant verbunden sein. Damit Anrufe dort klingeln, muss die Station erreichbar sein, zum Beispiel über **Auf allen HA-Seiten**.
 - Lautlos und „Nicht stören“ gelten weiter. Während eines Gesprächs oder Babyphones bleibt die Seite stehen.
 - Festnetzanrufe wecken das Tablet nicht.

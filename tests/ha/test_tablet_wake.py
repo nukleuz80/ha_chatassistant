@@ -275,3 +275,80 @@ async def test_options_only_with_browser_mod(
     hass.config.components.remove("browser_mod")
     result = await options.async_configure(house["flow_id"], {"next_step_id": "tablet_wake"})
     assert (result["type"], result["reason"]) == (FlowResultType.ABORT, "browser_mod_missing")
+
+
+async def test_qr_doorbell_wakes_the_chosen_tablet(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    calls = _browser(hass)
+    entry = await _setup(hass, **OPTIONS)
+    signs = entry.runtime_data.session_manager.door_signs
+    other = await signs.async_save_sign(None, name="Garden", stations=["kitchen"], paused=False)
+    signs.ring(other, "audio", None)
+    await hass.async_block_till_done()
+    assert calls == [], "the sign is for another device"
+
+    sign = await signs.async_save_sign(None, name="Front", stations=["hall"], paused=False)
+    signs.ring(sign, "audio", None)
+    await hass.async_block_till_done()
+    assert calls[0].data["entity_id"] == "light.hall_screen"
+    assert _pages(calls) == [CARD]
+    await _later(hass, freezer, 50)
+    assert _pages(calls) == [CARD], "stays while the visitor waits"
+    await _later(hass, freezer, 15)
+    assert _pages(calls) == [CARD, "/lovelace/0"]
+
+
+async def test_card_shows_and_changes_the_assignment(
+    hass: HomeAssistant, hass_ws_client: Any, hass_read_only_access_token: str
+) -> None:
+    _browser(hass)
+    entry = await _setup(hass, **OPTIONS)
+    admin = await _card(hass_ws_client, "kitchen", "Kitchen")
+
+    async def get(station_id: str) -> Any:
+        return (
+            await admin.cmd("chatassistant/tablet_wake/get", station_id=station_id)
+        )["result"]
+
+    async def save(station_id: str, browser: str) -> bool:
+        result = await admin.cmd(
+            "chatassistant/tablet_wake/save",
+            station_id=station_id, browser=browser, back=False,
+        )
+        await hass.async_block_till_done()
+        return bool(result["success"])
+
+    browsers = {"wall-1": "Hall tablet"}
+    assert await get("hall") == {"browser": "wall-1", "back": True, "browsers": browsers}
+    assert (await get("kitchen"))["browser"] == ""
+    assert not await save("kitchen", "unknown")
+    assert not await save("nobody", "wall-1")
+    assert entry.options["tablet_wake"] == OPTIONS["tablet_wake"]
+
+    assert await save("kitchen", "wall-1")
+    assert entry.options["tablet_wake"] == {
+        "stations": {"hall": "wall-1", "kitchen": "wall-1"}, "back": False,
+    }
+    tablets = entry.runtime_data.session_manager.tablets
+    assert tablets._browsers["kitchen"] == "wall-1", "active without a restart"
+    assert await save("hall", "")
+    assert entry.options["tablet_wake"]["stations"] == {"kitchen": "wall-1"}
+
+    guest = await hass_ws_client(hass, hass_read_only_access_token)
+    for number, data in enumerate(
+        (
+            {"type": "chatassistant/tablet_wake/get"},
+            {"type": "chatassistant/tablet_wake/save", "browser": "", "back": True},
+        ),
+        1,
+    ):
+        await guest.send_json({"id": number, "station_id": "kitchen", **data})
+        assert (await guest.receive_json())["error"]["code"] == "unauthorized"
+
+
+async def test_card_without_browser_mod(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    await _setup(hass)
+    admin = await _card(hass_ws_client, "kitchen", "Kitchen")
+    result = await admin.cmd("chatassistant/tablet_wake/get", station_id="kitchen")
+    assert result["result"] == {"browser": "", "back": True, "browsers": {}}
