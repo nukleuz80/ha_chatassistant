@@ -11,7 +11,7 @@ from hashlib import sha256
 from importlib import import_module
 import json
 import logging
-from math import isclose
+from math import inf, isclose
 from pathlib import Path
 import re
 from time import monotonic, time
@@ -36,7 +36,7 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
     async_track_state_change_event,
@@ -66,6 +66,16 @@ _LOGGER = logging.getLogger(__name__)
 TALK_SECONDS = 60
 TALK_QUIET = 2
 TALK_REST = 5
+# The last minute of the sleep timer on a speaker
+FADE_SECONDS = 60
+FADE_STEP = 5
+# Order of the results: whole playlists and stations suit sleeping best.
+MUSIC_TYPES = {
+    "playlist": "playlists",
+    "radio": "radio",
+    "album": "albums",
+    "track": "tracks",
+}
 RECONNECT_GRACE = 120
 OUTAGE_DELAY = 30
 BATTERY_LOW = 20
@@ -388,6 +398,19 @@ class Monitor:
         return station in self.targets and station in self.settings("baby")["targets"]
 
 
+def music_assistant_entry(hass: HomeAssistant, entity_id: str) -> str | None:
+    """The config entry behind a Music Assistant player, None for others."""
+    entry = er.async_get(hass).async_get(entity_id)
+    if entry and entry.platform == "music_assistant":
+        return entry.config_entry_id
+    return None
+
+
+def _items(result: Any, key: str) -> list[dict[str, Any]]:
+    items = result.get(key) if isinstance(result, dict) else None
+    return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
+
+
 @dataclass
 class Speaker:
     """One exclusive playback, including any time left after sender loss."""
@@ -404,6 +427,9 @@ class Speaker:
     duck_timer: asyncio.TimerHandle | None = None
     unsubscribe: Callable[[], None] | None = None
     applied: float | None = None
+    fader: asyncio.TimerHandle | None = None
+    trail: list[float] = field(default_factory=list)
+    shuffled: bool | None = None
 
     @property
     def hass(self) -> HomeAssistant:
@@ -420,13 +446,18 @@ class Speaker:
         return (
             self.applied is not None
             and isinstance(level, (float, int))
-            and isclose(level, self.applied, abs_tol=0.0001)
+            # While fading, a slow player may still report an earlier step.
+            and any(
+                isclose(level, own, abs_tol=0.0001)
+                for own in (self.applied, *self.trail)
+            )
         )
 
     async def call(self, service: str, **data: Any) -> bool:
         """Keep service calls scoped to the sender, even after disconnect."""
         try:
-            async with asyncio.timeout(5):
+            # Looking up a playlist online takes longer than a volume change.
+            async with asyncio.timeout(20 if service == "play_media" else 5):
                 await self.hass.services.async_call(
                     "media_player",
                     service,
@@ -458,7 +489,49 @@ class Speaker:
         self.timer = (
             self.hass.loop.call_later(minutes * 60, self.end) if minutes else None
         )
+        # A longer timer also takes back a fade that has already begun.
+        self._plan_fade(now=bool(self.trail))
         return True
+
+    @property
+    def remaining(self) -> float:
+        return self.timer.when() - self.hass.loop.time() if self.timer else inf
+
+    def _plan_fade(self, now: bool = False) -> None:
+        if self.fader:
+            self.fader.cancel()
+            self.fader = None
+        if self.timer or now:
+            delay = 0 if now else max(FADE_STEP, self.remaining - FADE_SECONDS)
+            self.fader = self.hass.loop.call_later(delay, self._start_fade)
+
+    def _start_fade(self) -> None:
+        self.hass.async_create_task(self._fade())
+
+    async def _fade(self) -> None:
+        """Lower the volume step by step in the last minute of the timer."""
+        async with self.lock:
+            if not self.active or not self.owns_volume():
+                return
+            level = self._level(self.volume)
+            if level != self.applied:
+                if self.applied is not None:
+                    self.trail.append(self.applied)
+                await self.set_volume(level)
+            if self.remaining > FADE_SECONDS:
+                self.trail.clear()
+            self._plan_fade()
+
+    def _level(self, volume: float, ducked: bool | None = None) -> float:
+        """The volume to set now, lowered for crying, talking and the end."""
+        lowest = min(0.01, volume)
+        if self.duck_timer if ducked is None else ducked:
+            volume *= 0.2
+        elif self.remaining >= FADE_SECONDS:
+            return volume
+        # Spotify and other players report whole percentage points.
+        fade = min(1.0, max(0.0, self.remaining / FADE_SECONDS))
+        return max(lowest, round(volume * fade, 2))
 
     async def start(self, msg: dict[str, Any]) -> bool:
         """Reserve the speaker before the first await and roll back failed starts."""
@@ -474,21 +547,35 @@ class Speaker:
                     return False
                 if self.monitors.sessions.get(self.source) is not self.session:
                     return False
+                extra: dict[str, Any] = {}
+                if music_assistant_entry(self.hass, self.entity):
+                    if "shuffle" in msg:
+                        await self._shuffle(msg["shuffle"])
+                    extra["enqueue"] = "replace"
+                    if msg.get("similar"):
+                        extra["extra"] = {"radio_mode": True}
                 requested = True
                 playing = await self.call(
                     "play_media",
                     media_content_id=msg["media_content_id"],
                     media_content_type=msg.get("media_content_type", "music"),
+                    **extra,
                 )
                 return playing
             finally:
                 if not playing:
                     await self._finish(requested)
 
-    @staticmethod
-    def _ducked(volume: float) -> float:
-        # Spotify and other players report whole percentage points.
-        return round(volume * 0.2, 2)
+    async def _shuffle(self, shuffle: bool) -> None:
+        """Shuffle before playing, so that the first track is random too."""
+        state = self.hass.states.get(self.entity)
+        before = state.attributes.get("shuffle") if state else None
+        if (
+            isinstance(before, bool)
+            and before != shuffle
+            and await self.call("shuffle_set", shuffle=shuffle)
+        ):
+            self.shuffled = before
 
     async def adjust(self, volume: float | None) -> bool:
         """The card signals each cry. Restore even if it then disconnects."""
@@ -504,16 +591,14 @@ class Speaker:
                     return False
                 if self.duck_timer:
                     self.duck_timer.cancel()
-                elif not await self.set_volume(self._ducked(self.volume)):
+                elif not await self.set_volume(self._level(self.volume, True)):
                     return False
                 delay = 10.0
                 if talk := self.session.talk_timer:
                     delay = max(delay, talk.when() - self.hass.loop.time() + 1)
                 self.duck_timer = self.hass.loop.call_later(delay, self._restore_duck)
                 return True
-            if not await self.set_volume(
-                self._ducked(volume) if self.duck_timer else volume
-            ):
+            if not await self.set_volume(self._level(volume)):
                 return False
             self.volume = volume
             return True
@@ -534,7 +619,7 @@ class Speaker:
             if self.active and self.duck_timer is timer:
                 self.duck_timer = None
                 if self.owns_volume():
-                    await self.set_volume(self.volume)
+                    await self.set_volume(self._level(self.volume))
 
     def end(self) -> None:
         """Schedule cleanup from a synchronous timer or monitor callback."""
@@ -562,6 +647,8 @@ class Speaker:
         """Keep the reservation until stop and guarded restoration complete."""
         if self.timer:
             self.timer.cancel()
+        if self.fader:
+            self.fader.cancel()
         if self.duck_timer:
             self.duck_timer.cancel()
         if self.unsubscribe:
@@ -570,6 +657,8 @@ class Speaker:
             success = not requested or await self.call(self.stop_service)
             if self.owns_volume() and self.original != self.applied:
                 success = await self.set_volume(self.original) and success
+            if self.shuffled is not None:
+                await self.call("shuffle_set", shuffle=self.shuffled)
             return success
         finally:
             del self.monitors.speakers[self.source]
@@ -1791,6 +1880,50 @@ class Babyphones:
         speaker = Speaker(self, source, session, entity, level, msg["volume"], service)
         return await speaker.start(msg)
 
+    async def search_music(
+        self, connection: ActiveConnection, msg: dict[str, Any]
+    ) -> list[dict[str, str]] | None:
+        """Search Music Assistant for a speaker this account may control."""
+        hass, entity = self.manager.hass, msg["entity_id"]
+        entry_id = music_assistant_entry(hass, entity)
+        if not entry_id or not all(
+            connection.user.permissions.check_entity(entity, policy)
+            for policy in (POLICY_READ, POLICY_CONTROL)
+        ):
+            return None
+        query = msg["query"].strip()
+        data: dict[str, Any] = {"config_entry_id": entry_id}
+        if query:
+            service = "search"
+            data |= {"name": query, "media_type": list(MUSIC_TYPES), "limit": 8}
+        else:
+            service = "get_library"
+            data |= {"media_type": "playlist", "limit": 50, "order_by": "name"}
+        try:
+            async with asyncio.timeout(20):
+                result = await hass.services.async_call(
+                    "music_assistant",
+                    service,
+                    data,
+                    context=connection.context(msg),
+                    blocking=True,
+                    return_response=True,
+                )
+        except Exception:  # noqa: BLE001 - providers may expose URLs in errors
+            _LOGGER.warning("Babyphone music search failed")
+            return None
+        found: list[dict[str, str]] = []
+        groups = MUSIC_TYPES.values() if query else ("items",)
+        for item in (item for key in groups for item in _items(result, key)):
+            uri, name = item.get("uri"), item.get("name")
+            if isinstance(uri, str) and uri and isinstance(name, str):
+                kind = str(item.get("media_type", "playlist"))
+                found.append({"uri": uri, "name": name, "type": kind})
+                artists = _items(item, "artists")
+                if artists and isinstance(artists[0].get("name"), str):
+                    found[-1]["artist"] = artists[0]["name"]
+        return found
+
     async def stop_music(self) -> None:
         """Drain in-flight commands and detached timers before entry unload."""
         await asyncio.gather(*(speaker.stop() for speaker in self.speakers.values()))
@@ -1908,9 +2041,7 @@ class Babyphones:
                 self._send(session, source, "leave", peer=station, token=session.token)
                 self._viewer_status(source, session)
 
-    def _start_talk(
-        self, session: Monitor, source: str, sender: str
-    ) -> bool | str:
+    def _start_talk(self, session: Monitor, source: str, sender: str) -> bool | str:
         """Let one connected viewer speak. Only this pauses the detection."""
         viewer = session.viewers.get(sender)
         if not session.ready or not viewer or viewer.sleeping or not viewer.voice:

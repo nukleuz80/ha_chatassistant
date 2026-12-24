@@ -2,6 +2,8 @@
 
 Stand 22.12.2026 · Idee Jan · **erst nach 1.0.0** (Jan 22.12.) · Folge zu #505/#507 (Klänge) und #509 (MP3-Ordner, media_player)
 
+> **Umgesetzt**, mit zwei Abweichungen: Statt einer eigenen Quelle erweitert Music Assistant die Quelle „Lautsprecher“ (Suchfeld erscheint bei passenden Geräten). Cover fehlen, weil der Browser sie direkt bei den Musikdiensten laden würde.
+
 ## Ziel
 Das Babyphone startet die Einschlafmusik auf einem Music-Assistant-Lautsprecher im Kinderzimmer (z. B. Echo Dot Mia/Ben über MA, AirPlay, Snapcast) – mit Playlists, Radio und Spotify aus der MA-Bibliothek, gesteuert von Timer, Ausblenden und „Bei Weinen leiser“.
 

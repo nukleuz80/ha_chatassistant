@@ -52,7 +52,7 @@ ChatAssistant implements **Privacy by Design** and **Privacy by Default**:
 | **Call Log & Statistics** | Participants, direction, status, start/end timestamps, duration | Household call overview | Art. 6(1)(f)/(a) |
 | **FRITZ!Box Landline & Phonebook** | Phone numbers, call direction, phonebook contact names | Landline calling and caller identification | Art. 6(1)(b)/(f) |
 | **Messenger Modules** | Account/bot session tokens, chat IDs, messages, media, optional counters | Integrating user-owned messenger accounts for admins | Art. 6(1)(a) (explicit configuration & login) |
-| **Baby Monitor** | Live video and audio, abstract sound features after a rating | Watching over children or pets in the household | Art. 6(1)(a)/(f). ChatAssistant makes no audio recordings. |
+| **Baby Monitor** | Live video and audio, abstract sound features after a rating | Watching over children or pets in the household | Art. 6(1)(a)/(f). ChatAssistant makes no audio recordings. A music search with Music Assistant goes to the music services set up in it. |
 | **Family Group** | Messages, media and display names of the connected chats | Shared conversation across messengers | Art. 6(1)(a) (each chat agrees with YES and withdraws with STOP) |
 | **Child Messenger** | The child's HA user, approved contacts, text messages, number of unread messages per contact, send counters in memory | Limited messenger access for children | Art. 6(1)(a)/(f) (set up by the parents or guardians) |
 | **Grandparents Network** | Alert type (help or smoke), household name, time received | Alerting a befriended household | Art. 6(1)(a)/(d) |
