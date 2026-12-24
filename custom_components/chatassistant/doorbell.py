@@ -332,6 +332,10 @@ def _is_already_running_error(err: Exception) -> bool:
     return "already_running" in low or "already running" in low
 
 
+def _is_livestream_not_running_error(err: Exception) -> bool:
+    return "device_livestream_not_running" in str(err).lower()
+
+
 def _is_broken_connection_error(err: Exception) -> bool:
     return "connection to add-on was broken" in str(err).lower()
 
@@ -400,14 +404,19 @@ class EufyDoorbellAdapter(DoorbellAdapter):
                     )
                 ):
                     restarted = True
-                    await hass.services.async_call(
-                        "eufy_security",
-                        "stop_p2p_livestream",
-                        {},
-                        target={"entity_id": profile.camera_entity},
-                        blocking=True,
-                        context=context,
-                    )
+                    try:
+                        await hass.services.async_call(
+                            "eufy_security",
+                            "stop_p2p_livestream",
+                            {},
+                            target={"entity_id": profile.camera_entity},
+                            blocking=True,
+                            context=context,
+                        )
+                    except Exception as stop_err:
+                        # The stream ended by itself in the meantime.
+                        if not _is_livestream_not_running_error(stop_err):
+                            raise
                     continue
                 if not reloaded and _is_broken_connection_error(err):
                     now = time.monotonic()
