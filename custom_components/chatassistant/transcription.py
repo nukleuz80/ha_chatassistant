@@ -45,6 +45,7 @@ from .privacy import redact_sensitive_text
 from .runtime_data import get_runtime_data, require_runtime_data
 
 _LOGGER = logging.getLogger(__name__)
+_UNKNOWN_SIGN = re.compile(r"<unk>", re.IGNORECASE)
 
 SAMPLE_RATE = 16000
 BYTES_PER_SECOND = SAMPLE_RATE * 2
@@ -64,6 +65,13 @@ FEED_CHUNK = 6400  # 200 ms of audio per chunk handed to the engine
 TRANSCRIBE_KINDS = ("voice", "audio", "video")
 
 _SILENCE_RE = re.compile(r"silence_(start|end): (-?\d+(?:\.\d+)?)")
+
+
+def clean_text(text: str | None) -> str:
+    """Drop the marker some engines write for a sign they do not know."""
+    if text and _UNKNOWN_SIGN.search(text):
+        text = re.sub(r"\s+([.,;:!?])", r"\1", _UNKNOWN_SIGN.sub(" ", text))
+    return " ".join((text or "").split())
 
 
 class TranscriptionError(Exception):
@@ -370,7 +378,7 @@ class Transcriber:
             raise TranscriptionError("engine_failed", str(err)) from err
         if result.result != stt.SpeechResultState.SUCCESS:
             raise TranscriptionError("engine_failed", "Engine returned an error")
-        return " ".join((result.text or "").split())
+        return clean_text(result.text)
 
     async def async_transcribe_pcm(
         self, pcm: bytes, silences: list[tuple[float, float]], choice: EngineChoice

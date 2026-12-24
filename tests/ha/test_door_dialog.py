@@ -97,6 +97,85 @@ def test_parcel_routing(step: str, answer: str, target: str) -> None:
     assert door_flow.simulate(flow, step, answer, False)["target"] == target
 
 
+@pytest.mark.parametrize(
+    ("answer", "accepted"),
+    [
+        *[
+            (answer, True)
+            for answer in (
+                "Ja.",
+                "Yes!",
+                "Yeah.",
+                "Ya.",
+                "Yea",
+                "Ja, bitte.",
+                "Ja, gerne.",
+                "Ja klar",
+                "Jawohl!",
+                "Yeah, bitte",
+            )
+        ],
+        *[
+            (answer, False)
+            for answer in (
+                "",
+                "Ja, aber",
+                "Ja, nein",
+                "Ja, bitte nicht",
+                "Ja und?",
+                "Na ja",
+                "Ja, wer ist da?",
+                "Yeah, no",
+                "Bitte",
+                "Klar ist das nicht",
+                "Я.",
+                "No.",
+            )
+        ],
+    ],
+)
+def test_only_a_clear_yes_is_a_consent(answer: str, accepted: bool) -> None:
+    assert (door_flow.words(answer) in door_flow.YES) is accepted
+    step = {"expect": "yes_no", "yes": "a", "no": "b"}
+    assert (door_flow.route(step, answer) == "a") is accepted
+
+
+def test_misheard_yes_stays_german() -> None:
+    for answer in ("Yeah.", "Ya.", "Yea", "Yeah, bitte"):
+        assert door_flow.Repetitions().check(answer) is None
+    assert door_flow.Repetitions().check("Yes.") == "english"
+
+
+@pytest.mark.parametrize(
+    ("answer", "heard", "certain"),
+    [
+        ("De Ha El", ["dhl"], ["dhl"]),
+        ("Hier ist de pe de", ["dpd"], ["dpd"]),
+        ("Dichl.", ["dhl"], []),
+        ("Lieferung von Dichl", ["dhl"], ["dhl"]),
+        ("Mein Name ist Dichl", [], []),
+        # Too close to ordinary words, names or another carrier
+        *[
+            (answer, [], [])
+            for answer in (
+                "Oops.",
+                "Michael!",
+                "Deal es.",
+                "D h.",
+                "Der PD",
+                "DLS",
+                "Paket von DLS",
+                "Diehl",
+            )
+        ],
+    ],
+)
+def test_carrier_variants(answer: str, heard: list[str], certain: list[str]) -> None:
+    phrase = door_flow.words(answer)
+    assert door_flow.carriers(phrase) == heard
+    assert door_flow.carriers(phrase, certain=True) == certain
+
+
 async def test_custom_parcel_keyword(hass: HomeAssistant) -> None:
     flows = door_flow.DoorFlows(hass)
     default = door_flow.standard(Identity())
@@ -220,6 +299,18 @@ async def test_services(hass: HomeAssistant) -> None:
         (["", ""], ["who", "retry", "end"], ""),
         (["ja", "DHL", "ja"], ["consent", "who", "signature", "help"], ""),
         (["nein", "Stopp"], ["consent", "who"], ""),
+        # A German "Ja" that the speech engine wrote in English stays German.
+        (
+            ["Yeah.", "DHL", "nein", ""],
+            ["consent", "who", "signature", "drop", "end"],
+            "dhl",
+        ),
+        (["Ja, gerne.", "Stopp"], ["consent", "who"], ""),
+        (["Ja, aber nicht speichern", "Stopp"], ["consent", "who"], ""),
+        (["Ja, nein", "Stopp"], ["consent", "who"], ""),
+        # A garbled carrier is understood, but alone it never clears a drop-off.
+        (["Dichl.", "nein"], ["who", "signature", "help"], "dhl"),
+        (["Paket von Dichl", "nein", ""], ["who", "signature", "drop", "end"], "dhl"),
         (["Geheim", "Erdgeschoss"], ["who", "whom", "wait"], ""),
     ],
 )
@@ -311,7 +402,9 @@ async def test_dialog(
     assert {"K", "B", "E", "F", "ended"} <= {s["step"] for s in steps}
     if expected[-1] == "wait":
         assert [d["state"] for d in decisions] == ["requested", "yes"]
-    assert manager.save.await_count == int(answers[0] == "ja")
+    assert manager.save.await_count == int(
+        answers[0] in ("ja", "Yeah.", "Ja, gerne.")
+    )
     assert manager.visit is None
     await manager.unload()
 
