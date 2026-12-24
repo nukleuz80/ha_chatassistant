@@ -464,3 +464,48 @@ def test_voice_content_must_match() -> None:
     assert voice_extension(WEBM, "text/html") is None
 
 
+
+
+@pytest.mark.parametrize("bad", ["v=0\ud800", "v=0\0", "v=0\u00e4", "v=0\x7f", "x=0"])
+async def test_visitor_answer_is_plain_ascii(
+    hass: HomeAssistant, hass_ws_client: Any, hass_client_no_auth: Any,
+    signs: Any, caplog: pytest.LogCaptureFixture, bad: str,
+) -> None:
+    """Anything else could break the message to the station."""
+    card = await _card(hass_ws_client, "tablet", "Tablet")
+    sign = await _sign(signs)
+    visitor = Visitor(await hass_client_no_auth(), sign.code)
+    await visitor.ring()
+    await hass.async_block_till_done()
+    visit = next(iter(signs.visits.values()))
+    signs.accept("tablet", visit.id)
+    signs.offer("tablet", visit.id, SDP)
+    caplog.clear()
+    assert (await visitor.post("answer", sdp=bad))[0] == HTTPStatus.BAD_REQUEST
+    assert visit.state == door_sign.OFFERED
+    assert (await visitor.post("answer", sdp="v=0\r\ns=-\r\n"))[0] == HTTPStatus.OK
+    await card.drain()
+    assert card.of("door_sign")[-1]["sdp"] == "v=0\r\ns=-\r\n"
+    assert not [r for r in caplog.records if r.levelname == "ERROR"]
+
+
+async def test_odd_storage_does_not_stop_the_integration(
+    hass: HomeAssistant, hass_storage: dict[str, Any], clock: Clock
+) -> None:
+    """Going back from a later version, or a damaged file."""
+    good = {
+        "id": "a", "name": "Door", "code": "A" * 22, "paused": False,
+        "stations": [], "created": 1, "later": {"x": 1},
+    }
+    note = {"id": "m", "sign_id": "a", "sign_name": "Door", "created": clock.now, "text": "Hi"}
+    hass_storage["chatassistant.door_signs"] = {
+        "version": 1, "minor_version": 1, "key": "chatassistant.door_signs",
+        "data": {
+            "signs": [good, {"id": "b"}, "x", None, {**good, "id": "c", "code": None}],
+            "messages": [{**note, "later": 1}, {**note, "created": "x"}, 5],
+        },
+    }
+    entry = await _setup(hass)
+    signs = entry.runtime_data.session_manager.door_signs
+    assert list(signs.signs) == ["a"] and signs.by_code("A" * 22)
+    assert [m.text for m in signs.messages] == ["Hi"]

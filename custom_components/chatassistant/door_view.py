@@ -9,6 +9,7 @@ from __future__ import annotations
 from html import escape
 import json
 from pathlib import Path
+import re
 import secrets
 from typing import TYPE_CHECKING, Any
 
@@ -34,6 +35,8 @@ if TYPE_CHECKING:
 
 DOOR_URL = "/api/chatassistant/door"
 PAGE = Path(__file__).parent / "door_page" / "index.html"
+# Session descriptions are ASCII. Lone surrogates would break the websocket.
+_SDP_RE = re.compile(r"v=0[\r\n\x20-\x7e]*")
 _ACTIONS = ("ring", "poll", "answer", "leave", "text", "voice")
 _HEADERS = {
     "Cache-Control": "no-store",
@@ -160,7 +163,7 @@ class DoorActionView(HomeAssistantView):
         if not isinstance(value, str) or not value:
             raise ValueError
         if action == "answer":
-            if len(value) > MAX_SDP or not value.startswith("v=0"):
+            if len(value) > MAX_SDP or not _SDP_RE.fullmatch(value):
                 raise ValueError
             return _json({}) if self._signs.answer(visit, value) else _json({"error": "state"}, 409)
         # Characters, not bytes: emoji and umlauts count once.

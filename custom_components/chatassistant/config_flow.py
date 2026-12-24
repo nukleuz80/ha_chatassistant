@@ -136,6 +136,7 @@ from .messenger.telegram_user import (
 from .messenger.whatsapp_waha import WahaClient, async_test_connection
 from .phonebook import async_test_carddav, async_test_login
 from .push import phone_targets
+from .tablet_wake import browser_mod_loaded
 from .telephony import async_test_app
 from .translation import normalize_language
 from .websocket_xplora import async_xplora_message_entries, async_xplora_thread_name
@@ -948,7 +949,16 @@ class ChatAssistantOptionsFlow(
             return self._camera_menu()
         if step_id != "init":
             return self.async_show_menu(
-                step_id=step_id, menu_options=[*_MENUS[step_id], "init"]
+                step_id=step_id,
+                menu_options=[
+                    *_MENUS[step_id],
+                    *(
+                        ["tablet_wake"]
+                        if step_id == "house" and browser_mod_loaded(self.hass)
+                        else []
+                    ),
+                    "init",
+                ],
             )
         return self.async_show_menu(
             step_id="init",

@@ -66,6 +66,7 @@ from ..doorbell import (
     door_telegram,
     migrate_legacy_doorbell,
 )
+from ..tablet_wake import CONF_TABLET_WAKE, browser_mod_loaded, browser_options
 from ..transcripts import _private_analysis_logs
 from ..websocket import DOOR_SETTINGS, validate_door_settings
 
@@ -325,6 +326,66 @@ class CallsOptionsMixin(_OptionsBase):
                     ): bool,
                 }
             ),
+        )
+
+    async def async_step_tablet_wake(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Assign a Browser Mod browser to one station at a time."""
+        if not browser_mod_loaded(self.hass):
+            return self.async_abort(reason="browser_mod_missing")
+        settings = self.config_entry.options.get(CONF_TABLET_WAKE) or {}
+        assigned: dict[str, str] = dict(settings.get("stations") or {})
+        browsers = browser_options(self.hass)
+        runtime_data = self._runtime_data()
+        known = runtime_data.session_manager.quiet.stations if runtime_data else {}
+        stations = {sid: str(info["label"]) for sid, info in known.items()}
+        stations.update({sid: sid for sid in assigned if sid not in stations})
+        if user_input is not None:
+            self._read_form(user_input)
+            if station := user_input.get("station"):
+                if browser := user_input.get("browser"):
+                    assigned[station] = browser
+                else:
+                    assigned.pop(station, None)
+            return self._save(
+                {
+                    CONF_TABLET_WAKE: {
+                        "stations": assigned,
+                        "back": user_input["return_page"],
+                    }
+                }
+            )
+
+        def choices(items: dict[str, str]) -> SelectSelector:
+            options: list[SelectOptionDict] = [
+                {"value": key, "label": label}
+                for key, label in sorted(
+                    items.items(), key=lambda item: item[1].casefold()
+                )
+            ]
+            return SelectSelector(
+                SelectSelectorConfig(options=options, mode=SelectSelectorMode.DROPDOWN)
+            )
+
+        return self.async_show_form(
+            step_id="tablet_wake",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional("station"): choices(stations),
+                    vol.Optional("browser"): choices(browsers),
+                    vol.Required(
+                        "return_page", default=settings.get("back", True)
+                    ): bool,
+                }
+            ),
+            description_placeholders={
+                "assigned": "\n".join(
+                    f"- {stations[sid]} → {browsers.get(browser, browser)}"
+                    for sid, browser in assigned.items()
+                )
+                or "–"
+            },
         )
 
     async def async_step_cameras(

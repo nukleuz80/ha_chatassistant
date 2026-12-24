@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable, Iterable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from functools import partial
 import ipaddress
 import logging
@@ -203,6 +203,37 @@ class DoorMessage:
     voice: str = ""
 
 
+_FIELD_TYPES: dict[str, Callable[[Any], bool]] = {
+    "str": lambda value: isinstance(value, str),
+    "bool": lambda value: isinstance(value, bool),
+    "float": lambda value: type(value) in (int, float),
+    "list[str]": lambda value: isinstance(value, list)
+    and all(isinstance(item, str) for item in value),
+}
+
+
+def _stored[T: (DoorSign, DoorMessage)](kind: type[T], items: Any) -> list[T]:
+    """Read stored entries. A damaged one must not stop the integration.
+
+    Fields of a later version are ignored, entries that do not fit are skipped.
+    """
+    known = {item.name: item for item in fields(kind)}
+    out: list[T] = []
+    for item in items if isinstance(items, list) else []:
+        try:
+            entry = kind(**{key: value for key, value in item.items() if key in known})
+            valid = all(
+                _FIELD_TYPES[str(known[name].type)](getattr(entry, name)) for name in known
+            )
+        except (AttributeError, TypeError):
+            valid = False
+        if valid:
+            out.append(entry)
+        else:
+            _LOGGER.warning("Skipping a damaged entry of the QR doorbell")
+    return out
+
+
 class DoorSigns:
     """Signs, running visits and messages."""
 
@@ -223,8 +254,8 @@ class DoorSigns:
     async def async_start(self) -> None:
         """Load signs and messages; without a sign nothing answers."""
         data = await self._store.async_load() or {}
-        self.signs = {item["id"]: DoorSign(**item) for item in data.get("signs", [])}
-        self.messages = [DoorMessage(**item) for item in data.get("messages", [])]
+        self.signs = {sign.id: sign for sign in _stored(DoorSign, data.get("signs"))}
+        self.messages = _stored(DoorMessage, data.get("messages"))
         self.active = True
         await self.async_prune()
 
