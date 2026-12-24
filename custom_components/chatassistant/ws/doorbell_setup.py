@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 else:
     import voluptuous as vol
 
-from homeassistant.components.lock.const import LockEntityFeature
+from homeassistant.components.lock import LockEntityFeature  # type: ignore[attr-defined]
 from homeassistant.components.websocket_api import decorators as ws_decorators
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.core import HomeAssistant, State, callback
