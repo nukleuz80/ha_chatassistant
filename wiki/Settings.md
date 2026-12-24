@@ -21,7 +21,7 @@ Expand **Advanced** for classic AI assistant transcripts, the conference announc
 | 📞 Phone | ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`) · 🤵 Phone doorman (`phone_guard`, only with the landline) |
 | 🌍 Friends & remote access | 🌐 Remote connection & room code (advanced) (`remote`) |
 | 🤖 AI & transcription | 📝 Transcription (captions & voice messages) (`transcription`) · 🤖 AI assistant (summaries & protocols) (`ai`) · 📅 Weekly review (`weekly_review`) |
-| 🔒 Privacy & statistics | 🛡️ Privacy & data retention (`privacy`) · 📊 Call log & statistics (`statistics`) |
+| 🔒 Privacy & statistics | 👤 Allowed areas per user (`user_access`) · 🛡️ Privacy & data retention (`privacy`) · 📊 Call log & statistics (`statistics`) |
 | 🏁 Done | — |
 
 ## 1. 🧩 Show the card (sidebar page or dashboard) (`card`)
@@ -637,3 +637,35 @@ These fields use existing Home Assistant services for call alerts and visitor ph
 | **Request strict end-to-end encryption by default** (`direct_chat_e2ee_default`) | Off | Requests strict end-to-end encryption by default in direct chats. When both sides agree, history is stored only as ciphertext encrypted in the browser. |
 | **Fetch local link previews** (`link_preview`) | On | Fetches the title, description and any available thumbnail for public links in messenger chats. 🌍 Home Assistant contacts the public destination and skips addresses on the home network. [Local link previews](Messenger-Modules#local-link-previews) |
 | **Delete all saved direct chat histories now** (`clear_direct_chats_now`) | Off | Deletes all direct chat histories stored on this Home Assistant instance once when you save. |
+
+## 22. 👤 Allowed areas per user (`user_access`)
+
+Decide what a user may use in ChatAssistant, for example only **Chat** and **Xplora watches** for a child. Everything else disappears from the card and is also refused by Home Assistant. The user cannot change this.
+
+First choose the user. 🔒 marks users who are already restricted. Administrators can always use everything and are not listed.
+
+| Field | Default | Effect and prerequisites |
+| --- | --- | --- |
+| **Restrict this user** (`restricted`) | Off | Off: the user can use everything. On: only the selected areas are allowed. |
+| **Allowed areas** (`areas`) | All | With nothing selected, only the settings of the own device remain. |
+
+| Area | Includes |
+| --- | --- |
+| **Chat** | Direct chats with other stations and with friends |
+| **Calls, video, conference, ring all and friends** | Making and receiving calls, house conference, room code, screen sharing and the chat during a call |
+| **Landline** | Phone calls, phone book and missed landline calls |
+| **Xplora watches** | Chat and overview of the watch. It also needs the release under [Xplora sharing](#18--xplora-sharing-xplora_access). |
+| **Baby monitor and noise guard** | Sending and watching |
+| **Cameras and doorbell** | Camera tabs, rings at the door, QR doorbell and door opener |
+| **Call log, protocols and statistics** | The tabs **Calls**, **Protocols** and **Statistics** |
+| **Children's messenger** | The Telegram contacts released under **Child messenger** |
+
+**Good to know**
+
+- **Effective at once.** A change also applies to open cards. A running call ends if calls are no longer allowed.
+- **Calls to this user.** If calls are blocked, nothing rings there. Others see no call button for that station, and ring all skips it.
+- **Always available.** Device name, **Do not disturb**, **Silent**, ringtones and the export of the own data stay allowed.
+- **The login counts.** A wall tablet has the rights of the user who is signed in there.
+
+> [!IMPORTANT]
+> This only restricts ChatAssistant, not the entities, cameras and dashboards of Home Assistant itself. Push messages about calls, the landline and the QR doorbell skip phones whose user may not use the area. Other messages, for example from the baby monitor, a doorbell with a camera, your own automations and Echo announcements, still go to the devices chosen there.

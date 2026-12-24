@@ -189,5 +189,5 @@ Ein vorgeschalteter Proxy oder Dienst kann kleinere Grenzen setzen, die der Kart
 ## Fehlerbehebung
 
 - **Karte fehlt.** Prüfe den unter **Konfigurieren → 🏠 Hausfunk & Karte → Karte anzeigen** ausgewählten Ort. Bei einem YAML-Dashboard prüfe Kartentyp und Ansicht. Siehe [Installation und Einrichtung](Installation-und-Einrichtung).
-- **Reiter fehlt.** Prüfe, ob die Funktion eingeschaltet ist und dein Home-Assistant-Benutzer Zugriff hat. Kamera-Reiter und Statistik lassen sich je Gerät ausblenden.
+- **Reiter fehlt.** Prüfe, ob die Funktion eingeschaltet ist und dein Home-Assistant-Benutzer Zugriff hat. Ein Administrator kann [Bereiche je Benutzer](Einstellungen#22--erlaubte-bereiche-je-benutzer-user_access) sperren. Kamera-Reiter und Statistik lassen sich je Gerät ausblenden.
 - **Anrufsteuerung fehlt.** Prüfe, ob dein Browser Mikrofon und Kamera freigibt. Siehe [Fehlerbehebung](Fehlerbehebung-und-FAQ).
