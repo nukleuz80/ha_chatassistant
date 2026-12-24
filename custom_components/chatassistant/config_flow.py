@@ -208,6 +208,25 @@ class ChatAssistantConfigFlow(
     _tg_login: TelegramLogin | None = None
     _tg_input: dict[str, Any] | None = None
 
+    @callback
+    def _reauth_done(
+        self,
+        entry: config_entries.ConfigEntry,
+        options: Mapping[str, Any],
+    ) -> ConfigFlowResult:
+        """Save and reload once.
+
+        The update listener reloads on changed options. Only without a change,
+        or while the entry is not loaded, the flow has to do it.
+        """
+        changed = dict(entry.options) != dict(options)
+        result = self.async_update_and_abort(
+            entry, options=options, reason="reauth_successful"
+        )
+        if not changed or not entry.update_listeners:
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return result
+
     def _card_finish(self, panel: bool | None, added: bool) -> ConfigFlowResult:
         return self.async_create_entry(
             title="ChatAssistant",
@@ -300,14 +319,13 @@ class ChatAssistantConfigFlow(
                         else "waha_cannot_connect"
                     )
                 else:
-                    return self.async_update_reload_and_abort(
+                    return self._reauth_done(
                         entry,
-                        options={
+                        {
                             **entry.options,
                             CONF_WAHA_URL: url,
                             CONF_WAHA_API_KEY: key,
                         },
-                        reason="reauth_successful",
                     )
 
         schema = vol.Schema(
@@ -351,14 +369,13 @@ class ChatAssistantConfigFlow(
                     if not number or number not in accounts:
                         errors[CONF_SIGNAL_NUMBER] = "signal_not_registered"
                     else:
-                        return self.async_update_reload_and_abort(
+                        return self._reauth_done(
                             entry,
-                            options={
+                            {
                                 **entry.options,
                                 CONF_SIGNAL_URL: url,
                                 CONF_SIGNAL_NUMBER: number,
                             },
-                            reason="reauth_successful",
                         )
 
         schema = vol.Schema(
@@ -395,16 +412,15 @@ class ChatAssistantConfigFlow(
             elif error := await async_test_app(host, ami_port, secret):
                 errors["base"] = f"phone_{error}"
             else:
-                return self.async_update_reload_and_abort(
+                return self._reauth_done(
                     entry,
-                    options={
+                    {
                         **entry.options,
                         CONF_PHONE_HOST: host,
                         CONF_PHONE_AMI_PORT: ami_port,
                         CONF_PHONE_WS_PORT: ws_port,
                         CONF_PHONE_SECRET: secret,
                     },
-                    reason="reauth_successful",
                 )
 
         schema = vol.Schema(
@@ -462,14 +478,13 @@ class ChatAssistantConfigFlow(
                     if old and old.get("access_token") != new_session["access_token"]:
                         await async_remove_matrix_session(self.hass)
                     await async_save_matrix_session(self.hass, new_session)
-                    return self.async_update_reload_and_abort(
+                    return self._reauth_done(
                         entry,
-                        options={
+                        {
                             **entry.options,
                             CONF_MATRIX_HOMESERVER: homeserver,
                             CONF_MATRIX_USER: new_session["user_id"] or user,
                         },
-                        reason="reauth_successful",
                     )
 
         schema = vol.Schema(
@@ -512,9 +527,7 @@ class ChatAssistantConfigFlow(
                     errors["base"] = "discord_cannot_connect"
                 else:
                     await async_save_discord_session(self.hass, new_session)
-                    return self.async_update_reload_and_abort(
-                        entry, reason="reauth_successful"
-                    )
+                    return self._reauth_done(entry, entry.options)
 
         schema = vol.Schema({vol.Required("discord_token"): _PASSWORD_SELECTOR})
         return self.async_show_form(
@@ -614,10 +627,9 @@ class ChatAssistantConfigFlow(
         await async_save_session(self.hass, self._tg_login.session_string())
         await self._async_close_tg_login()
         entry = self._get_reauth_entry()
-        return self.async_update_reload_and_abort(
+        return self._reauth_done(
             entry,
-            options={**entry.options, **(self._tg_input or {})},
-            reason="reauth_successful",
+            {**entry.options, **(self._tg_input or {})},
         )
 
     async def _async_close_tg_login(self) -> None:

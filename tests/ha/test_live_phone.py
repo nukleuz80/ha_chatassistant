@@ -753,6 +753,14 @@ async def test_ami_reauth_checks_secret_against_server(
             assert rejected["errors"] == {"base": "phone_invalid_auth"}
             assert entry.options["phone_secret"] == values["phone_secret"]
 
+            reloads: list[str] = []
+            reload = hass.config_entries.async_reload
+
+            async def count_reload(entry_id: str) -> bool:
+                reloads.append(entry_id)
+                return await reload(entry_id)
+
+            monkeypatch.setattr(hass.config_entries, "async_reload", count_reload)
             accepted = await hass.config_entries.flow.async_configure(
                 flow_id, {**values, "phone_secret": SECRET}
             )
@@ -761,6 +769,8 @@ async def test_ami_reauth_checks_secret_against_server(
             await _wait(
                 hass, lambda: _phone(hass).connected and _phone(hass).registered
             )
+            await hass.async_block_till_done()
+            assert reloads == [entry.entry_id]
             assert entry.options["phone_secret"] == SECRET
             assert _phone(hass).error is None
             assert _sensor(hass).state == "on"
