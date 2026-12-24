@@ -363,6 +363,9 @@ rules:
       Zusammen mit test_family_alerts.py und test_i18n.py erfasst Coverage.py
       240 von 243 geänderten ausführbaren Python-Zeilen und 100 von 110
       Verzweigungen in babyphone.py und family_alerts.py (Abgleich mit Git).
+      Für die Akku-Warnung prüft test_babyphone.py die Grenzen, das Scharfstellen
+      nach dem Laden, Neuladen, Rechte und den normalen Push. Die Kartentests
+      prüfen die Herkunft des Akkustands und die Anzeige am Elterngerät.
       Die Babyphone-Tests prüfen außerdem Profilauswahl, Zielgrenzen, Vorrang,
       Schwellen und Frigate bei getrennter Kamera sowie Rückmeldungen,
       Speichergrenze, Rechte, Prüfung und Zurücksetzen.

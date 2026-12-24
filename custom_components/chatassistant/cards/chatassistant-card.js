@@ -10268,7 +10268,32 @@ function caNightSettings(raw) {
     volume: Math.min(volumeMax, Math.max(volumeMin, number(raw?.volume, 1, 100, 25))),
     minutes: CA_SLEEP_MINUTES.includes(raw?.minutes) ? raw.minutes : 30,
     duck: raw?.duck === true,
+    batterySensor: text(raw?.batterySensor),
   };
+}
+
+// Safari has no battery API. Only the open iOS app keeps its own sensors current,
+// and nothing links this browser to one of them, so the user has to pick it.
+function caAppBatteries(hass) {
+  if (globalThis.navigator?.getBattery || !window.webkit?.messageHandlers?.externalBus) return [];
+  return Object.keys(hass?.states || {}).filter(id => id.startsWith('sensor.') &&
+    hass.entities?.[id]?.platform === 'mobile_app' &&
+    hass.states[id].attributes?.device_class === 'battery').sort();
+}
+
+async function caBattery(hass, sensor) {
+  if (globalThis.navigator?.getBattery) {
+    try {
+      const { level, charging } = await navigator.getBattery();
+      return { level: Math.round(level * 100), charging };
+    } catch { return null; }
+  }
+  if (!sensor || !caAppBatteries(hass).includes(sensor)) return null;
+  const value = hass.states[sensor].state;
+  const level = /^\d+(\.\d+)?$/.test(value) ? Math.round(Number(value)) : -1;
+  if (level < 0 || level > 100) return null;
+  const state = hass.states[sensor.replace(/_level(_\d+)?$/, '_state$1')]?.state;
+  return { level, charging: { Charging: true, Full: true, 'Not Charging': false }[state] ?? null };
 }
 
 function caAudioItem(item) {
@@ -11787,6 +11812,10 @@ class CaBabyphone {
       .ca-camera-actions .ca-camera-tiles label button {
         width:48px;min-height:48px;border-radius:50%;--mdc-icon-size:24px}
       .ca-baby [data-outage] {border:3px solid var(--error-color);margin:8px;padding:12px;font-weight:bold}
+      .baby-power {display:flex;align-items:center;gap:8px;margin:8px 12px;padding:8px 12px;
+        border:1px solid var(--warning-color,#b67716);border-radius:var(--ca-r-sm)}
+      .baby-power ha-icon {flex:none;color:var(--warning-color,#b67716)}
+      .baby-power small {display:block;color:var(--secondary-text-color);font-size:var(--ca-fs-sm)}
       .ca-baby [data-ack] {min-height:44px;margin-top:8px}
       .ca-baby [hidden],.ca-camera-tiles label:has(button[hidden]),
       .doorbell-media:has([data-preview][hidden]),.dark .doorbell-media {display:none}
@@ -11879,6 +11908,7 @@ class CaBabyphone {
     const players = Object.keys(this.card._hass.states || {}).filter(id => caSleepPlayer(this.card._hass, id)).sort();
     const option = (value, label, current) =>
       `<option value="${value}"${value === current ? ' selected' : ''}>${label}</option>`;
+    const batteries = caAppBatteries(this.card._hass);
     const d = this.panel(`<div class="baby-body">
       ${Object.keys(sources).map(id => `<button type="button" data-watch="${caEscape(id)}">
         <ha-icon icon="mdi:video-outline" aria-hidden="true"></ha-icon>
@@ -11898,6 +11928,11 @@ class CaBabyphone {
           ${this.card._hass.user?.is_admin && typeof menu.urgent === 'boolean' ? `
             <label>${caT('Dringender Push bei Weinen und Ausfall für alle Babyphones')}
               <input type="checkbox" role="switch" data-urgent ${menu.urgent ? 'checked' : ''}></label>` : ''}
+          ${batteries.length ? `<label>${caT('Akkusensor dieses Geräts')}<select name="batterySensor">
+              <option value="">–</option>
+              ${batteries.map(id => option(id, caEscape(this.card._hass.states[id].attributes.friendly_name || id), night.batterySensor)).join('')}
+            </select></label>
+            <small>${caT('Warnt die Elterngeräte, wenn dieses Gerät nicht lädt oder der Akku unter 20 % fällt.')}</small>` : ''}
           <details class="night-options"><summary>${caT('Bildschirmschoner')}</summary>
             <label>${caT('Motiv')}<select name="scene">
               ${caSceneOptions(night.scene, true)}
@@ -12073,6 +12108,7 @@ class CaBabyphone {
         source: f.get('source'), ...library, ...pictures, shuffle: f.has('shuffle'), repeat: f.has('repeat'),
         player: f.get('player'), mediaId: f.get('mediaId'), mediaType: f.get('mediaType'),
         minutes: Number(f.get('minutes')), duck: f.has('duck'),
+        batterySensor: batteries.length ? f.get('batterySensor') : night.batterySensor,
       });
       this.saveNight();
       d.close();
@@ -12385,7 +12421,31 @@ class CaBabyphone {
         this.missed(session);
       }).catch(() => { /* Keep the bundled head on older backends. */ });
       this.wake(session);
+      if (globalThis.navigator?.getBattery || this.night.batterySensor) {
+        session.batteryTimer = setInterval(() => this.reportBattery(session), 30000);
+        void this.reportBattery(session);
+      }
     } catch { this.fail(session); }
+  }
+
+  async reportBattery(s) {
+    const battery = await caBattery(this.card._hass, this.night.batterySensor);
+    const key = JSON.stringify(battery);
+    if (this.session !== s || key === (s.battery ?? 'null')) return;
+    try {
+      if (await this.send('battery', { token: s.token, battery })) s.battery = key;
+    } catch { /* The next check sends it again. */ }
+  }
+
+  showBattery(s, battery) {
+    s.power.hidden = !battery;
+    if (!battery) return;
+    // Announce the reason once, not every percent.
+    const reason = battery.low ? caT('Akku des Babyphones fast leer. Bitte das Ladegerät prüfen.')
+      : caT('Babyphone läuft auf Akku. Bitte ans Ladegerät anschließen.');
+    const alert = s.power.querySelector('[role=alert]');
+    if (alert.textContent !== reason) alert.textContent = reason;
+    s.power.querySelector('small').textContent = caT('Akku') + ' · ' + battery.level + ' %';
   }
 
   wake(s) {
@@ -12449,6 +12509,10 @@ class CaBabyphone {
         <button type="button" class="doorbell-btn" data-ack>${caT('Warnton quittieren')}</button>
       </div>
       <p class="baby-body" data-paused role="alert" hidden>${caT('Geräuscherkennung pausiert')}</p>
+      <div class="baby-power" data-power hidden>
+        <ha-icon icon="mdi:battery-alert-variant-outline" aria-hidden="true"></ha-icon>
+        <div><span role="alert"></span><small></small></div>
+      </div>
       <audio autoplay></audio>
       <div class="doorbell-media" hidden>
         <video class="doorbell-player" autoplay playsinline></video>
@@ -12465,6 +12529,7 @@ class CaBabyphone {
     s.remote = new CaBabyRemote(d, data => this.send('music_command', { source, token, ...data }));
     s.warning = d.querySelector('[data-outage]');
     s.paused = d.querySelector('[data-paused]');
+    s.power = d.querySelector('[data-power]');
     s.ack = d.querySelector('[data-ack]');
     s.ack.onclick = () => {
       s.ack.hidden = true;
@@ -12559,6 +12624,7 @@ class CaBabyphone {
     s.attempt = null;
     s.connected = false;
     this.drop(s.source);
+    this.showBattery(s, null);
     s.remote?.hide(); // the server repeats the state on every connection
     s.media.onplaying = s.media.onpause = null;
     s.media.srcObject = null;
@@ -12596,6 +12662,7 @@ class CaBabyphone {
     }
     s.offline = false;
     s.paused.hidden = !result.paused;
+    this.showBattery(s, result.battery);
     s.remembered = true;
     this.rememberViewer({ source: s.source, token: s.token });
     const phones = result.phones || [];
@@ -12823,6 +12890,7 @@ class CaBabyphone {
         session.paused.hidden = !e.paused;
         return;
       }
+      if (e.action === 'battery') return this.showBattery(session, e.battery);
       if (e.action === 'music_state') return session.remote.show(e.state);
       if (e.action === 'offline') {
         session.offline = true;
@@ -12899,6 +12967,7 @@ class CaBabyphone {
     this.connection = null;
     window.removeEventListener('pagehide', this.hide);
     clearInterval(s.timer);
+    clearInterval(s.batteryTimer);
     clearTimeout(s.detectionRetry);
     s.reports?.forEach(attempt => clearTimeout(attempt.timer));
     if (s.source) {
@@ -33218,6 +33287,10 @@ function caEnTexts() {
     'Sender getrennt': 'Sender disconnected',
     'Babyphone getrennt! Bitte sofort nachsehen.': 'Baby monitor disconnected! Please check immediately.',
     'Warnton quittieren': 'Silence warning',
+    'Akku des Babyphones fast leer. Bitte das Ladegerät prüfen.': 'Baby monitor battery almost empty. Please check the charger.',
+    'Babyphone läuft auf Akku. Bitte ans Ladegerät anschließen.': 'Baby monitor is running on battery. Please connect the charger.',
+    'Akkusensor dieses Geräts': 'Battery sensor of this device',
+    'Warnt die Elterngeräte, wenn dieses Gerät nicht lädt oder der Akku unter 20 % fällt.': 'Alerts the parent devices when this device is not charging or its battery drops below 20%.',
     'Verbindung unterbrochen': 'Connection lost',
     'Ton an': 'Enable audio',
     'Ton aus': 'Mute audio',

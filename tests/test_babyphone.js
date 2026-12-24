@@ -12,7 +12,7 @@ const code = source.slice(source.indexOf('function caCameraStatusHtml'), source.
 
 function load(globals = {}) {
   const ctx = { clearInterval, clearTimeout, setTimeout, CA_VERSION: "test", window: new EventTarget(), crypto: globalThis.crypto, ...globals };
-  vm.runInNewContext(code + '\nObject.assign(this, { CaSoundProfiles, CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor, CaCryBuffer, CaSleepMusic, CaSleepSpeaker, CaBabyScreensaver, CA_NIGHT_SCENES });', ctx);
+  vm.runInNewContext(code + '\nObject.assign(this, { caAppBatteries, caBattery, CaSoundProfiles, CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor, CaCryBuffer, CaSleepMusic, CaSleepSpeaker, CaBabyScreensaver, CA_NIGHT_SCENES });', ctx);
   return ctx;
 }
 
@@ -694,7 +694,7 @@ test('the start menu submits only the selected profiles and overrides and reveal
   submit();
   const defaults = {
     source: 'sound', tone: 'box', libraryId: '', libraryTitle: '', folder: false, shuffle: false, repeat: false,
-    player: '', mediaId: '', mediaType: '', volumeMin: 1, volumeMax: 100, imageId: '', imageTitle: '', imageFolder: false,
+    player: '', mediaId: '', mediaType: '', volumeMin: 1, volumeMax: 100, imageId: '', imageTitle: '', imageFolder: false, batterySensor: '',
   };
   assert.deepEqual(structuredClone(new CaBabyphone(monitor.card).night), { ...night, ...defaults });
   saved.set(monitor.nightKey, JSON.stringify(night)); // A device using the older format.
@@ -2510,4 +2510,89 @@ test('own pictures change, skip broken files, pick up new ones and leave nothing
   early();
   await settle();
   assert.equal(stage.children.length, 0, 'closed before the address arrived');
+});
+
+test('the battery comes from the browser or the sensor picked in the iOS app, otherwise it stays unknown', async () => {
+  const plain = value => JSON.parse(JSON.stringify(value));
+  const hass = {
+    entities: Object.fromEntries(['sensor.pad_battery_level', 'sensor.pad_battery_state', 'sensor.pad_battery_level_2']
+      .map(id => [id, { platform: 'mobile_app' }])),
+    states: {
+      'sensor.pad_battery_level': { state: '64', attributes: { device_class: 'battery' } },
+      'sensor.pad_battery_state': { state: 'Not Charging', attributes: {} },
+      'sensor.pad_battery_level_2': { state: 'unavailable', attributes: { device_class: 'battery' } },
+      'sensor.door_battery': { state: '5', attributes: { device_class: 'battery' } },
+    },
+  };
+  const level = 'sensor.pad_battery_level';
+  const browser = load({ navigator: { getBattery: async () => ({ level: 0.29, charging: false }) } });
+  assert.deepEqual(plain(await browser.caBattery(hass, level)), { level: 29, charging: false });
+  assert.equal(browser.caAppBatteries(hass).length, 0);
+  const blocked = load({ navigator: { getBattery: async () => { throw Error(); } } });
+  assert.equal(await blocked.caBattery(hass, level), null);
+  // Safari: sensors may be hours old there, even with one selected.
+  const safari = load({ navigator: {} });
+  assert.equal(await safari.caBattery(hass, level), null);
+
+  const window = Object.assign(new EventTarget(), { webkit: { messageHandlers: { externalBus: {} } } });
+  const app = load({ navigator: {}, window });
+  assert.deepEqual(plain(app.caAppBatteries(hass)), [level, level + '_2']);
+  assert.equal(await app.caBattery(hass, ''), null);
+  assert.equal(await app.caBattery(hass, 'sensor.door_battery'), null);
+  assert.equal(await app.caBattery(hass, level + '_2'), null);
+  for (const [state, charging] of [['Not Charging', false], ['Charging', true], ['Full', true], ['unknown', null]]) {
+    hass.states['sensor.pad_battery_state'].state = state;
+    assert.deepEqual(plain(await app.caBattery(hass, level)), { level: 64, charging });
+  }
+});
+
+test('the sender reports only battery changes and repeats a failed report', async () => {
+  const battery = { level: 0.5, charging: false }, sent = [];
+  let answer = false;
+  const { CaBabyphone } = load({ navigator: { getBattery: async () => battery } });
+  const monitor = new CaBabyphone({});
+  const s = monitor.session = { token: 'live' };
+  monitor.send = async (action, data) => {
+    sent.push([action, data.battery.level, data.battery.charging]);
+    if (answer === null) throw Error();
+    return answer;
+  };
+  for (answer of [false, null, true, true]) await monitor.reportBattery(s);
+  assert.equal(sent.length, 3);
+  battery.charging = true;
+  await monitor.reportBattery(s);
+  assert.deepEqual(sent.at(-1), ['battery', 50, true]);
+  monitor.session = null;
+  battery.level = 0.1;
+  await monitor.reportBattery(s);
+  assert.equal(sent.length, 4);
+});
+
+test('the viewer shows the battery notice on join, updates it quietly and clears it when offline', async () => {
+  const monitor = viewerFixture().create();
+  const changes = [], level = {};
+  const alert = { get textContent() { return changes.at(-1); }, set textContent(text) { changes.push(text); } };
+  const power = { hidden: true, querySelector: key => key === 'small' ? level : alert };
+  const panel = monitor.panel;
+  monitor.panel = (...args) => {
+    const d = panel(...args), find = d.querySelector;
+    return { ...d, querySelector: key => key === '[data-power]' ? power : find(key) };
+  };
+  monitor.send = async () => ({ phones: [], battery: { level: 64, low: false } });
+  await monitor.watch('cam', 'live', true);
+  assert.equal(power.hidden, false);
+  assert.match(level.textContent, /64 %/);
+  const event = battery => monitor.event({ action: 'battery', token: 'live', source: 'cam', battery });
+  await event({ level: 63, low: false });
+  assert.match(level.textContent, /63 %/);
+  assert.equal(changes.length, 1);
+  await event({ level: 19, low: true });
+  assert.equal(changes.length, 2);
+  assert.match(changes[1], /fast leer/);
+  await event(null);
+  assert.ok(power.hidden);
+  await event({ level: 18, low: true });
+  monitor.retry(monitor.session);
+  assert.ok(power.hidden);
+  monitor.close();
 });
