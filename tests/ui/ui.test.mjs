@@ -3287,6 +3287,58 @@ test('Matrix shows chat photos and retains initials when an image fails', async 
   }
 });
 
+test('Statistik zählt nach Rückfrage neu, bleibt nach dem Laden so und lässt sich zurücknehmen', async () => {
+  const context = await browser.createBrowserContext();
+  let page;
+  const open = async () => {
+    page = await context.newPage();
+    await openMock(page, 'light', viewports.mobile, 'idle');
+    await page.evaluate((host) => {
+      const el = document.querySelector(host);
+      const callWS = el._hass.callWS.bind(el._hass);
+      const now = Date.now() / 1000;
+      const call = (id, started, seconds) => ({
+        id, kind: 'direct', mode: 'video', status: 'ended', started, answered: started, ended: started + seconds, caller: el._stationId,
+        participants: [el._stationId, 'other'].map((station) => ({ id: station, name: station === 'other' ? 'Küche' : 'Ich', answered: true, joined: started, left: started + seconds })),
+      });
+      el._hass.callWS = async (msg) => (msg.type === 'chatassistant/call_log/list'
+        ? { enabled: true, everything: false, retention_days: 90, records: [call('b', now, 60), call('a', now - 3 * 86400, 600)] }
+        : callWS(msg));
+      el._callLog = null;
+      el._statsPeriod = 'month';
+      el._currentTab = 'stats';
+      return el._loadCallLog();
+    }, card);
+    await page.waitForSelector(inCard('.st-since'));
+  };
+  const time = () => page.$eval(inCard('.st-kpi-val'), (el) => el.textContent);
+  const tap = async (selector) => { await page.waitForSelector(inCard(selector), { visible: true }); await page.tap(inCard(selector)); };
+  try {
+    await open();
+    assert.equal(await time(), '11 min');
+    const size = await page.$eval(inCard('.st-since button'), (el) => [el.offsetHeight, el.closest('.st-since').scrollWidth <= el.closest('.st-since').clientWidth]);
+    assert.ok(size[0] >= 44 && size[1], String(size));
+    await tap('[data-since="today"]');
+    await page.waitForSelector(inCard('.ca-dialog [data-act="cancel"]'));
+    if (process.env.ST_SHOT) await page.screenshot({ path: `${process.env.ST_SHOT}-1.png` });
+    await tap('.ca-dialog [data-act="cancel"]');
+    await page.waitForFunction((host) => !document.querySelector(host).shadowRoot.querySelector('.ca-dialog'), {}, card);
+    assert.equal(await time(), '11 min');
+    await tap('[data-since="today"]');
+    await tap('.ca-dialog [data-act="ok"]');
+    await page.waitForSelector(inCard('.st-since [data-since=""]'));
+    assert.equal(await time(), '1 min');
+    if (process.env.ST_SHOT) await page.screenshot({ path: `${process.env.ST_SHOT}-2.png` });
+    await open();
+    assert.equal(await time(), '1 min');
+    await tap('.st-since [data-since=""]');
+    await page.waitForSelector(inCard('[data-since="today"]'));
+    assert.equal(await time(), '11 min');
+  } finally {
+    await context.close();
+  }
+});
+
 test('Protokollsuche zeigt die Fundstelle im Gesprächstext und verwirft veraltete Antworten', async () => {
   const page = await browser.newPage();
   const search = inCard('#txSearch');
