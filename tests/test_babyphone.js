@@ -12,7 +12,7 @@ const code = source.slice(source.indexOf('function caCameraStatusHtml'), source.
 
 function load(globals = {}) {
   const ctx = { clearInterval, clearTimeout, setTimeout, CA_VERSION: "test", window: new EventTarget(), crypto: globalThis.crypto, ...globals };
-  vm.runInNewContext(code + '\nObject.assign(this, { caAppBatteries, caBattery, CaSoundProfiles, CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor, CaCryBuffer, CaSleepMusic, CaSleepSpeaker, CaBabyScreensaver, CA_NIGHT_SCENES });', ctx);
+  vm.runInNewContext(code + '\nObject.assign(this, { caBabyStart, caBabyReceivers, caAppBatteries, caBattery, CaSoundProfiles, CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor, CaCryBuffer, CaSleepMusic, CaSleepSpeaker, CaBabyScreensaver, CA_NIGHT_SCENES });', ctx);
   return ctx;
 }
 
@@ -2595,4 +2595,157 @@ test('the viewer shows the battery notice on join, updates it quietly and clears
   monitor.retry(monitor.session);
   assert.ok(power.hidden);
   monitor.close();
+});
+
+const lastStart = {
+  detect: ['baby', 'dog'], targets: ['a', 'b'], priority: [], dark: true, sensitivity: 45, cry_sensitivity: 'high',
+  cry_prefilter: 33, duration: 4, cooldown: 90, profiles: { dog: { targets: ['b', 'c'], min_score: 0.4 } },
+};
+
+function quickFixture(globals = {}) {
+  const values = new Map(), contexts = [], starts = [], panels = [];
+  const ctx = load({
+    caT: (text, ...args) => text.replace(/\{(\d)\}/g, (_, i) => args[i]), caEscape: String,
+    localStorage: { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) },
+    navigator: {
+      mediaDevices: { getUserMedia() {} },
+      permissions: { query: async () => ({ state: 'granted' }) },
+    },
+    AudioContext: class {
+      constructor() { contexts.push(this); }
+      async resume() { this.resumed = true; }
+      async close() { this.closed = true; }
+    },
+    ...globals,
+  });
+  const card = { _stationId: 'cam', _stations: [], _hass: { user: { id: 'owner' }, connection: new EventTarget() } };
+  const monitor = new ctx.CaBabyphone(card);
+  monitor.menuData = { targets: ['a', 'b'], profiles: { dog: ['b', 'c'] } };
+  monitor.send = async () => monitor.menuData;
+  monitor.panel = html => { panels.push(html); return { querySelector: () => ({}), querySelectorAll: () => [] }; };
+  const { start } = monitor;
+  monitor.start = async (options, context) => { starts.push({ options, context }); };
+  const save = data => values.set('chatassistant_babyphone_cam_start_owner', JSON.stringify(data));
+  save(lastStart);
+  return { ...ctx, card, monitor, start, values, contexts, starts, panels, save };
+}
+
+test('one tap starts with the last settings and creates the audio context within the tap', async () => {
+  const { monitor, contexts, starts, panels } = quickFixture();
+  const pending = monitor.quickStart();
+  assert.equal(contexts.length, 1);
+  assert.ok(contexts[0].resumed);
+  await Promise.all([pending, monitor.quickStart()]); // An impatient second tap.
+  assert.equal(starts.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(starts[0].options)), lastStart);
+  assert.equal(starts[0].context, contexts[0]);
+  assert.ok(!contexts[0].closed);
+  assert.equal(panels.length, 0);
+});
+
+test('quick start opens the dialog with a reason instead of starting without a receiver or camera', async () => {
+  const denied = {
+    mediaDevices: { getUserMedia() {} },
+    permissions: { query: async ({ name }) => ({ state: name === 'camera' ? 'denied' : 'granted' }) },
+  };
+  for (const [change, note, globals] of [
+    [m => { m.menuData.targets = ['a']; }, /passen nicht mehr/],
+    [m => { m.menuData.profiles = { dog: ['b'] }; }, /passen nicht mehr/],
+    [() => {}, /ist gesperrt/, { navigator: denied }],
+    [() => {}, /ist gesperrt/, { navigator: {} }],
+  ]) {
+    const { monitor, contexts, starts, panels } = quickFixture(globals);
+    change(monitor);
+    await monitor.quickStart();
+    assert.equal(starts.length, 0);
+    assert.equal(panels.length, 1);
+    assert.match(panels[0], note);
+    assert.match(panels[0], /<form>/);
+    assert.ok(contexts[0].closed);
+    assert.equal(monitor.starting, false);
+  }
+  // Safari and Firefox may not answer the permission question at all.
+  const { monitor, starts } = quickFixture({ navigator: { mediaDevices: { getUserMedia() {} } } });
+  await monitor.quickStart();
+  assert.equal(starts.length, 1);
+  // No connection: report it, do not start.
+  const offline = quickFixture();
+  offline.monitor.send = async () => { throw Error(); };
+  await offline.monitor.quickStart();
+  assert.equal(offline.starts.length, 0);
+  assert.match(offline.panels[0], /nicht verfügbar/);
+});
+
+test('the dialog shows the settings of the last start again', async () => {
+  const { monitor, panels, save, card, caBabyStart } = quickFixture();
+  await monitor.menu();
+  const [html] = panels;
+  assert.doesNotMatch(html, /<form>\s*<p role="alert">/);
+  for (const part of [
+    /data-detect="dog" aria-pressed="true"/, /name="min_score_dog"[^>]* value="0.4"/, /value="high" selected/,
+    /name="auto">/, /name="cry_prefilter"[^>]* value="33">/, /name="sensitivity"[^>]* value="45"/,
+    /name="duration"[^>]* value="4"/, /name="cooldown"[^>]* value="90"/, /name="dark" checked/,
+  ]) assert.match(html, part);
+  // Damaged data falls back to the defaults and hides the tile.
+  for (const broken of [
+    null, {}, { ...lastStart, detect: ['constructor'] }, { ...lastStart, targets: 'a' }, { ...lastStart, sensitivity: 0 },
+    { ...lastStart, detect: ['custom'], profiles: {} }, { ...lastStart, cry_prefilter: 'x' }, { ...lastStart, profiles: { dog: null } },
+  ]) {
+    save(broken);
+    assert.equal(caBabyStart(card), null);
+  }
+  await monitor.menu();
+  assert.match(panels[1], /name="auto" checked>[^]*name="cry_prefilter"[^>]* value="80" disabled>/);
+  assert.match(panels[1], /name="duration"[^>]* value="2"/);
+});
+
+test('only a successful start from this device is remembered, separately for each account', async () => {
+  for (const [token, ready, remembered] of [[undefined, true, true], [undefined, false, false], ['service', true, false]]) {
+    const { monitor, start, values, card, caBabyStart, caBabyReceivers } = quickFixture({
+      document: { createElement: () => ({ style: {}, setAttribute() {}, after() {} }) }, console: { info() {} },
+    });
+    values.clear();
+    const track = { getSettings: () => ({}), stop() {} };
+    const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
+    Object.assign(monitor, { capture: async () => stream, preview() {}, send: async action => action !== 'ready' || ready });
+    monitor.panel = () => ({ querySelector: () => ({ after() {} }), classList: { toggle() {} }, close() {} });
+    const updates = [];
+    card._rt = { broadcastUi: method => updates.push(method) };
+    const context = { ...sleepContext(), close() {} };
+    await start.call(monitor, { ...lastStart, token }, context);
+    assert.equal(Boolean(caBabyStart(card)), remembered);
+    assert.deepEqual(updates, remembered ? ['_updateView'] : []);
+    if (!remembered) continue;
+    assert.equal(caBabyReceivers(caBabyStart(card)).size, 3);
+    assert.equal(caBabyStart({ ...card, _hass: { user: { id: 'guest' } } }), null);
+  }
+});
+
+test('removing a receiver while running also removes it from the quick start', async () => {
+  const { monitor, card, caBabyStart } = quickFixture({ document: { createElement: () => ({}) } });
+  const buttons = [];
+  const list = { append: button => buttons.push(button) };
+  monitor.session = { token: 'live', panel: { querySelector: () => list } };
+  monitor.send = async () => true;
+  await monitor.event({ action: 'viewers', token: 'live', viewers: [{ station: 'b', sleeping: true }] });
+  await buttons[0].onclick();
+  const saved = caBabyStart(card);
+  assert.deepEqual([saved.targets, saved.profiles.dog.targets].map(ids => ids.join()), ['a', 'c']);
+});
+
+test('the start tile appears only with a remembered start and counts each receiver once', () => {
+  const start = source.indexOf('  _babyStartTileHtml() {');
+  const method = source.slice(start, source.indexOf('  _startTabHtml(localStations) {', start));
+  const { caBabyStart, caBabyReceivers, card, save } = quickFixture();
+  const tile = vm.runInNewContext(`({${method}})`, {
+    caBabyStart, caBabyReceivers, caT: (text, ...args) => text.replace('{0}', args[0]),
+  });
+  Object.assign(tile, card);
+  assert.match(tile._babyStartTileHtml(), /id="btnBabyphoneStart"[^]*Babyphone starten[^]*Wie zuletzt · 3 Empfänger/);
+  save({ ...lastStart, detect: ['baby'], targets: ['a'] });
+  assert.match(tile._babyStartTileHtml(), /· 1 Empfänger/);
+  save({ ...lastStart, detect: ['baby'], targets: [] });
+  assert.match(tile._babyStartTileHtml(), /ohne Empfänger/);
+  save(null);
+  assert.equal(tile._babyStartTileHtml(), '');
 });
