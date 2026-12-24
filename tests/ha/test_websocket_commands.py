@@ -100,6 +100,7 @@ EXPECTED_WEBSOCKET_COMMANDS = [
     "chatassistant/transcript/process",
     "chatassistant/transcript/save_external",
     "chatassistant/transcript/save_test",
+    "chatassistant/transcript/search",
     "chatassistant/transcript_consent",
     "chatassistant/transcription",
     "chatassistant/transcripts/clear",

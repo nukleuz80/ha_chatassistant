@@ -2573,6 +2573,10 @@ class SignalingClient {
     });
   }
 
+  async searchTranscripts(query) {
+    return this._hass.connection.sendMessagePromise({ type: 'chatassistant/transcript/search', query });
+  }
+
   async listTranscripts() {
     return this._hass.connection.sendMessagePromise({
       type: 'chatassistant/transcript/list',
@@ -6704,7 +6708,7 @@ const CA_SHARED_PROPS = [
   '_statsPeriod', '_statsScope', '_showStatsTab',
   '_audioEchoCancellation', '_audioNoiseSuppression', '_audioAutoGain',
   '_isAudioModalOpen', '_isPrivacyModalOpen', '_privacyOverview',
-  '_isRoomModalOpen', '_activeSnapshotModal', '_txFilter',
+  '_isRoomModalOpen', '_activeSnapshotModal', '_txFilter', '_txSearch',
   // Version notice (v2.49.0) and chat extras (v2.50.0)
   '_integrationInfo', '_roomPartnerVersion', '_roomPartnerVersionKey', '_versionWarned',
   '_chatActivity', '_chatActivityTimer', '_chatActivitySent', '_chatDictated', '_dictation', '_openRow', '_chatReply', '_chatEdit', '_msgTargets',
@@ -6856,6 +6860,7 @@ function caMakeInitialState() {
     _isRoomModalOpen: false,
     _activeSnapshotModal: null,
     _txFilter: '',
+    _txSearch: null,
     _integrationInfo: null,
     _roomPartnerVersion: null,
     _roomPartnerVersionKey: 'null',
@@ -13428,6 +13433,7 @@ class ChatAssistantCard extends HTMLElement {
 
   disconnectedCallback() {
     this._cancelNavDrag?.();
+    clearTimeout(this._txSearchTimer);
     if (this._hass) caSignedUrls(this._hass).unwatch(this._onSnapshotUrlsReset);
     window.removeEventListener('hashchange', this._onInviteLink);
     this._dismissXploraBanner();
@@ -15212,6 +15218,7 @@ class ChatAssistantCard extends HTMLElement {
       text: text || '',
       filename: item.transcriptFile,
       timestamp: item.timestamp,
+      find: item.find,
     });
   }
 
@@ -15437,7 +15444,7 @@ class ChatAssistantCard extends HTMLElement {
 
   // Transcript viewer: read, download, let a conversation agent work on it
   // (summary, tasks, minutes, translation or an own question; v2.11.50)
-  async _showTranscriptDialog({ title, text = '', filename = null, timestamp = Date.now(), live = false }) {
+  async _showTranscriptDialog({ title, text = '', filename = null, timestamp = Date.now(), live = false, find = '' }) {
     const root = this.shadowRoot;
     if (!root) return;
     caUiStyle(root);
@@ -15496,6 +15503,11 @@ class ChatAssistantCard extends HTMLElement {
       const atBottom = textEl.scrollHeight - textEl.scrollTop - textEl.clientHeight < 24;
       textEl.textContent = value || (live ? caT('Noch nichts mitgeschrieben – sobald jemand spricht, erscheint es hier.') : caT('(leer)'));
       if (live && atBottom) textEl.scrollTop = textEl.scrollHeight;
+      if (find && value) {
+        // Not in the title line, the search skips it as well
+        const body = Math.max(value.indexOf('\n'), 0);
+        textEl.innerHTML = caEscape(value.slice(0, body)) + caMsgHighlight(value.slice(body), find);
+      }
     };
     const close = () => {
       clearInterval(timer);
@@ -15573,6 +15585,8 @@ class ChatAssistantCard extends HTMLElement {
     if (['txt', 'md', 'vtt'].includes(lastFmt)) fmtSel.value = lastFmt;
     root.appendChild(back);
     q('[data-act="dl"]').focus();
+    const mark = textEl.querySelector('mark');
+    if (mark) textEl.scrollTop += mark.getBoundingClientRect().top - textEl.getBoundingClientRect().top - textEl.clientHeight / 3;
     // Brainstorm installed: one more choice in the list (v2.61.1)
     this._loadMessageTargets().then(() => {
       if (!this._msgTargets || !this._msgTargets.brainstorm || actionSel.querySelector('[value="brainstorm"]')) return;
@@ -20677,6 +20691,13 @@ class ChatAssistantCard extends HTMLElement {
           }
           .ca-tx-open:focus-visible { outline: none; box-shadow: var(--ca-focus); }
           .ca-tx-suggestions { margin: 6px 0 0 30px; min-height: 44px; }
+          .ca-search.ca-tx-search { min-height: 44px; font-size: 1rem; }
+          .ca-tx-status { font-size: 0.78rem; color: var(--ca-subtext); }
+          .ca-tx-status:empty { display: none; }
+          .ca-tx-hit { display: block; width: 100%; min-height: 44px; padding: 6px 4px 6px 30px; border: 0; border-radius: var(--ca-r-sm); background: none; color: var(--ca-subtext); font: inherit; font-size: 0.8rem; line-height: 1.4; text-align: start; cursor: pointer; }
+          .ca-tx-hit span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+          .ca-tx-hit:focus-visible { outline: none; box-shadow: var(--ca-focus); }
+          .ca-tx-hit mark, .ca-tx-text mark { background: color-mix(in srgb, var(--ca-primary) 35%, transparent); color: inherit; border-radius: 3px; }
           .ca-tx-head { display: flex; align-items: center; gap: 10px; }
           .ca-tx-icon { color: var(--ca-primary-text, var(--ca-primary)); display: inline-flex; }
           .ca-tx-titles { flex: 1; min-width: 0; }
@@ -23521,9 +23542,9 @@ class ChatAssistantCard extends HTMLElement {
     return a && b > a ? caDuration(Math.round(b - a)) : '';
   }
 
-  _txItemHtml(item, compact = false) {
+  _txItemHtml(item, compact = false, excerpt = '') {
     const meta = [this._txWhen(item), this._txDuration(item), `${item.lines || 0} ${item.lines === 1 ? caT('Zeile') : caT('Zeilen')}`].filter(Boolean).join(' · ');
-    const preview = (item.preview || []).slice(0, compact ? 2 : 3);
+    const preview = excerpt ? [] : (item.preview || []).slice(0, compact ? 2 : 3);
     const count = Number(item.suggestion_count) || 0;
     return `
       <div class="ca-tx-item" data-file="${this._escape(item.filename)}" data-link-id="${this._escape(item.link_id || '')}">
@@ -23542,6 +23563,7 @@ class ChatAssistantCard extends HTMLElement {
           const i = line.indexOf(': ');
           return i > 0 ? `<div><b>${this._escape(line.slice(0, i))}:</b> ${this._escape(line.slice(i + 2))}</div>` : `<div>${this._escape(line)}</div>`;
         }).join('')}</div>` : ''}
+        ${excerpt ? `<button type="button" class="ca-tx-hit"><span>${/^\[/.test(excerpt) ? '' : '… '}${caMsgHighlight(excerpt, this._txFilter)}</span></button>` : ''}
         ${count ? `<button type="button" class="ca-subtab ca-tx-suggestions">${count === 1 ? caT('1 Vorschlag') : caT('{0} Vorschläge', count)}</button>` : ''}
       </div>`;
   }
@@ -23554,15 +23576,70 @@ class ChatAssistantCard extends HTMLElement {
 
   _transcriptsTabHtml() {
     const all = this._transcripts || [];
-    const q = (this._txFilter || '').trim().toLowerCase();
-    const list = q ? all.filter((t) => [t.title, ...(t.names || []), ...(t.preview || [])].join(' ').toLowerCase().includes(q)) : all;
     return `
       <div class="ca-note"><ha-icon icon="mdi:closed-caption-outline"></ha-icon><span>${caT('Im Gespräch auf')} <b>CC</b> ${caT('tippen: Nach Zustimmung aller wird mitgeschrieben. Jedes Protokoll lässt sich hier ansehen, herunterladen (Text, Markdown, Untertitel) und vom KI-Assistenten auswerten.')}</span></div>
-      ${all.length > 4 ? `<input type="search" class="ca-search" id="txSearch" placeholder="${caT('Protokolle durchsuchen …')}" aria-label="${caT('Protokolle durchsuchen')}" value="${this._escape(this._txFilter || '')}" />` : ''}
-      <div class="ca-list">
-        ${this._transcriptsLoaded === false ? `<div class="ca-empty"><ha-icon icon="mdi:timer-sand"></ha-icon><div>${caT('Lädt …')}</div></div>` : ''}
-        ${list.length ? list.map((t) => this._txItemHtml(t)).join('') : (this._transcriptsLoaded !== false ? `<div class="ca-empty"><ha-icon icon="mdi:text-box-outline"></ha-icon><div>${q ? caT('Nichts gefunden.') : caT('Noch keine Protokolle.')}</div></div>` : '')}
-      </div>`;
+      ${all.length > 4 ? `<input type="search" class="ca-search ca-tx-search" id="txSearch" maxlength="100" placeholder="${caT('Protokolle durchsuchen …')}" aria-label="${caT('Protokolle durchsuchen')}" value="${this._escape(this._txFilter || '')}" />` : ''}
+      <div class="ca-tx-status" id="txStatus" role="status">${this._txStatusText()}</div>
+      <div class="ca-list" id="txList">${this._txListHtml()}</div>`;
+  }
+
+  // The running or finished full-text search, if it still belongs to what is typed
+  _currentTxSearch() {
+    const search = this._txSearch;
+    return search && search.query === (this._txFilter || '').trim() ? search : null;
+  }
+
+  _txStatusText() {
+    const search = this._currentTxSearch();
+    if (search && search.loading) return caT('Der Gesprächstext wird durchsucht …');
+    return search && search.error ? caT('Der Gesprächstext ließ sich nicht durchsuchen. Titel, Namen und Vorschau wurden geprüft.') : '';
+  }
+
+  _txListHtml() {
+    if (this._transcriptsLoaded === false) return `<div class="ca-empty"><ha-icon icon="mdi:timer-sand"></ha-icon><div>${caT('Lädt …')}</div></div>`;
+    const all = this._transcripts || [];
+    const q = (this._txFilter || '').trim().toLowerCase();
+    const search = this._currentTxSearch();
+    const hits = (search && search.hits) || new Map();
+    const list = q ? all.filter((t) => hits.has(t.link_id) || [t.title, ...(t.names || []), ...(t.preview || [])].join(' ').toLowerCase().includes(q)) : all;
+    if (list.length) return list.map((t) => this._txItemHtml(t, false, hits.get(t.link_id))).join('');
+    if (search && (search.loading || search.error)) return '';
+    return `<div class="ca-empty"><ha-icon icon="mdi:text-box-outline"></ha-icon><div>${q ? caT('Nichts gefunden.') : caT('Noch keine Protokolle.')}</div></div>`;
+  }
+
+  // Replaces only the hits, so the keyboard stays open while typing on a phone
+  _updateTxList() {
+    if (this._broadcastSync('_updateTxList')) return;
+    const list = this.shadowRoot && this.shadowRoot.getElementById('txList');
+    if (!list) return;
+    const focused = this.shadowRoot.activeElement;
+    const input = this.shadowRoot.getElementById('txSearch');
+    if (input && input !== focused) input.value = this._txFilter || '';
+    this.shadowRoot.getElementById('txStatus').textContent = this._txStatusText();
+    list.innerHTML = this._txListHtml();
+    this._bindTranscriptRows(list, focused);
+  }
+
+  _queueTranscriptSearch(value) {
+    clearTimeout(this._txSearchTimer);
+    this._txFilter = value;
+    const query = value.trim();
+    const search = query.length > 1 && this._signaling ? { query, loading: true, hits: null, error: false } : null;
+    this._txSearch = search;
+    this._updateTxList();
+    if (search) this._txSearchTimer = setTimeout(() => this._searchTranscripts(search), 300);
+  }
+
+  async _searchTranscripts(search) {
+    try {
+      const res = await this._signaling.searchTranscripts(search.query);
+      search.hits = new Map(((res && res.matches) || []).map((m) => [m.link_id, m.excerpt]));
+    } catch (_err) {
+      search.error = true;
+    }
+    search.loading = false;
+    // Typed on in the meantime: a newer search answers
+    if (this._txSearch === search) this._updateTxList();
   }
 
   // Collect only safe metadata while rendering, in the same order as the buttons.
@@ -24484,6 +24561,7 @@ class ChatAssistantCard extends HTMLElement {
     this._cameraPaused = false;
     this._currentTab = 'transcripts';
     this._txFilter = '';
+    this._txSearch = null;
     this._loadTranscripts();
     return true;
   }
@@ -24513,6 +24591,7 @@ class ChatAssistantCard extends HTMLElement {
       peerName: this._txTitle(item),
       timestamp: (Number(item.started) || 0) * 1000 || Date.now(),
       transcriptPartial: Boolean(item.partial),
+      find: this._currentTab === 'transcripts' ? (this._txFilter || '').trim() : '',
     });
   }
 
@@ -24582,18 +24661,11 @@ class ChatAssistantCard extends HTMLElement {
     };
   }
 
-  _bindHome(container, transcriptFocus) {
-    if (this._currentTab === 'stats') this._bindStats(container);
-    if (this._currentTab === 'phone') this._bindPhoneTab(container);
-    this._bindTabBar(container);
-    this._bindNavSettings(container);
-    this._bindCameraView(container);
-    const all = this.shadowRoot.getElementById('btnAllTranscripts');
-    if (all) all.onclick = () => this._goHomeTab('transcripts');
+  _bindTranscriptRows(container, transcriptFocus) {
     const find = (file) => (this._transcripts || []).find((t) => t.filename === file);
     container.querySelectorAll('.ca-tx-item').forEach((el) => {
       const open = () => this._openTranscriptItem(find(el.dataset.file));
-      el.querySelector('.ca-tx-open').onclick = open;
+      el.querySelectorAll('.ca-tx-open, .ca-tx-hit').forEach((btn) => { btn.onclick = open; });
       const suggestions = el.querySelector('.ca-tx-suggestions');
       if (suggestions) suggestions.onclick = () => {
         const item = find(el.dataset.file);
@@ -24610,7 +24682,7 @@ class ChatAssistantCard extends HTMLElement {
           this._pendingTranscriptLink = null;
           row.scrollIntoView({ block: 'nearest' });
         }
-        const selector = !linked && ['.ca-tx-suggestions', '.ca-tx-dl', '.ca-tx-del']
+        const selector = !linked && ['.ca-tx-hit', '.ca-tx-suggestions', '.ca-tx-dl', '.ca-tx-del']
           .find((sel) => transcriptFocus?.matches(sel));
         (selector && row.querySelector(selector) || row.querySelector('.ca-tx-open')).focus({ preventScroll: true });
       }
@@ -24621,6 +24693,17 @@ class ChatAssistantCard extends HTMLElement {
     container.querySelectorAll('.ca-tx-del').forEach((btn) => {
       btn.onclick = (ev) => { ev.stopPropagation(); const it = find(btn.dataset.file); if (it) this._deleteTranscriptItem(it); };
     });
+  }
+
+  _bindHome(container, transcriptFocus) {
+    if (this._currentTab === 'stats') this._bindStats(container);
+    if (this._currentTab === 'phone') this._bindPhoneTab(container);
+    this._bindTabBar(container);
+    this._bindNavSettings(container);
+    this._bindCameraView(container);
+    const all = this.shadowRoot.getElementById('btnAllTranscripts');
+    if (all) all.onclick = () => this._goHomeTab('transcripts');
+    this._bindTranscriptRows(container, transcriptFocus);
     const automationRefresh = container.querySelector('#btnAutomationRefresh');
     if (automationRefresh) automationRefresh.onclick = () => this._loadAutomations(true);
     container.querySelectorAll('[data-auto-starter]').forEach((button) => {
@@ -24637,13 +24720,7 @@ class ChatAssistantCard extends HTMLElement {
     });
     const search = this.shadowRoot.getElementById('txSearch');
     if (search) {
-      search.oninput = () => {
-        this._txFilter = search.value;
-        const pos = search.selectionStart;
-        this._updateView();
-        const again = this.shadowRoot.getElementById('txSearch');
-        if (again) { again.focus(); again.setSelectionRange(pos, pos); }
-      };
+      search.oninput = () => this._queueTranscriptSearch(search.value);
     }
     const rename = this.shadowRoot.getElementById('btnRenameSettings');
     if (rename) rename.onclick = () => this._startRename();
@@ -34699,6 +34776,8 @@ function caEnTexts() {
     'Lädt …': 'Loading …',
     'Nichts gefunden.': 'Nothing found.',
     'Noch keine Protokolle.': 'No transcripts yet.',
+    'Der Gesprächstext wird durchsucht …': 'Searching the conversation text …',
+    'Der Gesprächstext ließ sich nicht durchsuchen. Titel, Namen und Vorschau wurden geprüft.': 'The conversation text could not be searched. Titles, names and previews were checked.',
     'Anrufe im Haushalt': 'Calls in the home',
     'Deine Anrufe auf allen Geräten': 'Your calls on all devices',
     'Anrufe auf diesem Gerät': 'Calls on this device',

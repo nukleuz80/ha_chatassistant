@@ -11,13 +11,15 @@ from __future__ import annotations
 from pathlib import Path
 import shutil
 from typing import Any
+from unittest.mock import patch
 
-from homeassistant.core import HomeAssistant
-from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
 )
+
+from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
 
 DOMAIN = "chatassistant"
 
@@ -171,6 +173,21 @@ async def test_non_admin_sees_only_own(
 
     mine = await guest.cmd("chatassistant/transcript/list", station_id="st_g")
     assert mine["success"] and mine["result"]["transcripts"] == [], mine
+    # Full text: only for people who may read the transcript, and not the title line
+    found = await a.cmd("chatassistant/transcript/search", query=" GEHEIM ")
+    matches = found["result"]["matches"]
+    assert matches and all(m["excerpt"].endswith("iPhone: Geheim.") for m in matches)
+    title = matches[0]["title"].split()[0]
+    for card, query in ((guest, "geheim"), (a, "nirgends"), (a, title)):
+        res = await card.cmd("chatassistant/transcript/search", query=query)
+        assert res["success"] and res["result"]["matches"] == [], res
+    for query in (" ", "x" * 101):
+        res = await a.cmd("chatassistant/transcript/search", query=query)
+        assert not res["success"] and res["error"]["code"] == "invalid_format"
+    index = hass.data[DOMAIN]["session_manager"].transcript_index
+    with patch.object(index, "async_list", side_effect=OSError("private")):
+        res = await a.cmd("chatassistant/transcript/search", query="geheim")
+    assert res["error"]["code"] == "search_failed" and "private" not in str(res)
     filename = (await a.cmd("chatassistant/transcript/list", station_id="st_a"))["result"]["transcripts"][0]["filename"]
     assert not (await guest.cmd("chatassistant/transcript/delete", filename=filename))["success"]
     assert Path(folder, "transcripts", filename).exists()

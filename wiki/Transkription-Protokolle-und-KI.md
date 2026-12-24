@@ -61,7 +61,8 @@ Der Türassistent hat eine eigene Pipeline. Prüfe dort auch Konversationsagent 
 Ist unter *Konfigurieren → 🤖 KI & Mitschrift → Transkription* **Gesprächsprotokolle speichern** aktiv:
 * Während des Mitschreibens öffnet der Knopf **Mitschrift** im Gespräch den bisherigen Text aller Teilnehmer.
 * Verlässt jemand eine Konferenz früher, erhält er den Teil bis zum Verlassen; am Ende bekommen alle das vollständige Protokoll.
-* **Reiter „Protokolle“:** Wer am Gespräch teilgenommen hat, sieht das Protokoll auf allen Geräten, auf denen er mit demselben Home-Assistant-Benutzer angemeldet ist (Administratoren sehen alle), inklusive Vorschau des neuesten Protokolls im Reiter **Chat** und Suchfunktion ab 5 Protokollen.
+* **Reiter „Protokolle“:** Wer am Gespräch teilgenommen hat, sieht das Protokoll auf allen Geräten, auf denen er mit demselben Home-Assistant-Benutzer angemeldet ist (Administratoren sehen alle), inklusive Vorschau des neuesten Protokolls im Reiter **Chat**.
+* **Suchen:** Ab 5 Protokollen erscheint ein Suchfeld. Ab zwei Zeichen findet es auch, was im Gespräch gesagt wurde, und zeigt die Fundstelle. Ein Tipp darauf öffnet das Protokoll an dieser Stelle. Gesucht wird nur auf deinem Home Assistant und nur in Protokollen, die du sehen darfst.
 * **Export:** Download als Reintext (`.txt`), Markdown (`.md`) oder Untertitel (`.vtt`).
 * **Speicherort:** Textdateien unter `/config/chatassistant/transcripts/` (maximal **200 Dateien**, ältere werden automatisch gelöscht) plus Index in `.storage/chatassistant.call_transcripts`.
 

@@ -145,6 +145,7 @@ from .ws.transcripts import (
     ws_transcript_process,
     ws_transcript_save_external,
     ws_transcript_save_test,
+    ws_transcript_search,
     ws_transcription,
     ws_transcripts_clear,
 )
@@ -317,6 +318,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_transcript_get,
         ws_transcript_current,
         ws_transcript_list,
+        ws_transcript_search,
         ws_call_log_list,
         ws_call_log_add,
         ws_call_log_clear,
