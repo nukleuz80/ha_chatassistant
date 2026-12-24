@@ -76,7 +76,7 @@ During any call (intercom, house conference, friend/partner, or room code), the 
 
 | Connection Type | Max File Size | Storage / Retention |
 | :--- | :--- | :--- |
-| **Own Home Assistant** | **20 MB** | `/config/chatassistant/call_media/`, auto-deleted after **24 hours** |
+| **Own Home Assistant** | **20 MB** | `/config/chatassistant/call_media/`, available for **24 hours**, then the next cleanup deletes the file (every 6 hours and at startup) |
 | **Partner / Friend (HA)** | **8 MB** | Sent inline over the paired HTTPS connection |
 | **Room code** | **1.5 MB** | Sent encrypted through the public broker `0.peerjs.com` |
 

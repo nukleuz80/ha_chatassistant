@@ -58,7 +58,7 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 | Pfad | Inhalt | Limit / Aufbewahrung |
 | :--- | :--- | :--- |
 | `/config/chatassistant/snapshots/` | Besucher-Schnappschüsse (`snap_*.jpg`) | Max. **50 Dateien** (max. 5 MB/Bild), standardmäßig 14 Tage |
-| `/config/chatassistant/call_media/` | Videos & Sprachnachrichten aus dem Anruf-Chat, Nachrichten an der Tür | Max. 20 MB; automatische Löschung nach **24 Stunden** |
+| `/config/chatassistant/call_media/` | Videos & Sprachnachrichten aus dem Anruf-Chat, Nachrichten an der Tür | Max. 20 MB; **24 Stunden** abrufbar, danach löscht die nächste Bereinigung die Datei (alle 6 Stunden und beim Start) |
 | `/config/chatassistant/transcripts/` | Gesprächsprotokolle (`call_*.txt`) | Max. **200 Dateien**, standardmäßig 30 Tage |
 | `/config/chatassistant/ringtones/` | Hochgeladene eigene Klingeltöne | Max. **40 Dateien** (max. 3 MB/Datei) |
 

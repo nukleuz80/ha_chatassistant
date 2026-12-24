@@ -42,7 +42,7 @@ Jede Antwort beendet den Dialog. Die Texte änderst du im Klingelprofil unter **
 2. Wähle unter **Innenmeldungen nach jeder Antwort** mindestens ein Handy.
 3. Stelle **Overlay schließen nach** lang genug ein. Diese Zeit begrenzt das gesamte Gespräch.
 
-Ist niemand da, sagt der Assistent das dem Besuch und fragt, ob er eine Nachricht hinterlassen möchte. Bei „Ja“ hat der Besuch 20 Sekunden Zeit. Die gewählten Handys bekommen den Text und einen geschützten Link zum Ton. Er gilt 24 Stunden. Ruhezeiten gelten auch hier.
+Ist niemand da, sagt der Assistent das dem Besuch und fragt, ob er eine Nachricht hinterlassen möchte. Bei „Ja“ hat der Besuch 20 Sekunden Zeit. Die gewählten Handys bekommen den Text und einen geschützten Link zum Ton. Die Nachricht ist 24 Stunden abrufbar. Danach löscht Home Assistant die Datei bei der nächsten Bereinigung, alle 6 Stunden und beim Start. Ruhezeiten gelten auch hier.
 
 > [!NOTE]
 > Der Besuch erfährt so, dass niemand zu Hause ist. Lass das Feld leer, wenn du das nicht möchtest.

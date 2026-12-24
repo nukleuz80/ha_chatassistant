@@ -58,7 +58,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 | Path | Contents | Limit / Retention |
 | :--- | :--- | :--- |
 | `/config/chatassistant/snapshots/` | Visitor snapshots (`snap_*.jpg`) | Max **50 files** (max 5 MB each), 14 days by default |
-| `/config/chatassistant/call_media/` | In-call chat videos & voice clips, messages left at the door | Max 20 MB; auto-deleted after **24 hours** |
+| `/config/chatassistant/call_media/` | In-call chat videos & voice clips, messages left at the door | Max 20 MB; available for **24 hours**, then the next cleanup deletes the file (every 6 hours and at startup) |
 | `/config/chatassistant/transcripts/` | Saved call transcripts (`call_*.txt`) | Max **200 files**, 30 days by default |
 | `/config/chatassistant/ringtones/` | Uploaded custom ringtones | Max **40 files** (max 3 MB each) |
 

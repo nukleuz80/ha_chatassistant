@@ -42,7 +42,7 @@ Each reply ends the conversation. Change the texts in the doorbell profile under
 2. Select at least one phone under **Indoor alerts after each reply**.
 3. Set **Close overlay after** long enough. This time limits the whole conversation.
 
-If nobody is home, the assistant tells the visitor so and asks whether they would like to leave a message. After a “Yes”, the visitor has 20 seconds. The selected phones receive the text and a protected link to the audio. It is valid for 24 hours. Quiet hours apply here too.
+If nobody is home, the assistant tells the visitor so and asks whether they would like to leave a message. After a “Yes”, the visitor has 20 seconds. The selected phones receive the text and a protected link to the audio. The message is available for 24 hours. Home Assistant then deletes the file at the next cleanup, every 6 hours and at startup. Quiet hours apply here too.
 
 > [!NOTE]
 > This tells the visitor that nobody is home. Leave the field empty if you do not want that.

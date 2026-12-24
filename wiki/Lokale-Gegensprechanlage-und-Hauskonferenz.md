@@ -76,7 +76,7 @@ Während jedes Gesprächs (lokal, Konferenz, Partner/Freund, Raum-Code) lassen s
 
 | Verbindungsart | Maximale Dateigröße | Speicherort / Löschung |
 | :--- | :--- | :--- |
-| **Eigenes Home Assistant** | **20 MB** | `/config/chatassistant/call_media/`, automatische Löschung nach **24 Stunden** |
+| **Eigenes Home Assistant** | **20 MB** | `/config/chatassistant/call_media/`, **24 Stunden** abrufbar, danach löscht die nächste Bereinigung die Datei (alle 6 Stunden und beim Start) |
 | **Partner / Freund (HA)** | **8 MB** | Inline-Übertragung über die gesicherte Verbindung |
 | **Raum-Code** | **1,5 MB** | Verschlüsselt über den öffentlichen Broker `0.peerjs.com` |
 

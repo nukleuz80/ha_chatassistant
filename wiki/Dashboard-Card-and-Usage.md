@@ -110,7 +110,7 @@ The primary in-call bar shows **Mute**, **Camera on/off**, **Flip camera** (fron
 
 Reachable stations, online friends, and connected room partners expose a third action button beside **Voice call** and **Video call**. It opens the same shared chat drawer with text, photos, videos, and voice notes, but never starts WebRTC or asks for camera/microphone permission. Incoming direct messages are grouped by contact, show an unread badge, and remain available while switching Home Assistant views or using the floating dock.
 
-Standalone and 1:1 chat payloads are encrypted in the browser with P-256 ECDH plus AES-GCM. Each device keeps its private key in local browser storage; Home Assistant and the public room signaling broker only see public keys, encrypted envelopes, and encrypted media files. Unencrypted standalone messages are refused. Uploaded chat files are automatically deleted after 24 hours.
+Standalone and 1:1 chat payloads are encrypted in the browser with P-256 ECDH plus AES-GCM. Each device keeps its private key in local browser storage; Home Assistant and the public room signaling broker only see public keys, encrypted envelopes, and encrypted media files. Unencrypted standalone messages are refused. Uploaded chat files are available for 24 hours. The next cleanup then deletes them (every 6 hours and at startup).
 
 Tapping **`⋯`** opens a persistent second row above it:
 * **Devices:** Switch microphone, camera, and speaker mid-call without hanging up. Plugging in a headset shows a quick-switch prompt.

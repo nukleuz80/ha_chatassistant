@@ -96,7 +96,7 @@ Depending on configuration, the following external services may be involved:
 | **Quiet Mode** | `.storage/chatassistant.quiet` | Inactive stations pruned after 30 days | Household |
 | **Baby Monitor Training** | `.storage/chatassistant.babyphone` | Max. 2,000 rated examples as sound features and personal weights, no audio. Can be reset at any time. | Not displayed; reset by administrators |
 | **Family Groups** | `.storage/chatassistant.bridges` | Names, members and approvals. Invitations expire after 7 days. | Administrators |
-| **Door Assistant** | `.storage/chatassistant.door`, `.storage/chatassistant.door_flows`, messages left at the door in `/config/chatassistant/call_media/` | Settings and conversation flows until changed. Message audio **24 hours** | Settings for administrators; messages for the selected phones |
+| **Door Assistant** | `.storage/chatassistant.door`, `.storage/chatassistant.door_flows`, messages left at the door in `/config/chatassistant/call_media/` | Settings and conversation flows until changed. Message audio available for **24 hours**, then the next cleanup deletes the file (every 6 hours and at startup) | Settings for administrators; messages for the selected phones |
 | **Browser Storage (Card)** | `window.localStorage` (`chatassistant_*`) | Device name, local ID, P-256 private chat key, audio device choices, fallback history | Local browser only; private key is never uploaded |
 
 Both participants confirm strict storage encryption for new direct-chat messages. Consent between two Home Assistant instances requires an acknowledged connection and the updated integration on both sides.
