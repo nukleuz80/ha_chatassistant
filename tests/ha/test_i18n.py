@@ -104,3 +104,10 @@ def test_english_echo_help_describes_builtin_values(
         for value in ("Call", "Video call", "everyone"):
             assert f"`{value}`" in announce["description"], name
         assert catalogs[name]["common"]["default_announce_text"] in announce["data_description"]["announce_text"]
+
+
+def test_no_quoted_placeholders(catalogs: dict[str, dict[str, Any]]) -> None:
+    """Hassfest refuses placeholders inside single quotes."""
+    for name in _CATALOGS:
+        for key, text in _text_entries(catalogs[name]).items():
+            assert not re.search(r"'\{\w+\}'", text), f"{name}: {key}"

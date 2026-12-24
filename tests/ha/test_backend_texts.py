@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from test_live_call_log import _setup
@@ -18,6 +19,7 @@ from custom_components.chatassistant.const import (
     MODE_VIDEO,
 )
 from custom_components.chatassistant.doorbell import DoorbellProfile, push_data
+from custom_components.chatassistant.session.calls import CallCoordinator
 from homeassistant.core import HomeAssistant, ServiceCall
 
 ROOT = Path(texts.__file__).parent
@@ -257,3 +259,22 @@ async def test_doorbell_push(
     assert data["message"] == message
     assert [a["title"] for a in data["data"]["actions"]] == buttons
     assert data["data"]["actions"][1]["action"].startswith("CA_DOOR_UNLOCK_front")
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        ("de", "Zielstation 'st_x' ist nicht erreichbar."),
+        ("en", "Station 'st_x' is not reachable."),
+    ],
+)
+async def test_unreachable_station(
+    hass: HomeAssistant, language: str, expected: str
+) -> None:
+    hass.config.language = language
+    await texts.async_load_texts(hass)
+    calls = CallCoordinator(Mock(hass=hass, get_station=Mock(return_value=None)))
+    assert calls.initiate_call_offer("st_a", "st_x", MODE_AUDIO, {}) == (
+        False,
+        expected,
+    )
