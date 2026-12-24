@@ -380,15 +380,22 @@ class UserAccess:
         station = self._manager.get_station(station_id)
         if station is None or station.subscription_id is None:
             return
-        phone = self._manager.phone.enabled and self.allows(station.user_id, PHONE)
         self._manager.send_to_station(
             station_id,
-            {
-                "event_type": "access_updated",
-                "areas": self.areas(station.user_id),
-                "phone_enabled": phone,
-            },
+            {"event_type": "access_updated", **self.card_state(station.user_id)},
         )
+
+    def card_state(self, user_id: str | None) -> dict[str, Any]:
+        """Return the areas and the shared settings that depend on them."""
+        manager = self._manager
+        media = self.allows(user_id, CALLS, PHONE, BABYPHONE, CAMERAS)
+        return {
+            "areas": self.areas(user_id),
+            "ice_servers": manager.get_ice_servers(user_id) if media else [],
+            "phone_enabled": manager.phone.enabled and self.allows(user_id, PHONE),
+            "room_id": manager.room_id if self.allows(user_id, CALLS) else "",
+            "room_name": manager.room_name,
+        }
 
     @callback
     def async_track_tunnel(

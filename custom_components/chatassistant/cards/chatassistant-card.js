@@ -7324,8 +7324,6 @@ class ChatAssistantRuntime {
 
   async refreshCameras() {
     const request = ++this._cameraListRequest;
-    const connection = this.state._hass?.connection;
-    if (!connection) return;
     if (!caMay(this.state._hass, 'cameras')) {
       if (this.cameras.length) {
         this.cameras = [];
@@ -7333,6 +7331,8 @@ class ChatAssistantRuntime {
       }
       return;
     }
+    const connection = this.state._hass?.connection;
+    if (!connection) return;
     try {
       const { cameras } = await connection.sendMessagePromise({
         type: 'chatassistant/cameras', station_id: this.state._stationId,
@@ -14663,7 +14663,16 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'access_updated':
+        if (event.ice_servers) {
+          this._initialIceServers = event.ice_servers;
+          this._webrtc?.setIceServers(event.ice_servers);
+        }
+        if (event.room_id && !this._roomId) {
+          this._roomId = event.room_id;
+          safeSetStorage('chatassistant_room_id', this._roomId);
+        }
         this._rt?.setAreas(event.areas);
+        if (this._roomId && !this._roomClient) this._initRoomClient();
         break;
 
       case 'init_info':

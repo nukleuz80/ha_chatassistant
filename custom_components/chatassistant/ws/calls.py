@@ -30,7 +30,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.recorder import DATA_INSTANCE, session_scope
 
 from .. import door_audio, door_dialog
-from ..access import BABYPHONE, CALLS, CAMERAS, PHONE, get_access
+from ..access import CALLS, get_access
 from ..addresses import async_my_addresses
 from ..call_media import CALL_MEDIA_KINDS, MEDIA_ID_RE, find_media
 from ..const import (
@@ -236,8 +236,6 @@ async def ws_register_station(
 
     # Callbacks in connection.subscriptions run when the connection closes
     connection.subscriptions[msg["id"]] = on_disconnect
-    access = manager.access
-    user_id = user.id if user is not None else None
     connection.send_result(
         msg["id"],
         {
@@ -252,16 +250,10 @@ async def ws_register_station(
             "remote_enabled": manager.remote_enabled,
             "remote_name": manager.remote_name,
             "remote_provider": manager.remote_provider,
-            "areas": access.areas(user_id),
-            "ice_servers": manager.get_ice_servers(connection.user.id)
-            if access.allows(user_id, CALLS, PHONE, BABYPHONE, CAMERAS)
-            else [],
+            **manager.access.card_state(user.id if user is not None else None),
             "screen_share": _screen_share_settings(hass, connection),
-            "phone_enabled": manager.phone.enabled and access.allows(user_id, PHONE),
             # The card compares itself with the integration (v2.49.0)
             "integration": own_version_info(manager.version),
-            "room_id": manager.room_id if access.allows(user_id, CALLS) else "",
-            "room_name": manager.room_name,
             "hub_presence": manager.presence.hub(),
             "hub_presence_until": manager.presence.hub_until_ts(),
             "auto_snapshot_on_call": manager.auto_snapshot_on_call,
