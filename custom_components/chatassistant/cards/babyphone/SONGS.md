@@ -17,7 +17,7 @@ A melody is listed only if its composer died more than 70 years ago or if it is 
 | `jacques` | Bruder Jakob (Frère Jacques) | Traditional, France; attributed to Jean-Philippe Rameau (1683–1764) | 1811 | [en.wikipedia](https://en.wikipedia.org/wiki/Frère_Jacques) |
 | `lune` | Au clair de la lune | Traditional, France; used by Muzio Clementi (1752–1832) in his Op. 48 | 1821 | [fr.wikipedia](https://fr.wikipedia.org/wiki/Au_clair_de_la_lune) |
 | `land` | Kein schöner Land | Anton Wilhelm von Zuccalmaglio (1803–1869) | 1840 | [de.wikipedia](https://de.wikipedia.org/wiki/Kein_schöner_Land_in_dieser_Zeit) |
-| `schubert` | Schlafe, schlafe, holder, süßer Knabe (D 498) | Franz Schubert (1797–1828) | composed 1816 | [Mutopia](https://www.mutopiaproject.org/ftp/SchubertF/D498/schubert_wiegen_lied/) |
+| `schubert` | Schlafe, schlafe, holder, süßer Knabe (D 498) | Franz Schubert (1797–1828) | composed 1816 | [Mutopia](https://www.mutopiaproject.org/ftp/SchubertF/D498/schubert_wiegen_lied/), transposed from A flat to F major |
 
 ## Adding a song
 

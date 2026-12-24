@@ -56,11 +56,11 @@ export const songs = {
     | a4:2 c5:2 bb4:2 a4:2 g4:2 f4:2 | g4:2 bb4:2 a4:2 g4:2 f4:2 g4:2 | a4:4 r:2 a4:2 f4:2 g4:2
     | a4:2 c5:2 bb4:2 a4:2 g4:2 f4:2 | g4:2 bb4:2 a4:2 g4:2 f4:2 e4:2 | f4:4 r:2`,
   chords: '- F C7 F C7,F F C7 F F C7 F' },
-  schubert: { tempo: 50, bar: 16, notes: `c5:4 eb5:4 bb4:3 c5:1 db5:4 | c5:2 c5:2 bb4:1 ab4:1 g4:1 ab4:1 bb4:4 eb4:4
-    | c5:4 eb5:4 bb4:3 c5:1 db5:4 | c5:2 c5:2 bb4:1 c5:1 db5:1 bb4:1 ab4:4 r:4
-    | bb4:6 bb4:2 c5:3 bb4:1 ab4:4 | eb5:4 db5:2 c5:2 bb4:4 eb4:4
-    | c5:4 eb5:4 bb4:3 c5:1 db5:4 | c5:2 c5:2 bb4:1 c5:1 db5:1 bb4:1 ab4:4 r:4`,
-  chords: 'Ab,Eb7 Ab,Eb7,Eb,Eb Ab,Eb7 Ab,Eb7,Ab,Ab Eb,Eb,Ab,Ab Ab,Ab,Eb,Eb7 Ab,Eb7 Ab,Eb7,Ab,Ab' },
+  schubert: { tempo: 50, bar: 16, notes: `a4:4 c5:4 g4:3 a4:1 bb4:4 | a4:2 a4:2 g4:1 f4:1 e4:1 f4:1 g4:4 c4:4
+    | a4:4 c5:4 g4:3 a4:1 bb4:4 | a4:2 a4:2 g4:1 a4:1 bb4:1 g4:1 f4:4 r:4
+    | g4:6 g4:2 a4:3 g4:1 f4:4 | c5:4 bb4:2 a4:2 g4:4 c4:4
+    | a4:4 c5:4 g4:3 a4:1 bb4:4 | a4:2 a4:2 g4:1 a4:1 bb4:1 g4:1 f4:4 r:4`,
+  chords: 'F,C7 F,C7,C,C F,C7 F,C7,F,F C,C,F,F F,F,C,C7 F,C7 F,C7,F,F' },
 };
 
 // Partials as [ratio, level, decay per second], plus attack in seconds and octave.
