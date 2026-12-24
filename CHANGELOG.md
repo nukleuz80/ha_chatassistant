@@ -5,6 +5,19 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.37] - 2026-12-24
+
+**Please restart Home Assistant after the update.** Then reload any open dashboards once.
+
+### ✨ New
+- **Start sleep music with the screensaver:** Under **Start music automatically**, choose **Off**, **With the baby monitor** or **With the screensaver**. Your previous setting is kept.
+
+### 🔧 Changed
+- **It stays quiet after the timer:** Once the music has ended or you stopped it, it no longer starts by itself when the screensaver appears again. If you start the screensaver yourself, it plays again.
+- **Running baby monitor:** Under **Technical details**, a colored dot shows whether the detection model is running. Microphone values are in plain text, and values the browser does not report are left out. The portrait preview no longer has black bars.
+
+---
+
 ## [1.0.0-rc.36] - 2026-12-24
 
 **Please restart Home Assistant after the update.** Then reload any open dashboards once.

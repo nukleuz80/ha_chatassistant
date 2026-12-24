@@ -5,6 +5,19 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.37] - 2026-12-24
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.
+
+### ✨ Neu
+- **Einschlafmusik mit dem Bildschirmschoner starten:** Unter **Musik automatisch starten** wählst du jetzt **Aus**, **Mit dem Babyphone** oder **Mit dem Bildschirmschoner**. Deine bisherige Einstellung bleibt erhalten.
+
+### 🔧 Geändert
+- **Nach dem Timer bleibt es still:** Ist die Musik abgelaufen oder von dir gestoppt, beginnt sie nicht mehr von selbst, wenn der Bildschirmschoner wieder erscheint. Startest du ihn selbst, spielt sie erneut.
+- **Laufendes Babyphone:** Unter **Technische Details** zeigt ein farbiger Punkt, ob das Erkennungsmodell läuft. Mikrofonwerte stehen in Klartext, und was der Browser nicht verrät, fehlt. Die Vorschau im Hochformat hat keine schwarzen Ränder mehr.
+
+---
+
 ## [1.0.0-rc.36] - 2026-12-24
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.
