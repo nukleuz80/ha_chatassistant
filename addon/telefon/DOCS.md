@@ -31,7 +31,7 @@ also auch per HTTPS und Nabu Casa) und klingeln bei Anrufen. Aus dem Reiter
 - Push aufs Handy mit **Öffnen** und **Ablehnen**, Ansage auf den Echo-Geräten
   und ein Eintrag im Anrufbuch. Verpasste Anrufe bekommen einen eigenen Push
   mit **Zurückrufen**.
-- Mit dem **Telefon-Türsteher** (Optionen von ChatAssistant, ab Werk aus) nimmt
+- Mit dem **Telefon-Türsteher** (ab ChatAssistant 1.1.0, ab Werk aus) nimmt
   ein Assistent Anrufe an, die niemand annimmt. Bekannte Nummern klingeln nur.
 - Im Gespräch: Stummschalten, Tastatur für Tonwahl (z. B. für Ansagemenüs)
   und Auflegen.
@@ -76,7 +76,7 @@ and Nabu Casa) and ring when a call comes in. Make calls from the **Phone** tab.
 - Phones get a push with buttons to open or decline, Echo devices can announce the
   call, and it is added to the call log. Missed calls get their own push with a
   button to call back.
-- With the **phone doorman** (ChatAssistant options, off by default), an
+- With the **phone doorman** (from ChatAssistant 1.1.0, off by default), an
   assistant takes calls nobody answers. Known numbers just ring.
 - During the call: mute, keypad for touch tones (e.g. for phone menus) and hang up.
 
