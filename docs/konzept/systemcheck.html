@@ -1,0 +1,23 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--t:#1b1c1f;--s:#5c6068;--l:#dfe1e6;--p:#0277a8;--on:#fff;--w:#8a5300;--wb:#fff1d9;--g:#1d6f35}
+.dark{--bg:#111214;--card:#1c1d20;--t:#e6e7ea;--s:#a4a8b0;--l:#34363b;--p:#4fc0ee;--on:#06202c;--w:#ffc266;--wb:#3a2b12;--g:#7ccf92}
+*{box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--t);font:16px/1.45 Roboto,system-ui,sans-serif}
+main{max-width:860px;margin:auto;background:var(--card);border:1px solid var(--l);border-radius:12px;padding:20px}
+h1{font-size:22px;margin:0 0 4px}p{margin:0}.s{color:var(--s);font-size:14px}
+.top{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+article{border-top:1px solid var(--l);padding:16px 0;display:grid;grid-template-columns:1fr auto;gap:8px 20px;align-items:center}
+h2{font-size:17px;margin:0 0 2px}.m{display:inline-block;margin:6px 0;padding:2px 8px;border-radius:6px;background:var(--wb);color:var(--w);font-size:14px;font-weight:500}
+.b{display:flex;gap:8px;flex-wrap:wrap}button{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--l);background:none;color:var(--t);font:500 15px inherit;font-family:inherit}
+button.p{background:var(--p);border-color:var(--p);color:var(--on)}
+details{border-top:1px solid var(--l)}summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;cursor:pointer}summary::after{content:"›";font-size:22px;color:var(--s)}summary b{font-weight:500}.ok{color:var(--g)}
+@media(max-width:700px){body{padding:8px}main{padding:16px}article{grid-template-columns:1fr}.b button{flex:1}}
+</style><main>
+<div class="top"><div><h1>Systemcheck</h1><p class="s">Dieses Gerät · letzte 3 Videoanrufe</p></div><button>Neu prüfen</button></div>
+<article><div><h2>Kamerabild ist zu groß für dieses Gerät</h2><span class="m">41 % der Zeit gedrosselt</span><p class="s">1280 × 720 mit 30 Bildern pro Sekunde überlastet das Tablet. „Sparsam“ sendet 640 × 360 mit 15 Bildern.</p></div><div class="b"><button class="p">Übernehmen</button><button>Ausblenden</button></div></article>
+<article><div><h2>Verbindung ist unzuverlässig</h2><span class="m">4,8 % Paketverlust</span><p class="s">Ton und Bild können aussetzen. Möglich ist schwaches WLAN. Stell das Gerät testweise näher an den Router.</p></div><div class="b"><button>Ausblenden</button></div></article>
+<article><div><h2>Akku reicht vielleicht nicht für die Nacht</h2><span class="m">24 %, lädt nicht</span><p class="s">Das Gerät ist als Babyphone eingerichtet. Schließ das Ladekabel an.</p></div><div class="b"><button>Ausblenden</button></div></article>
+<details><summary><span><b class="ok">In Ordnung</b> · 5 Prüfungen</span></summary></details>
+<details><summary><span><b>Nicht messbar</b> · WLAN-Empfang</span></summary></details>
+<p class="s" style="border-top:1px solid var(--l);padding-top:14px">Die Messwerte bleiben auf diesem Gerät. Es ändert sich nichts von selbst.</p>
+</main><script>if(location.hash==='#dunkel')document.documentElement.classList.add('dark')</script></html>
