@@ -38,8 +38,8 @@ function audioContext() {
   };
 }
 
-const SOUNDS = ['box', 'pink', 'ocean', 'rain', 'heart', 'wind', 'brook', 'fire',
-  'songs', 'brahms', 'stars', 'kindlein', 'moon', 'flowers', 'prince', 'twinkle'];
+const SOUNDS = ['box', 'pink', 'ocean', 'rain', 'heart', 'wind', 'brook', 'fire', 'crickets', 'purr', 'train',
+  'songs', 'brahms', 'stars', 'kindlein', 'moon', 'flowers', 'prince', 'twinkle', 'tired', 'jacques', 'lune', 'land', 'schubert'];
 const speaker = 'media_player.test_speaker';
 const tracks = ['one', 'two', 'three'].map(title => ({
   title, media_content_id: 'media-source://test/' + title, media_content_type: 'audio/mpeg', can_play: true,

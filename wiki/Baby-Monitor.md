@@ -89,7 +89,7 @@ Each sound has a binary sensor for your automations. Examples and all fields are
 
 ## Screensaver
 
-Under **Fine-tuning → Screensaver**, choose what the device in the nursery shows. After the chosen time, a dark, calm scene appears: starry sky, moon, firefly meadow, counting sheep, mushroom forest, little dragon, cuddly toy cloud train, whale and jellyfish, fox in the winter forest, lighthouse, space journey, sleigh ride, owl family, hot-air balloons, water lily pond, night train, northern lights with polar bears, sleeping dinosaurs, tree house in the rain, sea turtles or lantern festival. If the device is set to reduce motion, the picture stays still. Brightness is adjustable, and 0 seconds turns it off.
+Under **Fine-tuning → Screensaver**, choose what the device in the nursery shows. After the chosen time, a dark, calm scene appears: starry sky, moon, firefly meadow, counting sheep, mushroom forest, little dragon, cuddly toy cloud train, whale and jellyfish, fox in the winter forest, lighthouse, space journey, sleigh ride, owl family, hot-air balloons, water lily pond, night train, northern lights with polar bears, sleeping dinosaurs, tree house in the rain, sea turtles, lantern festival, hedgehog family in autumn leaves, kitten at the window, sleeping koalas, sailboat in the moonlight, penguins on an ice floe or unicorn on a cloud. If the device is set to reduce motion, the picture stays still. Brightness is adjustable, and 0 seconds turns it off.
 
 While the screensaver is running, tap the picture to open the controls. With a mouse, just move it. There you change **Music** and **Scene** without stopping the baby monitor. You can do both from the parent device too, see [Control it from the parent device](#control-it-from-the-parent-device).
 
@@ -143,8 +143,8 @@ Under **Start music automatically**, choose whether it begins **with the baby mo
 
 With **Sound** as the source, you can choose from:
 
-- **Songs:** Brahms’ Lullaby, Do You Know How Many Stars, Sleep, Baby, Sleep, The Moon Has Risen, The Little Sandman, Sleep, My Little Prince and Twinkle, Twinkle, Little Star
-- **Sounds:** music box, pink noise, ocean waves, rain, heartbeat, gentle wind, babbling brook and campfire
+- **Songs:** Brahms’ Lullaby, Do You Know How Many Stars, Sleep, Baby, Sleep, The Moon Has Risen, The Little Sandman, Sleep, My Little Prince, Twinkle, Twinkle, Little Star, Weary Now, I Go to Rest, Brother John, Au clair de la lune, No Fairer Land and Schubert’s Lullaby
+- **Sounds:** music box, pink noise, ocean waves, rain, heartbeat, gentle wind, babbling brook, campfire, crickets on a summer night, purring cat and train ride
 
 For songs, choose an **Instrument**: music box, harp, glockenspiel, soft piano or kalimba. **All songs** plays one after the other, with **Shuffle** if you like. A single song repeats until the timer ends or you stop it.
 
