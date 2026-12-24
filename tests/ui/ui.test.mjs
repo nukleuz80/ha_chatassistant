@@ -3327,6 +3327,43 @@ test('Protokoll-Link fokussiert das Gespräch und Vorschläge lassen sich verwer
   }
 });
 
+test('Fehlende Abschnitte langer Gespräche stehen an Protokoll, Auswertung und Vorschlägen', async () => {
+  const page = await browser.newPage();
+  const note = '⚠️ 1 von 3 <b>Abschnitten</b>';
+  const plain = (selector) => page.$eval(inCard(selector), (el) => [el.textContent.trim(), el.querySelector(':not(b)') === null]);
+  try {
+    await openMock(page, 'light', viewports.mobile, 'transcript-suggestions', { transcriptLink: '0123456789abcdef' });
+    await page.waitForSelector(inCard('#tabTranscripts[aria-selected="true"]'));
+    await page.evaluate((host, incomplete) => {
+      const el = document.querySelector(host);
+      const callWS = el._hass.callWS.bind(el._hass);
+      el._hass.callWS = async (msg) => {
+        if (msg.type === 'chatassistant/transcript/get') return { text: 'x'.repeat(20001) };
+        if (msg.type === 'chatassistant/transcript/process') return new Promise((resolve) => { window.txDone = () => resolve({ text: `${incomplete}\n\nErgebnis` }); });
+        const result = await callWS(msg);
+        return msg.type === 'chatassistant/brainstorm/suggestions' ? { ...result, incomplete } : result;
+      };
+      el._transcripts[1].suggestion_note = incomplete;
+      el._updateView();
+    }, card, note);
+    assert.deepEqual(await plain('.ca-tx-note'), [`Vorschläge: ${note}`, true]);
+    await page.tap(inCard('.ca-tx-suggestions'));
+    await page.waitForSelector(inCard('.ca-bs [data-pick="0"]'));
+    assert.deepEqual(await plain('.ca-bs .ca-tx-incomplete'), [note, true]);
+    await page.keyboard.press('Escape');
+    await page.tap(inCard('.ca-tx-open'));
+    await page.waitForSelector(inCard('.ca-tx-dialog [data-act="ai"]'));
+    await page.click(inCard('.ca-tx-dialog [data-act="ai"]'));
+    await page.waitForFunction(() => window.txDone);
+    assert.match((await plain('.ca-tx-result pre'))[0], /in Abschnitten ausgewertet/);
+    await page.evaluate(() => window.txDone());
+    await page.waitForFunction((host) => /Ergebnis/.test(document.querySelector(host).shadowRoot.querySelector('.ca-tx-result pre').textContent), {}, card);
+    assert.deepEqual(await plain('.ca-tx-result pre'), [`${note}\n\nErgebnis`, true]);
+  } finally {
+    await page.close();
+  }
+});
+
 test('Protokolle-Reiter zählt nur neue Protokolle bis zum Öffnen', async () => {
   const page = await browser.newPage();
   try {

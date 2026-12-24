@@ -20,7 +20,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.chatassistant.const import DOMAIN
-from custom_components.chatassistant.session_manager import SUMMARY_TRANSCRIPT_MAX
+from custom_components.chatassistant.long_transcripts import TRANSCRIPT_PART_MAX
 from custom_components.chatassistant.transcripts import (
     format_transcript,
     save_transcript,
@@ -573,7 +573,7 @@ async def test_review_merges_batches_and_keeps_last_result_on_agent_error(
         ),
     ]
     await _save(
-        hass, -timedelta(hours=1), "Anfang " + "x" * SUMMARY_TRANSCRIPT_MAX + " Ende"
+        hass, -timedelta(hours=1), "Anfang " + ("x" * 99 + "\n") * (TRANSCRIPT_PART_MAX // 100) + " Ende"
     )
 
     result = await _call(hass)

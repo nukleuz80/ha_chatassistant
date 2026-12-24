@@ -241,7 +241,7 @@ def build_prompt(
     )
 
 
-def _json_list(answer: str) -> list[Any]:
+def json_list(answer: str) -> list[Any]:
     start, end = answer.find("["), answer.rfind("]")
     if start == -1 or end <= start:
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="ai_no_list")
@@ -255,19 +255,19 @@ def _json_list(answer: str) -> list[Any]:
 
 
 def parse_items(
-    answer: str,
+    found: list[Any],
     cats: list[str],
     people: list[dict[str, str]],
     open_ideas: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Turn the agent's JSON into clean suggestions; mark what already exists."""
+    """Turn the agent's entries into clean suggestions; mark what already exists."""
     existing = [
         (_norm(str(i.get("text") or "")), str(i.get("category") or ""))
         for i in open_ideas
     ]
     out: list[dict[str, Any]] = []
     seen: set[tuple[str, str | datetime | None]] = set()
-    for raw in _json_list(answer):
+    for raw in found:
         if not isinstance(raw, dict):
             continue
         text = " ".join(str(raw.get("text") or "").split())[:TEXT_MAX]

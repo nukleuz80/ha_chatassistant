@@ -25,7 +25,7 @@ from homeassistant.util.json import JsonObjectType
 
 from . import brainstorm_bridge
 from .const import DOMAIN
-from .session_manager import SUMMARY_TRANSCRIPT_MAX
+from .long_transcripts import TRANSCRIPT_PART_MAX, split_transcript
 from .transcript_index import TranscriptIndex
 from .transcripts import async_analyze_transcript, read_transcript
 
@@ -68,9 +68,8 @@ def _transcript_batches(transcripts: list[str]) -> Iterator[str]:
     """Use the existing analysis limit without discarding any transcript text."""
     batch = ""
     for transcript in transcripts:
-        for offset in range(0, len(transcript), SUMMARY_TRANSCRIPT_MAX):
-            chunk = transcript[offset : offset + SUMMARY_TRANSCRIPT_MAX]
-            if batch and len(batch) + len(chunk) + 2 > SUMMARY_TRANSCRIPT_MAX:
+        for chunk in split_transcript(transcript):
+            if batch and len(batch) + len(chunk) + 2 > TRANSCRIPT_PART_MAX:
                 yield batch
                 batch = ""
             batch = f"{batch}\n\n{chunk}" if batch else chunk
@@ -207,7 +206,7 @@ class WeeklyReview:
             ):
                 ideas = await brainstorm_bridge.async_open_ideas(self._hass)
             matched = brainstorm_bridge.parse_items(
-                json.dumps([{"text": point} for point in points]), [], [], ideas
+                [{"text": point} for point in points], [], [], ideas
             )
             result: JsonObjectType = {
                 "period_start": start.isoformat(),

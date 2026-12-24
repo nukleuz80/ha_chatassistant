@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 from collections.abc import Callable
+from functools import partial
 import hashlib
 import hmac
 import json
@@ -13,7 +14,7 @@ import platform
 import time
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.core import CALLBACK_TYPE, Context, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
@@ -119,6 +120,7 @@ from .doorbell import DoorbellManager, DoorbellProfile
 from .friend_conference import FriendConference
 from .friend_manager import FriendsMixin
 from .friends import FRIEND_STATION_PREFIX, Friend, FriendStore
+from .long_transcripts import async_evaluate_transcript
 from .models import CallSession, StationInfo
 from .mute_store import UserMuteStore
 from .notify_channels import NotifyChannelsMixin
@@ -139,12 +141,7 @@ from .snapshots import clear_snapshots, prune_snapshots
 from .telephony import PhoneManager
 from .texts import home_text, preset
 from .transcript_index import TranscriptIndex
-from .transcripts import (
-    BUILTIN_AGENTS,
-    async_analyze_transcript,
-    clear_transcripts,
-    prune_transcripts,
-)
+from .transcripts import BUILTIN_AGENTS, clear_transcripts, prune_transcripts
 
 if TYPE_CHECKING:
     from homeassistant.components.websocket_api.connection import ActiveConnection
@@ -153,7 +150,6 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 # Characters of a transcript sent to the conversation agent and kept on the sensor
-SUMMARY_TRANSCRIPT_MAX = 20000
 REMOTE_PARTNER_ID = f"{REMOTE_STATION_PREFIX}partner"
 # A phone switching from Wi-Fi to mobile data needs well over 5 s to reach
 # Home Assistant again; the call waits this long for it (v2.59.0)
@@ -791,19 +787,16 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     "Choose one under ChatAssistant → Configure → AI"
                 )
             return None
-        if len(transcript) > SUMMARY_TRANSCRIPT_MAX:
-            # Very long calls: keep the start and the end for the language model
-            half = SUMMARY_TRANSCRIPT_MAX // 2
-            transcript = f"{transcript[:half]}\n…\n{transcript[-half:]}"
-
-        prompt = (
-            self.ai_prompt.replace("{transcript}", transcript)
-            if "{transcript}" in self.ai_prompt
-            else f"{self.ai_prompt}\n\n{transcript}"
-        )
+        template = self.ai_prompt
+        if "{transcript}" not in template:
+            template += "\n\n{transcript}"
         try:
-            summary = await async_analyze_transcript(
-                self.hass, self.conversation_agent, prompt, Context()
+            summary = await async_evaluate_transcript(
+                self.hass,
+                self.conversation_agent,
+                transcript,
+                partial(template.replace, "{transcript}"),
+                require_answer=False,
             )
             if summary and not summary.startswith("Sorry, I had a problem"):
                 _LOGGER.debug("AI call summary generated (%d characters)", len(summary))

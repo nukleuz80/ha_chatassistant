@@ -46,7 +46,7 @@ async def test_unavailable_private_import(monkeypatch: pytest.MonkeyPatch) -> No
 
 def test_malformed_ai_results() -> None:
     with pytest.raises(HomeAssistantError) as err:
-        bridge._json_list("[invalid]")
+        bridge.json_list("[invalid]")
     assert err.value.translation_key == "ai_no_list"
     for answer in ("invalid", '{"summary":"ok","open_points":[5]}'):
         with pytest.raises(HomeAssistantError) as err:

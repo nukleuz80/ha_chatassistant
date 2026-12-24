@@ -453,7 +453,12 @@ async def ws_brainstorm_extract(
         return
     connection.send_result(
         msg["id"],
-        brainstorm_bridge.review_items(hass, result["items"], connection.user.id),
+        {
+            **brainstorm_bridge.review_items(
+                hass, result["items"], connection.user.id
+            ),
+            "incomplete": result["incomplete"],
+        },
     )
 
 
@@ -496,7 +501,10 @@ async def ws_brainstorm_suggestions(
             return
     connection.send_result(
         msg["id"],
-        brainstorm_bridge.review_items(hass, items, connection.user.id),
+        {
+            **brainstorm_bridge.review_items(hass, items, connection.user.id),
+            "incomplete": await index.async_suggestion_note(msg["filename"]),
+        },
     )
 
 

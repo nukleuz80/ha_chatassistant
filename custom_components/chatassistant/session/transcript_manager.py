@@ -2,21 +2,22 @@
 
 from __future__ import annotations
 
+from functools import partial
 import logging
 import time
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.core import Context, callback
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from .. import brainstorm_bridge
 from ..const import DOMAIN, REMOTE_STATION_PREFIX, STATUS_CONNECTED
+from ..long_transcripts import async_evaluate_parts, async_evaluate_transcript
 from ..telephony import ECHO_TEST, clean_number
 from ..texts import home_text
 from ..transcript_index import PREVIEW_LINES
 from ..transcripts import (
-    async_analyze_transcript,
     format_transcript,
     get_transcript_agent,
     save_transcript,
@@ -33,7 +34,6 @@ HELD_EVENT_SECONDS = 60.0
 HELD_EVENT_MAX = 200
 _RENEGOTIATE_TYPES = ("offer", "answer")
 _RENEGOTIATE_MAX_SDP = 32_000
-SUMMARY_TRANSCRIPT_MAX = 20000
 
 
 class TranscriptCoordinator:
@@ -57,26 +57,25 @@ class TranscriptCoordinator:
         """Let a conversation agent work on a transcript and return its answer."""
         if not transcript.strip():
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="transcript_empty")
-        if len(transcript) > SUMMARY_TRANSCRIPT_MAX:
-            half = SUMMARY_TRANSCRIPT_MAX // 2
-            transcript = f"{transcript[:half]}\n…\n{transcript[-half:]}"
         if action == "custom":
             task = prompt.strip()
             if not task:
                 raise HomeAssistantError(translation_domain=DOMAIN, translation_key="prompt_missing")
         else:
             task = home_text(self._mgr.hass, f"ai_call_{action}")
-        text = home_text(
-            self._mgr.hass, "ai_call_wrapper", task=task, transcript=transcript
-        )
-        answer = await async_analyze_transcript(
+        return await async_evaluate_transcript(
             self._mgr.hass,
             agent_id.strip() or self._mgr.conversation_agent,
-            text,
-            Context(),
-            require_answer=True,
+            transcript,
+            partial(self._request, task),
+            # A translation is already complete once its parts are in order
+            merge=action != "translate",
         )
-        return answer.strip()
+
+    def _request(self, task: str, transcript: str) -> str:
+        return home_text(
+            self._mgr.hass, "ai_call_wrapper", task=task, transcript=transcript
+        )
 
     async def async_brainstorm_extract(
         self, transcript: str, agent_id: str = ""
@@ -84,18 +83,43 @@ class TranscriptCoordinator:
         """Suggestions for Brainstorm from a protocol (v2.61.0)."""
         if not brainstorm_bridge.available(self._mgr.hass):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="brainstorm_missing")
+        if not transcript.strip():
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="transcript_empty")
         cats = brainstorm_bridge.categories(self._mgr.hass)
         people = brainstorm_bridge.persons(self._mgr.hass)
         prompt = brainstorm_bridge.build_prompt(
             self._mgr.hass, cats, people, dt_util.now()
         )
-        answer = await self._mgr.async_process_transcript(
-            transcript, "custom", prompt, agent_id
+        result = await async_evaluate_parts(
+            self._mgr.hass,
+            agent_id.strip() or self._mgr.conversation_agent,
+            transcript,
+            partial(self._request, prompt),
         )
+        found: list[Any] = []
+        unreadable: HomeAssistantError | None = None
+        for index, answer in list(result.answers.items()):
+            try:
+                found += brainstorm_bridge.json_list(answer)
+            except HomeAssistantError as err:
+                unreadable = err
+                del result.answers[index]
+                result.failed.append(index)
+        if unreadable is not None and not result.answers:
+            raise unreadable
+        items = brainstorm_bridge.parse_items(found, cats, people, [])
+        notes = [result.note(self._mgr.hass)]
+        if len(items) == brainstorm_bridge.MAX_ITEMS < len(found):
+            notes.append(
+                home_text(
+                    self._mgr.hass, "ai_items_limit", count=brainstorm_bridge.MAX_ITEMS
+                )
+            )
         return {
-            "items": brainstorm_bridge.parse_items(answer, cats, people, []),
+            "items": items,
             "categories": cats,
             "persons": people,
+            "incomplete": "\n".join(filter(None, notes)),
         }
 
     async def _async_suggest_brainstorm(
@@ -119,10 +143,11 @@ class TranscriptCoordinator:
                 {**item, "suggestion_id": index}
                 for index, item in enumerate(data["items"])
             ]
-            if not proposals or not self._mgr.brainstorm_auto_suggestions:
+            note = data["incomplete"]
+            if not (proposals or note) or not self._mgr.brainstorm_auto_suggestions:
                 return
             if await self._mgr.transcript_index.async_set_suggestions(
-                filename, proposals
+                filename, proposals, note=note
             ) is None:
                 return
             for station_id in station_ids:
@@ -131,9 +156,10 @@ class TranscriptCoordinator:
                     self._mgr.send_to_station(
                         station_id, {"event_type": "transcript_suggestions"}
                     )
-            await self._mgr.push.async_transcript_suggestions(
-                filename, len(proposals), participant_users
-            )
+            if proposals:
+                await self._mgr.push.async_transcript_suggestions(
+                    filename, len(proposals), participant_users
+                )
         except Exception:  # noqa: BLE001 - errors can include the private transcript
             _LOGGER.debug("Could not prepare automatic Brainstorm suggestions")
 

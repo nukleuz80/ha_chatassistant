@@ -944,6 +944,7 @@ const CA_UI_CSS = `
   .ca-bs-body { display: flex; flex-direction: column; gap: 12px; max-height: 62vh; overflow: auto; }
   .ca-dialog.ca-bs .ca-dialog-actions button { min-height: 44px; }
   .ca-bs-wait { display: flex; align-items: center; gap: 8px; }
+  .ca-tx-incomplete { margin: 0; font-size: var(--ca-fs-sm); white-space: pre-line; }
   .ca-bs-note { margin: 0; font-size: var(--ca-fs-sm); color: var(--ca-subtext, var(--secondary-text-color)); }
   .ca-bs-group { display: flex; flex-direction: column; gap: 6px; }
   .ca-bs-head { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: var(--ca-fs-sm); cursor: pointer; }
@@ -15535,7 +15536,8 @@ class ChatAssistantCard extends HTMLElement {
       resultBox.hidden = false;
       dlResult.hidden = true;
       resultHead.textContent = caT('{0} – der Assistent arbeitet …', actionSel.selectedOptions[0].textContent);
-      resultPre.textContent = '';
+      // The backend evaluates longer transcripts part by part (long_transcripts.py)
+      resultPre.textContent = current.length > 20000 ? caT('Das Gespräch ist lang und wird in Abschnitten ausgewertet. Das dauert länger.') : '';
       const msg = { type: 'chatassistant/transcript/process', action, prompt, agent_id: agentSel.value || '' };
       if (filename && !live) msg.filename = filename;
       else msg.text = current;
@@ -18159,8 +18161,9 @@ class ChatAssistantCard extends HTMLElement {
     const items = (data && data.items) || [];
     const cats = (data && data.categories) || [];
     const people = new Map(((data && data.persons) || []).map((p) => [p.entity_id, p.name]));
+    const incomplete = data && data.incomplete ? `<p class="ca-tx-incomplete" role="status">${caEscape(data.incomplete)}</p>` : '';
     if (!items.length) {
-      body.innerHTML = `<p>${stored ? caT('Keine gespeicherten Vorschläge vorhanden.') : caT('Im Gespräch wurde nichts gefunden, was man festhalten müsste.')}</p>`;
+      body.innerHTML = `${incomplete}<p>${stored ? caT('Keine gespeicherten Vorschläge vorhanden.') : caT('Im Gespräch wurde nichts gefunden, was man festhalten müsste.')}</p>`;
       if (stored) this._loadTranscripts();
       return;
     }
@@ -18180,7 +18183,7 @@ class ChatAssistantCard extends HTMLElement {
     const prio = { low: caT('niedrig'), medium: caT('mittel'), high: caT('hoch'), urgent: caT('dringend') };
     const catOptions = (sel) => `<option value="" disabled ${cats.includes(sel) ? '' : 'selected'}>${caT('Kategorie wählen')}</option>`
       + cats.map((c) => `<option value="${caEscape(c)}" ${c === sel ? 'selected' : ''}>${caEscape(c)}</option>`).join('');
-    body.innerHTML = `<p class="ca-bs-note">${caT('Zum Übernehmen muss der Datenschutzmodus in Brainstorm aktiv sein. Wähle eine private Kategorie ohne Synchronisierung.')}${cats.length ? '' : ` ${caT('Zurzeit ist keine geeignete Zielkategorie verfügbar.')}`}</p>` + groups.map(([kind, icon, label]) => {
+    body.innerHTML = `${incomplete}<p class="ca-bs-note">${caT('Zum Übernehmen muss der Datenschutzmodus in Brainstorm aktiv sein. Wähle eine private Kategorie ohne Synchronisierung.')}${cats.length ? '' : ` ${caT('Zurzeit ist keine geeignete Zielkategorie verfügbar.')}`}</p>` + groups.map(([kind, icon, label]) => {
       const list = items.map((it, i) => [it, i]).filter(([it]) => it.kind === kind);
       if (!list.length) return '';
       return `<section class="ca-bs-group">
@@ -20692,6 +20695,7 @@ class ChatAssistantCard extends HTMLElement {
             gap: 2px;
           }
           .ca-tx-preview > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+          .ca-tx-note { font-size: 0.75rem; color: var(--ca-subtext); white-space: pre-line; }
           .ca-tx-preview b { color: var(--ca-text); font-weight: 600; }
           .ca-tag { font-size: 0.66rem; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--ca-surface-3); color: var(--ca-subtext); vertical-align: middle; }
           .ca-search {
@@ -23542,6 +23546,7 @@ class ChatAssistantCard extends HTMLElement {
           const i = line.indexOf(': ');
           return i > 0 ? `<div><b>${this._escape(line.slice(0, i))}:</b> ${this._escape(line.slice(i + 2))}</div>` : `<div>${this._escape(line)}</div>`;
         }).join('')}</div>` : ''}
+        ${item.suggestion_note ? `<div class="ca-tx-note"><b>${caT('Vorschläge')}:</b> ${this._escape(item.suggestion_note)}</div>` : ''}
         ${count ? `<button type="button" class="ca-subtab ca-tx-suggestions">${count === 1 ? caT('1 Vorschlag') : caT('{0} Vorschläge', count)}</button>` : ''}
       </div>`;
   }
@@ -34695,6 +34700,7 @@ function caEnTexts() {
     'Im Gespräch auf': 'During a call, tap',
     'tippen: Nach Zustimmung aller wird mitgeschrieben. Jedes Protokoll lässt sich hier ansehen, herunterladen (Text, Markdown, Untertitel) und vom KI-Assistenten auswerten.': '– once everyone agrees, the call is transcribed. Each transcript can be viewed here, downloaded (text, Markdown, subtitles) and analysed by the AI assistant.',
     'Protokolle durchsuchen …': 'Search transcripts …',
+    'Das Gespräch ist lang und wird in Abschnitten ausgewertet. Das dauert länger.': 'This conversation is long and is evaluated in parts. That takes longer.',
     'Protokolle durchsuchen': 'Search transcripts',
     'Lädt …': 'Loading …',
     'Nichts gefunden.': 'Nothing found.',

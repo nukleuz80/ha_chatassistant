@@ -86,6 +86,12 @@ In the **Transcripts** tab, any saved transcript can be handed directly to an in
 
 The assistant chosen in the options is preselected and marked "(default)"; the card remembers a different choice. If an assistant does not answer, the message names it and the reason. The AI result can be downloaded.
 
+### Long conversations
+
+If a conversation does not fit into one request (from about 20,000 characters), the assistant evaluates it in parts and merges the results afterwards. This applies to the automatic summary, all actions on a transcript, your own questions and Brainstorm suggestions.
+* It takes longer and needs more AI requests: at most ten for the parts and one for merging. A paid service costs accordingly more.
+* If the conversation is even longer or a part fails, a ⚠️ note above the result says how many parts are missing. For saved transcripts it also names the times.
+
 ### Transcript → Brainstorm
 
 With the [Brainstorm](https://github.com/nukleuz80/ha_brainstorm) integration installed, **To Brainstorm** lets the AI assistant find tasks, shopping items, dates and ideas in the conversation.

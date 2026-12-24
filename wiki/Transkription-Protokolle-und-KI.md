@@ -86,6 +86,12 @@ Im Reiter **Protokolle** lässt sich jedes gespeicherte Gespräch direkt an eine
 
 Der in den Optionen gewählte Assistent ist vorgewählt und mit „(Standard)“ markiert; eine andere Wahl merkt sich die Karte. Antwortet ein Assistent nicht, nennt die Meldung seinen Namen und den Grund. Das KI-Ergebnis lässt sich herunterladen.
 
+### Lange Gespräche
+
+Passt ein Gespräch nicht in eine Anfrage (ab etwa 20.000 Zeichen), wertet der Assistent es in Abschnitten aus und führt die Ergebnisse danach zusammen. Das gilt für die automatische Zusammenfassung, alle Aktionen am Protokoll, eigene Fragen und Brainstorm-Vorschläge.
+* Es dauert länger und braucht mehr KI-Aufrufe: höchstens zehn für die Abschnitte und einen für das Zusammenführen. Bei einem kostenpflichtigen Dienst kostet das entsprechend mehr.
+* Ist das Gespräch noch länger oder scheitert ein Abschnitt, steht über dem Ergebnis ein Hinweis ⚠️, wie viele Abschnitte fehlen. Bei gespeicherten Protokollen nennt er auch die Uhrzeiten.
+
 ### Protokoll → Brainstorm
 
 Ist die Integration [Brainstorm](https://github.com/nukleuz80/ha_brainstorm) installiert, sucht der KI-Assistent mit **Nach Brainstorm** im Gespräch Aufgaben, Einkäufe, Termine und Ideen.
