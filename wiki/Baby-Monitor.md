@@ -17,6 +17,15 @@ Keep the card in the foreground in the nursery and the device unlocked. Test sou
 
 Audio and video go directly between the devices. The parent device tries to reconnect after standby or a reload.
 
+### The view on the baby monitor
+
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_babyphone_sender_mobile.png" alt="Running baby monitor with preview, microphone level, remembered device and stop button" width="300">
+
+- **Active** at the top right means that camera, microphone and noise detection are running. If it says **Paused**, tap **Enable noise detection**.
+- **The bar** shows how loud the microphone hears the room right now. Below it are the sounds the baby monitor listens for.
+- **The eye** in the picture only hides the preview. The camera keeps running for the parent devices.
+- **Technical details** holds the browser's microphone settings for troubleshooting.
+
 ### Next time: a single tap
 
 After the first successful start, this device shows a **Start baby monitor** tile next to **Baby monitor**. Tap it to start right away with the settings and receivers from last time. Receivers that are offline join later.
@@ -172,7 +181,7 @@ Unlike with the other two sources, the microphone can pick up music from a speak
 
 ## Adapt detection to your child
 
-Rate an alert with **Correct** or **False alarm**. If the baby monitor missed something, tap **Crying was missed** to mark the last ten seconds. After 40 new examples, Home Assistant retrains the detection. If the result is worse, the previous detection stays active. Learning only works when an administrator started the baby monitor.
+Rate an alert with **Correct** or **False alarm**. If the baby monitor missed something, tap **Crying was missed** on the parent device or **Crying missed** on the baby monitor to mark the last ten seconds. After 40 new examples, Home Assistant retrains the detection. If the result is worse, the previous detection stays active. Learning only works when an administrator started the baby monitor.
 
 **Reset learning** deletes everything it has learned. Training and reset are also available as [actions](Services-and-Events#chatassistantbabyphone_retrain).
 
