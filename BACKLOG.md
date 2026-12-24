@@ -145,7 +145,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Doorbell** | Door assistant: hardware acceptance on the T8200 (20 runs, go/no-go thresholds from the concept) | Test | after first releases | ⏳ Open |
 | **P3 – Doorbell** | Door assistant idea: Presence: nobody home → “leave a message?”, voice message to phone (Top 3) | Idea | rc.7 | ✅ Done `v3.0.0-rc.7` |
 | **P3 – Doorbell** | Door assistant idea: Quick replies in push (coming / please leave it / come back tomorrow) → spoken at once (Top 3) | Idea | after 1.0.0 | 💡 after 1.0.0 |
-| **P3 – Doorbell** | Door assistant idea: Known faces (camera/Frigate) → personal greeting without “who is there?” (Top 3) | Idea | after 1.0.0 | 💡 after 1.0.0 |
+| **P3 – Doorbell** | Door assistant idea: Known faces (camera/Frigate) → personal greeting without “who is there?” (Top 3) | Idea | after 1.0.0 | ✅ Done `v1.1.0-beta.8` |
 | **P3 – Doorbell** | Door assistant idea: Expected parcels from tracking → matching drop-off prompt, unknown ones more cautious | Idea | after 1.0.0 | 💡 after 1.0.0 |
 | **P3 – Doorbell** | Door assistant idea: One-sentence visit summary in the log, optionally with photo | Idea | after 1.0.0 | 💡 after 1.0.0 |
 | **P3 – Doorbell** | Door assistant idea: Politely decline door-to-door sales, warn about tradesmen without appointment | Idea | after 1.0.0 | 💡 after 1.0.0 |
@@ -603,7 +603,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2** | Baby monitor: screensaver (starry sky/moon) and locally generated sleep music on the nursery tablet (#505/PR #507) | Codex | ✅ Done `v1.0.0-rc.23` |
 | **P3** | Baby monitor server mode: own HA app listens to camera streams, no tablet needed (#506/PR #508, app 0.1.0) | Codex | ✅ Done `v1.0.0-rc.23` |
 | **P2** | Baby monitor status: green instead of red dot for "Camera and microphone active" (red only for errors), "Do not disturb" without red (22.12., after #509) | Card | ✅ Done `v1.0.0-rc.24` |
-| **P3 – Idea** | Baby monitor sleep music via Music Assistant: playlist/radio/Spotify by search on an MA speaker in the nursery, timer, fade-out, duck on crying (concept docs/KONZEPT_einschlafmusik_music_assistant.md, only after 1.0.0) | Card + Integration | 💡 Idea |
+| **P3 – Idea** | Baby monitor sleep music via Music Assistant: playlist/radio/Spotify by search on an MA speaker in the nursery, timer, fade-out, duck on crying (concept docs/KONZEPT_einschlafmusik_music_assistant.md, only after 1.0.0) | Card + Integration | ✅ Done `v1.1.0-beta.8` |
 | **P2** | Baby monitor: remember the parent device, reconnect automatically after standby, alarm push opens the live view (#493, device test 22.12.) | Codex | ✅ Done `v1.0.0-rc.21` |
 | **P1** | No sound for doorbell "Listen" and baby monitor "Sound on" on iPhone: release the silent switch (audioSession playback), boost the quiet Eufy audio automatically (22.12.) | Claude | ✅ Done `v1.0.0-rc.21` |
 | **P2** | Baby monitor pop-up in the style of the doorbell pop-up (#497) | Codex | ✅ Done `v1.0.0-rc.22` |

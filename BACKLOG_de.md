@@ -145,7 +145,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Türklingel** | Türassistent: Hardware-Abnahme an der T8200 (20 Durchgänge, Go/No-Go-Schwellen aus dem Konzept) | Test | nach ersten Releases | ⏳ Offen |
 | **P3 – Türklingel** | Türassistent-Idee: Anwesenheit beachten: niemand zu Hause → „Nachricht hinterlassen?“, Sprachnachricht aufs Handy (Top 3) | Idee | rc.7 | ✅ Erledigt `v3.0.0-rc.7` |
 | **P3 – Türklingel** | Türassistent-Idee: Schnellantworten im Push (Komme gleich / Bitte abstellen / Morgen wiederkommen) → sofort gesprochen (Top 3) | Idee | nach 1.0.0 | 💡 nach 1.0.0 |
-| **P3 – Türklingel** | Türassistent-Idee: Bekannte Gesichter (Kamera/Frigate) → persönliche Begrüßung ohne „Wer ist da?“ (Top 3) | Idee | nach 1.0.0 | 💡 nach 1.0.0 |
+| **P3 – Türklingel** | Türassistent-Idee: Bekannte Gesichter (Kamera/Frigate) → persönliche Begrüßung ohne „Wer ist da?“ (Top 3) | Idee | nach 1.0.0 | ✅ Erledigt `v1.1.0-beta.8` |
 | **P3 – Türklingel** | Türassistent-Idee: Erwartete Sendungen aus Sendungsverfolgung → passende Ablage-Ansage, Unbekanntes vorsichtiger | Idee | nach 1.0.0 | 💡 nach 1.0.0 |
 | **P3 – Türklingel** | Türassistent-Idee: Besuchs-Zusammenfassung im Protokoll in einem Satz, optional mit Foto | Idee | nach 1.0.0 | 💡 nach 1.0.0 |
 | **P3 – Türklingel** | Türassistent-Idee: Haustürgeschäfte/Werbung höflich abweisen, Handwerker ohne Termin als Warnung | Idee | nach 1.0.0 | 💡 nach 1.0.0 |
@@ -641,7 +641,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2** | Babyphone: Bildschirmschoner (Sternenhimmel/Mond) und lokal erzeugte Einschlafmusik am Kinderzimmer-Tablet (#505/PR #507) | Codex | ✅ Erledigt `v1.0.0-rc.23` |
 | **P3** | Babyphone Server-Modus: eigene HA-App hört Kamerastreams ab, ohne Tablet (#506/PR #508, App 0.1.0) | Codex | ✅ Erledigt `v1.0.0-rc.23` |
 | **P2** | Babyphone-Status: grüner statt roter Punkt bei „Kamera und Mikrofon aktiv“ (Rot nur für Fehler), „Nicht stören“ ohne Rot (Jan 22.12., nach #509) | Karte | ✅ Erledigt `v1.0.0-rc.24` |
-| **P3 – Idee** | Babyphone-Einschlafmusik über Music Assistant: Playlist/Radio/Spotify per Suche auf MA-Lautsprecher im Kinderzimmer, Timer, Ausblenden, bei Weinen leiser (Konzept docs/KONZEPT_einschlafmusik_music_assistant.md, erst nach 1.0.0 – Jan 22.12.) | Karte + Integration | 💡 Idee |
+| **P3 – Idee** | Babyphone-Einschlafmusik über Music Assistant: Playlist/Radio/Spotify per Suche auf MA-Lautsprecher im Kinderzimmer, Timer, Ausblenden, bei Weinen leiser (Konzept docs/KONZEPT_einschlafmusik_music_assistant.md, erst nach 1.0.0 – Jan 22.12.) | Karte + Integration | ✅ Erledigt `v1.1.0-beta.8` |
 | **P2** | Babyphone: Elterngerät merken, nach Standby automatisch wieder verbinden, Alarm-Push öffnet Live-Ansicht (#493, Jans Gerätetest 22.12.) | Codex | ✅ Erledigt `v1.0.0-rc.21` |
 | **P1** | Kein Ton bei Türklingel-„Zuhören“ und Babyphone „Ton an“ auf dem iPhone: Stummschalter freigeben (audioSession playback), Eufy-Ton automatisch verstärken (22.12.) | Claude | ✅ Erledigt `v1.0.0-rc.21` |
 | **P2** | Babyphone-Popup im Stil des Türklingel-Popups (#497) | Codex | ✅ Erledigt `v1.0.0-rc.22` |

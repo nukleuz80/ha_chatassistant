@@ -5,6 +5,19 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-beta.8] - 2026-12-24
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.
+
+### ✨ Neu
+- **Einschlafmusik über Music Assistant:** Wählst du beim Babyphone einen Lautsprecher aus Music Assistant, suchst du Musik einfach per Name. Gefunden werden Playlists, Radiosender, Alben und Titel. Auf Wunsch läuft danach endlos ähnliche Musik.
+- **Bekannte Gesichter an der Tür (experimentell):** Der autonome Türassistent begrüßt Personen mit Namen, die deine Gesichtserkennung meldet, zum Beispiel Frigate oder Double Take. Ein erkanntes Gesicht öffnet nie die Tür. Ab Werk aus, einstellen im Klingelprofil.
+
+### 🔧 Geändert
+- **Musik-Timer am Lautsprecher:** In der letzten Minute wird die Musik langsam leiser. Bisher stoppte sie direkt.
+
+---
+
 ## [1.1.0-beta.7] - 2026-12-24
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf beiden Babyphone-Geräten einmal neu.

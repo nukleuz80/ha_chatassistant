@@ -5,6 +5,19 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-beta.8] - 2026-12-24
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once.
+
+### ✨ New
+- **Sleep music via Music Assistant:** If you choose a Music Assistant speaker for the baby monitor, you can simply search for music by name. It finds playlists, radio stations, albums and tracks. If you like, similar music keeps playing afterwards.
+- **Known faces at the door (experimental):** The autonomous door assistant greets people by name when your face recognition reports them, for example Frigate or Double Take. A recognized face never opens the door. Off by default, set it up in the doorbell profile.
+
+### 🔧 Changed
+- **Sleep timer on a speaker:** The music fades out during the last minute. Before, it stopped abruptly.
+
+---
+
 ## [1.1.0-beta.7] - 2026-12-24
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on both baby monitor devices.
