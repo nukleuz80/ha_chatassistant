@@ -1491,6 +1491,40 @@ function safeSetStorage(key, val) {
   } catch (e) {}
 }
 
+// Areas a user may use in ChatAssistant. Home Assistant enforces them, here they
+// only decide what is shown. Remembered, so that nothing blocked flashes up
+// while the page loads. null = no restriction, undefined = not known yet.
+const caAccess = {
+  areas: new Map(),
+  key: (user) => `chatassistant_areas_${user.id}`,
+  get(hass) {
+    const user = hass?.user;
+    if (!user?.id || user.is_admin) return null;
+    if (this.areas.has(user.id)) return this.areas.get(user.id);
+    try {
+      const saved = JSON.parse(safeGetStorage(this.key(user), ''));
+      return saved === null || Array.isArray(saved) ? saved : undefined;
+    } catch {
+      return undefined;
+    }
+  },
+  /** Returns true if something changed. */
+  set(hass, areas) {
+    const user = hass?.user;
+    if (!user?.id || user.is_admin) return false;
+    const next = Array.isArray(areas) ? areas : null;
+    const changed = JSON.stringify(this.get(hass)) !== JSON.stringify(next);
+    this.areas.set(user.id, next);
+    if (changed) safeSetStorage(this.key(user), JSON.stringify(next));
+    return changed;
+  },
+};
+
+function caMay(hass, ...areas) {
+  const allowed = caAccess.get(hass);
+  return allowed === null || (Array.isArray(allowed) && areas.some((area) => allowed.includes(area)));
+}
+
 function caVoiceQualityKey(hass) {
   return `ca_voice_quality_${hass?.user?.id || 'anon'}`;
 }
@@ -2287,6 +2321,7 @@ class SignalingClient {
         ice_servers: reg.ice_servers,
         screen_share: reg.screen_share,
         phone_enabled: reg.phone_enabled,
+        areas: reg.areas ?? null,
       auto_snapshot_on_call: reg.auto_snapshot_on_call,
       ice_privacy_mode: reg.ice_privacy_mode,
       mutes: reg.mutes,
@@ -7013,6 +7048,7 @@ class CaStationTabs {
       if (this.stations) this.post('stations', { to: message.sender, event: this.stations });
       this.post('cameras', { to: message.sender, cameras: this.rt.cameras });
       this.post('phone', { to: message.sender, enabled: this.rt.engine._phoneEnabled() });
+      this.post('access', { to: message.sender, areas: caAccess.get(this.rt.state._hass) });
       return;
     }
     if (message.type === 'handoff') {
@@ -7038,6 +7074,7 @@ class CaStationTabs {
       this.rt.state._messengerEl?.updateContactCalls();
       this.rt.engine._updateView();
     }
+    if (message.type === 'access' && message.areas !== undefined) this.rt.setAreas(message.areas);
     if (message.type === 'doorbell') this.rt.showDoorbell(message.event, true);
     if (message.type === 'reachability') this.rt.setGlobalAllowed(message.enabled);
   }
@@ -7289,6 +7326,13 @@ class ChatAssistantRuntime {
     const request = ++this._cameraListRequest;
     const connection = this.state._hass?.connection;
     if (!connection) return;
+    if (!caMay(this.state._hass, 'cameras')) {
+      if (this.cameras.length) {
+        this.cameras = [];
+        this.broadcastUi('_syncCameraTabs');
+      }
+      return;
+    }
     try {
       const { cameras } = await connection.sendMessagePromise({
         type: 'chatassistant/cameras', station_id: this.state._stationId,
@@ -7525,6 +7569,33 @@ class ChatAssistantRuntime {
     if (!this.wantsMessageToasts() || hasCard) this.dock.clearMessage();
   }
 
+  /** Show, start and stop only what this user may use. */
+  setAreas(areas) {
+    const hass = this.state._hass;
+    if (!caAccess.set(hass, areas)) return;
+    if (this.tabs?.leader) this.tabs.post('access', { areas: caAccess.get(hass) });
+    const engine = this.engine;
+    if (!caMay(hass, 'phone')) engine._phoneStop();
+    if (!caMay(hass, 'messenger')) engine._stopMessenger();
+    if (!caMay(hass, 'cameras')) this.dock?.closeDoorbell();
+    if (!caMay(hass, 'chat')) this.broadcastUi('_leaveDirectChat');
+    if (!caMay(hass, 'history')) {
+      this.state._transcripts = [];
+      this.state._callLog = null;
+    }
+    if (!caMay(hass, 'calls') && this.state._roomClient) {
+      this.state._roomClient.disconnect();
+      this.state._roomClient = null;
+    }
+    this._xploraNextCheck = 0;
+    if (this.uiCards().length) this._discoverXplora(hass);
+    void this.refreshCameras();
+    this.syncModuleNeeds();
+    this.state._stationUiLoaded = false;
+    engine._loadStationUi();
+    this.broadcastUi('_updateView');
+  }
+
   setGlobalAllowed(enabled) {
     if (this.globalAllowed === enabled) return;
     this.globalAllowed = enabled;
@@ -7533,8 +7604,8 @@ class ChatAssistantRuntime {
   }
 
   _discoverXplora(hass) {
-    const owner = hass?.user?.id || null;
     if (!hass) return;
+    const owner = caMay(hass, 'xplora') ? hass.user?.id || null : null;
     if (this._xploraOwner !== owner || this._xploraConnection !== hass.connection) {
       void this._stopXploraSubscription();
       this._xploraOwner = owner;
@@ -14028,7 +14099,7 @@ class ChatAssistantCard extends HTMLElement {
   async _initMessenger() {
     // Chats tab only for admins with at least one enabled messenger module
     if ((this._originConfig && this._originConfig.show_chats === false) || (this._config && this._config.show_chats === false)) return;
-    if (this._messengerRequest) return;
+    if (this._messengerRequest || !caMay(this._hass, 'messenger')) return;
     const request = {};
     this._messengerRequest = request;
     let modules = [];
@@ -14435,6 +14506,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _initRoomClient() {
+    if (!this._may('calls')) return;
     if (this._rt?.tabs && !this._rt.tabs.leader) return;
     if (this._roomClient) {
       this._roomClient.disconnect();
@@ -14567,6 +14639,10 @@ class ChatAssistantCard extends HTMLElement {
     } else if (this._call) this._renderScreenShareUi();
   }
 
+  _may(...areas) {
+    return this._isPreviewMode?.() || caMay(this._hass, ...areas);
+  }
+
   _babyphoneController() {
     const engine = this._rt?.engine || this;
     return engine._babyphone ??= new CaBabyphone(engine);
@@ -14575,6 +14651,7 @@ class ChatAssistantCard extends HTMLElement {
   _onSignalingEvent(event) {
     switch (event.event_type) {
       case 'babyphone_ready':
+        if (!this._may('babyphone')) break;
         void this._babyphoneController().reconnect();
         break;
       case 'babyphone':
@@ -14585,7 +14662,12 @@ class ChatAssistantCard extends HTMLElement {
         this._applyScreenSettings(event.screen_share);
         break;
 
+      case 'access_updated':
+        this._rt?.setAreas(event.areas);
+        break;
+
       case 'init_info':
+        this._rt?.setAreas(event.areas);
         // Device name with the Home Assistant user, e.g. "Windows-PC (Alex)" (v2.13.0)
         this._myLabel = event.my_label || '';
         this._restoreStationName(event.manual_name);
@@ -14941,7 +15023,7 @@ class ChatAssistantCard extends HTMLElement {
       return;
     }
     const target = params.get('ca_call');
-    if (!target || window.__caCallbackLink === target) return;
+    if (!target || window.__caCallbackLink === target || !this._may('calls')) return;
     // Several cards on one page: only one offers the call back
     window.__caCallbackLink = target;
     setTimeout(() => { if (window.__caCallbackLink === target) window.__caCallbackLink = null; }, 3000);
@@ -14988,7 +15070,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   async _startCall(targetId, targetName, callMode) {
-    if (this._call) return;
+    if (this._call || !this._may('calls')) return;
     if (this._rt?.doorSign?.active) {
       caToast(this.shadowRoot, caT('Beende zuerst das Gespräch an der QR-Klingel.'), 'info');
       return;
@@ -17687,7 +17769,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   async _openDirectChat(targetId, targetName, room = false) {
-    if (!targetId || this._call || this._isConference) return;
+    if (!targetId || this._call || this._isConference || !this._may('chat')) return;
     const tabs = this._rt?.tabs;
     if (tabs && !tabs.leader && !await tabs.take()) return;
     if (this._call || this._isConference) return;
@@ -17872,6 +17954,10 @@ class ChatAssistantCard extends HTMLElement {
     this._chat.clearThread(this._directChat.id);
     this._updateChatList();
     caToast(this.shadowRoot, caT('Chatverlauf gelöscht.'), 'success', 3500);
+  }
+
+  _leaveDirectChat() {
+    if (this._directChat) this._closeDirectChat();
   }
 
   _closeDirectChat() {
@@ -21263,7 +21349,7 @@ class ChatAssistantCard extends HTMLElement {
 
   // ---------- Landline (v2.32.0) ----------
   _phoneInit() {
-    if (this._phone || !this._hass) return;
+    if (this._phone || !this._hass || !caMay(this._hass, 'phone')) return;
     this._phone = new CaPhoneClient(this._hass, {
       onState: () => this._onPhoneState(),
       onCall: (call, ended) => this._onPhoneCall(call, ended),
@@ -22340,7 +22426,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _xploraTabAvailable() {
-    return Boolean(this._rt?.xploraAvailable && this._hass?.user?.id &&
+    return Boolean(this._rt?.xploraAvailable && this._hass?.user?.id && this._may('xplora') &&
       this._config.show_chats !== false && !this._isPreviewMode());
   }
 
@@ -22749,7 +22835,7 @@ class ChatAssistantCard extends HTMLElement {
     const hidden = new Set(profile ? profile.hidden.filter((id) => byId.has(id))
       : defaults.filter((t) => t.camera ? this._cameraHidden(t.camera)
         : t.id === 'stats' && this._showStatsTab === false).map((t) => t.id));
-    if (hidden.size === tabs.length) hidden.delete(tabs[0].id);
+    if (tabs.length && hidden.size === tabs.length) hidden.delete(tabs[0].id);
     return { tabs, hidden };
   }
 
@@ -22780,7 +22866,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _firstVisibleTab({ tabs, hidden }) {
-    return tabs.find((t) => !hidden.has(t.id)).id;
+    return tabs.find((t) => !hidden.has(t.id))?.id || 'settings';
   }
 
   _refreshTabBar() {
@@ -22970,18 +23056,23 @@ class ChatAssistantCard extends HTMLElement {
   _defaultTabs() {
     const txCount = this._unseenTranscriptCount();
     const isAdmin = Boolean(this._hass && this._hass.user && this._hass.user.is_admin);
-    const tabs = [
-      { id: 'stations', el: 'tabStations', icon: 'mdi:phone-outline', label: caT('Chat') },
+    const tabs = [];
+    // Conference, ring all and the baby monitor start here too.
+    if (this._may('chat', 'calls', 'babyphone')) {
+      const only = !this._may('chat', 'calls');
+      tabs.push({ id: 'stations', el: 'tabStations', icon: only ? 'mdi:baby-face-outline' : 'mdi:phone-outline', label: only ? caT('Babyphone') : caT('Chat') });
+    }
+    if (this._may('history')) tabs.push(
       { id: 'transcripts', el: 'tabTranscripts', icon: 'mdi:text-box-multiple-outline', label: txCount ? caT('Protokolle ({0})', txCount) : caT('Protokolle'), count: txCount },
       { id: 'history', el: 'tabHistory', icon: 'mdi:history', label: caT('Anrufe') },
-    ];
-    if (this._phoneEnabled()) {
+    );
+    if (this._may('phone') && this._phoneEnabled()) {
       const missed = this._phoneMissedCount();
-      tabs.splice(1, 0, { id: 'phone', el: 'tabPhone', icon: 'mdi:phone-classic', label: this._phoneTabLabel(missed), count: missed });
+      tabs.splice(tabs[0]?.id === 'stations' ? 1 : 0, 0, { id: 'phone', el: 'tabPhone', icon: 'mdi:phone-classic', label: this._phoneTabLabel(missed), count: missed });
     }
     if (isAdmin) tabs.push({ id: 'automations', el: 'tabAutomations', icon: 'mdi:robot-outline', label: caT('Automationen') });
     if (this._statsAvailable()) tabs.push({ id: 'stats', el: 'tabStats', icon: 'mdi:chart-bar', label: caT('Statistik') });
-    if (this._messengerAvailable) {
+    if (this._messengerAvailable && this._may('messenger')) {
       for (const t of this._messengerTabs || []) {
         tabs.push({ id: `chat:${t.key}`, el: this._chatTabEl(t.key), icon: CA_MESSENGER_TAB_ICONS[t.key] || 'mdi:chat-outline', label: this._chatsTabLabel(t), count: (this._messengerUnread || {})[t.key] || 0 });
       }
@@ -22993,7 +23084,7 @@ class ChatAssistantCard extends HTMLElement {
       const count = this._xploraUnreadCount();
       tabs.push({ id: 'xplora', el: 'tabXplora', icon: 'mdi:watch-variant', count, label: this._xploraTabLabel(count) });
     }
-    for (const camera of this._rt?.cameras || []) {
+    for (const camera of (this._may('cameras') && this._rt?.cameras) || []) {
       const id = `cam:${camera.id}`;
       tabs.push({ id, el: id, icon: this._cameraIcon(camera), label: camera.name, camera });
     }
@@ -23024,6 +23115,11 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _homeHtml(localStations, remoteStations) {
+    if (!this._isPreviewMode() && caAccess.get(this._hass) === undefined) {
+      // First visit of this user: wait instead of showing what may be blocked.
+      return `<div class="ca-tabs" role="tablist"></div><div class="ca-pane" id="caHomePanel" role="tabpanel" tabindex="0">
+        <div class="ca-empty" role="status">${caT('Verbindet …')}</div></div>`;
+    }
     const navigation = this._navigation();
     const link = new URLSearchParams(window.location.search).get('ca_tab');
     if (link !== this._navLink) {
@@ -23053,7 +23149,7 @@ class ChatAssistantCard extends HTMLElement {
       }
     }
     if (this._currentTab !== 'settings' && !navigation.tabs.some((t) => t.id === this._currentTab)) {
-      this._currentTab = 'stations';
+      this._currentTab = this._may('chat', 'calls', 'babyphone') ? 'stations' : this._firstVisibleTab(navigation);
     }
     if (this._currentTab === 'stations' && this._navLinked !== 'stations' && navigation.hidden.has('stations')) {
       this._currentTab = this._firstVisibleTab(navigation);
@@ -23428,6 +23524,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _contactChatBtn(targetId, name, { room = false, disabled = false } = {}) {
+    if (!this._may('chat') || this._stationBlocks(targetId, 'accepts_chat')) return '';
     const unread = this._chatThreadUnread(targetId);
     const label = unread
       ? (unread > 1 ? caT('Chat mit {0} – {1} neue Nachrichten', name, unread) : caT('Chat mit {0} – 1 neue Nachricht', name))
@@ -23435,7 +23532,13 @@ class ChatAssistantCard extends HTMLElement {
     return `<button class="ca-icon-btn ca-notify-btn chat-contact-btn${unread ? ' has-unread ca-btn-pulse' : ''}" data-chat="${this._escape(targetId)}" data-name="${this._escape(name)}" data-chat-room="${room ? '1' : '0'}" ${disabled ? 'disabled' : ''} title="${this._escape(label)}" aria-label="${this._escape(label)}"><ha-icon icon="mdi:chat-outline"></ha-icon>${unread ? `<span class="chat-badge" aria-hidden="true">${unread > 9 ? '9+' : unread}</span>` : ''}</button>`;
   }
 
+  /** The other user may not use this area: show no button that only fails. */
+  _stationBlocks(targetId, flag) {
+    return (this._stations || []).some((s) => s.station_id === targetId && s[flag] === false);
+  }
+
   _contactCallBtn(targetId, name, mode, { room = false, disabled = false, id = '' } = {}) {
+    if (!this._may('calls') || this._stationBlocks(targetId, 'accepts_calls')) return '';
     const isVideo = mode === 'video';
     const missed = this._missedCallCount(targetId, isVideo ? 'video' : 'audio');
     const base = isVideo ? caT('Videoanruf') : caT('Sprachanruf');
@@ -23473,7 +23576,9 @@ class ChatAssistantCard extends HTMLElement {
     const roomSaved = this._roomFriends().some((f) => f.room_id === this._roomId);
     const roomVer = this._roomVersionCompat();
     const roomCrit = Boolean(roomVer && roomVer.level === 'critical');
-    const roomPartner = this._roomId && !roomSaved ? `
+    const contacts = this._may('chat', 'calls');
+    const calls = this._may('calls');
+    const roomPartner = calls && this._roomId && !roomSaved ? `
       <div class="ca-row room">
         <div class="indicator ${this._roomPartnerOnline ? '' : (this._roomRelayBroken ? 'busy' : 'offline')}"></div>
         <div class="ca-row-main">
@@ -23488,7 +23593,7 @@ class ChatAssistantCard extends HTMLElement {
         </div>
       </div>` : '';
     let rejoinBanner = '';
-    if (!this._call && n > 0) {
+    if (calls && !this._call && n > 0) {
       try {
         const saved = JSON.parse(sessionStorage.getItem('chatassistant_rejoin_conf') || 'null');
         if (saved && saved.ts && Date.now() - Number(saved.ts) < 20000) {
@@ -23507,17 +23612,17 @@ class ChatAssistantCard extends HTMLElement {
       ${this._selfVersionNote()}
       ${rejoinBanner}
       <div class="ca-quick">
-        <button type="button" class="ca-quick-tile" id="btnBabyphone">
+        ${this._may('babyphone') ? `<button type="button" class="ca-quick-tile" id="btnBabyphone">
           <span class="ca-quick-icon"><ha-icon icon="mdi:baby-face-outline"></ha-icon></span>
           <span class="ca-quick-title" style="white-space:normal;overflow-wrap:anywhere">${caT('Babyphone und Geräuschwächter (experimentell)')}</span>
           <span class="ca-quick-sub">${caT('Senden oder zusehen')}</span>
-        </button>${this._babyStartTileHtml()}
-        <button class="ca-quick-tile conf ${n > 0 ? 'live' : ''}" id="btnJoinHauskonferenz">
+        </button>${this._babyStartTileHtml()}` : ''}
+        ${calls ? `<button class="ca-quick-tile conf ${n > 0 ? 'live' : ''}" id="btnJoinHauskonferenz">
           <span class="ca-quick-icon"><ha-icon icon="mdi:account-group"></ha-icon></span>
           <span class="ca-quick-title">${caT('Hauskonferenz')}</span>
           <span class="ca-quick-sub" id="confBannerSub">${n > 0 ? caT('{0} im Gespräch · beitreten', n) : caT('Alle Stationen zusammen')}</span>
-        </button>
-        ${localStations.filter((s) => s.status !== 'offline' && s.online !== false).length >= 2 ? `
+        </button>` : ''}
+        ${calls && localStations.filter((s) => s.status !== 'offline' && s.online !== false).length >= 2 ? `
           <button class="ca-quick-tile ring" id="btnBroadcastCall">
             <span class="ca-quick-icon"><ha-icon icon="mdi:bullhorn-outline"></ha-icon></span>
             <span class="ca-quick-title">${caT('Rundruf')}</span>
@@ -23525,7 +23630,7 @@ class ChatAssistantCard extends HTMLElement {
           </button>
         ` : ''}
       </div>
-      <div class="ca-section-title"><span>${caT('Stationen')}</span><span>${plain.length + (roomPartner ? 1 : 0)}</span></div>
+      ${contacts ? `<div class="ca-section-title"><span>${caT('Stationen')}</span><span>${plain.length + (roomPartner ? 1 : 0)}</span></div>
       <div class="ca-list">
         ${roomPartner}
         ${plain.length === 0 && !roomPartner ? `
@@ -23553,7 +23658,7 @@ class ChatAssistantCard extends HTMLElement {
           </div>`;
         }).join('')}
       </div>
-      ${this._friendsHtml(friends)}
+      ${this._friendsHtml(friends)}` : ''}
       ${this._lastTranscriptHtml()}`;
   }
 
@@ -23665,6 +23770,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   async _loadFriends() {
+    if (!this._may('chat', 'calls')) return;
     try {
       const res = await this._hass.callWS({ type: 'chatassistant/friends/list' });
       this._friendList = res.friends || [];
@@ -23791,7 +23897,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _friendsHtml(friends) {
-    const roomRows = this._roomFriends().map((f) => this._roomFriendHtml(f)).join('');
+    const roomRows = (this._may('calls') ? this._roomFriends() : []).map((f) => this._roomFriendHtml(f)).join('');
     const rows = roomRows + friends.map((s) => {
       const st = this._stationState(s);
       const ver = this._stationVersionCompat(s);
@@ -23810,12 +23916,12 @@ class ChatAssistantCard extends HTMLElement {
             ${this._contactChatBtn(s.station_id, s.name, { disabled: !s.online })}
             ${this._contactCallBtn(s.station_id, s.name, 'audio', { disabled: off })}
             ${this._contactCallBtn(s.station_id, s.name, 'video', { disabled: off })}
-            <button class="ca-icon-btn" data-friend-menu="${this._escape(s.friend_id)}" title="${caT('Mehr')}" aria-label="${caT('Mehr zu {0}', name)}"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
+            ${!this._may('calls') ? '' : `<button class="ca-icon-btn" data-friend-menu="${this._escape(s.friend_id)}" title="${caT('Mehr')}" aria-label="${caT('Mehr zu {0}', name)}"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>`}
           </div>
         </div>`;
     }).join('');
     return `
-      <div class="ca-section-title"><span>${caT('Freunde')}</span><button class="ca-link" id="btnAddFriend"><ha-icon class="ca-i" icon="mdi:account-plus-outline"></ha-icon> ${caT('Hinzufügen')}</button></div>
+      <div class="ca-section-title"><span>${caT('Freunde')}</span>${this._may('calls') ? `<button class="ca-link" id="btnAddFriend"><ha-icon class="ca-i" icon="mdi:account-plus-outline"></ha-icon> ${caT('Hinzufügen')}</button>` : ''}</div>
       <div class="ca-list">
         ${rows || `<div class="ca-empty"><ha-icon icon="mdi:account-heart-outline"></ha-icon>
           <div>${caT('Noch keine Freunde.')}</div>
@@ -24004,7 +24110,7 @@ class ChatAssistantCard extends HTMLElement {
 
   _lastTranscriptHtml() {
     const last = (this._transcripts || [])[0];
-    if (!last) return '';
+    if (!last || !this._may('history')) return '';
     return `<div class="ca-section-title"><span>${caT('Letztes Protokoll')}</span><button class="ca-link" id="btnAllTranscripts">${caT('Alle anzeigen')}</button></div>${this._txItemHtml(last, true)}`;
   }
 
@@ -24236,11 +24342,11 @@ class ChatAssistantCard extends HTMLElement {
 
   _globalRingOptions() {
     return [
-      ['doorbell', caT('Türklingel'), true],
-      ['call', caT('Anrufe im Haus & von Freunden'), true, caT('Anrufe')],
-      ['phone', caT('Festnetz'), this._phoneTabShown || this._rt?.tabs?.phoneEnabled],
-      ['conference', caT('Hauskonferenz / Rundruf'), true, caT('Hauskonferenz')],
-      ['messages', caT('Neue Nachrichten'), true],
+      ['doorbell', caT('Türklingel'), this._may('cameras')],
+      ['call', caT('Anrufe im Haus & von Freunden'), this._may('calls'), caT('Anrufe')],
+      ['phone', caT('Festnetz'), this._may('phone') && Boolean(this._phoneTabShown || this._rt?.tabs?.phoneEnabled)],
+      ['conference', caT('Hauskonferenz / Rundruf'), this._may('calls'), caT('Hauskonferenz')],
+      ['messages', caT('Neue Nachrichten'), this._may('chat', 'messenger', 'xplora')],
     ];
   }
 
@@ -24265,13 +24371,13 @@ class ChatAssistantCard extends HTMLElement {
     const tabs = [
       { id: 'device', icon: 'mdi:cellphone-cog', label: caT('Gerät') },
       { id: 'calls', icon: 'mdi:phone-ring-outline', label: caT('Anrufe & Ton') },
-      { id: 'remote', icon: 'mdi:account-network-outline', label: caT('Freunde & Remote') },
+      ...(this._may('calls') ? [{ id: 'remote', icon: 'mdi:account-network-outline', label: caT('Freunde & Remote') }] : []),
       { id: 'privacy', icon: 'mdi:shield-account-outline', label: caT('Datenschutz') },
     ];
     if (this._hass?.user?.is_admin) {
       tabs.push({ id: 'door', icon: 'mdi:doorbell', label: caT('Türklingel') });
     }
-    tabs.push({ id: 'help', icon: 'mdi:help-circle-outline', label: caT('Hilfe & Kontakt') });
+    if (this._isPreviewMode() || !caAccess.get(this._hass)) tabs.push({ id: 'help', icon: 'mdi:help-circle-outline', label: caT('Hilfe & Kontakt') });
     const contact = (url, icon, title, description) => url ? `
       <div class="ca-set-row">
         <ha-icon icon="${icon}"></ha-icon>
@@ -24390,11 +24496,11 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-set-text"><div>${caT('Profilbild beim Anruf')}</div><small>${caRingPhotoEnabled() ? caT('An – das Bild der HA-Person des Anrufers, sonst Initialen') : caT('Aus – immer Initialen')}</small></div>
           <button class="chip-btn ${caRingPhotoEnabled() ? 'dnd-active' : ''}" id="btnRingPhoto" aria-pressed="${caRingPhotoEnabled()}">${caRingPhotoEnabled() ? caT('Ausschalten') : caT('Einschalten')}</button>
         </div>
-        <div class="ca-set-row">
+        ${this._may('calls') ? `<div class="ca-set-row">
           <ha-icon icon="mdi:account-voice"></ha-icon>
           <div class="ca-set-text"><div>${caT('Transkription testen')}</div><small>${caT('Sprechen oder tippen, zwischen bis zu 3 Personen wechseln und als Protokoll speichern')}</small></div>
           <button class="chip-btn" id="btnTxTest">${caT('Öffnen')}</button>
-        </div>
+        </div>` : ''}
       </div>`)}
       ${panel('remote', `
       <div class="ca-set-group">
@@ -24673,7 +24779,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _statsAvailable() {
-    return this._statsBackendOn() || Object.keys(this._babyStats || {}).length > 0;
+    return this._may('history') && (this._statsBackendOn() || Object.keys(this._babyStats || {}).length > 0);
   }
 
   _callLogMe() {
@@ -24685,7 +24791,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   async _loadCallLog() {
-    if (!this._hass || this._callLogLoading) return;
+    if (!this._hass || this._callLogLoading || !this._may('history')) return;
     this._callLogLoading = true;
     const before = this._callLogKey();
     // Always counted, also without a call log. Missing on an older backend.
@@ -24824,7 +24930,7 @@ class ChatAssistantCard extends HTMLElement {
     const scope = me.everything ? this._statsScope : 'me';
     const st = caCallStats(callsOn ? (this._callLog.records || []) : [], me, this._statsPeriod, scope, this._statsSince);
     const messages = this._statsMessagesHtml() + this._statsBabyphoneHtml();
-    const callable = (id) => this._stations.some((s) => s.station_id === id && s.status !== 'offline');
+    const callable = (id) => this._stations.some((s) => s.station_id === id && s.status !== 'offline' && s.accepts_calls !== false) && this._may('calls');
     const periodBtns = CA_STATS_PERIODS.map((p) => `<button class="st-seg ${p.id === st.period.id ? 'on' : ''}" data-period="${p.id}" aria-pressed="${p.id === st.period.id}">${p.label}</button>`).join('');
     const scopeBtns = me.everything ? `<div class="st-segs st-scope">
         <button class="st-seg ${scope === 'me' ? 'on' : ''}" data-scope="me" aria-pressed="${scope === 'me'}">${caT('Ich')}</button>
@@ -24966,7 +25072,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   async _loadTranscripts() {
-    if (!this._signaling) return;
+    if (!this._signaling || !this._may('history')) return;
     if (this._txLoading) {
       this._txReload = true;
       return;
@@ -25376,7 +25482,7 @@ class ChatAssistantCard extends HTMLElement {
                 ` : `
                   <span>${onlineLabel}</span>
                 `}
-                ${(this._callHistory || []).length > 0 && !this._call ? `
+                ${(this._callHistory || []).length > 0 && !this._call && this._may('history') ? `
                   <span class="ca-tile-pill"><ha-icon class="ca-i" icon="mdi:history"></ha-icon> ${(this._callHistory || []).length}</span>
                 ` : ''}
               </div>
@@ -25385,9 +25491,9 @@ class ChatAssistantCard extends HTMLElement {
               <button class="ca-tile-btn ${this._isDnd ? 'active' : ''}" id="tileBtnDnd" title="${caT('Ruhemodus (DND) umschalten')}" aria-label="${caT('Ruhemodus (DND) umschalten')}">
                 <ha-icon icon="mdi:bell-sleep"></ha-icon>
               </button>
-              <button class="ca-tile-btn primary" id="tileBtnCall" title="${this._call ? caT('Zum Gespräch öffnen') : caT('Schnellruf / Rundumruf')}" aria-label="${this._call ? caT('Zum Gespräch öffnen') : caT('Schnellruf / Rundumruf')}">
+              ${this._call || this._may('calls') ? `<button class="ca-tile-btn primary" id="tileBtnCall" title="${this._call ? caT('Zum Gespräch öffnen') : caT('Schnellruf / Rundumruf')}" aria-label="${this._call ? caT('Zum Gespräch öffnen') : caT('Schnellruf / Rundumruf')}">
                 <ha-icon icon="mdi:${this._call ? 'phone-in-talk' : 'phone'}"></ha-icon>
-              </button>
+              </button>` : ''}
               <button class="ca-tile-btn" id="tileBtnExpand" title="${caT('Gegensprechanlage öffnen')}" aria-label="${caT('Gegensprechanlage öffnen')}">
                 <ha-icon icon="mdi:arrow-expand"></ha-icon>
               </button>

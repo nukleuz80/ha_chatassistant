@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 import functools
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from homeassistant.auth import EVENT_USER_REMOVED, EVENT_USER_UPDATED
 from homeassistant.components import websocket_api
@@ -204,6 +204,7 @@ EVENTS: dict[str, frozenset[str]] = {
     ),
     "friends_changed": frozenset({CALLS, CHAT}),
     "chat_message": frozenset({CALLS, CHAT}),
+    "chat_e2ee_consent": frozenset({CHAT}),
     "ai_summary_ready": frozenset({CALLS, PHONE, HISTORY}),
     "transcript_suggestions": frozenset({CALLS, PHONE, HISTORY}),
     "phone_transfer": frozenset({PHONE}),
@@ -408,8 +409,9 @@ class UserAccess:
 
 def get_access(hass: HomeAssistant) -> UserAccess:
     """Return the shared access rules; they exist before any command does."""
-    manager: SessionManager = hass.data[DOMAIN]["session_manager"]
-    return manager.access
+    manager: SessionManager | None = hass.data.get(DOMAIN, {}).get("session_manager")
+    # Without a manager nothing is set up yet, and no command does anything
+    return manager.access if manager is not None else UserAccess(cast(Any, None))
 
 
 def async_register_command(hass: HomeAssistant, handler: Callable[..., None]) -> None:
