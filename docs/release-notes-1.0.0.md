@@ -1,10 +1,21 @@
-# ChatAssistant 1.0.0 · Entwurf / Draft
+# ChatAssistant 1.0.0
 
 [Deutsch](#deutsch) · [English](#english)
 
 ## Deutsch
 
 Mit Version 1.0.0 startet ChatAssistant in der Community. Hier findest du die wichtigsten Neuerungen. Alle Änderungen stehen im [Änderungsprotokoll](../CHANGELOG_de.md).
+
+### Neu dabei
+
+- 🧪 **Babyphone.** Ein Tablet, Handy oder eine Kamera hört im Kinderzimmer zu und alarmiert dich, wenn dein Kind weint. Die Erkennung läuft lokal, Tonaufnahmen werden nicht gespeichert. Sie kann Weinen überhören, verlasse dich zur Aufsicht nicht allein darauf.
+- 🧪 **Autonomer Türassistent.** Er fragt an der Tür, wer da ist, und meldet dir das Anliegen. Die Tür öffnet er nie selbst. Dafür brauchst du eine Eufy-Klingel mit Gegensprechen, getestet wurde die T8200.
+- 🧪 **Familiengruppe.** Verbinde zwei bis acht Chats aus verschiedenen Messengern. Weitergeleitet wird erst, wenn der jeweilige Chat zugestimmt hat.
+- 🧪 **Live-Übersetzung.** Fremdsprachige Nachrichten und Untertitel erscheinen in deiner Sprache, sobald du eine KI-Aufgabe dafür wählst.
+
+### Umsteigen von 2.x oder 3.0.0-rc
+
+Die alten Nummern stammen aus der privaten Entwicklung und sind höher als 1.0.0. Das Update wird dir deshalb nicht angeboten. Wähle im Marketplace bei ChatAssistant **Erneut herunterladen** und dort 1.0.0, danach starte Home Assistant neu. Einstellungen und Daten bleiben erhalten.
 
 ### Vor dem Update
 
@@ -42,6 +53,17 @@ Diese Funktionen liefen in Tests, sind aber auf echten Geräten noch nicht breit
 ## English
 
 ChatAssistant 1.0.0 is the first community release. Here are the highlights. See the [changelog](../CHANGELOG.md) for the full list of changes.
+
+### New in this release
+
+- 🧪 **Baby monitor.** A tablet, phone or camera listens in the nursery and alerts you when your child cries. Detection runs locally and no audio is stored. It can miss crying, so do not rely on it alone for supervision.
+- 🧪 **Autonomous door assistant.** It asks who is at the door and tells you what they want. It never opens the door on its own. You need a Eufy doorbell with two-way audio; the T8200 was tested.
+- 🧪 **Family group.** Link two to eight chats from different messengers. Messages are only forwarded once the chat in question has agreed.
+- 🧪 **Live translation.** Messages and captions in other languages appear in yours once you choose an AI task for it.
+
+### Moving from 2.x or 3.0.0-rc
+
+The old numbers come from private development and are higher than 1.0.0, so the update is not offered to you. In the Marketplace, open ChatAssistant, choose **Redownload** and select 1.0.0, then restart Home Assistant. Your settings and data are kept.
 
 ### Before updating
 

@@ -5,6 +5,20 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0] - 2026-12-24
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.
+
+### 🎉 Die erste Version für alle
+- **Gegensprechanlage und Türklingel:** Rufe von Raum zu Raum an, mit Bild, Chat und Hauskonferenz. Klingelt es, erscheint das Livebild auf deinen Geräten.
+- **Messenger und Festnetz:** WhatsApp, Telegram, Signal, Matrix, Discord (experimentell) und die Xplora-Uhr in einer Karte. Dazu Festnetz über FRITZ!Box oder SIP.
+- **Babyphone (experimentell):** Ein Tablet, Handy oder eine Kamera hört im Kinderzimmer zu und meldet, wenn dein Kind weint. Die Erkennung läuft lokal, mit Einschlafmusik und Bildschirmschoner.
+- **Türassistent, Familiengruppe und Live-Übersetzung (experimentell):** Der Assistent fragt an der Tür, wer da ist, und öffnet sie nie selbst. Chats aus verschiedenen Messengern lassen sich verbinden und fremdsprachige Nachrichten übersetzen.
+- **Datenschutz:** Hinterlassene Türnachrichten und Medien aus Anrufen löschen sich nach Ablauf der 24 Stunden jetzt von selbst.
+- **Von 2.x oder 3.0.0-rc umsteigen:** Die alte Nummer ist höher, deshalb wird 1.0.0 nicht angeboten. Wähle im Marketplace bei ChatAssistant **Erneut herunterladen** und dort 1.0.0. Einstellungen und Daten bleiben erhalten.
+
+---
+
 ## [1.0.0-rc.37] - 2026-12-24
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.

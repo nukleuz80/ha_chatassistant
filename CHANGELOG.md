@@ -5,6 +5,20 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0] - 2026-12-24
+
+**Please restart Home Assistant after the update.** Then reload any open dashboards once.
+
+### 🎉 The first version for everyone
+- **Intercom and doorbell:** Call from room to room with video, chat and house conferences. When someone rings, the live view appears on your devices.
+- **Messengers and landline:** WhatsApp, Telegram, Signal, Matrix, Discord (experimental) and the Xplora watch in one card. Plus landline calls through a FRITZ!Box or SIP.
+- **Baby monitor (experimental):** A tablet, phone or camera listens in the nursery and alerts you when your child cries. Detection runs locally, with sleep music and a screensaver.
+- **Door assistant, family group and live translation (experimental):** The assistant asks who is at the door and never opens it on its own. You can link chats from different messengers and translate messages in other languages.
+- **Privacy:** Messages left at the door and media from calls are now deleted on their own once their 24 hours are over.
+- **Moving from 2.x or 3.0.0-rc:** The old number is higher, so 1.0.0 is not offered as an update. In the Marketplace, open ChatAssistant, choose **Redownload** and select 1.0.0. Your settings and data are kept.
+
+---
+
 ## [1.0.0-rc.37] - 2026-12-24
 
 **Please restart Home Assistant after the update.** Then reload any open dashboards once.
