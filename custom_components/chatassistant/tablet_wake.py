@@ -43,7 +43,10 @@ def browser_options(hass: HomeAssistant) -> dict[str, str]:
     """Registered browsers: id → name shown in Home Assistant."""
     return {
         identifier[1]: device.name_by_user or device.name or identifier[1]
-        for device in dr.async_get(hass).devices
+        for entry in hass.config_entries.async_entries(BROWSER_MOD)
+        for device in dr.async_entries_for_config_entry(
+            dr.async_get(hass), entry.entry_id
+        )
         for identifier in device.identifiers
         if identifier[0] == BROWSER_MOD
     }
