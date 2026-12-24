@@ -35,6 +35,18 @@ Gib deinen Geräten [einen Namen](Schnellstart#3-gerät-benennen--audio-prüfen)
 
 Home Assistant hält die laufende Sitzung im privaten Speicher fest. Nach einem Neustart oder Neuladen prüft es die Konten und Freigaben erneut. Lass den Sendertab geöffnet. Der Browser hat nach dem Laden zwei Minuten Zeit, Kamera und Mikrofon wieder zu aktivieren. Wenn das fehlschlägt, prüfe die Browserfreigaben und starte das Babyphone neu. Solange Home Assistant selbst nicht läuft, kann es keinen Push versenden.
 
+### Wenn das Gerät im Kinderzimmer auf Akku läuft
+
+Hängt das Gerät nicht am Strom oder fällt sein Akku unter 20 %, zeigt die Live-Ansicht am Elterngerät einen Hinweis mit dem Akkustand. Die Handys für den Ausfall bekommen dazu eine normale Mitteilung, keinen dringenden Alarm. Sie kommt je Anlass einmal. Beim Akkustand meldet sich das Babyphone erst wieder, wenn er zwischendurch auf 25 % gestiegen ist, beim Ladegerät erst nach mindestens fünf Minuten am Strom.
+
+| Gerät im Kinderzimmer | Woher der Akkustand kommt |
+| --- | --- |
+| **Chrome, Edge und andere Chromium-Browser** | Vom Browser, ohne Einrichtung |
+| **iPhone und iPad in der Home-Assistant-App** | Vom Akkusensor der App. Wähle ihn einmal unter **Babyphone → Feineinstellungen → Akkusensor dieses Geräts** und starte das Babyphone danach. Die Auswahl erscheint nur, wenn der Sensor in der App eingeschaltet ist |
+| **Safari und Firefox** | Nicht verfügbar. Es gibt keinen Hinweis und keine Mitteilung |
+
+Bleibt der Hinweis aus, heißt das also nicht, dass das Gerät lädt. Prüfe vor der Nacht, ob das Ladegerät steckt.
+
 ## Geräusche wählen
 
 Ab Werk achtet das Babyphone auf Babyweinen. Im Startdialog kannst du auch Hund, Katze, Maus, Alarm oder ein eigenes Geräusch antippen, einzeln oder zusammen. Unter **Feineinstellungen** hat jedes Geräusch eine eigene Schwelle, Mindestdauer und Alarmpause sowie auf Wunsch eigene Zielstationen.

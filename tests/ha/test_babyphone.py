@@ -1913,3 +1913,115 @@ async def test_paused_detection(hass: HomeAssistant, hass_ws_client: Any) -> Non
     await hass.async_block_till_done()
     assert len(pushes) == 2 and not pushes[1].data["data"]
     assert await command(cam, "stop", token=token)
+
+
+async def test_battery_warning(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """Report each drop once, never as an outage and not again after a reload."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    monitors = manager.babyphones
+    cam = await _card(hass_ws_client, "cam", "Camera")
+    viewer = await _card(hass_ws_client, "viewer", "Viewer")
+    pushes: list[ServiceCall] = []
+    hass.services.async_register("notify", "mobile_app_test", pushes.append)
+    await hass.services.async_call(
+        "chatassistant",
+        "babyphone",
+        {
+            "station_id": "cam",
+            "active": True,
+            "targets": ["viewer"],
+            "phones": ["mobile_app_test"],
+        },
+        blocking=True,
+    )
+    token = monitors.sessions["cam"].token
+    args = {"source": "cam", "token": token}
+
+    async def report(level: int, charging: bool | None) -> int:
+        """Return the number of pushes so far."""
+        state = {"level": level, "charging": charging}
+        assert await command(cam, "battery", token=token, battery=state)
+        await hass.async_block_till_done()
+        return len(pushes)
+
+    unplugged = {"level": 60, "charging": False}
+    assert not await command(cam, "battery", token=token, battery=unplugged)
+    assert await command(cam, "ready", token=token)
+    assert not await command(cam, "battery", token=token)
+    assert "battery" not in await command(viewer, "watch", video=False, **args)
+    assert not await command(viewer, "battery", battery=unplugged, **args)
+    for wrong in ({"level": 101, "charging": True}, {"level": 5}, {"level": True}):
+        result = await cam.cmd(
+            WS, station_id="cam", action="battery", token=token, battery=wrong
+        )
+        assert not result["success"]
+    # Unknown values and a low but rising level are no reason to warn.
+    assert await command(cam, "battery", token=token, battery=None)
+    assert await report(80, None) == 0
+    assert await report(100, True) == 0
+
+    with patch.object(babyphone, "monotonic", return_value=1000.0) as clock:
+        monitors.sessions["cam"].plugged_at = 990.0
+        assert await report(60, False) == 1
+        assert await report(59, False) == 1
+        assert await report(59, True) == 1
+        clock.return_value += 60
+        assert await report(59, False) == 1  # Loose plug.
+        assert await report(59, True) == 1
+        clock.return_value += 300
+        assert await report(59, False) == 2
+    assert pushes[0].data["data"] == {}
+    assert "60" in pushes[0].data["message"]
+    assert await report(20, False) == 2
+    assert await report(19, False) == 3
+    assert pushes[2].data["message"] != pushes[1].data["message"]
+    assert await report(20, False) == 3
+    assert await report(18, False) == 3
+    result = await command(viewer, "watch", video=False, **args)
+    assert result["battery"] == {"level": 18, "low": True}
+    await viewer.drain()
+    events = [e for e in viewer.of("babyphone") if e["action"] == "battery"]
+    assert events[0]["battery"] == {"level": 60, "low": False}
+    assert None in [e["battery"] for e in events]
+    assert all(e["action"] != "alert" for e in viewer.of("babyphone"))
+
+    # Plugging it in ends the notice at once, not only above the limit.
+    assert await report(18, True) == 3
+    assert monitors.sessions["cam"].battery_issue() is None
+    assert await report(18, False) == 3
+    monitors.disconnect("cam")
+    assert monitors.sessions["cam"].battery_issue() is None
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await command(cam, "resume", token=token)
+    assert await command(cam, "ready", token=token)
+    assert await report(17, False) == 3
+    # Charging far enough arms the next warning, a weak charger still triggers it.
+    assert await report(25, True) == 3
+    assert await report(19, True) == 4
+    assert await report(18, True) == 4
+    assert (await command(viewer, "resume", video=False, **args))["battery"]["low"]
+    assert await report(19, True) == 4
+    assert "battery" not in await command(viewer, "resume", video=False, **args)
+    assert await command(cam, "stop", token=token)
+
+
+async def test_battery_start_low(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """One message covers both reasons, and charging from low stays silent."""
+    entry = await _setup(hass)
+    monitors = entry.runtime_data.session_manager.babyphones
+    cam = await _card(hass_ws_client, "cam", "Camera")
+    with patch.object(monitors, "_status_push", AsyncMock()) as push:
+        for token, charging, expected in (
+            ("a", True, 0),
+            ("b", False, 1),
+            ("c", None, 2),
+        ):
+            assert await command(cam, "start", token=token)
+            assert await command(cam, "ready", token=token)
+            state = {"level": 10, "charging": charging}
+            assert await command(cam, "battery", token=token, battery=state)
+            assert push.call_count == expected
+            assert await command(cam, "stop", token=token)
+        assert all(call.args[2] == "low" for call in push.call_args_list)

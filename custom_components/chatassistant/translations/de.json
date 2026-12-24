@@ -28,6 +28,8 @@
     "babyphone_no": "Fehlalarm",
     "babyphone_down": "Babyphone ausgefallen. Bitte sofort nachsehen.",
     "babyphone_up": "Das Babyphone ist wieder verbunden.",
+    "babyphone_unplugged": "Babyphone läuft auf Akku ({level} %). Bitte ans Ladegerät anschließen.",
+    "babyphone_low": "Akku des Babyphones unter 20 % ({level} %). Bitte das Ladegerät prüfen.",
     "babyphone_level": "Babyphone meldet ein Geräusch (Lautstärke)",
     "babyphone_yamnet": "Babyphone meldet Weinen (YAMNet)",
     "babyphone_frigate": "Babyphone meldet einen Audioalarm (Frigate)",

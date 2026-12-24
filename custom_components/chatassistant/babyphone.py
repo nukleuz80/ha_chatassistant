@@ -64,6 +64,10 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 RECONNECT_GRACE = 120
 OUTAGE_DELAY = 30
+BATTERY_LOW = 20
+# Rearm above the limit, and only after the charger stayed connected for a while.
+BATTERY_REARM = 25
+CHARGER_SETTLE = 300
 SIGNAL_MONITOR = f"{DOMAIN}_babyphone"
 CRY_THRESHOLDS = {"low": 0.30, "medium": 0.20, "high": 0.15}
 PROFILES = ("baby", "dog", "cat", "mouse", "alarm", "custom")
@@ -128,6 +132,10 @@ MUSIC_STATE = {
     vol.Optional("own_scene"): bool,
     vol.Optional("sources"): vol.All([MUSIC_SOUND], vol.Length(max=32), vol.Unique()),
 }
+BATTERY = {
+    vol.Required("level"): vol.All(MUSIC_INTEGER, vol.Range(min=0, max=100)),
+    vol.Required("charging"): vol.Any(bool, None),
+}
 # WebSocket-only flags never configure external sender routes.
 OPTIONS = {
     **START_OPTIONS,
@@ -139,6 +147,7 @@ OPTIONS = {
     vol.Optional("minutes"): MUSIC_MINUTES,
     vol.Optional("scene"): MUSIC_SCENE,
     vol.Optional("state"): MUSIC_STATE,
+    vol.Optional("battery"): vol.Any(BATTERY, None),
     vol.Optional("failed"): bool,
     vol.Optional("paused"): bool,
     vol.Optional("probe"): bool,
@@ -187,6 +196,7 @@ RECOVERY_SESSION = vol.Schema(
         vol.Required("users"): [str],
         vol.Required("warned"): bool,
         vol.Optional("started", default=True): bool,
+        vol.Optional("battery_warned", default=list): [vol.In(["unplugged", "low"])],
     }
 )
 
@@ -319,6 +329,10 @@ class Monitor:
     server_owner: str = ""
     outage: asyncio.TimerHandle | None = None
     warned: bool = False
+    battery: dict[str, Any] | None = None
+    battery_warned: set[str] = field(default_factory=set)
+    weak_charger: bool = False
+    plugged_at: float | None = None
     notifications: asyncio.Lock = field(default_factory=asyncio.Lock)
     stream_key: str = field(default="", repr=False)
     users: set[str] = field(default_factory=set)
@@ -343,6 +357,14 @@ class Monitor:
             return None
         left = self.music_state["remaining"] - int(monotonic() - self.music_at)
         return {**self.music_state, "remaining": max(0, left)}
+
+    def battery_issue(self) -> dict[str, Any] | None:
+        """Unknown readings and a charging device are no reason for a notice."""
+        if not self.battery:
+            return None
+        level, charging = self.battery["level"], self.battery["charging"]
+        low = level < BATTERY_LOW and (not charging or self.weak_charger)
+        return {"level": level, "low": low} if low or charging is False else None
 
     def sender_account(self, source: str) -> str:
         """Bind saved phone choices to both the source and its account."""
@@ -976,6 +998,7 @@ class Babyphones:
                 "users": list(session.users),
                 "warned": session.warned,
                 "started": session.usage.started,
+                "battery_warned": list(session.battery_warned),
             }
             for source, session in (self.sessions | self._detached).items()
             if session.ready or session.sleeping or session.server_source
@@ -1035,6 +1058,7 @@ class Babyphones:
                     users=set(data["users"]),
                     sleeping=True,
                     warned=data["warned"],
+                    battery_warned=set(data["battery_warned"]),
                 )
             except Exception as err:  # noqa: BLE001 - isolate untrusted stored entries
                 _LOGGER.warning(
@@ -1090,7 +1114,67 @@ class Babyphones:
             )
         self._checkpoint()
 
-    async def _status_push(self, source: str, session: Monitor, state: str) -> None:
+    def _battery(
+        self, source: str, session: Monitor, state: dict[str, Any] | None
+    ) -> None:
+        """Warn once per drop. Only the sender knows its charge, so never guess."""
+        shown, previous = session.battery_issue(), session.battery
+        warned = session.battery_warned
+        before = set(warned)
+        session.battery = state
+        if state:
+            level, charging = state["level"], state["charging"]
+            now = monotonic()
+            # A weak charger can still lose the battery overnight.
+            session.weak_charger = bool(
+                charging
+                and level < BATTERY_LOW
+                and previous
+                and (
+                    previous["level"] >= BATTERY_LOW
+                    or (session.weak_charger and level <= previous["level"])
+                )
+            )
+            if charging:
+                if session.plugged_at is None:
+                    session.plugged_at = now
+            elif charging is False:
+                # A loose plug must not repeat the warning on every contact.
+                if (
+                    session.plugged_at is not None
+                    and now - session.plugged_at >= CHARGER_SETTLE
+                ):
+                    warned.discard("unplugged")
+                session.plugged_at = None
+            if level >= BATTERY_REARM:
+                warned.discard("low")
+            reasons = []
+            if level < BATTERY_LOW and (not charging or session.weak_charger):
+                reasons.append("low")
+            if charging is False:
+                reasons.append("unplugged")
+            if new := [reason for reason in reasons if reason not in warned]:
+                warned.update(new)
+                self.manager.hass.async_create_task(
+                    self._status_push(source, session, new[0], level=level)
+                )
+        if warned != before:
+            self._checkpoint()
+        if (issue := session.battery_issue()) != shown:
+            for key, viewer in session.viewers.items():
+                if not viewer.sleeping:
+                    self._send(
+                        session,
+                        key,
+                        "battery",
+                        source=source,
+                        token=session.token,
+                        battery=issue,
+                    )
+
+    async def _status_push(
+        self, source: str, session: Monitor, state: str, **values: Any
+    ) -> None:
         """Serialize warning and all-clear, never send a camera link during loss."""
         opts = session.settings("baby")
         if not opts.get("phones") and not self._phone_choices.get(source):
@@ -1105,7 +1189,9 @@ class Babyphones:
                 session,
                 session.targets.intersection(opts["targets"]),
                 {"phones": opts.get("phones", [])},
-                strings[f"component.{DOMAIN}.common.babyphone_{state}"],
+                strings[f"component.{DOMAIN}.common.babyphone_{state}"].format(
+                    **values
+                ),
                 critical_push_data() if self.urgent and state == "down" else {},
             )
 
@@ -1767,6 +1853,7 @@ class Babyphones:
             self.stats.checkpoint(session.usage, pause=True)
             session.sleeping = True
             session.ready = False
+            session.battery = session.plugged_at = None
             # The sender panel is gone. Issue fresh tickets when it resumes.
             session.confirmations.clear()
             self._schedule_warning(station, session)
@@ -1864,6 +1951,7 @@ class Babyphones:
             return True
         return {
             **({"paused": True} if session.paused else {}),
+            **({"battery": issue} if (issue := session.battery_issue()) else {}),
             "phones": [
                 {
                     "service": service,
@@ -2034,6 +2122,11 @@ class Babyphones:
                                 k for k in config["targets"] if k != peer
                             ]
                     await self._remember(source, session)
+                return True
+            if action == "battery":
+                if not session.ready or "battery" not in msg:
+                    return False
+                self._battery(source, session, msg["battery"])
                 return True
             if action == "resume":
                 if msg.get("probe"):
