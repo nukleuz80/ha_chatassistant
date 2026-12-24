@@ -5,6 +5,16 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-beta.6] - 2026-12-24
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once.
+
+### ✨ New
+- **Phone doorman (experimental):** If nobody answers the landline, an assistant takes the call. It says that it is one, asks for name and reason and sends you a short summary, which is also in the call log. It never takes calls from numbers in the phone book, and no sound is stored. You need the phone app version 2026.12.10 or later. It is off by default; check yourself whether you may use it where you live before you switch it on. It has not been tested with real calls yet.
+- **Wake a wall tablet:** With Browser Mod the screen switches on for calls, the doorbell and the QR doorbell, and ChatAssistant opens. Afterwards the previous page returns. Set it up on the tablet under **Settings → Device**.
+
+---
+
 ## [1.1.0-beta.5] - 2026-12-24
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once.

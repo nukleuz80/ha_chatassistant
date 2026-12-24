@@ -5,6 +5,16 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-beta.6] - 2026-12-24
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.
+
+### ✨ Neu
+- **Telefon-Türsteher (experimentell):** Nimmt am Festnetz niemand ab, geht ein Assistent ran. Er sagt, dass er einer ist, fragt nach Name und Anliegen und schickt dir eine kurze Zusammenfassung. Sie steht auch im Anrufbuch. Nummern aus dem Telefonbuch nimmt er nie an, und Ton wird nicht gespeichert. Du brauchst dafür die Telefon-App ab Version 2026.12.10. Er ist ab Werk aus, prüfe vor dem Einschalten selbst, ob du ihn bei dir verwenden darfst. Mit echten Anrufen ist er noch nicht getestet.
+- **Wandtablet aufwecken:** Mit Browser Mod geht bei Anruf, Türklingel und QR-Klingel der Bildschirm an und ChatAssistant öffnet sich. Danach erscheint wieder die vorherige Seite. Du stellst es unter **Einstellungen → Gerät** am Tablet ein.
+
+---
+
 ## [1.1.0-beta.5] - 2026-12-24
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.
