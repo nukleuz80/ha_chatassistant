@@ -47,6 +47,21 @@ If nobody is home, the assistant tells the visitor so and asks whether they woul
 > [!NOTE]
 > This tells the visitor that nobody is home. Leave the field empty if you do not want that.
 
+## Greet known faces
+
+If Home Assistant already has face recognition, the assistant can greet Grandma with “Hello Grandma, I will let them know.” instead of asking who is there. ChatAssistant does not recognize faces itself. It only reads the name reported by, for example, Frigate, Double Take, CompreFace or a Eufy camera.
+
+1. In the doorbell profile, select the entity that provides the recognized name under **Known faces: source**. The fields only appear once there is a suitable entity.
+2. Under **Known faces: names and form of address**, enter one line per person, for example `erika = Grandma`. The name from the face recognition goes on the left.
+3. Leave the **time window** at 20 seconds, or extend it if your camera is slower.
+
+The assistant then asks the house as usual. If nobody is home, it offers to take a message. The name only appears in the notification on your phone, while speakers announce **“Known visitor at the door.”** In this case, the assistant does not ask about the transcript. Unknown faces and unavailable sources do not change the flow.
+
+> [!WARNING]
+> A camera can be fooled with a photo. A recognized face therefore never opens the door and never clears a parcel drop-off. Check for yourself before you open.
+
+Face recognition processes biometric data. Only train people who have agreed.
+
 ## Allow parcel drop-off
 
 The default flow asks the carrier whether a signature is required. If the answer is yes, it requests help indoors. If the answer is no and the sensor grants clearance, it says **“You can leave the parcel behind the house.”** Check that this location suits your home.
@@ -85,7 +100,7 @@ STT and TTS each switch languages only if the provider supports English. For cus
 
 ## Events and indoor decisions
 
-`chatassistant_door_step` reports `session`, `step`, `number` (step counter) and `timestamp`. Examples of `step` include `K` (start), `B` (first prompt), `repeat`, `language_en`, `failed` and `ended`. The event contains no conversation text.
+`chatassistant_door_step` reports `session`, `step`, `number` (step counter) and `timestamp`. Examples of `step` include `K` (start), `known` (known face, without the name), `B` (first prompt), `repeat`, `language_en`, `failed` and `ended`. The event contains no conversation text.
 
 Turn on **Ask a yes/no question indoors** on a step of type **End**. Wait for `chatassistant_door_decision` with `state: requested`. The admin service `chatassistant.door_decision` accepts one response for that `session`, either `answer: true` or `answer: false`, within at most 15 seconds. The resulting event reports `yes`, `no`, `expired` or `cancelled`. Even “Yes” leaves the lock untouched. Use `reply` instead of `answer` to speak one of the [phone replies](#reply-from-your-phone) from an automation. All fields are listed under [Services & Events](Services-and-Events#chatassistantdoor_decision).
 

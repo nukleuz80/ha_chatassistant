@@ -400,7 +400,13 @@
     "door_sign_message_title": "Message at the door",
     "door_sign_limit_title": "QR doorbell: limit reached",
     "door_sign_limit": "The sign \"{name}\" was used {count} times within an hour. Further rings are ignored for now, also from real visitors. If that was not you or your guests, create a new code in ChatAssistant. The printed sign then stops working.",
-    "door_sign_visitor": "QR doorbell"
+    "door_sign_visitor": "QR doorbell",
+    "door_option_faces_missing": "Known faces can be greeted as soon as Home Assistant has face recognition, such as Frigate, Double Take, CompreFace or a Eufy camera with a name sensor.",
+    "dialog_known": "Known visitor at the door.",
+    "dialog_face": "Camera recognizes",
+    "dialog_and": "and",
+    "dialog_welcome": "Hello {name}, I will let them know.",
+    "dialog_welcome_away": "Hello {name}."
   },
   "config": {
     "step": {
@@ -866,7 +872,7 @@
       },
       "doorbell_edit": {
         "title": "Doorbell profile",
-        "description": "Only choose the capabilities this doorbell actually provides. The default is an HA camera plus an event or binary ring sensor.",
+        "description": "Only choose the capabilities this doorbell actually provides. The default is an HA camera plus an event or binary ring sensor.\n\n{faces}",
         "data": {
           "dialog_mode": "Door assistant (experimental)",
           "dialog_rings": "Listen for Eufy rings directly (replaces the entity trigger in autonomous mode)",
@@ -897,7 +903,10 @@
           "delete": "Delete this profile",
           "notify_targets": "Push to phones (Companion app)",
           "notify_unlock": "\"Open door\" button in the push",
-          "back": "↩ Back"
+          "back": "↩ Back",
+          "dialog_faces": "Known faces: source",
+          "dialog_face_names": "Known faces: names and form of address",
+          "dialog_face_seconds": "Known faces: time window around the ring"
         },
         "data_description": {
           "dialog_mode": "Classic AI uses a station’s microphone and speaker. Enable it under “Classic AI assistant at the station”. Autonomous mode starts on a real ring via Eufy and FFmpeg and follows rules without an AI agent. The yes/no prompt cannot unlock doors.",
@@ -919,7 +928,10 @@
           "delete": "The profile is removed; the camera and integration remain untouched.",
           "notify_targets": "Arrives even when no HA page is open: event picture, live camera on long press, time-sensitive.",
           "notify_unlock": "Needs the door opener script. The phone asks to unlock first; works only while it rings (max. 3 minutes).",
-          "dialog_flow": "Edit the custom flow under “Custom autonomous conversation”. The default applies until you save your own flow."
+          "dialog_flow": "Edit the custom flow under “Custom autonomous conversation”. The default applies until you save your own flow.",
+          "dialog_faces": "Entities of an existing face recognition. If it recognizes someone on the list, the autonomous door assistant greets them by name and no longer asks who is there. This never opens the door. Leave empty to turn it off.",
+          "dialog_face_names": "One line per person: name from the face recognition = form of address, for example “erika = Grandma”. Anyone not on the list is treated like any other visitor.",
+          "dialog_face_seconds": "The face may have been recognized this many seconds before or after the ring."
         }
       },
       "remote": {
@@ -1549,7 +1561,8 @@
       "door_flow_step": "Check the fields and ID of this step.",
       "door_flow_keyword": "Check the keywords (1 to 24 per rule, up to 60 characters each).",
       "door_flow_rules": "Check the rules (up to 20, at least one for choices).",
-      "door_flow_seconds": "Choose a wait time between 1 and 30 seconds."
+      "door_flow_seconds": "Choose a wait time between 1 and 30 seconds.",
+      "dialog_face_names_invalid": "Enter up to 30 lines “name = form of address” with at most 60 characters each, without links or brackets."
     },
     "abort": {
       "xplora_no_watches": "Home Assistant has not registered a Xplora watch with a message sensor.",

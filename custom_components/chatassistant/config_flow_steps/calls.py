@@ -48,6 +48,7 @@ from ..const import (
     DOMAIN,
 )
 from ..door_dialog import REPLIES
+from ..door_faces import FACE_SECONDS, face_sources, parse_names
 from ..door_flow import (
     DoorFlows,
     FlowError,
@@ -1021,6 +1022,17 @@ class CallsOptionsMixin(_OptionsBase):
                     errors[field] = "dialog_replies_invalid"
                 elif lines:
                     replies[language] = lines
+            if "dialog_faces" in user_input:
+                assistant["faces"] = list(dict.fromkeys(user_input["dialog_faces"]))
+                assistant["face_seconds"] = int(
+                    user_input.get("dialog_face_seconds", FACE_SECONDS)
+                )
+                try:
+                    assistant["face_names"] = parse_names(
+                        user_input.get("dialog_face_names", "")
+                    )
+                except ValueError:
+                    errors["dialog_face_names"] = "dialog_face_names_invalid"
             assistant.pop("replies", None)
             if replies:
                 assistant["replies"] = replies
@@ -1153,6 +1165,37 @@ class CallsOptionsMixin(_OptionsBase):
                 ): bool,
             }
         )
+        faces = settings.get("faces", [])
+        sources = face_sources(self.hass, faces)
+        if sources:
+            schema_fields.update(
+                {
+                    vol.Optional(
+                        "dialog_faces", default=[f for f in faces if f in sources]
+                    ): EntitySelector(
+                        EntitySelectorConfig(include_entities=sources, multiple=True)
+                    ),
+                    vol.Optional(
+                        "dialog_face_names",
+                        default="\n".join(
+                            f"{name} = {address}"
+                            for name, address in settings.get("face_names", {}).items()
+                        ),
+                    ): TextSelector(TextSelectorConfig(multiline=True)),
+                    vol.Optional(
+                        "dialog_face_seconds",
+                        default=settings.get("face_seconds", FACE_SECONDS),
+                    ): NumberSelector(
+                        NumberSelectorConfig(
+                            min=5,
+                            max=60,
+                            step=1,
+                            mode=NumberSelectorMode.BOX,
+                            unit_of_measurement="s",
+                        )
+                    ),
+                }
+            )
         for language in ("de", "en"):
             lines = settings.get("replies", {}).get(language, [])
             schema_fields[
@@ -1212,6 +1255,9 @@ class CallsOptionsMixin(_OptionsBase):
             schema_fields[vol.Optional("delete", default=False)] = bool
         return self.async_show_form(
             step_id="doorbell_edit",
+            description_placeholders={
+                "faces": "" if sources else labels["faces_missing"]
+            },
             data_schema=vol.Schema(schema_fields),
             errors=errors,
         )

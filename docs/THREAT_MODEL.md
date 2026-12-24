@@ -53,6 +53,7 @@ As of 1.0.0-rc.23. This document describes what ChatAssistant is meant to protec
 - **House announcements use internal data of the Mobile App integration** to match phones to their owners. If HA changes it, matching stops working; it does not become more open.
 - **The Signal app has no password of its own** (see BACKLOG): other apps on HA's internal network could reach it.
 - **The child messenger counters live in memory.** They start again after a restart of HA. An admin can turn the limits off with 0.
+- **Faces can be faked with a photo.** The door assistant then greets the wrong person by a known name and reports that name to the phones. It never opens the door or clears a drop-off because of a face; the residents still decide.
 - **Phone numbers can be forged.** The phone doorman does not catch callers who fake the number of a contact; the phone rings as before. The daily limit lives in memory and starts again after a restart.
 - **The QR doorbell reveals the HA address.** The QR code contains it, so anyone with the sign can also find the login page. Two-factor authentication is recommended for all accounts.
 - **Without a TURN server the QR doorbell** shows the visitor the public IP address of the station once someone accepts. Behind some proxies and with Nabu Casa, HA does not see the visitor's address. Then only the limit per sign applies.

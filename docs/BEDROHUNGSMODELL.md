@@ -53,6 +53,7 @@ Stand 1.0.0-rc.23. Das Dokument beschreibt, wovor ChatAssistant schützen soll, 
 - **Haus-Durchsage nutzt interne Daten der Mobile-App-Integration**, um Handy und Besitzer zuzuordnen. Ändert HA das, fällt die Zuordnung aus. Sie wird dadurch nicht offener.
 - **Signal-App ohne eigenes Passwort** (siehe BACKLOG): andere Apps im internen Netz von HA könnten sie erreichen.
 - **Die Zähler des Kinder-Messengers liegen im Arbeitsspeicher.** Nach einem Neustart von HA beginnen sie neu. Ein Admin kann die Grenzen mit 0 abschalten.
+- **Gesichter lassen sich mit einem Foto vortäuschen.** Der Türassistent begrüßt dann die falsche Person mit einem bekannten Namen und meldet ihn aufs Handy. Wegen eines Gesichts öffnet er nie die Tür und gibt keine Ablage frei, das entscheiden die Bewohner.
 - **Rufnummern lassen sich fälschen.** Wer die Nummer eines Kontakts vortäuscht, wird vom Telefon-Türsteher nicht abgefangen, es klingelt dann wie bisher. Die Tagesgrenze liegt im Arbeitsspeicher und beginnt nach einem Neustart neu.
 - **QR-Klingel macht die HA-Adresse sichtbar.** Der QR-Code enthält sie, also findet jeder mit dem Schild auch die Anmeldeseite. Empfohlen ist die Zwei-Faktor-Anmeldung für alle Konten.
 - **QR-Klingel ohne TURN-Server** zeigt dem Besucher nach dem Annehmen die öffentliche IP-Adresse der Station. Hinter manchen Proxys und bei Nabu Casa sieht HA nicht die Adresse des Besuchers. Dann gilt nur die Grenze pro Schild.
