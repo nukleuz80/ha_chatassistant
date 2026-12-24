@@ -4370,6 +4370,37 @@ test('Auch Admins sehen keine Meldelinks in Protokollen und Anruflisten', async 
   await check('.ca-camera-events td');
 });
 
+test('Nachricht vom Telefon-Türsteher steht im Anrufbuch und im Telefon-Reiter', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  for (const theme of ['light', 'dark']) {
+    const page = await context.newPage();
+    await openMock(page, theme, viewports.mobile, 'report-logs');
+    const note = 'Frau Beispiel: möchte den Termin am Dienstag auf Donnerstag verschieben <b>x</b>';
+    const show = async (tab, selector) => {
+      await page.click(inCard(tab));
+      await page.$eval(card, (el, summary) => {
+        const call = (id, extra) => ({
+          id, kind: 'phone', started: 1767225600, ended: 1767225660, answered: null, direction: 'in', status: 'missed',
+          caller: 'tel:0301234', participants: [{ id: 'tel:0301234', number: '0301234', name: '0301234', remote: true }], ...extra,
+        });
+        el._callLog = { enabled: true, everything: true, records: [call('a', { summary }), call('b', { started: 1767220000, ended: 1767220010 })] };
+        el._updateView();
+      }, note);
+      await page.waitForSelector(inCard(selector), { visible: true });
+      const found = await page.$$eval(inCard(selector), (els) => els.map((el) => ({
+        text: el.textContent.trim(), fits: el.scrollWidth <= el.clientWidth + 1, html: Boolean(el.querySelector('b')),
+      })));
+      assert.deepEqual(found, [{ text: note, fits: true, html: false }]);
+      if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/phone-guard-${tab.slice(1)}-${theme}.png` });
+    };
+    await show('#tabHistory', '.ca-summary-text');
+    assert.match(await page.$eval(inCard('.ca-summary-badge'), (el) => el.textContent), /Telefon-Türsteher/);
+    await show('#tabPhone', '.ph-note');
+    await page.close();
+  }
+});
+
 test('QR-Klingel klingelt in der Karte, lässt sich einrichten und zeigt Nachrichten', async (t) => {
   const context = await browser.createBrowserContext();
   t.after(() => context.close());
