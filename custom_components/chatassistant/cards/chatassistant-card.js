@@ -10272,6 +10272,30 @@ function caNightSettings(raw) {
   };
 }
 
+// The last start from this device and account. Anything unexpected means no quick start.
+function caBabyStartKey(card) {
+  return `chatassistant_babyphone_${card._stationId}_start_${card._hass?.user?.id}`;
+}
+
+function caBabyStart(card) {
+  let raw;
+  try { raw = JSON.parse(localStorage.getItem(caBabyStartKey(card))); } catch { return null; }
+  const inside = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+  const ids = value => Array.isArray(value) && value.every(id => typeof id === 'string');
+  const valid = raw && ids(raw.targets) && ids(raw.detect) && raw.detect.length &&
+    raw.detect.every(id => Object.hasOwn(caSoundNames, id)) &&
+    raw.profiles && Object.values(raw.profiles).every(p => p && (!p.targets || ids(p.targets))) &&
+    (!raw.detect.includes('custom') || raw.profiles.custom?.classes?.length) && ids(raw.priority) &&
+    ['low', 'medium', 'high'].includes(raw.cry_sensitivity) && inside(raw.sensitivity, 1, 100) &&
+    (raw.cry_prefilter === 'auto' || inside(raw.cry_prefilter, 1, 100)) &&
+    inside(raw.duration, 1, 30) && inside(raw.cooldown, 5, 3600);
+  return valid ? raw : null;
+}
+
+function caBabyReceivers(start) {
+  return new Set(start.detect.flatMap(id => start.profiles[id]?.targets ?? start.targets));
+}
+
 // Safari has no battery API. Only the open iOS app keeps its own sensors current,
 // and nothing links this browser to one of them, so the user has to pick it.
 function caAppBatteries(hass) {
@@ -11875,16 +11899,65 @@ class CaBabyphone {
     this.panel(`<p class="baby-body" role="alert">${caT('Babyphone nicht verfügbar. Verbindung und Browserfreigaben prüfen.')}</p>`);
   }
 
-  async menu() {
-    if (this.session) return;
-    let menu;
+  async loadMenu() {
     try {
       const tabs = this.card._rt?.tabs;
-      if (tabs && !tabs.leader && !await tabs.take()) return this.error();
-      menu = await this.send('list', { view: 'menu' });
-    } catch { this.error(); return; }
+      if (tabs && !tabs.leader && !await tabs.take()) return void this.error();
+      return await this.send('list', { view: 'menu' });
+    } catch { this.error(); }
+  }
+
+  saveStart(start) {
+    try { localStorage.setItem(caBabyStartKey(this.card), JSON.stringify(start)); } catch { return; }
+    this.card._rt?.broadcastUi?.('_updateView');
+  }
+
+  async blocked() {
+    if (!navigator.mediaDevices?.getUserMedia) return true;
+    const denied = await Promise.all(['camera', 'microphone'].map(async name => {
+      // Not every browser can tell. The start itself then asks for permission.
+      try { return (await navigator.permissions.query({ name })).state === 'denied'; } catch { return false; }
+    }));
+    return denied.includes(true);
+  }
+
+  async quickStart() {
+    if (this.session || this.starting) return;
+    this.starting = true;
+    let context;
+    try {
+      // Safari only lets sound processing run if it begins within the tap.
+      context = new AudioContext();
+      void context.resume().catch(() => { /* start offers manual activation */ });
+      const [menu, blocked] = await Promise.all([this.loadMenu(), this.blocked()]);
+      if (!menu || this.session || this.destroyed) return;
+      const start = caBabyStart(this.card);
+      // Home Assistant only returns receivers that still exist under the same account.
+      const known = start && start.targets.every(id => menu.targets?.includes(id)) &&
+        start.detect.every(id => (start.profiles[id]?.targets ?? [])
+          .every(key => menu.profiles?.[id]?.includes(key)));
+      if (blocked || !known) {
+        return void this.menu(menu, blocked ? caT('Kamera oder Mikrofon ist gesperrt. Bitte im Browser erlauben.')
+          : caT('Die Einstellungen vom letzten Mal passen nicht mehr. Bitte die Empfänger prüfen.'));
+      }
+      const used = context;
+      context = null;
+      void this.start(start, used);
+    } catch { this.error(); } finally {
+      this.starting = false;
+      void context?.close();
+    }
+  }
+
+  async menu(loaded, note = '') {
+    if (this.session) return;
+    const menu = loaded ?? await this.loadMenu();
     if (this.session || this.destroyed || !menu) return;
-    const { sources = {}, targets = [], profiles = {}, detect = ['baby'], classes = [] } = menu;
+    const last = caBabyStart(this.card);
+    const { sources = {}, targets = [], profiles = {} } = menu;
+    const { detect, classes = [] } = last
+      ? { detect: last.detect, classes: last.profiles.custom?.classes } : { detect: ['baby'], ...menu };
+    const saved = (id, key) => last?.profiles[id]?.[key] ?? '';
     const stations = (menu.stations ?? this.card._stations).filter(s =>
       s.station_id !== this.card._stationId && !s.is_remote);
     const stationInputs = (name, selected) => {
@@ -11908,12 +11981,14 @@ class CaBabyphone {
     const players = Object.keys(this.card._hass.states || {}).filter(id => caSleepPlayer(this.card._hass, id)).sort();
     const option = (value, label, current) =>
       `<option value="${value}"${value === current ? ' selected' : ''}>${label}</option>`;
+    const prefilter = last && last.cry_prefilter !== 'auto' ? last.cry_prefilter : 0;
     const batteries = caAppBatteries(this.card._hass);
     const d = this.panel(`<div class="baby-body">
       ${Object.keys(sources).map(id => `<button type="button" data-watch="${caEscape(id)}">
         <ha-icon icon="mdi:video-outline" aria-hidden="true"></ha-icon>
         ${caT('Ansehen und hören')} · ${caEscape(this.name(id))}</button>`).join('')}
       <form>
+        ${note ? `<p role="alert">${note}</p>` : ''}
         <p>${caT('Wer darf zusehen, mithören und Alarme erhalten?')}</p>
         ${stationInputs('targets', targets)}
         ${sounds.filter(([id]) => profiles[id]).map(([id]) =>
@@ -11991,28 +12066,27 @@ class CaBabyphone {
               <input type="hidden" name="detect" value="${id}">
               ${id === 'custom' ? `<label>${caT('YAMNet-Klassen (0–520, mit Komma trennen)')}<input name="classes" placeholder="70, 78" value="${classes.join(', ')}"></label>` : ''}
               <details><summary>${caT('Einstellungen')} · ${caT(name)}</summary>
-                <label>${caT('Mindestscore')}<input type="number" name="min_score_${id}" min="0.001" max="1" step="0.001" placeholder="${id === 'baby' ? '–' : '0.2'}"></label>
-                <label>${caT('Mindestdauer (s)')}<input type="number" name="duration_${id}" min="${id === 'baby' ? 2 : 1}" max="30"></label>
-                <label>${caT('Alarmpause (s)')}<input type="number" name="cooldown_${id}" min="5" max="3600"></label>
+                <label>${caT('Mindestscore')}<input type="number" name="min_score_${id}" min="0.001" max="1" step="0.001" placeholder="${id === 'baby' ? '–' : '0.2'}" value="${saved(id, 'min_score')}"></label>
+                <label>${caT('Mindestdauer (s)')}<input type="number" name="duration_${id}" min="${id === 'baby' ? 2 : 1}" max="30" value="${saved(id, 'duration')}"></label>
+                <label>${caT('Alarmpause (s)')}<input type="number" name="cooldown_${id}" min="5" max="3600" value="${saved(id, 'cooldown')}"></label>
                 ${stations.length && !profiles[id] ? overrideInputs(id) : ''}
               </details>
             </fieldset>
           `).join('')}
-          <label data-priority hidden>${caT('Baby hat Vorrang vor Katze')}<input type="checkbox" role="switch" name="priority" disabled></label>
+          <label data-priority hidden>${caT('Baby hat Vorrang vor Katze')}<input type="checkbox" role="switch" name="priority" disabled${last?.priority.length ? ' checked' : ''}></label>
           <label data-baby>${caT('Weinerkennung')}<select name="cry_sensitivity">
-            <option value="low">${caT('Niedrig')}</option>
-            <option value="medium" selected>${caT('Mittel')}</option>
-            <option value="high">${caT('Hoch')}</option>
+            ${[['low', caT('Niedrig')], ['medium', caT('Mittel')], ['high', caT('Hoch')]]
+              .map(([id, name]) => option(id, name, last?.cry_sensitivity ?? 'medium')).join('')}
           </select></label>
-          <label>${caT('Vorfilter automatisch einmessen (25 s)')}<input type="checkbox" role="switch" name="auto" checked></label>
-          <label>${caT('Vorfilter (höher erfasst leisere Töne)')}<input type="range" name="cry_prefilter" min="1" max="100" value="80" disabled></label>
-          <label data-baby>${caT('Empfindlichkeit bei Lautstärkealarm')}<input type="range" name="sensitivity" min="1" max="100" value="60"></label>
-          <label>${caT('Mindestdauer (s)')}<input required type="number" name="duration" min="1" max="30" value="2"></label>
-          <label>${caT('Alarmpause (s)')}<input required type="number" name="cooldown" min="5" max="3600" value="60"></label>
+          <label>${caT('Vorfilter automatisch einmessen (25 s)')}<input type="checkbox" role="switch" name="auto"${prefilter ? '' : ' checked'}></label>
+          <label>${caT('Vorfilter (höher erfasst leisere Töne)')}<input type="range" name="cry_prefilter" min="1" max="100" value="${prefilter || 80}"${prefilter ? '' : ' disabled'}></label>
+          <label data-baby>${caT('Empfindlichkeit bei Lautstärkealarm')}<input type="range" name="sensitivity" min="1" max="100" value="${last?.sensitivity ?? 60}"></label>
+          <label>${caT('Mindestdauer (s)')}<input required type="number" name="duration" min="1" max="30" value="${last?.duration ?? 2}"></label>
+          <label>${caT('Alarmpause (s)')}<input required type="number" name="cooldown" min="5" max="3600" value="${last?.cooldown ?? 60}"></label>
           ${this.card._hass.user?.is_admin ? `<button type="button" data-reset>${caT('Gelerntes zurücksetzen')}</button>` : ''}
         </details>
         <footer>
-          <label>${caT('Bildschirm abdunkeln')}<input type="checkbox" role="switch" name="dark"></label>
+          <label>${caT('Bildschirm abdunkeln')}<input type="checkbox" role="switch" name="dark"${last?.dark ? ' checked' : ''}></label>
           <button class="doorbell-btn" type="submit">${caT('Babyphone starten')}</button>
         </footer>
       </form></div>`, undefined, { menu: true });
@@ -12290,8 +12364,9 @@ class CaBabyphone {
     };
   }
 
-  async start(options) {
+  async start(options, context) {
     if (this.session) {
+      void context?.close();
       if (options.token && options.token !== this.session.token) {
         await this.send('stop', { token: options.token, failed: true }).catch(() => this.error());
       }
@@ -12319,7 +12394,7 @@ class CaBabyphone {
     d.querySelector('[data-dark]').onclick = () => d.classList.toggle('dark');
     d.classList.toggle('dark', options.dark);
     try {
-      const ctx = session.context = new AudioContext();
+      const ctx = session.context = context ?? new AudioContext();
       if (ctx.state === 'suspended') {
         void ctx.resume().catch(() => { /* offer manual activation below */ });
       }
@@ -12376,6 +12451,8 @@ class CaBabyphone {
       ctx.onstatechange = updateStatus;
       updateStatus(); // The context may have changed while waiting for HA.
       this.remember(token);
+      // A start by a Home Assistant action is not this device's own choice.
+      if (!options.token) this.saveStart(options);
       const info = document.createElement('p');
       info.setAttribute('role', 'status');
       info.textContent = caT('Lokale Geräuscherkennung lädt …');
@@ -12849,6 +12926,12 @@ class CaBabyphone {
           try {
             if (!await this.send('leave', { token: session.token, peer: station })) throw Error();
             this.drop(station);
+            const start = caBabyStart(this.card);
+            if (!start) return;
+            for (const config of [start, ...Object.values(start.profiles)]) {
+              if (config.targets) config.targets = config.targets.filter(id => id !== station);
+            }
+            this.saveStart(start);
           } catch { this.error(); }
         };
         list.append(button);
@@ -22785,6 +22868,19 @@ class ChatAssistantCard extends HTMLElement {
     return `<button class="ca-icon-btn ca-notify-btn${missed ? ' ca-btn-pulse' : ''}" ${attr} ${disabled ? 'disabled' : ''} title="${this._escape(title)}" aria-label="${this._escape(aria)}"><ha-icon icon="mdi:${isVideo ? 'video' : 'phone'}"></ha-icon>${missed ? `<span class="chat-badge" aria-hidden="true">${missed > 9 ? '9+' : missed}</span>` : ''}</button>`;
   }
 
+  _babyStartTileHtml() {
+    const start = caBabyStart(this._rt?.engine || this);
+    if (!start) return '';
+    const count = caBabyReceivers(start).size;
+    return `
+        <button type="button" class="ca-quick-tile" id="btnBabyphoneStart">
+          <span class="ca-quick-icon"><ha-icon icon="mdi:play"></ha-icon></span>
+          <span class="ca-quick-title" style="white-space:normal;overflow-wrap:anywhere">${caT('Babyphone starten')}</span>
+          <span class="ca-quick-sub">${count === 1 ? caT('Wie zuletzt · 1 Empfänger')
+            : count ? caT('Wie zuletzt · {0} Empfänger', count) : caT('Wie zuletzt · ohne Empfänger')}</span>
+        </button>`;
+  }
+
   _startTabHtml(localStations) {
     const n = this._activeConferenceParticipants || 0;
     const plain = this._stations.filter((s) => !s.friend_id);
@@ -22830,7 +22926,7 @@ class ChatAssistantCard extends HTMLElement {
           <span class="ca-quick-icon"><ha-icon icon="mdi:baby-face-outline"></ha-icon></span>
           <span class="ca-quick-title" style="white-space:normal;overflow-wrap:anywhere">${caT('Babyphone und Geräuschwächter (experimentell)')}</span>
           <span class="ca-quick-sub">${caT('Senden oder zusehen')}</span>
-        </button>
+        </button>${this._babyStartTileHtml()}
         <button class="ca-quick-tile conf ${n > 0 ? 'live' : ''}" id="btnJoinHauskonferenz">
           <span class="ca-quick-icon"><ha-icon icon="mdi:account-group"></ha-icon></span>
           <span class="ca-quick-title">${caT('Hauskonferenz')}</span>
@@ -24808,6 +24904,8 @@ class ChatAssistantCard extends HTMLElement {
 
       const babyphone = this.shadowRoot.getElementById('btnBabyphone');
       if (babyphone) babyphone.onclick = () => this._babyphoneController().menu();
+      const babyStart = this.shadowRoot.getElementById('btnBabyphoneStart');
+      if (babyStart) babyStart.onclick = () => this._babyphoneController().quickStart();
 
       const btnBc = this.shadowRoot.getElementById('btnBroadcastCall');
       if (btnBc) {
@@ -33243,6 +33341,11 @@ function caEnTexts() {
     'Nur Babyphone-Lautstärkealarm aktiv.': 'Only baby monitor volume alerts are active.',
     'Babyphone und Geräuschwächter (experimentell)': 'Baby and sound monitor (experimental)',
     'Senden oder zusehen': 'Broadcast or watch',
+    'Wie zuletzt · 1 Empfänger': 'Same as last time · 1 receiver',
+    'Wie zuletzt · {0} Empfänger': 'Same as last time · {0} receivers',
+    'Wie zuletzt · ohne Empfänger': 'Same as last time · no receivers',
+    'Kamera oder Mikrofon ist gesperrt. Bitte im Browser erlauben.': 'Camera or microphone is blocked. Please allow it in the browser.',
+    'Die Einstellungen vom letzten Mal passen nicht mehr. Bitte die Empfänger prüfen.': 'The settings from last time no longer match. Please check the receivers.',
     'Ansehen und hören': 'Watch and listen',
     'Babyphone': 'Baby monitor',
     'experimentell': 'experimental',

@@ -17,6 +17,14 @@ Lass die Karte im Kinderzimmer im Vordergrund und das Gerät entsperrt. Teste To
 
 Bild und Ton laufen direkt zwischen den Geräten. Nach Standby oder Neuladen versucht das Elterngerät, sich wieder zu verbinden.
 
+### Beim nächsten Mal: ein Tipp genügt
+
+Nach dem ersten erfolgreichen Start steht auf diesem Gerät neben **Babyphone** die Kachel **Babyphone starten**. Ein Tipp darauf startet sofort mit den Einstellungen und Empfängern vom letzten Mal. Empfänger, die gerade offline sind, kommen später dazu.
+
+- **Etwas ändern.** Tippe wie bisher auf **Babyphone**. Der Dialog zeigt deine letzten Einstellungen, auch Empfindlichkeit, Mindestdauer, Alarmpause, Vorfilter und **Bildschirm abdunkeln**. Der nächste erfolgreiche Start merkt sich die Änderung.
+- **Der Dialog öffnet sich statt des Starts.** Dann ist Kamera oder Mikrofon gesperrt, oder ein Empfänger ist nicht mehr vorhanden oder gehört jetzt zu einem anderen Konto. Der Grund steht oben im Dialog.
+- **Die Kachel fehlt.** Sie gilt für dieses Gerät und dein Konto. Starte das Babyphone dort einmal über den Dialog. Ein Start über eine Aktion von Home Assistant zählt nicht.
+
 ### Welche Geräte zur Auswahl stehen
 
 - **Oben** stehen Geräte, die gerade online, schon ausgewählt, von dir benannt oder einem Benutzer zugeordnet sind. Deine Auswahl ist beim nächsten Start wieder angehakt.

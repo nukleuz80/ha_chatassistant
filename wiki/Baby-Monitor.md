@@ -17,6 +17,14 @@ Keep the card in the foreground in the nursery and the device unlocked. Test sou
 
 Audio and video go directly between the devices. The parent device tries to reconnect after standby or a reload.
 
+### Next time: a single tap
+
+After the first successful start, this device shows a **Start baby monitor** tile next to **Baby monitor**. Tap it to start right away with the settings and receivers from last time. Receivers that are offline join later.
+
+- **Change something.** Tap **Baby monitor** as before. The dialog shows your last settings, including sensitivity, minimum duration, alert cooldown, pre-filter and **Dim screen**. The next successful start remembers the change.
+- **The dialog opens instead of starting.** The camera or microphone is blocked, or a receiver no longer exists or now belongs to another account. The reason is shown at the top of the dialog.
+- **The tile is missing.** It applies to this device and your account. Start the baby monitor there once from the dialog. A start by a Home Assistant action does not count.
+
 ### Which devices you can select
 
 - **At the top** are devices that are online, already selected, named by you or assigned to a user. Your selection is ticked again the next time you start.
