@@ -5,6 +5,18 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.36] - 2026-12-24
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.
+
+### ✨ Neu
+- **Übersichtlichere Ansicht am laufenden Babyphone:** Oben steht, ob es aktiv oder pausiert ist. Ein Balken zeigt, wie laut das Mikrofon den Raum hört. Vorschau und Kamera wechselst du direkt im Bild, verbundene Geräte stehen in einer Liste, und **Stoppen** ist ein roter runder Knopf. Mikrofonwerte findest du unter **Technische Details**.
+
+### 🐛 Behoben
+- **Eufy-Türklingel:** War ein hängender Videostream inzwischen von selbst beendet, versuchte ChatAssistant keinen neuen Start. Jetzt startet es das Livebild noch einmal.
+
+---
+
 ## [1.0.0-rc.35] - 2026-12-24
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.

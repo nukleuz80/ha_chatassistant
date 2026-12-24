@@ -659,5 +659,5 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Bug** | Recognize a device exactly once: same id at another address or with cleared browser storage, merge duplicates (#556) | Integration, card | ✅ Done `v1.0.0-rc.29` |
 | **P1 – Bug** | Bug hunt before 1.0.0, round 2 (#551): scheduled messages, Matrix sync, private data in the log | Integration | ✅ Done `v1.0.0-rc.29` |
 | **P2 – Statistics** | Baby monitor and sound guard in the statistics: running time, alarms per sound, outages (#554) | Integration, card | ✅ Done `v1.0.0-rc.35` |
-| **P2 – Bug** | Eufy doorbell: if the stream has already ended by itself before it is stopped, the live view now still restarts | Integration | 🔵 In progress |
-| **P2 – Design** | Running baby monitor view in the style of doorbell and chats: status, preview, microphone level, device list, round stop button | Card | 🔵 In progress |
+| **P2 – Bug** | Eufy doorbell: if the stream has already ended by itself before it is stopped, the live view now still restarts | Integration | ✅ Done `v1.0.0-rc.36` |
+| **P2 – Design** | Running baby monitor view in the style of doorbell and chats: status, preview, microphone level, device list, round stop button | Card | ✅ Done `v1.0.0-rc.36` |

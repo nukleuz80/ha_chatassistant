@@ -5,6 +5,18 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.36] - 2026-12-24
+
+**Please restart Home Assistant after the update.** Then reload any open dashboards once.
+
+### ✨ New
+- **Clearer view on the running baby monitor:** The top shows whether it is active or paused. A bar shows how loud the microphone hears the room. Switch the preview and camera right in the picture, see connected devices in a list, and stop with a round red button. Microphone values are under **Technical details**.
+
+### 🐛 Fixed
+- **Eufy doorbell:** If a stuck video stream had already ended by itself, ChatAssistant did not try to start it again. It now starts the live view once more.
+
+---
+
 ## [1.0.0-rc.35] - 2026-12-24
 
 **Please restart Home Assistant after the update.** Then reload any open dashboards once.
