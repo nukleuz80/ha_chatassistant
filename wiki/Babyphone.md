@@ -17,6 +17,15 @@ Lass die Karte im Kinderzimmer im Vordergrund und das Gerät entsperrt. Teste To
 
 Bild und Ton laufen direkt zwischen den Geräten. Nach Standby oder Neuladen versucht das Elterngerät, sich wieder zu verbinden.
 
+### Die Ansicht am Babyphone
+
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_babyphone_sender_mobile.png" alt="Laufendes Babyphone mit Vorschau, Mikrofonpegel, gemerktem Gerät und Knopf zum Stoppen" width="300">
+
+- **Aktiv** oben rechts heißt: Kamera, Mikrofon und Geräuscherkennung laufen. Bei **Pausiert** tippe auf **Geräuscherkennung aktivieren**.
+- **Der Balken** zeigt, wie laut das Mikrofon den Raum gerade hört. Darunter stehen die Geräusche, auf die das Babyphone achtet.
+- **Das Auge** im Bild blendet nur die Vorschau aus. Die Kamera läuft für die Elterngeräte weiter.
+- **Technische Details** enthält die Mikrofoneinstellungen des Browsers für die Fehlersuche.
+
 ### Beim nächsten Mal: ein Tipp genügt
 
 Nach dem ersten erfolgreichen Start steht auf diesem Gerät neben **Babyphone** die Kachel **Babyphone starten**. Ein Tipp darauf startet sofort mit den Einstellungen und Empfängern vom letzten Mal. Empfänger, die gerade offline sind, kommen später dazu.
@@ -172,7 +181,7 @@ Anders als bei den beiden anderen Quellen kann das Mikrofon Musik aus einem Laut
 
 ## Erkennung an dein Kind anpassen
 
-Bewerte einen Alarm mit **Stimmt** oder **Fehlalarm**. Hat das Babyphone nichts gemeldet, tippe auf **Weinen wurde übersehen**. Damit markierst du die letzten zehn Sekunden. Nach 40 neuen Beispielen trainiert Home Assistant die Erkennung neu. Ist das Ergebnis schlechter, bleibt die bisherige Erkennung aktiv. Das Lernen funktioniert nur, wenn ein Administrator das Babyphone gestartet hat.
+Bewerte einen Alarm mit **Stimmt** oder **Fehlalarm**. Hat das Babyphone nichts gemeldet, tippe am Elterngerät auf **Weinen wurde übersehen** oder am Babyphone auf **Weinen übersehen**. Damit markierst du die letzten zehn Sekunden. Nach 40 neuen Beispielen trainiert Home Assistant die Erkennung neu. Ist das Ergebnis schlechter, bleibt die bisherige Erkennung aktiv. Das Lernen funktioniert nur, wenn ein Administrator das Babyphone gestartet hat.
 
 Mit **Gelerntes zurücksetzen** löschst du alles Gelernte. Training und Zurücksetzen gibt es auch als [Dienste](Dienste-und-Ereignisse#chatassistantbabyphone_retrain).
 
