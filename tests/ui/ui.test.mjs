@@ -3287,46 +3287,6 @@ test('Matrix shows chat photos and retains initials when an image fails', async 
   }
 });
 
-test('Protokoll-Link fokussiert das Gespräch und Vorschläge lassen sich verwerfen', async () => {
-  const page = await browser.newPage();
-  const filename = 'call_1767225600000_0123456789abcdef.txt';
-  try {
-    await openMock(page, 'light', viewports.mobile, 'transcript-suggestions', { transcriptLink: '0123456789abcdef' });
-    await page.waitForSelector(inCard('#tabTranscripts[aria-selected="true"]'));
-    await page.waitForFunction((host, file) => {
-      const active = document.querySelector(host).shadowRoot.activeElement;
-      return active?.matches('button.ca-tx-open') && active.closest('.ca-tx-item').dataset.file === file;
-    }, {}, card, filename);
-    const buttons = await page.$eval(inCard('[data-file="' + filename + '"]'), (row) => ({
-      row: row.getAttribute('role'),
-      open: row.querySelector('button.ca-tx-open')?.getAttribute('aria-label'),
-      nested: row.querySelectorAll(':is(button,[role="button"]) :is(button,[role="button"])').length,
-    }));
-    assert.equal(buttons.row, null);
-    assert.match(buttons.open, /Testgespräch öffnen/);
-    assert.equal(buttons.nested, 0);
-    const badge = inCard('[data-file="' + filename + '"] .ca-tx-suggestions');
-    assert.equal(await page.$eval(badge, (button) => button.textContent), '2 Vorschläge');
-    await page.keyboard.press('Enter');
-    await page.waitForSelector(inCard('.ca-dialog-pre'), { visible: true });
-    await page.keyboard.press('Escape');
-    await page.focus(badge);
-    await page.keyboard.press('Enter');
-    await page.waitForSelector(inCard('.ca-bs [data-pick="0"]:checked'));
-    await page.waitForSelector(inCard('.ca-bs [data-pick="1"]:not(:checked)'));
-    await page.click(inCard('.ca-bs [data-act="discard"]:enabled'));
-    await page.waitForSelector(inCard('.ca-bs'), { hidden: true });
-    await page.waitForSelector(badge, { hidden: true });
-    const commands = await page.evaluate(() => window.uiMock.suggestionCommands);
-    assert.deepEqual(commands.map(({ type, filename: file, discard }) => [type, file, discard]), [
-      ['chatassistant/brainstorm/suggestions', filename, undefined],
-      ['chatassistant/brainstorm/suggestions', filename, true],
-    ]);
-  } finally {
-    await page.close();
-  }
-});
-
 test('Protokollsuche zeigt die Fundstelle im Gesprächstext und verwirft veraltete Antworten', async () => {
   const page = await browser.newPage();
   const search = inCard('#txSearch');
@@ -3399,6 +3359,46 @@ test('Protokollsuche zeigt die Fundstelle im Gesprächstext und verwirft veralte
     await page.waitForFunction(() => window.txSearches.length === 3);
     await page.evaluate(() => window.txSearches[2].reject(new Error('x')));
     await page.waitForFunction((host) => /nicht durchsuchen/.test(document.querySelector(host).shadowRoot.querySelector('#txStatus').textContent), {}, card);
+  } finally {
+    await page.close();
+  }
+});
+
+test('Protokoll-Link fokussiert das Gespräch und Vorschläge lassen sich verwerfen', async () => {
+  const page = await browser.newPage();
+  const filename = 'call_1767225600000_0123456789abcdef.txt';
+  try {
+    await openMock(page, 'light', viewports.mobile, 'transcript-suggestions', { transcriptLink: '0123456789abcdef' });
+    await page.waitForSelector(inCard('#tabTranscripts[aria-selected="true"]'));
+    await page.waitForFunction((host, file) => {
+      const active = document.querySelector(host).shadowRoot.activeElement;
+      return active?.matches('button.ca-tx-open') && active.closest('.ca-tx-item').dataset.file === file;
+    }, {}, card, filename);
+    const buttons = await page.$eval(inCard('[data-file="' + filename + '"]'), (row) => ({
+      row: row.getAttribute('role'),
+      open: row.querySelector('button.ca-tx-open')?.getAttribute('aria-label'),
+      nested: row.querySelectorAll(':is(button,[role="button"]) :is(button,[role="button"])').length,
+    }));
+    assert.equal(buttons.row, null);
+    assert.match(buttons.open, /Testgespräch öffnen/);
+    assert.equal(buttons.nested, 0);
+    const badge = inCard('[data-file="' + filename + '"] .ca-tx-suggestions');
+    assert.equal(await page.$eval(badge, (button) => button.textContent), '2 Vorschläge');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(inCard('.ca-dialog-pre'), { visible: true });
+    await page.keyboard.press('Escape');
+    await page.focus(badge);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(inCard('.ca-bs [data-pick="0"]:checked'));
+    await page.waitForSelector(inCard('.ca-bs [data-pick="1"]:not(:checked)'));
+    await page.click(inCard('.ca-bs [data-act="discard"]:enabled'));
+    await page.waitForSelector(inCard('.ca-bs'), { hidden: true });
+    await page.waitForSelector(badge, { hidden: true });
+    const commands = await page.evaluate(() => window.uiMock.suggestionCommands);
+    assert.deepEqual(commands.map(({ type, filename: file, discard }) => [type, file, discard]), [
+      ['chatassistant/brainstorm/suggestions', filename, undefined],
+      ['chatassistant/brainstorm/suggestions', filename, true],
+    ]);
   } finally {
     await page.close();
   }

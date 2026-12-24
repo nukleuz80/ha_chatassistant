@@ -23559,11 +23559,11 @@ class ChatAssistantCard extends HTMLElement {
           <button class="ca-icon-btn ghost ca-tx-dl" data-file="${this._escape(item.filename)}" title="${caT('Herunterladen')}" aria-label="${caT('Protokoll herunterladen')}"><ha-icon icon="mdi:download"></ha-icon></button>
           ${!compact && this._hass && this._hass.user && this._hass.user.is_admin ? `<button class="ca-icon-btn ghost ca-tx-del" data-file="${this._escape(item.filename)}" title="${caT('Löschen')}" aria-label="${caT('Protokoll löschen')}"><ha-icon icon="mdi:delete-outline"></ha-icon></button>` : ''}
         </div>
+        ${excerpt ? `<button type="button" class="ca-tx-hit"><span>${/^\[/.test(excerpt) ? '' : '… '}${caMsgHighlight(excerpt, this._txFilter)}</span></button>` : ''}
         ${preview.length ? `<div class="ca-tx-preview">${preview.map((line) => {
           const i = line.indexOf(': ');
           return i > 0 ? `<div><b>${this._escape(line.slice(0, i))}:</b> ${this._escape(line.slice(i + 2))}</div>` : `<div>${this._escape(line)}</div>`;
         }).join('')}</div>` : ''}
-        ${excerpt ? `<button type="button" class="ca-tx-hit"><span>${/^\[/.test(excerpt) ? '' : '… '}${caMsgHighlight(excerpt, this._txFilter)}</span></button>` : ''}
         ${count ? `<button type="button" class="ca-subtab ca-tx-suggestions">${count === 1 ? caT('1 Vorschlag') : caT('{0} Vorschläge', count)}</button>` : ''}
       </div>`;
   }
