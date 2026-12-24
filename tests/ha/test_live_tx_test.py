@@ -70,5 +70,5 @@ def test_card_has_tx_test_and_last_protocol_at_bottom() -> None:
     ).read_text(encoding="utf-8")
     assert 'id="btnTxTest"' in card
     assert "type: 'chatassistant/transcript/save_test'" in card
-    assert "${this._friendsHtml(friends)}\n      ${this._lastTranscriptHtml()}`;" in card
+    assert "${this._friendsHtml(friends)}` : ''}\n      ${this._lastTranscriptHtml()}`;" in card
     assert card.count("${this._lastTranscriptHtml()}") == 1

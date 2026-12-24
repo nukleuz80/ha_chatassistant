@@ -384,6 +384,7 @@ async function callWS(message) {
         })),
         my_label: label,
         phone_enabled: params.has('phone'),
+        areas: params.has('areas') ? params.get('areas').split(',').filter(Boolean) : undefined,
       };
     }
     case 'chatassistant/phone/config':
@@ -792,6 +793,9 @@ window.uiMock = {
     });
   },
   get messengerSubscribed() { return subscriptions.has('chatassistant/messenger/subscribe'); },
+  setAreas(areas) {
+    emit({ event_type: 'access_updated', areas, phone_enabled: params.has('phone') });
+  },
   setGlobalReachability(enabled) {
     globalReachability = enabled;
     emit({ event_type: 'global_reachability', enabled });

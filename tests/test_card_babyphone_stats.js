@@ -38,6 +38,7 @@ vm.runInContext(`
     ${cut('  async _loadStatsSince() {', '  // Data that arrives')}
     ${cut('  _callLogKey() {', '  // The calls this browser')}
     _updatePhoneTab() {}
+    _may() { return true; }
     _queueView() { this.drawn = (this.drawn || 0) + 1; }
   }
   this.api = { caBabyStats, caMsgStats, caCallStats, Card };

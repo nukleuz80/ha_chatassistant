@@ -23,6 +23,7 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import slugify
 
+from .access import CALLS, CAMERAS, PHONE
 from .const import (
     CARD_DASHBOARD_PATH,
     DOMAIN,
@@ -140,11 +141,20 @@ class PushNotifier:
         return bool(self.targets)
 
     # -------------------------------------------------------------- targets
+    def _targets(self, area: str) -> list[PhoneTarget]:
+        """Chosen phones, without those of users who may not use the area."""
+        access = self._manager.access
+        return [
+            phone
+            for phone in phone_targets(self._hass)
+            if phone.service in self.targets and access.allows(phone.user_id, area)
+        ]
+
     def _phones_for(
         self, users: set[str], *, broadcast: bool = False
     ) -> list[PhoneTarget]:
         """Never widen a personal call to other accounts if no phone matches."""
-        chosen = [t for t in phone_targets(self._hass) if t.service in self.targets]
+        chosen = self._targets(CALLS)
         if not self.own_user_only or not users:
             return chosen
         own = [t for t in chosen if t.user_id in users]
@@ -357,7 +367,7 @@ class PushNotifier:
         if not self.enabled or PUSH_EVENT_INCOMING not in self.events:
             return
         # The landline belongs to the household: every chosen phone
-        phones = [t for t in phone_targets(self._hass) if t.service in self.targets]
+        phones = self._targets(PHONE)
         if not phones:
             return
         token = secrets.token_urlsafe(24)
@@ -455,12 +465,11 @@ class PushNotifier:
                 "title": home_text(self._hass, "phone_guard_ignore"),
             }
         )
-        for phone in phone_targets(self._hass):
-            if phone.service in self.targets:
-                self._send(
-                    phone, title=title, message=message,
-                    tag=f"phone_missed_{call.key}", actions=actions, urgent=False,
-                )
+        for phone in self._targets(PHONE):
+            self._send(
+                phone, title=title, message=message,
+                tag=f"phone_missed_{call.key}", actions=actions, urgent=False,
+            )
 
     # ------------------------------------------------------------ door sign
     @callback
@@ -468,7 +477,7 @@ class PushNotifier:
         """A visitor rings by QR code. The push only opens the card."""
         if not self.enabled or PUSH_EVENT_INCOMING not in self.events:
             return
-        phones = [t for t in phone_targets(self._hass) if t.service in self.targets]
+        phones = self._targets(CAMERAS)
         self._phone_active[key] = _Active(key, "", phones)
         silent = self._manager.quiet.all_quiet(stations)
         if self._manager.anonymize_notifications:
@@ -503,12 +512,11 @@ class PushNotifier:
             # The quotes also keep words like "clear_notification" from being
             # read as a command by the Android app.
             message = f"„{text}“"
-        for phone in phone_targets(self._hass):
-            if phone.service in self.targets:
-                self._send(
-                    phone, title=f"✉️ {title}", message=message,
-                    tag=f"door_sign_message_{secrets.token_hex(4)}", actions=[], urgent=False,
-                )
+        for phone in self._targets(CAMERAS):
+            self._send(
+                phone, title=f"✉️ {title}", message=message,
+                tag=f"door_sign_message_{secrets.token_hex(4)}", actions=[], urgent=False,
+            )
 
     # --------------------------------------------------------------- replies
     async def _async_on_action(self, event: Event) -> None:

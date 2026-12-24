@@ -10,11 +10,11 @@ if TYPE_CHECKING:
 else:
     import voluptuous as vol
 
-from homeassistant.components import websocket_api
 from homeassistant.components.websocket_api import decorators as ws_decorators
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.core import HomeAssistant, callback
 
+from .access import async_register_command
 from .runtime_data import get_runtime_data
 from .translation import MAX_TEXT, TranslationError, Translator, looks_like
 
@@ -184,4 +184,4 @@ def async_setup_translation_websocket(hass: HomeAssistant) -> None:
         ws_translate_chat_language,
         ws_translate_chat_auto,
     ):
-        websocket_api.async_register_command(hass, command)
+        async_register_command(hass, command)

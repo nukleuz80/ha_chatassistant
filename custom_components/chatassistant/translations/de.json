@@ -324,6 +324,7 @@
     "call_error_self": "Eine Station kann sich nicht selbst anrufen.",
     "call_error_unreachable": "Zielstation {station} ist nicht erreichbar.",
     "call_error_away": "Zielstation {station} ist derzeit abwesend.",
+    "call_error_not_allowed": "Station {station} nimmt keine Anrufe an.",
     "call_error_busy": "Zielstation {station} ist momentan besetzt.",
     "conference_error_host": "Nur der Gastgeber der Konferenz kann alle anderen stummschalten.",
     "friend_error_unreachable": "Der andere Home Assistant ist gerade nicht erreichbar.",
@@ -623,6 +624,7 @@
       "data_privacy": {
         "title": "🔒 Datenschutz & Statistik",
         "menu_options": {
+          "user_access": "👤 Erlaubte Bereiche je Benutzer",
           "privacy": "🛡️ Datenschutz & Speicherdauer",
           "statistics": "📊 Anrufbuch & Statistik",
           "init": "↩ Zurück"
@@ -1486,6 +1488,27 @@
           "presence": "Beim Test ist jemand zu Hause",
           "back": "↩ Zurück"
         }
+      },
+      "user_access": {
+        "title": "Erlaubte Bereiche je Benutzer",
+        "description": "Wähle den Benutzer. 🔒 kennzeichnet Benutzer, die schon eingeschränkt sind. Administratoren dürfen immer alles und stehen nicht in der Liste.",
+        "data": {
+          "user": "Benutzer",
+          "back": "↩ Zurück"
+        }
+      },
+      "user_areas": {
+        "title": "Erlaubte Bereiche für {user}",
+        "description": "Alles, was du nicht auswählst, verschwindet für diesen Benutzer aus ChatAssistant und wird auch von Home Assistant abgelehnt. Das gilt sofort, auch auf offenen Karten und in laufenden Gesprächen. Die Einstellungen des eigenen Geräts bleiben immer erreichbar.\n\nFür Xplora braucht es zusätzlich die Freigabe der Uhr unter „Xplora-Freigaben“.\n\nEingeschränkt wird nur ChatAssistant, nicht die Entitäten, Kameras und Dashboards von Home Assistant selbst.",
+        "data": {
+          "restricted": "Diesen Benutzer einschränken",
+          "areas": "Erlaubte Bereiche",
+          "back": "↩ Zurück"
+        },
+        "data_description": {
+          "restricted": "Aus: Der Benutzer kann wie bisher alles nutzen.",
+          "areas": "Nichts ausgewählt: Es bleiben nur die Geräteeinstellungen."
+        }
       }
     },
     "error": {
@@ -1573,7 +1596,8 @@
       "card_added": "Die Karte ist eingefügt. Lade das Dashboard neu, dann ist sie da.",
       "card_unchanged": "Es wurde nichts geändert.",
       "dashboard_gone": "Dieses Dashboard hat keine Ansicht, in die eine Karte passt.",
-      "browser_mod_missing": "Browser Mod ist nicht installiert oder nicht geladen."
+      "browser_mod_missing": "Browser Mod ist nicht installiert oder nicht geladen.",
+      "no_restrictable_users": "Es gibt keinen Benutzer, den du einschränken kannst. Administratoren dürfen immer alles."
     }
   },
   "entity": {
@@ -1833,6 +1857,18 @@
         "button": "Taste",
         "input_button": "Helfer-Taste",
         "card": "Nur der Knopf in der Karte"
+      }
+    },
+    "user_areas": {
+      "options": {
+        "chat": "Chat",
+        "calls": "Anrufe, Video, Konferenz, Rundruf und Freunde",
+        "phone": "Festnetz",
+        "xplora": "Xplora-Uhren",
+        "babyphone": "Babyphone und Geräuschwächter",
+        "cameras": "Kameras und Türklingel",
+        "history": "Anrufbuch, Protokolle und Statistik",
+        "messenger": "Kinder-Messenger"
       }
     }
   },
@@ -2172,6 +2208,9 @@
     },
     "door_sign_too_many": {
       "message": "Mehr Schilder sind nicht möglich. Lösche zuerst eines."
+    },
+    "area_not_allowed": {
+      "message": "Ein Administrator hat diesen Bereich von ChatAssistant für diesen Benutzer nicht freigegeben."
     }
   },
   "services": {

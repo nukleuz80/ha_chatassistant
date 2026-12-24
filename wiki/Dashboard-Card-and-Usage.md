@@ -189,5 +189,5 @@ A proxy or service may impose lower limits unknown to the card.
 ## Troubleshoot
 
 - **Card missing.** Check the location selected under **Configure → 🏠 Intercom & card → Show the card**. If you use YAML, check the card type and the dashboard view. See [installation and setup](Installation-and-Setup).
-- **Tab missing.** Check whether that feature is enabled and whether your Home Assistant user has access. Camera tabs and statistics can be hidden on individual devices.
+- **Tab missing.** Check whether that feature is enabled and whether your Home Assistant user has access. An administrator can block [areas per user](Settings#22--allowed-areas-per-user-user_access). Camera tabs and statistics can be hidden on individual devices.
 - **Call controls missing.** Check the browser's microphone and camera permissions. See [troubleshooting](Troubleshooting-and-FAQ).

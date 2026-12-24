@@ -12,6 +12,7 @@ from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
 
+from ..access import CALLS, CHAT
 from ..const import (
     AWAY_BEHAVIOR_REJECT,
     FRIEND_VISIBILITY_ALLOW,
@@ -185,8 +186,12 @@ class StationRegistry:
                 return PRESENCE_ONLINE
         return hub_mode
 
-    def _station_accepts_incoming(self, station: StationInfo) -> bool:
+    def _station_accepts_incoming(
+        self, station: StationInfo, area: str = CALLS
+    ) -> bool:
         """True if a local station accepts an incoming call right now."""
+        if not self._mgr.access.station_allows(station, area):
+            return False
         if station.is_remote or station.status != STATUS_IDLE or station.dnd:
             return False
         eff = self._mgr.presence.effective(station.station_id)
@@ -456,9 +461,12 @@ class StationRegistry:
 
     def list_stations(self, user_id: str | None = None) -> list[dict[str, Any]]:
         """List the stations a user may see; personal friends only for their owner."""
+        access = self._mgr.access
         out: list[dict[str, Any]] = []
+        # Without chat and calls only the own devices matter to the card
+        contacts = access.allows(user_id, CALLS, CHAT)
         for s in self._mgr._stations.values():
-            if not s.visible_to(user_id):
+            if not s.visible_to(user_id) or (not contacts and s.user_id != user_id):
                 continue
             item = {
                 **s.to_dict(),
@@ -466,6 +474,9 @@ class StationRegistry:
                 "quiet_until": self._mgr.quiet.until(s.station_id),
             }
             if not s.is_remote:
+                # Other cards hide the buttons this station cannot take
+                item["accepts_calls"] = access.station_allows(s, CALLS)
+                item["accepts_chat"] = access.station_allows(s, CHAT)
                 eff = self._mgr.presence.effective(s.station_id)
                 item["presence"] = eff
                 item["availability"] = eff
@@ -475,6 +486,8 @@ class StationRegistry:
                 )
             out.append(item)
         # A card always takes precedence, including during reconnect grace.
+        if not contacts:
+            return out
         seen = set(self._mgr._stations)
         for station in self._passive.values():
             if station.station_id not in seen:
@@ -495,6 +508,8 @@ class StationRegistry:
         """Deliver a signaling event directly to a local station's WebSocket."""
         station = self._mgr._stations.get(station_id)
         if not station or station.is_remote:
+            return False
+        if not self._mgr.access.allows_event(station, event_data):
             return False
         if station.subscription_id is None or station.connection is None:
             # Reconnecting mid-call (network switch): keep it for the resume

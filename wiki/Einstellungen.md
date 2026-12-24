@@ -21,7 +21,7 @@ Unter **Erweitert** findest du die Mitschrift des klassischen KI-Assistenten, de
 | 📞 Telefon | ☎️ Festnetz (FRITZ!Box über die App Telefon) (`phone`) · 🤵 Telefon-Türsteher (`phone_guard`, nur mit Festnetz) |
 | 🌍 Freunde & Fernzugriff | 🌐 Fernverbindung & Raum-Code (für Fortgeschrittene) (`remote`) |
 | 🤖 KI & Mitschrift | 📝 Transkription (Untertitel & Sprachnachrichten) (`transcription`) · 🤖 KI-Assistent (Zusammenfassung & Protokolle) (`ai`) · 📅 Wochenrückblick (`weekly_review`) |
-| 🔒 Datenschutz & Statistik | 🛡️ Datenschutz & Speicherdauer (`privacy`) · 📊 Anrufbuch & Statistik (`statistics`) |
+| 🔒 Datenschutz & Statistik | 👤 Erlaubte Bereiche je Benutzer (`user_access`) · 🛡️ Datenschutz & Speicherdauer (`privacy`) · 📊 Anrufbuch & Statistik (`statistics`) |
 | 🏁 Fertig | — |
 
 ## 1. 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`)
@@ -637,3 +637,35 @@ Diese Felder nutzen vorhandene Home-Assistant-Dienste für Anrufmeldungen und Be
 | **Strikte Ende-zu-Ende-Verschlüsselung standardmäßig anfragen** (`direct_chat_e2ee_default`) | Aus | Fragt beim Direkt-Chat standardmäßig strikte Ende-zu-Ende-Verschlüsselung an. Nach Zustimmung beider Seiten wird der Verlauf nur als im Browser verschlüsselter Text gespeichert. |
 | **Lokale Linkvorschau abrufen** (`link_preview`) | An | Ruft Titel, Beschreibung und gegebenenfalls ein Vorschaubild für öffentliche Links in Messenger-Chats ab. 🌍 Home Assistant ruft dafür die öffentliche Zielseite auf und überspringt Adressen im Heimnetz. [Lokale Linkvorschau](Messenger-Module#lokale-linkvorschau) |
 | **Alle gespeicherten Direkt-Chat-Verläufe jetzt löschen** (`clear_direct_chats_now`) | Aus | Löscht beim Speichern einmalig alle Direkt-Chat-Verläufe auf dieser Home-Assistant-Instanz. |
+
+## 22. 👤 Erlaubte Bereiche je Benutzer (`user_access`)
+
+Lege fest, was ein Benutzer in ChatAssistant nutzen darf, zum Beispiel ein Kind nur **Chat** und **Xplora-Uhren**. Alles andere verschwindet aus der Karte und wird auch von Home Assistant abgelehnt. Der Benutzer kann das nicht selbst ändern.
+
+Wähle zuerst den Benutzer. 🔒 kennzeichnet Benutzer, die schon eingeschränkt sind. Administratoren dürfen immer alles und stehen nicht in der Liste.
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Diesen Benutzer einschränken** (`restricted`) | Aus | Aus: Der Benutzer kann alles nutzen. An: Nur die ausgewählten Bereiche sind erlaubt. |
+| **Erlaubte Bereiche** (`areas`) | Alle | Ohne Auswahl bleiben nur die Einstellungen des eigenen Geräts. |
+
+| Bereich | Umfasst |
+| --- | --- |
+| **Chat** | Direktchats mit anderen Stationen und mit Freunden |
+| **Anrufe, Video, Konferenz, Rundruf und Freunde** | Anrufen und angerufen werden, Hauskonferenz, Raum-Code, Bildschirmfreigabe und der Chat während eines Gesprächs |
+| **Festnetz** | Telefonieren, Telefonbuch und verpasste Festnetzanrufe |
+| **Xplora-Uhren** | Chat und Übersicht der Uhr. Zusätzlich braucht es die Freigabe unter [Xplora-Freigaben](#18--xplora-freigaben-xplora_access). |
+| **Babyphone und Geräuschwächter** | Senden und zusehen |
+| **Kameras und Türklingel** | Kamera-Reiter, Klingeln an der Tür, QR-Klingel und Türöffner |
+| **Anrufbuch, Protokolle und Statistik** | Die Reiter **Anrufe**, **Protokolle** und **Statistik** |
+| **Kinder-Messenger** | Die unter **Kinder-Messenger** freigegebenen Telegram-Kontakte |
+
+**Gut zu wissen**
+
+- **Sofort wirksam.** Eine Änderung gilt auch auf offenen Karten. Ein laufendes Gespräch endet, wenn Anrufe nicht mehr erlaubt sind.
+- **Anrufe an diesen Benutzer.** Sind Anrufe gesperrt, klingelt es bei ihm nicht. Andere sehen bei seiner Station keinen Anrufknopf, ein Rundruf überspringt sie.
+- **Immer erreichbar.** Gerätename, **Nicht stören**, **Lautlos**, Klingeltöne und der Export der eigenen Daten bleiben erlaubt.
+- **Es zählt die Anmeldung.** Ein Wandtablet hat die Rechte des Benutzers, der dort angemeldet ist.
+
+> [!IMPORTANT]
+> Das schränkt nur ChatAssistant ein, nicht die Entitäten, Kameras und Dashboards von Home Assistant selbst. Push-Meldungen zu Anrufen, Festnetz und QR-Klingel lassen Handys aus, deren Benutzer den Bereich nicht nutzen darf. Andere Meldungen, zum Beispiel Babyphone, Türklingel mit Kamera, eigene Automationen und Echo-Ansagen, gehen weiter an die dort gewählten Geräte.

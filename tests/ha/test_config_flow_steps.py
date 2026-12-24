@@ -20,6 +20,7 @@ from custom_components.chatassistant.config_flow_steps import (
 )
 from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.weekly_review import CONF_WEEKLY_REVIEW_ENABLED
+from homeassistant.auth.const import GROUP_ID_USER
 from homeassistant.components.frontend.storage import async_user_store
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult, FlowResultType
@@ -289,7 +290,7 @@ async def test_options_menu_round_trip(hass: HomeAssistant) -> None:
             "xplora_access",
         ],
         "intelligence": ["transcription", "ai", "weekly_review"],
-        "data_privacy": ["privacy", "statistics"],
+        "data_privacy": ["user_access", "privacy", "statistics"],
     }
     original = {
         "door_keep": True,
@@ -304,6 +305,10 @@ async def test_options_menu_round_trip(hass: HomeAssistant) -> None:
     }
     entry = MockConfigEntry(domain=DOMAIN, options=original)
     entry.add_to_hass(hass)
+    # Areas can only be set for somebody who is not an administrator
+    # (the first user of an instance is always its owner)
+    await hass.auth.async_create_user("Owner")
+    member = await hass.auth.async_create_user("Member", group_ids=[GROUP_ID_USER])
     api = hass.config_entries.options
     menu = await api.async_init(entry.entry_id)
     assert menu["menu_options"] == [
@@ -356,6 +361,8 @@ async def test_options_menu_round_trip(hass: HomeAssistant) -> None:
                 values = {"watch": "watch"} if page == "xplora_access" else {}
                 if page == "card":
                     values = {"place": "none"}
+                if page == "user_access":
+                    values = {"user": member.id}
                 assert form["data_schema"](values)["back"] is False
                 if page in ("door_assistant", "announce", "telegram"):
                     assert form["data_schema"].schema["advanced"].options["collapsed"]

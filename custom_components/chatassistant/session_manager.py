@@ -19,6 +19,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from . import brainstorm_bridge
+from .access import CALLS, UserAccess
 from .announce import (
     ScheduledAnnouncements,
     VolumePlan,
@@ -206,6 +207,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.version = ""
         self._stations: dict[str, StationInfo] = {}
         self._sessions: dict[str, CallSession] = {}
+        self.access = UserAccess(self)
         # Friends: saved partner instances, each with its own secret (v2.14.0)
         self.friends = FriendStore(hass)
         self._friends_loaded = False
@@ -602,8 +604,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
     def _external_presence_for(self, friend: Friend | None) -> str:
         return self.stations._external_presence_for(friend)
 
-    def _station_accepts_incoming(self, station: StationInfo) -> bool:
-        return self.stations._station_accepts_incoming(station)
+    def _station_accepts_incoming(
+        self, station: StationInfo, area: str = CALLS
+    ) -> bool:
+        return self.stations._station_accepts_incoming(station, area)
 
     def set_station_quiet(self, station_id: str, duration: str | int) -> float | None:
         return self.stations.set_station_quiet(station_id, duration)

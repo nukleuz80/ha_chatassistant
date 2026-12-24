@@ -19,6 +19,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.http import HomeAssistantView
 
+from .access import CALLS, CAMERAS, CHAT, HISTORY, PHONE, get_access
 from .const import (
     HEADER_AUTH_KEY,
     MESSENGER_UPLOAD_MAX_BYTES,
@@ -53,6 +54,12 @@ _RATE_FAIL_WINDOW = 60.0
 _RATE_FAIL_MAX = 30
 _RATE_BURST_WINDOW = 10.0
 _RATE_BURST_MAX = 120
+
+
+def _may_use(hass: HomeAssistant, request: web.Request, *areas: str) -> bool:
+    """Check the areas of the user, also behind a signed path."""
+    user = request.get("hass_user")
+    return user is None or get_access(hass).allows(user.id, *areas)
 
 
 class _RemoteRateLimiter:
@@ -209,6 +216,8 @@ class ChatAssistantSnapshotView(HomeAssistantView):
         """Return the snapshot file."""
         if not re.match(SNAPSHOT_FILENAME_RE, filename):
             return web.Response(status=404)
+        if not _may_use(self.hass, request, CAMERAS, CALLS, HISTORY):
+            return web.Response(status=403)
         path = Path(self.hass.config.path(*SNAPSHOT_DIR, filename))
         exists = await self.hass.async_add_executor_job(path.is_file)
         if not exists:
@@ -459,6 +468,10 @@ class ChatAssistantCallMediaUploadView(HomeAssistantView):
             or connection.user.id != user.id
         ):
             return web.Response(status=403)
+        if not _may_use(
+            self.hass, request, CHAT if fields.get("direct") == "1" else CALLS
+        ):
+            return web.Response(status=403)
         if fields.get("direct") == "1":
             if not manager.can_direct_chat(
                 station.station_id, fields.get("target_id", "")
@@ -505,7 +518,9 @@ class ChatAssistantCallMediaView(HomeAssistantView):
         """Return the file."""
         from .call_media import find_media
 
-        if request.get("hass_user") is None:
+        if request.get("hass_user") is None or not _may_use(
+            self.hass, request, CHAT, CALLS
+        ):
             return web.Response(status=403)
         found = await self.hass.async_add_executor_job(find_media, self.hass, media_id)
         if found is None:
@@ -627,7 +642,8 @@ class ChatAssistantPhoneSocketView(HomeAssistantView):
     async def get(self, request: web.Request) -> web.StreamResponse:
         """Upgrade and relay both directions until one side closes."""
         phone = self._manager.phone
-        if request.get("hass_user") is None:
+        user = request.get("hass_user")
+        if user is None or not _may_use(self.hass, request, PHONE):
             return web.Response(status=403)
         if not phone.enabled:
             return web.Response(status=404)
@@ -646,6 +662,8 @@ class ChatAssistantPhoneSocketView(HomeAssistantView):
             await upstream.close()
             raise
 
+        forget = self._manager.access.async_track_tunnel(user.id, client)
+
         async def pump(src: Any, dst: Any) -> None:
             async for msg in src:
                 if msg.type == WSMsgType.TEXT:
@@ -662,6 +680,7 @@ class ChatAssistantPhoneSocketView(HomeAssistantView):
         try:
             await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         finally:
+            forget()
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)

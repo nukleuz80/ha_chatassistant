@@ -150,6 +150,7 @@ PHONEBOOK_MANUAL = "manual"
 
 
 from .config_flow_steps import (
+    AccessOptionsMixin,
     AnnounceOptionsMixin,
     CallsOptionsMixin,
     MessengerOptionsMixin,
@@ -675,7 +676,7 @@ _MENUS = {
         "xplora_access",
     ],
     "intelligence": ["transcription", "ai", "weekly_review"],
-    "data_privacy": ["privacy", "statistics"],
+    "data_privacy": ["user_access", "privacy", "statistics"],
 }
 
 _ADVANCED_FIELDS = {
@@ -734,6 +735,7 @@ def _with_back(
 
 class ChatAssistantOptionsFlow(
     CallsOptionsMixin,
+    AccessOptionsMixin,
     PhoneOptionsMixin,
     AnnounceOptionsMixin,
     TranscriptionOptionsMixin,
@@ -764,6 +766,7 @@ class ChatAssistantOptionsFlow(
         self._doorbell_suggestions: dict[str, dict[str, Any]] = {}
         self._camera_id: str | None = None
         self._xplora_entry_id: str | None = None
+        self._access_user_id: str | None = None
         self._child_account: int | None = None
         self._child_contacts: dict[str, str] = {}
 

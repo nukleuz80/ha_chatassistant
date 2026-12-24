@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .access import AccessOptionsMixin
 from .announce import AnnounceOptionsMixin
 from .calls import CallsOptionsMixin
 from .common import (
@@ -15,6 +16,7 @@ from .phone import PhoneOptionsMixin
 from .transcription import TranscriptionOptionsMixin
 
 __all__ = [
+    "AccessOptionsMixin",
     "AnnounceOptionsMixin",
     "CallsOptionsMixin",
     "MessengerOptionsMixin",

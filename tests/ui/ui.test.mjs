@@ -133,6 +133,7 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
   });
   const sceneQuery = {
     'report-logs': '&cameras&phone',
+    bereiche: '&cameras&phone&messengers&xplora&xplora_viewer&xplora_shared&areas=chat,xplora',
     kameras: '&cameras', 'klingel-einrichten': '&cameras', 'tuerklingel-dock': '&doorbell',
     messenger: '&messengers', reactions: '&messengers&reactions',
     'reaction-poll': '&messengers&reaction_poll', activity: '&messengers&activity',
@@ -739,6 +740,54 @@ test('Navigation sortieren lässt den Kamerastream verbunden und speichert das B
   await page.click(inCard('[data-nav="reset"]'));
   assert.equal((await order())[0], 'stations');
   assert.ok(await page.$(inCard('[data-camera-setting="demo_front"][aria-checked="true"]')));
+});
+
+test('Erlaubte Bereiche: nur erlaubte Reiter und Knöpfe, Änderungen sofort, kein Aufblitzen', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  // Record every tab that was ever drawn, also for a moment.
+  await page.evaluateOnNewDocument(() => {
+    window.uiSeenTabs = new Set();
+    const look = () => {
+      document.querySelector('home-assistant chatassistant-card')?.shadowRoot
+        ?.querySelectorAll('[data-home-tab]').forEach((tab) => window.uiSeenTabs.add(tab.dataset.homeTab));
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await openMock(page, 'light', viewports.mobile, 'bereiche');
+  await waitForCard(page, '[data-home-tab="xplora"]');
+  const tabs = () => page.$$eval(inCard('[data-home-tab]'), (all) => all.map((tab) => tab.dataset.homeTab));
+  const count = (selector) => page.$$(inCard(selector)).then((all) => all.length);
+  const wait = (ids) => page.waitForFunction((host, expected) => [...document.querySelector(host).shadowRoot
+    .querySelectorAll('[data-home-tab]')].map((tab) => tab.dataset.homeTab).join() === expected, {}, card, ids.join());
+  const shot = async (name) => process.env.CA_UI_SHOTS
+    && page.screenshot({ path: join(process.env.CA_UI_SHOTS, `bereiche-${name}.png`) });
+  assert.deepEqual(await tabs(), ['stations', 'xplora', 'settings']);
+  assert.deepEqual((await page.evaluate(() => [...window.uiSeenTabs])).sort(), ['settings', 'stations', 'xplora']);
+  assert.ok(await count('[data-chat]'));
+  assert.equal(await count('[data-audio], [data-video], #btnBabyphone, #btnJoinHauskonferenz, #btnBroadcastCall'), 0);
+  await shot('chat-xplora');
+
+  await page.evaluate(() => window.uiMock.setAreas(['babyphone']));
+  await wait(['stations', 'settings']);
+  assert.equal(await count('#btnBabyphone'), 1);
+  assert.equal(await count('[data-chat], [data-audio]'), 0);
+  await shot('babyphone');
+
+  await page.evaluate(() => window.uiMock.setAreas([]));
+  await wait(['settings']);
+  await waitForCard(page, '#tabSettings.active');
+  await shot('nichts');
+
+  await page.evaluate(() => window.uiMock.setAreas(null));
+  await page.waitForFunction((host) => ['stations', 'phone', 'history', 'xplora', 'cam:demo_front', 'settings']
+    .every((id) => document.querySelector(host).shadowRoot.querySelector(`[data-home-tab="${id}"]`)), {}, card);
+  await shot('alles');
+  assert.deepEqual(errors, []);
 });
 
 test('Navigation sortieren per Long-Press lässt kurzes Wischen und Tippen zu', async (t) => {

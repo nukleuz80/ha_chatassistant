@@ -18,6 +18,7 @@ from aiohttp import web
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.http import HomeAssistantView
 
+from .access import CAMERAS, get_access
 from .door_sign import (
     MAX_SDP,
     MAX_TEXT,
@@ -185,6 +186,9 @@ class DoorVoiceView(HomeAssistantView):
 
     async def get(self, request: web.Request, message_id: str) -> web.StreamResponse:
         """Play a recording a visitor left."""
+        user = request.get("hass_user")
+        if user is None or not get_access(self._hass).allows(user.id, CAMERAS):
+            return web.Response(status=403)
         path = self._signs.voice_path(message_id)
         if path is None or not await self._hass.async_add_executor_job(path.is_file):
             return web.Response(status=404)

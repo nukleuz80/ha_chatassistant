@@ -30,7 +30,6 @@ else:
 
 from homeassistant.auth.models import User
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
-from homeassistant.components import websocket_api
 from homeassistant.components.frontend.storage import async_user_store
 from homeassistant.components.websocket_api import decorators as ws_decorators
 from homeassistant.components.websocket_api.connection import ActiveConnection
@@ -67,6 +66,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
+from .access import XPLORA, async_register_command, get_access
 from .announce import (
     CONF_XPLORA_ANNOUNCE,
     ScheduledAnnouncements,
@@ -155,24 +155,24 @@ _SCHEDULE_ID = vol.All(str, vol.Length(min=1, max=160))
 @callback
 def async_setup_xplora_websocket(hass: HomeAssistant) -> None:
     """Register watch chat endpoints regardless of whether Xplora is installed."""
-    websocket_api.async_register_command(hass, ws_threads)
-    websocket_api.async_register_command(hass, ws_subscribe_threads)
-    websocket_api.async_register_command(hass, ws_mark_read)
-    websocket_api.async_register_command(hass, ws_watch_open)
-    websocket_api.async_register_command(hass, ws_overview)
-    websocket_api.async_register_command(hass, ws_movement)
-    websocket_api.async_register_command(hass, ws_school_times)
-    websocket_api.async_register_command(hass, ws_reminders)
-    websocket_api.async_register_command(hass, ws_call_target)
-    websocket_api.async_register_command(hass, ws_enable)
-    websocket_api.async_register_command(hass, ws_messages)
-    websocket_api.async_register_command(hass, ws_send)
-    websocket_api.async_register_command(hass, ws_phrases)
-    websocket_api.async_register_command(hass, ws_get_media)
-    websocket_api.async_register_command(hass, ws_send_media)
-    websocket_api.async_register_command(hass, ws_action)
-    websocket_api.async_register_command(hass, ws_delete_message)
-    websocket_api.async_register_command(hass, ws_arrivals)
+    async_register_command(hass, ws_threads)
+    async_register_command(hass, ws_subscribe_threads)
+    async_register_command(hass, ws_mark_read)
+    async_register_command(hass, ws_watch_open)
+    async_register_command(hass, ws_overview)
+    async_register_command(hass, ws_movement)
+    async_register_command(hass, ws_school_times)
+    async_register_command(hass, ws_reminders)
+    async_register_command(hass, ws_call_target)
+    async_register_command(hass, ws_enable)
+    async_register_command(hass, ws_messages)
+    async_register_command(hass, ws_send)
+    async_register_command(hass, ws_phrases)
+    async_register_command(hass, ws_get_media)
+    async_register_command(hass, ws_send_media)
+    async_register_command(hass, ws_action)
+    async_register_command(hass, ws_delete_message)
+    async_register_command(hass, ws_arrivals)
     hass.http.register_view(_ArrivalAudioView(hass))
     hass.http.register_view(_XploraPushImageView(hass))
 
@@ -512,6 +512,8 @@ def _can_access(
         return False
     if user.is_admin:
         return True
+    if not get_access(hass).allows(user.id, XPLORA):
+        return False
     if entry is None or not user.permissions.check_entity(entry.entity_id, permission):
         return False
     hub = next(iter(hass.config_entries.async_entries(DOMAIN)), None)

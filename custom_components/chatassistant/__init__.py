@@ -41,6 +41,7 @@ from .const import (
     CONF_DOORBELL_PROFILES,
     CONF_MESSAGE_STATS_ENABLED,
     CONF_SIDEBAR_PANEL,
+    CONF_USER_AREAS,
     DEFAULT_ARCHIVE_RETENTION_DAYS,
     DEFAULT_CALL_LOG_DAYS,
     DOMAIN,
@@ -189,6 +190,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     try:
         if not manager.phone.phonebook.loaded:
             await manager.phone.phonebook.async_load()
+        await manager.access.async_update(options.get(CONF_USER_AREAS))
         manager.update_config(options)
         await manager.call_log.async_load()
         await manager.door_signs.async_start()
@@ -254,6 +256,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
 
         # Listen for options updates
         entry.async_on_unload(entry.add_update_listener(async_reload_entry))
+        entry.async_on_unload(manager.access.async_listen())
         entry.async_on_unload(
             async_track_time_interval(hass, manager.call_log.prune_now, timedelta(hours=6))
         )
@@ -325,7 +328,10 @@ async def _async_cleanup_entry_runtime(
 
 async def async_reload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> None:
     """Reload ChatAssistant entry when options change."""
-    refresh_screen_share_settings(hass, entry.runtime_data.session_manager)
+    manager = entry.runtime_data.session_manager
+    # First, while running calls can still be ended properly
+    await manager.access.async_update(entry.options.get(CONF_USER_AREAS))
+    refresh_screen_share_settings(hass, manager)
     await hass.config_entries.async_reload(entry.entry_id)
 
 

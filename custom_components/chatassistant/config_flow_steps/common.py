@@ -131,6 +131,7 @@ if TYPE_CHECKING:
         _doorbell_suggestions: dict[str, dict[str, Any]]
         _camera_id: str | None
         _xplora_entry_id: str | None
+        _access_user_id: str | None
 
         def _runtime_data(self) -> ChatAssistantRuntimeData | None: ...
         def _phonebook_status(self) -> str: ...

@@ -8,7 +8,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname,
   '../custom_components/chatassistant/cards/chatassistant-card.js'), 'utf8');
-const script = new vm.Script(source + '\nthis.Card = ChatAssistantCard;');
+const script = new vm.Script(source + '\nthis.Card = ChatAssistantCard; this.access = caAccess;');
 
 function fixture({ storage = new Map(), callWS, user = 'one' } = {}) {
   const context = {
@@ -20,6 +20,8 @@ function fixture({ storage = new Map(), callWS, user = 'one' } = {}) {
     location: { search: '' },
     localStorage: { getItem: (key) => storage.get(key), setItem: (k, v) => storage.set(k, v) },
   };
+  // The registration told the card: this user is not restricted.
+  context.access.set({ user: { id: user } }, null);
   const card = Object.create(context.Card.prototype);
   Object.assign(card, {
     _rt: { state: {}, cameras: [{ id: 'bell', name: 'Door' }], dock: { _doorbellEvents: new Map() } },

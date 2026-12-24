@@ -31,6 +31,7 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import slugify
 
 from . import door_audio, door_dialog
+from .access import CALLS, HISTORY, PHONE
 from .announce import async_announce
 from .babyphone import SERVICE_SCHEMA as BABYPHONE_SCHEMA
 from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO, PRESENCE_MODES
@@ -354,6 +355,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async def handle_call(call: ServiceCall) -> None:
         """Ask a dashboard station to dial (WebRTC offers come from browsers)."""
         manager = _manager(hass)
+        manager.access.require(call.context.user_id, CALLS)
         caller_id = call.data["caller_id"]
         target_id = call.data["target_id"]
         caller = _local_station(manager, caller_id)
@@ -446,6 +448,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 translation_domain=DOMAIN, translation_key="summary_empty"
             )
         manager = _manager(hass)
+        manager.access.require(call.context.user_id, CALLS, PHONE, HISTORY)
         if not manager.ai_summary_enabled:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="summary_disabled"
@@ -793,6 +796,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="search_user_required"
             )
+        _manager(hass).access.require(user_id, HISTORY)
         try:
             visible = await index.async_list(None, user.is_admin, user.id)
         except (HomeAssistantError, OSError, UnicodeDecodeError):

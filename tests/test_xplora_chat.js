@@ -305,8 +305,8 @@ function xploraCard({ language = 'de', reducedMotion = false } = {}) {
   const cardCode = readFileSync(require.resolve('../custom_components/chatassistant/cards/chatassistant-card.js'), 'utf8');
   const timers = new Map();
   let nextTimer = 0;
-  const { ChatAssistantCard, ChatAssistantRuntime } = runInNewContext(
-    `${cardCode}\n({ ChatAssistantCard, ChatAssistantRuntime });`,
+  const { ChatAssistantCard, ChatAssistantRuntime, caAccess } = runInNewContext(
+    `${cardCode}\n({ ChatAssistantCard, ChatAssistantRuntime, caAccess });`,
     {
       localStorage: { getItem: () => null }, navigator: { language },
       customElements: { get: () => true }, HTMLElement: class {}, crypto: webcrypto,
@@ -381,6 +381,7 @@ function xploraCard({ language = 'de', reducedMotion = false } = {}) {
       return { threads: threads.map((thread) => ({ ...thread })) };
     },
   };
+  caAccess.set(hass, null);
   Object.assign(runtime, { cards: new Set(), state: { _hass: hass }, uiCards: () => [card] });
   const settle = () => new Promise(setImmediate);
   return {
