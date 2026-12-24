@@ -62,6 +62,8 @@ MAX_TEXT = 500
 MAX_VOICE_BYTES = 1_000_000
 MAX_VISITS = 40
 MAX_SDP = 30_000
+# "No address" in connection data, nothing listens there
+NO_ADDRESS = "0.0.0.0"  # nosec B104
 
 EVENT_DOOR_SIGN = f"{DOMAIN}_door_sign_event"
 
@@ -133,18 +135,18 @@ def private_sdp(sdp: str, relay_only: bool) -> str | None:
             found = True
             for index in range(8, len(parts) - 1):
                 if parts[index] == "raddr":
-                    parts[index + 1] = "0.0.0.0"
+                    parts[index + 1] = NO_ADDRESS
                 elif parts[index] == "rport":
                     parts[index + 1] = "0"
             line = " ".join(parts)
         elif line.startswith("c=IN "):
-            line = "c=IN IP4 0.0.0.0"
+            line = f"c=IN IP4 {NO_ADDRESS}"
         elif line.startswith("a=rtcp:"):
-            line = "a=rtcp:9 IN IP4 0.0.0.0"
+            line = f"a=rtcp:9 IN IP4 {NO_ADDRESS}"
         elif line.startswith("o="):
             parts = line.split()
             if len(parts) == 6:
-                line = " ".join([*parts[:3], "IN", "IP4", "0.0.0.0"])
+                line = " ".join([*parts[:3], "IN", "IP4", NO_ADDRESS])
         elif line.startswith("m="):
             parts = line.split()
             if len(parts) > 2 and parts[1] != "0":
@@ -247,10 +249,14 @@ class DoorSigns:
         """Create or change a sign; the code of an existing one stays."""
         name = clean_text(name)[:MAX_NAME]
         if not name:
-            raise HomeAssistantError("name")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="door_sign_name"
+            )
         if sign_id is None:
             if len(self.signs) >= MAX_SIGNS:
-                raise HomeAssistantError("limit")
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="door_sign_too_many"
+                )
             sign = DoorSign(uuid.uuid4().hex[:12], name, secrets.token_urlsafe(16), created=time.time())
             self.signs[sign.id] = sign
         else:

@@ -18,6 +18,7 @@ from homeassistant.helpers import config_validation as cv
 
 from ..door_sign import MAX_NAME, MAX_SDP, DoorSign
 from ..door_view import DOOR_URL
+from ..error_text import async_error_text
 from .common import _get_manager, _require_station
 
 
@@ -66,7 +67,9 @@ async def ws_door_sign_save(
     try:
         sign = await signs.async_save_sign(sign_id, msg["name"], msg["stations"], msg["paused"])
     except HomeAssistantError as err:
-        connection.send_error(msg["id"], str(err), "Sign not saved")
+        connection.send_error(
+            msg["id"], str(err.translation_key), await async_error_text(hass, err)
+        )
         return
     connection.send_result(msg["id"], _sign(sign))
 

@@ -399,6 +399,12 @@ async def test_settings_are_for_admins(
     assert sign["path"].startswith("/api/chatassistant/door/") and "code" not in sign
     listed = (await admin.cmd("chatassistant/door_sign/list"))["result"]["signs"]
     assert listed == [sign]
+    empty = await admin.cmd("chatassistant/door_sign/save", accept_public=True, name=" ")
+    assert empty["error"]["code"] == "door_sign_name"
+    for number in range(4):
+        await admin.cmd("chatassistant/door_sign/save", accept_public=True, name=f"{number}")
+    full = await admin.cmd("chatassistant/door_sign/save", accept_public=True, name="6")
+    assert full["error"]["code"] == "door_sign_too_many"
     changed = await admin.cmd(
         "chatassistant/door_sign/change", sign_id=sign["id"], action="new_code"
     )
@@ -410,7 +416,7 @@ async def test_settings_are_for_admins(
         answer = await guest.cmd(f"chatassistant/door_sign/{command}", **data)
         assert answer["error"]["code"] == "unauthorized"
     gone = await admin.cmd("chatassistant/door_sign/change", sign_id=sign["id"], action="delete")
-    assert gone["success"] and not signs.signs
+    assert gone["success"] and sign["id"] not in signs.signs
 
 
 async def test_signs_survive_a_reload(hass: HomeAssistant, signs: Any) -> None:

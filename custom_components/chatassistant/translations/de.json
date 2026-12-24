@@ -2090,6 +2090,12 @@
     },
     "bridge_not_found": {
       "message": "Die Familiengruppe wurde nicht gefunden."
+    },
+    "door_sign_name": {
+      "message": "Gib einen Namen für das Schild ein."
+    },
+    "door_sign_too_many": {
+      "message": "Mehr Schilder sind nicht möglich. Lösche zuerst eines."
     }
   },
   "services": {

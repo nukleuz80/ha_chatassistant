@@ -2090,6 +2090,12 @@
     },
     "bridge_not_found": {
       "message": "The family group was not found."
+    },
+    "door_sign_name": {
+      "message": "Enter a name for the sign."
+    },
+    "door_sign_too_many": {
+      "message": "No more signs are possible. Delete one first."
     }
   },
   "services": {
