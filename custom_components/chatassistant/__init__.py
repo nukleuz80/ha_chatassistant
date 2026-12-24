@@ -46,6 +46,7 @@ from .const import (
     DOMAIN,
 )
 from .dashboard_setup import async_sync_panel
+from .door_view import DoorActionView, DoorPageView, DoorVoiceView
 from .doorbell import migrate_legacy_doorbell
 from .family_alerts import FamilyAlerts
 from .messenger import MessengerHub
@@ -106,6 +107,9 @@ def _ensure_data(hass: HomeAssistant) -> None:
     websocket_translation.async_setup_translation_websocket(hass)
     websocket_xplora.async_setup_xplora_websocket(hass)
     hass.http.register_view(ChatAssistantRemoteSignalView(hass, manager))
+    hass.http.register_view(DoorPageView(hass, manager))
+    hass.http.register_view(DoorActionView(manager))
+    hass.http.register_view(DoorVoiceView(hass, manager))
     hass.http.register_view(ChatAssistantSnapshotView(hass))
     hass.http.register_view(ChatAssistantMessengerMediaView(hass))
     hass.http.register_view(ChatAssistantMessengerUploadView(hass))
@@ -187,6 +191,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
             await manager.phone.phonebook.async_load()
         manager.update_config(options)
         await manager.call_log.async_load()
+        await manager.door_signs.async_start()
         hub.stats.configure(
             bool(options.get(CONF_MESSAGE_STATS_ENABLED, False)),
             int(options.get(CONF_CALL_LOG_DAYS, DEFAULT_CALL_LOG_DAYS)),
@@ -258,6 +263,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
 
         entry.async_on_unload(
             async_track_time_interval(hass, prune_privacy_files, timedelta(hours=6))
+        )
+        entry.async_on_unload(
+            async_track_time_interval(
+                hass, manager.door_signs.async_prune, timedelta(hours=6)
+            )
         )
         entry.async_on_unload(
             async_track_time_interval(hass, hub.stats.prune_now, timedelta(hours=6))

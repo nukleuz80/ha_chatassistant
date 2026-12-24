@@ -433,6 +433,13 @@ Fired when someone taps `[🔓 Open front door]` (`/ca_door`) in Telegram *(only
 - `action: ring` for a real ring, `test_ring` for a simulated ring. Fields include `profile_id`, `profile_name`, `adapter`, `ring_entity`, `camera_entity`, `stations` and `push_targets`.
 - `action: push` reports a send attempt for a target. Fields include `profile_id`, `profile_name`, `target`, `result`, `error` and `test`. A successful handoff means Home Assistant accepted the request.
 
+### `chatassistant_door_sign_event`
+
+Reports visits through the QR doorbell. `action` is `ring`, `answered`, `missed` or `message`. Other fields are `sign_id` and `sign_name`. It never contains text or data from the visitor.
+
+> [!IMPORTANT]
+> Anyone with the code can trigger this event, even from far away. Do not open a door with it.
+
 ### `chatassistant_door_step` and `chatassistant_door_decision`
 
 Report the progress of the autonomous door assistant and pending questions to the house. Fields and a sample automation are under [Autonomous door assistant](Autonomous-Door-Assistant#events-and-indoor-decisions).

@@ -380,7 +380,13 @@
     "automation_xplora_charging_started": "Xplora charging starts",
     "automation_xplora_charging_ended": "Xplora charging stops",
     "automation_blank": "Empty ChatAssistant automation",
-    "ai_brainstorm": "Read the transcript and find everything worth keeping: tasks (task), ideas (idea), shopping items (shopping) and appointments (appointment). Only things that were really discussed; do not invent anything.\nReply only with a JSON array, without text before or after it. Each element: {open}\"text\": short and understandable on its own, \"kind\": task|idea|shopping|appointment, \"category\": exactly one of these categories: {categories}, \"due\": ISO date or date with time (YYYY-MM-DD or YYYY-MM-DDTHH:MM) or null, \"person\": who does it (one of: {people}) or null, \"priority\": low|medium|high|urgent or null, \"quote\": the sentence from the conversation{close}.\nToday is {now}; convert “tomorrow”, “Friday” and so on into dates. If you are not sure about the category, set category to null. Each shopping item is its own element. If there is nothing, reply with []."
+    "ai_brainstorm": "Read the transcript and find everything worth keeping: tasks (task), ideas (idea), shopping items (shopping) and appointments (appointment). Only things that were really discussed; do not invent anything.\nReply only with a JSON array, without text before or after it. Each element: {open}\"text\": short and understandable on its own, \"kind\": task|idea|shopping|appointment, \"category\": exactly one of these categories: {categories}, \"due\": ISO date or date with time (YYYY-MM-DD or YYYY-MM-DDTHH:MM) or null, \"person\": who does it (one of: {people}) or null, \"priority\": low|medium|high|urgent or null, \"quote\": the sentence from the conversation{close}.\nToday is {now}; convert “tomorrow”, “Friday” and so on into dates. If you are not sure about the category, set category to null. Each shopping item is its own element. If there is nothing, reply with [].",
+    "door_sign_ring": "Somebody rings by QR code. Tap to answer.",
+    "door_sign_message": "New message from a visitor at \"{name}\"",
+    "door_sign_message_title": "Message at the door",
+    "door_sign_limit_title": "QR doorbell: limit reached",
+    "door_sign_limit": "The sign \"{name}\" was used {count} times within an hour. Further rings are ignored for now, also from real visitors. If that was not you or your guests, create a new code in ChatAssistant. The printed sign then stops working.",
+    "door_sign_visitor": "QR doorbell"
   },
   "config": {
     "step": {

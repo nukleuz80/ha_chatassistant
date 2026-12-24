@@ -22,6 +22,7 @@ Alle Details zur **DSGVO-Datenschutzrichtlinie**, zur technischen **URL-Verschle
 | [Lokale Linkvorschau](Messenger-Module#lokale-linkvorschau) | Schon beim Schreiben und beim Anzeigen einer Nachricht fragt Home Assistant die öffentliche Zielseite direkt ab. Auch das Bild kommt über Home Assistant. Adressen im Heimnetz werden übersprungen. | an |
 | Klassischer KI-Türassistent | Sprache und Antworten bleiben bei lokaler Einrichtung im Haus. Freigegebene Telegram-Chats erhalten die Mitschrift und optional ein Foto. Push und Echo können die Besuchsart weitergeben. | aus |
 | Autonomer Türassistent | Sprache und Antworten gehen an die gewählte Assist-Pipeline, bei Cloud-Diensten also nach außen. Handy-Push enthält das Gesagte und nach ausdrücklicher Zustimmung eine hinterlassene Nachricht. | aus |
+| QR-Klingel | Deine Home-Assistant-Adresse steht im QR-Code. Besucher können nach dem Annehmen die IP-Adresse der Station sehen, mit eigenem TURN-Server nur dessen Adresse. Handy-Push enthält den Text hinterlassener Nachrichten. | aus |
 | Xplora-Uhr | Nachrichten, Medien und synchronisierte Änderungen an Xplora | nur bei Nutzung |
 | Lesebestätigungen und Tippstatus | Ob du gelesen hast oder gerade schreibst | aus |
 | Raum-Code | Raum-Code, Name, IP-Adresse, die geöffnete Home-Assistant-Adresse, Schnellantworten und ggf. Untertitel an 0.peerjs.com. Dein Gegenüber kann deine IP-Adresse erfahren. | nur bei Nutzung |

@@ -380,7 +380,13 @@
     "automation_xplora_charging_started": "Xplora-Laden beginnt",
     "automation_xplora_charging_ended": "Xplora-Laden endet",
     "automation_blank": "Leere ChatAssistant-Automation",
-    "ai_brainstorm": "Lies das Gesprächsprotokoll und finde alles, was man festhalten sollte: Aufgaben (task), Ideen (idea), Einkäufe (shopping) und Termine (appointment). Nur Dinge, die wirklich besprochen wurden; nichts erfinden.\nAntworte ausschließlich mit einem JSON-Array, ohne Text davor oder danach. Jedes Element: {open}\"text\": kurz und eigenständig verständlich, \"kind\": task|idea|shopping|appointment, \"category\": genau eine dieser Kategorien: {categories}, \"due\": ISO-Datum oder Datum mit Uhrzeit (YYYY-MM-DD oder YYYY-MM-DDTHH:MM) oder null, \"person\": wer es erledigt (einer von: {people}) oder null, \"priority\": low|medium|high|urgent oder null, \"quote\": der Satz aus dem Gespräch{close}.\nHeute ist {now}; rechne „morgen“, „Freitag“ usw. in Daten um. Bist du dir bei der Kategorie nicht sicher, setze category auf null. Jeder Einkaufsartikel ist ein eigenes Element. Gibt es nichts, antworte mit []."
+    "ai_brainstorm": "Lies das Gesprächsprotokoll und finde alles, was man festhalten sollte: Aufgaben (task), Ideen (idea), Einkäufe (shopping) und Termine (appointment). Nur Dinge, die wirklich besprochen wurden; nichts erfinden.\nAntworte ausschließlich mit einem JSON-Array, ohne Text davor oder danach. Jedes Element: {open}\"text\": kurz und eigenständig verständlich, \"kind\": task|idea|shopping|appointment, \"category\": genau eine dieser Kategorien: {categories}, \"due\": ISO-Datum oder Datum mit Uhrzeit (YYYY-MM-DD oder YYYY-MM-DDTHH:MM) oder null, \"person\": wer es erledigt (einer von: {people}) oder null, \"priority\": low|medium|high|urgent oder null, \"quote\": der Satz aus dem Gespräch{close}.\nHeute ist {now}; rechne „morgen“, „Freitag“ usw. in Daten um. Bist du dir bei der Kategorie nicht sicher, setze category auf null. Jeder Einkaufsartikel ist ein eigenes Element. Gibt es nichts, antworte mit [].",
+    "door_sign_ring": "Jemand klingelt per QR-Code. Zum Annehmen tippen.",
+    "door_sign_message": "Neue Nachricht von einem Besucher an „{name}“",
+    "door_sign_message_title": "Nachricht an der Tür",
+    "door_sign_limit_title": "QR-Klingel: Grenze erreicht",
+    "door_sign_limit": "Das Schild „{name}“ wurde innerhalb einer Stunde {count}-mal benutzt. Weiteres Klingeln wird vorerst ignoriert, auch von echten Besuchern. Wart das nicht ihr oder eure Gäste, erstelle in ChatAssistant einen neuen Code. Das gedruckte Schild gilt dann nicht mehr.",
+    "door_sign_visitor": "QR-Klingel"
   },
   "config": {
     "step": {
