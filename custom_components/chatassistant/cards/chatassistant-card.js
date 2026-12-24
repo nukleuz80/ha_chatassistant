@@ -23998,7 +23998,7 @@ class ChatAssistantCard extends HTMLElement {
           <div class="st-pmain">
             <div class="st-pname">${this._escape(s.name)}</div>
             <div class="st-bar"><span style="width:${Math.max(3, Math.round((s.seconds / max) * 100))}%"></span></div>
-            <div class="st-psub">${caT('{0} · {1} Alarme · {2} Ausfälle', caTalk(s.seconds), s.alarms, s.failures)}</div>
+            <div class="st-psub">${caT('{0} · Alarme: {1} · Ausfälle: {2}', caTalk(s.seconds), s.alarms, s.failures)}</div>
           </div>
         </div>`).join('')}</div>`;
   }
@@ -34510,7 +34510,7 @@ function caEnTexts() {
     'Gestartet': 'Starts',
     'Alarme': 'Alarms',
     'Ausfälle': 'Outages',
-    '{0} · {1} Alarme · {2} Ausfälle': '{0} · {1} alarms · {2} outages',
+    '{0} · Alarme: {1} · Ausfälle: {2}': '{0} · Alarms: {1} · Outages: {2}',
     '{0} empfangen · {1} gesendet': '{0} received · {1} sent',
     'Lange nicht gesprochen': 'Not talked for a long time',
     'Protokoll löschen?': 'Delete transcript?',

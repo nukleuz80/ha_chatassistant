@@ -56,7 +56,7 @@ test('shows names escaped and nothing without data', () => {
   assert.match(html, /Baby <b>2<\/b>/);
   assert.match(html, /unknown <b>1<\/b>/);
   assert.match(html, /&lt;b>/);
-  assert.match(html, /2 min · 3 Alarme · 0 Ausfälle/);
+  assert.match(html, /2 min · Alarme: 3 · Ausfälle: 0/);
 });
 
 test('tab appears without a call log and survives an older backend', async () => {
