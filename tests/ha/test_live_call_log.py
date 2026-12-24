@@ -18,6 +18,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 from test_live_transcripts import Card, _card
 
+from custom_components.chatassistant.message_stats import MonitorUsage
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -336,6 +337,10 @@ async def test_message_counter_and_sensors(
 
     assert _message_stats(hass, False) == {"enabled": False, "days": {}}
 
+    monitors = entry.runtime_data.session_manager.babyphones.stats
+    monitors.record(MonitorUsage("cam", "Camera"), day, starts=1)
+    assert monitors.days(None, ())
+
     # Clearing in the options step removes the counts as well; switching
     # the sensors off removes them from the registry
     result = await hass.config_entries.options.async_init(entry.entry_id)
@@ -350,5 +355,7 @@ async def test_message_counter_and_sensors(
     )
     await hass.async_block_till_done()
     assert hass.data[DOMAIN]["messenger_hub"].stats.days() == {}
+    monitors = entry.runtime_data.session_manager.babyphones.stats
+    assert monitors.days(None, ()) == {}
     for key in ("talk_time_today", "talk_time_month", "calls_today", "missed_calls_today", "messages_today"):
         assert registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{key}") is None

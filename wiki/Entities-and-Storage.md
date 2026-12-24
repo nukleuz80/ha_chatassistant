@@ -70,6 +70,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 * `chatassistant.call_transcripts` – Index of saved call transcripts
 * `chatassistant.transcripts` – Cached messenger voice transcripts (max 3000 entries)
 * `chatassistant.message_stats` – Daily messenger counts (counts & chat names only)
+* `chatassistant.babyphone_stats` – Daily counts for the baby monitor and noise guard (counts, device ID & device name only)
 * `chatassistant.scheduled` – Scheduled messenger messages (persists across restarts)
 * `chatassistant.phonebook` – Cached FRITZ!Box phone book
 * `chatassistant.ringtones` – Metadata & owners of uploaded custom ringtones

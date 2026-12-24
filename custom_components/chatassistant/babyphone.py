@@ -6,6 +6,7 @@ import asyncio
 from collections import Counter, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from hashlib import sha256
 from importlib import import_module
 import json
@@ -37,16 +38,20 @@ from homeassistant.core import (
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_interval,
+)
 from homeassistant.helpers.http import HomeAssistantView
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
-from homeassistant.util import slugify
+from homeassistant.util import dt as dt_util, slugify
 
 from .announce import async_announce
 from .const import CARD_DASHBOARD_PATH, DOMAIN
 from .dashboard_setup import async_card_path
 from .family_alerts import critical_push_data
+from .message_stats import BabyphoneStats, MonitorUsage
 from .privacy import redact_sensitive_text
 from .push import phone_targets
 from .runtime_data import get_runtime_data
@@ -181,6 +186,7 @@ RECOVERY_SESSION = vol.Schema(
         vol.Required("server_owner"): str,
         vol.Required("users"): [str],
         vol.Required("warned"): bool,
+        vol.Optional("started", default=True): bool,
     }
 )
 
@@ -300,6 +306,7 @@ class Monitor:
     targets: set[str]
     options: dict[str, Any]
     owners: dict[str, str]
+    usage: MonitorUsage
     remember_receivers: bool = False
     late: set[str] = field(default_factory=set)
     confirmations: dict[str, tuple[str, str]] = field(default_factory=dict)
@@ -575,6 +582,7 @@ class Babyphones:
 
     def __init__(self, manager: SessionManager) -> None:
         self.manager = manager
+        self.stats = BabyphoneStats(manager.hass)
         self.store = Store[dict[str, Any]](
             manager.hass,
             1,
@@ -777,13 +785,56 @@ class Babyphones:
             ticket=ticket,
         )
 
+    def _usages(self) -> list[MonitorUsage]:
+        return [s.usage for s in (self.sessions | self._detached).values()]
+
+    @callback
+    def _checkpoint_stats(self, _now: datetime | None = None) -> None:
+        for session in self.sessions.values():
+            self.stats.checkpoint(session.usage)
+
+    @callback
+    def _prune_stats(self, _now: datetime) -> None:
+        self._checkpoint_stats()
+        self.stats.prune(self._usages())
+
+    @callback
+    def _stop_stats(self, _event: Event) -> None:
+        for session in self.sessions.values():
+            self.stats.checkpoint(session.usage, pause=True)
+
+    async def statistics(self, station: str, user: str, admin: bool) -> dict[str, Any]:
+        """Apply the same current account and camera checks as live viewing."""
+        if self._restoring:
+            await asyncio.shield(self._restoring)
+        self._checkpoint_stats()
+        visible = (
+            session.usage
+            for session in self.sessions.values()
+            if session.ready
+            and (session.server or station in session.targets)
+            and self._owner(session, station, connected=True) == user
+        )
+        return {
+            "retention_days": self.stats.retention_days,
+            "days": self.stats.days(None if admin else user, visible),
+        }
+
+    async def clear_statistics(self) -> int:
+        """Delete all counters, including any interrupted monitor's view."""
+        if self._restoring:
+            await asyncio.shield(self._restoring)
+        return await self.stats.async_clear(self._usages())
+
     async def diagnostics(self) -> dict[str, Any]:
         """Only anonymous counters and validation status leave the store."""
         async with self.lock:
             data = await self.store.async_load() or {}
             rows = data.get("examples", [])
             positives = sum(row["label"] for row in rows)
+            self._checkpoint_stats()
             return {
+                "stats": self.stats.totals(),
                 "cry": positives,
                 "false_alarm": len(rows) - positives,
                 "last_training": data.get("last_training"),
@@ -876,11 +927,28 @@ class Babyphones:
         self.frigate_mode = options.get("mode", "off") if self.frigate_sensor else "off"
 
         hass = self.manager.hass
+        self.stats.retention_days = self.manager.call_log.retention_days
         self._restoring = hass.async_create_task(self._restore())
         runtime = get_runtime_data(hass)
         for entry in hass.config_entries.async_entries(DOMAIN):
             if runtime and getattr(entry, "runtime_data", None) is runtime:
                 entry.async_on_unload(self._unload)
+                entry.async_on_unload(self.stats.async_flush)
+                entry.async_on_unload(
+                    async_track_time_interval(
+                        hass, self._checkpoint_stats, timedelta(minutes=5)
+                    )
+                )
+                entry.async_on_unload(
+                    async_track_time_interval(
+                        hass, self._prune_stats, timedelta(hours=6)
+                    )
+                )
+                entry.async_on_unload(
+                    hass.bus.async_listen_once(
+                        EVENT_HOMEASSISTANT_STOP, self._stop_stats
+                    )
+                )
                 break
 
     @callback
@@ -907,6 +975,7 @@ class Babyphones:
                 "server_owner": session.server_owner,
                 "users": list(session.users),
                 "warned": session.warned,
+                "started": session.usage.started,
             }
             for source, session in (self.sessions | self._detached).items()
             if session.ready or session.sleeping or session.server_source
@@ -922,6 +991,12 @@ class Babyphones:
 
     async def _restore(self) -> None:
         """Rebuild sleeping sessions. Capture still needs an authenticated resume."""
+        try:
+            await self.stats.async_load()
+        except Exception as err:  # noqa: BLE001 - monitor recovery is independent
+            _LOGGER.warning(
+                "Baby monitor statistics unavailable (%s)", type(err).__name__
+            )
         try:
             await self._load_choices()
             self._restore_sessions(await self.recovery.async_load() or {})
@@ -944,6 +1019,12 @@ class Babyphones:
                     set(data["targets"]),
                     data["options"],
                     data["owners"],
+                    MonitorUsage(
+                        source,
+                        self._source_name(source),
+                        data["owners"][source] if data["remember_receivers"] else None,
+                        started=data["started"],
+                    ),
                     remember_receivers=data["remember_receivers"],
                     late=set(data["late"]),
                     viewers={
@@ -1237,6 +1318,7 @@ class Babyphones:
                 set(owners),
                 options,
                 owners,
+                MonitorUsage(source, source),
                 server=connection,
                 server_source=source,
                 server_owner=connection.user.id,
@@ -1246,6 +1328,7 @@ class Babyphones:
             previous = self._detached.pop(source, None)
             if previous and previous.server_owner == registered.server_owner:
                 registered.token = previous.token
+                registered.usage = previous.usage
                 registered.viewers = {
                     k: v
                     for k, v in previous.viewers.items()
@@ -1310,8 +1393,10 @@ class Babyphones:
                 session.ready = data["ready"]
                 session.sleeping = not session.ready
                 if session.ready:
+                    self.stats.ready(session.usage)
                     self._online(source, session)
                 else:
+                    self.stats.checkpoint(session.usage, pause=True)
                     self._schedule_warning(source, session)
                 for target in self._targets(session):
                     self._send(
@@ -1327,6 +1412,11 @@ class Babyphones:
             {**data, "station_id": source, "token": session.token, "trigger": "yamnet"},
             server=connection,
         )
+
+    def _source_name(self, source: str) -> str:
+        """Use the device name without the account label."""
+        station = self.manager.get_station(source)
+        return station.name if station else source
 
     def start(
         self, source: str, options: dict[str, Any], token: str | None = None
@@ -1385,6 +1475,9 @@ class Babyphones:
             targets,
             options,
             owners,
+            MonitorUsage(
+                source, self._source_name(source), owners[source] if token else None
+            ),
             remember_receivers=bool(token),
             warned=self._failed.get(source) == owners[source],
             late=late,
@@ -1618,10 +1711,14 @@ class Babyphones:
             # SessionManager also calls stop while unloading a config entry.
             unloading = get_runtime_data(self.manager.hass) is None
             detached = self._detached.get(source) is session
+            self.stats.checkpoint(session.usage, pause=True)
             if not detached and session.outage:
                 session.outage.cancel()
             if not unloading:
                 if expired or failed:
+                    self.stats.record(
+                        session.usage, dt_util.now().date().isoformat(), failures=1
+                    )
                     self._failed[source] = session.sender_account(source)
                     self._warn(source, session)
                 elif not detached:
@@ -1667,6 +1764,7 @@ class Babyphones:
         if session and session.server:
             session = None
         if session and session.ready:
+            self.stats.checkpoint(session.usage, pause=True)
             session.sleeping = True
             session.ready = False
             # The sender panel is gone. Issue fresh tickets when it resumes.
@@ -1971,6 +2069,8 @@ class Babyphones:
                 session.pending.cancel()
                 session.pending = None
                 session.ready = True
+                session.usage.name = self._source_name(source)
+                self.stats.ready(session.usage)
                 if session.sleeping and not session.unsubscribe:
                     self._track_sensors(source, session)
                 self._detection(source, session, msg.get("paused", False))
@@ -2093,6 +2193,9 @@ class Babyphones:
                 async_dispatcher_send(hass, SIGNAL_MONITOR)
             return
         session.cooldowns[profile] = now + opts["cooldown"]
+        self.stats.record(
+            session.usage, dt_util.now().date().isoformat(), alarms={profile: 1}
+        )
         if self.noise:
             self.noise.cancel()
         self.noise_source = trigger

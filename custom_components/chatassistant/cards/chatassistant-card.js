@@ -6687,7 +6687,7 @@ const CA_SHARED_PROPS = [
   '_remoteStreams', '_peerMutes', '_peerMuted', '_peerVolumes', '_peerLocalMuted',
   '_callStartTime', '_callClockTimer', '_activeCallHistoryId',
   '_currentCallSnapshot', '_currentCallSnapshotUrl',
-  '_callHistory', '_callLog', '_callLogLoading', '_callLogTimer', '_missedCalls',
+  '_callHistory', '_callLog', '_babyStats', '_callLogLoading', '_callLogTimer', '_missedCalls',
   '_transcripts', '_transcriptsLoaded', '_txLoading', '_txReload', '_txState', '_txAskers', '_txLog',
   '_isMuted', '_isVideoDisabled', '_isChatOpen', '_chatUnread', '_moreOpen',
   '_faceFx', '_faceEffect', '_isFaceFxOpen', '_faceFxLoading',
@@ -6788,6 +6788,7 @@ function caMakeInitialState() {
     _currentCallSnapshotUrl: null,
     _callHistory: callHistory,
     _callLog: null,
+    _babyStats: null,
     _callLogLoading: false,
     _callLogTimer: null,
     _missedCalls: new Map(),
@@ -23777,7 +23778,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _statsAvailable() {
-    return this._statsBackendOn();
+    return this._statsBackendOn() || Object.keys(this._babyStats || {}).length > 0;
   }
 
   _callLogMe() {
@@ -23792,6 +23793,9 @@ class ChatAssistantCard extends HTMLElement {
     if (!this._hass || this._callLogLoading) return;
     this._callLogLoading = true;
     const before = this._callLogKey();
+    // Always counted, also without a call log. Missing on an older backend.
+    const babyStats = this._hass.callWS({ type: 'chatassistant/babyphone_stats/list', station_id: this._stationId })
+      .then((res) => { this._babyStats = res?.days || {}; }, () => {});
     try {
       const res = await this._hass.callWS({ type: 'chatassistant/call_log/list', station_id: this._stationId, limit: 10000 });
       this._callLog = res || { enabled: false, records: [] };
@@ -23800,6 +23804,7 @@ class ChatAssistantCard extends HTMLElement {
       // Older backend or the station is not registered yet
       if (!this._callLog) this._callLog = { enabled: false, records: [] };
     } finally {
+      await babyStats;
       this._callLogLoading = false;
     }
     if (this._currentTab === 'stats' && !this._statsAvailable()) this._currentTab = 'stations';
@@ -23828,7 +23833,7 @@ class ChatAssistantCard extends HTMLElement {
     const recs = log.records || [];
     const first = recs[0] || {};
     const last = recs[recs.length - 1] || {};
-    return [log.enabled, log.everything, recs.length, first.id, first.ended, first.transcript_file, last.id].join('|');
+    return [log.enabled, log.everything, recs.length, first.id, first.ended, first.transcript_file, last.id, JSON.stringify(this._babyStats || {})].join('|');
   }
 
   // The calls this browser remembered before v2.22.0 go to Home Assistant once
@@ -23886,7 +23891,7 @@ class ChatAssistantCard extends HTMLElement {
     if (!callsOn) me.everything = false;
     const scope = me.everything ? this._statsScope : 'me';
     const st = caCallStats(callsOn ? (this._callLog.records || []) : [], me, this._statsPeriod, scope);
-    const messages = this._statsMessagesHtml();
+    const messages = this._statsMessagesHtml() + this._statsBabyphoneHtml();
     const callable = (id) => this._stations.some((s) => s.station_id === id && s.status !== 'offline');
     const periodBtns = CA_STATS_PERIODS.map((p) => `<button class="st-seg ${p.id === st.period.id ? 'on' : ''}" data-period="${p.id}" aria-pressed="${p.id === st.period.id}">${p.label}</button>`).join('');
     const scopeBtns = me.everything ? `<div class="st-segs st-scope">
@@ -23970,6 +23975,32 @@ class ChatAssistantCard extends HTMLElement {
           </div>
         </div>`).join('')}</div>
       ${Object.keys(ms.modules).length > 1 ? `<div class="st-chips st-gap">${Object.entries(ms.modules).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<span class="st-chip"><ha-icon icon="${CA_MESSENGER_TAB_ICONS[m] || 'mdi:message-outline'}"></ha-icon>${this._escape(label(m))} <b>${fmt(n)}</b></span>`).join('')}</div>` : ''}`;
+  }
+
+  // Baby monitor and noise guard: running time, alarms per sound, outages
+  _statsBabyphoneHtml() {
+    const bs = caBabyStats(this._babyStats, this._statsPeriod);
+    if (bs.empty) return '';
+    const kpi = (icon, value, label) => `<div class="st-kpi"><ha-icon icon="${icon}"></ha-icon><div class="st-kpi-val">${value}</div><div class="st-kpi-label">${label}</div></div>`;
+    const max = Math.max(1, bs.stations[0].seconds);
+    const sounds = Object.entries(bs.sounds).sort((a, b) => b[1] - a[1]);
+    return `<div class="ca-section-title"><span>${caT('Babyphone und Geräuschwächter')}</span></div>
+      <div class="st-kpis">
+        ${kpi('mdi:timer-outline', caTalk(bs.seconds), caT('Laufzeit'))}
+        ${kpi('mdi:play-circle-outline', bs.starts, caT('Gestartet'))}
+        ${kpi('mdi:bell-ring-outline', bs.alarms, caT('Alarme'))}
+        ${kpi('mdi:lan-disconnect', bs.failures, caT('Ausfälle'))}
+      </div>
+      ${sounds.length ? `<div class="st-chips st-gap">${sounds.map(([id, n]) => `<span class="st-chip"><ha-icon icon="mdi:waveform"></ha-icon>${this._escape(caSoundNames[id] ? caT(caSoundNames[id]) : id)} <b>${n}</b></span>`).join('')}</div>` : ''}
+      <div class="st-list st-gap">${bs.stations.slice(0, 6).map((s) => `
+        <div class="st-prow">
+          <div class="st-rank"><ha-icon icon="mdi:baby-face-outline"></ha-icon></div>
+          <div class="st-pmain">
+            <div class="st-pname">${this._escape(s.name)}</div>
+            <div class="st-bar"><span style="width:${Math.max(3, Math.round((s.seconds / max) * 100))}%"></span></div>
+            <div class="st-psub">${caT('{0} · {1} Alarme · {2} Ausfälle', caTalk(s.seconds), s.alarms, s.failures)}</div>
+          </div>
+        </div>`).join('')}</div>`;
   }
 
   _statsQuietHtml(st, callable) {
@@ -25714,6 +25745,40 @@ function caMsgStats(days, periodId, nowMs = Date.now()) {
     chats: [...chats.values()].sort((a, b) => b.total - a.total),
     modules,
     empty: total === 0,
+  };
+}
+
+// Baby monitor counter: {"2026-12-24": {"station": {name, seconds, starts, failures, alarms: {baby: 2}}}}
+function caBabyStats(days, periodId, nowMs = Date.now()) {
+  const period = CA_STATS_PERIODS.find((p) => p.id === periodId) || CA_STATS_PERIODS[1];
+  const today = new Date(nowMs);
+  const from = period.days
+    ? caDayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - period.days + 1)) : '';
+  const total = { seconds: 0, starts: 0, failures: 0, alarms: 0 };
+  const sounds = {};
+  const stations = new Map();
+  for (const [day, items] of Object.entries(days || {}).sort(([a], [b]) => a.localeCompare(b))) {
+    if (day < from) continue;
+    for (const [id, it] of Object.entries(items || {})) {
+      const s = stations.get(id) || { id, seconds: 0, starts: 0, failures: 0, alarms: 0 };
+      s.name = it.name || id;
+      let alarms = 0;
+      for (const [sound, n] of Object.entries(it.alarms || {})) {
+        sounds[sound] = (sounds[sound] || 0) + n;
+        alarms += n;
+      }
+      for (const [key, n] of [['seconds', it.seconds], ['starts', it.starts], ['failures', it.failures], ['alarms', alarms]]) {
+        s[key] += Number(n) || 0;
+        total[key] += Number(n) || 0;
+      }
+      stations.set(id, s);
+    }
+  }
+  return {
+    ...total,
+    sounds,
+    stations: [...stations.values()].sort((a, b) => b.seconds - a.seconds),
+    empty: stations.size === 0,
   };
 }
 
@@ -34440,6 +34505,12 @@ function caEnTexts() {
     'Im gewählten Zeitraum wurden keine Nachrichten gezählt. Gezählt wird ab dem Einschalten.': 'No messages were counted in the chosen period. Counting starts when it is turned on.',
     'Nachrichten{0}': 'Messages{0}',
     'Empfangen / gesendet': 'Received / sent',
+    'Babyphone und Geräuschwächter': 'Baby monitor and noise guard',
+    'Laufzeit': 'Running time',
+    'Gestartet': 'Starts',
+    'Alarme': 'Alarms',
+    'Ausfälle': 'Outages',
+    '{0} · {1} Alarme · {2} Ausfälle': '{0} · {1} alarms · {2} outages',
     '{0} empfangen · {1} gesendet': '{0} received · {1} sent',
     'Lange nicht gesprochen': 'Not talked for a long time',
     'Protokoll löschen?': 'Delete transcript?',

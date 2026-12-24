@@ -8,6 +8,7 @@ Household call log, statistics tab, optional messenger counter, mobile push noti
 * **Consistent across all devices:** The **Calls** tab uses the central history and follows the visibility you choose. The card imports old browser histories once (up to 200 entries).
 * **Retention & visibility:** Configure under *Configure → 🔒 Privacy & statistics → Call log & statistics* (default retention: **90 days**, `0` = keep forever; visibility: *Own calls only* or *All household calls* — administrators always see everything with a *Me / Household* toggle). **Everyone in the household always sees landline calls**, even with *Own calls only*.
 * **Statistics tab:** Talk time vs. previous period, call counts, missed calls, answer rate, top contacts ranking (with call button), daily/monthly charts, weekday × hour heatmap, call types, devices, records, and "not talked for a while" (> 14 days). Can be hidden per device in **⚙️ Settings**.
+* **Baby monitor and noise guard:** The tab shows running time, starts, alarms per sound and outages. They are always counted, even without the call log. Only counts, device ID and device name are stored, for as long as the call log. Administrators see all devices, others only baby monitors they started themselves or may currently view. **Delete all saved entries now** also removes these counters.
 
 ## 2. Messenger Counter & Statistics Sensors
 
