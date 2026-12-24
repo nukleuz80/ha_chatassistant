@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.10
+- Vorbereitung für den **Telefon-Türsteher** (ab ChatAssistant 1.1.0, ab Werk aus): Die App kann Anrufe, die niemand annimmt, an ChatAssistant übergeben. Ohne eingeschalteten Türsteher klingelt alles wie bisher.
+- Prepares the **phone doorman** (from ChatAssistant 1.1.0, off by default): the app can hand over calls nobody answers. While it is off, everything rings as before.
+
 ## 2026.12.9
 - Assist-Nebenstelle `*44`: Sprachdialog mit lokalem Assist und DTMF-Kurzbefehl (Sonnenstand per PIN), angepasste Optionstexte.
 
