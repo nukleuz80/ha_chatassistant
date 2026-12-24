@@ -30,7 +30,7 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_call_later
 
-from .const import DOMAIN
+from .const import DOMAIN, STATUS_CONNECTED, STATUS_IDLE
 from .flush_store import FlushableStore
 from .texts import home_text
 
@@ -425,16 +425,34 @@ class DoorSigns:
     def _announce(self, visit: Visit) -> None:
         if visit.state != RINGING:
             return
-        chosen = visit.sign.stations
         visit.rung = [
-            station.station_id
-            for station in self._manager._stations.values()
-            if self._manager._station_accepts_incoming(station)
-            and (not chosen or station.station_id in chosen)
+            station_id
+            for station_id in self._manager._stations
+            if self._rings_at(visit.sign, station_id)
         ]
         self._send(visit, visit.rung, "ringing", media=visit.media)
         self._fire(visit, "ring")
         self._manager.push.door_sign_ringing(visit.id, visit.sign.name, set(visit.rung))
+
+    def _rings_at(self, sign: DoorSign, station_id: str) -> bool:
+        station = self._manager.get_station(station_id)
+        return (
+            station is not None
+            and self._manager._station_accepts_incoming(station)
+            and (not sign.stations or station_id in sign.stations)
+        )
+
+    @callback
+    def replay(self, station_id: str) -> None:
+        """A card opened after the ring, for example from the push."""
+        for visit in self.visits.values():
+            self._advance(visit)
+            if visit.state == RINGING and not visit.silent and (
+                station_id in visit.rung or self._rings_at(visit.sign, station_id)
+            ) and station_id not in visit.declined:
+                if station_id not in visit.rung:
+                    visit.rung.append(station_id)
+                self._send(visit, [station_id], "ringing", media=visit.media)
 
     def _send(self, visit: Visit, stations: Iterable[str], action: str, **data: Any) -> None:
         for station_id in stations:
@@ -462,7 +480,9 @@ class DoorSigns:
             out += [urls] if isinstance(urls, str) else [str(url) for url in urls]
         return out
 
-    def _turn(self) -> bool:
+    @property
+    def relay_only(self) -> bool:
+        """With a TURN server the station never shows its own address."""
         return any(url.startswith(("turn:", "turns:")) for url in self._ice_urls())
 
     @callback
@@ -475,14 +495,30 @@ class DoorSigns:
         if visit.state != RINGING or station_id not in visit.rung:
             return None
         visit.state, visit.station, visit.answered = ACCEPTED, station_id, time.time()
+        self._occupy(station_id, True)
         self._send(visit, (s for s in visit.rung if s != station_id), "claimed")
         self._manager.push.door_sign_done(visit.id)
         self._fire(visit, "answered")
         return {
             "media": visit.media,
-            "relay_only": self._turn(),
+            "relay_only": self.relay_only,
             "ice_servers": self._manager.get_ice_servers(),
         }
+
+    def _occupy(self, station_id: str, busy: bool) -> None:
+        """Other callers find the station busy while it talks to the visitor."""
+        station = self._manager.get_station(station_id)
+        if station is None:
+            return
+        if busy:
+            station.status = STATUS_CONNECTED
+        elif (
+            station.status == STATUS_CONNECTED
+            and station.current_peer_id is None
+            and station.conference_id is None
+        ):
+            station.status = STATUS_IDLE
+        self._manager.broadcast_station_list()
 
     @callback
     def offer(self, station_id: str, visit_id: str, sdp: str) -> str | None:
@@ -490,7 +526,7 @@ class DoorSigns:
         visit = self.visits.get(visit_id)
         if visit is None or visit.state != ACCEPTED or visit.station != station_id:
             return "gone"
-        relay_only = self._turn()
+        relay_only = self.relay_only
         clean = private_sdp(sdp, relay_only)
         if clean is None:
             # Never fall back to the own addresses when a relay is set up.
@@ -568,6 +604,8 @@ class DoorSigns:
         visit.offer = None
         if visit.silent:
             return
+        if visit.station:
+            self._occupy(visit.station, False)
         self._send(visit, [visit.station] if visit.station else visit.rung, "ended")
         self._manager.push.door_sign_done(visit.id)
         if visit.answered is None:

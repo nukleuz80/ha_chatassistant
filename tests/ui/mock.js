@@ -788,6 +788,7 @@ window.uiMock = {
   cameraCommands,
   reactionCommands,
   reactionPolls,
+  emit,
   emitReactions,
   typingCommands,
   editCommands,

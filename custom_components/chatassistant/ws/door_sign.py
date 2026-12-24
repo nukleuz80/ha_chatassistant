@@ -19,13 +19,16 @@ from homeassistant.helpers import config_validation as cv
 from ..door_sign import MAX_NAME, MAX_SDP, DoorSign
 from ..door_view import DOOR_URL
 from ..error_text import async_error_text
+from ..friends import clean_url, invite_qr
 from .common import _get_manager, _require_station
 
 
-def _sign(sign: DoorSign) -> dict[str, Any]:
+def _sign(hass: HomeAssistant, sign: DoorSign) -> dict[str, Any]:
     data = asdict(sign)
-    code = data.pop("code")
-    return {**data, "path": f"{DOOR_URL}/{code}"}
+    path = f"{DOOR_URL}/{data.pop('code')}"
+    base = clean_url(_get_manager(hass).get_my_nabu_url())
+    url = f"{base}{path}" if base else ""
+    return {**data, "path": path, "url": url, "qr": invite_qr(url) if url else None}
 
 
 @ws_decorators.websocket_command({vol.Required("type"): "chatassistant/door_sign/list"})
@@ -35,8 +38,14 @@ def ws_door_sign_list(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Signs with the address for their QR code."""
-    signs = _get_manager(hass).door_signs.signs.values()
-    connection.send_result(msg["id"], {"signs": [_sign(sign) for sign in signs]})
+    signs = _get_manager(hass).door_signs
+    connection.send_result(
+        msg["id"],
+        {
+            "signs": [_sign(hass, sign) for sign in signs.signs.values()],
+            "relay_only": signs.relay_only,
+        },
+    )
 
 
 @ws_decorators.websocket_command(
@@ -71,7 +80,7 @@ async def ws_door_sign_save(
             msg["id"], str(err.translation_key), await async_error_text(hass, err)
         )
         return
-    connection.send_result(msg["id"], _sign(sign))
+    connection.send_result(msg["id"], _sign(hass, sign))
 
 
 @ws_decorators.websocket_command(
@@ -95,7 +104,7 @@ async def ws_door_sign_change(
         await signs.async_delete_sign(msg["sign_id"])
         connection.send_result(msg["id"], {})
         return
-    connection.send_result(msg["id"], _sign(await signs.async_rotate(msg["sign_id"])))
+    connection.send_result(msg["id"], _sign(hass, await signs.async_rotate(msg["sign_id"])))
 
 
 @ws_decorators.websocket_command(

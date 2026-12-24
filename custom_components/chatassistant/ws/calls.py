@@ -326,6 +326,7 @@ async def ws_subscribe_events(
     _send_screen_share_settings(hass, manager, station_id)
     for doorbell in manager.doorbell_payloads(station_id):
         manager.send_to_station(station_id, doorbell)
+    manager.door_signs.replay(station_id)
 
 
 def _camera_profiles(

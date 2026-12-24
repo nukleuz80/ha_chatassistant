@@ -24,6 +24,7 @@ const files = new Map([
     '../../custom_components/chatassistant/cards/xplora-chat.js', 'text/javascript; charset=utf-8',
   ]],
   ['/chatassistant_card/jsqr.min.js', ['../../custom_components/chatassistant/cards/jsqr.min.js', 'text/javascript; charset=utf-8']],
+  ['/chatassistant_card/door-sign.mjs', ['../../custom_components/chatassistant/cards/door-sign.mjs', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/icon.svg', ['../../custom_components/chatassistant/cards/icon.svg', 'image/svg+xml']],
 ]);
 const themes = ['light', 'dark'];
@@ -4367,4 +4368,61 @@ test('Auch Admins sehen keine Meldelinks in Protokollen und Anruflisten', async 
   await page.click(inCard('[id="cam:demo_front"]'));
   await page.click(inCard('#cameraHistoryTitle'));
   await check('.ca-camera-events td');
+});
+
+test('QR-Klingel klingelt in der Karte, lässt sich einrichten und zeigt Nachrichten', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile, 'report-logs');
+  await page.$eval(card, el => {
+    const callWS = el._hass.callWS.bind(el._hass);
+    window.doorCalls = [];
+    el._hass.callWS = async (msg) => {
+      if (!msg.type.startsWith('chatassistant/door_sign/')) return callWS(msg);
+      window.doorCalls.push(msg);
+      if (msg.type.endsWith('/messages')) return { messages: [{ id: 'm', sign_name: 'Haustür', created: 1767225600, text: 'Paket steht nebenan', voice: false }] };
+      return { signs: [], relay_only: false };
+    };
+    el._rt.state._hass = el._hass;
+  });
+  const says = (text) => page.waitForFunction((value) => [...document.querySelectorAll('body > div')].some((el) => el.shadowRoot?.textContent.includes(value)), {}, text);
+  const press = (text) => page.evaluate((value) => {
+    [...document.querySelectorAll('body > div')].flatMap((el) => [...(el.shadowRoot?.querySelectorAll('button') || [])])
+      .find((button) => button.textContent === value).click();
+  }, text);
+  const ring = (action, id) => page.evaluate((event) => window.uiMock.emit(event), { event_type: 'door_sign', action, visit_id: id, name: 'Haustür', media: 'audio' });
+  await ring('ringing', 'a');
+  await says('Jemand klingelt per QR-Code');
+  await press('Ablehnen');
+  await page.waitForFunction(() => window.doorCalls.some((msg) => msg.action === 'end' && msg.visit_id === 'a' && msg.station_id));
+  await ring('ringing', 'b');
+  await says('Jemand klingelt per QR-Code');
+  await ring('ended', 'b');
+  await page.waitForFunction(() => ![...document.querySelectorAll('body > div')].some((el) => el.shadowRoot?.textContent.includes('Jemand klingelt')));
+  // Busy with a visitor: no second call from this device
+  const started = await page.$eval(card, async (el) => {
+    el._rt.doorSign.visit = { accepted: true };
+    await el._startCall('other', 'Other', 'audio');
+    const call = el._call;
+    el._rt.doorSign.visit = null;
+    return Boolean(call);
+  });
+  assert.equal(started, false);
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="door"]'));
+  await page.click(inCard('#btnDoorSigns'));
+  await says('Neues Schild');
+  await press('Schließen');
+  await page.click(inCard('#tabHistory'));
+  await page.$eval(card, el => {
+    el._callLog = { enabled: true, records: [{
+      id: 'r', kind: 'door_sign', started: 1767225600, ended: 1767225660, answered: null, status: 'missed',
+      participants: [{ id: 'ext:door_sign', name: 'Haustür', remote: true }],
+    }] };
+    el._updateView();
+  });
+  await page.waitForSelector(inCard('.history-item'));
+  await page.click(inCard('#btnDoorMessages'));
+  await says('Paket steht nebenan');
 });
