@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import puppeteer from 'puppeteer';
 
 const html = await readFile(new URL('../../custom_components/chatassistant/door_page/index.html', import.meta.url), 'utf8');
+const module = await readFile(new URL('../../custom_components/chatassistant/cards/door-sign.mjs', import.meta.url), 'utf8');
 const state = {};
 let server;
 let base;
@@ -18,7 +19,8 @@ before(async () => {
   server = createServer(async (req, res) => {
     const body = await read(req);
     if (req.method === 'GET') {
-      if (req.url === '/station') { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html>'); return; }
+      if (req.url === '/door-sign.mjs') { res.setHeader('Content-Type', 'text/javascript'); res.end(module); return; }
+      if (req.url === '/station') { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><meta name="viewport" content="width=device-width">'); return; }
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'nonce-n'; style-src 'nonce-n'; connect-src 'self'; media-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
       res.end(html.replaceAll('{{nonce}}', 'n').replaceAll('{{name}}', 'Haustür'));
@@ -133,4 +135,127 @@ test('without a microphone ringing still works', async () => {
   assert.equal(state.media, 'none');
   assert.match(await page.$eval('#hint', (el) => el.textContent), /Kein Mikrofon/);
   await page.close();
+});
+
+// The card's half of the call, with the real module and the real page
+async function station(german = true) {
+  const page = await browser.newPage();
+  page.problems = [];
+  page.on('pageerror', (err) => page.problems.push(err.message));
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await page.goto(`${base}/station`);
+  await page.evaluate(async (de) => {
+    const module = window.module = await import('/door-sign.mjs');
+    window.sent = [];
+    window.rings = [];
+    window.answers = {};
+    window.hass = {
+      user: { is_admin: true }, locale: { language: 'en' },
+      callWS: async (msg) => {
+        window.sent.push(msg);
+        const answer = window.answers[msg.action] || window.answers[msg.type.split('/').pop()];
+        if (answer?.error) throw answer.error;
+        return answer || {};
+      },
+    };
+    window.door = new module.DoorSignCalls({
+      hass: () => window.hass, stationId: () => 'tablet', german: () => de, blocked: () => false,
+      ring: (on) => window.rings.push(on), media: (video) => navigator.mediaDevices.getUserMedia({ audio: true, video }),
+    });
+  }, german);
+  return page;
+}
+const inside = (selector) => `body > div >>> ${selector}`;
+const press = async (page, text) => {
+  const buttons = await page.$$(inside('button'));
+  for (const button of buttons) if (await button.evaluate((el) => el.textContent) === text) { await button.evaluate((el) => el.click()); return; }
+  assert.fail(`no button ${text}`);
+};
+const says = (page, text) => page.waitForFunction((value) => [...document.querySelectorAll('body > div')].some((el) => el.shadowRoot?.textContent.includes(value)), { timeout: 15000 }, text);
+const shot = async (page, name) => { if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/${name}.png` }); };
+
+test('card and visitor page talk to each other', async () => {
+  const page = await open();
+  const card = await station();
+  await page.click('#ring');
+  await status(page, 'Es klingelt');
+  await card.evaluate(() => {
+    window.answers.accept = { media: 'video', relay_only: false, ice_servers: [] };
+    window.door.handle({ action: 'ringing', visit_id: 'v', name: '<b>Haustür</b>', media: 'video' });
+  });
+  await says(card, '<b>Haustür</b>');
+  await shot(card, 'card-ring');
+  await press(card, 'Annehmen');
+  await card.waitForFunction(() => window.sent.some((msg) => msg.action === 'offer'), { timeout: 15000 });
+  state.poll = { state: 'offered', stun: [], sdp: await card.evaluate(() => window.sent.find((msg) => msg.action === 'offer').sdp) };
+  while (!state.answer) await new Promise((r) => { setTimeout(r, 100); });
+  await card.evaluate((sdp) => window.door.handle({ action: 'answer', visit_id: 'v', sdp }), state.answer);
+  await says(card, 'Verbunden');
+  await status(page, 'Verbunden');
+  await card.waitForFunction(() => window.door.visit.video.videoWidth > 0 && !window.door.visit.video.hidden, { timeout: 10000 });
+  await shot(card, 'card-talk');
+  await press(card, 'Mikrofon aus');
+  assert.equal(await card.evaluate(() => window.door.visit.stream.getAudioTracks()[0].enabled), false);
+  assert.equal(await card.evaluate(() => window.door.visit.video.srcObject.active), true);
+  await card.evaluate(() => window.door.handle({ action: 'ended', visit_id: 'v' }));
+  await says(card, 'nicht mehr da');
+  assert.deepEqual(await card.evaluate(() => window.rings), [true, false, false]);
+  assert.deepEqual([...card.problems, ...page.problems], []);
+  await card.close();
+  await page.close();
+});
+
+test('without a reachable relay nothing is revealed', async () => {
+  const card = await station();
+  await card.evaluate(() => {
+    window.answers.accept = { media: 'audio', relay_only: true, ice_servers: [{ urls: 'turn:127.0.0.1:9', username: 'u', credential: 'c' }] };
+    window.answers.offer = { error: { code: 'relay_unreachable' } };
+    window.door.handle({ action: 'ringing', visit_id: 'v', name: 'Haustür', media: 'audio' });
+  });
+  await press(card, 'Annehmen');
+  await says(card, 'TURN-Server ist nicht erreichbar');
+  assert.doesNotMatch(await card.evaluate(() => window.sent.find((msg) => msg.action === 'offer').sdp), /a=candidate/);
+  await card.close();
+});
+
+test('administrator creates a sign and reads messages', async () => {
+  const card = await station(false);
+  await card.evaluate(() => {
+    const qr = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="90" height="90"><path d="M10 10h30v30h-30zM50 50h30v30h-30z"/></svg>')}`;
+    window.sign = { id: 's', name: 'Front door', stations: [], paused: false, url: 'https://home.example/api/chatassistant/door/x', qr };
+    window.answers.list = { signs: [], relay_only: false };
+    window.answers.sign_path = { path: '/voice' };
+    window.answers.messages = { messages: [{ id: 'm', sign_name: 'Front door', created: 1798127192, text: '<img src=x>', voice: false }, { id: 'n', sign_name: 'Front door', created: 1798127100, text: '', voice: true }] };
+    return window.module.openSigns({ hass: () => window.hass, german: false, stations: () => [{ station_id: 'tablet', name: 'Hall' }] });
+  });
+  await press(card, 'New sign');
+  await says(card, 'two-factor authentication');
+  const disabled = () => card.$$eval(inside('button.main'), (buttons) => buttons.map((button) => button.disabled));
+  await card.type(inside('input[type=text]'), 'Front door');
+  assert.deepEqual(await disabled(), [true]);
+  await shot(card, 'card-setup');
+  await card.click(inside('input[type=checkbox]:not([hidden] *)'));
+  assert.deepEqual(await disabled(), [false]);
+  await card.evaluate(() => { window.answers.list.signs = [window.sign]; });
+  await press(card, 'Create sign');
+  await says(card, 'Print');
+  const saved = await card.evaluate(() => window.sent.find((msg) => msg.type.endsWith('/save')));
+  assert.deepEqual([saved.accept_public, saved.name, saved.stations], [true, 'Front door', []]);
+  await shot(card, 'card-sign');
+  assert.ok(await card.evaluate(async () => (await window.module.signPng(window.sign, window.module.TEXTS.en)).size) > 1000);
+  await press(card, 'New code');
+  await says(card, 'All printed signs stop working');
+  assert.ok(!await card.evaluate(() => window.sent.some((msg) => msg.type.endsWith('/change'))));
+  await press(card, 'Yes');
+  await card.waitForFunction(() => window.sent.some((msg) => msg.action === 'new_code'));
+  await card.evaluate(() => {
+    const frame = window.module.printSign(window.sign, window.module.TEXTS.en);
+    frame.contentWindow.print = () => { window.printed = frame.contentDocument.body.textContent; };
+  });
+  await card.waitForFunction(() => window.printed);
+  await press(card, 'Messages at the door');
+  await says(card, '<img src=x>');
+  await shot(card, 'card-messages');
+  assert.deepEqual(card.problems, []);
+  await card.close();
 });

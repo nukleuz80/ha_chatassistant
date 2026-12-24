@@ -79,6 +79,28 @@ A profile can notify phones with the Home Assistant app. The push arrives even w
 > [!NOTE]
 > 🌍 Leaves your home: the push goes through Apple or Google. To leave names out: *Privacy → Anonymize Echo announcements & push notifications*.
 
+## QR doorbell: ring without a doorbell
+
+You put up a sign with a QR code. Visitors scan it with their phone camera and ring without an app or account, with or without video. If nobody answers they can write or record a short message. The feature is off by default, and you do not need a doorbell for it.
+
+> [!IMPORTANT]
+> 🌍 The QR code contains the internet address of your Home Assistant. Whoever scans it can also find the login page. Turn on **two-factor authentication** for all accounts first (*Profile → Security*). A photo of the sign is enough to ring from anywhere.
+
+**Create a sign** (administrators only):
+
+1. Home Assistant must be reachable from the internet, preferably via `https`. Without `https` phones do not allow microphone and camera.
+2. In the card open **Settings → Doorbell → QR doorbell → Set up**.
+3. Enter a name strangers may see and choose which devices ring.
+4. Read and confirm the notes, then tap **Create sign**. You can print it or save it as a picture.
+
+**When it rings:** the card shows the name of the sign with **Accept**, **Accept with video** and **Decline**. Phones get a push if you have set up [push for calls](Call-Log-Statistics-and-Push). The "Doorbell" permission of the device applies. Do not disturb and quiet mode work as usual. There is no button to open the door on purpose, because the visitor can be anywhere.
+
+**What visitors learn:** only the name on the sign. Nobody at home, declined and do not disturb all look the same to them. If you accept, they can see your public IP address. With your own TURN server they only see that server's address.
+
+**Messages** are in the *Calls* tab under **Messages at the door** as soon as a visit is listed there, and for administrators always in the QR doorbell window. They are kept as long as the call log.
+
+**If somebody is a nuisance:** **Pause** switches the sign off for a while. **New code** makes all printed signs invalid at once, then you print again. Each sign allows 10 rings per hour. When the limit is reached you get a notice in Home Assistant.
+
 ## Event for automations
 
 Every accepted ring fires `chatassistant_doorbell_event` (`profile_id`, `profile_name`, `ring_entity`, `camera_entity` …), see [Services & Events](Services-and-Events#chatassistant_doorbell_event).

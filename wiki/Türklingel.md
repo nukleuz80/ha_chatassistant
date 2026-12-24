@@ -82,6 +82,28 @@ Ein Profil kann Handys mit der Home-Assistant-App benachrichtigen. Die Push komm
 > [!NOTE]
 > 🌍 Verlässt das Haus: Die Push läuft über Apple bzw. Google. Ohne Namen in der Nachricht: *Datenschutz → Echo-Ansagen & Push-Nachrichten anonymisieren*.
 
+## QR-Klingel: klingeln ohne Klingel
+
+Du hängst ein Schild mit QR-Code auf. Besucher scannen es mit der Handykamera und klingeln ohne App und Konto, mit oder ohne Bild. Antwortet niemand, können sie eine kurze Nachricht schreiben oder aufsprechen. Ab Werk ist die Funktion aus, eine Türklingel brauchst du dafür nicht.
+
+> [!IMPORTANT]
+> 🌍 Der QR-Code enthält die Internetadresse deines Home Assistant. Wer ihn scannt, findet damit auch die Anmeldeseite. Schalte vorher für alle Konten die **Zwei-Faktor-Anmeldung** ein (*Profil → Sicherheit*). Ein Foto des Schilds reicht, um von überall zu klingeln.
+
+**Schild erstellen** (nur Administratoren):
+
+1. Home Assistant muss aus dem Internet erreichbar sein, am besten über `https`. Ohne `https` geben Handys Mikrofon und Kamera nicht frei.
+2. Öffne in der Karte **Einstellungen → Türklingel → QR-Klingel → Einrichten**.
+3. Gib einen Namen ein, den Fremde sehen dürfen, und wähle, welche Geräte klingeln.
+4. Lies die Hinweise, bestätige sie und tippe auf **Schild erstellen**. Danach kannst du es drucken oder als Bild speichern.
+
+**Wenn es klingelt:** Die Karte zeigt den Namen des Schilds mit **Annehmen**, **Mit Bild annehmen** und **Ablehnen**. Handys bekommen eine Push, wenn du [Push für Anrufe](Anrufbuch-Statistik-und-Push) eingerichtet hast. Es gilt die Freigabe „Türklingel“ des Geräts. „Nicht stören“ und Lautlos wirken wie sonst auch. Einen Knopf zum Türöffnen gibt es hier bewusst nicht, denn der Besucher kann überall sein.
+
+**Was Besucher erfahren:** nur den Namen auf dem Schild. Ob niemand da ist, jemand ablehnt oder „Nicht stören“ an ist, sieht für sie gleich aus. Nimmst du an, können sie deine öffentliche IP-Adresse sehen. Mit einem eigenen TURN-Server sehen sie nur dessen Adresse.
+
+**Nachrichten** findest du im Reiter *Anrufe* unter **Nachrichten an der Tür**, sobald dort ein Besuch steht, und für Administratoren immer im Fenster der QR-Klingel. Sie werden so lange aufbewahrt wie das Anrufbuch.
+
+**Wenn jemand stört:** **Pausieren** schaltet das Schild vorübergehend ab. **Neuer Code** macht alle gedruckten Schilder sofort ungültig, danach druckst du neu. Pro Schild sind 10 Klingelversuche in der Stunde möglich. Ist die Grenze erreicht, bekommst du einen Hinweis in Home Assistant.
+
 ## Ereignis für Automationen
 
 Jedes angenommene Klingeln löst `chatassistant_doorbell_event` aus (`profile_id`, `profile_name`, `ring_entity`, `camera_entity` …), siehe [Dienste & Ereignisse](Dienste-und-Ereignisse#chatassistant_doorbell_event).

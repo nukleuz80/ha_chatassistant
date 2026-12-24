@@ -7134,7 +7134,7 @@ class CaStationTabs {
     const ring = this.ring;
     if (!Number.isFinite(expires) || expires <= Date.now() || (ringId
       ? ringId !== ring?.id || ring.kind === 'phone' || ring.call?.is_room
-      : this.rt.hasActiveSession() || ring)) return;
+      : this.rt.hasActiveSession() || this.rt.doorSign?.visit || ring)) return;
     // Queued Web Locks requests are FIFO. Reserve the next turn for the
     // requesting tab, so other waiters skip it instead of registering.
     const reservation = `${sender} ${expires}`;
@@ -7249,6 +7249,33 @@ class ChatAssistantRuntime {
     // A page without a card never hands over new HA state (v2.55.1).
     this.refreshGlobalHass();
     if (this.dock) this.dock.showDoorbell({ ...event, received_at: Date.now() });
+  }
+
+  /** A visitor without an account rings by QR code. */
+  async handleDoorSign(event) {
+    // While the module loads, later events wait behind the ring in order.
+    if (!this.doorSign && !this._doorSignLoading && event.action !== 'ringing') return;
+    this._doorSignLoading ??= caDoorSign().then(({ DoorSignCalls }) => {
+      this.doorSign = new DoorSignCalls({
+        hass: () => this.state._hass,
+        stationId: () => this.state._stationId,
+        german: caIsGerman,
+        blocked: () => this._shuttingDown || this.hasActiveSession() || this.state._isDnd || !this.allowsIncoming('doorbell'),
+        ring: (on) => {
+          if (!on) this.state._audioSynth?.stop();
+          else if (!this.state._quiet) {
+            this.engine._initCallModules();
+            this.engine._playIncomingRing('call');
+          }
+        },
+        media: caDoorSignMedia,
+      });
+    }).catch((err) => {
+      this._doorSignLoading = null;
+      console.warn('[ChatAssistant] QR doorbell could not be loaded:', err?.name);
+    });
+    await this._doorSignLoading;
+    this.doorSign?.handle(event);
   }
 
   transferDoorbellToCamera(card, profileId) {
@@ -7652,7 +7679,7 @@ class ChatAssistantRuntime {
   syncDock(immediate = false) {
     if (!this.dock?.isConnected || this._stoppingGlobal) return;
     if (immediate) clearTimeout(this._dockTimer);
-    if (this.booted && !this.hasActiveSession() && !this._needsStation()) {
+    if (this.booted && !this.hasActiveSession() && !this.doorSign?.active && !this._needsStation()) {
       this._keepCardStation = false;
       this._stoppingGlobal = true;
       const tabs = this.tabs;
@@ -7715,6 +7742,7 @@ class ChatAssistantRuntime {
   shutdownOnTabClose() {
     if (this._shuttingDown) return;
     this._shuttingDown = true;
+    if (this.doorSign?.active) this.doorSign.hangup();
     const tabs = this.tabs;
     this.tabs = null;
     tabs?.stop();
@@ -10169,6 +10197,25 @@ function caPlaybackSession(on) {
 function caCapture(constraints) {
   if (constraints.audio) caPlaybackSession(false);
   return navigator.mediaDevices.getUserMedia(constraints);
+}
+
+function caDoorSign() {
+  return import(`/chatassistant_card/door-sign.mjs?v=${encodeURIComponent(CA_VERSION)}`);
+}
+
+/** Microphone, and camera if wanted, of the chosen devices for a QR doorbell visit. */
+async function caDoorSignMedia(video) {
+  const pick = async (kind) => {
+    const { id } = await caResolveDevice(kind);
+    return id ? { deviceId: { ideal: id } } : {};
+  };
+  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...await pick('audioinput') };
+  if (video) {
+    try {
+      return await caCapture({ audio, video: { facingMode: 'user', ...await pick('videoinput') } });
+    } catch { /* sound only */ }
+  }
+  return caCapture({ audio });
 }
 
 async function caMonitorDescription(pc, description) {
@@ -14322,6 +14369,10 @@ class ChatAssistantCard extends HTMLElement {
         }
         break;
 
+      case 'door_sign':
+        void this._rt?.handleDoorSign(event);
+        break;
+
       case 'doorbell_incoming':
         if (this._rt) {
           this._rt.showDoorbell(event);
@@ -14593,6 +14644,10 @@ class ChatAssistantCard extends HTMLElement {
 
   async _startCall(targetId, targetName, callMode) {
     if (this._call) return;
+    if (this._rt?.doorSign?.active) {
+      caToast(this.shadowRoot, caT('Beende zuerst das Gespräch an der QR-Klingel.'), 'info');
+      return;
+    }
     this._initCallModules();
     const tabs = this._rt?.tabs;
     if (tabs && !tabs.leader && !await tabs.take()) return;
@@ -14650,7 +14705,7 @@ class ChatAssistantCard extends HTMLElement {
       // These offers can reach multiple stations. A reject can affect the shared call.
       return;
     }
-    if (this._call || !allowed) {
+    if (this._call || this._rt?.doorSign?.active || !allowed) {
       if (event.is_room) {
         this._roomClient?.sendSignal('REJECT', { reason: 'busy' });
       } else if (this._signaling) {
@@ -23658,6 +23713,18 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   // Collect only safe metadata while rendering, in the same order as the buttons.
+  async _openDoorSign(view) {
+    try {
+      (await caDoorSign())[view]({
+        hass: () => this._hass,
+        german: caIsGerman(),
+        stations: () => [{ station_id: this._stationId, name: this._stationName }, ...this._stations.filter((s) => !s.is_remote)],
+      });
+    } catch {
+      caToast(this.shadowRoot, caT('Die QR-Klingel konnte nicht geladen werden.'), 'error');
+    }
+  }
+
   _historyTabHtml() {
     const server = Boolean(this._callLog && this._callLog.enabled);
     // A long call log costs seconds on a phone; show it in steps (D9)
@@ -23668,6 +23735,7 @@ class ChatAssistantCard extends HTMLElement {
     const more = all.length > shown;
     const title = server ? (this._callLog.everything ? caT('Anrufe im Haushalt') : caT('Deine Anrufe auf allen Geräten')) : caT('Anrufe auf diesem Gerät');
     return `
+      ${all.some((h) => h.doorSign) ? `<button type="button" class="ca-link" id="btnDoorMessages"><ha-icon class="ca-i" icon="mdi:message-text-outline"></ha-icon> ${caT('Nachrichten an der Tür')}</button>` : ''}
       <div class="ca-section-title"><span>${title}</span>${count && !server ? `<button class="ca-link" id="btnClearHistory">${caT('Leeren')}</button>` : ''}</div>
       <div class="station-list">
             ${count === 0 ? `
@@ -23697,7 +23765,7 @@ class ChatAssistantCard extends HTMLElement {
                         </div>
                       ` : `
                         <div class="history-icon-circle ${h.mode}">
-                          <ha-icon icon="${h.conference ? 'mdi:account-group' : (h.phone ? 'mdi:phone-classic' : (h.mode === 'video' ? 'mdi:video' : 'mdi:microphone'))}"></ha-icon>
+                          <ha-icon icon="${h.conference ? 'mdi:account-group' : h.doorSign ? 'mdi:qrcode' : (h.phone ? 'mdi:phone-classic' : (h.mode === 'video' ? 'mdi:video' : 'mdi:microphone'))}"></ha-icon>
                         </div>
                       `}
                       <div class="hist-text">
@@ -23802,6 +23870,13 @@ class ChatAssistantCard extends HTMLElement {
       ${this._hass?.user?.is_admin ? panel('door', `
         <h3>${caT('Türassistent')} ${caExperimentalBadge()}</h3>
         <div id="doorStatus" role="status"></div>
+        <div class="ca-set-group">
+          <div class="ca-set-row">
+            <ha-icon icon="mdi:qrcode"></ha-icon>
+            <div class="ca-set-text"><div>${caT('QR-Klingel')}</div><small>${caT('Besucher scannen ein Schild und klingeln ohne App und Konto')}</small></div>
+            <button type="button" class="chip-btn" id="btnDoorSigns">${caT('Einrichten')}</button>
+          </div>
+        </div>
       `) : ''}
       ${panel('device', `
       <div class="ca-set-group">
@@ -25194,6 +25269,8 @@ class ChatAssistantCard extends HTMLElement {
         };
       }
 
+      const btnDoorMessages = this.shadowRoot.getElementById('btnDoorMessages');
+      if (btnDoorMessages) btnDoorMessages.onclick = () => this._openDoorSign('openMessages');
       const btnMore = this.shadowRoot.getElementById('btnHistoryMore');
       if (btnMore) {
         btnMore.onclick = () => {
@@ -25478,6 +25555,8 @@ class ChatAssistantCard extends HTMLElement {
           doorStatus.removeAttribute('aria-busy');
         }
       };
+      const doorSigns = this.shadowRoot.getElementById('btnDoorSigns');
+      if (doorSigns) doorSigns.onclick = () => this._openDoorSign('openSigns');
       if (doorStatus && !doorStatus.closest('.ca-set-panel').hidden) void refreshDoorStatus();
       const subtabs = [...this.shadowRoot.querySelectorAll('[data-set-tab]')];
       const showSetTab = (id, focus = false) => {
@@ -26111,6 +26190,7 @@ function caCallView(record, me) {
     mode: record.kind === 'conference' ? 'video' : (record.mode || 'audio'),
     conference: record.kind === 'conference',
     phone: record.kind === 'phone',
+    doorSign: record.kind === 'door_sign',
     status,
     duration: Math.round(talk),
     outgoing,
@@ -34649,6 +34729,11 @@ function caEnTexts() {
     'Leitung auswählen': 'Choose line',
     ' · {0} Kontakte': ' · {0} contacts',
     'Telefonbuch aktualisieren': 'Refresh phone book',
+    'QR-Klingel': 'QR doorbell',
+    'Besucher scannen ein Schild und klingeln ohne App und Konto': 'Visitors scan a sign and ring without an app or account',
+    'Beende zuerst das Gespräch an der QR-Klingel.': 'End the QR doorbell call first.',
+    'Die QR-Klingel konnte nicht geladen werden.': 'The QR doorbell could not be loaded.',
+    'Nachrichten an der Tür': 'Messages at the door',
     'Nummer oder Name': 'Number or name',
     'Nummer': 'Number',
     'Telefonnummer oder Name aus dem Telefonbuch': 'Phone number or name from the phone book',

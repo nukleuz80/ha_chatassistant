@@ -208,6 +208,12 @@ async def test_answered_call(
     assert (await call(second, "accept"))["error"]["code"] == "gone"
     assert await visitor.state() == "ringing"
     assert (await call(second, "offer", sdp=SDP))["error"]["code"] == "gone"
+    # Busy for everybody else while it talks to the visitor
+    assert manager.get_station("first").status == "connected"
+    busy = await second.cmd(
+        "chatassistant/call_offer", caller_id="second", target_id="first", sdp=SDP
+    )
+    assert not busy["success"]
     assert (await call(first, "offer", sdp=SDP))["success"]
     _status, offered = await visitor.post("poll")
     assert offered["state"] == "offered"
@@ -223,6 +229,7 @@ async def test_answered_call(
     clock.tick(5)
     await call(first, "end")
     assert await visitor.state() == "ended"
+    assert manager.get_station("first").status == "idle"
     record = manager.call_log.records(None, None, False)[0]
     assert (record["kind"], record["status"], record["talk_s"]) == ("door_sign", "answered", 5)
     # Nothing a door opener could hang on to, no code and no address
@@ -398,7 +405,11 @@ async def test_settings_are_for_admins(
     sign = (await admin.cmd("chatassistant/door_sign/save", accept_public=True, **save))["result"]
     assert sign["path"].startswith("/api/chatassistant/door/") and "code" not in sign
     listed = (await admin.cmd("chatassistant/door_sign/list"))["result"]["signs"]
-    assert listed == [sign]
+    assert listed == [sign] and sign["url"] == "" and sign["qr"] is None
+    signs._manager.my_nabu_url = "https://home.example/"
+    listed = (await admin.cmd("chatassistant/door_sign/list"))["result"]["signs"][0]
+    assert listed["url"] == f"https://home.example{sign['path']}"
+    assert listed["qr"].startswith("data:image/svg")
     empty = await admin.cmd("chatassistant/door_sign/save", accept_public=True, name=" ")
     assert empty["error"]["code"] == "door_sign_name"
     for number in range(4):
@@ -509,3 +520,25 @@ async def test_odd_storage_does_not_stop_the_integration(
     signs = entry.runtime_data.session_manager.door_signs
     assert list(signs.signs) == ["a"] and signs.by_code("A" * 22)
     assert [m.text for m in signs.messages] == ["Hi"]
+
+
+async def test_card_opened_after_the_ring_still_rings(
+    hass: HomeAssistant, hass_ws_client: Any, hass_client_no_auth: Any, signs: Any
+) -> None:
+    """The push opens the card, the card then has to show the visitor."""
+    sign = await _sign(signs, stations=["phone"])
+    visitor = Visitor(await hass_client_no_auth(), sign.code)
+    await visitor.ring()
+    await hass.async_block_till_done()
+    other = await _card(hass_ws_client, "tablet", "Tablet")
+    phone = await _card(hass_ws_client, "phone", "Phone")
+    await other.drain()
+    await phone.drain()
+    assert not other.of("door_sign")
+    ring = phone.of("door_sign")[0]
+    assert ring["action"] == "ringing"
+    accepted = await phone.cmd(
+        "chatassistant/door_sign/call", station_id="phone",
+        visit_id=ring["visit_id"], action="accept",
+    )
+    assert accepted["success"]
