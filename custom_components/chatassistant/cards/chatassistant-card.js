@@ -1638,6 +1638,91 @@ const CA_SIDEBAR_PATH_KEY = 'chatassistant_sidebar_path';
 const CA_CHAT_UNREAD_KEY = 'chatassistant_chat_unread';
 
 /**
+ * Signed URLs of one HA connection. HA signs with a new key after every
+ * restart and counts requests with an old URL as failed logins, so nothing
+ * signed before a disconnect may be used again.
+ */
+class CaSignedUrls {
+  constructor(connection) {
+    this._connection = connection;
+    this._urls = new Map();
+    this._watchers = new Set();
+    this._waiting = [];
+    this._run = 0;
+    connection.addEventListener?.('disconnected', () => this._reset(false));
+    connection.addEventListener?.('ready', () => this._reset(true));
+  }
+
+  _reset(ready) {
+    this._run += 1;
+    this._urls.clear();
+    if (ready) this._waiting.splice(0).forEach((resolve) => resolve());
+    for (const watcher of [...this._watchers]) {
+      try { watcher(ready); } catch (err) { console.warn('[ChatAssistant] Signed URLs:', err); }
+    }
+  }
+
+  /** fn(ready) runs after the URLs were dropped: false = connection lost, true = back. */
+  watch(fn) { this._watchers.add(fn); }
+
+  unwatch(fn) { this._watchers.delete(fn); }
+
+  keys() { return this._urls.keys(); }
+
+  delete(path) { return this._urls.delete(path); }
+
+  peek(path) {
+    const hit = this._urls.get(path);
+    return hit && hit.expires > Date.now() ? hit.url : '';
+  }
+
+  async get(hass, path, seconds) {
+    for (;;) {
+      const known = this.peek(path);
+      if (known) return known;
+      if (this._connection.connected === false) {
+        await new Promise((resolve) => { this._waiting.push(resolve); });
+      }
+      const run = this._run;
+      const asked = Date.now();
+      try {
+        const { path: url } = await hass.callWS({ type: 'auth/sign_path', path, expires: seconds });
+        if (run === this._run) {
+          // Some time in reserve, so that a slow download still starts in time
+          this._urls.set(path, { url, expires: asked + seconds * 900 });
+          return url;
+        }
+      } catch (err) {
+        // Lost with the connection: ask again once it is back
+        if (run === this._run && this._connection.connected !== false) throw err;
+      }
+    }
+  }
+}
+
+const caSignedUrlStores = new WeakMap();
+
+function caSignedUrls(hass) {
+  const connection = hass.connection || hass;
+  if (!caSignedUrlStores.has(connection)) caSignedUrlStores.set(connection, new CaSignedUrls(connection));
+  return caSignedUrlStores.get(connection);
+}
+
+// Completely loaded players never ask the server again
+function caFullyBuffered(el) {
+  const { buffered, duration } = el;
+  return Boolean(buffered?.length && buffered.start(0) < 0.25 && buffered.end(0) >= duration - 0.25);
+}
+
+// Only our own blob: URLs and signed call-media paths are ever used as a
+// source. The server deletes the files after a day, just like the signature.
+function caChatMediaSrc(md) {
+  const src = (md && md.src) || '';
+  if (src.startsWith('blob:')) return src;
+  return src.startsWith('/api/chatassistant/call_media/') && !(md.until <= Date.now()) ? src : '';
+}
+
+/**
  * Unread messages of all modules as a number on our entry in the HA sidebar.
  * HA has no API for this. The badge copies the markup of "Notifications"; if
  * HA changes the sidebar, only the badge disappears.
@@ -5783,7 +5868,7 @@ class ChatOverlay {
   _menuHtml(m) {
     const canReact = Boolean(m.mid && !m.failed && !m.deleted && this.onReact);
     const mine = m.reactions ? m.reactions.me : '';
-    const src = m.media && m.media.src && (m.media.src.startsWith('blob:') || m.media.src.startsWith('/api/chatassistant/call_media/')) ? m.media.src : '';
+    const src = caChatMediaSrc(m.media);
     const img = caSafeImageSrc(m.image);
     const acts = [];
     const age = Date.now() - (m.ts || 0);
@@ -5852,15 +5937,14 @@ class ChatOverlay {
     if (key === this._activeThread) this._messages = messages;
   }
 
-  // Video / voice message bubble (v2.12.0). Only our own blob: URLs and
-  // signed call-media paths are ever used as a source.
+  // Video / voice message bubble (v2.12.0)
   _mediaHtml(m) {
     const md = m.media;
-    const src = md.src && (md.src.startsWith('blob:') || md.src.startsWith('/api/chatassistant/call_media/')) ? md.src : '';
+    const src = caChatMediaSrc(md);
     const label = md.kind === 'video' ? '🎬 Video' : (md.kind === 'voice' ? caT('🎤 Sprachnachricht') : '🎵 Audio');
     const dur = md.duration ? ` · ${Math.floor(md.duration / 60)}:${String(Math.round(md.duration % 60)).padStart(2, '0')}` : '';
     const meta = `<div class="chat-media-meta">${label}${dur}${md.size ? ` · ${caMsgSize(md.size)}` : ''}</div>`;
-    if (md.error) return `${meta}<div class="chat-media-note">${caT('Nicht mehr verfügbar')}</div>`;
+    if (md.error || md.until <= Date.now()) return `${meta}<div class="chat-media-note">${caT('Nicht mehr verfügbar')}</div>`;
     if (!src) return `${meta}<div class="chat-media-note">${m.isMe ? caT('Wird gesendet …') : caT('Wird geladen …')}</div>`;
     const name = md.name || (md.kind === 'video' ? 'video' : caT('sprachnachricht'));
     const player = md.kind === 'video'
@@ -5874,7 +5958,7 @@ class ChatOverlay {
     // Re-rendering replaces the players: keep a running one going (v2.12.0)
     const playing = new Map();
     listElement.querySelectorAll('audio[data-key], video[data-key]').forEach((el) => {
-      if (el.currentTime > 0) playing.set(el.dataset.key, { t: el.currentTime, on: !el.paused });
+      if (el.currentTime > 0) playing.set(el.dataset.key, { el, t: el.currentTime, on: !el.paused });
     });
     if (!this._messages.length) {
       listElement.innerHTML = `<div class="chat-empty">${caT('Noch keine Nachrichten. Schreib etwas oder schick ein Foto, Video oder eine Sprachnachricht.')}</div>`;
@@ -5922,9 +6006,12 @@ class ChatOverlay {
       `;
     }).join('');
     playing.forEach((state, key) => {
-      const el = listElement.querySelector(`[data-key="${key}"]`);
+      let el = listElement.querySelector(`audio[data-key="${key}"], video[data-key="${key}"]`);
       if (!el) return;
-      el.currentTime = state.t;
+      if (el.getAttribute('src') === state.el.getAttribute('src') || caFullyBuffered(state.el)) {
+        el.replaceWith(state.el);
+        el = state.el;
+      } else el.currentTime = state.t;
       if (state.on) el.play().catch(() => {});
     });
     listElement.scrollTop = listElement.scrollHeight;
@@ -13057,6 +13144,7 @@ class ChatAssistantCard extends HTMLElement {
 
   disconnectedCallback() {
     this._cancelNavDrag?.();
+    if (this._hass) caSignedUrls(this._hass).unwatch(this._onSnapshotUrlsReset);
     window.removeEventListener('hashchange', this._onInviteLink);
     this._dismissXploraBanner();
     this._xploraTabPulse?.cancel();
@@ -17509,9 +17597,9 @@ class ChatAssistantCard extends HTMLElement {
         md.src = URL.createObjectURL(new Blob([blob], { type: md.mime }));
         delete md.data;
       } else if (md.id) {
-        const res = await this._hass.callWS({ type: 'auth/sign_path', path: `/api/chatassistant/call_media/${md.id}`, expires: 86400 });
+        const path = `/api/chatassistant/call_media/${md.id}`;
         if (message.contentKey && md.iv) {
-          const response = await this._hass.fetchWithAuth(res.path);
+          const response = await this._hass.fetchWithAuth(path);
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const plain = await this._chatCrypto.decryptBlob(
             message.contentKey,
@@ -17520,13 +17608,39 @@ class ChatAssistantCard extends HTMLElement {
           );
           md.src = URL.createObjectURL(new Blob([plain], { type: md.mime }));
         } else {
-          md.src = res.path;
+          await this._signChatMedia(md, path);
         }
       }
     } catch (err) {
       console.warn('[ChatAssistant] Media not available:', err);
       md.error = true;
     }
+    this._updateChatList();
+  }
+
+  async _signChatMedia(md, path) {
+    const urls = caSignedUrls(this._hass);
+    urls.watch(this._onChatUrlsReset ||= (ready) => this._renewChatMedia(ready));
+    const until = Date.now() + 86400 * 1000;
+    md.src = await urls.get(this._hass, path, 86400);
+    md.until ||= until;
+  }
+
+  // New signatures for media in the chat after the connection was lost
+  async _renewChatMedia(ready) {
+    const signed = [...(this._chat?._threads.values() || [])].flat()
+      .map((message) => message.media).filter((md) => md?.id && md.until > Date.now());
+    if (!signed.length) return;
+    for (const md of signed) md.src = '';
+    if (!ready) return;
+    await Promise.all(signed.map(async (md) => {
+      try {
+        await this._signChatMedia(md, `/api/chatassistant/call_media/${md.id}`);
+      } catch (err) {
+        console.warn('[ChatAssistant] Media not available:', err);
+        md.error = true;
+      }
+    }));
     this._updateChatList();
   }
 
@@ -17683,9 +17797,11 @@ class ChatAssistantCard extends HTMLElement {
     if (!target) return;
     // Read a voice message or video before the chat switches
     let file = null;
-    if (m.media && m.media.src) {
+    if (m.media) {
       try {
-        const blob = await (await fetch(m.media.src)).blob();
+        const src = caChatMediaSrc(m.media);
+        if (!src) throw new Error();
+        const blob = await (await fetch(src)).blob();
         file = new File([blob], m.media.name || m.media.kind || caT('medien'), { type: m.media.mime || blob.type });
       } catch (err) {
         caToast(this.shadowRoot, caT('Die Datei ist nicht mehr verfügbar und kann nicht weitergeleitet werden.'), 'error');
@@ -18037,7 +18153,7 @@ class ChatAssistantCard extends HTMLElement {
     } else if (act === 'save') {
       const stamp = new Date(m.ts || Date.now()).toISOString().slice(0, 16).replace(/[-:T]/g, '');
       if (caSafeImageSrc(m.image)) caDownload(m.image, `chat-foto-${stamp}.jpg`);
-      else if (m.media && m.media.src) caDownload(m.media.src, m.media.name || `chat-${m.media.kind}-${stamp}`);
+      else if (caChatMediaSrc(m.media)) caDownload(m.media.src, m.media.name || `chat-${m.media.kind}-${stamp}`);
     } else if (act === 'info') {
       const when = new Date(m.ts || Date.now()).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
       const how = m.via === 'voice' ? caT('Gesprochen (diktiert)') : (m.via === 'typed' ? caT('Geschrieben') : (m.via === 'camera' ? caT('Live-Kamerabild') : (m.media ? caT('Medien') : '–')));
@@ -25389,19 +25505,22 @@ class ChatAssistantCard extends HTMLElement {
     if (!item) return '';
     const url = item.snapshotUrl;
     if (url && url.startsWith(CA_SNAPSHOT_PREFIX)) {
-      this._signedSnapshots = this._signedSnapshots || new Map();
-      const cached = this._signedSnapshots.get(url);
-      if (cached && cached.expires > Date.now()) return caSafeImageSrc(cached.path);
-      if ((!cached || !cached.pending) && this._hass) {
-        this._signedSnapshots.set(url, { pending: true, expires: 0, path: '' });
-        this._hass.callWS({ type: 'auth/sign_path', path: url, expires: 3600 })
-          .then((res) => {
-            this._signedSnapshots.set(url, { path: res.path, expires: Date.now() + 3300 * 1000 });
+      if (!this._hass) return '';
+      const urls = caSignedUrls(this._hass);
+      urls.watch(this._onSnapshotUrlsReset ||= () => this._updateView());
+      const known = urls.peek(url);
+      if (known) return caSafeImageSrc(known);
+      this._signingSnapshots ||= new Set();
+      if (!this._signingSnapshots.has(url)) {
+        this._signingSnapshots.add(url);
+        urls.get(this._hass, url, 3600)
+          .then(() => {
+            this._signingSnapshots.delete(url);
             this._updateView();
           })
           .catch((err) => {
             console.warn('[ChatAssistant] Could not sign snapshot URL:', err);
-            this._signedSnapshots.delete(url);
+            this._signingSnapshots.delete(url);
           });
       }
       return '';
@@ -26265,7 +26384,6 @@ class ChatAssistantMessenger extends HTMLElement {
     this._typing = new Map();
     this._lastTyping = null;
     this._filter = '';
-    this._mediaUrls = new Map();
     this._linkPreviewCache = new Map();
     this._linkPreviewQueue = [];
     this._linkPreviewActive = 0;
@@ -26319,6 +26437,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._trActive = 0;
     this.onUnreadChange = null;
     this._onReady = () => this._reload();
+    this._onUrlsReset = (ready) => this._renewMedia(ready);
     this._onVisibility = () => {
       if (this._visible() && this._open && this._open.unread) this._markRead(this._open);
     };
@@ -26383,6 +26502,10 @@ class ChatAssistantMessenger extends HTMLElement {
     if (first && hass && hass.connection) this._start();
   }
 
+  get _mediaUrls() {
+    return caSignedUrls(this._hass);
+  }
+
   destroy() {
     this._closeGlobalSearch();
     this._closeGallery();
@@ -26393,6 +26516,7 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     if (this._hass && this._hass.connection) {
       this._hass.connection.removeEventListener('ready', this._onReady);
+      this._mediaUrls.unwatch(this._onUrlsReset);
     }
     document.removeEventListener('visibilitychange', this._onVisibility);
     if (this._reader) this._reader.stop(false);
@@ -26416,6 +26540,7 @@ class ChatAssistantMessenger extends HTMLElement {
   async _start() {
     if (this._started) return;
     this._started = true;
+    this._mediaUrls.watch(this._onUrlsReset); // before loading anything again
     this._hass.connection.addEventListener('ready', this._onReady);
     document.addEventListener('visibilitychange', this._onVisibility);
     this._unsub = this._hass.connection.subscribeMessage(
@@ -28467,11 +28592,39 @@ class ChatAssistantMessenger extends HTMLElement {
   async _signedMedia(path) {
     const target = path.split('/').slice(-3);
     if (this._isMessageDeleted(...target)) throw new Error();
-    if (this._mediaUrls.has(path)) return this._mediaUrls.get(path);
-    const res = await this._hass.callWS({ type: 'auth/sign_path', path, expires: 86400 });
-    if (this._isMessageDeleted(...target)) throw new Error();
-    this._mediaUrls.set(path, res.path);
-    return res.path;
+    const urls = this._mediaUrls;
+    const url = await urls.get(this._hass, path, 86400);
+    if (this._isMessageDeleted(...target)) {
+      urls.delete(path);
+      throw new Error();
+    }
+    return url;
+  }
+
+  // Visible pictures stay as they are. Lazy ones further down and unfinished
+  // players would still ask for the old URL and get a new one.
+  _renewMedia(ready) {
+    for (const el of this.shadowRoot.querySelectorAll('img, audio, video')) {
+      if (!el._caPath || !el.getAttribute('src')) continue;
+      if (el.tagName === 'IMG') {
+        if (el.complete && el.naturalWidth) continue;
+        el.removeAttribute('src');
+        this._loadMedia(el);
+      } else if (ready && !caFullyBuffered(el)) this._renewPlayer(el);
+    }
+  }
+
+  async _renewPlayer(el) {
+    try {
+      const url = await this._signedMedia(el._caPath);
+      const { currentTime, paused, ended } = el;
+      if (el.controls && (paused || ended)) el.autoplay = false;
+      el.src = url;
+      if (currentTime && !ended) el.currentTime = currentTime;
+      if (!paused && !ended) await el.play();
+    } catch (err) {
+      console.debug('[ChatAssistant] Player not renewed:', err);
+    }
   }
 
   async _copyArrival(m, row) {
@@ -28522,6 +28675,7 @@ class ChatAssistantMessenger extends HTMLElement {
         note.textContent = caT('{0} nicht verfügbar (zu groß oder nur am Handy)', button.dataset.label || caT('Anhang'));
         el.replaceWith(note);
       };
+      el._caPath = path;
       el.src = url;
       button.replaceWith(el);
     } catch (err) {
@@ -29045,6 +29199,7 @@ class ChatAssistantMessenger extends HTMLElement {
       const el = document.createElement(m.media === 'video' ? 'video' : 'img');
       if (m.media === 'video') { el.controls = true; el.autoplay = true; el.playsInline = true; } else { el.alt = caT('Foto'); }
       el.onerror = () => { this._mediaUrls.delete(this._mediaPath(m)); stage.innerHTML = `<div class="hint">${caT('Nicht verfügbar (zu groß oder nur am Handy)')}</div>`; };
+      el._caPath = this._mediaPath(m);
       el.src = url;
       stage.innerHTML = '';
       stage.appendChild(el);
@@ -29522,8 +29677,9 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   async _loadMedia(el) {
-    const path = el.dataset.media;
+    const path = el.dataset.media || el._caPath;
     if (!path || !this._hass) return;
+    el._caPath = path; // the chat list drops data-media
     // Pictures arrive after the first scroll; stay at the end if we were there
     const avatar = el.classList.contains('chat-avatar-photo');
     if (!avatar) {
@@ -29542,7 +29698,7 @@ class ChatAssistantMessenger extends HTMLElement {
     };
     try {
       const url = await this._signedMedia(path);
-      if (el.isConnected) el.src = url;
+      if (this.shadowRoot.contains(el)) el.src = url;
     } catch (err) {
       el.onerror();
     }
