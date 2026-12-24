@@ -72,7 +72,7 @@ Für jedes Geräusch gibt es einen Binärsensor für deine Automationen. Beispie
 
 ## Bildschirmschoner
 
-Unter **Feineinstellungen → Bildschirmschoner** stellst du ein, was das Gerät im Kinderzimmer zeigt. Nach der eingestellten Zeit erscheint ein dunkles, ruhiges Motiv: Sternenhimmel, Mond, Glühwürmchen-Wiese, Schäfchen zählen, Pilzwald, Kleiner Drache, Wolkenzug der Kuscheltiere, Wal und Quallen, Fuchs im Winterwald, Leuchtturm, Weltraum-Reise, Schlittenfahrt, Eulenfamilie, Heißluftballons oder Seerosenteich. Ist am Gerät „Bewegung reduzieren“ eingeschaltet, steht das Bild still. Die Helligkeit ist einstellbar, 0 Sekunden schaltet ihn aus.
+Unter **Feineinstellungen → Bildschirmschoner** stellst du ein, was das Gerät im Kinderzimmer zeigt. Nach der eingestellten Zeit erscheint ein dunkles, ruhiges Motiv: Sternenhimmel, Mond, Glühwürmchen-Wiese, Schäfchen zählen, Pilzwald, Kleiner Drache, Wolkenzug der Kuscheltiere, Wal und Quallen, Fuchs im Winterwald, Leuchtturm, Weltraum-Reise, Schlittenfahrt, Eulenfamilie, Heißluftballons, Seerosenteich, Nachtzug, Nordlicht mit Eisbären, Schlafende Dinos, Baumhaus im Regen, Meeresschildkröten oder Laternenfest. Ist am Gerät „Bewegung reduzieren“ eingeschaltet, steht das Bild still. Die Helligkeit ist einstellbar, 0 Sekunden schaltet ihn aus.
 
 Während der Bildschirmschoner läuft, öffnet ein Tipp auf das Bild die Steuerleiste. Mit einer Maus reicht es, sie zu bewegen. Dort wechselst du **Musik** und **Motiv**, ohne das Babyphone zu stoppen. Vom Elterngerät aus geht beides auch, siehe [Vom Elterngerät steuern](#vom-elterngerät-steuern).
 

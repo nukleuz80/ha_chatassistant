@@ -10204,6 +10204,12 @@ const CA_NIGHT_SCENES = {
   owls: 'Eulenfamilie',
   balloons: 'Heißluftballons',
   pond: 'Seerosenteich',
+  nighttrain: 'Nachtzug',
+  polarbears: 'Nordlicht mit Eisbären',
+  dinos: 'Schlafende Dinos',
+  treehouse: 'Baumhaus im Regen',
+  turtle: 'Meeresschildkröten',
+  lanterns: 'Laternenfest',
 };
 
 const CA_NIGHT_NAMES = { stars: 'Sternenhimmel', moon: 'Mond', ...CA_NIGHT_SCENES };
@@ -33517,6 +33523,12 @@ function caEnTexts() {
     'Eulenfamilie': 'Owl family',
     'Heißluftballons': 'Hot-air balloons',
     'Seerosenteich': 'Water lily pond',
+    'Nachtzug': 'Night train',
+    'Nordlicht mit Eisbären': 'Northern lights with polar bears',
+    'Schlafende Dinos': 'Sleeping dinosaurs',
+    'Baumhaus im Regen': 'Tree house in the rain',
+    'Meeresschildkröten': 'Sea turtles',
+    'Laternenfest': 'Lantern festival',
     'Start nach Inaktivität (s, 0 = aus)': 'Start after inactivity (s, 0 = off)',
     'Helligkeit': 'Brightness',
     'Einschlafmusik': 'Sleep music',
