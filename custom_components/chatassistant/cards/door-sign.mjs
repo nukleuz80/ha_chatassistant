@@ -170,7 +170,8 @@ export class DoorSignCalls {
   handle(event) {
     const visit = this.visit;
     if (event.action === 'ringing') {
-      if (visit || this.env.blocked()) return;
+      if ((visit && !visit.finished) || this.env.blocked()) return;
+      if (visit) this.close(); // only the notice of the last visit
       this.visit = { id: event.visit_id, name: String(event.name || ''), media: event.media, stationId: this.env.stationId() };
       this.render();
       this.env.ring(true);

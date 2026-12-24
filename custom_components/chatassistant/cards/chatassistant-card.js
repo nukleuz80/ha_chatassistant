@@ -7253,7 +7253,8 @@ class ChatAssistantRuntime {
 
   /** A visitor without an account rings by QR code. */
   async handleDoorSign(event) {
-    if (!this.doorSign && event.action !== 'ringing') return;
+    // While the module loads, later events wait behind the ring in order.
+    if (!this.doorSign && !this._doorSignLoading && event.action !== 'ringing') return;
     this._doorSignLoading ??= caDoorSign().then(({ DoorSignCalls }) => {
       this.doorSign = new DoorSignCalls({
         hass: () => this.state._hass,

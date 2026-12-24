@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import vm from 'node:vm';
 
 const url = new URL('../custom_components/chatassistant/cards/door-sign.mjs', import.meta.url);
 const source = readFileSync(url, 'utf8');
@@ -71,4 +72,45 @@ test('a second device that was too late says so', async () => {
   await door.accept(false);
   assert.equal(door.visit.status, TEXTS.de.taken);
   door.close();
+});
+
+test('the notice of the last visit does not swallow the next ring', () => {
+  const { door, log } = calls();
+  door.handle(event('ringing'));
+  door.visit.accepted = true;
+  door.handle(event('ended'));
+  assert.equal(door.visit.finished, true);
+  door.handle(event('ringing', 'b'));
+  assert.equal(door.visit.id, 'b');
+  assert.equal(log.at(-1), 'ring');
+  door.close();
+});
+
+test('events during slow loading keep their order', async () => {
+  const card = readFileSync(new URL('../custom_components/chatassistant/cards/chatassistant-card.js', import.meta.url), 'utf8');
+  const method = card.slice(card.indexOf('  async handleDoorSign('), card.indexOf('  transferDoorbellToCamera('));
+  for (const action of ['stopped', 'claimed', 'ended']) {
+    let loaded;
+    let loads = 0;
+    const slow = new Promise((resolve) => { loaded = resolve; });
+    const runtime = vm.runInNewContext(`({${method}})`, {
+      caDoorSign: () => { loads += 1; return slow; }, caIsGerman: () => true, caDoorSignMedia: null, console,
+    });
+    const rings = [];
+    Object.assign(runtime, {
+      state: { _audioSynth: { stop: () => rings.push(false) } },
+      engine: { _initCallModules() {}, _playIncomingRing: () => rings.push(true) },
+      hasActiveSession: () => false, allowsIncoming: () => true,
+    });
+    // Without a ring nothing is loaded
+    await runtime.handleDoorSign(event(action));
+    assert.equal(loads, 0);
+    const events = [runtime.handleDoorSign(event('ringing')), runtime.handleDoorSign(event(action))];
+    class Calls extends DoorSignCalls { render() {} }
+    loaded({ DoorSignCalls: Calls });
+    await Promise.all(events);
+    assert.equal(loads, 1);
+    assert.equal(runtime.doorSign.visit, null);
+    assert.deepEqual(rings, [true, false]);
+  }
 });
