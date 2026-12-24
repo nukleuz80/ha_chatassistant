@@ -2294,7 +2294,9 @@ Object.assign(scenes, {
   hedgehogs: {
     back(c, w, h, u) {
       sky(c, w, h, '#151826', '#2a2636', '#48343a');
-      glow(c, w * 0.72, h * 0.19, u * 32, '215,160,100', 0.28);
+      starrySky(c, w, h, u, 0, 60, 0.6);
+      glow(c, w * 0.72, h * 0.37, u * 32, '215,160,100', 0.34);
+      moon(c, w * 0.72, h * 0.37, u * 7.5); // shines through the trees
       TRUNKS.forEach(([x, , size], i) => { // autumn trees in the dark
         const left = (i + x * 0.7) / 15.5 * w, width = u * (1.6 + size * 2.4);
         fill(c, i % 2 ? '#221f2b' : '#292430', () => c.rect(left - width / 2, h * 0.12, width, h * 0.7));
@@ -2306,9 +2308,7 @@ Object.assign(scenes, {
       });
     },
     draw(c, w, h, u, t) {
-      const upright = h > w, scale = u * (upright ? 0.9 : 0.8), y = h * (upright ? 0.8 : 0.79);
-      starrySky(c, w, h, u, t, 30, 0.35);
-      moon(c, w * 0.72, h * 0.19, u * 7);
+      const upright = h > w, scale = u * (upright ? 0.9 : 0.8), y = h * (upright ? 0.78 : 0.73);
       const falling = (from, to, size) => {
         for (const [x, y0, pace, phase] of SPORES.slice(from, to)) {
           const fall = mod(y0 + t * (0.008 + pace * 0.007), 1);
@@ -2316,17 +2316,18 @@ Object.assign(scenes, {
         }
       };
       falling(0, 9, 0.5);
+      falling(9, 18, 0.85); // never across a face
       glow(c, w / 2, y, scale * 66, '215,150,95', 0.26);
       const place = (dx, dy, size, time) => at(c, w / 2 + dx * scale, y + dy * scale, scale * size, 0, () => hedgehog(c, time));
-      place(-17, -6, 1.35, t);
-      place(27, 1, 0.8, t * 1.1 + 2);
-      place(4, 11, 0.62, t * 1.2 + 4);
-      place(-33, 14, 0.56, t * 1.15 + 1);
+      // The little ones sleep in front, every snout stays free.
+      place(-4, -9, 1.4, t);
+      place(-38, 19, 0.6, t * 1.1 + 2);
+      place(-1, 21, 0.56, t * 1.2 + 4);
+      place(34, 19, 0.6, t * 1.15 + 1);
       GRASS.slice(0, 46).forEach(([x, size, lean, phase], i) => { // their nest
         const side = x * 2 - 1;
-        leaf(c, w / 2 + side * scale * 62, y + scale * (24 - 9 * side * side + size * 9), scale * (0.8 + lean * 0.6), phase * TAU, ['#7a4c34', '#6d3d31', '#866236', '#5f4830'][i % 4]);
+        leaf(c, w / 2 + side * scale * 62, y + scale * (32 - 4 * side * side + size * 9), scale * (0.8 + lean * 0.6), phase * TAU, ['#7a4c34', '#6d3d31', '#866236', '#5f4830'][i % 4]);
       });
-      falling(9, 18, 0.85);
     },
   },
 
