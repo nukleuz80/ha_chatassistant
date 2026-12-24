@@ -1,15 +1,36 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Doorbell)
 
-Klingelt es, zeigt jede offene ChatAssistant-Station sofort das Kamerabild, auf Wunsch auf jeder Home-Assistant-Seite. Handys mit der Companion-App bekommen eine Push mit Bild, auch wenn die App zu ist. Die Tür öffnet nur ein Skript, das du freigibst.
+Klingelt es, zeigt jede offene ChatAssistant-Station sofort das Kamerabild, auf Wunsch auf jeder Home-Assistant-Seite. Handys mit der Companion-App bekommen eine Push mit Bild, auch wenn die App zu ist. Die Tür öffnet nur ein Skript oder Schloss, das du auswählst.
 
 ## Einrichten
 
-Unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🚪 Türassistent → 🔔 Klingeln, Betriebsart und autonomer Dialog** legst du pro Türklingel ein Profil an. Der Assistent schlägt Kameras, passende Klingel-Entitäten und Ereignisbilder vor und sagt, warum. Alle Felder stehen unter [Einstellungen → Türassistent](Einstellungen#7--klingeln-betriebsart-und-autonomer-dialog-doorbell).
+Jede Kamera in Home Assistant kann zur Türklingel werden, auch ohne eigene Klingeltaste. Öffne als Administrator in der Karte **Einstellungen → Türklingel → Türklingel mit Kamera → Einrichten**:
+
+1. **Kamera.** Kameras mit erkannter Klingeltaste stehen oben.
+2. **Klingel.** Nimm die erkannte Taste, einen anderen Knopf aus Home Assistant oder nur einen Knopf in der Karte.
+3. **Türöffner.** Wähle ein Schloss, ein Skript oder keinen.
+4. **Test.** Vergib einen Namen, wähle die Geräte und tippe auf **Testklingeln**. Erst **Fertig** speichert. Dabei lädt ChatAssistant kurz neu, laufende Gespräche enden.
+
+Eine Fernbedienung ohne eigene Entität klingelt über eine Automation: Lege in Home Assistant eine Helfer-Taste (`input_button`) an, lass die Automation sie drücken und wähle sie in Schritt 2 aus.
+
+### Klingelknopf in der Karte
+
+Der Knopf **Klingeln** erscheint im Kamera-Reiter und ist ab Werk aus. Klingeln kann jeder angemeldete Benutzer, der die Kamera sehen darf und auf dessen Gerät die Türklingel erscheint, höchstens einmal in zehn Sekunden. Das Gerät, auf dem geklingelt wird, zeigt kein Klingelfenster. In der Kameraansicht dieser Türklingel gibt es keinen Türöffner, auf den anderen Geräten steht er im Klingelfenster.
+
+> [!IMPORTANT]
+> Hängt ein Tablet draußen, gib ihm ein eigenes Benutzerkonto, das weder Schloss noch Skript bedienen darf, und sperre es in einen Kioskmodus.
+
+### Schloss als Türöffner
+
+Ein Schloss (`lock.*`) wird aufgeschlossen. Kann es die Tür auch aufziehen, stellst du das in Schritt 3 ein. Die Karte fragt vorher nach, und Home Assistant prüft, ob du das Schloss bedienen darfst. In der Push-Nachricht gibt es dafür keinen Knopf. Schlösser, die einen Code verlangen, werden nicht unterstützt.
+
+### Alle Felder
+
+Push, Klingeldauer, Eufy und Türassistent stellst du im Profil ein. Unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🚪 Türassistent → 🔔 Klingeln, Betriebsart und autonomer Dialog** legst du pro Türklingel ein Profil an. Der Assistent schlägt Kameras, passende Klingel-Entitäten und Ereignisbilder vor und sagt, warum. Alle Felder stehen unter [Einstellungen → Türassistent](Einstellungen#7--klingeln-betriebsart-und-autonomer-dialog-doorbell).
 
 ## Overlay in der Karte und auf allen Seiten
 
-* Als Klingelsignal sind `event.*` oder `binary_sensor.*` möglich; `event.*`
-  wird bevorzugt. Beim Signal öffnen die ausgewählten verbundenen lokalen
+* Als Klingelsignal sind `event.*`, `binary_sensor.*`, `button.*` und `input_button.*` möglich. Beim Signal öffnen die ausgewählten verbundenen lokalen
   ChatAssistant-Stationen sofort das Overlay.
 * Das letzte Ereignisbild bzw. der Kamera-Proxy erscheint zuerst; danach schaltet
   der go2rtc-WebRTC/MSE-Player nach dem ersten wirklich decodierten Frame auf
@@ -18,7 +39,7 @@ Unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren 
 * Die Livequelle ist standardmäßig die Home-Assistant-`camera.*`; go2rtc bleibt
   als optionaler Advanced-Schnellpfad verfügbar.
 * **Tür öffnen** verlangt genau eine Bestätigung und ruft anschließend nur das
-  konfigurierte `script.*` auf. Das rohe Relais bzw. `switch.*` wird an die Karte
+  gewählte Skript oder Schloss auf. Das rohe Relais bzw. `switch.*` wird an die Karte
   nicht weitergegeben.
 * Läuft bereits eine Hauskonferenz oder ein Festnetzgespräch, erscheint die
   Türklingel kompakt im persistenten Dock; der laufende Anruf bleibt bestehen.
@@ -48,7 +69,7 @@ Freigegebene Bewohner können per Telegram mit Kurztexten oder einer eigenen Ant
 ## Kamera-Reiter
 
 1. Öffne als Administrator **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🏠 Hausfunk & Karte → Kameras**. Füge eine `camera.*`-Entität hinzu und gib dem Reiter einen Namen. Wenn du go2rtc verwendest, kannst du dessen Stream-Namen eintragen. Im selben Menü bearbeitest oder entfernst du eine Kamera.
-2. Tippe in der Karte auf das Kamerasymbol. Türklingelprofile mit Kamera erscheinen ebenfalls als Reiter. Ein Türklingel-Reiter zeigt die letzten Klingelereignisse und den Push-Status. Ist ein Türöffner eingerichtet, fragt die Karte nach, bevor sie das Skript startet.
+2. Tippe in der Karte auf das Kamerasymbol. Türklingelprofile mit Kamera erscheinen ebenfalls als Reiter. Ein Türklingel-Reiter zeigt die letzten Klingelereignisse und den Push-Status. Ist ein Türöffner eingerichtet, fragt die Karte vor dem Öffnen nach.
 3. Nutze **Live**, **Zuhören** oder Vollbild im Player. Das Livebild pausiert nach zwei Minuten oder wenn du die Ansicht verlässt. Starte es mit der Wiedergabetaste erneut.
 4. Um den Reiter nur an einem Gerät auszublenden, wähle in der Karte **Einstellungen → Gerät → Kameras** und tippe bei der Kamera auf **Ausblenden**.
 

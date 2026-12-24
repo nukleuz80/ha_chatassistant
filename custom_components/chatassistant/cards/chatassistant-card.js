@@ -7789,10 +7789,10 @@ function caKeyActivate(root) {
   });
 }
 
-function caConfirmDoorUnlock(root) {
+function caConfirmDoorUnlock(root, lock = false) {
   return caDialog(root, {
     title: caT('Tür öffnen?'),
-    message: caT('Der Türsummer wird jetzt für 5 Sekunden ausgelöst. Öffne nur, wenn die Person am Eingang eindeutig bekannt ist.'),
+    message: lock ? caT('Das Schloss wird jetzt geöffnet. Öffne nur, wenn die Person am Eingang eindeutig bekannt ist.') : caT('Der Türsummer wird jetzt für 5 Sekunden ausgelöst. Öffne nur, wenn die Person am Eingang eindeutig bekannt ist.'),
     confirmText: caT('Tür öffnen'),
     cancelText: caT('Nicht öffnen'),
     danger: true,
@@ -7846,6 +7846,7 @@ const CA_CAMERA_CSS = `
     --ha-switch-min-touch-size: 44px;
     display: inline-flex; align-items: center; min-width: 44px; min-height: 44px;
   }
+  .ca-camera-actions .ca-ring { width: 100%; min-height: 64px; font-size: var(--ca-fs-md); }
   .ca-camera-actions .ca-unlock {
     width: 100%; background: color-mix(in srgb, var(--ca-amber) 15%, transparent);
     border-color: var(--ca-amber);
@@ -7911,8 +7912,10 @@ function caCameraTalkHtml(canTalk) {
     <ha-icon icon="mdi:microphone"></ha-icon><span>${caT('Sprechen')}</span></button>`;
 }
 
-function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false }) {
+function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false, ring = false }) {
   return `<div class="ca-camera-actions" ${popup ? 'id="ringTalkback"' : ''}>
+    ${ring ? `<section><button type="button" class="ca-ring" id="cameraRing">
+      <ha-icon icon="mdi:bell-ring"></ha-icon>${caT('Klingeln')}</button></section>` : ''}
     <section>
       <div class="ca-section-title">${doorbell ? caT('Gegensprechen') : caT('Zuhören')}
         ${doorbell ? `<small class="ca-listen-option">${caT('Experimentell')}</small>` : ''}
@@ -9214,7 +9217,8 @@ class ChatAssistantDock extends HTMLElement {
         <div id="doorVisit"></div>
         ${caCameraActionsHtml({
           doorbell: true, popup: true, talk: caCameraTalkHtml(false),
-          quick: true, unlock: this._doorbell.unlock_script,
+          quick: true, unlock: this._doorbell.unlock_script
+            || (this._doorbell.unlock_lock && !this._doorbell.test),
         })}
         <div class="doorbell-actions">
           <button type="button" class="doorbell-btn close" id="doorbellClose">
@@ -9271,11 +9275,11 @@ class ChatAssistantDock extends HTMLElement {
   async _unlockDoorbell() {
     if (!this._doorbell || this._doorbellUnlocking) return;
     const event = this._doorbell;
-    const confirmed = await caConfirmDoorUnlock(this.shadowRoot);
+    const confirmed = await caConfirmDoorUnlock(this.shadowRoot, event.unlock_lock);
     // Bestätigt ist bestätigt: auch wenn das Pop-up inzwischen zu ist, öffnet die Tür.
     if (!confirmed || this._doorbellUnlocking) return;
     const hass = this._rt && this._rt.state && this._rt.state._hass;
-    if (!hass || !event.unlock_script) {
+    if (!hass || !(event.unlock_script || event.unlock_lock)) {
       caToast(this.shadowRoot, caT('Türöffner-Skript ist nicht konfiguriert.'), 'error');
       return;
     }
@@ -9283,8 +9287,15 @@ class ChatAssistantDock extends HTMLElement {
     const btn = this.shadowRoot.getElementById('doorbellOpen');
     if (btn) btn.disabled = true;
     try {
-      await hass.callService('script', 'turn_on', { entity_id: event.unlock_script });
-      caToast(this.shadowRoot, caT('Türsummer ausgelöst.'), 'success');
+      if (event.unlock_lock) {
+        // The server checks the permission for the lock and knows how to open it.
+        await hass.callWS({
+          type: 'chatassistant/camera_unlock', station_id: this._rt.state._stationId, profile_id: event.profile_id,
+        });
+      } else {
+        await hass.callService('script', 'turn_on', { entity_id: event.unlock_script });
+      }
+      caToast(this.shadowRoot, event.unlock_lock ? caT('Schloss geöffnet.') : caT('Türsummer ausgelöst.'), 'success');
       performance.mark?.(`chatassistant-doorbell-unlock-${event.event_id}`);
       setTimeout(() => {
         this._doorbellUnlocking = false;
@@ -22027,7 +22038,7 @@ class ChatAssistantCard extends HTMLElement {
       <button type="button" class="chip-btn" id="cameraResume" hidden><ha-icon icon="mdi:play"></ha-icon> ${caT('Weiter ansehen')}</button>
       ${caCameraActionsHtml({
         doorbell, talk: doorbell && admin ? caCameraTalkHtml(camera.can_talk) : '',
-        quick: admin && camera.talkback, unlock: camera.has_unlock,
+        quick: admin && camera.talkback, unlock: camera.has_unlock, ring: camera.card_button,
       })}
       ${doorbell ? `<details class="ca-camera-history ca-set-group" ${safeGetStorage(this._cameraHistoryKey(camera), '') === '1' ? 'open' : ''}>
         <summary class="ca-section-title" id="cameraHistoryTitle">${caT('Letzte Klingel-Ereignisse')} <span></span></summary>
@@ -22106,6 +22117,8 @@ class ChatAssistantCard extends HTMLElement {
     const talk = root.querySelector('#cameraTalk');
     const quick = root.querySelector('#cameraQuick');
     if (talk || quick) this._rt.dock._bindTalkback(view, talk, quick);
+    const ring = root.querySelector('#cameraRing');
+    if (ring) ring.onclick = () => this._ringCamera(view, ring);
     const unlock = root.querySelector('#cameraUnlock');
     if (unlock) unlock.onclick = () => this._unlockCameraView(view, unlock);
     if (camera.kind === 'doorbell') this._rt?.transferDoorbellToCamera(this, camera.id);
@@ -22180,6 +22193,8 @@ class ChatAssistantCard extends HTMLElement {
     const view = this._cameraView;
     if (document.hidden || !view?.root.isConnected || view.camera.kind !== 'doorbell'
         || view.camera.id !== event.profile_id) return false;
+    // This view has no door opener, the pop-up does.
+    if (view.camera.card_button) return false;
     if (view.ringId === event.event_id) return true;
     view.ringId = event.event_id;
     view.ringing = true;
@@ -22244,12 +22259,25 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  async _ringCamera(view, button) {
+    button.disabled = true;
+    try {
+      await this._cameraCommand('ring', view);
+      caToast(this.shadowRoot, caT('Es klingelt.'), 'success');
+    } catch (err) {
+      if (err?.code === 'too_soon') caToast(this.shadowRoot, caT('Es hat gerade erst geklingelt.'), 'info');
+      else caToast(this.shadowRoot, caT('Klingeln hat nicht geklappt.'), 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async _unlockCameraView(view, button) {
     button.disabled = true;
     try {
-      if (await caConfirmDoorUnlock(this.shadowRoot) && view === this._cameraView) {
+      if (await caConfirmDoorUnlock(this.shadowRoot, view.camera.unlock_lock) && view === this._cameraView) {
         await this._cameraCommand('unlock', view);
-        caToast(this.shadowRoot, caT('Türsummer ausgelöst.'), 'success');
+        caToast(this.shadowRoot, view.camera.unlock_lock ? caT('Schloss geöffnet.') : caT('Türsummer ausgelöst.'), 'success');
       }
     } catch {
       caToast(this.shadowRoot, caT('Türöffner hat nicht reagiert.'), 'error');
@@ -24007,6 +24035,17 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  async _openDoorbellSetup() {
+    try {
+      const { openSetup } = await import(`/chatassistant_card/doorbell-setup.mjs?v=${encodeURIComponent(CA_VERSION)}`);
+      void openSetup({
+        hass: () => this._hass, german: caIsGerman(), toast: (text) => caToast(this.shadowRoot, text, 'success'),
+      });
+    } catch {
+      caToast(this.shadowRoot, caT('Die Einrichtung konnte nicht geladen werden.'), 'error');
+    }
+  }
+
   /** Which wall tablet Browser Mod wakes for calls to this station (administrators). */
   async _openTabletWake() {
     const station_id = this._stationId;
@@ -24200,6 +24239,11 @@ class ChatAssistantCard extends HTMLElement {
         <h3>${caT('Türassistent')} ${caExperimentalBadge()}</h3>
         <div id="doorStatus" role="status"></div>
         <div class="ca-set-group">
+          <div class="ca-set-row">
+            <ha-icon icon="mdi:doorbell-video"></ha-icon>
+            <div class="ca-set-text"><div>${caT('Türklingel mit Kamera')}</div><small>${caT('Kamera, Klingelknopf und Türöffner in vier Schritten')}</small></div>
+            <button type="button" class="chip-btn" id="btnDoorbellSetup">${caT('Einrichten')}</button>
+          </div>
           <div class="ca-set-row">
             <ha-icon icon="mdi:qrcode"></ha-icon>
             <div class="ca-set-text"><div>${caT('QR-Klingel')}</div><small>${caT('Besucher scannen ein Schild und klingeln ohne App und Konto')}</small></div>
@@ -25892,6 +25936,8 @@ class ChatAssistantCard extends HTMLElement {
           doorStatus.removeAttribute('aria-busy');
         }
       };
+      const doorbellSetup = this.shadowRoot.getElementById('btnDoorbellSetup');
+      if (doorbellSetup) doorbellSetup.onclick = () => this._openDoorbellSetup();
       const doorSigns = this.shadowRoot.getElementById('btnDoorSigns');
       if (doorSigns) doorSigns.onclick = () => this._openDoorSign('openSigns');
       if (doorStatus && !doorStatus.closest('.ca-set-panel').hidden) void refreshDoorStatus();
@@ -34633,6 +34679,14 @@ function caEnTexts() {
     'Nicht öffnen': 'Don\'t open',
     'Türöffner-Skript ist nicht konfiguriert.': 'Door opener script is not configured.',
     'Türsummer ausgelöst.': 'Door buzzer triggered.',
+    'Schloss geöffnet.': 'Lock opened.',
+    'Das Schloss wird jetzt geöffnet. Öffne nur, wenn die Person am Eingang eindeutig bekannt ist.': 'The lock will be opened now. Only open if you clearly know the person at the door.',
+    'Es klingelt.': 'Ringing.',
+    'Es hat gerade erst geklingelt.': 'It has only just rung.',
+    'Klingeln hat nicht geklappt.': 'Ringing did not work.',
+    'Türklingel mit Kamera': 'Doorbell with camera',
+    'Kamera, Klingelknopf und Türöffner in vier Schritten': 'Camera, ring button and door opener in four steps',
+    'Die Einrichtung konnte nicht geladen werden.': 'The setup could not be loaded.',
     'Türöffner hat nicht reagiert: {0}': 'Door opener did not respond: {0}',
     'Hauskonferenz ({0})': 'House conference ({0})',
     'Anruf': 'Call',

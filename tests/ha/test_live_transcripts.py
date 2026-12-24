@@ -54,8 +54,8 @@ class Card:
         return [e for e in self.events if e.get("event_type") == kind]
 
 
-async def _card(hass_ws_client: Any, station_id: str, name: str) -> Card:
-    card = Card(await hass_ws_client(), station_id)
+async def _card(hass_ws_client: Any, station_id: str, name: str, **client: Any) -> Card:
+    card = Card(await hass_ws_client(**client), station_id)
     reg = await card.cmd("chatassistant/register", station_id=station_id, name=name)
     assert reg["success"], reg
     sub = await card.cmd("chatassistant/subscribe_events", station_id=station_id)

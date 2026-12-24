@@ -114,9 +114,16 @@ class TabletWake:
             self._plan_back(station_id)
 
     @callback
-    def doorbell(self, profile: DoorbellProfile, seconds: float | None = None) -> None:
+    def doorbell(
+        self,
+        profile: DoorbellProfile,
+        seconds: float | None = None,
+        rung_by: str = "",
+    ) -> None:
         """The doorbell rings, or its assistant has a question for the house."""
         for station_id in self._browsers:
+            if station_id == rung_by:
+                continue
             if not profile.target_stations or station_id in profile.target_stations:
                 self._wake(
                     station_id,

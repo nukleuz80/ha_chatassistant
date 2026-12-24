@@ -891,13 +891,15 @@
           "adapter": "Provider profile",
           "trigger_entity": "Ring entity",
           "trigger_kind": "Ring type",
+          "card_button": "Ring button in the card",
           "trigger_state": "Ring state",
           "trigger_event_type": "Event type",
           "camera_entity": "Camera entity",
           "image_entity": "Event image",
           "stream": "go2rtc stream name (optional)",
           "prepare_script": "Prepare stream script (optional)",
-          "unlock_script": "Unlock script (optional)",
+          "unlock_script": "Door opener: script or lock (optional)",
+          "lock_open": "Pull the door open instead of only unlocking",
           "timeout_s": "Close overlay after",
           "target_stations": "Only these stations (empty = all open stations)",
           "delete": "Delete this profile",
@@ -917,13 +919,14 @@
           "dialog_presence": "Leave empty to keep the current flow. Home, on or an occupied zone indicates presence. Otherwise visitors can leave a message instead of a handoff. On consent, selected Companion Apps receive the text and a protected audio link (24 hours). Quiet hours apply. Select a mobile target and allow enough time for the conversation.",
           "dialog_delivery": "Set the state to the carrier name only for a delivery expected today (maximum age 30 minutes). Otherwise no location is given.",
           "dialog_transcript": "Requires enabled transcripts and explicit visitor consent. Administrators only.",
-          "trigger_entity": "Prefer an event entity. Binary sensors work when they change to the selected ring state.",
+          "trigger_entity": "Prefer an event entity. Binary sensors work when they change to the selected ring state. Leave empty for “Only the button in the card”.",
           "trigger_event_type": "Read the exact value from the event entity's event_types; leave empty only for any event.",
           "camera_entity": "Universal live source. The player reads this directly from Home Assistant.",
           "image_entity": "Fast poster source. The camera proxy is the fallback.",
           "stream": "Advanced override for a go2rtc key; leave empty for direct HA camera streaming.",
           "prepare_script": "Optional alternative to a built-in provider adapter. It may wake the stream but must not open a lock.",
-          "unlock_script": "Only a dashboard-safe script. It must own impulse duration, safety checks and audit notifications.",
+          "unlock_script": "Script: only a dashboard-safe one, it must own impulse duration, safety checks and audit notifications. Lock: only from the card after a question, never from the push notification. Locks that ask for a code are not supported.",
+          "lock_open": "Only for locks that support it.",
           "target_stations": "Leave empty to reach every currently connected local station.",
           "delete": "The profile is removed; the camera and integration remain untouched.",
           "notify_targets": "Arrives even when no HA page is open: event picture, live camera on long press, time-sensitive.",
@@ -931,7 +934,8 @@
           "dialog_flow": "Edit the custom flow under “Custom autonomous conversation”. The default applies until you save your own flow.",
           "dialog_faces": "Entities of an existing face recognition. If it recognizes someone on the list, the autonomous door assistant greets them by name and no longer asks who is there. This never opens the door. Leave empty to turn it off.",
           "dialog_face_names": "One line per person: name from the face recognition = form of address, for example “erika = Grandma”. Anyone not on the list is treated like any other visitor.",
-          "dialog_face_seconds": "The face may have been recognized this many seconds before or after the ring."
+          "dialog_face_seconds": "The face may have been recognized this many seconds before or after the ring.",
+          "card_button": "Every signed-in user who may see the camera can ring. The camera view of this doorbell then shows no door opener."
         }
       },
       "remote": {
@@ -1820,6 +1824,15 @@
         "set": "Save",
         "preview": "Test flow without devices",
         "reset": "Delete custom flow and restore default"
+      }
+    },
+    "doorbell_trigger": {
+      "options": {
+        "event": "Event entity",
+        "binary_sensor": "Sensor (on/off)",
+        "button": "Button",
+        "input_button": "Helper button",
+        "card": "Only the button in the card"
       }
     }
   },

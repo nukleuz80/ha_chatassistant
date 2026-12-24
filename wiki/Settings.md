@@ -308,15 +308,17 @@ External routes default to off. Companion App push and Alexa Media Player announ
 | **Profile enabled** (`enabled`) | On for new profiles | Enables the profile. An active profile requires a camera and a valid ring signal. |
 | **Doorbell name** (`name`) | Selected camera name, falling back to the entity ID | Names the profile in the card and in notifications. |
 | **Provider profile** (`adapter`) | Detected provider, otherwise `generic` | Selects the generic Home Assistant integration or Eufy-specific stream preparation. |
-| **Ring entity** (`trigger_entity`) | Detected entity or empty | Selects the event entity or binary sensor that signals a ring. |
-| **Ring type** (`trigger_kind`) | Detected type, otherwise `binary_sensor` | Chooses whether an entity event (`event`) or a binary sensor state (`binary_sensor`) triggers the doorbell. |
+| **Ring entity** (`trigger_entity`) | Detected entity or empty | Selects the event entity, binary sensor or button that signals a ring. Stays empty if only the button in the card rings. |
+| **Ring type** (`trigger_kind`) | Detected type, otherwise `binary_sensor` | Chooses what rings: an event (`event`), a state (`binary_sensor`), a button press (`button`, `input_button`) or only the button in the card (`card`). |
+| **Ring button in the card** (`card_button`) | Off | Shows the **Ring** button in the camera tab. Every signed-in user who may see the camera can ring. This camera view then has no door opener. |
 | **Ring state** (`trigger_state`) | `on` | Sets the binary sensor state that triggers the doorbell. |
 | **Event type** (`trigger_event_type`) | Detected event type or empty | Filters events by an exact type listed in the event entity's `event_types`. Empty accepts any event type from that entity. |
 | **Camera entity** (`camera_entity`) | Previously selected camera | Sets the Home Assistant camera for live video and the fallback still image. |
 | **Event image** (`image_entity`) | Detected image entity or empty | Sets the still image for the doorbell event. With no image entity, the camera supplies it. |
 | **go2rtc stream name (optional)** (`stream`) | Empty | Uses an existing go2rtc stream. Empty uses the Home Assistant camera directly. |
 | **Prepare stream script (optional)** (`prepare_script`) | Empty | Optionally selects a Home Assistant script to wake the stream. The script must never trigger the door release. |
-| **Unlock script (optional)** (`unlock_script`) | Empty | Selects a dashboard-safe door-release script for the card button. The script must handle pulse duration, safeguards and logging. |
+| **Door opener: script or lock (optional)** (`unlock_script`) | Empty | Selects a dashboard-safe script or a lock (`lock.*`). The script must handle pulse duration, safeguards and logging. A lock only opens from the card after a question, never from the push notification. Locks that ask for a code are not supported. |
+| **Pull the door open instead of only unlocking** (`lock_open`) | Off | Pulls the door open with locks that support it. Otherwise the lock is only unlocked. |
 | **Close overlay after** (`timeout_s`) | 45 seconds | Closes the doorbell overlay after 10 to 180 seconds. |
 | **Only these stations (empty = all open stations)** (`target_stations`) | No selection, all open local stations | Limits the overlay to selected stations. The field appears when local stations are available to select. |
 | **Push to phones (Companion app)** (`notify_targets`) | None | Sends doorbell alerts with a picture to Companion app devices, even when no HA page is open. The field appears when push destinations are available or already saved. 🌍 A push service may deliver the alert. |
