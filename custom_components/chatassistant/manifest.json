@@ -15,6 +15,11 @@
     "telegram_bot",
     "web_rtc"
   ],
+  "categories": [
+    "security_safety.doorbells_intercoms",
+    "messaging_notifications.chat_apps",
+    "health_wellbeing"
+  ],
   "codeowners": [
     "@nukleuz80"
   ],

@@ -73,8 +73,6 @@ jobs:
   hassfest:
     name: Hassfest
     runs-on: ubuntu-latest
-    # translations/*.json auf main enthält URLs in Beschreibungen (Tabu-Datei für agent2)
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v5
       - uses: home-assistant/actions/hassfest@master
