@@ -185,9 +185,19 @@ Den Lautsprecher richtest du am Gerät im Kinderzimmer ein. Dessen Home-Assistan
 
 Anders als bei den beiden anderen Quellen kann das Mikrofon Musik aus einem Lautsprecher mithören. Stelle ihn nicht direkt neben das Babyphone und teste vorher, ob Weinen noch erkannt wird.
 
+### Musik über Music Assistant
+
+Nutzt du [Music Assistant](https://www.music-assistant.io/), findest du Musik per Name, ohne Medien-ID:
+
+1. Wähle die Quelle **Lautsprecher** und dann ein Gerät, das über Music Assistant eingebunden ist. Darunter erscheint das Suchfeld.
+2. Gib bei **Musik suchen** einen Namen ein, zum Beispiel „Schlaflieder“, und tippe auf **Suchen**. Bei leerem Feld siehst du deine Playlists. Gefunden werden Playlists, Radiosender, Alben und einzelne Titel aus allen Diensten, die Music Assistant kennt.
+3. Tippe auf einen Treffer. Schalte bei Bedarf **Zufällige Reihenfolge** oder **Danach endlos ähnliche Musik** ein. Ähnliche Musik gibt es nur, wenn der Musikdienst sie anbietet.
+
+Taucht dein Lautsprecher zweimal auf, nimm den Eintrag von Music Assistant. Die Wiedergabe ersetzt, was auf dem Gerät gerade läuft.
+
 ### Timer und leiser bei Weinen
 
-- **Musik-Timer.** Nach 15, 30 oder 60 Minuten ist Schluss, mit **Aus** läuft die Musik, bis du sie oder das Babyphone stoppst. Klang und eigene Musik werden am Ende sanft ausgeblendet, ein Lautsprecher stoppt direkt.
+- **Musik-Timer.** Nach 15, 30 oder 60 Minuten ist Schluss, mit **Aus** läuft die Musik, bis du sie oder das Babyphone stoppst. Am Ende wird die Musik sanft leiser, bei einem Lautsprecher in der letzten Minute.
 - **Wenn das Tablet ausfällt.** Den Timer für den Lautsprecher führt Home Assistant. Die Musik endet also auch dann zur eingestellten Zeit. Ohne Timer stoppt der Lautsprecher, wenn sich das Gerät nicht innerhalb von zwei Minuten wieder verbindet.
 - **Bei Weinen leiser stellen.** Erkennt das Babyphone Weinen, sinkt die Musik auf ein Fünftel der Lautstärke. Etwa zehn Sekunden nach dem letzten erkannten Weinen wird sie wieder lauter.
 - **Kurze Pause zur Kontrolle.** Hört das Babyphone bei laufendem Klang oder eigener Musik ein Weinen, blendet es die Musik für höchstens vier Sekunden aus. Ist das Weinen noch da, kommt sofort der Alarm. Sonst war es die Musik, und sie läuft ohne Alarm weiter.

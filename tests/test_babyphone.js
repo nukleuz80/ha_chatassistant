@@ -697,7 +697,7 @@ test('the start menu submits only the selected profiles and overrides and reveal
   submit();
   const defaults = {
     source: 'sound', tone: 'box', libraryId: '', libraryTitle: '', folder: false, shuffle: false, repeat: false,
-    player: '', mediaId: '', mediaType: '', volumeMin: 1, volumeMax: 100, imageId: '', imageTitle: '', imageFolder: false, batterySensor: '',
+    player: '', mediaId: '', mediaType: '', mediaTitle: '', similar: false, volumeMin: 1, volumeMax: 100, imageId: '', imageTitle: '', imageFolder: false, batterySensor: '',
   };
   assert.deepEqual(structuredClone(new CaBabyphone(monitor.card).night), { ...night, ...defaults });
   saved.set(monitor.nightKey, JSON.stringify(night)); // A device using the older format.
@@ -3021,4 +3021,69 @@ test('detection rests only during a turn, forgets that sound and then hears cryi
   loud();
   assert.equal(posted.length, 3);
   assert.equal(s.voiceOut, null);
+});
+
+test('a Music Assistant speaker is searched by name and keeps title, order and similar music', async () => {
+  const saved = new Map(), requests = [], buttons = [], on = new Set(['shuffle', 'similar']);
+  const fields = {
+    '[name="source"]': { value: 'speaker' }, '[name="player"]': { value: 'media_player.nursery' },
+    '[data-browse]': { focus() {} },
+    '[data-media-list]': { set textContent(value) { buttons.length = 0; }, appendChild(b) { buttons.push(b); } },
+  };
+  const { CaBabyphone, CaSleepSpeaker } = load({
+    caT: (text, ...args) => args.reduce((out, arg, i) => out.replace(`{${i}}`, arg), text), caEscape: String,
+    document: { createElement: () => ({ setAttribute(key, value) { this[key] = value; } }) },
+    localStorage: { getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value) },
+    FormData: class {
+      getAll(key) { return key === 'detect' ? ['baby'] : []; }
+      get(key) { return fields['[name="' + key + '"]']?.value; }
+      has(key) { return on.has(key); }
+    },
+  });
+  let answer = [
+    { uri: 'library://playlist/3', name: 'Lullabies', type: 'playlist' },
+    { uri: 'library://radio/1', name: 'Sleep', type: 'radio' },
+    { uri: 'spotify://track/1', name: 'Moon', type: 'track', artist: 'Band' },
+  ];
+  const card = { _stationId: 'test', _stations: [], _hass: {
+    states: { 'media_player.nursery': { state: 'idle', attributes: {} }, 'media_player.tv': { attributes: {} } },
+    entities: { 'media_player.nursery': { platform: 'music_assistant' }, 'media_player.tv': { platform: 'cast' } },
+    async callWS(request) { requests.push(structuredClone(request)); return request.type.endsWith('search') ? answer : true; },
+  } };
+  const monitor = new CaBabyphone(card);
+  monitor.send = async () => ({});
+  monitor.start = () => {};
+  monitor.panel = () => ({ querySelector: key => fields[key] ??= {}, querySelectorAll: () => [], close() {} });
+  await monitor.menu();
+  const hidden = key => fields[key].hidden;
+  assert.deepEqual([hidden('[data-assistant]'), hidden('[data-manual]'), hidden('[data-shuffle]')], [false, true, false]);
+  const query = fields['[data-query]'];
+  query.value = ' sleep ';
+  let prevented = false;
+  query.onkeydown({ key: 'Enter', preventDefault() { prevented = true; } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(prevented, 'enter must not start the baby monitor');
+  assert.deepEqual(requests, [{ type: 'chatassistant/babyphone_search', station_id: 'test', entity_id: 'media_player.nursery', query: 'sleep' }]);
+  assert.deepEqual(buttons.map(b => b.textContent), ['Lullabies · Playlist', 'Sleep · Radio', 'Moon · Band · Titel']);
+  buttons[1].onclick();
+  assert.equal(hidden('[data-similar]'), true, 'a station is endless already');
+  await fields['[data-search]'].onclick();
+  buttons[0].onclick();
+  assert.equal(hidden('[data-similar]'), false);
+  assert.equal(fields['[data-chosen]'].textContent, 'Lullabies');
+  fields.form.onsubmit({ preventDefault() {}, target: fields.form });
+  const { night } = new CaBabyphone(card);
+  assert.deepEqual([night.mediaId, night.mediaType, night.mediaTitle, night.similar], ['library://playlist/3', 'playlist', 'Lullabies', true]);
+
+  const speaker = new CaSleepSpeaker({ card, token: 'live' }, night, () => {});
+  await speaker.play();
+  assert.deepEqual([requests.at(-1).shuffle, requests.at(-1).similar], [true, true]);
+  answer = null; // no permission or not available
+  await fields['[data-search]'].onclick();
+  assert.match(fields['[data-media-status]'].textContent, /^Medien nicht verfügbar/);
+  // Its media mean nothing to another kind of speaker.
+  fields['[name="player"]'].value = 'media_player.tv';
+  fields['[name="player"]'].onchange();
+  assert.equal(fields['[name="mediaId"]'].value, '');
+  assert.deepEqual([hidden('[data-assistant]'), hidden('[data-manual]'), hidden('[data-shuffle]')], [true, false, true]);
 });

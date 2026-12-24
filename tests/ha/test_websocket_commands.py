@@ -15,6 +15,7 @@ EXPECTED_WEBSOCKET_COMMANDS = [
     "chatassistant/automations/prepare",
     "chatassistant/babyphone",
     "chatassistant/babyphone_music",
+    "chatassistant/babyphone_search",
     "chatassistant/babyphone_server",
     "chatassistant/babyphone_stats/clear",
     "chatassistant/babyphone_stats/list",

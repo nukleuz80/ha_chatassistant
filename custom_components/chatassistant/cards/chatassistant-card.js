@@ -10336,6 +10336,8 @@ function caNightSettings(raw) {
     player: text(raw?.player),
     mediaId: text(raw?.mediaId),
     mediaType: text(raw?.mediaType),
+    mediaTitle: text(raw?.mediaTitle),
+    similar: raw?.similar === true,
     volumeMin,
     volumeMax,
     volume: Math.min(volumeMax, Math.max(volumeMin, number(raw?.volume, 1, 100, 25))),
@@ -10477,6 +10479,8 @@ function caSleepPlayer(hass, id) {
   return /^media_player\.[a-z0-9_]+$/.test(id) && hass.states?.[id];
 }
 
+const caMusicAssistant = (hass, id) => hass.entities?.[id]?.platform === 'music_assistant';
+
 // Browse the media of Home Assistant or of a speaker in the start dialog.
 function caMediaList(card, { browse, list, status }, { fits, speaker, choose }) {
   let request = 0;
@@ -10539,6 +10543,28 @@ function caMediaList(card, { browse, list, status }, { fits, speaker, choose }) 
     }
   }
   browse.onclick = () => open([]);
+  // Show the answer to a search in the same list.
+  reset.search = async load => {
+    const current = ++request;
+    list.textContent = '';
+    status.textContent = caT('Laden …');
+    try {
+      const items = await load();
+      if (current !== request) return;
+      status.textContent = items.length ? caT('{0} Treffer', items.length) : caT('Keine passenden Medien gefunden.');
+      for (const item of items) {
+        const kind = { playlist: caT('Playlist'), radio: caT('Radio'), album: caT('Album'), track: caT('Titel') }[item.media_content_type];
+        button([item.title, item.artist, kind].filter(Boolean).join(' · '), () => {
+          choose(item, false, speaker());
+          reset();
+          browse.focus();
+        }, caT('{0} auswählen', item.title));
+      }
+      list.scrollTop = 0;
+    } catch {
+      if (current === request) status.textContent = caT('Medien nicht verfügbar. Verbindung und Berechtigungen prüfen.');
+    }
+  };
   return reset;
 }
 
@@ -10596,7 +10622,12 @@ function caSleepBrowser(dialog, card, night) {
   const browse = dialog.querySelector('[data-browse]');
   const status = dialog.querySelector('[data-media-status]');
   const selection = dialog.querySelector('[data-selection]');
-  const library = { libraryId: night.libraryId, libraryTitle: night.libraryTitle, folder: night.folder };
+  const library = { libraryId: night.libraryId, libraryTitle: night.libraryTitle, folder: night.folder, mediaTitle: night.mediaTitle };
+  const chosen = dialog.querySelector('[data-chosen]');
+  const query = dialog.querySelector('[data-query]');
+  const assistant = () => source.value === 'speaker' && caMusicAssistant(card._hass, player.value);
+  let wasAssistant = assistant();
+  const showChosen = () => { chosen.textContent = library.mediaTitle || field('mediaId').value || caT('Noch keine Musik gewählt'); };
   selection.textContent = library.libraryTitle || caT('Ordner oder Titel wählen');
   field('mediaId').value = night.mediaId;
   field('mediaType').value = night.mediaType;
@@ -10604,6 +10635,8 @@ function caSleepBrowser(dialog, card, night) {
     if (speaker) {
       field('mediaId').value = item.media_content_id;
       field('mediaType').value = item.media_content_type || '';
+      library.mediaTitle = item.title || '';
+      showOptions();
       return;
     }
     library.libraryId = item.media_content_id;
@@ -10614,8 +10647,38 @@ function caSleepBrowser(dialog, card, night) {
     fits: caAudioItem, choose, speaker: () => source.value === 'speaker' && player,
   });
   const suggest = caOwnMedia(dialog, card, 'music', { status, choose, reset: clear, chosen: () => library.libraryId });
+  const search = () => clear.search(async () => {
+    const found = await card._hass.callWS({
+      type: 'chatassistant/babyphone_search', station_id: card._stationId,
+      entity_id: player.value, query: query.value.trim().slice(0, 200),
+    });
+    return found.map(({ uri, name, type, artist }) => ({ media_content_id: uri, title: name, media_content_type: type, artist }));
+  });
+  dialog.querySelector('[data-search]').onclick = search;
+  query.onkeydown = e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault(); // would start the baby monitor
+    void search();
+  };
+  field('mediaId').oninput = () => { library.mediaTitle = ''; };
+  // Endless similar music needs a start that is not already endless.
+  function showOptions() {
+    showChosen();
+    dialog.querySelector('[data-similar]').hidden = !assistant() || field('mediaType').value === 'radio';
+  }
+  player.onchange = () => {
+    // The media of one kind of speaker mean nothing to the other.
+    if (caMusicAssistant(card._hass, player.value) !== wasAssistant && player.value) {
+      field('mediaId').value = field('mediaType').value = library.mediaTitle = '';
+    }
+    reset();
+  };
   function reset() {
     clear();
+    if (player.value) wasAssistant = caMusicAssistant(card._hass, player.value);
+    dialog.querySelector('[data-assistant]').hidden = !assistant();
+    dialog.querySelector('[data-manual]').hidden = assistant();
+    showOptions();
     browse.hidden = source.value === 'sound';
     for (const section of dialog.querySelectorAll('[data-source]')) {
       section.hidden = section.dataset.source !== source.value;
@@ -10623,10 +10686,10 @@ function caSleepBrowser(dialog, card, night) {
     const song = source.value === 'sound' && Object.hasOwn(CA_SLEEP_SONGS, field('sound').value);
     dialog.querySelector('[data-tone]').hidden = !song;
     // Both the song list and an own folder can be shuffled.
-    dialog.querySelector('[data-shuffle]').hidden = source.value !== 'library' && !(song && field('sound').value === 'songs');
+    dialog.querySelector('[data-shuffle]').hidden = source.value !== 'library' && !assistant() && !(song && field('sound').value === 'songs');
     if (source.value === 'library') void suggest();
   }
-  source.onchange = player.onchange = field('sound').onchange = reset;
+  source.onchange = field('sound').onchange = reset;
   reset();
   return library;
 }
@@ -11062,7 +11125,7 @@ class CaSleepSpeaker {
   async play() {
     if (this.active || this.pending || this.stopping || this.closed) return;
     this.pending = true;
-    const { player, mediaId, mediaType, minutes, volume } = this.settings;
+    const { player, mediaId, mediaType, minutes, volume, shuffle, similar } = this.settings;
     this.endsAt = 0;
     try {
       const state = caSleepPlayer(this.card._hass, player);
@@ -11070,6 +11133,7 @@ class CaSleepSpeaker {
       await this.call('start', {
         minutes, volume: volume / 100, media_content_id: mediaId,
         media_content_type: mediaType || (mediaId.startsWith('spotify:playlist:') ? 'playlist' : 'music'),
+        ...(caMusicAssistant(this.card._hass, player) && { shuffle: shuffle === true, similar: similar === true && mediaType !== 'radio' }),
       });
       this.active = true;
       if (minutes) this.endsAt = Date.now() + 60000 * minutes;
@@ -11894,14 +11958,14 @@ class CaBabyphone {
       .baby-menu [aria-pressed=true]::before {content:"✓ ";color:var(--ca-primary-text)}
       .baby-menu .fine {margin-top:12px;border-top:1px solid var(--divider-color)}
       .baby-menu .fine details > label,.baby-menu .fine > label {margin:8px 0}
-      .baby-menu .fine :is(input[type=number],input[name=classes],input[type=text],select) {box-sizing:border-box;
+      .baby-menu .fine :is(input[type=number],input[name=classes],input[type=text],input[type=search],select) {box-sizing:border-box;
         background:var(--ca-surface-1);color:inherit;border:1px solid var(--divider-color);
         border-radius:var(--ca-r-sm);padding:0 8px;font:inherit}
       .baby-menu [data-options] {border-bottom:1px solid var(--divider-color);padding-inline-start:8px}
       .baby-menu input[type=range] {max-width:40%}
       .baby-menu .night-options label {flex-wrap:wrap}
       .baby-menu .night-options select {min-width:44px}
-      .baby-menu .night-options input[type=text] {min-height:44px;max-width:100%;flex:1 1 12em;min-width:44px}
+      .baby-menu .night-options :is(input[type=text],input[type=search]) {min-height:44px;max-width:100%;flex:1 1 12em;min-width:44px}
       .baby-menu .night-options button {width:100%;border:1px solid var(--divider-color);
         border-radius:var(--ca-r-sm);color:inherit;background:var(--ca-surface-1);overflow-wrap:anywhere}
       .baby-menu :is([data-media-list],[data-picture-list]) {max-height:32dvh;overflow:auto}
@@ -12210,8 +12274,16 @@ class CaBabyphone {
                 <option value="">–</option>
                 ${players.map(id => option(id, caEscape(this.card._hass.states[id].attributes?.friendly_name || id), night.player)).join('')}
               </select></label>
-              <label>${caT('Medien-ID')}<input type="text" name="mediaId" placeholder="spotify:playlist:…"></label>
-              <label>${caT('Medientyp')}<input type="text" name="mediaType" placeholder="music / playlist"></label>
+              <div data-manual>
+                <label>${caT('Medien-ID')}<input type="text" name="mediaId" placeholder="spotify:playlist:…"></label>
+                <label>${caT('Medientyp')}<input type="text" name="mediaType" placeholder="music / playlist"></label>
+              </div>
+              <div data-assistant>
+                <p data-chosen role="status"></p>
+                <label>${caT('Musik suchen')}<input type="search" data-query maxlength="200" enterkeyhint="search" placeholder="${caT('z. B. Schlaflieder')}"></label>
+                <button type="button" data-search>${caT('Suchen')}</button>
+                <label data-similar>${caT('Danach endlos ähnliche Musik')}<input type="checkbox" role="switch" name="similar" ${night.similar ? 'checked' : ''}></label>
+              </div>
             </div>
             <button type="button" data-browse>${caT('Medien durchsuchen')}</button>
             <div role="status" data-media-status></div>
@@ -12342,7 +12414,7 @@ class CaBabyphone {
         scene: f.get('scene'), delay: Number(f.get('delay')), brightness: Number(f.get('brightness')),
         music: f.get('music') === 'baby', musicSaver: f.get('music') === 'saver', sound: f.get('sound'), tone: f.get('tone'), volume: Number(f.get('volume')),
         volumeMin: Number(f.get('volumeMin')), volumeMax: Number(f.get('volumeMax')),
-        source: f.get('source'), ...library, ...pictures, shuffle: f.has('shuffle'), repeat: f.has('repeat'),
+        source: f.get('source'), ...library, ...pictures, shuffle: f.has('shuffle'), repeat: f.has('repeat'), similar: f.has('similar'),
         player: f.get('player'), mediaId: f.get('mediaId'), mediaType: f.get('mediaType'),
         minutes: Number(f.get('minutes')), duck: f.has('duck'),
         batterySensor: batteries.length ? f.get('batterySensor') : night.batterySensor,
@@ -33887,6 +33959,14 @@ function caEnTexts() {
     'Medien-ID': 'Media ID',
     'Medientyp': 'Media type',
     'Medien durchsuchen': 'Browse media',
+    'Musik suchen': 'Search for music',
+    'Playlist': 'Playlist',
+    'Radio': 'Radio',
+    'Album': 'Album',
+    'Titel': 'Track',
+    'z. B. Schlaflieder': 'e.g. lullabies',
+    'Danach endlos ähnliche Musik': 'Then endless similar music',
+    'Noch keine Musik gewählt': 'No music selected yet',
     'Ordner oder Titel wählen': 'Select a folder or track',
     'Ordner, Bild oder Video wählen': 'Select a folder, picture or video',
     'Eigene Bilder': 'My pictures',

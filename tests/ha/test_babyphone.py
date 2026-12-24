@@ -9,7 +9,10 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 from test_live_call_log import _setup
 from test_live_transcripts import Card, _card
 import voluptuous as vol
@@ -22,7 +25,7 @@ from custom_components.chatassistant.diagnostics import (
 from custom_components.chatassistant.push import PhoneTarget
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components.media_player.const import MediaPlayerEntityFeature
-from homeassistant.core import Context, HomeAssistant, ServiceCall
+from homeassistant.core import Context, HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -1360,7 +1363,11 @@ async def speaker(hass: HomeAssistant, hass_ws_client: Any) -> SimpleNamespace:
         hass.states.async_set(
             PLAYER,
             "idle",
-            {"volume_level": volume, "supported_features": player.features},
+            {
+                **(state.attributes if (state := hass.states.get(PLAYER)) else {}),
+                "volume_level": volume,
+                "supported_features": player.features,
+            },
         )
 
     async def handle(call: ServiceCall) -> None:
@@ -2170,3 +2177,156 @@ async def test_talk_lowers_the_speaker(
     assert speaker.calls[-1] == ("volume_set", 0.25)
     assert playback.duck_timer is None
     assert await music(speaker.card, "stop")
+
+
+SEARCH = "chatassistant/babyphone_search"
+
+
+@pytest.fixture
+def assistant(hass: HomeAssistant, speaker: SimpleNamespace) -> SimpleNamespace:
+    """Turn the test speaker into a player of Music Assistant."""
+    entry = MockConfigEntry(domain="music_assistant")
+    entry.add_to_hass(hass)
+    hass.states.async_remove(PLAYER)
+    er.async_get(hass).async_get_or_create(
+        "media_player",
+        "music_assistant",
+        "one",
+        suggested_object_id=PLAYER.split(".")[1],
+        config_entry=entry,
+    )
+    speaker.update(0.7)
+    speaker.assistant = entry
+    speaker.played = []
+
+    async def play(call: ServiceCall) -> None:
+        speaker.calls.append((call.service, None))
+        speaker.played.append(call.data)
+
+    async def shuffle(call: ServiceCall) -> None:
+        speaker.calls.append((call.service, call.data["shuffle"]))
+
+    hass.services.async_register("media_player", "play_media", play)
+    hass.services.async_register("media_player", "shuffle_set", shuffle)
+    return speaker
+
+
+async def test_music_assistant_playback(
+    hass: HomeAssistant, assistant: SimpleNamespace
+) -> None:
+    card = assistant.card
+    state = hass.states.get(PLAYER)
+    hass.states.async_set(PLAYER, "idle", {**state.attributes, "shuffle": False})
+    assert await music(card, "start", **PLAYLIST, shuffle=True, similar=True)
+    # Shuffle comes first, otherwise the first track is always the same
+    assert assistant.calls == [
+        ("volume_set", 0.25),
+        ("shuffle_set", True),
+        ("play_media", None),
+    ]
+    data = assistant.played[0]
+    assert (data["enqueue"], data["extra"]) == ("replace", {"radio_mode": True})
+    assert await music(card, "stop")
+    assert assistant.calls[-1] == ("shuffle_set", False)
+    # An older card says nothing about the order
+    hass.states.async_set(PLAYER, "idle", {**state.attributes, "shuffle": True})
+    assert await music(card, "start", **PLAYLIST)
+    assert "extra" not in assistant.played[1]
+    assert await music(card, "stop")
+    assert [c for c in assistant.calls if c[0] == "shuffle_set"] == [
+        ("shuffle_set", True),
+        ("shuffle_set", False),
+    ]
+
+
+async def test_music_assistant_search(
+    hass: HomeAssistant, assistant: SimpleNamespace, hass_admin_user: Any
+) -> None:
+    calls = []
+
+    async def search(call: ServiceCall) -> dict[str, Any]:
+        calls.append(dict(call.data))
+        if call.data.get("name") == "broken":
+            raise RuntimeError("private media URL")
+        song = {"uri": "x://track/1", "name": "Moon", "media_type": "track"}
+        return {
+            "tracks": [{**song, "artists": [{"name": "Band"}], "image": "http://x"}],
+            "playlists": [{"uri": "x://playlist/1", "name": "Sleep"}, {"uri": None}],
+        }
+
+    async def library(call: ServiceCall) -> dict[str, Any]:
+        calls.append(dict(call.data))
+        return {"items": [{"uri": "library://playlist/3", "name": "Lullabies"}]}
+
+    for name, handler in (("search", search), ("get_library", library)):
+        hass.services.async_register(
+            "music_assistant", name, handler, supports_response=SupportsResponse.ONLY
+        )
+
+    async def ask(query: str, entity: str = PLAYER, card: Any = assistant.card) -> Any:
+        data = {"station_id": card.station_id, "entity_id": entity, "query": query}
+        response = await card.cmd(SEARCH, **data)
+        assert response["success"], response
+        return response["result"]
+
+    playlist = {"uri": "x://playlist/1", "name": "Sleep", "type": "playlist"}
+    song = {"uri": "x://track/1", "name": "Moon", "type": "track", "artist": "Band"}
+    assert await ask(" moon ") == [playlist, song]
+    assert (await ask(""))[0]["name"] == "Lullabies"
+    assert {c["config_entry_id"] for c in calls} == {assistant.assistant.entry_id}
+    assert calls[0]["name"] == "moon" and calls[1]["media_type"] == "playlist"
+    assert await ask("broken") is None
+    # Only players of Music Assistant, and only those this account may use
+    assert await ask("moon", "media_player.other") is None
+    with patch.object(hass_admin_user.permissions, "check_entity", return_value=False):
+        assert await ask("moon") is None
+    assert len(calls) == 3
+
+
+async def test_music_fades_out(hass: HomeAssistant, speaker: SimpleNamespace) -> None:
+    """The last minute gets quieter, then the old volume returns."""
+    card = speaker.card
+    assert await music(card, "start", **PLAYLIST)
+    playback = speaker.monitors.speakers["cam"]
+    assert playback.fader.when() - hass.loop.time() == pytest.approx(840, abs=1)
+
+    async def left(seconds: float) -> float:
+        playback.timer.cancel()
+        playback.timer = hass.loop.call_later(seconds, playback.end)
+        await playback._fade()
+        return hass.states.get(PLAYER).attributes["volume_level"]
+
+    assert await left(30) == pytest.approx(0.12, abs=0.011)
+    assert playback.fader.when() - hass.loop.time() == pytest.approx(5, abs=1)
+    # Crying lowers it further, and does not bring the full volume back
+    assert await music(card, "duck")
+    assert hass.states.get(PLAYER).attributes["volume_level"] <= 0.03
+    playback.duck_timer.cancel()
+    await playback._unduck(playback.duck_timer)
+    assert hass.states.get(PLAYER).attributes["volume_level"] < 0.13
+    # A longer timer takes the fade back
+    assert await music(card, "timer", minutes=30)
+    await playback._fade()
+    assert hass.states.get(PLAYER).attributes["volume_level"] == 0.25
+    # A slow player still reports the step before
+    await left(30)
+    before = playback.applied
+    await left(10)
+    speaker.update(before)
+    assert await music(card, "stop")
+    assert hass.states.get(PLAYER).attributes["volume_level"] == 0.7
+
+
+async def test_music_fade_respects_the_remote(
+    hass: HomeAssistant, speaker: SimpleNamespace
+) -> None:
+    assert await music(speaker.card, "start", **PLAYLIST)
+    playback = speaker.monitors.speakers["cam"]
+    playback.timer.cancel()
+    playback.timer = hass.loop.call_later(20, playback.end)
+    speaker.update(0.4)
+    await playback._fade()
+    assert hass.states.get(PLAYER).attributes["volume_level"] == 0.4
+    assert await music(speaker.card, "stop")
+    assert hass.states.get(PLAYER).attributes["volume_level"] == 0.4
+

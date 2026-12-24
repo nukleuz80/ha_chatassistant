@@ -185,9 +185,19 @@ Set up the speaker on the device in the nursery. That device's Home Assistant ac
 
 Unlike with the other two sources, the microphone can pick up music from a speaker. Do not place it right next to the baby monitor, and test beforehand that crying is still detected.
 
+### Music with Music Assistant
+
+If you use [Music Assistant](https://www.music-assistant.io/), you can find music by name, without a media ID:
+
+1. Select **Speaker** as the source, then a device that is connected through Music Assistant. The search field appears below it.
+2. Enter a name under **Search for music**, such as “lullabies”, and tap **Search**. With an empty field, you see your playlists. The search finds playlists, radio stations, albums and single tracks from every service Music Assistant knows.
+3. Tap a result. If you like, turn on **Shuffle** or **Then endless similar music**. Similar music is only available if the music service offers it.
+
+If your speaker is listed twice, use the entry from Music Assistant. Playback replaces whatever is playing on the device.
+
 ### Timer and lower volume when crying
 
-- **Sleep timer.** The music ends after 15, 30 or 60 minutes. With **Off**, it plays until you stop the music or the baby monitor. Sounds and your own music fade out gently at the end, while a speaker stops at once.
+- **Sleep timer.** The music ends after 15, 30 or 60 minutes. With **Off**, it plays until you stop the music or the baby monitor. The music gets quieter gently at the end, on a speaker during the last minute.
 - **If the tablet fails.** Home Assistant runs the timer for the speaker, so the music still ends at the set time. Without a timer, the speaker stops if the device does not reconnect within two minutes.
 - **Lower volume when crying is detected.** When the baby monitor detects crying, the music drops to a fifth of its volume. It gets louder again about ten seconds after crying was last detected.
 - **Short pause to check.** If the baby monitor hears crying while a sound or your own music is playing, it fades the music out for up to four seconds. If the crying is still there, the alarm goes off at once. Otherwise it was the music, which continues without an alarm.

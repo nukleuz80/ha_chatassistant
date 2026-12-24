@@ -212,6 +212,8 @@ async def ws_babyphone(
         vol.Optional("volume"): vol.All(vol.Any(float, int), vol.Range(min=0, max=1)),
         vol.Optional("media_content_id"): vol.All(str, vol.Length(min=1, max=4096)),
         vol.Optional("media_content_type"): vol.All(str, vol.Length(min=1, max=128)),
+        vol.Optional("shuffle"): bool,
+        vol.Optional("similar"): bool,
     }
 )
 @async_response
@@ -221,6 +223,24 @@ async def ws_babyphone_music(
 ) -> None:
     """Control sleep music for the authenticated sender only."""
     result = await _get_manager(hass).babyphones.music(connection, msg)
+    connection.send_result(msg["id"], result)
+
+
+@websocket_command(
+    {
+        vol.Required("type"): "chatassistant/babyphone_search",
+        vol.Required("station_id"): str,
+        vol.Required("entity_id"): cv.entity_domain("media_player"),
+        vol.Required("query"): vol.All(str, vol.Length(max=200)),
+    }
+)
+@async_response
+@_require_station("station_id")
+async def ws_babyphone_search(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Find sleep music in Music Assistant."""
+    result = await _get_manager(hass).babyphones.search_music(connection, msg)
     connection.send_result(msg["id"], result)
 
 
@@ -292,6 +312,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_camera_history,
         ws_babyphone,
         ws_babyphone_music,
+        ws_babyphone_search,
         ws_babyphone_server,
         ws_babyphone_stats_list,
         ws_babyphone_stats_clear,
