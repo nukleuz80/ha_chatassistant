@@ -18,6 +18,7 @@ from .announce import async_announce, in_quiet_time
 from .call_media import save_media
 from .const import CONF_ANNOUNCE_QUIET_FROM, CONF_ANNOUNCE_QUIET_TO, DOMAIN
 from .door_audio import RATE, DoorAudio, open_audio
+from .door_faces import recognized
 from .door_flow import (
     YES,
     Flow,
@@ -212,10 +213,15 @@ class Dialog:
         return False
 
     def notify(
-        self, key: str, *, transcript: str = "", path: str = "", spoken: str = ""
+        self,
+        key: str,
+        *,
+        transcript: str = "",
+        path: str = "",
+        spoken: str = "",
+        quote: str = "",
     ) -> None:
-        """Push a door event; ``spoken`` quotes the visitor on phones only."""
-        quote = ""
+        """Push a door event; quotes and names reach phones only."""
         if spoken.strip() and not self.refused:
             text = " ".join(spoken.split())
             if len(text) > SPOKEN_MAX:
@@ -462,6 +468,29 @@ class Dialog:
                 self.event("message_saved")
         await self.say(audio, (self.english or self.t)["goodbye"])
 
+    async def welcome(self, audio: DoorAudio, flow: Flow) -> bool | None:
+        """Greet somebody the camera knows. None continues the usual dialog.
+
+        A face can be held up as a photo. It therefore never opens the door and
+        never clears a parcel drop-off. It only skips the questions.
+        """
+        names = recognized(self.hass, self.settings, self.started)
+        if not names:
+            return None
+        texts = self.english or self.t
+        self.event("known")
+        self.notify("known", quote=f"{self.t['face']}: {', '.join(names)}")
+        name = f" {texts['and']} ".join(names)
+        home = self.presence
+        greeting = texts["welcome" if home else "welcome_away"]
+        await self.say(audio, greeting.replace("{name}", name))
+        if home:
+            return any(step.get("decision") for step in flow["steps"])
+        await self.leave_message(
+            audio, next((s for s in flow["steps"] if s["expect"] == "message"), None)
+        )
+        return False
+
     async def converse(self, audio: DoorAudio, flow: Flow) -> bool:
         steps = {s["id"]: s for s in flow["steps"]}
         key = flow["start"]
@@ -469,6 +498,8 @@ class Dialog:
             english=self.pipeline.language.split("-")[0] == "en",
             enabled=flow.get("auto_repeat", True),
         )
+        if (known := await self.welcome(audio, flow)) is not None:
+            return known
         if self.settings.get("transcript") and self.visit.manager.save:
             reply = await self.ask(
                 audio, {"id": "consent", "text": self.t["consent"], "seconds": 10}
@@ -507,6 +538,14 @@ class Dialog:
                 if answer is None:
                     return False
                 dest, result = transition(step, answer, bool(attempt))
+                # The camera may need longer than the first question. A clear
+                # request such as a parcel still takes precedence.
+                if (
+                    key == flow["start"]
+                    and result["reason"] in ("next", "retry", "timeout")
+                    and (known := await self.welcome(audio, flow)) is not None
+                ):
+                    return known
                 if answer:
                     found = carriers(words(answer))
                     if found:

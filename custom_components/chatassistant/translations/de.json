@@ -400,7 +400,13 @@
     "door_sign_message_title": "Nachricht an der Tür",
     "door_sign_limit_title": "QR-Klingel: Grenze erreicht",
     "door_sign_limit": "Das Schild „{name}“ wurde innerhalb einer Stunde {count}-mal benutzt. Weiteres Klingeln wird vorerst ignoriert, auch von echten Besuchern. Wart das nicht ihr oder eure Gäste, erstelle in ChatAssistant einen neuen Code. Das gedruckte Schild gilt dann nicht mehr.",
-    "door_sign_visitor": "QR-Klingel"
+    "door_sign_visitor": "QR-Klingel",
+    "door_option_faces_missing": "Eine Begrüßung bekannter Gesichter ist möglich, sobald Home Assistant eine Gesichtserkennung hat, zum Beispiel Frigate, Double Take, CompreFace oder eine Eufy-Kamera mit Namenssensor.",
+    "dialog_known": "Bekannter Besuch an der Tür.",
+    "dialog_face": "Kamera erkennt",
+    "dialog_and": "und",
+    "dialog_welcome": "Hallo {name}, ich sage Bescheid.",
+    "dialog_welcome_away": "Hallo {name}."
   },
   "config": {
     "step": {
@@ -866,7 +872,7 @@
       },
       "doorbell_edit": {
         "title": "Türklingel-Profil",
-        "description": "Nur die Fähigkeiten auswählen, die diese Türklingel wirklich hat. Standard ist eine HA-Kamera plus Event- oder Binärsensor als Klingelsignal.",
+        "description": "Nur die Fähigkeiten auswählen, die diese Türklingel wirklich hat. Standard ist eine HA-Kamera plus Event- oder Binärsensor als Klingelsignal.\n\n{faces}",
         "data": {
           "dialog_mode": "Türassistent (experimentell)",
           "dialog_rings": "Direkt auf Eufy-Klingeln hören (ersetzt den Entitätsauslöser im autonomen Betrieb)",
@@ -897,7 +903,10 @@
           "delete": "Dieses Profil löschen",
           "notify_targets": "Push aufs Handy (Companion-App)",
           "notify_unlock": "Knopf „Tür öffnen“ in der Push-Nachricht",
-          "back": "↩ Zurück"
+          "back": "↩ Zurück",
+          "dialog_faces": "Bekannte Gesichter: Quelle",
+          "dialog_face_names": "Bekannte Gesichter: Namen und Anrede",
+          "dialog_face_seconds": "Bekannte Gesichter: Zeitfenster um das Klingeln"
         },
         "data_description": {
           "dialog_mode": "Klassische KI nutzt Mikrofon und Lautsprecher einer Station. Aktiviere sie unter „Klassischer KI-Assistent an der Station“. Autonom startet bei echtem Klingeln über Eufy und FFmpeg und folgt festen Regeln ohne KI-Agenten. Die Ja/Nein-Rückfrage öffnet keine Tür.",
@@ -919,7 +928,10 @@
           "delete": "Nur das Profil wird entfernt; Kamera und Integration bleiben bestehen.",
           "notify_targets": "Kommt auch an, wenn keine HA-Seite offen ist: Ereignisbild, Live-Kamera beim langen Drücken, zeitkritisch.",
           "notify_unlock": "Nur mit Türöffner-Skript. Das iPhone verlangt vorher Entsperren; gilt nur während des Klingelns (max. 3 Minuten).",
-          "dialog_flow": "Den eigenen Ablauf bearbeitest du unter „Eigener autonomer Gesprächsablauf“. Ohne gespeicherten Ablauf gilt der Standard."
+          "dialog_flow": "Den eigenen Ablauf bearbeitest du unter „Eigener autonomer Gesprächsablauf“. Ohne gespeicherten Ablauf gilt der Standard.",
+          "dialog_faces": "Entitäten einer vorhandenen Gesichtserkennung. Erkennt sie jemanden aus der Liste, begrüßt der autonome Türassistent die Person mit Namen und fragt nicht mehr, wer da ist. Die Tür öffnet das nie. Leer lassen zum Ausschalten.",
+          "dialog_face_names": "Eine Zeile je Person: Name aus der Gesichtserkennung = Anrede, zum Beispiel „erika = Oma“. Wer nicht in der Liste steht, wird wie jeder andere Besuch behandelt.",
+          "dialog_face_seconds": "So viele Sekunden vor oder nach dem Klingeln darf das Gesicht erkannt worden sein."
         }
       },
       "remote": {
@@ -1549,7 +1561,8 @@
       "door_flow_step": "Prüfe die Felder und die ID dieses Schritts.",
       "door_flow_keyword": "Prüfe die Stichwörter (1 bis 24 pro Regel, je bis zu 60 Zeichen).",
       "door_flow_rules": "Prüfe die Regeln (maximal 20, bei Auswahl mindestens eine).",
-      "door_flow_seconds": "Wähle eine Wartezeit zwischen 1 und 30 Sekunden."
+      "door_flow_seconds": "Wähle eine Wartezeit zwischen 1 und 30 Sekunden.",
+      "dialog_face_names_invalid": "Bis zu 30 Zeilen „Name = Anrede“ mit jeweils höchstens 60 Zeichen eingeben, ohne Links und Klammern."
     },
     "abort": {
       "xplora_no_watches": "Home Assistant hat noch keine Xplora-Uhr mit Nachrichtensensor registriert.",

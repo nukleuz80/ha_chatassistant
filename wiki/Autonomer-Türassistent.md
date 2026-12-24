@@ -47,6 +47,21 @@ Ist niemand da, sagt der Assistent das dem Besuch und fragt, ob er eine Nachrich
 > [!NOTE]
 > Der Besuch erfährt so, dass niemand zu Hause ist. Lass das Feld leer, wenn du das nicht möchtest.
 
+## Bekannte Gesichter begrüßen
+
+Hat Home Assistant schon eine Gesichtserkennung, kann der Assistent Oma mit „Hallo Oma, ich sage Bescheid.“ begrüßen, statt zu fragen, wer da ist. ChatAssistant erkennt selbst keine Gesichter, sondern liest nur den Namen, den zum Beispiel Frigate, Double Take, CompreFace oder eine Eufy-Kamera meldet.
+
+1. Wähle im Klingelprofil unter **Bekannte Gesichter: Quelle** die Entität, die den erkannten Namen liefert. Die Felder erscheinen erst, wenn es eine passende Entität gibt.
+2. Trage unter **Bekannte Gesichter: Namen und Anrede** eine Zeile je Person ein, zum Beispiel `erika = Oma`. Links steht der Name aus der Gesichtserkennung.
+3. Lass das **Zeitfenster** bei 20 Sekunden, oder verlängere es, wenn deine Kamera langsamer ist.
+
+Danach fragt der Assistent wie gewohnt im Haus nach. Ist niemand da, bietet er an, eine Nachricht zu hinterlassen. Der Name steht nur in der Mitteilung aufs Handy, Lautsprecher melden **„Bekannter Besuch an der Tür.“** Nach dem Protokoll fragt der Assistent in diesem Fall nicht. Unbekannte Gesichter und ausgefallene Quellen ändern nichts am Ablauf.
+
+> [!WARNING]
+> Eine Kamera lässt sich mit einem Foto täuschen. Ein erkanntes Gesicht öffnet deshalb nie die Tür und gibt keine Paketablage frei. Sieh selbst nach, bevor du öffnest.
+
+Gesichtserkennung verarbeitet biometrische Daten. Lerne nur Personen an, die zugestimmt haben.
+
 ## Paketablage freigeben
 
 Der Standardablauf fragt den Paketdienst, ob eine Unterschrift nötig ist. Bei „Ja“ bittet er um Hilfe im Haus. Bei „Nein“ darf er mit Freigabe sagen **„Sie können das Paket hinter dem Haus ablegen.“** Prüfe, ob dieser Ort passt.
@@ -85,7 +100,7 @@ STT und TTS wechseln die Sprache jeweils nur, wenn der Anbieter Englisch unterst
 
 ## Ereignisse und Rückfrage ans Haus
 
-`chatassistant_door_step` meldet `session`, `step`, `number` (Schrittzähler) und `timestamp`. Beispiele für `step` sind `K` (Start), `B` (erste Ansage), `repeat`, `language_en`, `failed` und `ended`. Das Ereignis enthält keinen Gesprächstext.
+`chatassistant_door_step` meldet `session`, `step`, `number` (Schrittzähler) und `timestamp`. Beispiele für `step` sind `K` (Start), `known` (bekanntes Gesicht, ohne Namen), `B` (erste Ansage), `repeat`, `language_en`, `failed` und `ended`. Das Ereignis enthält keinen Gesprächstext.
 
 Schalte bei einem Schritt vom Typ **Ende** die **Ja/Nein-Rückfrage im Haus** ein. Warte auf `chatassistant_door_decision` mit `state: requested`. Der Admin-Dienst `chatassistant.door_decision` akzeptiert für diese `session` einmalig `answer: true` oder `answer: false` innerhalb von höchstens 15 Sekunden. Das Ergebnisereignis meldet `yes`, `no`, `expired` oder `cancelled`. Auch „Ja“ betätigt keinen Türöffner. Mit `reply` statt `answer` sprichst du aus einer Automation eine der [Antworten vom Handy](#antworten-vom-handy). Alle Felder stehen unter [Dienste & Ereignisse](Dienste-und-Ereignisse#chatassistantdoor_decision).
 
