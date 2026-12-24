@@ -25,6 +25,7 @@ from ..const import (
 )
 from ..friend_conference import is_virtual
 from ..models import CallSession
+from ..texts import home_text
 
 if TYPE_CHECKING:
     from ..session_manager import SessionManager
@@ -36,7 +37,6 @@ HELD_EVENT_SECONDS = 60.0
 HELD_EVENT_MAX = 200
 _RENEGOTIATE_TYPES = ("offer", "answer")
 _RENEGOTIATE_MAX_SDP = 32_000
-_MEDIA_LOG_LABEL = {"voice": "🎤 Sprachnachricht", "video": "🎬 Video", "audio": "🎵 Audio"}
 SUMMARY_TRANSCRIPT_MAX = 20000
 
 
@@ -61,7 +61,7 @@ class CallCoordinator:
             return (
                 (True, f"conf_{caller_id}_{callee_id}")
                 if ok
-                else (False, "Gast nicht erreichbar.")
+                else (False, home_text(self._mgr.hass, "call_error_guest"))
             )
 
         if callee_id == "all":
@@ -71,7 +71,7 @@ class CallCoordinator:
                 if s.station_id != caller_id and self._mgr._station_accepts_incoming(s)
             ]
             if not idle_stations:
-                return False, "Keine anderen Stationen online oder alle besetzt."
+                return False, home_text(self._mgr.hass, "call_error_nobody")
 
             session_id = f"call_{caller_id}_all_{int(time.time())}"
             session = CallSession(
@@ -97,7 +97,10 @@ class CallCoordinator:
                         "event_type": "incoming_call",
                         "session_id": session_id,
                         "caller_id": caller_id,
-                        "caller_name": f"{caller.label if caller else caller_id} (Rundumruf)",
+                        "caller_name": (
+                            f"{caller.label if caller else caller_id} "
+                            f"({home_text(self._mgr.hass, 'call_broadcast')})"
+                        ),
                         "call_mode": call_mode,
                         "sdp": sdp,
                         "is_broadcast": True,
@@ -117,7 +120,7 @@ class CallCoordinator:
                 self._mgr.push.incoming_call(
                     caller_id,
                     caller.label if caller else caller_id,
-                    "Rundumruf",
+                    home_text(self._mgr.hass, "call_broadcast"),
                     call_mode,
                 )
             elif self._mgr.notify_service:
@@ -131,7 +134,7 @@ class CallCoordinator:
                 )
             self._mgr.announce_call(
                 caller.label if caller else caller_id,
-                "alle",
+                home_text(self._mgr.hass, "call_everyone"),
                 call_mode,
                 session_id,
                 stations={s.station_id for s in idle_stations},
@@ -142,12 +145,14 @@ class CallCoordinator:
 
         if callee_id == caller_id:
             # A station would ring itself and stay "busy" until the timeout
-            return False, "Eine Station kann sich nicht selbst anrufen."
+            return False, home_text(self._mgr.hass, "call_error_self")
 
         callee = self._mgr.get_station(callee_id)
 
         if not callee or not callee.visible_to(caller.user_id if caller else None):
-            return False, f"Zielstation '{callee_id}' ist nicht erreichbar."
+            return False, home_text(
+                self._mgr.hass, "call_error_unreachable", station=f"'{callee_id}'"
+            )
 
         # Check for multi-party conference mesh calling
         is_conference = (
@@ -161,14 +166,20 @@ class CallCoordinator:
         if not is_conference and not callee.is_remote:
             eff_callee = self._mgr.presence.effective(callee.station_id)
             if eff_callee == PRESENCE_INVISIBLE:
-                return False, f"Zielstation '{callee_id}' ist nicht erreichbar."
+                return False, home_text(
+                    self._mgr.hass, "call_error_unreachable", station=f"'{callee_id}'"
+                )
             if (
                 eff_callee == PRESENCE_AWAY
                 and self._mgr.away_behavior == AWAY_BEHAVIOR_REJECT
             ):
-                return False, f"Zielstation '{callee_id}' ist derzeit abwesend."
+                return False, home_text(
+                    self._mgr.hass, "call_error_away", station=f"'{callee_id}'"
+                )
         if not is_conference and callee.status != STATUS_IDLE:
-            return False, f"Zielstation '{callee_id}' ist momentan besetzt."
+            return False, home_text(
+                self._mgr.hass, "call_error_busy", station=f"'{callee_id}'"
+            )
 
         if is_conference and caller is not None:
             self._mgr.send_to_station(
@@ -502,8 +513,12 @@ class CallCoordinator:
             self._mgr._get_pair_key(caller_id, callee_id),
             {caller_id, callee_id},
             caller.label if caller else caller_id,
-            f"Gespräch {caller.label if caller else caller_id} ↔ "
-            f"{callee.label if callee else callee_id}",
+            home_text(
+                self._mgr.hass,
+                "transcript_call",
+                first=caller.label if caller else caller_id,
+                second=callee.label if callee else callee_id,
+            ),
         )
 
         self._mgr.broadcast_station_list()
@@ -675,8 +690,12 @@ class CallCoordinator:
             self._mgr._get_pair_key(client_id, peer_id),
             {client_id, peer_id},
             peer.label if peer else peer_id,
-            f"Gespräch {me.label if me else client_id} ↔ "
-            f"{peer.label if peer else peer_id}",
+            home_text(
+                self._mgr.hass,
+                "transcript_call",
+                first=me.label if me else client_id,
+                second=peer.label if peer else peer_id,
+            ),
         )
 
         self._mgr.broadcast_station_list()

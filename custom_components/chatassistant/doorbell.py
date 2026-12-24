@@ -57,6 +57,7 @@ from .messenger.base import OutgoingMedia
 from .privacy import redact_sensitive_text
 from .push import phone_targets
 from .runtime_data import get_runtime_data
+from .texts import home_text
 from .transcription import Transcriber
 from .transcripts import (
     _private_analysis_logs,
@@ -446,7 +447,9 @@ ADAPTER_REGISTRY = {
 }
 
 
-def migrate_legacy_doorbell(options: dict[str, Any]) -> list[dict[str, Any]]:
+def migrate_legacy_doorbell(
+    options: dict[str, Any], name: str = "Türklingel"
+) -> list[dict[str, Any]]:
     """Turn v2.45.0's singleton settings into the first profile."""
     stored = options.get(CONF_DOORBELL_PROFILES)
     if isinstance(stored, list):
@@ -461,7 +464,7 @@ def migrate_legacy_doorbell(options: dict[str, Any]) -> list[dict[str, Any]]:
         {
             "id": "doorbell_primary",
             "enabled": True,
-            "name": "Türklingel",
+            "name": name,
             "adapter": ADAPTER_EUFY
             if "turklingel" in camera.casefold() or "eufy" in camera.casefold()
             else ADAPTER_GENERIC,
@@ -512,20 +515,20 @@ def push_data(
     panels = hass.data.get(frontend.DATA_PANELS) or {}
     open_url = "/chatassistant-app" if "chatassistant-app" in panels else "/"
     actions: list[dict[str, Any]] = [
-        {"action": "URI", "title": "Ansehen", "uri": open_url},
+        {"action": "URI", "title": home_text(hass, "doorbell_view"), "uri": open_url},
     ]
     if unlock_token:
         actions.append(
             {
                 "action": f"{PUSH_UNLOCK_PREFIX}{profile.id}_{unlock_token}",
-                "title": "Tür öffnen",
+                "title": home_text(hass, "doorbell_open"),
                 "destructive": True,
                 "authenticationRequired": True,
             }
         )
     return {
         "title": profile.name,
-        "message": "Es hat geklingelt.",
+        "message": home_text(hass, "doorbell_rang"),
         "data": {
             "tag": f"chatassistant_doorbell_{profile.id}",
             "group": "chatassistant_doorbell",
@@ -537,7 +540,7 @@ def push_data(
             "push": {"interruption-level": "time-sensitive"},
             "ttl": 0,
             "priority": "high",
-            "channel": "ChatAssistant Türklingel",
+            "channel": home_text(hass, "push_channel_doorbell"),
         },
     }
 

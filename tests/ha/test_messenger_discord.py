@@ -40,6 +40,8 @@ from custom_components.chatassistant.messenger.discord import (
     split_text,
 )
 
+pytestmark = pytest.mark.usefixtures("german_texts")
+
 
 def _make_module() -> tuple[DiscordModule, MagicMock]:
     hass = MagicMock()

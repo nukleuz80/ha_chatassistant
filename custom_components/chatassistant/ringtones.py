@@ -21,6 +21,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
 from .runtime_data import get_runtime_data
+from .texts import home_text
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -160,7 +161,7 @@ class RingtoneStore:
         if not data or len(data) > RINGTONE_MAX_BYTES or mime not in EXT_FOR_MIME:
             raise ValueError("invalid")
         tone = Ringtone(
-            secrets.token_urlsafe(12), clean_name(name), mime, len(data), owner, time.time()
+            secrets.token_urlsafe(12), clean_name(name, home_text(self._hass, "ringtone_name")), mime, len(data), owner, time.time()
         )
 
         def write() -> None:

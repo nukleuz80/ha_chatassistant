@@ -75,10 +75,10 @@ def test_exact_signature_discovery_rejects_fuzzy_matches() -> None:
     assert not matches
 
 
-def test_starter_catalog_is_native_and_bounded() -> None:
+async def test_starter_catalog_is_native_and_bounded(hass: HomeAssistant) -> None:
     """Every starter is editable HA YAML and never contains an action."""
     for starter in STARTERS:
-        automation_id, config = starter_config(starter["id"])
+        automation_id, config = starter_config(hass, starter["id"])
         assert automation_id.startswith("chatassistant_")
         assert config["id"] == automation_id
         assert config["mode"] == "single"
@@ -90,7 +90,7 @@ def test_starter_catalog_is_native_and_bounded() -> None:
             if trigger["trigger"] == "event":
                 assert trigger["event_type"] in CHATASSISTANT_EVENTS
 
-    _, missed_call = starter_config("xplora_missed_call")
+    _, missed_call = starter_config(hass, "xplora_missed_call")
     assert missed_call["triggers"] == [
         {
             "trigger": "event",
@@ -100,7 +100,7 @@ def test_starter_catalog_is_native_and_bounded() -> None:
     ]
     assert detect_signatures(missed_call, set()) == ({"event"}, {"xplora_watch_call"})
 
-    _, profile_config = starter_config("doorbell_ring", "front")
+    _, profile_config = starter_config(hass, "doorbell_ring", "front")
     assert profile_config["triggers"][0]["event_data"] == {
         "action": "ring",
         "profile_id": "front",
@@ -112,7 +112,7 @@ async def test_every_starter_passes_home_assistant_validation(
 ) -> None:
     """Home Assistant itself accepts every generated automation config."""
     for starter in STARTERS:
-        automation_id, config = starter_config(starter["id"])
+        automation_id, config = starter_config(hass, starter["id"])
         assert await async_validate_config_item(hass, automation_id, config)
 
 

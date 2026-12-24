@@ -25,6 +25,7 @@ from .const import SCHEDULED_STORE_KEY
 from .flush_store import FlushableStore
 from .messenger.base import MessengerError
 from .privacy import redact_sensitive_text
+from .texts import home_text
 
 if TYPE_CHECKING:
     from .messenger import MessengerHub
@@ -258,8 +259,13 @@ class ScheduledMessages:
         _LOGGER.warning("Scheduled %s message could not be sent", item["module"])
         persistent_notification.async_create(
             self._hass,
-            f"Die geplante Nachricht an **{item['chat_name']}** ({item['module']}) "
-            f"konnte nicht gesendet werden: {item['error']}",
+            home_text(
+                self._hass,
+                "scheduled_failed",
+                name=item["chat_name"],
+                module=item["module"],
+                error=item["error"],
+            ),
             title="ChatAssistant",
             notification_id=f"chatassistant_scheduled_{item['id']}",
         )

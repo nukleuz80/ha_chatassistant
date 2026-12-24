@@ -375,7 +375,7 @@ class VoiceMessenger:
         group = target.chat.get("kind") == "group"
         lines = []
         for message in messages:
-            line = describe(message, long)
+            line = describe(self.hass, message, long)
             if group and message.get("sender"):
                 line = f"{message['sender']}: {line}"
             lines.append(line)

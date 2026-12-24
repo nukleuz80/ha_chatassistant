@@ -12,11 +12,12 @@ from pathlib import Path
 import shutil
 from typing import Any
 
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from test_live_transcripts import DOMAIN, _card
+
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-
-from test_live_transcripts import DOMAIN, _card
 
 
 async def _setup(hass: HomeAssistant) -> None:
@@ -28,6 +29,7 @@ async def _setup(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
 
 
+@pytest.mark.usefixtures("german")
 async def test_room_transcript_saved(hass: HomeAssistant, hass_ws_client: Any) -> None:
     await _setup(hass)
     a = await _card(hass_ws_client, "st_a", "iPhone")
@@ -58,8 +60,8 @@ async def test_room_transcript_saved(hass: HomeAssistant, hass_ws_client: Any) -
 
 
 async def test_remote_partner_consent(hass: HomeAssistant, hass_ws_client: Any) -> None:
-    from custom_components.chatassistant.session_manager import REMOTE_PARTNER_ID
     from custom_components.chatassistant.models import StationInfo
+    from custom_components.chatassistant.session_manager import REMOTE_PARTNER_ID
 
     await _setup(hass)
     manager = hass.data[DOMAIN]["session_manager"]

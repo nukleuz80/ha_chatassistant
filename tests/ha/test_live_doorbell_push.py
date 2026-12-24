@@ -14,6 +14,8 @@ from homeassistant.core import Context, HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.setup import async_setup_component
 
+pytestmark = pytest.mark.usefixtures("german")
+
 DOMAIN = "chatassistant"
 RING = "binary_sensor.turklingel_eltern_ringing"
 CAMERA = "camera.turklingel_eltern"

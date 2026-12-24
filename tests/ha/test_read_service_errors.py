@@ -10,6 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
 
+@pytest.mark.usefixtures("german_texts")
 def test_speech_blocks_and_empty_messages() -> None:
     assert read.blocks(["Hello. world", "abcdefghijk"], 8) == [
         "Hello.",
@@ -17,10 +18,10 @@ def test_speech_blocks_and_empty_messages() -> None:
         "abcdefgh",
         "ijk",
     ]
-    assert read.chat_texts({}, [{"out": True}], {}) == []
-    assert len(read.chat_texts({}, [{"text": ""}], {})) == 1
+    assert read.chat_texts(Mock(), {}, [{"out": True}], {}) == []
+    assert len(read.chat_texts(Mock(), {}, [{"text": ""}], {})) == 1
     assert "test.pdf" in read.describe(
-        {"media": "document", "file": {"name": "test.pdf"}}, None
+        Mock(), {"media": "document", "file": {"name": "test.pdf"}}, None
     )
 
 

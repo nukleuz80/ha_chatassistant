@@ -74,16 +74,18 @@ async def test_clear_and_invalid_starter(manager: Mock) -> None:
         friends.ws_conference_join_friend,
     ],
 )
+@pytest.mark.usefixtures("german_texts")
 async def test_missing_conference_friend(manager: Mock, handler: Any) -> None:
     conn = Mock()
     manager.friend_for_user.return_value = None
     await unwrap(handler)(
-        None, conn, {"id": 1, "friend_id": "missing", "station_id": "desk"}
+        Mock(), conn, {"id": 1, "friend_id": "missing", "station_id": "desk"}
     )
     assert conn.send_error.call_args.args[1] == "not_found"
     assert not manager.fconf.mock_calls
 
 
+@pytest.mark.usefixtures("german_texts")
 async def test_friend_changes_refused(
     manager: Mock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -97,15 +99,15 @@ async def test_friend_changes_refused(
         "room_id": "room",
     }
     manager.friend_for_user.return_value = None
-    friends.ws_friends_update(None, conn, msg)
+    friends.ws_friends_update(Mock(), conn, msg)
     assert conn.send_error.call_args.args[1] == "not_found"
     manager.friend_for_user.return_value = Mock(owner=None)
-    friends.ws_friends_update(None, conn, msg)
+    friends.ws_friends_update(Mock(), conn, msg)
     assert conn.send_error.call_args.args[1] == "unauthorized"
     manager.update_friend.assert_not_called()
     monkeypatch.setattr(friends, "async_error_text", AsyncMock(return_value="error"))
     manager.add_room_friend.side_effect = HomeAssistantError()
-    await unwrap(friends.ws_friends_add_room)(None, conn, msg)
+    await unwrap(friends.ws_friends_add_room)(Mock(), conn, msg)
     conn.send_error.assert_called_with(1, "friend_error", "error")
 
 

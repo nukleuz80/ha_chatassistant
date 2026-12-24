@@ -28,6 +28,8 @@ from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
 
+pytestmark = pytest.mark.usefixtures("german")
+
 DOMAIN = "chatassistant"
 SECRET = "testsecret-0123456789"
 

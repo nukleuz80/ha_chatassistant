@@ -24,6 +24,7 @@ from homeassistant.helpers.event import async_call_later
 
 from .const import STATUS_CONFERENCE, STATUS_IDLE
 from .friends import Friend, clean_friend_name
+from .texts import home_text
 
 if TYPE_CHECKING:
     from .session_manager import SessionManager
@@ -299,7 +300,9 @@ class FriendConference:
                     "friend_name": friend.name,
                     "inviter_name": inviter,
                     "conference": clean_friend_name(
-                        data.get("conference"), friend.url, "Hauskonferenz"
+                        data.get("conference"),
+                        friend.url,
+                        home_text(self.m.hass, "conference_house"),
                     ),
                 },
             )
@@ -363,7 +366,9 @@ class FriendConference:
         return {
             "peers": peers,
             "conference": clean_friend_name(
-                res.get("conference"), friend.url, "Hauskonferenz"
+                res.get("conference"),
+                friend.url,
+                home_text(self.m.hass, "conference_house"),
             ),
             "host": friend.name,
         }
@@ -378,8 +383,12 @@ class FriendConference:
 
     def _finish_guest_transcript(self, station_id: str, conference_id: str, host: str) -> None:
         """The guest gets its own protocol of the conference at the friend (v2.18.0)."""
+        host = host or home_text(self.m.hass, "call_friend")
         self.m._finish_transcript(
-            f"conf:{conference_id}", {station_id}, host or "Freund", f"Konferenz bei {host or 'Freund'}"
+            f"conf:{conference_id}",
+            {station_id},
+            host,
+            home_text(self.m.hass, "conference_at", name=host),
         )
 
     # ----- chat and subtitles (v2.18.0) -----

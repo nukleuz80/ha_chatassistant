@@ -25,13 +25,13 @@ from homeassistant.util import slugify
 
 from .const import (
     CARD_DASHBOARD_PATH,
-    DEFAULT_PUSH_REPLIES,
     DOMAIN,
     PUSH_EVENT_INCOMING,
     PUSH_EVENT_MISSED,
     STATUS_RINGING,
 )
 from .dashboard_setup import async_card_path
+from .texts import home_text
 from .transcript_index import transcript_link_id
 
 if TYPE_CHECKING:
@@ -42,17 +42,18 @@ _LOGGER = logging.getLogger(__name__)
 
 ACTION_EVENT = "mobile_app_notification_action"
 PREFIX = "CA_"
+# The card recognizes this prefix and translates it for each user
 QUICK_REPLY = "⚡ Schnellantwort: "
 MAX_REPLIES_IOS = 6
 MAX_TEXT = 300
-ANONYMOUS_INCOMING = "Eingehender ChatAssistant-Anruf"
-ANONYMOUS_MISSED = "Verpasster ChatAssistant-Anruf"
 # Quiet mode (v2.31.0): no sound on iOS, a low-importance channel on Android
-SILENT_PUSH: dict[str, Any] = {
-    "push": {"sound": "none", "interruption-level": "passive"},
-    "channel": "ChatAssistant lautlos",
-    "importance": "low",
-}
+def silent_push(hass: HomeAssistant) -> dict[str, Any]:
+    """Return the notification data for a push without sound."""
+    return {
+        "push": {"sound": "none", "interruption-level": "passive"},
+        "channel": home_text(hass, "push_channel_silent"),
+        "importance": "low",
+    }
 
 
 @dataclass
@@ -102,7 +103,7 @@ class PushNotifier:
         self.targets: list[str] = []
         self.own_user_only = True
         self.events: list[str] = [PUSH_EVENT_INCOMING, PUSH_EVENT_MISSED]
-        self.replies: list[str] = list(DEFAULT_PUSH_REPLIES)
+        self.replies: list[str] = []
         self._active: dict[str, _Active] = {}
         self._phone_active: dict[str, _Active] = {}
         self._unsub: Any = None
@@ -249,16 +250,18 @@ class PushNotifier:
             self._send(
                 phone,
                 title=(
-                    f"{icon} {ANONYMOUS_INCOMING}"
+                    f"{icon} {home_text(self._hass, 'push_private_incoming')}"
                     if anonymize
-                    else f"{icon} {caller_name} ruft an"
+                    else f"{icon} {home_text(self._hass, 'push_calling', name=caller_name)}"
                 ),
                 message=(
-                    "Tippen zum Öffnen" if anonymize else f"{where} · tippen zum Öffnen"
+                    home_text(self._hass, "push_tap")
+                    if anonymize
+                    else home_text(self._hass, "push_where_tap", where=where)
                 ),
                 tag=f"call_{caller_id}",
                 actions=(
-                    [{"action": "URI", "title": "Öffnen", "uri": CARD_DASHBOARD_PATH}]
+                    [{"action": "URI", "title": home_text(self._hass, "push_open"), "uri": CARD_DASHBOARD_PATH}]
                     if anonymize
                     else self._call_actions(caller_id, token, caller_name, phone.android)
                 ),
@@ -271,17 +274,17 @@ class PushNotifier:
     ) -> list[dict[str, Any]]:
         key = f"{caller_id}|{token}"
         replies = [
-            {"action": f"{PREFIX}R|{key}|{i}", "title": text}
-            for i, text in enumerate(self.replies)
+            {"action": f"{PREFIX}R|{key}|{i}", "title": reply}
+            for i, reply in enumerate(self.replies)
         ]
         text_input = {
             "action": f"{PREFIX}T|{key}",
-            "title": "✏️ Antworten …",
+            "title": home_text(self._hass, "push_reply"),
             "behavior": "textInput",
-            "textInputButtonTitle": "Senden",
-            "textInputPlaceholder": f"Nachricht an {caller_name}",
+            "textInputButtonTitle": home_text(self._hass, "push_send"),
+            "textInputPlaceholder": home_text(self._hass, "push_message_to", name=caller_name),
         }
-        reject = {"action": f"{PREFIX}X|{key}", "title": "🚫 Ablehnen", "destructive": True}
+        reject = {"action": f"{PREFIX}X|{key}", "title": home_text(self._hass, "push_decline"), "destructive": True}
         if android:
             # Android shows three buttons: the first quick reply, own text, decline
             return [*replies[:1], text_input, reject]
@@ -329,20 +332,20 @@ class PushNotifier:
             self._send(
                 phone,
                 title=(
-                    ANONYMOUS_MISSED
+                    home_text(self._hass, "push_private_missed")
                     if anonymize
-                    else f"Verpasster Anruf von {name}"
+                    else home_text(self._hass, "push_missed", name=name)
                 ),
                 message=(
-                    f"um {when} Uhr · tippen zum Öffnen"
+                    home_text(self._hass, "push_missed_tap", time=when)
                     if not anonymize
-                    else "Eingehender Anruf verpasst · tippen zum Öffnen"
+                    else home_text(self._hass, "push_private_missed_tap")
                 ),
                 tag=f"call_{caller_id}",
                 actions=(
-                    [{"action": "URI", "title": "Öffnen", "uri": CARD_DASHBOARD_PATH}]
+                    [{"action": "URI", "title": home_text(self._hass, "push_open"), "uri": CARD_DASHBOARD_PATH}]
                     if anonymize
-                    else [{"action": "URI", "title": "📞 Zurückrufen", "uri": back}]
+                    else [{"action": "URI", "title": f"📞 {home_text(self._hass, 'push_call_back')}", "uri": back}]
                 ),
                 urgent=False,
             )
@@ -368,17 +371,21 @@ class PushNotifier:
             self._send(
                 phone,
                 title=(
-                    f"☎️ {ANONYMOUS_INCOMING}"
+                    f"☎️ {home_text(self._hass, 'push_private_incoming')}"
                     if anonymize
-                    else f"☎️ {call.label} ruft an"
+                    else f"☎️ {home_text(self._hass, 'push_calling', name=call.label)}"
                 ),
-                message=f"Festnetz{number} · tippen zum Öffnen",
+                message=home_text(
+                    self._hass,
+                    "push_where_tap",
+                    where=f"{home_text(self._hass, 'push_landline')}{number}",
+                ),
                 tag=f"phone_{call.key}",
                 actions=[
-                    {"action": "URI", "title": "☎️ Öffnen", "uri": CARD_DASHBOARD_PATH},
+                    {"action": "URI", "title": f"☎️ {home_text(self._hass, 'push_open')}", "uri": CARD_DASHBOARD_PATH},
                     {
                         "action": f"{PREFIX}P|{call.key}|{token}",
-                        "title": "🚫 Ablehnen",
+                        "title": home_text(self._hass, "push_decline"),
                         "destructive": True,
                     },
                 ],
@@ -402,16 +409,16 @@ class PushNotifier:
         anonymize = self._manager.anonymize_notifications
         if call.number and not anonymize:
             back = f"{CARD_DASHBOARD_PATH}?ca_dial={quote(call.number)}"
-            actions.append({"action": "URI", "title": "☎️ Zurückrufen", "uri": back})
+            actions.append({"action": "URI", "title": f"☎️ {home_text(self._hass, 'push_call_back')}", "uri": back})
         for phone in phones:
             self._send(
                 phone,
                 title=(
-                    ANONYMOUS_MISSED
+                    home_text(self._hass, "push_private_missed")
                     if anonymize
-                    else f"Verpasster Anruf von {call.label}"
+                    else home_text(self._hass, "push_missed", name=call.label)
                 ),
-                message=f"Festnetz um {when} Uhr",
+                message=home_text(self._hass, "push_landline_missed", time=when),
                 tag=f"phone_missed_{call.key}",
                 actions=actions,
                 urgent=False,
@@ -437,35 +444,35 @@ class PushNotifier:
         if active is None or active.token != token:
             # Old push of a call that is over: nothing to answer any more
             return
-        text: str | None
+        reply: str | None
         if kind == "R":
             try:
-                text = self.replies[int(rest[0])]
+                reply = self.replies[int(rest[0])]
             except (ValueError, IndexError):
                 return
         elif kind == "T":
-            text = str(event.data.get("reply_text") or "").strip()[:MAX_TEXT] or None
-            if text is None:
+            reply = str(event.data.get("reply_text") or "").strip()[:MAX_TEXT] or None
+            if reply is None:
                 return
         elif kind == "X":
-            text = None
+            reply = None
         else:
             return
-        self.answer(caller_id, text)
+        self.answer(caller_id, reply)
 
     @callback
-    def answer(self, caller_id: str, text: str | None) -> bool:
+    def answer(self, caller_id: str, reply: str | None) -> bool:
         """Decline a ringing call from the phone, with a reply or without."""
         manager = self._manager
         ringing = self._ringing(caller_id)
         if not ringing:
             return False
-        reason = f"Schnellantwort: {text}" if text else "declined"
-        if text:
+        reason = f"Schnellantwort: {reply}" if reply else "declined"
+        if reply:
             manager.forward_chat_message(
                 sender_id=ringing[0],
                 target_id=caller_id,
-                text=f"{QUICK_REPLY}{text}",
+                text=f"{QUICK_REPLY}{reply}",
                 image=None,
                 timestamp=time.time() * 1000,
             )
@@ -476,9 +483,9 @@ class PushNotifier:
                 {
                     "event_type": "call_claimed_by_peer",
                     "claimed_by": "push",
-                    "claimed_by_name": "dem Handy",
+                    "claimed_by_name": home_text(self._hass, "push_the_phone"),
                     "reason": "push_reply",
-                    "text": text or "",
+                    "text": reply or "",
                 },
             )
             manager.reject_call(station_id, caller_id, reason)
@@ -507,9 +514,9 @@ class PushNotifier:
             data["push"] = {"interruption-level": "time-sensitive"}
             data["ttl"] = 0
             data["priority"] = "high"
-            data["channel"] = "ChatAssistant Anrufe"
+            data["channel"] = home_text(self._hass, "push_channel_calls")
         if silent:
-            data.update(SILENT_PUSH)
+            data.update(silent_push(self._hass))
         self._call_notify(phone.service, {"title": title, "message": message, "data": data})
 
     def _clear(self, phone: PhoneTarget, tag: str) -> None:

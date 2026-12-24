@@ -45,6 +45,7 @@ from ..friends import Friend
 from ..models import StationInfo
 from ..privacy import mask_url, redact_sensitive_text
 from ..remote_payload import sanitize_remote_payload
+from ..texts import home_text
 from ..versioning import (
     CHAT_EDIT_KEYS,
     CHAT_EDIT_SINCE,
@@ -64,7 +65,6 @@ HELD_EVENT_MAX = 200
 REMOTE_MEDIA_PER_HOUR = 20
 _RENEGOTIATE_TYPES = ("offer", "answer")
 _RENEGOTIATE_MAX_SDP = 32_000
-_MEDIA_LOG_LABEL = {"voice": "🎤 Sprachnachricht", "video": "🎬 Video", "audio": "🎵 Audio"}
 SUMMARY_TRANSCRIPT_MAX = 20000
 
 
@@ -408,7 +408,7 @@ class RemoteLink:
             # Guests from other homes get text and photos; uploaded videos and
             # voice messages stay on this Home Assistant (v2.18.0)
             note = text or (
-                "📎 Video oder Sprachnachricht (nur im Haus abrufbar)" if media else ""
+                home_text(self._mgr.hass, "log_media_home_only") if media else ""
             )
             if note or image:
                 self._mgr.fconf.relay_out(
@@ -507,7 +507,11 @@ class RemoteLink:
         if not direct:
             if media and not text:
                 # The protocol notes that something was sent (v2.12.0)
-                text_for_log = _MEDIA_LOG_LABEL.get(media.get("kind", ""), "📎 Datei")
+                kind = media.get("kind")
+                text_for_log = home_text(
+                    self._mgr.hass,
+                    f"log_{kind}" if kind in ("voice", "video", "audio") else "log_file",
+                )
                 if self._mgr._in_call(sender_id):
                     self._mgr._session_transcripts.setdefault(
                         self._mgr._transcript_key(sender_id, target_id), []
@@ -886,7 +890,7 @@ class RemoteLink:
             if friend is None or friend.owner is None:
                 self._mgr.announce_call(
                     caller_name,
-                    "alle",
+                    home_text(self._mgr.hass, "call_everyone"),
                     call_mode,
                     stations={station.station_id for station in targets},
                 )
@@ -910,7 +914,7 @@ class RemoteLink:
             self._mgr.push.incoming_call(
                 rid,
                 caller_name,
-                "Freund" if friend is not None else "Partner",
+                home_text(self._mgr.hass, "call_friend") if friend is not None else "Partner",
                 call_mode,
                 {station.station_id for station in targets},
             )
@@ -1024,7 +1028,12 @@ class RemoteLink:
                     self._mgr._get_pair_key(sid, rid),
                     {sid, rid},
                     partner,
-                    f"Gespräch {me.label if me else sid} ↔ {partner}",
+                    home_text(
+                        self._mgr.hass,
+                        "transcript_call",
+                        first=me.label if me else sid,
+                        second=partner,
+                    ),
                 )
 
             self._mgr.broadcast_station_list()

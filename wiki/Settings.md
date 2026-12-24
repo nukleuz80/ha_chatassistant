@@ -123,11 +123,13 @@ Tapping a call notification opens ChatAssistant. A quick reply sends text and de
 | **Phones** (`push_targets`) | None | Selects devices with the Home Assistant Companion app. With none selected, you get no push notifications for calls. 🌍 Caller and device names may pass through Apple or Google. Anonymization is available under Privacy. |
 | **Only the phones of the person called** (`push_own_user_only`) | On | For personal stations, alerts go only to selected phones belonging to the user called. Calls to all stations and stations with no signed-in user notify all selected phones. |
 | **Push on** (`push_events`) | **Incoming call** and **Missed call** | Controls when an alert is sent. Missed-call alerts require the call log. |
-| **Reply buttons (one per line)** (`push_replies`) | “Geht gerade nicht”, “Bin einkaufen”, “Bin unterwegs”, “Rufe gleich zurück” (German) | Sets the quick replies. Up to 10 lines, each with a maximum of 60 characters. |
+| **Reply buttons (one per line)** (`push_replies`) | “Can’t talk right now”, “Out shopping”, “On my way”, “I’ll call you right back” | Sets the quick replies. Up to 10 lines, each with a maximum of 60 characters. |
 | **Notify about Xplora messages** (`xplora_notify`) | Off | Sends alerts for new watch messages outside Echo quiet hours. The phone user must have read access to the watch chat. Alerts pause while that user has the chat open. |
 | **Phones for Xplora messages** (`xplora_notify_targets`) | None | Choose phones with the Companion app separately from call alerts. With none selected, no Xplora alerts are sent to phones. 🌍 The watch name and message text may pass through Apple or Google. You can hide both under **Privacy**. |
 
 ## 5. 📢 Echo announcements & user names (`announce`)
+
+The preset texts are German if Home Assistant is set to German, otherwise English. Presets you have not changed follow the language; your own texts stay as they are.
 
 Both announcement templates accept `{anrufer}` (caller), `{ziel}` (target device or everyone) and `{art}` (call type) as placeholders.
 
@@ -135,8 +137,8 @@ Both announcement templates accept `{anrufer}` (caller), `{ziel}` (target device
 | --- | --- | --- |
 | **Show the user name next to the device name** (`show_user_name`) | On | Adds the signed-in Home Assistant user's name to the device name in the station list, calls, chats and transcripts. |
 | **Echo devices for announcements** (`announce_echos`) | None | Selects Echo devices via Alexa Media Player to announce incoming calls while they ring. 🌍 The announcement text goes to Amazon. |
-| **Text for calls** (`announce_text`) | `{art} von {anrufer} für {ziel}` (German) | Sets the Echo announcement for calls. An empty field restores the template. |
-| **Text for the house conference** (`announce_conference_text`) | `{anrufer} startet eine Hauskonferenz` (German) | Sets the Echo announcement when a house conference starts. An empty field restores the template. |
+| **Text for calls** (`announce_text`) | `{art} from {anrufer} for {ziel}` | Sets the Echo announcement for calls. An empty field restores the template. |
+| **Text for the house conference** (`announce_conference_text`) | `{anrufer} is starting a house conference` | Sets the Echo announcement when a house conference starts. An empty field restores the template. |
 | **Quiet time from** (`announce_quiet_from`) | Empty | Starts the period when announcements and reading aloud on Echo devices and speakers are paused. Quiet time requires both a start and an end time. |
 | **Quiet time until** (`announce_quiet_to`) | Empty | Ends quiet time. The period can span midnight. |
 | **Announce Xplora text messages** (`xplora_announce`) | Off | Reads new Xplora watch texts aloud on the selected Echo devices outside quiet hours. 🌍 The watch name and message text may go to Amazon. Turn on anonymization under **Privacy** to hear a generic alert instead. |
@@ -366,7 +368,7 @@ The form shows the available speech recognition engine and its language. Open sa
 | **AI assistant** (`conversation_agent`) | No selection | Sets the assistant for transcript analysis and call summaries. The list shows supported assistants without device control. 🌍 A cloud assistant sends the analyzed text to its provider. |
 | **Summarise calls automatically** (`ai_summary_enabled`) | Off | Automatically summarizes available transcripts after calls using the selected assistant. 🌍 If Telegram, WhatsApp or Signal notification services are enabled under **Remote connection & room code**, they also receive the summary. |
 | **Find Brainstorm suggestions automatically after saving conversations** (`brainstorm_auto_suggestions`) | Off | Automatically looks for Brainstorm suggestions after saving. The field appears when the Brainstorm integration and a supported assistant are available. Requires Brainstorm privacy mode and consent to automatic analysis. Accepting suggestions requires a private, unsynchronized category. Room calls are excluded. 🌍 With cloud AI, call data and Brainstorm categories go to the provider. |
-| **Instruction for the summary** (`ai_prompt`) | German summary in 1–3 sentences, including a door visitor's reason | Sets the instruction for automatic call summaries. `{transcript}` stands for the transcript. An empty field restores the default instruction. |
+| **Instruction for the summary** (`ai_prompt`) | Summary in 1–3 sentences, including a door visitor's reason | Sets the instruction for automatic call summaries. `{transcript}` stands for the transcript. An empty field restores the default instruction. |
 
 ## 11. 📅 Weekly review (`weekly_review`)
 
@@ -530,7 +532,7 @@ For fixed partner connections, fixed room codes and your own TURN server. You ca
 | --- | --- | --- |
 | **Turn on fixed partner connection** (`remote_enabled`) | Off | Enables a fixed connection to another Home Assistant instance without an invitation code. |
 | **Connection type** (`remote_provider`) | Nabu Casa or detected from your own external URL | Sets how to reach the partner. Available options are Nabu Casa, Cloudflare Tunnel, Tailscale and a custom URL. |
-| **Partner name** (`remote_name`) | `Kumpel (Remote)` (German) | Names the fixed partner in the station list. |
+| **Partner name** (`remote_name`) | `Buddy (remote)` | Names the fixed partner in the station list. |
 | **Partner address** (`remote_url`) | Empty | Address of the reachable partner Home Assistant instance, starting with `http://` or `https://`. |
 | **Shared key** (`shared_secret`) | Empty | Authenticates the fixed connection. Both sides enter the same key. |
 
@@ -546,7 +548,7 @@ For fixed partner connections, fixed room codes and your own TURN server. You ca
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
 | **Room code** (`room_id`) | Empty | Connects participants using the same fixed code, including people without their own Home Assistant instance. 🌍 The PeerJS signaling service receives the code and connection data. |
-| **Room partner name** (`room_name`) | `Kumpel (Raum)` (German) | Names the room partner in the station list. |
+| **Room partner name** (`room_name`) | `Buddy (room)` | Names the room partner in the station list. |
 
 ### Cloudflare Access
 

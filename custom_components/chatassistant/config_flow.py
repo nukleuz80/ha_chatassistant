@@ -98,7 +98,6 @@ from .const import (
     DEFAULT_PHONE_AMI_PORT,
     DEFAULT_PHONE_HOST,
     DEFAULT_PHONE_WS_PORT,
-    DEFAULT_REMOTE_NAME,
     DEFAULT_WAHA_URL,
     DOMAIN,
     REMOTE_PROVIDER_CLOUDFLARE,
@@ -159,6 +158,7 @@ from .config_flow_steps import (
     _telegram_error,
     _transcript_agent_choices,
 )
+from .texts import preset
 
 __all__ = [
     "PHONEBOOK_MANUAL",
@@ -1257,7 +1257,11 @@ class ChatAssistantOptionsFlow(
                 ),
                 vol.Optional(
                     CONF_REMOTE_NAME,
-                    default=current_options.get(CONF_REMOTE_NAME, DEFAULT_REMOTE_NAME),
+                    default=preset(
+                        self.hass,
+                        "default_remote_name",
+                        current_options.get(CONF_REMOTE_NAME),
+                    ),
                 ): str,
                 vol.Optional(
                     CONF_REMOTE_URL,
@@ -1293,8 +1297,10 @@ class ChatAssistantOptionsFlow(
                             ): str,
                             vol.Optional(
                                 CONF_ROOM_NAME,
-                                default=current_options.get(
-                                    CONF_ROOM_NAME, "Kumpel (Raum)"
+                                default=preset(
+                                    self.hass,
+                                    "default_room_name",
+                                    current_options.get(CONF_ROOM_NAME),
                                 ),
                             ): str,
                         }

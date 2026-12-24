@@ -9,8 +9,6 @@ import pytest
 import regex
 import yaml
 
-from custom_components.chatassistant.const import DEFAULT_ANNOUNCE_TEXT
-
 _INTEGRATION = Path(__file__).resolve().parents[2] / "custom_components" / "chatassistant"
 _CATALOGS = ("strings.json", "translations/en.json", "translations/de.json")
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
@@ -103,6 +101,13 @@ def test_english_echo_help_describes_builtin_values(
 ) -> None:
     for name in _CATALOGS[:2]:
         announce = catalogs[name]["options"]["step"]["announce"]
-        for value in ("Anruf", "Videoanruf", "alle"):
+        for value in ("Call", "Video call", "everyone"):
             assert f"`{value}`" in announce["description"], name
-        assert DEFAULT_ANNOUNCE_TEXT in announce["data_description"]["announce_text"]
+        assert catalogs[name]["common"]["default_announce_text"] in announce["data_description"]["announce_text"]
+
+
+def test_no_quoted_placeholders(catalogs: dict[str, dict[str, Any]]) -> None:
+    """Hassfest refuses placeholders inside single quotes."""
+    for name in _CATALOGS:
+        for key, text in _text_entries(catalogs[name]).items():
+            assert not re.search(r"'\{\w+\}'", text), f"{name}: {key}"

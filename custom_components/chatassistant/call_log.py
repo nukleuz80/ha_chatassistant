@@ -32,6 +32,7 @@ from .const import (
     STATUS_RINGING,
 )
 from .flush_store import FlushableStore
+from .texts import home_text
 
 if TYPE_CHECKING:
     from .models import CallSession, StationInfo
@@ -535,7 +536,7 @@ class CallLog:
             me = _participant(station, station.station_id, started)
             me["answered"] = status == "answered"
             me["left"] = started + duration
-            peer_name = str(item.get("peerName") or "Unbekannt")[:120]
+            peer_name = str(item.get("peerName") or home_text(self._hass, "call_unknown"))[:120]
             peer = {
                 "id": f"ext:{peer_name}",
                 "name": peer_name,
@@ -550,7 +551,9 @@ class CallLog:
             self._records.append(
                 {
                     "id": uuid.uuid4().hex[:12],
-                    "kind": "conference" if peer_name.startswith("Hauskonferenz") else "call",
+                    "kind": "conference" if peer_name.startswith(
+                        ("Hauskonferenz", "House conference")
+                    ) else "call",
                     "started": started,
                     "answered": started if status == "answered" else None,
                     "ended": started + duration,

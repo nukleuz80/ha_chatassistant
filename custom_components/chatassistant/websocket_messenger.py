@@ -88,6 +88,7 @@ from .read_aloud import (
 from .runtime_data import get_runtime_data, require_runtime_data
 from .scheduled import ScheduledMessages
 from .starred import StarredStore, starred_store
+from .texts import home_text
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1315,7 +1316,7 @@ async def ws_copy_many(
         if item is None:
             missing.append(mid)
             continue
-        sender = str(item.get("sender") or ("Ich" if item.get("out") else "Unbekannt"))
+        sender = str(item.get("sender") or home_text(hass, "transcript_me" if item.get("out") else "call_unknown"))
         ts_val = str(item.get("ts") or "")
         body = str(item.get("text") or "")
         if not body and item.get("media"):

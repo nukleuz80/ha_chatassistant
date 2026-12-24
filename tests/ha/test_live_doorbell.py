@@ -62,6 +62,7 @@ async def _setup(hass: HomeAssistant, **extra: Any) -> MockConfigEntry:
     return entry
 
 
+@pytest.mark.usefixtures("german")
 async def test_doorbell_broadcast_replay_and_deduplication(
     hass: HomeAssistant, hass_ws_client: Any
 ) -> None:

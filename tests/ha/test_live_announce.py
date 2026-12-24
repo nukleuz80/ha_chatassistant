@@ -4,12 +4,15 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_live_transcripts import DOMAIN, _card
 
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.setup import async_setup_component
+
+pytestmark = pytest.mark.usefixtures("german")
 
 SDP = {"type": "offer", "sdp": "v=0\r\n"}
 

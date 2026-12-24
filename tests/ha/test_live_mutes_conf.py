@@ -6,6 +6,7 @@ from datetime import timedelta
 from typing import Any
 from unittest.mock import AsyncMock
 
+import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
@@ -16,6 +17,8 @@ from test_live_transcripts import DOMAIN, Card, _card
 from custom_components.chatassistant.models import StationInfo
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
+
+pytestmark = pytest.mark.usefixtures("german")
 
 
 async def _setup(hass: HomeAssistant, **options: Any) -> MockConfigEntry:

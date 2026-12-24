@@ -62,9 +62,6 @@ from ..const import (
     CONF_SHOW_USER_NAME,
     CONF_VOICE_CONFIRM,
     CONF_VOICE_MESSAGES,
-    DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
-    DEFAULT_ANNOUNCE_TEXT,
-    DEFAULT_PUSH_REPLIES,
     DEFAULT_READ_LONG,
     DOMAIN,
     PUSH_EVENT_INCOMING,
@@ -72,6 +69,7 @@ from ..const import (
 )
 from ..notify_channels import CONF_XPLORA_NOTIFY, CONF_XPLORA_NOTIFY_TARGETS
 from ..push import phone_targets
+from ..texts import preset
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -117,14 +115,16 @@ class AnnounceOptionsMixin(_OptionsBase):
                 VOLUME_ENABLED: user_input.get(VOLUME_ENABLED, False),
                 CONF_SHOW_USER_NAME: user_input[CONF_SHOW_USER_NAME],
                 CONF_ANNOUNCE_ECHOS: list(user_input.get(CONF_ANNOUNCE_ECHOS) or []),
-                CONF_ANNOUNCE_TEXT: str(
-                    user_input.get(CONF_ANNOUNCE_TEXT) or ""
-                ).strip()
-                or DEFAULT_ANNOUNCE_TEXT,
-                CONF_ANNOUNCE_CONFERENCE_TEXT: str(
-                    user_input.get(CONF_ANNOUNCE_CONFERENCE_TEXT) or ""
-                ).strip()
-                or DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
+                CONF_ANNOUNCE_TEXT: preset(
+                    self.hass,
+                    "default_announce_text",
+                    user_input.get(CONF_ANNOUNCE_TEXT),
+                ),
+                CONF_ANNOUNCE_CONFERENCE_TEXT: preset(
+                    self.hass,
+                    "default_announce_conference_text",
+                    user_input.get(CONF_ANNOUNCE_CONFERENCE_TEXT),
+                ),
                 CONF_ANNOUNCE_QUIET_FROM: user_input.get(CONF_ANNOUNCE_QUIET_FROM)
                 or "",
                 CONF_ANNOUNCE_QUIET_TO: user_input.get(CONF_ANNOUNCE_QUIET_TO) or "",
@@ -163,12 +163,19 @@ class AnnounceOptionsMixin(_OptionsBase):
                 ),
                 vol.Optional(
                     CONF_ANNOUNCE_TEXT,
-                    default=current.get(CONF_ANNOUNCE_TEXT) or DEFAULT_ANNOUNCE_TEXT,
+                    default=preset(
+                        self.hass,
+                        "default_announce_text",
+                        current.get(CONF_ANNOUNCE_TEXT),
+                    ),
                 ): str,
                 vol.Optional(
                     CONF_ANNOUNCE_CONFERENCE_TEXT,
-                    default=current.get(CONF_ANNOUNCE_CONFERENCE_TEXT)
-                    or DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
+                    default=preset(
+                        self.hass,
+                        "default_announce_conference_text",
+                        current.get(CONF_ANNOUNCE_CONFERENCE_TEXT),
+                    ),
                 ): str,
                 vol.Optional(
                     CONF_ANNOUNCE_QUIET_FROM,
@@ -486,8 +493,8 @@ class AnnounceOptionsMixin(_OptionsBase):
             legacy = str(current.get(CONF_NOTIFY_SERVICE) or "").removeprefix("notify.")
             targets = [legacy] if legacy.startswith("mobile_app_") else []
         replies = current.get(CONF_PUSH_REPLIES)
-        if replies is None:
-            replies = "\n".join(DEFAULT_PUSH_REPLIES)
+        if replies is None or str(replies).strip():
+            replies = preset(self.hass, "default_push_replies", replies)
         schema = vol.Schema(
             {
                 vol.Optional(CONF_PUSH_TARGETS, default=list(targets)): SelectSelector(

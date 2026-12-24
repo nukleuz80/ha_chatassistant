@@ -129,7 +129,7 @@ BROADCAST_SCHEMA = vol.Schema(
 SUMMARY_SCHEMA = vol.Schema(
     {
         vol.Required("text"): cv.string,
-        vol.Optional("caller", default="Besucher"): cv.string,
+        vol.Optional("caller", default=""): cv.string,
     }
 )
 TEST_DOORBELL_SCHEMA = vol.Schema(

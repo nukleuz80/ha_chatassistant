@@ -94,15 +94,9 @@ CONF_SIDEBAR_PANEL = "sidebar_panel"
 CONF_AUTO_REGISTER = "auto_register"
 CONF_GLOBAL_REACHABILITY = "global_reachability"
 CONF_AI_PROMPT = "ai_prompt"
-DEFAULT_AI_PROMPT = (
-    "Fasse das folgende Gespräch prägnant in 1-3 Sätzen auf Deutsch zusammen. "
-    "Ist es die Nachricht eines Besuchers an der Haustür, nenne sein Anliegen."
-    "\n\n{transcript}"
-)
 # Default up to v2.11.50, written only for door visitors; treated as the default
 LEGACY_AI_PROMPT = "Fasse die folgende Nachricht/das Gespräch des Besuchers an der Haustür-Gegensprechanlage prägnant in 1-2 Sätzen zusammen:\n\n{transcript}"
 
-DEFAULT_REMOTE_NAME = "Kumpel (Remote)"
 HEADER_AUTH_KEY = "X-ChatAssistant-Key"
 REMOTE_STATION_PREFIX = "remote_"
 
@@ -225,8 +219,6 @@ CONF_ANNOUNCE_TEXT = "announce_text"
 CONF_ANNOUNCE_CONFERENCE_TEXT = "announce_conference_text"
 CONF_ANNOUNCE_QUIET_FROM = "announce_quiet_from"
 CONF_ANNOUNCE_QUIET_TO = "announce_quiet_to"
-DEFAULT_ANNOUNCE_TEXT = "{art} von {anrufer} für {ziel}"
-DEFAULT_ANNOUNCE_CONFERENCE_TEXT = "{anrufer} startet eine Hauskonferenz"
 TRANSCRIPT_DIR = ("chatassistant", "transcripts")
 TRANSCRIPT_FILENAME_RE = r"^call_\d+_[0-9a-f]{16}\.txt$"
 TRANSCRIPT_MAX_FILES = 200
@@ -281,12 +273,6 @@ CONF_PUSH_EVENTS = "push_events"
 CONF_PUSH_REPLIES = "push_replies"
 PUSH_EVENT_INCOMING = "incoming"
 PUSH_EVENT_MISSED = "missed"
-DEFAULT_PUSH_REPLIES = (
-    "Geht gerade nicht",
-    "Bin einkaufen",
-    "Bin unterwegs",
-    "Rufe gleich zurück",
-)
 
 # Landline through the Asterisk app "Telefon (ChatAssistant)" (v2.32.0)
 SIGNAL_PHONE_UPDATED = f"{DOMAIN}_phone_updated"

@@ -4,10 +4,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
 from test_live_reconnect import _setup
 from test_live_transcripts import DOMAIN, _card
 
 from homeassistant.core import HomeAssistant
+
+pytestmark = pytest.mark.usefixtures("german")
 
 LINES = [
     {"sender": "Jan", "text": "Wer bringt morgen die Kinder?", "time": 1.0},

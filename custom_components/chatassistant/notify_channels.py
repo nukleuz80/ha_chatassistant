@@ -9,6 +9,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.util import slugify
 
+from .texts import home_text
+
 _LOGGER = logging.getLogger(__name__)
 
 CONF_XPLORA_NOTIFY = "xplora_notify"
@@ -163,13 +165,13 @@ class NotifyChannelsMixin(_NotifyBase):
                 await self.hass.services.async_call(
                     "telegram_bot",
                     "answer_callback_query",
-                    {"callback_query_id": query_id, "message": "Aktion ausgeführt ✓"},
+                    {"callback_query_id": query_id, "message": home_text(self.hass, "telegram_done")},
                 )
             except Exception as err:  # noqa: BLE001 - best-effort notify service dispatch
                 _LOGGER.debug("Callback query answer error: %s", err)
 
         if data == "/ca_package":
-            reply_msg = "⚡ Schnellantwort via Telegram: Bitte Paket vor der Tür abstellen."
+            reply_msg = home_text(self.hass, "telegram_parcel_reply")
             for station in self._stations.values():
                 if not station.is_remote:
                     self.send_to_station(
@@ -177,13 +179,13 @@ class NotifyChannelsMixin(_NotifyBase):
                         {
                             "event_type": "chat_message",
                             "sender_id": "telegram",
-                            "sender_name": "✈️ Telegram (Aktion)",
+                            "sender_name": f"✈️ {home_text(self.hass, 'telegram_sender')}",
                             "text": reply_msg,
                             "timestamp": time.time(),
                         },
                     )
         elif data == "/ca_moment":
-            reply_msg = "⚡ Schnellantwort via Telegram: Einen Moment bitte, ich komme gleich."
+            reply_msg = home_text(self.hass, "telegram_moment_reply")
             for station in self._stations.values():
                 if not station.is_remote:
                     self.send_to_station(
@@ -191,7 +193,7 @@ class NotifyChannelsMixin(_NotifyBase):
                         {
                             "event_type": "chat_message",
                             "sender_id": "telegram",
-                            "sender_name": "✈️ Telegram (Aktion)",
+                            "sender_name": f"✈️ {home_text(self.hass, 'telegram_sender')}",
                             "text": reply_msg,
                             "timestamp": time.time(),
                         },
@@ -238,8 +240,14 @@ class NotifyChannelsMixin(_NotifyBase):
         except Exception as err:  # noqa: BLE001 - best-effort notify service dispatch
             _LOGGER.warning("Could not send Telegram message: %s", err)
 
+    def _snapshot_caption(self, peer_name: str, time_str: str, bold: str = "") -> str:
+        name = peer_name or home_text(self.hass, "call_visitor")
+        where = home_text(self.hass, "snapshot_at", name=name)
+        when = home_text(self.hass, "snapshot_time", time=time_str)
+        return f"🔔 {bold}{where}{bold} ({when})"
+
     async def async_send_telegram_snapshot(
-        self, filepath: str, peer_name: str = "Besucher"
+        self, filepath: str, peer_name: str = ""
     ) -> None:
         """Send visitor photo to Telegram with interactive action buttons."""
         if not self.telegram_enabled or not self.telegram_send_snapshot:
@@ -251,7 +259,7 @@ class NotifyChannelsMixin(_NotifyBase):
                 else (self.telegram_chat_id or None)
             )
             time_str = time.strftime("%H:%M:%S")
-            caption = f"🔔 *Besucher an Station {peer_name}* ({time_str} Uhr)"
+            caption = self._snapshot_caption(peer_name, time_str, "*")
             service_data: dict[str, Any] = {
                 "file": filepath,
                 "caption": caption,
@@ -260,8 +268,14 @@ class NotifyChannelsMixin(_NotifyBase):
                 # a list of strings per row is read as (text, data) pairs and
                 # failed with "too many values to unpack" (v2.11.49)
                 "inline_keyboard": [
-                    "📦 Paket ablegen:/ca_package, ⏳ Gleich da:/ca_moment",
-                    "🔓 Haustür öffnen:/ca_door, 🚫 Beenden:/ca_end",
+                    (
+                        f"{home_text(self.hass, 'telegram_parcel')}:/ca_package, "
+                        f"{home_text(self.hass, 'telegram_moment')}:/ca_moment"
+                    ),
+                    (
+                        f"{home_text(self.hass, 'telegram_door')}:/ca_door, "
+                        f"{home_text(self.hass, 'telegram_end')}:/ca_end"
+                    ),
                 ],
             }
             if target:
@@ -413,7 +427,7 @@ class NotifyChannelsMixin(_NotifyBase):
             _LOGGER.warning("Could not send WhatsApp message: %s", err)
 
     async def async_send_whatsapp_snapshot(
-        self, filepath: str, peer_name: str = "Besucher"
+        self, filepath: str, peer_name: str = ""
     ) -> None:
         """Send visitor photo to WhatsApp."""
         if not self.whatsapp_enabled or not self.whatsapp_send_snapshot or not self.whatsapp_notify_service:
@@ -423,7 +437,7 @@ class NotifyChannelsMixin(_NotifyBase):
             domain = parts[0] if len(parts) > 1 else "notify"
             service = parts[1] if len(parts) > 1 else parts[0]
             time_str = time.strftime("%H:%M:%S")
-            caption = f"🔔 Besucher an Station {peer_name} ({time_str} Uhr)"
+            caption = self._snapshot_caption(peer_name, time_str)
             service_data: dict[str, Any] = {
                 "message": caption,
                 "data": {
@@ -456,7 +470,7 @@ class NotifyChannelsMixin(_NotifyBase):
             _LOGGER.warning("Could not send Signal message: %s", err)
 
     async def async_send_signal_snapshot(
-        self, filepath: str, peer_name: str = "Besucher"
+        self, filepath: str, peer_name: str = ""
     ) -> None:
         """Send visitor photo to Signal."""
         if not self.signal_enabled or not self.signal_send_snapshot or not self.signal_notify_service:
@@ -466,7 +480,7 @@ class NotifyChannelsMixin(_NotifyBase):
             domain = parts[0] if len(parts) > 1 else "notify"
             service = parts[1] if len(parts) > 1 else parts[0]
             time_str = time.strftime("%H:%M:%S")
-            caption = f"🔔 Besucher an Station {peer_name} ({time_str} Uhr)"
+            caption = self._snapshot_caption(peer_name, time_str)
             service_data: dict[str, Any] = {
                 "message": caption,
                 "data": {

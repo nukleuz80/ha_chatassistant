@@ -67,7 +67,6 @@ from ..const import (
     CONF_TRANSLATION_AUTO,
     CONF_TRANSLATION_LANGUAGE,
     CONF_VOICE_AUTO_TRANSCRIBE,
-    DEFAULT_AI_PROMPT,
     DEFAULT_ARCHIVE_RETENTION_DAYS,
     DEFAULT_CALL_LOG_DAYS,
     DEFAULT_SNAPSHOT_RETENTION_DAYS,
@@ -76,6 +75,7 @@ from ..const import (
     ICE_PRIVACY_MODES,
     ICE_PRIVACY_NO_GOOGLE,
 )
+from ..texts import preset
 from ..weekly_review import (
     CONF_WEEKLY_REVIEW_AGENT,
     CONF_WEEKLY_REVIEW_DAY,
@@ -263,8 +263,10 @@ class TranscriptionOptionsMixin(_OptionsBase):
                         **user_input,
                         auto_key: auto,
                         CONF_CONVERSATION_AGENT: agent,
-                        CONF_AI_PROMPT: (
-                            user_input.get(CONF_AI_PROMPT) or DEFAULT_AI_PROMPT
+                        CONF_AI_PROMPT: preset(
+                            self.hass,
+                            "default_ai_prompt",
+                            user_input.get(CONF_AI_PROMPT),
                         ),
                     }
                 )
@@ -286,7 +288,9 @@ class TranscriptionOptionsMixin(_OptionsBase):
                 ),
                 vol.Optional(
                     CONF_AI_PROMPT,
-                    default=current.get(CONF_AI_PROMPT, DEFAULT_AI_PROMPT),
+                    default=preset(
+                        self.hass, "default_ai_prompt", current.get(CONF_AI_PROMPT)
+                    ),
                 ): TextSelector(TextSelectorConfig(multiline=True)),
             }
         )

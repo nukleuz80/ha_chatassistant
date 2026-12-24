@@ -163,6 +163,7 @@ async def test_incoming_sender_filter(platform):
     assert station == "st1" and payload["text"] == "ok" and payload[f"is_{platform}"]
 
 
+@pytest.mark.usefixtures("german_texts")
 @pytest.mark.parametrize("action", ["package", "moment", "end"])
 async def test_telegram_callbacks_survive_ack_failure(action):
     nc = _DummyNotify()

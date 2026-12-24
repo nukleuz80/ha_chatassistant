@@ -49,6 +49,7 @@ async def test_disabled_and_failed_saves() -> None:
         assert coordinator.forward_transcript_consent("desk", "request") == 0
 
 
+@pytest.mark.usefixtures("german_texts")
 async def test_analysis_limits(monkeypatch: pytest.MonkeyPatch) -> None:
     mgr = Mock()
     coordinator = tm.TranscriptCoordinator(mgr)

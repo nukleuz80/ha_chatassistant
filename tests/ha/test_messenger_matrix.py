@@ -20,9 +20,7 @@ from custom_components.chatassistant.messenger.base import (
 )
 from custom_components.chatassistant.messenger.matrix import (
     EDIT_HISTORY_LIMIT,
-    ENCRYPTED_TEXT,
     EVENT_CACHE,
-    INVITE_TEXT,
     MatrixApiError,
     MatrixClient,
     MatrixModule,
@@ -46,6 +44,8 @@ from custom_components.chatassistant.messenger.matrix import (
     normalize_homeserver,
 )
 from homeassistant.exceptions import HomeAssistantError
+
+pytestmark = pytest.mark.usefixtures("german_texts")
 
 
 def _make_module() -> tuple[MatrixModule, MagicMock]:
@@ -291,7 +291,7 @@ def test_sync_messages_edits_reactions_deletes_and_presence() -> None:
     assert chat["presence"]["online"] is True
 
     inv_chat = mod._chat_dict(invite_id, mod._rooms[invite_id])
-    assert inv_chat["last_text"] == INVITE_TEXT
+    assert inv_chat["last_text"] == "📩 Einladung – Öffnen nimmt sie an"
     assert inv_chat["unread"] == 1
 
     msg2 = mod._message(mod._events["$m2"], room_id).to_dict()
@@ -334,7 +334,9 @@ def test_sync_messages_edits_reactions_deletes_and_presence() -> None:
     )
     assert len(usable) == 1
     enc_msg = mod._message(usable[0], room_id).to_dict()
-    assert enc_msg["text"] == ENCRYPTED_TEXT
+    assert enc_msg["text"] == (
+        "🔒 Verschlüsselte Nachricht – in ChatAssistant nicht lesbar"
+    )
     assert enc_msg.get("edit_allowed") is None
     assert enc_msg["reaction_allowed"] is False
 

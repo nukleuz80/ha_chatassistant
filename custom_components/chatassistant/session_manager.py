@@ -94,15 +94,10 @@ from .const import (
     CONF_WHATSAPP_NOTIFY_SERVICE,
     CONF_WHATSAPP_RECIPIENT,
     CONF_WHATSAPP_SEND_SNAPSHOT,
-    DEFAULT_AI_PROMPT,
-    DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
-    DEFAULT_ANNOUNCE_TEXT,
     DEFAULT_CALL_LOG_DAYS,
     DEFAULT_PHONE_AMI_PORT,
     DEFAULT_PHONE_HOST,
     DEFAULT_PHONE_WS_PORT,
-    DEFAULT_PUSH_REPLIES,
-    DEFAULT_REMOTE_NAME,
     DEFAULT_REMOTE_PROVIDER,
     DEFAULT_SNAPSHOT_RETENTION_DAYS,
     DEFAULT_TRANSCRIPT_RETENTION_DAYS,
@@ -110,7 +105,6 @@ from .const import (
     ICE_PRIVACY_ALL,
     ICE_PRIVACY_LOCAL_ONLY,
     ICE_PRIVACY_NO_GOOGLE,
-    LEGACY_AI_PROMPT,
     MODE_VIDEO,
     PUSH_EVENT_INCOMING,
     PUSH_EVENT_MISSED,
@@ -131,7 +125,7 @@ from .notify_channels import NotifyChannelsMixin
 from .phonebook import carddav_from_options, login_from_options
 from .presence import PresenceStore
 from .privacy import UrlCipher, mask_url, redact_sensitive_text, url_provider
-from .push import SILENT_PUSH, PushNotifier
+from .push import PushNotifier, silent_push
 from .quiet import DURATION_ALWAYS, QuietStore
 from .runtime_data import get_runtime_data
 from .session import (
@@ -143,6 +137,7 @@ from .session import (
 )
 from .snapshots import clear_snapshots, prune_snapshots
 from .telephony import PhoneManager
+from .texts import home_text, preset
 from .transcript_index import TranscriptIndex
 from .transcripts import (
     BUILTIN_AGENTS,
@@ -159,19 +154,6 @@ _LOGGER = logging.getLogger(__name__)
 
 # Characters of a transcript sent to the conversation agent and kept on the sensor
 SUMMARY_TRANSCRIPT_MAX = 20000
-# What the card's "KI-Assistent" menu asks a conversation agent to do
-TRANSCRIPT_ACTIONS: dict[str, str] = {
-    "summary": "Fasse das folgende Gespräch kurz und verständlich auf Deutsch zusammen.",
-    "tasks": (
-        "Liste alle Aufgaben, Termine und Absprachen aus dem folgenden Gespräch "
-        "als Stichpunkte auf, jeweils mit wer und bis wann, sofern genannt."
-    ),
-    "minutes": (
-        "Erstelle aus dem folgenden Gespräch ein Protokoll mit den Abschnitten "
-        "Teilnehmer, Themen, Beschlüsse und offene Punkte."
-    ),
-    "translate": "Übersetze das folgende Gespräch vollständig ins Englische.",
-}
 REMOTE_PARTNER_ID = f"{REMOTE_STATION_PREFIX}partner"
 # A phone switching from Wi-Fi to mobile data needs well over 5 s to reach
 # Home Assistant again; the call waits this long for it (v2.59.0)
@@ -181,11 +163,6 @@ HELD_EVENT_SECONDS = 60.0
 HELD_EVENT_MAX = 200
 _RENEGOTIATE_TYPES = ("offer", "answer")
 _RENEGOTIATE_MAX_SDP = 32_000
-_MEDIA_LOG_LABEL = {
-    "voice": "🎤 Sprachnachricht",
-    "video": "🎬 Video",
-    "audio": "🎵 Audio",
-}
 
 
 def turn_rest_credentials(
@@ -241,20 +218,22 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
 
         # Remote Federation Config (Multi-Provider & Relay v2.1.0)
         self.remote_enabled: bool = False
-        self.remote_name: str = DEFAULT_REMOTE_NAME
+        self.remote_name: str = home_text(hass, "default_remote_name")
         self.remote_provider: str = DEFAULT_REMOTE_PROVIDER
         self.remote_url: str = ""
         self.shared_secret: str = ""
         self.my_nabu_url: str = ""
         self.my_extra_urls: str = ""
         self.room_id: str = ""
-        self.room_name: str = "Kumpel (Raum)"
+        self.room_name: str = home_text(hass, "default_room_name")
         self.notify_service: str = ""
         self.show_user_name: bool = True
         self.scheduled_announcements: ScheduledAnnouncements | None = None
         self.announce_echos: list[str] = []
-        self.announce_text: str = DEFAULT_ANNOUNCE_TEXT
-        self.announce_conference_text: str = DEFAULT_ANNOUNCE_CONFERENCE_TEXT
+        self.announce_text: str = home_text(hass, "default_announce_text")
+        self.announce_conference_text: str = home_text(
+            hass, "default_announce_conference_text"
+        )
         self.announce_quiet_from: str | None = None
         self.announce_quiet_to: str | None = None
         self.cf_client_id: str = ""
@@ -300,7 +279,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         # AI Call Summary Config (Assist & LLM)
         self.ai_summary_enabled: bool = False
         self.conversation_agent: str = "conversation.home_assistant"
-        self.ai_prompt: str = DEFAULT_AI_PROMPT
+        self.ai_prompt: str = home_text(hass, "default_ai_prompt")
         self.last_call_summary: dict[str, Any] = {}
         self._session_transcripts: dict[str, list[dict[str, Any]]] = {}
         self._transcript_consents: dict[str, tuple[set[str], set[str]]] = {}
@@ -368,7 +347,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     {"event_type": "global_reachability", "enabled": enabled},
                 )
         self.remote_enabled = options.get(CONF_REMOTE_ENABLED, False)
-        self.remote_name = options.get(CONF_REMOTE_NAME, DEFAULT_REMOTE_NAME)
+        self.remote_name = preset(
+            self.hass, "default_remote_name", options.get(CONF_REMOTE_NAME)
+        )
         self.remote_provider = options.get(
             CONF_REMOTE_PROVIDER, DEFAULT_REMOTE_PROVIDER
         )
@@ -377,7 +358,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.my_nabu_url = (options.get(CONF_MY_NABU_URL) or "").strip().rstrip("/")
         self.my_extra_urls = str(options.get(CONF_MY_EXTRA_URLS) or "")
         self.room_id = (options.get(CONF_ROOM_ID) or "").strip().lower()
-        self.room_name = options.get(CONF_ROOM_NAME, "Kumpel (Raum)")
+        self.room_name = preset(
+            self.hass, "default_room_name", options.get(CONF_ROOM_NAME)
+        )
         self.notify_service = (options.get(CONF_NOTIFY_SERVICE) or "").strip()
         push_targets = options.get(CONF_PUSH_TARGETS)
         if push_targets is None and self.notify_service.startswith(
@@ -393,9 +376,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             [PUSH_EVENT_INCOMING, PUSH_EVENT_MISSED]
             if options.get(CONF_PUSH_EVENTS) is None
             else list(options[CONF_PUSH_EVENTS]),
-            list(DEFAULT_PUSH_REPLIES)
-            if replies is None
-            else str(replies).splitlines(),
+            # An emptied field means "no quick replies", not the preset
+            []
+            if replies is not None and not str(replies).strip()
+            else preset(self.hass, "default_push_replies", replies).splitlines(),
         )
         self.show_user_name = bool(options.get(CONF_SHOW_USER_NAME, True))
         for known in self._stations.values():
@@ -407,13 +391,14 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         )
         echos = options.get(CONF_ANNOUNCE_ECHOS) or []
         self.announce_echos = [echos] if isinstance(echos, str) else list(echos)
-        self.announce_text = str(
-            options.get(CONF_ANNOUNCE_TEXT) or DEFAULT_ANNOUNCE_TEXT
-        ).strip()
-        self.announce_conference_text = str(
-            options.get(CONF_ANNOUNCE_CONFERENCE_TEXT)
-            or DEFAULT_ANNOUNCE_CONFERENCE_TEXT
-        ).strip()
+        self.announce_text = preset(
+            self.hass, "default_announce_text", options.get(CONF_ANNOUNCE_TEXT)
+        )
+        self.announce_conference_text = preset(
+            self.hass,
+            "default_announce_conference_text",
+            options.get(CONF_ANNOUNCE_CONFERENCE_TEXT),
+        )
         self.announce_quiet_from = options.get(CONF_ANNOUNCE_QUIET_FROM) or None
         self.announce_quiet_to = options.get(CONF_ANNOUNCE_QUIET_TO) or None
         self.cf_client_id = (options.get(CONF_CF_CLIENT_ID) or "").strip()
@@ -530,9 +515,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.conversation_agent = str(
             options.get(CONF_CONVERSATION_AGENT) or "conversation.home_assistant"
         ).strip()
-        self.ai_prompt = str(options.get(CONF_AI_PROMPT) or DEFAULT_AI_PROMPT).strip()
-        if self.ai_prompt == LEGACY_AI_PROMPT.strip():
-            self.ai_prompt = DEFAULT_AI_PROMPT
+        self.ai_prompt = preset(
+            self.hass, "default_ai_prompt", options.get(CONF_AI_PROMPT)
+        )
 
         self.sync_remote_station()
         if self.remote_enabled and self.remote_url and self.shared_secret:
@@ -650,12 +635,12 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             return
         if self.anonymize_notifications:
             message = (
-                "Es gibt eine neue ChatAssistant-Konferenz"
+                home_text(self.hass, "announce_private_conference")
                 if conference
                 else (
-                    "Es geht ein Videoanruf über ChatAssistant ein"
+                    home_text(self.hass, "announce_private_video")
                     if call_mode == MODE_VIDEO
-                    else "Es geht ein Anruf über ChatAssistant ein"
+                    else home_text(self.hass, "announce_private_audio")
                 )
             )
         else:
@@ -667,7 +652,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 {
                     "anrufer": caller_name,
                     "ziel": target_name,
-                    "art": "Videoanruf" if call_mode == MODE_VIDEO else "Anruf",
+                    "art": home_text(
+                        self.hass,
+                        "call_video" if call_mode == MODE_VIDEO else "call_audio",
+                    ),
                 },
             )
 
@@ -710,7 +698,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             else {callee_id}
         )
         target_label = (
-            "Rundumruf"
+            home_text(self.hass, "call_broadcast")
             if callee_id == "all"
             else (
                 self._stations[callee_id].label
@@ -723,28 +711,37 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 domain,
                 service,
                 {
-                    "title": "📞 Eingehender Anruf: ChatAssistant",
+                    "title": home_text(self.hass, "push_simple_title"),
                     "message": (
-                        "Eingehender Anruf · tippen zum Öffnen"
+                        home_text(self.hass, "push_simple_tap")
                         if self.anonymize_notifications
-                        else f"{caller_name} ruft an ({target_label})"
+                        else home_text(
+                            self.hass,
+                            "push_simple_calling",
+                            name=caller_name,
+                            target=target_label,
+                        )
                     ),
                     "data": {
                         "tag": f"chatassistant_call_{session_id}",
                         "clickAction": "/chatassistant/home",
                         "url": "/chatassistant/home",
-                        **(SILENT_PUSH if self.quiet.all_quiet(quiet_ids) else {}),
+                        **(
+                            silent_push(self.hass)
+                            if self.quiet.all_quiet(quiet_ids)
+                            else {}
+                        ),
                         "actions": [
                             {
                                 "action": "open_call",
-                                "title": "📹 Anruf öffnen",
+                                "title": home_text(self.hass, "push_open_call"),
                                 "uri": "/chatassistant/home",
                             },
                             {
                                 "action": "quick_reply_package",
-                                "title": "📦 Paket ablegen",
+                                "title": home_text(self.hass, "push_parcel"),
                             },
-                            {"action": "reject_call", "title": "🚫 Ablehnen"},
+                            {"action": "reject_call", "title": home_text(self.hass, "push_decline")},
                         ],
                     },
                 },
@@ -778,13 +775,14 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
     async def async_generate_call_summary(
         self,
         transcript: str,
-        caller_name: str = "Besucher",
+        caller_name: str = "",
         station_ids: set[str] | None = None,
         is_conference: bool = False,
     ) -> str | None:
         """Generate an AI summary of a conversation using Home Assistant conversation agent."""
         if not self.ai_summary_enabled or not transcript.strip():
             return None
+        caller_name = caller_name or home_text(self.hass, "call_visitor")
         if self.conversation_agent in BUILTIN_AGENTS:
             if not self._warned_builtin_agent:
                 self._warned_builtin_agent = True
@@ -852,7 +850,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     )
 
                 # Forward summary to enabled messenger bridges
-                summary_msg = f"✨ *KI-Zusammenfassung ({caller_name})*:\n{summary}"
+                summary_msg = (
+                    f"✨ *{home_text(self.hass, 'summary_title', name=caller_name)}*:"
+                    f"\n{summary}"
+                )
                 if self.telegram_enabled:
                     self.hass.async_create_task(
                         self.async_send_telegram_message(summary_msg)
@@ -1000,9 +1001,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
     def _in_call(self, sender_id: str) -> bool:
         return self.calls._in_call(sender_id)
 
-    @staticmethod
-    def _conference_title(conference_id: str) -> str:
-        return ConferenceCoordinator._conference_title(conference_id)
+    def _conference_title(self, conference_id: str) -> str:
+        return self.conference._conference_title(conference_id)
 
     def current_transcript(self, station_id: str) -> list[dict[str, Any]] | None:
         return self.transcripts.current_transcript(station_id)
@@ -1162,7 +1162,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             external_services.append(
                 {
                     "id": "remote_federation",
-                    "name": "Remote-Verbindungen & Freunde",
+                    "name": home_text(self.hass, "privacy_remote"),
                     "active": True,
                     "providers": providers,
                     "friend_count": len(friends_list),
@@ -1182,7 +1182,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         external_services.append(
             {
                 "id": "ai_summary",
-                "name": "KI-Zusammenfassung (Conversation Agent)",
+                "name": home_text(self.hass, "privacy_ai"),
                 "active": bool(self.ai_summary_enabled),
                 "agent": self.conversation_agent if self.ai_summary_enabled else None,
             }
@@ -1190,7 +1190,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         external_services.append(
             {
                 "id": "call_log",
-                "name": "Lokales Anrufbuch",
+                "name": home_text(self.hass, "privacy_call_log"),
                 "active": bool(self.call_log.enabled),
                 "retention_days": self.call_log.retention_days,
                 "visibility": self.call_log.visibility,

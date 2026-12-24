@@ -8,9 +8,12 @@ import pytest
 from test_live_privacy_v3 import _setup
 
 from custom_components.chatassistant.read_aloud import blocks, chat_texts, describe
+from custom_components.chatassistant.texts import async_load_texts
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
+
+pytestmark = pytest.mark.usefixtures("german")
 
 DOMAIN = "chatassistant"
 ECHO = "media_player.echo_show_kuche"
@@ -55,14 +58,15 @@ class _FakeMod:
         return None
 
 
-def test_texts_and_blocks() -> None:
+async def test_texts_and_blocks(hass: HomeAssistant) -> None:
     """Spoken form: links, media, long messages, group senders, blocks."""
-    assert describe({"text": "Schau https://a.b/c"}, 300) == "Schau Link"
-    assert describe({"media": "voice", "transcript": "Bin gleich da"}, 300) == "Sprachnachricht: Bin gleich da"
-    long = describe({"text": "Wort " * 200}, 300)
+    await async_load_texts(hass)
+    assert describe(hass, {"text": "Schau https://a.b/c"}, 300) == "Schau Link"
+    assert describe(hass, {"media": "voice", "transcript": "Bin gleich da"}, 300) == "Sprachnachricht: Bin gleich da"
+    long = describe(hass, {"text": "Wort " * 200}, 300)
     assert long.endswith("lange Nachricht, einzeln anhören.") and len(long) < 260
-    assert len(describe({"text": "Wort " * 200}, None)) > 900
-    lines = chat_texts({"name": "Familie", "kind": "group"}, [{"text": "Hi", "sender": "Anna"}], {"sender": True, "long": 300})
+    assert len(describe(hass, {"text": "Wort " * 200}, None)) > 900
+    lines = chat_texts(hass, {"name": "Familie", "kind": "group"}, [{"text": "Hi", "sender": "Anna"}], {"sender": True, "long": 300})
     assert lines == ["Familie, eine neue Nachricht.", "Anna: Hi"]
     parts = blocks(["a" * 700, "b" * 700, "kurz"], 1200)
     assert len(parts) == 2 and all(len(p) <= 1200 for p in parts)

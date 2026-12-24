@@ -25,6 +25,8 @@ from test_live_transcripts import Card, _card
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.util import dt as dt_util
 
+pytestmark = pytest.mark.usefixtures("german")
+
 DOMAIN = "chatassistant"
 
 

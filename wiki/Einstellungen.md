@@ -129,6 +129,8 @@ Ein Tipp auf eine Anrufmeldung öffnet ChatAssistant. Eine Schnellantwort sendet
 
 ## 5. 📢 Ansagen auf Echo & Benutzernamen (`announce`)
 
+Die vorgegebenen Texte sind deutsch, wenn Home Assistant auf Deutsch steht, sonst englisch. Unveränderte Vorgaben folgen der Sprache, eigene Texte bleiben, wie sie sind.
+
 Für beide Ansagetexte stehen `{anrufer}` (Anrufer), `{ziel}` (Zielgerät oder alle) und `{art}` (Anrufart) als Platzhalter zur Verfügung.
 
 | Feld | Standard | Wirkung und Voraussetzungen |

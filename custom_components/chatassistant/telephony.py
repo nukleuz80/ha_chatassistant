@@ -28,6 +28,7 @@ from .const import DOMAIN, MODE_AUDIO, SIGNAL_PHONE_UPDATED
 from .messenger.base import AvailabilityLogger
 from .phonebook import Phonebook
 from .privacy import mask_host, redact_sensitive_text
+from .texts import home_text
 
 if TYPE_CHECKING:
     from .session_manager import SessionManager
@@ -106,13 +107,14 @@ class PhoneCall:
     transcript_filename: str = ""
     transcript_lines: int = 0
     ended_at: float | None = None
+    unknown: str = "Unbekannt"
 
     @property
     def label(self) -> str:
-        """Name, else number, else "Unbekannt"."""
+        """Name, else number, else the word for an unknown caller."""
         if self.number == ECHO_TEST:
             return "Echo-Test"
-        return self.name or self.number or "Unbekannt"
+        return self.name or self.number or self.unknown
 
 
 @dataclass
@@ -630,6 +632,7 @@ class PhoneManager:
                     answered=pt.original_answered,
                     station_id=pt.target_station_id or pt.from_station_id,
                     channel=pt.external_channel,
+                    unknown=home_text(self._hass, "call_unknown"),
                 )
                 self._finish(synthetic)
         elif name in ("OutboundRegistrationDetail", "Registry"):
@@ -805,6 +808,7 @@ class PhoneManager:
                 channel=chan,
                 external_channel=chan,
                 external_uid=uid,
+                unknown=home_text(self._hass, "call_unknown"),
             )
             self.calls[uid] = call
             target = self._manager.get_station(pt.target_station_id)
@@ -843,14 +847,20 @@ class PhoneManager:
             external_channel=chan,
             external_uid=uid,
             line=line,
+            unknown=home_text(self._hass, "call_unknown"),
         )
         self.calls[uid] = call
         stations = self._ringing_stations()
         self._fire("incoming", call)
         self._manager.push.phone_incoming(call, stations)
         # Echo reads digits one by one, not as a large number
-        spoken = call.name or (" ".join(call.number) if call.number else "unbekannt")
-        self._manager.announce_call(spoken, "das Festnetz", MODE_AUDIO, stations=stations)
+        spoken = call.name or " ".join(call.number)
+        self._manager.announce_call(
+            spoken or home_text(self._hass, "call_number_unknown"),
+            home_text(self._hass, "call_landline"),
+            MODE_AUDIO,
+            stations=stations,
+        )
         self._changed()
 
     def _outgoing(self, event: dict[str, str]) -> None:
@@ -874,6 +884,7 @@ class PhoneManager:
             station_id=station[0] if station else None,
             channel=event.get("Channel", ""),
             line=line,
+            unknown=home_text(self._hass, "call_unknown"),
         )
         self.calls[uid] = call
         self._fire("outgoing", call)

@@ -22,7 +22,7 @@ Under *Configure → 🔒 Privacy & statistics → Call log & statistics*, two o
 Under *Configure → 🔔 Notifications & announcements → 📱 Push to phones*:
 * **Targets (`push_targets`):** Select one or more Companion app devices.
 * **Target called user (`push_own_user_only`):** Enabled by default — ringing a station associated with a Home Assistant user only notifies that user's phones. Wall tablets without a logged-in user and ring-all calls notify all selected phones. Works for partner, friend, and landline calls too.
-* **Reply buttons (`push_replies`):** Up to **10 quick replies** (max 60 characters each; defaults: *Geht gerade nicht*, *Bin einkaufen*, *Bin unterwegs*, *Rufe gleich zurück*).
+* **Reply buttons (`push_replies`):** Up to **10 quick replies** (max 60 characters each; defaults: *Can’t talk right now*, *Out shopping*, *On my way*, *I’ll call you right back*).
   * Tapping the notification opens ChatAssistant.
   * Tapping a quick reply sends `⚡ Schnellantwort: …` into the caller's chat and declines the call (recorded as *declined* in the call log).
   * **Reply …** lets you type a custom message.
@@ -41,7 +41,7 @@ Under *Configure → 🔔 Notifications & announcements → 📱 Push to phones*
 
 Under *Configure → 🔔 Notifications & announcements → 📢 Echo announcements & user names* (requires **Alexa Media Player**):
 * Pick one or more Echo `media_player` entities.
-* Customize templates separately for **calls** and **house conferences** using `{anrufer}`, `{ziel}`, and `{art}` (*„Anruf“* or *„Videoanruf“*).
+* Customize templates separately for **calls** and **house conferences** using `{anrufer}`, `{ziel}`, and `{art}` (*Call* or *Video call*).
 * **Quiet hours:** Optional time window (may cross midnight, e.g., `22:00` to `07:00`) during which no Echo announcements play.
 
 🧪 **Scheduled volume** is experimental and off by default. With the [default settings](Settings), the volume drops from 6 by one level each hour starting at 6 pm until it reaches 3. After each announcement ChatAssistant restores the previous volume. Under **Exceptions & Echo volume**, set a daytime level and minimum per Echo. You can keep audio calls, video calls, house conferences and Xplora messages at daytime volume independently. Quiet hours still apply.

@@ -21,6 +21,8 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+pytestmark = pytest.mark.usefixtures("german")
+
 DOMAIN = "chatassistant"
 
 

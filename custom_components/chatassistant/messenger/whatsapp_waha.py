@@ -19,6 +19,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from ..const import MESSENGER_MEDIA_MAX_BYTES
+from ..texts import home_text
 from .base import (
     DISAPPEARING_TIMER_SECONDS,
     STATUS_CONNECTED,
@@ -1589,7 +1590,7 @@ class WahaWhatsAppModule(MessengerModule):
         self._require_connected()
         poll = await self._lookup_poll(chat_id, message_id)
         if poll is None:
-            raise MessengerError("Umfrage nicht gefunden – Optionen konnten nicht aufgelöst werden.")
+            raise MessengerError(home_text(self.hass, "poll_not_found"))
         id_to_text = {
             str(opt.get("id")): str(opt.get("text") or "")
             for opt in (poll.get("options") or [])
@@ -1604,7 +1605,7 @@ class WahaWhatsAppModule(MessengerModule):
             elif key in known_texts:
                 vote_texts.append(key)
             else:
-                raise MessengerError(f"Unbekannte Umfrage-Option: {key}")
+                raise MessengerError(home_text(self.hass, "poll_unknown_option", option=key))
         await self._client.request(
             "POST",
             "/api/sendPollVote",

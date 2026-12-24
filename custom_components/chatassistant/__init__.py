@@ -57,6 +57,7 @@ from .session_manager import SessionManager
 from .snapshots import migrate_legacy_snapshots
 from .starred import async_setup_starred_lifecycle
 from .stt_bridge import STTBridge
+from .texts import async_load_texts, home_text
 from .transcription import Transcriber
 from .translation import Translator
 from .views import (
@@ -136,6 +137,7 @@ async def _async_register_card(hass: HomeAssistant) -> None:
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the ChatAssistant integration."""
+    await async_load_texts(hass)
     _ensure_data(hass)
     async_setup_services(hass)
     await _async_register_card(hass)
@@ -158,6 +160,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> bool:
     """Set up ChatAssistant from a config entry."""
+    await async_load_texts(hass)
     _ensure_data(hass)
 
     manager: SessionManager = hass.data[DOMAIN]["session_manager"]
@@ -173,7 +176,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     )
     options = {**entry.data, **entry.options}
     if CONF_DOORBELL_PROFILES not in options:
-        migrated = migrate_legacy_doorbell(options)
+        migrated = migrate_legacy_doorbell(options, home_text(hass, "doorbell_name"))
         if migrated:
             options = {**options, CONF_DOORBELL_PROFILES: migrated}
             hass.config_entries.async_update_entry(
