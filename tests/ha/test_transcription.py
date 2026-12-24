@@ -743,3 +743,18 @@ async def test_stt_bridge_formats_transcript(
         "text": SPEECH_TEXT,
         "is_final": is_final,
     }
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (None, ""),
+        ("<unk>", ""),
+        ("Er sagte <unk>Hallo<unk>, dann nichts.", "Er sagte Hallo, dann nichts."),
+        ("Ja.<UNK>", "Ja."),
+        # Other text stays as the engine wrote it.
+        (" Wie bitte ?  3 < 4 ", "Wie bitte ? 3 < 4"),
+    ],
+)
+def test_unknown_signs_are_dropped(text: str | None, expected: str) -> None:
+    assert transcription.clean_text(text) == expected
