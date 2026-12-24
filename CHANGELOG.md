@@ -5,6 +5,20 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-beta.5] - 2026-12-24
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once.
+
+### ✨ New
+- **QR doorbell (experimental):** Visitors scan a sign with their phone and ring without an app or account. You talk to them, with video if you like, or they leave a message. Set it up under **Settings → Doorbell → QR doorbell** and print the sign there. The QR code contains the address of your Home Assistant, so it is off by default. Turn on two-factor authentication for all accounts first. It has had little testing with real phones so far.
+- **Six new screensavers for the baby monitor:** night train, northern lights with polar bears, sleeping dinosaurs, tree house in the rain, sea turtles and lantern festival.
+- **Restart the statistics:** In the **Statistics** tab you can start counting again from today. The call list is kept, and you can undo it. It only applies to you.
+
+### 🐛 Fixed
+- **Signing in again:** After signing in again to phone, WhatsApp, Signal, Matrix or Telegram, devices disconnect briefly only once instead of twice.
+
+---
+
 ## [1.1.0-beta.4] - 2026-12-24
 
 **Please restart Home Assistant after the update.** Then reload any open dashboards once.

@@ -5,6 +5,20 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-beta.5] - 2026-12-24
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.
+
+### ✨ Neu
+- **QR-Klingel (experimentell):** Besucher scannen ein Schild mit dem Handy und klingeln ohne App und Konto. Du sprichst mit ihnen, auf Wunsch mit Bild, oder sie hinterlassen eine Nachricht. Du richtest sie unter **Einstellungen → Türklingel → QR-Klingel** ein und druckst dort das Schild. Der QR-Code enthält die Adresse deines Home Assistant, deshalb ist sie ab Werk aus. Schalte vorher die Zwei-Faktor-Anmeldung für alle Konten ein. Mit echten Handys ist sie noch wenig getestet.
+- **Sechs neue Bildschirmschoner fürs Babyphone:** Nachtzug, Nordlicht mit Eisbären, Schlafende Dinos, Baumhaus im Regen, Meeresschildkröten und Laternenfest.
+- **Statistik neu zählen:** Im Reiter **Statistik** beginnst du die Zählung ab heute neu. Die Anrufliste bleibt erhalten, und du kannst es rückgängig machen. Es gilt nur für dich.
+
+### 🐛 Behoben
+- **Neu anmelden:** Nach einer erneuten Anmeldung bei Telefon, WhatsApp, Signal, Matrix oder Telegram trennen sich die Geräte nur noch einmal kurz statt zweimal.
+
+---
+
 ## [1.1.0-beta.4] - 2026-12-24
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.

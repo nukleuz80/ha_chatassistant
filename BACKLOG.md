@@ -616,7 +616,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2** | Baby monitor: your own sleep music from an HA media folder or on an HA speaker/Spotify (Codex #509/PR #511) | Codex | ✅ Done `v1.0.0-rc.24` |
 | **P2** | Baby monitor app 0.2.0: camera entity instead of URL, recipients by name, autostart (Codex #510/PR #512) | Codex | ✅ Done `v1.0.0-rc.24` |
 | **P3 – Security** | Child messenger: send-limit notice by push to parent phones only (Codex #516/PR #518) | Codex | ✅ Done `v1.0.0-rc.24` |
-| **P3 – Feature** | Reset statistics ("Count from today"): a button in the "Statistics" tab only moves the starting point for call statistics and messenger counters, the call list is kept, can be undone, only for the person themselves; also covers the baby monitor numbers (22.12.) | Card, call log | 🔵 In progress |
+| **P3 – Feature** | Reset statistics ("Count from today"): a button in the "Statistics" tab only moves the starting point for call statistics and messenger counters, the call list is kept, can be undone, only for the person themselves; also covers the baby monitor numbers (22.12.) | Card, call log | ✅ Done `v1.1.0-beta.5` |
 | **P2 – Feature** | QR doorbell (#437): visitors scan a sign and ring without an app or account, sound only or with picture, or leave a message. Page, answering, setup and printing are done, the test with real phones and a TURN server is still open | Integration + card | 🔵 In progress |
 | **P3** | Help text for "Delete all saved entries now" (`call_log_clear`) only mentions the call log, but the messenger counters are deleted too (22.12.) | Texts | ✅ Done `v1.0.0-rc.25` |
 | **P1 – Usability** | Door assistant: all settings bundled in the integration options, status in the card (#524/#528) | Options + Card | ✅ Done `v1.0.0-rc.25` |
@@ -647,7 +647,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Bug** | Two flaky CI tests: options menu by account language and phone transfer | Tests | ✅ Done `v1.0.0-rc.34` |
 | **P2 – Idea** | After 1.0.0: SIP and ESP32 devices as stations (SIP doorbell, desk phone, ESP32 intercom), so that calls ring without an open dashboard. No PBX of our own | Telephony | 💡 Idea |
 | **P1 – Bug** | After an HA restart, an open card keeps using old signed URLs (chat pictures, media, doorbell snapshots): HA reports invalid login attempts, and with IP banning enabled the user's own device could be banned. Drop the URLs on reconnect and after expiry; before 1.0.0 | Card | ✅ Done `v1.0.0-rc.34` |
-| **P3 – Bug** | Remainder: a long song or single video in the baby monitor that is playing and not fully loaded during an HA restart can request the old URL once. Checked: does not happen, music and video already end when the connection is lost; covered by a test | Card | 🔵 In progress |
+| **P3 – Bug** | Remainder: a long song or single video in the baby monitor that is playing and not fully loaded during an HA restart can request the old URL once. Checked: does not happen, music and video already end when the connection is lost; covered by a test | Card | ✅ Done `v1.1.0-beta.5` |
 | **P1 – Idea** | Baby monitor: camera picture-in-picture on the screensaver | Card | 📋 Planned |
 | **P2 – Idea** | Baby monitor: show the screensaver controls as soon as the mouse moves | Card | ✅ Done `v1.0.0-rc.33` |
 | **P1 – Bug** | Unread number is missing with the Custom Sidebar plugin and too low after reading on the phone (#562) | Card, messengers | ✅ Done `v1.0.0-rc.32` |
@@ -664,8 +664,8 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Design** | Running baby monitor view in the style of doorbell and chats: status, preview, microphone level, device list, round stop button | Card | ✅ Done `v1.0.0-rc.36` |
 | **P2 – Design** | Baby monitor view: detection model with a green dot and plain text instead of just "YAMNet", microphone values without question marks (Safari does not report all of them), portrait preview without black bars | Card | ✅ Done `v1.0.0-rc.37` |
 | **P2 – Feature** | Baby monitor: start the music together with the screensaver, as a choice of "off / with the baby monitor / with the screensaver" | Card | ✅ Done `v1.0.0-rc.37` |
-| **P2 – Idea** | Baby monitor: more screensaver scenes, proposal: night train, northern lights with polar bears, sleeping dinosaurs, tree house in the rain, sea turtle, lantern festival (24.12.) | Card | 🔵 In progress |
-| **P3 – Fix** | Phone: after renewing the credentials the integration reloads twice, once is enough (harmless, but makes `test_ami_reauth_checks_secret_against_server` flaky; 24.12.) | Integration | 🔵 In progress |
+| **P2 – Idea** | Baby monitor: more screensaver scenes, proposal: night train, northern lights with polar bears, sleeping dinosaurs, tree house in the rain, sea turtle, lantern festival (24.12.) | Card | ✅ Done `v1.1.0-beta.5` |
+| **P3 – Fix** | Phone: after renewing the credentials the integration reloads twice, once is enough (harmless, but makes `test_ami_reauth_checks_secret_against_server` flaky; 24.12.) | Integration | ✅ Done `v1.1.0-beta.5` |
 | **P3 – Fix** | For the next stable 1.0.x: reload only once after signing in again (bring #594 to main; 24.12.) | Integration | ⏳ Open |
 | **P2 – Feature** | Full-text search on the "Transcripts" tab: also finds what was said, shows the matching line and opens the transcript there; everyone only their own transcripts (Jan 24 Dec) | Integration + card | ✅ Done `v1.1.0-beta.4` |
 | **P1 – Launch** | Inclusion in the Marketplace: categories in the manifest, mandatory hassfest, license on main, HACS validation without exceptions, stable release, request at hacs/default | Repo | 🔵 In progress |
