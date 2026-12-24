@@ -71,6 +71,7 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 * `chatassistant.transcripts` – Cache abgeschriebener Messenger-Sprachnachrichten (max. 3000 Einträge)
 * `chatassistant.message_stats` – Tageszähler der Messenger-Nachrichten (nur Zahlen & Chatnamen)
 * `chatassistant.babyphone_stats` – Tageszähler für Babyphone und Geräuschwächter (nur Zahlen, Gerätekennung & Gerätename)
+* `chatassistant.child_unread` – Ungelesen-Zähler des Kinder-Messengers (Benutzer-, Konto- und Kontaktkennung, nur Zahlen)
 * `chatassistant.scheduled` – Geplante Messenger-Nachrichten (überstehen Neustarts)
 * `chatassistant.phonebook` – Gecachtes FRITZ!Box-Telefonbuch
 * `chatassistant.ringtones` – Metadaten und Besitzer hochgeladener Klingeltöne

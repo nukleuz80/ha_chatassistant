@@ -110,7 +110,13 @@ async def test_child_messenger(
         }
     ]
     assert (await command("chats"))["result"]["chats"] == [
-        {"module": "telegram", "id": "11", "kind": "user", "name": "Test"}
+        {
+            "module": "telegram",
+            "id": "11",
+            "kind": "user",
+            "name": "Test",
+            "unread": 0,
+        }
     ]
     target = {"module": "telegram", "chat_id": "11"}
     for action, extra in (
@@ -429,4 +435,94 @@ async def test_child_send_windows(
             await hub.async_check_child_send("11")
         await blocked()
         assert notify.call_count == 2
+    await hub.async_stop()
+
+
+async def test_child_unread(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_storage: dict[str, Any],
+    hass_read_only_user: Any,
+    hass_read_only_access_token: str,
+) -> None:
+    """Count the child's own unread texts, apart from Telegram's shared state."""
+    assert await async_setup_component(hass, "websocket_api", {})
+    hub = MessengerHub(hass)
+    entry = _attach_runtime_data(hass, messenger_hub=hub)
+    uid = hass_read_only_user.id
+    profile = {"user": uid, "account": 55, "contacts": {"11": "Test", "22": "Other"}}
+
+    def grant(**changes: Any) -> None:
+        hass.config_entries.async_update_entry(
+            entry, options={CONF_CHILD_MESSENGER: {**profile, **changes}}
+        )
+
+    async def start() -> TelegramUserModule:
+        await hub.async_start({}, entry=entry)
+        module = TelegramUserModule(hass, hub, 1, "test", "test")
+        hub.modules["telegram"] = module
+        module.status = STATUS_CONNECTED
+        module._user_id = 55
+        hub.emit({"type": "status", **module.as_dict()})
+        return module
+
+    module = await start()
+    async_setup_messenger_websocket(hass)
+    child = await hass_ws_client(hass, hass_read_only_access_token)
+    seq = 0
+
+    async def command(name: str, **data: Any) -> Any:
+        nonlocal seq
+        seq += 1
+        await child.send_json(
+            {"id": seq, "type": f"chatassistant/messenger/{name}", **data}
+        )
+        return await child.receive_json()
+
+    def emit(chat_id: str = "11", **extra: Any) -> None:
+        item = {"module": "telegram", "chat_id": chat_id, "id": 1, "text": "private"}
+        hub.emit({"type": "message", "module": "telegram", "message": item | extra})
+
+    async def total() -> int:
+        return (await asyncio.wait_for(child.receive_json(), 3))["event"]["total"]
+
+    emit()
+    assert (await command("subscribe_unread"))["error"]["code"] == "unauthorized"
+    grant()
+    emit()
+    assert (await command("subscribe_unread"))["success"]
+    assert await total() == 1
+    for extra in ({"out": True}, {"media": "image"}, {"deleted": True}, {"text": ""}):
+        emit(**extra)
+    emit("33")
+    emit("22")
+    assert await total() == 2
+    chats = (await command("chats"))["result"]["chats"]
+    assert [chat["unread"] for chat in chats] == [1, 1]
+
+    await hub.async_stop()
+    stored = hass_storage["chatassistant.child_unread"]["data"]
+    assert stored == {"user": uid, "account": 55, "counts": {"11": 1, "22": 1}}
+    module = await start()
+    # Not connected for a moment, then the saved numbers are back.
+    assert [await total(), await total()] == [0, 2]
+
+    target = {"module": "telegram", "chat_id": "11"}
+    with patch.object(module, "async_mark_read") as telegram:
+        assert (await command("mark_read", module="signal", chat_id="11"))["error"]
+        assert (await command("mark_read", **target | {"chat_id": "33"}))["error"]
+        await child.send_json(
+            {"id": 90, "type": "chatassistant/messenger/mark_read", **target}
+        )
+        assert await total() == 1
+        assert (await child.receive_json())["result"] == {"suppressed": True}
+        telegram.assert_not_called()
+    seq = 90
+    grant(contacts={"11": "Test"})
+    assert hub.child_unread.total(uid) == 0
+    assert hub.child_unread.total("other-user") == 0
+    grant(account=66)
+    module._user_id = 66
+    emit()
+    assert hub.child_unread.counts(uid) == {"11": 1}
     await hub.async_stop()

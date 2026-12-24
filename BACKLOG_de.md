@@ -691,7 +691,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Doku** | Wiki DE/EN angleichen, englische Kartentexte und falsche Datenschutz-Aussagen (Raum-Code, Festnetz im Anrufbuch) korrigieren (#560) | Karte, Doku | ✅ Erledigt `v1.0.0-rc.31` |
 | **P3 – Aufräumen** | Nach 1.0.0: ungenutzten Code aus Karte und Integration entfernen (Codex-Prüfung 23.12.) | Integration, Karte | 📋 Geplant |
 | **P1 – Fehler** | Fehlersuche vor 1.0.0 (#545): Push-Empfänger, Festnetz-Anonymisierung, Protokoll, beschädigte Anrufliste, Aufräumen nach Startfehler | Integration | ✅ Erledigt `v1.0.0-rc.28` |
-| **P2 – Bedienung** | Ungelesen-Zahl in der Seitenleiste auch für Nicht-Administratoren mit freigegebenen Telegram-Kontakten | Integration | 💡 Idee |
+| **P2 – Bedienung** | Ungelesen-Zahl in der Seitenleiste auch für Nicht-Administratoren mit freigegebenen Telegram-Kontakten | Integration | 🚧 In Arbeit |
 | **P3 – Technik** | Tests, die unter Last schwanken: test_search_all (Zeitlimit 0,05 s), test_options_menu_account_language („frozen router“ in der CI) | Tests | 📋 Geplant |
 | **P1 – Fehler** | Ein Gerät genau einmal erkennen: gleiche Kennung bei anderer Adresse oder gelöschtem Browserspeicher, Doppelte zusammenführen (#556, Jan 23.12.) | Integration, Karte | ✅ Erledigt `v1.0.0-rc.29` |
 | **P1 – Fehler** | Fehlersuche vor 1.0.0, Runde 2 (#551): geplante Nachrichten, Matrix-Abruf, private Daten im Protokoll | Integration | ✅ Erledigt `v1.0.0-rc.29` |

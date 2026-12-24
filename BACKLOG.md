@@ -653,7 +653,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Docs** | Align the German and English wiki, fix English card texts and wrong privacy statements (room code, landline calls in the call log) (#560) | Card, docs | ✅ Done `v1.0.0-rc.31` |
 | **P3 – Cleanup** | After 1.0.0: remove unused code from the card and the integration (Codex check 12/23) | Integration, card | 📋 Planned |
 | **P1 – Bug** | Bug hunt before 1.0.0 (#545): push recipients, landline anonymization, log, damaged call log, cleanup after a failed start | Integration | ✅ Done `v1.0.0-rc.28` |
-| **P2 – Usability** | Unread number in the sidebar for non-administrators with shared Telegram contacts too | Integration | 💡 Idea |
+| **P2 – Usability** | Unread number in the sidebar for non-administrators with shared Telegram contacts too | Integration | 🚧 In progress |
 | **P3 – Technical** | Tests that vary under load: test_search_all (0.05 s limit), test_options_menu_account_language ("frozen router" in CI) | Tests | 📋 Planned |
 | **P1 – Bug** | Recognize a device exactly once: same id at another address or with cleared browser storage, merge duplicates (#556) | Integration, card | ✅ Done `v1.0.0-rc.29` |
 | **P1 – Bug** | Bug hunt before 1.0.0, round 2 (#551): scheduled messages, Matrix sync, private data in the log | Integration | ✅ Done `v1.0.0-rc.29` |

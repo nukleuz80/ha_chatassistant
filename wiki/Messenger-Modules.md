@@ -190,6 +190,8 @@ Your child only gets Telegram in the card, and only the contacts you approve. Th
 
 Approvals take effect at once, even while the card is open. Each contact is limited to 20 messages in 10 minutes and 200 in 24 hours. You can change both limits, and 0 turns them off. When a limit is reached, Home Assistant shows a notice without the message text. Administrators see all conversations of the account.
 
+The number of messages your child has not read yet appears on the chats and in the sidebar. It is counted only for your child, while Home Assistant is running. Telegram and the senders do not learn when your child reads.
+
 ## Messengers by voice (experimental)
 
 Use Assist to send messages and have them read to you, in every connected messenger.
