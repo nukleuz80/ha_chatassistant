@@ -117,7 +117,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Calls** | **Switch front/rear camera during a call (iPhone, Android)** | Idea 12/3 | – | ✅ Done `v2.30.0` |
 | **P1 – Calls** | **Hide device-specific features the device cannot do** | Idea 12/3 | – | ✅ Done `v2.30.0` (camera flip, speaker) |
 | **P2 – Docs** | **Tailscale access: link to the installation + 5-step user guide** | Idea 12/3 | `v2.35.4` | ✅ Done `v2.35.4` |
-| **P2 – Docs** | **Rework the documentation completely (public repo)** | README, wiki and images reworked in `v2.61.15`–`v2.61.17` and `v2.75.1`. Rest for Z2: walk through the DE/EN quick start from README and wiki on a fresh test HA, fix deviations | – | 🟡 Rest for Z2 |
+| **P2 – Docs** | **Rework the documentation completely (public repo)** | README, wiki and images reworked in `v2.61.15`–`v2.61.17` and `v2.75.1`. Rest for Z2: walk through the DE/EN quick start from README and wiki on a fresh test HA, fix deviations | – | ✅ Done (24 Dec, DE/EN walked through on a fresh Home Assistant 2026.10) |
 | **P2 – Support** | **Send diagnostics: anonymised connection and error data, sent on the user's request, to build fixes** | Idea 12/3 | `v2.35.4` | ✅ Done `v2.35.4` |
 | **P2 – Telephony** | **SIP telephony stage 1: local app with Asterisk as IP phone on the FRITZ!Box, incoming and outgoing landline calls in the card (Phone tab), push, Echo announcement, quiet mode, history, tone dialling during the call** | Idea 12/3 | – | ✅ Done `v2.32.0` |
 | **P1 – Telephony** | **Card stays unregistered after a dropped connection (iOS in background) and reuses expired signed paths (401), no outgoing calls** | Finding 12/3 | – | ✅ Done `v2.33.1` |
@@ -653,7 +653,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Docs** | Align the German and English wiki, fix English card texts and wrong privacy statements (room code, landline calls in the call log) (#560) | Card, docs | ✅ Done `v1.0.0-rc.31` |
 | **P3 – Cleanup** | After 1.0.0: remove unused code from the card and the integration (Codex check 12/23) | Integration, card | 📋 Planned |
 | **P1 – Bug** | Bug hunt before 1.0.0 (#545): push recipients, landline anonymization, log, damaged call log, cleanup after a failed start | Integration | ✅ Done `v1.0.0-rc.28` |
-| **P2 – Usability** | Unread number in the sidebar for non-administrators with shared Telegram contacts too | Integration | 💡 Idea |
+| **P2 – Usability** | Unread number in the sidebar for non-administrators with shared Telegram contacts too | Integration | 🚧 In progress |
 | **P3 – Technical** | Tests that vary under load: test_search_all (0.05 s limit), test_options_menu_account_language ("frozen router" in CI) | Tests | 📋 Planned |
 | **P1 – Bug** | Recognize a device exactly once: same id at another address or with cleared browser storage, merge duplicates (#556) | Integration, card | ✅ Done `v1.0.0-rc.29` |
 | **P1 – Bug** | Bug hunt before 1.0.0, round 2 (#551): scheduled messages, Matrix sync, private data in the log | Integration | ✅ Done `v1.0.0-rc.29` |

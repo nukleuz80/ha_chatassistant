@@ -57,6 +57,7 @@ from .base import (
     deletion_ids,
     telegram_channel,
 )
+from .child_unread import ChildUnread
 from .read_markers import ReadMarkers
 from .unread import UnreadCounter
 
@@ -115,6 +116,7 @@ class MessengerHub:
         self.archive = MessageArchive(hass)
         self.read_markers = ReadMarkers(hass)
         self.unread = UnreadCounter(self)
+        self.child_unread = ChildUnread(self)
         self.send_typing = False
         self._typing: OrderedDict[tuple[str, str], _TypingActivity] = OrderedDict()
         self._presence: OrderedDict[tuple[str, str], _PresenceActivity] = OrderedDict()
@@ -134,6 +136,14 @@ class MessengerHub:
         self._reauth_started: set[str] = set()
         # Reauth requests that arrived before the hub knew its config entry
         self._reauth_pending: set[str] = set()
+
+    @property
+    def child_user(self) -> str | None:
+        """Return the HA user of the child messenger, if one is set up."""
+        if self._entry is None:
+            return None
+        user: str | None = self._entry.options.get(CONF_CHILD_MESSENGER, {}).get("user")
+        return user
 
     def child_contacts(self, user_id: str, account: int | None) -> dict[str, str]:
         """Read current grants on every request and event."""
@@ -892,6 +902,7 @@ class MessengerHub:
             if discord_session:
                 self.modules["discord"] = DiscordModule(self.hass, self, discord_session)
 
+        await self.child_unread.async_start()
         for module in self.modules.values():
             # Connect in the background so a slow messenger never blocks setup
             if entry is not None:
@@ -933,6 +944,7 @@ class MessengerHub:
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
         self._start_tasks.clear()
+        await self.child_unread.async_stop()
         for module in list(self.modules.values()):
             try:
                 await module.async_stop()

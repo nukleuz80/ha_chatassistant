@@ -70,6 +70,7 @@ from .messenger.base import (
     messenger_action_error,
     resolve_ha_zone,
 )
+from .messenger.child_unread import is_child_text
 from .messenger.telegram_user import TelegramUserModule
 from .mute_store import MUTE_KIND_CHATS
 from .read_aloud import (
@@ -216,22 +217,8 @@ def _subscribe_child(
         chat_id = item.get("chat_id")
         if (
             current.account_id != account
-            or item.get("module") != "telegram"
             or chat_id not in allowed
-            or not item.get("text")
-            or any(
-                item.get(k)
-                for k in (
-                    "forwarded",
-                    "deleted",
-                    "media",
-                    "contact",
-                    "poll",
-                    "location",
-                    "group_event",
-                    "link",
-                )
-            )
+            or not is_child_text(item)
         ):
             return
         clean = {
@@ -254,6 +241,27 @@ def _subscribe_child(
         hass, SIGNAL_MESSENGER_EVENT, forward
     )
     connection.send_result(msg["id"])
+
+
+@callback
+def _subscribe_total(
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+    subscribe: Callable[[str, Callable[[int], None]], Callable[[], None]],
+) -> None:
+    if connection.user is None:
+        raise Unauthorized
+    last: int | None = None
+
+    @callback
+    def forward(total: int) -> None:
+        nonlocal last
+        if total != last:
+            last = total
+            connection.send_message(event_message(msg["id"], {"total": total}))
+
+    connection.send_result(msg["id"])
+    connection.subscriptions[msg["id"]] = subscribe(connection.user.id, forward)
 
 
 @ws_decorators.async_response
@@ -280,8 +288,15 @@ async def _child_command(
         )
         return
     if command == "chats":
+        unread = _hub(hass).child_unread.counts(connection.user.id)
         chats = [
-            {"module": "telegram", "kind": "user", "id": key, "name": name}
+            {
+                "module": "telegram",
+                "kind": "user",
+                "id": key,
+                "name": name,
+                "unread": unread.get(key, 0),
+            }
             for key, name in contacts.items()
         ]
         connection.send_result(
@@ -296,11 +311,14 @@ async def _child_command(
     if command == "subscribe":
         _subscribe_child(hass, connection, msg, module.account_id)
         return
+    if command == "subscribe_unread":
+        _subscribe_total(connection, msg, _hub(hass).child_unread.subscribe)
+        return
 
     chat_id = msg.get("chat_id", "")
     before = msg.get("before", 0)
     if (
-        command not in ("messages", "send")
+        command not in ("messages", "send", "mark_read")
         or chat_id not in contacts
         or not re.fullmatch(r"[1-9][0-9]*", chat_id)
         or any(k in msg for k in ("archive_context_id", "mentions", "reply_to"))
@@ -308,6 +326,10 @@ async def _child_command(
         or before > 2**31 - 1
     ):
         raise Unauthorized
+    if command == "mark_read":
+        _hub(hass).child_unread.mark_read(connection.user.id, chat_id)
+        connection.send_result(msg["id"], {"suppressed": True})
+        return
     if command == "send":
         try:
             await _hub(hass).async_check_child_send(chat_id)
@@ -2091,7 +2113,7 @@ async def ws_poll_vote(
         vol.Required("chat_id"): str,
     }
 )
-@ws_decorators.require_admin
+@_admin_or_child
 @ws_decorators.async_response
 @_messenger_errors
 async def ws_mark_read(
@@ -2162,28 +2184,13 @@ async def ws_new_chat(
 @ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/messenger/subscribe_unread"}
 )
-@ws_decorators.require_admin
+@_admin_or_child
 @callback
 def ws_subscribe_unread(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Stream only changes to this administrator's unread total."""
-    hub = _hub(hass)
-    if connection.user is None:
-        raise Unauthorized
-    last: int | None = None
-
-    @callback
-    def forward(total: int) -> None:
-        nonlocal last
-        if total != last:
-            last = total
-            connection.send_message(event_message(msg["id"], {"total": total}))
-
-    connection.send_result(msg["id"])
-    connection.subscriptions[msg["id"]] = hub.unread.subscribe(
-        connection.user.id, forward
-    )
+    """Stream only changes to this user's unread total."""
+    _subscribe_total(connection, msg, _hub(hass).unread.subscribe)
 
 
 @ws_decorators.websocket_command(
