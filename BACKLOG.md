@@ -117,7 +117,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Calls** | **Switch front/rear camera during a call (iPhone, Android)** | Idea 12/3 | – | ✅ Done `v2.30.0` |
 | **P1 – Calls** | **Hide device-specific features the device cannot do** | Idea 12/3 | – | ✅ Done `v2.30.0` (camera flip, speaker) |
 | **P2 – Docs** | **Tailscale access: link to the installation + 5-step user guide** | Idea 12/3 | `v2.35.4` | ✅ Done `v2.35.4` |
-| **P2 – Docs** | **Rework the documentation completely (public repo)** | README, wiki and images reworked in `v2.61.15`–`v2.61.17` and `v2.75.1`. Rest for Z2: walk through the DE/EN quick start from README and wiki on a fresh test HA, fix deviations | – | 🟡 Rest for Z2 |
+| **P2 – Docs** | **Rework the documentation completely (public repo)** | README, wiki and images reworked in `v2.61.15`–`v2.61.17` and `v2.75.1`. Rest for Z2: walk through the DE/EN quick start from README and wiki on a fresh test HA, fix deviations | – | ✅ Done (24 Dec, DE/EN walked through on a fresh Home Assistant 2026.10) |
 | **P2 – Support** | **Send diagnostics: anonymised connection and error data, sent on the user's request, to build fixes** | Idea 12/3 | `v2.35.4` | ✅ Done `v2.35.4` |
 | **P2 – Telephony** | **SIP telephony stage 1: local app with Asterisk as IP phone on the FRITZ!Box, incoming and outgoing landline calls in the card (Phone tab), push, Echo announcement, quiet mode, history, tone dialling during the call** | Idea 12/3 | – | ✅ Done `v2.32.0` |
 | **P1 – Telephony** | **Card stays unregistered after a dropped connection (iOS in background) and reuses expired signed paths (401), no outgoing calls** | Finding 12/3 | – | ✅ Done `v2.33.1` |
