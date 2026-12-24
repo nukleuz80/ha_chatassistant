@@ -62,6 +62,10 @@ if TYPE_CHECKING:
     from .session_manager import SessionManager
 
 _LOGGER = logging.getLogger(__name__)
+# Talking to the nursery pauses the noise detection for exactly this long.
+TALK_SECONDS = 60
+TALK_QUIET = 2
+TALK_REST = 5
 RECONNECT_GRACE = 120
 OUTAGE_DELAY = 30
 BATTERY_LOW = 20
@@ -305,6 +309,8 @@ class Viewer:
 
     owner: str
     sleeping: bool = False
+    talk: bool = False  # its browser can send sound
+    voice: bool = False  # the current connection has a way back
     music_times: deque[float] = field(default_factory=lambda: deque(maxlen=12))
 
 
@@ -348,6 +354,9 @@ class Monitor:
     label: bool = False
     cooldowns: dict[str, float] = field(default_factory=dict)
     hits: dict[str, dict[str, Any]] = field(default_factory=dict)
+    talker: str | None = None
+    talk_timer: asyncio.TimerHandle | None = None
+    talk_rest: float = 0
     timers: dict[str, asyncio.TimerHandle] = field(default_factory=dict)
     unsubscribe: Callable[[], None] | None = None
 
@@ -497,7 +506,10 @@ class Speaker:
                     self.duck_timer.cancel()
                 elif not await self.set_volume(self._ducked(self.volume)):
                     return False
-                self.duck_timer = self.hass.loop.call_later(10, self._restore_duck)
+                delay = 10.0
+                if talk := self.session.talk_timer:
+                    delay = max(delay, talk.when() - self.hass.loop.time() + 1)
+                self.duck_timer = self.hass.loop.call_later(delay, self._restore_duck)
                 return True
             if not await self.set_volume(
                 self._ducked(volume) if self.duck_timer else volume
@@ -505,6 +517,14 @@ class Speaker:
                 return False
             self.volume = volume
             return True
+
+    async def relax(self) -> None:
+        """Nobody talks any more: do not wait for the timer."""
+        async with self.lock:
+            timer = self.duck_timer
+            if timer:
+                timer.cancel()
+        await self._unduck(timer)
 
     def _restore_duck(self) -> None:
         self.hass.async_create_task(self._unduck(self.duck_timer))
@@ -1781,6 +1801,7 @@ class Babyphones:
             source, None
         ):
             session.music_state = None
+            self._end_talk(session, source)
             speaker = self.speakers.get(source)
             if (
                 speaker
@@ -1850,6 +1871,7 @@ class Babyphones:
         if session and session.server:
             session = None
         if session and session.ready:
+            self._end_talk(session, station, reason="offline")
             self.stats.checkpoint(session.usage, pause=True)
             session.sleeping = True
             session.ready = False
@@ -1881,9 +1903,71 @@ class Babyphones:
                     ticket=pending[0],
                 )
             if (viewer := session.viewers.get(station)) and not viewer.sleeping:
+                self._end_talk(session, source, station)
                 viewer.sleeping = True
                 self._send(session, source, "leave", peer=station, token=session.token)
                 self._viewer_status(source, session)
+
+    def _start_talk(
+        self, session: Monitor, source: str, sender: str
+    ) -> bool | str:
+        """Let one connected viewer speak. Only this pauses the detection."""
+        viewer = session.viewers.get(sender)
+        if not session.ready or not viewer or viewer.sleeping or not viewer.voice:
+            return False
+        loop = self.manager.hass.loop
+        if session.talker or loop.time() < session.talk_rest:
+            return "busy"
+        session.talker = sender
+        session.talk_timer = loop.call_later(
+            TALK_SECONDS, self._expire_talk, session, source
+        )
+        self._send(
+            session,
+            source,
+            "talk",
+            peer=sender,
+            token=session.token,
+            seconds=TALK_SECONDS,
+            quiet=TALK_QUIET,
+        )
+        if speaker := self.speakers.get(source):
+            self.manager.hass.async_create_task(speaker.adjust(None))
+        return True
+
+    def _expire_talk(self, session: Monitor, source: str) -> None:
+        # The detection gets a moment before anyone can pause it again.
+        session.talk_rest = self.manager.hass.loop.time() + TALK_REST
+        self._end_talk(session, source, reason="expired")
+
+    def _end_talk(
+        self,
+        session: Monitor,
+        source: str,
+        sender: str | None = None,
+        *,
+        reason: str = "",
+    ) -> None:
+        """Resume the detection. A given viewer can only end its own turn."""
+        talker = session.talker
+        if not talker or (sender and sender != talker):
+            return
+        session.talker = None
+        if session.talk_timer:
+            session.talk_timer.cancel()
+            session.talk_timer = None
+        self._send(session, source, "talk_end", token=session.token, quiet=TALK_QUIET)
+        if reason:
+            self._send(
+                session,
+                talker,
+                "talk_end",
+                source=source,
+                token=session.token,
+                reason=reason,
+            )
+        if speaker := self.speakers.get(source):
+            self.manager.hass.async_create_task(speaker.relax())
 
     async def _watch(
         self,
@@ -1934,7 +2018,10 @@ class Babyphones:
             session.late.discard(sender)
             viewer = session.viewers[sender] = Viewer(owner)
             self._checkpoint()
-        viewer.sleeping = False
+        # A new connection always starts silent.
+        self._end_talk(session, source, sender)
+        viewer.sleeping = viewer.voice = False
+        viewer.talk = not session.server and msg.get("talk", False)
         self._viewer_status(source, session)
         self._send_music_state(session, source, sender)
         if session.learning and session.can_train(sender):
@@ -1946,6 +2033,7 @@ class Babyphones:
             peer=sender,
             token=token,
             video=msg.get("video", True),
+            **({"talk": True} if viewer.talk else {}),
         )
         if "video" not in msg:
             return True
@@ -2041,6 +2129,15 @@ class Babyphones:
             return False
         elif sender != source and action in ("watch", "resume"):
             return await self._watch(session, source, sender, owner, msg)
+        if action == "talk":
+            return self._start_talk(session, source, sender)
+        if action == "talk_end":
+            # The sender ends it if its browser refuses to play sound.
+            if sender == source:
+                self._end_talk(session, source, reason="blocked")
+            else:
+                self._end_talk(session, source, sender)
+            return True
         if action in ("music_command", "music_state"):
             return self._music_signal(session, source, sender, msg)
         if (
@@ -2106,6 +2203,7 @@ class Babyphones:
                     await self._remember(source, session)
                 return True
             if action == "leave" and peer in session.viewers:
+                self._end_talk(session, source, peer)
                 self._send(session, peer, "stop", source=source, token=token)
                 del session.viewers[peer]
                 session.targets.remove(peer)
@@ -2232,6 +2330,7 @@ class Babyphones:
             if not viewer or viewer.sleeping or action not in ("answer", "leave"):
                 return False
             if action == "leave":
+                self._end_talk(session, source, sender)
                 viewer.sleeping = True
                 self._viewer_status(source, session)
         if action in ("offer", "answer") and not msg.get("sdp"):
@@ -2242,7 +2341,13 @@ class Babyphones:
             and not self._owner(session, peer)
         ):
             return False
-        self._send(session, peer, action, peer=sender, token=token, sdp=msg.get("sdp"))
+        voice = {}
+        if action == "offer" and viewer.talk and msg.get("talk"):
+            viewer.voice = True
+            voice["talk"] = True
+        self._send(
+            session, peer, action, peer=sender, token=token, sdp=msg.get("sdp"), **voice
+        )
         return True
 
     def _clear_noise(self) -> None:

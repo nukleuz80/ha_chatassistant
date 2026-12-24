@@ -2025,3 +2025,148 @@ async def test_battery_start_low(hass: HomeAssistant, hass_ws_client: Any) -> No
             assert push.call_count == expected
             assert await command(cam, "stop", token=token)
         assert all(call.args[2] == "low" for call in push.call_args_list)
+
+
+async def _talk_setup(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> tuple[Any, Card, list[Card], dict[str, Any]]:
+    entry = await _setup(hass)
+    monitors = entry.runtime_data.session_manager.babyphones
+    cam, *viewers = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "one", "two", "other")
+    ]
+    await hass.services.async_call(
+        "chatassistant",
+        "babyphone",
+        {"station_id": "cam", "active": True, "targets": ["one", "two"]},
+        blocking=True,
+    )
+    args = {"source": "cam", "token": monitors.sessions["cam"].token}
+    assert await command(cam, "ready", token=args["token"])
+    for viewer in viewers[:2]:
+        assert await command(viewer, "watch", **args, video=False, talk=True)
+        assert await _offer(cam, viewer, args["token"], talk=True)
+    return monitors, cam, viewers, args
+
+
+async def _offer(cam: Card, viewer: Card, token: str, **data: Any) -> Any:
+    return await command(
+        cam, "offer", peer=viewer.station_id, token=token, sdp="offer", **data
+    )
+
+
+async def _seen(card: Card, *actions: str) -> list[dict[str, Any]]:
+    await card.drain()
+    return [e for e in card.of("babyphone") if e["action"] in actions]
+
+
+async def test_talk_is_one_turn_for_connected_viewers(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    monitors, cam, (one, two, other), args = await _talk_setup(hass, hass_ws_client)
+    session = monitors.sessions["cam"]
+    assert [e.get("talk") for e in await _seen(cam, "watch")] == [True, True]
+    assert (await _seen(one, "offer"))[-1]["talk"] is True
+    assert not await command(other, "talk", **args)
+    assert not await command(cam, "talk", token=args["token"])
+    assert await command(one, "talk", **args) is True
+    assert await command(two, "talk", **args) == "busy"
+    # Only the talking device can end its turn
+    assert await command(two, "talk_end", **args)
+    assert session.talker == "one"
+    assert await command(one, "talk_end", **args)
+    assert session.talker is None and session.talk_timer is None
+    events = await _seen(cam, "talk", "talk_end")
+    assert [(e["action"], e.get("peer")) for e in events] == [
+        ("talk", "one"),
+        ("talk_end", None),
+    ]
+    assert events[0]["seconds"] == 60 and events[1]["quiet"] == 2
+    assert await command(two, "talk", **args) is True
+    # The browser in the nursery refuses to play
+    assert await command(cam, "talk_end", token=args["token"])
+    assert (await _seen(two, "talk_end"))[-1]["reason"] == "blocked"
+    assert await command(cam, "stop", token=args["token"])
+
+
+async def test_talk_expires_and_needs_a_break(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    monitors, cam, (one, *_), args = await _talk_setup(hass, hass_ws_client)
+    session = monitors.sessions["cam"]
+    assert await command(one, "talk", **args) is True
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
+    await hass.async_block_till_done()
+    assert session.talker is None
+    assert (await _seen(one, "talk_end"))[-1]["reason"] == "expired"
+    assert len(await _seen(cam, "talk_end")) == 1
+    assert await command(one, "talk", **args) == "busy"
+    session.talk_rest = 0
+    assert await command(one, "talk", **args) is True
+    assert await command(cam, "stop", token=args["token"])
+
+
+@pytest.mark.parametrize("way", ["gone", "leave", "again", "removed", "camera", "stop"])
+async def test_talk_ends_with_the_connection(
+    hass: HomeAssistant, hass_ws_client: Any, way: str
+) -> None:
+    monitors, cam, (one, *_), args = await _talk_setup(hass, hass_ws_client)
+    session = monitors.sessions["cam"]
+    assert await command(one, "talk", **args) is True
+    if way == "gone":
+        monitors.manager.unregister_station("one")
+    elif way == "leave":
+        assert await command(one, "leave", **args)
+    elif way == "again":
+        assert await command(one, "resume", **args, video=False)
+        assert not await command(one, "talk", **args), "the new connection is silent"
+    elif way == "removed":
+        assert await command(cam, "leave", token=args["token"], peer="one")
+    elif way == "camera":
+        monitors.disconnect("cam")
+    else:
+        assert await command(cam, "stop", token=args["token"])
+    assert session.talker is None and session.talk_timer is None
+    if way not in ("camera", "stop"):
+        assert len(await _seen(cam, "talk_end")) == 1
+        assert await command(cam, "stop", token=args["token"])
+    monitors.stop("cam")
+
+
+async def test_older_cards_negotiate_as_before(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    _, cam, (one, *_), args = await _talk_setup(hass, hass_ws_client)
+    assert await command(one, "watch", **args, video=False)
+    assert "talk" not in (await _seen(cam, "watch"))[-1]
+    assert await _offer(cam, one, args["token"], talk=True)
+    offer = (await _seen(one, "offer"))[-1]
+    assert offer.keys() == {
+        "event_type", "action", "peer", "token", "sdp", *(offer.keys() & {"station_id"})
+    }
+    assert not await command(one, "talk", **args)
+    # An older sender never announces a way back
+    assert await command(one, "watch", **args, video=False, talk=True)
+    assert await _offer(cam, one, args["token"])
+    assert not await command(one, "talk", **args)
+    assert await command(cam, "stop", token=args["token"])
+
+
+async def test_talk_lowers_the_speaker(
+    hass: HomeAssistant, speaker: SimpleNamespace, hass_ws_client: Any
+) -> None:
+    session = speaker.monitors.sessions["cam"]
+    session.viewers["one"] = babyphone.Viewer("user", voice=True)
+    assert await music(speaker.card, "start", **PLAYLIST)
+    assert speaker.monitors._start_talk(session, "cam", "one") is True
+    await hass.async_block_till_done()
+    assert speaker.calls[-1] == ("volume_set", 0.05)
+    playback = speaker.monitors.speakers["cam"]
+    # A cry alarm that was still on its way must not end this after 10 s
+    assert await music(speaker.card, "duck")
+    assert playback.duck_timer.when() - hass.loop.time() > 55
+    speaker.monitors._end_talk(session, "cam", "one")
+    await hass.async_block_till_done()
+    assert speaker.calls[-1] == ("volume_set", 0.25)
+    assert playback.duck_timer is None
+    assert await music(speaker.card, "stop")

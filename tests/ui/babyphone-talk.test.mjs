@@ -1,0 +1,117 @@
+// Talking from the parent device to the nursery over real WebRTC connections in
+// a browser. Home Assistant is a small stand-in that hands out the turn.
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import puppeteer from 'puppeteer';
+
+const source = await readFile(new URL('../../custom_components/chatassistant/cards/chatassistant-card.js', import.meta.url), 'utf8');
+let server;
+let browser;
+let page;
+
+before(async () => {
+  server = createServer((req, res) => {
+    if (req.url === '/chatassistant-card.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(source); return; }
+    if (req.url === '/') { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><meta name="viewport" content="width=device-width"><body style="--primary-color:#0288d1;--card-background-color:#fff;--primary-text-color:#222">'); return; }
+    res.statusCode = 404; res.end();
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  browser = await puppeteer.launch({
+    headless: 'shell',
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required',
+      ...(process.env.CA_UI_NO_SANDBOX ? ['--no-sandbox'] : [])],
+  });
+  page = await browser.newPage();
+  page.on('pageerror', (err) => { throw err; });
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  const code = source.slice(0, source.indexOf('class ChatAssistantCard extends'));
+  await page.evaluate((text) => {
+    const script = document.createElement('script');
+    script.textContent = `(() => { ${text}\n window.Monitor = CaBabyphone; })()`;
+    document.head.append(script);
+  }, code);
+});
+
+after(async () => { await browser?.close(); server?.close(); });
+
+const setup = (options) => page.evaluate(async ({ oldSender, oldViewer }) => {
+  window.monitors?.forEach((m) => m.close(false));
+  const card = (id) => ({ _stationId: id, _hass: { connection: new EventTarget(), states: {}, user: { id: 'u' } }, _stations: [{ station_id: 'cam', name: 'Kinderzimmer' }, { station_id: 'mum', name: 'Küche' }], _initialIceServers: [], _uiRoot: () => document.body });
+  const [cam, mum] = window.monitors = [new window.Monitor(card('cam')), new window.Monitor(card('mum'))];
+  const log = window.log = [];
+  if (oldViewer) mum.canTalk = () => false;
+  cam.send = async (action, data) => {
+    log.push('cam ' + action);
+    if (action === 'offer') void mum.event({ action, peer: 'cam', token: 'live', sdp: data.sdp, ...(data.talk && { talk: true }) });
+    if (action === 'weights') return null;
+    return true;
+  };
+  mum.send = async (action, data) => {
+    log.push('mum ' + action);
+    if (action === 'watch' || action === 'resume') {
+      setTimeout(() => cam.event({ action: 'watch', peer: 'mum', token: 'live', video: data.video, ...(data.talk && !oldSender && { talk: true }) }), 0);
+      return {};
+    }
+    if (action === 'answer') void cam.event({ action, peer: 'mum', token: 'live', sdp: data.sdp });
+    if (action === 'talk') void cam.event({ action, peer: 'mum', token: 'live', seconds: 60, quiet: 2 });
+    if (action === 'talk_end') void cam.event({ action, token: 'live', quiet: 0.5 });
+    return true;
+  };
+  await cam.start({ token: 'live', targets: ['mum'], detect: ['baby'], sensitivity: 90, duration: 1, cooldown: 1, cry_sensitivity: 'medium', cry_prefilter: 'auto' });
+  await mum.watch('cam', 'live');
+}, options);
+
+const connected = () => page.waitForFunction(() => window.monitors[1].session?.connected && window.monitors[1].session.media.srcObject?.getAudioTracks().length);
+// Sound that really arrives in the nursery, measured at the receiving end
+const arriving = () => page.evaluate(async () => {
+  const pc = window.monitors[0].peers.get('mum');
+  const energy = async () => { let sum = 0; (await pc.getStats()).forEach((r) => { if (r.type === 'inbound-rtp' && r.kind === 'audio') sum = r.totalAudioEnergy; }); return sum; };
+  const start = await energy();
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  return (await energy()) - start;
+});
+
+test('Gedrückt halten überträgt die Stimme ins Kinderzimmer, Loslassen gibt das Mikrofon frei', async () => {
+  await setup({});
+  await connected();
+  assert.equal(await arriving(), 0, 'silent before');
+  const button = await page.evaluateHandle(() => window.monitors[1].session.talkButton);
+  const box = await button.boundingBox();
+  assert.ok(box.height >= 44 && box.width > 200);
+  const mine = () => page.evaluate(() => { const s = window.monitors[1].session; return { muted: s.media.muted, state: s.talkButton.dataset.state, live: s.voice?.track?.readyState }; });
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForFunction(() => window.monitors[1].session.talkButton.dataset.state === 'on');
+  assert.deepEqual(await mine(), { muted: true, state: 'on', live: 'live' });
+  assert.ok(await arriving() > 0, 'the voice arrives');
+  assert.equal(await page.evaluate(() => { const a = window.monitors[0].session.voiceOut; return a.paused; }), false);
+  assert.ok(await page.evaluate(() => performance.now() < window.monitors[0].session.talking));
+  await page.waitForFunction(() => !window.monitors[1].session.hearing.hidden);
+  if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/baby-talk.png` });
+  await page.evaluate(() => { window.track = window.monitors[1].session.voice.track; });
+  await page.mouse.up();
+  await page.waitForFunction(() => window.monitors[1].session.talkButton.dataset.state === 'off');
+  assert.equal(await page.evaluate(() => window.track.readyState), 'ended');
+  assert.equal((await mine()).muted, false);
+  assert.equal(await page.evaluate(() => window.monitors[0].session.voiceOut), null);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.equal(await arriving(), 0, 'silent again');
+  if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/baby-quiet.png` });
+  // The monitor itself never reconnected for this
+  assert.equal(await page.evaluate(() => window.log.filter((x) => x === 'cam offer').length), 1);
+});
+
+for (const [name, options] of [['alte Karte im Kinderzimmer', { oldSender: true }], ['alte Karte am Elterngerät', { oldViewer: true }]]) {
+  test(`Mit ${name} läuft das Babyphone wie bisher, ohne Knopf`, async () => {
+    await setup(options);
+    await connected();
+    const state = await page.evaluate(() => {
+      const [cam, mum] = window.monitors;
+      return { hidden: mum.session.talkBox.hidden, way: cam.peers.get('mum').getTransceivers().map((t) => t.currentDirection) };
+    });
+    assert.deepEqual(state, { hidden: true, way: ['sendonly'] });
+  });
+}

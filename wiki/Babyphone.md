@@ -26,6 +26,19 @@ Bild und Ton laufen direkt zwischen den Geräten. Nach Standby oder Neuladen ver
 - **Das Auge** im Bild blendet nur die Vorschau aus. Die Kamera läuft für die Elterngeräte weiter.
 - **Technische Details** zeigt mit einem farbigen Punkt, ob das Erkennungsmodell läuft: Grün läuft, Gelb lädt oder pausiert, Rot ist nicht verfügbar. Darunter stehen die Mikrofoneinstellungen, soweit der Browser sie verrät.
 
+### Ins Kinderzimmer sprechen
+
+Halte am Elterngerät **Zum Sprechen gedrückt halten** gedrückt und sprich. Deine Stimme kommt am Gerät im Kinderzimmer an. Lass los, um wieder zuzuhören. Beim ersten Mal fragt der Browser nach dem Mikrofon.
+
+> ⚠️ **Solange jemand spricht, löst das Babyphone keinen Alarm aus.** Sonst würde deine eigene Stimme einen auslösen. Die Geräuscherkennung läuft spätestens zwei Sekunden nach dem Loslassen weiter. Nach 60 Sekunden endet das Sprechen von selbst, und du musst neu drücken. Ein zusätzlicher Frigate-Sensor meldet auch währenddessen.
+
+- **Wer sprechen darf.** Jedes Gerät, das zuhören darf. Es spricht immer nur eines.
+- **Musik.** Laufende Einschlafmusik wird leiser und danach wieder so laut wie vorher.
+- **Kein Echo.** Während du sprichst, ist der Ton aus dem Kinderzimmer an deinem Gerät stumm.
+- **Mikrofon.** Es ist nur an, solange du drückst.
+- **Der Balken** zeigt am Elterngerät, wie laut es im Kinderzimmer ist, und beim Sprechen, wie laut du bist.
+- **Kein Knopf zu sehen?** Dann ist die Quelle die Babyphone-App, dein Browser gibt kein Mikrofon frei (dafür braucht es HTTPS), oder auf einem der Geräte läuft noch eine ältere Karte. Lade sie auf beiden neu.
+
 ### Beim nächsten Mal: ein Tipp genügt
 
 Nach dem ersten erfolgreichen Start steht auf diesem Gerät neben **Babyphone** die Kachel **Babyphone starten**. Ein Tipp darauf startet sofort mit den Einstellungen und Empfängern vom letzten Mal. Empfänger, die gerade offline sind, kommen später dazu.
