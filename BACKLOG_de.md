@@ -697,3 +697,4 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Fehler** | Ein Gerät genau einmal erkennen: gleiche Kennung bei anderer Adresse oder gelöschtem Browserspeicher, Doppelte zusammenführen (#556, Jan 23.12.) | Integration, Karte | ✅ Erledigt `v1.0.0-rc.29` |
 | **P1 – Fehler** | Fehlersuche vor 1.0.0, Runde 2 (#551): geplante Nachrichten, Matrix-Abruf, private Daten im Protokoll | Integration | ✅ Erledigt `v1.0.0-rc.29` |
 | **P2 – Statistik** | Babyphone und Geräuschwächter in der Statistik: Laufzeit, Alarme je Geräusch, Ausfälle (#554, Jan 23.12.) | Integration, Karte | ✅ Erledigt `v1.0.0-rc.35` |
+| **P2 – Design** | Ansicht am laufenden Babyphone im Stil von Türklingel und Chats: Status, Vorschau, Mikrofonpegel, Geräteliste, runder Stoppknopf (Jan 24.12.) | Karte | 🔵 In Arbeit |

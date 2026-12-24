@@ -261,7 +261,7 @@ async function startDemoVideoCall(page, { partnerShares = false } = {}) {
 }
 
 // CA_DOC_ONLY renders one group: start, chat, call, incoming, doorbell, camera,
-// babyphone, babyphone-music, babyphone-remote, babyphone-screensaver, reachability or screen-share.
+// babyphone, babyphone-sender, babyphone-music, babyphone-remote, babyphone-screensaver, reachability or screen-share.
 const only = process.env.CA_DOC_ONLY;
 const wants = (group) => !only || only === group;
 const inDock = (selector) => `chatassistant-dock >>> ${selector}`;
@@ -356,6 +356,31 @@ const scenes = {
     name: 'doc_babyphone',
     mobileOnly: true,
     show: openBabyphone,
+  },
+  'babyphone-sender': {
+    name: 'doc_babyphone_sender',
+    mobileOnly: true,
+    async show(page, lang) {
+      await useDemoCamera(page);
+      await openBabyphone(page, lang);
+      await page.click(inDialog('form [type="submit"]'));
+      await page.waitForSelector(inDialog('[data-saver]:not([disabled])'), { visible: true });
+      await page.evaluate((host) => {
+        const card = document.querySelector(host);
+        const babyphone = window.__caRuntime.engine._babyphone ?? card._babyphone;
+        const { session } = babyphone;
+        void babyphone.event({ action: 'learning', token: session.token });
+        void babyphone.event({
+          action: 'viewers', token: session.token,
+          viewers: [{ station: 'ui_demo_workshop', sleeping: true }],
+        });
+        // The demo page has no classifier. Show the state of a normal installation.
+        clearInterval(session.timer);
+        session.cry.status('yamnet');
+        session.meter(0.02);
+      }, cardSelector);
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    },
   },
   'babyphone-music': {
     name: 'doc_babyphone_music',

@@ -44,9 +44,9 @@ test('a late permission grant after stop releases camera and mic without going l
   const commands = [];
   const monitor = new CaBabyphone({ _hass: { connection: new EventTarget() } });
   monitor.panel = (html, close, config) => {
-    assert.ok(config.stop);
+    assert.ok(config.sender);
     assert.match(html, /doorbell-media[^]*doorbell-player" data-preview autoplay muted playsinline/);
-    assert.match(html, /ca-camera-actions[^]*data-dark[^]*data-missed hidden/);
+    assert.match(html, /ca-camera-actions[^]*data-dark[^]*data-missed hidden[^]*baby-stop" data-close/);
     return { querySelector: () => ({}), classList: { toggle() {} }, close() {} };
   };
   monitor.send = async action => { commands.push(action); return true; };
@@ -839,7 +839,14 @@ test('sender keeps reporting noise under the screensaver with a receiver request
   context.state = 'running';
   context.onstatechange();
   assert.deepEqual(states(), [true, false]);
+  assert.equal(fields['[data-pill]'].textContent, 'Aktiv');
   worker.onmessage({ data: { ready: true } });
+  assert.match(fields['[data-info]'].innerHTML, /^<span>/);
+  assert.equal(fields['[data-engine]'].textContent, 'YAMNet');
+  monitor.session.meter(0);
+  assert.equal(fields['[data-level]'].value, 0);
+  monitor.session.meter(0.1);
+  assert.equal(fields['[data-level]'].value, 80);
   const fire = ms => {
     const fn = [...timers.keys()].find(fn => timers.get(fn) === ms);
     assert.ok(fn, 'missing timer ' + ms);
@@ -1510,7 +1517,7 @@ test('preview switches the outgoing track without reopening the microphone', asy
   await monitor.preview(session);
   const preview = elements['[data-preview]'];
   assert.equal(preview.muted, true);
-  elements['[data-toggle]'].onchange();
+  elements['[data-toggle]'].onclick();
   assert.equal(preview.hidden, true);
   const select = elements['[data-camera]'];
   assert.equal(select.value, 'a');
@@ -1808,13 +1815,17 @@ test('push is opt-in and its link opens the authorized monitor after explicit cl
   assert.equal(monitor.session, null);
 });
 
+const deviceRows = {
+  createElement: () => ({ button: {}, querySelector() { return this.button; } }),
+};
+
 test('the sender can revoke a sleeping viewer without interrupting another viewer', async () => {
   const { CaBabyphone } = load({
-    document: { createElement: () => ({}) }, caT: String,
+    document: deviceRows, caT: String, caEscape: String,
   });
   const monitor = new CaBabyphone({ _stations: [{ station_id: 'a', name: 'A' }] });
-  const buttons = [];
-  const list = { append: button => buttons.push(button) };
+  const rows = [];
+  const list = { append: row => rows.push(row) };
   monitor.session = { token: 'live', panel: { querySelector: () => list } };
   const commands = [];
   monitor.send = async (action, data) => commands.push({ action, ...data });
@@ -1824,8 +1835,9 @@ test('the sender can revoke a sleeping viewer without interrupting another viewe
     viewers: [{ station: 'a', sleeping: true }, { station: 'b', sleeping: false }],
   });
   assert.match(list.innerHTML, /Gemerkte Geräte/);
-  assert.equal(buttons[0].textContent, 'A · Schläft · Entfernen');
-  await buttons[0].onclick();
+  assert.match(rows[0].innerHTML, /A<small>Schläft</);
+  assert.match(rows[1].innerHTML, /b<small>Verbunden</);
+  await rows[0].button.onclick();
   assert.deepEqual(commands, [{ action: 'leave', peer: 'a', token: 'live' }]);
   assert.ok(monitor.peers.has('b'));
 });
@@ -2722,13 +2734,13 @@ test('only a successful start from this device is remembered, separately for eac
 });
 
 test('removing a receiver while running also removes it from the quick start', async () => {
-  const { monitor, card, caBabyStart } = quickFixture({ document: { createElement: () => ({}) } });
-  const buttons = [];
-  const list = { append: button => buttons.push(button) };
+  const { monitor, card, caBabyStart } = quickFixture({ document: deviceRows });
+  const rows = [];
+  const list = { append: row => rows.push(row) };
   monitor.session = { token: 'live', panel: { querySelector: () => list } };
   monitor.send = async () => true;
   await monitor.event({ action: 'viewers', token: 'live', viewers: [{ station: 'b', sleeping: true }] });
-  await buttons[0].onclick();
+  await rows[0].button.onclick();
   const saved = caBabyStart(card);
   assert.deepEqual([saved.targets, saved.profiles.dog.targets].map(ids => ids.join()), ['a', 'c']);
 });
