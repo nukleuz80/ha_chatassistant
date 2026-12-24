@@ -15,6 +15,10 @@ Turn a tablet or phone with a camera into a baby monitor. Watch and listen from 
 
 Keep the card in the foreground in the nursery and the device unlocked. Test sound and alerts before you rely on them. Some browsers only play sound after you tap the screen.
 
+The parent device keeps its screen on while the live view is open, so audio and video do not stop. If the light bothers you, clear **Keep screen on** in the live view. Whether the sound then continues on a locked device depends on the browser. In that case, also choose the [mobile app alerts](#outage-and-crying-alerts).
+
+While you are listening, the baby monitor registers as media playback on devices that support it. The pause key on a headset or the lock screen does not mute it. Only **Mute audio** in the view does.
+
 Audio and video go directly between the devices. The parent device tries to reconnect after standby or a reload.
 
 ### The view on the baby monitor

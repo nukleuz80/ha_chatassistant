@@ -1604,13 +1604,14 @@ test('only an interrupted sender requests its own token after registration', asy
   assert.equal(values.size, 0);
 });
 
-function viewerFixture(audioSession) {
+function viewerFixture(audioSession, extra = {}) {
   const values = new Map(), commands = [];
   const document = new EventTarget();
   const window = new EventTarget();
   window.location = new URL('https://example.invalid/card?keep=yes');
   const { CaBabyphone } = load({
-    window, document, URL, URLSearchParams, caT: String, caEscape: String, navigator: { audioSession },
+    window, document, URL, URLSearchParams, caT: String, caEscape: String,
+    navigator: { audioSession, ...extra.navigator }, MediaMetadata: extra.MediaMetadata,
     history: { replaceState(_state, _title, url) { window.location = url; } },
     localStorage: {
       setItem: (key, value) => values.set(key, value),
@@ -2417,6 +2418,76 @@ test('visibility renews a released wake lock only for the active sender', async 
   await show(false);
   assert.ok(locks[1].released);
   assert.equal(locks.length, 2);
+});
+
+test('the parent device stays awake, remembers the choice and releases the lock on close', async () => {
+  const locks = [];
+  const { create, document, values } = viewerFixture(undefined, { navigator: { wakeLock: { request: async () => {
+    const lock = { released: false, release() { this.released = true; } };
+    locks.push(lock);
+    return lock;
+  } } } });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const monitor = create();
+  await monitor.watch('cam', 'live');
+  await settle();
+  assert.equal(locks.length, 1);
+  // The system drops the lock with the screen; coming back takes a new one.
+  locks[0].released = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+  assert.equal(locks.length, 2);
+  const box = monitor.session.panel.querySelector('[data-awake]');
+  assert.equal(box.checked, true);
+  box.checked = false;
+  box.onchange();
+  assert.ok(locks[1].released);
+  document.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+  assert.equal(locks.length, 2);
+  monitor.close();
+  assert.ok([...values.keys()].some(key => key.endsWith('_awake')));
+  const next = create();
+  await next.watch('cam', 'live');
+  await settle();
+  assert.equal(next.session.panel.querySelector('[data-awake]').checked, false);
+  assert.equal(locks.length, 2);
+  // Switched off while the browser is still answering: nothing stays on.
+  const again = next.session.panel.querySelector('[data-awake]');
+  again.checked = true;
+  again.onchange();
+  again.checked = false;
+  again.onchange();
+  await settle();
+  assert.ok(locks[2].released);
+  next.close();
+});
+
+test('the lock screen shows the monitor and a headset key cannot silence it', async () => {
+  const handlers = {};
+  const mediaSession = { metadata: null, setActionHandler: (key, run) => { handlers[key] = run; } };
+  const { create } = viewerFixture(undefined, {
+    navigator: { mediaSession }, MediaMetadata: class { constructor(data) { Object.assign(this, data); } },
+  });
+  const monitor = create();
+  monitor.card._stations = [{ station_id: 'cam', name: 'Kinderzimmer' }];
+  await monitor.watch('cam', 'live');
+  assert.equal(mediaSession.metadata, null);
+  const s = monitor.session;
+  let plays = 0;
+  s.media.srcObject = {};
+  s.media.play = async () => { plays++; };
+  await monitor.play(s);
+  assert.equal(mediaSession.metadata.title, 'Kinderzimmer');
+  handlers.pause();
+  assert.equal(plays, 2);
+  await s.sound.onclick();
+  handlers.play();
+  assert.equal(plays, 2, 'muted by hand stays muted');
+  const call = mediaSession.metadata = { title: 'Anruf' };
+  monitor.close();
+  assert.equal(mediaSession.metadata, call, 'a call keeps its display');
+  assert.equal(handlers.pause, null);
 });
 
 test('entry reload pauses the sender and requests capture again unless Stop was pressed', async () => {

@@ -7705,7 +7705,7 @@ class ChatAssistantRuntime {
       const call = this.state._call;
       const phoneCall = this.state._phone && this.state._phone.call;
       if (!call && !phoneCall) {
-        navigator.mediaSession.metadata = null;
+        navigator.mediaSession.metadata = caBabyMedia;
         navigator.mediaSession.setActionHandler('stop', null);
         return;
       }
@@ -10203,6 +10203,25 @@ function caPlaybackSession(on) {
   } catch { /* older WebKit without a writable session type */ }
 }
 
+// The baby monitor a parent is listening to, for the lock screen and headset keys.
+// Calls take the display over and hand it back in updateMediaSession.
+let caBabyMedia = null;
+
+function caShowBabyMedia(name, play) {
+  const media = globalThis.navigator?.mediaSession;
+  if (!media || (!name && !caBabyMedia)) return;
+  const own = !media.metadata || media.metadata === caBabyMedia;
+  try {
+    caBabyMedia = name && typeof MediaMetadata !== 'undefined'
+      ? new MediaMetadata({ title: name, artist: caT('Babyphone') }) : null;
+    if (own) media.metadata = caBabyMedia;
+    // Without a handler, a headset key or an earbud falling out silences the
+    // baby. Only the sound button in the view may do that.
+    media.setActionHandler('pause', name ? play : null);
+    media.setActionHandler('play', name ? play : null);
+  } catch { /* optional browser API */ }
+}
+
 // WebKit refuses the microphone while the page only asks for playback, for
 // example because a baby monitor or the doorbell is playing.
 function caCapture(constraints) {
@@ -11728,8 +11747,8 @@ class CaBabyphone {
         if (this.session?.source) this.stopTalk(this.session);
         return;
       }
-      if (this.session && !this.session.source) this.wake(this.session);
-      else void this.resumeViewer();
+      if (this.session) this.wake(this.session);
+      if (!this.session || this.session.source) void this.resumeViewer();
     };
     this.show = event => { if (event.persisted && !this.session) this.visible(); };
     this.navigate = () => { if (this.link()) this.visible(); };
@@ -11739,6 +11758,9 @@ class CaBabyphone {
     // Camera capture stays tab-scoped. Only the viewer survives an app restart.
     this.storageKey = 'chatassistant_babyphone_' + card._stationId;
     this.nightKey = this.storageKey + '_night';
+    this.awakeKey = this.storageKey + '_awake';
+    this.keepAwake = true;
+    try { this.keepAwake = localStorage.getItem(this.awakeKey) !== '0'; } catch { /* use default */ }
     let night;
     try { night = JSON.parse(localStorage.getItem(this.nightKey)); } catch { /* use defaults */ }
     this.night = caNightSettings(night);
@@ -11977,8 +11999,8 @@ class CaBabyphone {
       .baby-menu footer {position:sticky;bottom:0;padding:8px 0 12px;border-top:1px solid var(--divider-color);
         background:var(--card-background-color)}
       .baby-menu footer button {width:100%;margin:8px 0 0;background:var(--ca-primary-fill);font-weight:600}
-      .baby-body label:has([data-picture],[data-toggle]),.baby-body [data-push] {font-size:var(--ca-fs-sm)}
-      .baby-body [data-picture],.baby-body [data-toggle] {order:1}
+      .baby-body label:has([data-picture],[data-awake],[data-toggle]),.baby-body [data-push] {font-size:var(--ca-fs-sm)}
+      .baby-body [data-picture],.baby-body [data-awake],.baby-body [data-toggle] {order:1}
       .baby-body [data-push] select {min-width:44px;max-width:50%}
       .baby-body .doorbell-btn,.baby-body .ring-reply {margin:4px 0;max-width:100%}
       [data-confirmations] {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:8px}
@@ -12813,11 +12835,11 @@ class CaBabyphone {
   }
 
   wake(s) {
-    if (!navigator.wakeLock || this.session !== s || s.requestingLock ||
+    if (!globalThis.navigator?.wakeLock || s.awake === false || this.session !== s || s.requestingLock ||
         (s.lock && !s.lock.released) || globalThis.document?.hidden) return;
     s.requestingLock = true;
     navigator.wakeLock.request('screen').then(lock => {
-      if (this.session === s) s.lock = lock;
+      if (this.session === s && s.awake !== false) s.lock = lock;
       else lock.release();
     }).catch(() => { /* screen wake lock is optional */ })
       .finally(() => { s.requestingLock = false; });
@@ -12897,6 +12919,7 @@ class CaBabyphone {
       ${caBabyRemoteHtml()}
       <div class="baby-body">
         <label><input data-picture type="checkbox">${caT('Bild einschalten')}</label>
+        <label data-awake-row hidden><input data-awake type="checkbox">${caT('Bildschirm anlassen')}</label>
         <label data-push hidden>${caT('Alarm per Mobile-App für diesen Sender')}<select></select></label>
       </div>`);
     s.remote = new CaBabyRemote(d, data => this.send('music_command', { source, token, ...data }));
@@ -12915,6 +12938,17 @@ class CaBabyphone {
     s.overlay = d.querySelector('.doorbell-status-text');
     s.picture = d.querySelector('[data-picture]');
     s.picture.onchange = () => this.connectViewer(s);
+    const awake = d.querySelector('[data-awake]');
+    d.querySelector('[data-awake-row]').hidden = !globalThis.navigator?.wakeLock;
+    s.awake = awake.checked = this.keepAwake;
+    awake.onchange = () => {
+      s.awake = this.keepAwake = awake.checked;
+      try { localStorage.setItem(this.awakeKey, awake.checked ? '1' : '0'); } catch { /* memory only */ }
+      if (awake.checked) return this.wake(s);
+      s.lock?.release();
+      s.lock = null;
+    };
+    this.wake(s);
     s.play = d.querySelector('.doorbell-play');
     s.media = d.querySelector('audio');
     s.play.onclick = () => this.play(s);
@@ -12970,6 +13004,12 @@ class CaBabyphone {
   playbackState(s, playing) {
     s.playing = playing;
     const active = playing && !s.muted;
+    if (active && !s.announced) {
+      s.announced = true;
+      caShowBabyMedia(this.name(s.source), () => {
+        if (this.session === s && !s.muted) void this.play(s);
+      });
+    }
     s.sound.disabled = !s.media.srcObject;
     s.sound.setAttribute('aria-pressed', String(active));
     s.sound.querySelector('ha-icon').setAttribute('icon', active ? 'mdi:volume-high' : 'mdi:volume-off');
@@ -13529,6 +13569,7 @@ class CaBabyphone {
       this.clearWarning(s);
       this.resetViewer(s);
       caPlaybackSession(false);
+      if (s.announced) caShowBabyMedia(null);
     }
     for (const peer of this.peers.keys()) this.drop(peer);
     s.stream?.getTracks().forEach(t => t.stop());
@@ -34114,6 +34155,7 @@ function caEnTexts() {
     'Verbinde …': 'Connecting …',
     'Verbinde wieder …': 'Reconnecting …',
     'Bild einschalten': 'Enable video',
+    'Bildschirm anlassen': 'Keep screen on',
     'Alarm per Mobile-App für diesen Sender': 'Mobile app alerts for this sender',
     'Gemerkte Geräte': 'Remembered devices',
     'Schläft': 'Sleeping',
