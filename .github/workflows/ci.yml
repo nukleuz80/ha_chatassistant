@@ -89,7 +89,6 @@ jobs:
           REPOSITORY_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         with:
           category: integration
-          ignore: license
 
   ruff:
     name: Ruff (geänderte Python-Dateien)
