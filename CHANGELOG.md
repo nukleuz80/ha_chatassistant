@@ -5,6 +5,16 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.0-rc.34] - 2026-12-24
+
+**Please restart Home Assistant after the update.** Then reload any open dashboards once.
+
+### 🐛 Fixed
+- **False reports of invalid logins:** If ChatAssistant was open during a Home Assistant restart, it kept requesting pictures and media with old URLs. Home Assistant reported this as failed logins. With IP banning enabled, your own device could have been banned. ChatAssistant now gets new URLs after reconnecting.
+- **Voice messages and videos in the call chat:** Playback no longer stops when a new message arrives.
+
+---
+
 ## [1.0.0-rc.33] - 2026-12-23
 
 **Please restart Home Assistant after the update.** Until then, the music bar and scene changes do not reach the parent device once your own pictures are selected.

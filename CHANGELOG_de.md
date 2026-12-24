@@ -5,6 +5,16 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.0-rc.34] - 2026-12-24
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.
+
+### 🐛 Behoben
+- **Falsche Meldungen über ungültige Anmeldungen:** War ChatAssistant während eines Neustarts von Home Assistant offen, rief es Bilder und Medien danach mit alten Adressen ab. Home Assistant meldete das als fehlgeschlagene Anmeldung. Mit eingeschalteter IP-Sperre hätte das eigene Gerät gesperrt werden können. Jetzt holt ChatAssistant nach dem Verbinden neue Adressen.
+- **Sprachnachrichten und Videos im Anruf-Chat:** Die Wiedergabe bricht nicht mehr ab, wenn eine neue Nachricht ankommt.
+
+---
+
 ## [1.0.0-rc.33] - 2026-12-23
 
 **Bitte nach dem Update Home Assistant neu starten.** Bis dahin kommen Musikleiste und Motivwechsel am Elterngerät nicht an, sobald eigene Bilder gewählt sind.
