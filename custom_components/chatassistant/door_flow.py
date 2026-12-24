@@ -39,8 +39,33 @@ FRONT = [
     "front door",
 ]
 PARCEL = ["paket", "liefer", "parcel", "package", "delivery"]
-YES = ["ja", "yes"]
+# Whole answers only: a yes is a consent. Speech engines that detect the language
+# themselves write a short German "Ja" as "Yeah" or "Ya".
+YES = [
+    "ja",
+    "yes",
+    "yeah",
+    "yea",
+    "ya",
+    "jawohl",
+    *(
+        f"{yes} {more}"
+        for yes in ("ja", "yeah", "ya")
+        for more in ("bitte", "gern", "gerne", "klar", "bitte gern", "bitte gerne")
+    ),
+    "yes please",
+    "yeah please",
+]
 NO = ["nein", "no"]
+# Spelled out letters. None of these is part of an ordinary sentence.
+SPELLED = {
+    "dhl": ("de ha el", "dee ha el", "de ha ell", "dee ha ell"),
+    "dpd": ("de pe de", "dee pe dee", "dee pee dee"),
+    "gls": ("ge el es", "gee el es", "ge ell ess", "gee ell ess"),
+    "ups": ("u pe es", "u pe ess", "uh pe es"),
+}
+# Misheard as a word that could also be a surname, see carriers().
+MISHEARD = {"dhl": "dichl"}
 Flow = dict[str, Any]
 
 
@@ -134,13 +159,25 @@ def prompt(step: Flow, english: dict[str, str] | None, retry: bool = False) -> s
     return english["end" if step["expect"] == "end" else "retry"]
 
 
+def _misheard(phrase: str, key: str) -> bool:
+    """Accept the garbled name alone or next to a word for a parcel."""
+    name = MISHEARD.get(key, "")
+    return bool(name) and (
+        phrase == name
+        or (name in phrase.split() and any(word in phrase for word in PARCEL))
+    )
+
+
 def matches(phrase: str, keyword: str) -> bool:
     """Match lab STT variants, keeping short acronyms on word boundaries."""
     key = words(keyword)
     if f" {key} " in f" {phrase} ":
         return True
     if key in CARRIERS and len(key) == 3:
-        return f" {' '.join(key)} " in f" {phrase} "
+        return any(
+            f" {name} " in f" {phrase} "
+            for name in (" ".join(key), *SPELLED.get(key, ()))
+        ) or _misheard(phrase, key)
     if (key in HELP or key in ("paket", "liefer")) and key.replace(
         " ", ""
     ) in phrase.replace(" ", ""):
@@ -152,8 +189,13 @@ def matches(phrase: str, keyword: str) -> bool:
     )
 
 
-def carriers(phrase: str) -> list[str]:
-    return [key for key in CARRIERS if matches(phrase, key)]
+def carriers(phrase: str, *, certain: bool = False) -> list[str]:
+    """Carriers in an answer. Only a certain one may clear a parcel drop-off."""
+    return [
+        key
+        for key in CARRIERS
+        if matches(phrase, key) and not (certain and phrase == MISHEARD.get(key))
+    ]
 
 
 def _match(step: Flow, answer: str) -> tuple[str | None, str, int | None]:
