@@ -30,6 +30,7 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_call_later
 
+from .access import CAMERAS
 from .const import DOMAIN, STATUS_CONNECTED, STATUS_IDLE
 from .flush_store import FlushableStore
 from .texts import home_text
@@ -439,7 +440,7 @@ class DoorSigns:
         station = self._manager.get_station(station_id)
         return (
             station is not None
-            and self._manager._station_accepts_incoming(station)
+            and self._manager._station_accepts_incoming(station, CAMERAS)
             and (not sign.stations or station_id in sign.stations)
         )
 
@@ -563,6 +564,12 @@ class DoorSigns:
             self._send(visit, [station_id], "stopped")
             if visit.declined >= set(visit.rung):
                 self._manager.push.door_sign_done(visit.id)
+
+    @callback
+    def release(self, station_id: str) -> None:
+        """Hang up and stop ringing at a station that may no longer answer."""
+        for visit in list(self.visits.values()):
+            self.decline(station_id, visit.id)
 
     # --------------------------------------------------------------- states
     @callback

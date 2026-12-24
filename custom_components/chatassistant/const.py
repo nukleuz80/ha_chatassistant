@@ -7,6 +7,8 @@ CONF_CHILD_MESSENGER = "child_messenger"
 # window first so a daily block does not also trigger short-term alerts.
 CHILD_SEND_LIMITS = (("limit_24h", 86400, 200), ("limit_10min", 600, 20))
 CONF_XPLORA_ACCESS = "xplora_access"
+# {user id: allowed areas}; a user without an entry is not restricted
+CONF_USER_AREAS = "user_areas"
 # The integration serves its own card from cards/ under this path
 CARD_URL_BASE = "/chatassistant_card"
 

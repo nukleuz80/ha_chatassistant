@@ -11,12 +11,12 @@ if TYPE_CHECKING:
 else:
     import voluptuous as vol
 
-from homeassistant.components import websocket_api
 from homeassistant.components.websocket_api import decorators as ws_decorators
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant, callback
 
+from .access import async_register_command
 from .messenger.base import MessengerError
 from .runtime_data import get_runtime_data, require_runtime_data
 from .transcription import (
@@ -201,4 +201,4 @@ async def ws_messenger_transcribe(
 def async_setup_stt_websocket(hass: HomeAssistant) -> None:
     """Register the speech-to-text commands."""
     for command in (ws_stt_info, ws_stt_stream, ws_messenger_transcribe):
-        websocket_api.async_register_command(hass, command)
+        async_register_command(hass, command)

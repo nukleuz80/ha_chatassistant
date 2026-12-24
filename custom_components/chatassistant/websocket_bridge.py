@@ -9,12 +9,12 @@ if TYPE_CHECKING:
 else:
     import voluptuous as vol
 
-from homeassistant.components import websocket_api
 from homeassistant.components.websocket_api import decorators as ws_decorators
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 
+from .access import async_register_command
 from .messenger.bridge import FamilyBridge
 from .runtime_data import get_runtime_data
 
@@ -128,4 +128,4 @@ async def ws_send(
 def async_setup_bridge_websocket(hass: HomeAssistant) -> None:
     """Register the bridge commands."""
     for command in (ws_list, ws_save, ws_delete, ws_send):
-        websocket_api.async_register_command(hass, command)
+        async_register_command(hass, command)

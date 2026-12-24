@@ -324,6 +324,7 @@
     "call_error_self": "A station cannot call itself.",
     "call_error_unreachable": "Station {station} is not reachable.",
     "call_error_away": "Station {station} is currently away.",
+    "call_error_not_allowed": "Station {station} does not take calls.",
     "call_error_busy": "Station {station} is currently busy.",
     "conference_error_host": "Only the conference host can mute everyone else.",
     "friend_error_unreachable": "The other Home Assistant is not reachable right now.",
@@ -623,6 +624,7 @@
       "data_privacy": {
         "title": "🔒 Privacy & statistics",
         "menu_options": {
+          "user_access": "👤 Allowed areas per user",
           "privacy": "🛡️ Privacy & data retention",
           "statistics": "📊 Call log & statistics",
           "init": "↩ Back"
@@ -1486,6 +1488,27 @@
           "presence": "Someone is home during the test",
           "back": "↩ Back"
         }
+      },
+      "user_access": {
+        "title": "Allowed areas per user",
+        "description": "Choose the user. 🔒 marks users who are already restricted. Administrators can always use everything and are not listed.",
+        "data": {
+          "user": "User",
+          "back": "↩ Back"
+        }
+      },
+      "user_areas": {
+        "title": "Allowed areas for {user}",
+        "description": "Everything you do not select disappears from ChatAssistant for this user and is also refused by Home Assistant. This applies at once, also to open cards and running calls. The own device settings always stay available.\n\nXplora also needs the release of the watch under “Xplora sharing”.\n\nThis only restricts ChatAssistant, not the entities, cameras and dashboards of Home Assistant itself.",
+        "data": {
+          "restricted": "Restrict this user",
+          "areas": "Allowed areas",
+          "back": "↩ Back"
+        },
+        "data_description": {
+          "restricted": "Off: the user can use everything as before.",
+          "areas": "Nothing selected: only the device settings remain."
+        }
       }
     },
     "error": {
@@ -1573,7 +1596,8 @@
       "card_added": "The card has been added. Reload the dashboard to see it.",
       "card_unchanged": "Nothing was changed.",
       "dashboard_gone": "This dashboard has no view that can take a card.",
-      "browser_mod_missing": "Browser Mod is not installed or not loaded."
+      "browser_mod_missing": "Browser Mod is not installed or not loaded.",
+      "no_restrictable_users": "There is no user to restrict. Administrators always have access to everything."
     }
   },
   "entity": {
@@ -1833,6 +1857,18 @@
         "button": "Button",
         "input_button": "Helper button",
         "card": "Only the button in the card"
+      }
+    },
+    "user_areas": {
+      "options": {
+        "chat": "Chat",
+        "calls": "Calls, video, conference, ring all and friends",
+        "phone": "Landline",
+        "xplora": "Xplora watches",
+        "babyphone": "Baby monitor and noise guard",
+        "cameras": "Cameras and doorbell",
+        "history": "Call log, protocols and statistics",
+        "messenger": "Children's messenger"
       }
     }
   },
@@ -2172,6 +2208,9 @@
     },
     "door_sign_too_many": {
       "message": "No more signs are possible. Delete one first."
+    },
+    "area_not_allowed": {
+      "message": "An administrator has not allowed this area of ChatAssistant for this user."
     }
   },
   "services": {

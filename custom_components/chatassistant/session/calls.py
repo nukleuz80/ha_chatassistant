@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_call_later
 
+from ..access import CALLS
 from ..const import (
     AWAY_BEHAVIOR_REJECT,
     CALL_RING_TIMEOUT,
@@ -161,6 +162,11 @@ class CallCoordinator:
             and caller.conference_id
             and caller.conference_id == callee.conference_id
         )
+
+        if not self._mgr.access.station_allows(callee, CALLS):
+            return False, home_text(
+                self._mgr.hass, "call_error_not_allowed", station=f"'{callee.label}'"
+            )
 
         if not is_conference and not callee.is_remote:
             eff_callee = self._mgr.presence.effective(callee.station_id)

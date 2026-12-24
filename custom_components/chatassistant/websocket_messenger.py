@@ -17,7 +17,6 @@ if TYPE_CHECKING:
 else:
     import voluptuous as vol
 
-from homeassistant.components import websocket_api
 from homeassistant.components.websocket_api import decorators as ws_decorators
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.components.websocket_api.messages import event_message
@@ -30,6 +29,7 @@ from homeassistant.exceptions import (
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
+from .access import MESSENGER, async_register_command, get_access
 from .archive import message_timestamp
 from .const import (
     CONF_LINK_PREVIEW,
@@ -187,7 +187,13 @@ def _child_access(
 ) -> tuple[TelegramUserModule, dict[str, str]]:
     runtime = get_runtime_data(hass)
     user = connection.user
-    if runtime and user and user.is_active and not user.system_generated:
+    if (
+        runtime
+        and user
+        and user.is_active
+        and not user.system_generated
+        and get_access(hass).allows(user.id, MESSENGER)
+    ):
         hub = runtime.messenger_hub
         module = hub.modules.get("telegram")
         if isinstance(module, TelegramUserModule):
@@ -246,6 +252,7 @@ def _subscribe_child(
 
 @callback
 def _subscribe_total(
+    hass: HomeAssistant,
     connection: ActiveConnection,
     msg: dict[str, Any],
     subscribe: Callable[[str, Callable[[int], None]], Callable[[], None]],
@@ -257,6 +264,8 @@ def _subscribe_total(
     @callback
     def forward(total: int) -> None:
         nonlocal last
+        if not get_access(hass).allows(connection.user.id, MESSENGER):
+            return
         if total != last:
             last = total
             connection.send_message(event_message(msg["id"], {"total": total}))
@@ -313,7 +322,7 @@ async def _child_command(
         _subscribe_child(hass, connection, msg, module.account_id)
         return
     if command == "subscribe_unread":
-        _subscribe_total(connection, msg, _hub(hass).child_unread.subscribe)
+        _subscribe_total(hass, connection, msg, _hub(hass).child_unread.subscribe)
         return
 
     chat_id = msg.get("chat_id", "")
@@ -2191,7 +2200,7 @@ def ws_subscribe_unread(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Stream only changes to this user's unread total."""
-    _subscribe_total(connection, msg, _hub(hass).unread.subscribe)
+    _subscribe_total(hass, connection, msg, _hub(hass).unread.subscribe)
 
 
 @ws_decorators.websocket_command(
@@ -2565,4 +2574,4 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_read_info,
         ws_read_speak,
     ):
-        websocket_api.async_register_command(hass, command)
+        async_register_command(hass, command)

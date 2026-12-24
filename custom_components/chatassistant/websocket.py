@@ -13,7 +13,6 @@ if TYPE_CHECKING:
 else:
     import voluptuous as vol
 
-from homeassistant.components import websocket_api
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.components.websocket_api.decorators import (
     async_response,
@@ -24,6 +23,7 @@ from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 
+from .access import async_register_command
 from .babyphone import OPTIONS as BABYPHONE_OPTIONS, SERVER_MESSAGE, BabyphoneStreamView
 from .const import CONF_DOORBELL_PROFILES, DOMAIN
 from .door_flow import (
@@ -397,7 +397,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_phone_transfer,
     ]
     for cmd in commands:
-        websocket_api.async_register_command(hass, cmd)
+        async_register_command(hass, cmd)
 
 
 async def _door_status(
