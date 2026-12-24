@@ -153,7 +153,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P3 – Türklingel** | Türassistent-Idee: Weitere Sprachen nach Englisch (FR, TR, PL …) je nach Pipeline | Idee | nach 1.0.0 | 💡 nach 1.0.0 |
 | **P3 – Türklingel** | Türassistent-Idee: Stimme, Du/Sie und Varianten der Begrüßung pro Ablauf | Idee | nach 1.0.0 | 💡 nach 1.0.0 |
 | **P3 – Türklingel** | Türassistent-Idee: Optional KI-Freitext statt Stichwörter (Conversation-Pipeline wählt Schritt, Ablauf bleibt Grenze) | Idee | nach 1.0.0 | 💡 nach 1.0.0 |
-| **P3 – Anrufe** | Browser Mod optional: Station mit Browser-Mod-Browser verknüpfen → bei Anruf/Klingel/Türassistent-Rückfrage Bildschirm an + zur CA-Ansicht navigieren, danach zurück (keine Abhängigkeit). Backend fertig, Zuordnung in der Karte folgt | Claude | nach #395 | 🔵 In Arbeit |
+| **P3 – Anrufe** | Browser Mod optional: Station mit Browser-Mod-Browser verknüpfen → bei Anruf/Klingel/Türassistent-Rückfrage Bildschirm an + zur CA-Ansicht navigieren, danach zurück (keine Abhängigkeit). Fertig samt Zuordnung in der Karte und QR-Klingel (#596), Test am echten Tablet steht aus | Claude | nach #395 | 🔵 In Arbeit |
 | **P2 – Türklingel** | Türassistent wiederholt bei „wie bitte“/Nicht-Verstehen sofort den letzten Satz, auf Englisch bei Englisch (#382 ff.) | Codex | rc.7 | ✅ Erledigt `v3.0.0-rc.7` |
 | **P2 – Karte** | Navigation per Drag & Drop/Langdruck sortieren und ausblenden, pro Benutzer (#395) | Codex | rc.7 | ✅ Erledigt `v3.0.0-rc.7` |
 | **P2 – Optionen** | Optionsmenü ruhiger: nur aktive Teile als Text (#398) | Codex | rc.7 | ✅ Erledigt `v3.0.0-rc.7` |
