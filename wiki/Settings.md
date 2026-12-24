@@ -14,7 +14,7 @@ Expand **Advanced** for classic AI assistant transcripts, the conference announc
 
 | Main menu | Pages and step IDs |
 | --- | --- |
-| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 📷 Cameras (`cameras`) |
+| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 📷 Cameras (`cameras`) · 🖼️ Wake wall tablets (Browser Mod) (`tablet_wake`, only with Browser Mod) |
 | 🔔 Notifications & announcements | 📱 Push to phones (with reply buttons) (`push`) · 📢 Echo announcements & user names (`announce`) · 🔊 Read aloud (voice & speakers) (`read_aloud`) |
 | 🚪 Door assistant | 🔔 Doorbells, operating mode and autonomous dialogue (`doorbell`) · 🤖 Classic AI assistant at the station (`door_assistant`) · 💬 Custom autonomous conversation (`door_dialog`) |
 | 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · 🧒 Child messenger (`child_messenger`) · ⌚ Xplora sharing (`xplora_access`) |
@@ -58,6 +58,20 @@ Select **Enable on this device** and choose what appears on pages without the ca
 Under **On all HA pages**, you can also enable **New messages** per device. Pages without the card then show the sender and first line. Tap the notification to open the chat. Previews are off by default.
 
 Passive stations do not receive ring-all calls. Device name changes appear in the station list.
+
+### 🖼️ Wake wall tablets (`tablet_wake`)
+
+This page only appears with [Browser Mod](https://github.com/thomasloven/hass-browser_mod) installed. Assign the tablet's browser to a station. For a call, the doorbell and a question from the door assistant, the screen switches on and ChatAssistant opens, for the doorbell with the camera tab.
+
+| Field | Default | Effect and requirements |
+| --- | --- | --- |
+| **Station** (`station`) | Empty | One station per save. |
+| **Browser from Browser Mod** (`browser`) | Empty | The tablet must be registered in Browser Mod. Leave empty to remove the assignment. |
+| **Return to the previous page afterwards** (`return_page`) | On | Opens the earlier page again after the call or ring, unless somebody has opened another one in the meantime. |
+
+- The tablet must be connected to Home Assistant. For calls to ring there, the station must be reachable, for example through **On all HA pages**.
+- Quiet mode and do not disturb still apply. During a call or baby monitor the page stays as it is.
+- Landline calls do not wake the tablet.
 
 <a name="3-screen-sharing-screen_share"></a>
 

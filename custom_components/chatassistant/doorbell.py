@@ -1545,6 +1545,7 @@ class DoorbellManager:
     ) -> None:
         self.hass = hass
         self._deliver = deliver
+        self.on_question: Callable[[DoorbellProfile, float], None] | None = None
         self.profiles: list[DoorbellProfile] = []
         self._unsubs: dict[str, CALLBACK_TYPE] = {}
         self._active: dict[str, dict[str, Any]] = {}

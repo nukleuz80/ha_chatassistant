@@ -547,6 +547,7 @@
           "babyphone": "👶 Babyphone (experimentell)",
           "family_alerts": "🛟 Großeltern-Netz (Beta)",
           "cameras": "📷 Kameras",
+          "tablet_wake": "🖼️ Wandtablets aufwecken (Browser Mod)",
           "init": "↩ Zurück"
         }
       },
@@ -650,6 +651,20 @@
           "auto_register": "Geräte automatisch als Station anmelden, sobald Home Assistant geöffnet wird",
           "global_reachability": "ChatAssistant auf Seiten ohne Karte erlauben",
           "back": "↩ Zurück"
+        }
+      },
+      "tablet_wake": {
+        "title": "Wandtablets aufwecken",
+        "description": "Bei einem Anruf oder beim Klingeln an der Tür schaltet Browser Mod den Bildschirm des Tablets ein und öffnet ChatAssistant. Während eines Gesprächs oder Babyphones bleibt die Seite stehen. Lautlos und „Nicht stören“ gelten weiter.\n\nZugeordnet:\n{assigned}",
+        "data": {
+          "station": "Station",
+          "browser": "Browser aus Browser Mod",
+          "return_page": "Danach zur vorherigen Seite zurück",
+          "back": "↩ Zurück"
+        },
+        "data_description": {
+          "station": "Pro Speichern eine Station. Leer lassen, um nur den Schalter darunter zu ändern.",
+          "browser": "Leer lassen, um die Zuordnung dieser Station zu entfernen."
         }
       },
       "child_messenger": {
@@ -1500,7 +1515,8 @@
       "xplora_no_watches": "Home Assistant hat noch keine Xplora-Uhr mit Nachrichtensensor registriert.",
       "card_added": "Die Karte ist eingefügt. Lade das Dashboard neu, dann ist sie da.",
       "card_unchanged": "Es wurde nichts geändert.",
-      "dashboard_gone": "Dieses Dashboard hat keine Ansicht, in die eine Karte passt."
+      "dashboard_gone": "Dieses Dashboard hat keine Ansicht, in die eine Karte passt.",
+      "browser_mod_missing": "Browser Mod ist nicht installiert oder nicht geladen."
     }
   },
   "entity": {

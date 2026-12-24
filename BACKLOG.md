@@ -153,7 +153,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P3 – Doorbell** | Door assistant idea: More languages after English (FR, TR, PL …) depending on pipeline | Idea | after 1.0.0 | 💡 after 1.0.0 |
 | **P3 – Doorbell** | Door assistant idea: Voice, formal/informal and greeting variants per flow | Idea | after 1.0.0 | 💡 after 1.0.0 |
 | **P3 – Doorbell** | Door assistant idea: Optional AI free text instead of keywords (conversation pipeline picks the step, flow stays the limit) | Idea | after 1.0.0 | 💡 after 1.0.0 |
-| **P3 – Calls** | Browser Mod optional: link a station to a Browser Mod browser → on call/doorbell/door-assistant prompt turn screen on + navigate to CA view, then back (no dependency) | Codex | after #395 | ⏳ Open |
+| **P3 – Calls** | Browser Mod optional: link a station to a Browser Mod browser → on call/doorbell/door-assistant prompt turn screen on + navigate to CA view, then back (no dependency). Backend done, assignment in the card follows | Claude | after #395 | 🔵 In progress |
 | **P2 – Doorbell** | Door assistant repeats the last sentence on “pardon?”/not understood, in English for English speakers (#382 ff.) | Codex | rc.7 | ✅ Done `v3.0.0-rc.7` |
 | **P2 – Card** | Sort and hide navigation tabs via drag & drop/long press, per user (#395) | Codex | rc.7 | ✅ Done `v3.0.0-rc.7` |
 | **P2 – Options** | Calmer options menu: only active parts as text (#398) | Codex | rc.7 | ✅ Done `v3.0.0-rc.7` |

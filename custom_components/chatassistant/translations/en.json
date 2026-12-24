@@ -547,6 +547,7 @@
           "babyphone": "👶 Baby monitor (experimental)",
           "family_alerts": "🛟 Grandparents network (beta)",
           "cameras": "📷 Cameras",
+          "tablet_wake": "🖼️ Wake wall tablets (Browser Mod)",
           "init": "↩ Back"
         }
       },
@@ -650,6 +651,20 @@
           "auto_register": "Automatically register devices as stations when Home Assistant opens",
           "global_reachability": "Allow ChatAssistant on pages without the card",
           "back": "↩ Back"
+        }
+      },
+      "tablet_wake": {
+        "title": "Wake wall tablets",
+        "description": "When a call or the doorbell rings, Browser Mod switches on the screen of the tablet and opens ChatAssistant. During a call or a baby monitor the page stays as it is. Quiet mode and do not disturb still apply.\n\nAssigned:\n{assigned}",
+        "data": {
+          "station": "Station",
+          "browser": "Browser from Browser Mod",
+          "return_page": "Return to the previous page afterwards",
+          "back": "↩ Back"
+        },
+        "data_description": {
+          "station": "One station per save. Leave empty to only change the switch below.",
+          "browser": "Leave empty to remove the assignment of this station."
         }
       },
       "child_messenger": {
@@ -1500,7 +1515,8 @@
       "xplora_no_watches": "Home Assistant has not registered a Xplora watch with a message sensor.",
       "card_added": "The card has been added. Reload the dashboard to see it.",
       "card_unchanged": "Nothing was changed.",
-      "dashboard_gone": "This dashboard has no view that can take a card."
+      "dashboard_gone": "This dashboard has no view that can take a card.",
+      "browser_mod_missing": "Browser Mod is not installed or not loaded."
     }
   },
   "entity": {
