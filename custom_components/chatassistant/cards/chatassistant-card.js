@@ -10298,6 +10298,12 @@ const CA_NIGHT_SCENES = {
   treehouse: 'Baumhaus im Regen',
   turtle: 'Meeresschildkröten',
   lanterns: 'Laternenfest',
+  hedgehogs: 'Igelfamilie im Herbstlaub',
+  kitten: 'Kätzchen am Fenster',
+  koalas: 'Schlafende Koalas',
+  sailboat: 'Segelboot im Mondlicht',
+  penguins: 'Pinguine auf der Eisscholle',
+  unicorn: 'Einhorn auf der Wolke',
 };
 
 const CA_NIGHT_NAMES = { stars: 'Sternenhimmel', moon: 'Mond', ...CA_NIGHT_SCENES };
@@ -10316,10 +10322,16 @@ const CA_SLEEP_SONGS = {
   flowers: 'Die Blümelein, sie schlafen',
   prince: 'Schlafe, mein Prinzchen, schlaf ein',
   twinkle: 'Funkel, funkel, kleiner Stern',
+  tired: 'Müde bin ich, geh zur Ruh',
+  jacques: 'Bruder Jakob',
+  lune: 'Au clair de la lune',
+  land: 'Kein schöner Land',
+  schubert: 'Schlafe, schlafe, holder, süßer Knabe',
 };
 const CA_SLEEP_NOISES = {
   box: 'Spieluhr', pink: 'Rosa Rauschen', ocean: 'Meeresrauschen',
   rain: 'Regen', heart: 'Herzschlag', wind: 'Sanfter Wind', brook: 'Bachplätschern', fire: 'Lagerfeuer',
+  crickets: 'Grillen in der Sommernacht', purr: 'Katzenschnurren', train: 'Zugfahrt',
 };
 const CA_SLEEP_SOUNDS = { ...CA_SLEEP_NOISES, ...CA_SLEEP_SONGS };
 const caSoundOptions = current => [['Lieder', CA_SLEEP_SONGS], ['Klänge', CA_SLEEP_NOISES]]
@@ -34036,6 +34048,12 @@ function caEnTexts() {
     'Baumhaus im Regen': 'Tree house in the rain',
     'Meeresschildkröten': 'Sea turtles',
     'Laternenfest': 'Lantern festival',
+    'Igelfamilie im Herbstlaub': 'Hedgehog family in autumn leaves',
+    'Kätzchen am Fenster': 'Kitten at the window',
+    'Schlafende Koalas': 'Sleeping koalas',
+    'Segelboot im Mondlicht': 'Sailboat in the moonlight',
+    'Pinguine auf der Eisscholle': 'Penguins on an ice floe',
+    'Einhorn auf der Wolke': 'Unicorn on a cloud',
     'Start nach Inaktivität (s, 0 = aus)': 'Start after inactivity (s, 0 = off)',
     'Helligkeit': 'Brightness',
     'Einschlafmusik': 'Sleep music',
@@ -34106,6 +34124,9 @@ function caEnTexts() {
     'Sanfter Wind': 'Gentle wind',
     'Bachplätschern': 'Babbling brook',
     'Lagerfeuer': 'Campfire',
+    'Grillen in der Sommernacht': 'Crickets on a summer night',
+    'Katzenschnurren': 'Purring cat',
+    'Zugfahrt': 'Train ride',
     'Lieder': 'Songs',
     'Klänge': 'Sounds',
     'Alle Lieder': 'All songs',
@@ -34116,6 +34137,10 @@ function caEnTexts() {
     'Die Blümelein, sie schlafen': 'The Little Sandman',
     'Schlafe, mein Prinzchen, schlaf ein': 'Sleep, My Little Prince',
     'Funkel, funkel, kleiner Stern': 'Twinkle, Twinkle, Little Star',
+    'Müde bin ich, geh zur Ruh': 'Weary Now, I Go to Rest',
+    'Bruder Jakob': 'Brother John',
+    'Kein schöner Land': 'No Fairer Land',
+    'Schlafe, schlafe, holder, süßer Knabe': 'Schubert’s Lullaby',
     'Instrument': 'Instrument',
     'Glockenspiel': 'Glockenspiel',
     'Sanftes Klavier': 'Soft piano',

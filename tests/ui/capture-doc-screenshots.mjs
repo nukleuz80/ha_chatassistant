@@ -425,8 +425,8 @@ const scenes = {
         session.remote.show({
           playing: true, sound: 'moon', title: '', volume: 24, volume_min: 5, volume_max: 40,
           remaining: 1360, error: '', minutes: 30, skip: true, scene: 'sheep',
-          sources: ['box', 'pink', 'ocean', 'rain', 'heart', 'wind', 'brook', 'fire',
-            'songs', 'brahms', 'stars', 'kindlein', 'moon', 'flowers', 'prince', 'twinkle', 'library'],
+          sources: ['box', 'pink', 'ocean', 'rain', 'heart', 'wind', 'brook', 'fire', 'crickets', 'purr', 'train',
+            'songs', 'brahms', 'stars', 'kindlein', 'moon', 'flowers', 'prince', 'twinkle', 'tired', 'jacques', 'lune', 'land', 'schubert', 'library'],
         });
       }, cardSelector);
       await page.click(inDialog('[data-more]'));

@@ -13,6 +13,11 @@ A melody is listed only if its composer died more than 70 years ago or if it is 
 | `flowers` | Die Blümelein, sie schlafen | Traditional tune of “Zu Bethlehem geboren” (17th century), version by Anton Wilhelm von Zuccalmaglio (1803–1869) | 1840 | [de.wikibooks](https://de.wikibooks.org/wiki/Liederbuch/_Die_Blümelein_sie_schlafen) |
 | `prince` | Schlafe, mein Prinzchen, schlaf ein | Johann Friedrich Anton Fleischmann (1766–1798), formerly attributed to W. A. Mozart or Bernhard Flies | about 1796 | [de.wikipedia](https://de.wikipedia.org/wiki/Schlafe,_mein_Prinzchen,_schlaf_ein) |
 | `twinkle` | Funkel, funkel, kleiner Stern (Ah ! vous dirai-je, maman / Twinkle, Twinkle, Little Star) | Traditional, France | 1761 | [en.wikipedia](https://en.wikipedia.org/wiki/Twinkle,_Twinkle,_Little_Star) |
+| `tired` | Müde bin ich, geh zur Ruh | Traditional, Germany; tune from the Kaiserswerth song book for infant schools; lyrics by Luise Hensel (1798–1876) | 1842 | [scan of the 1842 print](https://commons.wikimedia.org/wiki/File:Müde_bin_ich,_geh_zur_Ruh_%28Kaiserswerth_1842%29.jpg) |
+| `jacques` | Bruder Jakob (Frère Jacques) | Traditional, France; attributed to Jean-Philippe Rameau (1683–1764) | 1811 | [en.wikipedia](https://en.wikipedia.org/wiki/Frère_Jacques) |
+| `lune` | Au clair de la lune | Traditional, France; used by Muzio Clementi (1752–1832) in his Op. 48 | 1821 | [fr.wikipedia](https://fr.wikipedia.org/wiki/Au_clair_de_la_lune) |
+| `land` | Kein schöner Land | Anton Wilhelm von Zuccalmaglio (1803–1869) | 1840 | [de.wikipedia](https://de.wikipedia.org/wiki/Kein_schöner_Land_in_dieser_Zeit) |
+| `schubert` | Schlafe, schlafe, holder, süßer Knabe (D 498) | Franz Schubert (1797–1828) | composed 1816 | [Mutopia](https://www.mutopiaproject.org/ftp/SchubertF/D498/schubert_wiegen_lied/) |
 
 ## Adding a song
 

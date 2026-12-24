@@ -41,6 +41,26 @@ export const songs = {
     | g4:4 g4:4 f4:4 f4:4 | e4:4 e4:4 d4:8 | g4:4 g4:4 f4:4 f4:4 | e4:4 e4:4 d4:8
     | c4:4 c4:4 g4:4 g4:4 | a4:4 a4:4 g4:8 | f4:4 f4:4 e4:4 e4:4 | d4:4 d4:4 c4:8`,
   chords: 'C F,C F,C G7,C C,F C,G7 C,F C,G7 C F,C F,C G7,C' },
+  tired: { tempo: 50, bar: 8, notes: `f4:6 f4:2 | f4:2 f4:2 e4:2 f4:2 | a4:4 g4:2 r:2 | g4:6 g4:2 | g4:2 g4:2 f4:2 g4:2 | bb4:4 a4:2 r:2
+    | a4:6 a4:2 | a4:2 a4:2 g4:2 f4:2 | d5:4 r:4 | c5:6 a4:2 | c5:2 bb4:2 d4:2 e4:2 | f4:4 r:4`,
+  chords: 'F F C7 C7 C7 F F F Bb F C7 F' },
+  jacques: { tempo: 76, bar: 16, notes: `f4:4 g4:4 a4:4 f4:4 | f4:4 g4:4 a4:4 f4:4 | a4:4 bb4:4 c5:8 | a4:4 bb4:4 c5:8
+    | c5:2 d5:2 c5:2 bb4:2 a4:4 f4:4 | c5:2 d5:2 c5:2 bb4:2 a4:4 f4:4 | f4:4 c4:4 f4:8 | f4:4 c4:4 f4:8`,
+  chords: 'F,C7,F,F F,C7,F,F F,C7,F,F F,C7,F,F F,C7,F,F F,C7,F,F F,C7,F,F F,C7,F,F' },
+  lune: { tempo: 80, bar: 16, notes: `g4:4 g4:4 g4:4 a4:4 | b4:8 a4:8 | g4:4 b4:4 a4:4 a4:4 | g4:12 r:4
+    | g4:4 g4:4 g4:4 a4:4 | b4:8 a4:8 | g4:4 b4:4 a4:4 a4:4 | g4:12 r:4
+    | a4:4 a4:4 a4:4 a4:4 | e4:8 e4:8 | a4:4 g4:4 f#4:4 e4:4 | d4:12 r:4
+    | g4:4 g4:4 g4:4 a4:4 | b4:8 a4:8 | g4:4 b4:4 a4:4 a4:4 | g4:12 r:4`,
+  chords: 'G G,D7 G,D7 G G G,D7 G,D7 G D7 Am D7 D7 G G,D7 G,D7 G' },
+  land: { tempo: 66, bar: 12, notes: `c4:2 c4:2 c4:2 | f4:4 a4:4 g4:2 f4:2 | g4:4 r:2 c4:2 c4:2 c4:2 | f4:4 a4:4 g4:2 f4:2 | g4:4 r:2 a4:2 f4:2 g4:2
+    | a4:2 c5:2 bb4:2 a4:2 g4:2 f4:2 | g4:2 bb4:2 a4:2 g4:2 f4:2 g4:2 | a4:4 r:2 a4:2 f4:2 g4:2
+    | a4:2 c5:2 bb4:2 a4:2 g4:2 f4:2 | g4:2 bb4:2 a4:2 g4:2 f4:2 e4:2 | f4:4 r:2`,
+  chords: '- F C7 F C7,F F C7 F F C7 F' },
+  schubert: { tempo: 50, bar: 16, notes: `c5:4 eb5:4 bb4:3 c5:1 db5:4 | c5:2 c5:2 bb4:1 ab4:1 g4:1 ab4:1 bb4:4 eb4:4
+    | c5:4 eb5:4 bb4:3 c5:1 db5:4 | c5:2 c5:2 bb4:1 c5:1 db5:1 bb4:1 ab4:4 r:4
+    | bb4:6 bb4:2 c5:3 bb4:1 ab4:4 | eb5:4 db5:2 c5:2 bb4:4 eb4:4
+    | c5:4 eb5:4 bb4:3 c5:1 db5:4 | c5:2 c5:2 bb4:1 c5:1 db5:1 bb4:1 ab4:4 r:4`,
+  chords: 'Ab,Eb7 Ab,Eb7,Eb,Eb Ab,Eb7 Ab,Eb7,Ab,Ab Eb,Eb,Ab,Ab Ab,Ab,Eb,Eb7 Ab,Eb7 Ab,Eb7,Ab,Ab' },
 };
 
 // Partials as [ratio, level, decay per second], plus attack in seconds and octave.
@@ -333,6 +353,54 @@ const nature = {
       crack *= fall;
       soft += 0.3 * (white * crack - soft);
       return 1.6 * deep * (1 + 0.25 * sin(2 * PI * 3 * i / RATE / SECONDS)) + 0.25 * low + soft;
+    };
+  },
+  // Three crickets far away. Low, soft chirps, whole periods per loop.
+  crickets() {
+    let low = 0, deep = 0;
+    const crickets = [[20, 0.1, 2450, 1], [13, 0.5, 2750, 0.6], [9, 0.8, 2200, 0.45]];
+    return i => {
+      const t = i / RATE;
+      low += 0.06 * (2 * random() - 1 - low);
+      deep += 0.02 * (low - deep);
+      let sum = 1.3 * (low - deep) * (1 + 0.3 * sin(2 * PI * 2 * t / SECONDS));
+      for (const [count, shift, pitch, level] of crickets) {
+        const chirp = ((t * count / SECONDS + shift) % 1) * SECONDS / count;
+        if (chirp > 0.24) continue;
+        sum += 0.11 * level * sin(PI * chirp / 0.24) * sin(PI * chirp / 0.04) ** 2 * sin(2 * PI * pitch * t);
+      }
+      return sum;
+    };
+  },
+  // Breathes in and out every four seconds, a little deeper on the way out.
+  purr() {
+    let low = 0, soft = 0;
+    return i => {
+      const t = i / RATE, breath = t / 4 % 1, out = breath >= 0.45;
+      const part = out ? (breath - 0.45) / 0.55 : breath / 0.45;
+      const swell = min(1, part * 6, (1 - part) * 6);
+      const beat = t * (out ? 22 : 25) % 1;
+      low += 0.09 * (2 * random() - 1 - low);
+      soft += 0.12 * (low - soft);
+      const pulse = exp(-7 * beat) * min(1, beat * 12);
+      return (0.1 + swell * pulse * (out ? 1.6 : 1.25)) * (soft + 0.16 * sin(2 * PI * (out ? 88 : 100) * t));
+    };
+  },
+  // A sleeping car: rolling wheels and two soft double beats at each rail joint.
+  train() {
+    let low = 0, deep = 0, knock = 0;
+    const beats = [0, 0.17, 0.62, 0.79];
+    return i => {
+      const t = i / RATE, joint = t % 1.6, white = 2 * random() - 1;
+      low += 0.035 * (white - low);
+      deep += 0.02 * (low - deep);
+      let hit = 0;
+      for (const [k, at] of beats.entries()) {
+        const age = joint - at;
+        if (age >= 0) hit += (k % 2 ? 0.7 : 1) * min(1, age * 90) * exp(-22 * age);
+      }
+      knock += 0.08 * (white - knock);
+      return 1.5 * deep * (1 + 0.2 * sin(2 * PI * 3 * t / SECONDS)) + 0.3 * low + hit * (0.5 * knock + 0.09 * sin(2 * PI * 75 * t));
     };
   },
 };
