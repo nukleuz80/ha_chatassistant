@@ -74,6 +74,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 4. **Spracherkennung (STT) & KI-Zusammenfassung:**
    * Bei Nutzung lokaler Engines (z. B. **Whisper**, **Ollama**) verlassen keine Sprach- oder Textdaten das Heimnetz.
    * Bei Auswahl Cloud-basierter Assistenten (z. B. Home Assistant Cloud STT, Google AI, OpenAI) werden Audio bzw. Transkripte an den jeweiligen Anbieter übermittelt.
+   * Lange Protokolle gehen in mehreren Anfragen an den gewählten Assistenten, je Auswertung bis zu etwa 200.000 Zeichen.
    * Der autonome Türassistent sendet Sprache und Antworten an die gewählte Assist-Pipeline. Es gelten dieselben Regeln für lokale und Cloud-Dienste.
 5. **Benachrichtigungen & Echo-Ansagen:**
    * **Mobile Push:** Übermittlung von Benachrichtigungstexten (und ggf. signierten Snapshot-Pfaden) über die Home Assistant Companion App (Apple APNs / Google FCM).

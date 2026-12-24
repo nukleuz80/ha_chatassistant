@@ -5,6 +5,20 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-beta.4] - 2026-12-24
+
+**Please restart Home Assistant after the update.** Then reload any open dashboards once.
+
+### ✨ New
+- **Search your transcripts:** The search under **Transcripts** now also finds what was said. It shows the passage and opens the transcript there. You only find transcripts you are allowed to open.
+
+### 🔧 Changed
+- **Long conversations are evaluated completely:** Until now, the middle of long conversations was left out. The AI assistant now works through them in parts and merges the results. If something is still missing, it says so above the result. This takes longer and needs more AI requests. With a cloud assistant, the whole text goes to its provider.
+- **Texts in the language of Home Assistant:** Preset push replies and announcements, Telegram buttons and error messages appear in English unless Home Assistant is set to German. Your own texts stay as they are.
+- **Only for languages other than German:** Android phones get new notification channels, so set their sound and importance again once. AI summaries appear in English. After changing the language, reload the integration.
+
+---
+
 ## [1.0.0] - 2026-12-24
 
 **Please restart Home Assistant after the update.** Then reload any open dashboards once.

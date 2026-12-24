@@ -5,6 +5,20 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-beta.4] - 2026-12-24
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.
+
+### ✨ Neu
+- **Protokolle durchsuchen:** Die Suche unter **Protokolle** findet jetzt auch, was gesagt wurde. Sie zeigt die Stelle und öffnet das Protokoll dort. Jeder findet nur Protokolle, die er auch öffnen darf.
+
+### 🔧 Geändert
+- **Lange Gespräche ganz auswerten:** Bisher fehlte bei langen Gesprächen die Mitte. Jetzt wertet der KI-Assistent sie in Abschnitten aus und führt die Ergebnisse zusammen. Fehlt trotzdem etwas, steht es über dem Ergebnis. Das dauert länger und braucht mehr KI-Anfragen. Bei einem Cloud-Assistenten geht der ganze Text an dessen Anbieter.
+- **Texte in der Sprache von Home Assistant:** Vorgaben für Push-Antworten und Ansagen, Telegram-Knöpfe und Fehlermeldungen erscheinen auf Englisch, wenn Home Assistant nicht auf Deutsch steht. Eigene Texte bleiben unverändert.
+- **Nur bei anderen Sprachen als Deutsch:** Auf Android-Handys entstehen neue Benachrichtigungskanäle, stelle Ton und Wichtigkeit dort einmal neu ein. KI-Zusammenfassungen erscheinen auf Englisch. Hast du die Sprache gewechselt, lade die Integration neu.
+
+---
+
 ## [1.0.0] - 2026-12-24
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.
