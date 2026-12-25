@@ -655,3 +655,68 @@ test('arrival check editor saves both parents and one local time per weekday for
   watch.controller.room = { readOnly: true };
   assert.equal(watch.bubble(notice, false).children.length, 0);
 });
+
+for (const [tab, entry] of [
+  ['school', { start: '08:00', end: '13:00' }],
+  ['reminders', { name: 'Homework', start: '16:00' }],
+]) {
+  test(`only the editor offers day presets, not the list row / ${tab}`, () => {
+    class Node {
+      constructor(tag) { Object.assign(this, { tag, dataset: {}, attributes: {}, listeners: {}, children: [], own: '' }); }
+      append(...items) { this.children.push(...items); }
+      replaceChildren(...items) { this.children = items; }
+      get textContent() { return this.own + this.children.map((item) => item.textContent ?? item).join(''); }
+      set textContent(text) { this.own = text; this.children = []; }
+      setAttribute(name, value) { this.attributes[name] = value; }
+      toggleAttribute() {}
+      addEventListener(name, listener) { this.listeners[name] = listener; }
+      all(match) {
+        return this.children.filter((item) => item instanceof Node)
+          .flatMap((item) => [...(match(item) ? [item] : []), ...item.all(match)]);
+      }
+      querySelectorAll(selector) {
+        assert.ok(['button', 'input[type=checkbox]'].includes(selector));
+        return this.all((item) => (selector === 'button' ? item.tag === 'button' : item.type === 'checkbox'));
+      }
+      querySelector() { return null; }
+    }
+    const code = readFileSync(require.resolve('../custom_components/chatassistant/cards/xplora-chat.js'), 'utf8');
+    let Watch;
+    runInNewContext(code.replace(/^export /gm, '').replaceAll('import.meta.url', '"http://example.test/"'), {
+      customElements: { get: () => false, define: (_, element) => { Watch = element; } },
+      HTMLElement: class {}, document: { createElement: (tag) => new Node(tag) },
+    });
+    const list = new Node('div');
+    const status = new Node('p');
+    const panel = { querySelector: (selector) => (selector === '.school-times' ? list : status) };
+    const watch = Object.assign(Object.create(Watch.prototype), {
+      locale: 'en',
+      texts: { presetEveryDay: 'Every day', presetWeekdays: 'Weekdays', presetWeekend: 'Weekend' },
+      tabPanels: new Map([[tab, [null, panel]]]),
+      scheduleView: {
+        tab, draft: null, loading: false,
+        data: { can_control: true, can_edit: true, schedules: [
+          { ...entry, id: 'one', enabled: true, week: '0100000' },
+          { ...entry, id: 'two', enabled: true, week: '0010000' },
+        ] },
+      },
+    });
+    const byClass = (root, name) => root.all((item) => item.className === name);
+    const action = (name) => list.querySelectorAll('button').find((item) => item.dataset.scheduleAction === name);
+
+    watch.renderSchedules();
+    assert.equal(byClass(list, 'schedule-presets').length, 0);
+    assert.match(action('toggle:one').attributes['aria-label'], / · Mon$/);
+
+    action('edit:one').listeners.click();
+    const editors = byClass(list, 'schedule-editor');
+    assert.equal(editors.length, 1);
+    assert.equal(byClass(list, 'schedule-presets').length, 1);
+    const [presets] = byClass(editors[0], 'schedule-presets');
+    assert.deepEqual(presets.children.map((item) => item.textContent), ['Every day', 'Weekdays', 'Weekend']);
+    presets.children[2].listeners.click();
+    assert.deepEqual([...watch.scheduleView.draft.weekdays], ['sat', 'sun']);
+    assert.deepEqual(editors[0].querySelectorAll('input[type=checkbox]')
+      .filter((item) => item.checked).map((item) => item.value), ['sat', 'sun']);
+  });
+}
