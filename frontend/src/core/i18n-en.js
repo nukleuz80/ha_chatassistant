@@ -1,5 +1,5 @@
 // English texts for caT() (v2.61.9); generated, keep keys identical to the German source.
-function caEnTexts() {
+export function caEnTexts() {
   return {
     'Baby': 'Baby',
     'Hund': 'Dog',

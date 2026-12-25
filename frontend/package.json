@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "Marks frontend/ as ES modules. There are no packages to install.",
+  "type": "module"
+}

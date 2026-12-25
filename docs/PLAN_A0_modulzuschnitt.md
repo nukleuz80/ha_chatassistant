@@ -2,7 +2,7 @@
 
 Stand: 25.12.2026, gemessen an der Karte von beta mit 37 439 Zeilen. Gehört zu `PLAN_marktreife_messenger.md`, Abschnitt 5. Die erste Fassung vom 07.12.2026 kannte Babyphone und Klingelseite noch nicht.
 
-Der Umbau läuft auf dem Zweig `umbau/karte`. **Schritt 1 ist gebaut:** Die Karte liegt in 122 Quelldateien unter `frontend/src/`. Die Arbeitsweise beschreibt [CARD_SOURCES.md](CARD_SOURCES.md).
+Der Umbau läuft auf dem Zweig `umbau/karte`. **Die Schritte 1 und 2 sind gebaut:** Die Karte liegt in 127 Quelldateien unter `frontend/src/`, sechs davon sind echte Module. Die Arbeitsweise beschreibt [CARD_SOURCES.md](CARD_SOURCES.md).
 
 ## 1. Warum
 
@@ -24,7 +24,7 @@ Die Teile stehen in `frontend/src/parts.txt` in der Reihenfolge, in der sie zusa
 | Ordner | Zeilen | Dateien | Inhalt |
 | :--- | ---: | ---: | :--- |
 | `header.js` | 17 | 1 | Kopfkommentar, Version, Adressen |
-| `core/` | 3 778 | 16 | Sprache, englische Tabelle (2 136), Versionsvergleich, Konstanten, Klingelstatus, Chat-Bausteine, Foto und QR, Fehlerbericht, Speicher, Rechte, Station, signierte Adressen, Ungelesen-Zähler der Seitenleiste, Berechnung der Statistik |
+| `core/` | 3 778 | 21 | Sprache, englische Tabelle (2 136), Versionsvergleich, Konstanten, Klingelstatus, Chat-Bausteine, Foto und QR, Fehlerbericht, Speicher, Rechte, Station, signierte Adressen, Ungelesen-Zähler der Seitenleiste, Berechnung der Statistik |
 | `ui/` | 505 | 3 | gemeinsame Styles, Bytes und Base64, Toast und Dialoge |
 | `crypto/` | 163 | 1 | Verschlüsselung im Anruf-Chat |
 | `audio/` | 510 | 3 | Sprachnachricht, Klingeltöne, Gerätewahl mit Mikrofontest |
@@ -46,7 +46,7 @@ Die Teile stehen in `frontend/src/parts.txt` in der Reihenfolge, in der sie zusa
 
 ## 4. Echte Module: Braucht es esbuild?
 
-**Empfehlung: nein.** Das eigene Skript reicht, wenn es beim Zusammensetzen die Zeilen mit `import` weglässt und `export` am Zeilenanfang entfernt. Alle Namen der Karte liegen schon heute in einem gemeinsamen Bereich und sind eindeutig.
+**Entschieden am 25.12.2026: nein.** Das eigene Skript lässt beim Zusammensetzen die Zeilen mit `import` und das Wort `export` weg. Alle Namen der Karte liegen schon heute in einem gemeinsamen Bereich und sind eindeutig.
 
 | | eigenes Skript | esbuild |
 | :--- | :--- | :--- |
@@ -54,15 +54,11 @@ Die Teile stehen in `frontend/src/parts.txt` in der Reihenfolge, in der sie zusa
 | Node-Tests | laufen weiter | Versuch vom 25.12.: 203 von 216 gemeldeten Tests scheitern. esbuild schreibt etwa `var X = class` statt `class X` und lässt die meisten Kommentare weg |
 | Prüfung in der CI | ohne `npm install` | braucht `npm install`, also eine Änderung an `ci.yml` |
 | Fixes aus beta übernehmen | Zeilen passen zueinander | die Karte sieht überall anders aus |
-| Findet fehlende Importe | nein, dafür braucht es einen eigenen Test | ja, zum Teil |
+| Findet fehlende Importe | ja, mit eigener Prüfung und bekannten Grenzen | ja, zum Teil |
 
 esbuild lohnt sich erst, wenn wir fremde Pakete einbinden oder die Karte verkleinern wollen. Dann müssen vorher die Tests, die den Quelltext lesen, auf Importe umgestellt sein.
 
-**Was das Skript für Module zusätzlich können muss:**
-
-- `import` nur in fester Schreibweise am Dateianfang erlauben, ohne Umbenennen (`as`) und ohne `export default`. Alles andere bricht den Bau ab.
-- `split` muss die weggelassenen Zeilen behalten, also Importe und `export` der Quelldatei wieder einsetzen.
-- Ein Test prüft, dass jeder benutzte Name importiert ist und kein Name doppelt vorkommt.
+**So arbeitet das Skript (Schritt 2):** Erlaubt ist je eine feste Schreibweise für `import` und `export`, alles andere bricht den Bau mit Datei und Zeile ab. `split` setzt beides wieder ein. Fehlende, überflüssige und doppelte Namen werden gemeldet. Die Regeln und die Grenzen dieser Prüfung stehen in [CARD_SOURCES.md](CARD_SOURCES.md).
 
 **So zerfallen die drei großen Klassen:** Jeder Bereich wird eine kleine Klasse mit unveränderten Methoden. Ein Helfer überträgt sie:
 
@@ -116,7 +112,7 @@ Zuerst die Teile ohne Abhängigkeiten, zuletzt die Karte selbst. Jede Zeile ist 
 | Schritt | Inhalt | Risiko |
 | :- | :--- | :- |
 | 1 | Quelldateien, Skript, Gleichstand-Test ✅ | klein |
-| 2 | Skript versteht `import`/`export`, Test für fehlende Importe; als Erstes `core/i18n`, `core/i18n-en`, `core/version`, `core/statistics` | klein |
+| 2 | Skript versteht `import`/`export`, Test für fehlende Importe; als Erstes `core/i18n`, `core/i18n-en`, `core/version`, `core/statistics`, dazu `core/escape` und `core/escape-map`, weil `core/version` sie braucht ✅ | klein |
 | 3 | übriges `core/`, `ui/`, `crypto/`, `audio/` | klein |
 | 4 | `transcription/`, `signaling/`, `webrtc/` | mittel |
 | 5 | `phone/`, `overlay/`, `camera/`, `runtime/` | mittel |
@@ -128,8 +124,6 @@ Zuerst die Teile ohne Abhängigkeiten, zuletzt die Karte selbst. Jede Zeile ist 
 | 11 | Backend: Rest von E1e und E1g | mittel |
 
 Die Schritte 4 bis 6 und 9 brauchen je einen Gerätetest durch Jan: Anruf zwischen zwei Geräten, Festnetz, Konferenz, Babyphone.
-
-**Schritt 2 zuerst klein halten:** Er zeigt an vier einfachen Dateien, ob der Weg ohne esbuild trägt. Klappt das nicht, ist bis dahin nichts verloren.
 
 ## 8. Risiken und Gegenmittel
 

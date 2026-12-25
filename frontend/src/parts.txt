@@ -5,8 +5,13 @@ core/version.js
 core/constants.js
 core/doorbell-status.js
 core/chat-format.js
-core/photo-qr.js
+core/photo.js
+core/escape-map.js
+core/automation-starters.js
+core/codes-qr.js
 core/helpers.js
+core/escape.js
+core/image.js
 ui/styles.js
 ui/bytes.js
 crypto/e2ee.js
