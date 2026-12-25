@@ -717,7 +717,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Idee** | Babyphone: weitere Motive für den Bildschirmschoner, Vorschlag: Nachtzug, Nordlicht mit Eisbären, Schlafende Dinos, Baumhaus im Regen, Meeresschildkröte, Laternenfest (Jan 24.12.) | Karte | ✅ Erledigt `v1.1.0-beta.5` |
 | **P1 – Fehler** | Babyphone: Elterngerät hält den Bildschirm nicht an, im Ruhezustand können Ton und Bild abbrechen; Live-Ansicht hält wach und meldet sich als Medienwiedergabe an (Jan 24.12.) | Karte | ✅ Erledigt `v1.1.0-beta.9` |
 | **P2 – Idee** | Babyphone: Nachtlicht und Raumklima am Elterngerät: Lampe mit Timer schalten, Temperatur und Luftfeuchte sehen, auch im Bildschirmschoner, Meldung bei zu warm, zu kalt oder zu trocken (Jan 23./24.12.) | Karte + Integration | ✅ Erledigt `v1.1.0-rc.6` |
-| **P2 – Idee** | Babyphone: Livebild am Elterngerät vergrößern, verschieben und als Foto speichern (Jan 24.12.) | Karte | 🔎 Im PR |
+| **P2 – Idee** | Babyphone: Livebild am Elterngerät vergrößern, verschieben und als Foto speichern (Jan 24.12.) | Karte | ✅ Erledigt `v1.1.0-rc.9` |
 | **P3 – Idee** | Babyphone: Philips Avent als Quelle der Babyphone-App über die Integration ha-local-babyphone, erst testen (Jan 24.12.) | App | 💡 Idee |
 | **P2 – Idee** | Kindertelefon: große Fotos freigegebener Personen, ein Tipp ruft an; ist niemand da, antwortet eine aufgenommene Begrüßung (Jan 24.12.) | Karte + Integration | 💡 Idee |
 | **P2 – Idee** | Babyphone: zweite Runde Schlaflieder, Klänge und Motive für den Bildschirmschoner (Jan 24.12.) | Karte | ✅ Erledigt `v1.1.0-rc.1` |
@@ -726,31 +726,31 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Fix** | Telefon: Nach dem Erneuern der Zugangsdaten lädt die Integration zweimal neu, einmal reicht (unschädlich, macht aber `test_ami_reauth_checks_secret_against_server` wackelig; 24.12.) | Integration | ✅ Erledigt `v1.1.0-beta.5` |
 | **P3 – Fix** | Für das nächste stabile 1.0.x vormerken: nach erneuter Anmeldung nur einmal neu laden (#594 nach main übernehmen; 24.12.) | Integration | ✅ Erledigt `v1.0.1` |
 | **P2 – Funktion** | Volltextsuche im Reiter „Protokolle“: findet auch Gesagtes, zeigt die Fundstelle und öffnet das Protokoll dort; jeder nur eigene Protokolle (Jan 24.12.) | Integration + Karte | ✅ Erledigt `v1.1.0-beta.4` |
-| **P2 – Fix** | QR-Klingel: Verpasst ein Gerät das Ende eines Klingelns, hört es nach der Klingelzeit von selbst auf und nach dem Wiederverbinden sofort (25.12.) | Karte/Integration | 🔎 Im PR |
-| **P2 – Fix** | Türklingel mit `event`-Entität: Klingelt nicht mehr, wenn die Entität von „nicht verfügbar“ zurückkommt oder sich nur ein Attribut ändert (25.12.) | Integration | 🔎 Im PR |
-| **P3 – Fix** | Türklingel einrichten: Bei einer Taste mit mehreren Ereignisarten ist wählbar, bei welcher es klingelt (25.12.) | Karte/Integration | 🔎 Im PR |
+| **P2 – Fix** | QR-Klingel: Verpasst ein Gerät das Ende eines Klingelns, hört es nach der Klingelzeit von selbst auf und nach dem Wiederverbinden sofort (25.12.) | Karte/Integration | ✅ Erledigt `v1.1.0-rc.9` |
+| **P2 – Fix** | Türklingel mit `event`-Entität: Klingelt nicht mehr, wenn die Entität von „nicht verfügbar“ zurückkommt oder sich nur ein Attribut ändert (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
+| **P3 – Fix** | Türklingel einrichten: Bei einer Taste mit mehreren Ereignisarten ist wählbar, bei welcher es klingelt (25.12.) | Karte/Integration | ✅ Erledigt `v1.1.0-rc.9` |
 | **P1 – Start** | Aufnahme in den Marketplace: Kategorien im Manifest, Hassfest verpflichtend, Lizenz auf main, HACS-Prüfung ohne Ausnahme, stabiles Release, Antrag bei hacs/default (Jan 24.12.) | Repo | 🔵 In Arbeit |
 | **P1 – Datenschutz** | Abgelaufene Türnachrichten und Anruf-Medien löschen sich nach 24 Stunden von selbst, nicht erst beim nächsten Speichern | Integration | ✅ Erledigt `v1.0.0` |
 | **P2 – Sprache** | Vorgegebene Push-Antworten, Ansagen, Telegram-Knöpfe und weitere Backend-Texte auf Englisch, wenn Home Assistant nicht auf Deutsch steht (Jan 24.12.) | Integration | ✅ Erledigt `v1.1.0-beta.4` |
 | **P2 – Funktion** | Lange Gespräche ganz auswerten: Abschnitte einzeln auswerten und zusammenführen, statt die Mitte wegzulassen; fehlt etwas, steht es über dem Ergebnis (Jan 24.12.) | Integration + Karte | ✅ Erledigt `v1.1.0-beta.4` |
-| **P3 – Idee** | Eigene Stichworte im Gespräch: tippen, die KI-Zusammenfassung greift sie auf; sichtbar nur für den Verfasser (Yogurt-Recherche 24.12.) | Integration + Karte | 🔎 Im PR |
+| **P3 – Idee** | Eigene Stichworte im Gespräch: tippen, die KI-Zusammenfassung greift sie auf; sichtbar nur für den Verfasser (Yogurt-Recherche 24.12.) | Integration + Karte | ✅ Erledigt `v1.1.0-rc.9` |
 | **P2 – Repo** | Tests, die nie in der CI laufen: `tests/test_release_verification.py`, `addon/babyphone/test_server.py`, `tools/test_eufy_talkback_probe.py`, `tools/test_eufy_dialog_lab.py` (braucht ffmpeg) und alle Browser-Tests `tests/ui/*.test.mjs`. In die CI aufnehmen, sobald das Workflow-Recht da ist (25.12.) | CI | ⏳ Offen |
-| **P3 – Repo** | `npm test` startet auch die fünf Browser-Tests des Babyphones (25.12.) | Tests | 🔎 Im PR |
+| **P3 – Repo** | `npm test` startet auch die fünf Browser-Tests des Babyphones (25.12.) | Tests | ✅ Erledigt `v1.1.0-rc.9` |
 | **P3 – Fix** | WhatsApp: Ein Anruf mit interner Kennung (`@lid`) zeigt eine Ziffernfolge statt Name oder „Unbekannt“ (25.12.) | Integration | ⏳ Offen |
 | **P3 – Idee** | Wörterliste für Namen und Begriffe, damit die KI-Auswertung falsch verstandene Namen richtig schreibt; die Mitschrift selbst bleibt unverändert (Yogurt-Recherche 24.12.) | Integration | ✅ Erledigt `v1.1.0-rc.5` |
 | **P3 – Fix** | Einstellungen → Freunde & Remote am Handy: Überschrift „Deine Adressen“ braucht Abstand zum Kasten darunter (25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.6` |
 | **P1 – Fix** | Babyphone: Bildschirmschoner schließt sich beim Start der Einschlafmusik sofort wieder (Jan 25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.7` |
 | **P1 – Idee** | Schutzengel fürs Telefon der Eltern: Unbekannte Anrufer landen vor dem Klingeln beim Assistenten, die Familie liest im anderen Haus live mit und tippt Durchstellen, Übernehmen oder Auflegen. Schutz vor Schockanrufen und Enkeltrick. Baut auf dem Telefon-Türsteher (#438) auf, zuerst Konzept mit Rechtslage (Jan 25.12.) | Integration + Karte + Telefon-App | 💡 Idee |
 | **P1 – Fix** | Babyphone-Bildschirmschoner: Raumklima überdeckt den Liedtitel. Titel steht jetzt immer darunter, in allen Motiven, hoch und quer (Jan 25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.8` |
-| **P2 – Fix** | Erlaubte Bereiche: Eingeschränkte Benutzer steuern mit den Diensten `call`, `set_presence`, `set_dnd` und `set_quiet` nur noch eigene Stationen (25.12.) | Integration | 🔎 Im PR |
-| **P2 – Fix** | Türklingel mit Klingelknopf in der Karte: Der Türöffner prüft jetzt auch auf dem Server, ob gerade geklingelt wurde und von welchem Gerät (25.12.) | Integration | 🔎 Im PR |
+| **P2 – Fix** | Erlaubte Bereiche: Eingeschränkte Benutzer steuern mit den Diensten `call`, `set_presence`, `set_dnd` und `set_quiet` nur noch eigene Stationen (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
+| **P2 – Fix** | Türklingel mit Klingelknopf in der Karte: Der Türöffner prüft jetzt auch auf dem Server, ob gerade geklingelt wurde und von welchem Gerät (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
 | **P2 – Funktion** | Babyphone-Nachtlicht: Helligkeit und Restzeit mit Balken im Bildschirmschoner und am Elterngerät, Lampe und Timer auch im Kinderzimmer schalten, mit Timer sanft ausblenden (Jan 25.12.) | Karte + Integration | ✅ Erledigt `v1.1.0-rc.8` |
-| **P2 – Fix** | Babyphone-Nachtlicht: Ist die Lampe beim Ende des Timers nicht erreichbar, geht sie aus, sobald sie wieder da ist, auch Stunden später und nach einem Neustart (Jan 25.12.) | Integration | 🔎 Im PR |
-| **P3 – Funktion** | Sensor „Nachtlicht aus um“ mit dem Ende des Nachtlicht-Timers, ab Werk deaktiviert (Jan 25.12.) | Integration | 🔎 Im PR |
-| **P1 – Idee** | Eigene Messenger-Konten je Benutzer: Jeder verbindet sein eigenes WhatsApp, Signal, Telegram, Matrix oder Discord und sieht nur seine Chats. Festnetz und Xplora bleiben gemeinsam. Zuerst Konzept (Jan 25.12.) | Integration + Karte + Apps | 🔎 Im PR |
-| **P3 – Fix** | Signal: Ist keine Nummer eingetragen, nimmt die Integration das erste Konto der Signal-App. Bei mehreren Konten die Nummer fest zuordnen, Voraussetzung für eigene Konten je Benutzer (25.12.) | Integration | 🔎 Im PR |
-| **P2 – Fix** | Neuladen der Integration, während ein Messenger-Anruf klingelt: Karten und Automationen erfahren jetzt, dass er vorbei ist (25.12.) | Integration | 🔎 Im PR |
-| **P2 – Fix** | Telefon-Türsteher: Wird die Integration während einer Nachricht neu geladen, kommt die Push-Meldung trotzdem, mit dem schon erkannten Text (25.12.) | Integration | 🔎 Im PR |
-| **P3 – Fix** | QR-Klingel: Ist die Station im Gespräch länger als 30 Sekunden weg oder ihre Seite neu geladen, endet der Besuch und die Tür ist wieder frei (25.12.) | Integration | 🔎 Im PR |
-| **P3 – Fix** | Wandtablet: Kehrt auch nach dem Neuladen der Integration zur vorherigen Seite zurück (25.12.) | Integration | 🔎 Im PR |
-| **P3 – Fix** | Festnetz: Beim Neuladen während des Klingelns verschwindet die Anruf-Meldung vom Handy, dafür kommt die zum verpassten Anruf (25.12.) | Integration | 🔎 Im PR |
+| **P2 – Fix** | Babyphone-Nachtlicht: Ist die Lampe beim Ende des Timers nicht erreichbar, geht sie aus, sobald sie wieder da ist, auch Stunden später und nach einem Neustart (Jan 25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
+| **P3 – Funktion** | Sensor „Nachtlicht aus um“ mit dem Ende des Nachtlicht-Timers, ab Werk deaktiviert (Jan 25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
+| **P1 – Idee** | Eigene Messenger-Konten je Benutzer: Jeder verbindet sein eigenes WhatsApp, Signal, Telegram, Matrix oder Discord und sieht nur seine Chats. Festnetz und Xplora bleiben gemeinsam. Konzept fertig: docs/KONZEPT_messenger_konten.md (Jan 25.12.) | Integration + Karte + Apps | 💡 Idee |
+| **P3 – Fix** | Signal: Ist keine Nummer eingetragen, nimmt die Integration das erste Konto der Signal-App. Bei mehreren Konten die Nummer fest zuordnen, Voraussetzung für eigene Konten je Benutzer (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
+| **P2 – Fix** | Neuladen der Integration, während ein Messenger-Anruf klingelt: Karten und Automationen erfahren jetzt, dass er vorbei ist (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
+| **P2 – Fix** | Telefon-Türsteher: Wird die Integration während einer Nachricht neu geladen, kommt die Push-Meldung trotzdem, mit dem schon erkannten Text (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
+| **P3 – Fix** | QR-Klingel: Ist die Station im Gespräch länger als 30 Sekunden weg oder ihre Seite neu geladen, endet der Besuch und die Tür ist wieder frei (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
+| **P3 – Fix** | Wandtablet: Kehrt auch nach dem Neuladen der Integration zur vorherigen Seite zurück (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
+| **P3 – Fix** | Festnetz: Beim Neuladen während des Klingelns verschwindet die Anruf-Meldung vom Handy, dafür kommt die zum verpassten Anruf (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |

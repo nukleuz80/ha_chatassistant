@@ -5,6 +5,31 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.9] - 2026-12-25
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ⚠️ Das ändert sich
+- **Türöffner:** Hat eine Türklingel den Klingelknopf in der Karte, öffnet die Karte die Tür nur noch bis etwa 3 Minuten nach dem Klingeln, bei laufendem Türassistenten auch länger. Von dem Gerät, auf dem geklingelt wurde, geht es gar nicht. Für Öffner-Skripte im Klingelfenster gilt die Grenze nicht. Das Schloss in Home Assistant selbst bleibt unverändert.
+- **Signal:** ChatAssistant merkt sich dein Konto und wechselt nie von selbst auf ein anderes. Hat deine Signal-App mehrere Konten und ist keine Nummer eingetragen, wählst du nach dem Update einmal aus, welches gelten soll. Nach dem Trennen am Handy koppelst du neu über **Konfigurieren → Signal → Mit Handy koppeln**.
+- **Erlaubte Bereiche:** Eingeschränkte Benutzer steuern mit den Aktionen `call`, `set_presence`, `set_dnd` und `set_quiet` nur noch ihre eigenen Geräte. Automationen laufen wie bisher.
+
+### ✨ Neu
+- **Babyphone, Livebild:** Vergrößere das Bild am Elterngerät mit zwei Fingern, Doppeltipp oder Lupe bis fünffach, verschiebe es und speichere den Ausschnitt als Foto. Das Foto entsteht nur auf deinem Gerät.
+- **Eigene Stichworte im Gespräch:** Notiere im Protokollfenster oder beim Telefonieren Stichworte. Wertest du das Protokoll mit der KI aus, achtet sie besonders darauf. Die Stichworte siehst nur du, sie bleiben auf diesem Gerät. Beim Auswerten gehen sie an den gewählten KI-Assistenten.
+- **Sensor „Nachtlicht aus um“** mit dem Ende des Nachtlicht-Timers, ab Werk ausgeschaltet.
+- **Türklingel einrichten:** Meldet eine Taste mehrere Ereignisarten, wählst du aus, bei welcher es klingelt.
+
+### 🐛 Behoben
+- **Babyphone, Nachtlicht:** Ist die Lampe beim Ende des Timers nicht erreichbar, geht sie aus, sobald sie wieder da ist, bis zu 12 Stunden später und auch nach einem Neustart.
+- **Türklingel:** Es klingelt nicht mehr, nur weil eine `event`-Entität nach einem Ausfall zurückkommt oder sich ein Attribut ändert.
+- **QR-Klingel:** Der Ton hört nach der Klingelzeit auch dann auf, wenn die Verbindung abgerissen ist. Lädst du die Seite während des Gesprächs neu, ist die Tür gleich wieder frei.
+- **Einstellungen speichern während eines Anrufs:** Automationen und Karten erfahren jetzt, dass ein Messenger-Anruf vorbei ist. Der Telefon-Türsteher schickt seine Meldung trotzdem, verpasste Festnetzanrufe werden gemeldet, und das Wandtablet kehrt zur vorherigen Seite zurück.
+- **Signal einrichten:** „Neue Nummer registrieren (Code per Anruf)“ ist wieder auswählbar.
+- **Dialoge:** Esc schließt nur noch das oberste Fenster, nicht auch das dahinter.
+
+---
+
 ## [1.1.0-rc.8] - 2026-12-25
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

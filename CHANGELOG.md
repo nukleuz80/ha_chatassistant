@@ -5,6 +5,31 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.9] - 2026-12-25
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### ⚠️ What changes
+- **Door opener:** If a doorbell has the ring button in the card, the card only opens the door until about 3 minutes after a ring, or longer while the door assistant is talking. The device that rang can never open it. The limit does not apply to opener scripts in the ring window. The lock in Home Assistant itself is unchanged.
+- **Signal:** ChatAssistant remembers your account and never switches to another one by itself. If your Signal app has several accounts and no number is configured, choose the one to use once after the update. After unlinking on the phone, link again under **Configure → Signal → Link to phone**.
+- **Allowed areas:** With the actions `call`, `set_presence`, `set_dnd` and `set_quiet`, restricted users now only control their own devices. Automations work as before.
+
+### ✨ New
+- **Baby monitor, live picture:** Enlarge the picture on the parent device up to five times with two fingers, a double tap or the magnifier, move it and save the visible part as a photo. The photo is created on your device only.
+- **Own keywords during a call:** Note keywords in the transcript window or during a phone call. When you evaluate the transcript with the AI, it pays special attention to them. Only you see the keywords, and they stay on this device. When you run the evaluation, they go to the selected AI assistant.
+- **Sensor “Night light off at”** with the end of the night light timer, disabled by default.
+- **Set up doorbell:** If a button reports several kinds of events, you choose which one rings.
+
+### 🐛 Fixed
+- **Baby monitor, night light:** If the lamp cannot be reached when the timer ends, it goes off as soon as it is back, up to 12 hours later and also after a restart.
+- **Doorbell:** It no longer rings just because an `event` entity returns after an outage or an attribute changes.
+- **QR doorbell:** The sound stops after the ring time even if the connection was lost. If you reload the page during the conversation, the door is free again at once.
+- **Saving settings during a call:** Automations and cards now learn that a messenger call is over. The phone doorman still sends its message, missed landline calls are reported, and the wall tablet returns to the previous page.
+- **Set up Signal:** “Register new number (code by call)” can be selected again.
+- **Dialogs:** Esc only closes the topmost window, not the one behind it as well.
+
+---
+
 ## [1.1.0-rc.8] - 2026-12-25
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
