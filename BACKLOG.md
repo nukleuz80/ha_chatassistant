@@ -594,7 +594,8 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – UI** | Tidy up camera/doorbell view into groups (#469) | Card | ✅ Done `v1.0.0-rc.18` |
 | **P3 – Idea** | Layout templates for ChatAssistant (scope open) | Card | 💡 Idea |
 | **P3 – Idea** | Grandparents network: make help/smoke alerts loud at the receiver (critical push, Echo announcement) instead of only an HA notification (follow-up #476, #500) | Integration | ✅ Done `v1.0.0-rc.22` |
-| **P2 – Idea** | Connected homes share entities with each other (read/control, mirror entities); plan: docs/PLAN_entitaeten_teilen.md; after 1.0.0 | Integration + Card | 💡 Idea |
+| **P2 – Feature** | Connected homes share selected entities with each other, view only at first; concept (German): docs/PLAN_entitaeten_teilen.md; target 1.2.0 | Integration | 🔵 In progress |
+| **P2 – Idea** | Holiday cover for friends: the neighbor sees water sensors, windows, temperature and soil moisture, sharing ends by itself on the chosen day; later also control lights, covers and irrigation; builds on entity sharing (Jan 12/25) | Integration | 💡 Idea |
 | **P3 – Idea** | File transfer between two HA instances while connected (see PLAN_entitaeten_teilen.md) | Integration + Card | 💡 Idea |
 | **P3 – Idea** | Android and iPhone app for non-HA users (PWA based on the room first, native wrapper with push later) | App | 💡 Idea |
 | **P3 – Tech** | House announcement: phone lookup reads Mobile App internals (hass.data["mobile_app"]) – check on HA updates, look for a public API | Integration | 📋 Planned |
