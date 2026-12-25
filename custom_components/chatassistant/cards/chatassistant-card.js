@@ -11491,7 +11491,10 @@ class CaBabyScreensaver {
     };
     this.loadScenes();
     this.start.onclick = () => this.show(true);
-    this.sky.onclick = () => this.toolbar(this.controls.hidden);
+    this.sky.onclick = () => {
+      this.wakeAudio(); // iOS only resumes audio inside a tap
+      this.toolbar(this.controls.hidden);
+    };
     d.querySelector('[data-back]').onclick = () => this.hide();
     d.querySelector('[data-stop]').onclick = () => d.close();
     const brightness = this.controls.querySelector('[data-brightness]');
@@ -11685,10 +11688,18 @@ class CaBabyScreensaver {
   }
 
   setRunning(running) {
-    // Keep the manual activation prompt visible if detection is suspended.
+    clearTimeout(this.interrupted);
     this.start.disabled = !running;
-    if (!running && this.showing) this.hide();
-    else this.schedule();
+    if (running || !this.showing) return this.schedule();
+    // Starting music interrupts the audio for a moment on some devices.
+    // Only a lasting pause uncovers the prompt for the manual activation.
+    this.wakeAudio();
+    this.interrupted = setTimeout(() => { if (this.showing) this.hide(); }, 5000);
+  }
+
+  wakeAudio() {
+    const { context } = this.session;
+    if (context.state !== 'running') void context.resume?.().catch(() => { /* still paused */ });
   }
 
   schedule(chosen = false) {
@@ -11758,6 +11769,7 @@ class CaBabyScreensaver {
   close(preserve) {
     this.closed = true;
     clearTimeout(this.timer);
+    clearTimeout(this.interrupted);
     clearInterval(this.titles);
     this.showing = false;
     this.endScene?.();
