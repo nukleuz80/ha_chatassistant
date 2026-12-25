@@ -48,7 +48,7 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util, slugify
 
 from .announce import async_announce
-from .const import CARD_DASHBOARD_PATH, DOMAIN
+from .const import CARD_DASHBOARD_PATH, DOMAIN, SIGNAL_BABY_MUSIC
 from .dashboard_setup import async_card_path
 from .family_alerts import critical_push_data
 from .message_stats import BabyphoneStats, MonitorUsage
@@ -1793,6 +1793,7 @@ class Babyphones:
                 session.music_at = monotonic()
                 for peer in session.viewers:
                     self._send_music_state(session, source, peer)
+                async_dispatcher_send(self.manager.hass, SIGNAL_BABY_MUSIC)
             return True
 
         viewer = session.viewers.get(sender)
@@ -1814,22 +1815,57 @@ class Babyphones:
         if len(times) == times.maxlen and now - times[0] < 1:
             return False
         times.append(now)
-        data: dict[str, Any] = {"command": command}
+        value = {
+            key: msg[key]
+            for key in ("volume", "sound", "minutes", "scene")
+            if key in msg
+        }
+        self._send_music_command(session, source, sender, command, **value)
+        return True
+
+    def _send_music_command(
+        self, session: Monitor, source: str, peer: str, command: str, **value: Any
+    ) -> None:
         if command == "volume":
             bounds = session.music_state or {}
-            data["volume"] = min(
+            value["volume"] = min(
                 bounds.get("volume_max", 100),
-                max(bounds.get("volume_min", 1), msg["volume"]),
+                max(bounds.get("volume_min", 1), value["volume"]),
             )
-        elif command == "source":
-            data["sound"] = msg["sound"]
-        elif command == "timer":
-            data["minutes"] = msg["minutes"]
-        elif command == "scene":
-            data["scene"] = msg["scene"]
         self.send(
-            session, source, "music_command", peer=sender, token=session.token, **data
+            session,
+            source,
+            "music_command",
+            peer=peer,
+            token=session.token,
+            command=command,
+            **value,
         )
+
+    def music_source(self) -> str | None:
+        """The nursery that entities show and control: one that plays, else the first."""
+        ready = [
+            source
+            for source, session in self.sessions.items()
+            if session.ready and session.music_state
+        ]
+        playing = (
+            source
+            for source in ready
+            if (state := self.sessions[source].music_state) and state["playing"]
+        )
+        return next(playing, next(iter(ready), None))
+
+    def control_music(self, command: str, **value: Any) -> bool:
+        """Pass a command from Home Assistant on, if a nursery can receive it."""
+        source = self.music_source()
+        if source is None:
+            return False
+        session = self.sessions[source]
+        if not self._owner(session, source, connected=True):
+            return False
+        # No viewer sent this, so there is no station to name.
+        self._send_music_command(session, source, "", command, **value)
         return True
 
     async def music(self, connection: ActiveConnection, msg: dict[str, Any]) -> bool:

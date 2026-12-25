@@ -52,6 +52,7 @@ SIGNAL_STATION_UPDATED = f"{DOMAIN}_station_updated"
 SIGNAL_FRIENDS_UPDATED = f"{DOMAIN}_friends_updated"
 SIGNAL_CALL_STATE = f"{DOMAIN}_call_state"
 SIGNAL_NIGHT_LIGHT = f"{DOMAIN}_night_light"
+SIGNAL_BABY_MUSIC = f"{DOMAIN}_baby_music"
 SIGNAL_SUMMARY_UPDATED = f"{DOMAIN}_summary_updated"
 # A local station appeared or was renamed: its quiet switch follows (v2.31.0)
 SIGNAL_QUIET_STATIONS = f"{DOMAIN}_quiet_stations"

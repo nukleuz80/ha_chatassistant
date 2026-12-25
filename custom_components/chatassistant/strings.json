@@ -1679,6 +1679,14 @@
     "switch": {
       "quiet": {
         "name": "{name} quiet"
+      },
+      "babyphone_music": {
+        "name": "Baby monitor music"
+      }
+    },
+    "media_player": {
+      "babyphone_music": {
+        "name": "Baby monitor music"
       }
     },
     "select": {
@@ -1887,6 +1895,9 @@
     }
   },
   "exceptions": {
+    "babyphone_music_unavailable": {
+      "message": "No baby monitor that can play sleep music is running. Start it on the device in the nursery first."
+    },
     "announcement_phone": {
       "message": "Select distinct, registered Companion apps."
     },
