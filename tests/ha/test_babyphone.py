@@ -2019,7 +2019,7 @@ async def test_battery_start_low(hass: HomeAssistant, hass_ws_client: Any) -> No
     entry = await _setup(hass)
     monitors = entry.runtime_data.session_manager.babyphones
     cam = await _card(hass_ws_client, "cam", "Camera")
-    with patch.object(monitors, "_status_push", AsyncMock()) as push:
+    with patch.object(monitors, "async_status_push", AsyncMock()) as push:
         for token, charging, expected in (
             ("a", True, 0),
             ("b", False, 1),

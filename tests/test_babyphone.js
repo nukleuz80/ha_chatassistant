@@ -698,6 +698,7 @@ test('the start menu submits only the selected profiles and overrides and reveal
   const defaults = {
     source: 'sound', tone: 'box', libraryId: '', libraryTitle: '', folder: false, shuffle: false, repeat: false,
     player: '', mediaId: '', mediaType: '', mediaTitle: '', similar: false, volumeMin: 1, volumeMax: 100, imageId: '', imageTitle: '', imageFolder: false, batterySensor: '',
+    light: '', lightLevel: 10, temperature: '', temperatureMin: null, temperatureMax: null, humidity: '', humidityMin: null,
   };
   assert.deepEqual(structuredClone(new CaBabyphone(monitor.card).night), { ...night, ...defaults });
   saved.set(monitor.nightKey, JSON.stringify(night)); // A device using the older format.
@@ -3157,4 +3158,54 @@ test('a Music Assistant speaker is searched by name and keeps title, order and s
   fields['[name="player"]'].onchange();
   assert.equal(fields['[name="mediaId"]'].value, '');
   assert.deepEqual([hidden('[data-assistant]'), hidden('[data-manual]'), hidden('[data-shuffle]')], [true, false, true]);
+});
+
+test('the sender shares only a valid choice of night light and sensors', () => {
+  const { caNightSettings, caBabyRoom, caClimate } = load({ caT: String, caIsGerman: () => true });
+  const plain = value => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(plain(caBabyRoom(caNightSettings({}))), {});
+  assert.deepEqual(plain(caBabyRoom(caNightSettings({
+    light: 'light.night', lightLevel: 500, temperature: 'sensor.t', temperatureMin: 16.5, temperatureMax: 999, humidity: 'sensor.h', humidityMin: 40,
+  }))), {
+    light: 'light.night', brightness: 10, temperature: 'sensor.t', temperature_min: 16.5, humidity: 'sensor.h', humidity_min: 40,
+  });
+  // Limits without their sensor mean nothing.
+  assert.deepEqual(plain(caBabyRoom(caNightSettings({ temperatureMin: 0, humidityMin: 40 }))), {});
+  assert.deepEqual(plain(caClimate({ temperature: 0, unit: '°C', humidity: null, issues: ['cold', 'constructor'] })),
+    { temperature: '0,0 °C', humidity: '– %', issue: 'Im Kinderzimmer ist es zu kalt.' });
+  assert.deepEqual(plain(caClimate(null)), { temperature: '', humidity: '', issue: '' });
+});
+
+test('the sender repeats a failed share, but reports a refused one', async () => {
+  const timers = [], sent = [], note = {};
+  const { CaBabyphone } = load({ caT: String, setTimeout: (run, delay) => timers.push([run, delay]), localStorage: { getItem: () => null } });
+  const monitor = new CaBabyphone({ _stationId: 'cam' });
+  const s = monitor.session = { token: 'live', panel: { querySelector: () => note } };
+  let answer;
+  monitor.send = async (action, data) => {
+    sent.push([action, data.token]);
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
+  await monitor.shareRoom(s);
+  assert.equal(sent.length, 0, 'nothing chosen');
+  monitor.night.light = 'light.night';
+  answer = Error();
+  await monitor.shareRoom(s);
+  assert.equal(note.textContent, undefined);
+  assert.equal(timers.at(-1)[1], 2000);
+  answer = true;
+  await timers.at(-1)[0]();
+  assert.deepEqual(sent, [['room', 'live'], ['room', 'live']]);
+  assert.equal(note.textContent, undefined);
+  answer = false;
+  await monitor.shareRoom(s);
+  assert.match(note.textContent, /nicht verfügbar/);
+  note.textContent = '';
+  answer = Object.assign(Error(), { code: 'invalid_format' });
+  await monitor.shareRoom(s);
+  assert.match(note.textContent, /nicht verfügbar/, 'older Home Assistant part');
+  monitor.session = null;
+  await monitor.shareRoom(s);
+  assert.equal(sent.length, 4);
 });

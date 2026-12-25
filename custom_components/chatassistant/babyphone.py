@@ -52,6 +52,7 @@ from .const import CARD_DASHBOARD_PATH, DOMAIN
 from .dashboard_setup import async_card_path
 from .family_alerts import critical_push_data
 from .message_stats import BabyphoneStats, MonitorUsage
+from .nursery import ROOM, Nursery, Room
 from .privacy import redact_sensitive_text
 from .push import phone_targets
 from .runtime_data import get_runtime_data
@@ -162,6 +163,8 @@ OPTIONS = {
     vol.Optional("scene"): MUSIC_SCENE,
     vol.Optional("state"): MUSIC_STATE,
     vol.Optional("battery"): vol.Any(BATTERY, None),
+    vol.Optional("room"): ROOM,
+    vol.Optional("on"): bool,
     vol.Optional("failed"): bool,
     vol.Optional("paused"): bool,
     vol.Optional("probe"): bool,
@@ -211,6 +214,7 @@ RECOVERY_SESSION = vol.Schema(
         vol.Required("warned"): bool,
         vol.Optional("started", default=True): bool,
         vol.Optional("battery_warned", default=list): [vol.In(["unplugged", "low"])],
+        vol.Optional("climate_warned", default=list): [vol.In(["hot", "cold", "dry"])],
     }
 )
 
@@ -347,6 +351,8 @@ class Monitor:
     warned: bool = False
     battery: dict[str, Any] | None = None
     battery_warned: set[str] = field(default_factory=set)
+    room: Room | None = field(default=None, repr=False)
+    climate_warned: set[str] = field(default_factory=set)
     weak_charger: bool = False
     plugged_at: float | None = None
     notifications: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -634,7 +640,7 @@ class Speaker:
                 return False
             success = await self._finish(True)
             if self.monitors.sessions.get(self.source) is self.session:
-                self.monitors._send(
+                self.monitors.send(
                     self.session,
                     self.source,
                     "music_stopped",
@@ -751,6 +757,7 @@ class Babyphones:
             atomic_writes=True,
         )
         self.speakers: dict[str, Speaker] = {}
+        self.nursery = Nursery(self)
         self.noise: asyncio.TimerHandle | None = None
 
         self.noise_source: str | None = None
@@ -898,7 +905,7 @@ class Babyphones:
         if not station or station.is_remote or not station.user_id:
             return
         if session.owners.get(peer):
-            self._send(session, peer, "invite", source=source, token=session.token)
+            self.send(session, peer, "invite", source=source, token=session.token)
             return
         if not station.connection or station.subscription_id is None:
             return
@@ -906,7 +913,7 @@ class Babyphones:
             return
         ticket = uuid4().hex
         session.confirmations[peer] = (ticket, station.user_id)
-        self._send(
+        self.send(
             session,
             source,
             "confirm",
@@ -1003,9 +1010,9 @@ class Babyphones:
                 await self.store.async_save(data)
             for source, session in self.sessions.items():
                 if session.server:
-                    self._send(session, source, "weights", weights=data.get("weights"))
+                    self.send(session, source, "weights", weights=data.get("weights"))
                 elif session.learning and session.ready:
-                    self._send(
+                    self.send(
                         session,
                         source,
                         "weights",
@@ -1025,7 +1032,7 @@ class Babyphones:
             session.alert_id = None
         session.ticket = uuid4().hex
         session.label = label
-        self._send(
+        self.send(
             session,
             source,
             "collect",
@@ -1091,8 +1098,9 @@ class Babyphones:
             if session.outage:
                 session.outage.cancel()
         self._detached.clear()
+        self.nursery.unload()
 
-    def _checkpoint(self) -> None:
+    def checkpoint(self) -> None:
         """Save active grants privately, never streams, SDP or camera credentials."""
         snapshot = {
             source: {
@@ -1108,15 +1116,17 @@ class Babyphones:
                 "warned": session.warned,
                 "started": session.usage.started,
                 "battery_warned": list(session.battery_warned),
+                "climate_warned": list(session.climate_warned),
             }
             for source, session in (self.sessions | self._detached).items()
             if session.ready or session.sleeping or session.server_source
         }
         failures = dict(self._failed)
+        lamps = self.nursery.saved()
         self.recovery.async_delay_save(
             lambda: (
-                {"sessions": snapshot, "failed": failures}
-                if snapshot or failures
+                {"sessions": snapshot, "failed": failures, "lamps": lamps}
+                if snapshot or failures or lamps
                 else {}
             )
         )
@@ -1168,6 +1178,7 @@ class Babyphones:
                     sleeping=True,
                     warned=data["warned"],
                     battery_warned=set(data["battery_warned"]),
+                    climate_warned=set(data["climate_warned"]),
                 )
             except Exception as err:  # noqa: BLE001 - isolate untrusted stored entries
                 _LOGGER.warning(
@@ -1184,9 +1195,10 @@ class Babyphones:
                 RECONNECT_GRACE, self.stop, source, True
             )
             # On entry reload there is no new station registration.
-            self._send(session, source, "restore")
+            self.send(session, source, "restore")
         if discarded:
-            self._checkpoint()
+            self.checkpoint()
+        self.nursery.restore(saved.get("lamps", {}))
 
     def _schedule_warning(self, source: str, session: Monitor) -> None:
         if not session.warned and not session.outage:
@@ -1199,7 +1211,7 @@ class Babyphones:
         session.paused = paused
         if paused:
             self._schedule_warning(source, session)
-            self._checkpoint()
+            self.checkpoint()
         else:
             self._online(source, session)
 
@@ -1208,8 +1220,8 @@ class Babyphones:
             return
         session.warned = True
         if source in self.sessions or source in self._detached:
-            self._checkpoint()
-        self.manager.hass.async_create_task(self._status_push(source, session, "down"))
+            self.checkpoint()
+        self.manager.hass.async_create_task(self.async_status_push(source, session, "down"))
 
     def _online(self, source: str, session: Monitor) -> None:
         if session.outage:
@@ -1219,9 +1231,9 @@ class Babyphones:
         if session.warned:
             session.warned = False
             self.manager.hass.async_create_task(
-                self._status_push(source, session, "up")
+                self.async_status_push(source, session, "up")
             )
-        self._checkpoint()
+        self.checkpoint()
 
     def _battery(
         self, source: str, session: Monitor, state: dict[str, Any] | None
@@ -1265,14 +1277,14 @@ class Babyphones:
             if new := [reason for reason in reasons if reason not in warned]:
                 warned.update(new)
                 self.manager.hass.async_create_task(
-                    self._status_push(source, session, new[0], level=level)
+                    self.async_status_push(source, session, new[0], level=level)
                 )
         if warned != before:
-            self._checkpoint()
+            self.checkpoint()
         if (issue := session.battery_issue()) != shown:
             for key, viewer in session.viewers.items():
                 if not viewer.sleeping:
-                    self._send(
+                    self.send(
                         session,
                         key,
                         "battery",
@@ -1281,7 +1293,7 @@ class Babyphones:
                         battery=issue,
                     )
 
-    async def _status_push(
+    async def async_status_push(
         self, source: str, session: Monitor, state: str, **values: Any
     ) -> None:
         """Serialize warning and all-clear, never send a camera link during loss."""
@@ -1409,7 +1421,7 @@ class Babyphones:
                 skipped.append(index)
         return users, skipped
 
-    def _send(self, session: Monitor, station: str, action: str, **data: Any) -> None:
+    def send(self, session: Monitor, station: str, action: str, **data: Any) -> None:
         try:
             if session.server and station == session.server_source:
                 session.server.send_event(
@@ -1465,7 +1477,7 @@ class Babyphones:
         )
 
     def _viewer_status(self, source: str, session: Monitor) -> None:
-        self._send(
+        self.send(
             session,
             source,
             "viewers",
@@ -1540,7 +1552,7 @@ class Babyphones:
                     )
             self.sessions[source] = registered
             self._schedule_warning(source, registered)
-            self._checkpoint()
+            self.checkpoint()
 
             @callback
             def disconnected() -> None:
@@ -1594,7 +1606,7 @@ class Babyphones:
                     self.stats.checkpoint(session.usage, pause=True)
                     self._schedule_warning(source, session)
                 for target in self._targets(session):
-                    self._send(
+                    self.send(
                         session,
                         target,
                         "online" if session.ready else "offline",
@@ -1709,7 +1721,7 @@ class Babyphones:
         """Send only browser settings, never external notification routes."""
         options = session.options
         profiles = options["profiles"]
-        self._send(
+        self.send(
             session,
             source,
             "start",
@@ -1745,7 +1757,7 @@ class Babyphones:
             and not viewer.sleeping
             and self._owner(session, peer, connected=True) == viewer.owner
         ):
-            self._send(
+            self.send(
                 session,
                 peer,
                 "music_state",
@@ -1815,7 +1827,7 @@ class Babyphones:
             data["minutes"] = msg["minutes"]
         elif command == "scene":
             data["scene"] = msg["scene"]
-        self._send(
+        self.send(
             session, source, "music_command", peer=sender, token=session.token, **data
         )
         return True
@@ -1934,6 +1946,7 @@ class Babyphones:
             source, None
         ):
             session.music_state = None
+            self.nursery.clear(session)
             self._end_talk(session, source)
             speaker = self.speakers.get(source)
             if (
@@ -1963,7 +1976,7 @@ class Babyphones:
                     self._warn(source, session)
                 elif not detached:
                     self._failed.pop(source, None)
-                self._checkpoint()
+                self.checkpoint()
             for key in self._targets(session) | {source}:
                 action = "stop"
                 if detached or (unloading and key != source):
@@ -1974,7 +1987,7 @@ class Babyphones:
                     and (session.ready or session.sleeping)
                 ):
                     action = "suspend"
-                self._send(
+                self.send(
                     session,
                     key,
                     action,
@@ -2018,7 +2031,7 @@ class Babyphones:
             for connected in session.viewers.values():
                 connected.sleeping = True
             for key in session.targets:
-                self._send(session, key, "offline", source=station, token=session.token)
+                self.send(session, key, "offline", source=station, token=session.token)
             async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
         elif session and session.sleeping:
             # A second disconnect invalidates ready without extending the deadline.
@@ -2027,7 +2040,7 @@ class Babyphones:
             self.stop(station, failed=True)
         for source, session in self.sessions.items():
             if pending := session.confirmations.pop(station, None):
-                self._send(
+                self.send(
                     session,
                     source,
                     "cancel_confirm",
@@ -2038,7 +2051,7 @@ class Babyphones:
             if (viewer := session.viewers.get(station)) and not viewer.sleeping:
                 self._end_talk(session, source, station)
                 viewer.sleeping = True
-                self._send(session, source, "leave", peer=station, token=session.token)
+                self.send(session, source, "leave", peer=station, token=session.token)
                 self._viewer_status(source, session)
 
     def _start_talk(self, session: Monitor, source: str, sender: str) -> bool | str:
@@ -2053,7 +2066,7 @@ class Babyphones:
         session.talk_timer = loop.call_later(
             TALK_SECONDS, self._expire_talk, session, source
         )
-        self._send(
+        self.send(
             session,
             source,
             "talk",
@@ -2087,9 +2100,9 @@ class Babyphones:
         if session.talk_timer:
             session.talk_timer.cancel()
             session.talk_timer = None
-        self._send(session, source, "talk_end", token=session.token, quiet=TALK_QUIET)
+        self.send(session, source, "talk_end", token=session.token, quiet=TALK_QUIET)
         if reason:
-            self._send(
+            self.send(
                 session,
                 talker,
                 "talk_end",
@@ -2148,16 +2161,18 @@ class Babyphones:
         if not viewer:
             session.late.discard(sender)
             viewer = session.viewers[sender] = Viewer(owner)
-            self._checkpoint()
+            self.checkpoint()
         # A new connection always starts silent.
         self._end_talk(session, source, sender)
         viewer.sleeping = viewer.voice = False
         viewer.talk = not session.server and msg.get("talk", False)
         self._viewer_status(source, session)
         self._send_music_state(session, source, sender)
+        if session.room:
+            self.nursery.publish(source, session, sender)
         if session.learning and session.can_train(sender):
-            self._send(session, sender, "learning", token=token)
-        self._send(
+            self.send(session, sender, "learning", token=token)
+        self.send(
             session,
             source,
             "watch",
@@ -2328,18 +2343,18 @@ class Babyphones:
                 ):
                     return False
                 _, session.owners[peer] = session.confirmations.pop(peer)
-                self._checkpoint()
+                self.checkpoint()
                 self._invite(source, session, peer)
                 if session.remember_receivers:
                     await self._remember(source, session)
                 return True
             if action == "leave" and peer in session.viewers:
                 self._end_talk(session, source, peer)
-                self._send(session, peer, "stop", source=source, token=token)
+                self.send(session, peer, "stop", source=source, token=token)
                 del session.viewers[peer]
                 session.targets.remove(peer)
                 del session.owners[peer]
-                self._checkpoint()
+                self.checkpoint()
                 self._viewer_status(source, session)
                 if session.remember_receivers:
                     for config in [
@@ -2357,6 +2372,10 @@ class Babyphones:
                     return False
                 self._battery(source, session, msg["battery"])
                 return True
+            if action == "room":
+                if not session.ready or "room" not in msg:
+                    return False
+                return self.nursery.configure(source, session, msg["room"])
             if action == "resume":
                 if msg.get("probe"):
                     return True
@@ -2375,7 +2394,7 @@ class Babyphones:
                     self._detection(source, session, msg["paused"])
                     for key, connected in session.viewers.items():
                         if not connected.sleeping:
-                            self._send(
+                            self.send(
                                 session,
                                 key,
                                 "detection",
@@ -2403,7 +2422,7 @@ class Babyphones:
                     session.sleeping = False
                     self._viewer_status(source, session)
                     for key in session.targets:
-                        self._send(session, key, "online", source=source, token=token)
+                        self.send(session, key, "online", source=source, token=token)
                 async_dispatcher_send(self.manager.hass, SIGNAL_MONITOR)
                 if resumed:
                     speaker = self.speakers.get(source)
@@ -2458,7 +2477,13 @@ class Babyphones:
             viewer = session.viewers.get(sender)
             if not session.ready:
                 return False
-            if not viewer or viewer.sleeping or action not in ("answer", "leave"):
+            if not viewer or viewer.sleeping:
+                return False
+            if action == "lamp" and "on" in msg:
+                return await self.nursery.lamp(
+                    source, session, sender, msg["on"], msg.get("minutes", 0)
+                )
+            if action not in ("answer", "leave"):
                 return False
             if action == "leave":
                 self._end_talk(session, source, sender)
@@ -2476,7 +2501,7 @@ class Babyphones:
         if action == "offer" and viewer.talk and msg.get("talk"):
             viewer.voice = True
             voice["talk"] = True
-        self._send(
+        self.send(
             session, peer, action, peer=sender, token=token, sdp=msg.get("sdp"), **voice
         )
         return True
@@ -2538,7 +2563,7 @@ class Babyphones:
             and trigger == "yamnet"
         ):
             session.alert_id = alert_id = uuid4().hex
-            self._send(
+            self.send(
                 session,
                 source,
                 "snapshot",
@@ -2551,7 +2576,7 @@ class Babyphones:
             else session.targets.intersection(opts["targets"])
         )
         for key in recipients:
-            self._send(
+            self.send(
                 session,
                 key,
                 "alert",

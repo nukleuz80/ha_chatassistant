@@ -206,6 +206,17 @@ If your speaker is listed twice, use the entry from Music Assistant. Playback re
 - **Lower volume when crying is detected.** When the baby monitor detects crying, the music drops to a fifth of its volume. It gets louder again about ten seconds after crying was last detected.
 - **Short pause to check.** If the baby monitor hears crying while a sound or your own music is playing, it fades the music out for up to four seconds. If the crying is still there, the alarm goes off at once. Otherwise it was the music, which continues without an alarm.
 
+## Night light and room climate
+
+You can switch the night light from the parent device and see how warm and humid the nursery is. On the device in the nursery, open **Baby monitor → Fine-tuning → Night light and room climate** and select a lamp or smart plug, a temperature sensor and a humidity sensor from Home Assistant. Each of them is optional.
+
+- **Night light with a timer.** Tap the lamp in the live view. It switches off after 15, 30 or 60 minutes, with **No timer** it stays on. Home Assistant runs the timer. It continues if you close the view, stop the baby monitor or restart Home Assistant. Dimmable lamps switch on at the brightness you set.
+- **Room climate.** The values appear in the live view, on the device in the nursery and on its screensaver.
+- **Notification.** Enter when it is too cold, too warm or too dry. Empty fields never raise a warning. When a limit is crossed, the live view shows a notice and the phones that receive outage alerts get a normal notification. It arrives once per cause and only repeats after the value has clearly recovered in between (0.5 °C, 1 °F or 3% humidity).
+- **Who may do what.** All approved parent devices see the values. The lamp only appears for users who may also control it in Home Assistant.
+
+If a sensor has no value, you see a dash and get no notification, so do not rely on it alone. With the [baby monitor app](#without-a-tablet-the-baby-monitor-app) as the source, night light and room climate are not available.
+
 ## Adapt detection to your child
 
 Rate an alert with **Correct** or **False alarm**. If the baby monitor missed something, tap **Crying was missed** on the parent device or **Crying missed** on the baby monitor to mark the last ten seconds. After 40 new examples, Home Assistant retrains the detection. If the result is worse, the previous detection stays active. Learning only works when an administrator started the baby monitor.
