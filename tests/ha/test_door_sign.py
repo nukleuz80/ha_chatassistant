@@ -16,7 +16,7 @@ from custom_components.chatassistant.door_sign import (
     private_sdp,
     voice_extension,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 
 WEBM = b"\x1aE\xdf\xa3" + b"0" * 50
 SDP = (
@@ -188,7 +188,9 @@ async def test_answered_call(
         lambda *_a, **_k: [{"urls": "turn:turn.example:3478?transport=udp", "username": "u", "credential": "secret"}],
     )
     fired: list[Any] = []
-    hass.bus.async_listen("chatassistant_door_sign_event", lambda e: fired.append(e.data))
+    hass.bus.async_listen(
+        "chatassistant_door_sign_event", callback(lambda e: fired.append(e.data))
+    )
     first = await _card(hass_ws_client, "first", "First")
     second = await _card(hass_ws_client, "second", "Second")
     sign = await _sign(signs)
