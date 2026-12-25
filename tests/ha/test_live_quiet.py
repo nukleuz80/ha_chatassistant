@@ -297,7 +297,7 @@ async def test_quiet_unique_labels_and_reload(
     assert {
         item.entity_id
         for item in er.async_entries_for_config_entry(registry, entry.entry_id)
-        if item.domain == "switch"
+        if item.domain == "switch" and item.translation_key == "quiet"
     } == set(switches)
     manager.unregister_station(ids[1])
     manager.quiet.forget({ids[1]})

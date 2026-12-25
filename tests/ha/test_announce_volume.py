@@ -188,8 +188,6 @@ async def test_automatic_volume(
         if scenario == "failure":
             raise RuntimeError("private")
 
-    hass.services.async_register("media_player", "volume_set", volume_set)
-    hass.services.async_register("notify", "alexa_media", notify)
     options = OPTIONS if scenario != "disabled" else {}
     if scenario in ("conference", "ordinary"):
         options = {
@@ -200,6 +198,9 @@ async def test_automatic_volume(
             },
         }
     entry = await _setup(hass, announce_echos=[ECHO], **options)
+    # The setup brings the real media player actions along.
+    hass.services.async_register("media_player", "volume_set", volume_set)
+    hass.services.async_register("notify", "alexa_media", notify)
     manager = entry.runtime_data.session_manager
     update(0.4 if scenario == "same" else 0.237)
     if scenario != "unload":

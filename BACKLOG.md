@@ -700,6 +700,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Repo** | The HA tests run in CI on Python 3.13 and therefore on Home Assistant 2026.2.3, but `hacs.json` requires at least 2026.11.0. Switch to Python 3.14 and a supported version once the workflow permission is there (12/25) | CI | ⏳ Open |
 | **P3 – Repo** | `npm test` also starts the five browser tests of the baby monitor (12/25) | Tests | ✅ Done `v1.1.0-rc.9` |
 | **P3 – Fix** | WhatsApp: a call with an internal ID (`@lid`) shows a row of digits instead of a name or “Unknown” (12/25) | Integration | 🔎 In review |
+| **P2 – Idea** | Widget for baby monitor and doorbell with a live picture: compact dashboard card with live view and buttons, plus a shortcut from the phone home screen into the live view (Apple does not allow live video in iPhone widgets) (Jan 12/25) | Card | 💡 Idea |
 | **P3 – Idea** | Word list for names and terms so the AI evaluation spells misheard names correctly; the transcript itself stays unchanged (Yogurt research 24 Dec) | Integration | ✅ Done `v1.1.0-rc.5` |
 | **P3 – Fix** | Settings → Friends & remote on phones: the heading “Your addresses” needs space above the box below it (12/25) | Card | ✅ Done `v1.1.0-rc.6` |
 | **P1 – Fix** | Baby monitor: the screensaver closes right away when the sleep music starts (Jan 12/25) | Card | ✅ Done `v1.1.0-rc.7` |

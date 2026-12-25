@@ -738,6 +738,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Repo** | Die HA-Tests laufen in der CI auf Python 3.13 und damit auf Home Assistant 2026.2.3. ChatAssistant verlangt laut `hacs.json` aber mindestens 2026.11.0. Auf Python 3.14 und eine unterstützte Version umstellen, sobald das Workflow-Recht da ist (25.12.) | CI | ⏳ Offen |
 | **P3 – Repo** | `npm test` startet auch die fünf Browser-Tests des Babyphones (25.12.) | Tests | ✅ Erledigt `v1.1.0-rc.9` |
 | **P3 – Fix** | WhatsApp: Ein Anruf mit interner Kennung (`@lid`) zeigt eine Ziffernfolge statt Name oder „Unbekannt“ (25.12.) | Integration | 🔎 Im PR |
+| **P2 – Idee** | Widget für Babyphone und Türklingel mit Live-Bild: kompakte Dashboard-Karte mit Livebild und Knöpfen, dazu Schnellzugriff vom Startbildschirm des Handys in die Live-Ansicht (Live-Video im iPhone-Widget erlaubt Apple nicht) (Jan 25.12.) | Karte | 💡 Idee |
 | **P3 – Idee** | Wörterliste für Namen und Begriffe, damit die KI-Auswertung falsch verstandene Namen richtig schreibt; die Mitschrift selbst bleibt unverändert (Yogurt-Recherche 24.12.) | Integration | ✅ Erledigt `v1.1.0-rc.5` |
 | **P3 – Fix** | Einstellungen → Freunde & Remote am Handy: Überschrift „Deine Adressen“ braucht Abstand zum Kasten darunter (25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.6` |
 | **P1 – Fix** | Babyphone: Bildschirmschoner schließt sich beim Start der Einschlafmusik sofort wieder (Jan 25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.7` |
