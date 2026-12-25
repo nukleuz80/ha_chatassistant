@@ -679,7 +679,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Idea** | Baby monitor: more screensaver scenes, proposal: night train, northern lights with polar bears, sleeping dinosaurs, tree house in the rain, sea turtle, lantern festival (24.12.) | Card | ✅ Done `v1.1.0-beta.5` |
 | **P1 – Bug** | Baby monitor: the parent device does not keep its screen on, audio and video can stop when it sleeps; keep the live view awake and register it as media playback (Jan 12/24) | Card | ✅ Done `v1.1.0-beta.9` |
 | **P2 – Idea** | Baby monitor: night light and room climate on the parent device: switch a lamp with a timer, see temperature and humidity, also on the screensaver, alert when too warm, too cold or too dry (Jan 12/23, 12/24) | Card + integration | ✅ Done `v1.1.0-rc.6` |
-| **P2 – Idea** | Baby monitor: zoom and pan the live picture on the parent device and save it as a photo (Jan 12/24) | Card | 💡 Idea |
+| **P2 – Idea** | Baby monitor: zoom and pan the live picture on the parent device and save it as a photo (Jan 12/24) | Card | 🔎 In review |
 | **P3 – Idea** | Baby monitor: Philips Avent as a source for the baby monitor app through the ha-local-babyphone integration, test first (Jan 12/24) | App | 💡 Idea |
 | **P2 – Idea** | Children's phone: large photos of approved people, one tap calls them; if nobody is there, a recorded greeting answers (Jan 12/24) | Card + integration | 💡 Idea |
 | **P2 – Idea** | Baby monitor: second round of lullabies, sounds and screensaver scenes (Jan 12/24) | Card | ✅ Done `v1.1.0-rc.1` |

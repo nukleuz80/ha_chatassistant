@@ -30,6 +30,18 @@ Audio and video go directly between the devices. The parent device tries to reco
 - **The eye** in the picture only hides the preview. The camera keeps running for the parent devices.
 - **Technical details** shows with a colored dot whether the detection model is running: green is running, yellow is loading or paused, red is unavailable. Below it are the microphone settings, as far as the browser reports them.
 
+### Zoom in and save a photo
+
+Turn on **Enable video** on the parent device. Once the live picture is running, you can take a closer look:
+
+- **Zoom in.** Spread two fingers, double-tap a spot or use the magnifier. Up to five times.
+- **Move.** Drag the enlarged picture with one finger. It stops at the edge of the picture. While the whole picture is visible, one finger scrolls as usual.
+- **Reset.** Double-tap again or tap the number in the picture, for example **2.5×**.
+- **Mouse and keyboard.** Double-click or Ctrl and the mouse wheel zoom, dragging moves. With the picture selected, **+** and **−** zoom, the arrow keys move and **0** resets.
+- **Save photo.** The camera icon captures exactly the part you see. On a phone the share menu opens; on an iPhone choose **Save Image** there. If your browser cannot share, the photo appears: press and hold it or download it. On a computer it is downloaded right away.
+
+The photo is created only on your device. Home Assistant does not store it. Zooming only changes your own view. Sound, alerts and the other parent devices carry on unchanged.
+
 ### Talk to the nursery
 
 Press and hold **Hold to talk** on the parent device and speak. Your voice comes out of the device in the nursery. Release to listen again. The first time, the browser asks for the microphone.

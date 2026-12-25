@@ -717,7 +717,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Idee** | Babyphone: weitere Motive für den Bildschirmschoner, Vorschlag: Nachtzug, Nordlicht mit Eisbären, Schlafende Dinos, Baumhaus im Regen, Meeresschildkröte, Laternenfest (Jan 24.12.) | Karte | ✅ Erledigt `v1.1.0-beta.5` |
 | **P1 – Fehler** | Babyphone: Elterngerät hält den Bildschirm nicht an, im Ruhezustand können Ton und Bild abbrechen; Live-Ansicht hält wach und meldet sich als Medienwiedergabe an (Jan 24.12.) | Karte | ✅ Erledigt `v1.1.0-beta.9` |
 | **P2 – Idee** | Babyphone: Nachtlicht und Raumklima am Elterngerät: Lampe mit Timer schalten, Temperatur und Luftfeuchte sehen, auch im Bildschirmschoner, Meldung bei zu warm, zu kalt oder zu trocken (Jan 23./24.12.) | Karte + Integration | ✅ Erledigt `v1.1.0-rc.6` |
-| **P2 – Idee** | Babyphone: Livebild am Elterngerät vergrößern, verschieben und als Foto speichern (Jan 24.12.) | Karte | 💡 Idee |
+| **P2 – Idee** | Babyphone: Livebild am Elterngerät vergrößern, verschieben und als Foto speichern (Jan 24.12.) | Karte | 🔎 Im PR |
 | **P3 – Idee** | Babyphone: Philips Avent als Quelle der Babyphone-App über die Integration ha-local-babyphone, erst testen (Jan 24.12.) | App | 💡 Idee |
 | **P2 – Idee** | Kindertelefon: große Fotos freigegebener Personen, ein Tipp ruft an; ist niemand da, antwortet eine aufgenommene Begrüßung (Jan 24.12.) | Karte + Integration | 💡 Idee |
 | **P2 – Idee** | Babyphone: zweite Runde Schlaflieder, Klänge und Motive für den Bildschirmschoner (Jan 24.12.) | Karte | ✅ Erledigt `v1.1.0-rc.1` |

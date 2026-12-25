@@ -53,7 +53,7 @@ function makeDialog() {
     input,
     ok,
     select,
-    key: (key) => handlers.keydown({ key, target: dialog }),
+    key: (key) => handlers.keydown({ key, target: dialog, preventDefault() {} }),
     confirm: () => handlers.click({
       target: { closest: () => ({ dataset: { act: "ok" } }) },
     }),
