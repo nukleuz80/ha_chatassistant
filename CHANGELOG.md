@@ -5,6 +5,23 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.6] - 2026-12-25
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Baby monitor, night light:** Switch a lamp or smart plug in the nursery from the parent device, without a timer or for 15, 30 or 60 minutes. Home Assistant runs the timer, which continues after stopping the baby monitor and after a restart. Only users who may control the lamp in Home Assistant see it.
+- **Baby monitor, room climate:** Temperature and humidity appear on the parent device and on the screensaver in the nursery. If you like, the baby monitor notifies you when it gets too warm, too cold or too dry.
+- Select both on the device in the nursery under **Baby monitor → Fine-tuning → Night light and room climate**. They are not available with the baby monitor app as the source.
+
+### 🔧 Improved
+- **Baby monitor:** "Enable video" and "Keep screen on" are now switches.
+
+### 🐛 Fixed
+- **Settings:** The heading "Your addresses" has enough space around it again.
+
+---
+
 ## [1.1.0-rc.5] - 2026-12-25
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.

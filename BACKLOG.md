@@ -678,7 +678,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Feature** | Baby monitor: start the music together with the screensaver, as a choice of "off / with the baby monitor / with the screensaver" | Card | ✅ Done `v1.0.0-rc.37` |
 | **P2 – Idea** | Baby monitor: more screensaver scenes, proposal: night train, northern lights with polar bears, sleeping dinosaurs, tree house in the rain, sea turtle, lantern festival (24.12.) | Card | ✅ Done `v1.1.0-beta.5` |
 | **P1 – Bug** | Baby monitor: the parent device does not keep its screen on, audio and video can stop when it sleeps; keep the live view awake and register it as media playback (Jan 12/24) | Card | ✅ Done `v1.1.0-beta.9` |
-| **P2 – Idea** | Baby monitor: night light and room climate on the parent device: switch a lamp with a timer, see temperature and humidity, also on the screensaver, alert when too warm, too cold or too dry (Jan 12/23, 12/24) | Card + integration | 🔵 In progress |
+| **P2 – Idea** | Baby monitor: night light and room climate on the parent device: switch a lamp with a timer, see temperature and humidity, also on the screensaver, alert when too warm, too cold or too dry (Jan 12/23, 12/24) | Card + integration | ✅ Done `v1.1.0-rc.6` |
 | **P2 – Idea** | Baby monitor: zoom and pan the live picture on the parent device and save it as a photo (Jan 12/24) | Card | 💡 Idea |
 | **P3 – Idea** | Baby monitor: Philips Avent as a source for the baby monitor app through the ha-local-babyphone integration, test first (Jan 12/24) | App | 💡 Idea |
 | **P2 – Idea** | Children's phone: large photos of approved people, one tap calls them; if nobody is there, a recorded greeting answers (Jan 12/24) | Card + integration | 💡 Idea |
@@ -694,4 +694,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Feature** | Evaluate long conversations completely: parts are evaluated one by one and merged instead of dropping the middle; anything missing is named above the result (Jan 24 Dec) | Integration + card | ✅ Done `v1.1.0-beta.4` |
 | **P3 – Idea** | Own keywords during a call: type them and the AI summary picks them up; visible only to their author (Yogurt research 24 Dec) | Integration + card | 💡 Idea |
 | **P3 – Idea** | Word list for names and terms so the AI evaluation spells misheard names correctly; the transcript itself stays unchanged (Yogurt research 24 Dec) | Integration | ✅ Done `v1.1.0-rc.5` |
-| **P3 – Fix** | Settings → Friends & remote on phones: the heading “Your addresses” needs space above the box below it (12/25) | Card | ⏳ Open |
+| **P3 – Fix** | Settings → Friends & remote on phones: the heading “Your addresses” needs space above the box below it (12/25) | Card | ✅ Done `v1.1.0-rc.6` |

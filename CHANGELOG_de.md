@@ -5,6 +5,23 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.6] - 2026-12-25
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Babyphone, Nachtlicht:** Schalte vom Elterngerät aus eine Lampe oder Steckdose im Kinderzimmer, ohne Timer oder für 15, 30 oder 60 Minuten. Den Timer führt Home Assistant, er läuft auch nach dem Stoppen und nach einem Neustart weiter. Die Lampe sehen nur Benutzer, die sie auch in Home Assistant schalten dürfen.
+- **Babyphone, Raumklima:** Temperatur und Luftfeuchte stehen am Elterngerät und auf dem Bildschirmschoner im Kinderzimmer. Auf Wunsch meldet sich das Babyphone, wenn es zu warm, zu kalt oder zu trocken wird.
+- Beides wählst du am Gerät im Kinderzimmer unter **Babyphone → Feineinstellungen → Nachtlicht und Raumklima**. Mit der Babyphone-App als Quelle gibt es beides nicht.
+
+### 🔧 Verbessert
+- **Babyphone:** „Bild einschalten“ und „Bildschirm anlassen“ sind jetzt Schalter.
+
+### 🐛 Behoben
+- **Einstellungen:** Die Überschrift „Deine Adressen“ hat wieder genug Abstand.
+
+---
+
 ## [1.1.0-rc.5] - 2026-12-25
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
