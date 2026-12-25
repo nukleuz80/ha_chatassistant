@@ -741,3 +741,6 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Funktion** | Sensor „Nachtlicht aus um“ mit dem Ende des Nachtlicht-Timers, ab Werk deaktiviert (Jan 25.12.) | Integration | 🔎 Im PR |
 | **P1 – Idee** | Eigene Messenger-Konten je Benutzer: Jeder verbindet sein eigenes WhatsApp, Signal, Telegram, Matrix oder Discord und sieht nur seine Chats. Festnetz und Xplora bleiben gemeinsam. Zuerst Konzept (Jan 25.12.) | Integration + Karte + Apps | 🔎 Im PR |
 | **P3 – Fix** | Signal: Ist keine Nummer eingetragen, nimmt die Integration das erste Konto der Signal-App. Bei mehreren Konten die Nummer fest zuordnen, Voraussetzung für eigene Konten je Benutzer (25.12.) | Integration | 🔎 Im PR |
+| **P2 – Repo** | Tests, die nie in der CI laufen: `tests/test_release_verification.py`, `addon/babyphone/test_server.py`, `tools/test_eufy_talkback_probe.py`, `tools/test_eufy_dialog_lab.py` (braucht ffmpeg) und alle Browser-Tests `tests/ui/*.test.mjs`. In die CI aufnehmen, sobald das Workflow-Recht da ist (25.12.) | CI | ⏳ Offen |
+| **P3 – Repo** | `npm test` startet auch die fünf Browser-Tests des Babyphones (25.12.) | Tests | 🔎 Im PR |
+| **P3 – Fix** | WhatsApp: Ein Anruf mit interner Kennung (`@lid`) zeigt eine Ziffernfolge statt Name oder „Unbekannt“ (25.12.) | Integration | ⏳ Offen |

@@ -703,3 +703,6 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Feature** | Sensor “Night light off at” with the end of the night light timer, disabled by default (Jan 12/25) | Integration | 🔎 In review |
 | **P1 – Idea** | Own messenger accounts per user: everybody connects their own WhatsApp, Signal, Telegram, Matrix or Discord and sees only their own chats. Landline and Xplora stay shared. Concept first (Jan 12/25) | Integration + card + apps | 🔎 In review |
 | **P3 – Fix** | Signal: without a configured number the integration takes the first account of the Signal app. Pin the number when there are several accounts, required for own accounts per user (12/25) | Integration | 🔎 In review |
+| **P2 – Repo** | Tests that never run in CI: `tests/test_release_verification.py`, `addon/babyphone/test_server.py`, `tools/test_eufy_talkback_probe.py`, `tools/test_eufy_dialog_lab.py` (needs ffmpeg) and all browser tests `tests/ui/*.test.mjs`. Add them to CI once the workflow permission is there (12/25) | CI | ⏳ Open |
+| **P3 – Repo** | `npm test` also starts the five browser tests of the baby monitor (12/25) | Tests | 🔎 In review |
+| **P3 – Fix** | WhatsApp: a call with an internal ID (`@lid`) shows a row of digits instead of a name or “Unknown” (12/25) | Integration | ⏳ Open |

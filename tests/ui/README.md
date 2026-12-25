@@ -20,6 +20,8 @@ npx puppeteer browsers install
 npm test
 ```
 
+`npm test` startet auch die Browser-Tests des Babyphones, zu denen es keine Referenzbilder gibt. Die Dateien laufen nacheinander, damit nie mehrere Browser gleichzeitig den Rechner belasten.
+
 Die Suite vergleicht 40 Screenshots mit `baseline/`. Pixelmatch verwendet eine Farbtoleranz von 0,1 und ignoriert als Kantenglättung erkannte Unterschiede. Bis zu 0,1 Prozent abweichende Pixel pro Bild sind erlaubt. Bei Überschreitung stehen das aktuelle Bild und das Differenzbild in `artifacts/run-…/`. Die Testausgabe enthält die Dateipfade.
 
 ## Referenzbilder aktualisieren

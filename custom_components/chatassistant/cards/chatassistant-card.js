@@ -1288,14 +1288,14 @@ function caToast(root, message, kind = 'info', timeout = 4500) {
   return toast;
 }
 
-/**
- * Modal dialog. Resolves with true/false (confirm), the entered text or the
- * chosen value (prompt with input/options), or null when cancelled.
- */
 function caKeywordsHint() {
   return caT('Nur für dich, nicht für die anderen im Gespräch. Gespeichert nur auf diesem Gerät. Wenn du auswerten lässt, gehen sie an den gewählten KI-Assistenten; ist das ein Cloud-Dienst, verlassen sie das Haus.');
 }
 
+/**
+ * Modal dialog. Resolves with true/false (confirm), the entered text or the
+ * chosen value (prompt with input/options), or null when cancelled.
+ */
 function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelText = caT('Abbrechen'),
   danger = false, focusCancel = false, input = null, options = null, choices = null,
   pre = null, image = null, upload = null, wikiPage = null, content = null, onConfirm = null } = {}) {

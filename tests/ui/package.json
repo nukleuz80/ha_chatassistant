@@ -2,7 +2,7 @@
   "name": "chatassistant-ui-tests",
   "private": true,
   "scripts": {
-    "test": "node --test ui.test.mjs direct-chat-reconnect.test.mjs status.test.mjs door-page.test.mjs",
+    "test": "node --test --test-concurrency=1 ui.test.mjs direct-chat-reconnect.test.mjs status.test.mjs door-page.test.mjs babyphone-music.test.mjs babyphone-room.test.mjs babyphone-screensaver.test.mjs babyphone-talk.test.mjs babyphone-zoom.test.mjs",
     "update": "node ui.test.mjs --update"
   },
   "devDependencies": {
