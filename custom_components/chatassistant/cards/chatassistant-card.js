@@ -665,6 +665,21 @@ function caImageToJpeg(file, maxSide = 1280) {
   });
 }
 
+// Many proxies in front of Home Assistant refuse uploads over 1 MB (HTTP 413)
+const CA_STATUS_PHOTO_MAX = 900 * 1024;
+
+// A status photo as it is uploaded: small ones unchanged, others as a JPEG that
+// fits. 1920 px is the full height of a story.
+async function caStatusPhoto(file) {
+  if (file.size <= CA_STATUS_PHOTO_MAX) return file;
+  let photo;
+  for (const side of [1920, 1600, 1280, 960]) {
+    photo = caBase64ToBlob((await caImageToJpeg(file, side)).split(',')[1], 'image/jpeg');
+    if (photo.size <= CA_STATUS_PHOTO_MAX) break;
+  }
+  return photo;
+}
+
 // Safe storage utilities
 // ---- Shared UI: design tokens, toasts and dialogs (v2.10.0) ----------------
 // Replaces alert/confirm/prompt: those block the whole page, look different
@@ -31148,10 +31163,6 @@ class ChatAssistantMessenger extends HTMLElement {
       return;
     }
     if (!file && !text) { error.textContent = caT('Bitte gib einen Text ein oder wähle ein Foto.'); return; }
-    if (file && file.size > CA_MSG_UPLOAD_MAX) {
-      error.textContent = caT('Die Datei ist zu groß (höchstens {0}).', caUploadSize(CA_MSG_UPLOAD_MAX));
-      return;
-    }
     button.disabled = true;
     try {
       const ok = await caDialog(dialog, {
@@ -31161,13 +31172,16 @@ class ChatAssistantMessenger extends HTMLElement {
       });
       if (!ok) return;
       if (file) {
+        const photo = await caStatusPhoto(file).catch(() => null);
+        if (!photo) { error.textContent = caT('Dieses Foto lässt sich nicht öffnen. Bitte wähle ein anderes.'); return; }
         const data = new FormData();
-        data.append('file', file, file.name || 'status.jpg');
+        data.append('file', photo, photo === file ? file.name || 'status.jpg' : 'status.jpg');
         if (text) data.append('caption', text);
         data.append('status', '1');
         const resp = await this._hass.fetchWithAuth(
           `/api/chatassistant/messenger/upload/${encodeURIComponent(module.key)}/status`, { method: 'POST', body: data }
         );
+        if (resp.status === 413) throw new Error(caT('Das Foto ist für den Server zu groß. Bitte wähle ein kleineres.'));
         if (!resp.ok) throw new Error((await resp.json().catch(() => null))?.message || `HTTP ${resp.status}`);
       } else {
         await this._hass.callWS({ type: 'chatassistant/messenger/status_send', module: module.key, text });
@@ -35945,6 +35959,8 @@ function caEnTexts() {
     'Status löschen': 'Delete status',
     'Keine Status in den letzten 24 Stunden.': 'No status updates in the last 24 hours.',
     'Foto (JPEG oder PNG)': 'Photo (JPEG or PNG)',
+    'Dieses Foto lässt sich nicht öffnen. Bitte wähle ein anderes.': 'This photo cannot be opened. Please choose another one.',
+    'Das Foto ist für den Server zu groß. Bitte wähle ein kleineres.': 'The photo is too large for the server. Please choose a smaller one.',
     'Veröffentlichen …': 'Publish …',
     'Veröffentlichen': 'Publish',
     '{0} braucht ein Foto.': '{0} needs a photo.',

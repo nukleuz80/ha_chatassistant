@@ -718,3 +718,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Fix** | QR doorbell: if the station in the call is gone for more than 30 seconds or its page was reloaded, the visit ends and the door is free again (12/25) | Integration | ✅ Done `v1.1.0-rc.9` |
 | **P3 – Fix** | Wall tablet: also returns to the previous page after the integration reloads (12/25) | Integration | ✅ Done `v1.1.0-rc.9` |
 | **P3 – Fix** | Landline: a reload while it rings removes the call notification from the phone and sends the one for the missed call (12/25) | Integration | ✅ Done `v1.1.0-rc.9` |
+| **P2 – Fix** | Status: large photos are reduced before publishing instead of failing with "HTTP 413" (12/25) | Card | 🔎 In review |
