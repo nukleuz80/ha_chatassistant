@@ -51,7 +51,7 @@ async def test_disabled_and_failed_saves() -> None:
 
 @pytest.mark.usefixtures("german_texts")
 async def test_analysis_limits(monkeypatch: pytest.MonkeyPatch) -> None:
-    mgr = Mock()
+    mgr = Mock(ai_vocabulary=[])
     coordinator = tm.TranscriptCoordinator(mgr)
     with pytest.raises(HomeAssistantError) as err:
         await coordinator.async_process_transcript(" ", "custom")

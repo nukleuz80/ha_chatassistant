@@ -363,7 +363,7 @@
     "ai_call_minutes": "Write minutes of the following conversation with the sections participants, topics, decisions and open points.",
     "ai_call_translate": "Translate the following conversation completely into English.",
     "ai_call_wrapper": "{task}\n\nReply with the result only and ask no questions.\n\nTranscript:\n{transcript}",
-    "ai_vocabulary": "Correct spelling of names and terms:\n{terms}\nThe transcript comes from speech recognition and may contain such words misspelled. If sound and context make clear that one of them is meant, use the spelling from the list. When in doubt, keep the word from the transcript. Do not mention the list and do not name any word from it that did not come up in the conversation.",
+    "ai_vocabulary": "Correct spelling of names and terms:\n{terms}\nThe transcript comes from speech recognition and may contain such words misspelled. If sound and context make clear that one of them is meant, use the spelling from the list. Only change words that are used as a name or technical term in the conversation; ordinary words such as colours, jobs or verbs stay, even if they resemble an entry. When in doubt, keep the word from the transcript. Do not mention the list and do not name any word from it that did not come up in the conversation.",
     "ai_part_note": "This is part {part} of {total} of a long conversation. Evaluate only this part; the results of all parts are merged afterwards.",
     "ai_part_title": "Part {part} of {total}:",
     "ai_merge_note": "The conversation was too long for one request. Instead of the transcript, here are the results of its parts in chronological order. Merge them into a single result without mentioning the parts. Later parts can supersede earlier ones.",
