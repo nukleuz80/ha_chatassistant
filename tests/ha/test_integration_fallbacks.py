@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from custom_components.chatassistant import entity, logbook, runtime_data
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.loader import IntegrationNotFound
 
 
@@ -17,7 +18,13 @@ async def test_device_version_when_integration_unavailable(hass):
         "async_get_loaded_integration",
         side_effect=IntegrationNotFound("chatassistant"),
     ):
-        assert hub.device_info["sw_version"] == "test"
+        assert hub.device_info == DeviceInfo(
+            identifiers={("chatassistant", "entry")},
+            name="ChatAssistant Hub",
+            manufacturer="Home Assistant Community",
+            model="ChatAssistant E2EE Intercom",
+            sw_version="test",
+        )
 
 
 def test_runtime_unavailable_before_entry_initialization():

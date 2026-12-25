@@ -1,104 +1,110 @@
-# Plan: Entitäten zwischen verbundenen Häusern teilen
+# Konzept: Entitäten mit einem befreundeten Haus teilen
 
-Stand 22.12.2026 · Idee von Jan (Brainstorm 50da83cc) · Entscheidung Jan 22.12.: erst nach 1.0.0
+Stand 25.12.2026 · Ideen von Jan (Brainstorm 50da83cc, Urlaubsvertretung vom 25.12.) · Ziel: 1.2.0 · noch kein Code
 
-Zwei Home-Assistant-Häuser, die über ChatAssistant befreundet sind (HA-Freund,
-`kind == "ha"`), geben sich gegenseitig einzelne Entitäten frei. Das andere Haus
-sieht sie und kann sie, wenn erlaubt, auch steuern. Am Ende stehen sie dort wie
-eigene Entitäten zur Verfügung, auch für Automationen und Assist.
+**Kurz:** Ein Haus gibt einem befreundeten Haus einzelne Messwerte und Melder frei. Dort erscheinen sie als ein Gerät mit dem Namen des Freundes. 1.2.0 kann nur ansehen, nicht steuern. Am Anfang ist nichts freigegeben.
 
-## 1. Ist das umsetzbar?
+## 1. So läuft es ab
 
-**Ja.** Fast alles Nötige ist schon vorhanden:
+**Oma:** Bei Oma öffnet ein Admin *Einstellungen → Haus → Entitäten teilen*:
 
-| Baustein | Heute vorhanden | Neu nötig |
+```text
+1. Freund wählen     [ Haus der Kinder ▾ ]
+2. Auswählen         [x] Temperatur Wohnzimmer
+                     [x] Fenster Küche
+                     [x] Rauchmelder Flur
+   Freigeben bis     [ leer = unbegrenzt ]
+3. Speichern
+```
+
+Bei den Kindern erscheint das Gerät „Oma“ mit drei Entitäten. Sie sind in Dashboards und Automationen nutzbar, in Assist erst nach eigener Freigabe (Abschnitt 5).
+
+**Urlaubsvertretung:** Eine Familie gibt dem Nachbarn Wassermelder, Fenster, Temperatur und Bodenfeuchte frei, „bis 10.01.“. Danach endet die Freigabe von selbst.
+
+Es geht nur mit **gemeinsamen Freunden** des Haushalts, die ein eigenes Home Assistant haben. Solche Freunde kann schon heute nur ein Admin anlegen. Die Entitäten sehen im anderen Haus alle Benutzer, darauf weist das Formular hin. Auch Fenster und Bewegung verraten, ob jemand zu Hause ist.
+
+## 2. Was übertragen wird
+
+| Wird gesendet | Wird nie gesendet |
+| --- | --- |
+| Anzeigename, Zustand, Einheit, Geräteklasse, Art des Messwerts (für Statistiken), zufällig wirkende Kennung, Enddatum | Entitäts-ID, Bereich, Gerät, Hersteller, Seriennummer, Standort, Benutzer, Bilder, Verlauf und alle übrigen Attribute |
+
+Erlaubt sind `binary_sensor` und `sensor` mit **Zahlenwert**. Textsensoren bleiben draußen: Sie können beliebige private Inhalte enthalten, und fremder Text könnte über Assist bei einer KI landen.
+
+| Ereignis | Folge im anderen Haus |
+| --- | --- |
+| Freigabe entzogen, Entität gelöscht | Die Spiegel-Entität verschwindet. |
+| Entität umbenannt | Der Name ändert sich, die Entitäts-ID bleibt. |
+| Entität im Ursprungshaus nicht verfügbar | Der Spiegel ist ebenfalls nicht verfügbar. |
+| Enddatum erreicht, Freund entfernt | Gerät und Entitäten verschwinden. |
+
+Bereits aufgezeichnete Werte bleiben im Verlauf des anderen Hauses, sie lassen sich nicht zurückholen. Automationen mit verschwundenen Entitäten laufen dort ins Leere. Bei einer neuen Freigabe derselben Entität an denselben Freund kommt sie mit der alten ID zurück.
+
+**Enddatum:** Es gilt bis zum Ende des Tages im freigebenden Haus und steht in jeder Nachricht. Beide Häuser prüfen es selbst, der Empfänger merkt es sich über einen Neustart hinweg. So endet die Freigabe auch, wenn das andere Haus gerade offline ist.
+
+## 3. Verbindung und Alter der Werte
+
+**Abweichung vom Vorschlag:** `poll_signals` und der Online-Status passen hier nicht. Das Abholen gibt es nur für den alten fest eingerichteten Partner, bei Freunden wird es abgelehnt. Der Online-Status wird in der Gegenrichtung gemessen und zeigt „unsichtbare“ Häuser als offline.
+
+Einfacher ist: Das freigebende Haus schickt über das vorhandene `remote_signal` immer die **ganze Liste** mit einer einzigen neuen Aktion. Was nicht mehr darin steht, wird entfernt. Eine verlorene Nachricht gleicht die nächste aus.
+
+| Lage | Verhalten |
+| --- | --- |
+| Normalbetrieb | Senden bei Änderung, spätestens alle 5 Minuten |
+| 15 Minuten nichts gehört | Alle Spiegel dieses Freundes sind nicht verfügbar |
+| Neustart beim Empfänger | Nicht verfügbar bis zur nächsten Liste. Sein vorhandener Ping beim Start löst sie meist sofort aus, sonst kommt sie nach höchstens 5 Minuten. |
+| Nur ein Haus erreichbar | Es zählt nur, ob der **Empfänger** von außen erreichbar ist. Ist er es nicht, kommen keine Werte an. |
+| Ältere Version drüben | Sie lehnt die Aktion ab. Nichts geht kaputt, das Formular meldet „Der Freund braucht ein Update“. |
+
+**Rauchmelder:** Das ersetzt **kein Alarmsystem**. Fällt Strom, Internet oder ein Home Assistant aus, kommt nichts an, und das fällt erst nach bis zu 15 Minuten auf. Laute Handy-Meldungen kann das Großeltern-Netz, auch das ist kein zertifizierter Alarm.
+
+## 4. Drosselung und Grenzen
+
+- Melder (an/aus) gehen innerhalb etwa einer Sekunde raus, höchstens alle 5 Sekunden.
+- Messwerte gehen höchstens einmal pro Minute raus, gebündelt.
+- Höchstens **50 Entitäten** je Freund. Eine Liste hat dann grob 12 KB, bei Messwerten im Minutentakt sind das unter 20 MB am Tag.
+
+## 5. Sicherheit
+
+**Schlimmstenfalls** kann ein böswilliger oder übernommener Freund:
+
+- falsche Werte schicken, etwa „kein Wasser“. Deshalb nie Türen oder Alarme allein davon abhängig machen;
+- bis zu 50 Entitäten mit unpassenden Namen anlegen und mitlesen, was ihm freigegeben ist.
+
+Er kann **nicht** steuern, nichts weiter auslesen, sich selbst nichts freigeben und keine eigenen Entitäten des Hauses verändern.
+
+Der Empfänger prüft jede Nachricht streng: Geheimnis der Freundschaft, gemeinsamer Freund, Größe, Anzahl, nur die zwei Arten, endliche Zahlen, bekannte Geräteklassen mit passender Einheit, Namen mit höchstens 40 Zeichen, nur Buchstaben, Ziffern, Leerzeichen und `- . , ( )`. Fehlerhafte oder zu schnelle Nachrichten lehnt er ab. Namen und Werte stehen weder im Log noch in der Diagnose.
+
+**Assist:** Home Assistant gibt neue Temperatur-, Feuchte-, Fenster-, Tür- und Bewegungsmelder von selbst für Assist frei. Bei Spiegeln schalten wir das beim Anlegen ab, im anderen Haus kann ein Admin sie danach einzeln freigeben. Restrisiko: Auch ein kurzer Name ist fremder Text, den eine KI dann mitliest.
+
+Wer nichts empfangen will, deaktiviert das Gerät in Home Assistant. Dafür braucht es keine weitere Option.
+
+## 6. Sofort an oder erst aus?
+
+**Sofort an.** Die Quality Scale will nur seltene oder unruhige Entitäten ausgeschaltet haben. Hier hat ein Mensch jede einzeln ausgesucht, Menge und Tempo sind begrenzt. Dafür ist eine andere Regel neu zu erfüllen: Bisher gibt es nur ein Gerät (`stale-devices` ist ausgenommen), künftig müssen Geräte von Freunden sauber verschwinden.
+
+## 7. Aufwand
+
+| Paket | Inhalt | Dateien |
 | --- | --- | --- |
-| Vertrauensbeziehung | Freundschaft per Einladungscode, ein eigenes Geheimnis je Freund, URL verschlüsselt gespeichert (`friends.py`) | – |
-| Transport | `POST /api/chatassistant/remote_signal` über Nabu Casa oder eigene URL, Warteschlange, `poll_signals` für Häuser, die nur ausgehend erreichbar sind (`session/remote_link.py`) | 3 neue Aktionen |
-| Persönlich/gemeinsam | `owner` am Freund (persönlich = ein HA-Benutzer, gemeinsam = Haushalt) | Teilen erst einmal nur bei gemeinsamen Freunden |
-| Online-Status | `binary_sensor` je Freund | Spiegel-Entitäten werden `unavailable`, wenn der Freund offline ist |
-| Freigabe-Muster | Großeltern-Netz (#489): Senden und Empfangen getrennt freigegeben, nur bekannte Codes | wird auf beliebige Entitäten verallgemeinert |
+| **1. Empfangen** | Prüfung, Gerät und Spiegel, Ablauf, Aufräumen | neu `shared_entities.py`; `session/remote_link.py`, `sensor.py`, `binary_sensor.py` |
+| **2. Freigeben** | Formular, Senden, Drosselung, Enddatum | `shared_entities.py`, `config_flow.py`, `__init__.py`, Übersetzungen |
+| **3. Abschluss** | Test mit zwei Häusern, Doku DE/EN, Quality Scale | Tests, README/Wiki, `quality_scale.yaml` |
 
-Neue Teile:
+- **Enddatum:** ein Feld, eine Prüfung je Haus und ein kleiner Speicher beim Empfänger, also wenig zusätzlich. Nachgerüstet würde eine ältere Version drüben das Datum nicht kennen.
+- **Tests:** kaputte Nachrichten, Entzug, Umbenennen, Ablauf (auch offline und nach Neustart), Funkstille, ältere Gegenseite, Drosselung.
+- **Kartenumbau:** keine Überschneidung, die Auswahl liegt im Optionsfluss und die Karte bleibt unverändert.
+- **Speicherort:** Die Auswahl gehört in die Optionen, nicht in den Freundesspeicher. Ältere Versionen verwerfen Freunde mit einem unbekannten Feld, ein Zurückgehen auf 1.1 könnte also Freunde kosten.
+- **Nachteil:** Speichern lädt die Integration neu, wie bei den anderen Optionen. Laufende Gespräche enden dabei.
 
-1. **Freigabeliste je Freund** (Admin, Optionsfluss): Liste von `entity_id` mit dem Recht *lesen* oder *steuern*.
-   Am Anfang ist nichts freigegeben. Die Freigabe lässt sich jederzeit entziehen und wirkt sofort.
-2. **Drei Signale:**
-   - `share_list`: Abbild aller freigegebenen Entitäten (Zustand, ausgewählte Attribute, Domain, Gerätetyp, Einheit).
-   - `share_update`: Änderungen, gedrosselt und gebündelt (z. B. höchstens 1×/s je Entität, Messwerte erst ab einer Mindeständerung).
-   - `share_call`: Dienstaufruf auf eine freigegebene Entität. Erlaubt sind nur Dienste aus einer festen Liste je Domain (z. B. `light.turn_on/off`, `climate.set_temperature`).
-     Das Haus, dem die Entität gehört, prüft jeden Aufruf **selbst** gegen seine Freigabe.
-3. **Spiegel-Entitäten beim Empfänger:** ein Gerät „Haus <Freund>“ mit Plattformen für `sensor`,
-   `binary_sensor`, `switch`, `light`, `cover`, `climate`, `button`/`scene`.
-   Die Entitäten sind standardmäßig aus, und der Admin schaltet sie gezielt ein.
-   So entstehen keine Entitätsfluten, und die Quality-Scale-Regeln bleiben erfüllt.
+## 8. Entscheidungen für Jan
 
-### Schwierige Punkte
+1. **Erscheinen die Entitäten beim Freund ohne Rückfrage?** Empfehlung: ja, sofort und eingeschaltet. Alternative: Der Empfänger bestätigt einmal je Freund, das ist sicherer, aber ein Schritt mehr.
+2. **„Freigeben bis“ schon in 1.2.0?** Empfehlung: ja, ein optionales Datum je Freund.
+3. **Textsensoren weglassen?** Empfehlung: ja, vorerst nur Zahlen und Melder. Dann fehlt zum Beispiel „Waschmaschine: Schleudern“.
 
-- **Sicherheit:** Das ist der Kern. Folgende Regeln sollen gelten:
-  - Lesen und Steuern werden getrennt freigegeben.
-  - Für Schlösser, Alarmanlage, Türöffner und Garagentore kommt *steuern* erst in einer späteren Stufe. Dann braucht jeder Aufruf eine Bestätigung im Eigentümer-Haus oder eine PIN.
-  - Jeder fremde Aufruf landet im Logbuch mit Freund und Dienst.
-  - Es gibt eine Ratenbegrenzung.
-  - Attribute sind gefiltert: Es geht nur eine Auswahl raus, z. B. keine GPS-Koordinaten oder Kamera-Tokens.
-  - Das gehört ins Sicherheitskonzept vor 1.0.0 (Marktreife-Plan).
-- **Datenschutz:** Personen, Standorte und Kalender sind sensibel. Sie werden nur mit ausdrücklichem Hinweis freigegeben.
-- **Last:** Schnelle Sensoren wie Strom-Leistung können den Signalweg fluten. Deshalb werden Änderungen gedrosselt und gebündelt. Bei längerer Funkstille wird das ganze Abbild neu geschickt.
-- **Erreichbarkeit:** Ist nur ein Haus von außen erreichbar, holt das andere die Änderungen per `poll_signals` ab. Das bedeutet Verzögerung, aber es funktioniert.
-- **Abgrenzung:** Das HACS-Projekt *remote_homeassistant* spiegelt ganze Instanzen. Es braucht dafür einen Zugangs-Token mit vollen Rechten und eine direkte Verbindung.
-  ChatAssistant kommt ohne Token aus, teilt in beide Richtungen, gibt jede Entität einzeln frei und nutzt die vorhandene Freundschaft. Das ist ein klares Alleinstellungsmerkmal.
+## Ausblick (nicht in 1.2.0)
 
-## 2. Ist das sinnvoll?
-
-Ja. Es passt genau zur Familien-Linie (Großeltern-Netz, Babyphone, Hauskonferenz).
-ChatAssistant verbindet die Häuser dann nicht nur zum Reden, sondern auch für die Technik.
-
-**Was man damit machen kann:**
-
-- **Bei Oma/Opa nach dem Rechten sehen:**
-  - Raumtemperatur, Rauchmelder, Wassermelder, Fenster offen.
-  - „Lebenszeichen“: letzte Bewegung, Kühlschrank geöffnet, Medikamentendose.
-  - Heizung aus der Ferne hochdrehen.
-- **Ferienwohnung oder Haus der Eltern betreuen:** Licht, Rollläden, Heizung, Wasserleck. Im Urlaub Anwesenheit simulieren.
-- **Nachbarschaftshilfe im Urlaub:** Der Nachbar sieht Alarm, Briefkasten-Sensor und Gießsensor und darf das Außenlicht schalten.
-- **Doppelhaus / gemeinsame Technik:** gemeinsame Wallbox, PV-Anlage, Garage, Hoftor, Zisterne.
-- **Automationen über Hausgrenzen** (der größte Hebel), zum Beispiel:
-  - „Bewegt sich bei Oma 12 h nichts → Videoanruf anbieten.“
-  - „Unsere PV speist ein → Nachbarn-Wallbox darf laden.“
-- **Assist:** „Wie warm ist es bei Oma?“ oder „Mach bei Mama das Flurlicht an.“ Das passt zu Messenger per Sprache (#478).
-
-## 3. Stufen (Vorschlag)
-
-| Stufe | Inhalt | Aufwand (Codex-Pakete) |
-| --- | --- | --- |
-| **1 – Nur lesen** | Freigabeliste, `share_list`/`share_update`, Spiegel als `sensor`/`binary_sensor`, Reiter „Geteilt“ in der Karte | 1 Paket |
-| **2 – Steuern** | `share_call` mit Dienst-Liste je Domain: `switch`, `light`, `cover`, `climate`, `scene`, `button`. Logbuch und Ratenbegrenzung | 1 Paket + Sicherheitsreview |
-| **3 – Kritisches & Ereignisse** | Schlösser, Alarmanlage und Tore mit Bestätigung oder PIN. `event`-Entitäten (Klingel, Taster). Kamera-Schnappschüsse über den vorhandenen Medienweg | 1–2 Pakete |
-| **4 – Komfort** | Vorlagen wie das „Oma-Paket“ (Lebenszeichen + Rauch + Temperatur), zeitlich begrenzte Freigaben („2 Wochen Urlaub“), Assist-Sätze, Freigaben auch an persönliche Freunde mit Benutzerrechten | 1–2 Pakete |
-
-## 4. Wohin die Reise gehen kann
-
-- **Familien-Netz statt Paar:** Mehrere Häuser teilen sich eine Gruppe (Familiengruppe). Ein Dashboard zeigt „alle Häuser der Familie“ mit Status, Online, Alarmen.
-- **Hilfe aus der Ferne:** Zusammen mit Fernsteuerung (G7) und Bildschirmfreigabe kann das Kind beim Smart Home der Eltern helfen, ohne deren Admin-Zugang.
-- **Gemeinsame Szenen:** „Gute Nacht“ in einem Haus schaltet geteilte Lichter im anderen.
-- **Dateitransfer** (Idee 2241d1ca, siehe unten) läuft über denselben Weg.
-- **Langfristig** wird ChatAssistant zum „Familien-Hub“ für Home Assistant: Kommunikation plus geteilte Geräte, ohne zusätzliche Cloud außer dem vorhandenen Fernzugang.
-
-## Verwandt: Dateitransfer zwischen zwei HA-Instanzen (Brainstorm 2241d1ca)
-
-Dieselbe Freundschaft und derselbe Transport tragen auch Dateien:
-
-- **Senden:** Auswahl aus `/media` oder Upload in der Karte. Der Empfänger bestätigt.
-- **Ablage:** Die Datei landet beim Empfänger in `/media/chatassistant/<Freund>/`.
-- **Übertragung:**
-  - in Stücken (wie die Raum-Stücke à 12 KB, hier größer) mit Prüfsumme;
-  - fortsetzbar, wenn die Verbindung abreißt;
-  - Größenlimit einstellbar.
-  - Große Dateien direkt per WebRTC-Datenkanal, wenn beide Karten offen sind.
-- **Später:** Dienst `chatassistant.send_file` für Automationen, z. B. Klingel-Schnappschüsse oder ein Backup an das Haus der Eltern als Zweitstandort.
-
-## Offene Fragen an Jan
-
-1. Erst Stufe 1 (nur lesen) nach 1.0.0, oder schon als Beta vor dem 01.01.?
-2. Sollen persönliche Freunde (nicht Haushalt) überhaupt Entitäten bekommen?
-3. Dateitransfer als eigenes Issue oder als Teil von Stufe 3?
+- **Steuern** von Licht, Rollläden und Bewässerung, einzeln freigegeben, mit Prüfung und Logbuch im eigenen Haus.
+- Schlösser, Tore und Alarmanlagen, wenn überhaupt, nur mit Bestätigung im eigenen Haus. Kamerabilder und fertige Vorlagen („Oma“, „Urlaub“).
+- **Dateien** zwischen zwei Häusern (Brainstorm 2241d1ca): eigenes Thema über dieselbe Freundschaft, der Empfänger bestätigt jede Datei.
