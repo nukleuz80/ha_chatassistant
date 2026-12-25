@@ -589,3 +589,28 @@ test("iOS playback session survives the silent switch and leaves calls alone", (
   assert.equal(audioSession.type, "play-and-record");
   assert.doesNotThrow(() => vm.runInNewContext(code + "\ncaPlaybackSession(true)", {}));
 });
+
+test("opening too long after the ring says so instead of a general error", async () => {
+  const part = (start) => source.slice(source.indexOf(start), source.indexOf("\n  }\n", source.indexOf(start)) + 4);
+  for (const [code, hint] of [["not_ringing", "Öffnen geht nur kurz nach dem Klingeln."], ["unlock_failed", "Türöffner hat nicht reagiert"]]) {
+    const toasts = [];
+    const context = vm.createContext({
+      caT: text => text, caToast: (_root, text, kind) => toasts.push([text, kind]), caConfirmDoorUnlock: async () => true,
+    });
+    const card = vm.runInContext(`({\n${part("  async _unlockDoorbell() {")},\n${part("  async _unlockCameraView(")}\n})`, context);
+    const refuse = async () => { throw { code, message: "x" }; };
+    card.shadowRoot = { getElementById: () => null };
+    card._rt = { state: { _hass: { callWS: refuse }, _stationId: "st_a" } };
+    card._doorbell = { event_id: "e1", unlock_lock: true, profile_id: "p1" };
+    await card._unlockDoorbell();
+    card._cameraView = { camera: { unlock_lock: true } };
+    card._cameraCommand = refuse;
+    await card._unlockCameraView(card._cameraView, {});
+    assert.equal(toasts.length, 2);
+    for (const [text, kind] of toasts) {
+      assert.ok(text.startsWith(hint), text);
+      assert.equal(kind, code === "not_ringing" ? "info" : "error");
+    }
+    assert.equal(card._doorbellUnlocking, false);
+  }
+});

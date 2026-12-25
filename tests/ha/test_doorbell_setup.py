@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
@@ -169,7 +170,7 @@ async def test_card_button_rings_elsewhere_and_not_twice(
     assert not manager.doorbell_payloads("outside")
     assert len(manager.doorbell_payloads("inside")) == 1
 
-    assert (await _unlock(outside))["error"]["code"] == "unauthorized"
+    assert (await _unlock(outside))["error"]["code"] == "not_ringing"
     assert not unlocks
     assert (await _unlock(inside))["success"]
     assert [call.data["entity_id"] for call in unlocks] == [LOCK]
@@ -179,6 +180,46 @@ async def test_card_button_rings_elsewhere_and_not_twice(
     assert (await _ring(inside))["success"]
     await hass.async_block_till_done()
     assert len(rings) == 2
+
+
+async def test_opener_belongs_to_the_ring_when_the_card_can_ring(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A device outside cannot open by waiting until its own ring is over."""
+    unlocks = _calls(hass, "lock", "unlock")
+    entry = await _setup(
+        hass,
+        **{
+            CONF_DOORBELL_PROFILES: [
+                _profile(trigger=CARD_ONLY, actions={"unlock_lock": LOCK})
+            ]
+        },
+    )
+    outside = await _card(hass_ws_client, "outside", "Outside")
+    inside = await _card(hass_ws_client, "inside", "Inside")
+    for card in (outside, inside):
+        assert (await _unlock(card))["error"]["code"] == "not_ringing"
+
+    assert (await _ring(outside))["success"]
+    # The pop-up may stay open longer than the ring, for example while talking.
+    # Another card that reconnects meanwhile must not take the opener away.
+    freezer.tick(170)
+    doors = entry.runtime_data.session_manager.doorbells
+    assert not doors.active_payloads("inside")
+    assert (await _unlock(outside))["error"]["code"] == "not_ringing"
+    assert (await _unlock(inside))["success"]
+    assert len(unlocks) == 1
+
+    freezer.tick(11)
+    doors.visit = SimpleNamespace(profile=doors.profiles[0], stop=lambda: None)
+    assert (await _unlock(inside))["success"]
+    assert (await _unlock(outside))["error"]["code"] == "not_ringing"
+    doors.visit = None
+    for card in (outside, inside):
+        assert (await _unlock(card))["error"]["code"] == "not_ringing"
+    assert len(unlocks) == 2
 
 
 async def test_card_button_needs_the_option_and_the_camera(

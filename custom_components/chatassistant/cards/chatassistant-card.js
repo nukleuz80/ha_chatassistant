@@ -9507,7 +9507,8 @@ class ChatAssistantDock extends HTMLElement {
     } catch (err) {
       this._doorbellUnlocking = false;
       if (btn) btn.disabled = false;
-      caToast(this.shadowRoot, caT('Türöffner hat nicht reagiert: {0}', err.message || err), 'error', 6500);
+      if (err?.code === 'not_ringing') caToast(this.shadowRoot, caT('Öffnen geht nur kurz nach dem Klingeln.'), 'info', 6500);
+      else caToast(this.shadowRoot, caT('Türöffner hat nicht reagiert: {0}', err.message || err), 'error', 6500);
     }
   }
 
@@ -23230,8 +23231,9 @@ class ChatAssistantCard extends HTMLElement {
         await this._cameraCommand('unlock', view);
         caToast(this.shadowRoot, view.camera.unlock_lock ? caT('Schloss geöffnet.') : caT('Türsummer ausgelöst.'), 'success');
       }
-    } catch {
-      caToast(this.shadowRoot, caT('Türöffner hat nicht reagiert.'), 'error');
+    } catch (err) {
+      if (err?.code === 'not_ringing') caToast(this.shadowRoot, caT('Öffnen geht nur kurz nach dem Klingeln.'), 'info', 6500);
+      else caToast(this.shadowRoot, caT('Türöffner hat nicht reagiert.'), 'error');
     } finally {
       button.disabled = false;
     }
@@ -36106,6 +36108,7 @@ function caEnTexts() {
     'Sparsames Kamerabild': 'Economical camera picture',
     'An – Videoanrufe mit 640 × 360 und 15 Bildern pro Sekunde, gilt ab dem nächsten Anruf': 'On – video calls at 640 × 360 and 15 frames per second, from the next call',
     'Aus – Videoanrufe mit 1280 × 720': 'Off – video calls at 1280 × 720',
+    'Öffnen geht nur kurz nach dem Klingeln.': 'The door can only be opened shortly after a ring.',
     'Türöffner hat nicht reagiert: {0}': 'Door opener did not respond: {0}',
     'Hauskonferenz ({0})': 'House conference ({0})',
     'Anruf': 'Call',

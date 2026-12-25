@@ -297,6 +297,20 @@ class UserAccess:
                 translation_domain=DOMAIN, translation_key="area_not_allowed"
             )
 
+    def require_own_station(
+        self, user_id: str | None, station: StationInfo | None
+    ) -> None:
+        """Refuse a restricted user everything but the own devices.
+
+        Without a station the action concerns the whole home.
+        """
+        if self.areas(user_id) is not None and (
+            station is None or station.is_remote or station.user_id != user_id
+        ):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="own_station_only"
+            )
+
     # ------------------------------------------------------------- changes
     async def async_update(self, stored: Any) -> None:
         """Take over the saved areas and apply them to open cards at once."""

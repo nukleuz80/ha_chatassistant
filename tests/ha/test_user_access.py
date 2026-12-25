@@ -14,8 +14,8 @@ from test_live_transcripts import DOMAIN, Card, _card
 
 from custom_components.chatassistant.access import AREAS, COMMANDS, EVENTS
 from homeassistant.components.http.auth import async_sign_path
-from homeassistant.core import Context, HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.core import Context, HomeAssistant, SupportsResponse
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.setup import async_setup_component
 
 SOURCE = Path(__file__).resolve().parents[2] / "custom_components/chatassistant"
@@ -356,6 +356,105 @@ async def test_services(
             )
         assert refused.value.translation_key == "area_not_allowed"
     await hass.services.async_call(DOMAIN, "call", call, blocking=True)
+
+
+# What a restricted user needs for each service, and data the schema accepts.
+# ADMIN: Home Assistant refuses everybody else. OWN: only the user's own stations.
+ADMIN, OWN = "admin", "own"
+PARENT = {"station_id": "st_parent"}
+SERVICES: dict[str, tuple[str, dict[str, Any]]] = {
+    "announce_with_replies": (ADMIN, {"message": "x", "phones": ["mobile_app_x"]}),
+    "babyphone": (ADMIN, {**PARENT, "active": False}),
+    "babyphone_reset": (ADMIN, {}),
+    "babyphone_retrain": (ADMIN, {}),
+    "call": ("calls, own station", {"caller_id": "st_parent", "target_id": "all"}),
+    "door_decision": (ADMIN, {"session": "x", "answer": False}),
+    "door_flow_get": (ADMIN, {"profile_id": "x"}),
+    "door_flow_reset": (ADMIN, {"profile_id": "x"}),
+    "door_flow_set": (ADMIN, {"profile_id": "x", "flow": {}}),
+    "door_talkback_test": (ADMIN, {"text": "x"}),
+    "generate_summary": ("calls, phone or history", {"text": "x", "caller": "y"}),
+    "read_unread": (ADMIN, {"target": "media_player.x"}),
+    "search_transcripts": ("history", {"query": "x"}),
+    "send_broadcast_message": (ADMIN, {"message": "x"}),
+    "set_dnd": (OWN, {**PARENT, "dnd": True}),
+    "set_presence": (OWN, {**PARENT, "presence": "dnd"}),
+    "set_quiet": (OWN, PARENT),
+    "test_doorbell": (ADMIN, {}),
+    "transcribe": (ADMIN, {"file": "/x"}),
+    "weekly_review": (ADMIN, {}),
+}
+
+
+async def test_every_service_refuses_a_user_without_areas(
+    hass: HomeAssistant, entry: MockConfigEntry, hass_read_only_user: MockUser,
+    hass_ws_client: Any, restrict: Restrict,
+) -> None:
+    """A new service has to be added above, with the right it needs."""
+    assert set(hass.services.async_services()[DOMAIN]) == set(SERVICES)
+    await _card(hass_ws_client, "st_parent", "Flur")
+    await restrict([])
+    for service, (needs, data) in SERVICES.items():
+        with pytest.raises(HomeAssistantError) as refused:
+            await hass.services.async_call(
+                DOMAIN, service, data, blocking=True,
+                context=Context(user_id=hass_read_only_user.id),
+                return_response=hass.services.supports_response(DOMAIN, service)
+                is SupportsResponse.ONLY,
+            )
+        if needs == ADMIN:
+            assert isinstance(refused.value, Unauthorized), service
+        else:
+            expected = "own_station_only" if needs == OWN else "area_not_allowed"
+            assert refused.value.translation_key == expected, service
+
+
+async def test_services_only_for_own_stations(
+    hass: HomeAssistant, entry: MockConfigEntry, hass_read_only_user: MockUser,
+    hass_ws_client: Any, hass_read_only_access_token: str, restrict: Restrict,
+) -> None:
+    """The same as in the card: own devices always, everything else never."""
+    await _card(hass_ws_client, "st_parent", "Flur")
+    await _card(
+        hass_ws_client, "st_kid", "Kind", access_token=hass_read_only_access_token
+    )
+    manager = hass.data[DOMAIN]["session_manager"]
+
+    async def call(service: str, user_id: str | None, **data: Any) -> None:
+        await hass.services.async_call(
+            DOMAIN, service, data, blocking=True, context=Context(user_id=user_id)
+        )
+
+    kid = hass_read_only_user.id
+    # Not restricted: as before, also for the whole home
+    await call("set_presence", kid, presence="away")
+    await call("set_dnd", kid, station_id="st_parent", dnd=True)
+    assert manager.presence.hub() == "away" and manager.get_station("st_parent").dnd
+
+    await restrict([])
+    await call("set_dnd", kid, station_id="st_kid", dnd=True)
+    await call("set_presence", kid, station_id="st_kid", presence="dnd")
+    await call("set_quiet", kid, station_id="st_kid")
+    with pytest.raises(HomeAssistantError) as refused:
+        await call("call", kid, caller_id="st_parent", target_id="st_kid")
+    assert refused.value.translation_key == "area_not_allowed"
+    await restrict(["calls"])
+    await call("call", kid, caller_id="st_kid", target_id="st_parent")
+    for service, data in (
+        # Would open camera and microphone in another room
+        ("call", {"caller_id": "st_parent", "target_id": "st_kid"}),
+        ("set_presence", {"presence": "invisible"}),
+        ("set_quiet", {"station_id": "st_unknown"}),
+        ("set_dnd", {"station_id": "st_unknown", "dnd": True}),
+    ):
+        with pytest.raises(HomeAssistantError) as refused:
+            await call(service, kid, **data)
+        assert refused.value.translation_key == "own_station_only"
+    assert manager.presence.hub() == "away"
+    # An automation that no user started
+    await call("call", None, caller_id="st_parent", target_id="st_kid")
+    await call("set_presence", None, presence="online")
+    assert manager.presence.hub() == "online"
 
 
 async def test_push_skips_phones_of_restricted_users(

@@ -686,6 +686,7 @@ First choose the user. 🔒 marks users who are already restricted. Administrato
 - **Calls to this user.** If calls are blocked, nothing rings there. Others see no call button for that station, and ring all skips it.
 - **Always available.** Device name, **Do not disturb**, **Silent**, ringtones and the export of the own data stay allowed.
 - **The login counts.** A wall tablet has the rights of the user who is signed in there.
+- **Actions and scripts.** The limits also apply to the [actions](Services-and-Events#actions-and-restricted-users) of ChatAssistant.
 
 > [!IMPORTANT]
 > This only restricts ChatAssistant, not the entities, cameras and dashboards of Home Assistant itself. Push messages about calls, the landline and the QR doorbell skip phones whose user may not use the area. Other messages, for example from the baby monitor, a doorbell with a camera, your own automations and Echo announcements, still go to the devices chosen there.
