@@ -5,6 +5,16 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.2] - 2026-12-25
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🎨 Design
+- **Direct chat in light themes:** The chat with a device was black even in a light theme, with glaring white buttons. It now follows your theme, light or dark.
+- The chat next to a running video call stays dark.
+
+---
+
 ## [1.1.0-rc.1] - 2026-12-25
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.

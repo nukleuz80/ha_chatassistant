@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 1.1.0-rc.1
+ * Version: 1.1.0-rc.2
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '1.1.0-rc.1';
+const CA_VERSION = '1.1.0-rc.2';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -21069,7 +21069,7 @@ class ChatAssistantCard extends HTMLElement {
           /* Chat extras (v2.50.0) */
           .chat-bubble { position: relative; }
           .chat-react-btn {
-            position: absolute; top: 4px; width: 30px; height: 30px; min-width: 30px; padding: 0;
+            position: absolute; top: 4px; width: 30px; height: 30px; min-width: 30px; min-height: 30px; padding: 0;
             border-radius: 50%; border: 1px solid var(--ca-border); background: var(--ca-surface, var(--card-background-color));
             color: var(--ca-muted); display: inline-flex; align-items: center; justify-content: center;
             opacity: 0; transition: opacity .15s; cursor: pointer;
@@ -21161,6 +21161,44 @@ class ChatAssistantCard extends HTMLElement {
           .chat-emoji-panel button { font-size: 1.3rem; min-height: 40px; border: none; background: none; border-radius: 8px; cursor: pointer; padding: 0; }
           .chat-emoji-panel button:hover { background: color-mix(in srgb, var(--ca-primary) 14%, transparent); }
           #btnDictate.rec { color: var(--ca-green); }
+          /* A direct chat fills the card and follows the theme. Only the drawer over a
+             video call stays dark. */
+          .standalone-chat {
+            --chat-line: var(--divider-color, var(--ca-border));
+            --chat-fill: color-mix(in srgb, var(--ca-text) 8%, transparent);
+            --chat-sub: color-mix(in srgb, var(--secondary-text-color) 80%, var(--ca-text));
+          }
+          .standalone-chat .chat-drawer { background: var(--ca-bg); color: var(--ca-text); backdrop-filter: none; }
+          .standalone-chat .chat-top, .standalone-chat .chat-bottom { border-color: var(--chat-line); }
+          .standalone-chat .chat-top-title { flex: 1; }
+          .standalone-chat .chat-top-sub { color: var(--chat-sub); }
+          .standalone-chat .chat-top-sub ha-icon { flex: 0 0 auto; color: var(--ca-green-text); }
+          .standalone-chat .chat-list { background: color-mix(in srgb, var(--ca-text) 4%, var(--ca-bg)); }
+          .standalone-chat .chat-top.compact .chat-back,
+          .standalone-chat .chat-plus-menu button { color: var(--ca-text); }
+          .standalone-chat .chat-field-btn:not(.rec) { color: var(--chat-sub); }
+          .standalone-chat .chat-field input[type="text"] { color: var(--ca-text); }
+          .standalone-chat .chat-field input[type="text"]::placeholder { color: var(--chat-sub); opacity: 1; }
+          .standalone-chat .chat-field input:placeholder-shown { text-overflow: ellipsis; }
+          .standalone-chat .chat-round.ghost { background: var(--chat-fill); color: var(--ca-text); }
+          .standalone-chat .chat-top .chat-round {
+            flex: 0 0 auto; width: 40px; padding: 0; border-radius: 50%; --mdc-icon-size: 20px;
+          }
+          .standalone-chat .chat-bubble.incoming {
+            background: var(--ca-bg); box-shadow: 0 0 0 1px var(--chat-line);
+          }
+          .standalone-chat .chat-bubble.incoming .chat-sender { color: var(--chat-sub); opacity: 1; }
+          .standalone-chat .chat-bubble.incoming .chat-quote { background: var(--chat-fill); }
+          .standalone-chat .chat-quote b, .standalone-chat .chat-reply-text b { color: var(--ca-primary-text); }
+          .standalone-chat .chat-bubble.outgoing .chat-quote b { color: inherit; }
+          .standalone-chat .chat-field, .standalone-chat .chat-plus-menu {
+            background: var(--chat-fill); border-color: var(--chat-line);
+          }
+          .standalone-chat .chat-field:focus-within { border-color: var(--primary-color, #3b82f6); }
+          .standalone-chat .chat-plus-menu button:hover { background: var(--chat-fill); }
+          .standalone-chat .chat-reply-bar { background: var(--chat-fill); color: var(--ca-text); }
+          .standalone-chat .chat-pinned { background: var(--ca-bg); border-color: var(--chat-line); }
+          .standalone-chat .chat-empty, .standalone-chat .chat-activity { color: var(--chat-sub); }
           .ca-note.subtle { background: transparent; border: 1px dashed var(--ca-border, var(--divider-color)); color: var(--ca-muted); font-size: 0.82rem; }
           .ca-note.subtle ha-icon { color: var(--ca-muted); }
           .ca-note.error { background: color-mix(in srgb, var(--ca-red) 14%, transparent); color: var(--ca-text); }

@@ -5,6 +5,16 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.2] - 2026-12-25
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🎨 Design
+- **Direktchat im hellen Design:** Der Chat mit einem Gerät war auch im hellen Design schwarz, mit grellweißen Knöpfen. Jetzt folgt er deinem Design, hell wie dunkel.
+- Der Chat neben einem laufenden Videoanruf bleibt dunkel.
+
+---
+
 ## [1.1.0-rc.1] - 2026-12-25
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
