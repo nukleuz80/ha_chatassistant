@@ -1,41 +1,34 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const test = require("node:test");
-const vm = require("node:vm");
+const { beforeEach, test } = require("node:test");
+const { pathToFileURL } = require("node:url");
 
 const source = fs.readFileSync(
   path.join(__dirname, "../custom_components/chatassistant/cards/chatassistant-card.js"),
   "utf8",
 );
-const start = source.indexOf("function caBytesToBase64(");
-const end = source.indexOf("\n/** Media a room partner sent", start);
-assert.ok(start >= 0 && end > start);
+const load = async () =>
+  (await import(pathToFileURL(path.join(__dirname, "../frontend/src/crypto/e2ee.js")).href)).CaChatE2ee;
 
-function makeCrypto() {
-  const store = new Map();
-  const context = {
-    atob,
-    btoa,
-    Blob,
-    TextDecoder,
-    TextEncoder,
-    Uint8Array,
-    crypto: crypto.webcrypto,
-    safeGetStorage: (_key, fallback = "") => store.get(_key) ?? fallback,
-    safeSetStorage: (key, value) => store.set(key, value),
-    caT: (text, ...args) => text.replace(/\{(\d+)\}/g, (m, i) => String(args[i] ?? m)),
-  };
-  vm.createContext(context);
-  vm.runInContext(`${source.slice(start, end)}\nthis.CaChatE2ee = CaChatE2ee;`, context);
-  return context.CaChatE2ee;
-}
+// Every station keeps its key in the storage of its browser
+const store = new Map();
+globalThis.window = {
+  localStorage: {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => { store.set(key, value); },
+  },
+};
+beforeEach(async () => {
+  store.clear();
+  const i18n = await import(pathToFileURL(path.join(__dirname, "../frontend/src/core/i18n.js")).href);
+  i18n.caSetLang({ language: "de" });
+});
 
 test("direct chat payload and file stay encrypted for the recipient", async () => {
-  const CaChatE2ee = makeCrypto();
+  const CaChatE2ee = await load();
   const sender = new CaChatE2ee("station_a");
   const recipient = new CaChatE2ee("station_b");
   const recipientKey = await recipient.publicKey();
@@ -66,7 +59,7 @@ test("direct chat payload and file stay encrypted for the recipient", async () =
 });
 
 test("encrypted chat refuses a changed sender key or tampering", async () => {
-  const CaChatE2ee = makeCrypto();
+  const CaChatE2ee = await load();
   const sender = new CaChatE2ee("station_a");
   const recipient = new CaChatE2ee("station_b");
   const attacker = new CaChatE2ee("station_c");

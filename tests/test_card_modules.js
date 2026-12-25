@@ -144,3 +144,58 @@ test('statistics: lengths and days in words', async () => {
   assert.equal(caMsgDayLabel(new Date()), 'Today');
   assert.match(caSchedLabel(Date.now()), /^today \d{2}:\d{2}$/);
 });
+
+test('chat format: extras of a partner are cleaned', async () => {
+  const { caCleanChatExtra } = await core('chat-format');
+  assert.deepEqual(caCleanChatExtra(null), {});
+  assert.deepEqual(caCleanChatExtra({ mid: '<b>', via: 'other', act: 'x', fwd: 1, react: { mid: 'abcdef', emoji: '<i>' },
+    edit: { mid: 'abcdef', text: ' ' }, del: { mid: 5 }, more: true }), {});
+  assert.deepEqual(caCleanChatExtra({ mid: 'abc123', via: 'voice', act: 'typing', fwd: true, react: { mid: 'abcdef', emoji: '👍' },
+    reply: { mid: 'No!', name: 'n'.repeat(99), text: 'Hi' }, del: { mid: 'abcdef' }, pin: { mid: '' } }),
+  { mid: 'abc123', via: 'voice', act: 'typing', fwd: true, react: { mid: 'abcdef', emoji: '👍' },
+    reply: { mid: null, name: 'n'.repeat(60), text: 'Hi' }, del: { mid: 'abcdef' }, pin: { mid: '' } });
+});
+
+test('chat format: one line stands for any message', async () => {
+  const { caMessagePreview, caChatMid } = await core('chat-format');
+  await german();
+  assert.equal(caMessagePreview(null), '');
+  assert.equal(caMessagePreview({ deleted: true, text: 'x' }), 'Nachricht gelöscht');
+  assert.equal(caMessagePreview({ text: 'a\n  b' }), 'a b');
+  assert.equal(caMessagePreview({ image: 'x' }), '📷 Foto');
+  assert.equal(caMessagePreview({ media: { kind: 'voice' } }), '🎤 Sprachnachricht');
+  assert.match(caChatMid(), /^[0-9a-f]{16}$/);
+});
+
+test('codes: a room code has no letters that look alike', async () => {
+  const { caRoomCode } = await core('codes-qr');
+  assert.match(caRoomCode(), /^ca(-[a-hjkmnp-z2-9]{4}){3}$/);
+  assert.notEqual(caRoomCode(), caRoomCode());
+});
+
+test('errors: only known media of a room partner get through', async () => {
+  const { caCleanRoomMedia } = await core('errors');
+  const media = { kind: 'voice', mime: 'AUDIO/WEBM', data: 'AAAA', name: 'n'.repeat(200), duration: -1, extra: 1 };
+  assert.deepEqual(caCleanRoomMedia(media), { kind: 'voice', mime: 'audio/webm', name: 'n'.repeat(100), size: 3, duration: null, data: 'AAAA' });
+  for (const bad of [{ mime: 'text/html' }, { kind: 'file' }, { data: 'A"><script>' }, { data: 'A'.repeat(4e6) }]) {
+    assert.equal(caCleanRoomMedia({ ...media, ...bad }), null);
+  }
+});
+
+test('bytes: base64 there and back, also for long data', async () => {
+  const { caBytesToBase64, caBase64ToBlob } = await load('src/ui/bytes.js');
+  const bytes = Uint8Array.from({ length: 70000 }, (_, i) => i % 256);
+  const blob = caBase64ToBlob(caBytesToBase64(bytes), 'audio/webm');
+  assert.equal(blob.type, 'audio/webm');
+  assert.deepEqual(new Uint8Array(await blob.arrayBuffer()), bytes);
+});
+
+test('voice message: times, sizes and the upload limit', async () => {
+  const { caVoiceTime, caUploadSize, caFileMeter, caVoiceBitrate } = await load('src/audio/voice-message.js');
+  await german();
+  assert.equal(caVoiceTime(65), '1:05');
+  assert.deepEqual([12, 1536, 2.5 * 1024 ** 2].map(caUploadSize), ['12 B', '1,5 KB', '2,5 MB']);
+  assert.match(caFileMeter(2048, 1024), /Zu groß · 2 KB \/ 1 KB/);
+  assert.doesNotMatch(caFileMeter(512, 1024), /Zu groß/);
+  assert.equal(caVoiceBitrate({}), 32000);
+});

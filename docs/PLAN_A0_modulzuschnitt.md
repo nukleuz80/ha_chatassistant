@@ -2,7 +2,7 @@
 
 Stand: 25.12.2026, gemessen an der Karte von beta mit 37 439 Zeilen. Gehört zu `PLAN_marktreife_messenger.md`, Abschnitt 5. Die erste Fassung vom 07.12.2026 kannte Babyphone und Klingelseite noch nicht.
 
-Der Umbau läuft auf dem Zweig `umbau/karte`. **Die Schritte 1 und 2 sind gebaut:** Die Karte liegt in 127 Quelldateien unter `frontend/src/`, sechs davon sind echte Module. Die Arbeitsweise beschreibt [CARD_SOURCES.md](CARD_SOURCES.md).
+Der Umbau läuft auf dem Zweig `umbau/karte`. **Die Schritte 1 bis 3 sind gebaut:** Die Karte liegt in 132 Quelldateien unter `frontend/src/`, 32 davon sind echte Module. Die Arbeitsweise beschreibt [CARD_SOURCES.md](CARD_SOURCES.md).
 
 ## 1. Warum
 
@@ -24,23 +24,25 @@ Die Teile stehen in `frontend/src/parts.txt` in der Reihenfolge, in der sie zusa
 | Ordner | Zeilen | Dateien | Inhalt |
 | :--- | ---: | ---: | :--- |
 | `header.js` | 17 | 1 | Kopfkommentar, Version, Adressen |
-| `core/` | 3 778 | 21 | Sprache, englische Tabelle (2 136), Versionsvergleich, Konstanten, Klingelstatus, Chat-Bausteine, Foto und QR, Fehlerbericht, Speicher, Rechte, Station, signierte Adressen, Ungelesen-Zähler der Seitenleiste, Berechnung der Statistik |
-| `ui/` | 505 | 3 | gemeinsame Styles, Bytes und Base64, Toast und Dialoge |
-| `crypto/` | 163 | 1 | Verschlüsselung im Anruf-Chat |
-| `audio/` | 510 | 3 | Sprachnachricht, Klingeltöne, Gerätewahl mit Mikrofontest |
+| `core/` | 3 823 | 21 | Sprache, englische Tabelle (2 136), Versionsvergleich, Konstanten, Klingelstatus, Chat-Bausteine, Foto und QR, Fehlerbericht, Speicher, Rechte, Station, signierte Adressen, Ungelesen-Zähler der Seitenleiste, Berechnung der Statistik |
+| `ui/` | 513 | 3 | gemeinsame Styles, Bytes und Base64, Toast und Dialoge |
+| `crypto/` | 167 | 1 | Verschlüsselung im Anruf-Chat |
+| `audio/` | 542 | 5 | Sprachnachricht, Klingeltöne, Gerätewahl mit Mikrofontest, Mikrofonzugriff, Wiedergabe-Sitzung |
 | `signaling/` | 718 | 2 | Signalisierung über HA und für Räume |
 | `webrtc/` | 1 627 | 3 | Gesichtseffekte, Bildschirm teilen, Verbindungen |
 | `transcription/` | 1 018 | 4 | Zustimmung, Spracherkennung, Festnetz-Mitschrift |
 | `overlay/` | 468 | 1 | Chat im Anruf |
 | `phone/` | 532 | 1 | Festnetz-Client |
-| `runtime/` | 2 632 | 5 | gemeinsamer Zustand, Browser-Tabs, Hintergrund-Runtime, Dock mit Klingelbild, Start auf allen Seiten |
+| `runtime/` | 2 632 | 6 | gemeinsamer Zustand, Browser-Tabs, Hintergrund-Runtime, Dock mit Klingelbild, Start auf allen Seiten |
 | `camera/` | 724 | 2 | Kamerabild, Player |
-| `babyphone/` | 4 384 | 15 | Erkennung, Nachtbild, Einschlafmusik, Kinderzimmer, Zoom, Fernsteuerung. `CaBabyphone` selbst in `controller`, `panel`, `menu`, `sender`, `viewer` |
+| `babyphone/` | 4 365 | 17 | Erkennung, Nachtbild, Einschlafmusik, Kinderzimmer, Zoom, Fernsteuerung. `CaBabyphone` selbst in `controller`, `panel`, `menu`, `sender`, `viewer` |
 | `card/` | 13 084 | 34 | `ChatAssistantCard` nach Bereichen, von `lifecycle` bis `versions` |
 | `messenger/` | 7 200 | 29 | Formate, Vorlesen, `ChatAssistantMessenger` nach Bereichen, Familiengruppe |
 | `register.js`, `panel.js` | 79 | 2 | Elemente anmelden, Seitenleisten-Panel |
 
-**Was noch keine Module sind:** Drei Klassen sind über mehrere Dateien geschnitten (`card/`, `messenger/`, die fünf genannten Babyphone-Dateien). Eine solche Datei enthält nur Methoden und ist allein kein gültiges JavaScript. Das löst erst Abschnitt 4.
+**Module sind bisher:** `header.js`, `core/`, `ui/`, `crypto/`, `audio/` und `runtime/frontend-hass.js`. Die Zeilenzahlen enthalten deren `import`-Zeilen.
+
+**Was sich nicht so einfach umstellen lässt:** Drei Klassen sind über mehrere Dateien geschnitten (`card/`, `messenger/`, die fünf genannten Babyphone-Dateien). Eine solche Datei enthält nur Methoden und ist allein kein gültiges JavaScript. Das löst erst Abschnitt 4.
 
 **Bewusst groß geblieben:** `card/render.js` (2 175 Zeilen, fast nur CSS), `card/update-view.js` (1 045) und `messenger/shell.js` (1 013, zur Hälfte CSS) sind je eine einzige Methode. Sie zu teilen ändert Code und gehört deshalb nicht in Schritt 1.
 
@@ -113,7 +115,7 @@ Zuerst die Teile ohne Abhängigkeiten, zuletzt die Karte selbst. Jede Zeile ist 
 | :- | :--- | :- |
 | 1 | Quelldateien, Skript, Gleichstand-Test ✅ | klein |
 | 2 | Skript versteht `import`/`export`, Test für fehlende Importe; als Erstes `core/i18n`, `core/i18n-en`, `core/version`, `core/statistics`, dazu `core/escape` und `core/escape-map`, weil `core/version` sie braucht ✅ | klein |
-| 3 | übriges `core/`, `ui/`, `crypto/`, `audio/` | klein |
+| 3 | übriges `core/`, `ui/`, `crypto/`, `audio/`, dazu `header.js` und `runtime/frontend-hass.js`, weil andere Module sie brauchen; sechs Tests importieren jetzt direkt ✅ | klein |
 | 4 | `transcription/`, `signaling/`, `webrtc/` | mittel |
 | 5 | `phone/`, `overlay/`, `camera/`, `runtime/` | mittel |
 | 6 | `babyphone/`: erst Musik, Nachtbild, Erkennung und Zoom, dann `CaBabyphone` mit `caMixin` | mittel |
