@@ -510,22 +510,23 @@ rules:
 
   # Platinum
   async-dependency:
-    status: exempt
+    status: done
     comment: >-
-      Projektausnahme für das optionale FRITZ!Box-Telefonbuch. FritzPhonebook
-      aus fritzconnection bietet nur synchrone TR-064-Aufrufe. phonebook.py
-      führt read_phonebooks bei Prüfung und Abgleich über async_add_executor_job
-      aus. Telethon nutzt asyncio mit StringSession (messenger/telegram_user.py).
+      Telethon nutzt asyncio mit StringSession (messenger/telegram_user.py).
       Segno erzeugt QR-Codes lokal ohne Netzwerk im Executor (ws/friends.py).
+      Das FRITZ!Box-Telefonbuch liest der eigene asynchrone TR-064-Client
+      (tr064.py) ohne weitere Abhängigkeit. test_tr064.py prüft ihn gegen eine
+      nachgebaute FRITZ!Box mit Digest-Anmeldung.
   inject-websession:
     status: done
     comment: >-
       Alle direkten HTTP-Zugriffe nutzen async_get_clientsession (Freunde,
-      CardDAV, Messenger, Remote-Link und Views) oder async_create_clientsession
-      (link_preview.py mit DummyCookieJar und detach). test_link_preview.py
-      prüft die Bindung an validierte IPs, Weiterleitungen und Sitzungsfreigabe.
-      Die interne TR-064-Kommunikation von fritzconnection ist von der
-      Projektausnahme unter async-dependency erfasst.
+      CardDAV, FRITZ!Box-Telefonbuch, Messenger, Remote-Link und Views) oder
+      async_create_clientsession (link_preview.py mit DummyCookieJar und
+      detach). test_link_preview.py prüft die Bindung an validierte IPs,
+      Weiterleitungen und Sitzungsfreigabe. Die Abhängigkeiten nutzen kein
+      HTTP: Telethon spricht MTProto über eigene TCP-Verbindungen, Segno
+      arbeitet lokal.
   strict-typing:
     status: done
     comment: >-

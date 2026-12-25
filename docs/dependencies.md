@@ -6,11 +6,12 @@ Die Python- und Home-Assistant-Abhängigkeiten der Integration sind in [`custom_
 
 | Paket | Version in `manifest.json` | Einsatzzweck | PyPI & Upstream-Quelle |
 |---|---|---|---|
-| `fritzconnection` | `>=1.13.0` | TR-064-Telefonbuchabruf von der FRITZ!Box (`phonebook.py`) | [PyPI](https://pypi.org/project/fritzconnection/) · [GitHub](https://github.com/kbr/fritzconnection) |
 | `segno` | `==1.6.6` | Lokale QR-Code-Generierung ohne externe Dienste | [PyPI](https://pypi.org/project/segno/) · [GitHub](https://github.com/heuer/segno) |
 | `telethon` | `==1.46.0` | Optionales Telegram-Nutzerkonto über MTProto (`messenger/telegram_user.py`) | [PyPI](https://pypi.org/project/Telethon/) · [GitHub](https://github.com/LonamiWebs/Telethon) |
 
-Alle drei Pakete werden als signierte/veröffentlichte Releases über PyPI bezogen; die vollständige Liste wird in der GitHub-Actions-CI (`.github/workflows/ci.yml`) installiert und gegen die Testsuite geprüft.
+Beide Pakete werden als signierte/veröffentlichte Releases über PyPI bezogen; die vollständige Liste wird in der GitHub-Actions-CI (`.github/workflows/ci.yml`) installiert und gegen die Testsuite geprüft.
+
+Das FRITZ!Box-Telefonbuch braucht kein eigenes Paket: `tr064.py` ruft die wenigen nötigen TR-064-Aktionen über die aiohttp-Sitzung von Home Assistant ab.
 
 ## 2. Home-Assistant-Komponenten
 

@@ -1,6 +1,6 @@
 """FRITZ!Box phone book for landline calls, in a real Home Assistant (v2.33.0).
 
-read_phonebooks (TR-064 via fritzconnection) is replaced by a fake. Checked:
+async_read_phonebooks is replaced by a fake (test_tr064.py checks it). Checked:
 number matching, names for incoming and outgoing calls (push, announcement,
 call log), the card's contact list, a failed refresh keeping the contacts,
 the cache surviving a reload, and the options step with a FRITZ!Box Tools
@@ -11,10 +11,8 @@ from __future__ import annotations
 import asyncio
 from datetime import timedelta
 from pathlib import Path
-import sys
-from types import SimpleNamespace
 from typing import Any
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from aiohttp import web
 import pytest
@@ -40,7 +38,7 @@ from homeassistant.util import dt as dt_util
 
 pytestmark = pytest.mark.usefixtures("german")
 
-READ = "custom_components.chatassistant.phonebook.read_phonebooks"
+READ = "custom_components.chatassistant.phonebook.async_read_phonebooks"
 BOOK = [
     Contact("Oma", "+49 711 123456", "Telefonbuch"),
     Contact("Pizza Roma", "0711/987 654", "Telefonbuch"),
@@ -76,7 +74,7 @@ async def test_phonebook_names_on_calls(
 ) -> None:
     logins: list[FritzLogin] = []
 
-    def fake_read(login: FritzLogin) -> list[Contact]:
+    def fake_read(_hass: HomeAssistant, login: FritzLogin) -> list[Contact]:
         logins.append(login)
         return list(BOOK)
 
@@ -168,7 +166,7 @@ async def test_phonebook_options(hass: HomeAssistant, socket_enabled: None) -> N
     fritz.add_to_hass(hass)
     seen: list[FritzLogin] = []
 
-    def fake_read(login: FritzLogin) -> list[Contact]:
+    def fake_read(_hass: HomeAssistant, login: FritzLogin) -> list[Contact]:
         seen.append(login)
         if login.password != "geheim":
             raise PermissionError("401 Unauthorized")
@@ -332,32 +330,6 @@ async def test_carddav_vcf_and_direct_sync(
     ).read_text(encoding="utf-8")
     assert "navigator.contacts.select" in card_src
     assert "id=\"phPickContact\"" in card_src
-
-
-def test_fritz_phonebook_reads_numbers_when_book_title_is_unavailable() -> None:
-    module = "fritzconnection.lib.fritzphonebook"
-    tr064 = Mock(phonebook_ids=[0, 1])
-    tr064.phonebook_info.side_effect = [{"name": "Test Book"}, OSError("no title")]
-    tr064.get_all_name_numbers.side_effect = [
-        [(" Test Contact ", [" 2025550101 ", "2025550102", ""]), ("", ["2025550103"])],
-        [("Other Test Contact", ["2025550104"]), ("Without number", None)],
-    ]
-    factory = Mock(return_value=tr064)
-    login = FritzLogin("router.example.invalid", 49443, "", "test-password", True)
-    with patch.dict(sys.modules, {module: SimpleNamespace(FritzPhonebook=factory)}):
-        assert phonebook.read_phonebooks(login) == [
-            Contact("Test Contact", "2025550101", "Test Book"),
-            Contact("Test Contact", "2025550102", "Test Book"),
-            Contact("Other Test Contact", "2025550104", ""),
-        ]
-    factory.assert_called_once_with(
-        address=login.host,
-        port=login.port,
-        user=None,
-        password=login.password,
-        use_tls=True,
-        timeout=15,
-    )
 
 
 async def test_phonebook_rejects_missing_entry_and_unreachable_fritz(

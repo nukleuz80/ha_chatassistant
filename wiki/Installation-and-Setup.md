@@ -28,7 +28,7 @@ All ways to install ChatAssistant and its optional local add-ons.
 3. Restart Home Assistant.
 
 > [!NOTE]
-> Home Assistant automatically installs the Python dependencies (`fritzconnection>=1.13.0`, `segno==1.6.6`, `telethon==1.46.0`) on first load.
+> Home Assistant automatically installs the Python dependencies (`segno==1.6.6`, `telethon==1.46.0`) on first load.
 
 ## 3. Add the Integration
 
