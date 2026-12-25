@@ -632,7 +632,8 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – UI** | Kamera-/Klingel-Ansicht in Gruppen aufräumen (#469) | Karte | ✅ Erledigt `v1.0.0-rc.18` |
 | **P3 – Idee** | Layout-Vorlagen für ChatAssistant (Umfang offen) | Karte | 💡 Idee |
 | **P3 – Idee** | Großeltern-Netz: Hilfe-/Rauchmeldung beim Empfänger laut (Push mit kritischem Ton, Echo-Ansage) statt nur HA-Benachrichtigung (Folge #476, #500) | Integration | ✅ Erledigt `v1.0.0-rc.22` |
-| **P2 – Idee** | Verbundene Häuser geben sich gegenseitig Entitäten frei (lesen/steuern, Spiegel-Entitäten); Plan: docs/PLAN_entitaeten_teilen.md; erst nach 1.0.0 | Integration + Karte | 💡 Idee |
+| **P2 – Feature** | Verbundene Häuser geben sich gegenseitig einzelne Entitäten frei, zuerst nur zum Ansehen; Konzept: docs/PLAN_entitaeten_teilen.md; Ziel 1.2.0 | Integration | 🔵 In Arbeit |
+| **P2 – Idee** | Urlaubsvertretung für Freunde: Der Nachbar sieht Wassermelder, Fenster, Temperatur und Bodenfeuchte, die Freigabe endet am gewählten Tag von selbst; später auch Licht, Rollläden und Bewässerung steuern; baut auf der Entitätsfreigabe auf (Jan 25.12.) | Integration | 💡 Idee |
 | **P3 – Idee** | Dateitransfer zwischen zwei HA-Instanzen bei bestehender Verbindung (siehe PLAN_entitaeten_teilen.md) | Integration + Karte | 💡 Idee |
 | **P3 – Idee** | App für Android und iPhone für Nicht-HA-Benutzer (erst PWA auf Basis des Raums, dann ggf. native Hülle mit Push) | App | 💡 Idee |
 | **P3 – Technik** | Haus-Durchsage: Handy-Zuordnung liest interne Daten der Mobile-App-Integration (hass.data["mobile_app"]) – bei HA-Updates prüfen, öffentliche Schnittstelle suchen | Integration | 📋 Geplant |
