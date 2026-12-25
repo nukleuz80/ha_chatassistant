@@ -15,7 +15,7 @@
       this._calls.push(event);
       if (!known) {
         const chat = this._findChat(event.module, event.chat_id)
-          || { module: event.module, id: event.chat_id, name: event.name, kind: 'user' };
+          || { module: event.module, id: event.chat_id, name: event.name || caT('Unbekannt'), kind: 'user' };
         this.onIncomingMessage?.({ sender: event.name || chat.name, text: this._callText(event) }, chat);
       }
     }
