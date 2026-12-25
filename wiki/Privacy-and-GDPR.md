@@ -12,7 +12,7 @@ Full overview of ChatAssistant's **GDPR Privacy Policy**, technical **URL obfusc
 | Feature | What leaves your home | Default |
 |---|---|---|
 | Call setup (STUN) | Your public IP address to Cloudflare (with “All” also to Google) | on, can be turned off under Privacy |
-| AI summaries, Brainstorm suggestions and weekly review | Transcript text and, for suggestions, details such as names and categories to your AI assistant, if it is a cloud service | off |
+| AI summaries, Brainstorm suggestions and weekly review | Transcript text, your **Names and terms** list, your own keywords for the transcript and, for suggestions, details such as names and categories go to your AI assistant, which means outside your home with a cloud service | off |
 | Subtitles “Automatic” / “Browser” | Microphone audio may reach a browser speech service. The provider depends on your browser. | off (“Home Assistant only”) |
 | Speech-to-text / read aloud via Home Assistant Cloud | Audio or text to Nabu Casa (Whisper and Piper stay local) | depends on engine selection and available fallbacks |
 | Push to phone | Caller and device name via the configured notification service | off |
@@ -23,6 +23,7 @@ Full overview of ChatAssistant's **GDPR Privacy Policy**, technical **URL obfusc
 | Classic AI door assistant | With local processing, speech and replies stay in the home. Approved Telegram chats receive the transcript and optionally a photo. Push and Echo can share the visit type. | off |
 | Autonomous door assistant | Speech and replies go to the selected Assist pipeline, which means outside your home with cloud services. Mobile push contains what the visitor said, the form of address for known faces and, after explicit consent, a message they left. | off |
 | QR doorbell | Your Home Assistant address is in the QR code. After acceptance visitors can see the IP address of the station, with your own TURN server only that server's address. Mobile push contains the text of messages left. | off |
+| Phone doorman | What unknown callers say after the tone goes to the selected Assist pipeline, which means outside your home with cloud services. Mobile push contains the summary. | off |
 | Xplora watch | Messages, media and synced changes to Xplora | Only when used |
 | Read receipts and typing indicators | Whether you have read a chat or are typing | off |
 | Room code | Room code, name, IP address, the Home Assistant address you opened, quick replies and any shared captions to 0.peerjs.com. The other person can learn your IP address. | only when used |

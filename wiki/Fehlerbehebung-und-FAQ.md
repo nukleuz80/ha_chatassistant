@@ -6,10 +6,11 @@ ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale 
 
 - **[Gegensprechanlage & Direktchat](Lokale-Gegensprechanlage-und-Hauskonferenz)**. Sprach- und Videoanrufe, Rundruf, Hauskonferenzen mit Gästen und Tonsteuerung pro Teilnehmer. Verschlüsselter Direktchat mit Text, Medien, Sprachnachrichten, Reaktionen, Antworten, Anheften, Bearbeiten, Löschen, Weiterleiten und Merken in Brainstorm oder Aufgabenlisten.
 - **[Dashboard & Anrufsteuerung](Dashboard-Karten-und-Bedienung)**. Seitenleiste oder Dashboard-Karte als Kachel, Detailansicht oder Kiosk, schwebendes Anruffenster, 🧪 Bildschirmfreigabe im Desktop-Browser, Ton- und Kamerasteuerung, Live-Gesichtseffekte und eigene Klingeltöne.
-- **[Türklingel & Kameras](Türklingel)**. Livebilder und Kamera-Reiter, Einblendung beim Klingeln, Besucherfotos, Türöffner, Schnellantworten und Handy-Benachrichtigungen.
+- **[Türklingel & Kameras](Türklingel)**. Türklingel für jede Kamera, 🧪 QR-Klingel für Besucher ohne App, Livebilder und Kamera-Reiter, Einblendung beim Klingeln, Besucherfotos, 🧪 Türassistent, Türöffner, Schnellantworten und Handy-Benachrichtigungen.
+- **[Babyphone](Babyphone)** 🧪. Tablet, Handy oder Kamera hört im Kinderzimmer zu und alarmiert dich, mit Bildschirmschoner, Einschlafmusik, Gegensprechen, Nachtlicht und Raumklima.
 - **[Freunde & Raum-Codes](Freunde-und-Remote-Verbindungen)**. Anrufe und Chats zwischen Home-Assistant-Installationen, PIN-geschützte Freundeseinladungen, Raum-Codes mit QR-Einladung und optionaler TURN-Relay.
-- **[Festnetz & SIP](Festnetz-ueber-die-FRITZBox)**. Ein- und ausgehende Anrufe über FRITZ!Box oder einen SIP-Anbieter, Telefonbuchabgleich per FRITZ!Box oder CardDAV, Kontaktauswahl in unterstützten Handy-Browsern, Leitungswahl, Halten und Weitervermitteln.
-- **[Messenger-Konten](Messenger-Module)**. Telegram, WhatsApp (WAHA), Signal, 🧪 Discord und Matrix. Anhänge, Sprachnachrichten, Suche, Mediengalerie, optionales lokales Archiv, WhatsApp-Verlaufsimport, geplante Nachrichten und Vorlesen.
+- **[Festnetz & SIP](Festnetz-ueber-die-FRITZBox)**. Ein- und ausgehende Anrufe über FRITZ!Box oder einen SIP-Anbieter, Telefonbuchabgleich per FRITZ!Box oder CardDAV, Kontaktauswahl in unterstützten Handy-Browsern, Leitungswahl, Halten, Weitervermitteln und 🧪 Telefon-Türsteher für unbeantwortete Anrufe.
+- **[Messenger-Konten](Messenger-Module)**. Telegram, WhatsApp (WAHA), Signal, 🧪 Discord und Matrix. Anhänge, Sprachnachrichten, Suche, Mediengalerie, optionales lokales Archiv, WhatsApp-Verlaufsimport, geplante Nachrichten, Vorlesen, Status und Stories sowie Hinweise auf Messenger-Anrufe.
 - **[Messenger-Unterhaltungen](Messenger-Module)**. Antworten, Reaktionen, Bearbeiten, Löschen, Weiterleiten, Lesebestätigungen, Tipp- und Online-Status, @Erwähnungen, Standorte senden und anzeigen, Entwürfe pro Chat, Chatlisten-Filter, Emoji-Auswahl und Sternmarkierungen. Die Verfügbarkeit hängt vom Dienst und Chat ab.
 - **[Xplora-Uhr](Xplora-Uhr)**. Chat mit Medien und Sprachnachrichten, geräteübergreifende Kurztexte im Home-Assistant-Profil, Uhrenfreigaben, Anrufe, Messwerte, Standortverlauf, Uhrensteuerung, Schulzeiten und Erinnerungen.
 - **[Untertitel, Protokolle & KI](Transkription-Protokolle-und-KI)**. Live-Untertitel, Transkription von Sprachnachrichten und Festnetzgesprächen, durchsuchbare Gesprächsprotokolle mit Export, KI-Zusammenfassungen und -Auswertung, KI-Antwortvorschläge und Übersetzungen im Direktchat, Brainstorm-Vorschläge und Wochenrückblick.
@@ -20,7 +21,7 @@ ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale 
 
 **Funktionswünsche sind ausdrücklich willkommen!** Fehlt dir etwas in ChatAssistant? [Eröffne ein neues Issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) und erzähl uns, was dir helfen würde.
 
-**🧪 Experimentell** · Diese Funktionen liefen in Tests, sind aber auf echten Geräten noch nicht breit erprobt. Dazu gehören die Bildschirmfreigabe mit und ohne Ton (auch mit Freunden), die Echo-Lautstärke nach Uhrzeit samt Ausnahmen, passive Stationen und die Erreichbarkeit auf allen HA-Seiten sowie das Discord-Modul.
+**🧪 Experimentell** · Diese Funktionen liefen in Tests, sind aber auf echten Geräten noch nicht breit erprobt. Dazu gehören Babyphone, Türassistent, QR-Klingel, Telefon-Türsteher, Familiengruppe und Live-Übersetzung, die Bildschirmfreigabe mit und ohne Ton (auch mit Freunden), die Echo-Lautstärke nach Uhrzeit samt Ausnahmen, passive Stationen und die Erreichbarkeit auf allen HA-Seiten sowie das Discord-Modul.
 
 **Wie läuft es bei dir?** [Berichte in einem neuen Issue](https://github.com/nukleuz80/ha_chatassistant/issues/new), was klappt und wo es hakt. Nenne bitte dein Gerät und den Browser oder die App. Besonders helfen uns Erfahrungen mit experimentellen Funktionen.
 
@@ -29,7 +30,7 @@ ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale 
 | Gerät oder Dienst | Voraussetzungen und Grenzen |
 | --- | --- |
 | Browser und HA-App | Für Hausanrufe brauchst du WebRTC, HTTPS und Mikrofonzugriff, für Video zusätzlich eine Kamera. Bei CGNAT oder strengen Firewalls kann ein TURN-Relay nötig sein. Die [Gerätetabelle zur 🧪 Bildschirmfreigabe](Lokale-Gegensprechanlage-und-Hauskonferenz#bildschirmfreigabe) zeigt, wer Bild und Ton teilen kann. |
-| [Türklingel](Türklingel) | Für die Einblendung brauchst du ein Klingelsignal als `event.*` oder `binary_sensor.*`, für das Livebild eine HA-Kamera. Eufy T8200 unterstützt den P2P-Start. Bei anderen Modellen wie Reolink prüfe zuerst, welche Entitäten die HA-Integration bereitstellt. |
+| [Türklingel](Türklingel) | Klingeln kann eine Taste als `event.*`, `binary_sensor.*`, `button.*` oder `input_button.*` oder der [Knopf in der Karte](Türklingel#klingelknopf-in-der-karte). Für das Livebild brauchst du eine HA-Kamera. Sprechen über die Klingel geht nur mit Eufy. Eufy T8200 unterstützt den P2P-Start. Bei anderen Modellen wie Reolink prüfe zuerst, welche Entitäten die HA-Integration bereitstellt. |
 | [FRITZ!Box oder SIP-Anbieter](Festnetz-ueber-die-FRITZBox) | Für Festnetzgespräche benötigt die Karte die Telefon-App mit Asterisk und eine registrierte SIP-Leitung. |
 | [Xplora-Uhr](Xplora-Uhr) | Erfordert HA Xplora Watch. Akku- und Ladesensoren setzen ein Konto mit Erziehungsberechtigung voraus. |
 | [Echo](Anrufbuch-Statistik-und-Push) | Ansagen erfordern Alexa Media Player. Die 🧪 zeitgesteuerte Lautstärke samt Ausnahmen ist experimentell. |

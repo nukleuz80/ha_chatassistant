@@ -37,6 +37,14 @@ Stations- und Anrufsensoren direkt. Du musst die Seite dafür nicht neu laden.
 | `binary_sensor.chatassistant_hub_anruf_klingelt`<br>`binary_sensor.chatassistant_hub_call_ringing` | – | `on`, sobald mindestens eine Station klingelt. Attribut: `ringing_stations`. |
 | `binary_sensor.chatassistant_hub_festnetz_verbunden`<br>`binary_sensor.chatassistant_hub_landline_connected` | `connectivity` | `on`, wenn die Telefon-App verbunden und mindestens eine SIP-Leitung registriert ist (`unavailable`, wenn Festnetz deaktiviert). Attribute: `app_connected`, `registered`, `fritz_reachable`, `fritz_error`, `lines`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`. |
 | `binary_sensor.chatassistant_hub_<name>_online` | `connectivity` | Einer pro HA-Freund; Prüfung alle 5 Min. Attribute: `last_seen`, `last_talked`, `in_call`, `shared`. **Persönliche Freunde starten deaktiviert** und können unter *Einstellungen → Entitäten* aktiviert werden. Raum-Freunde haben keinen Online-Sensor. |
+| `binary_sensor.chatassistant_hub_babyphone_aktiv`<br>`binary_sensor.chatassistant_hub_baby_monitor_active` | `running` | Ab Werk deaktiviert. `on`, solange mindestens ein [Babyphone](Babyphone) zuhört. Mit der Babyphone-App als Quelle: `listening`, `stream_error`. |
+| `binary_sensor.chatassistant_hub_babyphone_hat_ein_gerausch_erkannt`<br>`binary_sensor.chatassistant_hub_baby_monitor_detected_noise` | `sound` | Ab Werk deaktiviert. `on` bei einem erkannten Geräusch. Attribut: `source`. |
+| `binary_sensor.chatassistant_hub_baby_erkannt`<br>`binary_sensor.chatassistant_hub_baby_detected` | `sound` | Weinen erkannt, danach etwa 5 Sekunden `on`. Attribute aller Geräusch-Sensoren: `source`, `score`, `duration`. [Geräusche wählen](Babyphone#geräusche-wählen) |
+| `binary_sensor.chatassistant_hub_hund_erkannt`<br>`binary_sensor.chatassistant_hub_dog_detected` | `sound` | Hund erkannt |
+| `binary_sensor.chatassistant_hub_katze_erkannt`<br>`binary_sensor.chatassistant_hub_cat_detected` | `sound` | Katze erkannt |
+| `binary_sensor.chatassistant_hub_maus_erkannt`<br>`binary_sensor.chatassistant_hub_mouse_detected` | `sound` | Maus erkannt |
+| `binary_sensor.chatassistant_hub_alarm_erkannt`<br>`binary_sensor.chatassistant_hub_alarm_detected` | `sound` | Rauch- oder anderer Alarm erkannt |
+| `binary_sensor.chatassistant_hub_eigenes_gerausch_erkannt`<br>`binary_sensor.chatassistant_hub_custom_sound_detected` | `sound` | Eigenes, angelerntes Geräusch erkannt |
 
 ## Schalter (`switch`)
 
