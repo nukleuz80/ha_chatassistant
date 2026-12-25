@@ -1,4 +1,4 @@
-"""Switch platform for ChatAssistant: quiet mode per station (v2.31.0)."""
+"""Switch platform for ChatAssistant: quiet mode and sleep music."""
 from __future__ import annotations
 
 from collections import Counter
@@ -13,6 +13,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_time_interval
 
+from .babyphone_entity import BabyphoneMusicEntity
 from .const import SIGNAL_QUIET_STATIONS, SIGNAL_STATION_UPDATED
 from .entity import ChatAssistantEntity
 from .quiet import DURATION_ALWAYS, DURATION_OFF
@@ -96,10 +97,34 @@ async def async_setup_entry(
     def _maintain(_now: datetime) -> None:
         manager.stations.maintain_quiet_stations()
 
+    async_add_entities([BabyphoneMusicSwitch(manager, entry.entry_id)])
     manager.stations.maintain_quiet_stations()
     _sync()
     entry.async_on_unload(async_track_time_interval(hass, _maintain, timedelta(hours=1)))
     entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_QUIET_STATIONS, _sync))
+
+
+class BabyphoneMusicSwitch(BabyphoneMusicEntity, SwitchEntity):
+    """Start and stop the sleep music where a media player is no choice."""
+
+    _attr_translation_key = "babyphone_music"
+
+    def __init__(self, manager: SessionManager, entry_id: str) -> None:
+        super().__init__(manager, entry_id, "babyphone_music_switch")
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return whether music is playing in the nursery."""
+        music = self._music
+        return music["playing"] if music else None
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Start the music."""
+        self._command("play")
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Stop the music."""
+        self._command("stop")
 
 
 def _iso(stamp: float | None) -> str | None:

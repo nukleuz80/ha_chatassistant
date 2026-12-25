@@ -34,6 +34,17 @@
         "state": {
           "on": "mdi:bell-off-outline"
         }
+      },
+      "babyphone_music": {
+        "default": "mdi:music-off",
+        "state": {
+          "on": "mdi:music"
+        }
+      }
+    },
+    "media_player": {
+      "babyphone_music": {
+        "default": "mdi:cradle-outline"
       }
     }
   }

@@ -1679,6 +1679,14 @@
     "switch": {
       "quiet": {
         "name": "{name} lautlos"
+      },
+      "babyphone_music": {
+        "name": "Babyphone-Musik"
+      }
+    },
+    "media_player": {
+      "babyphone_music": {
+        "name": "Babyphone-Musik"
       }
     },
     "select": {
@@ -1887,6 +1895,9 @@
     }
   },
   "exceptions": {
+    "babyphone_music_unavailable": {
+      "message": "Gerade läuft kein Babyphone, das Einschlafmusik abspielen kann. Starte es zuerst am Gerät im Kinderzimmer."
+    },
     "announcement_phone": {
       "message": "Wähle eindeutige, registrierte Companion-Apps aus."
     },

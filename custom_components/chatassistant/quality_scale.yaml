@@ -476,7 +476,8 @@ rules:
       (binary_sensor.py, test_babyphone.py),
       CONNECTIVITY für Freunde und Festnetz, DURATION für Gesprächszeiten,
       TIMESTAMP für das Ende des Nachtlicht-Timers
-      (test_common_entity.py). Für Zähler, Text und Klingeln gibt es keine
+      (test_common_entity.py). SPEAKER für die Babyphone-Musik folgt, sobald die
+      CI eine HA-Version nutzt, die es aus media_player.const bereitstellt. Für Zähler, Text und Klingeln gibt es keine
       passende Geräteklasse.
   entity-disabled-by-default:
     status: done
@@ -487,7 +488,8 @@ rules:
       Registry-Einträge und löst so keinen Reload laufender Babyphones aus
       (test_babyphone.py, test_common_entity.py).
       Die beiden Babyphone-Sammelsensoren, die letzte
-      KI-Zusammenfassung, das Ende des Nachtlicht-Timers und private Freunde sind bei der Registrierung
+      KI-Zusammenfassung, das Ende des Nachtlicht-Timers, die Babyphone-Musik
+      (Player und Schalter) und private Freunde sind bei der Registrierung
       deaktiviert. Statistik-Sensoren entstehen erst nach Aktivierung der Option
       (test_live_privacy_v3.py, test_live_friend_sensors.py, test_live_call_log.py).
   entity-translations:

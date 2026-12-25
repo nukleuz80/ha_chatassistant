@@ -594,7 +594,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – UI** | Tidy up camera/doorbell view into groups (#469) | Card | ✅ Done `v1.0.0-rc.18` |
 | **P3 – Idea** | Layout templates for ChatAssistant (scope open) | Card | 💡 Idea |
 | **P3 – Idea** | Grandparents network: make help/smoke alerts loud at the receiver (critical push, Echo announcement) instead of only an HA notification (follow-up #476, #500) | Integration | ✅ Done `v1.0.0-rc.22` |
-| **P2 – Idea** | Connected homes share entities with each other (read/control, mirror entities); plan: docs/PLAN_entitaeten_teilen.md; after 1.0.0 | Integration + Card | 💡 Idea |
+| **P2 – Idea** | Connected homes share entities with each other (read/control, mirror entities); plan: docs/PLAN_entitaeten_teilen.md; stage 1 (view only) planned for 1.2.0 | Integration + Card | 💡 Idea |
 | **P3 – Idea** | File transfer between two HA instances while connected (see PLAN_entitaeten_teilen.md) | Integration + Card | 💡 Idea |
 | **P3 – Idea** | Android and iPhone app for non-HA users (PWA based on the room first, native wrapper with push later) | App | 💡 Idea |
 | **P3 – Tech** | House announcement: phone lookup reads Mobile App internals (hass.data["mobile_app"]) – check on HA updates, look for a public API | Integration | 📋 Planned |
@@ -646,7 +646,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Unique feature** | Emergency routine for smoke or water alarms: alarm on every device, live picture, "I am safe", whoever does not answer gets a call (does not replace an emergency call) (Idea, Jan 12/24) | Integration, card | 💡 Idea |
 | **P2 – Unique feature** | Silent call for help: an agreed word or a button tells the family discreetly (Idea, Jan 12/24) | Integration, card | 💡 Idea |
 | **P2 – Unique feature** | Time capsule: record video greetings, the tablet plays them on the chosen day (Idea, Jan 12/24) | Integration, card | 💡 Idea |
-| **P2 – Baby monitor (iPhone)** | Ideas 12/23: picture-in-picture; critical cry alert with image + 10 s audio; action buttons (view/music/quieter/soothe); baby monitor as HA entities (widget, Siri, Watch); Watch haptics + talk back; start via Sleep focus; wake lock + Guided Access; battery warning; sleep log; room climate in screensaver | Card + backend | 💡 Idea |
+| **P2 – Baby monitor (iPhone)** | Ideas 12/23: picture-in-picture; critical cry alert with image + 10 s audio; action buttons (view/music/quieter/soothe); baby monitor as HA entities (widget, Siri, Watch) (🔎 music in review, for after 1.1.0); Watch haptics + talk back; start via Sleep focus; wake lock + Guided Access; battery warning; sleep log; room climate in screensaver | Card + backend | 💡 Idea |
 | **P3 – Architecture (after 1.0.0)** | Split the card into modules (baby monitor, doorbell, chat … as separate files, loaded on demand); still one card, no separate cards (Jan 12/23) | Card | 💡 Idea |
 | **P3 – Architecture (after modules)** | Separate cards for users: baby monitor, doorbell, chat cards placed freely in dashboards, on a shared core (station, calls, ring popup only once per device) (Jan 12/23, keep) | Card | 💡 Idea |
 | **P1 – Baby monitor** | Tidy the device list: fold old browser IDs under "Older devices"; window keeps clear of the Dynamic Island (Jan 12/23) | Card + backend | ✅ Done `v1.0.0-rc.27` |

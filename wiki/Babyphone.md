@@ -170,6 +170,15 @@ Mit **Minimale Lautstärke** und **Maximale Lautstärke** begrenzt du am Gerät 
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_babyphone_remote_mobile.png" alt="Musikleiste am Elterngerät mit Titel, Restzeit, Lautstärke, Timer und Quelle" width="300">
 
+### Musik über Home Assistant steuern
+
+Für Automationen, Widgets oder die HomeKit-Brücke gibt es die Musik auch als Entitäten: einen Media Player mit Start, Stopp, Lautstärke und Titel und einen einfachen Schalter. Beide heißen **Babyphone-Musik** und sind ab Werk deaktiviert. Schalte sie unter **Einstellungen → Geräte & Dienste → ChatAssistant → ChatAssistant Hub** ein.
+
+- Sie funktionieren, solange ein Babyphone im Kinderzimmer läuft, sonst sind sie nicht verfügbar. Mit der [Babyphone-App](#ohne-tablet-die-babyphone-app) als Quelle gibt es sie nicht.
+- Laufen mehrere Babyphones, gelten sie für das, auf dem gerade Musik spielt, sonst für das zuerst gestartete.
+- Deine Grenzen für die Lautstärke gelten auch hier.
+- **Wer die Entität bedienen darf, steuert damit die Musik,** auch wenn du sein Gerät nicht als Empfänger gewählt hast. Benutzer ohne den Bereich Babyphone sehen dort zwar den Titel, können aber nichts ändern.
+
 ### Eigene Musik aus einem Medienordner
 
 1. Wähle im Startdialog die Quelle **Eigene Musik**.
