@@ -3540,6 +3540,59 @@ test('Statistik zählt nach Rückfrage neu, bleibt nach dem Laden so und lässt 
   }
 });
 
+test('Überschriften halten in jedem Reiter Abstand zum Inhalt darüber und darunter', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  for (const viewport of Object.values(viewports)) {
+    const page = await context.newPage();
+    await openMock(page, 'light', viewport, 'report-logs');
+    await page.evaluate(async (host) => {
+      const el = document.querySelector(host);
+      const callWS = el._hass.callWS.bind(el._hass);
+      const now = Date.now() / 1000;
+      const call = (id, started, seconds) => ({
+        id, kind: 'direct', mode: 'video', status: 'ended', started, answered: started, ended: started + seconds, caller: el._stationId,
+        participants: [el._stationId, 'other'].map((station) => ({ id: station, name: station, answered: true, joined: started, left: started + seconds })),
+      });
+      el._hass.callWS = async (msg) => (msg.type === 'chatassistant/call_log/list'
+        ? { enabled: true, everything: false, retention_days: 90, records: [call('b', now, 60), call('a', now - 3 * 86400, 600)] }
+        : callWS(msg));
+      el._statsPeriod = 'month';
+      el._callLog = null;
+      await el._loadCallLog();
+    }, card);
+    const gaps = async (tab, setTab) => {
+      await page.evaluate((host, name, panel) => {
+        const el = document.querySelector(host);
+        el._currentTab = name;
+        el._updateView();
+        if (panel) el.shadowRoot.querySelector(`#setTab-${panel}`).click();
+      }, card, tab, setTab);
+      await page.waitForSelector(inCard('.ca-section-title'), { visible: true });
+      const found = await page.$$eval(inCard('.ca-section-title:not(summary)'), (titles) => titles
+        .filter((title) => title.checkVisibility())
+        .map((title) => {
+          const box = title.getBoundingClientRect();
+          const above = title.previousElementSibling?.getBoundingClientRect();
+          const below = title.nextElementSibling?.getBoundingClientRect();
+          return {
+            text: title.textContent.trim().slice(0, 30),
+            above: above?.height ? Math.round(box.top - above.bottom) : null,
+            below: below?.height ? Math.round(below.top - box.bottom) : null,
+          };
+        }));
+      assert.ok(found.length, tab);
+      return found.filter(({ above, below }) => (above !== null && above < 18) || (below !== null && below < 8))
+        .map((entry) => ({ tab, ...entry }));
+    };
+    const tight = [];
+    for (const tab of ['stations', 'history', 'phone', 'stats', 'automations']) tight.push(...await gaps(tab));
+    tight.push(...await gaps('settings', 'remote'));
+    assert.deepEqual(tight, [], `${viewport.width} px`);
+    await page.close();
+  }
+});
+
 test('Protokollsuche zeigt die Fundstelle im Gesprächstext und verwirft veraltete Antworten', async () => {
   const page = await browser.newPage();
   const search = inCard('#txSearch');

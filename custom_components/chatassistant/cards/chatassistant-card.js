@@ -21328,6 +21328,8 @@ class ChatAssistantCard extends HTMLElement {
             .ca-subtabs::-webkit-scrollbar { display: none; }
             .ca-subtab { flex-shrink: 0; }
           }
+          /* No flex gap in here as in .ca-pane: same 18/8 px spacing by margin */
+          .ca-set-panel > .ca-section-title { margin: 18px 2px 8px; }
           .ca-set-panel > .ca-section-title:first-child { margin-top: 0; }
           .ca-set-group { border-radius: var(--ca-r-md); background: var(--ca-surface-1); border: 1px solid var(--ca-border); overflow: hidden; }
           .ca-set-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 44px; }
