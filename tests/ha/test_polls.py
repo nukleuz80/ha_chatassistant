@@ -26,7 +26,7 @@ from custom_components.chatassistant.websocket_messenger import (
     async_setup_messenger_websocket,
 )
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.setup import async_setup_component
 
@@ -113,7 +113,13 @@ async def test_polls_waha_create_vote_archive_and_event(
     client = await hass_ws_client(hass)
 
     events: list[dict[str, Any]] = []
-    unsub = async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, events.append)
+
+    @callback
+    def collect(event: dict[str, Any]) -> None:
+        # Without @callback the events run in threads, in any order
+        events.append(event)
+
+    unsub = async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, collect)
     try:
         await client.send_json(
             {
@@ -134,6 +140,8 @@ async def test_polls_waha_create_vote_archive_and_event(
         assert msg["poll"]["multiple_answers"] is True
         assert [o["text"] for o in msg["poll"]["options"]] == ["Montag", "Dienstag"]
 
+        # The archive is written in the background
+        await hass.async_block_till_done(wait_background_tasks=True)
         archived = await hub.archive.async_get_messages("whatsapp", "123@c.us", limit=10)
         assert archived[0]["poll"]["question"] == "Wann treffen wir uns?"
 
@@ -181,7 +189,7 @@ async def test_polls_waha_create_vote_archive_and_event(
                 },
             }
         )
-        await hass.async_block_till_done()
+        await hass.async_block_till_done(wait_background_tasks=True)
         poll_events = [e for e in events if e.get("type") == "poll_update"]
         assert len(poll_events) == 1
         assert poll_events[0]["poll"]["total_votes"] == 1
@@ -271,7 +279,13 @@ async def test_polls_telegram_normalize_create_and_vote(
     client = await hass_ws_client(hass)
 
     events: list[dict[str, Any]] = []
-    unsub = async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, events.append)
+
+    @callback
+    def collect(event: dict[str, Any]) -> None:
+        # Without @callback the events run in threads, in any order
+        events.append(event)
+
+    unsub = async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, collect)
     try:
         await client.send_json(
             {
@@ -408,7 +422,13 @@ async def test_polls_matrix_unencrypted_and_encrypted_blocked(
 
     # Matrix m.poll.response (latest per sender wins) + m.poll.end emit poll_update
     events: list[dict[str, Any]] = []
-    unsub = async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, events.append)
+
+    @callback
+    def collect(event: dict[str, Any]) -> None:
+        # Without @callback the events run in threads, in any order
+        events.append(event)
+
+    unsub = async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, collect)
     try:
         mx._apply_joined(
             "!open:example.org",

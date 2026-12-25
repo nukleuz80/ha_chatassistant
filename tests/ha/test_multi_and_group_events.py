@@ -28,7 +28,7 @@ from custom_components.chatassistant.websocket_messenger import (
     async_setup_messenger_websocket,
 )
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.setup import async_setup_component
 
@@ -236,7 +236,13 @@ async def test_f22_group_events_waha_telegram_matrix_and_archive(
     # 1. WhatsApp WAHA webhook + _message gp2
     wa = WahaWhatsAppModule(hass, hub, "http://waha.local", "key", "default")
     events: list[dict[str, Any]] = []
-    unsub = async_dispatcher_connect(hass, "chatassistant_messenger_event", events.append)
+
+    @callback
+    def collect(event: dict[str, Any]) -> None:
+        # Without @callback the events run in threads, in any order
+        events.append(event)
+
+    unsub = async_dispatcher_connect(hass, "chatassistant_messenger_event", collect)
     try:
         await wa._handle_event(
             {
