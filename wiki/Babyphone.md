@@ -30,6 +30,18 @@ Bild und Ton laufen direkt zwischen den Geräten. Nach Standby oder Neuladen ver
 - **Das Auge** im Bild blendet nur die Vorschau aus. Die Kamera läuft für die Elterngeräte weiter.
 - **Technische Details** zeigt mit einem farbigen Punkt, ob das Erkennungsmodell läuft: Grün läuft, Gelb lädt oder pausiert, Rot ist nicht verfügbar. Darunter stehen die Mikrofoneinstellungen, soweit der Browser sie verrät.
 
+### Bild vergrößern und Foto speichern
+
+Schalte am Elterngerät **Bild einschalten** ein. Sobald das Livebild läuft, kannst du genauer hinsehen:
+
+- **Vergrößern.** Zieh zwei Finger auseinander, tippe doppelt auf eine Stelle oder nutze die Lupe. Bis zu fünffach.
+- **Verschieben.** Zieh das vergrößerte Bild mit einem Finger. Am Bildrand ist Schluss. Zeigt die Ansicht das ganze Bild, scrollt ein Finger wie gewohnt.
+- **Zurücksetzen.** Tippe noch einmal doppelt oder auf die Zahl im Bild, zum Beispiel **2,5×**.
+- **Mit Maus und Tastatur.** Doppelklick oder Strg und Mausrad vergrößern, Ziehen verschiebt. Ist das Bild ausgewählt, zoomen **+** und **−**, die Pfeiltasten verschieben, **0** setzt zurück.
+- **Foto speichern.** Das Kamerasymbol nimmt genau den Ausschnitt auf, den du siehst. Am Handy öffnet sich das Teilen-Menü, auf dem iPhone wählst du dort **Bild sichern**. Kann dein Browser nicht teilen, erscheint das Foto: Halte es gedrückt oder lade es herunter. Am PC wird es direkt heruntergeladen.
+
+Das Foto entsteht nur auf deinem Gerät, Home Assistant speichert es nicht. Der Zoom ändert nur deine Ansicht. Ton, Alarm und die anderen Elterngeräte laufen unverändert weiter.
+
 ### Ins Kinderzimmer sprechen
 
 Halte am Elterngerät **Zum Sprechen gedrückt halten** gedrückt und sprich. Deine Stimme kommt am Gerät im Kinderzimmer an. Lass los, um wieder zuzuhören. Beim ersten Mal fragt der Browser nach dem Mikrofon.

@@ -12,7 +12,8 @@ const code = source.slice(source.indexOf('function caCameraStatusHtml'), source.
 
 function load(globals = {}) {
   const ctx = { clearInterval, clearTimeout, setTimeout, setInterval() {}, performance, CA_VERSION: "test", window: new EventTarget(), crypto: globalThis.crypto, ...globals };
-  vm.runInNewContext(code + '\nObject.assign(this, { caBabyStart, caBabyReceivers, caAppBatteries, caBattery, CaSoundProfiles, CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor, CaCryBuffer, CaSleepMusic, CaSleepSpeaker, CaBabyScreensaver, CA_NIGHT_SCENES });', ctx);
+  // Zoom and photo need a real browser, see tests/ui/babyphone-zoom.test.mjs
+  vm.runInNewContext(code + '\nCaBabyZoom = class { close() {} };\nObject.assign(this, { caBabyStart, caBabyReceivers, caAppBatteries, caBattery, CaSoundProfiles, CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor, CaCryBuffer, CaSleepMusic, CaSleepSpeaker, CaBabyScreensaver, CA_NIGHT_SCENES });', ctx);
   return ctx;
 }
 
