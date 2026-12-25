@@ -461,8 +461,9 @@ rules:
   dynamic-devices:
     status: done
     comment: >-
-      Freunde- und Station-Entitäten werden dynamisch über Dispatcher-Signale
-      hinzugefügt.
+      Freunde- und Station-Entitäten sowie die geteilten Sensoren eines
+      Freundes mit eigenem Gerät werden dynamisch über Dispatcher-Signale
+      hinzugefügt (test_shared_entities.py).
   entity-category:
     status: done
     comment: >-
@@ -490,10 +491,13 @@ rules:
       KI-Zusammenfassung, das Ende des Nachtlicht-Timers und private Freunde sind bei der Registrierung
       deaktiviert. Statistik-Sensoren entstehen erst nach Aktivierung der Option
       (test_live_privacy_v3.py, test_live_friend_sensors.py, test_live_call_log.py).
+      Geteilte Sensoren sind an, weil sie im anderen Haus einzeln ausgewählt
+      wurden und Menge und Tempo begrenzt sind.
   entity-translations:
     status: done
     comment: >-
       Entitäten nutzen _attr_translation_key mit strings.json und translations/.
+      Geteilte Sensoren tragen den Namen, den das andere Haus vergeben hat.
   exception-translations:
     status: done
     comment: >-
@@ -525,12 +529,12 @@ rules:
       Tests in test_live_friend_sensors.py, test_live_phone.py und den oben
       unter reauthentication-flow genannten Tests.
   stale-devices:
-    status: exempt
+    status: done
     comment: >-
-      entity.py ordnet alle Entitäten dem einzigen festen Hub pro Eintrag zu.
-      Stationen und Freunde haben keine eigenen Geräte. test_live_friend_sensors.py
-      prüft, dass beim Entfernen eines Freundes dessen Entität verschwindet
-      und nur der unveränderte Hub in der Geräteregistrierung bleibt.
+      Nur geteilte Sensoren haben eigene Geräte, eines je Freund. Es verschwindet
+      mit der Freigabe, dem Enddatum oder dem Freund, auch wenn das während eines
+      Neustarts geschah (test_shared_entities.py). Alle übrigen Entitäten gehören
+      zum einzigen festen Hub (test_live_friend_sensors.py).
 
   # Platinum
   async-dependency:

@@ -40,11 +40,13 @@ from ..const import (
     STATUS_RINGING,
 )
 from ..family_alerts import FamilyAlerts
+from ..flush_store import FlushableStore
 from ..friend_manager import async_friend_post
 from ..friends import Friend
 from ..models import StationInfo
 from ..privacy import mask_url, redact_sensitive_text
 from ..remote_payload import sanitize_remote_payload
+from ..shared_entities import ACTION as SHARED_ACTION, EntitySharing
 from ..texts import home_text
 from ..versioning import (
     CHAT_EDIT_KEYS,
@@ -74,6 +76,9 @@ class RemoteLink:
         """Bind coordinator to the owning SessionManager."""
         self._mgr = mgr
         self.family_alerts: FamilyAlerts | None = None
+        self.sharing: EntitySharing | None = None
+        # Outlives a reload, or a delayed save would be lost
+        self.sharing_store: FlushableStore | None = None
         self._media_times: dict[str, list[float]] = {}
 
     def _partner_polling(self) -> bool:
@@ -721,6 +726,14 @@ class RemoteLink:
             if self.family_alerts is None:
                 return {"error": "unsupported_action"}
             return self.family_alerts.receive(friend, data.get("kind"))
+
+        if action == SHARED_ACTION:
+            if self.sharing is None:
+                return {"error": "not_ready"}
+            return self.sharing.receive(friend, data)
+
+        if action == "ping" and friend is not None and self.sharing is not None:
+            self.sharing.friend_seen(friend)
 
         if action == "poll_signals":
             if friend is not None:

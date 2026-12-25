@@ -56,6 +56,7 @@ from .runtime_data import ChatAssistantConfigEntry, ChatAssistantRuntimeData
 from .scheduled import ScheduledMessages
 from .services import async_setup_services
 from .session_manager import SessionManager
+from .shared_entities import EntitySharing
 from .snapshots import migrate_legacy_snapshots
 from .starred import async_setup_starred_lifecycle
 from .stt_bridge import STTBridge
@@ -221,6 +222,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         alerts = entry.options.get("family_alerts", {})
         if alerts.get("send") or alerts.get("receive"):
             await FamilyAlerts(hass, entry).async_start()
+        await EntitySharing(hass, entry).async_start()
         await manager.async_setup_quiet()
         await manager.async_setup_presence()
         await manager.async_setup_user_mutes()
