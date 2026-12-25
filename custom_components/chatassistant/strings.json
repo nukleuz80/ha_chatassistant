@@ -1616,6 +1616,9 @@
       "active_calls": {
         "name": "Active calls"
       },
+      "night_light_off": {
+        "name": "Night light off at"
+      },
       "last_call_summary": {
         "name": "Last AI call summary"
       },

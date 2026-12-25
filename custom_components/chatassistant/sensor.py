@@ -23,6 +23,7 @@ from .const import (
     DOMAIN,
     SIGNAL_CALL_LOG_UPDATED,
     SIGNAL_MESSAGE_STATS_UPDATED,
+    SIGNAL_NIGHT_LIGHT,
     SIGNAL_STATION_UPDATED,
     SIGNAL_SUMMARY_UPDATED,
     STATUS_CONNECTED,
@@ -55,6 +56,7 @@ async def async_setup_entry(
         ChatAssistantOnlineStationsSensor(manager, entry.entry_id),
         ChatAssistantActiveCallsSensor(manager, entry.entry_id),
         ChatAssistantLastCallSummarySensor(manager, entry.entry_id),
+        ChatAssistantNightLightSensor(manager, entry.entry_id),
     ]
 
     options = {**entry.data, **entry.options}
@@ -192,6 +194,53 @@ class ChatAssistantLastCallSummarySensor(ChatAssistantBaseSensor):
             "timestamp": info.get("timestamp", 0),
             "transcript": info.get("transcript", ""),
             "agent_used": info.get("agent_used", ""),
+        }
+
+
+class ChatAssistantNightLightSensor(ChatAssistantEntity, SensorEntity):
+    """When the timer of the baby monitor switches the next night light off.
+
+    One sensor for all lamps: they are chosen on the device in the nursery and
+    change with it, so sensors per lamp would come and go.
+    """
+
+    _attr_translation_key = "night_light_off"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_should_poll = False
+    _unrecorded_attributes = frozenset({"night_lights"})
+
+    def __init__(self, manager: SessionManager, entry_id: str) -> None:
+        super().__init__(manager, entry_id, "night_light_off")
+
+    async def async_added_to_hass(self) -> None:
+        """Follow the timers of the lamps."""
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, SIGNAL_NIGHT_LIGHT, self.async_write_ha_state
+            )
+        )
+
+    def _ends(self) -> dict[str, datetime]:
+        pending = self._manager.babyphones.nursery.pending()
+        return {
+            light: dt_util.utc_from_timestamp(round(until))
+            for light, until in sorted(pending.items(), key=lambda item: item[1])
+        }
+
+    @property
+    def native_value(self) -> datetime | None:
+        """Return the next end, or nothing without a running timer."""
+        return next(iter(self._ends().values()), None)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the end for every lamp, the next one first."""
+        return {
+            "night_lights": {
+                light: until.isoformat() for light, until in self._ends().items()
+            }
         }
 
 

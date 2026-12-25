@@ -47,7 +47,7 @@ from custom_components.chatassistant.views import ChatAssistantMessengerUploadVi
 from custom_components.chatassistant.websocket_messenger import (
     async_setup_messenger_websocket,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.setup import async_setup_component
@@ -73,7 +73,12 @@ def hub(hass: HomeAssistant) -> MessengerHub:
 def events(hass: HomeAssistant) -> list[dict[str, Any]]:
     """Collect the messenger events sent to the card."""
     seen: list[dict[str, Any]] = []
-    async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, seen.append)
+
+    @callback  # without it, threads collect the events in any order
+    def collect(event: dict[str, Any]) -> None:
+        seen.append(event)
+
+    async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, collect)
     return seen
 
 

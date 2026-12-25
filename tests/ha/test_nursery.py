@@ -16,8 +16,9 @@ from test_live_transcripts import Card, _card
 
 from custom_components.chatassistant import nursery
 from homeassistant.auth.permissions.const import POLICY_CONTROL
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import Context, HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 
@@ -333,7 +334,7 @@ async def test_lamp_states(home: Home, hass_ws_client: Any) -> None:
 
 
 async def test_lamp_restart(home: Home, hass_ws_client: Any) -> None:
-    """Retry an unreachable lamp, but not forever."""
+    """Overdue after a restart, a lamp that does not respond is tried again."""
     hass = home.hass
     cam, mum, _ = [
         await _card(hass_ws_client, key, key) for key in ("cam", "mum", "dad")
@@ -354,8 +355,8 @@ async def test_lamp_restart(home: Home, hass_ws_client: Any) -> None:
         await hass.async_block_till_done()
         await home.pass_time(clock, 1)
         assert LAMP in home.monitors.nursery.timers
-        lamp(hass, "on")
         home.works = False
+        lamp(hass, "on")
         await home.pass_time(clock, 31)
         assert LAMP in home.monitors.nursery.timers
         home.works = True
@@ -363,17 +364,183 @@ async def test_lamp_restart(home: Home, hass_ws_client: Any) -> None:
         assert hass.states.get(LAMP).state == "off"
         assert not home.monitors.nursery.timers
 
-        lamp(hass, "unavailable")
+
+async def overdue(home: Home, hass_ws_client: Any, clock: Any) -> Any:
+    """A timer that ended while its lamp was away."""
+    hass = home.hass
+    cam, mum, _ = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "mum", "dad")
+    ]
+    args = await home.start(cam)
+    assert await command(mum, "watch", **args)
+    assert await command(cam, "room", token=args["token"], room=ROOM)
+    assert await command(mum, "lamp", **args, on=True, minutes=15)
+    await hass.async_block_till_done()
+    lamp(hass, "unavailable")
+    await home.pass_time(clock, 901)
+    home.calls.clear()
+    return cam, mum, args
+
+
+async def test_lamp_away(home: Home, hass_ws_client: Any) -> None:
+    """Hours later and after a restart, the lamp goes off once it is back."""
+    hass = home.hass
+    with patch.object(nursery, "time", return_value=1000.0) as clock:
+        await overdue(home, hass_ws_client, clock)
+        await home.pass_time(clock, 4 * 3600)
+        assert await hass.config_entries.async_unload(home.entry.entry_id)
+        clock.return_value += 3600
+        hass.states.async_remove(LAMP)
+        assert await hass.config_entries.async_setup(home.entry.entry_id)
         await hass.async_block_till_done()
         room = home.monitors.nursery
-        stale = nursery.LampTimer(clock.return_value, "gone")
-        room._schedule(LAMP, stale)
-        await home.pass_time(clock, 1)
-        assert LAMP in room.timers
-        await home.pass_time(clock, nursery.LAMP_GIVE_UP + 1)
+        # The restart does not extend the wait.
+        assert room.timers[LAMP].until == 1900
+        for state in ("unavailable", "unknown"):
+            lamp(hass, state)
+            await hass.async_block_till_done()
+        assert not home.calls, "nobody asks for a lamp that is away"
+        # On by itself, for example after a power cut.
+        lamp(hass, "on")
+        await hass.async_block_till_done()
+        await hass.async_block_till_done()
+        assert [call.service for call in home.calls] == ["turn_off"]
+        assert hass.states.get(LAMP).state == "off"
+        assert not room.timers
+        # From now on it belongs to whoever switches it on.
+        lamp(hass, "on")
+        await home.pass_time(clock, 60)
+        assert len(home.calls) == 1
+
+
+async def test_lamp_away_forever(home: Home, hass_ws_client: Any) -> None:
+    """The wait ends, also for a lamp that was deleted."""
+    hass = home.hass
+    with patch.object(nursery, "time", return_value=1000.0) as clock:
+        await overdue(home, hass_ws_client, clock)
+        room = home.monitors.nursery
+        hass.states.async_remove(LAMP)
+        await home.pass_time(clock, nursery.LAMP_WAIT - 60)
+        stale = room.timers[LAMP]
+        await home.pass_time(clock, 120)
         assert not room.timers
         await room._tick(LAMP, stale)
-        assert not room.timers
+        lamp(hass, "on")
+        await hass.async_block_till_done()
+        assert not home.calls
+        # Nor does a restart days later touch a burning lamp.
+        room.restore({LAMP: {"until": 1.0, "owner": "gone", "minutes": 15}})
+        await home.pass_time(clock, 1)
+        assert not room.timers and not home.calls
+
+
+async def test_lamp_wanted(home: Home, hass_ws_client: Any) -> None:
+    """Whoever switches the lamp after the end of the timer keeps it."""
+    hass = home.hass
+    with patch.object(nursery, "time", return_value=1000.0) as clock:
+        _, mum, args = await overdue(home, hass_ws_client, clock)
+        timers = home.monitors.nursery.timers
+        # Off already when it comes back
+        lamp(hass, "off")
+        await hass.async_block_till_done()
+        assert not timers and not home.calls
+
+        for context in (Context(user_id="someone"), Context(parent_id="automation")):
+            assert await command(mum, "lamp", **args, on=True, minutes=15)
+            await hass.async_block_till_done()
+            lamp(hass, "unavailable")
+            await home.pass_time(clock, 901)
+            assert timers
+            home.calls.clear()
+            hass.states.async_set(
+                LAMP, "on", {"supported_color_modes": ["brightness"]}, context=context
+            )
+            await hass.async_block_till_done()
+            assert not timers and not home.calls
+            lamp(hass, "off")
+            await hass.async_block_till_done()
+
+
+async def test_lamp_stubborn(home: Home, hass_ws_client: Any) -> None:
+    """A lamp that stays on gets a few tries, then one more when it is back."""
+    hass = home.hass
+    with patch.object(nursery, "time", return_value=1000.0) as clock:
+        _, mum, _ = await overdue(home, hass_ws_client, clock)
+        silent: list[ServiceCall] = []
+        hass.services.async_register("light", "turn_off", silent.append)
+        lamp(hass, "on")
+        await hass.async_block_till_done()
+        await hass.async_block_till_done()
+        assert len(silent) == 1
+        assert (await rooms(mum))[-1]["lamp"]["remaining"] == 0
+        # Its other values are no reason to try more often.
+        hass.states.async_set(
+            LAMP, "on", {"supported_color_modes": ["brightness"], "color": "red"}
+        )
+        await hass.async_block_till_done()
+        assert len(silent) == 1
+        for _ in range(nursery.LAMP_TRIES + 5):
+            await home.pass_time(clock, nursery.LAMP_RETRY + 1)
+        assert len(silent) == nursery.LAMP_TRIES
+        lamp(hass, "unavailable")
+        lamp(hass, "on")
+        await hass.async_block_till_done()
+        await hass.async_block_till_done()
+        assert len(silent) == nursery.LAMP_TRIES + 1
+        lamp(hass, "off")
+        await hass.async_block_till_done()
+        assert not home.monitors.nursery.timers
+
+
+async def test_sensor(home: Home, hass_ws_client: Any) -> None:
+    """The next end as a timestamp, with every lamp in the attribute."""
+    hass = home.hass
+    registry = er.async_get(hass)
+    entity = registry.async_get_entity_id(
+        "sensor", "chatassistant", f"{home.entry.entry_id}_night_light_off"
+    )
+    assert entity and registry.async_get(entity).disabled
+    assert hass.states.get(entity) is None
+    registry.async_update_entity(entity, disabled_by=None)
+    assert await hass.config_entries.async_reload(home.entry.entry_id)
+    await hass.async_block_till_done()
+
+    def shown() -> tuple[str, dict[str, str]]:
+        state = hass.states.get(entity)
+        assert state.attributes["device_class"] == "timestamp"
+        return state.state, state.attributes["night_lights"]
+
+    cam, mum, _ = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "mum", "dad")
+    ]
+    args = await home.start(cam)
+    assert await command(mum, "watch", **args)
+    assert await command(cam, "room", token=args["token"], room=ROOM)
+    assert shown() == ("unknown", {})
+    with patch.object(nursery, "time", return_value=1000.0) as clock:
+        assert await command(mum, "lamp", **args, on=True, minutes=30)
+        await hass.async_block_till_done()
+        late = "1970-01-01T00:46:40+00:00"
+        assert shown() == (late, {LAMP: late})
+        # A second lamp that ends earlier
+        hass.states.async_set("switch.night", "on")
+        room = {"light": "switch.night"}
+        assert await command(cam, "room", token=args["token"], room=room)
+        assert await command(mum, "lamp", **args, on=True, minutes=15)
+        await hass.async_block_till_done()
+        early = "1970-01-01T00:31:40+00:00"
+        assert shown() == (early, {"switch.night": early, LAMP: late})
+        hass.states.async_set("switch.night", "off")
+        await hass.async_block_till_done()
+        assert shown() == (late, {LAMP: late})
+        # Timers survive a restart, but one that is overdue has no time.
+        assert await hass.config_entries.async_reload(home.entry.entry_id)
+        await hass.async_block_till_done()
+        assert shown() == (late, {LAMP: late})
+        lamp(hass, "unavailable")
+        await home.pass_time(clock, 1801)
+        assert shown() == ("unknown", {})
+        assert home.monitors.nursery.timers
 
 
 def shine(hass: HomeAssistant, level: int | None, **more: Any) -> None:
