@@ -7,7 +7,7 @@ When the doorbell rings, every open ChatAssistant station shows the camera at on
 Every camera in Home Assistant can become a doorbell, even without a button of its own. As an administrator, open **Settings → Doorbell → Doorbell with camera → Set up** in the card:
 
 1. **Camera.** Cameras with a detected doorbell button are at the top.
-2. **Bell.** Use the detected button, another button from Home Assistant or only a button in the card.
+2. **Bell.** Use the detected button, another button from Home Assistant or only a button in the card. If a button reports several kinds of events, for example ringing and motion, choose the right one under **Rings on**.
 3. **Door opener.** Choose a lock, a script or none.
 4. **Test.** Enter a name, choose the devices and tap **Test ring**. Only **Done** saves. ChatAssistant then reloads briefly and running calls end.
 

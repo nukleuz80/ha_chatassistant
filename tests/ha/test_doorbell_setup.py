@@ -20,6 +20,7 @@ from custom_components.chatassistant.doorbell import (
 )
 from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.util import dt as dt_util
 
 CAMERA = "camera.demo_door"
 LOCK = "lock.demo_door"
@@ -127,6 +128,99 @@ async def test_button_press_rings_but_restored_time_does_not(
     hass.states.async_set(BUTTON, state, {"friendly_name": "renamed"})
     await hass.async_block_till_done()
     assert len(rings) == 3
+
+
+ASSISTANT = {"mode": "autonomous", "pipeline": "test"}
+
+
+@pytest.mark.parametrize("assistant", [{}, ASSISTANT], ids=["card", "autonomous"])
+@pytest.mark.parametrize("event_type", ["", "ring"])
+async def test_event_entity_rings_only_for_new_events(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    event_type: str,
+    assistant: dict[str, str],
+) -> None:
+    """The state is the time of the last event, and that time can come back."""
+    bell = "event.demo_bell"
+    trigger = {"entity_id": bell, "kind": "event", "event_type": event_type}
+    freezer.move_to("2026-01-01T10:00:00+00:00")
+    # Like a start of Home Assistant: known from the registry, not there yet
+    hass.states.async_set(bell, "unavailable", {"restored": True})
+    rings = _rings(hass)
+    with patch("custom_components.chatassistant.doorbell.Dialog.run"):
+        await _setup(
+            hass,
+            **{
+                CONF_DOORBELL_PROFILES: [_profile(trigger=trigger, assistant=assistant)]
+            },
+        )
+
+        async def step(state: str, expected: int, why: str, **extra: Any) -> None:
+            freezer.tick(60)
+            now = dt_util.utcnow().isoformat(timespec="milliseconds")
+            value = now if state == "now" else state
+            attributes = {} if value == "unavailable" else {"event_type": "ring"}
+            hass.states.async_set(bell, value, {**attributes, **extra})
+            await hass.async_block_till_done()
+            assert len(rings) == expected, why
+            # The visitor is gone; during a visit a second ring stays quiet
+            doorbells = hass.data["chatassistant"]["session_manager"].doorbells
+            doorbells.dialog = doorbells.visit = None
+
+        await step("2026-01-01T09:00:00.000+00:00", 0, "restored at the start")
+        await step("now", 1, "somebody rings")
+        await step("now", 2, "the same kind again")
+        last = hass.states.get(bell)
+        assert last is not None
+        await step(last.state, 2, "renamed", friendly_name="New name")
+        await step("unavailable", 2, "gone")
+        await step(last.state, 2, "back with the old time")
+        await step("unavailable", 2, "gone again")
+        await step("now", 3, "the press brought it back")
+        await step("unknown", 3, "never reported anything")
+        await step("now", 4, "first event ever")
+        hass.states.async_remove(bell)
+        await step("2026-01-01T09:30:00.000+00:00", 4, "added with an old time")
+        hass.states.async_remove(bell)
+        # The autonomous assistant never starts for an entity that just appeared
+        await step("now", 4 if assistant else 5, "added by the event itself")
+
+
+async def test_setup_offers_the_kind_of_event(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """Motion of the same entity must not ring."""
+    entry = await _setup(hass)
+    hass.states.async_set(CAMERA, "idle")
+    door, other = "event.demo_door", "event.demo_other"
+    hass.states.async_set(door, "unknown", {"event_types": ["motion", "ring"]})
+    hass.states.async_set(other, "unknown", {"event_types": ["short", "long"]})
+    card = await _card(hass_ws_client, "inside", "Inside")
+    options = (await card.cmd("chatassistant/doorbell_setup/options"))["result"]
+    offered = {item["entity_id"]: item for item in options["triggers"]}
+    assert offered[door]["event_types"] == ["motion", "ring"]
+    assert offered[door]["event_type"] == "ring"
+    assert offered[other]["event_type"] == ""
+
+    for trigger, extra, expected in (
+        (door, {"event_type": "ring"}, "ring"),
+        (door, {"event_type": ""}, ""),  # every kind stays possible
+        (door, {}, ""),
+        (BUTTON, {"event_type": "ring"}, ""),
+    ):
+        saved = await card.cmd(
+            "chatassistant/doorbell_setup/save",
+            **{**ANSWERS, "trigger_entity": trigger, **extra},
+        )
+        await hass.async_block_till_done()
+        (stored,) = [
+            item
+            for item in entry.options[CONF_DOORBELL_PROFILES]
+            if item["id"] == saved["result"]["profile_id"]
+        ]
+        assert stored["trigger"]["event_type"] == expected
+        card = await _card(hass_ws_client, "inside", "Inside")
 
 
 async def test_card_button_rings_elsewhere_and_not_twice(

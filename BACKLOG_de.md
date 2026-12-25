@@ -726,6 +726,9 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Fix** | Telefon: Nach dem Erneuern der Zugangsdaten lädt die Integration zweimal neu, einmal reicht (unschädlich, macht aber `test_ami_reauth_checks_secret_against_server` wackelig; 24.12.) | Integration | ✅ Erledigt `v1.1.0-beta.5` |
 | **P3 – Fix** | Für das nächste stabile 1.0.x vormerken: nach erneuter Anmeldung nur einmal neu laden (#594 nach main übernehmen; 24.12.) | Integration | ✅ Erledigt `v1.0.1` |
 | **P2 – Funktion** | Volltextsuche im Reiter „Protokolle“: findet auch Gesagtes, zeigt die Fundstelle und öffnet das Protokoll dort; jeder nur eigene Protokolle (Jan 24.12.) | Integration + Karte | ✅ Erledigt `v1.1.0-beta.4` |
+| **P2 – Fix** | QR-Klingel: Verpasst ein Gerät das Ende eines Klingelns, hört es nach der Klingelzeit von selbst auf und nach dem Wiederverbinden sofort (25.12.) | Karte/Integration | 🔎 Im PR |
+| **P2 – Fix** | Türklingel mit `event`-Entität: Klingelt nicht mehr, wenn die Entität von „nicht verfügbar“ zurückkommt oder sich nur ein Attribut ändert (25.12.) | Integration | 🔎 Im PR |
+| **P3 – Fix** | Türklingel einrichten: Bei einer Taste mit mehreren Ereignisarten ist wählbar, bei welcher es klingelt (25.12.) | Karte/Integration | 🔎 Im PR |
 | **P1 – Start** | Aufnahme in den Marketplace: Kategorien im Manifest, Hassfest verpflichtend, Lizenz auf main, HACS-Prüfung ohne Ausnahme, stabiles Release, Antrag bei hacs/default (Jan 24.12.) | Repo | 🔵 In Arbeit |
 | **P1 – Datenschutz** | Abgelaufene Türnachrichten und Anruf-Medien löschen sich nach 24 Stunden von selbst, nicht erst beim nächsten Speichern | Integration | ✅ Erledigt `v1.0.0` |
 | **P2 – Sprache** | Vorgegebene Push-Antworten, Ansagen, Telegram-Knöpfe und weitere Backend-Texte auf Englisch, wenn Home Assistant nicht auf Deutsch steht (Jan 24.12.) | Integration | ✅ Erledigt `v1.1.0-beta.4` |

@@ -688,6 +688,9 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Fix** | Phone: after renewing the credentials the integration reloads twice, once is enough (harmless, but makes `test_ami_reauth_checks_secret_against_server` flaky; 24.12.) | Integration | ✅ Done `v1.1.0-beta.5` |
 | **P3 – Fix** | For the next stable 1.0.x: reload only once after signing in again (bring #594 to main; 24.12.) | Integration | ✅ Done `v1.0.1` |
 | **P2 – Feature** | Full-text search on the "Transcripts" tab: also finds what was said, shows the matching line and opens the transcript there; everyone only their own transcripts (Jan 24 Dec) | Integration + card | ✅ Done `v1.1.0-beta.4` |
+| **P2 – Fix** | QR doorbell: a device that misses the end of a ring now stops by itself after the ring time, and at once when it is back online (12/25) | Card/Integration | 🔎 In review |
+| **P2 – Fix** | Doorbell with an `event` entity: no longer rings when the entity returns from “unavailable” or only an attribute changes (12/25) | Integration | 🔎 In review |
+| **P3 – Fix** | Set up doorbell: for a button with several kinds of events you can choose which one rings (12/25) | Card/Integration | 🔎 In review |
 | **P1 – Launch** | Inclusion in the Marketplace: categories in the manifest, mandatory hassfest, license on main, HACS validation without exceptions, stable release, request at hacs/default | Repo | 🔵 In progress |
 | **P1 – Privacy** | Expired door messages and call media are deleted on their own after 24 hours, not only when the next file is stored | Integration | ✅ Done `v1.0.0` |
 | **P2 – Language** | Preset push replies, announcements, Telegram buttons and other backend texts in English unless Home Assistant is set to German (Jan 24 Dec) | Integration | ✅ Done `v1.1.0-beta.4` |

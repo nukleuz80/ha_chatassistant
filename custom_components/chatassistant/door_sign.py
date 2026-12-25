@@ -435,7 +435,7 @@ class DoorSigns:
             for station_id in self._manager._stations
             if self._rings_at(visit.sign, station_id)
         ]
-        self._send(visit, visit.rung, "ringing", media=visit.media)
+        self._ringing(visit, visit.rung)
         self._fire(visit, "ring")
         self._manager.push.door_sign_ringing(visit.id, visit.sign.name, set(visit.rung))
         self._manager.tablets.door_sign(visit.sign.stations, RING_S)
@@ -450,15 +450,35 @@ class DoorSigns:
 
     @callback
     def replay(self, station_id: str) -> None:
-        """A card opened after the ring, for example from the push."""
+        """A card opened after the ring, or lost the connection meanwhile."""
         for visit in self.visits.values():
             self._advance(visit)
+        # First what still rings here: the card may have missed an end
+        self._manager.send_to_station(
+            station_id,
+            {
+                "event_type": "door_sign",
+                "action": "sync",
+                "visits": [
+                    visit.id
+                    for visit in self.visits.values()
+                    if visit.state == RINGING
+                    and station_id in visit.rung
+                    and station_id not in visit.declined
+                ],
+            },
+        )
+        for visit in self.visits.values():
             if visit.state == RINGING and not visit.silent and (
                 station_id in visit.rung or self._rings_at(visit.sign, station_id)
             ) and station_id not in visit.declined:
                 if station_id not in visit.rung:
                     visit.rung.append(station_id)
-                self._send(visit, [station_id], "ringing", media=visit.media)
+                self._ringing(visit, [station_id])
+
+    def _ringing(self, visit: Visit, stations: Iterable[str]) -> None:
+        left = max(0.0, visit.started + RING_S - time.time())
+        self._send(visit, stations, "ringing", media=visit.media, seconds=round(left, 1))
 
     def _send(self, visit: Visit, stations: Iterable[str], action: str, **data: Any) -> None:
         for station_id in stations:

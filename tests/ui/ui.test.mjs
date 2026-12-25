@@ -324,6 +324,20 @@ const scenarios = [
     assert.equal(await inSetup("(root) => root.querySelector('input:checked').closest('label').querySelector('b').textContent"), 'Einfahrt');
     await click(setup('footer .main'));
     await step(2);
+    // An entity with several kinds of events asks for the right one.
+    const kinds = () => inSetup("(root) => [...root.querySelectorAll('main label.field select')].map((item) => [item.value, item.length])");
+    await click(setup('.option:nth-child(2) input'));
+    assert.deepEqual(await kinds(), []);
+    await inSetup(`(root) => {
+      const select = root.querySelector('.picker select');
+      select.value = 'event.demo_door';
+      select.dispatchEvent(new Event('change'));
+    }`);
+    assert.deepEqual(await kinds(), [['ring', 3]]);
+    await step(2);
+    await shot('klingel-einrichten-ereignisart');
+    await click(setup('.option:nth-child(1) input'));
+    assert.deepEqual(await kinds(), []);
     await click(setup('footer .main'));
     await step(3);
     assert.equal(await inSetup("(root) => root.querySelector('.option b').textContent"), 'Schloss <b>Haustür</b>');

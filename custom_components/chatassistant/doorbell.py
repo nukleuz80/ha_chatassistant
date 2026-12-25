@@ -30,6 +30,7 @@ from homeassistant.core import (
     Event,
     EventStateChangedData,
     HomeAssistant,
+    State,
     callback,
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -81,6 +82,7 @@ TRIGGER_BUTTONS = ("button", "input_button")
 TRIGGER_CARD = "card"
 TRIGGER_KINDS = (TRIGGER_BINARY, TRIGGER_EVENT, *TRIGGER_BUTTONS, TRIGGER_CARD)
 CARD_RING_COOLDOWN_S = 10.0
+RING_EVENT_TYPES = ("ring", "ding", "doorbell", "doorbell_ring", "doorbell_press")
 LOCK_UNLOCK = "unlock"
 LOCK_OPEN = "open"
 ADAPTER_GENERIC = "generic"
@@ -1596,6 +1598,7 @@ class DoorbellManager:
         self._stop_unsub: CALLBACK_TYPE | None = None
         self._action_unsub: CALLBACK_TYPE | None = None
 
+        self._listening_since = dt_util.utcnow()
         self.options: dict[str, Any] = {}
         self.flows = DoorFlows(hass)
         self.dialog: Dialog | None = None
@@ -1645,6 +1648,7 @@ class DoorbellManager:
             for profile in self.profiles
             if profile.id in self._camera_prepared_at
         }
+        self._listening_since = dt_util.utcnow()
         for profile in self.profiles:
             if not profile.enabled:
                 continue
@@ -1703,6 +1707,20 @@ class DoorbellManager:
         self._active[profile.id] = payload
         self._ring(profile, payload, test=False)
 
+    def _new_event(self, old_state: State | None, new_state: State) -> bool:
+        """Whether an event entity reports something that has just happened.
+
+        Its state is the time of the last event. Attributes may change without
+        an event, and an entity that returns or starts brings the old time back.
+        """
+        if new_state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+            return False
+        if old_state is not None and old_state.state != STATE_UNAVAILABLE:
+            return old_state.state != new_state.state
+        since = old_state.last_changed if old_state else self._listening_since
+        happened = dt_util.parse_datetime(new_state.state)
+        return happened is not None and dt_util.as_utc(happened) >= since
+
     @callback
     def _on_state(self, event: Event[EventStateChangedData]) -> None:
         entity_id = event.data.get("entity_id")
@@ -1743,7 +1761,7 @@ class DoorbellManager:
                 ):
                     continue
             else:
-                if old_state is None and not profile.trigger_event_type:
+                if not self._new_event(old_state, new_state):
                     continue
                 event_type = str(new_state.attributes.get("event_type") or "")
                 if (
@@ -2170,6 +2188,17 @@ def is_doorbell_trigger(entry: er.RegistryEntry) -> bool:
     ) and not any(word in names for word in ("motion", "bewegung", "person", "sound"))
 
 
+def event_types(state: State | None) -> list[str]:
+    """Kinds of events an event entity can report."""
+    kinds = state.attributes.get("event_types") if state is not None else None
+    return [str(kind) for kind in kinds] if isinstance(kinds, (list, tuple)) else []
+
+
+def ring_event_type(kinds: list[str]) -> str:
+    """The kind that means somebody rings; empty if none is known."""
+    return next((kind for kind in RING_EVENT_TYPES if kind in kinds), "")
+
+
 def discovery_candidates(hass: HomeAssistant) -> list[dict[str, Any]]:
     """Suggest cameras, triggers and images without changing configuration."""
     entity_registry = er.async_get(hass)
@@ -2255,16 +2284,11 @@ def discovery_candidates(hass: HomeAssistant) -> list[dict[str, Any]]:
         trigger_event_type = ""
         if trigger_entry is not None and trigger_entry.domain == "event":
             state = hass.states.get(trigger_entry.entity_id)
-            raw_types = state.attributes.get("event_types") if state is not None else []
-            if isinstance(raw_types, list):
-                trigger_event_types = [str(value) for value in raw_types]
+            trigger_event_types = event_types(state)
             if len(trigger_event_types) == 1:
                 trigger_event_type = trigger_event_types[0]
             elif is_doorbell_trigger(trigger_entry):
-                trigger_event_type = next(
-                    (kind for kind in ("ring", "ding") if kind in trigger_event_types),
-                    "",
-                )
+                trigger_event_type = ring_event_type(trigger_event_types)
         image_entry = next(
             (
                 item
