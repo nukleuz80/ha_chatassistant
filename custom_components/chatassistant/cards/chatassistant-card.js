@@ -10465,6 +10465,7 @@ function caNightSettings(raw) {
   const number = (value, min, max, fallback) =>
     Number.isInteger(value) && value >= min && value <= max ? value : fallback;
   const text = value => typeof value === 'string' ? value.trim() : '';
+  const degrees = value => Number.isFinite(value) && value >= -50 && value <= 150 ? value : null;
   const volumeMin = number(raw?.volumeMin, 1, 100, 1);
   const volumeMax = Math.max(volumeMin, number(raw?.volumeMax, 1, 100, 100));
   return {
@@ -10495,6 +10496,44 @@ function caNightSettings(raw) {
     minutes: CA_SLEEP_MINUTES.includes(raw?.minutes) ? raw.minutes : 30,
     duck: raw?.duck === true,
     batterySensor: text(raw?.batterySensor),
+    light: text(raw?.light),
+    lightLevel: number(raw?.lightLevel, 1, 100, 10),
+    temperature: text(raw?.temperature),
+    temperatureMin: degrees(raw?.temperatureMin),
+    temperatureMax: degrees(raw?.temperatureMax),
+    humidity: text(raw?.humidity),
+    humidityMin: number(raw?.humidityMin, 1, 100, null),
+  };
+}
+
+// The night light and the sensors this device shares with the parents it lets in.
+function caBabyRoom(night) {
+  return {
+    ...(night.light && { light: night.light, brightness: night.lightLevel }),
+    ...(night.temperature && {
+      temperature: night.temperature,
+      ...(night.temperatureMin !== null && { temperature_min: night.temperatureMin }),
+      ...(night.temperatureMax !== null && { temperature_max: night.temperatureMax }),
+    }),
+    ...(night.humidity && {
+      humidity: night.humidity,
+      ...(night.humidityMin !== null && { humidity_min: night.humidityMin }),
+    }),
+  };
+}
+
+const CA_CLIMATE_ISSUES = {
+  hot: 'Im Kinderzimmer ist es zu warm.', cold: 'Im Kinderzimmer ist es zu kalt.', dry: 'Die Luft im Kinderzimmer ist zu trocken.',
+};
+
+function caClimate(room) {
+  const { temperature, humidity, unit = '°C' } = room ?? {};
+  const value = (number, digits) => typeof number !== 'number' ? '–'
+    : caIsGerman() ? number.toFixed(digits).replace('.', ',') : number.toFixed(digits);
+  return {
+    temperature: temperature === undefined ? '' : value(temperature, 1) + ' ' + unit,
+    humidity: humidity === undefined ? '' : value(humidity, 0) + ' %',
+    issue: (room?.issues ?? []).filter(id => Object.hasOwn(CA_CLIMATE_ISSUES, id)).map(id => caT(CA_CLIMATE_ISSUES[id])).join(' '),
   };
 }
 
@@ -11380,6 +11419,10 @@ function caNightHtml(settings) {
     .sky:has(canvas:not([hidden])) [data-song] {display:none}
     @keyframes ca-song {from {transform:translate(-3%,20%)} to {transform:translate(3%,-20%)}}
     @media (prefers-reduced-motion:reduce) {.sky [data-song] {animation:none}}
+    .sky [data-room] {position:absolute;inset:7% 8% auto;color:#ecd2a4;font:600 clamp(16px,4vmin,32px)/1.3 ui-rounded,system-ui,sans-serif;
+      text-align:center;text-shadow:0 1px 6px #000,0 0 2px #000;opacity:.8;white-space:pre-line;animation:ca-song 18s ease-in-out infinite alternate}
+    .sky [data-room]:empty {display:none}
+    @media (prefers-reduced-motion:reduce) {.sky [data-room] {animation:none}}
     .night [data-controls]:not([hidden]) {position:absolute;inset:auto 0 0;max-height:100%;box-sizing:border-box;
       display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;
       padding:12px max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
@@ -11405,6 +11448,7 @@ function caNightHtml(settings) {
         <canvas data-scene hidden></canvas>
         <span data-own></span>
         <span data-song></span>
+        <span data-room></span>
       </span>
     </button>
     <div data-controls hidden>
@@ -11863,6 +11907,94 @@ class CaBabyRemote {
   }
 }
 
+function caBabyRoomHtml() {
+  return `<section class="baby-remote baby-room" data-nursery hidden aria-label="${caT('Kinderzimmer')}">
+    <p data-issue role="alert"></p>
+    <div class="climate">
+      <span hidden><ha-icon icon="mdi:thermometer" aria-hidden="true"></ha-icon><span data-degrees></span></span>
+      <span hidden><ha-icon icon="mdi:water-percent" aria-hidden="true"></ha-icon><span data-moisture></span></span>
+    </div>
+    <div data-lamp hidden>
+      <div class="bar">
+        <button type="button" data-lamp-switch aria-pressed="false" aria-label="${caT('Nachtlicht')}" title="${caT('Nachtlicht')}">
+          <ha-icon icon="mdi:lightbulb-night-outline" aria-hidden="true"></ha-icon></button>
+        <div><span>${caT('Nachtlicht')}</span><small data-lamp-state role="status"></small></div>
+      </div>
+      <div class="chips" role="group" aria-label="${caT('Nachtlicht ausschalten nach')}">${[15, 30, 60, 0].map(n =>
+        `<button type="button" data-lamp-minutes="${n}">${n ? caSleepMinutes(n) : caT('Ohne Timer')}</button>`).join('')}</div>
+    </div>
+    <p data-lamp-error role="alert"></p>
+  </section>`;
+}
+
+// Night light and climate of the nursery on a parent device.
+class CaBabyRoom {
+  constructor(panel, send) {
+    const find = key => panel.querySelector(key);
+    Object.assign(this, {
+      send, root: find('[data-nursery]'), issue: find('[data-issue]'), temperature: find('[data-degrees]'),
+      humidity: find('[data-moisture]'), box: find('[data-lamp]'), toggle: find('[data-lamp-switch]'),
+      state: find('[data-lamp-state]'), error: find('[data-lamp-error]'),
+      timers: panel.querySelectorAll?.('[data-lamp-minutes]') ?? [], minutes: 30, lamp: {},
+    });
+    this.toggle.onclick = () => this.command(!this.lamp.on);
+    for (const b of this.timers) b.onclick = () => {
+      this.minutes = Number(b.dataset.lampMinutes);
+      // While the lamp is off, this only chooses the time for the next start.
+      if (this.lamp.on) return this.command(true);
+      this.count();
+    };
+  }
+
+  async command(on) {
+    this.error.textContent = '';
+    this.toggle.disabled = true;
+    try {
+      if (!await this.send({ on, ...(on && { minutes: this.minutes }) })) throw Error();
+    } catch {
+      this.error.textContent = caT('Das Nachtlicht reagiert nicht. Bitte erneut versuchen.');
+    } finally { this.toggle.disabled = this.lamp.on == null; }
+  }
+
+  show(room) {
+    this.root.hidden = !room;
+    if (!room) return;
+    const climate = caClimate(room);
+    for (const key of ['temperature', 'humidity']) {
+      this[key].textContent = climate[key];
+      this[key].parentElement.hidden = !climate[key];
+    }
+    // Only a change is read out again.
+    if (this.issue.textContent !== climate.issue) this.issue.textContent = climate.issue;
+    this.lamp = room.lamp ?? {};
+    this.box.hidden = !room.lamp;
+    const { on, remaining } = this.lamp;
+    this.toggle.disabled = on == null;
+    this.toggle.setAttribute('aria-pressed', String(!!on));
+    this.toggle.querySelector('ha-icon').setAttribute('icon', on ? 'mdi:lightbulb-night' : 'mdi:lightbulb-night-outline');
+    this.endsAt = on && remaining ? Date.now() + 1000 * remaining : 0;
+    this.count();
+  }
+
+  count() {
+    clearTimeout(this.timer);
+    const { on, minutes } = this.lamp;
+    const left = Math.max(1, Math.ceil((this.endsAt - Date.now()) / 60000));
+    const text = on == null ? caT('Nicht verfügbar') : !on ? caT('Aus') : this.endsAt ? caT('noch {0} min', left) : caT('An');
+    if (this.state.textContent !== text) this.state.textContent = text;
+    // A parent may see the timer that another one has set.
+    const current = on ? minutes : this.minutes;
+    for (const b of this.timers) b.setAttribute('aria-pressed', String(Number(b.dataset.lampMinutes) === current));
+    if (this.endsAt) this.timer = setTimeout(() => this.count(), 10000);
+  }
+
+  hide() {
+    clearTimeout(this.timer);
+    this.error.textContent = '';
+    this.root.hidden = true;
+  }
+}
+
 class CaBabyphone {
   constructor(card) {
     this.card = card;
@@ -12096,13 +12228,13 @@ class CaBabyphone {
       .baby-menu [data-close] {font-size:1.25rem}
       .baby-menu [data-watch] {display:flex;align-items:center;text-align:start;gap:8px;width:100%;
         border:0;border-bottom:1px solid var(--divider-color);background:none;color:var(--ca-primary-text)}
-      .baby-menu label:has([role=switch]) {cursor:pointer}
-      .baby-menu [role=switch] {appearance:none;flex:none;width:38px;height:22px;border-radius:var(--ca-r-full);
+      .baby-body label:has([role=switch]) {cursor:pointer}
+      .baby-body [role=switch] {appearance:none;flex:none;width:38px;height:22px;border-radius:var(--ca-r-full);
         margin:0 0 0 auto;cursor:pointer;background:var(--secondary-text-color)}
-      .baby-menu [role=switch]::before {content:"";display:block;width:16px;height:16px;margin:3px;
+      .baby-body [role=switch]::before {content:"";display:block;width:16px;height:16px;margin:3px;
         border-radius:50%;background:var(--card-background-color)}
-      .baby-menu [role=switch]:checked {background:var(--primary-color)}
-      .baby-menu [role=switch]:checked::before {transform:translateX(16px)}
+      .baby-body [role=switch]:checked {background:var(--primary-color)}
+      .baby-body [role=switch]:checked::before {transform:translateX(16px)}
       .baby-menu p {text-wrap:balance}
       .baby-menu .stations,.baby-menu .sounds {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
       .baby-menu .stations label {padding:0 8px;border-radius:var(--ca-r-sm);background:var(--ca-surface-1);
@@ -12182,6 +12314,14 @@ class CaBabyphone {
       .baby-remote select {min-height:44px;width:100%;box-sizing:border-box;font:inherit;color:inherit;background:none;
         border:1px solid var(--divider-color);border-radius:var(--ca-r-sm);padding:6px 8px}
       .baby-remote [data-sources] button + button {border-top:1px solid var(--divider-color)}
+      .baby-room .climate {display:flex;flex-wrap:wrap;gap:4px 20px;font-size:1.15em;font-weight:600;font-variant-numeric:tabular-nums}
+      .baby-room .climate > span {display:flex;align-items:center;gap:6px}
+      .baby-room .climate ha-icon {color:var(--secondary-text-color)}
+      .baby-room [data-issue]:not(:empty) {color:var(--error-color);font-weight:600;margin-bottom:8px}
+      .baby-room [data-lamp-error]:not(:empty) {color:var(--error-color)}
+      .baby-room .climate:has(> span:not([hidden])) + [data-lamp] {margin-top:10px}
+      .baby-room .chips {margin:8px 0 0}
+      .baby-room [data-lamp-switch] {border:1px solid var(--divider-color)}
       .baby-sender {width:min(520px,100%)}
       .baby-sender .doorbell-head {padding:14px 16px}
       .baby-sender small {display:block;color:var(--secondary-text-color);font-size:var(--ca-fs-sm);font-weight:400;overflow-wrap:anywhere}
@@ -12366,6 +12506,20 @@ class CaBabyphone {
       `<option value="${value}"${value === current ? ' selected' : ''}>${label}</option>`;
     const prefilter = last && last.cry_prefilter !== 'auto' ? last.cry_prefilter : 0;
     const batteries = caAppBatteries(this.card._hass);
+    const states = this.card._hass.states || {};
+    const entities = (fits, current) => {
+      const ids = Object.keys(states).filter(id => fits(id, states[id].attributes?.device_class));
+      // Keep a choice that is missing right now, for example after a restart.
+      if (current && !ids.includes(current)) ids.push(current);
+      return ids.map(id => [id, states[id]?.attributes?.friendly_name || id]).sort(([, a], [, b]) => a.localeCompare(b));
+    };
+    const lamps = entities(id => /^(light|switch)\./.test(id), night.light);
+    const thermometers = entities((id, type) => id.startsWith('sensor.') && type === 'temperature', night.temperature);
+    const hygrometers = entities((id, type) => id.startsWith('sensor.') && type === 'humidity', night.humidity);
+    const hasRoom = !!(lamps.length || thermometers.length || hygrometers.length);
+    const entitySelect = (name, list, current) => `<select name="${name}"><option value="">–</option>${
+      list.map(([id, title]) => option(caEscape(id), caEscape(title), caEscape(current))).join('')}</select>`;
+    const degree = this.card._hass.config?.unit_system?.temperature || '°C';
     const d = this.panel(`<div class="baby-body">
       ${Object.keys(sources).map(id => `<button type="button" data-watch="${caEscape(id)}">
         <ha-icon icon="mdi:video-outline" aria-hidden="true"></ha-icon>
@@ -12391,6 +12545,17 @@ class CaBabyphone {
               ${batteries.map(id => option(id, caEscape(this.card._hass.states[id].attributes.friendly_name || id), night.batterySensor)).join('')}
             </select></label>
             <small>${caT('Warnt die Elterngeräte, wenn dieses Gerät nicht lädt oder der Akku unter 20 % fällt.')}</small>` : ''}
+          ${hasRoom ? `<details class="night-options"><summary>${caT('Nachtlicht und Raumklima')}</summary>
+            <p>${caT('Alle freigegebenen Elterngeräte sehen diese Werte. Das Nachtlicht schalten nur Benutzer, die es auch in Home Assistant dürfen.')}</p>
+            <label>${caT('Nachtlicht')}${entitySelect('light', lamps, night.light)}</label>
+            <label>${caT('Helligkeit beim Einschalten (%)')}<input type="number" name="lightLevel" min="1" max="100" value="${night.lightLevel}"></label>
+            <label>${caT('Temperatursensor')}${entitySelect('temperature', thermometers, night.temperature)}</label>
+            <label>${caT('Zu kalt unter ({0})', degree)}<input type="number" name="temperatureMin" min="-50" max="150" step="0.5" value="${night.temperatureMin ?? ''}"></label>
+            <label>${caT('Zu warm über ({0})', degree)}<input type="number" name="temperatureMax" min="-50" max="150" step="0.5" value="${night.temperatureMax ?? ''}"></label>
+            <label>${caT('Feuchtesensor')}${entitySelect('humidity', hygrometers, night.humidity)}</label>
+            <label>${caT('Zu trocken unter (%)')}<input type="number" name="humidityMin" min="1" max="100" value="${night.humidityMin ?? ''}"></label>
+            <small>${caT('Leere Grenzen melden nichts.')}</small>
+          </details>` : ''}
           <details class="night-options"><summary>${caT('Bildschirmschoner')}</summary>
             <label>${caT('Motiv')}<select name="scene">
               ${caSceneOptions(night.scene, true)}
@@ -12569,6 +12734,15 @@ class CaBabyphone {
         field.setCustomValidity('');
         return;
       }
+      const limit = key => f.get(key) ? Number(f.get(key)) : null;
+      const [coldest, warmest] = [limit('temperatureMin'), limit('temperatureMax')];
+      if (coldest !== null && warmest !== null && coldest >= warmest) {
+        const field = e.target.querySelector('[name="temperatureMax"]');
+        field.setCustomValidity(caT('Muss höher sein als die untere Grenze.'));
+        field.reportValidity();
+        field.setCustomValidity('');
+        return;
+      }
       if (detect.includes('custom')) profiles.custom = { ...profiles.custom, classes: classes.map(Number) };
       this.night = caNightSettings({
         scene: f.get('scene'), delay: Number(f.get('delay')), brightness: Number(f.get('brightness')),
@@ -12578,6 +12752,10 @@ class CaBabyphone {
         player: f.get('player'), mediaId: f.get('mediaId'), mediaType: f.get('mediaType'),
         minutes: Number(f.get('minutes')), duck: f.has('duck'),
         batterySensor: batteries.length ? f.get('batterySensor') : night.batterySensor,
+        ...(hasRoom ? {
+          light: f.get('light'), lightLevel: Number(f.get('lightLevel')), temperature: f.get('temperature'), temperatureMin: coldest,
+          temperatureMax: warmest, humidity: f.get('humidity'), humidityMin: limit('humidityMin'),
+        } : {}),
       });
       this.saveNight();
       d.close();
@@ -12810,6 +12988,7 @@ class CaBabyphone {
         <p data-training role="status"></p>
         <div data-rating></div>
         <p data-music-status role="status"></p>
+        <p data-climate role="status"></p>
         <div data-confirmations aria-live="polite"></div>
         <div class="baby-devices" data-viewers></div>
         <details><summary>${caT('Technische Details')}</summary><p data-engine></p>
@@ -12949,7 +13128,33 @@ class CaBabyphone {
         session.batteryTimer = setInterval(() => this.reportBattery(session), 30000);
         void this.reportBattery(session);
       }
+      void this.shareRoom(session);
     } catch { this.fail(session); }
+  }
+
+  // The choice stays on this device, so every start and reconnect sends it again.
+  async shareRoom(s, delay = 2000) {
+    const room = caBabyRoom(this.night);
+    if (this.session !== s || !Object.keys(room).length) return;
+    let shared;
+    try { shared = await this.send('room', { token: s.token, room }); } catch (error) {
+      // An older Home Assistant part does not know the command.
+      if (error?.code !== 'invalid_format') {
+        s.roomRetry = setTimeout(() => this.shareRoom(s, Math.min(60000, delay * 2)), delay);
+        return;
+      }
+    }
+    if (!shared && this.session === s) {
+      s.panel.querySelector('[data-climate]').textContent =
+        caT('Nachtlicht und Raumklima sind nicht verfügbar. Bitte Auswahl und Rechte dieses Benutzers prüfen.');
+    }
+  }
+
+  showRoom(s, room) {
+    const { temperature, humidity, issue } = caClimate(room);
+    const values = [temperature, humidity].filter(Boolean).join(' · ');
+    s.panel.querySelector('[data-climate]').textContent = [values, issue].filter(Boolean).join('. ');
+    s.panel.querySelector('.sky [data-room]').textContent = [values, issue].filter(Boolean).join('\n');
   }
 
   async reportBattery(s) {
@@ -13054,13 +13259,15 @@ class CaBabyphone {
       ${this.actions(this.tile('data-sound aria-pressed="false" disabled', 'volume-off', caT('Ton')) +
         this.tile('data-retry', 'refresh', caT('Neu verbinden')) +
         this.tile('data-missed hidden', 'baby-face-outline', caT('Weinen wurde übersehen')))}
+      ${caBabyRoomHtml()}
       ${caBabyRemoteHtml()}
       <div class="baby-body">
-        <label><input data-picture type="checkbox">${caT('Bild einschalten')}</label>
-        <label data-awake-row hidden><input data-awake type="checkbox">${caT('Bildschirm anlassen')}</label>
+        <label><input data-picture type="checkbox" role="switch">${caT('Bild einschalten')}</label>
+        <label data-awake-row hidden><input data-awake type="checkbox" role="switch">${caT('Bildschirm anlassen')}</label>
         <label data-push hidden>${caT('Alarm per Mobile-App für diesen Sender')}<select></select></label>
       </div>`);
     s.remote = new CaBabyRemote(d, data => this.send('music_command', { source, token, ...data }));
+    s.room = new CaBabyRoom(d, data => this.send('lamp', { source, token, ...data }));
     this.bindTalk(s, d);
     s.warning = d.querySelector('[data-outage]');
     s.paused = d.querySelector('[data-paused]');
@@ -13316,6 +13523,7 @@ class CaBabyphone {
     s.connected = false;
     this.drop(s.source);
     this.showBattery(s, null);
+    s.room?.hide();
     s.remote?.hide(); // the server repeats the state on every connection
     s.media.onplaying = s.media.onpause = null;
     s.media.srcObject = null;
@@ -13546,6 +13754,7 @@ class CaBabyphone {
         : e.reason === 'blocked' ? caT('Das Gerät im Kinderzimmer kann gerade keinen Ton abspielen.') : '', false);
     }
     if (e.action === 'music_stopped') return session.saver?.music.stopped?.(e.success);
+    if (e.action === 'room' && !session.source) return this.showRoom(session, e.room);
     if (e.action === 'music_command' && !session.source) return session.saver?.control(e);
     if (e.action === 'viewers' && !session.source) {
       void session.saver?.report();
@@ -13612,6 +13821,7 @@ class CaBabyphone {
       }
       if (e.action === 'battery') return this.showBattery(session, e.battery);
       if (e.action === 'music_state') return session.remote.show(e.state);
+      if (e.action === 'room') return session.room.show(e.room);
       if (e.action === 'offline') {
         session.offline = true;
         return this.retry(session);
@@ -13700,6 +13910,7 @@ class CaBabyphone {
     window.removeEventListener('pagehide', this.hide);
     clearInterval(s.timer);
     clearInterval(s.batteryTimer);
+    clearTimeout(s.roomRetry);
     clearTimeout(s.detectionRetry);
     clearTimeout(s.talkTimer);
     s.reports?.forEach(attempt => clearTimeout(attempt.timer));
@@ -34712,6 +34923,25 @@ function caEnTexts() {
     'Sanftes Klavier': 'Soft piano',
     'Kalimba': 'Kalimba',
     'Lautstärke': 'Volume',
+    'Im Kinderzimmer ist es zu warm.': 'The nursery is too warm.',
+    'Im Kinderzimmer ist es zu kalt.': 'The nursery is too cold.',
+    'Die Luft im Kinderzimmer ist zu trocken.': 'The air in the nursery is too dry.',
+    'Nachtlicht und Raumklima sind nicht verfügbar. Bitte Auswahl und Rechte dieses Benutzers prüfen.': 'Night light and room climate are not available. Please check the selection and the permissions of this user.',
+    'Kinderzimmer': 'Nursery',
+    'Nachtlicht': 'Night light',
+    'Nachtlicht ausschalten nach': 'Switch the night light off after',
+    'Ohne Timer': 'No timer',
+    'Das Nachtlicht reagiert nicht. Bitte erneut versuchen.': 'The night light does not respond. Please try again.',
+    'Nachtlicht und Raumklima': 'Night light and room climate',
+    'Alle freigegebenen Elterngeräte sehen diese Werte. Das Nachtlicht schalten nur Benutzer, die es auch in Home Assistant dürfen.': 'All approved parent devices see these values. Only users who may control the night light in Home Assistant can switch it here.',
+    'Helligkeit beim Einschalten (%)': 'Brightness when switched on (%)',
+    'Temperatursensor': 'Temperature sensor',
+    'Zu kalt unter ({0})': 'Too cold below ({0})',
+    'Zu warm über ({0})': 'Too warm above ({0})',
+    'Feuchtesensor': 'Humidity sensor',
+    'Zu trocken unter (%)': 'Too dry below (%)',
+    'Leere Grenzen melden nichts.': 'Empty limits never raise a warning.',
+    'Muss höher sein als die untere Grenze.': 'Must be higher than the lower limit.',
     'Musik-Timer': 'Sleep timer',
     'Minimale Lautstärke (%)': 'Minimum volume (%)',
     'Maximale Lautstärke (%)': 'Maximum volume (%)',

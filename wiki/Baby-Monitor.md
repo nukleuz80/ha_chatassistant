@@ -15,7 +15,7 @@ Turn a tablet or phone with a camera into a baby monitor. Watch and listen from 
 
 Keep the card in the foreground in the nursery and the device unlocked. Test sound and alerts before you rely on them. Some browsers only play sound after you tap the screen.
 
-The parent device keeps its screen on while the live view is open, so audio and video do not stop. If the light bothers you, clear **Keep screen on** in the live view. Whether the sound then continues on a locked device depends on the browser. In that case, also choose the [mobile app alerts](#outage-and-crying-alerts).
+The parent device keeps its screen on while the live view is open, so audio and video do not stop. If the light bothers you, turn off **Keep screen on** in the live view. Whether the sound then continues on a locked device depends on the browser. In that case, also choose the [mobile app alerts](#outage-and-crying-alerts).
 
 While you are listening, the baby monitor registers as media playback on devices that support it. The pause key on a headset or the lock screen does not mute it. Only **Mute audio** in the view does.
 
@@ -205,6 +205,17 @@ If your speaker is listed twice, use the entry from Music Assistant. Playback re
 - **If the tablet fails.** Home Assistant runs the timer for the speaker, so the music still ends at the set time. Without a timer, the speaker stops if the device does not reconnect within two minutes.
 - **Lower volume when crying is detected.** When the baby monitor detects crying, the music drops to a fifth of its volume. It gets louder again about ten seconds after crying was last detected.
 - **Short pause to check.** If the baby monitor hears crying while a sound or your own music is playing, it fades the music out for up to four seconds. If the crying is still there, the alarm goes off at once. Otherwise it was the music, which continues without an alarm.
+
+## Night light and room climate
+
+You can switch the night light from the parent device and see how warm and humid the nursery is. On the device in the nursery, open **Baby monitor → Fine-tuning → Night light and room climate** and select a lamp or smart plug, a temperature sensor and a humidity sensor from Home Assistant. Each of them is optional.
+
+- **Night light with a timer.** Tap the lamp in the live view. It switches off after 15, 30 or 60 minutes, with **No timer** it stays on. Home Assistant runs the timer. It continues if you close the view, stop the baby monitor or restart Home Assistant. Dimmable lamps switch on at the brightness you set.
+- **Room climate.** The values appear in the live view, on the device in the nursery and on its screensaver.
+- **Notification.** Enter when it is too cold, too warm or too dry. Empty fields never raise a warning. When a limit is crossed, the live view shows a notice and the phones that receive outage alerts get a normal notification. It arrives once per cause and only repeats after the value has clearly recovered in between (0.5 °C, 1 °F or 3% humidity).
+- **Who may do what.** All approved parent devices see the values. The lamp only appears for users who may also control it in Home Assistant.
+
+If a sensor has no value, you see a dash and get no notification, so do not rely on it alone. With the [baby monitor app](#without-a-tablet-the-baby-monitor-app) as the source, night light and room climate are not available.
 
 ## Adapt detection to your child
 

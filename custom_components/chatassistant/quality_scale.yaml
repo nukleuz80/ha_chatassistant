@@ -370,6 +370,10 @@ rules:
       unabhängige Alarmwege und die abschaltbare Dringlichkeit. Die Kartentests
       in tests/test_babyphone.js prüfen Warnfrist, Quittierung, Wiederholung
       fehlgeschlagener Meldungen und die Erneuerung des Wake Locks.
+      Für Nachtlicht und Raumklima (nursery.py) prüft test_nursery.py die
+      Entitätsrechte von Sender und Eltern, Grenzen mit Hysterese, fehlende
+      Werte, Einheiten, den Lampen-Timer über Stopp und Neustart hinweg sowie
+      Dienstfehler und nicht erreichbare Lampen.
       Zusammen mit test_family_alerts.py und test_i18n.py erfasst Coverage.py
       240 von 243 geänderten ausführbaren Python-Zeilen und 100 von 110
       Verzweigungen in babyphone.py und family_alerts.py (Abgleich mit Git).

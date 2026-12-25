@@ -15,7 +15,7 @@ Mit dem Babyphone wird ein Tablet oder Handy mit Kamera zum Babyphone. Du siehst
 
 Lass die Karte im Kinderzimmer im Vordergrund und das Gerät entsperrt. Teste Ton und Alarm, bevor du dich darauf verlässt. Manche Browser spielen Ton erst nach einem Tipp auf den Bildschirm ab.
 
-Das Elterngerät lässt den Bildschirm an, solange die Live-Ansicht offen ist, damit Ton und Bild nicht abbrechen. Stört dich das Licht, nimm in der Live-Ansicht den Haken bei **Bildschirm anlassen** weg. Ob der Ton danach bei gesperrtem Gerät weiterläuft, hängt vom Browser ab. Wähle dann zusätzlich den [Alarm per Mobile-App](#warnungen-bei-ausfall-und-weinen).
+Das Elterngerät lässt den Bildschirm an, solange die Live-Ansicht offen ist, damit Ton und Bild nicht abbrechen. Stört dich das Licht, schalte in der Live-Ansicht **Bildschirm anlassen** aus. Ob der Ton danach bei gesperrtem Gerät weiterläuft, hängt vom Browser ab. Wähle dann zusätzlich den [Alarm per Mobile-App](#warnungen-bei-ausfall-und-weinen).
 
 Solange du den Ton hörst, meldet sich das Babyphone auf Geräten, die das unterstützen, als laufende Wiedergabe an. Die Pausetaste am Kopfhörer oder auf dem Sperrbildschirm schaltet es nicht stumm, das geht nur mit **Ton aus** in der Ansicht.
 
@@ -205,6 +205,17 @@ Taucht dein Lautsprecher zweimal auf, nimm den Eintrag von Music Assistant. Die 
 - **Wenn das Tablet ausfällt.** Den Timer für den Lautsprecher führt Home Assistant. Die Musik endet also auch dann zur eingestellten Zeit. Ohne Timer stoppt der Lautsprecher, wenn sich das Gerät nicht innerhalb von zwei Minuten wieder verbindet.
 - **Bei Weinen leiser stellen.** Erkennt das Babyphone Weinen, sinkt die Musik auf ein Fünftel der Lautstärke. Etwa zehn Sekunden nach dem letzten erkannten Weinen wird sie wieder lauter.
 - **Kurze Pause zur Kontrolle.** Hört das Babyphone bei laufendem Klang oder eigener Musik ein Weinen, blendet es die Musik für höchstens vier Sekunden aus. Ist das Weinen noch da, kommt sofort der Alarm. Sonst war es die Musik, und sie läuft ohne Alarm weiter.
+
+## Nachtlicht und Raumklima
+
+Du kannst am Elterngerät das Nachtlicht schalten und siehst, wie warm und feucht es im Kinderzimmer ist. Wähle dafür am Gerät im Kinderzimmer unter **Babyphone → Feineinstellungen → Nachtlicht und Raumklima** eine Lampe oder Steckdose, einen Temperatursensor und einen Feuchtesensor aus Home Assistant. Alles ist einzeln möglich.
+
+- **Nachtlicht mit Timer.** Tippe in der Live-Ansicht auf die Lampe. Sie geht nach 15, 30 oder 60 Minuten aus, mit **Ohne Timer** bleibt sie an. Den Timer führt Home Assistant. Er läuft auch weiter, wenn du die Ansicht schließt, das Babyphone stoppst oder Home Assistant neu startet. Dimmbare Lampen gehen mit der eingestellten Helligkeit an.
+- **Raumklima.** Die Werte stehen in der Live-Ansicht, am Gerät im Kinderzimmer und auf seinem Bildschirmschoner.
+- **Meldung.** Trage ein, ab wann es zu kalt, zu warm oder zu trocken ist. Leere Felder melden nichts. Wird eine Grenze überschritten, zeigt die Live-Ansicht einen Hinweis, und die Handys für den Ausfall bekommen eine normale Mitteilung. Sie kommt je Anlass einmal und erst wieder, wenn der Wert zwischendurch deutlich zurückgegangen ist (0,5 °C, 1 °F oder 3 % Luftfeuchte).
+- **Wer was darf.** Alle freigegebenen Elterngeräte sehen die Werte. Die Lampe erscheint nur bei Benutzern, die sie auch in Home Assistant schalten dürfen.
+
+Liefert ein Sensor keinen Wert, steht dort ein Strich, und es kommt keine Meldung. Verlass dich deshalb nicht allein darauf. Mit der [Babyphone-App](#ohne-tablet-die-babyphone-app) als Quelle gibt es Nachtlicht und Raumklima nicht.
 
 ## Erkennung an dein Kind anpassen
 
