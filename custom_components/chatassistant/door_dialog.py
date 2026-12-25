@@ -506,8 +506,8 @@ class Dialog:
                     return False
                 dest, result = transition(step, answer, bool(attempt))
                 if answer:
-                    found = carriers(words(answer))
-                    if found:
+                    if carriers(words(answer)):
+                        found = carriers(words(answer), certain=True)
                         self.carrier = found[0] if len(found) == 1 else ""
                     if (
                         dest

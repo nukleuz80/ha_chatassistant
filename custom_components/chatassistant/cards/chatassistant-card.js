@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 1.0.0
+ * Version: 1.0.1
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '1.0.0';
+const CA_VERSION = '1.0.1';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -11148,7 +11148,10 @@ class CaBabyScreensaver {
     };
     this.loadScenes();
     this.start.onclick = () => this.show(true);
-    this.sky.onclick = () => this.toolbar(this.controls.hidden);
+    this.sky.onclick = () => {
+      this.wakeAudio(); // iOS only resumes audio inside a tap
+      this.toolbar(this.controls.hidden);
+    };
     d.querySelector('[data-back]').onclick = () => this.hide();
     d.querySelector('[data-stop]').onclick = () => d.close();
     const brightness = this.controls.querySelector('[data-brightness]');
@@ -11342,10 +11345,18 @@ class CaBabyScreensaver {
   }
 
   setRunning(running) {
-    // Keep the manual activation prompt visible if detection is suspended.
+    clearTimeout(this.interrupted);
     this.start.disabled = !running;
-    if (!running && this.showing) this.hide();
-    else this.schedule();
+    if (running || !this.showing) return this.schedule();
+    // Starting music interrupts the audio for a moment on some devices.
+    // Only a lasting pause uncovers the prompt for the manual activation.
+    this.wakeAudio();
+    this.interrupted = setTimeout(() => { if (this.showing) this.hide(); }, 5000);
+  }
+
+  wakeAudio() {
+    const { context } = this.session;
+    if (context.state !== 'running') void context.resume?.().catch(() => { /* still paused */ });
   }
 
   schedule(chosen = false) {
@@ -11415,6 +11426,7 @@ class CaBabyScreensaver {
   close(preserve) {
     this.closed = true;
     clearTimeout(this.timer);
+    clearTimeout(this.interrupted);
     clearInterval(this.titles);
     this.showing = false;
     this.endScene?.();
@@ -29224,7 +29236,8 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _canTagMember(info, member) {
-    return this._canManageChat(info) && member?.id
+    // In WhatsApp every member sets the own tag and nobody else's
+    return member?.id && (info.chat.module === 'whatsapp' ? member.self : this._canManageChat(info))
       && (info.chat.module !== 'telegram' || member.admin)
       && this._modules.some((mod) => mod.key === info.chat.module && mod.capabilities?.includes('member_tags'));
   }
@@ -29260,10 +29273,9 @@ class ChatAssistantMessenger extends HTMLElement {
           const label = member.name || member.id;
           const grant = member.admin ? caT('Adminrechte entziehen') : caT('Adminrechte vergeben');
           return `<li><div class="g-member-name">${caEscape(label)}${member.tag ? ` <small class="member-tag">${caEscape(member.tag)}</small>` : ''}${member.admin ? ` <small>${caEscape(caT('Admin'))}</small>` : ''}</div>
-            ${canManage && member.id ? `<div class="g-actions">
+            ${canManage && member.id || this._canTagMember(info, member) ? `<div class="g-actions">
               ${this._canTagMember(info, member) ? action('member-tag', caT('Mitglieds-Tag bearbeiten'), member) : ''}
-              ${action('member-admin', grant, member)}
-              ${action('member-remove', caT('Mitglied entfernen'), member)}
+              ${canManage ? action('member-admin', grant, member) + action('member-remove', caT('Mitglied entfernen'), member) : ''}
             </div>` : ''}</li>`;
         }).join('')}</ul>` : `<div class="hint">${caT('Keine Mitglieder')}</div>`);
     } else {
@@ -29329,10 +29341,12 @@ class ChatAssistantMessenger extends HTMLElement {
 
   async _manageGroup(button) {
     const info = this._chatInfo;
-    if (!info || info.busy || !this._canManageChat(info)) return;
+    if (!info || info.busy || !info.data) return;
     const { chat, data } = info;
     const action = button.dataset.g;
     const member = data.members?.find(({ id }) => String(id) === button.dataset.member);
+    const allowed = () => (action === 'member-tag' ? this._canTagMember(info, member) : this._canManageChat(info));
+    if (!allowed()) return;
     const title = button.textContent.trim();
     let command;
     let payload;
@@ -29372,7 +29386,7 @@ class ChatAssistantMessenger extends HTMLElement {
       const result = await (action === 'member-add' ? this._chooseGroupMember(info, dialog) : caDialog(this.shadowRoot, dialog));
       if (result === null || result === false || this._chatInfo !== info) return;
       await (info.refreshTimer ? this._loadChatInfo() : info.request);
-      if (this._chatInfo !== info || !this._canManageChat(info)) return;
+      if (this._chatInfo !== info || !allowed()) return;
       if (member) {
         const current = info.data.members?.find(({ id }) => String(id) === String(member.id));
         if (action === 'member-tag' && (!this._canTagMember(info, current) || current.tag !== member.tag)) return;

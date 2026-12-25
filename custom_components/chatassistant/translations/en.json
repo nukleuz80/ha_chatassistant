@@ -1766,6 +1766,12 @@
     "messenger_member_tag_admin_only": {
       "message": "Telegram custom titles can only be set for existing admins."
     },
+    "messenger_member_tag_format": {
+      "message": "WhatsApp tags have 2 to 30 characters and none of @ # $ % / ~ \\"
+    },
+    "messenger_member_tag_self_only": {
+      "message": "In WhatsApp, members can only change their own tag."
+    },
     "messenger_disappearing_unsupported": {
       "message": "Disappearing messages are not supported for this chat or messenger."
     },

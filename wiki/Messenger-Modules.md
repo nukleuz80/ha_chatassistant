@@ -136,7 +136,7 @@ Tap the chat name to open **Chat info**. Depending on your permissions, you can 
 
 The card shows how many messages were deleted or forwarded. If the action failed for some messages, only those remain selected.
 
-**Member tags.** Tap the chat name and open **Chat info → Members**. If you are a Home Assistant admin with group management rights and the service supports tags, choose **Edit member tag**. Enter up to 32 characters and tap **Save**. Save an empty field to remove the tag. Telegram restricts these titles to admins in supergroups and channels.
+**Member tags.** Tap the chat name and open **Chat info → Members**. If you are a Home Assistant admin with group management rights and the service supports tags, choose **Edit member tag**. Enter up to 32 characters and tap **Save**. Save an empty field to remove the tag. Telegram restricts these titles to admins in supergroups and channels. In WhatsApp, members set only their own tag (2 to 30 characters), which needs no admin rights in the group.
 
 | Module | Reactions | Edit or delete your own message for everyone | Forward | Group management | Polls |
 | --- | --- | --- | --- | --- | --- |

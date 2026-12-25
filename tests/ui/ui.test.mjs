@@ -3832,6 +3832,24 @@ test('Mitglieds-Tag für Telegram-Admins setzen, sicher anzeigen und entfernen',
   })));
 });
 
+test('WhatsApp bietet nur den eigenen Mitglieds-Tag an, auch ohne Adminrechte in der Gruppe', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.mobile, 'tags');
+  await page.locator(inMessenger('.info-toggle')).click();
+  await page.locator(inMessenger('#chatInfoPanel-members')).click();
+  await page.waitForSelector(inMessenger('[data-g="member-tag"]'), { visible: true });
+  const actions = (canManage) => page.$eval(inMessenger('.info-toggle'), (button, manage) => {
+    const el = button.getRootNode().host;
+    el._modules = [{ key: 'whatsapp', status: 'connected', capabilities: ['member_tags'] }];
+    el._chatInfo.chat = { module: 'whatsapp', id: 'demo-group', name: 'Demo' };
+    el._chatInfo.data = { kind: 'group', can_manage: manage, is_admin: manage,
+      members: [{ id: 'me', name: 'Ich', self: true }, { id: 'other', name: 'Andere', admin: true }] };
+    el._renderChatInfo();
+    return [...el.shadowRoot.querySelectorAll('.g-members [data-g]')].map((node) => `${node.dataset.member}:${node.dataset.g}`);
+  }, canManage);
+  assert.deepEqual(await actions(false), ['me:member-tag']);
+  assert.deepEqual(await actions(true), ['me:member-tag', 'me:member-admin', 'me:member-remove', 'other:member-admin', 'other:member-remove']);
+});
+
 test('Mehrfachauswahl begrenzt auf 50 und prüft Löschereignisse vor Bestätigung', async (t) => {
   const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'batch');
   const first = await page.waitForSelector(inMessenger('.msg[data-id="first"]'), { visible: true });

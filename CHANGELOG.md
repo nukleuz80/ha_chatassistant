@@ -5,6 +5,20 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.1] - 2026-12-25
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🔧 Fixed
+- **Baby monitor:** The screensaver no longer closes when the sleep music starts and the browser briefly interrupts the audio. The overview with the button to activate sound detection only returns if detection stays paused for more than 5 seconds.
+- **Door assistant understands short answers better:** Some speech engines write a German "Ja" as "Yeah" or "Ya". That now counts as yes, as do "Ja, bitte" and "Ja, gerne". "Ja, aber" (yes, but) still does not count as consent. It also recognizes spelled-out parcel carriers better.
+- **WhatsApp, member tag:** You can now set your own tag in groups, even without admin rights in the group. It is no longer offered for other members because WhatsApp does not allow that.
+- **WhatsApp, view once and disappearing messages:** The WhatsApp gateway supports neither. ChatAssistant now rejects such requests with a message. Before, a photo sent as "view once" by a custom client could stay in the chat permanently.
+- **Xplora:** The surplus quick-select buttons for days no longer appear in the lists, only when editing.
+- **Signing in again:** After you sign in to a messenger or the phone app again, ChatAssistant reloads only once instead of twice.
+
+---
+
 ## [1.0.0] - 2026-12-24
 
 **Please restart Home Assistant after the update.** Then reload any open dashboards once.

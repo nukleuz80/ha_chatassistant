@@ -25,6 +25,7 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util.yaml import load_yaml_dict
 
 from .const import DOMAIN
+from .transcription import clean_text
 from .transcripts import (
     _private_analysis_logs,
     async_analyze_transcript,
@@ -337,7 +338,7 @@ async def _dialog(
         result = await listener.async_process_audio_stream(metadata, _speech(pcm))
         if result.result != stt.SpeechResultState.SUCCESS:
             raise ValueError
-        if not result.text or not result.text.strip():
+        if not (text := clean_text(result.text)):
             return ""
         if (
             _local_agent(hass, pipeline) is not agent
@@ -347,7 +348,7 @@ async def _dialog(
         return await async_analyze_transcript(
             hass,
             pipeline.conversation_engine,
-            result.text,
+            text,
             Context(),
             require_answer=True,
             extra_system_prompt=texts[f"component.{DOMAIN}.common.phone_prompt"],

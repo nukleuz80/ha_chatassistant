@@ -926,7 +926,10 @@ test('sender keeps reporting noise under the screensaver with a receiver request
   context.onstatechange();
   assert.deepEqual(states(), [true, false, true]);
   assert.ok(monitor.peers.has('viewer'));
-  assert.equal(classes.has('sleeping'), false);
+  assert.ok(classes.has('sleeping'), 'a short pause, as when music starts, changes nothing');
+  assert.equal(timers.size, 1);
+  fire(5000);
+  assert.equal(classes.has('sleeping'), false, 'a lasting pause shows the prompt');
   assert.equal(timers.size, 0);
   context.state = 'running';
   context.onstatechange();

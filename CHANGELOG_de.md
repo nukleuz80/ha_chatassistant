@@ -5,6 +5,20 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.1] - 2026-12-25
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🔧 Behoben
+- **Babyphone:** Der Bildschirmschoner schließt sich nicht mehr, wenn die Einschlafmusik startet und der Browser den Ton dabei kurz unterbricht. Erst wenn die Erkennung länger als 5 Sekunden pausiert, erscheint wieder die Übersicht mit dem Knopf zum Aktivieren.
+- **Türassistent versteht kurze Antworten besser:** Manche Spracherkennungen schreiben ein deutsches „Ja“ als „Yeah“ oder „Ya“. Das gilt jetzt als Ja, ebenso „Ja, bitte“ und „Ja, gerne“. „Ja, aber“ gilt weiter nicht als Zustimmung. Auch buchstabierte Paketdienste erkennt er besser.
+- **WhatsApp, Mitglieds-Tag:** Deinen eigenen Tag in Gruppen kannst du jetzt setzen, auch ohne Adminrechte in der Gruppe. Für andere Mitglieder wird er nicht mehr angeboten, weil WhatsApp das nicht erlaubt.
+- **WhatsApp, Einmal ansehen und Ablaufzeit:** Das WhatsApp-Gateway kann beides nicht. ChatAssistant lehnt solche Aufträge jetzt mit einer Meldung ab. Vorher konnte ein Foto, das eine eigene Anbindung mit „Einmal ansehen“ schickte, dauerhaft im Chat landen.
+- **Xplora:** Die überzähligen Knöpfe für die Schnellauswahl der Tage stehen nicht mehr in den Listen, sondern nur noch beim Bearbeiten.
+- **Neu anmelden:** Nach einer erneuten Anmeldung bei einem Messenger oder der Telefon-App lädt ChatAssistant nur noch einmal neu statt zweimal.
+
+---
+
 ## [1.0.0] - 2026-12-24
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards einmal neu.
