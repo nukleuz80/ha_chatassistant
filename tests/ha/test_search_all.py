@@ -261,7 +261,7 @@ async def test_search_all_module_timeout_does_not_block_other_modules(
 ) -> None:
     """A slow module records errors[module]='timeout' while fast modules succeed."""
     assert await async_setup_component(hass, "websocket_api", {})
-    monkeypatch.setattr(websocket_messenger, "SEARCH_ALL_MODULE_TIMEOUT", 0.05)
+    monkeypatch.setattr(websocket_messenger, "SEARCH_ALL_MODULE_TIMEOUT", 1)
 
     hub = MessengerHub(hass)
     hub.modules["whatsapp"] = _FakeSearchModule(
@@ -285,7 +285,7 @@ async def test_search_all_module_timeout_does_not_block_other_modules(
         "signal",
         chats=[{"id": "s1", "name": "Slow"}],
         messages_by_chat={},
-        delay=0.5,
+        delay=3600,
     )
     _attach_hub(hass, hub)
     async_setup_messenger_websocket(hass)
