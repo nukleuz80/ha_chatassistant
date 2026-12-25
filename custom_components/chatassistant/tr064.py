@@ -6,7 +6,7 @@ an address: the download link of a phone book carries a session ID.
 from __future__ import annotations
 
 from typing import Final
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ET  # nosec B405
 
 import aiohttp
 from yarl import URL
@@ -52,7 +52,8 @@ class _SafeBuilder(ET.TreeBuilder):
 def parse_xml(data: bytes | str) -> ET.Element:
     """Parse XML from the box."""
     try:
-        return ET.fromstring(data, ET.XMLParser(target=_SafeBuilder()))
+        # _SafeBuilder stops at a document type, before any entity is defined
+        return ET.fromstring(data, ET.XMLParser(target=_SafeBuilder()))  # nosec B314
     except (ET.ParseError, LookupError, ValueError):
         # LookupError and ValueError: unknown or broken encoding
         raise FritzConnectionError("Invalid XML") from None
