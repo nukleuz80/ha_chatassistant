@@ -757,5 +757,5 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Fix** | Wandtablet: Kehrt auch nach dem Neuladen der Integration zur vorherigen Seite zurück (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
 | **P3 – Fix** | Festnetz: Beim Neuladen während des Klingelns verschwindet die Anruf-Meldung vom Handy, dafür kommt die zum verpassten Anruf (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
 | **P2 – Fix** | Status: Große Fotos werden vor dem Veröffentlichen verkleinert, statt mit „HTTP 413“ zu scheitern (25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.10` |
-| **P2 – Fix** | Einmal ansehen: eigener Eintrag im Büroklammer-Menü, beschrifteter Knopf, auch für HEIC-Fotos; zu große Fotos werden nach einer Ablehnung durch den Server verkleinert (25.12.) | Karte | 🔎 Im PR |
+| **P2 – Fix** | Einmal ansehen: eigener Eintrag im Büroklammer-Menü, beschrifteter Knopf, auch für HEIC-Fotos; zu große Fotos werden nach einer Ablehnung durch den Server verkleinert (25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.11` |
 | **P4 – Idee** | PlayStation-Chat als Messenger-Modul (Text und Bilder); inoffizielle Schnittstelle, Abruf in Abständen, Anmeldung etwa alle 2 Monate; frühestens nach 1.3.0 (Jan 25.12.) | Integration | 💡 Idee |

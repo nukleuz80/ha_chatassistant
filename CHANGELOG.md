@@ -5,6 +5,16 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.11] - 2026-12-25
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### 🐛 Fixed
+- **View once (Signal and Telegram private chats):** The paperclip menu now has the entry **Photo or video to view once**. For a photo you have already picked, the button is labeled **View once**. It also works with HEIC photos from an iPhone.
+- **Photos in chats:** If a server in front of Home Assistant refuses a photo as too large, ChatAssistant automatically sends a smaller one.
+
+---
+
 ## [1.1.0-rc.10] - 2026-12-25
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on every device.

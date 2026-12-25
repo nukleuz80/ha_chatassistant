@@ -5,6 +5,16 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.11] - 2026-12-25
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **Einmal ansehen (Signal und Telegram-Direktchats):** Die Büroklammer hat jetzt den Eintrag **Foto oder Video zum einmaligen Ansehen**. Bei einem schon ausgewählten Foto ist der Knopf mit **Einmal ansehen** beschriftet. Es klappt auch mit HEIC-Fotos vom iPhone.
+- **Fotos im Chat:** Lehnt ein Server vor Home Assistant ein Foto als zu groß ab, sendet ChatAssistant es automatisch verkleinert.
+
+---
+
 ## [1.1.0-rc.10] - 2026-12-25
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
