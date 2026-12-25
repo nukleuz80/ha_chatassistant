@@ -314,6 +314,11 @@ async def test_receive_until_and_restart(hass: HomeAssistant, home: Any) -> None
     assert await hass.config_entries.async_reload(home.entry.entry_id)
     await hass.async_block_till_done()
     assert not mirrors(hass)
+    # A broken date over there arrives as zero and ends the sharing as well
+    await home.receive(item())
+    assert mirrors(hass)
+    assert await home.receive(until=0.0) == {"status": "ok"}
+    assert not mirrors(hass)
 
 
 async def test_refuse(hass: HomeAssistant, home: Any) -> None:
@@ -627,3 +632,23 @@ async def test_expired_names_are_deleted(hass: HomeAssistant, home: Any) -> None
     store = home.manager.remote.sharing._store
     await store.async_flush()
     assert (await store.async_load())["homes"] == {}
+
+
+async def test_rename_of_disabled_entity(hass: HomeAssistant, home: Any) -> None:
+    """Disabled here and given another entity ID, or even deleted."""
+    await home.start()
+    await home.receive(item(name="A"))
+    registry = er.async_get(hass)
+    entity_id = mirrors(hass)["A"].entity_id
+    registry.async_update_entity(
+        entity_id, disabled_by=er.RegistryEntryDisabler.USER
+    )
+    await hass.async_block_till_done()
+    registry.async_update_entity(entity_id, new_entity_id="sensor.mine")
+    await home.receive(item(name="B"), item(2, name="New"))
+    assert mirrors(hass)["B"].entity_id == "sensor.mine"
+    assert mirrors(hass)["B"].disabled_by is er.RegistryEntryDisabler.USER
+    assert hass.states.get(mirrors(hass)["New"].entity_id).state == "21.5"
+    registry.async_remove("sensor.mine")
+    await home.receive(item(name="C"), item(2, name="New"), item(3, name="Newer"))
+    assert set(mirrors(hass)) == {"C", "New", "Newer"}

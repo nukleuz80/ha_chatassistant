@@ -232,8 +232,8 @@ def _until(value: object) -> float | None:
     """The end as a time stamp; ValueError if it is not one."""
     if value is None:
         return None
-    end = math.nan if isinstance(value, (bool, str)) else _number(value) or math.nan
-    if not math.isfinite(end) or end > time.time() + (MAX_DAYS + 2) * 86400:
+    end = None if isinstance(value, str) else _number(value)
+    if end is None or end > time.time() + (MAX_DAYS + 2) * 86400:
         raise ValueError("until")
     return end
 

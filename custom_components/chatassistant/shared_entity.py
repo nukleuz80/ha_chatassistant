@@ -93,11 +93,16 @@ class SharedEntity(ChatAssistantEntity):
             or self.registry_entry is None
         ):
             return False
+        registry = er.async_get(self.hass)
+        # A disabled entity does not notice when its entity ID changes
+        entity_id = registry.async_get_entity_id(
+            item.kind, DOMAIN, self.registry_entry.unique_id
+        )
+        if entity_id is None:
+            return False
         self.shape = item.shape
         self._attr_name = item.name
-        er.async_get(self.hass).async_update_entity(
-            self.entity_id, original_name=item.name
-        )
+        registry.async_update_entity(entity_id, original_name=item.name)
         return True
 
     @callback
