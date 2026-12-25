@@ -724,7 +724,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Design** | Direktchat folgt dem hellen und dunklen Design statt immer schwarz zu sein (Jan 25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.2` |
 | **P2 – Fehler** | Xplora Schulzeiten/Erinnerungen: Tages-Schnellwahl (Täglich, Werktags, Wochenende) erscheint auch in jedem Listeneintrag und tut dort nichts | Karte | ✅ Erledigt `v1.1.0-rc.3` |
 | **P3 – Fix** | Telefon: Nach dem Erneuern der Zugangsdaten lädt die Integration zweimal neu, einmal reicht (unschädlich, macht aber `test_ami_reauth_checks_secret_against_server` wackelig; 24.12.) | Integration | ✅ Erledigt `v1.1.0-beta.5` |
-| **P3 – Fix** | Für das nächste stabile 1.0.x vormerken: nach erneuter Anmeldung nur einmal neu laden (#594 nach main übernehmen; 24.12.) | Integration | ⏳ Offen |
+| **P3 – Fix** | Für das nächste stabile 1.0.x vormerken: nach erneuter Anmeldung nur einmal neu laden (#594 nach main übernehmen; 24.12.) | Integration | ✅ Erledigt `v1.0.1` |
 | **P2 – Funktion** | Volltextsuche im Reiter „Protokolle“: findet auch Gesagtes, zeigt die Fundstelle und öffnet das Protokoll dort; jeder nur eigene Protokolle (Jan 24.12.) | Integration + Karte | ✅ Erledigt `v1.1.0-beta.4` |
 | **P1 – Start** | Aufnahme in den Marketplace: Kategorien im Manifest, Hassfest verpflichtend, Lizenz auf main, HACS-Prüfung ohne Ausnahme, stabiles Release, Antrag bei hacs/default (Jan 24.12.) | Repo | 🔵 In Arbeit |
 | **P1 – Datenschutz** | Abgelaufene Türnachrichten und Anruf-Medien löschen sich nach 24 Stunden von selbst, nicht erst beim nächsten Speichern | Integration | ✅ Erledigt `v1.0.0` |

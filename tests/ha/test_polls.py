@@ -26,7 +26,7 @@ from custom_components.chatassistant.websocket_messenger import (
     async_setup_messenger_websocket,
 )
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.setup import async_setup_component
 
@@ -113,7 +113,13 @@ async def test_polls_waha_create_vote_archive_and_event(
     client = await hass_ws_client(hass)
 
     events: list[dict[str, Any]] = []
-    unsub = async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, events.append)
+
+    @callback
+    def collect(event: dict[str, Any]) -> None:
+        # Without @callback the events run in threads, in any order
+        events.append(event)
+
+    unsub = async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, collect)
     try:
         await client.send_json(
             {
@@ -271,7 +277,13 @@ async def test_polls_telegram_normalize_create_and_vote(
     client = await hass_ws_client(hass)
 
     events: list[dict[str, Any]] = []
-    unsub = async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, events.append)
+
+    @callback
+    def collect(event: dict[str, Any]) -> None:
+        # Without @callback the events run in threads, in any order
+        events.append(event)
+
+    unsub = async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, collect)
     try:
         await client.send_json(
             {
@@ -408,7 +420,13 @@ async def test_polls_matrix_unencrypted_and_encrypted_blocked(
 
     # Matrix m.poll.response (latest per sender wins) + m.poll.end emit poll_update
     events: list[dict[str, Any]] = []
-    unsub = async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, events.append)
+
+    @callback
+    def collect(event: dict[str, Any]) -> None:
+        # Without @callback the events run in threads, in any order
+        events.append(event)
+
+    unsub = async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, collect)
     try:
         mx._apply_joined(
             "!open:example.org",

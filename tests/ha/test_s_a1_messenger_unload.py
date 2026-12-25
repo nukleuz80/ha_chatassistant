@@ -18,7 +18,7 @@ from custom_components.chatassistant.messenger.base import (
     STATUS_STOPPED,
     MessengerModule,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 
@@ -79,9 +79,13 @@ async def test_unload_during_slow_messenger_start(hass: HomeAssistant) -> None:
     slow = _SlowMessenger(started, gate)
 
     events: list[dict[str, Any]] = []
-    unsub = async_dispatcher_connect(
-        hass, "chatassistant_messenger_event", lambda ev: events.append(ev)
-    )
+
+    @callback
+    def collect(event: dict[str, Any]) -> None:
+        # Without @callback the events run in threads, in any order
+        events.append(event)
+
+    unsub = async_dispatcher_connect(hass, "chatassistant_messenger_event", collect)
     try:
         # Start slow module via hub internals
         hub.modules["whatsapp"] = slow
