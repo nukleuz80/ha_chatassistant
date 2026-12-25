@@ -1,7 +1,9 @@
+import { caFmt, caK, caT, caTable } from './i18n.js';
+
 /* ===================================================================
  * Messenger tab: Telegram (and later more modules) as a normal chat app
  * =================================================================== */
-const CA_MESSENGER_MODULES = caTable({
+export const CA_MESSENGER_MODULES = caTable({
   telegram: { label: caK('Telegram'), icon: '✈️', color: '#2aabee' },
   whatsapp: { label: 'WhatsApp', icon: '🟢', color: '#25d366' },
   signal: { label: caK('Signal'), icon: '💬', color: '#3a76f0' },
@@ -9,7 +11,7 @@ const CA_MESSENGER_MODULES = caTable({
   discord: { label: caK('Discord'), icon: '🎮', color: '#5865f2' },
 });
 
-const CA_MESSENGER_TAB_ICONS = {
+export const CA_MESSENGER_TAB_ICONS = {
   telegram: 'mdi:send-outline',
   whatsapp: 'mdi:whatsapp',
   signal: 'mdi:message-lock-outline',
@@ -17,11 +19,11 @@ const CA_MESSENGER_TAB_ICONS = {
   discord: 'mdi:discord',
 };
 
-const CA_MESSENGER_PAIR_HINT = caTable({
+export const CA_MESSENGER_PAIR_HINT = caTable({
   signal: caK('Am Handy: Signal → Einstellungen → Gekoppelte Geräte → ➕, dann diesen Code scannen.'),
 });
 
-function caMsgDayLabel(date) {
+export function caMsgDayLabel(date) {
   const today = new Date();
   const d0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const d1 = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -32,7 +34,7 @@ function caMsgDayLabel(date) {
 }
 
 /** Call length for the history: "42 s", "3:05 Min.", "1:02:09 Std." (v2.11.19). */
-function caDuration(seconds) {
+export function caDuration(seconds) {
   const t = Math.max(0, Math.round(Number(seconds) || 0));
   const h = Math.floor(t / 3600);
   const m = Math.floor((t % 3600) / 60);
@@ -43,7 +45,7 @@ function caDuration(seconds) {
 }
 
 // ---------- Call log and statistics (v2.22.0) ----------
-const CA_STATS_PERIODS = caTable([
+export const CA_STATS_PERIODS = caTable([
   { id: 'week', label: caK('Woche'), days: 7 },
   { id: 'month', label: caK('Monat'), days: 30 },
   { id: 'year', label: caK('Jahr'), days: 365 },
@@ -52,7 +54,7 @@ const CA_STATS_PERIODS = caTable([
 const CA_STATS_QUIET_DAYS = 14;
 
 // Short talk time: "4 h 12 min", "12 min", "45 s"
-function caTalk(seconds) {
+export function caTalk(seconds) {
   const t = Math.max(0, Math.round(Number(seconds) || 0));
   const h = Math.floor(t / 3600);
   const m = Math.round((t % 3600) / 60);
@@ -66,7 +68,7 @@ function caOverlap(a0, a1, b0, b1) {
 }
 
 // One stored record seen from this user: partners, own talk time, status
-function caCallView(record, me) {
+export function caCallView(record, me) {
   const parts = record.participants || [];
   const mine = parts.filter((p) => !p.remote && (p.id === me.stationId || (me.userId && p.user_id === me.userId)));
   const others = parts.filter((p) => !mine.includes(p));
@@ -131,12 +133,12 @@ function caCallView(record, me) {
   };
 }
 
-function caDayKey(date) {
+export function caDayKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
 // "Heute 18:00", "Morgen 07:00", "Fr, 5.12. 07:00"
-function caSchedLabel(ms) {
+export function caSchedLabel(ms) {
   const d = new Date(ms);
   const time = caFmt({ hour: '2-digit', minute: '2-digit' }).format(d);
   const day = (x) => caDayKey(x);
@@ -148,14 +150,14 @@ function caSchedLabel(ms) {
 }
 
 // Messenger counter (v2.23.0): {"2026-12-03": {"telegram|1": {module, chat, name, in, out}}}
-const CA_STATS_SINCE_KEY = 'chatassistant_stats_since';
+export const CA_STATS_SINCE_KEY = 'chatassistant_stats_since';
 
 // The day counters from the day on which this person started to count anew
 function caDaysSince(days, since) {
   return Object.fromEntries(Object.entries(days || {}).filter(([day]) => day >= since));
 }
 
-function caMsgStats(days, periodId, since = '', nowMs = Date.now()) {
+export function caMsgStats(days, periodId, since = '', nowMs = Date.now()) {
   const period = CA_STATS_PERIODS.find((p) => p.id === periodId) || CA_STATS_PERIODS[1];
   const keyAgo = (n) => caDayKey(new Date(nowMs - n * 86400e3));
   const from = period.days ? keyAgo(period.days - 1) : '';
@@ -194,7 +196,7 @@ function caMsgStats(days, periodId, since = '', nowMs = Date.now()) {
 }
 
 // Baby monitor counter: {"2026-12-24": {"station": {name, seconds, starts, failures, alarms: {baby: 2}}}}
-function caBabyStats(days, periodId, since = '', nowMs = Date.now()) {
+export function caBabyStats(days, periodId, since = '', nowMs = Date.now()) {
   const period = CA_STATS_PERIODS.find((p) => p.id === periodId) || CA_STATS_PERIODS[1];
   const today = new Date(nowMs);
   const from = period.days
@@ -228,7 +230,7 @@ function caBabyStats(days, periodId, since = '', nowMs = Date.now()) {
 }
 
 // Everything the statistics tab shows, from the records of one period
-function caCallStats(records, me, periodId, scope, since = '', nowMs = Date.now()) {
+export function caCallStats(records, me, periodId, scope, since = '', nowMs = Date.now()) {
   const period = CA_STATS_PERIODS.find((p) => p.id === periodId) || CA_STATS_PERIODS[1];
   const sinceMs = since ? new Date(`${since}T00:00:00`).getTime() : 0;
   const all = records.map((r) => caCallView(r, me)).filter((v) => (scope === 'house' || v.mine) && v.timestamp >= sinceMs);

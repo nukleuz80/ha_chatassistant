@@ -1,16 +1,16 @@
 # Working on the card sources
 
-Home Assistant loads one file, `custom_components/chatassistant/cards/chatassistant-card.js`. It stays in the repository, so that installing never needs a build. Its sources are the parts in `frontend/src/`. `frontend/src/parts.txt` lists them in the order in which they are joined, byte for byte.
+Home Assistant loads one file, `custom_components/chatassistant/cards/chatassistant-card.js`. It stays in the repository, so that installing never needs a build. Its sources are the parts in `frontend/src/`. `frontend/src/parts.txt` lists them in the order in which they are joined. Only import lines and the word `export` are left out, everything else stays byte for byte.
 
 You need Node 22 or newer and no packages:
 
 ```
 node frontend/card.mjs build   # sources -> card
 node frontend/card.mjs split   # card -> sources
-node frontend/card.mjs check   # do both match?
+node frontend/card.mjs check   # do both match, are all imports there?
 ```
 
-`tests/test_card_sources.js` runs the same check with the other Node tests. If it fails, only one of the two was changed.
+`tests/test_card_sources.js` runs the same check with the other Node tests. If it fails, only one of the two was changed or an import is wrong. The message names the file and mostly the line.
 
 ## Which one do I edit?
 
@@ -21,6 +21,42 @@ Either. Commit the card and the sources together.
 
 Do not edit both before running one of them. `build` overwrites the card, `split` overwrites the parts.
 
+## Modules
+
+A part that uses `import` or `export` is a module. Node can load it on its own, so tests import it directly, see `tests/test_card_modules.js`. The other parts are still plain pieces of the card.
+
+In the card all names share one scope. That is why the script can simply leave out the import lines, and why every name exists only once in the whole card. Only two forms are allowed:
+
+```js
+import { caT, caFmt } from './i18n.js';
+import { caEscape } from './escape.js';
+
+export const CA_EXAMPLE = 1;
+export function caExample() {}
+```
+
+- Imports are the first lines of the file, one line per file, followed by one empty line. Paths are relative and end in `.js`.
+- `export` stands at the beginning of the line, before `const`, `let`, `function`, `async function` or `class`.
+- No `default`, no `as`, no `*`, no lists after `export`, no packages. `build` stops at anything else and does not touch the card.
+- At the top level, define one name per `const` or `let`, without a pattern such as `const { a } = …`.
+- `await import('…')` inside a function is not affected.
+
+A module may only import from modules. The order in the card still comes from `parts.txt`, not from the imports. So code that runs while the file loads may only use names from parts further up. Functions that are called later do not have this limit.
+
+### What the check finds, and what it does not
+
+It knows every name defined at the top level of any part. It finds such a name when a module uses it without importing it, imports that are not used or not exported by the other file, and names defined twice.
+
+It is not a full JavaScript parser and does not find:
+
+- **Names that no part defines:** a typo in a function name, or a browser function that does not exist. Only running the code shows that.
+- **Missing imports in parts that are not modules yet.** They are not checked.
+- **A wrong order.** If code uses a later part while the card loads, only loading the card shows it.
+- **Assignments to an imported name.** That works in the card, but not when Node loads the module.
+- **Names in text,** such as `window['caExample']`.
+
+It can also be too strict. A local variable, a parameter, a method or a class field with the same name as something in another part counts as a use of it. Then choose another name. A regular expression directly after `)` is read as a division. The card has no such place today; if the check reports something odd there, put the expression into a constant.
+
 ## Taking over fixes from beta
 
 As long as beta has no `frontend/` folder, fixes land there in the card alone. To bring them into the rebuild branch:
@@ -30,6 +66,8 @@ As long as beta has no `frontend/` folder, fixes land there in the card alone. T
 3. `node frontend/card.mjs split`
 4. `node frontend/card.mjs check` and the Node tests.
 5. Commit the merge with the card and the parts.
+
+`split` puts imports and `export` back in. If a fix uses another name from a different part, `split` writes the parts and then names the missing import. Add it and run `check`. If a fix removed or renamed something that was exported, `split` stops before writing.
 
 `split` finds each part by its first lines. If a fix changed exactly those lines, it stops without writing anything and names the part. Copy the new first lines from the card to the top of that part and run `split` again. New code at a border goes to the part above it. Move it by hand if it belongs elsewhere, then run `check`.
 

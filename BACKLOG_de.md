@@ -345,7 +345,7 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | R4 | **P2 – Recherche** | KW52 | **Vergleichbare Projekte** | Beeper/mautrix, Ferdium: Lösungen und Abgrenzung fürs Marketing | ✅ Erledigt (Doku, 10.12.) |
 | R5 | **P1 – Recherche** | KW52 | **Lücken bewerten** | Nutzen, Aufwand, Datenschutz, Machbarkeit je Gateway → Prio P1–P4 | ✅ Erledigt (Doku, 10.12.) |
 | R6 | **P2 – Recherche** | KW52 | **Backlog aufräumen** | Doppeltes zusammenlegen, Veraltetes schließen | ✅ Erledigt 13.12. (Vorschlag aus docs/BACKLOG_AUFRAEUMEN.md übernommen) |
-| E1a | **P1 – Architektur** | Jan 27 | **Build-Schritt für die Karte** | frontend/src → eine Datei cards/chatassistant-card.js, Karte bleibt eingecheckt, Test prüft Gleichstand; eigenes Node-Skript statt esbuild | 🔵 Umgesetzt auf Zweig `umbau/karte`, kommt nach 1.1.0 |
+| E1a | **P1 – Architektur** | Jan 27 | **Build-Schritt für die Karte** | frontend/src → eine Datei cards/chatassistant-card.js, Karte bleibt eingecheckt, Test prüft Gleichstand; eigenes Node-Skript statt esbuild | 🔵 Umgesetzt auf Zweig `umbau/karte`, kommt mit 1.3.0 |
 | E1b | **P1 – Architektur** | Jan 27 | **Karte zerlegen (je Klasse eine Version)** | WebRTC, Signalisierung, Transkription, Telefon, Dock, Messenger, Panel, Dialoge, Styles; Verhalten unverändert | 🟡 Geplant |
 | E1c | **P1 – Architektur** | Jan 27 | **Fähigkeitsflags Messenger** | MessengerModule.capabilities (reactions, edit, delete_all, typing, polls, location …), Karte blendet danach ein | ✅ Erledigt `v2.68.0` |
 | E1d | **P1 – Architektur** | Jan 27 | **Gemeinsames Nachrichtenmodell** | dataclass in messenger/base.py mit Reaktionen, bearbeitet, gelöscht, Antwort, Weiterleitung, Medien, Standort | ✅ Erledigt `v2.68.0` |
