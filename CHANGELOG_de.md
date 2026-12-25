@@ -5,6 +5,16 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.10] - 2026-12-25
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **Status veröffentlichen:** Große Fotos werden vor dem Senden verkleinert, statt mit „HTTP 413“ zu scheitern. Lehnt der Server ein Foto trotzdem ab oder lässt es sich nicht öffnen, steht das verständlich im Fenster.
+- **WhatsApp:** Bei Anrufen mit interner Kennung sucht ChatAssistant die Telefonnummer heraus und zeigt keine fremde Ziffernfolge mehr.
+
+---
+
 ## [1.1.0-rc.9] - 2026-12-25
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

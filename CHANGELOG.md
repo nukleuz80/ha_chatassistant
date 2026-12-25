@@ -5,6 +5,16 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.10] - 2026-12-25
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### 🐛 Fixed
+- **Publishing a status:** Large photos are reduced before sending instead of failing with "HTTP 413". If the server still refuses a photo or it cannot be opened, the dialog says so in plain words.
+- **WhatsApp:** For calls with an internal ID, ChatAssistant looks up the phone number and no longer shows an unrelated row of digits.
+
+---
+
 ## [1.1.0-rc.9] - 2026-12-25
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
