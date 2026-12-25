@@ -1,3 +1,7 @@
+import { caCapture } from './capture.js';
+import { caK, caT, caTable } from '../core/i18n.js';
+import { safeGetStorage, safeSetStorage } from '../core/storage.js';
+
 // ==========================================
 // ==========================================
 // 2c. AudioLoopbackTester (Microphone Quality Test)
@@ -6,19 +10,19 @@
 // Microphone, camera and speaker are remembered per device (browser storage).
 // Device ids are stable per site; the name is kept to find a device again
 // when the browser handed out a new id.
-const CA_DEV_KEYS = { audioinput: 'ca_dev_mic', videoinput: 'ca_dev_cam', audiooutput: 'ca_dev_out' };
-const CA_DEV_NAMES = caTable({ audioinput: caK('Mikrofon'), videoinput: caK('Kamera'), audiooutput: caK('Lautsprecher') });
+export const CA_DEV_KEYS = { audioinput: 'ca_dev_mic', videoinput: 'ca_dev_cam', audiooutput: 'ca_dev_out' };
+export const CA_DEV_NAMES = caTable({ audioinput: caK('Mikrofon'), videoinput: caK('Kamera'), audiooutput: caK('Lautsprecher') });
 
-function caDevicePref(kind) {
+export function caDevicePref(kind) {
   return safeGetStorage(CA_DEV_KEYS[kind], '') || '';
 }
 
-function caSetDevicePref(kind, id, label) {
+export function caSetDevicePref(kind, id, label) {
   safeSetStorage(CA_DEV_KEYS[kind], id || '');
   safeSetStorage(`${CA_DEV_KEYS[kind]}_label`, id ? (label || '') : '');
 }
 
-async function caListDevices(kind) {
+export async function caListDevices(kind) {
   const media = navigator.mediaDevices;
   if (!media || !media.enumerateDevices) return [];
   try {
@@ -31,7 +35,7 @@ async function caListDevices(kind) {
 }
 
 /** The saved device for kind: {id, missing}; missing when it is not plugged in. */
-async function caResolveDevice(kind) {
+export async function caResolveDevice(kind) {
   const id = caDevicePref(kind);
   if (!id) return { id: '', missing: false };
   const list = await caListDevices(kind);
@@ -44,11 +48,11 @@ async function caResolveDevice(kind) {
   return { id: '', missing: true };
 }
 
-function caDeviceLabel(device, index) {
+export function caDeviceLabel(device, index) {
   return (device && device.label) || `${CA_DEV_NAMES[device.kind] || caT('Gerät')} ${index + 1}`;
 }
 
-class AudioLoopbackTester {
+export class AudioLoopbackTester {
   constructor() {
     this._recorder = null;
     this._chunks = [];

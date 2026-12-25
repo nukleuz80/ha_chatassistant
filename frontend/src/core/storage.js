@@ -1,4 +1,4 @@
-function safeGetStorage(key, fallback) {
+export function safeGetStorage(key, fallback) {
   try {
     return (typeof window !== 'undefined' && window.localStorage && window.localStorage.getItem(key)) || fallback;
   } catch (e) {
@@ -6,7 +6,7 @@ function safeGetStorage(key, fallback) {
   }
 }
 
-function safeSetStorage(key, val) {
+export function safeSetStorage(key, val) {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem(key, val);
@@ -16,8 +16,8 @@ function safeSetStorage(key, val) {
 
 // Own keywords for a call transcript. They stay in this browser, separate for
 // each Home Assistant user, and are never part of what the others receive.
-const CA_KEYWORDS_MAX = 1000;
-const caKeywords = {
+export const CA_KEYWORDS_MAX = 1000;
+export const caKeywords = {
   prefix: 'chatassistant_tx_keywords_',
   moved: new Map(),
   load(user) {

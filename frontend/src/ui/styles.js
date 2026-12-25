@@ -2,7 +2,7 @@
 // ---- Shared UI: design tokens, toasts and dialogs (v2.10.0) ----------------
 // Replaces alert/confirm/prompt: those block the whole page, look different
 // on every device and are suppressed in some kiosk browsers / the Companion app.
-const CA_TOKENS_CSS = `
+export const CA_TOKENS_CSS = `
   --ca-r-sm: 8px;
   accent-color: var(--primary-color, #3b82f6);
   --ca-r-md: 12px;
@@ -28,7 +28,7 @@ const CA_TOKENS_CSS = `
   --ca-primary-fill: color-mix(in srgb, var(--primary-color, #3b82f6) 70%, #000);
 `;
 // Surfaces follow the theme's text colour, so they work on light and dark themes
-const CA_TOKENS_MIX_CSS = `
+export const CA_TOKENS_MIX_CSS = `
   @supports (color: color-mix(in srgb, red 50%, blue)) {
     :host {
       --ca-surface-1: color-mix(in srgb, var(--ca-text, var(--primary-text-color, #888)) 6%, transparent);
@@ -39,7 +39,7 @@ const CA_TOKENS_MIX_CSS = `
   }
 `;
 // Landline: dial pad and the call overlay (v2.32.0)
-const CA_PHONE_CSS = `
+export const CA_PHONE_CSS = `
   .ph-dial { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 12px 0 16px; }
   .ph-input-row { display: flex; gap: 6px; width: min(320px, 100%); align-items: center; }
   .ph-line-row { position: relative; box-sizing: border-box; width: min(320px, 100%);
@@ -125,7 +125,7 @@ const CA_PHONE_CSS = `
   .ph-transfer-empty { font-size: 0.82rem; color: var(--secondary-text-color); padding: 6px 4px; }
   .ph-key:focus-visible, .ph-btn:focus-visible, .ph-call-btn:focus-visible { outline: none; box-shadow: var(--ca-focus); }
 `;
-const CA_UI_CSS = `
+export const CA_UI_CSS = `
   .ca-toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
     display: flex; flex-direction: column; gap: 8px; z-index: 10060; pointer-events: none;
     width: min(92vw, 420px); }

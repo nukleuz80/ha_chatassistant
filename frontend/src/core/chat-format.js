@@ -1,18 +1,21 @@
-function caVisitNames() {
+import { CA_EMOJI_RE } from './constants.js';
+import { caT } from './i18n.js';
+
+export function caVisitNames() {
   return {
     unknown: caT('Unbekannt'), appointment: caT('Termin/Physio'),
     parcel: caT('Paket'), shopping: caT('Einkaufsdienst'), private: caT('Privatbesuch'),
   };
 }
 
-function caChatMid() {
+export function caChatMid() {
   const bytes = new Uint8Array(8);
   crypto.getRandomValues(bytes);
   return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /** Only the chat extras the card understands, cleaned (they come from the partner). */
-function caCleanChatExtra(raw) {
+export function caCleanChatExtra(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object') return out;
   if (typeof raw.mid === 'string' && /^[a-z0-9]{6,32}$/.test(raw.mid)) out.mid = raw.mid;
@@ -45,14 +48,14 @@ function caCleanChatExtra(raw) {
 }
 
 const CA_EDIT_MAX = 4000;
-const CA_EDIT_WINDOW_MS = 15 * 60 * 1000;
-const CA_UNSEND_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const CA_EDIT_WINDOW_MS = 15 * 60 * 1000;
+export const CA_UNSEND_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 const CA_REPLY_PREVIEW = 140;
-const CA_LONG_PRESS_MS = 450;
+export const CA_LONG_PRESS_MS = 450;
 
 /** Short text of a message for quotes and the info dialog. */
-function caMessagePreview(m) {
+export function caMessagePreview(m) {
   if (!m) return '';
   if (m.deleted) return caT('Nachricht gelöscht');
   if (m.text) return String(m.text).replace(/\s+/g, ' ').slice(0, CA_REPLY_PREVIEW);
@@ -62,7 +65,7 @@ function caMessagePreview(m) {
 }
 
 /** Copy text; falls back to a hidden textarea where the Clipboard API is blocked (http, old WebViews). */
-async function caCopyText(text) {
+export async function caCopyText(text) {
   try {
     if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(text);
@@ -84,7 +87,7 @@ async function caCopyText(text) {
   return ok;
 }
 
-function caDownload(href, name) {
+export function caDownload(href, name) {
   const a = document.createElement('a');
   a.href = href;
   a.download = name;

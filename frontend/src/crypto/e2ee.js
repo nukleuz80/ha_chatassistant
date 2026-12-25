@@ -1,4 +1,8 @@
-class CaChatE2ee {
+import { caT } from '../core/i18n.js';
+import { safeGetStorage, safeSetStorage } from '../core/storage.js';
+import { caBytesToBase64 } from '../ui/bytes.js';
+
+export class CaChatE2ee {
   constructor(stationId) {
     this._stationId = stationId;
     this._promise = null;

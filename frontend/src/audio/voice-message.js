@@ -1,13 +1,17 @@
-function caVoiceQualityKey(hass) {
+import { caEscape } from '../core/escape.js';
+import { caLocale, caT } from '../core/i18n.js';
+import { safeGetStorage } from '../core/storage.js';
+
+export function caVoiceQualityKey(hass) {
   return `ca_voice_quality_${hass?.user?.id || 'anon'}`;
 }
 
-function caVoiceBitrate(hass) {
+export function caVoiceBitrate(hass) {
   const rate = Number(safeGetStorage(caVoiceQualityKey(hass), '32000'));
   return [24000, 32000, 64000, 128000].includes(rate) ? rate : 32000;
 }
 
-function caVoiceRecorder(stream, hass) {
+export function caVoiceRecorder(stream, hass) {
   const type = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4']
     .find((t) => MediaRecorder.isTypeSupported(t)) || '';
   const options = type ? { mimeType: type } : {};
@@ -21,7 +25,7 @@ function caVoiceRecorder(stream, hass) {
 
 // The recorder emits container bytes, including headers. Until the first
 // timeslice allow 5% for framing, then use measured throughput (also on iOS).
-function caTrackVoice(rec, hass, getLimit, maxSeconds, render, stop) {
+export function caTrackVoice(rec, hass, getLimit, maxSeconds, render, stop) {
   const initialRate = caVoiceBitrate(hass) / 8 * 1.05;
   let bytes = 0;
   let measuredAt = 0;
@@ -62,7 +66,7 @@ function caTrackVoice(rec, hass, getLimit, maxSeconds, render, stop) {
   return true;
 }
 
-function caVoiceTime(seconds) {
+export function caVoiceTime(seconds) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
@@ -79,7 +83,7 @@ function caUploadMeter(used, label) {
 }
 
 const caUploadFormats = new Map();
-function caUploadSize(bytes) {
+export function caUploadSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   const mb = bytes >= 1024 ** 2;
   const amount = bytes / (mb ? 1024 ** 2 : 1024);
@@ -90,7 +94,7 @@ function caUploadSize(bytes) {
   return `${caUploadFormats.get(locale).format(amount)} ${mb ? 'MB' : 'KB'}`;
 }
 
-function caFileMeter(size, limit) {
+export function caFileMeter(size, limit) {
   const sizes = `${caUploadSize(size)} / ${caUploadSize(limit)}`;
   return caUploadMeter(size / limit, size > limit ? caT('Zu groß · {0}', sizes) : sizes);
 }

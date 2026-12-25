@@ -63,21 +63,21 @@ class CaSignedUrls {
 
 const caSignedUrlStores = new WeakMap();
 
-function caSignedUrls(hass) {
+export function caSignedUrls(hass) {
   const connection = hass.connection || hass;
   if (!caSignedUrlStores.has(connection)) caSignedUrlStores.set(connection, new CaSignedUrls(connection));
   return caSignedUrlStores.get(connection);
 }
 
 // Completely loaded players never ask the server again
-function caFullyBuffered(el) {
+export function caFullyBuffered(el) {
   const { buffered, duration } = el;
   return Boolean(buffered?.length && buffered.start(0) < 0.25 && buffered.end(0) >= duration - 0.25);
 }
 
 // Only our own blob: URLs and signed call-media paths are ever used as a
 // source. The server deletes the files after a day, just like the signature.
-function caChatMediaSrc(md) {
+export function caChatMediaSrc(md) {
   const src = (md && md.src) || '';
   if (src.startsWith('blob:')) return src;
   return src.startsWith('/api/chatassistant/call_media/') && !(md.until <= Date.now()) ? src : '';

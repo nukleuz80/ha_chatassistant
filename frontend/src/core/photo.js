@@ -1,5 +1,8 @@
+import { caT } from './i18n.js';
+import { caToast } from '../ui/dialogs.js';
+
 /** Live camera picture: preview, switch front/back, take the photo; resolves a JPEG data URL or null. */
-function caCaptureCameraPhoto(root) {
+export function caCaptureCameraPhoto(root) {
   return new Promise((resolve) => {
     if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
       caToast(root, caT('Dieser Browser gibt die Kamera nicht frei.'), 'error');
@@ -65,7 +68,7 @@ function caCaptureCameraPhoto(root) {
 }
 
 /** -1, 0 or 1 for two versions like 2.48.0 and 2.49.0 (pre-releases count lower). */
-function caCompareVersions(a, b) {
+export function caCompareVersions(a, b) {
   const parse = (v) => {
     const [main, pre] = String(v || '').split('-');
     return { nums: main.split('.').map((n) => parseInt(n, 10) || 0), pre: pre || '' };

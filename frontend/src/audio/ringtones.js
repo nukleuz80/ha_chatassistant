@@ -1,5 +1,8 @@
-const CA_SETTINGS_TAB_KEY = 'chatassistant_settings_tab';
-const CA_COMMUNITY_LINKS = {
+import { caK, caT, caTable } from '../core/i18n.js';
+import { safeGetStorage, safeSetStorage } from '../core/storage.js';
+
+export const CA_SETTINGS_TAB_KEY = 'chatassistant_settings_tab';
+export const CA_COMMUNITY_LINKS = {
   github: 'https://github.com/nukleuz80/ha_chatassistant/issues/new/choose',
   matrix: 'https://matrix.to/#/#chatassistant:matrix.org',
   discord: '',
@@ -9,31 +12,31 @@ const CA_COMMUNITY_LINKS = {
 // per device: small card top right (default) or full screen
 const CA_RING_STYLE_KEY = 'chatassistant_ring_style';
 
-function caRingStyle() {
+export function caRingStyle() {
   return safeGetStorage(CA_RING_STYLE_KEY, 'card') === 'full' ? 'full' : 'card';
 }
 
 // Only pictures served by this HA instance: "//host/x.jpg" also starts with
 // "/" and would make the browser fetch from elsewhere while it rings (v2.63.4)
-function caLocalImagePath(path) {
+export function caLocalImagePath(path) {
   return typeof path === 'string' && /^\/(?![\/\\])/.test(path) ? path : '';
 }
 
 // Caller's HA profile picture as avatar in the ring card, per device (G3)
-const CA_RING_PHOTO_KEY = 'chatassistant_ring_photo';
-const CA_RING_NOTIFICATION_KEY = 'chatassistant_ring_notification';
+export const CA_RING_PHOTO_KEY = 'chatassistant_ring_photo';
+export const CA_RING_NOTIFICATION_KEY = 'chatassistant_ring_notification';
 
-function caRingPhotoEnabled() {
+export function caRingPhotoEnabled() {
   return safeGetStorage(CA_RING_PHOTO_KEY, '1') !== '0';
 }
 
-function caRingNotificationButton(rt) {
+export function caRingNotificationButton(rt) {
   if (!rt?.tabs || typeof Notification !== 'function' || Notification.permission === 'denied'
       || (Notification.permission === 'granted' && safeGetStorage(CA_RING_NOTIFICATION_KEY, '') === '1')) return '';
   return `<button type="button" class="ca-ring-notify">${caT('Browser-Benachrichtigungen erlauben')}</button>`;
 }
 
-function caWireRingNotification(root, rt) {
+export function caWireRingNotification(root, rt) {
   const button = root.querySelector('.ca-ring-notify');
   if (!button) return;
   button.onclick = async () => {
@@ -53,7 +56,7 @@ function caWireRingNotification(root, rt) {
   };
 }
 
-function caSetRingStyle(style) {
+export function caSetRingStyle(style) {
   safeSetStorage(CA_RING_STYLE_KEY, style === 'full' ? 'full' : 'card');
 }
 
@@ -72,7 +75,7 @@ function caNote(ctx, out, freq, start, dur, { type = 'sine', vol = 0.18, attack 
   osc.stop(start + dur + 0.05);
 }
 
-const CA_RING_PATTERNS = caTable({
+export const CA_RING_PATTERNS = caTable({
   classic: {
     name: caK('Klassisch'), every: 2200,
     play(ctx, out, t) {
@@ -129,16 +132,16 @@ const CA_RING_PATTERNS = caTable({
   },
 });
 
-const CA_RING_KEYS = { call: 'ca_ringtone_call', phone: 'ca_ringtone_phone' };
+export const CA_RING_KEYS = { call: 'ca_ringtone_call', phone: 'ca_ringtone_phone' };
 
-function caRingtonePref(kind) {
+export function caRingtonePref(kind) {
   return safeGetStorage(CA_RING_KEYS[kind], '') || 'classic';
 }
 
 // ==========================================
 // 1. AudioSynthesizer Module
 // ==========================================
-class AudioSynthesizer {
+export class AudioSynthesizer {
   constructor() {
     this._audioCtx = null;
     this._ringInterval = null;

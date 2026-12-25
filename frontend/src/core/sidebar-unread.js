@@ -1,3 +1,8 @@
+import { caT } from './i18n.js';
+import { CA_CHAT_UNREAD_KEY, CA_SIDEBAR_PATH_KEY, CA_SIDEBAR_UNREAD_KEY } from './station.js';
+import { safeGetStorage, safeSetStorage } from './storage.js';
+import { caGlobalFrontendHass } from '../runtime/frontend-hass.js';
+
 /**
  * Unread messages of all modules as a number on our entry in the HA sidebar.
  * HA has no API for this. The badge copies the markup of "Notifications"; if
@@ -210,5 +215,5 @@ class CaSidebarUnread {
   }
 }
 
-const caSidebarUnread = new CaSidebarUnread();
+export const caSidebarUnread = new CaSidebarUnread();
 
