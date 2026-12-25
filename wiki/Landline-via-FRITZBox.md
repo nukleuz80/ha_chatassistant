@@ -82,7 +82,7 @@ If nobody answers, an assistant can take the call. It asks the caller for their 
 2. After 25 seconds without an answer, the assistant takes the call. It says that it is an automatic assistant, that what is said is turned into text and passed on, and that callers can simply hang up.
 3. It listens only after the tone. Anything said earlier is not processed.
 4. If the name or reason is missing, it asks once more. The call ends after a little over two minutes at the latest.
-5. You get a push with the summary and a button to call back. The call log shows the call as missed, together with the summary.
+5. You get a push with the summary and a button to call back. The call log shows the call as missed, together with the summary. If ChatAssistant is reloaded during the conversation, for example because you save settings, it may contain the text recognized so far instead, at most 200 characters.
 
 Obvious advertising is ended politely. It appears only in the call log, without a push. When in doubt, you get the message. The AI can be wrong, so do not rely on the summary alone for important calls.
 

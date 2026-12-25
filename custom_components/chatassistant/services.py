@@ -358,6 +358,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
         manager.access.require(call.context.user_id, CALLS)
         caller_id = call.data["caller_id"]
         target_id = call.data["target_id"]
+        # Else somebody could make a device in another room call them
+        manager.access.require_own_station(
+            call.context.user_id, manager.get_station(caller_id)
+        )
         caller = _local_station(manager, caller_id)
         if caller.current_peer_id or caller.conference_id:
             # The dashboard would silently ignore the dial request
@@ -394,6 +398,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def handle_set_dnd(call: ServiceCall) -> None:
         manager = _manager(hass)
+        station = manager.get_station(call.data["station_id"])
+        manager.access.require_own_station(call.context.user_id, station)
         _local_station(manager, call.data["station_id"])
         manager.set_station_dnd(call.data["station_id"], call.data["dnd"])
 
@@ -401,6 +407,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         manager = _manager(hass)
         station_id = call.data["station_id"]
         station = manager.get_station(station_id)
+        manager.access.require_own_station(call.context.user_id, station)
         # Known from an earlier visit is enough: quiet mode is stored
         if (station is not None and station.is_remote) or (
             station is None and station_id not in manager.quiet.stations
@@ -418,6 +425,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
         manager = _manager(hass)
         duration = call.data.get("minutes") or call.data["duration"]
         station_id = call.data.get("station_id")
+        station = manager.get_station(station_id) if station_id else None
+        manager.access.require_own_station(call.context.user_id, station)
         if station_id:
             _local_station(manager, station_id)
             manager.set_station_presence(station_id, call.data["presence"], duration)

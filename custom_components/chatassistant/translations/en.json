@@ -2243,6 +2243,9 @@
     },
     "area_not_allowed": {
       "message": "An administrator has not allowed this area of ChatAssistant for this user."
+    },
+    "own_station_only": {
+      "message": "An administrator has restricted this user. Only the user's own devices can be controlled."
     }
   },
   "services": {

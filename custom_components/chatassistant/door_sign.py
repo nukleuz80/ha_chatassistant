@@ -52,6 +52,8 @@ GONE_S = 15
 GONE_TALKING_S = 90
 # A station that accepted must send its half within this time
 PREPARE_S = 20
+# A station that lost its connection may come back within this time
+STATION_GONE_S = 30
 # Time to leave a message after nobody answered
 MESSAGE_S = 600
 
@@ -189,6 +191,8 @@ class Visit:
     offer: str | None = field(default=None, repr=False)
     stun: list[str] = field(default_factory=list)
     messaged: bool = False
+    # Since when the station that accepted is offline
+    station_lost: float | None = None
     timer: CALLBACK_TYPE | None = None
 
 
@@ -591,12 +595,38 @@ class DoorSigns:
         for visit in list(self.visits.values()):
             self.decline(station_id, visit.id)
 
+    def _held_by(self, station_id: str) -> list[Visit]:
+        return [
+            visit
+            for visit in self.visits.values()
+            if visit.station == station_id and visit.state in LIVE
+        ]
+
+    @callback
+    def station_lost(self, station_id: str) -> None:
+        """Hold the call for a moment, the connection may only be interrupted."""
+        for visit in self._held_by(station_id):
+            visit.station_lost = visit.station_lost or time.time()
+
+    @callback
+    def station_back(self, station_id: str, resume: bool) -> None:
+        """Go on after an interruption. A page that was reloaded lost the call."""
+        for visit in self._held_by(station_id):
+            if resume:
+                visit.station_lost = None
+                self._occupy(station_id, True)
+            else:
+                self._end(visit)
+
     # --------------------------------------------------------------- states
     @callback
     def _advance(self, visit: Visit) -> None:
         now = time.time()
         gone = GONE_TALKING_S if visit.state == TALKING else GONE_S
-        if visit.state in LIVE and visit.seen < now - gone:
+        if visit.state in LIVE and (
+            visit.seen < now - gone
+            or (visit.station_lost and visit.station_lost < now - STATION_GONE_S)
+        ):
             self._end(visit)
         elif visit.state == RINGING and visit.started <= now - RING_S or (
             visit.state == ACCEPTED

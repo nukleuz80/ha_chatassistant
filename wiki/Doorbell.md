@@ -15,7 +15,7 @@ A remote without an entity of its own rings through an automation: create a help
 
 ### Ring button in the card
 
-The **Ring** button appears in the camera tab and is off by default. Every signed-in user who may see the camera and whose device shows this doorbell can ring, at most once every ten seconds. The device that rings does not show the ring window. The camera view of this doorbell has no door opener; on the other devices it is in the ring window.
+The **Ring** button appears in the camera tab and is off by default. Every signed-in user who may see the camera and whose device shows this doorbell can ring, at most once every ten seconds. The device that rings does not show the ring window. The camera view of this doorbell has no door opener; on the other devices it is in the ring window. The door can only be opened after a ring, for up to three minutes or while the door assistant talks to the visitor. The device that rang last can never do it. If the ring duration is longer than three minutes, that applies.
 
 > [!IMPORTANT]
 > If a tablet hangs outside, give it its own user account that may control neither the lock nor the script, and lock it into a kiosk mode.

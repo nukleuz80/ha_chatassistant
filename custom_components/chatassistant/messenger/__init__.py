@@ -630,7 +630,12 @@ class MessengerHub:
     ) -> None:
         """Announce a ringing call that has to be answered in the messenger app."""
         key = (module.key, call_id)
-        if not call_id or key in self._calls or key in self._ended_calls:
+        if (
+            self._stopping
+            or not call_id
+            or key in self._calls
+            or key in self._ended_calls
+        ):
             return
         call = {
             "module": module.key,
@@ -1030,6 +1035,12 @@ class MessengerHub:
 
     async def async_stop(self) -> None:
         """Cancel pending startup tasks and stop all modules."""
+        # First, while cards still listen: nobody else will report the end
+        calls = list(self._calls.values())
+        self._calls.clear()
+        for call, timer in calls:
+            timer.cancel()
+            self._publish_call(call, "ended")
         self._stopping = True
         self.send_typing = False
         tasks = [t for t in self._start_tasks if not t.done()]
@@ -1049,7 +1060,4 @@ class MessengerHub:
         self.modules.clear()
         self._child_sends.clear()
         self._clear_activity()
-        for _, timer in self._calls.values():
-            timer.cancel()
-        self._calls.clear()
         self._last_typing.clear()

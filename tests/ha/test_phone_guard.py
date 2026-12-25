@@ -258,6 +258,54 @@ async def test_hanging_up_right_after_speaking_keeps_the_message(phone: Any, spe
     assert len(speech.spoken()) == 1
 
 
+@pytest.mark.parametrize(
+    ("stuck", "expected"),
+    [
+        ("recognize", "Left a message that could not be summed up. Please call back."),
+        ("sum up", SECRET_WORDS),
+        ("nothing said", "No message left"),
+    ],
+)
+async def test_unload_during_the_message(
+    phone: Any, speech: Any, monkeypatch: pytest.MonkeyPatch, stuck: str, expected: str
+) -> None:
+    """The house still hears about it, and a hanging provider blocks nothing."""
+    monkeypatch.setattr(phone_guard, "STOP_S", 0.1)
+    release, waiting = asyncio.Event(), asyncio.Event()
+
+    async def hang(*_args: Any, **_kwargs: Any) -> Any:
+        waiting.set()
+        while not release.is_set():
+            try:
+                await release.wait()
+            except asyncio.CancelledError:
+                continue
+        raise RuntimeError
+
+    if stuck == "recognize":
+        speech.recognize.side_effect = hang
+    elif stuck == "sum up":
+        monkeypatch.setattr(phone_guard, "async_analyze_transcript", hang)
+    call = await _ring(phone)
+    _hand_over(phone)
+    caller = await Caller().connect(phone)
+    await caller.after_tone()
+    if stuck != "nothing said":
+        caller.writer.write(SPEECH)
+        await waiting.wait()
+    task = phone.guard._task
+    # What the real connection reports when it is closed
+    phone._ami.stop = AsyncMock(side_effect=lambda: phone._on_ami_state(False))
+    async with asyncio.timeout(2):
+        await phone.async_stop()
+    assert _logged(phone).summary == expected
+    phone._manager.push.phone_guard.assert_called_once_with(call)
+    release.set()
+    await asyncio.gather(task, return_exceptions=True)
+    phone._manager.push.phone_guard.assert_called_once()
+    assert not phone.guard._said
+
+
 async def test_silent_caller(phone: Any, speech: Any) -> None:
     await _ring(phone, number="")
     _hand_over(phone)

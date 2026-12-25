@@ -686,6 +686,7 @@ Wähle zuerst den Benutzer. 🔒 kennzeichnet Benutzer, die schon eingeschränkt
 - **Anrufe an diesen Benutzer.** Sind Anrufe gesperrt, klingelt es bei ihm nicht. Andere sehen bei seiner Station keinen Anrufknopf, ein Rundruf überspringt sie.
 - **Immer erreichbar.** Gerätename, **Nicht stören**, **Lautlos**, Klingeltöne und der Export der eigenen Daten bleiben erlaubt.
 - **Es zählt die Anmeldung.** Ein Wandtablet hat die Rechte des Benutzers, der dort angemeldet ist.
+- **Aktionen und Skripte.** Die Grenzen gelten auch für die [Aktionen](Dienste-und-Ereignisse#aktionen-und-eingeschränkte-benutzer) von ChatAssistant.
 
 > [!IMPORTANT]
 > Das schränkt nur ChatAssistant ein, nicht die Entitäten, Kameras und Dashboards von Home Assistant selbst. Push-Meldungen zu Anrufen, Festnetz und QR-Klingel lassen Handys aus, deren Benutzer den Bereich nicht nutzen darf. Andere Meldungen, zum Beispiel Babyphone, Türklingel mit Kamera, eigene Automationen und Echo-Ansagen, gehen weiter an die dort gewählten Geräte.

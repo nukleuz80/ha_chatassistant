@@ -1288,14 +1288,14 @@ function caToast(root, message, kind = 'info', timeout = 4500) {
   return toast;
 }
 
-/**
- * Modal dialog. Resolves with true/false (confirm), the entered text or the
- * chosen value (prompt with input/options), or null when cancelled.
- */
 function caKeywordsHint() {
   return caT('Nur für dich, nicht für die anderen im Gespräch. Gespeichert nur auf diesem Gerät. Wenn du auswerten lässt, gehen sie an den gewählten KI-Assistenten; ist das ein Cloud-Dienst, verlassen sie das Haus.');
 }
 
+/**
+ * Modal dialog. Resolves with true/false (confirm), the entered text or the
+ * chosen value (prompt with input/options), or null when cancelled.
+ */
 function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelText = caT('Abbrechen'),
   danger = false, focusCancel = false, input = null, options = null, choices = null,
   pre = null, image = null, upload = null, wikiPage = null, content = null, onConfirm = null } = {}) {
@@ -9507,7 +9507,8 @@ class ChatAssistantDock extends HTMLElement {
     } catch (err) {
       this._doorbellUnlocking = false;
       if (btn) btn.disabled = false;
-      caToast(this.shadowRoot, caT('Türöffner hat nicht reagiert: {0}', err.message || err), 'error', 6500);
+      if (err?.code === 'not_ringing') caToast(this.shadowRoot, caT('Öffnen geht nur kurz nach dem Klingeln.'), 'info', 6500);
+      else caToast(this.shadowRoot, caT('Türöffner hat nicht reagiert: {0}', err.message || err), 'error', 6500);
     }
   }
 
@@ -14785,7 +14786,7 @@ class ChatAssistantCard extends HTMLElement {
         this._stationName,
         (event) => this._onSignalingEvent(event),
         this._isDnd,
-        () => Boolean(this._rt && this._rt.hasActiveSession()),
+        () => Boolean(this._rt && (this._rt.hasActiveSession() || this._rt.doorSign?.active)),
         this._chatCrypto.publicKey().catch((err) => {
           console.warn('[ChatAssistant] E2EE chat unavailable:', err);
           return null;
@@ -23230,8 +23231,9 @@ class ChatAssistantCard extends HTMLElement {
         await this._cameraCommand('unlock', view);
         caToast(this.shadowRoot, view.camera.unlock_lock ? caT('Schloss geöffnet.') : caT('Türsummer ausgelöst.'), 'success');
       }
-    } catch {
-      caToast(this.shadowRoot, caT('Türöffner hat nicht reagiert.'), 'error');
+    } catch (err) {
+      if (err?.code === 'not_ringing') caToast(this.shadowRoot, caT('Öffnen geht nur kurz nach dem Klingeln.'), 'info', 6500);
+      else caToast(this.shadowRoot, caT('Türöffner hat nicht reagiert.'), 'error');
     } finally {
       button.disabled = false;
     }
@@ -36106,6 +36108,7 @@ function caEnTexts() {
     'Sparsames Kamerabild': 'Economical camera picture',
     'An – Videoanrufe mit 640 × 360 und 15 Bildern pro Sekunde, gilt ab dem nächsten Anruf': 'On – video calls at 640 × 360 and 15 frames per second, from the next call',
     'Aus – Videoanrufe mit 1280 × 720': 'Off – video calls at 1280 × 720',
+    'Öffnen geht nur kurz nach dem Klingeln.': 'The door can only be opened shortly after a ring.',
     'Türöffner hat nicht reagiert: {0}': 'Door opener did not respond: {0}',
     'Hauskonferenz ({0})': 'House conference ({0})',
     'Anruf': 'Call',

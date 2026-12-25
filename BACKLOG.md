@@ -696,13 +696,23 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Language** | Preset push replies, announcements, Telegram buttons and other backend texts in English unless Home Assistant is set to German (Jan 24 Dec) | Integration | ✅ Done `v1.1.0-beta.4` |
 | **P2 – Feature** | Evaluate long conversations completely: parts are evaluated one by one and merged instead of dropping the middle; anything missing is named above the result (Jan 24 Dec) | Integration + card | ✅ Done `v1.1.0-beta.4` |
 | **P3 – Idea** | Own keywords during a call: type them and the AI summary picks them up; visible only to their author (Yogurt research 24 Dec) | Integration + card | 🔎 In review |
+| **P2 – Repo** | Tests that never run in CI: `tests/test_release_verification.py`, `addon/babyphone/test_server.py`, `tools/test_eufy_talkback_probe.py`, `tools/test_eufy_dialog_lab.py` (needs ffmpeg) and all browser tests `tests/ui/*.test.mjs`. Add them to CI once the workflow permission is there (12/25) | CI | ⏳ Open |
+| **P3 – Repo** | `npm test` also starts the five browser tests of the baby monitor (12/25) | Tests | 🔎 In review |
+| **P3 – Fix** | WhatsApp: a call with an internal ID (`@lid`) shows a row of digits instead of a name or “Unknown” (12/25) | Integration | ⏳ Open |
 | **P3 – Idea** | Word list for names and terms so the AI evaluation spells misheard names correctly; the transcript itself stays unchanged (Yogurt research 24 Dec) | Integration | ✅ Done `v1.1.0-rc.5` |
 | **P3 – Fix** | Settings → Friends & remote on phones: the heading “Your addresses” needs space above the box below it (12/25) | Card | ✅ Done `v1.1.0-rc.6` |
 | **P1 – Fix** | Baby monitor: the screensaver closes right away when the sleep music starts (Jan 12/25) | Card | ✅ Done `v1.1.0-rc.7` |
 | **P1 – Idea** | Guardian for the parents' phone: unknown callers reach the assistant before the phone rings, the family reads along live in the other house and taps put through, take over or hang up. Protects against shock calls and the grandchild scam. Builds on the phone doorman (#438), concept with legal check first (Jan 12/25) | Integration + card + phone app | 💡 Idea |
 | **P1 – Fix** | Baby monitor screensaver: the room climate covers the song title. The title now always stays below it, in every scene, portrait and landscape (Jan 12/25) | Card | ✅ Done `v1.1.0-rc.8` |
+| **P2 – Fix** | Allowed areas: with the services `call`, `set_presence`, `set_dnd` and `set_quiet`, restricted users now only control their own stations (12/25) | Integration | 🔎 In review |
+| **P2 – Fix** | Doorbell with a ring button in the card: the server now also checks for the door opener whether somebody just rang and on which device (12/25) | Integration | 🔎 In review |
 | **P2 – Feature** | Baby monitor night light: brightness and time left with a bar on the screensaver and the parent device, switch lamp and timer in the nursery too, fade out gently with the timer (Jan 12/25) | Card + integration | ✅ Done `v1.1.0-rc.8` |
 | **P2 – Fix** | Baby monitor night light: if the lamp cannot be reached when the timer ends, it goes off as soon as it is back, even hours later and after a restart (Jan 12/25) | Integration | 🔎 In review |
 | **P3 – Feature** | Sensor “Night light off at” with the end of the night light timer, disabled by default (Jan 12/25) | Integration | 🔎 In review |
 | **P1 – Idea** | Own messenger accounts per user: everybody connects their own WhatsApp, Signal, Telegram, Matrix or Discord and sees only their own chats. Landline and Xplora stay shared. Concept first (Jan 12/25) | Integration + card + apps | 🔎 In review |
 | **P3 – Fix** | Signal: without a configured number the integration takes the first account of the Signal app. Pin the number when there are several accounts, required for own accounts per user (12/25) | Integration | 🔎 In review |
+| **P2 – Fix** | Reloading the integration while a messenger call rings: cards and automations now learn that it is over (12/25) | Integration | 🔎 In review |
+| **P2 – Fix** | Phone doorman: if the integration reloads during a message, the push still arrives, with the text recognized so far (12/25) | Integration | 🔎 In review |
+| **P3 – Fix** | QR doorbell: if the station in the call is gone for more than 30 seconds or its page was reloaded, the visit ends and the door is free again (12/25) | Integration | 🔎 In review |
+| **P3 – Fix** | Wall tablet: also returns to the previous page after the integration reloads (12/25) | Integration | 🔎 In review |
+| **P3 – Fix** | Landline: a reload while it rings removes the call notification from the phone and sends the one for the missed call (12/25) | Integration | 🔎 In review |

@@ -361,6 +361,7 @@ class StationRegistry:
         )
         self._mgr._stations[station_id] = station
         self._mgr._remember_station(station_id, name, login=login)
+        self._mgr.door_signs.station_back(station_id, resume)
         _LOGGER.debug("Station registered: %s (%s)", name, station_id)
         self._mgr.broadcast_station_list()
         return station
@@ -415,6 +416,7 @@ class StationRegistry:
             self._remember_station(station_id, station.name)
             del self._mgr._stations[station_id]
             self._mgr._held_events.pop(station_id, None)
+            self._mgr.door_signs.station_lost(station_id)
             _LOGGER.debug("Station unregistered: %s", station_id)
             self._mgr.broadcast_station_list()
 

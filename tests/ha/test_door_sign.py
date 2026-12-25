@@ -403,6 +403,47 @@ async def test_closed_page_and_long_calls_end(
     assert await visitor.state() == "ended"
 
 
+@pytest.mark.parametrize("back", ["resumed", "reloaded", "never"])
+async def test_station_lost_during_the_call(
+    hass: HomeAssistant, hass_ws_client: Any, hass_client_no_auth: Any,
+    signs: Any, clock: Clock, back: str,
+) -> None:
+    """A short interruption changes nothing, a lost station frees the door."""
+    house = await _card(hass_ws_client, "tablet", "Tablet")
+    sign = await _sign(signs)
+    client = await hass_client_no_auth()
+    visitor = Visitor(client, sign.code)
+    await visitor.ring()
+    await hass.async_block_till_done()
+    visit = next(iter(signs.visits.values()))
+    assert signs.accept("tablet", visit.id)
+    assert signs.offer("tablet", visit.id, SDP) is None
+    assert (await visitor.post("answer", sdp="v=0"))[0] == HTTPStatus.OK
+
+    await house.ws.close()
+    await hass.async_block_till_done()
+    assert signs._manager.get_station("tablet") is None
+    clock.tick(20)
+    assert await visitor.state() == "talking"
+    if back != "never":
+        other = Card(await hass_ws_client(), "tablet")
+        registered = await other.cmd(
+            "chatassistant/register", station_id="tablet", name="Tablet",
+            resume=back == "resumed",
+        )
+        assert registered["success"]
+    clock.tick(20)
+    assert await visitor.state() == ("talking" if back == "resumed" else "ended")
+    if back != "never":
+        # Busy for others exactly as long as it talks
+        busy = signs._manager.get_station("tablet").status == "connected"
+        assert busy is (back == "resumed")
+    second = Visitor(client, sign.code)
+    await second.ring()
+    await hass.async_block_till_done()
+    assert list(signs.visits.values())[-1].silent is (back == "resumed")
+
+
 async def test_settings_are_for_admins(
     hass: HomeAssistant, hass_ws_client: Any, signs: Any, hass_read_only_access_token: str
 ) -> None:

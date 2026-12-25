@@ -15,7 +15,7 @@ Eine Fernbedienung ohne eigene Entität klingelt über eine Automation: Lege in 
 
 ### Klingelknopf in der Karte
 
-Der Knopf **Klingeln** erscheint im Kamera-Reiter und ist ab Werk aus. Klingeln kann jeder angemeldete Benutzer, der die Kamera sehen darf und auf dessen Gerät die Türklingel erscheint, höchstens einmal in zehn Sekunden. Das Gerät, auf dem geklingelt wird, zeigt kein Klingelfenster. In der Kameraansicht dieser Türklingel gibt es keinen Türöffner, auf den anderen Geräten steht er im Klingelfenster.
+Der Knopf **Klingeln** erscheint im Kamera-Reiter und ist ab Werk aus. Klingeln kann jeder angemeldete Benutzer, der die Kamera sehen darf und auf dessen Gerät die Türklingel erscheint, höchstens einmal in zehn Sekunden. Das Gerät, auf dem geklingelt wird, zeigt kein Klingelfenster. In der Kameraansicht dieser Türklingel gibt es keinen Türöffner, auf den anderen Geräten steht er im Klingelfenster. Öffnen lässt sich die Tür nur nach dem Klingeln, bis zu drei Minuten lang oder solange der Türassistent mit dem Besuch spricht. Das Gerät, auf dem zuletzt geklingelt wurde, kann es nie. Ist die Klingeldauer länger als drei Minuten, gilt sie.
 
 > [!IMPORTANT]
 > Hängt ein Tablet draußen, gib ihm ein eigenes Benutzerkonto, das weder Schloss noch Skript bedienen darf, und sperre es in einen Kioskmodus.
