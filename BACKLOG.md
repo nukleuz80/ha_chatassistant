@@ -696,3 +696,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Idea** | Word list for names and terms so the AI evaluation spells misheard names correctly; the transcript itself stays unchanged (Yogurt research 24 Dec) | Integration | ✅ Done `v1.1.0-rc.5` |
 | **P3 – Fix** | Settings → Friends & remote on phones: the heading “Your addresses” needs space above the box below it (12/25) | Card | ✅ Done `v1.1.0-rc.6` |
 | **P1 – Fix** | Baby monitor: the screensaver closes right away when the sleep music starts (Jan 12/25) | Card | ✅ Done `v1.1.0-rc.7` |
+| **P1 – Idea** | Guardian for the parents' phone: unknown callers reach the assistant before the phone rings, the family reads along live in the other house and taps put through, take over or hang up. Protects against shock calls and the grandchild scam. Builds on the phone doorman (#438), concept with legal check first (Jan 12/25) | Integration + card + phone app | 💡 Idea |
