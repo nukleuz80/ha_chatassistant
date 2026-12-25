@@ -741,3 +741,5 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Funktion** | Sensor „Nachtlicht aus um“ mit dem Ende des Nachtlicht-Timers, ab Werk deaktiviert (Jan 25.12.) | Integration | 🔎 Im PR |
 | **P1 – Idee** | Eigene Messenger-Konten je Benutzer: Jeder verbindet sein eigenes WhatsApp, Signal, Telegram, Matrix oder Discord und sieht nur seine Chats. Festnetz und Xplora bleiben gemeinsam. Zuerst Konzept (Jan 25.12.) | Integration + Karte + Apps | 🔎 Im PR |
 | **P3 – Fix** | Signal: Ist keine Nummer eingetragen, nimmt die Integration das erste Konto der Signal-App. Bei mehreren Konten die Nummer fest zuordnen, Voraussetzung für eigene Konten je Benutzer (25.12.) | Integration | 🔎 Im PR |
+| **P2 – Fix** | Erlaubte Bereiche: Die Dienste `set_presence`, `set_dnd` und `set_quiet` prüfen den Benutzer nicht. Eingeschränkte Benutzer dürfen damit nur noch eigene Stationen ändern (25.12.) | Integration | 🔎 Im PR |
+| **P2 – Fix** | Türklingel mit Klingelknopf in der Karte: Der Türöffner prüft jetzt auch auf dem Server, ob gerade geklingelt wurde und von welchem Gerät (25.12.) | Integration | 🔎 Im PR |

@@ -703,3 +703,5 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Feature** | Sensor “Night light off at” with the end of the night light timer, disabled by default (Jan 12/25) | Integration | 🔎 In review |
 | **P1 – Idea** | Own messenger accounts per user: everybody connects their own WhatsApp, Signal, Telegram, Matrix or Discord and sees only their own chats. Landline and Xplora stay shared. Concept first (Jan 12/25) | Integration + card + apps | 🔎 In review |
 | **P3 – Fix** | Signal: without a configured number the integration takes the first account of the Signal app. Pin the number when there are several accounts, required for own accounts per user (12/25) | Integration | 🔎 In review |
+| **P2 – Fix** | Allowed areas: the services `set_presence`, `set_dnd` and `set_quiet` do not check the user. Restricted users can now only change their own stations (12/25) | Integration | 🔎 In review |
+| **P2 – Fix** | Doorbell with a ring button in the card: the server now also checks for the door opener whether somebody just rang and on which device (12/25) | Integration | 🔎 In review |

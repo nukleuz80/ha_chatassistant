@@ -657,7 +657,7 @@ async def ws_camera_unlock(
         return
     if (
         not profile.opener
-        or manager.doorbells.rung_by(profile) == msg["station_id"]
+        or not manager.doorbells.may_open(profile, msg["station_id"])
         or not connection.user.permissions.check_entity(profile.opener, POLICY_CONTROL)
     ):
         connection.send_error(msg["id"], "unauthorized", "Unlock unavailable")

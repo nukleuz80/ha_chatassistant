@@ -4,6 +4,21 @@ Referenz der Home-Assistant-Aktionen (`chatassistant.*`) und ihrer Bus-Ereigniss
 
 ## Dienste (`chatassistant.*`)
 
+### Aktionen und eingeschränkte Benutzer
+
+Hast du einen Benutzer unter [Erlaubte Bereiche je Benutzer](Einstellungen#22--erlaubte-bereiche-je-benutzer-user_access) eingeschränkt, gilt das auch für diese Aktionen:
+
+| Aktion | Was er braucht |
+| :--- | :--- |
+| `call` | Bereich **Anrufe** |
+| `generate_summary` | Bereich **Anrufe**, **Festnetz** oder **Anrufbuch, Protokolle und Statistik** |
+| `search_transcripts` | Bereich **Anrufbuch, Protokolle und Statistik** |
+| `set_dnd`, `set_quiet`, `set_presence` | Nur für Stationen, die gerade mit seinem Benutzer verbunden sind, nicht für das ganze Haus |
+| Alle anderen | Administrator, wie bei jedem Benutzer |
+
+- **Skripte:** Startet der Benutzer ein Skript selbst, gelten seine Grenzen auch darin.
+- **Automationen:** Sie laufen ohne Benutzer und dürfen alles, auch wenn er den Auslöser betätigt hat, zum Beispiel einen Schalter.
+
 ### `chatassistant.call`
 
 Fordert eine lokale Dashboard-Station auf, einen Anruf an eine andere Station oder an alle (`all`) aufzubauen.

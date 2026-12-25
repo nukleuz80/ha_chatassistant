@@ -1586,6 +1586,8 @@ class DoorbellManager:
         self.profiles: list[DoorbellProfile] = []
         self._unsubs: dict[str, CALLBACK_TYPE] = {}
         self._active: dict[str, dict[str, Any]] = {}
+        # Last ring of each door; other than _active it outlives the pop-up
+        self._last_rings: dict[str, dict[str, Any]] = {}
         self._unlocks: dict[str, tuple[str, asyncio.TimerHandle]] = {}
         self._last_events: dict[str, str] = {}
         self._card_rings: dict[str, float] = {}
@@ -1783,15 +1785,21 @@ class DoorbellManager:
         self._ring(profile, payload, test=False)
         return True
 
-    def rung_by(self, profile: DoorbellProfile) -> str:
-        """Station that rang with the card button, while the ring is active."""
-        payload = self._active.get(profile.id)
-        if (
-            payload is None
-            or time.time() - payload["ring_changed_at"] > profile.timeout_s
-        ):
-            return ""
-        return str(payload.get("rung_by") or "")
+    def may_open(self, profile: DoorbellProfile, station_id: str) -> bool:
+        """Return True if this station may use the door opener now.
+
+        A device with the ring button may hang outside. For such a doorbell the
+        opener belongs to the ring: only for a while, and never where it rang.
+        """
+        if not profile.card_button:
+            return True
+        ring = self._last_rings.get(profile.id)
+        if ring is None or ring.get("rung_by") == station_id:
+            return False
+        if self.visit is not None and self.visit.profile is profile:
+            return True
+        window = max(profile.timeout_s, PUSH_UNLOCK_WINDOW_S)
+        return 0 <= time.time() - float(ring["ring_changed_at"]) < window
 
     def _ring(
         self, profile: DoorbellProfile, payload: dict[str, Any], *, test: bool
@@ -1803,6 +1811,7 @@ class DoorbellManager:
         pages were open and which phones the push went to. A test ring
         fires action ``test_ring``, so automations on ``ring`` stay quiet.
         """
+        self._last_rings[profile.id] = payload
         mode = profile.assistant.get("mode", "assisted" if self.pipeline else "off")
         if (
             mode == "autonomous"
@@ -2135,6 +2144,7 @@ class DoorbellManager:
             expiry.cancel()
         self._unlocks.clear()
         self._active.clear()
+        self._last_rings.clear()
         self._last_events.clear()
 
 
