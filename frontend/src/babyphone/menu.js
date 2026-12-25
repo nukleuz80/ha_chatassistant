@@ -1,3 +1,11 @@
+import { caSoundNames } from './detection.js';
+import { caAppBatteries, caBabyStart, caBabyStartKey } from './devices.js';
+import { CA_SLEEP_MINUTES, CA_SLEEP_TONES, caDimmable, caNightSettings, caSceneOptions, caSleepMinutes, caSoundOptions } from './night-settings.js';
+import { caPictureBrowser, caSleepBrowser, caSleepPlayer, caUploadHtml } from './own-media.js';
+import { caEscape } from '../core/escape.js';
+import { caT } from '../core/i18n.js';
+
+export class CaBabyphoneMenu {
   async loadMenu() {
     try {
       const tabs = this.card._rt?.tabs;
@@ -350,4 +358,5 @@
       });
     };
   }
+}
 

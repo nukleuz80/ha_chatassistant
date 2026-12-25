@@ -1,4 +1,7 @@
-class CaBabyphone {
+import { caNightSettings } from './night-settings.js';
+import { caT } from '../core/i18n.js';
+
+export class CaBabyphoneController {
   constructor(card) {
     this.card = card;
     this.peers = new Map();
@@ -196,4 +199,5 @@ class CaBabyphone {
   name(id) {
     return this.card._stations.find(s => s.station_id === id)?.name || id;
   }
+}
 

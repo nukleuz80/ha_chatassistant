@@ -1,3 +1,19 @@
+import { caCapture } from '../audio/capture.js';
+import { caPlaybackSession } from '../audio/playback-session.js';
+import { caRingtonePref } from '../audio/ringtones.js';
+import { caSoundNames } from './detection.js';
+import { caBabyStart } from './devices.js';
+import { caShowBabyMedia } from './lock-screen.js';
+import { caMonitorDescription } from './media-helpers.js';
+import { CaBabyRemote, caBabyRemoteHtml } from './remote.js';
+import { CaBabyRoom, caBabyRoomHtml } from './room.js';
+import { caSoundLevel } from './sound-level.js';
+import { CaBabyZoom, caBabyZoomHtml } from './zoom.js';
+import { caCameraStatusHtml } from '../camera/common.js';
+import { caEscape } from '../core/escape.js';
+import { caT } from '../core/i18n.js';
+
+export class CaBabyphoneViewer {
   watch(source, token, remembered = false) {
     if (this.session) return;
     const s = { source, token, remembered, delay: 1000, muted: false };

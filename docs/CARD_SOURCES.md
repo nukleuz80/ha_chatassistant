@@ -57,6 +57,10 @@ It is not a full JavaScript parser and does not find:
 
 It can also be too strict. A local variable, a parameter, a method or a class field with the same name as something in another part counts as a use of it. Then choose another name. A regular expression directly after `)` is read as a division. The card has no such place today; if the check reports something odd there, put the expression into a constant.
 
+### Classes in several files
+
+A large class is spread over several files and joined with `caMixin` (`core/mixin.js`), for example `CaBabyphone` in `babyphone/index.js`. The first part has the constructor and the fields. The other parts have only methods, getters and setters, no fields, nothing `static` and no `extends`. A name may exist only once in the whole class, otherwise the card stops while loading with a message that names the part and the method. A new class of this kind also gets a line in `JOINED` in `tests/test_card_mixin.js`.
+
 ## Taking over fixes from beta
 
 As long as beta has no `frontend/` folder, fixes land there in the card alone. To bring them into the rebuild branch:

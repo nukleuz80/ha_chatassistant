@@ -12432,7 +12432,7 @@ class CaBabyZoom {
   }
 }
 
-class CaBabyphone {
+class CaBabyphoneController {
   constructor(card) {
     this.card = card;
     this.peers = new Map();
@@ -12630,7 +12630,9 @@ class CaBabyphone {
   name(id) {
     return this.card._stations.find(s => s.station_id === id)?.name || id;
   }
+}
 
+class CaBabyphonePanel {
   panel(html, onClose = () => {}, { title, stop = false, menu = false, sender = false } = {}) {
     // Keep the modal independent of card rerenders, with the same scoped styles as the dock.
     const host = document.createElement('div');
@@ -12870,7 +12872,9 @@ class CaBabyphone {
   error() {
     this.panel(`<p class="baby-body" role="alert">${caT('Babyphone nicht verfügbar. Verbindung und Browserfreigaben prüfen.')}</p>`);
   }
+}
 
+class CaBabyphoneMenu {
   async loadMenu() {
     try {
       const tabs = this.card._rt?.tabs;
@@ -13223,7 +13227,9 @@ class CaBabyphone {
       });
     };
   }
+}
 
+class CaBabyphoneSender {
   listen() {
     if (this.connection === this.card._hass.connection) return;
     this.connection?.removeEventListener('disconnected', this.disconnect);
@@ -13686,7 +13692,9 @@ class CaBabyphone {
     if (current()) attempt.timer = setTimeout(() =>
       this.report(s, evidence, detector, Math.min(16000, delay * 2)), delay);
   }
+}
 
+class CaBabyphoneViewer {
   watch(source, token, remembered = false) {
     if (this.session) return;
     const s = { source, token, remembered, delay: 1000, muted: false };
@@ -14400,6 +14408,26 @@ class CaBabyphone {
       .catch(() => { /* Station disconnect also suspends the viewer. */ });
   }
 }
+
+/**
+ * Joins a class that is spread over several files: copies the methods of the
+ * parts into the first class and returns it. A name may exist only once.
+ */
+function caMixin(target, ...parts) {
+  for (const part of parts) {
+    const { constructor: _own, ...methods } = Object.getOwnPropertyDescriptors(part.prototype);
+    for (const name of Reflect.ownKeys(methods)) {
+      if (Object.hasOwn(target.prototype, name)) throw new Error(`${part.name}: ${String(name)} already exists in ${target.name}`);
+    }
+    Object.defineProperties(target.prototype, methods);
+  }
+  return target;
+}
+
+// The whole baby monitor; its parts only make sense together.
+const CaBabyphone = caMixin(
+  CaBabyphoneController, CaBabyphonePanel, CaBabyphoneMenu, CaBabyphoneSender, CaBabyphoneViewer,
+);
 
 class ChatAssistantCard extends HTMLElement {
   constructor() {

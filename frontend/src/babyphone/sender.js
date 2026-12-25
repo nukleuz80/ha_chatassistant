@@ -1,3 +1,16 @@
+import { caCapture } from '../audio/capture.js';
+import { CaCryMonitor, CaMusicCheck, CaNoiseDetector, caSoundNames } from './detection.js';
+import { caBattery } from './devices.js';
+import { caBabyRoom, caClimate } from './night-settings.js';
+import { CaNightLamp } from './room.js';
+import { CaBabyScreensaver, caNightHtml } from './screensaver.js';
+import { caEchoEnabled } from './sleep-music.js';
+import { caSoundLevel } from './sound-level.js';
+import { caCameraTilesHtml } from '../camera/common.js';
+import { caEscape } from '../core/escape.js';
+import { caT } from '../core/i18n.js';
+
+export class CaBabyphoneSender {
   listen() {
     if (this.connection === this.card._hass.connection) return;
     this.connection?.removeEventListener('disconnected', this.disconnect);
@@ -460,4 +473,5 @@
     if (current()) attempt.timer = setTimeout(() =>
       this.report(s, evidence, detector, Math.min(16000, delay * 2)), delay);
   }
+}
 
