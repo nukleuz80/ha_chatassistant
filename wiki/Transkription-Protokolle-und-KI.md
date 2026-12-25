@@ -87,6 +87,17 @@ Im Reiter **Protokolle** lässt sich jedes gespeicherte Gespräch direkt an eine
 
 Der in den Optionen gewählte Assistent ist vorgewählt und mit „(Standard)“ markiert; eine andere Wahl merkt sich die Karte. Antwortet ein Assistent nicht, nennt die Meldung seinen Namen und den Grund. Das KI-Ergebnis lässt sich herunterladen.
 
+### Namen und Begriffe richtig schreiben
+
+Die Spracherkennung versteht Eigennamen oft falsch, zum Beispiel „Maier“ statt „Mayr“. Trage solche Wörter unter *Konfigurieren → 🤖 KI & Mitschrift → 🤖 KI-Assistent* bei **Namen und Begriffe** ein.
+
+* Die KI verwendet diese Schreibweise in Zusammenfassungen, bei allen Aktionen am Protokoll, in Brainstorm-Vorschlägen und im Wochenrückblick.
+* Die gespeicherte Mitschrift und die Untertitel bleiben unverändert.
+* Schon vorhandene Zusammenfassungen ändern sich nicht. Werte das Protokoll bei Bedarf neu aus.
+* Die Liste hat höchstens 100 Einträge mit je 60 Zeichen.
+* Es ist eine Hilfe für die KI, keine Garantie. Ist sie unsicher, soll sie das Wort aus der Mitschrift behalten.
+* 🌍 Verlässt das Haus: Ist der Assistent ein Cloud-Dienst, geht die ganze Liste bei jeder Auswertung dorthin, auch wenn ein Name im Gespräch nicht vorkam.
+
 ### Lange Gespräche
 
 Passt ein Gespräch nicht in eine Anfrage (ab etwa 20.000 Zeichen), wertet der Assistent es in Abschnitten aus und führt die Ergebnisse danach zusammen. Das gilt für die automatische Zusammenfassung, alle Aktionen am Protokoll, eigene Fragen und Brainstorm-Vorschläge.

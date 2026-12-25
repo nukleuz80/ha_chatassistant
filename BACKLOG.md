@@ -693,4 +693,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Language** | Preset push replies, announcements, Telegram buttons and other backend texts in English unless Home Assistant is set to German (Jan 24 Dec) | Integration | ✅ Done `v1.1.0-beta.4` |
 | **P2 – Feature** | Evaluate long conversations completely: parts are evaluated one by one and merged instead of dropping the middle; anything missing is named above the result (Jan 24 Dec) | Integration + card | ✅ Done `v1.1.0-beta.4` |
 | **P3 – Idea** | Own keywords during a call: type them and the AI summary picks them up; visible only to their author (Yogurt research 24 Dec) | Integration + card | 💡 Idea |
-| **P3 – Idea** | Word list for names and terms so the AI evaluation spells misheard names correctly; the transcript itself stays unchanged (Yogurt research 24 Dec) | Integration | 💡 Idea |
+| **P3 – Idea** | Word list for names and terms so the AI evaluation spells misheard names correctly; the transcript itself stays unchanged (Yogurt research 24 Dec) | Integration | ✅ Done `v1.1.0-rc.5` |

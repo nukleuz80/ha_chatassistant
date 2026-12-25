@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from functools import partial
+from collections.abc import Callable
 import logging
 import time
 from typing import TYPE_CHECKING, Any
@@ -23,6 +23,7 @@ from ..transcripts import (
     save_transcript,
     transcript_agent_supported,
 )
+from ..vocabulary import vocabulary_request
 
 if TYPE_CHECKING:
     from ..session_manager import SessionManager
@@ -67,15 +68,20 @@ class TranscriptCoordinator:
             self._mgr.hass,
             agent_id.strip() or self._mgr.conversation_agent,
             transcript,
-            partial(self._request, task),
+            self._request(task),
             # A translation is already complete once its parts are in order
             merge=action != "translate",
         )
 
-    def _request(self, task: str, transcript: str) -> str:
-        return home_text(
-            self._mgr.hass, "ai_call_wrapper", task=task, transcript=transcript
-        )
+    def _request(self, task: str) -> Callable[[str], str]:
+        """Build the request for one part, with the names it should spell right."""
+
+        def build(transcript: str) -> str:
+            return home_text(
+                self._mgr.hass, "ai_call_wrapper", task=task, transcript=transcript
+            )
+
+        return vocabulary_request(self._mgr.hass, self._mgr.ai_vocabulary, build)
 
     async def async_brainstorm_extract(
         self, transcript: str, agent_id: str = ""
@@ -94,7 +100,7 @@ class TranscriptCoordinator:
             self._mgr.hass,
             agent_id.strip() or self._mgr.conversation_agent,
             transcript,
-            partial(self._request, prompt),
+            self._request(prompt),
         )
         found: list[Any] = []
         unreadable: HomeAssistantError | None = None

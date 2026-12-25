@@ -222,6 +222,9 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Der Schritt ai erklärt die Wörterliste für Namen und Begriffe auf
+      Deutsch und Englisch: Wirkung, Grenzen und was das Haus verlässt.
+      test_vocabulary.py prüft Option und alle Auswertungen.
       Der Schritt family_alerts erklärt auf Deutsch und Englisch die laute
       Zustellung, die Zielauswahl, die Ausnahme von der Ruhezeit und welche
       Daten bei kritischem Push und Echo-Ansagen das Haus verlassen.

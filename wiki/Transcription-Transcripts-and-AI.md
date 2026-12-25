@@ -87,6 +87,17 @@ In the **Transcripts** tab, any saved transcript can be handed directly to an in
 
 The assistant chosen in the options is preselected and marked "(default)"; the card remembers a different choice. If an assistant does not answer, the message names it and the reason. The AI result can be downloaded.
 
+### Spelling names and terms correctly
+
+Speech recognition often gets proper names wrong, for example "Meyer" instead of "Myer". Enter such words under *Configure → 🤖 AI & transcription → 🤖 AI assistant* in **Names and terms**.
+
+* The AI uses this spelling in summaries, all actions on a transcript, Brainstorm suggestions and the weekly review.
+* The saved transcript and the captions stay unchanged.
+* Existing summaries do not change. Evaluate the transcript again if needed.
+* The list holds up to 100 entries of 60 characters each.
+* It helps the AI but is no guarantee. When in doubt, the AI is told to keep the word from the transcript.
+* 🌍 Leaves your home: if the assistant is a cloud service, the whole list goes there with every evaluation, even if a name did not come up in the call.
+
 ### Long conversations
 
 If a conversation does not fit into one request (from about 20,000 characters), the assistant evaluates it in parts and merges the results afterwards. This applies to the automatic summary, all actions on a transcript, your own questions and Brainstorm suggestions.
