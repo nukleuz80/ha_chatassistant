@@ -5,6 +5,15 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.7] - 2026-12-25
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🐛 Fixed
+- **Baby monitor:** The screensaver no longer closes when the sleep music starts and the browser briefly interrupts the audio. The overview with the button to activate sound detection only returns if detection stays paused for more than 5 seconds.
+
+---
+
 ## [1.1.0-rc.6] - 2026-12-25
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.

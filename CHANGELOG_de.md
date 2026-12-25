@@ -5,6 +5,15 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.7] - 2026-12-25
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **Babyphone:** Der Bildschirmschoner schließt sich nicht mehr, wenn die Einschlafmusik startet und der Browser den Ton dabei kurz anhält. Erst wenn die Geräuscherkennung länger als 5 Sekunden pausiert, erscheint wieder die Übersicht mit **Geräuscherkennung aktivieren**.
+
+---
+
 ## [1.1.0-rc.6] - 2026-12-25
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
