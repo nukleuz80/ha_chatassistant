@@ -731,6 +731,9 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Sprache** | Vorgegebene Push-Antworten, Ansagen, Telegram-Knöpfe und weitere Backend-Texte auf Englisch, wenn Home Assistant nicht auf Deutsch steht (Jan 24.12.) | Integration | ✅ Erledigt `v1.1.0-beta.4` |
 | **P2 – Funktion** | Lange Gespräche ganz auswerten: Abschnitte einzeln auswerten und zusammenführen, statt die Mitte wegzulassen; fehlt etwas, steht es über dem Ergebnis (Jan 24.12.) | Integration + Karte | ✅ Erledigt `v1.1.0-beta.4` |
 | **P3 – Idee** | Eigene Stichworte im Gespräch: tippen, die KI-Zusammenfassung greift sie auf; sichtbar nur für den Verfasser (Yogurt-Recherche 24.12.) | Integration + Karte | 🔎 Im PR |
+| **P2 – Repo** | Tests, die nie in der CI laufen: `tests/test_release_verification.py`, `addon/babyphone/test_server.py`, `tools/test_eufy_talkback_probe.py`, `tools/test_eufy_dialog_lab.py` (braucht ffmpeg) und alle Browser-Tests `tests/ui/*.test.mjs`. In die CI aufnehmen, sobald das Workflow-Recht da ist (25.12.) | CI | ⏳ Offen |
+| **P3 – Repo** | `npm test` startet auch die fünf Browser-Tests des Babyphones (25.12.) | Tests | 🔎 Im PR |
+| **P3 – Fix** | WhatsApp: Ein Anruf mit interner Kennung (`@lid`) zeigt eine Ziffernfolge statt Name oder „Unbekannt“ (25.12.) | Integration | ⏳ Offen |
 | **P3 – Idee** | Wörterliste für Namen und Begriffe, damit die KI-Auswertung falsch verstandene Namen richtig schreibt; die Mitschrift selbst bleibt unverändert (Yogurt-Recherche 24.12.) | Integration | ✅ Erledigt `v1.1.0-rc.5` |
 | **P3 – Fix** | Einstellungen → Freunde & Remote am Handy: Überschrift „Deine Adressen“ braucht Abstand zum Kasten darunter (25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.6` |
 | **P1 – Fix** | Babyphone: Bildschirmschoner schließt sich beim Start der Einschlafmusik sofort wieder (Jan 25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.7` |
@@ -741,6 +744,3 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Funktion** | Sensor „Nachtlicht aus um“ mit dem Ende des Nachtlicht-Timers, ab Werk deaktiviert (Jan 25.12.) | Integration | 🔎 Im PR |
 | **P1 – Idee** | Eigene Messenger-Konten je Benutzer: Jeder verbindet sein eigenes WhatsApp, Signal, Telegram, Matrix oder Discord und sieht nur seine Chats. Festnetz und Xplora bleiben gemeinsam. Zuerst Konzept (Jan 25.12.) | Integration + Karte + Apps | 🔎 Im PR |
 | **P3 – Fix** | Signal: Ist keine Nummer eingetragen, nimmt die Integration das erste Konto der Signal-App. Bei mehreren Konten die Nummer fest zuordnen, Voraussetzung für eigene Konten je Benutzer (25.12.) | Integration | 🔎 Im PR |
-| **P2 – Repo** | Tests, die nie in der CI laufen: `tests/test_release_verification.py`, `addon/babyphone/test_server.py`, `tools/test_eufy_talkback_probe.py`, `tools/test_eufy_dialog_lab.py` (braucht ffmpeg) und alle Browser-Tests `tests/ui/*.test.mjs`. In die CI aufnehmen, sobald das Workflow-Recht da ist (25.12.) | CI | ⏳ Offen |
-| **P3 – Repo** | `npm test` startet auch die fünf Browser-Tests des Babyphones (25.12.) | Tests | 🔎 Im PR |
-| **P3 – Fix** | WhatsApp: Ein Anruf mit interner Kennung (`@lid`) zeigt eine Ziffernfolge statt Name oder „Unbekannt“ (25.12.) | Integration | ⏳ Offen |
