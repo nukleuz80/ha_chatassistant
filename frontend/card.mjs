@@ -231,7 +231,7 @@ function main(command) {
   } else if (command === 'check') {
     const problems = findProblems(readFileSync(CARD, 'utf8'), parts, sourceFiles());
     if (problems.length) throw new Error(`${problems.join('\n')}\nChanged a source? Run build. Changed the card? Run split.`);
-    console.log(`Card and sources match (${parts.length} parts, ${parts.filter(part => part.exports.length).length} modules).`);
+    console.log(`Card and sources match (${parts.length} parts, ${parts.filter(part => part.imports.length || part.exports.length).length} modules).`);
   } else {
     throw new Error('Usage: node frontend/card.mjs build | split | check');
   }

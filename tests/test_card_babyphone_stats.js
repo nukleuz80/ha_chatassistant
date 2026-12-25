@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { caSoundNames } from '../frontend/src/babyphone/detection.js';
+import * as statistics from '../frontend/src/core/statistics.js';
 
 const src = fs.readFileSync(new URL('../custom_components/chatassistant/cards/chatassistant-card.js', import.meta.url), 'utf8');
 const cut = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
@@ -10,8 +12,8 @@ const toasts = [];
 const dialogs = [];
 let confirmed = true;
 const context = vm.createContext({
-  CA_STATS_PERIODS: [{ id: 'week', days: 7 }, { id: 'month', days: 30 }, { id: 'all', days: 0 }],
-  CA_STATS_QUIET_DAYS: 14,
+  ...statistics,
+  caSoundNames,
   caLocale: () => 'de-DE',
   caFmt: (options) => new Intl.DateTimeFormat('de-DE', options),
   caToast: (_root, text) => toasts.push(text),
@@ -19,17 +21,6 @@ const context = vm.createContext({
   caT: (text, ...args) => args.reduce((out, arg, i) => out.replace(`{${i}}`, arg), text),
 });
 vm.runInContext(`
-  ${cut('const caSoundNames', '\n\n')}
-  ${cut('function caTalk(', '\n\nfunction')}
-  ${cut('function caDayKey(', '\n\n//')}
-  ${cut('const CA_STATS_SINCE_KEY', '\n\n// Baby monitor counter')}
-  ${cut('function caBabyStats(', '\n\n// Everything')}
-  ${cut('function caOverlap(', '\n}\n')}
-}
-  ${cut('function caCallView(', '\n}\n')}
-}
-  ${cut('function caCallStats(', '\n}\n')}
-}
   class Card {
     _escape(text) { return String(text).replace(/</g, '&lt;'); }
     ${cut('  _statsBabyphoneHtml() {', '  _statsQuietHtml(')}
@@ -41,9 +32,10 @@ vm.runInContext(`
     _may() { return true; }
     _queueView() { this.drawn = (this.drawn || 0) + 1; }
   }
-  this.api = { caBabyStats, caMsgStats, caCallStats, Card };
+  this.Card = Card;
 `, context);
-const { caBabyStats, caMsgStats, caCallStats, Card } = context.api;
+const { caBabyStats, caMsgStats, caCallStats } = statistics;
+const { Card } = context;
 
 const now = new Date(2026, 11, 24, 7).getTime();
 const row = (seconds, alarms = {}, extra = {}) => ({ name: 'Kinderzimmer', seconds, starts: 1, failures: 0, alarms, ...extra });

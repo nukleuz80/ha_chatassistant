@@ -1,4 +1,7 @@
-function caAudioItem(item) {
+import { CA_SLEEP_SONGS } from './night-settings.js';
+import { caT } from '../core/i18n.js';
+
+export function caAudioItem(item) {
   return item.can_play && item.media_content_id &&
     (item.media_content_type?.startsWith('audio/') || ['music', 'track', 'audio'].includes(item.media_class));
 }
@@ -78,11 +81,11 @@ async function caUploadMedia(card, kind, files, progress) {
   return { target, done, failed };
 }
 
-function caSleepPlayer(hass, id) {
+export function caSleepPlayer(hass, id) {
   return /^media_player\.[a-z0-9_]+$/.test(id) && hass.states?.[id];
 }
 
-const caMusicAssistant = (hass, id) => hass.entities?.[id]?.platform === 'music_assistant';
+export const caMusicAssistant = (hass, id) => hass.entities?.[id]?.platform === 'music_assistant';
 
 // Browse the media of Home Assistant or of a speaker in the start dialog.
 function caMediaList(card, { browse, list, status }, { fits, speaker, choose }) {
@@ -171,7 +174,7 @@ function caMediaList(card, { browse, list, status }, { fits, speaker, choose }) 
   return reset;
 }
 
-function caUploadHtml(card, kind) {
+export function caUploadHtml(card, kind) {
   // The hints also help with files put into the folder by other means.
   const { hints, accept } = CA_OWN_MEDIA[kind];
   const list = `<ul class="media-hints" id="ca-hints-${kind}">${hints.map(hint => `<li>${caT(hint)}</li>`).join('')}</ul>`;
@@ -219,7 +222,7 @@ function caOwnMedia(dialog, card, kind, { status, chosen, choose, reset }) {
 }
 
 // Keep only the library selection, never a resolved URL or a snapshot of the folder.
-function caSleepBrowser(dialog, card, night) {
+export function caSleepBrowser(dialog, card, night) {
   const field = name => dialog.querySelector(`[name="${name}"]`);
   const source = field('source'), player = field('player');
   const browse = dialog.querySelector('[data-browse]');
@@ -297,7 +300,7 @@ function caSleepBrowser(dialog, card, night) {
   return library;
 }
 
-function caPictureBrowser(dialog, card, night) {
+export function caPictureBrowser(dialog, card, night) {
   const scene = dialog.querySelector('[name="scene"]');
   const status = dialog.querySelector('[data-picture-status]');
   const selection = dialog.querySelector('[data-picture-selection]');
@@ -326,7 +329,7 @@ const CA_PICTURE_MS = 30000;
 
 // Own pictures and silent videos as the scene of the screensaver. Whatever
 // cannot be shown is skipped, the starry sky stays until the first one loads.
-function caPlayPictures(card, { imageId, imageFolder }, stage) {
+export function caPlayPictures(card, { imageId, imageFolder }, stage) {
   const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   let ended = false, timer, items = [], index = 0, misses = 0, shown, shownId;
   const drop = element => {

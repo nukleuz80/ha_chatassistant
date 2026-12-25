@@ -1,4 +1,7 @@
-function caBabyRoomHtml() {
+import { CA_LAMP_MINUTES, caClimate, caLampMinutes } from './night-settings.js';
+import { caT } from '../core/i18n.js';
+
+export function caBabyRoomHtml() {
   return `<section class="baby-remote baby-room" data-nursery hidden aria-label="${caT('Kinderzimmer')}">
     <p data-issue role="alert"></p>
     <div class="climate">
@@ -73,7 +76,7 @@ class CaBabyLamp {
 }
 
 // On the screensaver in the nursery.
-class CaNightLamp extends CaBabyLamp {
+export class CaNightLamp extends CaBabyLamp {
   constructor(panel, send) {
     const find = key => panel.querySelector(key);
     super(send, {
@@ -96,7 +99,7 @@ class CaNightLamp extends CaBabyLamp {
 }
 
 // Night light and climate of the nursery on a parent device.
-class CaBabyRoom extends CaBabyLamp {
+export class CaBabyRoom extends CaBabyLamp {
   constructor(panel, send) {
     const find = key => panel.querySelector(key);
     super(send, {
