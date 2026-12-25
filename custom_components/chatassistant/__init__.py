@@ -331,6 +331,8 @@ async def _async_cleanup_entry_runtime(
 
 async def async_reload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> None:
     """Reload ChatAssistant entry when options change."""
+    if entry.runtime_data.messenger_hub.take_skip_reload():
+        return
     manager = entry.runtime_data.session_manager
     # First, while running calls can still be ended properly
     await manager.access.async_update(entry.options.get(CONF_USER_AREAS))

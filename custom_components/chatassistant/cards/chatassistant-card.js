@@ -31994,6 +31994,7 @@ class ChatAssistantMessenger extends HTMLElement {
     for (const m of modules) {
       const name = caEscape(m.name || m.key);
       if (m.status === 'starting') lines.push(caT('{0} verbindet …', name));
+      else if (m.status === 'unauthorized' && m.error === 'choose_account') lines.push(caT('{0}: Die Signal-App hat mehrere Konten. Wähle eines aus unter Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Signal.', name));
       else if (m.status === 'unauthorized' && m.error === 'not_registered') lines.push(caT('{0}: Die Nummer ist noch nicht registriert – bitte in den ChatAssistant-Optionen registrieren oder koppeln.', name));
       else if (m.status === 'unauthorized') lines.push(caT('{0}: bitte in den ChatAssistant-Optionen anmelden.', name));
       else if (m.status === 'pairing') {
@@ -37149,6 +37150,7 @@ function caEnTexts() {
     '📷 Foto nicht verfügbar': '📷 Photo not available',
     'Kein Messenger aktiv. Einschalten unter Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren.': 'No messenger active. Turn one on under Settings → Devices & services → ChatAssistant → Configure.',
     '{0} verbindet …': '{0} connecting …',
+    '{0}: Die Signal-App hat mehrere Konten. Wähle eines aus unter Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Signal.': '{0}: the Signal app has several accounts. Choose one under Settings → Devices & services → ChatAssistant → Configure → Signal.',
     '{0}: Die Nummer ist noch nicht registriert – bitte in den ChatAssistant-Optionen registrieren oder koppeln.': '{0}: the number is not registered yet – please register or link it in the ChatAssistant options.',
     '{0}: bitte in den ChatAssistant-Optionen anmelden.': '{0}: please sign in via the ChatAssistant options.',
     '{0} koppeln': 'Link {0}',

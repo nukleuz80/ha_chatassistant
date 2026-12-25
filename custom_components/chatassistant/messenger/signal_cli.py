@@ -69,6 +69,12 @@ if TYPE_CHECKING:
     from . import MessengerHub
 
 _LOGGER = logging.getLogger(__name__)
+_NUMBER_RE = re.compile(r"(?:\+|%2B)\d{5,}", re.IGNORECASE)
+
+
+def _without_numbers(err: object) -> str:
+    """Gateway answers and URLs name the account or the contact."""
+    return _NUMBER_RE.sub("[number]", str(err))
 
 KEY = "signal"
 DEVICE_NAME = "Home Assistant"
@@ -318,6 +324,7 @@ class SignalModule(MessengerModule):
         self._hub = hub
         self._client = SignalClient(hass, url)
         self._number = number
+        self._choose_account = False
         self.account: str | None = None
         self._store: Store[dict[str, Any]] = Store(
             hass, SIGNAL_HISTORY_STORE_VERSION, SIGNAL_HISTORY_STORE_KEY
@@ -420,10 +427,18 @@ class SignalModule(MessengerModule):
         self._hub.emit({"type": "status", **self.as_dict()})
 
     async def _find_account(self) -> str | None:
+        """Return the account to open, never another one than before."""
         accounts = await self._client.account_identities()
+        self._choose_account = not self._number and len(accounts) > 1
+        if self._choose_account:
+            return None
         number = self._number or next(iter(accounts), None)
         if number is None or number not in accounts:
             return None
+        if not self._number:
+            # From now on a second account in the app changes nothing here
+            self._number = number
+            self._hub.remember_signal_number(number)
         if aci := accounts[number]:
             self._by_number[number] = aci
         return number
@@ -438,6 +453,9 @@ class SignalModule(MessengerModule):
                     if self._number:
                         # A number was set but is not registered in the gateway
                         self._set_status(STATUS_UNAUTHORIZED, "not_registered")
+                        await asyncio.sleep(30)
+                    elif self._choose_account:
+                        self._set_status(STATUS_UNAUTHORIZED, "choose_account")
                         await asyncio.sleep(30)
                     else:
                         self._set_status(STATUS_PAIRING)
@@ -458,15 +476,15 @@ class SignalModule(MessengerModule):
                             try:
                                 await self._handle(json.loads(msg.data))
                             except (ValueError, KeyError, TypeError) as err:
-                                _LOGGER.debug("Ignoring Signal message: %s", err)
+                                _LOGGER.debug("Ignoring Signal message: %s", _without_numbers(err))
                         elif msg.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
                             break
             except asyncio.CancelledError:
                 raise
             except MessengerError as err:
-                self._set_status(STATUS_ERROR, str(err))
+                self._set_status(STATUS_ERROR, _without_numbers(err))
             except (aiohttp.ClientError, TimeoutError) as err:
-                _LOGGER.debug("Signal receive connection lost: %s", err)
+                _LOGGER.debug("Signal receive connection lost: %s", _without_numbers(err))
                 if self.status == STATUS_CONNECTED:
                     self._set_status(STATUS_STARTING)
             if self._stopping:
@@ -516,7 +534,7 @@ class SignalModule(MessengerModule):
                         or home_text(self.hass, "messenger_group")
                     )
         except MessengerError as err:
-            _LOGGER.debug("Signal directory not available: %s", err)
+            _LOGGER.debug("Signal directory not available: %s", _without_numbers(err))
 
     # ---- incoming --------------------------------------------------------
 
@@ -1723,7 +1741,7 @@ class SignalModule(MessengerModule):
                     },
                 )
             except MessengerError as err:
-                _LOGGER.debug("Signal read receipt failed: %s", err)
+                _LOGGER.debug("Signal read receipt failed: %s", _without_numbers(err))
 
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
         """Return the attachment of a message (received via gateway or sent here)."""

@@ -740,4 +740,4 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Fix** | Babyphone-Nachtlicht: Ist die Lampe beim Ende des Timers nicht erreichbar, geht sie aus, sobald sie wieder da ist, auch Stunden später und nach einem Neustart (Jan 25.12.) | Integration | 🔎 Im PR |
 | **P3 – Funktion** | Sensor „Nachtlicht aus um“ mit dem Ende des Nachtlicht-Timers, ab Werk deaktiviert (Jan 25.12.) | Integration | 🔎 Im PR |
 | **P1 – Idee** | Eigene Messenger-Konten je Benutzer: Jeder verbindet sein eigenes WhatsApp, Signal, Telegram, Matrix oder Discord und sieht nur seine Chats. Festnetz und Xplora bleiben gemeinsam. Zuerst Konzept (Jan 25.12.) | Integration + Karte + Apps | 🔎 Im PR |
-| **P3 – Fix** | Signal: Ist keine Nummer eingetragen, nimmt die Integration das erste Konto der Signal-App. Bei mehreren Konten die Nummer fest zuordnen, Voraussetzung für eigene Konten je Benutzer (25.12.) | Integration | 💡 Idee |
+| **P3 – Fix** | Signal: Ist keine Nummer eingetragen, nimmt die Integration das erste Konto der Signal-App. Bei mehreren Konten die Nummer fest zuordnen, Voraussetzung für eigene Konten je Benutzer (25.12.) | Integration | 🔎 Im PR |

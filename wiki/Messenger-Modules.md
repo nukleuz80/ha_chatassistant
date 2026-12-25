@@ -62,6 +62,12 @@ The Signal app uses the open-source `signal-cli` client.
    * **Link to phone:** The **Signal** tab displays a QR code — scan it via *Signal → Settings → Linked devices → ➕*.
 3. Use **✏️** in the chat list to start a conversation with any phone number on Signal.
 
+**Several accounts in the Signal app.** ChatAssistant uses exactly one of them:
+
+* If the app has only one account, it is used and remembered for good. Adding a second one later changes nothing.
+* If the app has several accounts and none is remembered yet, ChatAssistant opens none of them. The tab and Home Assistant point this out. Choose the account through that notice or under **ChatAssistant → Configure → 💬 Messengers → 💬 Signal** in **Phone number**. Leave the field empty and save, then the selection appears.
+* If the remembered account disappears from the app, ChatAssistant does not switch to another one. It asks you to reconnect the account or choose a different one.
+
 > [!CAUTION]
 > **Do not register your own number:** Signal allows only one primary device per number. If you register a number that already runs in the Signal app on your phone, the phone gets signed out. For your own number, always choose **Link to phone**. Home Assistant then becomes a linked device like Signal Desktop, and your phone stays the primary device. You can unlink it at any time under *Signal → Settings → Linked devices*. **Register new number** is only meant for a number of Home Assistant's own, such as a secondary number.
 

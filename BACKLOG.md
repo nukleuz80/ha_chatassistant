@@ -702,4 +702,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Fix** | Baby monitor night light: if the lamp cannot be reached when the timer ends, it goes off as soon as it is back, even hours later and after a restart (Jan 12/25) | Integration | 🔎 In review |
 | **P3 – Feature** | Sensor “Night light off at” with the end of the night light timer, disabled by default (Jan 12/25) | Integration | 🔎 In review |
 | **P1 – Idea** | Own messenger accounts per user: everybody connects their own WhatsApp, Signal, Telegram, Matrix or Discord and sees only their own chats. Landline and Xplora stay shared. Concept first (Jan 12/25) | Integration + card + apps | 🔎 In review |
-| **P3 – Fix** | Signal: without a configured number the integration takes the first account of the Signal app. Pin the number when there are several accounts, required for own accounts per user (12/25) | Integration | 💡 Idea |
+| **P3 – Fix** | Signal: without a configured number the integration takes the first account of the Signal app. Pin the number when there are several accounts, required for own accounts per user (12/25) | Integration | 🔎 In review |

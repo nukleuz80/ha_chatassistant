@@ -143,6 +143,7 @@ class MessengerHub:
         self._reauth_started: set[str] = set()
         # Reauth requests that arrived before the hub knew its config entry
         self._reauth_pending: set[str] = set()
+        self._skip_reload = False
 
     @property
     def child_user(self) -> str | None:
@@ -245,6 +246,25 @@ class MessengerHub:
                 "Child messenger parent push failed (%s)", type(err).__name__
             )
 
+    @callback
+    def remember_signal_number(self, number: str) -> None:
+        """Keep the only account of the Signal app in the options.
+
+        The module already uses it. Reloading would only cut off running calls.
+        """
+        if (entry := self._entry) is None:
+            return
+        self._skip_reload = bool(entry.update_listeners)
+        self.hass.config_entries.async_update_entry(
+            entry, options={**entry.options, CONF_SIGNAL_NUMBER: number}
+        )
+
+    @callback
+    def take_skip_reload(self) -> bool:
+        """Tell once whether the last change of the options was our own."""
+        skip, self._skip_reload = self._skip_reload, False
+        return skip
+
     def trigger_reauth(self, module_key: str) -> None:
         """Start a config entry reauth flow once per module when credentials expire."""
         if module_key in self._reauth_started:
@@ -280,6 +300,7 @@ class MessengerHub:
                 "token_invalid",
                 "invalid_api_key",
                 "not_registered",
+                "choose_account",
             ):
                 self.trigger_reauth(str(event.get("key") or ""))
             if status != STATUS_CONNECTED:
