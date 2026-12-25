@@ -665,17 +665,22 @@ function caImageToJpeg(file, maxSide = 1280) {
   });
 }
 
-// Many proxies in front of Home Assistant refuse uploads over 1 MB (HTTP 413)
-const CA_STATUS_PHOTO_MAX = 900 * 1024;
+function caIsImage(file) {
+  return /^image\/(jpeg|png|webp|hei[cf])$/.test(file.type || '')
+    || (!file.type && /\.(jpe?g|png|webp|hei[cf])$/i.test(file.name || ''));
+}
 
-// A status photo as it is uploaded: small ones unchanged, others as a JPEG that
+// Many proxies in front of Home Assistant refuse uploads over 1 MB (HTTP 413)
+const CA_SMALL_PHOTO_MAX = 900 * 1024;
+
+// A photo as it is uploaded: small ones unchanged, others as a JPEG that
 // fits. 1920 px is the full height of a story.
-async function caStatusPhoto(file) {
-  if (file.size <= CA_STATUS_PHOTO_MAX) return file;
+async function caSmallPhoto(file) {
+  if (file.size <= CA_SMALL_PHOTO_MAX) return file;
   let photo;
   for (const side of [1920, 1600, 1280, 960]) {
     photo = caBase64ToBlob((await caImageToJpeg(file, side)).split(',')[1], 'image/jpeg');
-    if (photo.size <= CA_STATUS_PHOTO_MAX) break;
+    if (photo.size <= CA_SMALL_PHOTO_MAX) break;
   }
   return photo;
 }
@@ -29775,11 +29780,26 @@ class ChatAssistantMessenger extends HTMLElement {
     if (reply) form.append('reply_to', String(reply.id));
     if (voice) form.append('voice', '1');
     if (once) form.append('view_once', '1');
+    const send = () => this._hass.fetchWithAuth(
+      `/api/chatassistant/messenger/upload/${encodeURIComponent(chat.module)}/${encodeURIComponent(String(chat.id))}`,
+      { method: 'POST', body: form }
+    );
     try {
-      const resp = await this._hass.fetchWithAuth(
-        `/api/chatassistant/messenger/upload/${encodeURIComponent(chat.module)}/${encodeURIComponent(String(chat.id))}`,
-        { method: 'POST', body: form }
-      );
+      if (once && caIsImage(file) && !/^image\/(jpeg|png)$/.test(file.type)) {
+        // Photos of an iPhone are often HEIC, which many phones cannot open
+        const jpeg = await caImageToJpeg(file, 1920).catch(() => null);
+        if (!jpeg) throw new Error(caT('Dieses Foto lässt sich nicht öffnen. Bitte wähle ein anderes.'));
+        form.set('file', caBase64ToBlob(jpeg.split(',')[1], 'image/jpeg'), 'foto.jpg');
+      }
+      let resp = await send();
+      if (resp.status === 413 && caIsImage(file)) {
+        // A proxy in front of Home Assistant allows less than the messenger
+        const small = await caSmallPhoto(file).catch(() => file);
+        if (small !== file) {
+          form.set('file', small, 'foto.jpg');
+          resp = await send();
+        }
+      }
       let res = null;
       try { res = await resp.json(); } catch (err) { res = null; }
       if (!resp.ok) {
@@ -29838,12 +29858,15 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
-  _canViewOnce(file) {
+  _viewOnceOffered() {
     const module = this._modules.find((m) => m.key === this._open?.module);
     return !!module?.capabilities?.includes('view_once')
-      && /^(image\/(jpeg|png)|video\/.+)$/.test(file?.type || '')
       // Telegram offers it in private chats only
       && (module.key !== 'telegram' || !['group', 'channel'].includes(this._open.kind));
+  }
+
+  _canViewOnce(file) {
+    return this._viewOnceOffered() && !!file && (caIsImage(file) || /^video\/.+$/.test(file.type || ''));
   }
 
   _setAttach(file) {
@@ -29860,7 +29883,7 @@ class ChatAssistantMessenger extends HTMLElement {
     bar.innerHTML = `
       ${isImage ? `<img class="thumb" alt="" src="${caEscape(this._attachUrl)}">` : '<span class="file-icon"><ha-icon class="ca-i" icon="mdi:paperclip"></ha-icon></span>'}
       <div class="bar-text"><strong>${caEscape(file.name || caT('Bild'))}</strong>${caFileMeter(file.size, this._uploadLimit())}<span${this._attachOnce ? ' class="once-note"' : ''} role="status">${this._attachOnce ? caT('Der Empfänger kann das nur einmal ansehen.') : caT('Text wird als Bildunterschrift gesendet')}</span></div>
-      ${this._canViewOnce(file) ? `<button type="button" class="icon-btn once-btn${this._attachOnce ? ' on' : ''}" data-act="toggle-once" aria-pressed="${this._attachOnce}" title="${caT('Nur einmal ansehen')}" aria-label="${caT('Nur einmal ansehen')}"><ha-icon icon="mdi:numeric-1-circle-outline"></ha-icon></button>` : ''}
+      ${this._canViewOnce(file) ? `<button type="button" class="once-btn${this._attachOnce ? ' on' : ''}" data-act="toggle-once" aria-pressed="${this._attachOnce}"><ha-icon icon="mdi:numeric-1-circle-outline"></ha-icon> ${caT('Einmal ansehen')}</button>` : ''}
       <button type="button" class="icon-btn" data-act="cancel-attach" aria-label="${caT('Anhang entfernen')}"><ha-icon icon="mdi:close"></ha-icon></button>`;
     this._renderComposer();
   }
@@ -30088,7 +30111,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _hasAttachmentMenu() {
-    return this._canSendLocation() || ['contact', 'poll', 'sticker', 'gif'].some((kind) => this._richAttachmentSupported(kind));
+    return this._canSendLocation() || this._viewOnceOffered() || ['contact', 'poll', 'sticker', 'gif'].some((kind) => this._richAttachmentSupported(kind));
   }
 
   _openAttachPop(last = false) {
@@ -30103,6 +30126,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const option = (act, icon, label, extra = '') => `<button type="button" role="menuitem" tabindex="-1" class="attach-opt" data-loc="${act}"${extra}><ha-icon icon="mdi:${icon}"></ha-icon><span>${caEscape(label)}</span></button>`;
     pop.innerHTML = `
       ${this._supports('media_send') ? option('file', 'paperclip', caT('Foto, Video oder Datei senden')) : ''}
+      ${this._supports('media_send') && this._viewOnceOffered() ? option('once', 'numeric-1-circle-outline', caT('Foto oder Video zum einmaligen Ansehen')) : ''}
       ${this._richAttachmentSupported('contact') ? option('contact', 'card-account-phone-outline', caT('Kontakt teilen')) : ''}
       ${this._richAttachmentSupported('poll') ? option('poll', 'poll', caT('Umfrage erstellen')) : ''}
       ${canSticker || canGif ? option('animation', 'sticker-emoji', this._animationTitle(canSticker, canGif)) : ''}
@@ -31172,7 +31196,7 @@ class ChatAssistantMessenger extends HTMLElement {
       });
       if (!ok) return;
       if (file) {
-        const photo = await caStatusPhoto(file).catch(() => null);
+        const photo = await caSmallPhoto(file).catch(() => null);
         if (!photo) { error.textContent = caT('Dieses Foto lässt sich nicht öffnen. Bitte wähle ein anderes.'); return; }
         const data = new FormData();
         data.append('file', photo, photo === file ? file.name || 'status.jpg' : 'status.jpg');
@@ -32426,7 +32450,12 @@ class ChatAssistantMessenger extends HTMLElement {
         .call-row .bar-text span { white-space: normal; }
         .call-reject { min-height: 48px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--error-color); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
         .call-reject:disabled { opacity: .6; }
-        .once-btn { min-width: 48px; min-height: 48px; }
+        .once-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; padding: 0 12px; border: 1px solid var(--divider-color, rgba(127,127,127,.4)); border-radius: 999px;
+          background: none; color: var(--primary-text-color); font: inherit; font-size: var(--ca-fs-xs); white-space: nowrap; cursor: pointer; }
+        @media (max-width: 600px) {
+          .attach-bar { flex-wrap: wrap; }
+          .once-btn { order: 1; flex: 1 0 100%; justify-content: center; font-size: var(--ca-fs-sm); }
+        }
         .once-btn.on { background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff); }
         .to-latest { position: absolute; right: 14px; bottom: 76px; z-index: 2; padding: 8px 14px; border: none; border-radius: var(--ca-r-lg); cursor: pointer;
           background: var(--card-background-color, #2a2a2a); color: var(--primary-text-color); box-shadow: 0 2px 6px rgba(0,0,0,.3); font: inherit; font-size: var(--ca-fs-sm); }
@@ -32817,12 +32846,18 @@ class ChatAssistantMessenger extends HTMLElement {
       if (ev.target.classList.contains('emoji-search')) this._renderEmojiGrid(ev.target.value);
     });
     const attach = root.querySelector('.attach');
+    let pickOnce = false;
+    const pickFile = (once = false) => {
+      pickOnce = once;
+      fileInput.accept = once ? 'image/*,video/*' : '';
+      fileInput.click();
+    };
     attach.addEventListener('click', () => {
       if (this._hasAttachmentMenu()) {
         if (this._attachPop) this._closeAttachPop();
         else this._openAttachPop();
       } else {
-        fileInput.click();
+        pickFile();
       }
     });
     attach.addEventListener('keydown', (ev) => {
@@ -32840,7 +32875,8 @@ class ChatAssistantMessenger extends HTMLElement {
       if (!opt) return;
       const act = opt.dataset.loc;
       this._closeAttachPop(true);
-      if (act === 'file') fileInput.click();
+      if (act === 'file') pickFile();
+      else if (act === 'once') pickFile(true);
       else if (act === 'gps') this._sendBrowserLocation();
       else if (act === 'zone') this._sendZoneLocation(opt.dataset.entity);
       else this._openRichAttachment(act);
@@ -32864,7 +32900,17 @@ class ChatAssistantMessenger extends HTMLElement {
     fileInput.addEventListener('change', () => {
       const file = fileInput.files && fileInput.files[0];
       fileInput.value = '';
-      if (file) this._setAttach(file);
+      if (!file) return;
+      if (pickOnce && !this._canViewOnce(file)) {
+        // Never fall back to a permanent photo
+        this._toast(caT('Einmal ansehen geht nur mit Fotos und Videos.'));
+        return;
+      }
+      this._setAttach(file);
+      if (pickOnce && this._attach === file) {
+        this._attachOnce = true;
+        this._setAttach(file);
+      }
     });
     input.addEventListener('paste', (ev) => {
       if (!this._supports('media_send')) return;
@@ -35935,7 +35981,9 @@ function caEnTexts() {
     '{0} von {1} weitergeleitet.': 'Forwarded {0} of {1}.',
     'Aktion fehlgeschlagen. Prüfe den Chat vor einem erneuten Versuch.': 'Action failed. Check the chat before trying again.',
     'Mitglieds-Tag bearbeiten': 'Edit member tag',
-    'Nur einmal ansehen': 'View once only',
+    'Einmal ansehen': 'View once',
+    'Foto oder Video zum einmaligen Ansehen': 'Photo or video to view once',
+    'Einmal ansehen geht nur mit Fotos und Videos.': 'View once only works with photos and videos.',
     'Der Empfänger kann das nur einmal ansehen.': 'The recipient can view this only once.',
     'Einmal ansehen (nur am Handy)': 'View once (on the phone only)',
     'Ablaufzeit einstellen': 'Set message timer',

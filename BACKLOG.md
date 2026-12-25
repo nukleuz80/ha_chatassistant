@@ -719,3 +719,5 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Fix** | Wall tablet: also returns to the previous page after the integration reloads (12/25) | Integration | ✅ Done `v1.1.0-rc.9` |
 | **P3 – Fix** | Landline: a reload while it rings removes the call notification from the phone and sends the one for the missed call (12/25) | Integration | ✅ Done `v1.1.0-rc.9` |
 | **P2 – Fix** | Status: large photos are reduced before publishing instead of failing with "HTTP 413" (12/25) | Card | ✅ Done `v1.1.0-rc.10` |
+| **P2 – Fix** | View once: own entry in the paperclip menu, labeled button, also for HEIC photos; photos the server refuses as too large are reduced (12/25) | Card | 🔎 In review |
+| **P4 – Idea** | PlayStation chat as a messenger module (text and images); unofficial interface, polling, sign-in about every 2 months; after 1.3.0 at the earliest (Jan 12/25) | Integration | 💡 Idea |

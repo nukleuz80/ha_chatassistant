@@ -8,7 +8,7 @@ const { runInNewContext } = require('node:vm');
 const source = readFileSync(
   join(__dirname, '../custom_components/chatassistant/cards/chatassistant-card.js'), 'utf8',
 );
-const start = source.indexOf('const CA_STATUS_PHOTO_MAX');
+const start = source.indexOf('const CA_SMALL_PHOTO_MAX');
 const code = source.slice(start, source.indexOf('// Safe storage utilities', start));
 
 function load(sizes) {
@@ -17,8 +17,8 @@ function load(sizes) {
     caImageToJpeg: async (_file, side) => { sides.push(side); return `data:image/jpeg;base64,${side}`; },
     caBase64ToBlob: (data, type) => ({ type, size: sizes[data] }),
   };
-  runInNewContext(`${code}\nthis.caStatusPhoto = caStatusPhoto;`, context);
-  return { photo: context.caStatusPhoto, sides };
+  runInNewContext(`${code}\nthis.caSmallPhoto = caSmallPhoto;`, context);
+  return { photo: context.caSmallPhoto, sides };
 }
 
 test('small photos stay as they are', async () => {
@@ -38,6 +38,6 @@ test('large photos shrink until they fit', async () => {
 
 test('an unreadable photo is reported', async () => {
   const context = { caImageToJpeg: async () => { throw new Error('unreadable'); } };
-  runInNewContext(`${code}\nthis.caStatusPhoto = caStatusPhoto;`, context);
-  await assert.rejects(context.caStatusPhoto({ size: 5e6 }));
+  runInNewContext(`${code}\nthis.caSmallPhoto = caSmallPhoto;`, context);
+  await assert.rejects(context.caSmallPhoto({ size: 5e6 }));
 });
