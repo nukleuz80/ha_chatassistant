@@ -141,6 +141,8 @@ def _commands() -> dict[str, frozenset[str]]:
             " messenger/group_members messenger/group_admin"
             " messenger/group_member_tag messenger/group_create"
             " messenger/chat_timer_set messenger/chat_timer_get"
+            " messenger/calls messenger/call_reject messenger/status_list"
+            " messenger/status_send messenger/status_delete"
             " messenger/group_leave messenger/poll_create messenger/poll_vote"
             " messenger/qr messenger/contacts messenger/new_chat messenger/typing"
             " messenger/schedule messenger/scheduled messenger/schedule_update"
