@@ -3845,6 +3845,19 @@ const CA_SCREEN_SHARE_CSS = `
   .ca-screen-share-status:empty { display: none; }
 `;
 
+const CA_CAMERA_SAVER_KEY = 'chatassistant_camera_saver';
+
+// Only "ideal": a camera that knows no 640 x 360 must still deliver a picture.
+function caCameraVideo(saver) {
+  return saver
+    ? { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15 } }
+    : { width: { ideal: 1280 }, height: { ideal: 720 } };
+}
+
+function caSystemCheck() {
+  return import(`/chatassistant_card/system-check.mjs?v=${encodeURIComponent(CA_VERSION)}`);
+}
+
 class WebRTCManager {
   constructor(onRemoteStream, onIceCandidate, onRemoteStreamEnded = () => {}, iceServers = null) {
     this._onRemoteStream = onRemoteStream;
@@ -4002,6 +4015,8 @@ class WebRTCManager {
     if (this._localStream) return this._localStream;
 
     this._dspConfig = dspConfig;
+    // Fixed for the whole call: the setting applies from the next one
+    this._cameraSaver = safeGetStorage(CA_CAMERA_SAVER_KEY, '') === '1';
     const constraints = {
       audio: {
         echoCancellation: dspConfig.echoCancellation !== false,
@@ -4009,8 +4024,7 @@ class WebRTCManager {
         autoGainControl: dspConfig.autoGainControl !== false,
       },
       video: callMode === 'video' ? {
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
+        ...caCameraVideo(this._cameraSaver),
         facingMode: 'user',
       } : false,
     };
@@ -4146,6 +4160,7 @@ class WebRTCManager {
       if (state === 'closed') {
         this._onRemoteStreamEnded(peerId, 'failed');
       } else if (state === 'connected') {
+        this._startMeter();
         if (peerInfo.troubleSince) {
           peerInfo.troubleSince = 0;
           this.onPeerState(peerId, 'recovered');
@@ -4185,6 +4200,27 @@ class WebRTCManager {
     }
 
     return pc;
+  }
+
+  /** Measure a video call for the system check. Whatever fails here, the call goes on. */
+  _startMeter() {
+    if (this._meter || this._callMode !== 'video') return;
+    const meter = { stop() {} };
+    this._meter = meter;
+    caSystemCheck().then(({ measureCall }) => {
+      if (this._meter !== meter) return;
+      this._meter = measureCall({
+        saver: this._cameraSaver,
+        connections: () => [...this._peers.values()].map((peer) => peer.pc).filter((pc) => pc.connectionState === 'connected'),
+        camera: () => (!this._screenShare && this._rawVideoTrack?.enabled ? this._rawVideoTrack : null),
+      });
+    }).catch((err) => console.debug('[ChatAssistant] Call is not measured:', err));
+  }
+
+  _stopMeter() {
+    const meter = this._meter;
+    this._meter = null;
+    try { meter?.stop(); } catch (err) { console.debug('[ChatAssistant] Measurement was not saved:', err); }
   }
 
   async initialize(callMode, dspConfig = {}, peerId = 'p2p_default', peerName = '', localOnly = false) {
@@ -4532,7 +4568,7 @@ class WebRTCManager {
     const pick = deviceId ? { deviceId: { exact: deviceId } } : {};
     const constraints = isAudio
       ? { audio: { echoCancellation: dsp.echoCancellation !== false, noiseSuppression: dsp.noiseSuppression !== false, autoGainControl: dsp.autoGainControl !== false, ...pick } }
-      : { video: { width: { ideal: 1280 }, height: { ideal: 720 }, ...(videoPick || (deviceId ? pick : { facingMode: 'user' })) } };
+      : { video: { ...caCameraVideo(this._cameraSaver), ...(videoPick || (deviceId ? pick : { facingMode: 'user' })) } };
     let fresh;
     try {
       fresh = (await caCapture(constraints)).getTracks()[0];
@@ -4658,11 +4694,13 @@ class WebRTCManager {
     if (peer) {
       try { peer.pc.close(); } catch (e) {}
       this._peers.delete(peerId);
+      if (!this._peers.size) this._stopMeter();
       this._onRemoteStreamEnded(peerId);
     }
   }
 
   closePeers() {
+    this._stopMeter();
     this._peers.forEach((peer, peerId) => {
       try { peer.pc.close(); } catch (e) {}
       this._onRemoteStreamEnded(peerId);
@@ -10478,6 +10516,12 @@ function caBabyStart(card) {
     (raw.cry_prefilter === 'auto' || inside(raw.cry_prefilter, 1, 100)) &&
     inside(raw.duration, 1, 30) && inside(raw.cooldown, 5, 3600);
   return valid ? raw : null;
+}
+
+function caBabyBatterySensor(card) {
+  try {
+    return caNightSettings(JSON.parse(localStorage.getItem(`chatassistant_babyphone_${card._stationId}_night`))).batterySensor;
+  } catch { return ''; }
 }
 
 function caBabyReceivers(start) {
@@ -21288,6 +21332,7 @@ class ChatAssistantCard extends HTMLElement {
           .ca-set-group { border-radius: var(--ca-r-md); background: var(--ca-surface-1); border: 1px solid var(--ca-border); overflow: hidden; }
           .ca-set-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 44px; }
           .ca-set-row + .ca-set-row, #globalRingDialog + .ca-set-row { border-top: 1px solid var(--ca-border); }
+          .ca-check-dot { display: inline-block; width: 8px; height: 8px; margin-left: 4px; border-radius: 50%; background: var(--warning-color, #ffa600); }
           .ca-set-row > ha-icon { color: var(--ca-subtext); --mdc-icon-size: 20px; flex-shrink: 0; }
           .ca-set-text { flex: 1; min-width: 0; font-size: 0.88rem; font-weight: 600; }
           .ca-set-text small { display: block; font-weight: 400; font-size: 0.74rem; color: var(--ca-subtext); margin-top: 1px; overflow-wrap: anywhere; }
@@ -24244,6 +24289,30 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  async _openSystemCheck() {
+    try {
+      const { openCheck } = await caSystemCheck();
+      await openCheck({
+        german: caIsGerman(),
+        saver: {
+          get: () => safeGetStorage(CA_CAMERA_SAVER_KEY, '') === '1',
+          set: (on) => safeSetStorage(CA_CAMERA_SAVER_KEY, on ? '1' : '0'),
+        },
+        battery: caBabyStart(this) ? () => caBattery(this._hass, caBabyBatterySensor(this)) : undefined,
+        inCall: () => Boolean(this._webrtc?._localStream || this._webrtc?._peers.size || this._babyphoneController().session),
+        ask: async (kind) => {
+          try {
+            (await caCapture({ [kind]: true })).getTracks().forEach((track) => track.stop());
+            return true;
+          } catch { return false; }
+        },
+        changed: () => { if (this.shadowRoot.getElementById('btnSystemCheck')) this._updateView(); },
+      });
+    } catch {
+      caToast(this.shadowRoot, caT('Der Systemcheck konnte nicht geladen werden.'), 'error');
+    }
+  }
+
   async _openDoorbellSetup() {
     try {
       const { openSetup } = await import(`/chatassistant_card/doorbell-setup.mjs?v=${encodeURIComponent(CA_VERSION)}`);
@@ -24414,6 +24483,24 @@ class ChatAssistantCard extends HTMLElement {
       : caT('Kleine Karte oben rechts – die Seite bleibt bedienbar');
   }
 
+  _systemCheckRows() {
+    const saver = safeGetStorage(CA_CAMERA_SAVER_KEY, '') === '1';
+    let open;
+    try { open = JSON.parse(safeGetStorage('chatassistant_system_check', 'null'))?.open; } catch { /* damaged: no hint */ }
+    const hint = open?.calls === true || open?.device === true;
+    return `
+        <div class="ca-set-row">
+          <ha-icon icon="mdi:stethoscope"></ha-icon>
+          <div class="ca-set-text"><div>${caT('Systemcheck')}${hint ? ' <span class="ca-check-dot" aria-hidden="true"></span>' : ''}</div><small>${hint ? caT('Es gibt Vorschläge für dieses Gerät') : caT('Kamera, Verbindung und Freigaben dieses Geräts prüfen')}</small></div>
+          <button type="button" class="chip-btn" id="btnSystemCheck" aria-haspopup="dialog">${caT('Öffnen')}</button>
+        </div>
+        <div class="ca-set-row">
+          <ha-icon icon="mdi:video-outline"></ha-icon>
+          <div class="ca-set-text"><div id="cameraSaverLabel">${caT('Sparsames Kamerabild')}</div><small>${saver ? caT('An – Videoanrufe mit 640 × 360 und 15 Bildern pro Sekunde, gilt ab dem nächsten Anruf') : caT('Aus – Videoanrufe mit 1280 × 720')}</small></div>
+          <button type="button" class="chip-btn ${saver ? 'dnd-active' : ''}" id="btnCameraSaver" aria-pressed="${saver}" aria-describedby="cameraSaverLabel">${saver ? caT('Ausschalten') : caT('Einschalten')}</button>
+        </div>`;
+  }
+
   // Settings in sub-tabs (07.12.2026): all panels are rendered, the tab bar
   // only shows one, so every button handler keeps finding its element
   _settingsTabHtml(remoteStations) {
@@ -24499,6 +24586,7 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-set-text"><div>${caT('Navigation anpassen')}</div><small id="navSummary">${this._navSummary()}</small></div>
           <button type="button" class="chip-btn" id="btnNavSettings" aria-haspopup="dialog" aria-label="${caT('Navigation anpassen')}">${caT('Anpassen')}</button>
         </div>
+        ${this._may('calls') ? this._systemCheckRows() : ''}
         <div class="ca-set-row">
           <ha-icon icon="mdi:numeric-1-circle-outline"></ha-icon>
           <div class="ca-set-text"><div>${caT('Ungelesene Nachrichten in der Seitenleiste')}</div><small>${caT('Zahl am ChatAssistant-Eintrag, aus allen Chats')}</small></div>
@@ -26179,6 +26267,15 @@ class ChatAssistantCard extends HTMLElement {
         btnOpenIntegration.onclick = () => {
           window.history.pushState(null, '', '/config/integrations/integration/chatassistant');
           window.dispatchEvent(new Event('location-changed'));
+        };
+      }
+      const btnSystemCheck = this.shadowRoot.getElementById('btnSystemCheck');
+      if (btnSystemCheck) btnSystemCheck.onclick = () => this._openSystemCheck();
+      const btnCameraSaver = this.shadowRoot.getElementById('btnCameraSaver');
+      if (btnCameraSaver) {
+        btnCameraSaver.onclick = () => {
+          safeSetStorage(CA_CAMERA_SAVER_KEY, btnCameraSaver.getAttribute('aria-pressed') === 'true' ? '0' : '1');
+          this._updateView();
         };
       }
       const btnSidebarUnread = this.shadowRoot.getElementById('btnSidebarUnread');
@@ -35253,6 +35350,13 @@ function caEnTexts() {
     'Türklingel mit Kamera': 'Doorbell with camera',
     'Kamera, Klingelknopf und Türöffner in vier Schritten': 'Camera, ring button and door opener in four steps',
     'Die Einrichtung konnte nicht geladen werden.': 'The setup could not be loaded.',
+    'Der Systemcheck konnte nicht geladen werden.': 'The system check could not be loaded.',
+    'Systemcheck': 'System check',
+    'Es gibt Vorschläge für dieses Gerät': 'There are suggestions for this device',
+    'Kamera, Verbindung und Freigaben dieses Geräts prüfen': 'Check this device’s camera, connection and permissions',
+    'Sparsames Kamerabild': 'Economical camera picture',
+    'An – Videoanrufe mit 640 × 360 und 15 Bildern pro Sekunde, gilt ab dem nächsten Anruf': 'On – video calls at 640 × 360 and 15 frames per second, from the next call',
+    'Aus – Videoanrufe mit 1280 × 720': 'Off – video calls at 1280 × 720',
     'Türöffner hat nicht reagiert: {0}': 'Door opener did not respond: {0}',
     'Hauskonferenz ({0})': 'House conference ({0})',
     'Anruf': 'Call',

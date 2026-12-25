@@ -292,6 +292,9 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      Für den Systemcheck prüft tests/test_system_check.js Messung, Schwellen,
+      fehlende Werte und dass Messfehler kein Gespräch stören; er läuft nur in
+      der Karte.
       Für F20 bis F23 prüft test_messenger_parity.py Ablaufzeit, Einmalansicht,
       Status und Anrufe von WhatsApp, Telegram und Signal samt Fehlerfällen.
       Mit den Modultests erfasst Coverage.py alle 380 geänderten ausführbaren
@@ -432,7 +435,8 @@ rules:
     status: done
     comment: >-
       README (DE/EN) verlinkt je Modul die Funktionen, das Wiki die Entitäten
-      mit Attributen und die Nachrichtenaktionen je Messenger.
+      mit Attributen und die Nachrichtenaktionen je Messenger. Einstellungen /
+      Settings erklärt den Systemcheck mit Schwellen, Grenzen und Datenschutz.
   docs-troubleshooting:
     status: done
     comment: >-
