@@ -1,4 +1,6 @@
-const CA_AUTOMATION_GROUPS = caTable({
+import { caK, caTable } from './i18n.js';
+
+export const CA_AUTOMATION_GROUPS = caTable({
   calls: { label: caK('Anrufe & Stationen'), icon: 'mdi:phone' },
   phone: { label: caK('Festnetz'), icon: 'mdi:phone-classic' },
   doorbell: { label: caK('Türklingel & Tür'), icon: 'mdi:doorbell-video' },
@@ -6,7 +8,7 @@ const CA_AUTOMATION_GROUPS = caTable({
   xplora: { label: 'Xplora', icon: 'mdi:watch' },
   other: { label: caK('Weitere ChatAssistant-Regeln'), icon: 'mdi:robot-outline' },
 });
-const CA_AUTOMATION_STARTERS = caTable([
+export const CA_AUTOMATION_STARTERS = caTable([
   { id: 'call_incoming', name: caK('Eingehender ChatAssistant-Anruf'), description: caK('Reagiert auf Einzel- und Rundrufe in deinem Zuhause.'), icon: 'mdi:phone-incoming-outline' },
   { id: 'call_ended', name: caK('ChatAssistant-Anruf beendet'), description: caK('Startet nach dem Ende eines angenommenen oder abgelehnten Anrufs.'), icon: 'mdi:phone-hangup-outline' },
   { id: 'phone_incoming', name: caK('Festnetz klingelt'), description: caK('Reagiert auf eingehende FRITZ!Box- oder SIP-Telefonate.'), icon: 'mdi:phone-classic' },

@@ -1,7 +1,9 @@
+import { safeGetStorage, safeSetStorage } from './storage.js';
+
 // Areas a user may use in ChatAssistant. Home Assistant enforces them, here they
 // only decide what is shown. Remembered, so that nothing blocked flashes up
 // while the page loads. null = no restriction, undefined = not known yet.
-const caAccess = {
+export const caAccess = {
   areas: new Map(),
   key: (user) => `chatassistant_areas_${user.id}`,
   get(hass) {
@@ -27,7 +29,7 @@ const caAccess = {
   },
 };
 
-function caMay(hass, ...areas) {
+export function caMay(hass, ...areas) {
   const allowed = caAccess.get(hass);
   return allowed === null || (Array.isArray(allowed) && areas.some((area) => allowed.includes(area)));
 }

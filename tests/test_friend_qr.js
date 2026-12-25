@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import vm from 'node:vm';
-
-const card = readFileSync(new URL('../custom_components/chatassistant/cards/chatassistant-card.js', import.meta.url), 'utf8');
-const parse = vm.runInNewContext(card.slice(card.indexOf('function caInviteCode('), card.indexOf('function caScanQr(')) + 'caInviteCode', { URL, URLSearchParams });
+import { caInviteCode as parse } from '../frontend/src/core/codes-qr.js';
 
 for (const code of ['CAF1.ab_9-Z', 'CAF2.TEST_0']) {
   test('friend invitation as code or link ' + code, () => {

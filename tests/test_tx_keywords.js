@@ -2,12 +2,15 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
-const { beforeEach, test } = require('node:test');
-const vm = require('node:vm');
+const { after, beforeEach, test } = require('node:test');
+const { pathToFileURL } = require('node:url');
 
-const source = readFileSync(join(__dirname, '../custom_components/chatassistant/cards/chatassistant-card.js'), 'utf8');
-const start = source.indexOf('const CA_KEYWORDS_MAX');
-const code = source.slice(start, source.indexOf('// Areas a user may use in ChatAssistant.', start));
+// The module remembers moved keywords, so every test loads it anew
+const url = pathToFileURL(join(__dirname, '../frontend/src/core/storage.js'));
+let loads = 0;
+const load = async () => (await import(`${url}?load=${loads++}`)).caKeywords;
+const realNow = Date.now;
+after(() => { Date.now = realNow; delete globalThis.window; });
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
 
@@ -16,7 +19,7 @@ let blocked;
 let stored;
 let words;
 
-beforeEach(() => {
+beforeEach(async () => {
   now = 1e12;
   blocked = false;
   stored = {};
@@ -25,7 +28,9 @@ beforeEach(() => {
     setItem: (key, value) => { if (blocked) throw new Error('quota'); stored[key] = value; },
     removeItem: (key) => { delete stored[key]; },
   }, { ownKeys: () => Object.keys(stored), getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) });
-  words = vm.runInNewContext(`${code}; caKeywords`, { window: { localStorage }, Date: { now: () => now } });
+  globalThis.window = { localStorage };
+  Date.now = () => now;
+  words = await load();
 });
 
 test('each Home Assistant user sees only the own keywords', () => {
@@ -90,7 +95,7 @@ test('keywords go with their transcript, others after 30 days', () => {
   assert.deepEqual(stored, {});
 });
 
-test('damaged or blocked browser storage does not break the call', () => {
+test('damaged or blocked browser storage does not break the call', async () => {
   for (const bad of ['{', '[]', '7', 'null', '{"a.txt":null}']) {
     stored.chatassistant_tx_keywords_anna = bad;
     assert.equal(words.get('anna', 'a.txt'), '');
@@ -99,7 +104,8 @@ test('damaged or blocked browser storage does not break the call', () => {
   }
   blocked = true;
   assert.equal(words.set('anna', 'a.txt', 'x'), false);
-  const none = vm.runInNewContext(`${code}; caKeywords`, { window: {}, Date });
+  globalThis.window = {};
+  const none = await load();
   assert.equal(none.set('anna', 'a.txt', 'x'), false);
   none.sweep('anna', []);
 });

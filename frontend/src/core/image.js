@@ -1,6 +1,6 @@
 // Photos from the file picker: phone pictures are several MB and may be HEIC
 // or GIF, which the other side drops; send a JPEG of at most 1280 px instead
-function caImageToJpeg(file, maxSide = 1280) {
+export function caImageToJpeg(file, maxSide = 1280) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();

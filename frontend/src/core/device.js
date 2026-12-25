@@ -1,6 +1,8 @@
+import { caFmt, caK, caT, caTable } from './i18n.js';
+
 // A readable default name per device instead of "Wandstation" on every
 // one of them (v2.11.47)
-function caDeviceName() {
+export function caDeviceName() {
   const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
   const touchMac = /Macintosh/.test(ua) && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1;
   if (/iPhone/.test(ua)) return 'iPhone';
@@ -14,7 +16,7 @@ function caDeviceName() {
   return caT('Station');
 }
 
-function caIsPreviewCard(el) {
+export function caIsPreviewCard(el) {
   if (!el) return false;
   if (el._config && el._config.preview) return true;
   try {
@@ -25,7 +27,7 @@ function caIsPreviewCard(el) {
 }
 
 // Quiet mode and do not disturb with a duration (v2.31.0)
-const CA_QUIET_CHOICES = caTable([
+export const CA_QUIET_CHOICES = caTable([
   { value: '1h', label: caK('1 Stunde') },
   { value: '8h', label: caK('8 Stunden') },
   { value: 'morning', label: caK('Bis 7 Uhr') },
@@ -33,7 +35,7 @@ const CA_QUIET_CHOICES = caTable([
 ]);
 
 // End of a chosen duration in ms, null for "until switched off"
-function caQuietUntil(choice, now = new Date()) {
+export function caQuietUntil(choice, now = new Date()) {
   if (choice === '1h') return now.getTime() + 3600000;
   if (choice === '8h') return now.getTime() + 8 * 3600000;
   if (choice === 'morning') {
@@ -46,7 +48,7 @@ function caQuietUntil(choice, now = new Date()) {
 }
 
 // "bis 14:30 Uhr", "bis morgen 07:00 Uhr", "bis zum Ausschalten"
-function caUntilLabel(ms, now = new Date()) {
+export function caUntilLabel(ms, now = new Date()) {
   if (!ms) return caT('bis zum Ausschalten');
   const end = new Date(ms);
   const time = caFmt({ hour: '2-digit', minute: '2-digit' }).format(end);

@@ -1,4 +1,7 @@
-function caExistingStationId() {
+import { safeGetStorage, safeSetStorage } from './storage.js';
+import { CA_GLOBAL_DOORBELL_KEY, CA_GLOBAL_REACHABILITY_KEY } from '../header.js';
+
+export function caExistingStationId() {
   return safeGetStorage('chatassistant_station_id', '');
 }
 
@@ -6,7 +9,7 @@ function caExistingStationId() {
 // because the app uses separate storage at home and away. Take that id over.
 const CA_ADOPTED_KEY = 'chatassistant_adopted';
 
-function caCanAdopt(stationId) {
+export function caCanAdopt(stationId) {
   try {
     return caExistingStationId() === stationId && !window.sessionStorage.getItem(CA_ADOPTED_KEY);
   } catch (_err) {
@@ -14,7 +17,7 @@ function caCanAdopt(stationId) {
   }
 }
 
-function caAdoptStation(oldId, newId) {
+export function caAdoptStation(oldId, newId) {
   try {
     const { localStorage, sessionStorage } = window;
     sessionStorage.setItem(CA_ADOPTED_KEY, newId); // reload at most once per tab
@@ -28,7 +31,7 @@ function caAdoptStation(oldId, newId) {
   } catch (_err) { /* keep the current id */ }
 }
 
-function caGlobalReachability(stationId = caExistingStationId()) {
+export function caGlobalReachability(stationId = caExistingStationId()) {
   // Migrate the former setting „Türklingel auf allen HA-Seiten“ for this device.
   const doorbell = Boolean(stationId && safeGetStorage(`${CA_GLOBAL_DOORBELL_KEY}${stationId}`, '') === '1');
   const defaults = { enabled: doorbell, doorbell, call: true, phone: true, conference: true, messages: false };
@@ -44,7 +47,7 @@ function caGlobalReachability(stationId = caExistingStationId()) {
   }
 }
 
-const CA_SIDEBAR_UNREAD_KEY = 'chatassistant_sidebar_unread';
-const CA_SIDEBAR_PATH_KEY = 'chatassistant_sidebar_path';
-const CA_CHAT_UNREAD_KEY = 'chatassistant_chat_unread';
+export const CA_SIDEBAR_UNREAD_KEY = 'chatassistant_sidebar_unread';
+export const CA_SIDEBAR_PATH_KEY = 'chatassistant_sidebar_path';
+export const CA_CHAT_UNREAD_KEY = 'chatassistant_chat_unread';
 

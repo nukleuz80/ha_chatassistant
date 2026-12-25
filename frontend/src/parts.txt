@@ -44,6 +44,10 @@ camera/common.js
 camera/player.js
 runtime/dock.js
 babyphone/detection.js
+babyphone/sound-level.js
+audio/playback-session.js
+babyphone/lock-screen.js
+audio/capture.js
 babyphone/media-helpers.js
 babyphone/night-settings.js
 babyphone/devices.js
@@ -124,5 +128,6 @@ messenger/translate.js
 messenger/family-group.js
 register.js
 panel.js
+runtime/frontend-hass.js
 runtime/global-start.js
 core/i18n-en.js

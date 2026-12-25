@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { caQuietUntil } from '../frontend/src/core/device.js';
+import { caDoorbellDelays } from '../frontend/src/core/doorbell-status.js';
+import { caEscape, caSafeImageSrc } from '../frontend/src/core/escape.js';
+import { caCompareVersions } from '../frontend/src/core/photo.js';
 
 const cardPath = new URL('../custom_components/chatassistant/cards/chatassistant-card.js', import.meta.url);
 const src = fs.readFileSync(cardPath, 'utf8');
@@ -41,22 +45,11 @@ function extractFn(name) {
   throw new Error(`Unclosed ${name}`);
 }
 
-const sandbox = {
-  CA_ESCAPE_MAP: { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' },
-  CA_SNAPSHOT_PREFIX: '/api/chatassistant/snapshot/',
-  CA_DOORBELL_FALLBACK_MS: 15000,
-  CA_DOORBELL_GIVE_UP_MS: 25000,
-  URL,
-};
+// The messenger helpers are not modules yet
+const sandbox = { caEscape, URL };
 vm.createContext(sandbox);
 
 for (const name of [
-  'caEscape',
-  'caSafeImageSrc',
-  'caCompareVersions',
-  'caCleanPeerVersion',
-  'caDoorbellDelays',
-  'caQuietUntil',
   'caMsgSafeUrl',
   'caMsgLinkify',
   'caMsgFirstHttpUrl',
@@ -73,29 +66,29 @@ for (const name of [
 }
 
 test('caEscape handles HTML/script payloads, nullish values, and long texts', () => {
-  assert.equal(sandbox.caEscape(null), '');
-  assert.equal(sandbox.caEscape(undefined), '');
-  assert.equal(sandbox.caEscape(0), '0');
+  assert.equal(caEscape(null), '');
+  assert.equal(caEscape(undefined), '');
+  assert.equal(caEscape(0), '0');
   assert.equal(
-    sandbox.caEscape('<script>alert("x&y\'")</script>'),
+    caEscape('<script>alert("x&y\'")</script>'),
     '&lt;script&gt;alert(&quot;x&amp;y&#39;&quot;)&lt;/script&gt;'
   );
   const long = '<'.repeat(5000);
-  assert.equal(sandbox.caEscape(long).length, 20000);
+  assert.equal(caEscape(long).length, 20000);
 });
 
 test('caSafeImageSrc and caMsgSafeUrl allow safe schemes and reject dangerous URLs', () => {
-  assert.equal(sandbox.caSafeImageSrc('data:image/png;base64,AAAA='), 'data:image/png;base64,AAAA=');
-  assert.equal(sandbox.caSafeImageSrc('data:image/webp;base64,ABCD'), 'data:image/webp;base64,ABCD');
-  assert.equal(sandbox.caSafeImageSrc('blob:https://ha.local/123'), 'blob:https://ha.local/123');
+  assert.equal(caSafeImageSrc('data:image/png;base64,AAAA='), 'data:image/png;base64,AAAA=');
+  assert.equal(caSafeImageSrc('data:image/webp;base64,ABCD'), 'data:image/webp;base64,ABCD');
+  assert.equal(caSafeImageSrc('blob:https://ha.local/123'), 'blob:https://ha.local/123');
   assert.equal(
-    sandbox.caSafeImageSrc('/api/chatassistant/snapshot/cam_1.jpg?token=abc-1'),
+    caSafeImageSrc('/api/chatassistant/snapshot/cam_1.jpg?token=abc-1'),
     '/api/chatassistant/snapshot/cam_1.jpg?token=abc-1'
   );
-  assert.equal(sandbox.caSafeImageSrc('data:image/svg+xml;base64,PHN2Zz4='), '');
-  assert.equal(sandbox.caSafeImageSrc('javascript:alert(1)'), '');
-  assert.equal(sandbox.caSafeImageSrc('https://evil.example/a.png'), '');
-  assert.equal(sandbox.caSafeImageSrc(null), '');
+  assert.equal(caSafeImageSrc('data:image/svg+xml;base64,PHN2Zz4='), '');
+  assert.equal(caSafeImageSrc('javascript:alert(1)'), '');
+  assert.equal(caSafeImageSrc('https://evil.example/a.png'), '');
+  assert.equal(caSafeImageSrc(null), '');
 
   assert.equal(sandbox.caMsgSafeUrl('https://example.org/test'), 'https://example.org/test');
   assert.equal(sandbox.caMsgSafeUrl('http://localhost:8123'), 'http://localhost:8123');
@@ -169,22 +162,22 @@ test('caMsgSize, caMsgInitials, and caMsgFileIcon cover edge cases', () => {
 });
 
 test('caCompareVersions, caDoorbellDelays, and caQuietUntil cover boundaries', () => {
-  assert.equal(sandbox.caCompareVersions('2.76.0', '2.76.0'), 0);
-  assert.equal(sandbox.caCompareVersions('2.76.0-beta.1', '2.76.0'), -1);
-  assert.equal(sandbox.caCompareVersions('2.76.0', '2.76.0-beta.1'), 1);
-  assert.equal(sandbox.caCompareVersions('1.10.0', '1.2.0'), 1);
-  assert.equal(sandbox.caCompareVersions('', '0.0.1'), -1);
+  assert.equal(caCompareVersions('2.76.0', '2.76.0'), 0);
+  assert.equal(caCompareVersions('2.76.0-beta.1', '2.76.0'), -1);
+  assert.equal(caCompareVersions('2.76.0', '2.76.0-beta.1'), 1);
+  assert.equal(caCompareVersions('1.10.0', '1.2.0'), 1);
+  assert.equal(caCompareVersions('', '0.0.1'), -1);
 
-  assert.deepEqual(JSON.parse(JSON.stringify(sandbox.caDoorbellDelays(5))), { fallback: 6000, giveUp: 8000 });
-  assert.deepEqual(JSON.parse(JSON.stringify(sandbox.caDoorbellDelays(45))), { fallback: 15000, giveUp: 25000 });
-  assert.deepEqual(JSON.parse(JSON.stringify(sandbox.caDoorbellDelays(NaN))), { fallback: 15000, giveUp: 25000 });
+  assert.deepEqual(caDoorbellDelays(5), { fallback: 6000, giveUp: 8000 });
+  assert.deepEqual(caDoorbellDelays(45), { fallback: 15000, giveUp: 25000 });
+  assert.deepEqual(caDoorbellDelays(NaN), { fallback: 15000, giveUp: 25000 });
 
   const base = new Date(2026, 11, 14, 10, 0, 0, 0);
-  assert.equal(sandbox.caQuietUntil('1h', base), base.getTime() + 3600 * 1000);
-  assert.equal(sandbox.caQuietUntil('8h', base), base.getTime() + 8 * 3600 * 1000);
+  assert.equal(caQuietUntil('1h', base), base.getTime() + 3600 * 1000);
+  assert.equal(caQuietUntil('8h', base), base.getTime() + 8 * 3600 * 1000);
   const early = new Date(2026, 11, 14, 5, 30, 0, 0);
-  assert.equal(sandbox.caQuietUntil('morning', early), new Date(2026, 11, 14, 7, 0, 0, 0).getTime());
-  assert.equal(sandbox.caQuietUntil('morning', base), new Date(2026, 11, 15, 7, 0, 0, 0).getTime());
-  assert.equal(sandbox.caQuietUntil('always', base), null);
-  assert.equal(sandbox.caQuietUntil('unknown', base), null);
+  assert.equal(caQuietUntil('morning', early), new Date(2026, 11, 14, 7, 0, 0, 0).getTime());
+  assert.equal(caQuietUntil('morning', base), new Date(2026, 11, 15, 7, 0, 0, 0).getTime());
+  assert.equal(caQuietUntil('always', base), null);
+  assert.equal(caQuietUntil('unknown', base), null);
 });

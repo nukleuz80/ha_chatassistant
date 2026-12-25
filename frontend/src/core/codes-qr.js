@@ -1,6 +1,9 @@
+import { caT } from './i18n.js';
+import { caUiStyle } from '../ui/bytes.js';
+
 // Room codes are the only secret of a room: ~59 random bits from the
 // browser's crypto source, without look-alike characters
-function caRoomCode() {
+export function caRoomCode() {
   const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
   const bytes = new Uint8Array(12);
   crypto.getRandomValues(bytes);
@@ -8,7 +11,7 @@ function caRoomCode() {
   return `ca-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8)}`;
 }
 
-function caInviteCode(value) {
+export function caInviteCode(value) {
   let code = String(value || '').trim();
   if (/^https?:\/\//i.test(code)) {
     try {
@@ -19,7 +22,7 @@ function caInviteCode(value) {
   return /^CAF[12]\.[A-Za-z0-9_-]+$/.test(code) ? code : null;
 }
 
-function caScanQr(root) {
+export function caScanQr(root) {
   return new Promise((resolve) => {
     caUiStyle(root);
     const back = document.createElement('div');

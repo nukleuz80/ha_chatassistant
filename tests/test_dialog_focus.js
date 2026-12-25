@@ -3,16 +3,21 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const test = require("node:test");
+const { before, test } = require("node:test");
+const { pathToFileURL } = require("node:url");
 const vm = require("node:vm");
 
 const source = fs.readFileSync(
   path.join(__dirname, "../custom_components/chatassistant/cards/chatassistant-card.js"),
   "utf8",
 );
-const start = source.indexOf("function caDialog(");
-const end = source.indexOf("\n// A readable default name", start);
-assert.ok(start >= 0 && end > start);
+const load = (name) => import(pathToFileURL(path.join(__dirname, "../frontend/src", name)).href);
+const root = { querySelector: () => ({}), appendChild() {} };
+let caDialog;
+before(async () => {
+  (await load("core/i18n.js")).caSetLang({ language: "de" });
+  ({ caDialog } = await load("ui/dialogs.js"));
+});
 
 function makeDialog() {
   let focused;
@@ -38,15 +43,11 @@ function makeDialog() {
     addEventListener(type, handler) { handlers[type] = handler; },
     remove() {},
   };
-  const context = {
-    document: { createElement: () => back },
-    caUiStyle() {},
-    caEscape: String,
-    caT: (text, ...args) => text.replace(/\{(\d+)\}/g, (m, i) => String(args[i] ?? m)),
-  };
-  const caDialog = vm.runInNewContext(`(${source.slice(start, end)})`, context);
   return {
-    open: (options) => caDialog({ appendChild() {} }, options),
+    open(options) {
+      globalThis.document = { createElement: () => back };
+      return caDialog(root, options);
+    },
     focused: () => focused,
     html: () => back.innerHTML,
     dialog,

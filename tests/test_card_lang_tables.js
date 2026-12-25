@@ -4,23 +4,28 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 
 const source = fs.readFileSync(
   path.join(__dirname, '..', 'custom_components', 'chatassistant', 'cards', 'chatassistant-card.js'),
   'utf8',
 );
 
-function loadHelpers(browserLang) {
-  const start = source.indexOf('let caLangCode = ');
-  const end = source.indexOf('// Building an Intl.DateTimeFormat is slow');
-  const snippet = source.slice(start, end);
-  const fn = new Function('localStorage', 'navigator', 'caEnTexts',
-    `${snippet}; return { caTable, caK, caT, caSetLang };`);
-  return fn({ getItem: () => null }, { language: browserLang }, () => ({ Woche: 'Week', Klassisch: 'Classic' }));
+// The module reads the browser language once, when it is loaded
+async function loadHelpers(browserLang) {
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { language: browserLang }, configurable: true });
+  try {
+    const url = pathToFileURL(path.join(__dirname, '..', 'frontend', 'src', 'core', 'i18n.js'));
+    return await import(`${url}?lang=${browserLang}`);
+  } finally {
+    if (before) Object.defineProperty(globalThis, 'navigator', before);
+    else delete globalThis.navigator;
+  }
 }
 
-test('a table follows the language Home Assistant sets later', () => {
-  const h = loadHelpers('de-DE');
+test('a table follows the language Home Assistant sets later', async () => {
+  const h = await loadHelpers('de-DE');
   const periods = h.caTable([{ id: 'week', label: h.caK('Woche') }]);
   const rings = h.caTable({ classic: { name: h.caK('Klassisch'), play() {} } });
   assert.equal(periods[0].label, 'Woche');
@@ -32,8 +37,8 @@ test('a table follows the language Home Assistant sets later', () => {
   assert.equal(periods[0].label, 'Woche');
 });
 
-test('an English browser with German Home Assistant shows German', () => {
-  const h = loadHelpers('en-US');
+test('an English browser with German Home Assistant shows German', async () => {
+  const h = await loadHelpers('en-US');
   const t = h.caTable({ label: h.caK('Woche') });
   assert.equal(t.label, 'Week');
   h.caSetLang({ language: 'de' });

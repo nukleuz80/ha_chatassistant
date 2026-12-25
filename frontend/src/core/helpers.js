@@ -1,5 +1,8 @@
+import { caT } from './i18n.js';
+import { caDialog, caToast } from '../ui/dialogs.js';
+
 // Copy text; without a secure context (plain http) show it for copying by hand
-async function caCopy(root, text, what = caT('Text')) {
+export async function caCopy(root, text, what = caT('Text')) {
   try {
     if (!navigator.clipboard || !window.isSecureContext) throw new Error('no clipboard');
     await navigator.clipboard.writeText(text);
@@ -17,24 +20,24 @@ async function caCopy(root, text, what = caT('Text')) {
 
 // Why a call did not happen, in words instead of signaling codes
 // Same as CALL_RING_TIMEOUT in Home Assistant (const.py)
-const CA_ROOM_RING_TIMEOUT_MS = 45000;
+export const CA_ROOM_RING_TIMEOUT_MS = 45000;
 
 // Keep the wire prefix used by older cards and phone push replies.
-const CA_QUICK_REPLY_PREFIX = 'Schnellantwort: ';
+export const CA_QUICK_REPLY_PREFIX = 'Schnellantwort: ';
 
 function caQuickReplyBody(text) {
   const prefix = [CA_QUICK_REPLY_PREFIX, 'Quick reply: '].find((candidate) => text.startsWith(candidate));
   return prefix ? text.slice(prefix.length) : null;
 }
 
-function caChatDisplayText({ text, mid }) {
+export function caChatDisplayText({ text, mid }) {
   // Standard chat messages have an ID, even if they start with the same words.
   if (mid || typeof text !== 'string' || !text.startsWith('⚡ ')) return text;
   const reply = caQuickReplyBody(text.slice('⚡ '.length));
   return reply === null ? text : caT('⚡ Schnellantwort: {0}', reply);
 }
 
-function caRejectText(reason) {
+export function caRejectText(reason) {
   const texts = {
     declined: caT('Anruf abgelehnt.'),
     busy: caT('Besetzt – die Station telefoniert gerade.'),
@@ -49,7 +52,7 @@ function caRejectText(reason) {
 }
 
 // Shared by the card, messenger and bridge shadow roots.
-function caExperimentalBadge() {
+export function caExperimentalBadge() {
   return `<small style="display:inline-block;white-space:nowrap;font-size:0.7rem;font-weight:600;line-height:1.5;
     padding:0 6px;border-radius:1em;border:1px solid var(--warning-color);
     background:color-mix(in srgb,var(--warning-color) 14%,transparent)">${caT('Experimentell')}</small>`;

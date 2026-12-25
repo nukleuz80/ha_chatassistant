@@ -1,4 +1,10 @@
-function caToast(root, message, kind = 'info', timeout = 4500) {
+import { caFileMeter } from '../audio/voice-message.js';
+import { caCopyText } from '../core/chat-format.js';
+import { caEscape } from '../core/escape.js';
+import { caT } from '../core/i18n.js';
+import { CA_TOAST_ICONS, caUiStyle } from './bytes.js';
+
+export function caToast(root, message, kind = 'info', timeout = 4500) {
   if (root && root.host && typeof root.host._uiRoot === 'function') {
     root = root.host._uiRoot() || root;
   }
@@ -25,7 +31,7 @@ function caToast(root, message, kind = 'info', timeout = 4500) {
   return toast;
 }
 
-function caKeywordsHint() {
+export function caKeywordsHint() {
   return caT('Nur für dich, nicht für die anderen im Gespräch. Gespeichert nur auf diesem Gerät. Wenn du auswerten lässt, gehen sie an den gewählten KI-Assistenten; ist das ein Cloud-Dienst, verlassen sie das Haus.');
 }
 
@@ -33,7 +39,7 @@ function caKeywordsHint() {
  * Modal dialog. Resolves with true/false (confirm), the entered text or the
  * chosen value (prompt with input/options), or null when cancelled.
  */
-function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelText = caT('Abbrechen'),
+export function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelText = caT('Abbrechen'),
   danger = false, focusCancel = false, input = null, options = null, choices = null,
   pre = null, image = null, upload = null, wikiPage = null, content = null, onConfirm = null } = {}) {
   return new Promise((resolve) => {

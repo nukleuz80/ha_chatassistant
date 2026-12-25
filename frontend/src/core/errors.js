@@ -1,5 +1,11 @@
+import { caCopyText } from './chat-format.js';
+import { caT } from './i18n.js';
+import { CA_VERSION } from '../header.js';
+import { CA_CALL_MEDIA_MAX, CA_CALL_MEDIA_TYPES } from '../ui/bytes.js';
+import { caDialog, caToast } from '../ui/dialogs.js';
+
 /** Media a room partner sent: only playable types, sane size, base64 data. */
-function caCleanRoomMedia(media) {
+export function caCleanRoomMedia(media) {
   if (!media || typeof media !== 'object') return null;
   const mime = String(media.mime || '').toLowerCase();
   if (!CA_CALL_MEDIA_TYPES.includes(mime) || !['video', 'voice', 'audio'].includes(media.kind)) return null;
@@ -54,7 +60,7 @@ function caReportClient(ua) {
 }
 
 // Never copy a log record, transcript line or rendered text into the report.
-async function caErrorReport(root, hass) {
+export async function caErrorReport(root, hass) {
   if (!hass?.user?.is_admin) return;
   let data;
   try {
