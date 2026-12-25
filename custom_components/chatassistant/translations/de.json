@@ -364,6 +364,7 @@
     "ai_call_minutes": "Erstelle aus dem folgenden Gespräch ein Protokoll mit den Abschnitten Teilnehmer, Themen, Beschlüsse und offene Punkte.",
     "ai_call_translate": "Übersetze das folgende Gespräch vollständig ins Englische.",
     "ai_call_wrapper": "{task}\n\nAntworte nur mit dem Ergebnis, ohne Rückfragen.\n\nGesprächsprotokoll:\n{transcript}",
+    "ai_vocabulary": "Richtige Schreibweise von Namen und Begriffen:\n{terms}\nDie Mitschrift stammt aus einer Spracherkennung und kann solche Wörter falsch enthalten. Ist aus Klang und Zusammenhang klar, dass eines davon gemeint ist, verwende die Schreibweise aus der Liste. Ändere nur Wörter, die im Gespräch selbst als Name oder Fachbegriff stehen; gewöhnliche Wörter wie Farben, Berufe oder Verben bleiben, auch wenn sie einem Eintrag ähneln. Im Zweifel übernimm das Wort aus der Mitschrift. Erwähne die Liste nicht und nenne kein Wort daraus, das im Gespräch nicht vorkam.",
     "ai_part_note": "Das ist Abschnitt {part} von {total} eines langen Gesprächs. Werte nur diesen Abschnitt aus; die Ergebnisse aller Abschnitte werden danach zusammengeführt.",
     "ai_part_title": "Abschnitt {part} von {total}:",
     "ai_merge_note": "Das Gespräch war zu lang für eine Anfrage. Hier stehen statt der Mitschrift die Ergebnisse seiner Abschnitte in zeitlicher Reihenfolge. Führe sie zu einem einzigen Ergebnis zusammen, ohne die Abschnitte zu erwähnen. Spätere Abschnitte können frühere überholen.",
@@ -1081,13 +1082,15 @@
           "ai_summary_enabled": "Anrufe automatisch zusammenfassen",
           "brainstorm_auto_suggestions": "Nach dem Speichern von Gesprächen automatisch Brainstorm-Vorschläge suchen",
           "ai_prompt": "Anweisung für die Zusammenfassung",
+          "ai_vocabulary": "Namen und Begriffe",
           "back": "↩ Zurück"
         },
         "data_description": {
           "conversation_agent": "Wird im Protokoll-Dialog vorgewählt und für Zusammenfassungen genutzt. 🌍 Verlässt das Haus: Die Mitschrift geht an diesen Assistenten. Bei einem Cloud-Dienst (z. B. Google AI, OpenAI) landet sie dort; „Home Assistant“ bleibt lokal.",
           "ai_summary_enabled": "Nach einem Anruf mit Mitschrift schreibt der Assistent eine kurze Zusammenfassung. Ab Werk aus. 🌍 Verlässt das Haus: die ganze Mitschrift, wenn der Assistent ein Cloud-Dienst ist.",
           "brainstorm_auto_suggestions": "Bei Raum-Anrufen greift diese Option nicht, weil Home Assistant die Zustimmung der Gegenseite zur automatischen KI-Auswertung nicht prüfen kann. Sendet nach Zustimmung im Gespräch Titel, Sprecher, Zeitangaben und Gesprächs- oder Chattext mit Brainstorm-Kategorien und Namen aus Home Assistant an den gewählten KI-Assistenten. Bei einem Cloud-Assistenten werden diese Angaben an den Anbieter gesendet. Push-Nachrichten an ausgewählte Handys Beteiligter enthalten die Anzahl der Vorschläge. Die Übernahme erfordert den Brainstorm-Datenschutzmodus und eine private Kategorie ohne Synchronisierung.",
-          "ai_prompt": "Was der Assistent mit der Mitschrift eines Anrufs tun soll."
+          "ai_prompt": "Was der Assistent mit der Mitschrift eines Anrufs tun soll.",
+          "ai_vocabulary": "Wörter, die die Spracherkennung oft falsch versteht, z. B. Familiennamen, Firmen oder Straßen. Die KI schreibt sie in Zusammenfassung, Protokoll-Auswertung, Brainstorm-Vorschlägen und Wochenrückblick richtig. Die gespeicherte Mitschrift bleibt unverändert. Höchstens {max_terms} Einträge mit je {max_length} Zeichen. 🌍 Verlässt das Haus: die ganze Liste bei jeder Auswertung, wenn der Assistent ein Cloud-Dienst ist."
         }
       },
       "telegram": {
@@ -1516,6 +1519,7 @@
       "brainstorm_privacy_required": "Aktiviere den Datenschutzmodus in Brainstorm, um die automatische Suche einzuschalten.",
       "brainstorm_required": "Installiere Brainstorm, um die automatische Suche einzuschalten.",
       "ai_analysis_agent_required": "Wähle einen unterstützten KI-Assistenten mit deaktivierter Home-Assistant-Steuerung und deaktivierten Anbieterwerkzeugen.",
+      "ai_vocabulary_too_long": "Höchstens {max_terms} Einträge mit je {max_length} Zeichen.",
       "weekly_review_agent_required": "Wähle einen unterstützten KI-Assistenten mit deaktivierter Home-Assistant-Steuerung und deaktivierten Anbieterwerkzeugen.",
       "telegram_invalid_api": "API-ID oder API-Hash ungültig.",
       "telegram_invalid_phone": "Telefonnummer ungültig – bitte mit + und Ländervorwahl.",

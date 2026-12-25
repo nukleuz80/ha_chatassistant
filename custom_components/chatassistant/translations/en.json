@@ -364,6 +364,7 @@
     "ai_call_minutes": "Write minutes of the following conversation with the sections participants, topics, decisions and open points.",
     "ai_call_translate": "Translate the following conversation completely into English.",
     "ai_call_wrapper": "{task}\n\nReply with the result only and ask no questions.\n\nTranscript:\n{transcript}",
+    "ai_vocabulary": "Correct spelling of names and terms:\n{terms}\nThe transcript comes from speech recognition and may contain such words misspelled. If sound and context make clear that one of them is meant, use the spelling from the list. Only change words that are used as a name or technical term in the conversation; ordinary words such as colours, jobs or verbs stay, even if they resemble an entry. When in doubt, keep the word from the transcript. Do not mention the list and do not name any word from it that did not come up in the conversation.",
     "ai_part_note": "This is part {part} of {total} of a long conversation. Evaluate only this part; the results of all parts are merged afterwards.",
     "ai_part_title": "Part {part} of {total}:",
     "ai_merge_note": "The conversation was too long for one request. Instead of the transcript, here are the results of its parts in chronological order. Merge them into a single result without mentioning the parts. Later parts can supersede earlier ones.",
@@ -1081,13 +1082,15 @@
           "ai_summary_enabled": "Summarise calls automatically",
           "brainstorm_auto_suggestions": "Find Brainstorm suggestions automatically after saving conversations",
           "ai_prompt": "Instruction for the summary",
+          "ai_vocabulary": "Names and terms",
           "back": "↩ Back"
         },
         "data_description": {
           "conversation_agent": "Preselected in the transcript dialog and used for summaries. 🌍 Leaves your home: the transcript goes to this assistant. With a cloud service (e.g. Google AI, OpenAI) it ends up there; “Home Assistant” stays local.",
           "ai_summary_enabled": "After a call with a transcript the assistant writes a short summary. Off by default. 🌍 Leaves your home: the whole transcript, if the assistant is a cloud service.",
           "brainstorm_auto_suggestions": "Room calls are excluded because Home Assistant cannot verify that the other party consents to automatic AI analysis. With consent during the call, sends the title, speakers, timestamps, and conversation or chat text to the selected AI assistant along with Brainstorm categories and names from Home Assistant. For a cloud assistant, the provider receives these details. Push notifications to participants’ selected phones include the suggestion count. Importing suggestions requires Brainstorm privacy mode and a private category without synchronization.",
-          "ai_prompt": "What the assistant should do with a call transcript."
+          "ai_prompt": "What the assistant should do with a call transcript.",
+          "ai_vocabulary": "Words that speech recognition often gets wrong, such as family names, companies or streets. The AI spells them correctly in summaries, transcript evaluations, Brainstorm suggestions and the weekly review. The saved transcript stays unchanged. Up to {max_terms} entries of {max_length} characters each. 🌍 Leaves your home: the whole list with every evaluation, if the assistant is a cloud service."
         }
       },
       "telegram": {
@@ -1516,6 +1519,7 @@
       "brainstorm_privacy_required": "Enable Brainstorm privacy mode to turn on automatic suggestions.",
       "brainstorm_required": "Install Brainstorm to enable automatic suggestions.",
       "ai_analysis_agent_required": "Select a supported AI assistant with Home Assistant control and provider tools turned off.",
+      "ai_vocabulary_too_long": "Up to {max_terms} entries of {max_length} characters each.",
       "weekly_review_agent_required": "Select a supported AI assistant with Home Assistant control and provider tools turned off.",
       "telegram_invalid_api": "Invalid API ID or API hash.",
       "telegram_invalid_phone": "Invalid phone number – use + and the country code.",

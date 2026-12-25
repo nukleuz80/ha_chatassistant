@@ -77,6 +77,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
    * Bei Nutzung lokaler Engines (z. B. **Whisper**, **Ollama**) verlassen keine Sprach- oder Textdaten das Heimnetz.
    * Bei Auswahl Cloud-basierter Assistenten (z. B. Home Assistant Cloud STT, Google AI, OpenAI) werden Audio bzw. Transkripte an den jeweiligen Anbieter übermittelt.
    * Lange Protokolle gehen in mehreren Anfragen an den gewählten Assistenten, je Auswertung bis zu etwa 200.000 Zeichen.
+   * Einträge unter **Namen und Begriffe** gehen bei jeder Auswertung vollständig an den gewählten Assistenten.
    * Der autonome Türassistent sendet Sprache und Antworten an die gewählte Assist-Pipeline. Es gelten dieselben Regeln für lokale und Cloud-Dienste.
    * Der Telefon-Türsteher sendet das nach dem Ton Gesprochene an die gewählte Assist-Pipeline. Laufen nicht alle Teile nachweislich lokal, weist die Ansage auf den Online-Dienst hin.
 5. **Benachrichtigungen & Echo-Ansagen:**

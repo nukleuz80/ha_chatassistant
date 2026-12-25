@@ -96,6 +96,7 @@ CONF_SIDEBAR_PANEL = "sidebar_panel"
 CONF_AUTO_REGISTER = "auto_register"
 CONF_GLOBAL_REACHABILITY = "global_reachability"
 CONF_AI_PROMPT = "ai_prompt"
+CONF_AI_VOCABULARY = "ai_vocabulary"
 # Default up to v2.11.50, written only for door visitors; treated as the default
 LEGACY_AI_PROMPT = "Fasse die folgende Nachricht/das Gespräch des Besuchers an der Haustür-Gegensprechanlage prägnant in 1-2 Sätzen zusammen:\n\n{transcript}"
 

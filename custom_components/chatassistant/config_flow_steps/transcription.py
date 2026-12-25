@@ -38,6 +38,7 @@ from ..const import (
     CALL_TRANSCRIPTION_MODES,
     CONF_AI_PROMPT,
     CONF_AI_SUMMARY_ENABLED,
+    CONF_AI_VOCABULARY,
     CONF_ANONYMIZE_NOTIFICATIONS,
     CONF_ARCHIVE_ENABLED,
     CONF_ARCHIVE_RETENTION_DAYS,
@@ -76,6 +77,7 @@ from ..const import (
     ICE_PRIVACY_NO_GOOGLE,
 )
 from ..texts import preset
+from ..vocabulary import MAX_TERM_LENGTH, MAX_TERMS, clean_terms, terms_fit
 from ..weekly_review import (
     CONF_WEEKLY_REVIEW_AGENT,
     CONF_WEEKLY_REVIEW_DAY,
@@ -247,6 +249,11 @@ class TranscriptionOptionsMixin(_OptionsBase):
             self._read_form(user_input)
             agent = user_input.get(CONF_CONVERSATION_AGENT) or ""
             auto = bool(user_input.get(auto_key))
+            # A cleared field is missing from the form, which means no terms
+            terms = clean_terms(user_input.get(CONF_AI_VOCABULARY))
+            user_input[CONF_AI_VOCABULARY] = terms
+            if not terms_fit(terms):
+                errors[CONF_AI_VOCABULARY] = "ai_vocabulary_too_long"
             if (agent or user_input[CONF_AI_SUMMARY_ENABLED] or auto) and (
                 agent not in choices
             ):
@@ -292,9 +299,23 @@ class TranscriptionOptionsMixin(_OptionsBase):
                         self.hass, "default_ai_prompt", current.get(CONF_AI_PROMPT)
                     ),
                 ): TextSelector(TextSelectorConfig(multiline=True)),
+                vol.Optional(
+                    CONF_AI_VOCABULARY,
+                    description={
+                        "suggested_value": clean_terms(current.get(CONF_AI_VOCABULARY))
+                    },
+                ): TextSelector(TextSelectorConfig(multiple=True)),
             }
         )
-        return self.async_show_form(step_id="ai", data_schema=schema, errors=errors)
+        return self.async_show_form(
+            step_id="ai",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={
+                "max_terms": str(MAX_TERMS),
+                "max_length": str(MAX_TERM_LENGTH),
+            },
+        )
 
     async def async_step_weekly_review(
         self, user_input: dict[str, Any] | None = None
