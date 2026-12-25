@@ -72,11 +72,13 @@ def test_all_platform_entities_inherit_shared_base() -> None:
     ]
     for ent in samples:
         assert ent.has_entity_name is True
-        info = ent.device_info
-        assert info["identifiers"] == {(DOMAIN, "e1")}
-        assert info["name"] == "ChatAssistant Hub"
-        assert info["manufacturer"] == "Home Assistant Community"
-        assert info["model"] == "ChatAssistant E2EE Intercom"
+        assert ent.device_info == dr.DeviceInfo(
+            identifiers={(DOMAIN, "e1")},
+            name="ChatAssistant Hub",
+            manufacturer="Home Assistant Community",
+            model="ChatAssistant E2EE Intercom",
+            sw_version=None,
+        )
 
 
 async def test_entity_ids_and_unique_ids_unchanged_after_base_refactor(
