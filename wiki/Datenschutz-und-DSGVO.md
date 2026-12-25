@@ -12,7 +12,7 @@ Alle Details zur **DSGVO-Datenschutzrichtlinie**, zur technischen **URL-Verschle
 | Funktion | Was das Haus verlässt | Ab Werk |
 |---|---|---|
 | Verbindungsaufbau (STUN) | Deine öffentliche IP-Adresse an Cloudflare (bei „Alle“ auch an Google) | an, abschaltbar unter Datenschutz |
-| KI-Zusammenfassung, Brainstorm-Vorschläge und Wochenrückblick | Protokolltext und bei Vorschlägen Metadaten wie Namen und Kategorien gehen an deinen KI-Assistenten, wenn er ein Cloud-Dienst ist | aus |
+| KI-Zusammenfassung, Brainstorm-Vorschläge und Wochenrückblick | Protokolltext, deine Liste **Namen und Begriffe**, deine eigenen Stichworte zum Protokoll und bei Vorschlägen Metadaten wie Namen und Kategorien gehen an deinen KI-Assistenten, bei einem Cloud-Dienst also nach außen | aus |
 | Untertitel „Automatisch“ / „Browser“ | Mikrofonton kann an einen Spracherkennungsdienst gehen. Der Anbieter hängt vom Browser ab. | aus („Nur Home Assistant“) |
 | Spracherkennung / Vorlesen über Home Assistant Cloud | Audio bzw. Text an Nabu Casa (Whisper und Piper bleiben lokal) | abhängig von der gewählten Engine und möglichen Ersatzdiensten |
 | Push aufs Handy | Anrufer- und Gerätename über den eingerichteten Benachrichtigungsdienst | aus |
@@ -23,6 +23,7 @@ Alle Details zur **DSGVO-Datenschutzrichtlinie**, zur technischen **URL-Verschle
 | Klassischer KI-Türassistent | Sprache und Antworten bleiben bei lokaler Einrichtung im Haus. Freigegebene Telegram-Chats erhalten die Mitschrift und optional ein Foto. Push und Echo können die Besuchsart weitergeben. | aus |
 | Autonomer Türassistent | Sprache und Antworten gehen an die gewählte Assist-Pipeline, bei Cloud-Diensten also nach außen. Handy-Push enthält das Gesagte, bei bekannten Gesichtern die Anrede und nach ausdrücklicher Zustimmung eine hinterlassene Nachricht. | aus |
 | QR-Klingel | Deine Home-Assistant-Adresse steht im QR-Code. Besucher können nach dem Annehmen die IP-Adresse der Station sehen, mit eigenem TURN-Server nur dessen Adresse. Handy-Push enthält den Text hinterlassener Nachrichten. | aus |
+| Telefon-Türsteher | Was unbekannte Anrufer nach dem Ton sagen, geht an die gewählte Assist-Pipeline, bei Cloud-Diensten also nach außen. Handy-Push enthält die Zusammenfassung. | aus |
 | Xplora-Uhr | Nachrichten, Medien und synchronisierte Änderungen an Xplora | nur bei Nutzung |
 | Lesebestätigungen und Tippstatus | Ob du gelesen hast oder gerade schreibst | aus |
 | Raum-Code | Raum-Code, Name, IP-Adresse, die geöffnete Home-Assistant-Adresse, Schnellantworten und ggf. Untertitel an 0.peerjs.com. Dein Gegenüber kann deine IP-Adresse erfahren. | nur bei Nutzung |

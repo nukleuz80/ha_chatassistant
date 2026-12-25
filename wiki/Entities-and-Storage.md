@@ -37,6 +37,14 @@ call sensors directly. You can leave the page open without refreshing it.
 | `binary_sensor.chatassistant_hub_call_ringing`<br>`binary_sensor.chatassistant_hub_anruf_klingelt` | – | `on` while any station is ringing. Attribute: `ringing_stations`. |
 | `binary_sensor.chatassistant_hub_landline_connected`<br>`binary_sensor.chatassistant_hub_festnetz_verbunden` | `connectivity` | `on` when the phone app is connected and at least one SIP line is registered (`unavailable` when landline is disabled). Attributes: `app_connected`, `registered`, `fritz_reachable`, `fritz_error`, `lines`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`. |
 | `binary_sensor.chatassistant_hub_<name>_online` | `connectivity` | One per HA friend; checked every 5 min. Attributes: `last_seen`, `last_talked`, `in_call`, `shared`. **Personal friends start disabled** and can be enabled under *Settings → Entities*. Room friends have no online sensor. |
+| `binary_sensor.chatassistant_hub_baby_monitor_active`<br>`binary_sensor.chatassistant_hub_babyphone_aktiv` | `running` | Disabled by default. `on` while at least one [baby monitor](Baby-Monitor) is listening. With the baby monitor app as the source: `listening`, `stream_error`. |
+| `binary_sensor.chatassistant_hub_baby_monitor_detected_noise`<br>`binary_sensor.chatassistant_hub_babyphone_hat_ein_gerausch_erkannt` | `sound` | Disabled by default. `on` when a sound is detected. Attribute: `source`. |
+| `binary_sensor.chatassistant_hub_baby_detected`<br>`binary_sensor.chatassistant_hub_baby_erkannt` | `sound` | Crying detected, then `on` for about 5 seconds. Attributes of all sound sensors: `source`, `score`, `duration`. [Choose sounds](Baby-Monitor#choose-sounds) |
+| `binary_sensor.chatassistant_hub_dog_detected`<br>`binary_sensor.chatassistant_hub_hund_erkannt` | `sound` | Dog detected |
+| `binary_sensor.chatassistant_hub_cat_detected`<br>`binary_sensor.chatassistant_hub_katze_erkannt` | `sound` | Cat detected |
+| `binary_sensor.chatassistant_hub_mouse_detected`<br>`binary_sensor.chatassistant_hub_maus_erkannt` | `sound` | Mouse detected |
+| `binary_sensor.chatassistant_hub_alarm_detected`<br>`binary_sensor.chatassistant_hub_alarm_erkannt` | `sound` | Smoke or other alarm detected |
+| `binary_sensor.chatassistant_hub_custom_sound_detected`<br>`binary_sensor.chatassistant_hub_eigenes_gerausch_erkannt` | `sound` | Your own trained sound detected |
 
 ## Switches
 
