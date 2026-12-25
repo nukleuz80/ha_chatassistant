@@ -1,7 +1,13 @@
+import { caCleanRoomMedia } from '../core/errors.js';
+import { caT } from '../core/i18n.js';
+import { safeGetStorage, safeSetStorage } from '../core/storage.js';
+import { CA_FEATURES, CA_MIN_PROTOCOL, CA_PROTOCOL, caCleanPeerVersion } from '../core/version.js';
+import { CA_VERSION } from '../header.js';
+
 // ==========================================
 // 2b. RoomSignalingClient (Anonymous P2P Broker via WSS)
 // ==========================================
-class RoomSignalingClient {
+export class RoomSignalingClient {
   static CHUNK = 12000;
 
   constructor(roomId, myName, onEvent, publicKey = null) {

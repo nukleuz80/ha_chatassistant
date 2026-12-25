@@ -2,7 +2,7 @@
 
 Stand: 25.12.2026, gemessen an der Karte von beta mit 37 439 Zeilen. Gehört zu `PLAN_marktreife_messenger.md`, Abschnitt 5. Die erste Fassung vom 07.12.2026 kannte Babyphone und Klingelseite noch nicht.
 
-Der Umbau läuft auf dem Zweig `umbau/karte`. **Die Schritte 1 bis 3 sind gebaut:** Die Karte liegt in 132 Quelldateien unter `frontend/src/`, 32 davon sind echte Module. Die Arbeitsweise beschreibt [CARD_SOURCES.md](CARD_SOURCES.md).
+Der Umbau läuft auf dem Zweig `umbau/karte`. **Die Schritte 1 bis 4 sind gebaut:** Die Karte liegt in 134 Quelldateien unter `frontend/src/`, 42 davon sind echte Module. Die Arbeitsweise beschreibt [CARD_SOURCES.md](CARD_SOURCES.md).
 
 ## 1. Warum
 
@@ -28,19 +28,19 @@ Die Teile stehen in `frontend/src/parts.txt` in der Reihenfolge, in der sie zusa
 | `ui/` | 513 | 3 | gemeinsame Styles, Bytes und Base64, Toast und Dialoge |
 | `crypto/` | 167 | 1 | Verschlüsselung im Anruf-Chat |
 | `audio/` | 542 | 5 | Sprachnachricht, Klingeltöne, Gerätewahl mit Mikrofontest, Mikrofonzugriff, Wiedergabe-Sitzung |
-| `signaling/` | 718 | 2 | Signalisierung über HA und für Räume |
-| `webrtc/` | 1 627 | 3 | Gesichtseffekte, Bildschirm teilen, Verbindungen |
-| `transcription/` | 1 018 | 4 | Zustimmung, Spracherkennung, Festnetz-Mitschrift |
+| `signaling/` | 728 | 2 | Signalisierung über HA und für Räume |
+| `webrtc/` | 1 644 | 4 | Gesichtseffekte, Bildschirm teilen, Verbindungen, Wartezeiten beim Netzwechsel |
+| `transcription/` | 1 030 | 4 | Zustimmung, Spracherkennung, Festnetz-Mitschrift |
 | `overlay/` | 468 | 1 | Chat im Anruf |
 | `phone/` | 532 | 1 | Festnetz-Client |
 | `runtime/` | 2 632 | 6 | gemeinsamer Zustand, Browser-Tabs, Hintergrund-Runtime, Dock mit Klingelbild, Start auf allen Seiten |
 | `camera/` | 724 | 2 | Kamerabild, Player |
 | `babyphone/` | 4 365 | 17 | Erkennung, Nachtbild, Einschlafmusik, Kinderzimmer, Zoom, Fernsteuerung. `CaBabyphone` selbst in `controller`, `panel`, `menu`, `sender`, `viewer` |
 | `card/` | 13 084 | 34 | `ChatAssistantCard` nach Bereichen, von `lifecycle` bis `versions` |
-| `messenger/` | 7 200 | 29 | Formate, Vorlesen, `ChatAssistantMessenger` nach Bereichen, Familiengruppe |
+| `messenger/` | 7 196 | 30 | Formate, Vorlesen, `ChatAssistantMessenger` nach Bereichen, Familiengruppe |
 | `register.js`, `panel.js` | 79 | 2 | Elemente anmelden, Seitenleisten-Panel |
 
-**Module sind bisher:** `header.js`, `core/`, `ui/`, `crypto/`, `audio/` und `runtime/frontend-hass.js`. Die Zeilenzahlen enthalten deren `import`-Zeilen.
+**Module sind bisher:** `header.js`, `core/`, `ui/`, `crypto/`, `audio/`, `signaling/`, `webrtc/`, `transcription/` und `runtime/frontend-hass.js`. Die Zeilenzahlen enthalten deren `import`-Zeilen.
 
 **Was sich nicht so einfach umstellen lässt:** Drei Klassen sind über mehrere Dateien geschnitten (`card/`, `messenger/`, die fünf genannten Babyphone-Dateien). Eine solche Datei enthält nur Methoden und ist allein kein gültiges JavaScript. Das löst erst Abschnitt 4.
 
@@ -116,7 +116,7 @@ Zuerst die Teile ohne Abhängigkeiten, zuletzt die Karte selbst. Jede Zeile ist 
 | 1 | Quelldateien, Skript, Gleichstand-Test ✅ | klein |
 | 2 | Skript versteht `import`/`export`, Test für fehlende Importe; als Erstes `core/i18n`, `core/i18n-en`, `core/version`, `core/statistics`, dazu `core/escape` und `core/escape-map`, weil `core/version` sie braucht ✅ | klein |
 | 3 | übriges `core/`, `ui/`, `crypto/`, `audio/`, dazu `header.js` und `runtime/frontend-hass.js`, weil andere Module sie brauchen; sechs Tests importieren jetzt direkt ✅ | klein |
-| 4 | `transcription/`, `signaling/`, `webrtc/` | mittel |
+| 4 | `transcription/`, `signaling/`, `webrtc/` ✅ | mittel |
 | 5 | `phone/`, `overlay/`, `camera/`, `runtime/` | mittel |
 | 6 | `babyphone/`: erst Musik, Nachtbild, Erkennung und Zoom, dann `CaBabyphone` mit `caMixin` | mittel |
 | 7 | `messenger/`: erst Formate und Vorlesen, dann die Klasse je Bereich | mittel |
@@ -125,7 +125,7 @@ Zuerst die Teile ohne Abhängigkeiten, zuletzt die Karte selbst. Jede Zeile ist 
 | 10 | CSS aus `card/render.js` und `messenger/shell.js` in eigene Dateien, `card/update-view.js` je Ansicht teilen | mittel |
 | 11 | Backend: Rest von E1e und E1g | mittel |
 
-Die Schritte 4 bis 6 und 9 brauchen je einen Gerätetest durch Jan: Anruf zwischen zwei Geräten, Festnetz, Konferenz, Babyphone.
+Solange die gebaute Karte Byte für Byte gleich bleibt, braucht ein Schritt keinen eigenen Gerätetest. Vor 1.3.0 testet Jan gesammelt: Anruf zwischen zwei Geräten, Festnetz, Konferenz, Babyphone.
 
 ## 8. Risiken und Gegenmittel
 

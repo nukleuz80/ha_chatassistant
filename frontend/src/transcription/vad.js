@@ -1,8 +1,8 @@
 const CA_STT_RATE = 16000;
-const CA_STT_FRAME = 320; // 20 ms at 16 kHz
+export const CA_STT_FRAME = 320; // 20 ms at 16 kHz
 
 // Streaming downsampler (box filter + fractional step): good enough for speech
-class CaResampler {
+export class CaResampler {
   constructor(inRate, outRate = CA_STT_RATE) {
     this.ratio = inRate / outRate;
     this._rest = new Float32Array(0);
@@ -41,7 +41,7 @@ class CaResampler {
 // so it follows a fan or TV switched on mid-call, yet stays put while talking.
 // feed() returns events: {type:'start', frames:[…pre-roll]}, {type:'frame',
 // frame}, {type:'end', reason:'silence'|'max'}.
-class CaVad {
+export class CaVad {
   constructor(opts = {}) {
     this.startFrames = opts.startFrames || 4; // 80 ms of speech to start
     this.hangFrames = opts.hangFrames || 40; // 800 ms of silence to end
@@ -115,7 +115,7 @@ class CaVad {
   }
 }
 
-function caFloatToPcm16(frames) {
+export function caFloatToPcm16(frames) {
   let len = 0;
   for (const f of frames) len += f.length;
   const out = new Int16Array(len);

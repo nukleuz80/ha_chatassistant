@@ -1,7 +1,11 @@
+import { caAdoptStation, caCanAdopt } from '../core/station.js';
+import { CA_PROTOCOL } from '../core/version.js';
+import { CA_VERSION } from '../header.js';
+
 // ==========================================
 // 2. SignalingClient Module
 // ==========================================
-class SignalingClient {
+export class SignalingClient {
   constructor(hass, stationId, stationName, onEvent, dnd = false, hasActiveSession = null, publicKey = null) {
     this._hass = hass;
     this._stationId = stationId;

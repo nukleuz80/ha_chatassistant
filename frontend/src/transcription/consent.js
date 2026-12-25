@@ -1,7 +1,10 @@
+import { caEscape } from '../core/escape.js';
+import { caT } from '../core/i18n.js';
+
 // ==========================================
 // 4. ConsentDialog Module
 // ==========================================
-class ConsentDialog {
+export class ConsentDialog {
   static visitorReplies() {
     return [
       {
