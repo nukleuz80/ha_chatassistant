@@ -470,7 +470,7 @@ Fires when a new incoming watch message is detected. Fields are `device_id`, `di
 
 ### `chatassistant_messenger_call`
 
-Fires when a WhatsApp, Telegram or Signal call starts ringing and when it ends. Fields are `state` (`ringing` or `ended`), `module`, `chat_id`, `name`, `video` and `group`. `ended` follows after 60 seconds at the latest, even if the service does not report the end.
+Fires when a WhatsApp, Telegram or Signal call starts ringing and when it ends. Fields are `state` (`ringing` or `ended`), `module`, `chat_id`, `name`, `video` and `group`. `name` is empty if WhatsApp only provides an internal ID instead of the number. `ended` follows after 60 seconds at the latest, even if the service does not report the end.
 
 ### `chatassistant_incoming_message` (incoming)
 

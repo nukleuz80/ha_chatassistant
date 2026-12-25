@@ -24,7 +24,8 @@ from homeassistant.auth.const import GROUP_ID_USER
 from homeassistant.components.frontend.storage import async_user_store
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult, FlowResultType
-from homeassistant.setup import async_setup_component
+from homeassistant.loader import async_get_integration
+from homeassistant.setup import async_process_deps_reqs, async_setup_component
 
 
 def test_options_flow_mixins_present() -> None:
@@ -261,11 +262,17 @@ async def test_options_menu_account_language(
     if account is not None:
         store = await async_user_store(hass, hass_admin_user.id)
         await store.async_set_item("language", {"language": account})
+    # Opening the flow sets these up; their pages have to exist before the server runs.
+    integration = await async_get_integration(hass, DOMAIN)
+    await async_process_deps_reqs(hass, {}, integration)
+    await hass.async_block_till_done()
+    components = set(hass.config.components)
     client = await hass_client()
     response = await client.post(
         "/api/config/config_entries/options/flow", json={"handler": entry.entry_id}
     )
     assert response.status == 200
+    assert set(hass.config.components) == components
     status = (await response.json())["description_placeholders"]
     assert status["house"] == house
     assert status["notifications"] == empty

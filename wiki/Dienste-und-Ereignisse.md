@@ -470,7 +470,7 @@ Wird ausgelöst, wenn eine neue Nachricht von der Uhr erkannt wurde. Felder sind
 
 ### `chatassistant_messenger_call`
 
-Wird ausgelöst, wenn ein Anruf über WhatsApp, Telegram oder Signal klingelt und wenn er endet. Felder sind `state` (`ringing` oder `ended`), `module`, `chat_id`, `name`, `video` und `group`. Spätestens nach 60 Sekunden folgt `ended`, auch wenn der Dienst das Ende nicht meldet.
+Wird ausgelöst, wenn ein Anruf über WhatsApp, Telegram oder Signal klingelt und wenn er endet. Felder sind `state` (`ringing` oder `ended`), `module`, `chat_id`, `name`, `video` und `group`. `name` ist leer, wenn WhatsApp statt der Nummer nur eine interne Kennung liefert. Spätestens nach 60 Sekunden folgt `ended`, auch wenn der Dienst das Ende nicht meldet.
 
 ### `chatassistant_incoming_message` (eingehend)
 
