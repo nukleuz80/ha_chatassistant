@@ -136,7 +136,7 @@ Tippe auf den Chatnamen, um die **Chat-Info** zu öffnen. Je nach Rechten kannst
 
 Die Karte zeigt an, wie viele Nachrichten gelöscht oder weitergeleitet wurden. Bei Teilerfolg bleiben nur die Nachrichten ausgewählt, bei denen die Aktion fehlgeschlagen ist.
 
-**Mitglieds-Tags.** Öffne über den Chatnamen die **Chat-Info → Mitglieder**. Wenn du als Home-Assistant-Admin die Gruppe verwalten darfst und der Dienst Tags unterstützt, wähle **Mitglieds-Tag bearbeiten**. Gib bis zu 32 Zeichen ein und tippe auf **Speichern**. Zum Entfernen speichere das leere Feld. Bei Telegram sind diese Titel Admins in Supergruppen und Kanälen vorbehalten.
+**Mitglieds-Tags.** Öffne über den Chatnamen die **Chat-Info → Mitglieder**. Wenn du als Home-Assistant-Admin die Gruppe verwalten darfst und der Dienst Tags unterstützt, wähle **Mitglieds-Tag bearbeiten**. Gib bis zu 32 Zeichen ein und tippe auf **Speichern**. Zum Entfernen speichere das leere Feld. Bei Telegram sind diese Titel Admins in Supergruppen und Kanälen vorbehalten. In WhatsApp setzt jedes Mitglied nur seinen eigenen Tag (2 bis 30 Zeichen), dafür brauchst du keine Adminrechte in der Gruppe.
 
 | Modul | Reaktionen | Eigene Nachricht bearbeiten / für alle löschen | Weiterleiten | Gruppenverwaltung | Umfragen |
 | --- | --- | --- | --- | --- | --- |

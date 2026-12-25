@@ -20,7 +20,6 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from ..const import MESSENGER_MEDIA_MAX_BYTES
 from .base import (
-    DISAPPEARING_TIMER_SECONDS,
     STATUS_CONNECTED,
     STATUS_ERROR,
     STATUS_PAIRING,
@@ -28,7 +27,6 @@ from .base import (
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
     ContactCard,
-    DisappearingUnsupportedError,
     GroupManagementUnsupportedError,
     MemberTagUnsupportedError,
     MessageDeleteNotAllowed,
@@ -310,10 +308,10 @@ class WahaWhatsAppModule(MessengerModule):
     key = KEY
     name = "WhatsApp"
     capabilities = frozenset(
-        {"contact_send", "delete_for_all", "disappearing", "edit", "forward",
+        {"contact_send", "delete_for_all", "edit", "forward",
          "group_create", "location", "media_send", "member_tags", "mentions",
          "presence", "reactions", "read_receipts", "sticker_send", "typing",
-         "view_once", "voice_send"}
+         "voice_send"}
     )
 
     def __init__(
@@ -1251,6 +1249,7 @@ class WahaWhatsAppModule(MessengerModule):
                 if isinstance(raw_parts, list):
                     members: list[dict[str, Any]] = []
                     is_self_admin = False
+                    tags = await self._member_tags(chat_id)
                     for row in raw_parts:
                         if not isinstance(row, dict):
                             continue
@@ -1262,7 +1261,8 @@ class WahaWhatsAppModule(MessengerModule):
                             or row.get("isSuperAdmin")
                             or row.get("admin")
                         )
-                        if _reactor_id(jid) in self._own_jids and is_adm:
+                        own = _reactor_id(jid) in self._own_jids
+                        if own and is_adm:
                             is_self_admin = True
                         pname = str(
                             row.get("name")
@@ -1273,9 +1273,9 @@ class WahaWhatsAppModule(MessengerModule):
                         member: dict[str, Any] = {"id": jid, "name": pname}
                         if is_adm:
                             member["admin"] = True
-                        tag = str(
-                            row.get("tag") or row.get("label") or row.get("memberTag") or ""
-                        ).strip()[:32]
+                        if own:
+                            member["self"] = True
+                        tag = str(row.get("tag") or tags.get(jid) or "").strip()[:32]
                         if tag:
                             member["tag"] = tag
                         members.append(member)
@@ -1295,29 +1295,6 @@ class WahaWhatsAppModule(MessengerModule):
         if _chat_kind(chat_id) != "group":
             raise GroupManagementUnsupportedError("WhatsApp group required")
         return f"/api/{self._session}/groups/{quote(chat_id, safe='')}"
-
-    async def async_set_chat_timer(
-        self, chat_id: str, seconds: int
-    ) -> dict[str, Any]:
-        """Set or disable disappearing messages timer via WAHA."""
-        self._require_connected()
-        if _skip_chat(chat_id) or _chat_kind(chat_id) == "channel":
-            raise DisappearingUnsupportedError(
-                "Disappearing messages are not supported for this chat"
-            )
-        if seconds not in DISAPPEARING_TIMER_SECONDS:
-            raise messenger_action_error("messenger_disappearing_invalid")
-        try:
-            await self._client.request(
-                "PUT",
-                f"/api/{self._s}/chats/{self._chat_path(chat_id)}/disappearing",
-                json_body={"duration": seconds},
-            )
-        except WahaNotFoundError as err:
-            raise DisappearingUnsupportedError(
-                "WAHA gateway does not support disappearing timer endpoint"
-            ) from err
-        return {"chat_id": chat_id, "seconds": seconds}
 
     async def async_group_update(
         self,
@@ -1421,17 +1398,43 @@ class WahaWhatsAppModule(MessengerModule):
             out["description"] = description
         return out
 
+    async def _member_tags(self, chat_id: str) -> dict[str, str]:
+        """Return the tags the members gave themselves."""
+        try:
+            rows = await self._client.request(
+                "GET", f"{self._require_group_chat(chat_id)}/participants/v2/tags"
+            )
+        except MessengerError:
+            return {}
+        return {
+            str(row["id"]): str(row["tag"])
+            for row in rows or []
+            if isinstance(row, dict) and row.get("id") and row.get("tag")
+        }
+
     async def async_set_member_tag(
         self, chat_id: str, member_id: str, tag: str
     ) -> dict[str, Any]:
-        """Set or clear a WhatsApp group member tag via WAHA."""
+        """Set or clear the own member tag; WhatsApp allows no other."""
         base_path = self._require_group_chat(chat_id)
-        clean_tag = tag.strip()[:32]
+        if _reactor_id(member_id) not in self._own_jids:
+            raise MemberTagUnsupportedError(
+                "WhatsApp members can only tag themselves",
+                translation_key="messenger_member_tag_self_only",
+            )
+        clean_tag = tag.strip()
+        if clean_tag and (
+            not 2 <= len(clean_tag) <= 30 or set(clean_tag) & set("@#$%/~\\")
+        ):
+            raise MemberTagUnsupportedError(
+                "WhatsApp does not accept this tag",
+                translation_key="messenger_member_tag_format",
+            )
         try:
             await self._client.request(
                 "PUT",
-                f"{base_path}/participants/tag",
-                json_body={"participant": member_id, "tag": clean_tag},
+                f"{base_path}/participants/v2/tags/my",
+                json_body={"tag": clean_tag},
             )
         except WahaNotFoundError as err:
             raise MemberTagUnsupportedError(
@@ -1825,8 +1828,9 @@ class WahaWhatsAppModule(MessengerModule):
     ) -> dict[str, Any]:
         """Send a photo, video, voice message or file through the gateway."""
         self._require_connected()
-        if media.view_once and media.kind not in ("photo", "video", "voice", "audio"):
-            raise messenger_action_error("messenger_view_once_media_only")
+        if media.view_once:
+            # WAHA has no such option and would send a permanent photo instead.
+            raise messenger_action_error("messenger_view_once_unsupported")
         if media.kind == "voice":
             converted = await async_convert_voice(self.hass, media, "ogg")
             media = converted or replace(media, kind="audio")
@@ -1851,15 +1855,11 @@ class WahaWhatsAppModule(MessengerModule):
             body["convert"] = is_gif
         if reply_to:
             body["reply_to"] = reply_to
-        if media.view_once:
-            body["viewOnce"] = True
         result = await self._client.request(
             "POST", _SEND_PATHS.get(media.kind, "/api/sendFile"), json_body=body, timeout=120
         )
         sent = self._sent(result, chat_id, caption, reply_to)
         if not sent.get("deleted"):
-            if media.view_once:
-                sent["view_once"] = True
             if is_gif:
                 sent["kind"] = "gif"
             elif media.kind == "sticker":

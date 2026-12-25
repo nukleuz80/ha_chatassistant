@@ -16,6 +16,7 @@ from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
+    DisappearingUnsupportedError,
     OutgoingMedia,
 )
 from custom_components.chatassistant.messenger.discord import DiscordModule
@@ -51,125 +52,42 @@ def _attach_hub(hass: HomeAssistant, hub: MessengerHub) -> MockConfigEntry:
 
 
 def test_f20_module_capabilities(hass: HomeAssistant) -> None:
-    """Only WAHA advertises disappearing and view_once write capabilities."""
+    """No module may offer timers or view-once that it cannot send."""
     hub = MessengerHub(hass)
-    wa = WahaWhatsAppModule(hass, hub, "http://waha:3000", "key", "default")
-    tg = TelegramUserModule(hass, hub, 123, "hash", "session")
-    sig = SignalModule(hass, hub, "http://signal:8080", "+491234")
-    mx = MatrixModule(
-        hass,
-        hub,
-        {"homeserver": "https://matrix.example", "access_token": "tok", "user_id": "@bot:example"},
-    )
-    dc = DiscordModule(hass, hub, {"token": "bot-token"})
+    for mod in (
+        WahaWhatsAppModule(hass, hub, "http://waha:3000", "key", "default"),
+        TelegramUserModule(hass, hub, 123, "hash", "session"),
+        SignalModule(hass, hub, "http://signal:8080", "+491234"),
+        MatrixModule(
+            hass,
+            hub,
+            {
+                "homeserver": "https://matrix.example",
+                "access_token": "tok",
+                "user_id": "@bot:example",
+            },
+        ),
+        DiscordModule(hass, hub, {"token": "bot-token"}),
+    ):
+        assert not {"disappearing", "view_once"} & mod.capabilities
 
-    assert "disappearing" in wa.capabilities
-    assert "view_once" in wa.capabilities
-    for mod in (tg, sig, mx, dc):
-        assert "disappearing" not in mod.capabilities
-        assert "view_once" not in mod.capabilities
 
-
-async def test_waha_chat_timer_and_view_once_ws(
-    hass: HomeAssistant, hass_ws_client: Any
-) -> None:
-    """WAHA supports chat_timer_set/get over WS and view_once media uploads."""
-    await async_setup_component(hass, "http", {})
-    async_setup_messenger_websocket(hass)
-
-    hub = MessengerHub(hass)
-    wa = WahaWhatsAppModule(hass, hub, "http://waha:3000", "key", "default")
+async def test_waha_reads_but_never_pretends_to_send(hass: HomeAssistant) -> None:
+    """WAHA has neither timers nor view-once; a photo must not become permanent."""
+    wa = WahaWhatsAppModule(hass, MessengerHub(hass), "http://waha:3000", "key", "default")
     wa.status = STATUS_CONNECTED
-
-    async def _fake_request(
-        method: str,
-        path: str,
-        *,
-        params: dict[str, Any] | None = None,
-        json_body: dict[str, Any] | None = None,
-        timeout: int = 30,
-    ) -> Any:
-        if method == "PUT" and path.endswith("/disappearing"):
-            return {"ok": True}
-        if method == "GET" and path.endswith("/chats/overview"):
-            return [
-                {
-                    "id": "49170123456@c.us",
-                    "name": "Alice",
-                    "ephemeralDuration": 86400,
-                }
-            ]
-        if method == "POST" and path == "/api/sendImage":
-            assert json_body is not None
-            assert json_body.get("viewOnce") is True
-            return {
-                "id": "true_49170123456@c.us_VO1",
-                "timestamp": 1700000000,
-                "fromMe": True,
-                "body": "",
-                "hasMedia": True,
-                "_data": {"isViewOnce": True},
-            }
-        return {}
-
-    wa._client.request = AsyncMock(side_effect=_fake_request)  # type: ignore[method-assign]
-    hub.modules = {"whatsapp": wa}
-    _attach_hub(hass, hub)
-
-    client = await hass_ws_client(hass)
-    await client.send_json_auto_id(
-        {
-            "type": "chatassistant/messenger/chat_timer_set",
-            "module": "whatsapp",
-            "chat_id": "49170123456@c.us",
-            "seconds": 86400,
-        }
-    )
-    res_set = await client.receive_json()
-    assert res_set["success"] is True
-    assert res_set["result"] == {"chat_id": "49170123456@c.us", "seconds": 86400}
-
-    await client.send_json_auto_id(
-        {
-            "type": "chatassistant/messenger/chat_timer_get",
-            "module": "whatsapp",
-            "chat_id": "49170123456@c.us",
-        }
-    )
-    res_get = await client.receive_json()
-    assert res_get["success"] is True
-    assert res_get["result"]["seconds"] == 86400
-    assert res_get["result"]["supported"] is True
-
-    # Invalid timer value rejected by schema
-    await client.send_json_auto_id(
-        {
-            "type": "chatassistant/messenger/chat_timer_set",
-            "module": "whatsapp",
-            "chat_id": "49170123456@c.us",
-            "seconds": 123,
-        }
-    )
-    res_bad = await client.receive_json()
-    assert res_bad["success"] is False
-
-    # Send view_once image
-    sent = await wa.async_send_media(
-        "49170123456@c.us",
-        OutgoingMedia(b"\x89PNG", "photo.png", "image/png", "photo", view_once=True),
-        "",
-    )
-    assert sent["view_once"] is True
-
-    # Document cannot be sent as view_once
-    with pytest.raises(HomeAssistantError):
+    wa._client.request = AsyncMock()  # type: ignore[method-assign]
+    with pytest.raises(DisappearingUnsupportedError):
+        await wa.async_set_chat_timer("49170123456@c.us", 86400)
+    with pytest.raises(HomeAssistantError) as err:
         await wa.async_send_media(
             "49170123456@c.us",
-            OutgoingMedia(b"%PDF", "doc.pdf", "application/pdf", "document", view_once=True),
+            OutgoingMedia(b"\x89PNG", "p.png", "image/png", "photo", view_once=True),
             "",
         )
+    assert err.value.translation_key == "messenger_view_once_unsupported"
+    wa._client.request.assert_not_awaited()
 
-    # Incoming ephemeral message
     incoming = wa._message(
         {
             "id": "false_49170123456@c.us_EPH1",

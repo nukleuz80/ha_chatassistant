@@ -55,6 +55,7 @@ async def test_member_tags_read_write_and_events(
 
     wa = WahaWhatsAppModule(hass, hub, "http://waha:3000", "key", "default")
     wa.status = STATUS_CONNECTED
+    wa._own_jids = {"491702@c.us"}
 
     async def _wa_req(
         method: str,
@@ -72,8 +73,10 @@ async def test_member_tags_read_write_and_events(
                     {"id": "491702@c.us", "name": "Anna", "isAdmin": False},
                 ],
             }
-        if method == "PUT" and path.endswith("/participants/tag"):
-            return {"ok": True}
+        if method == "PUT" and path.endswith("/participants/v2/tags/my"):
+            return True
+        if method == "GET" and path.endswith("/participants/v2/tags"):
+            return [{"id": "491702@c.us", "tag": "Oma"}, "bad", {"id": "491701@c.us"}]
         return []
 
     wa._client.request = AsyncMock(side_effect=_wa_req)  # type: ignore[method-assign]
@@ -163,10 +166,13 @@ async def test_member_tags_read_write_and_events(
 
     wa_info = await wa.async_chat_info("12345@g.us")
     assert wa_info["members"][0]["tag"] == "Papa"
-    assert "tag" not in wa_info["members"][1]
+    assert wa_info["members"][1]["tag"] == "Oma"
+    assert wa_info["members"][1]["self"] is True
+    assert "self" not in wa_info["members"][0]
 
     tg_info = await tg.async_chat_info("-1000000000099")
     assert tg_info["members"][0]["tag"] == "Technik"
+    tg_client.reset_mock()
 
     mx_info = await mx.async_chat_info("!room:example")
     by_id = {m["id"]: m for m in mx_info["members"]}
