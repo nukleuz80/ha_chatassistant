@@ -71,13 +71,26 @@ Es gelten die offiziellen Richtlinien von
   Übersetzung in der Sprachtabelle.
 - **Karte:** Theme-Variablen (`var(--primary-color)` usw.) für Hell/Dunkel, mobil nutzbar
   (Touch-Ziele ≥ 44 px), Barrierefreiheit (`aria-label`, Tastatur).
-- **Integration Quality Scale:** Bronze und Silber sind Pflicht und dürfen nicht
-  rückfallen, Gold ist das Ziel
+- **Integration Quality Scale:** Alle Stufen sind Pflicht, Bronze, Silber, Gold und Platin
   ([Regeln](https://developers.home-assistant.io/docs/core/integration-quality-scale/rules)).
-  Jede Änderung hält die Regeln ein (z. B. neue Entität mit `EntityCategory`/`device_class`,
-  neue Ausnahme mit `translation_key`, neue Option dokumentiert, Abdeckung ≥ 95 %). Wird
-  eine Regel dadurch neu erfüllt oder berührt, `quality_scale.yaml` mit Beleg (`comment:`)
-  anpassen; eine Regel, die nicht mehr erfüllt ist, im PR melden statt still auf `todo`.
+  Alle Regeln sind seit `v1.1.0-rc.4` erfüllt oder begründet nicht anwendbar, und keine
+  Änderung darf dahinter zurückfallen. Beim Programmieren von Anfang an beachten:
+  - **Platin, asynchron:** Netzwerk- und Gerätezugriffe nur asynchron. Keine neue Bibliothek,
+    die blockierend auf das Netz zugreift, auch nicht im Executor. Der Executor ist für
+    Dateien und Rechenarbeit da.
+  - **Platin, HTTP-Sitzung:** `async_get_clientsession` oder, mit Begründung,
+    `async_create_clientsession` verwenden, nie eine eigene `ClientSession`. Eine neue
+    Bibliothek mit HTTP muss diese Sitzung annehmen.
+  - **Platin, Typen:** `mypy --strict` ohne Befund. Kein neues `Any`, `cast` oder
+    `# type: ignore`, um einen Befund zu umgehen; ist es unvermeidbar, den Grund dazuschreiben.
+  - **Gold, Silber, Bronze:** neue Entität mit `EntityCategory`, `device_class`, Übersetzung und
+    Symbol; Seltenes ab Werk aus. Neue Ausnahme mit `translation_key`. Einrichtungsfehler als
+    Reparaturhinweis. Diagnose ohne private Daten. Ausfall und Rückkehr je einmal ins Log.
+  - **Doku und Tests:** neue Funktion oder Option auf Deutsch und Englisch dokumentieren,
+    Abdeckung ≥ 95 %, Fehlerfälle mittesten.
+  - **Nachweis:** Berührt eine Änderung eine Regel, `quality_scale.yaml` mit Beleg (`comment:`)
+    nachziehen und im PR nennen. Lässt sich eine Regel nicht einhalten, vor dem Bauen
+    nachfragen. Nie still auf `todo` oder `exempt` setzen.
 
 ## 5. Tests
 
