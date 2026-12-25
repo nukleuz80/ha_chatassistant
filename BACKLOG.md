@@ -693,6 +693,9 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Language** | Preset push replies, announcements, Telegram buttons and other backend texts in English unless Home Assistant is set to German (Jan 24 Dec) | Integration | ✅ Done `v1.1.0-beta.4` |
 | **P2 – Feature** | Evaluate long conversations completely: parts are evaluated one by one and merged instead of dropping the middle; anything missing is named above the result (Jan 24 Dec) | Integration + card | ✅ Done `v1.1.0-beta.4` |
 | **P3 – Idea** | Own keywords during a call: type them and the AI summary picks them up; visible only to their author (Yogurt research 24 Dec) | Integration + card | 🔎 In review |
+| **P2 – Repo** | Tests that never run in CI: `tests/test_release_verification.py`, `addon/babyphone/test_server.py`, `tools/test_eufy_talkback_probe.py`, `tools/test_eufy_dialog_lab.py` (needs ffmpeg) and all browser tests `tests/ui/*.test.mjs`. Add them to CI once the workflow permission is there (12/25) | CI | ⏳ Open |
+| **P3 – Repo** | `npm test` also starts the five browser tests of the baby monitor (12/25) | Tests | 🔎 In review |
+| **P3 – Fix** | WhatsApp: a call with an internal ID (`@lid`) shows a row of digits instead of a name or “Unknown” (12/25) | Integration | ⏳ Open |
 | **P3 – Idea** | Word list for names and terms so the AI evaluation spells misheard names correctly; the transcript itself stays unchanged (Yogurt research 24 Dec) | Integration | ✅ Done `v1.1.0-rc.5` |
 | **P3 – Fix** | Settings → Friends & remote on phones: the heading “Your addresses” needs space above the box below it (12/25) | Card | ✅ Done `v1.1.0-rc.6` |
 | **P1 – Fix** | Baby monitor: the screensaver closes right away when the sleep music starts (Jan 12/25) | Card | ✅ Done `v1.1.0-rc.7` |
