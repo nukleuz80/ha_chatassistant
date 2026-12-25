@@ -17,7 +17,7 @@ Stand 25.12.2026 · Ideen von Jan (Brainstorm 50da83cc, Urlaubsvertretung vom 25
 3. Speichern
 ```
 
-Bei den Kindern erscheint das Gerät „Oma“ mit drei Entitäten. Sie sind in Dashboards, Automationen und Assist nutzbar.
+Bei den Kindern erscheint das Gerät „Oma“ mit drei Entitäten. Sie sind in Dashboards und Automationen nutzbar, in Assist erst nach eigener Freigabe (Abschnitt 5).
 
 **Urlaubsvertretung:** Eine Familie gibt dem Nachbarn Wassermelder, Fenster, Temperatur und Bodenfeuchte frei, „bis 10.01.“. Danach endet die Freigabe von selbst.
 
@@ -73,7 +73,9 @@ Einfacher ist: Das freigebende Haus schickt über das vorhandene `remote_signal`
 
 Er kann **nicht** steuern, nichts weiter auslesen, sich selbst nichts freigeben und keine eigenen Entitäten des Hauses verändern.
 
-Der Empfänger prüft jede Nachricht streng: Geheimnis der Freundschaft, gemeinsamer Freund, Größe, Anzahl, nur die zwei Arten, endliche Zahlen, bekannte Geräteklassen mit passender Einheit, kurze Namen ohne Steuerzeichen. Fehlerhafte oder zu schnelle Nachrichten lehnt er ab. Namen und Werte stehen weder im Log noch in der Diagnose.
+Der Empfänger prüft jede Nachricht streng: Geheimnis der Freundschaft, gemeinsamer Freund, Größe, Anzahl, nur die zwei Arten, endliche Zahlen, bekannte Geräteklassen mit passender Einheit, Namen mit höchstens 40 Zeichen, nur Buchstaben, Ziffern, Leerzeichen und `- . , ( )`. Fehlerhafte oder zu schnelle Nachrichten lehnt er ab. Namen und Werte stehen weder im Log noch in der Diagnose.
+
+**Assist:** Home Assistant gibt neue Temperatur-, Feuchte-, Fenster-, Tür- und Bewegungsmelder von selbst für Assist frei. Bei Spiegeln schalten wir das beim Anlegen ab, im anderen Haus kann ein Admin sie danach einzeln freigeben. Restrisiko: Auch ein kurzer Name ist fremder Text, den eine KI dann mitliest.
 
 Wer nichts empfangen will, deaktiviert das Gerät in Home Assistant. Dafür braucht es keine weitere Option.
 
