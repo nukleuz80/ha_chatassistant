@@ -639,7 +639,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Security** | Allowed areas per user: the administrator decides which tabs and features a user may use (e.g. only chat and Xplora), enforced on the server, not just hidden (Jan 12/24) | Integration, card | ✅ Done `v1.1.0-rc.1` |
 | **P1 – Unique feature** | System check with suggestions: compares settings with device, network and HA system and says what to change (resolution, frame rate, Wi-Fi signal …), ideally with a button to apply it (Jan 12/24) | Integration, card | 🔵 In progress |
 | **P1 – Doorbell** | Reolink cameras plus Reolink and Ring doorbells: 1. ringing, live picture and talking through the HA camera (HA feature "Two-way audio"), 2. autonomous door assistant on Reolink, 3. evaluate Ring. Also create a doorbell from any camera with a separate button and an optional door opener (✅ in `v1.1.0-beta.9`; talking, Reolink and Ring to follow) (Jan 12/24) | Integration, card | 🔵 In progress |
-| **P3 – Technical** | Quality Scale Platinum: fetch the FRITZ!Box phone book asynchronously instead of through fritzconnection, last open Platinum rule (async-dependency), Codex from 12/26 (Jan 12/24) | Integration | ⏳ Open |
+| **P3 – Technical** | Quality Scale Platinum: fetch the FRITZ!Box phone book asynchronously instead of through fritzconnection, last open Platinum rule (async-dependency), Chat Assistant 2 (Jan 12/24) | Integration | 🔵 In progress |
 | **P1 – Unique feature** | Captioned calls for people who are hard of hearing: large text, light flash when ringing, typed answers are read aloud, also on the landline (Idea, Jan 12/24) | Integration, card | 💡 Idea |
 | **P1 – Unique feature** | The call that knows the house: during a call the card shows matching information from HA and buttons such as light or garage (Idea, Jan 12/24) | Integration, card | 💡 Idea |
 | **P2 – Unique feature** | Reading from afar: shared book pages in a video call, then dim the light and start sleep music (Idea, Jan 12/24) | Integration, card | 💡 Idea |
@@ -684,7 +684,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Idea** | Children's phone: large photos of approved people, one tap calls them; if nobody is there, a recorded greeting answers (Jan 12/24) | Card + integration | 💡 Idea |
 | **P2 – Idea** | Baby monitor: second round of lullabies, sounds and screensaver scenes (Jan 12/24) | Card | ✅ Done `v1.1.0-rc.1` |
 | **P1 – Design** | Direct chat follows light and dark themes instead of always being black (Jan 12/25) | Card | ✅ Done `v1.1.0-rc.2` |
-| **P2 – Bug** | Xplora school times/reminders: day presets (every day, weekdays, weekend) also appear in every list entry and do nothing there | Card | ⏳ Open |
+| **P2 – Bug** | Xplora school times/reminders: day presets (every day, weekdays, weekend) also appear in every list entry and do nothing there | Card | ✅ Done `v1.1.0-rc.3` |
 | **P3 – Fix** | Phone: after renewing the credentials the integration reloads twice, once is enough (harmless, but makes `test_ami_reauth_checks_secret_against_server` flaky; 24.12.) | Integration | ✅ Done `v1.1.0-beta.5` |
 | **P3 – Fix** | For the next stable 1.0.x: reload only once after signing in again (bring #594 to main; 24.12.) | Integration | ⏳ Open |
 | **P2 – Feature** | Full-text search on the "Transcripts" tab: also finds what was said, shows the matching line and opens the transcript there; everyone only their own transcripts (Jan 24 Dec) | Integration + card | ✅ Done `v1.1.0-beta.4` |

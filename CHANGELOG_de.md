@@ -5,6 +5,15 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.3] - 2026-12-25
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **Xplora, Schulzeiten und Erinnerungen:** Die Knöpfe „Täglich“, „Werktags“ und „Wochenende“ standen auch in jedem Eintrag der Liste und taten dort nichts oder änderten die Tage eines anderen, gerade geöffneten Eintrags. Jetzt gibt es sie nur noch beim Anlegen und Bearbeiten.
+
+---
+
 ## [1.1.0-rc.2] - 2026-12-25
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

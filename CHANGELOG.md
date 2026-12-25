@@ -5,6 +5,15 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.3] - 2026-12-25
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🐛 Fixed
+- **Xplora, school times and reminders:** The day preset buttons for every day, weekdays and weekend also appeared in every list entry, where they did nothing or changed the days of another entry that was open for editing. They now only appear when adding or editing.
+
+---
+
 ## [1.1.0-rc.2] - 2026-12-25
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
