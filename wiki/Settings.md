@@ -59,6 +59,25 @@ Under **On all HA pages**, you can also enable **New messages** per device. Page
 
 Passive stations do not receive ring-all calls. Device name changes appear in the station list.
 
+### 🩺 System check
+
+The system check shows what can be improved on this device. In the card, open **Settings → Device → System check**. A dot next to the name means there are suggestions. You never get a message about it, and nothing changes by itself.
+
+| Check | Suggestion from |
+| --- | --- |
+| Camera picture too large for the device or the connection | throttled 30% of the time |
+| Received video stutters | more than 5% of frames dropped |
+| Unreliable connection | more than 3% packet loss |
+| Delay | more than 300 ms round trip |
+| Battery, if the device was started as a baby monitor | below 30% and not charging |
+| HTTPS, microphone, camera, notifications | missing or blocked |
+
+* **Measuring:** Values are taken during video calls while the page is visible. A call counts from one minute of video. A suggestion only appears once two of the last three calls were conspicuous.
+* **Apply** turns on **Economical camera picture**. From the next video call the device asks its camera for 640 × 360 and 15 frames per second instead of 1280 × 720. Use **Undo** or the switch under **Device** to go back. Some cameras deliver other sizes. The system check shows the real value after the next call.
+* **Hide** hides a suggestion until its value gets clearly worse. Bring it back under **Hidden**.
+* **Not measurable** means neither good nor bad. No browser reports the Wi-Fi strength. Safari and Firefox do not report every value.
+* **Privacy:** Measurements stay in this browser, at most ten calls and 30 days, without names or addresses. **Delete measurements** removes them at once.
+
 ### 🖼️ Wake wall tablets (`tablet_wake`)
 
 This page only appears with [Browser Mod](https://github.com/thomasloven/hass-browser_mod) installed. Assign the tablet's browser to a station. For a call, the doorbell, the QR doorbell and a question from the door assistant, the screen switches on and ChatAssistant opens, for the doorbell with the camera tab.

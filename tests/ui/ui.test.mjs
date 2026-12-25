@@ -26,6 +26,7 @@ const files = new Map([
   ['/chatassistant_card/jsqr.min.js', ['../../custom_components/chatassistant/cards/jsqr.min.js', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/door-sign.mjs', ['../../custom_components/chatassistant/cards/door-sign.mjs', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/doorbell-setup.mjs', ['../../custom_components/chatassistant/cards/doorbell-setup.mjs', 'text/javascript; charset=utf-8']],
+  ['/chatassistant_card/system-check.mjs', ['../../custom_components/chatassistant/cards/system-check.mjs', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/icon.svg', ['../../custom_components/chatassistant/cards/icon.svg', 'image/svg+xml']],
 ]);
 const themes = ['light', 'dark'];
@@ -347,6 +348,48 @@ const scenarios = [
     assert.equal(await page.$eval(inCard('.ca-camera-view'), (view) => Boolean(view.querySelector('#cameraUnlock:not([hidden])'))), false);
     await page.click(inCard('#cameraRing'));
     await page.waitForFunction(() => window.uiMock.cameraCommands.at(-1).type === 'chatassistant/camera_ring');
+  }],
+  ['systemcheck', async (page, shot) => {
+    const inCheck = (fn, ...args) => page.evaluate(`(${fn})(${['[...document.body.children].at(-1).shadowRoot', ...args.map((arg) => JSON.stringify(arg))].join(', ')})`);
+    const click = (selector) => inCheck('(root, target) => root.querySelector(target).click()', selector);
+    const suggestions = () => inCheck("(root) => [...root.querySelectorAll('section[data-check]')].map((item) => item.dataset.check)");
+    await page.evaluate(() => {
+      const call = { seconds: 300, saver: false, cpu: 41, bandwidth: 2, dropped: 1, loss: 4.8, rtt: 40, relay: false, width: 1280, height: 720, fps: 30 };
+      localStorage.setItem('chatassistant_system_check', JSON.stringify({
+        calls: [3, 2, 1].map((days) => ({ ...call, at: Date.now() - days * 86400000 })), hidden: {}, open: { calls: true },
+      }));
+      Object.defineProperty(navigator, 'permissions', { configurable: true, value: { query: async () => ({ state: 'granted' }) } });
+      window.Notification = undefined;
+    });
+    await page.click(inCard('#tabSettings'));
+    await page.click(inCard('#setTab-device'));
+    await page.waitForSelector(inCard('.ca-check-dot'));
+    await page.click(inCard('#btnSystemCheck'));
+    await page.waitForFunction(() => [...document.body.children].at(-1).shadowRoot?.querySelectorAll('section[data-check]').length === 2);
+    assert.deepEqual(await suggestions(), ['cpu', 'loss']);
+    const layout = await inCheck(`(root) => ({
+      wide: root.querySelector('main').scrollWidth > root.querySelector('main').clientWidth,
+      small: [...root.querySelectorAll('button, summary')].filter((item) => item.offsetHeight && item.offsetHeight < 44).length,
+    })`);
+    assert.deepEqual(layout, { wide: false, small: 0 });
+    await shot('systemcheck');
+
+    await click('[data-check=cpu] .main');
+    await page.waitForFunction(() => [...document.body.children].at(-1).shadowRoot.activeElement?.textContent === 'Rückgängig');
+    assert.equal(await page.evaluate(() => localStorage.getItem('chatassistant_camera_saver')), '1');
+    assert.match(await inCheck("(root) => root.querySelector('[data-camera]').textContent"), /Sparsam.*nach dem nächsten Videoanruf/);
+    await click('[data-undo]');
+    await page.waitForFunction(() => [...document.body.children].at(-1).shadowRoot.querySelector('[data-check=cpu] .main'));
+    assert.equal(await page.evaluate(() => localStorage.getItem('chatassistant_camera_saver')), '0');
+
+    for (const id of ['cpu', 'loss']) {
+      await click(`section[data-check=${id}] button:last-child`);
+      await page.waitForFunction((gone) => !([...document.body.children].at(-1).shadowRoot.querySelector(`section[data-check=${gone}]`)), {}, id);
+    }
+    assert.ok(await inCheck("(root) => root.querySelector('[data-none]')"));
+    await click('.close');
+    await page.waitForFunction((selector) => document.querySelector('home-assistant') && !document.querySelector(selector), {}, 'dialog[open]');
+    assert.equal(await page.$(inCard('.ca-check-dot')), null);
   }],
   ['eingehender-anruf', async (page, shot) => {
     await page.evaluate(() => window.uiMock.ring());
@@ -787,6 +830,64 @@ test('Erlaubte Bereiche: nur erlaubte Reiter und Knöpfe, Änderungen sofort, ke
   await page.waitForFunction((host) => ['stations', 'phone', 'history', 'xplora', 'cam:demo_front', 'settings']
     .every((id) => document.querySelector(host).shadowRoot.querySelector(`[data-home-tab="${id}"]`)), {}, card);
   await shot('alles');
+  assert.deepEqual(errors, []);
+});
+
+test('System check asks only without a call, brings hidden hints back and deletes its values', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openMock(page, 'light', viewports.mobile);
+  await page.evaluate(async () => {
+    const call = { seconds: 300, saver: true, cpu: 60, bandwidth: 45, dropped: 9, loss: 1, rtt: 420, relay: true, width: 1280, height: 720, fps: 30 };
+    localStorage.setItem('chatassistant_camera_saver', '1');
+    localStorage.setItem('chatassistant_system_check', JSON.stringify({ calls: [2, 1].map((days) => ({ ...call, at: Date.now() - days * 86400000 })), hidden: { battery: 70 } }));
+    window.state = { microphone: 'prompt', camera: 'denied' };
+    Object.defineProperty(navigator, 'permissions', { configurable: true, value: { query: async ({ name }) => ({ state: window.state[name] }) } });
+    window.Notification = undefined;
+    window.log = { asked: [], inCall: true, saver: true, changed: 0 };
+    const { openCheck } = await import('/chatassistant_card/system-check.mjs');
+    void openCheck({
+      german: false,
+      saver: { get: () => window.log.saver, set: (on) => { window.log.saver = on; } },
+      battery: async () => ({ level: 24, charging: false }),
+      inCall: () => window.log.inCall,
+      ask: async (kind) => { window.log.asked.push(kind); return false; },
+      changed: () => { window.log.changed += 1; },
+    });
+  });
+  const root = (fn, ...args) => page.evaluate(`(${fn})(${['[...document.body.children].at(-1).shadowRoot', ...args.map((arg) => JSON.stringify(arg))].join(', ')})`);
+  const until = (fn, ...args) => page.waitForFunction(`(${fn})(${['[...document.body.children].at(-1).shadowRoot', ...args.map((arg) => JSON.stringify(arg))].join(', ')})`);
+  const click = (selector) => root('(host, target) => host.querySelector(target).click()', selector);
+  await until("(host) => host?.querySelector('[data-camera]')");
+  // The battery was hidden at 30 % and is only slightly worse now.
+  assert.deepEqual(await root("(host) => [...host.querySelectorAll('section[data-check]')].map((item) => item.dataset.check)"),
+    ['cpu', 'bandwidth', 'dropped', 'rtt', 'cameraAccess']);
+  assert.equal(await root("(host) => host.querySelector('[data-check=cpu] .main')"), null, 'already economical: nothing to apply');
+  assert.match(await root("(host) => host.querySelector('[data-check=rtt]').textContent"), /relay server/);
+  assert.match(await root("(host) => host.querySelector('[data-camera]').textContent"), /1280 × 720 at 30.*delivers more than requested/);
+  const microphone = "(host) => host.querySelector('[data-group=unknown] [data-check=microphone]').textContent";
+  assert.match(await root(microphone), /only after the current call/);
+
+  await page.evaluate(() => { window.log.inCall = false; });
+  await click('[data-again]');
+  await until("(host) => host.querySelector('[data-group=unknown] [data-check=microphone] button')");
+  await click('[data-check=microphone] button');
+  await until("(host) => host.querySelector('[role=status]')?.textContent === 'Access was not granted.'");
+  assert.deepEqual(await page.evaluate(() => window.log.asked), ['audio']);
+
+  await click('[data-group=hidden] button');
+  await until("(host) => host.querySelector('section[data-check=battery]')");
+  assert.match(await root("(host) => host.querySelector('section[data-check=battery]').textContent"), /24%, not charging/);
+
+  await click('[data-clear]');
+  await until("(host) => !host.querySelector('[data-clear]')");
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('chatassistant_system_check')).calls), []);
+  assert.equal(await page.evaluate(() => window.log.saver), true, 'deleting values keeps the setting');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.log.changed === 1);
   assert.deepEqual(errors, []);
 });
 

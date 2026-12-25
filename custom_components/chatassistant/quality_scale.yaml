@@ -289,6 +289,9 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      Für den Systemcheck prüft tests/test_system_check.js Messung, Schwellen,
+      fehlende Werte und dass Messfehler kein Gespräch stören; er läuft nur in
+      der Karte.
       Für #551 prüft test_live_scheduled.py Änderungen während des Versands,
       Wartezeiten über Zeitumstellung und Jahreswechsel sowie den Datenschutz
       bei Versandfehlern. test_messenger_matrix.py prüft den erneuten Abruf
@@ -425,7 +428,8 @@ rules:
     status: done
     comment: >-
       README (DE/EN) verlinkt je Modul die Funktionen, das Wiki die Entitäten
-      mit Attributen und die Nachrichtenaktionen je Messenger.
+      mit Attributen und die Nachrichtenaktionen je Messenger. Einstellungen /
+      Settings erklärt den Systemcheck mit Schwellen, Grenzen und Datenschutz.
   docs-troubleshooting:
     status: done
     comment: >-

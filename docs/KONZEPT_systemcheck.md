@@ -1,6 +1,7 @@
 # Entwurf: Systemcheck mit Vorschlägen
 
-Stand 24.12.2026. Nur ein Entwurf, gebaut ist noch nichts.
+Stand 25.12.2026. Jan hat Stufe 1 am 24.12.2026 mit allen vier Empfehlungen freigegeben, sie ist gebaut.
+Stufe 2 und 3 sind noch nicht freigegeben.
 
 ## Ziel
 
@@ -116,19 +117,33 @@ für alle Geräte ändert. Deshalb erst Stufe 2.
 Stufe 1 braucht keine Änderung am Server und keine neue Berechtigung. Sie deckt Jans Beispiele
 Auflösung und Bilder pro Sekunde ab. Schwaches WLAN erkennt sie nur als „Verbindung unzuverlässig“.
 
-## Vor dem Bau zu prüfen
+## Noch an echten Geräten zu prüfen
 
 - Welche Werte liefern die iPhone-App, ein Android-Tablet und ein Fire-Tablet wirklich?
 - Kostet die Messung auf einem schwachen Tablet spürbar Leistung?
 - Hält sich jede Kamera an 640 × 360 und 15 Bilder? Browser dürfen abweichen, die Karte muss danach
   den echten Wert zeigen.
 
-## Entscheidungen für Jan
+## Abweichungen beim Bau von Stufe 1
 
-1. Mit Stufe 1 beginnen? *Empfehlung: ja.*
-2. Beim Kamerabild nur „Standard“ und „Sparsam“ statt freier Zahlen? *Empfehlung: ja.*
-3. Hinweis nur als Punkt in den Einstellungen, nie als Nachricht? *Empfehlung: ja.*
-4. Messwerte nur auf dem Gerät behalten? *Empfehlung: ja.*
+- **Umweg über Relay** ist kein eigener Vorschlag. Der Browser weiß nicht, ob beide Geräte zu Hause sind; ein
+  Handy unterwegs braucht das Relay zu Recht. Bei langer Verzögerung nennt der Check es als mögliche Ursache.
+- **Die ersten 30 Sekunden** jeder Verbindung zählen nicht als Drosselung. Chrome beginnt immer klein und
+  steigert sich. In einem ungestörten Test waren das bis zu 30 Sekunden „zu wenig Bandbreite“.
+- **„Nie gedrosselt“** gilt nur in Chrome und verwandten Browsern als gut, sonst als nicht messbar.
+- **Noch nicht gefragte Freigaben** stehen unter „Nicht messbar“ mit dem Knopf „Jetzt fragen“. Safari meldet
+  sie auch nach einer Zusage so, ein Vorschlag wäre dort oft falsch. Während eines Gesprächs fehlt der Knopf.
+- **Verdeckte Seiten** werden nicht gemessen, weil Browser dort absichtlich Bilder weglassen.
+
+Für Stufe 2 und 3 gelten alle Stufen der Integration Quality Scale bis Platin, zum Beispiel nur asynchrone
+Zugriffe. Stufe 1 ändert nur die Karte.
+
+## Entscheidungen von Jan (24.12.2026)
+
+1. Mit Stufe 1 beginnen: ja.
+2. Beim Kamerabild nur „Standard“ und „Sparsam“ statt freier Zahlen: ja.
+3. Hinweis nur als Punkt in den Einstellungen, nie als Nachricht: ja.
+4. Messwerte nur auf dem Gerät behalten: ja.
 
 ## Quellen
 

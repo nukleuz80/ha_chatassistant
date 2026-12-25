@@ -59,6 +59,25 @@ Unter **Auf allen HA-Seiten** kannst du pro Gerät auch **Neue Nachrichten** ein
 
 Eine passive Station nimmt auch am Rundruf nicht teil. Änderungen am Gerätenamen erscheinen in der Stationsliste.
 
+### 🩺 Systemcheck
+
+Der Systemcheck zeigt, was sich auf diesem Gerät verbessern lässt. Öffne in der Karte **Einstellungen → Gerät → Systemcheck**. Ein Punkt neben dem Namen heißt, dass es Vorschläge gibt. Eine Nachricht bekommst du dazu nie, und von selbst ändert sich nichts.
+
+| Prüfung | Vorschlag ab |
+| --- | --- |
+| Kamerabild zu groß für das Gerät oder die Leitung | 30 % der Zeit gedrosselt |
+| Empfangenes Video ruckelt | mehr als 5 % der Bilder verworfen |
+| Verbindung unzuverlässig | mehr als 3 % Paketverlust |
+| Verzögerung | mehr als 300 ms hin und zurück |
+| Akku, wenn das Gerät als Babyphone gestartet wurde | unter 30 % und lädt nicht |
+| HTTPS, Mikrofon, Kamera, Mitteilungen | fehlt oder ist gesperrt |
+
+* **Messung:** Gemessen wird während Videoanrufen mit sichtbarer Seite. Ein Anruf zählt ab einer Minute Video. Erst wenn zwei der letzten drei Anrufe auffällig waren, erscheint ein Vorschlag.
+* **Übernehmen** schaltet **Sparsames Kamerabild** ein. Das Gerät fragt seine Kamera dann ab dem nächsten Videoanruf nach 640 × 360 und 15 Bildern pro Sekunde statt 1280 × 720. Mit **Rückgängig** oder dem Schalter unter **Gerät** nimmst du das zurück. Manche Kameras liefern andere Größen. Der Systemcheck zeigt nach dem nächsten Anruf den echten Wert.
+* **Ausblenden** verbirgt einen Vorschlag, bis der Wert deutlich schlechter wird. Unter **Ausgeblendet** holst du ihn zurück.
+* **Nicht messbar** heißt weder gut noch schlecht. Die WLAN-Stärke nennt kein Browser. Safari und Firefox nennen nicht alle Werte.
+* **Datenschutz:** Die Messwerte bleiben in diesem Browser, höchstens zehn Anrufe und 30 Tage, ohne Namen und Adressen. **Messwerte löschen** entfernt sie sofort.
+
 ### 🖼️ Wandtablets aufwecken (`tablet_wake`)
 
 Diese Seite erscheint nur, wenn [Browser Mod](https://github.com/thomasloven/hass-browser_mod) installiert ist. Ordne einer Station den Browser des Tablets zu. Bei einem Anruf, beim Klingeln an der Tür oder per QR-Code und bei einer Rückfrage des Türassistenten geht der Bildschirm an und ChatAssistant öffnet sich, bei der Türklingel mit dem Kamera-Reiter.
