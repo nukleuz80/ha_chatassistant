@@ -1616,6 +1616,9 @@
       "active_calls": {
         "name": "Aktive Gespräche"
       },
+      "night_light_off": {
+        "name": "Nachtlicht aus um"
+      },
       "last_call_summary": {
         "name": "Letzte KI-Gesprächszusammenfassung"
       },

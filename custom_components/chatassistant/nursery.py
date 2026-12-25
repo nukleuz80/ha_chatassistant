@@ -9,9 +9,9 @@ from __future__ import annotations
 import asyncio
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import logging
-from math import isfinite
+from math import ceil, isfinite
 from time import time
 from typing import TYPE_CHECKING, Any
 
@@ -37,8 +37,11 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util.unit_conversion import TemperatureConverter
+
+from .const import SIGNAL_NIGHT_LIGHT
 
 if TYPE_CHECKING:
     from .babyphone import Babyphones, Monitor
@@ -51,9 +54,14 @@ MARGIN = {
     UnitOfTemperature.FAHRENHEIT: 1.0,
 }
 HUMIDITY_MARGIN = 3.0
-# After a restart, a lamp may take a while to become available again.
+# A lamp that is there but stays on gets this many tries, this far apart.
 LAMP_RETRY = 30
-LAMP_GIVE_UP = 900
+LAMP_TRIES = 30
+# A lamp that is away is switched off as soon as it is back, without asking for
+# it in between. Twelve hours cover a night without power or Wi-Fi. They end well
+# before the next evening, when somebody switches the lamp on for a new reason,
+# and they clean up after a lamp that was deleted.
+LAMP_WAIT = 12 * 3600
 # Fading needs few commands: at most this many, and never closer together than
 # this many seconds. Many lamps share one slow radio network.
 FADE_STEPS = 30
@@ -109,8 +117,14 @@ class LampTimer:
     # Between these values, the lamp still shows what the last step left.
     expected: tuple[float, float] = (0, 0)
     failed: bool = False
+    tries: int = 0
+    # Shared by all commands, to tell them from somebody else's.
+    context: Context = field(init=False)
     handle: asyncio.TimerHandle | None = None
     unsubscribe: Callable[[], None] | None = None
+
+    def __post_init__(self) -> None:
+        self.context = Context(user_id=self.owner)
 
     def cancel(self) -> None:
         if self.handle:
@@ -292,7 +306,7 @@ class Nursery:
                 if state
                 else None,
                 "brightness": _percent(state),
-                "remaining": max(1, round(timer.until - time())) if timer else 0,
+                "remaining": max(0, ceil(timer.until - time())) if timer else 0,
                 "minutes": timer.minutes if timer else 0,
             }
         return shown
@@ -389,7 +403,7 @@ class Nursery:
                     light.partition(".")[0],
                     "turn_on" if on else "turn_off",
                     {ATTR_ENTITY_ID: light, **(data or {})},
-                    context=Context(user_id=owner),
+                    context=timer.context if timer else Context(user_id=owner),
                     blocking=True,
                 )
         except Exception as err:  # noqa: BLE001 - any light integration may fail
@@ -406,6 +420,7 @@ class Nursery:
 
     def _refresh(self, light: str) -> None:
         """Two monitors may share a lamp and with it the timer."""
+        async_dispatcher_send(self.hass, SIGNAL_NIGHT_LIGHT)
         for source, session in self.monitors.sessions.items():
             if session.room and session.room.config.get("light") == light:
                 self.publish(source, session)
@@ -414,17 +429,40 @@ class Nursery:
         if timer := self.timers.pop(light, None):
             timer.cancel()
 
+    def _end(self, light: str) -> None:
+        self._drop(light)
+        self.monitors.checkpoint()
+        self._refresh(light)
+
+    def pending(self) -> dict[str, float]:
+        """When which lamp goes off. One that is overdue has no time any more."""
+        now = time()
+        return {
+            light: timer.until
+            for light, timer in self.timers.items()
+            if timer.until > now
+        }
+
     def _schedule(self, light: str, timer: LampTimer) -> None:
         self.timers[light] = timer
 
         @callback
         def changed(event: Event[EventStateChangedData]) -> None:
-            # Somebody switched it off. A later start by hand is not our business.
-            new = event.data["new_state"]
-            if new and new.state == STATE_OFF and self.timers.get(light) is timer:
-                self._drop(light)
-                self.monitors.checkpoint()
-                self._refresh(light)
+            old, new = event.data["old_state"], event.data["new_state"]
+            if not new or self.timers.get(light) is not timer:
+                return
+            if new.state == STATE_OFF:
+                # Somebody switched it off. A later start is not our business.
+                self._end(light)
+            elif new.state == STATE_ON and time() >= timer.until:
+                by = new.context
+                if by.id != timer.context.id and (by.user_id or by.parent_id):
+                    # Somebody wants this light after the end of the timer.
+                    self._end(light)
+                elif not old or old.state != STATE_ON:
+                    # Back again, maybe on by itself after a power cut.
+                    timer.tries = 0
+                    self._due(light, timer)
 
         timer.unsubscribe = async_track_state_change_event(self.hass, [light], changed)
         self._plan(light, timer)
@@ -476,25 +514,23 @@ class Nursery:
             timer.expected = (target, level)
 
     async def _finish(self, light: str, timer: LampTimer) -> None:
-        """Switch off, and try again while the lamp cannot be reached."""
+        """Switch off, and see to it that the lamp really is."""
+        if timer.handle:
+            timer.handle.cancel()
+        left = timer.until + LAMP_WAIT - time()
         state = self.hass.states.get(light)
-        done = state is not None and (
-            state.state == STATE_OFF
-            or (
-                state.state == STATE_ON
-                and await self._switch(light, False, timer.owner, timer=timer)
-            )
-        )
-        # Switching off already ends the timer through its own listener.
-        if self.timers.get(light) is not timer:
-            return
-        if not done and time() < timer.until + LAMP_GIVE_UP:
-            timer.handle = self.hass.loop.call_later(
-                LAMP_RETRY, self._due, light, timer
-            )
-            return
-        self._drop(light)
-        self.monitors.checkpoint()
+        if left <= 0 or (state and state.state == STATE_OFF):
+            return self._end(light)
+        delay = left
+        if state and state.state == STATE_ON and timer.tries < LAMP_TRIES:
+            timer.tries += 1
+            await self._switch(light, False, timer.owner, timer=timer)
+            # Off ends the timer through its own listener. Some lamps report it
+            # late, and others only seem to be there.
+            if self.timers.get(light) is not timer:
+                return
+            delay = min(left, LAMP_RETRY)
+        timer.handle = self.hass.loop.call_later(delay, self._due, light, timer)
         self._refresh(light)
 
     # ---------- Restart ----------
@@ -512,11 +548,13 @@ class Nursery:
 
     def restore(self, saved: dict[str, Any]) -> None:
         for light, data in SAVED_LAMPS(saved).items():
-            # Overdue after a long outage: the retries count from now on.
-            until = min(max(data["until"], time()), time() + 3600)
+            # No timer is longer than an hour, unless the clock was wrong. An
+            # overdue one keeps its time, or every restart would extend the wait.
+            until = min(data["until"], time() + 3600)
             self._schedule(
                 light, LampTimer(until, data["owner"], data["minutes"], data["fade"])
             )
+            self._refresh(light)
 
     def unload(self) -> None:
         for timer in self.timers.values():

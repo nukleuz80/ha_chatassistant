@@ -378,6 +378,9 @@ rules:
       Ausblenden samt Handeingriff, Ausfall, Neustart und alten Timern
       (alle Zeilen von nursery.py erfasst). tests/ui/babyphone-room.test.mjs prüft,
       dass sich Raumklima und Liedtitel in keinem Motiv überlappen.
+      Eine beim Timerende nicht erreichbare Lampe, Stromausfall, Schalten durch
+      andere, die Obergrenze und den Zeitstempel-Sensor prüft ebenfalls
+      test_nursery.py.
       Zusammen mit test_family_alerts.py und test_i18n.py erfasst Coverage.py
       240 von 243 geänderten ausführbaren Python-Zeilen und 100 von 110
       Verzweigungen in babyphone.py und family_alerts.py (Abgleich mit Git).
@@ -463,14 +466,16 @@ rules:
   entity-category:
     status: done
     comment: >-
-      Online-Stationen, Freunde- und Festnetzverbindung sind DIAGNOSTIC,
+      Online-Stationen, Freunde- und Festnetzverbindung sowie das Ende des
+      Nachtlicht-Timers sind DIAGNOSTIC,
       Ruhemodus und Hub-Präsenz CONFIG. Registry-Test in test_common_entity.py.
   entity-device-class:
     status: done
     comment: >-
       RUNNING und SOUND für Babyphone und dauerhafte Geräuschprofile
       (binary_sensor.py, test_babyphone.py),
-      CONNECTIVITY für Freunde und Festnetz, DURATION für Gesprächszeiten
+      CONNECTIVITY für Freunde und Festnetz, DURATION für Gesprächszeiten,
+      TIMESTAMP für das Ende des Nachtlicht-Timers
       (test_common_entity.py). Für Zähler, Text und Klingeln gibt es keine
       passende Geräteklasse.
   entity-disabled-by-default:
@@ -482,7 +487,7 @@ rules:
       Registry-Einträge und löst so keinen Reload laufender Babyphones aus
       (test_babyphone.py, test_common_entity.py).
       Die beiden Babyphone-Sammelsensoren, die letzte
-      KI-Zusammenfassung und private Freunde sind bei der Registrierung
+      KI-Zusammenfassung, das Ende des Nachtlicht-Timers und private Freunde sind bei der Registrierung
       deaktiviert. Statistik-Sensoren entstehen erst nach Aktivierung der Option
       (test_live_privacy_v3.py, test_live_friend_sensors.py, test_live_call_log.py).
   entity-translations:

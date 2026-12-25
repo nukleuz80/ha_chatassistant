@@ -23,6 +23,11 @@
     }
   },
   "entity": {
+    "sensor": {
+      "night_light_off": {
+        "default": "mdi:lightbulb-off-outline"
+      }
+    },
     "switch": {
       "quiet": {
         "default": "mdi:bell-ring-outline",

@@ -122,6 +122,7 @@ async def test_entity_ids_and_unique_ids_unchanged_after_base_refactor(
         f"{entry.entry_id}_online_stations": "sensor.chatassistant_hub_online_stations",
         f"{entry.entry_id}_active_calls": "sensor.chatassistant_hub_active_calls",
         f"{entry.entry_id}_last_call_summary": "sensor.chatassistant_hub_last_ai_call_summary",
+        f"{entry.entry_id}_night_light_off": "sensor.chatassistant_hub_night_light_off_at",
         f"{entry.entry_id}_talk_time_today": "sensor.chatassistant_hub_talk_time_today",
         f"{entry.entry_id}_talk_time_month": "sensor.chatassistant_hub_talk_time_this_month",
         f"{entry.entry_id}_calls_today": "sensor.chatassistant_hub_calls_today",
@@ -151,7 +152,7 @@ async def test_entity_ids_and_unique_ids_unchanged_after_base_refactor(
     assert by_unique_id == expected_unique_to_entity
 
     by_key = {reg.translation_key: reg for reg in entries}
-    for key in ("online_stations", "phone_connected", "friend_online"):
+    for key in ("online_stations", "phone_connected", "friend_online", "night_light_off"):
         assert by_key[key].entity_category is EntityCategory.DIAGNOSTIC
     for key in ("hub_presence", "quiet"):
         assert by_key[key].entity_category is EntityCategory.CONFIG
@@ -159,8 +160,9 @@ async def test_entity_ids_and_unique_ids_unchanged_after_base_refactor(
         assert by_key[key].original_device_class == "connectivity"
     for key in ("talk_time_today", "talk_time_month"):
         assert by_key[key].original_device_class == "duration"
+    assert by_key["night_light_off"].original_device_class == "timestamp"
     assert {key for key, reg in by_key.items() if reg.disabled} == {
-        "last_call_summary", "babyphone_active", "babyphone_noise"
+        "last_call_summary", "babyphone_active", "babyphone_noise", "night_light_off"
     }
 
     dev_reg = dr.async_get(hass)
