@@ -360,3 +360,24 @@ test('song titles appear, change and leave in every scene, still with reduced mo
     assert.deepEqual(draw(name, 'Good', 0, 0, true, 30), draw(name, 'Good', 9, 0, true, 33));
   }
 });
+
+test('song titles stay below the room climate and inside the picture', async () => {
+  const { drawTitle, scenes } = await import('../custom_components/chatassistant/cards/babyphone/scenes.mjs');
+  const long = 'A very long title of a lullaby that somebody has found in the own media library '.repeat(3);
+  for (const [w, h, top] of [[780, 1688, 380], [1688, 780, 230], [640, 1136, 420]]) {
+    const size = Math.min(w, h) / 100 * (h > w ? 8 : 6);
+    for (const name of Object.keys(scenes)) for (const text of ['Moon', long]) for (const still of [false, true]) {
+      for (let age = still ? 40 : 0.5; age < 50; age += 1.7) {
+        const c = {
+          save() {}, restore() {}, measureText: s => ({ width: s.length * size * 0.55 }),
+          fillText(s, x, y) {
+            assert.ok(y - size * 0.9 >= top, `${name} ${w}x${h} at ${age}: ${y} over the climate`);
+            // Rising letters come from below, so only the settled title counts.
+            if (age > 30) assert.ok(y <= h, `${name} ${w}x${h}: ${y} outside`);
+          },
+        };
+        drawTitle(c, name, w, h, age, text, age, 0, still, top);
+      }
+    }
+  }
+});

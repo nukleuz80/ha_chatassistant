@@ -91,7 +91,7 @@ Für jedes Geräusch gibt es einen Binärsensor für deine Automationen. Beispie
 
 Unter **Feineinstellungen → Bildschirmschoner** stellst du ein, was das Gerät im Kinderzimmer zeigt. Nach der eingestellten Zeit erscheint ein dunkles, ruhiges Motiv: Sternenhimmel, Mond, Glühwürmchen-Wiese, Schäfchen zählen, Pilzwald, Kleiner Drache, Wolkenzug der Kuscheltiere, Wal und Quallen, Fuchs im Winterwald, Leuchtturm, Weltraum-Reise, Schlittenfahrt, Eulenfamilie, Heißluftballons, Seerosenteich, Nachtzug, Nordlicht mit Eisbären, Schlafende Dinos, Baumhaus im Regen, Meeresschildkröten, Laternenfest, Igelfamilie im Herbstlaub, Kätzchen am Fenster, schlafende Koalas, Segelboot im Mondlicht, Pinguine auf der Eisscholle oder Einhorn auf der Wolke. Ist am Gerät „Bewegung reduzieren“ eingeschaltet, steht das Bild still. Die Helligkeit ist einstellbar, 0 Sekunden schaltet ihn aus.
 
-Während der Bildschirmschoner läuft, öffnet ein Tipp auf das Bild die Steuerleiste. Mit einer Maus reicht es, sie zu bewegen. Dort wechselst du **Musik** und **Motiv**, ohne das Babyphone zu stoppen. Vom Elterngerät aus geht beides auch, siehe [Vom Elterngerät steuern](#vom-elterngerät-steuern).
+Während der Bildschirmschoner läuft, öffnet ein Tipp auf das Bild die Steuerleiste. Mit einer Maus reicht es, sie zu bewegen. Dort wechselst du **Musik** und **Motiv** und schaltest das [Nachtlicht](#nachtlicht-und-raumklima), ohne das Babyphone zu stoppen. Vom Elterngerät aus geht beides auch, siehe [Vom Elterngerät steuern](#vom-elterngerät-steuern).
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_babyphone_screensaver_mobile.png" alt="Bildschirmschoner mit schlafendem Drachen auf einer Wolke und eingeblendeter Steuerleiste" width="300">
 
@@ -208,12 +208,14 @@ Taucht dein Lautsprecher zweimal auf, nimm den Eintrag von Music Assistant. Die 
 
 ## Nachtlicht und Raumklima
 
-Du kannst am Elterngerät das Nachtlicht schalten und siehst, wie warm und feucht es im Kinderzimmer ist. Wähle dafür am Gerät im Kinderzimmer unter **Babyphone → Feineinstellungen → Nachtlicht und Raumklima** eine Lampe oder Steckdose, einen Temperatursensor und einen Feuchtesensor aus Home Assistant. Alles ist einzeln möglich.
+Du kannst das Nachtlicht am Elterngerät und direkt im Kinderzimmer schalten und siehst, wie warm und feucht es dort ist. Wähle dafür am Gerät im Kinderzimmer unter **Babyphone → Feineinstellungen → Nachtlicht und Raumklima** eine Lampe oder Steckdose, einen Temperatursensor und einen Feuchtesensor aus Home Assistant. Alles ist einzeln möglich.
 
-- **Nachtlicht mit Timer.** Tippe in der Live-Ansicht auf die Lampe. Sie geht nach 15, 30 oder 60 Minuten aus, mit **Ohne Timer** bleibt sie an. Den Timer führt Home Assistant. Er läuft auch weiter, wenn du die Ansicht schließt, das Babyphone stoppst oder Home Assistant neu startet. Dimmbare Lampen gehen mit der eingestellten Helligkeit an.
+- **Nachtlicht mit Timer.** Tippe in der Live-Ansicht auf die Lampe. Im Kinderzimmer öffnest du dafür mit einem Tipp auf den Bildschirmschoner die Steuerleiste. Die Lampe geht nach 15, 30 oder 60 Minuten aus, mit **Ohne Timer** bleibt sie an. Den Timer führt Home Assistant. Er läuft auch weiter, wenn du die Ansicht schließt, das Babyphone stoppst oder Home Assistant neu startet. Dimmbare Lampen gehen mit der eingestellten Helligkeit an.
+- **Restzeit sehen.** Live-Ansicht und Bildschirmschoner zeigen, wie hell die Lampe gerade ist, zum Beispiel **Nachtlicht 32 %**. Darunter läuft ein Balken mit dem Timer ab. Bei einer Steckdose oder einer Lampe ohne Helligkeit steht dort nur, dass sie an ist.
+- **Sanft ausblenden.** Mit Timer wird eine dimmbare Lampe bis zum Ende gleichmäßig dunkler und geht dann aus. Das passiert in kleinen Schritten, höchstens alle 30 Sekunden. Stellst du die Helligkeit zwischendurch selbst um, geht es von dort aus weiter, und die Lampe geht zur selben Zeit aus. Wählst du eine neue Zeit, beginnt das Ausblenden bei der aktuellen Helligkeit neu. Soll die Lampe bis zum Schluss gleich hell bleiben, schalte **Mit Timer sanft ausblenden** aus. Manche Lampen merken sich die letzte, sehr dunkle Einstellung. Schaltest du sie danach nicht über das Babyphone ein, können sie dunkel starten.
 - **Raumklima.** Die Werte stehen in der Live-Ansicht, am Gerät im Kinderzimmer und auf seinem Bildschirmschoner.
 - **Meldung.** Trage ein, ab wann es zu kalt, zu warm oder zu trocken ist. Leere Felder melden nichts. Wird eine Grenze überschritten, zeigt die Live-Ansicht einen Hinweis, und die Handys für den Ausfall bekommen eine normale Mitteilung. Sie kommt je Anlass einmal und erst wieder, wenn der Wert zwischendurch deutlich zurückgegangen ist (0,5 °C, 1 °F oder 3 % Luftfeuchte).
-- **Wer was darf.** Alle freigegebenen Elterngeräte sehen die Werte. Die Lampe erscheint nur bei Benutzern, die sie auch in Home Assistant schalten dürfen.
+- **Wer was darf.** Alle freigegebenen Elterngeräte sehen die Werte. Die Lampe erscheint nur bei Benutzern, die sie auch in Home Assistant schalten dürfen. Das gilt auch für das Gerät im Kinderzimmer.
 
 Liefert ein Sensor keinen Wert, steht dort ein Strich, und es kommt keine Meldung. Verlass dich deshalb nicht allein darauf. Mit der [Babyphone-App](#ohne-tablet-die-babyphone-app) als Quelle gibt es Nachtlicht und Raumklima nicht.
 

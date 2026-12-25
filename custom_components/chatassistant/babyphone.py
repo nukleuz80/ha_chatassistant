@@ -2376,6 +2376,12 @@ class Babyphones:
                 if not session.ready or "room" not in msg:
                     return False
                 return self.nursery.configure(source, session, msg["room"])
+            if action == "lamp":
+                if not session.ready or "on" not in msg:
+                    return False
+                return await self.nursery.lamp(
+                    source, session, sender, msg["on"], msg.get("minutes", 0)
+                )
             if action == "resume":
                 if msg.get("probe"):
                     return True

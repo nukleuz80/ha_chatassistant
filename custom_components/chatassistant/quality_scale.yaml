@@ -373,7 +373,11 @@ rules:
       Für Nachtlicht und Raumklima (nursery.py) prüft test_nursery.py die
       Entitätsrechte von Sender und Eltern, Grenzen mit Hysterese, fehlende
       Werte, Einheiten, den Lampen-Timer über Stopp und Neustart hinweg sowie
-      Dienstfehler und nicht erreichbare Lampen.
+      Dienstfehler und nicht erreichbare Lampen. Dazu kommen das Schalten am
+      Sender, die gemeldete Helligkeit ohne Farbänderungen und das sanfte
+      Ausblenden samt Handeingriff, Ausfall, Neustart und alten Timern
+      (alle Zeilen von nursery.py erfasst). tests/ui/babyphone-room.test.mjs prüft,
+      dass sich Raumklima und Liedtitel in keinem Motiv überlappen.
       Zusammen mit test_family_alerts.py und test_i18n.py erfasst Coverage.py
       240 von 243 geänderten ausführbaren Python-Zeilen und 100 von 110
       Verzweigungen in babyphone.py und family_alerts.py (Abgleich mit Git).
