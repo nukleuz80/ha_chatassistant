@@ -28,7 +28,7 @@ Alle Wege zur Installation von ChatAssistant sowie der optionalen lokalen Add-on
 3. Starte Home Assistant neu.
 
 > [!NOTE]
-> Die Python-Abhängigkeiten (`fritzconnection>=1.13.0`, `segno==1.6.6`, `telethon==1.46.0`) installiert Home Assistant beim ersten Laden automatisch.
+> Die Python-Abhängigkeiten (`segno==1.6.6`, `telethon==1.46.0`) installiert Home Assistant beim ersten Laden automatisch.
 
 ## 3. Integration einrichten
 

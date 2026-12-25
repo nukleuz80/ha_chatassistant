@@ -1,8 +1,7 @@
 """Names from the FRITZ!Box phone book for landline calls (v2.33.0).
 
-The phone book is read over TR-064 (fritzconnection, which Home Assistant's
-FRITZ!Box Tools integration uses too). Credentials either come from a chosen
-FRITZ!Box Tools entry or are entered in the landline options. The contacts
+The phone book is read over TR-064 (tr064.py). Credentials either come from a
+chosen FRITZ!Box Tools entry or are entered in the landline options. The contacts
 are kept in a Store, so names work right after a restart and while the
 FRITZ!Box does not answer. Smartphone contacts reach it through the FRITZ!Box's
 own Google/iCloud sync.
@@ -18,7 +17,7 @@ import logging
 import quopri
 import re
 import time
-from typing import Any, Protocol
+from typing import Any
 from urllib.parse import urljoin, urlparse
 import xml.etree.ElementTree as ET
 
@@ -40,6 +39,7 @@ from .const import (
     DEFAULT_TR064_PORT,
 )
 from .privacy import mask_host, redact_sensitive_text
+from .tr064 import Tr064Client, parse_phonebook
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -120,52 +120,25 @@ def login_from_options(hass: HomeAssistant, options: dict[str, Any]) -> FritzLog
     )
 
 
-class _PhonebookFactory(Protocol):
-    """The fritzconnection constructor accepts untyped keyword arguments."""
-
-    def __call__(
-        self,
-        *,
-        address: str,
-        port: int,
-        user: str | None,
-        password: str,
-        use_tls: bool,
-        timeout: int,
-    ) -> _Phonebook: ...
-
-
-class _Phonebook(Protocol):
-    @property
-    def phonebook_ids(self) -> list[int]: ...
-    def phonebook_info(self, book_id: int, /) -> dict[str, Any]: ...
-    def get_all_name_numbers(self, book_id: int, /) -> list[tuple[str, list[str]]]: ...
-
-
-def read_phonebooks(login: FritzLogin) -> list[Contact]:
-    """Blocking: every number of every phone book on the FRITZ!Box."""
-    from fritzconnection.lib.fritzphonebook import FritzPhonebook
-
-    factory: _PhonebookFactory = FritzPhonebook
-    book = factory(
-        address=login.host,
+async def async_read_phonebooks(hass: HomeAssistant, login: FritzLogin) -> list[Contact]:
+    """Every number of every phone book on the FRITZ!Box."""
+    client = Tr064Client(
+        # The box signs its certificate itself
+        async_get_clientsession(hass, verify_ssl=False),
+        host=login.host,
         port=login.port,
-        user=login.user or None,
+        user=login.user,
         password=login.password,
-        use_tls=login.ssl,
-        timeout=15,
+        ssl=login.ssl,
     )
     contacts: list[Contact] = []
-    for book_id in book.phonebook_ids:
-        try:
-            title = str(book.phonebook_info(book_id).get("name") or "")
-        except Exception:  # noqa: BLE001 - the name is only decoration
-            title = ""
-        for name, numbers in book.get_all_name_numbers(book_id):
-            for number in numbers or []:
-                text = str(number or "").strip()
-                if text and name:
-                    contacts.append(Contact(str(name).strip()[:80], text[:40], title[:40]))
+    for book_id in await client.async_phonebook_ids():
+        title, data = await client.async_phonebook(book_id)
+        # Parsing a large phone book takes too long for the event loop
+        for name, numbers in await hass.async_add_executor_job(parse_phonebook, data):
+            for number in numbers:
+                if name:
+                    contacts.append(Contact(name[:80], number[:40], title[:40]))
                 if len(contacts) >= MAX_CONTACTS:
                     return contacts
     return contacts
@@ -517,9 +490,9 @@ class Phonebook:
 
         if login is not None:
             try:
-                _add_many(await self._hass.async_add_executor_job(read_phonebooks, login))
+                _add_many(await async_read_phonebooks(self._hass, login))
                 any_ok = True
-            except Exception as err:  # noqa: BLE001 - fritzconnection raises many kinds
+            except Exception as err:  # noqa: BLE001 - keep the old contacts
                 err_name = type(err).__name__
                 errors.append(err_name)
                 _LOGGER.warning(
@@ -600,7 +573,7 @@ class Phonebook:
 async def async_test_login(hass: HomeAssistant, login: FritzLogin) -> str | None:
     """None when the phone book can be read, else an error key."""
     try:
-        await hass.async_add_executor_job(read_phonebooks, login)
+        await async_read_phonebooks(hass, login)
     except Exception as err:  # noqa: BLE001
         name = type(err).__name__
         _LOGGER.debug(
