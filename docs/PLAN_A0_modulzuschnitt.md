@@ -1,114 +1,87 @@
 # A0: Modulzuschnitt für den Umbau (Epic E1)
 
-Stand: 07.12.2026, gemessen an v2.61.18. Gehört zu `PLAN_marktreife_messenger.md`, Abschnitt 5.
-Das ist ein Plan, kein Code. Umgesetzt wird ab Januar 2027 als Epic **E1 Architektur**.
+Stand: 25.12.2026, gemessen an der Karte von beta mit 37 439 Zeilen. Gehört zu `PLAN_marktreife_messenger.md`, Abschnitt 5. Die erste Fassung vom 07.12.2026 kannte Babyphone und Klingelseite noch nicht.
+
+Der Umbau läuft auf dem Zweig `umbau/karte`. **Schritt 1 ist gebaut:** Die Karte liegt in 122 Quelldateien unter `frontend/src/`. Die Arbeitsweise beschreibt [CARD_SOURCES.md](CARD_SOURCES.md).
 
 ## 1. Warum
 
-- Die Karte ist eine Datei mit **20 722 Zeilen** und 22 Klassen. `ChatAssistantCard` allein hat 10 530 Zeilen.
-- Im Backend hat `session_manager.py` 3 919 Zeilen, `websocket.py` 2 168 und `config_flow.py` 2 090 mit 26 Schritten.
-- Jede Messenger-Funktion aus E2–E7 würde diese Dateien weiter aufblähen. Außerdem lässt sich die Kartenlogik heute kaum einzeln testen: Die Node-Tests prüfen meist nur, ob bestimmter Text im Quellcode steht.
+- Die Karte ist eine Datei mit 37 439 Zeilen, fast doppelt so viele wie Anfang Dezember. `ChatAssistantCard` allein hat rund 13 100 Zeilen, der Messenger 6 200, das Babyphone 4 400.
+- Die Kartenlogik lässt sich kaum einzeln testen. Viele Node-Tests schneiden Funktionen aus dem Quelltext oder prüfen, ob ein Text darin steht.
 
 ## 2. Regeln für den Umbau
 
-1. **Nutzer merken nichts.** Gleiches Verhalten, gleiche Texte, gleiche Einstellungen. Ein Umbau-Schritt bringt keine Funktion mit.
-2. **Weiter eine ausgelieferte Datei.** `cards/chatassistant-card.js` bleibt das, was HA lädt (mit `?v=`). Sie wird gebaut und eingecheckt, damit Marketplace-ZIP und manuelle Installation ohne Node funktionieren.
-3. **Kein Framework.** Vanilla Custom Elements bleiben. Kein Lit, kein TypeScript im ersten Schritt.
-4. **Ein Schnitt pro Version.** Jede Version löst genau einen Teil heraus, mit grünen Tests und einem Vergleich der Demo-Bilder (Abschnitt 6). Geht etwas schief, nimmt man nur diese Version zurück.
-5. **Verschieben statt umschreiben.** Code wandert unverändert in die neue Datei. Aufräumen im selben Schritt nur, wenn ein Test es absichert.
+1. **Nutzer merken nichts.** Gleiches Verhalten, gleiche Texte, gleiche Einstellungen. Ein Umbau-Schritt bringt weder Funktion noch Fehlerbehebung mit. Fehler werden in beta behoben.
+2. **Weiter eine ausgelieferte Datei.** `cards/chatassistant-card.js` bleibt das, was HA lädt (mit `?v=`), und bleibt eingecheckt.
+3. **Kein Framework.** Kein Lit, kein TypeScript, kein Minify.
+4. **Ein Bereich pro PR**, mit grünen Tests. Geht etwas schief, nimmt man nur diesen PR zurück.
+5. **Verschieben statt umschreiben, und die Reihenfolge bleibt.** Solange der Code in der Karte an derselben Stelle steht, lassen sich Fixes aus beta fast ohne Konflikte übernehmen.
 
-## 3. Ist-Zustand der Karte (Zeilen)
+## 3. Heutiger Zuschnitt der Karte
 
-| Teil | Zeilen | Inhalt |
-| :--- | ---: | :--- |
-| Kopf: Hilfen und Tabellen | 760 | Sprache (`caT`, `caTable`), Datum, Versionen, Toast, Kamera-Sheet, Automationsvorlagen |
-| `CaChatE2ee` | 423 | Verschlüsselung im Anruf-Chat |
-| `AudioSynthesizer`, `AudioLoopbackTester`, `CaResampler` | 238 | Klingeltöne, Mikrofontest, Resampling |
-| `SignalingClient`, `RoomSignalingClient` | 687 | HA-Signalisierung und PeerJS-Raum |
-| `CaFaceFxEngine` | 601 | Gesichtseffekte |
-| `WebRTCManager` | 556 | Peer-Verbindungen |
-| `ConsentDialog` | 80 | Zustimmung zum Mitschreiben |
-| `CaVad`, `CaSttTap`, `CaSttSegment`, `TranscriptionEngine`, `CaPhoneTranscriber` | 850 | Transkription |
-| `ChatOverlay` | 461 | Chat im Anruf |
-| `CaPhoneClient` | 526 | Festnetz |
-| `ChatAssistantRuntime`, `ChatAssistantDock` | 1 147 | Hintergrund-Runtime, Türklingel-Overlay auf allen Seiten |
-| `ChatAssistantCard` | 10 530 | Karte (siehe unten) |
-| `CaReader` | 113 | Vorlesen |
-| `ChatAssistantMessenger` | 2 467 | Messenger-Reiter |
-| `ChatAssistantPanel` + Türklingel-Start | 84 | Seitenleisten-Panel |
-| `caEnTexts()` | 1 199 | englische Übersetzungstabelle |
+Die Teile stehen in `frontend/src/parts.txt` in der Reihenfolge, in der sie zusammengesetzt werden.
 
-`ChatAssistantCard` nach Bereichen (Methoden nach Namen grob zugeordnet):
+| Ordner | Zeilen | Dateien | Inhalt |
+| :--- | ---: | ---: | :--- |
+| `header.js` | 17 | 1 | Kopfkommentar, Version, Adressen |
+| `core/` | 3 778 | 16 | Sprache, englische Tabelle (2 136), Versionsvergleich, Konstanten, Klingelstatus, Chat-Bausteine, Foto und QR, Fehlerbericht, Speicher, Rechte, Station, signierte Adressen, Ungelesen-Zähler der Seitenleiste, Berechnung der Statistik |
+| `ui/` | 505 | 3 | gemeinsame Styles, Bytes und Base64, Toast und Dialoge |
+| `crypto/` | 163 | 1 | Verschlüsselung im Anruf-Chat |
+| `audio/` | 510 | 3 | Sprachnachricht, Klingeltöne, Gerätewahl mit Mikrofontest |
+| `signaling/` | 718 | 2 | Signalisierung über HA und für Räume |
+| `webrtc/` | 1 627 | 3 | Gesichtseffekte, Bildschirm teilen, Verbindungen |
+| `transcription/` | 1 018 | 4 | Zustimmung, Spracherkennung, Festnetz-Mitschrift |
+| `overlay/` | 468 | 1 | Chat im Anruf |
+| `phone/` | 532 | 1 | Festnetz-Client |
+| `runtime/` | 2 632 | 5 | gemeinsamer Zustand, Browser-Tabs, Hintergrund-Runtime, Dock mit Klingelbild, Start auf allen Seiten |
+| `camera/` | 724 | 2 | Kamerabild, Player |
+| `babyphone/` | 4 384 | 15 | Erkennung, Nachtbild, Einschlafmusik, Kinderzimmer, Zoom, Fernsteuerung. `CaBabyphone` selbst in `controller`, `panel`, `menu`, `sender`, `viewer` |
+| `card/` | 13 084 | 34 | `ChatAssistantCard` nach Bereichen, von `lifecycle` bis `versions` |
+| `messenger/` | 7 200 | 29 | Formate, Vorlesen, `ChatAssistantMessenger` nach Bereichen, Familiengruppe |
+| `register.js`, `panel.js` | 79 | 2 | Elemente anmelden, Seitenleisten-Panel |
 
-| Bereich | Zeilen | Beispiele |
-| :--- | ---: | :--- |
-| CSS in `_render()` | 1 925 | ein einziger Template-String |
-| Ansicht, Start, Stationen | 1 283 | `_updateView` (894), `_homeHtml`, `_startTabHtml` |
-| Lebenszyklus, Allgemeines | 1 816 | `setConfig`, `hass`, `_initModules`, Hilfen |
-| Signalisierung und Anrufe | 1 333 | `_onSignalingEvent` (282), `_startConference`, `_checkRemoteVideo` |
-| Einstellungen, Datenschutz, Audio | 925 | `_settingsTabHtml`, `_bindPrivacyModal`, `_openTxTest` |
-| Festnetz | 851 | `_phoneTabHtml`, `_bindPhoneTab`, `_renderPhoneOverlay` |
-| Chat im Anruf | 821 | `_bindChatControls`, `_receiveChatMessage`, `_sendChatMedia` |
-| Protokolle und Anrufliste | 548 | `_showTranscriptDialog`, `_historyTabHtml` |
-| Automationen, Brainstorm | 477 | `_openBrainstormPicker`, `_loadAutomationsFallback` |
-| Freunde | 263 | Einladung, Raum-Code |
-| Statistik | 209 | `_statsTabHtml` |
-| Türklingel | 78 | Schnappschüsse |
+**Was noch keine Module sind:** Drei Klassen sind über mehrere Dateien geschnitten (`card/`, `messenger/`, die fünf genannten Babyphone-Dateien). Eine solche Datei enthält nur Methoden und ist allein kein gültiges JavaScript. Das löst erst Abschnitt 4.
 
-## 4. Zielbild der Karte
+**Bewusst groß geblieben:** `card/render.js` (2 175 Zeilen, fast nur CSS), `card/update-view.js` (1 045) und `messenger/shell.js` (1 013, zur Hälfte CSS) sind je eine einzige Methode. Sie zu teilen ändert Code und gehört deshalb nicht in Schritt 1.
 
-```
-frontend/
-  package.json            esbuild als einzige Abhängigkeit, Skripte build und check
-  build.mjs               bündelt src/index.js nach cards/chatassistant-card.js (IIFE, kein Minify)
-  src/
-    index.js              importiert alles in der heutigen Reihenfolge, registriert die Elemente
-    core/
-      i18n.js             caLangCode, caT, caK, caTable, caSetLang, caLocale
-      i18n-en.js          caEnTexts()
-      format.js           caFmt, caMsgTime, Dauer, Escape
-      ui.js               caToast, Kamera-Sheet, kleine DOM-Helfer
-      version.js          CA_VERSION, Feature-Flags, caVersionCompat
-    audio/                AudioSynthesizer, AudioLoopbackTester, CaResampler, Klingelton-Muster
-    crypto/e2ee.js        CaChatE2ee
-    signaling/            SignalingClient, RoomSignalingClient
-    webrtc/               WebRTCManager, CaFaceFxEngine
-    transcription/        CaVad, CaSttTap, CaSttSegment, TranscriptionEngine, CaPhoneTranscriber, ConsentDialog
-    phone/client.js       CaPhoneClient
-    overlay/chat.js       ChatOverlay
-    runtime/              ChatAssistantRuntime, ChatAssistantDock, globaler Türklingel-Start
-    card/
-      card.js             Klasse ChatAssistantCard: Lebenszyklus, Ansicht, Start
-      styles.js           CSS aus _render() als String
-      calls.js            Signalisierung und Anrufe
-      chat.js             Chat im Anruf
-      phone-tab.js        Festnetz-Reiter
-      transcripts.js      Protokolle und Anrufliste
-      stats.js            Statistik
-      automations.js      Automationen und Brainstorm
-      settings.js         Einstellungen, Datenschutz, Audio-Dialog
-      friends.js          Freunde
-    messenger/            ChatAssistantMessenger (später nach Liste, Verlauf, Eingabe geteilt), CaReader
-    panel.js              ChatAssistantPanel
-```
+## 4. Echte Module: Braucht es esbuild?
 
-**Wie die Karte zerfällt, ohne umgeschrieben zu werden:** Die Bereiche werden Objekte mit Methoden, die an die Klasse gehängt werden:
+**Empfehlung: nein.** Das eigene Skript reicht, wenn es beim Zusammensetzen die Zeilen mit `import` weglässt und `export` am Zeilenanfang entfernt. Alle Namen der Karte liegen schon heute in einem gemeinsamen Bereich und sind eindeutig.
+
+| | eigenes Skript | esbuild |
+| :--- | :--- | :--- |
+| Ergebnis | dieselbe Karte wie heute, Kommentare und Reihenfolge bleiben | neu geschriebene Datei |
+| Node-Tests | laufen weiter | Versuch vom 25.12.: 203 von 216 gemeldeten Tests scheitern. esbuild schreibt etwa `var X = class` statt `class X` und lässt die meisten Kommentare weg |
+| Prüfung in der CI | ohne `npm install` | braucht `npm install`, also eine Änderung an `ci.yml` |
+| Fixes aus beta übernehmen | Zeilen passen zueinander | die Karte sieht überall anders aus |
+| Findet fehlende Importe | nein, dafür braucht es einen eigenen Test | ja, zum Teil |
+
+esbuild lohnt sich erst, wenn wir fremde Pakete einbinden oder die Karte verkleinern wollen. Dann müssen vorher die Tests, die den Quelltext lesen, auf Importe umgestellt sein.
+
+**Was das Skript für Module zusätzlich können muss:**
+
+- `import` nur in fester Schreibweise am Dateianfang erlauben, ohne Umbenennen (`as`) und ohne `export default`. Alles andere bricht den Bau ab.
+- `split` muss die weggelassenen Zeilen behalten, also Importe und `export` der Quelldatei wieder einsetzen.
+- Ein Test prüft, dass jeder benutzte Name importiert ist und kein Name doppelt vorkommt.
+
+**So zerfallen die drei großen Klassen:** Jeder Bereich wird eine kleine Klasse mit unveränderten Methoden. Ein Helfer überträgt sie:
 
 ```js
 // card/stats.js
-export const statsMethods = {
-  _statsTabHtml() { /* unverändert */ },
-  _statsCompute() { /* unverändert */ },
-};
-// card/card.js
-Object.assign(ChatAssistantCard.prototype, statsMethods, phoneTabMethods, /* … */);
+export class CardStats {
+  _statsTabHtml() { /* unverändert */ }
+}
+// register.js, vor customElements.define
+caMixin(ChatAssistantCard, CardStats, CardFriends /* … */);
 ```
 
-`this` bleibt die Karte, kein Aufruf ändert sich. Das ist bewusst schlicht. Echte Controller-Klassen mit eigenem Zustand erst, wenn ein Bereich danach ohnehin neu gebaut wird, etwa der Messenger in E2.
+`caMixin` kopiert mit `Object.defineProperties`. So bleiben Getter und Setter erhalten, und die Methoden sind wie heute nicht aufzählbar. `this` bleibt die Karte. Gegenüber `Object.assign` mit Objekten aus der ersten Fassung braucht das keine Kommas zwischen den Methoden, also pro Bereich nur wenige geänderte Zeilen. Eigenschaften dieser Klassen, die das verhindern würden, gibt es nicht: `super` steht nur in den Konstruktoren, private Felder kommen nicht vor.
 
-**Gemeinsame Namen:** Heute kennt jede Klasse alle Konstanten der Datei. Nach dem Schnitt importiert jedes Modul, was es braucht. Damit nichts vergessen wird, baut der Build mit `--bundle` und prüft unbekannte Namen. Zusätzlich läuft ESLint mit der Regel `no-undef` in `check`.
+**Vorsicht bei Kreisen:** Führt Node die Dateien einzeln aus, zählt die Reihenfolge der Importe. Tabellen, die beim Laden `caT` oder `caTable` aufrufen, dürfen deshalb nur Dateien aus `core/` importieren, die selbst nichts aus Karte oder Messenger brauchen.
 
-## 5. Zielbild Backend
+## 5. Backend
+
+Stand: `websocket.py` ist nach `ws/` aufgeteilt (E1f), `session/` und `config_flow_steps/` sind angelegt. `session_manager.py` hat noch 1 461 Zeilen, `config_flow.py` 1 479. Die Tabelle ist das Zielbild der ersten Fassung mit den Zahlen von damals, der Rest folgt nach der Karte.
 
 | Heute | Ziel | Inhalt |
 | :--- | :--- | :--- |
@@ -129,51 +102,47 @@ Object.assign(ChatAssistantCard.prototype, statsMethods, phoneTabMethods, /* …
 
 `websocket_messenger.py` und `messenger/*` bleiben, wie sie sind. Dort kommen in E1 nur die Fähigkeitsflags (`capabilities`) und das gemeinsame Nachrichtenmodell dazu (Plan Abschnitt 5, Punkte 2 und 3).
 
-## 6. Absicherung vor dem ersten Schnitt
+## 6. Absicherung
 
-1. **Demo-Testaufbau ins Repo:** `tests/ui/` mit der Demo-Seite (Beispieldaten, Hell/Dunkel, DE/EN) und `demoshot.js`, die schon die Bilder für D14 gemacht haben. Sie liegen heute nur in `~/ca-perf`.
-2. **Bildvergleich:** Vor jedem Schnitt werden 10 feste Ansichten fotografiert (Start, Festnetz, Protokolle, Anrufe, Statistik, Einstellungen, Audio-Dialog, Messenger mit offenem Chat, Handy hell, englisch). Danach wird verglichen. Erlaubt sind 0 Pixel Unterschied, außer der Versionsnummer.
-3. **Bundle-Test:** Ein Node-Test baut `frontend/src` neu und vergleicht das Ergebnis mit der eingecheckten Datei. So kann niemand nur die gebaute Datei ändern. Der Test läuft auch in GitHub Actions.
-4. **Echte Modultests:** Neue Node-Tests importieren Module direkt (zuerst `core/i18n`, `core/format`, Statistik-Berechnung, Signal-Parser). Die alten Tests, die nur Quelltext durchsuchen, laufen so lange weiter, wie sie passen. Danach werden sie ersetzt.
-5. Die 154 HA-Tests bleiben unverändert der Maßstab für das Backend.
+1. **Gleichstand:** `tests/test_card_sources.js` vergleicht Quellen und Karte Byte für Byte. Der Test läuft in der heutigen CI mit `node --test tests/*.js` mit.
+2. **UI-Tests** in `tests/ui` für jeden PR. Solange die Karte Byte für Byte gleich bleibt, ist ein Bildvergleich überflüssig. Ab dem ersten Bereich mit `caMixin` gehört er dazu.
+3. **Modultests:** Jeder Bereich, der ein echtes Modul wird, bekommt Tests, die ihn direkt importieren (E1h). Tests, die nur Quelltext durchsuchen, werden dabei ersetzt.
+4. **CI:** `ci.yml` startet nur bei PRs gegen `main` und `beta`. Für PRs gegen `umbau/karte` zählen die lokalen Ergebnisse, bis der Zweig dort eingetragen ist.
 
 ## 7. Reihenfolge
 
-Zuerst die Teile ohne Abhängigkeiten zur Karte, zuletzt die Karte selbst. Jede Zeile ist eine Version.
+Zuerst die Teile ohne Abhängigkeiten, zuletzt die Karte selbst. Jede Zeile ist mindestens ein PR gegen `umbau/karte`.
 
-| Schritt | Version | Inhalt | Risiko |
-| :- | :- | :--- | :- |
-| 1 | 2.62.0 | `frontend/` mit esbuild, `src/index.js` enthält zunächst die ganze Datei unverändert; Bundle-Test, `tests/ui` mit Bildvergleich | klein |
-| 2 | 2.62.1 | `core/` (Sprache, Formate, Toast, Version) und `i18n-en.js` | klein |
-| 3 | 2.62.2 | `audio/`, `crypto/e2ee.js` | klein |
-| 4 | 2.62.3 | `transcription/` | mittel |
-| 5 | 2.62.4 | `signaling/`, `webrtc/` | mittel |
-| 6 | 2.62.5 | `phone/client.js`, `overlay/chat.js`, `runtime/` | mittel |
-| 7 | 2.62.6 | `messenger/`, `panel.js` | mittel |
-| 8 | 2.62.7 | `card/styles.js` (CSS heraus) | klein |
-| 9 | 2.62.8–2.62.15 | Kartenbereiche einzeln: Statistik, Automationen, Freunde, Festnetz-Reiter, Protokolle, Einstellungen, Chat, Anrufe | mittel |
-| 10 | 2.63.0 | Backend: `websocket.py` aufteilen | klein |
-| 11 | 2.63.1–2.63.5 | Backend: `session_manager.py` in fünf Teile | hoch bei `calls.py` |
-| 12 | 2.63.6 | `config_flow.py` + `options/` | mittel |
-| 13 | 2.64.0 | Messenger: Fähigkeitsflags und gemeinsames Nachrichtenmodell | mittel |
+| Schritt | Inhalt | Risiko |
+| :- | :--- | :- |
+| 1 | Quelldateien, Skript, Gleichstand-Test ✅ | klein |
+| 2 | Skript versteht `import`/`export`, Test für fehlende Importe; als Erstes `core/i18n`, `core/i18n-en`, `core/version`, `core/statistics` | klein |
+| 3 | übriges `core/`, `ui/`, `crypto/`, `audio/` | klein |
+| 4 | `transcription/`, `signaling/`, `webrtc/` | mittel |
+| 5 | `phone/`, `overlay/`, `camera/`, `runtime/` | mittel |
+| 6 | `babyphone/`: erst Musik, Nachtbild, Erkennung und Zoom, dann `CaBabyphone` mit `caMixin` | mittel |
+| 7 | `messenger/`: erst Formate und Vorlesen, dann die Klasse je Bereich | mittel |
+| 8 | `card/`: Statistik, Automationen, Freunde, Navigation, Protokolle, Einstellungen, Xplora, Festnetz-Reiter, Kameras | mittel |
+| 9 | `card/`: Chat, Konferenz, Anrufe | hoch |
+| 10 | CSS aus `card/render.js` und `messenger/shell.js` in eigene Dateien, `card/update-view.js` je Ansicht teilen | mittel |
+| 11 | Backend: Rest von E1e und E1g | mittel |
 
-Danach beginnt E2 (Basis-Parität) auf dem neuen Zuschnitt.
+Die Schritte 4 bis 6 und 9 brauchen je einen Gerätetest durch Jan: Anruf zwischen zwei Geräten, Festnetz, Konferenz, Babyphone.
 
-**Aufwand:** etwa drei bis vier Wochen im Januar. Die Schritte 1–8 sind mechanisch und lassen sich zügig machen. Die Kartenbereiche und `calls.py` brauchen jeweils einen Gerätetest durch Jan (Anruf zwischen zwei Geräten, Festnetz, Konferenz).
+**Schritt 2 zuerst klein halten:** Er zeigt an vier einfachen Dateien, ob der Weg ohne esbuild trägt. Klappt das nicht, ist bis dahin nichts verloren.
 
 ## 8. Risiken und Gegenmittel
 
 | Risiko | Gegenmittel |
 | :--- | :--- |
-| Reihenfolge beim Laden ändert sich (Konstanten, `customElements.define`, Türklingel-Start) | `index.js` importiert in der heutigen Reihenfolge, Registrierung erst am Ende. Bildvergleich und Laden im Test-HA nach jedem Schritt |
-| Ein Name fehlt nach dem Verschieben | ESLint `no-undef`, Build bricht ab |
-| Datei wird größer oder langsamer | kein Minify im ersten Schritt, Größe im Bundle-Test auf ±2 % prüfen |
-| Jemand ändert nur die gebaute Datei (andere Agenten, Hotfix) | Bundle-Test schlägt fehl. Hinweis oben in der gebauten Datei: „Nicht bearbeiten, Quelle in frontend/src“ |
-| Marketplace-ZIP ändert sich | `release.yml` bleibt gleich, gezippt wird weiter nur `custom_components/chatassistant` |
-| Backend-Umbau bricht Remote-Anrufe zwischen alten und neuen Versionen | Protokoll bleibt gleich. HA-Tests für Remote-Signale laufen bei jedem Schritt. Gerätetest mit einer zweiten Instanz (Test-HA) |
+| Reihenfolge beim Laden ändert sich | `parts.txt` legt sie fest, sie bleibt wie heute |
+| Ein Name fehlt nach dem Verschieben | Test auf fehlende Importe, UI-Tests |
+| Jemand ändert nur die Karte (Hotfix, anderer Agent) | Gleichstand-Test schlägt fehl und nennt den Befehl, `split` übernimmt die Änderung |
+| Fix aus beta trifft genau einen Teilanfang | `split` bricht ab und nennt die Datei, es schreibt nichts |
+| Version steht nur in der Karte | nach dem Hochzählen `split`, siehe [CARD_SOURCES.md](CARD_SOURCES.md) |
+| Marketplace-ZIP ändert sich | gezippt wird weiter nur `custom_components/chatassistant` |
 
 ## 9. Was ausdrücklich nicht dazugehört
 
 - Kein neues Aussehen, keine neuen Funktionen, keine geänderten Texte.
-- Kein TypeScript, kein Lit, kein Minify. Das lässt sich später einzeln entscheiden.
-- Matrix-Verschlüsselung und Messenger-Anrufe bleiben bei E7.
+- Die eigenständigen Dateien neben der Karte (`door-sign.mjs`, `doorbell-setup.mjs`, `system-check.mjs`, `babyphone/`, `xplora-*.js`) bleiben, wie sie sind.
