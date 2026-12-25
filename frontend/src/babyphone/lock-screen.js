@@ -1,8 +1,10 @@
+import { caT } from '../core/i18n.js';
+
 // The baby monitor a parent is listening to, for the lock screen and headset keys.
 // Calls take the display over and hand it back in updateMediaSession.
-let caBabyMedia = null;
+export let caBabyMedia = null;
 
-function caShowBabyMedia(name, play) {
+export function caShowBabyMedia(name, play) {
   const media = globalThis.navigator?.mediaSession;
   if (!media || (!name && !caBabyMedia)) return;
   const own = !media.metadata || media.metadata === caBabyMedia;

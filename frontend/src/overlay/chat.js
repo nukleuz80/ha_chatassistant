@@ -1,7 +1,16 @@
+import { CA_EDIT_WINDOW_MS, CA_LONG_PRESS_MS, CA_UNSEND_WINDOW_MS, caMessagePreview } from '../core/chat-format.js';
+import { CA_REACTIONS } from '../core/constants.js';
+import { caEscape, caSafeImageSrc } from '../core/escape.js';
+import { caChatDisplayText } from '../core/helpers.js';
+import { caT } from '../core/i18n.js';
+import { caChatMediaSrc, caFullyBuffered } from '../core/media-urls.js';
+import { caMsgSize } from '../messenger/format.js';
+import { caDialog } from '../ui/dialogs.js';
+
 // ==========================================
 // 6. ChatOverlay Module
 // ==========================================
-class ChatOverlay {
+export class ChatOverlay {
   constructor() {
     this._threads = new Map();
     this._activeThread = 'default';

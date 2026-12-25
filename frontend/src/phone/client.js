@@ -5,7 +5,7 @@
 // Landline through the app "Telefon (ChatAssistant)" (v2.32.0)
 // ==========================================
 const CA_JSSIP_URL = '/chatassistant_card/jssip.min.js';
-const CA_PHONE_NUMBER_RE = /^[0-9+*#]{1,32}$/;
+export const CA_PHONE_NUMBER_RE = /^[0-9+*#]{1,32}$/;
 const CA_PHONE_ICE_WAIT_MS = 1500;
 const CA_PHONE_RETRY_MS = [3000, 10000, 30000, 60000];
 
@@ -24,7 +24,7 @@ function caLoadJsSip(version) {
   return window.__caJsSipLoading;
 }
 
-function caLoadWebRtcCamera() {
+export function caLoadWebRtcCamera() {
   if (customElements.get('webrtc-camera')) return Promise.resolve();
   if (window.__caWebRtcLoading) return window.__caWebRtcLoading;
   window.__caWebRtcLoading = new Promise((resolve, reject) => {
@@ -50,12 +50,12 @@ function caLoadWebRtcCamera() {
 }
 
 /** Clean what the user typed: digits, +, *, #; spaces, dashes, slashes go. */
-function caPhoneNumber(value) {
+export function caPhoneNumber(value) {
   return String(value || '').replace(/[\s\-/().]/g, '');
 }
 
 /** Number in national digits for phone book matching, as phonebook.py does (v2.33.0). */
-function caPhoneKey(value, country = '49') {
+export function caPhoneKey(value, country = '49') {
   const text = String(value || '').trim();
   let digits = text.replace(/\D/g, '');
   if (text.startsWith('+')) digits = `00${digits}`;
@@ -69,7 +69,7 @@ function caPhoneKey(value, country = '49') {
  * onState(status) and onCall(call | null), call = { direction, number, name,
  * state: 'ringing' | 'calling' | 'active', started, answered, muted }.
  */
-class CaPhoneClient {
+export class CaPhoneClient {
   constructor(hass, { onState, onCall, onRemoteStream, shouldAcceptTransfer, canRing }) {
     this._hass = hass;
     this._onState = onState;

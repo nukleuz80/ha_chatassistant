@@ -1,9 +1,13 @@
-function caDoorSign() {
+import { caCapture } from '../audio/capture.js';
+import { caResolveDevice } from '../audio/devices.js';
+import { CA_VERSION } from '../header.js';
+
+export function caDoorSign() {
   return import(`/chatassistant_card/door-sign.mjs?v=${encodeURIComponent(CA_VERSION)}`);
 }
 
 /** Microphone, and camera if wanted, of the chosen devices for a QR doorbell visit. */
-async function caDoorSignMedia(video) {
+export async function caDoorSignMedia(video) {
   const pick = async (kind) => {
     const { id } = await caResolveDevice(kind);
     return id ? { deviceId: { ideal: id } } : {};
@@ -17,7 +21,7 @@ async function caDoorSignMedia(video) {
   return caCapture({ audio });
 }
 
-async function caMonitorDescription(pc, description) {
+export async function caMonitorDescription(pc, description) {
   await pc.setLocalDescription(description);
   if (pc.iceGatheringState !== 'complete') {
     await new Promise((resolve) => {

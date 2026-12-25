@@ -1,7 +1,11 @@
+import { caDeviceName } from '../core/device.js';
+import { caT } from '../core/i18n.js';
+import { safeGetStorage } from '../core/storage.js';
+
 // ==========================================
 // 3b. Persistent Runtime & Floating Dock (v2.36.0)
 // ==========================================
-const CA_SHARED_PROPS = [
+export const CA_SHARED_PROPS = [
   '_hass', '_stationId', '_stationName', '_stationNameManual', '_stationNameAuto',
   '_originPath', '_originConfig',
   '_audioSynth', '_signaling', '_webrtc', '_transcription', '_phoneTranscriber', '_chat',
@@ -39,7 +43,7 @@ const CA_SHARED_PROPS = [
   '_chatActivity', '_chatActivityTimer', '_chatActivitySent', '_chatDictated', '_dictation', '_openRow', '_chatReply', '_chatEdit', '_msgTargets',
 ];
 
-function caStationIdentity() {
+export function caStationIdentity() {
   const stationId = safeGetStorage('chatassistant_station_id', `station_${Math.random().toString(36).substring(2, 8)}`);
   const storedName = safeGetStorage('chatassistant_station_name', '');
   const manual = Boolean(storedName) && safeGetStorage('chatassistant_station_name_manual', '') === '1';
@@ -60,7 +64,7 @@ function caStationIdentity() {
   };
 }
 
-function caMakeInitialState() {
+export function caMakeInitialState() {
   const identity = caStationIdentity();
   let callHistory = [];
   try {

@@ -1,7 +1,11 @@
+import { caEscape } from '../core/escape.js';
+import { caFmt, caK, caT, caTable } from '../core/i18n.js';
+import { caMsgDayLabel } from '../core/statistics.js';
+
 // The chat list asks for the same times on every message; they only change
 // with the day (D9)
 const caMsgTimeCache = { day: '', map: new Map() };
-function caMsgTime(iso, withDate) {
+export function caMsgTime(iso, withDate) {
   if (!iso) return '';
   const day = new Date().toDateString();
   if (caMsgTimeCache.day !== day || caMsgTimeCache.map.size > 2000) {
@@ -29,11 +33,11 @@ function caMsgTimeUncached(iso, withDate) {
   return caFmt({ day: '2-digit', month: '2-digit' }).format(d);
 }
 
-function caMsgSafeUrl(url) {
+export function caMsgSafeUrl(url) {
   return /^(https?:\/\/|mailto:)/i.test(String(url || '')) ? String(url) : '';
 }
 
-function caMsgLinkify(text) {
+export function caMsgLinkify(text) {
   // Plain URLs in text; trailing punctuation stays outside the link
   return String(text || '').split(/(https?:\/\/[^\s<>"]+)/g).map((part, i) => {
     if (i % 2 === 0) return caEscape(part).replace(/\n/g, '<br>');
@@ -44,7 +48,7 @@ function caMsgLinkify(text) {
   }).join('');
 }
 
-function caMsgFirstHttpUrl(text) {
+export function caMsgFirstHttpUrl(text) {
   for (const [match] of String(text || '').matchAll(/https?:\/\/[^\s<>"“”„‘’]+/gi)) {
     const url = match.replace(/[.,;:!?)\]}'"»]+$/, '');
     try { new URL(url); } catch (err) { continue; }
@@ -53,7 +57,7 @@ function caMsgFirstHttpUrl(text) {
   return '';
 }
 
-function caMsgFormatText(text, links) {
+export function caMsgFormatText(text, links) {
   const value = String(text || '');
   const ranges = (Array.isArray(links) ? links : [])
     .filter((l) => l && caMsgSafeUrl(l.url) && l.offset >= 0 && l.length > 0 && l.offset + l.length <= value.length)
@@ -70,7 +74,7 @@ function caMsgFormatText(text, links) {
   return html + caMsgLinkify(value.slice(pos));
 }
 
-function caMsgSize(bytes) {
+export function caMsgSize(bytes) {
   const n = Number(bytes) || 0;
   if (!n) return '';
   if (n < 1024) return `${n} B`;
@@ -78,7 +82,7 @@ function caMsgSize(bytes) {
   return `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
 }
 
-function caMsgHighlight(text, query) {
+export function caMsgHighlight(text, query) {
   const value = String(text || '');
   const q = String(query || '').trim();
   if (!q) return caEscape(value);
@@ -95,7 +99,7 @@ function caMsgHighlight(text, query) {
   return html + caEscape(value.slice(pos));
 }
 
-function caMsgSearchSnippet(snippet, query) {
+export function caMsgSearchSnippet(snippet, query) {
   const text = snippet?.text || '';
   if (!snippet?.matches?.length) return caMsgHighlight(text, query);
   // The backend counts Unicode code points, while String.slice counts UTF-16 units.
@@ -111,12 +115,12 @@ function caMsgSearchSnippet(snippet, query) {
   return html + caEscape(chars.slice(offset).join(''));
 }
 
-function caLocationUrl(loc) {
+export function caLocationUrl(loc) {
   if (!loc || !Number.isFinite(Number(loc.lat)) || !Number.isFinite(Number(loc.lon))) return '';
   return `https://www.openstreetmap.org/?mlat=${encodeURIComponent(String(loc.lat))}&mlon=${encodeURIComponent(String(loc.lon))}`;
 }
 
-function caMentionQuery(text, cursor) {
+export function caMentionQuery(text, cursor) {
   const value = String(text || '');
   const pos = Math.max(0, Math.min(Number(cursor) || 0, value.length));
   const before = value.slice(0, pos);
@@ -128,7 +132,7 @@ function caMentionQuery(text, cursor) {
   return { start: at, end: pos, query };
 }
 
-function caMentionInsert(text, range, participant) {
+export function caMentionInsert(text, range, participant) {
   const value = String(text || '');
   const label = `@${String(participant.name || participant.id || '').trim()}`;
   const head = value.slice(0, range.start);
@@ -146,7 +150,7 @@ function caMentionInsert(text, range, participant) {
   };
 }
 
-function caFilterChats(chats, filterKind, nameQuery) {
+export function caFilterChats(chats, filterKind, nameQuery) {
   const list = Array.isArray(chats) ? chats : [];
   const kind = filterKind || 'all';
   const q = String(nameQuery || '').trim().toLowerCase();
@@ -160,7 +164,7 @@ function caFilterChats(chats, filterKind, nameQuery) {
   });
 }
 
-function caDraftPrune(storeMap, nowMs = Date.now(), maxAgeMs = 30 * 86400 * 1000) {
+export function caDraftPrune(storeMap, nowMs = Date.now(), maxAgeMs = 30 * 86400 * 1000) {
   const out = {};
   if (!storeMap || typeof storeMap !== 'object') return out;
   for (const [k, v] of Object.entries(storeMap)) {
@@ -171,7 +175,7 @@ function caDraftPrune(storeMap, nowMs = Date.now(), maxAgeMs = 30 * 86400 * 1000
   return out;
 }
 
-function caInsertAtCursor(text, start, end, insertion) {
+export function caInsertAtCursor(text, start, end, insertion) {
   const value = String(text || '');
   const s = Math.max(0, Math.min(Number(start) || 0, value.length));
   const e = Math.max(s, Math.min(Number(end) || s, value.length));
@@ -179,7 +183,7 @@ function caInsertAtCursor(text, start, end, insertion) {
   return { text: value.slice(0, s) + ins + value.slice(e), cursor: s + ins.length };
 }
 
-const CA_EMOJI_CATALOG = [
+export const CA_EMOJI_CATALOG = [
   { cat: 'smileys', label: '😀', items: ['😀', '😁', '😂', '🤣', '😊', '😍', '😘', '😎', '🤔', '😅', '😉', '🙃', '😮', '😢', '😭', '😡', '🥳', '😴', '🤗', '🙈'] },
   { cat: 'gestures', label: '👍', items: ['👍', '👎', '👏', '🙏', '💪', '👋', '🤝', '✌️', '👌', '🤞', '🫶', '🙌'] },
   { cat: 'hearts', label: '❤️', items: ['❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '💕', '💖', '🔥', '⭐'] },
@@ -187,7 +191,7 @@ const CA_EMOJI_CATALOG = [
   { cat: 'nature', label: '☀️', items: ['☀️', '🌧️', '❄️', '🌈', '🌸', '🌲', '🎄', '✅', '❌', '❓', '💤', '📍'] },
 ];
 
-function caMsgFormatMentions(text, links, mentions) {
+export function caMsgFormatMentions(text, links, mentions) {
   const value = String(text || '');
   const base = caMsgFormatText(value, links);
   const list = Array.isArray(mentions) ? mentions : [];
@@ -209,16 +213,16 @@ function caMsgFormatMentions(text, links, mentions) {
   return base;
 }
 
-const CA_MSG_MEDIA_LABELS = caTable({ photo: caK('📷 Foto'), sticker: '🙂 Sticker', voice: caK('🎤 Sprachnachricht'), video: '🎬 Video', audio: '🎵 Audio', document: caK('📎 Datei'), other: caK('📎 Anhang') });
-const CA_MSG_UPLOAD_MAX = 15 * 1024 * 1024;
-const CA_MSG_REC_MAX_MS = 5 * 60 * 1000;
+export const CA_MSG_MEDIA_LABELS = caTable({ photo: caK('📷 Foto'), sticker: '🙂 Sticker', voice: caK('🎤 Sprachnachricht'), video: '🎬 Video', audio: '🎵 Audio', document: caK('📎 Datei'), other: caK('📎 Anhang') });
+export const CA_MSG_UPLOAD_MAX = 15 * 1024 * 1024;
+export const CA_MSG_REC_MAX_MS = 5 * 60 * 1000;
 // Same limits as the server (websocket_messenger MAX_TEXT, views _MAX_CAPTION)
-const CA_MSG_TEXT_MAX = 4096;
-const CA_MSG_CAPTION_MAX = 1024;
+export const CA_MSG_TEXT_MAX = 4096;
+export const CA_MSG_CAPTION_MAX = 1024;
 // The poll endpoints predate capability advertising for these modules.
-const CA_MSG_POLL_MODULES = ['telegram', 'whatsapp', 'matrix', 'discord'];
+export const CA_MSG_POLL_MODULES = ['telegram', 'whatsapp', 'matrix', 'discord'];
 
-function caMsgInitials(name) {
+export function caMsgInitials(name) {
   // "Anrufer-A (Jan)" → "AN": the user in brackets and signs are no initials
   const clean = String(name || '').replace(/\([^)]*\)/g, ' ');
   const parts = clean.split(/\s+/).map((p) => p.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
@@ -227,7 +231,7 @@ function caMsgInitials(name) {
   return letters.toUpperCase();
 }
 
-function caMsgAvatarColor(name) {
+export function caMsgAvatarColor(name) {
   let hash = 0;
   for (const ch of String(name || '')) hash = (hash * 31 + ch.codePointAt(0)) | 0;
   // oklch keeps every hue equally dark, so white initials stay readable (D10)
@@ -235,25 +239,25 @@ function caMsgAvatarColor(name) {
 }
 
 // ---- chat media view: "Medien, Links und Dokumente" like WhatsApp (v2.21.0)
-const CA_GALLERY_TABS = caTable([
+export const CA_GALLERY_TABS = caTable([
   { kind: 'media', label: caK('Medien'), empty: caK('Keine Fotos oder Videos') },
   { kind: 'docs', label: caK('Dokumente'), empty: caK('Keine Dokumente') },
   { kind: 'links', label: caK('Links'), empty: caK('Keine Links') },
 ]);
 
-const CA_GLOBAL_SEARCH_TABS = caTable([
+export const CA_GLOBAL_SEARCH_TABS = caTable([
   { kind: 'text', label: caK('Nachrichten') },
   { kind: 'media', label: caK('Medien') },
   { kind: 'link', label: caK('Links') },
   { kind: 'document', label: caK('Dokumente') },
 ]);
 
-function caMsgTabsHtml(tabs, panelId) {
+export function caMsgTabsHtml(tabs, panelId) {
   return tabs.map(({ kind, label }) => `<button type="button" role="tab" class="g-tab" id="${panelId}-${kind}"
     data-kind="${kind}" aria-controls="${panelId}" aria-selected="false" tabindex="-1">${caEscape(label)}</button>`).join('');
 }
 
-function caMsgSelectTab(container, kind) {
+export function caMsgSelectTab(container, kind) {
   for (const tab of container.querySelectorAll('.g-tab')) {
     const active = tab.dataset.kind === kind;
     tab.tabIndex = active ? 0 : -1;
@@ -262,7 +266,7 @@ function caMsgSelectTab(container, kind) {
   }
 }
 
-function caMsgTabKey(event) {
+export function caMsgTabKey(event) {
   const tab = event.target.closest('.g-tab');
   if (!tab) return false;
   const tabs = Array.from(tab.parentElement.querySelectorAll('.g-tab:not([hidden])'));
@@ -281,7 +285,7 @@ function caMsgTabKey(event) {
 }
 
 /** Month heading for the media view: "Dieser Monat", "November", "Dezember 2025". */
-function caMsgMonthLabel(iso) {
+export function caMsgMonthLabel(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return caT('Älter');
   const now = new Date();
@@ -290,7 +294,7 @@ function caMsgMonthLabel(iso) {
 }
 
 /** All safe links of a message: preview, text entities and plain URLs, without doubles. */
-function caMsgLinksOf(m) {
+export function caMsgLinksOf(m) {
   const urls = [];
   const add = (u) => { const url = caMsgSafeUrl(u); if (url && /^https?:/i.test(url) && !urls.includes(url)) urls.push(url); };
   if (m && m.link) add(m.link.url);
@@ -299,11 +303,11 @@ function caMsgLinksOf(m) {
   return urls;
 }
 
-function caMsgHost(url) {
+export function caMsgHost(url) {
   try { return new URL(url).hostname.replace(/^www\./, ''); } catch (err) { return ''; }
 }
 
-function caMsgFileIcon(m) {
+export function caMsgFileIcon(m) {
   const mime = String((m.file && m.file.mime) || '');
   const name = String((m.file && m.file.name) || '').toLowerCase();
   if (m.media === 'audio' || mime.startsWith('audio/')) return 'mdi:music-note';

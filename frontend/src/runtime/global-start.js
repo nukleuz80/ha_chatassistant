@@ -1,3 +1,13 @@
+import { caSetLang, caT } from '../core/i18n.js';
+import { caSidebarUnread } from '../core/sidebar-unread.js';
+import { caExistingStationId, caGlobalReachability } from '../core/station.js';
+import { safeSetStorage } from '../core/storage.js';
+import { CA_GLOBAL_REACHABILITY_KEY } from '../header.js';
+import { caGlobalFrontendHass } from './frontend-hass.js';
+import { caGetRuntime } from './runtime.js';
+import { caStationIdentity } from './state.js';
+import { caDialog } from '../ui/dialogs.js';
+
 const caGlobalSettingsRequests = new WeakMap();
 
 function caReadGlobalSettings(hass) {
@@ -54,7 +64,7 @@ async function caRegisterPassive(hass) {
 }
 
 // The global bootstrap was originally introduced for the doorbell.
-async function caStartGlobalDoorbellRuntime(hass = caGlobalFrontendHass()) {
+export async function caStartGlobalDoorbellRuntime(hass = caGlobalFrontendHass()) {
   if (!hass?.connection || !hass.user) return false;
   const settings = await caReadGlobalSettings(hass);
   if (!settings) return null;
