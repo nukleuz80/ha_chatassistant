@@ -87,6 +87,20 @@ In the **Transcripts** tab, any saved transcript can be handed directly to an in
 
 The assistant chosen in the options is preselected and marked "(default)"; the card remembers a different choice. If an assistant does not answer, the message names it and the reason. The AI result can be downloaded.
 
+### Your own keywords
+
+Note what matters to you during a call. The AI assistant pays attention to it when you evaluate the transcript.
+
+1. Turn on writing along and tap **Transcription** in the call. In a landline call, tap **Keywords**.
+2. Write a few words under **Your keywords**, for example "quote by Friday". In a call and in a transcript they are saved at once, in a landline call with **Save**.
+3. Open the transcript after the call and tap **Analyse**. "with your keywords" appears above the result. You can also change them there, or add them only now.
+
+* **Only for you.** The keywords belong to your Home Assistant user. They are neither in the transcript nor in the automatic summary, because everyone in the call receives those. Only you see the result of your evaluation, too. If several people share one user on a tablet, they see the same keywords there.
+* **Only on this device.** The keywords are kept in this browser or app, not in Home Assistant. Your other devices do not have them.
+* **Deletion.** The keywords disappear with the transcript. If it was deleted elsewhere, that happens the next time the transcripts load. If a user no longer signs in on the device, their keywords are removed after 30 days, as soon as someone else loads the transcripts there.
+* **Translation and Brainstorm** do not use keywords. Up to 1000 characters.
+* 🌍 Leaves your home: if the assistant is a cloud service, the keywords go there when you run the evaluation.
+
 ### Spelling names and terms correctly
 
 Speech recognition often gets proper names wrong, for example "Meyer" instead of "Myer". Enter such words under *Configure → 🤖 AI & transcription → 🤖 AI assistant* in **Names and terms**.

@@ -78,6 +78,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
    * Bei Auswahl Cloud-basierter Assistenten (z. B. Home Assistant Cloud STT, Google AI, OpenAI) werden Audio bzw. Transkripte an den jeweiligen Anbieter übermittelt.
    * Lange Protokolle gehen in mehreren Anfragen an den gewählten Assistenten, je Auswertung bis zu etwa 200.000 Zeichen.
    * Einträge unter **Namen und Begriffe** gehen bei jeder Auswertung vollständig an den gewählten Assistenten.
+   * **Eigene Stichworte** zu einem Protokoll gehen nur dann an den gewählten Assistenten, wenn ihr Verfasser es selbst auswerten lässt.
    * Der autonome Türassistent sendet Sprache und Antworten an die gewählte Assist-Pipeline. Es gelten dieselben Regeln für lokale und Cloud-Dienste.
    * Der Telefon-Türsteher sendet das nach dem Ton Gesprochene an die gewählte Assist-Pipeline. Laufen nicht alle Teile nachweislich lokal, weist die Ansage auf den Online-Dienst hin.
 5. **Benachrichtigungen & Echo-Ansagen:**
@@ -101,6 +102,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 | **Freunde & Einladungen** | `.storage/chatassistant.friends` + `.storage/chatassistant.privacy_key` | Max. 100 Freunde; URLs verschlüsselt (`enc:v1:…`); Einladungen 24 h TTL | Persönliche Freunde nur für Besitzer; gemeinsame für Haushalt (ohne URL/Secret) |
 | **Besucher-Schnappschüsse** | `/config/chatassistant/snapshots/` | Max. 50 Dateien; nicht öffentlich in `/www/`, Abruf nur angemeldet | Haushaltsbenutzer (Löschung per WS/Admin) |
 | **Gesprächsprotokolle** | `/config/chatassistant/transcripts/` + `.storage/chatassistant.call_transcripts` | Max. 200 Dateien, standardmäßig 30 Tage. Der Index kann Brainstorm-Vorschläge enthalten. | Beteiligte Benutzer bzw. Stationen und Administratoren |
+| **Eigene Stichworte zum Protokoll** | Nur im Browser bzw. in der App des Verfassers, nicht in Home Assistant | Max. 1.000 Zeichen je Protokoll. Entfernt mit dem Protokoll, bei nicht mehr angemeldeten Benutzern nach 30 Tagen beim nächsten Laden der Protokolle. | Der Home-Assistant-Benutzer, der sie geschrieben hat, auf diesem Gerät |
 | **Sprachnachrichten-Abschriften** | `.storage/chatassistant.transcripts` | Max. 3.000 Einträge (Cache) | Nur Admins (Messenger-Reiter) |
 | **Chatmedien** | `/config/chatassistant/call_media/` | Direktchat-Medien als Ciphertext. Automatische Löschung nach **24 Stunden** | Nur angemeldete Benutzer mit unerratbarer ID; bei verschlüsselten Medien Entschlüsselung im Browser |
 | **Direktchat-Verlauf (abschaltbar)** | `.storage/chatassistant.direct_chats` | Max. 200 Nachrichten pro Thread; geschützt via `privacy_key` (oder reiner Browser-E2EE-Ciphertext nach beidseitigem Einverständnis) | Nur eigener HA-Benutzer; pro Thread oder in den Datenschutz-Optionen löschbar |

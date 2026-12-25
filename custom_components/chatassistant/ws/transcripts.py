@@ -401,6 +401,7 @@ async def ws_transcript_current(
         vol.Required("action"): vol.In(["summary", "tasks", "minutes", "translate", "custom"]),
         vol.Optional("prompt", default=""): vol.All(str, vol.Length(max=2000)),
         vol.Optional("agent_id", default=""): str,
+        vol.Optional("keywords", default=""): vol.All(str, vol.Length(max=1000)),
     }
 )
 @ws_decorators.async_response
@@ -420,7 +421,7 @@ async def ws_transcript_process(
         return
     try:
         answer = await _get_manager(hass).async_process_transcript(
-            text, msg["action"], msg["prompt"], msg["agent_id"]
+            text, msg["action"], msg["prompt"], msg["agent_id"], msg["keywords"]
         )
     except HomeAssistantError as err:
         connection.send_error(msg["id"], "ai_failed", await async_error_text(hass, err))

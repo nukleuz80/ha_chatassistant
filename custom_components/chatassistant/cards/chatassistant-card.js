@@ -917,6 +917,8 @@ const CA_UI_CSS = `
   .ca-dialog .ca-tx-dl-group select.ca-tx-format { width: auto; min-height: 40px; padding: 0 10px; }
   .ca-tx-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ca-subtext, var(--secondary-text-color)); margin-bottom: -4px; }
   .ca-tx-tools button:disabled { opacity: 0.6; cursor: wait; }
+  .ca-dialog .ca-tx-keywords { min-height: 64px; font-size: 16px; }
+  .ca-dialog .ca-tx-hint { margin: 0; font-size: var(--ca-fs-sm); color: var(--ca-subtext, var(--secondary-text-color)); }
   .ca-tx-result { display: flex; flex-direction: column; gap: 6px; }
   .ca-tx-result .ca-dialog-pre { max-height: 32vh; }
   .ca-txt-people { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -1290,6 +1292,10 @@ function caToast(root, message, kind = 'info', timeout = 4500) {
  * Modal dialog. Resolves with true/false (confirm), the entered text or the
  * chosen value (prompt with input/options), or null when cancelled.
  */
+function caKeywordsHint() {
+  return caT('Nur für dich, nicht für die anderen im Gespräch. Gespeichert nur auf diesem Gerät. Wenn du auswerten lässt, gehen sie an den gewählten KI-Assistenten; ist das ein Cloud-Dienst, verlassen sie das Haus.');
+}
+
 function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelText = caT('Abbrechen'),
   danger = false, focusCancel = false, input = null, options = null, choices = null,
   pre = null, image = null, upload = null, wikiPage = null, content = null, onConfirm = null } = {}) {
@@ -1491,6 +1497,93 @@ function safeSetStorage(key, val) {
     }
   } catch (e) {}
 }
+
+// Own keywords for a call transcript. They stay in this browser, separate for
+// each Home Assistant user, and are never part of what the others receive.
+const CA_KEYWORDS_MAX = 1000;
+const caKeywords = {
+  prefix: 'chatassistant_tx_keywords_',
+  moved: new Map(),
+  load(user) {
+    try {
+      const all = JSON.parse(window.localStorage.getItem(this.prefix + user));
+      return all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+    } catch (e) {
+      return {};
+    }
+  },
+  save(user, all) {
+    try {
+      if (Object.keys(all).length) window.localStorage.setItem(this.prefix + user, JSON.stringify(all));
+      else window.localStorage.removeItem(this.prefix + user);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  },
+  get(user, name) {
+    if (!user) return '';
+    return String(this.load(user)[this.moved.get(name) || name]?.text || '');
+  },
+  // False when the browser refuses to store them
+  set(user, name, text) {
+    if (!user) return false;
+    const all = this.load(user);
+    const value = String(text || '').slice(0, CA_KEYWORDS_MAX);
+    const key = this.moved.get(name) || name;
+    if (value.trim()) all[key] = { text: value, at: Date.now(), seen: Date.now() };
+    else delete all[key];
+    return this.save(user, all);
+  },
+  // A call only gets its file name when it is over. Whoever left a conference
+  // early has a part (earlier) before the whole transcript arrives.
+  attach(user, filename, earlier = null) {
+    if (!user) return;
+    const all = this.load(user);
+    // Two of them if the call grew into a conference
+    const live = Object.keys(all).filter((name) => name.startsWith('live:'));
+    const texts = [earlier, ...live].map((name) => all[name]?.text).filter(Boolean);
+    if (!texts.length) return;
+    for (const name of live) {
+      this.moved.set(name, filename);
+      delete all[name];
+    }
+    all[filename] = { text: texts.join('\n').slice(0, CA_KEYWORDS_MAX), at: Date.now(), seen: Date.now() };
+    this.save(user, all);
+  },
+  // Keywords of a call that never got a transcript must not reach the next one
+  startCall(user, name) {
+    if (!user) return;
+    const all = this.load(user);
+    const old = Object.keys(all).filter((key) => key.startsWith('live:') && key !== name);
+    if (!old.length) return;
+    for (const key of old) delete all[key];
+    this.save(user, all);
+  },
+  // Transcripts vanish on other devices or by age: their keywords go as well,
+  // those of users who no longer sign in here after 30 days
+  sweep(user, filenames) {
+    const now = Date.now();
+    const known = new Set(filenames);
+    let users = [];
+    try {
+      users = Object.keys(window.localStorage).filter((key) => key.startsWith(this.prefix));
+    } catch (e) { /* storage blocked: nothing kept either */ }
+    for (const key of users) {
+      const id = key.slice(this.prefix.length);
+      const all = this.load(id);
+      const before = JSON.stringify(all);
+      for (const [name, entry] of Object.entries(all)) {
+        const own = id === user;
+        if (own && entry && known.has(name) && !(now - entry.seen < 24 * 3600 * 1000)) entry.seen = now;
+        // An hour of grace: the list may be older than a transcript just saved
+        const gone = own && !known.has(name) && !name.startsWith('live:') && !(now - entry?.at < 3600 * 1000);
+        if (gone || !(now - entry?.seen < 30 * 24 * 3600 * 1000)) delete all[name];
+      }
+      if (JSON.stringify(all) !== before) this.save(id, all);
+    }
+  },
+};
 
 // Areas a user may use in ChatAssistant. Home Assistant enforces them, here they
 // only decide what is shown. Remembered, so that nothing blocked flashes up
@@ -16276,6 +16369,7 @@ class ChatAssistantCard extends HTMLElement {
       // Left early, got the part so far: now the whole conference (v2.11.50)
       const early = history.find((h) => h.conference && h.transcriptPartial && Date.now() - h.timestamp < 24 * 3600 * 1000);
       if (early) {
+        caKeywords.attach(this._hass?.user?.id, event.filename, early.transcriptFile);
         early.transcriptFile = event.filename;
         early.transcriptLines = event.lines || 0;
         early.transcriptPartial = false;
@@ -16284,6 +16378,7 @@ class ChatAssistantCard extends HTMLElement {
         return;
       }
     }
+    caKeywords.attach(this._hass?.user?.id, event.filename);
     // The file arrives right after the call: newest entry without a transcript,
     // preferably the same partner, from the last few minutes
     const recent = history.filter((h) => !h.transcriptFile && Date.now() - h.timestamp < 10 * 60 * 1000);
@@ -16330,6 +16425,7 @@ class ChatAssistantCard extends HTMLElement {
         ? caT('Dieses Protokoll gibt es nicht mehr (Home Assistant behält die neuesten 200).')
         : caT('Protokoll konnte nicht geladen werden.'), 'error');
       if (gone) {
+        caKeywords.set(this._hass?.user?.id, item.transcriptFile, '');
         item.transcriptFile = null;
         this._persistHistory();
         this._updateView();
@@ -16575,10 +16671,15 @@ class ChatAssistantCard extends HTMLElement {
     if (prev && prev._close) prev._close();
     const back = document.createElement('div');
     back.className = 'ca-dialog-backdrop ca-tx-backdrop';
+    const user = this._hass?.user?.id;
+    const slot = user && (live ? `live:${this._callStartTime}` : filename);
     back.innerHTML = `<div class="ca-dialog ca-tx-dialog" role="dialog" aria-modal="true" aria-label="${caEscape(title)}">
       <div class="ca-tx-top"><h3>${caEscape(title)}</h3><button type="button" class="ca-tx-x" data-act="close" title="${caT('Schließen')}" aria-label="${caT('Schließen')}"><ha-icon icon="mdi:close"></ha-icon></button></div>
       ${live ? `<p>${caT('Wird laufend ergänzt. Das vollständige Protokoll steht nach dem Gespräch unter „Protokolle“.')}</p>` : ''}
       <pre class="ca-dialog-pre ca-tx-text" tabindex="0"></pre>
+      ${slot ? `<label class="ca-tx-label" for="caTxKeywords">${caT('Deine Stichworte')}</label>
+      <textarea id="caTxKeywords" class="ca-tx-keywords" rows="2" maxlength="${CA_KEYWORDS_MAX}" aria-describedby="caTxKeywordsHint" placeholder="${caT('z. B. Angebot bis Freitag, Werkstatt zurückrufen')}"></textarea>
+      <p class="ca-tx-hint" id="caTxKeywordsHint">${caKeywordsHint()}</p>` : ''}
       <div class="ca-tx-label">${caT('KI-Assistent')}</div>
       <div class="ca-tx-tools">
         <select class="ca-tx-action" aria-label="${caT('Was soll der KI-Assistent tun?')}">
@@ -16617,6 +16718,16 @@ class ChatAssistantCard extends HTMLElement {
     const resultHead = q('.ca-tx-result-head');
     const resultPre = q('.ca-tx-result pre');
     const dlResult = q('[data-act="dl-result"]');
+    const keywordsEl = q('.ca-tx-keywords');
+    if (keywordsEl) {
+      keywordsEl.value = caKeywords.get(user, slot);
+      let warned = false;
+      keywordsEl.oninput = () => {
+        if (caKeywords.set(user, slot, keywordsEl.value) || warned) return;
+        warned = true;
+        caToast(root, caT('Dieser Browser speichert deine Stichworte nicht. Sie gelten nur, solange dieses Fenster offen ist.'), 'error');
+      };
+    }
     let current = text;
     let result = '';
     let timer = null;
@@ -16675,10 +16786,12 @@ class ChatAssistantCard extends HTMLElement {
       const msg = { type: 'chatassistant/transcript/process', action, prompt, agent_id: agentSel.value || '' };
       if (filename && !live) msg.filename = filename;
       else msg.text = current;
+      const keywords = action === 'translate' ? '' : (keywordsEl?.value.trim() || '');
+      if (keywords) msg.keywords = keywords;
       try {
         const res = await this._hass.callWS(msg);
         result = (res && res.text) || '';
-        resultHead.textContent = `${actionSel.selectedOptions[0].textContent}${agentSel.hidden ? '' : ` · ${agentSel.selectedOptions[0].textContent}`}`;
+        resultHead.textContent = `${actionSel.selectedOptions[0].textContent}${agentSel.hidden ? '' : ` · ${agentSel.selectedOptions[0].textContent}`}${keywords ? ` · ${caT('mit deinen Stichworten')}` : ''}`;
         resultPre.textContent = result;
         dlResult.hidden = !result;
       } catch (err) {
@@ -17272,6 +17385,7 @@ class ChatAssistantCard extends HTMLElement {
   _startOwnTranscription() {
     if (this._txState === 'on') return;
     this._txState = 'on';
+    caKeywords.startCall(this._hass?.user?.id, `live:${this._callStartTime}`);
     this._startTranscription();
     this._renderTxUi();
   }
@@ -22246,6 +22360,26 @@ class ChatAssistantCard extends HTMLElement {
     audio.play().catch(() => {});
   }
 
+  // The call may end while the dialog is open, then the file is known already
+  async _phoneKeywords() {
+    const call = this._phone?.call;
+    if (!call) return;
+    const text = await caDialog(this.shadowRoot, {
+      title: caT('Deine Stichworte'),
+      message: caKeywordsHint(),
+      input: { multiline: true, label: caT('Deine Stichworte'), value: call.keywords || '', maxLength: CA_KEYWORDS_MAX },
+      confirmText: caT('Speichern'),
+    });
+    if (typeof text !== 'string') return;
+    call.keywords = text;
+    if (call.transcriptFile) this._savePhoneKeywords(call);
+  }
+
+  _savePhoneKeywords(call) {
+    if (caKeywords.set(this._hass?.user?.id, call.transcriptFile, call.keywords)) return;
+    caToast(this.shadowRoot, caT('Dieser Browser konnte deine Stichworte nicht speichern.'), 'error');
+  }
+
   async _phoneToggleTranscript() {
     const call = this._phone?.call;
     if (call?.state !== 'active') return;
@@ -22325,6 +22459,8 @@ class ChatAssistantCard extends HTMLElement {
         lines: entries,
       });
       if (result && result.saved) {
+        call.transcriptFile = result.filename;
+        if (call.keywords) this._savePhoneKeywords(call);
         caToast(this.shadowRoot, caT('Telefonprotokoll gespeichert. Es ist im Tab „Protokolle“ verfügbar.'), 'success', 6500);
         this._transcriptsLoaded = false;
         this._loadTranscripts();
@@ -22477,6 +22613,7 @@ class ChatAssistantCard extends HTMLElement {
             <button class="ph-btn ${this._phoneKeypadOpen ? 'on' : ''}" id="phKeypad" title="${caT('Tastatur')}"><ha-icon icon="mdi:dialpad"></ha-icon><span>${caT('Tasten')}</span></button>
             ${call.number !== echoTest ? `
               <button class="ph-btn ${txActive ? 'on' : ''}" id="phTranscript" title="${txActive ? caT('Text-Mitschrift beenden') : caT('Telefonat als Text mitschreiben')}"><ha-icon icon="mdi:text-box-${txActive ? 'check' : 'outline'}"></ha-icon><span>${txActive ? caT('Protokoll an') : txFinished ? caT('Beendet') : caT('Protokoll')}</span></button>
+              ${(txActive || txFinished) && this._hass?.user?.id ? `<button class="ph-btn" id="phKeywords" title="${caT('Deine Stichworte')}"><ha-icon icon="mdi:tag-text-outline"></ha-icon><span>${caT('Stichworte')}</span></button>` : ''}
               <button class="ph-btn ${this._phoneTransferOpen ? 'on' : ''}" id="phTransfer" title="${caT('An Station weiterleiten')}"><ha-icon icon="mdi:phone-forward"></ha-icon><span>${caT('Weiterleiten')}</span></button>` : ''}` : ''}
           ${call.state === 'ringing' ? `
             <button class="ph-btn accept" id="phAnswer" title="${caT('Annehmen')}"><ha-icon icon="mdi:phone"></ha-icon><span>${caT('Annehmen')}</span></button>` : ''}
@@ -22492,6 +22629,7 @@ class ChatAssistantCard extends HTMLElement {
     on('phHold', () => this._phoneToggleHold());
     on('phKeypad', () => { this._phoneTransferOpen = false; this._phoneKeypadOpen = !this._phoneKeypadOpen; this._renderPhoneOverlay(); });
     on('phTranscript', () => this._phoneToggleTranscript());
+    on('phKeywords', () => this._phoneKeywords());
     on('phTransfer', () => { this._phoneKeypadOpen = false; this._phoneTransferOpen = !this._phoneTransferOpen; this._renderPhoneOverlay(); });
     box.querySelectorAll('[data-dtmf]').forEach((b) => { b.onclick = () => this._phone.dtmf(b.dataset.dtmf); });
     box.querySelectorAll('[data-ph-xfer]').forEach((b) => {
@@ -25800,6 +25938,7 @@ class ChatAssistantCard extends HTMLElement {
     try {
       const res = await this._signaling.listTranscripts();
       this._transcripts = (res && res.transcripts) || [];
+      caKeywords.sweep(this._hass?.user?.id, this._transcripts.map((t) => t.filename));
     } catch (err) {
       // Older backend: what this device's call history knows
       this._transcripts = (this._callHistory || []).filter((h) => h.transcriptFile).map((h) => ({
@@ -26001,6 +26140,7 @@ class ChatAssistantCard extends HTMLElement {
     if (!ok) return;
     try {
       await this._hass.callWS({ type: 'chatassistant/transcript/delete', filename: item.filename });
+      caKeywords.set(this._hass?.user?.id, item.filename, '');
       this._transcripts = (this._transcripts || []).filter((t) => t.filename !== item.filename);
       this._updateView();
     } catch (err) {
@@ -36108,6 +36248,13 @@ function caEnTexts() {
     'Protokoll mit Beschlüssen': 'Minutes with decisions',
     'Ins Englische übersetzen': 'Translate into English',
     'Eigene Frage …': 'Own question …',
+    'Deine Stichworte': 'Your keywords',
+    'Stichworte': 'Keywords',
+    'mit deinen Stichworten': 'with your keywords',
+    'z. B. Angebot bis Freitag, Werkstatt zurückrufen': 'e.g. quote by Friday, call back the garage',
+    'Nur für dich, nicht für die anderen im Gespräch. Gespeichert nur auf diesem Gerät. Wenn du auswerten lässt, gehen sie an den gewählten KI-Assistenten; ist das ein Cloud-Dienst, verlassen sie das Haus.': 'Only for you, not for the others in the call. Stored on this device only. When you run the evaluation, they go to the selected AI assistant; if that is a cloud service, they leave your home.',
+    'Dieser Browser speichert deine Stichworte nicht. Sie gelten nur, solange dieses Fenster offen ist.': 'This browser does not store your keywords. They only last while this window is open.',
+    'Dieser Browser konnte deine Stichworte nicht speichern.': 'This browser could not store your keywords.',
     'Auswerten': 'Analyse',
     'Frage oder Anweisung an den KI-Assistenten': 'Question or instruction for the AI assistant',
     'Ergebnis laden': 'Load result',

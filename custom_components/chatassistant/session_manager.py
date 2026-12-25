@@ -1023,8 +1023,17 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
     def current_transcript(self, station_id: str) -> list[dict[str, Any]] | None:
         return self.transcripts.current_transcript(station_id)
 
-    async def async_process_transcript(self, transcript: str, action: str, prompt: str = '', agent_id: str = '') -> str:
-        return await self.transcripts.async_process_transcript(transcript, action, prompt, agent_id)
+    async def async_process_transcript(
+        self,
+        transcript: str,
+        action: str,
+        prompt: str = "",
+        agent_id: str = "",
+        keywords: str = "",
+    ) -> str:
+        return await self.transcripts.async_process_transcript(
+            transcript, action, prompt, agent_id, keywords
+        )
 
     async def async_brainstorm_extract(self, transcript: str, agent_id: str = '') -> dict[str, Any]:
         return await self.transcripts.async_brainstorm_extract(transcript, agent_id)

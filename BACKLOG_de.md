@@ -730,7 +730,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Datenschutz** | Abgelaufene Türnachrichten und Anruf-Medien löschen sich nach 24 Stunden von selbst, nicht erst beim nächsten Speichern | Integration | ✅ Erledigt `v1.0.0` |
 | **P2 – Sprache** | Vorgegebene Push-Antworten, Ansagen, Telegram-Knöpfe und weitere Backend-Texte auf Englisch, wenn Home Assistant nicht auf Deutsch steht (Jan 24.12.) | Integration | ✅ Erledigt `v1.1.0-beta.4` |
 | **P2 – Funktion** | Lange Gespräche ganz auswerten: Abschnitte einzeln auswerten und zusammenführen, statt die Mitte wegzulassen; fehlt etwas, steht es über dem Ergebnis (Jan 24.12.) | Integration + Karte | ✅ Erledigt `v1.1.0-beta.4` |
-| **P3 – Idee** | Eigene Stichworte im Gespräch: tippen, die KI-Zusammenfassung greift sie auf; sichtbar nur für den Verfasser (Yogurt-Recherche 24.12.) | Integration + Karte | 💡 Idee |
+| **P3 – Idee** | Eigene Stichworte im Gespräch: tippen, die KI-Zusammenfassung greift sie auf; sichtbar nur für den Verfasser (Yogurt-Recherche 24.12.) | Integration + Karte | 🔎 Im PR |
 | **P3 – Idee** | Wörterliste für Namen und Begriffe, damit die KI-Auswertung falsch verstandene Namen richtig schreibt; die Mitschrift selbst bleibt unverändert (Yogurt-Recherche 24.12.) | Integration | ✅ Erledigt `v1.1.0-rc.5` |
 | **P3 – Fix** | Einstellungen → Freunde & Remote am Handy: Überschrift „Deine Adressen“ braucht Abstand zum Kasten darunter (25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.6` |
 | **P1 – Fix** | Babyphone: Bildschirmschoner schließt sich beim Start der Einschlafmusik sofort wieder (Jan 25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.7` |

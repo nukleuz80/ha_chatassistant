@@ -87,6 +87,20 @@ Im Reiter **Protokolle** lässt sich jedes gespeicherte Gespräch direkt an eine
 
 Der in den Optionen gewählte Assistent ist vorgewählt und mit „(Standard)“ markiert; eine andere Wahl merkt sich die Karte. Antwortet ein Assistent nicht, nennt die Meldung seinen Namen und den Grund. Das KI-Ergebnis lässt sich herunterladen.
 
+### Eigene Stichworte
+
+Notiere dir im Gespräch, was dir wichtig ist. Der KI-Assistent achtet darauf, wenn du das Protokoll auswerten lässt.
+
+1. Schalte das Mitschreiben ein und tippe im Gespräch auf **Mitschrift**. Im Telefonat tippst du auf **Stichworte**.
+2. Schreib unter **Deine Stichworte** ein paar Wörter, zum Beispiel „Angebot bis Freitag“. Im Gespräch und am Protokoll wird sofort gespeichert, im Telefonat mit **Speichern**.
+3. Öffne nach dem Gespräch das Protokoll und tippe auf **Auswerten**. Über dem Ergebnis steht „mit deinen Stichworten“. Du kannst sie dort auch ändern oder erst jetzt eintragen.
+
+* **Nur für dich.** Die Stichworte gehören zu deinem Home-Assistant-Benutzer. Sie stehen weder im Protokoll noch in der automatischen Zusammenfassung, denn die bekommen alle Teilnehmer. Auch das Ergebnis deiner Auswertung siehst nur du. Teilen sich mehrere Personen einen Benutzer auf einem Tablet, sehen sie dort dieselben Stichworte.
+* **Nur auf diesem Gerät.** Die Stichworte liegen in diesem Browser oder dieser App, nicht in Home Assistant. Auf deinen anderen Geräten fehlen sie.
+* **Löschen.** Mit dem Protokoll verschwinden auch die Stichworte. Wurde es woanders gelöscht, geschieht das beim nächsten Laden der Protokolle. Meldet sich ein Benutzer auf dem Gerät nicht mehr an, werden seine Stichworte nach 30 Tagen entfernt, sobald jemand anderes dort die Protokolle lädt.
+* **Übersetzung und Brainstorm** verwenden keine Stichworte. Höchstens 1000 Zeichen.
+* 🌍 Verlässt das Haus: Ist der Assistent ein Cloud-Dienst, gehen die Stichworte bei deiner Auswertung dorthin.
+
 ### Namen und Begriffe richtig schreiben
 
 Die Spracherkennung versteht Eigennamen oft falsch, zum Beispiel „Maier“ statt „Mayr“. Trage solche Wörter unter *Konfigurieren → 🤖 KI & Mitschrift → 🤖 KI-Assistent* bei **Namen und Begriffe** ein.

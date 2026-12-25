@@ -53,9 +53,18 @@ class TranscriptCoordinator:
         return [dict(entry) for entry in self._mgr._session_transcripts.get(key, [])]
 
     async def async_process_transcript(
-        self, transcript: str, action: str, prompt: str = "", agent_id: str = ""
+        self,
+        transcript: str,
+        action: str,
+        prompt: str = "",
+        agent_id: str = "",
+        keywords: str = "",
     ) -> str:
-        """Let a conversation agent work on a transcript and return its answer."""
+        """Let a conversation agent work on a transcript and return its answer.
+
+        Keywords belong to the caller alone: they only go into this request and
+        are neither stored nor logged.
+        """
         if not transcript.strip():
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="transcript_empty")
         if action == "custom":
@@ -64,6 +73,11 @@ class TranscriptCoordinator:
                 raise HomeAssistantError(translation_domain=DOMAIN, translation_key="prompt_missing")
         else:
             task = home_text(self._mgr.hass, f"ai_call_{action}")
+        if keywords.strip():
+            hint = home_text(
+                self._mgr.hass, "ai_call_keywords", keywords=keywords.strip()
+            )
+            task = f"{task}\n\n{hint}"
         return await async_evaluate_transcript(
             self._mgr.hass,
             agent_id.strip() or self._mgr.conversation_agent,

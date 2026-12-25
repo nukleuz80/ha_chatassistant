@@ -3912,6 +3912,121 @@ test('Festnetz-Zustimmung bleibt beim Anruf, für den der Dialog geöffnet wurde
   }
 });
 
+test('Eigene Stichworte gehen vom Gespräch ins Protokoll und nur in die eigene Auswertung', async () => {
+  const page = await browser.newPage();
+  const field = inCard('#caTxKeywords');
+  const close = () => page.click(inCard('.ca-tx-dialog [data-act="close"]'));
+  const evaluate = async (action) => {
+    await page.select(inCard('.ca-tx-action'), action);
+    await page.click(inCard('.ca-tx-dialog [data-act="ai"]'));
+    await page.waitForSelector(inCard('.ca-tx-dialog [data-act="dl-result"]'), { visible: true });
+    return page.evaluate((host) => [window.testProcess.at(-1),
+      document.querySelector(host).shadowRoot.querySelector('.ca-tx-result-head').textContent], card);
+  };
+  const open = (file) => page.$eval(card, (el, filename) => el._openTranscript({ transcriptFile: filename, peerName: 'Test' }), file);
+  const asUser = (id) => page.$eval(card, (el, user) => { el._hass.user = { ...el._hass.user, id: user }; }, id);
+  const file = 'call_1767225600000_0123456789abcdef.txt';
+  try {
+    await openMock(page, 'dark', viewports.mobile, 'transcript-suggestions');
+    await page.$eval(card, (el) => {
+      const callWS = el._hass.callWS.bind(el._hass);
+      window.testProcess = [];
+      window.testCalls = [];
+      el._hass.callWS = async (msg) => {
+        window.testCalls.push(JSON.stringify(msg));
+        if (msg.type !== 'chatassistant/transcript/process') return callWS(msg);
+        window.testProcess.push(msg);
+        return { text: 'Ergebnis' };
+      };
+      el._liveTranscriptText = async () => 'Beispiel: Hallo';
+      el._callStartTime = 1000;
+      el._openLiveTranscript();
+    });
+    await asUser('anna');
+    await page.$eval(card, (el) => el._openLiveTranscript());
+    await page.waitForSelector(field, { visible: true });
+    assert.match(await page.$eval(inCard('#caTxKeywordsHint'), (el) => el.textContent), /nur auf diesem Gerät.*KI-Assistenten.*Cloud-Dienst/);
+    await page.tap(field);
+    await page.keyboard.type('mute M');
+    assert.equal(await page.evaluate(() => window.testCalls.some((msg) => msg.includes('mute M'))), false);
+    const box = await page.$eval(inCard('.ca-tx-dialog'), (el) => [el.scrollWidth <= el.clientWidth, el.querySelector('textarea').offsetHeight >= 44]);
+    assert.deepEqual(box, [true, true]);
+
+    // The call ends, the transcript arrives while the window is still open
+    await page.$eval(card, (el, filename) => el._attachTranscript({ filename, lines: 1, peer_name: 'Test' }), file);
+    await page.keyboard.type('!');
+    await close();
+    await open(file);
+    await page.waitForSelector(field);
+    assert.equal(await page.$eval(field, (el) => el.value), 'mute M!');
+    const [sent, head] = await evaluate('minutes');
+    assert.equal(sent.keywords, 'mute M!');
+    assert.equal(sent.filename, file);
+    assert.match(head, /mit deinen Stichworten/);
+    const [translated, plain] = await evaluate('translate');
+    assert.equal('keywords' in translated, false);
+    assert.doesNotMatch(plain, /Stichworten/);
+    if (process.env.CA_UI_SHOTS) await page.screenshot({ path: join(process.env.CA_UI_SHOTS, 'keywords-dark.png') });
+    await close();
+
+    // Another user on the same tablet
+    await asUser('ben');
+    await open(file);
+    await page.waitForSelector(field);
+    assert.equal(await page.$eval(field, (el) => el.value), '');
+    const [other] = await evaluate('summary');
+    assert.equal('keywords' in other, false);
+    await close();
+
+    // Deleted transcript: the keywords go as well
+    await asUser('anna');
+    await page.$eval(card, (el, filename) => { void el._deleteTranscriptItem({ filename, title: 'Test' }); }, file);
+    await page.waitForSelector(inCard('.ca-dialog [data-act="ok"]'));
+    await page.click(inCard('.ca-dialog [data-act="ok"]'));
+    await page.waitForFunction(() => localStorage.getItem('chatassistant_tx_keywords_anna') === null);
+  } finally {
+    await page.close();
+  }
+});
+
+test('Stichworte im Telefonat landen beim Telefonprotokoll, auch nach dem Auflegen', async () => {
+  const page = await browser.newPage();
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('chatassistant_tx_keywords_anna') || '{}'));
+  const write = async (text) => {
+    const area = await page.waitForSelector(inCard('.ca-dialog textarea'));
+    await area.type(text);
+  };
+  try {
+    await openMock(page, 'light', viewports.mobile, 'transcript-suggestions');
+    await page.$eval(card, (el) => {
+      el._hass.user = { ...el._hass.user, id: 'anna' };
+      el._loadTranscripts = () => {};
+      const callWS = el._hass.callWS.bind(el._hass);
+      el._hass.callWS = async (msg) => (msg.type === 'chatassistant/phone/transcript/save' ? { saved: true, filename: 'phone.txt' } : callWS(msg));
+      window.testCall = { state: 'active', direction: 'in', number: '5550100', started: 1000 };
+      el._phone = { call: window.testCall, config: { save_transcripts: true } };
+      void el._phoneKeywords();
+    });
+    await write('Angebot');
+    await page.click(inCard('.ca-dialog [data-act="ok"]'));
+    await page.waitForFunction(() => window.testCall.keywords === 'Angebot');
+    assert.deepEqual(await stored(), {});
+    await page.$eval(card, (el) => { void el._phoneKeywords(); });
+    await write(' bis Freitag');
+    await page.$eval(card, (el) => el._savePhoneTranscript(window.testCall, [{ text: 'Hallo' }]));
+    assert.equal((await stored())['phone.txt'].text, 'Angebot');
+    await page.click(inCard('.ca-dialog [data-act="ok"]'));
+    await page.waitForFunction(() => localStorage.getItem('chatassistant_tx_keywords_anna')?.includes('Angebot bis Freitag'));
+    // Cancel keeps what was there
+    await page.$eval(card, (el) => { void el._phoneKeywords(); });
+    await write('x');
+    await page.click(inCard('.ca-dialog [data-act="cancel"]'));
+    assert.equal((await stored())['phone.txt'].text, 'Angebot bis Freitag');
+  } finally {
+    await page.close();
+  }
+});
+
 test('friend QR image without BarcodeDetector and prefilled invitation link', async () => {
   const page = await browser.newPage();
   try {
