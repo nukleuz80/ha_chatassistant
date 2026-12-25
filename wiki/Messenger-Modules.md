@@ -146,7 +146,7 @@ The card shows how many messages were deleted or forwarded. If the action failed
 
 **Disappearing messages.** Tap **Message timer** in **Chat info** and choose 24 hours, 7 days or 90 days. The timer applies to new messages and to everyone in the chat. For Signal, you can only turn it off in the Signal app.
 
-**View once.** Pick a photo or video and tap the **①** next to the file name before sending. Open view-once photos you receive on your phone. The card only shows a note.
+**View once.** Tap the paperclip and choose **Photo or video to view once**. If you have already picked a photo, tap **View once** next to the file name before sending. Open view-once photos you receive on your phone. The card only shows a note.
 
 **Status and stories.** The circle button above the chat list shows status updates from the last 24 hours without sending a read receipt. Use **New status** to publish a photo or, for WhatsApp, plain text. Your contacts on the selected service can see it. Delete your own status with the bin button. Channels you follow in the app are listed under **Channels**.
 

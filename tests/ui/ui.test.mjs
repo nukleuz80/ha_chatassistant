@@ -4917,6 +4917,8 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
     const messenger = await page.$(inCard('chatassistant-messenger'));
     await messenger.evaluate((el) => el._setAttach(new File(['x'], 'foto.png', { type: 'image/png' })));
     const once = inMessenger('.once-btn');
+    assert.equal(await page.$eval(once, (el) => el.textContent.trim()), 'Einmal ansehen');
+    assert.equal(await page.$eval(inMessenger('.attach-bar'), (el) => el.scrollWidth <= el.clientWidth), true);
     await page.locator(once).click();
     assert.equal(await page.$eval(once, (el) => el.getAttribute('aria-pressed')), 'true');
     await snap('einmal');
@@ -4927,6 +4929,41 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
     assert.equal(await page.$(once), null);
     await messenger.evaluate((el) => el._setAttach(new File(['x'], 'b.png', { type: 'image/png' })));
     assert.equal(await page.$eval(once, (el) => el.getAttribute('aria-pressed')), 'false', 'nicht für das nächste Foto merken');
+    await messenger.evaluate((el) => el._setAttach(null));
+
+    // Straight from the paperclip menu
+    const pick = async (name) => {
+      await page.locator(inMessenger('.attach')).click();
+      await page.waitForSelector(inMessenger('[data-loc="once"]'), { visible: true });
+      await snap('einmal-menue');
+      const [chooser] = await Promise.all([page.waitForFileChooser(), page.click(inMessenger('[data-loc="once"]'))]);
+      await chooser.accept([join(import.meta.dirname, name)]);
+    };
+    await pick('package.json');
+    assert.equal(await messenger.evaluate((el) => el._attach), null, 'never as a permanent file');
+    await pick('friend-qr.png');
+    await page.waitForSelector(once);
+    assert.equal(await page.$eval(once, (el) => el.getAttribute('aria-pressed')), 'true');
+    // The proxy refuses the photo, a smaller JPEG follows by itself
+    const sent = await messenger.evaluate(async (el) => {
+      const hass = el._hass;
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1000, height: 1000 });
+      const ctx = canvas.getContext('2d');
+      const noise = ctx.createImageData(1000, 1000);
+      noise.data.forEach((_, i) => { noise.data[i] = i % 4 === 3 ? 255 : Math.random() * 255; });
+      ctx.putImageData(noise, 0, 0);
+      const photo = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      const files = [];
+      el._hass = { fetchWithAuth: async (_url, { body }) => {
+        const file = body.get('file');
+        files.push([file.type, file.size <= 900 * 1024, body.get('view_once')]);
+        return new Response('{}', { status: files.length === 1 ? 413 : 200 });
+      } };
+      const ok = await el._upload(new File([photo], 'gross.png', { type: 'image/png' }), { once: true });
+      el._hass = hass;
+      return { ok, files };
+    });
+    assert.deepEqual(sent, { ok: true, files: [['image/png', false, '1'], ['image/jpeg', true, '1']] });
     await messenger.evaluate((el) => { el._setAttach(null); el._closeChat(); });
 
     const call = { type: 'call', module: 'telegram', id: 'c1', chat_id: '1', name: 'Anna <Demo>', video: true, can_reject: true };
