@@ -5,6 +5,22 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.8] - 2026-12-25
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Baby monitor, night light on the screensaver:** You see the brightness, the time left and a bar that runs down with the timer. The parent device shows the same. You can now also switch the lamp and its timer in the nursery, from the control bar.
+- **Baby monitor, gentle fade-out:** With a timer, a dimmable lamp slowly gets darker until it goes off. Home Assistant controls this, also after a restart. If you change the brightness by hand, it continues from there. You can turn this off under **Night light and room climate → Fade out gently with the timer**.
+
+### 🐛 Fixed
+- **Baby monitor:** Room climate and song title no longer overlap on the screensaver, in portrait and landscape.
+
+### ⚠️ Good to know
+- Some lamps remember their last, very dark level and come on that dark the next time you switch them on elsewhere.
+
+---
+
 ## [1.1.0-rc.7] - 2026-12-25
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
@@ -176,6 +192,20 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 - **Long conversations are evaluated completely:** Until now, the middle of long conversations was left out. The AI assistant now works through them in parts and merges the results. If something is still missing, it says so above the result. This takes longer and needs more AI requests. With a cloud assistant, the whole text goes to its provider.
 - **Texts in the language of Home Assistant:** Preset push replies and announcements, Telegram buttons and error messages appear in English unless Home Assistant is set to German. Your own texts stay as they are.
 - **Only for languages other than German:** Android phones get new notification channels, so set their sound and importance again once. AI summaries appear in English. After changing the language, reload the integration.
+
+---
+
+## [1.0.1] - 2026-12-25
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🔧 Fixed
+- **Baby monitor:** The screensaver no longer closes when the sleep music starts and the browser briefly interrupts the audio. The overview with the button to activate sound detection only returns if detection stays paused for more than 5 seconds.
+- **Door assistant understands short answers better:** Some speech engines write a German "Ja" as "Yeah" or "Ya". That now counts as yes, as do "Ja, bitte" and "Ja, gerne". "Ja, aber" (yes, but) still does not count as consent. It also recognizes spelled-out parcel carriers better.
+- **WhatsApp, member tag:** You can now set your own tag in groups, even without admin rights in the group. It is no longer offered for other members because WhatsApp does not allow that.
+- **WhatsApp, view once and disappearing messages:** The WhatsApp gateway supports neither. ChatAssistant now rejects such requests with a message. Before, a photo sent as "view once" by a custom client could stay in the chat permanently.
+- **Xplora:** The surplus quick-select buttons for days no longer appear in the lists, only when editing.
+- **Signing in again:** After you sign in to a messenger or the phone app again, ChatAssistant reloads only once instead of twice.
 
 ---
 

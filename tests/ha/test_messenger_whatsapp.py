@@ -1182,6 +1182,27 @@ async def test_waha_revocation_uses_target_instead_of_action_id(
 
 
 @pytest.mark.parametrize(
+    ("member_id", "tag", "key"),
+    [
+        ("15550000009@c.us", "Helper", "messenger_member_tag_self_only"),
+        (WAHA_CONTACT, "x", "messenger_member_tag_format"),
+        (WAHA_CONTACT, "a" * 31, "messenger_member_tag_format"),
+        (WAHA_CONTACT, "50%", "messenger_member_tag_format"),
+    ],
+)
+async def test_waha_member_tag_rejected_before_request(
+    connected_waha: ConnectedWaha, member_id: str, tag: str, key: str
+) -> None:
+    """WhatsApp only accepts the own tag, and only in its own format."""
+    mod, _, request = connected_waha
+    mod._own_jids = {WAHA_CONTACT}
+    with pytest.raises(MemberTagUnsupportedError) as err:
+        await mod.async_set_member_tag(WAHA_GROUP, member_id, tag)
+    assert err.value.translation_key == key
+    request.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
     ("media", "endpoint", "extra_fields", "message_field", "value"),
     [
         (

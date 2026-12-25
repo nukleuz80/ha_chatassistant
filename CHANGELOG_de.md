@@ -5,6 +5,22 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.8] - 2026-12-25
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Babyphone, Nachtlicht im Bildschirmschoner:** Du siehst Helligkeit, Restzeit und einen Balken, der mit dem Timer abläuft. Dasselbe steht am Elterngerät. Lampe und Timer bedienst du jetzt auch im Kinderzimmer über die Steuerleiste.
+- **Babyphone, sanft ausblenden:** Mit Timer wird eine dimmbare Lampe langsam dunkler, bis sie ausgeht. Home Assistant steuert das, auch nach einem Neustart. Verstellst du die Lampe von Hand, geht es ab der neuen Helligkeit weiter. Ausschalten kannst du es unter **Nachtlicht und Raumklima → Mit Timer sanft ausblenden**.
+
+### 🐛 Behoben
+- **Babyphone:** Raumklima und Liedtitel überdecken sich im Bildschirmschoner nicht mehr, im Hoch- und Querformat.
+
+### ⚠️ Gut zu wissen
+- Manche Lampen merken sich die letzte, sehr dunkle Stufe und gehen beim nächsten Einschalten an anderer Stelle so dunkel wieder an.
+
+---
+
 ## [1.1.0-rc.7] - 2026-12-25
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
@@ -176,6 +192,20 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 - **Lange Gespräche ganz auswerten:** Bisher fehlte bei langen Gesprächen die Mitte. Jetzt wertet der KI-Assistent sie in Abschnitten aus und führt die Ergebnisse zusammen. Fehlt trotzdem etwas, steht es über dem Ergebnis. Das dauert länger und braucht mehr KI-Anfragen. Bei einem Cloud-Assistenten geht der ganze Text an dessen Anbieter.
 - **Texte in der Sprache von Home Assistant:** Vorgaben für Push-Antworten und Ansagen, Telegram-Knöpfe und Fehlermeldungen erscheinen auf Englisch, wenn Home Assistant nicht auf Deutsch steht. Eigene Texte bleiben unverändert.
 - **Nur bei anderen Sprachen als Deutsch:** Auf Android-Handys entstehen neue Benachrichtigungskanäle, stelle Ton und Wichtigkeit dort einmal neu ein. KI-Zusammenfassungen erscheinen auf Englisch. Hast du die Sprache gewechselt, lade die Integration neu.
+
+---
+
+## [1.0.1] - 2026-12-25
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🔧 Behoben
+- **Babyphone:** Der Bildschirmschoner schließt sich nicht mehr, wenn die Einschlafmusik startet und der Browser den Ton dabei kurz unterbricht. Erst wenn die Erkennung länger als 5 Sekunden pausiert, erscheint wieder die Übersicht mit dem Knopf zum Aktivieren.
+- **Türassistent versteht kurze Antworten besser:** Manche Spracherkennungen schreiben ein deutsches „Ja“ als „Yeah“ oder „Ya“. Das gilt jetzt als Ja, ebenso „Ja, bitte“ und „Ja, gerne“. „Ja, aber“ gilt weiter nicht als Zustimmung. Auch buchstabierte Paketdienste erkennt er besser.
+- **WhatsApp, Mitglieds-Tag:** Deinen eigenen Tag in Gruppen kannst du jetzt setzen, auch ohne Adminrechte in der Gruppe. Für andere Mitglieder wird er nicht mehr angeboten, weil WhatsApp das nicht erlaubt.
+- **WhatsApp, Einmal ansehen und Ablaufzeit:** Das WhatsApp-Gateway kann beides nicht. ChatAssistant lehnt solche Aufträge jetzt mit einer Meldung ab. Vorher konnte ein Foto, das eine eigene Anbindung mit „Einmal ansehen“ schickte, dauerhaft im Chat landen.
+- **Xplora:** Die überzähligen Knöpfe für die Schnellauswahl der Tage stehen nicht mehr in den Listen, sondern nur noch beim Bearbeiten.
+- **Neu anmelden:** Nach einer erneuten Anmeldung bei einem Messenger oder der Telefon-App lädt ChatAssistant nur noch einmal neu statt zweimal.
 
 ---
 
