@@ -62,6 +62,7 @@ Mit einem Cloud-Assistenten gehen das ganze Protokoll, die Namen und Begriffe un
 
 - **Türklingel:** Es klingelt nicht mehr, nur weil eine `event`-Entität nach einem Ausfall zurückkommt oder sich ein Attribut ändert.
 - **Verpasste Festnetzanrufe** werden auch gemeldet, wenn du während des Klingelns Einstellungen speicherst.
+- **Signal einrichten:** „Neue Nummer registrieren (Code per Anruf)“ lässt sich jetzt auswählen.
 - **Direktchat:** Er folgt jetzt auch im hellen Design deinem Theme.
 - **Dialoge:** Esc schließt nur noch das oberste Fenster.
 
@@ -129,6 +130,7 @@ With a cloud assistant, the whole transcript, the names and terms and your keywo
 
 - **Doorbell:** It no longer rings just because an `event` entity returns after an outage or an attribute changes.
 - **Missed landline calls** are also reported if you save settings while the phone is ringing.
+- **Set up Signal:** “Register new number (code by call)” can now be selected.
 - **Direct chat:** It now follows your theme in light mode, too.
 - **Dialogs:** Esc only closes the topmost window.
 
