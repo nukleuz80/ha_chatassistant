@@ -16,6 +16,15 @@ const editsEnabled = params.has('edits');
 const deletionsEnabled = params.has('deletions');
 const batchEnabled = params.has('batch');
 if (batchEnabled) messengers.find(({ key }) => key === 'telegram').capabilities = ['delete_for_all', 'forward', 'member_tags'];
+const parityEnabled = params.has('parity');
+const parityCommands = [];
+const parityStatus = [
+  { module: 'telegram', id: '7', chat_id: 'story:1', author_id: 'a', author: 'Anna <Demo>', out: false, ts: '2026-01-15T08:10:00Z', text: 'Frischer Schnee', media: 'photo' },
+  { module: 'telegram', id: '9', chat_id: 'story:2', author_id: '', author: '', out: true, ts: '2026-01-15T07:00:00Z', text: 'Mein Beitrag', media: null },
+];
+if (parityEnabled) messengers.find(({ key }) => key === 'telegram').capabilities = [
+  'media_send', 'disappearing', 'view_once', 'status', 'status_photo',
+];
 const forwardsEnabled = params.has('forwards');
 const searchInfoEnabled = params.has('search_info');
 const groupCreateEnabled = params.has('group_create');
@@ -327,6 +336,18 @@ let globalReachability = !params.has('no_global_reachability');
 
 async function callWS(message) {
   wsCommands.push(message.type);
+  if (parityEnabled) {
+    if (/call_reject|chat_timer_set|status_(send|delete)$/.test(message.type) && message.type.includes('/messenger/')) {
+      parityCommands.push(message);
+      if (message.type.endsWith('status_delete')) parityStatus.pop();
+      return { seconds: message.seconds };
+    }
+    if (message.type === 'chatassistant/messenger/status_list') return { items: parityStatus, errors: [] };
+    if (message.type === 'chatassistant/messenger/calls') return { calls: [] };
+    if (message.type === 'chatassistant/messenger/chat_info') {
+      return { name: 'Telegram', kind: 'direct', chat_timer: 86400, chat_timer_options: [0, 86400, 604800, 7776000] };
+    }
+  }
   switch (message.type) {
     case 'chatassistant/privacy/overview':
       return { global_reachability: globalReachability };
@@ -560,6 +581,7 @@ async function callWS(message) {
       };
       return { items: deletionMessages.filter(({ media }) => media === 'photo'), next: null };
     case 'auth/sign_path':
+      if (parityEnabled) return { path: '/assets/camera-poster.png' };
       if (richAttachments) {
         const id = message.path.split('/').at(-1);
         const filename = {
@@ -710,6 +732,12 @@ const hass = {
     },
   }),
 };
+if (parityEnabled) {
+  hass.fetchWithAuth = async (path, { body }) => {
+    parityCommands.push({ path, fields: [...body.keys()] });
+    return Response.json({ message: null });
+  };
+}
 if (richAttachments) {
   hass.fetchWithAuth = async (path, { method, body }) => {
     const file = body.get('file');
@@ -768,6 +796,8 @@ if (params.has('no_card')) {
 }
 
 window.uiMock = {
+  parityCommands,
+  emitMessenger(event) { subscriptions.get('chatassistant/messenger/subscribe')(event); },
   doorStatus: [],
   setBrainstormCategories: (categories) => { brainstormCategories = categories; },
   get connected() {

@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 from collections import OrderedDict
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from hashlib import blake2s
 import io
 import logging
@@ -21,12 +21,15 @@ from ..const import (
 )
 from ..texts import home_text
 from .base import (
+    CALL_RING_SECONDS,
     STATUS_CONNECTED,
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
     TGS_MIME,
+    CallRejectUnsupportedError,
     ContactCard,
+    DisappearingUnsupportedError,
     GroupManagementUnsupportedError,
     MemberTagUnsupportedError,
     MessageDeleteNotAllowed,
@@ -38,6 +41,7 @@ from .base import (
     MessengerPresence,
     OutgoingMedia,
     ReactionState,
+    StatusUnsupportedError,
     animation_kind,
     contact_card,
     contact_from_vcards,
@@ -72,6 +76,10 @@ KEY = "telegram"
 DEVICE_MODEL = "Home Assistant"
 APP_NAME = "ChatAssistant"
 DEFAULT_EDIT_WINDOW = 48 * 60 * 60
+# Telegram marks media to be seen once with the largest timer
+VIEW_ONCE_TTL = 0x7FFFFFFF
+STORY_PREFIX = "story:"
+STORY_PEERS = 50
 
 
 def _store(hass: HomeAssistant) -> Store[dict[str, Any]]:
@@ -322,9 +330,10 @@ class TelegramUserModule(MessengerModule):
     key = KEY
     name = "Telegram"
     capabilities = frozenset(
-        {"contact_send", "delete_for_all", "edit", "forward", "group_create",
-         "location", "media_send", "member_tags", "mentions", "presence",
-         "reactions", "read_receipts", "sticker_send", "typing", "voice_send"}
+        {"contact_send", "delete_for_all", "disappearing", "edit", "forward",
+         "group_create", "location", "media_send", "member_tags", "mentions",
+         "presence", "reactions", "read_receipts", "status", "status_photo",
+         "sticker_send", "typing", "view_once", "voice_send"}
     )
 
     def __init__(
@@ -344,6 +353,7 @@ class TelegramUserModule(MessengerModule):
         self._session = session
         self._client: Any = None
         self._read_outbox: dict[str, int] = {}
+        self._calls: dict[str, Any] = {}
         self._user_id: int | None = None
         self._edit_window = DEFAULT_EDIT_WINDOW
         self._delete_window = 2 * 24 * 60 * 60
@@ -381,6 +391,9 @@ class TelegramUserModule(MessengerModule):
         )
         self._client.add_event_handler(
             self._on_poll_update, events.Raw(types=types.UpdateMessagePoll)
+        )
+        self._client.add_event_handler(
+            self._on_phone_call, events.Raw(types=types.UpdatePhoneCall)
         )
         self._user_id = (await self._client.get_me()).id
         try:
@@ -1144,9 +1157,7 @@ class TelegramUserModule(MessengerModule):
         about = getattr(entity, "about", None)
         if isinstance(about, str) and about.strip():
             info["description"] = about.strip()
-        ttl_period = getattr(entity, "ttl_period", None)
-        if isinstance(ttl_period, int) and ttl_period >= 0:
-            info["chat_timer"] = ttl_period
+        info["chat_timer"] = await self._chat_timer(entity)
         if kind == "direct":
             info["members"] = [{"id": str(getattr(entity, "id", chat_id)), "name": name}]
             info["is_admin"] = False
@@ -1449,6 +1460,208 @@ class TelegramUserModule(MessengerModule):
         )
         return (await self._dicts(entity, [msg], chat_id))[0]
 
+    async def _chat_timer(self, entity: Any) -> int | None:
+        """Read the timer; only the full chat information contains it."""
+        from telethon.tl import functions, types
+
+        client = self._require_client()
+        request: Any
+        if isinstance(entity, types.User):
+            request = functions.users.GetFullUserRequest(entity)
+        elif isinstance(entity, types.Channel):
+            request = functions.channels.GetFullChannelRequest(entity)
+        elif isinstance(entity, types.Chat):
+            request = functions.messages.GetFullChatRequest(entity.id)
+        else:
+            return None
+        try:
+            result = await asyncio.wait_for(client(request), 10)
+        except Exception as err:  # noqa: BLE001 - MTProto error types vary
+            _LOGGER.debug("Telegram timer unavailable (%s)", type(err).__name__)
+            return None
+        full = getattr(result, "full_user", None) or getattr(result, "full_chat", None)
+        ttl = getattr(full, "ttl_period", None)
+        return ttl if isinstance(ttl, int) else 0
+
+    async def async_set_chat_timer(
+        self, chat_id: str, seconds: int
+    ) -> dict[str, Any]:
+        """Set or disable auto-delete for new messages of a chat."""
+        from telethon.errors import RPCError
+        from telethon.tl import functions
+
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        try:
+            await client(
+                functions.messages.SetHistoryTTLRequest(peer=entity, period=seconds)
+            )
+        except RPCError as err:
+            if "NOT_MODIFIED" not in str(getattr(err, "message", "")):
+                raise DisappearingUnsupportedError(type(err).__name__) from err
+        return {"chat_id": chat_id, "seconds": seconds}
+
+    async def _on_phone_call(self, update: Any) -> None:
+        """Announce a call; talking is only possible in the Telegram app."""
+        from telethon.tl import types
+
+        call = update.phone_call
+        call_id = str(call.id)
+        if not isinstance(call, types.PhoneCallRequested):
+            if not isinstance(call, types.PhoneCallWaiting):
+                self._calls.pop(call_id, None)
+                self._hub.end_call(KEY, call_id)
+            return
+        if call.admin_id == self._user_id or (
+            isinstance(call.date, datetime)
+            and (datetime.now(UTC) - call.date).total_seconds() > CALL_RING_SECONDS
+        ):
+            return
+        self._calls[call_id] = types.InputPhoneCall(call.id, call.access_hash)
+        while len(self._calls) > 20:
+            self._calls.pop(next(iter(self._calls)))
+        name = ""
+        try:
+            name = _display_name(await self._require_client().get_entity(call.admin_id))
+        except Exception as err:  # noqa: BLE001 - the name is optional
+            _LOGGER.debug("Telegram caller unknown (%s)", type(err).__name__)
+        if call_id in self._calls:
+            self._hub.emit_call(
+                self, call_id, str(call.admin_id), name,
+                video=bool(call.video), can_reject=True,
+            )
+
+    async def async_reject_call(self, call_id: str) -> None:
+        """Reject a ringing Telegram call on all devices."""
+        from telethon.tl import functions, types
+
+        client = self._require_client()
+        if (peer := self._calls.get(call_id)) is None:
+            raise CallRejectUnsupportedError("Unknown call")
+        await client(
+            functions.phone.DiscardCallRequest(
+                peer=peer,
+                duration=0,
+                reason=types.PhoneCallDiscardReasonBusy(),
+                connection_id=0,
+            )
+        )
+        self._calls.pop(call_id, None)
+        self._hub.end_call(KEY, call_id)
+
+    async def async_list_status(self) -> list[dict[str, Any]]:
+        """Read the active stories without marking them as seen."""
+        from telethon import utils
+        from telethon.tl import functions, types
+
+        client = self._require_client()
+        result = await client(functions.stories.GetAllStoriesRequest())
+        groups = {
+            utils.get_peer_id(group.peer): group.stories
+            for group in getattr(result, "peer_stories", None) or []
+        }
+        entities = [
+            *(getattr(result, "users", None) or []),
+            *(getattr(result, "chats", None) or []),
+        ]
+        own = await client(
+            functions.stories.GetPeerStoriesRequest(types.InputPeerSelf())
+        )
+        if self._user_id is not None:
+            groups[self._user_id] = own.stories.stories
+        names = {utils.get_peer_id(item): _display_name(item) for item in entities}
+        items: list[dict[str, Any]] = []
+        for peer_id, stories in list(groups.items())[:STORY_PEERS]:
+            loaded = [item for item in stories if isinstance(item, types.StoryItem)]
+            skipped = [
+                item.id for item in stories if isinstance(item, types.StoryItemSkipped)
+            ]
+            if skipped:
+                try:
+                    more = await client(
+                        functions.stories.GetStoriesByIDRequest(
+                            await client.get_input_entity(peer_id), skipped
+                        )
+                    )
+                except Exception as err:  # noqa: BLE001 - keep the other contacts
+                    _LOGGER.debug("Telegram story missing (%s)", type(err).__name__)
+                else:
+                    loaded += [
+                        item for item in more.stories if isinstance(item, types.StoryItem)
+                    ]
+            out = peer_id == self._user_id
+            items += [
+                {
+                    "id": str(item.id),
+                    "chat_id": f"{STORY_PREFIX}{peer_id}",
+                    "author_id": "" if out else str(peer_id),
+                    "author": "" if out else names.get(peer_id) or str(peer_id),
+                    "out": out,
+                    "ts": _iso(item.date),
+                    "text": item.caption or "",
+                    "media": "photo"
+                    if isinstance(item.media, types.MessageMediaPhoto)
+                    else "video",
+                }
+                for item in loaded
+            ]
+        items.sort(key=lambda item: str(item["ts"]), reverse=True)
+        return items
+
+    async def _story_media(self, chat_id: str, story_id: str) -> tuple[bytes, str]:
+        """Download the photo or video of a story."""
+        from telethon.tl import functions, types
+
+        client = self._require_client()
+        if not story_id.isdigit():
+            raise MessengerError("Invalid story id")
+        peer = await self._entity(chat_id.removeprefix(STORY_PREFIX))
+        result = await client(
+            functions.stories.GetStoriesByIDRequest(peer, [int(story_id)])
+        )
+        story = next(
+            (item for item in result.stories if isinstance(item, types.StoryItem)), None
+        )
+        if story is None:
+            raise MessengerError("No story")
+        document = getattr(story.media, "document", None)
+        if (getattr(document, "size", 0) or 0) > MESSENGER_MEDIA_MAX_BYTES:
+            raise MessengerError("Too large")
+        data = await client.download_media(story.media, file=bytes)
+        if not data:
+            raise MessengerError("No attachment")
+        return data, getattr(document, "mime_type", "") or "image/jpeg"
+
+    async def async_send_status(self, text: str, photo: OutgoingMedia | None) -> None:
+        """Publish a photo as a story for the own contacts."""
+        from telethon.tl import functions, types
+
+        client = self._require_client()
+        if photo is None:
+            raise StatusUnsupportedError("Telegram stories need a photo")
+        upload = io.BytesIO(photo.data)
+        upload.name = photo.filename
+        await client(
+            functions.stories.SendStoryRequest(
+                peer=types.InputPeerSelf(),
+                media=types.InputMediaUploadedPhoto(await client.upload_file(upload)),
+                privacy_rules=[types.InputPrivacyValueAllowContacts()],
+                caption=text or None,
+                period=24 * 60 * 60,
+            )
+        )
+
+    async def async_delete_status(self, status_id: str) -> None:
+        """Take back an own story."""
+        from telethon.tl import functions, types
+
+        client = self._require_client()
+        if not status_id.isdigit():
+            raise MessageDeleteNotAllowed
+        await client(
+            functions.stories.DeleteStoriesRequest(types.InputPeerSelf(), [int(status_id)])
+        )
+
     async def async_edit_message(
         self, chat_id: str, message_id: str, text: str
     ) -> None:
@@ -1657,9 +1870,12 @@ class TelegramUserModule(MessengerModule):
         reply_to: str | None = None,
     ) -> dict[str, Any]:
         """Send a photo, video, voice message or file as the user."""
-        if media.view_once:
-            raise messenger_action_error("messenger_view_once_unsupported")
         client = self._require_client()
+        if media.view_once and (chat_id.startswith("-") or not chat_id.isdigit()):
+            # Telegram offers this only in private chats.
+            raise messenger_action_error("messenger_view_once_unsupported")
+        if media.view_once and media.kind not in ("photo", "video", "voice"):
+            raise messenger_action_error("messenger_view_once_media_only")
         entity = await self._entity(chat_id)
         if media.kind == "voice":
             converted = await async_convert_voice(self.hass, media, "ogg")
@@ -1693,6 +1909,7 @@ class TelegramUserModule(MessengerModule):
             voice_note=media.kind == "voice",
             force_document=media.kind == "document",
             mime_type=media.mime,
+            ttl=VIEW_ONCE_TTL if media.view_once else None,
         )
         return (await self._dicts(entity, [msg], chat_id))[0]
 
@@ -1718,6 +1935,8 @@ class TelegramUserModule(MessengerModule):
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
         """Download the photo, voice message, video or file of a message."""
         client = self._require_client()
+        if chat_id.startswith(STORY_PREFIX):
+            return await self._story_media(chat_id, message_id)
         if not str(message_id).isdigit() or self._hub.is_deleted(
             KEY, chat_id, message_id
         ):

@@ -371,11 +371,11 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | F16 | **P3 – Messenger** | 2027 · E5 | **Umfragen** | Erstellen/abstimmen, soweit unterstützt; Discord-Apps dürfen nicht abstimmen | ✅ Erledigt `v2.76.0-beta.2` |
 | F17 | **P3 – Messenger** | 2027 · E5 | **Sticker & GIF** | Senden, nicht nur anzeigen | ✅ Erledigt `v2.76.0-beta.2` |
 | F18 | **P3 – Messenger** | 2027 · E6 | **Gruppen verwalten** | Mitglieder, Admin, Beschreibung | ✅ Erledigt `v2.76.0-beta.2` |
-| F19 | **P3 – Messenger** | 2027 · E6 | **Mehrfachauswahl** | Mehrere Nachrichten löschen/weiterleiten/kopieren | 🟠 Backend `v2.76.0-beta.2`, Karte offen |
-| F20 | **P4 – Messenger** | 2027 · E7 | **Selbstlöschend / einmal ansehen** | Wo das Netz es kann | 🟠 Backend `v2.76.0-beta.2`, Karte offen |
-| F21 | **P4 – Messenger** | 2027 · E7 | **Status/Stories, Kanäle** | Geringer Nutzen im Smart Home | 🟡 Geplant |
-| F22 | **P4 – Messenger** | 2027 · E6 | **Member-Tags & Gruppen-Ereignisse** | WhatsApp-Neuheit Jan. 2026 | 🟠 Backend `v2.76.0-beta.2`, Karte offen |
-| F23 | **P4 – Messenger** | 2027 · E7 | **Anrufe über Messenger** | Nur wo lokal machbar | 🟡 Geplant |
+| F19 | **P3 – Messenger** | 2027 · E6 | **Mehrfachauswahl** | Mehrere Nachrichten löschen/weiterleiten/kopieren | ✅ Erledigt `v3.0.0-beta.9` |
+| F20 | **P4 – Messenger** | 2027 · E7 | **Selbstlöschend / einmal ansehen** | Wo das Netz es kann | ✅ Erledigt `v1.1.0-rc.5` (Telegram, Signal; WhatsApp-Gateway kann es nicht) |
+| F21 | **P4 – Messenger** | 2027 · E7 | **Status/Stories, Kanäle** | Geringer Nutzen im Smart Home | ✅ Erledigt `v1.1.0-rc.5` (WhatsApp, Telegram; Kanäle als Filter) |
+| F22 | **P4 – Messenger** | 2027 · E6 | **Member-Tags & Gruppen-Ereignisse** | WhatsApp-Neuheit Jan. 2026 | ✅ Erledigt `v3.0.0-beta.9`, WhatsApp-Tag berichtigt `v1.1.0-rc.5` |
+| F23 | **P4 – Messenger** | 2027 · E7 | **Anrufe über Messenger** | Nur wo lokal machbar | ✅ Erledigt `v1.1.0-rc.5` (anzeigen und ablehnen; annehmen gibt kein Gateway her) |
 | G1 | **P2 – Anrufe** | Z2 optional | **Auf allen HA-Seiten erreichbar: Grundlage** | Idee 07.12.: Türklingel-Schalter wird „Auf allen HA-Seiten“ mit Häkchen (Türklingel/Anrufe/Festnetz/Konferenz/Nachrichten), Station ohne Kartenbesuch, Klingelton beim ersten Tippen freischalten. Konzept [`docs/PLAN_ueberall_erreichbar.md`](docs/PLAN_ueberall_erreichbar.md) | ✅ Erledigt `v2.75.2` |
 | G2 | **P2 – Anrufe** | 2027 | **Erreichbar: ein Tab übernimmt** | navigator.locks + BroadcastChannel gegen doppeltes Klingeln in mehreren Tabs; Browser-Benachrichtigung und Tab-Titel im Hintergrund | ✅ Erledigt `v2.76.0-beta.1` |
 | G3 | **P2 – Anrufe** | 2027 | **Klingel-Overlay wie Türklingel** | Klingelkarte im Dock (_renderRing) für Anruf/Festnetz/Raum, kleine Karte oben rechts (Standard, Maintainer 07.12.), Vollbild pro Gerät wählbar, Schnellantworten, Esc verkleinert, Profilbild der HA-Person als Avatar (pro Gerät abschaltbar); Dialoge/Toasts der Engine auf Seiten ohne Karte sichtbar (Konferenz-Einladung) | ✅ Erledigt `v2.63.0` |
@@ -731,4 +731,4 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Sprache** | Vorgegebene Push-Antworten, Ansagen, Telegram-Knöpfe und weitere Backend-Texte auf Englisch, wenn Home Assistant nicht auf Deutsch steht (Jan 24.12.) | Integration | ✅ Erledigt `v1.1.0-beta.4` |
 | **P2 – Funktion** | Lange Gespräche ganz auswerten: Abschnitte einzeln auswerten und zusammenführen, statt die Mitte wegzulassen; fehlt etwas, steht es über dem Ergebnis (Jan 24.12.) | Integration + Karte | ✅ Erledigt `v1.1.0-beta.4` |
 | **P3 – Idee** | Eigene Stichworte im Gespräch: tippen, die KI-Zusammenfassung greift sie auf; sichtbar nur für den Verfasser (Yogurt-Recherche 24.12.) | Integration + Karte | 💡 Idee |
-| **P3 – Idee** | Wörterliste für Namen und Begriffe, damit die KI-Auswertung falsch verstandene Namen richtig schreibt; die Mitschrift selbst bleibt unverändert (Yogurt-Recherche 24.12.) | Integration | 💡 Idee |
+| **P3 – Idee** | Wörterliste für Namen und Begriffe, damit die KI-Auswertung falsch verstandene Namen richtig schreibt; die Mitschrift selbst bleibt unverändert (Yogurt-Recherche 24.12.) | Integration | ✅ Erledigt `v1.1.0-rc.5` |

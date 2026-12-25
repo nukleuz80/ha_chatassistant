@@ -64,20 +64,28 @@ const setup = (options) => page.evaluate(async ({ oldSender, oldViewer }) => {
   await mum.watch('cam', 'live');
 }, options);
 
-const connected = () => page.waitForFunction(() => window.monitors[1].session?.connected && window.monitors[1].session.media.srcObject?.getAudioTracks().length);
-// Sound that really arrives in the nursery, measured at the receiving end
+// The parent device can be connected a moment before the nursery has applied the answer.
+const connected = () => page.waitForFunction(() => window.monitors[1].session?.connected && window.monitors[1].session.media.srcObject?.getAudioTracks().length
+  && window.monitors[0].peers.get('mum')?.getTransceivers().every((t) => t.currentDirection));
+// What really arrives in the nursery within 2.5 seconds, measured at the receiving end
 const arriving = () => page.evaluate(async () => {
   const pc = window.monitors[0].peers.get('mum');
-  const energy = async () => { let sum = 0; (await pc.getStats()).forEach((r) => { if (r.type === 'inbound-rtp' && r.kind === 'audio') sum = r.totalAudioEnergy; }); return sum; };
-  const start = await energy();
+  const read = async () => {
+    let result = { packets: 0, energy: 0 };
+    (await pc.getStats()).forEach((r) => { if (r.type === 'inbound-rtp' && r.kind === 'audio') result = { packets: r.packetsReceived, energy: r.totalAudioEnergy }; });
+    return result;
+  };
+  const start = await read();
   await new Promise((resolve) => setTimeout(resolve, 2500));
-  return (await energy()) - start;
+  const end = await read();
+  return { packets: end.packets - start.packets, energy: end.energy - start.energy };
 });
+const SILENCE = { packets: 0, energy: 0 };
 
 test('Gedrückt halten überträgt die Stimme ins Kinderzimmer, Loslassen gibt das Mikrofon frei', async () => {
   await setup({});
   await connected();
-  assert.equal(await arriving(), 0, 'silent before');
+  assert.deepEqual(await arriving(), SILENCE, 'silent before');
   const button = await page.evaluateHandle(() => window.monitors[1].session.talkButton);
   const box = await button.boundingBox();
   assert.ok(box.height >= 44 && box.width > 200);
@@ -86,7 +94,8 @@ test('Gedrückt halten überträgt die Stimme ins Kinderzimmer, Loslassen gibt d
   await page.mouse.down();
   await page.waitForFunction(() => window.monitors[1].session.talkButton.dataset.state === 'on');
   assert.deepEqual(await mine(), { muted: true, state: 'on', live: 'live' });
-  assert.ok(await arriving() > 0, 'the voice arrives');
+  const voice = await arriving();
+  assert.ok(voice.packets > 50 && voice.energy > 0.001, `the voice arrives: ${JSON.stringify(voice)}`);
   assert.equal(await page.evaluate(() => { const a = window.monitors[0].session.voiceOut; return a.paused; }), false);
   assert.ok(await page.evaluate(() => performance.now() < window.monitors[0].session.talking));
   await page.waitForFunction(() => !window.monitors[1].session.hearing.hidden);
@@ -98,7 +107,10 @@ test('Gedrückt halten überträgt die Stimme ins Kinderzimmer, Loslassen gibt d
   assert.equal((await mine()).muted, false);
   assert.equal(await page.evaluate(() => window.monitors[0].session.voiceOut), null);
   await new Promise((resolve) => setTimeout(resolve, 500));
-  assert.equal(await arriving(), 0, 'silent again');
+  // Not one packet leaves the parent device any more. The receiver itself fades
+  // the last sound out for about a second, without anything arriving.
+  assert.equal((await arriving()).packets, 0, 'nothing is sent any more');
+  assert.deepEqual(await arriving(), SILENCE, 'silent again');
   if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/baby-quiet.png` });
   // The monitor itself never reconnected for this
   assert.equal(await page.evaluate(() => window.log.filter((x) => x === 'cam offer').length), 1);

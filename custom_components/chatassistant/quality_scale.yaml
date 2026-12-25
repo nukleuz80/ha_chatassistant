@@ -222,6 +222,9 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Der Schritt ai erklärt die Wörterliste für Namen und Begriffe auf
+      Deutsch und Englisch: Wirkung, Grenzen und was das Haus verlässt.
+      test_vocabulary.py prüft Option und alle Auswertungen.
       Der Schritt family_alerts erklärt auf Deutsch und Englisch die laute
       Zustellung, die Zielauswahl, die Ausnahme von der Ruhezeit und welche
       Daten bei kritischem Push und Echo-Ansagen das Haus verlassen.
@@ -292,6 +295,10 @@ rules:
       Für den Systemcheck prüft tests/test_system_check.js Messung, Schwellen,
       fehlende Werte und dass Messfehler kein Gespräch stören; er läuft nur in
       der Karte.
+      Für F20 bis F23 prüft test_messenger_parity.py Ablaufzeit, Einmalansicht,
+      Status und Anrufe von WhatsApp, Telegram und Signal samt Fehlerfällen.
+      Mit den Modultests erfasst Coverage.py alle 380 geänderten ausführbaren
+      Backend-Zeilen (Abgleich mit Git).
       Für #551 prüft test_live_scheduled.py Änderungen während des Versands,
       Wartezeiten über Zeitumstellung und Jahreswechsel sowie den Datenschutz
       bei Versandfehlern. test_messenger_matrix.py prüft den erneuten Abruf

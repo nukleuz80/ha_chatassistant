@@ -452,6 +452,10 @@ Fires when an AI summary is ready. The event has `caller` and `timestamp`. The [
 
 Fires when a new incoming watch message is detected. Fields are `device_id`, `direction` (`incoming`), `media_type` and `timestamp_ms`. Use the metadata to trigger an automation. See [Xplora examples](Automations-and-Examples#xplora-triggers).
 
+### `chatassistant_messenger_call`
+
+Fires when a WhatsApp, Telegram or Signal call starts ringing and when it ends. Fields are `state` (`ringing` or `ended`), `module`, `chat_id`, `name`, `video` and `group`. `ended` follows after 60 seconds at the latest, even if the service does not report the end.
+
 ### `chatassistant_incoming_message` (incoming)
 
 ChatAssistant listens for this event: when an automation or webhook fires it, the text appears in the chat of all running calls.
@@ -468,7 +472,7 @@ Returns metadata, mute/pin state, media/document/link counts, and optional membe
 | `module` | Yes | – | Module key (`whatsapp`, `telegram`, `signal`, `matrix`, `discord`) |
 | `chat_id` | Yes | – | Chat ID |
 
-Response: `{name, kind, avatar?, description?, members?: [{id, name, admin?}], muted, pinned, counts: {media, documents, links}}`. `kind` is `direct`, `group`, or `channel`. `members` is omitted when the module does not provide it.
+Response: `{name, kind, avatar?, description?, members?: [{id, name, admin?}], muted, pinned, counts: {media, documents, links}}`. `kind` is `direct`, `group`, or `channel`. `members` is omitted when the module does not provide it. If the message timer can be set, the response includes `chat_timer` (seconds, `null` if unknown) and `chat_timer_options`.
 
 ### `chatassistant/messenger/search_all`
 
@@ -494,4 +498,8 @@ These WebSocket commands require administrator privileges and support from the r
 
 * `chatassistant/messenger/delete_many` deletes messages from one chat. Supply `module`, `chat_id` and a list of 1 to 50 IDs in `message_ids`.
 * `chatassistant/messenger/forward_many` forwards the selection. Add `target_module` and `target_chat_id`. For both commands, check `ok` and, on failure, `error` for each ID in `results`.
+* `chatassistant/messenger/chat_timer_set` sets the message timer with `module`, `chat_id` and `seconds`. Use a value from `chat_timer_options`.
+* `chatassistant/messenger/status_list` returns `items` from all connected services and lists unreachable ones in `errors`.
+* `chatassistant/messenger/status_send` publishes a text with `module` and `text`. `chatassistant/messenger/status_delete` deletes one of your own status updates with `module` and `status_id`.
+* `chatassistant/messenger/calls` lists the calls ringing right now. `chatassistant/messenger/call_reject` declines a call with `module` and `call_id`.
 * `chatassistant/messenger/group_member_tag` takes `module`, `chat_id`, `member_id` and a `tag` of up to 32 characters. An empty string clears the tag. The messenger reports group changes internally as `group_changed` with details in `group_event`.

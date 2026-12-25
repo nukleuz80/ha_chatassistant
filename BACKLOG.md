@@ -365,11 +365,11 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | F16 | **P3 – Messenger** | 2027 · E5 | **Polls** | Create and vote where supported; Discord apps cannot vote | ✅ Done `v2.76.0-beta.2` |
 | F17 | **P3 – Messenger** | 2027 · E5 | **Stickers & GIFs** | Send, not only display | ✅ Done `v2.76.0-beta.2` |
 | F18 | **P3 – Messenger** | 2027 · E6 | **Manage groups** | Members, admin, description | ✅ Done `v2.76.0-beta.2` |
-| F19 | **P3 – Messenger** | 2027 · E6 | **Multi-select** | Delete/forward/copy several messages | 🟠 Backend `v2.76.0-beta.2`, card open |
-| F20 | **P4 – Messenger** | 2027 · E7 | **Disappearing / view once** | Where the network supports it | 🟠 Backend `v2.76.0-beta.2`, card open |
-| F21 | **P4 – Messenger** | 2027 · E7 | **Status/stories, channels** | Low value in a smart home | 🟡 Planned |
-| F22 | **P4 – Messenger** | 2027 · E6 | **Member tags & group events** | WhatsApp news Jan 2026 | 🟠 Backend `v2.76.0-beta.2`, card open |
-| F23 | **P4 – Messenger** | 2027 · E7 | **Calls via messengers** | Only where locally feasible | 🟡 Planned |
+| F19 | **P3 – Messenger** | 2027 · E6 | **Multi-select** | Delete/forward/copy several messages | ✅ Done `v3.0.0-beta.9` |
+| F20 | **P4 – Messenger** | 2027 · E7 | **Disappearing / view once** | Where the network supports it | ✅ Done `v1.1.0-rc.5` (Telegram, Signal; not possible with the WhatsApp gateway) |
+| F21 | **P4 – Messenger** | 2027 · E7 | **Status/stories, channels** | Low value in a smart home | ✅ Done `v1.1.0-rc.5` (WhatsApp, Telegram; channels as a filter) |
+| F22 | **P4 – Messenger** | 2027 · E6 | **Member tags & group events** | WhatsApp news Jan 2026 | ✅ Done `v3.0.0-beta.9`, WhatsApp tag fixed in `v1.1.0-rc.5` |
+| F23 | **P4 – Messenger** | 2027 · E7 | **Calls via messengers** | Only where locally feasible | ✅ Done `v1.1.0-rc.5` (show and decline; no gateway allows answering) |
 | G1 | **P2 – Calls** | Z2 optional | **Reachable on every HA page: basics** | Idea 12/07: doorbell switch becomes “On all HA pages” with checkboxes (doorbell/calls/landline/conference/messages), station without visiting the card, unlock ringtone on first tap. Concept [`docs/PLAN_ueberall_erreichbar.md`](docs/PLAN_ueberall_erreichbar.md) (German) | ✅ Done `v2.75.2` |
 | G2 | **P2 – Calls** | 2027 | **Reachable: one tab takes over** | navigator.locks + BroadcastChannel against double ringing in several tabs; browser notification and tab title in the background | ✅ Done `v2.76.0-beta.1` |
 | G3 | **P2 – Calls** | 2027 | **Ringing overlay like the doorbell** | Ring card in the dock (_renderRing) for call/landline/room, small card top right (default, Maintainer 12/07), full screen selectable per device, quick replies, Esc minimises, HA person picture as avatar (can be turned off per device); engine dialogs/toasts visible on pages without a card (conference invite) | ✅ Done `v2.63.0` |
@@ -693,4 +693,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Language** | Preset push replies, announcements, Telegram buttons and other backend texts in English unless Home Assistant is set to German (Jan 24 Dec) | Integration | ✅ Done `v1.1.0-beta.4` |
 | **P2 – Feature** | Evaluate long conversations completely: parts are evaluated one by one and merged instead of dropping the middle; anything missing is named above the result (Jan 24 Dec) | Integration + card | ✅ Done `v1.1.0-beta.4` |
 | **P3 – Idea** | Own keywords during a call: type them and the AI summary picks them up; visible only to their author (Yogurt research 24 Dec) | Integration + card | 💡 Idea |
-| **P3 – Idea** | Word list for names and terms so the AI evaluation spells misheard names correctly; the transcript itself stays unchanged (Yogurt research 24 Dec) | Integration | 💡 Idea |
+| **P3 – Idea** | Word list for names and terms so the AI evaluation spells misheard names correctly; the transcript itself stays unchanged (Yogurt research 24 Dec) | Integration | ✅ Done `v1.1.0-rc.5` |

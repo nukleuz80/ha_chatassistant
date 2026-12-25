@@ -35,6 +35,7 @@ from .const import (
     AWAY_BEHAVIOR_RING,
     CONF_AI_PROMPT,
     CONF_AI_SUMMARY_ENABLED,
+    CONF_AI_VOCABULARY,
     CONF_ANNOUNCE_CONFERENCE_TEXT,
     CONF_ANNOUNCE_ECHOS,
     CONF_ANNOUNCE_QUIET_FROM,
@@ -146,6 +147,7 @@ from .telephony import PhoneManager
 from .texts import home_text, preset
 from .transcript_index import TranscriptIndex
 from .transcripts import BUILTIN_AGENTS, clear_transcripts, prune_transcripts
+from .vocabulary import clean_terms, vocabulary_request
 
 if TYPE_CHECKING:
     from homeassistant.components.websocket_api.connection import ActiveConnection
@@ -281,6 +283,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.ai_summary_enabled: bool = False
         self.conversation_agent: str = "conversation.home_assistant"
         self.ai_prompt: str = home_text(hass, "default_ai_prompt")
+        self.ai_vocabulary: list[str] = []
         self.last_call_summary: dict[str, Any] = {}
         self._session_transcripts: dict[str, list[dict[str, Any]]] = {}
         self._transcript_consents: dict[str, tuple[set[str], set[str]]] = {}
@@ -524,6 +527,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.ai_prompt = preset(
             self.hass, "default_ai_prompt", options.get(CONF_AI_PROMPT)
         )
+        self.ai_vocabulary = clean_terms(options.get(CONF_AI_VOCABULARY))
 
         self.sync_remote_station()
         if self.remote_enabled and self.remote_url and self.shared_secret:
@@ -810,7 +814,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 self.hass,
                 self.conversation_agent,
                 transcript,
-                partial(template.replace, "{transcript}"),
+                vocabulary_request(
+                    self.hass,
+                    self.ai_vocabulary,
+                    partial(template.replace, "{transcript}"),
+                ),
                 require_answer=False,
             )
             if summary and not summary.startswith("Sorry, I had a problem"):

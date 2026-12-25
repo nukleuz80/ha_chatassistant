@@ -136,7 +136,22 @@ Tippe auf den Chatnamen, um die **Chat-Info** zu öffnen. Je nach Rechten kannst
 
 Die Karte zeigt an, wie viele Nachrichten gelöscht oder weitergeleitet wurden. Bei Teilerfolg bleiben nur die Nachrichten ausgewählt, bei denen die Aktion fehlgeschlagen ist.
 
-**Mitglieds-Tags.** Öffne über den Chatnamen die **Chat-Info → Mitglieder**. Wenn du als Home-Assistant-Admin die Gruppe verwalten darfst und der Dienst Tags unterstützt, wähle **Mitglieds-Tag bearbeiten**. Gib bis zu 32 Zeichen ein und tippe auf **Speichern**. Zum Entfernen speichere das leere Feld. Bei Telegram sind diese Titel Admins in Supergruppen und Kanälen vorbehalten.
+**Mitglieds-Tags.** Öffne über den Chatnamen die **Chat-Info → Mitglieder**. Wenn du als Home-Assistant-Admin die Gruppe verwalten darfst und der Dienst Tags unterstützt, wähle **Mitglieds-Tag bearbeiten**. Gib bis zu 32 Zeichen ein und tippe auf **Speichern**. Zum Entfernen speichere das leere Feld. Bei Telegram sind diese Titel Admins in Supergruppen und Kanälen vorbehalten. In WhatsApp setzt jedes Mitglied nur seinen eigenen Tag (2 bis 30 Zeichen), dafür brauchst du keine Adminrechte in der Gruppe.
+
+**Selbstlöschende Nachrichten.** Tippe in der **Chat-Info** auf **Ablaufzeit** und wähle 24 Stunden, 7 oder 90 Tage. Die Zeit gilt für neue Nachrichten und für alle im Chat. Bei Signal lässt sie sich nur in der Signal-App ausschalten.
+
+**Einmal ansehen.** Wähle ein Foto oder Video aus und tippe vor dem Senden auf die **①** neben dem Dateinamen. Empfangene Einmal-Fotos öffnest du am Handy, die Karte zeigt nur einen Hinweis.
+
+**Status und Stories.** Der Kreis-Knopf über der Chatliste zeigt die Status der letzten 24 Stunden, ohne eine Lesebestätigung zu senden. Über **Neuer Status** veröffentlichst du ein Foto, bei WhatsApp auch reinen Text. Deine Kontakte beim gewählten Dienst können ihn sehen. Eigene Status löschst du über den Papierkorb. Kanäle, denen du in der App folgst, stehen in der Chatliste unter **Kanäle**.
+
+**Anrufe.** Klingelt ein Messenger-Anruf, erscheint er über der Chatliste und als Meldung, sofern du Nachrichten auf allen Seiten eingeschaltet hast. Bei WhatsApp und Telegram kannst du ihn dort ablehnen. Annehmen geht nur am Handy, weil keiner der Dienste das Gespräch an Home Assistant weitergibt. Für Automationen gibt es das Ereignis [`chatassistant_messenger_call`](Dienste-und-Ereignisse#chatassistant_messenger_call).
+
+| Modul | Ablaufzeit | Einmal ansehen | Status | Anrufe |
+| --- | --- | --- | --- | --- |
+| Telegram | Setzen und ausschalten | Fotos und Videos in Direktchats | Ansehen, Foto, Löschen | Anzeigen, ablehnen |
+| WhatsApp | Nur am Handy | Nur am Handy | Ansehen, Text, Foto, Löschen | Anzeigen, ablehnen |
+| Signal | Setzen ab Gateway 0.90 | Fotos und Videos ab Gateway 0.94 | Nicht unterstützt | Anzeigen |
+| Matrix, Discord | Nicht unterstützt | Nicht unterstützt | Nicht unterstützt | Nicht unterstützt |
 
 | Modul | Reaktionen | Eigene Nachricht bearbeiten / für alle löschen | Weiterleiten | Gruppenverwaltung | Umfragen |
 | --- | --- | --- | --- | --- | --- |

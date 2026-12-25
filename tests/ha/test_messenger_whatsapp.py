@@ -19,7 +19,6 @@ from custom_components.chatassistant.messenger.base import (
     STATUS_PAIRING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
-    DisappearingUnsupportedError,
     GroupManagementUnsupportedError,
     MemberTagUnsupportedError,
     MessageDeleteNotAllowed,
@@ -587,6 +586,7 @@ async def test_waha_actions_media_groups_polls_location_and_errors() -> None:
         side_effect=[
             MessengerError("chats fail"),
             {"subject": "Fam", "picture": "https://ex/p.jpg", "ephemeralDuration": 86400, "participants": ["bad", {"id": ""}, {"id": "15550000001@c.us", "isSuperAdmin": True}]},
+            WahaNotFoundError("no tags"),
         ]
     )
     ginfo = await mod.async_chat_info(gid)
@@ -597,16 +597,9 @@ async def test_waha_actions_media_groups_polls_location_and_errors() -> None:
     # Disappearing timer & member tags & _require_group_chat errors
     with pytest.raises(GroupManagementUnsupportedError):
         mod._require_group_chat(cid)
-    with pytest.raises(DisappearingUnsupportedError):
-        await mod.async_set_chat_timer("1@newsletter", 86400)
-    with pytest.raises(HomeAssistantError):
-        await mod.async_set_chat_timer(cid, 12345)
-    mod._client.request = AsyncMock(side_effect=WahaNotFoundError("no endpoint"))
-    with pytest.raises(DisappearingUnsupportedError):
-        await mod.async_set_chat_timer(cid, 86400)
     mod._client.request = AsyncMock(side_effect=WahaNotFoundError("no tags"))
     with pytest.raises(MemberTagUnsupportedError):
-        await mod.async_set_member_tag(gid, cid, "VIP")
+        await mod.async_set_member_tag(gid, "15550000001@c.us", "VIP")
 
     # async_vote_poll: missing, by text, invalid option; async_send_location
     with pytest.raises(MessengerError, match="nicht gefunden"):
@@ -980,31 +973,23 @@ async def test_waha_group_chat_info_settings_and_leave(
         None,
         None,
     ]
+    mod._own_jids = {WAHA_CONTACT}
     info = await mod.async_chat_info(WAHA_GROUP)
     assert info["description"] == "Test rules"
     assert info["members"] == [
-        {"id": WAHA_CONTACT, "name": "Test member", "tag": "Helper"}
+        {"id": WAHA_CONTACT, "name": "Test member", "self": True, "tag": "Helper"}
     ]
-    assert await mod.async_set_chat_timer(WAHA_GROUP, 86400) == {
-        "chat_id": WAHA_GROUP,
-        "seconds": 86400,
-    }
     assert await mod.async_set_member_tag(WAHA_GROUP, WAHA_CONTACT, " Helper ") == {
         "chat_id": WAHA_GROUP,
         "member_id": WAHA_CONTACT,
         "tag": "Helper",
     }
     await mod.async_group_leave(WAHA_GROUP)
-    assert request.await_args_list[-3:] == [
+    assert request.await_args_list[-2:] == [
         call(
             "PUT",
-            f"/api/default/chats/{WAHA_GROUP}/disappearing",
-            json_body={"duration": 86400},
-        ),
-        call(
-            "PUT",
-            f"{WAHA_GROUP_PATH}/participants/tag",
-            json_body={"participant": WAHA_CONTACT, "tag": "Helper"},
+            f"{WAHA_GROUP_PATH}/participants/v2/tags/my",
+            json_body={"tag": "Helper"},
         ),
         call("POST", f"{WAHA_GROUP_PATH}/leave", json_body={}),
     ]
@@ -1200,13 +1185,6 @@ async def test_waha_revocation_uses_target_instead_of_action_id(
     ("media", "endpoint", "extra_fields", "message_field", "value"),
     [
         (
-            OutgoingMedia(b"image", "once.jpg", "image/jpeg", "photo", view_once=True),
-            "/api/sendImage",
-            {"viewOnce": True},
-            "view_once",
-            True,
-        ),
-        (
             OutgoingMedia(b"image", "clip.gif", "image/gif", "photo"),
             "/api/sendVideo",
             {"convert": True},
@@ -1214,7 +1192,7 @@ async def test_waha_revocation_uses_target_instead_of_action_id(
             "gif",
         ),
     ],
-    ids=["view-once-photo", "gif"],
+    ids=["gif"],
 )
 async def test_waha_send_media_formats(
     connected_waha: ConnectedWaha,

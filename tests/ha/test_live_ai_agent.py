@@ -382,7 +382,7 @@ async def test_options_ai_step_saves_agent(
     page = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "ai"})
     assert page["type"] is FlowResultType.FORM and page["step_id"] == "ai"
     keys = {str(k) for k in page["data_schema"].schema}
-    assert keys == {"back", "conversation_agent", "ai_summary_enabled", "ai_prompt"}
+    assert keys == {"back", "conversation_agent", "ai_summary_enabled", "ai_prompt", "ai_vocabulary"}
     selector = next(
         value for key, value in page["data_schema"].schema.items()
         if str(key) == "conversation_agent"

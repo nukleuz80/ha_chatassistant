@@ -1307,7 +1307,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
       ${upload ? caFileMeter(upload.size, upload.limit) : ''}
       ${pre !== null ? `<pre class="ca-dialog-pre" tabindex="0">${caEscape(pre)}</pre>` : ''}
       ${image ? `<img class="ca-dialog-img" src="${caEscape(image)}" alt="${caEscape(title || caT('Bild'))}" />` : ''}
-      ${options ? `<select>${options.map((o) => `<option value="${caEscape(o.value)}">${caEscape(o.label)}</option>`).join('')}</select>` : ''}
+      ${options ? `<select>${options.map((o) => `<option value="${caEscape(o.value)}"${o.selected ? ' selected' : ''}>${caEscape(o.label)}</option>`).join('')}</select>` : ''}
       ${choices ? `<input type="search" aria-label="${caEscape(choices.search)}" placeholder="${caEscape(choices.search)}">
         <div class="ca-choice-list" role="group" aria-label="${caEscape(choices.label)}"></div>
         <p class="ca-choice-empty" role="status" hidden>${caEscape(choices.empty)}</p>` : ''}
@@ -27274,7 +27274,7 @@ function caFilterChats(chats, filterKind, nameQuery) {
   return list.filter((c) => {
     if (!c) return false;
     if (kind === 'unread' && !(c.unread > 0)) return false;
-    if (kind === 'group' && c.kind !== 'group') return false;
+    if ((kind === 'group' || kind === 'channel') && c.kind !== kind) return false;
     if (kind === 'pinned' && !c.pinned) return false;
     if (q && !(c.name || '').toLowerCase().includes(q)) return false;
     return true;
@@ -27674,6 +27674,8 @@ class ChatAssistantMessenger extends HTMLElement {
     this._qrTimer = null;
     this._reply = null;
     this._attach = null;
+    this._attachOnce = false;
+    this._calls = [];
     this._mentionList = [];
     this._mentionIdx = 0;
     this._mentionRange = null;
@@ -27755,6 +27757,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (only === this._only) return;
     this._only = only;
     this.shadowRoot.querySelector('.group-create-dialog[open]')?.close();
+    this.shadowRoot.querySelector('.status-dialog[open]')?.close();
     this._closeGlobalSearch();
     if (this._open && this._only && this._open.module !== this._only) this._closeChat();
     else if (this._started) this._renderList();
@@ -27849,6 +27852,7 @@ class ChatAssistantMessenger extends HTMLElement {
       this._tl = { enabled: false, language: '' };
     }
     this._loadScheduled();
+    this._loadCalls();
     try {
       this._readInfo = await this._hass.callWS({ type: 'chatassistant/read/info' });
     } catch (err) {
@@ -28014,6 +28018,10 @@ class ChatAssistantMessenger extends HTMLElement {
         else this._renderChatInfo();
       }
       this._loadChats();
+      return;
+    }
+    if (event.type === 'call') {
+      this._onMessengerCall(event);
       return;
     }
     if (event.type === 'group_changed') {
@@ -28956,7 +28964,7 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     if (this._attach) {
       const file = this._attach;
-      const ok = await this._upload(file, { caption: text });
+      const ok = await this._upload(file, { caption: text, once: this._attachOnce });
       if (ok && this._open === chat) {
         input.value = '';
         this._draftLinkDismissed.delete(this._chatKey(chat.module, chat.id));
@@ -29011,7 +29019,7 @@ class ChatAssistantMessenger extends HTMLElement {
     return server > 0 ? Math.min(server, CA_MSG_UPLOAD_MAX) : CA_MSG_UPLOAD_MAX;
   }
 
-  async _upload(file, { caption = '', voice = false, reportError } = {}) {
+  async _upload(file, { caption = '', voice = false, once = false, reportError } = {}) {
     const chat = this._open;
     if (!chat || !file || !this._supports(voice ? 'voice_send' : 'media_send')) return false;
     const error = reportError || ((text) => this._toast(text));
@@ -29028,6 +29036,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (caption) form.append('caption', caption);
     if (reply) form.append('reply_to', String(reply.id));
     if (voice) form.append('voice', '1');
+    if (once) form.append('view_once', '1');
     try {
       const resp = await this._hass.fetchWithAuth(
         `/api/chatassistant/messenger/upload/${encodeURIComponent(chat.module)}/${encodeURIComponent(String(chat.id))}`,
@@ -29091,9 +29100,18 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
+  _canViewOnce(file) {
+    const module = this._modules.find((m) => m.key === this._open?.module);
+    return !!module?.capabilities?.includes('view_once')
+      && /^(image\/(jpeg|png)|video\/.+)$/.test(file?.type || '')
+      // Telegram offers it in private chats only
+      && (module.key !== 'telegram' || !['group', 'channel'].includes(this._open.kind));
+  }
+
   _setAttach(file) {
     if (file && !this._supports('media_send')) return;
     if (this._attachUrl) { URL.revokeObjectURL(this._attachUrl); this._attachUrl = null; }
+    if (file !== this._attach) this._attachOnce = false;
     this._attach = file || null;
     const bar = this.shadowRoot.querySelector('.attach-bar');
     if (!bar) return;
@@ -29103,7 +29121,8 @@ class ChatAssistantMessenger extends HTMLElement {
     if (isImage) this._attachUrl = URL.createObjectURL(file);
     bar.innerHTML = `
       ${isImage ? `<img class="thumb" alt="" src="${caEscape(this._attachUrl)}">` : '<span class="file-icon"><ha-icon class="ca-i" icon="mdi:paperclip"></ha-icon></span>'}
-      <div class="bar-text"><strong>${caEscape(file.name || caT('Bild'))}</strong>${caFileMeter(file.size, this._uploadLimit())}<span>${caT('Text wird als Bildunterschrift gesendet')}</span></div>
+      <div class="bar-text"><strong>${caEscape(file.name || caT('Bild'))}</strong>${caFileMeter(file.size, this._uploadLimit())}<span${this._attachOnce ? ' class="once-note"' : ''} role="status">${this._attachOnce ? caT('Der Empfänger kann das nur einmal ansehen.') : caT('Text wird als Bildunterschrift gesendet')}</span></div>
+      ${this._canViewOnce(file) ? `<button type="button" class="icon-btn once-btn${this._attachOnce ? ' on' : ''}" data-act="toggle-once" aria-pressed="${this._attachOnce}" title="${caT('Nur einmal ansehen')}" aria-label="${caT('Nur einmal ansehen')}"><ha-icon icon="mdi:numeric-1-circle-outline"></ha-icon></button>` : ''}
       <button type="button" class="icon-btn" data-act="cancel-attach" aria-label="${caT('Anhang entfernen')}"><ha-icon icon="mdi:close"></ha-icon></button>`;
     this._renderComposer();
   }
@@ -29634,14 +29653,14 @@ class ChatAssistantMessenger extends HTMLElement {
   _loadChatFilter() {
     try {
       const val = localStorage.getItem('ca_chat_filter');
-      return ['all', 'unread', 'group', 'pinned', 'starred'].includes(val) ? val : 'all';
+      return ['all', 'unread', 'group', 'channel', 'pinned', 'starred'].includes(val) ? val : 'all';
     } catch (err) {
       return 'all';
     }
   }
 
   _setChatFilter(kind) {
-    if (!['all', 'unread', 'group', 'pinned', 'starred'].includes(kind)) return;
+    if (!['all', 'unread', 'group', 'channel', 'pinned', 'starred'].includes(kind)) return;
     this._chatFilter = kind;
     try { localStorage.setItem('ca_chat_filter', kind); } catch (err) { /* ignore */ }
     this.shadowRoot.querySelectorAll('.chat-filter').forEach((btn) => {
@@ -30136,7 +30155,8 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _canTagMember(info, member) {
-    return this._canManageChat(info) && member?.id
+    // In WhatsApp every member sets the own tag and nobody else's
+    return member?.id && (info.chat.module === 'whatsapp' ? member.self : this._canManageChat(info))
       && (info.chat.module !== 'telegram' || member.admin)
       && this._modules.some((mod) => mod.key === info.chat.module && mod.capabilities?.includes('member_tags'));
   }
@@ -30172,10 +30192,9 @@ class ChatAssistantMessenger extends HTMLElement {
           const label = member.name || member.id;
           const grant = member.admin ? caT('Adminrechte entziehen') : caT('Adminrechte vergeben');
           return `<li><div class="g-member-name">${caEscape(label)}${member.tag ? ` <small class="member-tag">${caEscape(member.tag)}</small>` : ''}${member.admin ? ` <small>${caEscape(caT('Admin'))}</small>` : ''}</div>
-            ${canManage && member.id ? `<div class="g-actions">
+            ${canManage && member.id || this._canTagMember(info, member) ? `<div class="g-actions">
               ${this._canTagMember(info, member) ? action('member-tag', caT('Mitglieds-Tag bearbeiten'), member) : ''}
-              ${action('member-admin', grant, member)}
-              ${action('member-remove', caT('Mitglied entfernen'), member)}
+              ${canManage ? action('member-admin', grant, member) + action('member-remove', caT('Mitglied entfernen'), member) : ''}
             </div>` : ''}</li>`;
         }).join('')}</ul>` : `<div class="hint">${caT('Keine Mitglieder')}</div>`);
     } else {
@@ -30195,6 +30214,8 @@ class ChatAssistantMessenger extends HTMLElement {
           ${this._canSetChatAuto(chat) && typeof info.auto === 'boolean'
             ? action('chat-auto', info.auto ? caT('Automatisch übersetzen: an') : caT('Automatisch übersetzen: aus')) : ''}
           ${imported ? '' : action('mute', (chat.muted || data?.muted) ? caT('Stummschaltung aufheben') : caT('Chat stummschalten'))}
+          ${data?.chat_timer_options?.length ? action('chat-timer', data.chat_timer == null
+            ? caT('Ablaufzeit einstellen') : caT('Ablaufzeit: {0}', this._timerLabel(data.chat_timer))) : ''}
           ${(chat.pinned || data?.pinned) ? `<span class="g-pin"><ha-icon class="ca-i" icon="mdi:pin" aria-hidden="true"></ha-icon> ${caT('Angeheftet')}</span>` : ''}
         </div>
         ${canManage ? `<div class="g-actions g-manage">
@@ -30207,6 +30228,252 @@ class ChatAssistantMessenger extends HTMLElement {
       if (avatar) this._loadMedia(avatar);
     }
     if (current && !current.isConnected) this._restoreInfoFocus(current);
+  }
+
+  _timerLabel(seconds) {
+    if (!seconds) return caT('Aus');
+    if (seconds === 86400) return caT('24 Stunden');
+    if (seconds % 86400 === 0) return caT('{0} Tage', seconds / 86400);
+    return seconds >= 3600 ? caT('{0} Std.', Math.round(seconds / 3600)) : caT('{0} Min.', Math.max(1, Math.round(seconds / 60)));
+  }
+
+  async _setChatTimer(button) {
+    const info = this._chatInfo;
+    if (!info?.data?.chat_timer_options || info.busy) return;
+    const { chat, data } = info;
+    info.busy = true;
+    try {
+      const value = await caDialog(this.shadowRoot, {
+        title: caT('Ablaufzeit'),
+        message: data.chat_timer_options.includes(0)
+          ? caT('Neue Nachrichten verschwinden nach dieser Zeit bei allen im Chat.')
+          : caT('Neue Nachrichten verschwinden nach dieser Zeit bei allen im Chat. Ausschalten geht nur in der App.'),
+        confirmText: caT('Speichern'), focusCancel: true,
+        options: data.chat_timer_options.map((seconds) => ({
+          value: String(seconds), label: this._timerLabel(seconds), selected: seconds === data.chat_timer,
+        })),
+      });
+      if (value === null || this._chatInfo !== info) return;
+      const result = await this._hass.callWS({
+        type: 'chatassistant/messenger/chat_timer_set', module: chat.module, chat_id: String(chat.id), seconds: Number(value),
+      });
+      data.chat_timer = result.seconds;
+    } catch (err) {
+      this._toast(caT('Die Ablaufzeit konnte nicht geändert werden. {0}', err?.message || ''));
+    } finally {
+      info.busy = false;
+      if (this._chatInfo === info) {
+        this._renderChatInfo();
+        if (this.shadowRoot.activeElement === null) this._restoreInfoFocus(button);
+      }
+    }
+  }
+
+  // ---- calls of the messengers (F23) ---------------------------------
+
+  async _loadCalls() {
+    try {
+      const res = await this._hass.callWS({ type: 'chatassistant/messenger/calls' });
+      this._calls = Array.isArray(res?.calls) ? res.calls : [];
+    } catch (_err) {
+      this._calls = [];
+    }
+    this._renderCalls();
+  }
+
+  _onMessengerCall(event) {
+    const known = this._calls.some((c) => c.module === event.module && c.id === event.id);
+    this._calls = this._calls.filter((c) => c.module !== event.module || c.id !== event.id);
+    if (event.state === 'ringing') {
+      this._calls.push(event);
+      if (!known) {
+        const chat = this._findChat(event.module, event.chat_id)
+          || { module: event.module, id: event.chat_id, name: event.name, kind: 'user' };
+        this.onIncomingMessage?.({ sender: event.name || chat.name, text: this._callText(event) }, chat);
+      }
+    }
+    this._renderCalls();
+  }
+
+  _callText(call) {
+    const label = CA_MESSENGER_MODULES[call.module]?.label || call.module;
+    return call.video ? caT('Videoanruf über {0} – annehmen geht nur am Handy', label)
+      : caT('Anruf über {0} – annehmen geht nur am Handy', label);
+  }
+
+  _renderCalls() {
+    const bar = this.shadowRoot.querySelector('.call-bar');
+    if (!bar) return;
+    bar.hidden = !this._calls.length;
+    bar.innerHTML = this._calls.map((call, index) => `<div class="call-row">
+      <ha-icon icon="mdi:${call.video ? 'video' : 'phone'}-outline" aria-hidden="true"></ha-icon>
+      <div class="bar-text"><strong>${caEscape(call.name || caT('Unbekannt'))}</strong><span>${caEscape(this._callText(call))}</span></div>
+      ${call.can_reject ? `<button type="button" class="call-reject" data-call="${index}">${caT('Ablehnen')}</button>` : ''}
+    </div>`).join('');
+  }
+
+  async _rejectCall(button) {
+    const call = this._calls[Number(button.dataset.call)];
+    if (!call) return;
+    button.disabled = true;
+    try {
+      await this._hass.callWS({ type: 'chatassistant/messenger/call_reject', module: call.module, call_id: call.id });
+    } catch (err) {
+      button.disabled = false;
+      this._toast(caT('Der Anruf konnte nicht abgelehnt werden. {0}', err?.message || ''));
+    }
+  }
+
+  // ---- status updates and stories (F21) ------------------------------
+
+  _statusModules(capability = 'status') {
+    return this._shownModules().filter((m) => m.status === 'connected' && m.capabilities?.includes(capability));
+  }
+
+  async _openStatus() {
+    const dialog = this.shadowRoot.querySelector('.status-dialog');
+    if (!dialog || dialog.open || !this._statusModules().length) return;
+    dialog.innerHTML = `<div class="ca-dialog">
+      <h3 id="status-title">${caT('Status')}</h3>
+      <p class="status-hint">${caT('Ansehen sendet keine Lesebestätigung. Status verschwinden nach 24 Stunden.')}</p>
+      <div class="status-form" hidden></div>
+      <div class="status-items" aria-live="polite"></div>
+      <div class="ca-dialog-actions">
+        <button type="button" class="ca-btn-text" data-status="new">${caT('Neuer Status')}</button>
+        <button type="button" class="ca-btn-filled" data-status="close">${caT('Schließen')}</button>
+      </div></div>`;
+    dialog.querySelector('[data-status="new"]').hidden = !this._statusModules('status_photo').length;
+    dialog.onclick = (ev) => {
+      if (ev.target === dialog) { dialog.close(); return; }
+      const play = ev.target.closest('.play');
+      if (play) { this._play(play); return; }
+      const act = ev.target.closest('[data-status]');
+      if (!act) return;
+      if (act.dataset.status === 'close') dialog.close();
+      else if (act.dataset.status === 'new') this._statusForm(dialog);
+      else if (act.dataset.status === 'publish') this._publishStatus(dialog, act);
+      else if (act.dataset.status === 'delete') this._deleteStatus(dialog, act);
+      else if (act.dataset.status === 'reload') this._loadStatus(dialog);
+    };
+    dialog.onclose = () => { dialog.innerHTML = ''; };
+    dialog.showModal();
+    await this._loadStatus(dialog);
+  }
+
+  async _loadStatus(dialog) {
+    const box = dialog.querySelector('.status-items');
+    if (!box) return;
+    box.innerHTML = `<div class="hint">${caT('Wird geladen …')}</div>`;
+    let res;
+    try {
+      res = await this._hass.callWS({ type: 'chatassistant/messenger/status_list' });
+    } catch (err) {
+      if (box.isConnected) box.innerHTML = `<div class="hint">${caEscape(err?.message || caT('Fehler'))}</div>
+        <button type="button" class="ca-btn-text" data-status="reload">${caT('Nochmal versuchen')}</button>`;
+      return;
+    }
+    if (!box.isConnected) return;
+    const shown = new Set(this._statusModules().map((m) => m.key));
+    const groups = new Map();
+    for (const item of (res.items || []).filter((i) => shown.has(i.module))) {
+      const key = `${item.module}|${item.out ? '' : item.author_id}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item);
+    }
+    const failed = (res.errors || []).filter((key) => shown.has(key)).map((key) => CA_MESSENGER_MODULES[key]?.label || key);
+    box.innerHTML = (failed.length ? `<div class="hint">${caEscape(caT('Nicht erreichbar: {0}', failed.join(', ')))}</div>` : '')
+      + ([...groups.values()].sort((a, b) => Number(b[0].out) - Number(a[0].out)).map((items) => {
+        const name = items[0].out ? caT('Mein Status') : items[0].author || caT('Unbekannt');
+        return `<section class="status-group">
+          <h4>${this._chatAvatar({ module: items[0].module, name }, true)} <span>${caEscape(name)}</span></h4>
+          ${items.map((item) => `<div class="status-item">
+            ${this._mediaHtml(item)}
+            ${item.text ? `<p>${caEscape(item.text)}</p>` : ''}
+            <div class="status-meta"><span>${caEscape(caMsgTime(item.ts, true))}</span>
+              ${item.out ? `<button type="button" class="icon-btn" data-status="delete" data-module="${caEscape(item.module)}" data-id="${caEscape(item.id)}" title="${caT('Status löschen')}" aria-label="${caT('Status löschen')}"><ha-icon icon="mdi:delete-outline"></ha-icon></button>` : ''}</div>
+          </div>`).join('')}
+        </section>`;
+      }).join('') || (failed.length ? '' : `<div class="hint">${caT('Keine Status in den letzten 24 Stunden.')}</div>`));
+    this._loadMessageMedia(box);
+  }
+
+  _statusForm(dialog) {
+    const form = dialog.querySelector('.status-form');
+    form.hidden = !form.hidden;
+    if (form.hidden) { form.innerHTML = ''; return; }
+    const modules = this._statusModules('status_photo');
+    form.innerHTML = `
+      <label>${caT('Messenger')}<select>${modules.map((m) => `<option value="${caEscape(m.key)}">${caEscape(m.name || m.key)}</option>`).join('')}</select></label>
+      <label>${caT('Text')}<textarea rows="3" maxlength="700"></textarea></label>
+      <label>${caT('Foto (JPEG oder PNG)')}<input type="file" accept="image/jpeg,image/png"></label>
+      <div class="status-error" role="alert"></div>
+      <button type="button" class="ca-btn-filled" data-status="publish">${caT('Veröffentlichen …')}</button>`;
+    form.oninput = () => { form.querySelector('.status-error').textContent = ''; };
+    form.querySelector('select').focus();
+  }
+
+  async _publishStatus(dialog, button) {
+    const form = dialog.querySelector('.status-form');
+    const module = this._statusModules('status_photo').find((m) => m.key === form.querySelector('select').value);
+    const text = form.querySelector('textarea').value.trim();
+    const file = form.querySelector('input').files[0];
+    const error = form.querySelector('.status-error');
+    error.textContent = '';
+    if (!module) { error.textContent = caT('Messenger nicht erreichbar.'); return; }
+    if (!file && !module.capabilities.includes('status_text')) {
+      error.textContent = caT('{0} braucht ein Foto.', module.name);
+      return;
+    }
+    if (!file && !text) { error.textContent = caT('Bitte gib einen Text ein oder wähle ein Foto.'); return; }
+    if (file && file.size > CA_MSG_UPLOAD_MAX) {
+      error.textContent = caT('Die Datei ist zu groß (höchstens {0}).', caUploadSize(CA_MSG_UPLOAD_MAX));
+      return;
+    }
+    button.disabled = true;
+    try {
+      const ok = await caDialog(dialog, {
+        title: caT('Status veröffentlichen?'),
+        message: caT('Deine {0}-Kontakte können ihn 24 Stunden lang sehen.', module.name),
+        confirmText: caT('Veröffentlichen'), focusCancel: true,
+      });
+      if (!ok) return;
+      if (file) {
+        const data = new FormData();
+        data.append('file', file, file.name || 'status.jpg');
+        if (text) data.append('caption', text);
+        data.append('status', '1');
+        const resp = await this._hass.fetchWithAuth(
+          `/api/chatassistant/messenger/upload/${encodeURIComponent(module.key)}/status`, { method: 'POST', body: data }
+        );
+        if (!resp.ok) throw new Error((await resp.json().catch(() => null))?.message || `HTTP ${resp.status}`);
+      } else {
+        await this._hass.callWS({ type: 'chatassistant/messenger/status_send', module: module.key, text });
+      }
+      form.hidden = true;
+      form.innerHTML = '';
+      await this._loadStatus(dialog);
+    } catch (err) {
+      error.textContent = caT('Senden fehlgeschlagen: {0}', err?.message || '');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async _deleteStatus(dialog, button) {
+    const { module, id } = button.dataset;
+    const ok = await caDialog(dialog, {
+      title: caT('Status löschen'), message: caT('Der Status verschwindet bei allen Kontakten.'),
+      confirmText: caT('Löschen'), danger: true, focusCancel: true,
+    });
+    if (!ok) return;
+    button.disabled = true;
+    try {
+      await this._hass.callWS({ type: 'chatassistant/messenger/status_delete', module, status_id: id });
+      await this._loadStatus(dialog);
+    } catch (err) {
+      button.disabled = false;
+      caToast(dialog, caT('Der Status konnte nicht gelöscht werden. {0}', err?.message || ''), 'error', 6000);
+    }
   }
 
   _restoreInfoFocus(button) {
@@ -30241,10 +30508,12 @@ class ChatAssistantMessenger extends HTMLElement {
 
   async _manageGroup(button) {
     const info = this._chatInfo;
-    if (!info || info.busy || !this._canManageChat(info)) return;
+    if (!info || info.busy || !info.data) return;
     const { chat, data } = info;
     const action = button.dataset.g;
     const member = data.members?.find(({ id }) => String(id) === button.dataset.member);
+    const allowed = () => (action === 'member-tag' ? this._canTagMember(info, member) : this._canManageChat(info));
+    if (!allowed()) return;
     const title = button.textContent.trim();
     let command;
     let payload;
@@ -30284,7 +30553,7 @@ class ChatAssistantMessenger extends HTMLElement {
       const result = await (action === 'member-add' ? this._chooseGroupMember(info, dialog) : caDialog(this.shadowRoot, dialog));
       if (result === null || result === false || this._chatInfo !== info) return;
       await (info.refreshTimer ? this._loadChatInfo() : info.request);
-      if (this._chatInfo !== info || !this._canManageChat(info)) return;
+      if (this._chatInfo !== info || !allowed()) return;
       if (member) {
         const current = info.data.members?.find(({ id }) => String(id) === String(member.id));
         if (action === 'member-tag' && (!this._canTagMember(info, current) || current.tag !== member.tag)) return;
@@ -30536,6 +30805,7 @@ class ChatAssistantMessenger extends HTMLElement {
       else if (name === 'info-retry') this._loadChatInfo();
       else if (name === 'chat-auto' && this._chatInfo && !this._chatInfo.busy) this._syncChatAuto(this._chatInfo, !this._chatInfo.auto);
       else if (name === 'mute') this._toggleMuteChat(act);
+      else if (name === 'chat-timer') this._setChatTimer(act);
       else if (name.startsWith('group-') || name.startsWith('member-')) this._manageGroup(act);
       else if (name === 'more') this._loadGallery();
       else if (name === 'jump' && row) this._galleryJump(Number(row.dataset.idx));
@@ -31398,6 +31668,28 @@ class ChatAssistantMessenger extends HTMLElement {
           outline: 2px solid var(--primary-color); outline-offset: -2px; }
         .group-create-dialog .ca-dialog .ca-dialog-actions button { min-height: 48px; }
         .group-create-dialog .group-create-error { color: var(--error-color); }
+        .status-dialog .status-hint { color: var(--ca-sub, var(--secondary-text-color)); font-size: var(--ca-fs-sm); }
+        .status-dialog .status-form { display: grid; gap: 12px; margin-bottom: 16px; }
+        .status-dialog :is(.status-form, button)[hidden], .status-dialog .status-error:empty { display: none; }
+        .status-dialog .status-error { color: var(--error-color); overflow-wrap: anywhere; }
+        .status-dialog > .ca-dialog > .ca-dialog-actions { position: sticky; bottom: 0; padding-block: 12px; background: var(--card-background-color); }
+        .status-dialog .ca-dialog-backdrop .ca-dialog { width: min(360px, 100%); }
+        .bar-text .once-note { white-space: normal; }
+        .status-group h4 { display: flex; align-items: center; gap: 10px; margin: 12px 0 8px; font-size: var(--ca-fs-md); }
+        .status-group .avatar { color: #fff; }
+        .status-item .tr-slot { display: none; }
+        .status-item { padding: 8px 12px; margin-bottom: 8px; border-radius: var(--ca-r-md); background: var(--secondary-background-color, rgba(127,127,127,.12)); }
+        .status-item p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .status-item :is(img, video) { max-width: 100%; max-height: 50dvh; border-radius: var(--ca-r-sm); }
+        .status-meta { display: flex; align-items: center; justify-content: space-between; min-height: 32px; color: var(--ca-sub, var(--secondary-text-color)); font-size: var(--ca-fs-xs); }
+        .call-bar { flex: none; }
+        .call-bar[hidden] { display: none; }
+        .call-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.25)); background: var(--secondary-background-color, rgba(127,127,127,.12)); }
+        .call-row .bar-text span { white-space: normal; }
+        .call-reject { min-height: 48px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--error-color); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+        .call-reject:disabled { opacity: .6; }
+        .once-btn { min-width: 48px; min-height: 48px; }
+        .once-btn.on { background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff); }
         .to-latest { position: absolute; right: 14px; bottom: 76px; z-index: 2; padding: 8px 14px; border: none; border-radius: var(--ca-r-lg); cursor: pointer;
           background: var(--card-background-color, #2a2a2a); color: var(--primary-text-color); box-shadow: 0 2px 6px rgba(0,0,0,.3); font: inherit; font-size: var(--ca-fs-sm); }
         .to-latest.new::after { content: ' •'; color: var(--ca-primary-text, var(--primary-color)); font-weight: 700; }
@@ -31488,6 +31780,7 @@ class ChatAssistantMessenger extends HTMLElement {
           <button type="button" class="icon-btn" data-read="stop" aria-label="${caT('Vorlesen beenden')}"><ha-icon icon="mdi:stop"></ha-icon></button>
         </div>
         <section class="list-pane">
+          <div class="call-bar" hidden role="alert"></div>
           <div class="global-bar" role="search" aria-label="${caT('Alle Messenger durchsuchen')}">
             <input class="global-input" type="search" maxlength="100" enterkeyhint="search"
               placeholder="${caT('Alle Messenger durchsuchen')}" aria-label="${caT('Alle Messenger durchsuchen')}" aria-controls="globalSearchResults">
@@ -31507,6 +31800,7 @@ class ChatAssistantMessenger extends HTMLElement {
               <button class="icon-btn new-chat" title="${caT('Neuer Chat')}" aria-label="${caT('Neuer Chat')}" hidden><ha-icon icon="mdi:message-plus-outline"></ha-icon></button>
               <button type="button" class="icon-btn new-group" title="${caT('Neue Gruppe')}" aria-label="${caT('Neue Gruppe')}" hidden><ha-icon icon="mdi:account-multiple-plus-outline" aria-hidden="true"></ha-icon></button>
               <button type="button" class="icon-btn new-bridge" title="${caT('Brücke anlegen')}" aria-label="${caT('Brücke anlegen')}" hidden><ha-icon icon="mdi:bridge" aria-hidden="true"></ha-icon></button>
+              <button type="button" class="icon-btn status-btn" title="${caT('Status ansehen')}" aria-label="${caT('Status ansehen')}" hidden><ha-icon icon="mdi:circle-double" aria-hidden="true"></ha-icon></button>
               <button class="icon-btn read-unread" title="${caT('Ungelesene vorlesen')}" aria-label="${caT('Ungelesene vorlesen')}" hidden><ha-icon icon="mdi:account-voice"></ha-icon></button>
               <button class="icon-btn archive-btn" title="${caT('Nachrichtenarchiv &amp; WhatsApp-Import')}" aria-label="${caT('Nachrichtenarchiv')}"><ha-icon icon="mdi:database-search-outline"></ha-icon></button>
               <button class="icon-btn refresh" title="${caT('Neu laden')}" aria-label="${caT('Neu laden')}"><ha-icon icon="mdi:refresh"></ha-icon></button>
@@ -31518,6 +31812,7 @@ class ChatAssistantMessenger extends HTMLElement {
                 ['all', caT('Alle')],
                 ['unread', caT('Ungelesen')],
                 ['group', caT('Gruppen')],
+                ['channel', caT('Kanäle')],
                 ['pinned', caT('Angeheftet')],
                 ['starred', caT('Markiert')],
               ].map(([id, label]) => `<button type="button" role="tab" aria-selected="${this._chatFilter === id}" class="chat-filter ${this._chatFilter === id ? 'on' : ''}" data-cfilter="${id}">${label}</button>`).join('')}
@@ -31629,6 +31924,7 @@ class ChatAssistantMessenger extends HTMLElement {
         </div>
       </div>
       <dialog class="messenger-dialog group-create-dialog" aria-labelledby="group-create-title"></dialog>
+      <dialog class="messenger-dialog status-dialog" aria-labelledby="status-title"></dialog>
     `;
     const root = this.shadowRoot;
     root.querySelector('.chat-filter-input').addEventListener('input', (ev) => {
@@ -31661,6 +31957,11 @@ class ChatAssistantMessenger extends HTMLElement {
     root.querySelector('.refresh').addEventListener('click', () => this._reload());
     root.querySelector('.new-chat').addEventListener('click', () => this._newChat());
     root.querySelector('.new-group').addEventListener('click', () => this._newGroup());
+    root.querySelector('.status-btn').addEventListener('click', () => this._openStatus());
+    root.querySelector('.call-bar').addEventListener('click', (ev) => {
+      const reject = ev.target.closest('.call-reject');
+      if (reject) this._rejectCall(reject);
+    });
     root.querySelector('.new-bridge').addEventListener('click', () => this.onNewBridge?.());
     root.querySelector('.read-unread').addEventListener('click', () => {
       if (this._readTargets().length) this._toggleReadPop();
@@ -31739,6 +32040,11 @@ class ChatAssistantMessenger extends HTMLElement {
       const name = act.dataset.act;
       if (name === 'cancel-reply') this._setReply(null);
       else if (name === 'cancel-attach') this._setAttach(null);
+      else if (name === 'toggle-once') {
+        this._attachOnce = !this._attachOnce;
+        this._setAttach(this._attach);
+        root.querySelector('.once-btn')?.focus();
+      }
       else if (name === 'rec-cancel') this._stopRec(true);
       else if (name === 'rec-send') this._stopRec(false);
       else if (name.startsWith('sched-')) this._schedAction(name, act);
@@ -32240,6 +32546,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const root = this.shadowRoot;
     root.querySelector('.new-chat').hidden = !this._shownModules().some((m) => m.new_chat && m.status === 'connected');
     root.querySelector('.new-group').hidden = !this._groupCreateModules().length;
+    root.querySelector('.status-btn').hidden = !this._statusModules().length;
     root.querySelector('.new-bridge').hidden = !this.onNewBridge || this._hass?.user?.is_admin !== true
       || !this._modules.some((m) => m.status === 'connected');
     this._syncQr();
@@ -32734,6 +33041,10 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _mediaHtml(m) {
     if (!m.media) return '';
+    // Opening it here would use up the only look the sender allowed
+    if (m.view_once) {
+      return `<div class="media"><ha-icon class="ca-i" icon="mdi:numeric-1-circle-outline"></ha-icon> ${caT('Einmal ansehen (nur am Handy)')}</div>`;
+    }
     const path = caEscape(this._mediaPath(m));
     const mime = m.file?.mime || '';
     if (m.kind === 'gif' || mime === 'image/gif') {
@@ -34859,6 +35170,38 @@ function caEnTexts() {
     '{0} von {1} weitergeleitet.': 'Forwarded {0} of {1}.',
     'Aktion fehlgeschlagen. Prüfe den Chat vor einem erneuten Versuch.': 'Action failed. Check the chat before trying again.',
     'Mitglieds-Tag bearbeiten': 'Edit member tag',
+    'Nur einmal ansehen': 'View once only',
+    'Der Empfänger kann das nur einmal ansehen.': 'The recipient can view this only once.',
+    'Einmal ansehen (nur am Handy)': 'View once (on the phone only)',
+    'Ablaufzeit einstellen': 'Set message timer',
+    'Ablaufzeit': 'Message timer',
+    'Ablaufzeit: {0}': 'Message timer: {0}',
+    '24 Stunden': '24 hours',
+    '{0} Std.': '{0} hr',
+    '{0} Min.': '{0} min',
+    'Neue Nachrichten verschwinden nach dieser Zeit bei allen im Chat.': 'New messages disappear for everyone in the chat after this time.',
+    'Neue Nachrichten verschwinden nach dieser Zeit bei allen im Chat. Ausschalten geht nur in der App.': 'New messages disappear for everyone in the chat after this time. It can only be turned off in the app.',
+    'Die Ablaufzeit konnte nicht geändert werden. {0}': 'The message timer could not be changed. {0}',
+    'Videoanruf über {0} – annehmen geht nur am Handy': 'Video call via {0} – answer it on your phone',
+    'Anruf über {0} – annehmen geht nur am Handy': 'Call via {0} – answer it on your phone',
+    'Der Anruf konnte nicht abgelehnt werden. {0}': 'The call could not be declined. {0}',
+    'Status': 'Status',
+    'Status ansehen': 'View status updates',
+    'Ansehen sendet keine Lesebestätigung. Status verschwinden nach 24 Stunden.': 'Viewing sends no read receipt. Status updates disappear after 24 hours.',
+    'Neuer Status': 'New status',
+    'Nicht erreichbar: {0}': 'Not reachable: {0}',
+    'Mein Status': 'My status',
+    'Status löschen': 'Delete status',
+    'Keine Status in den letzten 24 Stunden.': 'No status updates in the last 24 hours.',
+    'Foto (JPEG oder PNG)': 'Photo (JPEG or PNG)',
+    'Veröffentlichen …': 'Publish …',
+    'Veröffentlichen': 'Publish',
+    '{0} braucht ein Foto.': '{0} needs a photo.',
+    'Bitte gib einen Text ein oder wähle ein Foto.': 'Please enter a text or choose a photo.',
+    'Status veröffentlichen?': 'Publish status?',
+    'Deine {0}-Kontakte können ihn 24 Stunden lang sehen.': 'Your {0} contacts can see it for 24 hours.',
+    'Der Status verschwindet bei allen Kontakten.': 'The status disappears for all contacts.',
+    'Der Status konnte nicht gelöscht werden. {0}': 'The status could not be deleted. {0}',
     'Mitglieds-Tag': 'Member tag',
     'Zum Entfernen leer lassen': 'Leave empty to remove',
     'Weiterleiten': 'Forward',
