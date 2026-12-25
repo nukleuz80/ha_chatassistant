@@ -140,6 +140,8 @@ async def test_polls_waha_create_vote_archive_and_event(
         assert msg["poll"]["multiple_answers"] is True
         assert [o["text"] for o in msg["poll"]["options"]] == ["Montag", "Dienstag"]
 
+        # The archive is written in the background
+        await hass.async_block_till_done(wait_background_tasks=True)
         archived = await hub.archive.async_get_messages("whatsapp", "123@c.us", limit=10)
         assert archived[0]["poll"]["question"] == "Wann treffen wir uns?"
 
@@ -187,7 +189,7 @@ async def test_polls_waha_create_vote_archive_and_event(
                 },
             }
         )
-        await hass.async_block_till_done()
+        await hass.async_block_till_done(wait_background_tasks=True)
         poll_events = [e for e in events if e.get("type") == "poll_update"]
         assert len(poll_events) == 1
         assert poll_events[0]["poll"]["total_votes"] == 1
