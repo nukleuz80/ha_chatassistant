@@ -1,4 +1,10 @@
-class CaCameraPlayer {
+import { caPlaybackSession } from '../audio/playback-session.js';
+import { caLocalImagePath } from '../audio/ringtones.js';
+import { caDoorbellDelays } from '../core/doorbell-status.js';
+import { caT } from '../core/i18n.js';
+import { caLoadWebRtcCamera } from '../phone/client.js';
+
+export class CaCameraPlayer {
   constructor(root, event, getHass, nativeCamera = false) {
     this.shadowRoot = root;
     this._doorbell = event;

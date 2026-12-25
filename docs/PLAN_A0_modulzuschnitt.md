@@ -2,7 +2,7 @@
 
 Stand: 25.12.2026, gemessen an der Karte von beta mit 37 439 Zeilen. Gehört zu `PLAN_marktreife_messenger.md`, Abschnitt 5. Die erste Fassung vom 07.12.2026 kannte Babyphone und Klingelseite noch nicht.
 
-Der Umbau läuft auf dem Zweig `umbau/karte`. **Die Schritte 1 bis 4 sind gebaut:** Die Karte liegt in 134 Quelldateien unter `frontend/src/`, 42 davon sind echte Module. Die Arbeitsweise beschreibt [CARD_SOURCES.md](CARD_SOURCES.md).
+Der Umbau läuft auf dem Zweig `umbau/karte`. **Die Schritte 1 bis 5 sind gebaut:** Die Karte liegt in 134 Quelldateien unter `frontend/src/`, 53 davon sind echte Module. Die Arbeitsweise beschreibt [CARD_SOURCES.md](CARD_SOURCES.md).
 
 ## 1. Warum
 
@@ -31,16 +31,16 @@ Die Teile stehen in `frontend/src/parts.txt` in der Reihenfolge, in der sie zusa
 | `signaling/` | 728 | 2 | Signalisierung über HA und für Räume |
 | `webrtc/` | 1 644 | 4 | Gesichtseffekte, Bildschirm teilen, Verbindungen, Wartezeiten beim Netzwechsel |
 | `transcription/` | 1 030 | 4 | Zustimmung, Spracherkennung, Festnetz-Mitschrift |
-| `overlay/` | 468 | 1 | Chat im Anruf |
+| `overlay/` | 477 | 1 | Chat im Anruf |
 | `phone/` | 532 | 1 | Festnetz-Client |
-| `runtime/` | 2 632 | 6 | gemeinsamer Zustand, Browser-Tabs, Hintergrund-Runtime, Dock mit Klingelbild, Start auf allen Seiten |
-| `camera/` | 724 | 2 | Kamerabild, Player |
-| `babyphone/` | 4 365 | 17 | Erkennung, Nachtbild, Einschlafmusik, Kinderzimmer, Zoom, Fernsteuerung. `CaBabyphone` selbst in `controller`, `panel`, `menu`, `sender`, `viewer` |
+| `runtime/` | 2 682 | 6 | gemeinsamer Zustand, Browser-Tabs, Hintergrund-Runtime, Dock mit Klingelbild, Start auf allen Seiten |
+| `camera/` | 734 | 2 | Kamerabild, Player |
+| `babyphone/` | 4 371 | 17 | Erkennung, Nachtbild, Einschlafmusik, Kinderzimmer, Zoom, Fernsteuerung. `CaBabyphone` selbst in `controller`, `panel`, `menu`, `sender`, `viewer` |
 | `card/` | 13 084 | 34 | `ChatAssistantCard` nach Bereichen, von `lifecycle` bis `versions` |
-| `messenger/` | 7 196 | 30 | Formate, Vorlesen, `ChatAssistantMessenger` nach Bereichen, Familiengruppe |
+| `messenger/` | 7 200 | 30 | Formate, Vorlesen, `ChatAssistantMessenger` nach Bereichen, Familiengruppe |
 | `register.js`, `panel.js` | 79 | 2 | Elemente anmelden, Seitenleisten-Panel |
 
-**Module sind bisher:** `header.js`, `core/`, `ui/`, `crypto/`, `audio/`, `signaling/`, `webrtc/`, `transcription/` und `runtime/frontend-hass.js`. Die Zeilenzahlen enthalten deren `import`-Zeilen.
+**Module sind bisher:** `header.js`, `core/`, `ui/`, `crypto/`, `audio/`, `signaling/`, `webrtc/`, `transcription/`, `phone/`, `overlay/`, `camera/` und `runtime/`, dazu `messenger/format.js`, `babyphone/media-helpers.js` und `babyphone/lock-screen.js`. Die Zeilenzahlen enthalten deren `import`-Zeilen.
 
 **Was sich nicht so einfach umstellen lässt:** Drei Klassen sind über mehrere Dateien geschnitten (`card/`, `messenger/`, die fünf genannten Babyphone-Dateien). Eine solche Datei enthält nur Methoden und ist allein kein gültiges JavaScript. Das löst erst Abschnitt 4.
 
@@ -75,7 +75,7 @@ caMixin(ChatAssistantCard, CardStats, CardFriends /* … */);
 
 `caMixin` kopiert mit `Object.defineProperties`. So bleiben Getter und Setter erhalten, und die Methoden sind wie heute nicht aufzählbar. `this` bleibt die Karte. Gegenüber `Object.assign` mit Objekten aus der ersten Fassung braucht das keine Kommas zwischen den Methoden, also pro Bereich nur wenige geänderte Zeilen. Eigenschaften dieser Klassen, die das verhindern würden, gibt es nicht: `super` steht nur in den Konstruktoren, private Felder kommen nicht vor.
 
-**Vorsicht bei Kreisen:** Führt Node die Dateien einzeln aus, zählt die Reihenfolge der Importe. Tabellen, die beim Laden `caT` oder `caTable` aufrufen, dürfen deshalb nur Dateien aus `core/` importieren, die selbst nichts aus Karte oder Messenger brauchen.
+**Vorsicht bei Kreisen:** Führt Node die Dateien einzeln aus, zählt die Reihenfolge der Importe. Tabellen, die beim Laden `caT` oder `caTable` aufrufen, dürfen deshalb nur Dateien aus `core/` importieren, die selbst nichts aus Karte oder Messenger brauchen. Bisher gibt es einen Kreis: `runtime/runtime.js` und `runtime/global-start.js` rufen sich gegenseitig auf, aber erst nach dem Laden.
 
 ## 5. Backend
 
@@ -117,7 +117,7 @@ Zuerst die Teile ohne Abhängigkeiten, zuletzt die Karte selbst. Jede Zeile ist 
 | 2 | Skript versteht `import`/`export`, Test für fehlende Importe; als Erstes `core/i18n`, `core/i18n-en`, `core/version`, `core/statistics`, dazu `core/escape` und `core/escape-map`, weil `core/version` sie braucht ✅ | klein |
 | 3 | übriges `core/`, `ui/`, `crypto/`, `audio/`, dazu `header.js` und `runtime/frontend-hass.js`, weil andere Module sie brauchen; sechs Tests importieren jetzt direkt ✅ | klein |
 | 4 | `transcription/`, `signaling/`, `webrtc/` ✅ | mittel |
-| 5 | `phone/`, `overlay/`, `camera/`, `runtime/` | mittel |
+| 5 | `phone/`, `overlay/`, `camera/`, `runtime/`, dazu drei Helferteile aus `messenger/` und `babyphone/`, die sie brauchen ✅ | mittel |
 | 6 | `babyphone/`: erst Musik, Nachtbild, Erkennung und Zoom, dann `CaBabyphone` mit `caMixin` | mittel |
 | 7 | `messenger/`: erst Formate und Vorlesen, dann die Klasse je Bereich | mittel |
 | 8 | `card/`: Statistik, Automationen, Freunde, Navigation, Protokolle, Einstellungen, Xplora, Festnetz-Reiter, Kameras | mittel |

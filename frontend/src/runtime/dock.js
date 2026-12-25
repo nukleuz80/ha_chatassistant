@@ -1,3 +1,20 @@
+import { caCapture } from '../audio/capture.js';
+import { caDevicePref } from '../audio/devices.js';
+import { caLocalImagePath, caRingNotificationButton, caRingPhotoEnabled, caRingStyle, caWireRingNotification } from '../audio/ringtones.js';
+import { CA_DOORBELL_CSS, caCameraActionsHtml, caCameraStatusHtml, caCameraTalkHtml, caConfirmDoorUnlock, caDoorbellHeadHtml } from '../camera/common.js';
+import { CaCameraPlayer } from '../camera/player.js';
+import { caVisitNames } from '../core/chat-format.js';
+import { caEscape } from '../core/escape.js';
+import { caT } from '../core/i18n.js';
+import { caDuration } from '../core/statistics.js';
+import { safeGetStorage, safeSetStorage } from '../core/storage.js';
+import { caMsgAvatarColor, caMsgInitials } from '../messenger/format.js';
+import { ConsentDialog } from '../transcription/consent.js';
+import { caBytesToBase64, caUiStyle } from '../ui/bytes.js';
+import { caToast } from '../ui/dialogs.js';
+import { CA_TOKENS_CSS } from '../ui/styles.js';
+import { CA_SCREEN_SHARE_CSS, caScreenShareButton, caSyncDisplaySound, caSyncRemoteScreen, caSyncScreenShareButton } from '../webrtc/screen-share.js';
+
 class ChatAssistantDock extends HTMLElement {
   constructor() {
     super();

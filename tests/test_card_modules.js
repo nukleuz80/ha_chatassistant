@@ -15,11 +15,16 @@ const english = async () => (await core('i18n')).caSetLang({ locale: { language:
 
 test('every module loads on its own and exports what its source says', async () => {
   const { readParts } = await load('card.mjs');
-  const modules = readParts().filter(part => part.exports.length);
-  assert.ok(modules.length >= 6);
+  const modules = readParts().filter(part => part.exports.length || part.imports.length);
+  assert.ok(modules.length >= 50);
+  // The pop-up is an element that registers itself while loading
+  const defined = new Map();
+  globalThis.HTMLElement ??= class {};
+  globalThis.customElements ??= { get: tag => defined.get(tag), define: (tag, element) => { defined.set(tag, element); } };
   for (const { name, exports } of modules) {
     assert.deepEqual(Object.keys(await load(`src/${name}`)).sort(), exports.map(entry => entry.name).sort(), name);
   }
+  assert.deepEqual([...defined.keys()], ['chatassistant-dock']);
 });
 
 test('i18n: texts, placeholders and tables follow the language', async () => {
@@ -209,4 +214,23 @@ test('screen sharing: who counts as external, what is said when it is blocked', 
   assert.match(caScreenShareHint('permission')[1], /Admin/);
   assert.equal(caScreenShareHint('off'), null);
   assert.deepEqual(caCameraVideo(true), { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15 } });
+});
+
+test('phone: numbers as typed and as in the phone book', async () => {
+  const { caPhoneNumber, caPhoneKey, CA_PHONE_NUMBER_RE } = await load('src/phone/client.js');
+  assert.equal(caPhoneNumber(' 0711 / 12-34 (5)'), '071112345');
+  assert.equal(CA_PHONE_NUMBER_RE.test(caPhoneNumber('**610')), true);
+  assert.equal(CA_PHONE_NUMBER_RE.test(caPhoneNumber('sip:a@b')), false);
+  assert.deepEqual(['+49 711 1234', '0049711 1234', '0711-1234'].map(number => caPhoneKey(number)), Array(3).fill('07111234'));
+  assert.equal(caPhoneKey('+43 1 234'), '00431234');
+  assert.equal(caPhoneKey('+43 1 234', '43'), '01234');
+});
+
+test('camera: names are escaped, the door button needs the right', async () => {
+  const { caDoorbellHeadHtml, caCameraActionsHtml } = await load('src/camera/common.js');
+  await german();
+  assert.match(caDoorbellHeadHtml('mdi:bell', '<img src=x>'), /<span class="doorbell-title">&lt;img src=x&gt;<\/span>/);
+  assert.doesNotMatch(caCameraActionsHtml({ doorbell: true, quick: false, unlock: false }), /Tür öffnen/);
+  assert.match(caCameraActionsHtml({ doorbell: true, quick: false, unlock: true }), /id="cameraUnlock" >/);
+  assert.match(caCameraActionsHtml({ doorbell: true, quick: false, unlock: false, popup: true }), /id="doorbellOpen" hidden>/);
 });

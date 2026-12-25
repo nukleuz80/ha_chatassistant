@@ -1,3 +1,8 @@
+import { CA_RING_NOTIFICATION_KEY } from '../audio/ringtones.js';
+import { caAccess } from '../core/access.js';
+import { caT } from '../core/i18n.js';
+import { safeGetStorage, safeSetStorage } from '../core/storage.js';
+
 class CaBackgroundRing {
   constructor() {
     this._visibility = () => this.update(this._ring, this._name);
@@ -50,7 +55,7 @@ class CaBackgroundRing {
   }
 }
 
-class CaStationTabs {
+export class CaStationTabs {
   constructor(runtime) {
     this.rt = runtime;
     this.station = runtime.state._stationId;

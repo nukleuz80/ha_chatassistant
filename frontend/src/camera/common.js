@@ -1,6 +1,10 @@
+import { caEscape } from '../core/escape.js';
+import { caT } from '../core/i18n.js';
+import { caDialog } from '../ui/dialogs.js';
+
 // Enter and Space press elements that only look like buttons (role="button"
 // on a div), as a real button would; own handlers that already acted win (D10)
-function caKeyActivate(root) {
+export function caKeyActivate(root) {
   root.addEventListener('keydown', (ev) => {
     if (ev.defaultPrevented || (ev.key !== 'Enter' && ev.key !== ' ')) return;
     const el = ev.target;
@@ -11,7 +15,7 @@ function caKeyActivate(root) {
   });
 }
 
-function caConfirmDoorUnlock(root, lock = false) {
+export function caConfirmDoorUnlock(root, lock = false) {
   return caDialog(root, {
     title: caT('Tür öffnen?'),
     message: lock ? caT('Das Schloss wird jetzt geöffnet. Öffne nur, wenn die Person am Eingang eindeutig bekannt ist.') : caT('Der Türsummer wird jetzt für 5 Sekunden ausgelöst. Öffne nur, wenn die Person am Eingang eindeutig bekannt ist.'),
@@ -21,7 +25,7 @@ function caConfirmDoorUnlock(root, lock = false) {
   });
 }
 
-function caCameraStatusHtml() {
+export function caCameraStatusHtml() {
   return `<div class="doorbell-status" role="status">
     <span class="doorbell-status-text">${caT('Verbindet …')}</span>
     <button type="button" class="doorbell-play" hidden>${caT('Pausiert – tippen zum Fortsetzen')}</button>
@@ -29,7 +33,7 @@ function caCameraStatusHtml() {
   </div>`;
 }
 
-const CA_CAMERA_CSS = `
+export const CA_CAMERA_CSS = `
   .ca-camera-actions { display: grid; gap: 10px; min-width: 0; }
   .ca-camera-actions button[hidden], .ca-camera-actions:not(:has(button:not([hidden]))),
   .ca-camera-actions section:not(:has(button:not([hidden]))),
@@ -75,7 +79,7 @@ const CA_CAMERA_CSS = `
   }
 `;
 
-const CA_DOORBELL_CSS = `
+export const CA_DOORBELL_CSS = `
   .doorbell-panel { pointer-events: auto; width: min(760px, 100%); }
   .doorbell-head { display: flex; align-items: center; gap: 10px; padding: 16px; }
   .doorbell-head ha-icon { --mdc-icon-size: 24px; color: var(--ca-primary-text); }
@@ -116,7 +120,7 @@ const CA_DOORBELL_CSS = `
   ${CA_CAMERA_CSS}
 `;
 
-function caDoorbellHeadHtml(icon, title, status = '') {
+export function caDoorbellHeadHtml(icon, title, status = '') {
   return `<div class="doorbell-head">
     <ha-icon icon="${icon}" aria-hidden="true"></ha-icon>
     <span class="doorbell-title">${caEscape(title)}</span>
@@ -124,17 +128,17 @@ function caDoorbellHeadHtml(icon, title, status = '') {
   </div>`;
 }
 
-function caCameraTilesHtml(tiles, options = '') {
+export function caCameraTilesHtml(tiles, options = '') {
   return `<div class="ca-set-group"><div class="ca-camera-tiles">${tiles}</div>${options}</div>`;
 }
 
-function caCameraTalkHtml(canTalk) {
+export function caCameraTalkHtml(canTalk) {
   if (!window.AudioContext || !navigator.mediaDevices?.getUserMedia) return '';
   return `<button type="button" class="ca-quick-tile" id="cameraTalk" aria-pressed="false" ${canTalk ? '' : 'hidden'}>
     <ha-icon icon="mdi:microphone"></ha-icon><span>${caT('Sprechen')}</span></button>`;
 }
 
-function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false, ring = false }) {
+export function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false, ring = false }) {
   return `<div class="ca-camera-actions" ${popup ? 'id="ringTalkback"' : ''}>
     ${ring ? `<section><button type="button" class="ca-ring" id="cameraRing">
       <ha-icon icon="mdi:bell-ring"></ha-icon>${caT('Klingeln')}</button></section>` : ''}

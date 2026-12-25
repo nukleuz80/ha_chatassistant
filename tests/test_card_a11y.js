@@ -4,20 +4,18 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
+const { pathToFileURL } = require('node:url');
 
 const code = fs.readFileSync(
   path.join(__dirname, '..', 'custom_components', 'chatassistant', 'cards', 'chatassistant-card.js'),
   'utf8',
 );
 
-function keyActivate() {
-  const start = code.indexOf('function caKeyActivate(root) {');
-  const end = code.indexOf('\nclass ChatAssistantDock', start);
-  const ctx = {};
-  vm.runInNewContext(`${code.slice(start, end)}; this.caKeyActivate = caKeyActivate;`, ctx);
+async function keyActivate() {
+  const url = pathToFileURL(path.join(__dirname, '..', 'frontend', 'src', 'camera', 'common.js'));
+  const { caKeyActivate } = await import(url.href);
   let handler;
-  ctx.caKeyActivate({ addEventListener: (type, fn) => { assert.equal(type, 'keydown'); handler = fn; } });
+  caKeyActivate({ addEventListener: (type, fn) => { assert.equal(type, 'keydown'); handler = fn; } });
   return handler;
 }
 
@@ -25,8 +23,8 @@ function el(tagName, role) {
   return { tagName, clicks: 0, getAttribute: (a) => (a === 'role' ? role : null), click() { this.clicks += 1; } };
 }
 
-test('Enter and Space press a div with role="button"', () => {
-  const handler = keyActivate();
+test('Enter and Space press a div with role="button"', async () => {
+  const handler = await keyActivate();
   for (const key of ['Enter', ' ']) {
     const target = el('DIV', 'button');
     let prevented = false;
@@ -36,8 +34,8 @@ test('Enter and Space press a div with role="button"', () => {
   }
 });
 
-test('real buttons, other keys and handled events are left alone', () => {
-  const handler = keyActivate();
+test('real buttons, other keys and handled events are left alone', async () => {
+  const handler = await keyActivate();
   const button = el('BUTTON', 'button');
   handler({ key: 'Enter', target: button, defaultPrevented: false, preventDefault() {} });
   const div = el('DIV', 'button');

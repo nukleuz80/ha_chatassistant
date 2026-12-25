@@ -1,3 +1,17 @@
+import { CA_RING_NOTIFICATION_KEY, caRingtonePref } from '../audio/ringtones.js';
+import { caBabyMedia } from '../babyphone/lock-screen.js';
+import { caDoorSign, caDoorSignMedia } from '../babyphone/media-helpers.js';
+import { caAccess, caMay } from '../core/access.js';
+import { caIsGerman, caT } from '../core/i18n.js';
+import { caSidebarUnread } from '../core/sidebar-unread.js';
+import { caGlobalReachability } from '../core/station.js';
+import { safeGetStorage } from '../core/storage.js';
+import { CA_GLOBAL_REACHABILITY_KEY, CA_XPLORA_DISCOVERY_INTERVAL } from '../header.js';
+import { caGlobalFrontendHass } from './frontend-hass.js';
+import { caStartGlobalDoorbellRuntime } from './global-start.js';
+import { caMakeInitialState } from './state.js';
+import { CaStationTabs } from './tabs.js';
+
 class ChatAssistantRuntime {
   constructor() {
     this.state = caMakeInitialState();
@@ -611,7 +625,7 @@ class ChatAssistantRuntime {
   }
 }
 
-function caGetRuntime() {
+export function caGetRuntime() {
   if (typeof window === 'undefined') return null;
   if (!window.__caRuntime) {
     window.__caRuntime = new ChatAssistantRuntime();
