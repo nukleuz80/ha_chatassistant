@@ -135,6 +135,7 @@ SNAPSHOT_FILENAME_RE = r"^snap_[0-9]+_[0-9a-f]{16}\.jpg$"
 
 # Messenger modules (each one can be switched on and off in the options)
 SIGNAL_MESSENGER_EVENT = f"{DOMAIN}_messenger_event"
+EVENT_MESSENGER_CALL = f"{DOMAIN}_messenger_call"
 MESSENGER_TELEGRAM = "telegram"
 CONF_MSG_TELEGRAM_ENABLED = "messenger_telegram_enabled"
 CONF_TG_API_ID = "tg_api_id"

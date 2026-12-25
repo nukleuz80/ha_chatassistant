@@ -342,6 +342,7 @@
     "privacy_call_log": "Lokales Anrufbuch",
     "ringtone_name": "Klingelton",
     "messenger_you": "Du",
+    "messenger_view_once": "Einmal ansehen (nur am Handy)",
     "messenger_group": "Gruppe",
     "signal_contact": "Signal-Kontakt",
     "signal_number_format": "Bitte die Nummer mit + und Ländervorwahl eingeben",
@@ -2052,6 +2053,24 @@
     },
     "messenger_member_tag_admin_only": {
       "message": "Telegram-Titel können nur für bestehende Admins gesetzt werden."
+    },
+    "messenger_member_tag_format": {
+      "message": "WhatsApp-Tags haben 2 bis 30 Zeichen und keines von @ # $ % / ~ \\"
+    },
+    "messenger_member_tag_self_only": {
+      "message": "In WhatsApp kann jedes Mitglied nur seinen eigenen Tag ändern."
+    },
+    "messenger_timer_off_unsupported": {
+      "message": "Signal nimmt hier nur 24 Stunden, 7 Tage oder 90 Tage an. Ausschalten geht in der Signal-App."
+    },
+    "messenger_call_unavailable": {
+      "message": "Diesen Anruf kannst du nur in der Messenger-App ablehnen."
+    },
+    "messenger_status_unsupported": {
+      "message": "Dieser Messenger unterstützt diese Art von Status nicht."
+    },
+    "messenger_status_photo_only": {
+      "message": "Als Status lassen sich hier nur Fotos im Format JPEG oder PNG veröffentlichen."
     },
     "messenger_disappearing_unsupported": {
       "message": "Selbstlöschende Nachrichten werden für diesen Chat oder Messenger nicht unterstützt."

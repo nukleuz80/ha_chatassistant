@@ -452,6 +452,10 @@ Wird ausgelöst, wenn eine KI-Zusammenfassung vorliegt. Das Ereignis enthält `c
 
 Wird ausgelöst, wenn eine neue Nachricht von der Uhr erkannt wurde. Felder sind `device_id`, `direction` (`incoming`), `media_type` und `timestamp_ms`. Damit kannst du eine Automation starten. Siehe [Xplora-Beispiele](Automationen-und-Beispiele#xplora-auslöser).
 
+### `chatassistant_messenger_call`
+
+Wird ausgelöst, wenn ein Anruf über WhatsApp, Telegram oder Signal klingelt und wenn er endet. Felder sind `state` (`ringing` oder `ended`), `module`, `chat_id`, `name`, `video` und `group`. Spätestens nach 60 Sekunden folgt `ended`, auch wenn der Dienst das Ende nicht meldet.
+
 ### `chatassistant_incoming_message` (eingehend)
 
 Dieses Ereignis hört ChatAssistant ab: Feuert eine Automation oder ein Webhook es, erscheint der Text im Chat aller laufenden Gespräche.
@@ -468,7 +472,7 @@ Liefert Metadaten, Stummschaltungs-/Anpinn-Status, Zähler (`media`, `documents`
 | `module` | Ja | – | Modul-Schlüssel (`whatsapp`, `telegram`, `signal`, `matrix`, `discord`) |
 | `chat_id` | Ja | – | ID des Chats |
 
-Antwort: `{name, kind, avatar?, description?, members?: [{id, name, admin?}], muted, pinned, counts: {media, documents, links}}`. `kind` ist `direct`, `group` oder `channel`. `members` wird weggelassen, wenn das Modul keine Mitglieder liefert.
+Antwort: `{name, kind, avatar?, description?, members?: [{id, name, admin?}], muted, pinned, counts: {media, documents, links}}`. `kind` ist `direct`, `group` oder `channel`. `members` wird weggelassen, wenn das Modul keine Mitglieder liefert. Lässt sich die Ablaufzeit setzen, enthält die Antwort `chat_timer` (Sekunden, `null` wenn unbekannt) und `chat_timer_options`.
 
 ### `chatassistant/messenger/search_all`
 
@@ -494,4 +498,8 @@ Diese WebSocket-Befehle erfordern Administratorrechte und die Unterstützung des
 
 * `chatassistant/messenger/delete_many` löscht Nachrichten aus einem Chat. Gib `module`, `chat_id` und eine Liste `message_ids` mit 1 bis 50 IDs an.
 * `chatassistant/messenger/forward_many` leitet die Auswahl weiter. Ergänze `target_module` und `target_chat_id`. Prüfe bei beiden Befehlen für jede ID in `results` das Feld `ok` und bei Fehlern `error`.
+* `chatassistant/messenger/chat_timer_set` setzt mit `module`, `chat_id` und `seconds` die Ablaufzeit. Erlaubt sind die Werte aus `chat_timer_options`.
+* `chatassistant/messenger/status_list` liefert `items` aller verbundenen Dienste und in `errors` die nicht erreichbaren.
+* `chatassistant/messenger/status_send` veröffentlicht mit `module` und `text` einen Text. `chatassistant/messenger/status_delete` löscht mit `module` und `status_id` einen eigenen Status.
+* `chatassistant/messenger/calls` nennt die gerade klingelnden Anrufe. `chatassistant/messenger/call_reject` lehnt mit `module` und `call_id` einen Anruf ab.
 * `chatassistant/messenger/group_member_tag` setzt mit `module`, `chat_id`, `member_id` und `tag` eine Mitgliederkennzeichnung mit bis zu 32 Zeichen. Ein leerer Text entfernt sie. Gruppenänderungen meldet der Messenger intern als `group_changed` mit Details in `group_event`.

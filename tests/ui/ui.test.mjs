@@ -141,6 +141,7 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
     deletions: '&messengers&deletions', 'messenger-sprachnachricht': '&messengers&deletions',
     forwards: '&messengers&forwards',
     batch: '&messengers&batch',
+    parity: '&messengers&parity',
     tags: '&messengers&batch&search_info&en',
     'link-preview': '&messengers&link_previews=success',
     'link-preview-error': '&messengers&link_previews=error',
@@ -4588,3 +4589,80 @@ test('Wandtablet-Zuordnung schlägt den eigenen Browser vor und speichert', asyn
   const [saved] = await page.evaluate(() => window.saved);
   assert.deepEqual([saved.browser, saved.back, Boolean(saved.station_id)], ['wall-1', false, true]);
 });
+
+for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
+  test(`Messenger-Parität: Anruf, Ablaufzeit, einmal ansehen und Status / ${view}`, async (t) => {
+    const page = await openMessengerChat(t, 'telegram', theme, viewports[view], 'parity');
+    const snap = (name) => process.env.CA_SHOTS && page.screenshot({ path: `${process.env.CA_SHOTS}/${name}-${view}.png` });
+    const commands = () => page.evaluate(() => window.uiMock.parityCommands.splice(0));
+
+    await page.locator(inMessenger('.info-toggle')).click();
+    const timer = inMessenger('[data-g="chat-timer"]');
+    await page.waitForSelector(timer, { visible: true });
+    assert.equal(await page.$eval(timer, (el) => el.textContent), 'Ablaufzeit: 24 Stunden');
+    await page.locator(timer).click();
+    const select = inMessenger('.ca-dialog-backdrop select');
+    assert.equal(await page.$eval(select, (el) => el.value), '86400');
+    await snap('timer');
+    await page.$eval(select, (el) => { el.value = '604800'; });
+    await page.locator(inMessenger('.ca-dialog-backdrop [data-act="ok"]')).click();
+    await page.waitForFunction(() => window.uiMock.parityCommands.length);
+    assert.equal((await commands())[0].seconds, 604800);
+    await page.waitForFunction((host) => document.querySelector(host).shadowRoot.querySelector('chatassistant-messenger')
+      .shadowRoot.querySelector('[data-g="chat-timer"]')?.textContent.includes('7 Tage'), {}, card);
+    await snap('info');
+    await page.locator(inMessenger('.gallery [data-g="close"]')).click();
+
+    const messenger = await page.$(inCard('chatassistant-messenger'));
+    await messenger.evaluate((el) => el._setAttach(new File(['x'], 'foto.png', { type: 'image/png' })));
+    const once = inMessenger('.once-btn');
+    await page.locator(once).click();
+    assert.equal(await page.$eval(once, (el) => el.getAttribute('aria-pressed')), 'true');
+    await snap('einmal');
+    await page.locator(inMessenger('.send')).click();
+    await page.waitForFunction(() => window.uiMock.parityCommands.length);
+    assert.ok((await commands())[0].fields.includes('view_once'));
+    await messenger.evaluate((el) => el._setAttach(new File(['x'], 'a.pdf', { type: 'application/pdf' })));
+    assert.equal(await page.$(once), null);
+    await messenger.evaluate((el) => el._setAttach(new File(['x'], 'b.png', { type: 'image/png' })));
+    assert.equal(await page.$eval(once, (el) => el.getAttribute('aria-pressed')), 'false', 'nicht für das nächste Foto merken');
+    await messenger.evaluate((el) => { el._setAttach(null); el._closeChat(); });
+
+    const call = { type: 'call', module: 'telegram', id: 'c1', chat_id: '1', name: 'Anna <Demo>', video: true, can_reject: true };
+    await page.evaluate((event) => window.uiMock.emitMessenger(event), { ...call, state: 'ringing' });
+    const reject = inMessenger('.call-reject');
+    await page.waitForSelector(reject, { visible: true });
+    await snap('anruf');
+    await page.locator(reject).click();
+    assert.deepEqual(await commands(), [{ type: 'chatassistant/messenger/call_reject', module: 'telegram', call_id: 'c1' }]);
+    await page.evaluate((event) => window.uiMock.emitMessenger(event), { ...call, state: 'ended' });
+    await page.waitForSelector(reject, { hidden: true });
+
+    await page.locator(inMessenger('.status-btn')).click();
+    await page.waitForSelector(inMessenger('.status-item'), { visible: true });
+    assert.deepEqual(await page.$$eval(inMessenger('.status-group h4 > span:last-child'), (els) => els.map((el) => el.textContent)),
+      ['Mein Status', 'Anna <Demo>']);
+    await page.waitForFunction((host) => document.querySelector(host).shadowRoot.querySelector('chatassistant-messenger')
+      .shadowRoot.querySelector('.status-item img')?.naturalWidth > 0, {}, card);
+    await snap('status');
+    await page.locator(inMessenger('[data-status="new"]')).click();
+    await page.type(inMessenger('.status-form textarea'), 'Hallo');
+    await page.locator(inMessenger('[data-status="publish"]')).click();
+    assert.equal(await page.$eval(inMessenger('.status-error'), (el) => el.textContent), 'Telegram braucht ein Foto.');
+    const file = await page.$(inMessenger('.status-form input'));
+    await file.uploadFile(join(import.meta.dirname, 'camera-poster.png'));
+    await snap('status-neu');
+    await page.locator(inMessenger('[data-status="publish"]')).click();
+    await page.waitForSelector(inMessenger('.status-dialog .ca-dialog-backdrop'), { visible: true });
+    await snap('status-frage');
+    assert.deepEqual(await commands(), [], 'vor der Bestätigung nichts senden');
+    await page.locator(inMessenger('.status-dialog .ca-dialog-backdrop [data-act="ok"]')).click();
+    await page.waitForFunction(() => window.uiMock.parityCommands.length);
+    assert.deepEqual((await commands())[0].fields, ['file', 'caption', 'status']);
+    await page.waitForSelector(inMessenger('[data-status="delete"]'), { visible: true });
+    await page.locator(inMessenger('[data-status="delete"]')).click();
+    await page.locator(inMessenger('.status-dialog .ca-dialog-backdrop [data-act="ok"]')).click();
+    await page.waitForFunction(() => window.uiMock.parityCommands.length);
+    assert.equal((await commands())[0].status_id, '9');
+  });
+}

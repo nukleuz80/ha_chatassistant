@@ -21,7 +21,7 @@ from urllib.parse import quote
 
 import aiohttp
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 
@@ -34,6 +34,7 @@ from ..const import (
 )
 from ..texts import home_text
 from .base import (
+    CALL_RING_SECONDS,
     STATUS_CONNECTED,
     STATUS_ERROR,
     STATUS_PAIRING,
@@ -346,6 +347,12 @@ class SignalModule(MessengerModule):
         self.capabilities = type(self).capabilities
         if gateway_version >= (0, 82):
             self.capabilities |= {"edit"}
+        if gateway_version >= (0, 90):
+            # Groups accept a timer since 0.90, contacts did before.
+            self.capabilities |= {"disappearing"}
+        if gateway_version >= (0, 94):
+            # Older gateways ignore view_once and would send a permanent photo.
+            self.capabilities |= {"view_once"}
         if gateway_version >= (0, 95):
             self.capabilities |= {"delete_for_all"}
 
@@ -886,6 +893,10 @@ class SignalModule(MessengerModule):
         number = envelope.get("sourceNumber") or envelope.get("source")
         if isinstance(number, str) and not number.startswith("+"):
             number = None
+        call = envelope.get("callMessage")
+        if isinstance(call, dict):
+            self._handle_call(call, user_chat_id(uuid, number), envelope)
+            return
         typing = envelope.get("typingMessage")
         if isinstance(typing, dict):
             self._handle_typing(typing, uuid, number)
@@ -1000,7 +1011,7 @@ class SignalModule(MessengerModule):
         sticker = isinstance(data_message.get("sticker"), dict)
         if data_message.get("viewOnce"):
             # View-once media is only meant for the phone
-            attachments, text = [], text or "👁️ Einmal-Ansicht (nur am Handy)"
+            attachments, text = [], text or home_text(self.hass, "messenger_view_once")
             contact, sticker = None, False
         group = data_message.get("groupInfo") or {}
         chat_id = group_chat_id(str(group.get("groupId") or "")) if group else source_chat
@@ -1021,6 +1032,10 @@ class SignalModule(MessengerModule):
                 source_name or self._author_name(author) or author,
             )
             return
+        if "expiresInSeconds" in data_message and (
+            chat_id in self._chats or text or attachments
+        ):
+            self._remember_timer(chat_id, int(data_message["expiresInSeconds"] or 0))
         if not (text or attachments or contact or sticker):
             return
         kind = "group" if chat_id.startswith("g:") else "user"
@@ -1063,6 +1078,8 @@ class SignalModule(MessengerModule):
             )
             edit = sent.get("editMessage")
             reaction = sent.get("reaction")
+            if chat_id in self._chats and "expiresInSeconds" in sent:
+                self._remember_timer(chat_id, int(sent["expiresInSeconds"] or 0))
             deletion = sent.get("remoteDelete")
             if isinstance(edit, dict):
                 self._receive_edit(edit, sent, chat_id, self.account or "", out=True)
@@ -1255,6 +1272,8 @@ class SignalModule(MessengerModule):
                 body["mentions"] = sig_mentions
         if attachment is not None:
             body["base64_attachments"] = [attachment[1]]
+            if attachment[0].view_once:
+                body["view_once"] = True
         result = await self._client.request("POST", "/v2/send", json_body=body, timeout=120)
         try:
             timestamp = (result or {}).get("timestamp")
@@ -1262,8 +1281,11 @@ class SignalModule(MessengerModule):
         except (TypeError, ValueError, AttributeError):
             ts = int(time.time() * 1000)
         attachments: list[dict[str, Any]] = []
+        once = attachment is not None and attachment[0].view_once
         if attachment is not None:
             media = attachment[0]
+        if attachment is not None and not once:
+            # A view-once photo stays with the recipient, here only the note.
             await self.hass.async_add_executor_job(self._write_sent, ts, media.data)
             if self._hub.is_deleted(KEY, chat_id, ts):
                 await self.hass.async_add_executor_job(self._remove_sent, str(ts))
@@ -1279,12 +1301,14 @@ class SignalModule(MessengerModule):
             chat_id,
             "group" if chat_id.startswith("g:") else "user",
             ts=ts,
-            text=text,
+            text=text or (home_text(self.hass, "messenger_view_once") if once else ""),
             out=True,
             author=None,
             sender="",
             attachments=attachments,
+            expires_in=self._chat_timer(chat_id) or 0,
             quote_info=quote_info,
+            view_once=once,
         )
         if message is None:
             return MessengerMessage(
@@ -1537,6 +1561,87 @@ class SignalModule(MessengerModule):
         """Send the contact as a Signal file attachment."""
         return await self._async_send_contact_file(chat_id, contact, reply_to)
 
+    @callback
+    def _handle_call(
+        self, call: dict[str, Any], chat_id: str | None, envelope: dict[str, Any]
+    ) -> None:
+        """Announce a call; Signal offers no way to answer or reject it here."""
+        for key in ("hangupMessage", "busyMessage", "answerMessage"):
+            if isinstance(end := call.get(key), dict):
+                self._hub.end_call(KEY, str(end.get("id") or ""))
+        offer = call.get("offerMessage")
+        if not chat_id or not isinstance(offer, dict):
+            return
+        # Offers delivered after a reconnect belong to calls that are long over.
+        sent_at = int(envelope.get("timestamp") or 0) / 1000
+        if sent_at and time.time() - sent_at > CALL_RING_SECONDS:
+            return
+        self._hub.emit_call(
+            self,
+            str(offer.get("id") or ""),
+            chat_id,
+            self._names.get(chat_id) or str(envelope.get("sourceName") or ""),
+            video="VIDEO" in str(offer.get("type") or "").upper(),
+        )
+
+    def _chat_timer(self, chat_id: str) -> int | None:
+        """Return the last timer seen in this chat, None if there was none."""
+        timer = (self._chats.get(chat_id) or {}).get("timer")
+        return timer if isinstance(timer, int) else None
+
+    def chat_timer_options(self, chat_id: str) -> tuple[int, ...]:
+        """Signal's gateway drops a zero silently, so "off" is not offered."""
+        return tuple(sec for sec in super().chat_timer_options(chat_id) if sec)
+
+    async def async_chat_info(self, chat_id: str) -> dict[str, Any]:
+        """Return what the local directory knows about the chat."""
+        self._require_connected()
+        group = chat_id.startswith("g:")
+        info: dict[str, Any] = {
+            "name": self._names.get(chat_id) or chat_id,
+            "kind": "group" if group else "direct",
+        }
+        if (timer := self._chat_timer(chat_id)) is not None:
+            info["chat_timer"] = timer
+        if group and (
+            description := str(
+                (self._groups.get(chat_id) or {}).get("description") or ""
+            ).strip()
+        ):
+            info["description"] = description
+        return info
+
+    async def async_set_chat_timer(
+        self, chat_id: str, seconds: int
+    ) -> dict[str, Any]:
+        """Set the timer of a contact or group."""
+        account = SignalClient.num(self._require_connected())
+        if seconds not in self.chat_timer_options(chat_id):
+            raise messenger_action_error("messenger_timer_off_unsupported")
+        recipient = recipient_for(chat_id)
+        if chat_id.startswith("g:"):
+            await self._client.request(
+                "PUT",
+                f"/v1/groups/{account}/{quote(recipient, safe='')}",
+                json_body={"expiration_time": seconds},
+                timeout=60,
+            )
+        else:
+            await self._client.request(
+                "PUT",
+                f"/v1/contacts/{account}",
+                json_body={"recipient": recipient, "expiration_in_seconds": seconds},
+                timeout=60,
+            )
+        self._remember_timer(chat_id, seconds)
+        return {"chat_id": chat_id, "seconds": seconds}
+
+    def _remember_timer(self, chat_id: str, seconds: int) -> None:
+        chat = self._chat(chat_id, "group" if chat_id.startswith("g:") else "user")
+        if chat.get("timer") != seconds:
+            chat["timer"] = seconds
+            self._save()
+
     async def async_send_media(
         self,
         chat_id: str,
@@ -1545,8 +1650,10 @@ class SignalModule(MessengerModule):
         reply_to: str | None = None,
     ) -> dict[str, Any]:
         """Send a photo, video, voice message or file."""
-        if media.view_once:
+        if media.view_once and "view_once" not in self.capabilities:
             raise messenger_action_error("messenger_view_once_unsupported")
+        if media.view_once and media.kind not in ("photo", "video"):
+            raise messenger_action_error("messenger_view_once_media_only")
         self._require_connected()
         if media.kind == "voice":
             converted = await async_convert_voice(self.hass, media, "aac")
