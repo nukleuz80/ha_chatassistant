@@ -12228,13 +12228,13 @@ class CaBabyphone {
       .baby-menu [data-close] {font-size:1.25rem}
       .baby-menu [data-watch] {display:flex;align-items:center;text-align:start;gap:8px;width:100%;
         border:0;border-bottom:1px solid var(--divider-color);background:none;color:var(--ca-primary-text)}
-      .baby-menu label:has([role=switch]) {cursor:pointer}
-      .baby-menu [role=switch] {appearance:none;flex:none;width:38px;height:22px;border-radius:var(--ca-r-full);
+      .baby-body label:has([role=switch]) {cursor:pointer}
+      .baby-body [role=switch] {appearance:none;flex:none;width:38px;height:22px;border-radius:var(--ca-r-full);
         margin:0 0 0 auto;cursor:pointer;background:var(--secondary-text-color)}
-      .baby-menu [role=switch]::before {content:"";display:block;width:16px;height:16px;margin:3px;
+      .baby-body [role=switch]::before {content:"";display:block;width:16px;height:16px;margin:3px;
         border-radius:50%;background:var(--card-background-color)}
-      .baby-menu [role=switch]:checked {background:var(--primary-color)}
-      .baby-menu [role=switch]:checked::before {transform:translateX(16px)}
+      .baby-body [role=switch]:checked {background:var(--primary-color)}
+      .baby-body [role=switch]:checked::before {transform:translateX(16px)}
       .baby-menu p {text-wrap:balance}
       .baby-menu .stations,.baby-menu .sounds {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
       .baby-menu .stations label {padding:0 8px;border-radius:var(--ca-r-sm);background:var(--ca-surface-1);
@@ -13262,8 +13262,8 @@ class CaBabyphone {
       ${caBabyRoomHtml()}
       ${caBabyRemoteHtml()}
       <div class="baby-body">
-        <label><input data-picture type="checkbox">${caT('Bild einschalten')}</label>
-        <label data-awake-row hidden><input data-awake type="checkbox">${caT('Bildschirm anlassen')}</label>
+        <label><input data-picture type="checkbox" role="switch">${caT('Bild einschalten')}</label>
+        <label data-awake-row hidden><input data-awake type="checkbox" role="switch">${caT('Bildschirm anlassen')}</label>
         <label data-push hidden>${caT('Alarm per Mobile-App für diesen Sender')}<select></select></label>
       </div>`);
     s.remote = new CaBabyRemote(d, data => this.send('music_command', { source, token, ...data }));

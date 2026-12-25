@@ -8,7 +8,7 @@ import puppeteer from 'puppeteer';
 const source = await readFile(new URL('../../custom_components/chatassistant/cards/chatassistant-card.js', import.meta.url), 'utf8');
 
 test('Nachtlicht und Raumklima wählen, am Elterngerät sehen und schalten', async () => {
-  const server = createServer((req, res) => { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><html lang="de"><meta name="viewport" content="width=device-width"><body style="--primary-color:#0288d1;--ca-primary-fill:#0277bd;--ca-on-accent:#fff;--error-color:#c62828;--divider-color:#ddd;--ca-r-full:99px;--ca-r-sm:8px;--ca-fs-sm:13px;--card-background-color:#fff;--primary-text-color:#222">'); });
+  const server = createServer((req, res) => { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><html lang="de"><meta name="viewport" content="width=device-width"><body style="--primary-color:#0288d1;--ca-primary-fill:#0277bd;--ca-on-accent:#fff;--error-color:#c62828;--divider-color:#ddd;--ca-r-full:99px;--ca-r-sm:8px;--ca-fs-sm:13px;--card-background-color:#fff;--primary-text-color:#222;--secondary-text-color:#727272">'); });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const browser = await puppeteer.launch({
     headless: 'shell',
@@ -101,6 +101,8 @@ test('Nachtlicht und Raumklima wählen, am Elterngerät sehen und schalten', asy
     const sizes = await page.evaluate(() => [...window.last().querySelectorAll('[data-nursery] button')].map((b) => b.getBoundingClientRect()).map((b) => Math.min(b.width, b.height)));
     assert.ok(sizes.length === 5 && sizes.every((size) => size >= 44), String(sizes));
     assert.ok(await fits(), 'panel fits the phone');
+    const switches = await page.evaluate(() => ['[data-picture]', '[data-awake]'].map((key) => { const el = window.$(key); return [el.getAttribute('role'), el.offsetWidth, el.offsetHeight]; }));
+    assert.deepEqual(switches, [['switch', 38, 22], ['switch', 38, 22]]);
     await click('[data-lamp-minutes="60"]');
     await page.evaluate(() => { window.answer = false; });
     await click('[data-lamp-switch]');
