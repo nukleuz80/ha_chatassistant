@@ -2135,28 +2135,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         days.textContent = dayLabels.filter(({ index }) => schedule.week[index] === '1')
           .map(({ label }) => label).join(' · ');
         details.append(hours, days);
-        const presets = document.createElement('div');
-      presets.className = 'schedule-presets';
-      const presetDefs = [
-        [t.presetEveryDay, dayLabels.map((d) => d.key)],
-        [t.presetWeekdays, ['mon', 'tue', 'wed', 'thu', 'fri']],
-        [t.presetWeekend, ['sat', 'sun']],
-      ];
-      for (const [caption, list] of presetDefs) {
-        const pbtn = document.createElement('button');
-        pbtn.type = 'button';
-        pbtn.textContent = caption;
-        pbtn.disabled = loading;
-        pbtn.addEventListener('click', () => {
-          draft.weekdays = [...list];
-          for (const cb of days.querySelectorAll('input[type=checkbox]')) {
-            cb.checked = list.includes(cb.value);
-          }
-        });
-        presets.append(pbtn);
-      }
-      days.append(presets);
-      const actions = document.createElement('div');
+        const actions = document.createElement('div');
         actions.className = 'schedule-actions';
         const toggle = document.createElement(data.can_control ? 'button' : 'span');
         toggle.textContent = schedule.enabled ? t.schoolOn : t.schoolOff;
