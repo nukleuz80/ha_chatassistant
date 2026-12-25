@@ -50,6 +50,8 @@ LOOPBACK = "127.0.0.1"
 # The sentences exist in these languages only
 LANGUAGES = ("de", "en")
 MAX_PER_DAY = 20
+# The unload waits no longer than this for a speech provider
+STOP_S = 5
 CALL_S = 135  # the dialplan ends the call after 150 s
 SILENT_S = 8  # nobody says anything
 PAUSE_S = 1.8  # end of what somebody says
@@ -208,6 +210,9 @@ class PhoneGuard:
         self._ready: dict[str, asyncio.Task[bytes]] = {}
         self._sounds: dict[tuple[str, ...], bytes] = {}
         self._taken: list[float] = []
+        # The running conversation, and words not summed up yet
+        self._call: PhoneCall | None = None
+        self._said = ""
 
     @callback
     def configure(self, settings: Mapping[str, Any]) -> None:
@@ -226,14 +231,25 @@ class PhoneGuard:
     @callback
     def cancel(self) -> None:
         """The phone app is gone or the entry unloads."""
+        call, self._call = self._call, None
+        if call is not None:
+            # The phone module logs the call right after this
+            call.summary = (
+                _clean(self._said, 200)
+                or call.summary
+                or home_text(self._hass, "phone_guard_silent")
+            )
+            self._said = ""
+            if not call.sales:
+                self._manager.push.phone_guard(call)
         for task in [self._task, *self._ready.values()]:
             if task is not None:
                 task.cancel()
 
     async def async_stop(self) -> None:
-        """Wait for the cancelled tasks."""
-        tasks = [task for task in [self._task, *self._ready.values()] if task]
-        await asyncio.gather(*tasks, return_exceptions=True)
+        """Wait for the cancelled tasks, but never for a provider that hangs."""
+        if tasks := [task for task in [self._task, *self._ready.values()] if task]:
+            await asyncio.wait(tasks, timeout=STOP_S)
         self._ready.clear()
 
     async def async_announce(self) -> None:
@@ -326,6 +342,7 @@ class PhoneGuard:
             await self._set(call, "CA_MEDIA", "-")
             return
         call.guarded = True
+        self._call, self._said = call, ""
         self._taken.append(time.time())
         self._manager.push.phone_done(call)
         self._phone.fire_assistant(call)
@@ -342,12 +359,15 @@ class PhoneGuard:
                         self._hass, "phone_guard_failed"
                     )
                     _LOGGER.debug("Phone doorman stopped: %s", type(err).__name__)
+            if self._call is not call:
+                return  # cancel() already reported it, a provider was just slow
             if not call.gone.is_set():
                 with contextlib.suppress(ConnectionError, TimeoutError):
                     await self._phone.async_action(
                         {"Action": "Hangup", "Channel": call.channel}
                     )
             call.summary = call.summary or home_text(self._hass, "phone_guard_silent")
+            self._call, self._said = None, ""
             done = True
         finally:
             # Without the manager connection the phone module closes the call
@@ -395,7 +415,7 @@ class PhoneGuard:
             await say("bye")
             return
         # Even if everything below fails, somebody left a message.
-        call.summary = home_text(self._hass, "phone_guard_failed")
+        unclear = call.summary = home_text(self._hass, "phone_guard_failed")
         said = ""
 
         async def sum_up(pcm: bytes) -> Summary:
@@ -403,6 +423,8 @@ class PhoneGuard:
             nonlocal said
             try:
                 said = f"{said}\n{await self._understand(pipeline, pcm)}".strip()
+                if call.summary == unclear:
+                    self._said = said
                 result = await self._sum_up(pipeline, texts["prompt"], said)
             except Exception as err:  # noqa: BLE001 - may contain private text
                 _LOGGER.warning(
@@ -416,6 +438,7 @@ class PhoneGuard:
                 call.summary = (
                     " · ".join(filter(None, (label, text))) if result.sales else text
                 )
+                self._said = ""
             return result
 
         result = await sum_up(speech)

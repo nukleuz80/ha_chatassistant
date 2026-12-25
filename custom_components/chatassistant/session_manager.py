@@ -1419,12 +1419,13 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             self._asymmetric_poll_task.cancel()
         self._asymmetric_poll_task = None
         await self.door_signs.async_stop()
+        # Before the pushes: calls that end here still clear or send theirs
+        await self.phone.async_stop()
         self.push.async_stop()
         self.tablets.async_stop()
         self.quiet.async_stop()
         self.presence.async_stop()
         self.user_mutes.async_stop()
-        await self.phone.async_stop()
         self.fconf.async_unload()
 
         for unsub in (

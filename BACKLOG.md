@@ -708,3 +708,8 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Feature** | Sensor “Night light off at” with the end of the night light timer, disabled by default (Jan 12/25) | Integration | 🔎 In review |
 | **P1 – Idea** | Own messenger accounts per user: everybody connects their own WhatsApp, Signal, Telegram, Matrix or Discord and sees only their own chats. Landline and Xplora stay shared. Concept first (Jan 12/25) | Integration + card + apps | 🔎 In review |
 | **P3 – Fix** | Signal: without a configured number the integration takes the first account of the Signal app. Pin the number when there are several accounts, required for own accounts per user (12/25) | Integration | 🔎 In review |
+| **P2 – Fix** | Reloading the integration while a messenger call rings: cards and automations now learn that it is over (12/25) | Integration | 🔎 In review |
+| **P2 – Fix** | Phone doorman: if the integration reloads during a message, the push still arrives, with the text recognized so far (12/25) | Integration | 🔎 In review |
+| **P3 – Fix** | QR doorbell: if the station in the call is gone for more than 30 seconds or its page was reloaded, the visit ends and the door is free again (12/25) | Integration | 🔎 In review |
+| **P3 – Fix** | Wall tablet: also returns to the previous page after the integration reloads (12/25) | Integration | 🔎 In review |
+| **P3 – Fix** | Landline: a reload while it rings removes the call notification from the phone and sends the one for the missed call (12/25) | Integration | 🔎 In review |

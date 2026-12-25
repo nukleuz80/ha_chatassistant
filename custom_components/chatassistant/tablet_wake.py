@@ -32,6 +32,8 @@ BROWSER_MOD = "browser_mod"
 CONF_TABLET_WAKE = "tablet_wake"
 # Time to read "call ended" before the previous page returns
 BACK_DELAY_S = 5
+# A tablet still returns if the integration is back within this time
+RELOAD_S = 60
 
 
 def browser_mod_loaded(hass: HomeAssistant) -> bool:
@@ -73,6 +75,7 @@ class TabletWake:
         self._ringing: set[str] = set()
         self._visits: dict[str, _Visit] = {}
         self._timers: dict[str, CALLBACK_TYPE] = {}
+        self._stopped = 0.0
 
     @callback
     def configure(self, options: Mapping[str, Any]) -> None:
@@ -80,14 +83,19 @@ class TabletWake:
         settings = options.get(CONF_TABLET_WAKE) or {}
         self._browsers = dict(settings.get("stations") or {})
         self._return = bool(settings.get("back", True))
+        if self._stopped and self._stopped < time.time() - RELOAD_S:
+            self._visits.clear()
+        self._stopped = 0.0
+        for station_id in self._visits:
+            self._plan_back(station_id)
 
     @callback
     def async_stop(self) -> None:
-        """Forget running visits when the entry unloads."""
+        """Pause when the entry unloads. A reload goes on with the visits."""
+        self._stopped = time.time()
         for cancel in self._timers.values():
             cancel()
         self._timers.clear()
-        self._visits.clear()
         self._ringing.clear()
 
     # ------------------------------------------------------------ triggers

@@ -424,9 +424,28 @@ async def test_call_ends_without_the_messenger(
     await hass.async_block_till_done(wait_background_tasks=True)
     await asyncio.sleep(0.01)
     assert hub.calls == []
+
+
+async def test_unload_reports_the_end_of_a_ringing_call(
+    hass: HomeAssistant,
+    hub: MessengerHub,
+    waha: WahaWhatsAppModule,
+    events: list[dict[str, Any]],
+) -> None:
+    """Cards and automations wait for it, and nothing rings afterwards."""
+    fired = async_capture_events(hass, EVENT_MESSENGER_CALL)
     hub.emit_call(waha, "S1", ANNA, "Anna")
-    await hub.async_stop()
+
+    async def late_offer() -> None:
+        hub.emit_call(waha, "S2", ANNA, "Anna")
+
+    with patch.object(waha, "async_stop", late_offer):
+        await hub.async_stop()
+    await hass.async_block_till_done()
     assert hub.calls == []
+    states = ["ringing", "ended"]
+    assert [event["state"] for event in events if event["type"] == "call"] == states
+    assert [event.data["state"] for event in fired] == states
 
 
 async def test_signal_call(hub: MessengerHub, signal: SignalModule) -> None:
