@@ -701,3 +701,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Feature** | Baby monitor night light: brightness and time left with a bar on the screensaver and the parent device, switch lamp and timer in the nursery too, fade out gently with the timer (Jan 12/25) | Card + integration | ✅ Done `v1.1.0-rc.8` |
 | **P2 – Fix** | Baby monitor night light: if the lamp cannot be reached when the timer ends, it goes off as soon as it is back, even hours later and after a restart (Jan 12/25) | Integration | 🔎 In review |
 | **P3 – Feature** | Sensor “Night light off at” with the end of the night light timer, disabled by default (Jan 12/25) | Integration | 🔎 In review |
+| **P1 – Idea** | Own messenger accounts per user: everybody connects their own WhatsApp, Signal, Telegram, Matrix or Discord and sees only their own chats. Landline and Xplora stay shared. Concept first (Jan 12/25) | Integration + card + apps | 💡 Idea |
