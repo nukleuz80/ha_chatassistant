@@ -534,5 +534,4 @@ rules:
       mypy --strict custom_components/chatassistant. websocket_bridge.py
       nutzt wie ws/calls.py die probatio-Typen der HA-WebSocket-API zur
       Typprüfung und voluptuous zur Laufzeit (#466).
-      mypy.ini liest die Annotationen von FritzConnection und ignoriert
-      fehlende Typinformationen nur für Telethon.
+      mypy.ini ignoriert fehlende Typinformationen nur für Telethon.

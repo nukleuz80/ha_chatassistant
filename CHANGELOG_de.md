@@ -5,6 +5,19 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.4] - 2026-12-25
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🔧 Verbessert
+- **FRITZ!Box-Telefonbuch:** ChatAssistant liest das Telefonbuch jetzt selbst und braucht dafür die Bibliothek `fritzconnection` nicht mehr. An den Einstellungen und den angezeigten Namen ändert sich nichts.
+- **Quality Scale:** Damit erfüllt ChatAssistant nach eigener Prüfung auch alle Platin-Regeln von Home Assistant.
+
+### 🔒 Sicherheit
+- Der Link zum Telefonbuch enthält eine Sitzungs-ID der FRITZ!Box und erscheint nie im Protokoll. Ist die verschlüsselte Verbindung eingeschaltet, wird auch das Telefonbuch selbst nur noch verschlüsselt geladen.
+
+---
+
 ## [1.1.0-rc.3] - 2026-12-25
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

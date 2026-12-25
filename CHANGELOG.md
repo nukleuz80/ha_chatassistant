@@ -5,6 +5,19 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.4] - 2026-12-25
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🔧 Improved
+- **FRITZ!Box phone book:** ChatAssistant now reads the phone book itself and no longer needs the `fritzconnection` library. Settings and displayed names stay the same.
+- **Quality Scale:** By our own assessment, ChatAssistant now also meets all Platinum rules of Home Assistant.
+
+### 🔒 Security
+- The phone book link contains a FRITZ!Box session ID and never appears in the log. With the encrypted connection turned on, the phone book itself is now only loaded encrypted, too.
+
+---
+
 ## [1.1.0-rc.3] - 2026-12-25
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
