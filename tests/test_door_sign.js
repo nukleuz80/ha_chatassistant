@@ -114,3 +114,23 @@ test('events during slow loading keep their order', async () => {
     assert.deepEqual(rings, [true, false]);
   }
 });
+
+test('after a lost connection the station says that it still talks to the visitor', async () => {
+  const card = readFileSync(new URL('../custom_components/chatassistant/cards/chatassistant-card.js', import.meta.url), 'utf8');
+  const start = card.indexOf('  _startStation() {');
+  const method = card.slice(start, card.indexOf('\n  }\n', start) + 4);
+  let active;
+  class SignalingClient {
+    constructor(...args) { [active] = args.filter((arg, index) => index === 5); }
+    init() { return Promise.resolve(true); }
+  }
+  const station = vm.runInNewContext(`({${method}})`, { SignalingClient, console });
+  Object.assign(station, {
+    _chatCrypto: { publicKey: () => Promise.resolve(null) },
+    _rt: { hasActiveSession: () => false, doorSign: null },
+  });
+  await station._startStation();
+  assert.equal(active(), false);
+  station._rt.doorSign = { active: true };
+  assert.equal(active(), true);
+});

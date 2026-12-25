@@ -14785,7 +14785,7 @@ class ChatAssistantCard extends HTMLElement {
         this._stationName,
         (event) => this._onSignalingEvent(event),
         this._isDnd,
-        () => Boolean(this._rt && this._rt.hasActiveSession()),
+        () => Boolean(this._rt && (this._rt.hasActiveSession() || this._rt.doorSign?.active)),
         this._chatCrypto.publicKey().catch((err) => {
           console.warn('[ChatAssistant] E2EE chat unavailable:', err);
           return null;

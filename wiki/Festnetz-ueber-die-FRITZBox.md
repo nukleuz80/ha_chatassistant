@@ -82,7 +82,7 @@ Nimmt niemand ab, kann ein Assistent rangehen. Er fragt den Anrufer nach Name un
 2. Nach 25 Sekunden ohne Annahme geht der Assistent ran. Er sagt, dass er ein automatischer Assistent ist, dass das Gesagte in Text umgewandelt und weitergegeben wird und dass man einfach auflegen kann.
 3. Erst nach dem Ton hört er zu. Was vorher gesagt wird, wird nicht ausgewertet.
 4. Fehlen Name oder Anliegen, fragt er einmal nach. Nach gut zwei Minuten ist in jedem Fall Schluss.
-5. Du bekommst einen Push mit der Zusammenfassung und **Zurückrufen**. Im Anrufbuch steht der Anruf als verpasst, mit der Zusammenfassung dazu.
+5. Du bekommst einen Push mit der Zusammenfassung und **Zurückrufen**. Im Anrufbuch steht der Anruf als verpasst, mit der Zusammenfassung dazu. Wird ChatAssistant mitten im Gespräch neu geladen, zum Beispiel weil du Einstellungen speicherst, kann dort stattdessen der bis dahin erkannte Text stehen, höchstens 200 Zeichen.
 
 Eindeutige Werbung beendet er höflich. Sie steht nur im Anrufbuch, ohne Push. Im Zweifel bekommst du die Nachricht. Die KI kann sich irren, verlass dich bei wichtigen Anrufen also nicht allein auf die Zusammenfassung.
 

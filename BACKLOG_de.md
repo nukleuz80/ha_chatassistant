@@ -741,3 +741,8 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Funktion** | Sensor „Nachtlicht aus um“ mit dem Ende des Nachtlicht-Timers, ab Werk deaktiviert (Jan 25.12.) | Integration | 🔎 Im PR |
 | **P1 – Idee** | Eigene Messenger-Konten je Benutzer: Jeder verbindet sein eigenes WhatsApp, Signal, Telegram, Matrix oder Discord und sieht nur seine Chats. Festnetz und Xplora bleiben gemeinsam. Zuerst Konzept (Jan 25.12.) | Integration + Karte + Apps | 🔎 Im PR |
 | **P3 – Fix** | Signal: Ist keine Nummer eingetragen, nimmt die Integration das erste Konto der Signal-App. Bei mehreren Konten die Nummer fest zuordnen, Voraussetzung für eigene Konten je Benutzer (25.12.) | Integration | 🔎 Im PR |
+| **P2 – Fix** | Neuladen der Integration, während ein Messenger-Anruf klingelt: Karten und Automationen erfahren jetzt, dass er vorbei ist (25.12.) | Integration | 🔎 Im PR |
+| **P2 – Fix** | Telefon-Türsteher: Wird die Integration während einer Nachricht neu geladen, kommt die Push-Meldung trotzdem, mit dem schon erkannten Text (25.12.) | Integration | 🔎 Im PR |
+| **P3 – Fix** | QR-Klingel: Ist die Station im Gespräch länger als 30 Sekunden weg oder ihre Seite neu geladen, endet der Besuch und die Tür ist wieder frei (25.12.) | Integration | 🔎 Im PR |
+| **P3 – Fix** | Wandtablet: Kehrt auch nach dem Neuladen der Integration zur vorherigen Seite zurück (25.12.) | Integration | 🔎 Im PR |
+| **P3 – Fix** | Festnetz: Beim Neuladen während des Klingelns verschwindet die Anruf-Meldung vom Handy, dafür kommt die zum verpassten Anruf (25.12.) | Integration | 🔎 Im PR |

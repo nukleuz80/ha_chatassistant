@@ -233,7 +233,27 @@ async def test_unload_stops_timers(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     assert tablets._timers and tablets._visits["hall"].until > time.time()
     assert await hass.config_entries.async_unload(entry.entry_id)
-    assert not tablets._timers and not tablets._visits
+    assert not tablets._timers
+
+
+@pytest.mark.parametrize("pause", [0, 120])
+async def test_reload_still_returns_to_the_previous_page(
+    hass: HomeAssistant, freezer: Any, pause: int
+) -> None:
+    """Not after a long pause: by then somebody may have chosen the page."""
+    calls = _browser(hass)
+    entry = await _setup(hass, **OPTIONS)
+    entry.runtime_data.session_manager.tablets.doorbell(PROFILE)
+    await hass.async_block_till_done()
+    opened = f"{CARD}?ca_tab=cam%3Afront"
+    assert _pages(calls) == [opened]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    freezer.tick(pause)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _pages(calls) == [opened], "the doorbell time is not over"
+    await _later(hass, freezer, 61)
+    assert _pages(calls) == ([opened] if pause else [opened, "/lovelace/0"])
 
 
 async def test_options_only_with_browser_mod(
