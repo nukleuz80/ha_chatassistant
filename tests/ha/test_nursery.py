@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from datetime import timedelta
 from types import SimpleNamespace
@@ -110,7 +111,16 @@ class Home:
         async_fire_time_changed(
             self.hass, dt_util.utcnow() + timedelta(seconds=self.passed + 1)
         )
-        await self.hass.async_block_till_done()
+        await self.settle()
+
+    async def settle(self) -> None:
+        """Let the lamp answer and everybody hear of it, without any time passing.
+
+        No task waits for either: the lamp reports in one round of the event loop,
+        and older versions of Home Assistant tell the listeners in the next.
+        """
+        for _ in range(3):
+            await self.hass.async_block_till_done()
 
 
 @pytest.fixture
@@ -402,8 +412,7 @@ async def test_lamp_away(home: Home, hass_ws_client: Any) -> None:
         assert not home.calls, "nobody asks for a lamp that is away"
         # On by itself, for example after a power cut.
         lamp(hass, "on")
-        await hass.async_block_till_done()
-        await hass.async_block_till_done()
+        await home.settle()
         assert [call.service for call in home.calls] == ["turn_off"]
         assert hass.states.get(LAMP).state == "off"
         assert not room.timers
@@ -459,6 +468,57 @@ async def test_lamp_wanted(home: Home, hass_ws_client: Any) -> None:
             assert not timers and not home.calls
             lamp(hass, "off")
             await hass.async_block_till_done()
+
+
+async def test_lamp_off_while_switching(home: Home, hass_ws_client: Any) -> None:
+    """Off is reported before the service returns: nothing is left to try again."""
+    hass = home.hass
+    with patch.object(nursery, "time", return_value=1000.0) as clock:
+        await overdue(home, hass_ws_client, clock)
+        timers = home.monitors.nursery.timers
+        timer = timers[LAMP]
+        ended: list[bool] = []
+
+        async def switch(call: ServiceCall) -> None:
+            home.calls.append(call)
+            lamp(hass, "off")
+            for _ in range(3):
+                await asyncio.sleep(0)
+            ended.append(not timers)
+
+        hass.services.async_register("light", "turn_off", switch)
+        lamp(hass, "on")
+        await home.settle()
+        assert ended == [True]
+        assert not timers
+        assert timer.handle and timer.handle.cancelled()
+        # Whoever switches it on now keeps the light.
+        lamp(hass, "on")
+        await home.pass_time(clock, nursery.LAMP_RETRY + 1)
+        assert len(home.calls) == 1
+        assert hass.states.get(LAMP).state == "on"
+
+
+async def test_lamp_off_unheard(home: Home, hass_ws_client: Any) -> None:
+    """Even if nobody heard of it, the next try finds the lamp off and ends."""
+    hass = home.hass
+    with patch.object(nursery, "time", return_value=1000.0) as clock:
+        await overdue(home, hass_ws_client, clock)
+        timers = home.monitors.nursery.timers
+        home.works = False
+        lamp(hass, "on")
+        await home.settle()
+        assert len(home.calls) == 1
+        timer = timers[LAMP]
+        assert timer.unsubscribe
+        timer.unsubscribe()
+        timer.unsubscribe = None
+        lamp(hass, "off")
+        await home.settle()
+        assert LAMP in timers
+        await home.pass_time(clock, nursery.LAMP_RETRY + 1)
+        assert not timers
+        assert len(home.calls) == 1, "a lamp that is off is not switched again"
 
 
 async def test_lamp_stubborn(home: Home, hass_ws_client: Any) -> None:
