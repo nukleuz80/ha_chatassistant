@@ -1,22 +1,26 @@
+import { caDevicePref } from '../audio/devices.js';
+import { caT } from '../core/i18n.js';
+import { CA_VERSION } from '../header.js';
+
 // 3. WebRTCManager Module (Multi-Peer Mesh & P2P)
 // ==========================================
-const CA_SCREEN_SHARE_CHANNEL = 'chatassistant-screen-share';
+export const CA_SCREEN_SHARE_CHANNEL = 'chatassistant-screen-share';
 
-function caIsMobileDevice() {
+export function caIsMobileDevice() {
   const ua = navigator.userAgent || '';
   return /Android|iPhone|iPad|iPod/i.test(ua)
     || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
 }
 
-function caScreenAudioSupported() {
+export function caScreenAudioSupported() {
   return !caIsMobileDevice() && /(?:Chrome|Chromium)\//.test(navigator.userAgent || '');
 }
 
-function caExternalPeer(id) {
+export function caExternalPeer(id) {
   return /^(remote_|friend_|guest_)/.test(id) || String(id).includes('~');
 }
 
-function caScreenShareHint(reason) {
+export function caScreenShareHint(reason) {
   switch (reason) {
     case 'insecure':
       return [caT('Bildschirm teilen erfordert eine sichere Verbindung.'),
@@ -32,12 +36,12 @@ function caScreenShareHint(reason) {
   }
 }
 
-function caScreenShareButton(id, className) {
+export function caScreenShareButton(id, className) {
   return `<button type="button" class="${className}" id="${id}" hidden><ha-icon icon="mdi:monitor-share"></ha-icon></button>
     <button type="button" class="${className}" id="${id}Audio" hidden><ha-icon></ha-icon></button>`;
 }
 
-function caSyncScreenShareButton(button, rtc) {
+export function caSyncScreenShareButton(button, rtc) {
   if (!button) return;
   const active = Boolean(rtc?.screenStream);
   const pending = Boolean(rtc?.screenSharePending);
@@ -71,9 +75,9 @@ function caSyncScreenShareButton(button, rtc) {
 
 // Chromium plays only the first audio track of a video element. Keep the
 // display track separate, following the same output, volume and lifecycle.
-const caDisplaySounds = new WeakMap();
+export const caDisplaySounds = new WeakMap();
 
-function caSyncDisplaySound(media) {
+export function caSyncDisplaySound(media) {
   const stream = caDisplaySounds.get(media.srcObject);
   let audio = media._caDisplaySound;
   if (!stream && !audio) return;
@@ -93,7 +97,7 @@ function caSyncDisplaySound(media) {
   if (!media.paused && audio.paused) audio.play().catch(() => {});
 }
 
-function caSyncRemoteScreen(video, rtc, name) {
+export function caSyncRemoteScreen(video, rtc, name) {
   if (!video) return;
   caSyncDisplaySound(video);
   const sharing = rtc?.isRemoteScreen(video.srcObject);
@@ -103,7 +107,7 @@ function caSyncRemoteScreen(video, rtc, name) {
   if (status && status.textContent !== text) status.textContent = text;
 }
 
-const CA_SCREEN_SHARE_CSS = `
+export const CA_SCREEN_SHARE_CSS = `
   #btnScreenShare[aria-disabled="true"], #dockScreenShare[aria-disabled="true"] {
     opacity: .5;
     cursor: help;
@@ -124,16 +128,16 @@ const CA_SCREEN_SHARE_CSS = `
   .ca-screen-share-status:empty { display: none; }
 `;
 
-const CA_CAMERA_SAVER_KEY = 'chatassistant_camera_saver';
+export const CA_CAMERA_SAVER_KEY = 'chatassistant_camera_saver';
 
 // Only "ideal": a camera that knows no 640 x 360 must still deliver a picture.
-function caCameraVideo(saver) {
+export function caCameraVideo(saver) {
   return saver
     ? { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15 } }
     : { width: { ideal: 1280 }, height: { ideal: 720 } };
 }
 
-function caSystemCheck() {
+export function caSystemCheck() {
   return import(`/chatassistant_card/system-check.mjs?v=${encodeURIComponent(CA_VERSION)}`);
 }
 

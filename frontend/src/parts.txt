@@ -98,6 +98,8 @@ card/update-view.js
 card/versions.js
 core/statistics.js
 messenger/format.js
+messenger/reader-settings.js
+webrtc/reconnect.js
 messenger/reader.js
 messenger/lifecycle.js
 messenger/events.js

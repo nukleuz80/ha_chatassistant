@@ -1,4 +1,11 @@
-class WebRTCManager {
+import { caCapture } from '../audio/capture.js';
+import { caListDevices, caResolveDevice } from '../audio/devices.js';
+import { caT } from '../core/i18n.js';
+import { safeGetStorage } from '../core/storage.js';
+import { CA_RECONNECT_MS, CA_RESTART_RETRY_MS } from './reconnect.js';
+import { CA_CAMERA_SAVER_KEY, CA_SCREEN_SHARE_CHANNEL, caCameraVideo, caDisplaySounds, caExternalPeer, caIsMobileDevice, caScreenAudioSupported, caSystemCheck } from './screen-share.js';
+
+export class WebRTCManager {
   constructor(onRemoteStream, onIceCandidate, onRemoteStreamEnded = () => {}, iceServers = null) {
     this._onRemoteStream = onRemoteStream;
     this._onIceCandidate = onIceCandidate;

@@ -199,3 +199,14 @@ test('voice message: times, sizes and the upload limit', async () => {
   assert.doesNotMatch(caFileMeter(512, 1024), /Zu groß/);
   assert.equal(caVoiceBitrate({}), 32000);
 });
+
+test('screen sharing: who counts as external, what is said when it is blocked', async () => {
+  const { caExternalPeer, caScreenShareHint, caCameraVideo } = await load('src/webrtc/screen-share.js');
+  await german();
+  for (const id of ['remote_partner', 'remote_f_demo', 'friend_a', 'guest_1', 'st_a~b']) assert.equal(caExternalPeer(id), true, id);
+  for (const id of ['st_kitchen', 'p2p_default']) assert.equal(caExternalPeer(id), false, id);
+  assert.match(caScreenShareHint('insecure')[0], /sichere Verbindung/);
+  assert.match(caScreenShareHint('permission')[1], /Admin/);
+  assert.equal(caScreenShareHint('off'), null);
+  assert.deepEqual(caCameraVideo(true), { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15 } });
+});

@@ -1,3 +1,8 @@
+import { caEscape } from '../core/escape.js';
+import { caExperimentalBadge } from '../core/helpers.js';
+import { caT } from '../core/i18n.js';
+import { CA_STT_FRAME, CaResampler, CaVad, caFloatToPcm16 } from './vad.js';
+
 const CA_STT_WORKLET = `
 class CaSttTap extends AudioWorkletProcessor {
   constructor() {
@@ -27,7 +32,7 @@ registerProcessor('ca-stt-tap', CaSttTap);
 `;
 
 // One sentence = one websocket subscription; audio goes as binary messages
-class CaSttSegment {
+export class CaSttSegment {
   constructor(engine, seq) {
     this.engine = engine;
     this.seq = seq;
@@ -117,7 +122,7 @@ class CaSttSegment {
   }
 }
 
-class TranscriptionEngine {
+export class TranscriptionEngine {
   constructor({ onLocal, onChange, getHass } = {}) {
     this._onLocal = onLocal || (() => {});
     this._onChange = onChange || (() => {});

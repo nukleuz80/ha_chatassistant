@@ -1,7 +1,11 @@
+import { caT } from '../core/i18n.js';
+import { CaSttSegment, TranscriptionEngine } from './engine.js';
+import { CaResampler, CaVad, caFloatToPcm16 } from './vad.js';
+
 // Festnetz phone calls have a client-side WebRTC leg with separate local and
 // remote audio tracks. This coordinator records only STT text; no audio is
 // persisted and no subtitles are rendered.
-class CaPhoneTranscriber {
+export class CaPhoneTranscriber {
   constructor({ getHass, onChange = () => {} } = {}) {
     this._getHass = getHass || (() => null);
     this._onChange = onChange;

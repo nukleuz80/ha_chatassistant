@@ -1,6 +1,8 @@
+import { caK, caTable } from '../core/i18n.js';
+
 // Local-only MediaPipe Face Landmarker assets (zero cloud requests, v2.38.0)
 const CA_MEDIAPIPE_BASE = '/chatassistant_card/mediapipe';
-const CA_FACE_EFFECTS = caTable([
+export const CA_FACE_EFFECTS = caTable([
   { id: 'none', icon: '🙂', label: caK('Aus') },
   { id: 'reindeer', icon: '🦌', label: caK('Rentier') },
   { id: 'cat', icon: '🐱', label: caK('Katze') },
@@ -16,7 +18,7 @@ const CA_FACE_EFFECTS = caTable([
  * Local in-browser video face effects using MediaPipe Face Landmarker.
  * Runs 100% locally via vendored WASM + float16 .task model (no cloud calls).
  */
-class CaFaceFxEngine {
+export class CaFaceFxEngine {
   constructor(onState = null) {
     this._onState = onState;
     this.effect = 'none';
