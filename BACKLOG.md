@@ -684,6 +684,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Idea** | Children's phone: large photos of approved people, one tap calls them; if nobody is there, a recorded greeting answers (Jan 12/24) | Card + integration | 💡 Idea |
 | **P2 – Idea** | Baby monitor: second round of lullabies, sounds and screensaver scenes (Jan 12/24) | Card | ✅ Done `v1.1.0-rc.1` |
 | **P1 – Design** | Direct chat follows light and dark themes instead of always being black (Jan 12/25) | Card | ✅ Done `v1.1.0-rc.2` |
+| **P2 – Bug** | Xplora school times/reminders: day presets (every day, weekdays, weekend) also appear in every list entry and do nothing there | Card | ⏳ Open |
 | **P3 – Fix** | Phone: after renewing the credentials the integration reloads twice, once is enough (harmless, but makes `test_ami_reauth_checks_secret_against_server` flaky; 24.12.) | Integration | ✅ Done `v1.1.0-beta.5` |
 | **P3 – Fix** | For the next stable 1.0.x: reload only once after signing in again (bring #594 to main; 24.12.) | Integration | ⏳ Open |
 | **P2 – Feature** | Full-text search on the "Transcripts" tab: also finds what was said, shows the matching line and opens the transcript there; everyone only their own transcripts (Jan 24 Dec) | Integration + card | ✅ Done `v1.1.0-beta.4` |

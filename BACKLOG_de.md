@@ -722,6 +722,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Idee** | Kindertelefon: große Fotos freigegebener Personen, ein Tipp ruft an; ist niemand da, antwortet eine aufgenommene Begrüßung (Jan 24.12.) | Karte + Integration | 💡 Idee |
 | **P2 – Idee** | Babyphone: zweite Runde Schlaflieder, Klänge und Motive für den Bildschirmschoner (Jan 24.12.) | Karte | ✅ Erledigt `v1.1.0-rc.1` |
 | **P1 – Design** | Direktchat folgt dem hellen und dunklen Design statt immer schwarz zu sein (Jan 25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.2` |
+| **P2 – Fehler** | Xplora Schulzeiten/Erinnerungen: Tages-Schnellwahl (Täglich, Werktags, Wochenende) erscheint auch in jedem Listeneintrag und tut dort nichts | Karte | ⏳ Offen |
 | **P3 – Fix** | Telefon: Nach dem Erneuern der Zugangsdaten lädt die Integration zweimal neu, einmal reicht (unschädlich, macht aber `test_ami_reauth_checks_secret_against_server` wackelig; 24.12.) | Integration | ✅ Erledigt `v1.1.0-beta.5` |
 | **P3 – Fix** | Für das nächste stabile 1.0.x vormerken: nach erneuter Anmeldung nur einmal neu laden (#594 nach main übernehmen; 24.12.) | Integration | ⏳ Offen |
 | **P2 – Funktion** | Volltextsuche im Reiter „Protokolle“: findet auch Gesagtes, zeigt die Fundstelle und öffnet das Protokoll dort; jeder nur eigene Protokolle (Jan 24.12.) | Integration + Karte | ✅ Erledigt `v1.1.0-beta.4` |
