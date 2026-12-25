@@ -7,6 +7,7 @@ docs/PLAN_entitaeten_teilen.md
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timedelta
@@ -24,6 +25,7 @@ from homeassistant.components.sensor.const import (
     DEVICE_CLASS_STATE_CLASSES,
     DEVICE_CLASS_UNITS,
     NON_NUMERIC_DEVICE_CLASSES,
+    STATE_CLASS_UNITS,
     SensorDeviceClass,
     SensorStateClass,
 )
@@ -76,13 +78,19 @@ HEARTBEAT = 300  # The list goes out at least this often
 STALE_AFTER = 900  # Nothing heard for so long: the values are unavailable
 FAST_GAP = 5  # On/off sensors
 SLOW_GAP = 60  # Measurements
-MIN_RECEIVE_GAP = 2
+BUSY_RETRY = 20  # The other home had too many lists in a short time
+LIST_BURST = 4  # The receiver takes so many lists ...
+LIST_WINDOW = 15  # ... within so many seconds
+# Home Assistant remembers every removed entity, so a friend must not be able
+# to invent new ones without end
+MAX_NEW_PER_DAY = 150
 OUTDATED_RETRY = 3600  # A friend without this function; its ping comes first
-_MAX_YEARS = 10
+MAX_DAYS = 3650
 
 _ID_RE = re.compile(r"[0-9a-f]{16}")
 # No spaces: a unit must not be able to carry a sentence
-_UNIT_RE = re.compile(r"[A-Za-z0-9%°µμΩ€$£/²³·.*^\-]{1,16}")
+_UNIT_RE = re.compile(r"(?:[^\W_]|[%°€$£₺₽₴₹₩¥₪฿/²³₂·⋅.*^()\-]){1,16}")
+_KNOWN_UNITS = {str(u) for units in DEVICE_CLASS_UNITS.values() for u in units if u}
 _NAME_SIGNS = " -.,()"
 _NAME_LENGTH = 40
 _NO_STATE = (STATE_UNAVAILABLE, STATE_UNKNOWN)
@@ -136,7 +144,11 @@ def _sensor_shape(
     The other home may run a newer version, so unknown parts are left out
     instead of refusing the sensor.
     """
-    clean_unit = unit if isinstance(unit, str) and _UNIT_RE.fullmatch(unit) else None
+    clean_unit = (
+        unit
+        if isinstance(unit, str) and (unit in _KNOWN_UNITS or _UNIT_RE.fullmatch(unit))
+        else None
+    )
     known: SensorDeviceClass | None = None
     if isinstance(device_class, str) and device_class in {c.value for c in SensorDeviceClass}:
         known = SensorDeviceClass(device_class)
@@ -148,7 +160,9 @@ def _sensor_shape(
     statistics: SensorStateClass | None = None
     if isinstance(state_class, str) and state_class in {c.value for c in SensorStateClass}:
         statistics = SensorStateClass(state_class)
-        if known and statistics not in DEVICE_CLASS_STATE_CLASSES.get(known, set()):
+        if (
+            known and statistics not in DEVICE_CLASS_STATE_CLASSES.get(known, set())
+        ) or clean_unit not in STATE_CLASS_UNITS.get(statistics, {clean_unit}):
             statistics = None
     return (
         clean_unit,
@@ -219,17 +233,20 @@ def _until(value: object) -> float | None:
     if value is None:
         return None
     end = math.nan if isinstance(value, (bool, str)) else _number(value) or math.nan
-    if not math.isfinite(end) or end > time.time() + _MAX_YEARS * 366 * 86400:
+    if not math.isfinite(end) or end > time.time() + (MAX_DAYS + 2) * 86400:
         raise ValueError("until")
     return end
 
 
 def end_of_day(value: object) -> float | None:
-    """The end of the chosen day in this home."""
-    day = date.fromisoformat(value) if isinstance(value, str) and value else None
-    if day is None:
+    """The end of the chosen day in this home; what is no day is over."""
+    if not value:
         return None
-    return dt_util.start_of_local_day(day + timedelta(days=1)).timestamp()
+    try:
+        day = date.fromisoformat(str(value)) + timedelta(days=1)
+        return dt_util.start_of_local_day(day).timestamp()
+    except (OverflowError, ValueError):
+        return 0.0
 
 
 @callback
@@ -275,6 +292,7 @@ class _Outbox:
         self.status = "waiting"
         self._entity_ids: dict[str, str] = {}
         self._sent: dict[str, SharedItem] | None = None
+        self._shapes: dict[str, SharedItem] = {}
         self._last = -math.inf
         self._failures = 0
         self._busy = False
@@ -317,8 +335,9 @@ class _Outbox:
             )
 
     @callback
-    def uses(self, *entity_ids: str | None) -> bool:
-        return any(entity_id in self._entity_ids for entity_id in entity_ids)
+    def uses(self, *keys: str | None) -> bool:
+        """Entity IDs in use, or a registry ID that has come back."""
+        return any(key in self._entity_ids or key in self.references for key in keys)
 
     def _item(self, friend: Friend, entity_id: str) -> SharedItem | None:
         reference = self._entity_ids[entity_id]
@@ -334,7 +353,17 @@ class _Outbox:
         key = hmac.new(
             friend.secret.encode(), reference.encode(), hashlib.sha256
         ).hexdigest()[:16]
-        item = SharedItem(key, kind, clean_shared_name(name) or "Sensor")
+        if (state is None or state.state in _NO_STATE) and key in self._shapes:
+            # Name and unit may be incomplete now, over there nothing changes
+            return self._shapes[key]
+        item = self._read(key, kind, clean_shared_name(name) or "Sensor", state)
+        if state is not None and state.state not in _NO_STATE:
+            self._shapes[key] = item.shape
+        return item
+
+    @staticmethod
+    def _read(key: str, kind: str, name: str, state: State | None) -> SharedItem:
+        item = SharedItem(key, kind, name)
         attributes: Mapping[str, Any] = state.attributes if state else {}
         device_class = attributes.get(ATTR_DEVICE_CLASS)
         if kind == "binary_sensor":
@@ -343,7 +372,8 @@ class _Outbox:
         unit, sensor_class, state_class = _sensor_shape(
             attributes.get(ATTR_UNIT_OF_MEASUREMENT),
             device_class,
-            attributes.get("state_class"),
+            # Without the time of the reset, the statistics would be wrong
+            None if attributes.get("last_reset") else attributes.get("state_class"),
         )
         return replace(
             item,
@@ -412,6 +442,10 @@ class _Outbox:
             await self._deliver()
         finally:
             self._busy = False
+            if self._due < self._last + FAST_GAP:
+                # Planned while the list was on its way
+                self._cancel()
+                self.schedule(0, FAST_GAP)
 
     async def _deliver(self) -> None:
         manager = self.sharing.manager
@@ -461,8 +495,12 @@ class _Outbox:
                 return
             self.schedule(OUTDATED_RETRY)
             return
-        self.status = "unreachable"
         self._failures += 1
+        if error == "rate_limited":
+            self.schedule(min(HEARTBEAT, BUSY_RETRY * self._failures))
+            return
+        # "not_ready": it is just starting
+        self.status = "rejected" if error and error != "not_ready" else "unreachable"
         self.schedule(min(HEARTBEAT, SLOW_GAP * self._failures))
 
     @callback
@@ -493,7 +531,6 @@ class SharedHome:
     items: dict[str, SharedItem]
     until: float | None = None
     fresh: bool = False
-    received: float = -math.inf
     stop_stale: CALLBACK_TYPE | None = None
     stop_until: CALLBACK_TYPE | None = None
 
@@ -516,6 +553,9 @@ class EntitySharing:
         self.outboxes: dict[str, _Outbox] = {}
         self.mirrored: set[str] = set()
         self._told: set[str] = set()
+        self._arrivals: dict[str, deque[float]] = {}
+        self._day = ""
+        self._new_today: dict[str, set[str]] = {}
         remote = self.manager.remote
         if remote.sharing_store is None:
             remote.sharing_store = FlushableStore(hass, 1, STORE_KEY, private=True)
@@ -525,12 +565,16 @@ class EntitySharing:
         """Restore what friends showed us and start sending our own lists."""
         data = await self._store.async_load() or {}
         self._told = {key for key in data.get("told", []) if isinstance(key, str)}
+        self._day = data.get("day", "")
+        self._new_today = {key: set(ids) for key, ids in data.get("new", {}).items()}
         for friend_id, raw in data.get("homes", {}).items():
             items = parse_items(raw.get("items"))
             until = raw.get("until")
             if items and (until is None or until > time.time()):
                 self.homes[friend_id] = SharedHome(items, until)
                 self._watch_until(friend_id)
+            else:
+                self._save()  # Ended while this home was off
         self.manager.remote.sharing = self
         self.entry.async_on_unload(self._stop)
         self.entry.async_on_unload(
@@ -575,9 +619,13 @@ class EntitySharing:
     @callback
     def _registry_changed(self, event: Event[er.EventEntityRegistryUpdatedData]) -> None:
         data = event.data
-        old_id = data.get("old_entity_id") if data["action"] == "update" else None
+        other = data.get("old_entity_id") if data["action"] == "update" else None
+        if data["action"] == "create":
+            # The same sensor again, for example a device that was paired anew
+            entry = er.async_get(self.hass).async_get(data["entity_id"])
+            other = entry.id if entry else None
         for outbox in self.outboxes.values():
-            if outbox.uses(data["entity_id"], old_id):
+            if outbox.uses(data["entity_id"], other):
                 outbox.track()
                 outbox.refresh()
 
@@ -607,6 +655,8 @@ class EntitySharing:
         """Names and kinds for the next start; values are never stored."""
         return {
             "told": sorted(self._told),
+            "day": self._day,
+            "new": {key: sorted(ids) for key, ids in self._new_today.items()},
             "homes": {
                 friend_id: {
                     "until": home.until,
@@ -623,6 +673,23 @@ class EntitySharing:
             outbox.refresh()
 
     @callback
+    def _too_many_new(self, friend_id: str, items: dict[str, SharedItem]) -> bool:
+        """Count sensors we did not have today, also over an end or a restart."""
+        today = dt_util.utcnow().date().isoformat()
+        if self._day != today:
+            self._day = today
+            self._new_today = {}
+        old = self.homes.get(friend_id)
+        known = {f"{i.kind}_{key}" for key, i in old.items.items()} if old else set()
+        seen = self._new_today.get(friend_id, set())
+        added = {f"{i.kind}_{key}" for key, i in items.items()} - known - seen
+        if len(seen) + len(added) > MAX_NEW_PER_DAY:
+            return True
+        if added:
+            self._new_today[friend_id] = seen | added
+        return False
+
+    @callback
     def receive(self, friend: Friend | None, data: Mapping[str, Any]) -> dict[str, str]:
         """Take over the whole list of an authenticated friend, or nothing."""
         if friend is None or not shared_friend(friend):
@@ -630,8 +697,10 @@ class EntitySharing:
         friend_id = friend.friend_id
         now = self.hass.loop.time()
         old = self.homes.get(friend_id)
-        if old and now - old.received < MIN_RECEIVE_GAP:
+        arrivals = self._arrivals.setdefault(friend_id, deque(maxlen=LIST_BURST))
+        if len(arrivals) == LIST_BURST and now - arrivals[0] < LIST_WINDOW:
             return {"error": "rate_limited"}
+        arrivals.append(now)
         items = parse_items(data.get("items"))
         try:
             until = _until(data.get("until"))
@@ -642,6 +711,8 @@ class EntitySharing:
         if not items or (until is not None and until <= time.time()):
             self._drop(friend_id)
             return {"status": "ok"}
+        if self._too_many_new(friend_id, items):
+            return {"error": "too_many_new"}
         same = (
             old is not None
             and old.until == until
@@ -650,7 +721,7 @@ class EntitySharing:
         )
         if old:
             old.stop()
-        home = SharedHome(items, until, True, now)
+        home = SharedHome(items, until, True)
         self.homes[friend_id] = home
 
         @callback

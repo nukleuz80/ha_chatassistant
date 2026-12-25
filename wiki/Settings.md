@@ -142,7 +142,7 @@ In independent mode, only alert routes stay active when the camera disconnects. 
 | --- | --- | --- |
 | **Shared HA friend** (`friend`) | None | The home that sees the sensors. With only one shared friend, this question is skipped. |
 | **Sensors** (`entities`) | None | 🌍 Leaves your home. At most 50 on/off sensors and sensors with a number. Empty stops sharing. |
-| **Share until** (`until`) | No end | Last day of sharing. After that, the sensors disappear in the other home. |
+| **Share until** (`until`) | No end | Last day of sharing, at most ten years ahead. After that, the sensors disappear in the other home. |
 
 ### 🛟 Grandparents network (beta) (`family_alerts`)
 

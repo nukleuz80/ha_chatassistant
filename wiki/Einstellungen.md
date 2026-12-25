@@ -142,7 +142,7 @@ Im eigenständigen Modus bleiben bei Verbindungsabbruch nur die Alarmwege aktiv.
 | --- | --- | --- |
 | **Gemeinsamer HA-Freund** (`friend`) | Keiner | Das Haus, das die Sensoren sieht. Bei nur einem gemeinsamen Freund entfällt die Frage. |
 | **Sensoren** (`entities`) | Keine | 🌍 Verlässt das Haus. Höchstens 50 Melder und Sensoren mit Zahlenwert. Leer beendet die Freigabe. |
-| **Freigeben bis** (`until`) | Unbegrenzt | Letzter Tag der Freigabe. Danach verschwinden die Sensoren im anderen Haus. |
+| **Freigeben bis** (`until`) | Unbegrenzt | Letzter Tag der Freigabe, höchstens zehn Jahre im Voraus. Danach verschwinden die Sensoren im anderen Haus. |
 
 ### 🛟 Großeltern-Netz (Beta) (`family_alerts`)
 

@@ -421,6 +421,7 @@
     "share_status_outdated": "the friend's home needs an update of ChatAssistant",
     "share_status_not_shared": "the friend has saved you as a personal contact, they have to share it with their household first",
     "share_status_refused": "the friend no longer knows this home, please connect again",
+    "share_status_rejected": "declined by the friend's home, trying again",
     "share_status_ended": "ended"
   },
   "config": {
@@ -676,7 +677,7 @@
       },
       "share_entities_select": {
         "title": "Share with {friend}",
-        "description": "🌍 Leaves your home. The chosen sensors appear in the home of {friend} as one device, view only. Everyone there can see them, and windows or motion also reveal whether someone is at home. Values already recorded there stay in the history when sharing ends.\n\nThis is not an alarm system: without power or internet, the values become unavailable only after up to 15 minutes.\n\nSaving reloads ChatAssistant and ends running calls.\n\nStatus: {status}",
+        "description": "🌍 Leaves your home. The chosen sensors appear in the home of {friend} as one device, view only, with the names they have here. Everyone there can see them, and windows or motion also reveal whether someone is at home. Values already recorded there stay in the history when sharing ends.\n\nThe home of {friend} must be reachable from outside.\n\nThis is not an alarm system: without power or internet, the values become unavailable only after up to 15 minutes.\n\nSaving reloads ChatAssistant and ends running calls.\n\nStatus: {status}",
         "data": {
           "entities": "Sensors",
           "until": "Share until",
@@ -1595,9 +1596,10 @@
       "camera_stream_name": "Enter a local go2rtc stream name, for example entrance_hd.",
       "family_friend_required": "Select a shared Home Assistant friend.",
       "family_sensor_required": "Select at least one binary sensor to send alerts.",
-      "share_not_possible": "These cannot be shared, because they contain text or come from a friend: {refused}",
+      "share_not_possible": "These cannot be shared, because they have no number or come from a friend: {refused}",
       "share_too_many": "Choose at most {max} sensors.",
       "share_until_past": "This day is in the past.",
+      "share_until_far": "At most ten years ahead. Leave the field empty for no end.",
       "family_duplicate": "Select different sensors for help and smoke.",
       "babyphone_sensor_required": "Select an audio binary sensor.",
       "camera_entity_invalid": "Select a camera entity.",

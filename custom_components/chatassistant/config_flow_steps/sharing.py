@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -25,6 +26,7 @@ from ..friends import Friend
 from ..shared_entities import (
     CONF_SHARED_ENTITIES,
     KINDS,
+    MAX_DAYS,
     MAX_ENTITIES,
     is_shareable,
     mirrored_entity_ids,
@@ -117,8 +119,11 @@ class SharingOptionsMixin(_OptionsBase):
             elif len(chosen) > MAX_ENTITIES:
                 errors["entities"] = "share_too_many"
             # A dict without sensors ends the sharing, whatever the date says
-            if chosen and until and until < dt_util.now().date().isoformat():
+            today = dt_util.now().date()
+            if chosen and until and until < today.isoformat():
                 errors["until"] = "share_until_past"
+            elif chosen and until and until > (today + timedelta(MAX_DAYS)).isoformat():
+                errors["until"] = "share_until_far"
             if not errors:
                 saved.pop(friend.friend_id, None)
                 if chosen:

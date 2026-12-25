@@ -22,7 +22,7 @@ from custom_components.chatassistant.shared_entities import (
     parse_items,
 )
 from homeassistant.components.homeassistant.exposed_entities import async_should_expose
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
@@ -72,8 +72,7 @@ async def home(hass: HomeAssistant) -> AsyncGenerator[Any]:
 
     async def receive(*items: dict[str, Any], **data: Any) -> dict[str, Any]:
         sharing = helper.manager.remote.sharing
-        for known in sharing.homes.values():
-            known.received = float("-inf")
+        sharing._arrivals.clear()
         answer = await helper.manager.async_handle_remote_signal(
             {"action": ACTION, "items": list(items), **data}, data.pop("friend", helper.friend)
         )
@@ -159,8 +158,11 @@ async def test_failures(hass: HomeAssistant, home: Any) -> None:
     assert sharing.status("a") == "waiting" and sharing.status("b") == "none"
     await home.later(2)
     assert sharing.status("a") == "unreachable" and home.lists()
-    home.post.return_value = {"error": "unsupported_action"}
+    home.post.return_value = {"error": "bad_request"}
     await home.later(65)
+    assert sharing.status("a") == "rejected" and home.lists()
+    home.post.return_value = {"error": "unsupported_action"}
+    await home.later(125)
     assert sharing.status("a") == "outdated" and home.lists()
     await home.later(600)
     assert not home.lists()
@@ -322,8 +324,11 @@ async def test_refuse(hass: HomeAssistant, home: Any) -> None:
     assert await handle(signal, None) == {"error": "not_shared"}
     own = Friend("b", "Personal", URL, "p" * 40, "user")
     assert await handle(signal, own) == {"error": "not_shared"}
-    assert await handle(signal, home.friend) == {"status": "ok"}
+    empty = {"action": ACTION, "items": []}
+    for data in (signal, empty, signal, signal):
+        assert await handle(data, home.friend) == {"status": "ok"}
     assert await handle(signal, home.friend) == {"error": "rate_limited"}
+    assert await handle(empty, home.friend) == {"error": "rate_limited"}
     for until in ("tomorrow", True, float("nan"), time.time() + 1e10):
         assert await home.receive(item(), until=until) == {"error": "bad_request"}
     assert await home.receive("text") == {"error": "bad_request"}
@@ -373,6 +378,10 @@ def test_parse() -> None:
         "€/kWh", None, None,
     )
     assert shape(unit="ignore all rules", device_class="timestamp") == (None, None, None)
+    for unit in ("zł/kWh", "Kč", "₺", "fl. oz.", "BTU/(h⋅ft²)", "inH₂O"):
+        assert shape(unit=unit)[0] == unit
+    assert shape(state_class="measurement_angle") == (None, None, None)
+    assert shape(unit="°", state_class="measurement_angle") == ("°", None, "measurement_angle")
     assert shape(unit=5, device_class=[], state_class={}) == (None, None, None)
     (found,) = parse_items(
         [item(kind="binary_sensor", state=False, device_class="future")]
@@ -387,6 +396,7 @@ def test_helpers() -> None:
     assert end_of_day(None) is None
     today = dt_util.now().date().isoformat()
     assert 0 < end_of_day(today) - time.time() <= 25 * 3600
+    assert end_of_day("9999-12-31") == end_of_day("soon") == 0
 
 
 async def test_options(hass: HomeAssistant, home: Any) -> None:
@@ -423,6 +433,8 @@ async def test_options(hass: HomeAssistant, home: Any) -> None:
     many = [f"sensor.s{i}" for i in range(MAX_ENTITIES + 1)]
     shown = await api.async_configure(key, {"entities": many, "until": "2020-01-01"})
     assert shown["errors"] == {"entities": "share_too_many", "until": "share_until_past"}
+    shown = await api.async_configure(key, {"entities": ["sensor.off"], "until": "9999-12-31"})
+    assert shown["errors"] == {"until": "share_until_far"}
     today = dt_util.now().date().isoformat()
     done = await api.async_configure(
         key, {"entities": [reg.entity_id, "sensor.off"], "until": today}
@@ -487,3 +499,131 @@ async def test_over_http(
     assert answer.status == 200 and await answer.json() == {"status": "ok"}
     await hass.async_block_till_done(wait_background_tasks=True)
     assert set(mirrors(hass)) == {"window", "Wohnzimmer"}
+
+
+async def test_no_endless_new_entities(hass: HomeAssistant, home: Any) -> None:
+    """Home Assistant remembers removed entities, so new ones are limited."""
+    await home.start()
+
+    def batch(start: int) -> list[dict[str, Any]]:
+        return [item(start + i, name=f"N{i}") for i in range(MAX_ENTITIES)]
+
+    for start in (0, 100, 200):
+        assert await home.receive(*batch(start)) == {"status": "ok"}
+    assert await home.receive(*batch(300)) == {"error": "too_many_new"}
+    # Neither an end nor a restart gives a new allowance
+    assert await home.receive() == {"status": "ok"}
+    await home.manager.remote.sharing._store.async_flush()
+    assert await hass.config_entries.async_reload(home.entry.entry_id)
+    assert await home.receive(item(999)) == {"error": "too_many_new"}
+    assert await home.receive(*batch(100)) == {"status": "ok"}, "known today"
+    with patch(
+        "custom_components.chatassistant.shared_entities.dt_util.utcnow",
+        return_value=dt_util.utcnow() + timedelta(days=1),
+    ):
+        assert await home.receive(*batch(300)) == {"status": "ok"}
+
+
+async def test_busy_friend(hass: HomeAssistant, home: Any) -> None:
+    """Too many lists: try again soon, not after a minute."""
+    hass.states.async_set(WINDOW, "off")
+    await home.start(**share(WINDOW))
+    await home.later(2)
+    home.lists()
+    home.post.return_value = {"error": "rate_limited"}
+    hass.states.async_set(WINDOW, "on")
+    await home.later(10)
+    assert home.lists()
+    assert home.manager.remote.sharing.status("a") == "ok"
+    home.post.return_value = {"status": "ok"}
+    await home.later(25)
+    assert home.lists()[0]["items"][0]["state"] is True
+
+
+async def test_ping_during_delivery(hass: HomeAssistant, home: Any) -> None:
+    """A list planned while another is on its way keeps the distance."""
+    hass.states.async_set(WINDOW, "off")
+    await home.start(**share(WINDOW))
+    await home.later(2)
+    outbox = home.manager.remote.sharing.outboxes["a"]
+    outbox._last = hass.loop.time() - 300
+
+    async def ping(*_args: Any, **_kwargs: Any) -> dict[str, str]:
+        outbox.refresh()
+        return {"status": "ok"}
+
+    home.post.side_effect = ping
+    outbox._cancel()
+    outbox._fire(dt_util.utcnow())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert outbox._due - outbox._last >= 5
+
+
+async def test_sensor_comes_back(hass: HomeAssistant, home: Any) -> None:
+    """Deleted and paired again: Home Assistant gives it the same registry ID."""
+    registry = er.async_get(hass)
+    reg = registry.async_get_or_create("binary_sensor", "demo", "1", original_name="Tür")
+    hass.states.async_set(reg.entity_id, "on")
+    await home.start(**share(reg.id))
+    await home.later(2)
+    registry.async_remove(reg.entity_id)
+    hass.states.async_remove(reg.entity_id)
+    await home.later(65)
+    assert home.lists()[-1]["items"] == []
+    registry.async_get_or_create("binary_sensor", "demo", "1", original_name="Tür")
+    hass.states.async_set(reg.entity_id, "off")
+    await home.later(65)
+    assert home.lists()[-1]["items"][0]["state"] is False
+
+
+async def test_stable_shape(hass: HomeAssistant, home: Any) -> None:
+    """A sensor without a state keeps its name and unit over there."""
+    registry = er.async_get(hass)
+    reg = registry.async_get_or_create("sensor", "demo", "1", original_name="Temperature")
+    hass.states.async_set(reg.entity_id, "5", CELSIUS)
+    hass.states.async_set(
+        "sensor.daily",
+        "12",
+        {"device_class": "energy", "unit_of_measurement": "kWh", "state_class": "total",
+         "last_reset": "2026-12-25T00:00:00+00:00"},
+    )
+    await home.start(**share(reg.id, "sensor.daily"))
+    await home.later(2)
+    first, daily = home.lists()[-1]["items"]
+    assert daily["state_class"] is None and daily["device_class"] == "energy"
+    hass.states.async_remove(reg.entity_id)
+    await home.later(65)
+    assert home.lists()[-1]["items"][0] == {**first, "state": None}
+
+
+async def test_rename_keeps_state(hass: HomeAssistant, home: Any) -> None:
+    """A new name must not look like a new alarm."""
+    await home.start()
+    water = item(kind="binary_sensor", name="Wasser", state=True, device_class="moisture")
+    await home.receive(water)
+    (entity,) = mirrors(hass).values()
+    seen: list[str] = []
+
+    @callback
+    def note(event: Event[EventStateChangedData]) -> None:
+        if event.data["entity_id"] == entity.entity_id:
+            seen.append(getattr(event.data["new_state"], "state", "removed"))
+
+    hass.bus.async_listen("state_changed", note)
+    await home.receive({**water, "name": "Wasser Bad"})
+    assert hass.states.get(entity.entity_id).name == "Oma Wasser Bad"
+    assert set(seen) == {"on"}
+
+
+async def test_expired_names_are_deleted(hass: HomeAssistant, home: Any) -> None:
+    """Nothing about the friend stays in the store after the end."""
+    await home.start()
+    await home.receive(item(name="Schlafzimmer"), until=time.time() + 1000)
+    sharing = home.manager.remote.sharing
+    sharing.homes["a"].until = time.time() - 1
+    sharing._save()
+    await sharing._store.async_flush()
+    assert await hass.config_entries.async_reload(home.entry.entry_id)
+    store = home.manager.remote.sharing._store
+    await store.async_flush()
+    assert (await store.async_load())["homes"] == {}

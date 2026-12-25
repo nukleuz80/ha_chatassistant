@@ -74,7 +74,7 @@ Im anderen Haus erscheint ein Gerät mit dem Namen, unter dem der Freund dort ge
 * **Tempo:** Melder kommen nach wenigen Sekunden an, Messwerte höchstens einmal pro Minute. Ein Melder, der nur wenige Sekunden an ist, kann dabei verloren gehen.
 * **Erreichbarkeit:** Das empfangende Haus muss von außen erreichbar sein. Kommt 15 Minuten lang nichts an, sind die Sensoren dort nicht verfügbar.
 * **Sprachassistent:** Geteilte Sensoren sind im anderen Haus zunächst nicht für Assist, Alexa und Google freigegeben. Ein Admin kann sie dort einzeln freigeben.
-* **Sichtbarkeit:** Alle Benutzer im anderen Haus können die Sensoren sehen. Auch Fenster und Bewegung verraten, ob jemand zu Hause ist. Bereits aufgezeichnete Werte bleiben dort im Verlauf.
+* **Sichtbarkeit:** Alle Benutzer im anderen Haus können die Sensoren mit ihrem Anzeigenamen sehen. Frische Werte zeigen auch, dass dein Haus online ist, selbst wenn du für den Freund unsichtbar bist. Auch Fenster und Bewegung verraten, ob jemand zu Hause ist. Bereits aufgezeichnete Werte bleiben dort im Verlauf.
 * **Nichts empfangen:** Deaktiviere das Gerät des Freundes unter *Einstellungen → Geräte*.
 
 Steht im Formular bei **Stand**, dass das andere Haus ein Update braucht, muss dort zuerst ChatAssistant aktualisiert werden.

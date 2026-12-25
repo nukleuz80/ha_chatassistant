@@ -62,6 +62,7 @@ Einfacher ist: Das freigebende Haus schickt über das vorhandene `remote_signal`
 
 - Melder (an/aus) gehen innerhalb etwa einer Sekunde raus, höchstens alle 5 Sekunden.
 - Messwerte gehen höchstens einmal pro Minute raus, gebündelt.
+- Der Empfänger nimmt höchstens 4 Listen in 15 Sekunden an und höchstens **150 neue Entitäten je Freund und Tag**. Home Assistant merkt sich jede gelöschte Entität, ohne Grenze könnte ein böswilliger Freund die Registry füllen.
 - Höchstens **50 Entitäten** je Freund. Eine Liste hat dann grob 12 KB, bei Messwerten im Minutentakt sind das unter 20 MB am Tag.
 
 ## 5. Sicherheit
@@ -69,7 +70,7 @@ Einfacher ist: Das freigebende Haus schickt über das vorhandene `remote_signal`
 **Schlimmstenfalls** kann ein böswilliger oder übernommener Freund:
 
 - falsche Werte schicken, etwa „kein Wasser“. Deshalb nie Türen oder Alarme allein davon abhängig machen;
-- bis zu 50 Entitäten mit unpassenden Namen anlegen und mitlesen, was ihm freigegeben ist.
+- bis zu 50 Entitäten mit unpassenden Namen anlegen, höchstens 150 neue am Tag, und mitlesen, was ihm freigegeben ist.
 
 Er kann **nicht** steuern, nichts weiter auslesen, sich selbst nichts freigeben und keine eigenen Entitäten des Hauses verändern.
 

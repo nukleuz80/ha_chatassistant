@@ -74,7 +74,7 @@ The other home gets one device with the name under which the friend is saved the
 * **Speed:** On/off sensors arrive within a few seconds, measurements at most once a minute. A sensor that is on for only a few seconds can be missed.
 * **Reachability:** The receiving home must be reachable from outside. If nothing arrives for 15 minutes, the sensors become unavailable there.
 * **Voice assistants:** Shared sensors are not exposed to Assist, Alexa and Google in the other home at first. An administrator there can expose them one by one.
-* **Visibility:** Every user in the other home can see the sensors. Windows and motion also reveal whether someone is at home. Values already recorded stay in the history there.
+* **Visibility:** Every user in the other home can see the sensors with their display names. Fresh values also show that your home is online, even if you are invisible to the friend. Windows and motion also reveal whether someone is at home. Values already recorded stay in the history there.
 * **Receive nothing:** Disable the friend's device under *Settings → Devices*.
 
 If **Status** in the form says that the other home needs an update, ChatAssistant has to be updated there first.

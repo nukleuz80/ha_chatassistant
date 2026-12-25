@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 
 # HA 2026.2 defines the class here, newer versions re-export it.
 from homeassistant.components.binary_sensor import (  # type: ignore[attr-defined]
@@ -79,6 +80,27 @@ class SharedEntity(ChatAssistantEntity):
                 async_expose_entity(self.hass, assistant, self.entity_id, False)
 
     @callback
+    def rename(self, item: SharedItem) -> bool:
+        """Take over a new name in place; False if more than that is new.
+
+        A new entity would switch from unavailable to on and start automations.
+        """
+        if self.shape == item.shape:
+            return True
+        if (
+            replace(self.shape, name=item.name) != item.shape
+            or self.hass is None
+            or self.registry_entry is None
+        ):
+            return False
+        self.shape = item.shape
+        self._attr_name = item.name
+        er.async_get(self.hass).async_update_entity(
+            self.entity_id, original_name=item.name
+        )
+        return True
+
+    @callback
     def _updated(self) -> None:
         self.async_write_ha_state()
 
@@ -143,7 +165,7 @@ def async_setup_shared(
     async def _replace(
         old: SharedBinarySensor | SharedSensor, new: SharedBinarySensor | SharedSensor
     ) -> None:
-        # Name, unit and class are fixed once added; the registry keeps the
+        # Unit and class are fixed once added; the registry keeps the
         # entity ID and the settings of the user
         await old.async_remove()
         async_add_entities([new])
@@ -160,7 +182,7 @@ def async_setup_shared(
         new: list[SharedBinarySensor | SharedSensor] = []
         for key, item in wanted.items():
             current = known.get(key)
-            if current is not None and current.shape == item.shape:
+            if current is not None and current.rename(item):
                 continue
             entity = entity_class(manager, entry.entry_id, key[0], item)
             known[key] = entity

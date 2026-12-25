@@ -421,6 +421,7 @@
     "share_status_outdated": "das andere Haus braucht ein Update von ChatAssistant",
     "share_status_not_shared": "der Freund hat euch nur persönlich gespeichert, er muss den Kontakt erst mit seinem Haushalt teilen",
     "share_status_refused": "das andere Haus kennt dieses hier nicht mehr, bitte neu verbinden",
+    "share_status_rejected": "vom anderen Haus abgelehnt, neuer Versuch folgt",
     "share_status_ended": "beendet"
   },
   "config": {
@@ -676,7 +677,7 @@
       },
       "share_entities_select": {
         "title": "Mit {friend} teilen",
-        "description": "🌍 Verlässt das Haus. Die ausgewählten Sensoren erscheinen im Haus von {friend} als ein Gerät, nur zum Ansehen. Alle dort können sie sehen, und auch Fenster oder Bewegung verraten, ob jemand zu Hause ist. Schon aufgezeichnete Werte bleiben dort im Verlauf, wenn die Freigabe endet.\n\nDas ist kein Alarmsystem: Ohne Strom oder Internet gelten die Werte erst nach bis zu 15 Minuten als nicht verfügbar.\n\nSpeichern lädt ChatAssistant neu und beendet laufende Gespräche.\n\nStand: {status}",
+        "description": "🌍 Verlässt das Haus. Die ausgewählten Sensoren erscheinen im Haus von {friend} als ein Gerät, nur zum Ansehen und mit den Namen, die sie hier haben. Alle dort können sie sehen, und auch Fenster oder Bewegung verraten, ob jemand zu Hause ist. Schon aufgezeichnete Werte bleiben dort im Verlauf, wenn die Freigabe endet.\n\nDas Haus von {friend} muss von außen erreichbar sein.\n\nDas ist kein Alarmsystem: Ohne Strom oder Internet gelten die Werte erst nach bis zu 15 Minuten als nicht verfügbar.\n\nSpeichern lädt ChatAssistant neu und beendet laufende Gespräche.\n\nStand: {status}",
         "data": {
           "entities": "Sensoren",
           "until": "Freigeben bis",
@@ -1595,9 +1596,10 @@
       "camera_stream_name": "Gib einen lokalen go2rtc-Streamnamen ein, zum Beispiel eingang_hd.",
       "family_friend_required": "Wähle einen gemeinsamen Home-Assistant-Freund.",
       "family_sensor_required": "Wähle mindestens einen Binärsensor zum Senden.",
-      "share_not_possible": "Nicht teilbar, weil sie Text enthalten oder selbst von einem Freund kommen: {refused}",
+      "share_not_possible": "Nicht teilbar, weil sie keinen Zahlenwert haben oder selbst von einem Freund kommen: {refused}",
       "share_too_many": "Wähle höchstens {max} Sensoren.",
       "share_until_past": "Dieser Tag liegt in der Vergangenheit.",
+      "share_until_far": "Höchstens zehn Jahre im Voraus. Für unbegrenzt das Feld leer lassen.",
       "family_duplicate": "Wähle unterschiedliche Sensoren für Hilfe und Rauch.",
       "babyphone_sensor_required": "Wähle einen Audio-Binärsensor.",
       "camera_entity_invalid": "Wähle eine Kamera-Entität aus.",
