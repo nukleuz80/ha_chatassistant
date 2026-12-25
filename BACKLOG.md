@@ -339,7 +339,7 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | R4 | **P2 – Research** | KW52 | **Comparable projects** | Beeper/mautrix, Ferdium: approaches and positioning | ✅ Done (docs, 12/10) |
 | R5 | **P1 – Research** | KW52 | **Rate the gaps** | Benefit, effort, privacy, feasibility per gateway → P1–P4 | ✅ Done (docs, 12/10) |
 | R6 | **P2 – Research** | KW52 | **Tidy the backlog** | Merge duplicates, close stale items | ✅ Done 12/13 (proposal from docs/BACKLOG_AUFRAEUMEN.md applied) |
-| E1a | **P1 – Architecture** | Jan 2027 | **Build step for the card** | frontend/src → single cards/chatassistant-card.js, card stays committed, test checks sync; own Node script instead of esbuild | 🔵 Done on branch `umbau/karte`, ships after 1.1.0 |
+| E1a | **P1 – Architecture** | Jan 2027 | **Build step for the card** | frontend/src → single cards/chatassistant-card.js, card stays committed, test checks sync; own Node script instead of esbuild | 🔵 Done on branch `umbau/karte`, ships with 1.3.0 |
 | E1b | **P1 – Architecture** | Jan 2027 | **Split the card (one class per version)** | WebRTC, signaling, transcription, phone, dock, messenger, panel, dialogs, styles; behaviour unchanged | 🟡 Planned |
 | E1c | **P1 – Architecture** | Jan 2027 | **Messenger capability flags** | MessengerModule.capabilities (reactions, edit, delete_all, typing, polls, location …), card shows accordingly | ✅ Done `v2.68.0` |
 | E1d | **P1 – Architecture** | Jan 2027 | **Shared message model** | dataclass in messenger/base.py with reactions, edited, deleted, reply, forward, media, location | ✅ Done `v2.68.0` |
