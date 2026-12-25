@@ -15,7 +15,7 @@ from urllib.parse import quote, urlparse
 
 import aiohttp
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from ..const import MESSENGER_MEDIA_MAX_BYTES
@@ -65,6 +65,9 @@ _LOGGER = logging.getLogger(__name__)
 KEY = "whatsapp"
 STATUS_CHAT = "status@broadcast"
 STATUS_SECONDS = 24 * 60 * 60
+# Longer than this, a ringing call is shown without a name.
+LID_LOOKUP_SECONDS = 3
+
 EVENTS = (
     "session.status",
     "message.any",
@@ -600,18 +603,55 @@ class WahaWhatsAppModule(MessengerModule):
             isinstance(started, int | float) and time() - started > CALL_RING_SECONDS
         ):
             return
+        known = call_id in self._callers
         self._callers[call_id] = caller
         while len(self._callers) > 20:
             self._callers.pop(next(iter(self._callers)))
+        video, group = bool(payload.get("isVideo")), bool(payload.get("isGroup"))
+        if caller.endswith("@lid") and caller not in self._names:
+            if not known:  # gateways repeat the offer
+                self.hass.async_create_background_task(
+                    self._async_announce_lid(call_id, caller, video, group),
+                    name="chatassistant_waha_lid",
+                )
+            return
+        self._announce_call(call_id, caller, video, group)
+
+    @callback
+    def _announce_call(
+        self, call_id: str, caller: str, video: bool, group: bool
+    ) -> None:
+        # The digits of a LID are no phone number, so they would only mislead.
+        number = "" if caller.endswith("@lid") else caller.split("@")[0]
         self._hub.emit_call(
             self,
             call_id,
             caller,
-            self._names.get(caller) or caller.split("@")[0],
-            video=bool(payload.get("isVideo")),
-            group=bool(payload.get("isGroup")),
+            self._names.get(caller) or number,
+            video=video,
+            group=group,
             can_reject=True,
         )
+
+    async def _async_announce_lid(
+        self, call_id: str, lid: str, video: bool, group: bool
+    ) -> None:
+        """Announce a call from an internal id, with the phone number if known."""
+        caller = lid
+        try:
+            async with asyncio.timeout(LID_LOOKUP_SECONDS):
+                found = await self._client.request(
+                    "GET", f"/api/{self._s}/lids/{self._chat_path(lid)}"
+                )
+        except (MessengerError, TimeoutError) as err:
+            _LOGGER.debug("No phone number for a WhatsApp call: %s", type(err).__name__)
+        else:
+            if isinstance(found, dict) and isinstance(pn := found.get("pn"), str) and pn:
+                caller = _reactor_id(pn)
+        if self._stopping or caller in self._own_jids:
+            return
+        # An end that came in meanwhile is known to the hub, it stays quiet then.
+        self._announce_call(call_id, caller, video, group)
 
     async def async_reject_call(self, call_id: str) -> None:
         """Reject a ringing WhatsApp call."""

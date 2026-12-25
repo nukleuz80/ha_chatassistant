@@ -56,6 +56,7 @@ pytestmark = pytest.mark.usefixtures("german_texts")
 
 ANNA = "15550000002@c.us"
 ME = "15550000001@c.us"
+LID = "88800000003@lid"
 WA_GROUP = "120363000001@g.us"
 SIG_USER = "u:22222222-2222-2222-2222-222222222222"
 SIG_GROUP = group_chat_id(base64.b64encode(b"family-group-01").decode())
@@ -401,6 +402,77 @@ async def test_whatsapp_ignores_other_calls(
             "payload": {"id": "C2", "timestamp": time.time(), **payload},
         }
     )
+    assert hub.calls == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "chat_id", "name"),
+    [
+        ({"lid": LID, "pn": ANNA}, ANNA, "Anna"),
+        ({"lid": LID, "pn": "4915112@s.whatsapp.net"}, "4915112@c.us", "4915112"),
+        ({"lid": LID, "pn": None}, LID, ""),
+        (None, LID, ""),
+        (MessengerError("404"), LID, ""),
+        (TimeoutError(), LID, ""),
+        ({"lid": LID, "pn": ME}, None, None),
+    ],
+)
+async def test_whatsapp_call_from_internal_id(
+    hass: HomeAssistant,
+    hub: MessengerHub,
+    waha: WahaWhatsAppModule,
+    answer: Any,
+    chat_id: str | None,
+    name: str | None,
+) -> None:
+    """An internal id never shows up as if it was a phone number."""
+    request = AsyncMock(side_effect=[answer, None])
+    waha._client.request = request  # type: ignore[method-assign]
+    payload = {"id": "L1", "from": LID, "timestamp": time.time()}
+    waha._handle_call("call.received", payload)
+    waha._handle_call("call.received", payload)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    request.assert_awaited_once_with("GET", f"/api/default/lids/{LID}")
+    assert [(c["chat_id"], c["name"]) for c in hub.calls] == (
+        [] if chat_id is None else [(chat_id, name)]
+    )
+    if hub.calls:  # WhatsApp only knows the call under the id it came from
+        await waha.async_reject_call("L1")
+        assert request.await_args == call(
+            "POST", "/api/default/calls/reject", json_body={"from": LID, "id": "L1"}
+        )
+
+
+async def test_whatsapp_call_from_known_internal_id(
+    hub: MessengerHub, waha: WahaWhatsAppModule
+) -> None:
+    """A chat that is listed under the internal id already has a name."""
+    waha._names[LID] = "Ben"
+    waha._handle_call("call.received", {"id": "L2", "from": LID})
+    assert [(c["chat_id"], c["name"]) for c in hub.calls] == [(LID, "Ben")]
+    hub.end_call("whatsapp", "L2")
+
+
+@pytest.mark.parametrize("stopping", [False, True])
+async def test_whatsapp_call_over_before_the_lookup(
+    hass: HomeAssistant, hub: MessengerHub, waha: WahaWhatsAppModule, stopping: bool
+) -> None:
+    """Whoever hangs up during the lookup does not ring afterwards."""
+    release = asyncio.Event()
+
+    async def request(*_: Any, **__: Any) -> dict[str, str]:
+        await release.wait()
+        return {"lid": LID, "pn": ANNA}
+
+    waha._client.request = request  # type: ignore[method-assign,assignment]
+    waha._handle_call("call.received", {"id": "L3", "from": LID})
+    await asyncio.sleep(0)
+    if stopping:
+        waha._stopping = True
+    else:
+        waha._handle_call("call.rejected", {"id": "L3"})
+    release.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert hub.calls == []
 
 
