@@ -1,5 +1,8 @@
+import { caIsGerman, caT } from '../core/i18n.js';
+import { CA_VERSION } from '../header.js';
+
 // Drawn by babyphone/scenes.mjs. The starry sky and the moon need no module.
-const CA_NIGHT_SCENES = {
+export const CA_NIGHT_SCENES = {
   fireflies: 'Glühwürmchen-Wiese',
   sheep: 'Schäfchen zählen',
   mushrooms: 'Pilzwald',
@@ -27,14 +30,14 @@ const CA_NIGHT_SCENES = {
   unicorn: 'Einhorn auf der Wolke',
 };
 
-const CA_NIGHT_NAMES = { stars: 'Sternenhimmel', moon: 'Mond', ...CA_NIGHT_SCENES };
+export const CA_NIGHT_NAMES = { stars: 'Sternenhimmel', moon: 'Mond', ...CA_NIGHT_SCENES };
 
-const caOption = (id, name, current) => `<option value="${id}" ${id === current ? 'selected' : ''}>${name}</option>`;
-const caSceneOptions = (current, own) => Object.entries({ ...CA_NIGHT_NAMES, ...(own && { own: 'Eigene Bilder' }) })
+export const caOption = (id, name, current) => `<option value="${id}" ${id === current ? 'selected' : ''}>${name}</option>`;
+export const caSceneOptions = (current, own) => Object.entries({ ...CA_NIGHT_NAMES, ...(own && { own: 'Eigene Bilder' }) })
   .map(([id, name]) => caOption(id, caT(name), current)).join('');
 
 // The notes and the newer sounds are in babyphone/songs.mjs.
-const CA_SLEEP_SONGS = {
+export const CA_SLEEP_SONGS = {
   songs: 'Alle Lieder',
   brahms: 'Guten Abend, gut’ Nacht',
   stars: 'Weißt du, wie viel Sternlein stehen',
@@ -54,28 +57,28 @@ const CA_SLEEP_NOISES = {
   rain: 'Regen', heart: 'Herzschlag', wind: 'Sanfter Wind', brook: 'Bachplätschern', fire: 'Lagerfeuer',
   crickets: 'Grillen in der Sommernacht', purr: 'Katzenschnurren', train: 'Zugfahrt',
 };
-const CA_SLEEP_SOUNDS = { ...CA_SLEEP_NOISES, ...CA_SLEEP_SONGS };
-const caSoundOptions = current => [['Lieder', CA_SLEEP_SONGS], ['Klänge', CA_SLEEP_NOISES]]
+export const CA_SLEEP_SOUNDS = { ...CA_SLEEP_NOISES, ...CA_SLEEP_SONGS };
+export const caSoundOptions = current => [['Lieder', CA_SLEEP_SONGS], ['Klänge', CA_SLEEP_NOISES]]
   .map(([group, sounds]) => `<optgroup label="${caT(group)}">${Object.entries(sounds)
     .map(([id, name]) => caOption(id, caT(name), current)).join('')}</optgroup>`).join('');
-const CA_SLEEP_TONES = {
+export const CA_SLEEP_TONES = {
   box: 'Spieluhr', harp: 'Harfe', bells: 'Glockenspiel', piano: 'Sanftes Klavier', kalimba: 'Kalimba',
 };
-const CA_SLEEP_MINUTES = [0, 15, 30, 60];
-const caSleepMinutes = n => n ? n + ' min' : caT('Aus');
-const CA_LAMP_MINUTES = [15, 30, 60, 0];
-const caLampMinutes = n => n ? n + ' min' : caT('Ohne Timer');
+export const CA_SLEEP_MINUTES = [0, 15, 30, 60];
+export const caSleepMinutes = n => n ? n + ' min' : caT('Aus');
+export const CA_LAMP_MINUTES = [15, 30, 60, 0];
+export const caLampMinutes = n => n ? n + ' min' : caT('Ohne Timer');
 
-function caNightScenes() {
+export function caNightScenes() {
   return import(`/chatassistant_card/babyphone/scenes.mjs?v=${encodeURIComponent(CA_VERSION)}`);
 }
 
-function caSleepSongs() {
+export function caSleepSongs() {
   return import(`/chatassistant_card/babyphone/songs.mjs?v=${encodeURIComponent(CA_VERSION)}`);
 }
 
 // Sender preferences stay on this device, outside the station protocol.
-function caNightSettings(raw) {
+export function caNightSettings(raw) {
   const number = (value, min, max, fallback) =>
     Number.isInteger(value) && value >= min && value <= max ? value : fallback;
   const text = value => typeof value === 'string' ? value.trim() : '';
@@ -122,7 +125,7 @@ function caNightSettings(raw) {
 }
 
 // The night light and the sensors this device shares with the parents it lets in.
-function caBabyRoom(night) {
+export function caBabyRoom(night) {
   return {
     ...(night.light && { light: night.light, brightness: night.lightLevel, fade: night.lightFade }),
     ...(night.temperature && {
@@ -142,12 +145,12 @@ const CA_CLIMATE_ISSUES = {
 };
 
 // Without its modes, for example while it is unavailable, a lamp may be dimmable.
-function caDimmable(id, state) {
+export function caDimmable(id, state) {
   const modes = state?.attributes?.supported_color_modes;
   return id.startsWith('light.') && (!modes || modes.some(mode => !['onoff', 'unknown'].includes(mode)));
 }
 
-function caClimate(room) {
+export function caClimate(room) {
   const { temperature, humidity, unit = '°C' } = room ?? {};
   const value = (number, digits) => typeof number !== 'number' ? '–'
     : caIsGerman() ? number.toFixed(digits).replace('.', ',') : number.toFixed(digits);

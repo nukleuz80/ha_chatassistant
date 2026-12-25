@@ -1,4 +1,9 @@
-function caNightHtml(settings) {
+import { CA_LAMP_MINUTES, CA_NIGHT_NAMES, CA_NIGHT_SCENES, CA_SLEEP_SOUNDS, caLampMinutes, caNightScenes, caOption, caSceneOptions, caSoundOptions } from './night-settings.js';
+import { caPlayPictures } from './own-media.js';
+import { CaSleepMusic, CaSleepSpeaker } from './sleep-music.js';
+import { caT } from '../core/i18n.js';
+
+export function caNightHtml(settings) {
   const stars = Array.from({ length: 76 }, (_, i) => {
     const x = (i * 37 + 13) % 101, y = (i * i * 7 + 11 * i + 5) % 103;
     return `<i style="left:${x}%;top:${y}%;--size:${2 + i % 4}px;animation-delay:-${i % 9}s"></i>`;
@@ -104,7 +109,7 @@ function caNightHtml(settings) {
   </div>`;
 }
 
-class CaBabyScreensaver {
+export class CaBabyScreensaver {
   constructor(session, settings, save, report) {
     const d = this.panel = session.panel;
     this.session = session;

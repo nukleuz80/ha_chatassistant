@@ -1,3 +1,10 @@
+import { caEscape } from '../core/escape.js';
+import { caExperimentalBadge } from '../core/helpers.js';
+import { caT } from '../core/i18n.js';
+import { CA_MESSENGER_MODULES, CA_MESSENGER_TAB_ICONS } from '../core/statistics.js';
+import { caMsgTime } from './format.js';
+import { caDialog, caToast } from '../ui/dialogs.js';
+
 // ==========================================
 // Family group (#439): a bridge joins chats of different messengers.
 // Its tab shows them as one history and writes to all of them.
@@ -69,7 +76,7 @@ function caBridgeState(state) {
 }
 
 // Opens the create/edit dialog. Resolves with the saved bridge, 'deleted' or null.
-async function caBridgeDialog(root, hass, bridge = null) {
+export async function caBridgeDialog(root, hass, bridge = null) {
   let chats = [];
   let loadError = '';
   try {
@@ -194,7 +201,7 @@ async function caBridgeDialog(root, hass, bridge = null) {
   });
 }
 
-class ChatAssistantBridgeView extends HTMLElement {
+export class ChatAssistantBridgeView extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });

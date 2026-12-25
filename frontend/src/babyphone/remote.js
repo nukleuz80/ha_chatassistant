@@ -1,4 +1,7 @@
-function caBabyRemoteHtml() {
+import { CA_SLEEP_SOUNDS, caSceneOptions, caSleepMinutes } from './night-settings.js';
+import { caT } from '../core/i18n.js';
+
+export function caBabyRemoteHtml() {
   const button = (attributes, icon, label) => `<button type="button" ${attributes} aria-label="${label}" title="${label}">
     <ha-icon icon="mdi:${icon}" aria-hidden="true"></ha-icon></button>`;
   return `<section class="baby-remote" data-remote hidden aria-label="${caT('Einschlafmusik')}">
@@ -24,7 +27,7 @@ function caBabyRemoteHtml() {
 }
 
 // The sleep music player of the sender, mirrored on a parent device.
-class CaBabyRemote {
+export class CaBabyRemote {
   constructor(panel, send) {
     const find = key => panel.querySelector(key);
     Object.assign(this, {

@@ -1,3 +1,5 @@
+import { caT } from '../core/i18n.js';
+
 const CA_READ_CHUNK = 400;
 const CA_READ_SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
 
@@ -22,7 +24,7 @@ function caReadClean(text) {
 }
 
 // Split at sentence ends so pause/next stay responsive in long messages
-function caReadChunks(text, max = CA_READ_CHUNK) {
+export function caReadChunks(text, max = CA_READ_CHUNK) {
   const out = [];
   let rest = text;
   while (rest.length > max) {
@@ -36,7 +38,7 @@ function caReadChunks(text, max = CA_READ_CHUNK) {
   return out;
 }
 
-function caReadDescribe(m, limit) {
+export function caReadDescribe(m, limit) {
   const media = { photo: caT('Foto'), video: caT('Video'), voice: caT('Sprachnachricht'), audio: caT('Audio'), document: caT('Dokument'), sticker: caT('Sticker') }[m.media] || (m.media ? caT('Anhang') : '');
   let text = caReadClean(m.text || (typeof m.transcript === 'string' ? m.transcript : ''));
   if (m.media === 'document' && m.file && m.file.name) text = `${m.file.name}${text ? `. ${text}` : ''}`;
@@ -48,7 +50,7 @@ function caReadDescribe(m, limit) {
   return media || text;
 }
 
-class CaReader {
+export class CaReader {
   constructor(onChange) {
     this._onChange = onChange;
     this._audio = new Audio();

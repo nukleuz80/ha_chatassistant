@@ -1,3 +1,5 @@
+import { caSetLang } from './core/i18n.js';
+
 // Own sidebar page "ChatAssistant" (v2.54.0): the card over the full width
 class ChatAssistantPanel extends HTMLElement {
   constructor() {

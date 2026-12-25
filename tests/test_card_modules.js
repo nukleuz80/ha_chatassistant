@@ -17,14 +17,14 @@ test('every module loads on its own and exports what its source says', async () 
   const { readParts } = await load('card.mjs');
   const modules = readParts().filter(part => part.exports.length || part.imports.length);
   assert.ok(modules.length >= 50);
-  // The pop-up is an element that registers itself while loading
+  // The pop-up and the sidebar page register themselves while loading
   const defined = new Map();
   globalThis.HTMLElement ??= class {};
   globalThis.customElements ??= { get: tag => defined.get(tag), define: (tag, element) => { defined.set(tag, element); } };
   for (const { name, exports } of modules) {
     assert.deepEqual(Object.keys(await load(`src/${name}`)).sort(), exports.map(entry => entry.name).sort(), name);
   }
-  assert.deepEqual([...defined.keys()], ['chatassistant-dock']);
+  assert.deepEqual([...defined.keys()], ['chatassistant-dock', 'chatassistant-panel']);
 });
 
 test('i18n: texts, placeholders and tables follow the language', async () => {
@@ -233,4 +233,36 @@ test('camera: names are escaped, the door button needs the right', async () => {
   assert.doesNotMatch(caCameraActionsHtml({ doorbell: true, quick: false, unlock: false }), /Tür öffnen/);
   assert.match(caCameraActionsHtml({ doorbell: true, quick: false, unlock: true }), /id="cameraUnlock" >/);
   assert.match(caCameraActionsHtml({ doorbell: true, quick: false, unlock: false, popup: true }), /id="doorbellOpen" hidden>/);
+});
+
+test('reading aloud: long messages are cut at sentence ends and lose nothing', async () => {
+  const { caReadChunks } = await load('src/messenger/reader.js');
+  assert.deepEqual(caReadChunks(''), []);
+  assert.deepEqual(caReadChunks('Kurz.'), ['Kurz.']);
+  assert.deepEqual(caReadChunks('Eins ist da. Zwei kommt noch! Drei?', 20), ['Eins ist da.', 'Zwei kommt noch!', 'Drei?']);
+  assert.deepEqual(caReadChunks('x'.repeat(25), 10).join(''), 'x'.repeat(25));
+  const text = 'Ein Satz ohne Ende '.repeat(60).trim();
+  const chunks = caReadChunks(text);
+  assert.ok(chunks.length > 2 && chunks.every(chunk => chunk.length <= 401));
+  assert.equal(chunks.join(' '), text);
+});
+
+test('reading aloud: links and formatting are not spelled out', async () => {
+  const { caReadDescribe } = await load('src/messenger/reader.js');
+  await german();
+  assert.equal(caReadDescribe({ text: '*Hallo*\n siehe https://example.org/a?b=1' }), 'Hallo siehe Link');
+  assert.equal(caReadDescribe({ media: 'voice', transcript: 'Bin da' }), 'Sprachnachricht: Bin da');
+  assert.equal(caReadDescribe({ media: 'document', file: { name: 'Plan.pdf' }, text: 'neu' }), 'Dokument: Plan.pdf. neu');
+  assert.equal(caReadDescribe({ media: 'photo' }), 'Foto');
+  assert.equal(caReadDescribe({ media: 'other' }), 'Anhang');
+  assert.match(caReadDescribe({ text: 'Wort '.repeat(100) }, 300), /^(Wort ){39}Wort … lange Nachricht/);
+});
+
+test('baby monitor: room values and sound level in words', async () => {
+  const { caClimate } = await load('src/babyphone/night-settings.js');
+  const { caSoundLevel } = await load('src/babyphone/sound-level.js');
+  await german();
+  assert.deepEqual(caClimate({ temperature: 20.44, humidity: 51.6 }), { temperature: '20,4 °C', humidity: '52 %', issue: '' });
+  assert.deepEqual(caClimate({ temperature: null, issues: ['toString'] }), { temperature: '– °C', humidity: '', issue: '' });
+  assert.deepEqual([0, 0.001, 0.0316, 0.5, 1].map(caSoundLevel), [0, 0, 60, 100, 100]);
 });

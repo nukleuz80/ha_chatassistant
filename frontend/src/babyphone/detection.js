@@ -1,6 +1,8 @@
+import { CA_VERSION } from '../header.js';
+
 // A continuous run of loud samples triggers one alert per cooldown.
 // A suspended tab must not count the time between samples as noise.
-class CaNoiseDetector {
+export class CaNoiseDetector {
   constructor({ sensitivity, duration, cooldown }) {
     this.threshold = 10 ** ((-10 - sensitivity * 0.5) / 20);
     this.duration = duration * 1000;
@@ -126,7 +128,7 @@ const caSoundClasses = {
   baby: [], dog: [70, 72, 75, 74], cat: [78, 77, 79, 80],
   mouse: [118], alarm: [393, 435, 437, 11], custom: [],
 };
-const caSoundNames = {
+export const caSoundNames = {
   baby: 'Baby', dog: 'Hund', cat: 'Katze', mouse: 'Maus', alarm: 'Alarm', custom: 'Eigenes Geräusch',
 };
 
@@ -183,7 +185,7 @@ class CaSoundProfiles {
 const CA_HUSH_MS = 4000;
 const CA_HUSH_SETTLE_MS = 600; // fade and output latency
 
-class CaMusicCheck {
+export class CaMusicCheck {
   constructor(session, report, dismissed) {
     this.session = session;
     this.report = report;
@@ -261,7 +263,7 @@ class CaMusicCheck {
 
 // The worklet assembles uninterrupted mono samples. Only loud windows go to
 // the classifier worker. Never send PCM or recordings to a server.
-class CaCryMonitor {
+export class CaCryMonitor {
   constructor(session, options, report, status) {
     this.profiles = new CaSoundProfiles(options);
     this.detect = new CaCryDetector(options);

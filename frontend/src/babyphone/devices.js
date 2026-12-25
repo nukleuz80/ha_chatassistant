@@ -1,9 +1,12 @@
+import { caSoundNames } from './detection.js';
+import { caNightSettings } from './night-settings.js';
+
 // The last start from this device and account. Anything unexpected means no quick start.
-function caBabyStartKey(card) {
+export function caBabyStartKey(card) {
   return `chatassistant_babyphone_${card._stationId}_start_${card._hass?.user?.id}`;
 }
 
-function caBabyStart(card) {
+export function caBabyStart(card) {
   let raw;
   try { raw = JSON.parse(localStorage.getItem(caBabyStartKey(card))); } catch { return null; }
   const inside = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
@@ -18,26 +21,26 @@ function caBabyStart(card) {
   return valid ? raw : null;
 }
 
-function caBabyBatterySensor(card) {
+export function caBabyBatterySensor(card) {
   try {
     return caNightSettings(JSON.parse(localStorage.getItem(`chatassistant_babyphone_${card._stationId}_night`))).batterySensor;
   } catch { return ''; }
 }
 
-function caBabyReceivers(start) {
+export function caBabyReceivers(start) {
   return new Set(start.detect.flatMap(id => start.profiles[id]?.targets ?? start.targets));
 }
 
 // Safari has no battery API. Only the open iOS app keeps its own sensors current,
 // and nothing links this browser to one of them, so the user has to pick it.
-function caAppBatteries(hass) {
+export function caAppBatteries(hass) {
   if (globalThis.navigator?.getBattery || !window.webkit?.messageHandlers?.externalBus) return [];
   return Object.keys(hass?.states || {}).filter(id => id.startsWith('sensor.') &&
     hass.entities?.[id]?.platform === 'mobile_app' &&
     hass.states[id].attributes?.device_class === 'battery').sort();
 }
 
-async function caBattery(hass, sensor) {
+export async function caBattery(hass, sensor) {
   if (globalThis.navigator?.getBattery) {
     try {
       const { level, charging } = await navigator.getBattery();

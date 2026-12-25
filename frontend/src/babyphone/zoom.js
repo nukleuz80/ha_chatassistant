@@ -1,9 +1,14 @@
+import { caDownload } from '../core/chat-format.js';
+import { caLocale, caT } from '../core/i18n.js';
+import { caBase64ToBlob } from '../ui/bytes.js';
+import { caDialog, caToast } from '../ui/dialogs.js';
+
 // Zoom, pan and photo for the live picture on the parent device. It only moves
 // the picture inside its frame; sound and connection stay untouched.
 const CA_ZOOM_MAX = 5;
 const CA_ZOOM_TAP = 2.5;
 
-function caBabyZoomHtml() {
+export function caBabyZoomHtml() {
   const button = (name, icon, label, hidden = '') =>
     `<button type="button" data-zoom="${name}" title="${label}" aria-label="${label}"${hidden}><ha-icon icon="mdi:${icon}" aria-hidden="true"></ha-icon></button>`;
   return `<div class="baby-media-tools baby-zoom">
@@ -14,7 +19,7 @@ function caBabyZoomHtml() {
   </div>`;
 }
 
-class CaBabyZoom {
+export class CaBabyZoom {
   constructor(dialog, resume) {
     this.dialog = dialog;
     this.resume = resume;

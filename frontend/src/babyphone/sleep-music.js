@@ -1,3 +1,7 @@
+import { CA_SLEEP_SONGS, caSleepSongs } from './night-settings.js';
+import { caAudioItem, caMusicAssistant, caSleepPlayer } from './own-media.js';
+import { caT } from '../core/i18n.js';
+
 // Render one seamless loop. No per-note timers or network resources.
 function caSleepBuffer(ctx, sound) {
   const rate = 16000;
@@ -33,7 +37,7 @@ function caSleepBuffer(ctx, sound) {
   return buffer;
 }
 
-function caEchoEnabled(track) {
+export function caEchoEnabled(track) {
   return [true, 'all'].includes(track?.getSettings?.().echoCancellation);
 }
 
@@ -42,7 +46,7 @@ function caEchoEnabled(track) {
 // stop scheduled on that clock never happens.
 const CA_AUDIO_CLOCK_MS = 1500;
 
-class CaSleepMusic {
+export class CaSleepMusic {
   constructor(session, settings, update) {
     this.session = session;
     this.settings = settings;
@@ -288,7 +292,7 @@ class CaSleepMusic {
   }
 }
 
-class CaSleepSpeaker {
+export class CaSleepSpeaker {
   constructor(session, settings, update) {
     this.card = session.card;
     this.token = session.token;
