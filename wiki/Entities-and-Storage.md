@@ -37,6 +37,7 @@ call sensors directly. You can leave the page open without refreshing it.
 | `binary_sensor.chatassistant_hub_call_ringing`<br>`binary_sensor.chatassistant_hub_anruf_klingelt` | – | `on` while any station is ringing. Attribute: `ringing_stations`. |
 | `binary_sensor.chatassistant_hub_landline_connected`<br>`binary_sensor.chatassistant_hub_festnetz_verbunden` | `connectivity` | `on` when the phone app is connected and at least one SIP line is registered (`unavailable` when landline is disabled). Attributes: `app_connected`, `registered`, `fritz_reachable`, `fritz_error`, `lines`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`. |
 | `binary_sensor.chatassistant_hub_<name>_online` | `connectivity` | One per HA friend; checked every 5 min. Attributes: `last_seen`, `last_talked`, `in_call`, `shared`. **Personal friends start disabled** and can be enabled under *Settings → Entities*. Room friends have no online sensor. |
+| `binary_sensor.<friend>_<name>`<br>`sensor.<friend>_<name>` | as in the other home | [Shared sensors](Friends-and-Remote-Connections#share-sensors-with-a-friends-home) of a friend, one device per friend. `unavailable` if nothing arrives for 15 minutes. |
 | `binary_sensor.chatassistant_hub_baby_monitor_active`<br>`binary_sensor.chatassistant_hub_babyphone_aktiv` | `running` | Disabled by default. `on` while at least one [baby monitor](Baby-Monitor) is listening. With the baby monitor app as the source: `listening`, `stream_error`. |
 | `binary_sensor.chatassistant_hub_baby_monitor_detected_noise`<br>`binary_sensor.chatassistant_hub_babyphone_hat_ein_gerausch_erkannt` | `sound` | Disabled by default. `on` when a sound is detected. Attribute: `source`. |
 | `binary_sensor.chatassistant_hub_baby_detected`<br>`binary_sensor.chatassistant_hub_baby_erkannt` | `sound` | Crying detected, then `on` for about 5 seconds. Attributes of all sound sensors: `source`, `score`, `duration`. [Choose sounds](Baby-Monitor#choose-sounds) |
@@ -75,6 +76,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 ### Protected Store Files under `/config/.storage/`
 
 * `chatassistant.friends` – Friends (including 256-bit secrets) & saved room friends
+* `chatassistant.shared_entities` – Names and types of sensors shared by friends and the end date, without values
 * `chatassistant.quiet` – Known local stations & active quiet timers
 * `chatassistant.call_log` – Household call log (max 10,000 records, default 90 days retention)
 * `chatassistant.call_transcripts` – Index of saved call transcripts

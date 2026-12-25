@@ -41,6 +41,7 @@ ChatAssistant implements **Privacy by Design** and **Privacy by Default**:
 | :--- | :--- | :--- | :--- |
 | **Local Intercom & House Conference** | Station ID, device name, optional user name, state (`idle`/`dnd`/`ringing`/`connected`), WebRTC SDP/ICE, encrypted 1:1 chat/media | Real-time household communication | Art. 6(1)(b)/(f) (household communication) and Art. 6(1)(a) (consent for camera/mic) |
 | **Friends (HA ↔ HA)** | Friend display name, encrypted target URL, 256-bit secret, `last_talked`, optional reachability status | Encrypted signaling between two authorized HA instances | Art. 6(1)(a) (consent via invite exchange) |
+| **Shared sensors (optional, off by default)** | Display name, state, unit, device class, type of measurement and end date of the individually selected sensors, plus a random-looking identifier. No entity IDs, areas, locations or history | View in the home of a shared friend, visible to all users there | Art. 6(1)(a) (selection by the administrator) |
 | **Room Code** | Temporary room/peer ID, WebRTC SDP/ICE | Remote calls without exchanging HA URLs with the other person or opening router ports | Art. 6(1)(a) (active participation in room) |
 | **Visitor Snapshots** | JPEG still image from video stream | Recording answered/missed doorbell visitors | Art. 6(1)(f) (legitimate home security interest) or Art. 6(1)(a) |
 | **Doorbell live overlay** | Ring timestamp plus existing Home Assistant camera/image states requested by connected stations | Immediate local viewing and optional confirmed unlock | Art. 6(1)(f) (legitimate security interest) / (a); no new audio/video archive is created |
@@ -83,6 +84,7 @@ Depending on configuration, the following external services may be involved:
 | Dataset | Storage Location | Limits / Retention | Access Scope |
 | :--- | :--- | :--- | :--- |
 | **Friends & Invites** | `.storage/chatassistant.friends` + `.storage/chatassistant.privacy_key` | Max. 100 friends; URLs encrypted at rest (`enc:v1:…`); invites expire after 24 h | Personal friends: owner only; shared: household (no URL/secret exposed) |
+| **Sensors shared by friends** | `.storage/chatassistant.shared_entities` | Names, types and end date until sharing ends, no values. Recorded values follow the retention of the recorder | All household users (as entities) |
 | **Visitor Snapshots** | `/config/chatassistant/snapshots/` | Max. 50 files; outside `/www/`, auth-protected | Authenticated HA users (deletable by admin) |
 | **Call Transcripts** | `/config/chatassistant/transcripts/` + `.storage/chatassistant.call_transcripts` | Max. 200 files, 30 days by default. The index may contain Brainstorm suggestions. | Participating users or stations and administrators |
 | **Your keywords for a transcript** | Only in the author's browser or app, not in Home Assistant | Max. 1,000 characters per transcript. Removed with the transcript, for users no longer signed in after 30 days when transcripts next load. | The Home Assistant user who wrote them, on this device |

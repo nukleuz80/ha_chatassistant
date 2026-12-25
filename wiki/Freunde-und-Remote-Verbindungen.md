@@ -60,6 +60,27 @@ Kritische Meldungen klingeln auch bei Stummschalter, Fokus und in der Ruhezeit. 
 
 > ⚠️ Das Großeltern-Netz ersetzt keinen Notruf und keine zugelassene Alarmanlage. Schlägt die Zustellung fehl, erscheint nur im sendenden Haushalt ein Hinweis. Es gibt keinen zweiten Versuch.
 
+### Sensoren mit einem befreundeten Haus teilen
+
+Ein Haus zeigt einem befreundeten Haus einzelne Sensoren, nur zum Ansehen. Das hilft, bei den Großeltern nach dem Rechten zu sehen, oder dem Nachbarn als Urlaubsvertretung.
+
+1. Verbindet beide Haushalte als gemeinsame Freunde.
+2. Wähle unter **Konfigurieren → 🏠 Hausfunk & Karte → 🏡 Sensoren mit befreundetem Haus teilen** den Freund und die Sensoren aus.
+3. Lege bei Bedarf mit **Freigeben bis** den letzten Tag fest und speichere.
+
+Im anderen Haus erscheint ein Gerät mit dem Namen, unter dem der Freund dort gespeichert ist. Die Sensoren lassen sich dort in Dashboards und Automationen nutzen. Zum Beenden die Auswahl leeren und speichern, dann verschwinden sie wieder.
+
+* **Möglich sind** Melder (an/aus) und Sensoren mit einem Zahlenwert, höchstens 50 je Freund. Texte, Bilder und Standorte werden nie übertragen, Sensoren eines Freundes nicht weitergereicht.
+* **Tempo:** Melder kommen nach wenigen Sekunden an, Messwerte höchstens einmal pro Minute. Ein Melder, der nur wenige Sekunden an ist, kann dabei verloren gehen.
+* **Erreichbarkeit:** Das empfangende Haus muss von außen erreichbar sein. Kommt 15 Minuten lang nichts an, sind die Sensoren dort nicht verfügbar.
+* **Sprachassistent:** Geteilte Sensoren sind im anderen Haus zunächst nicht für Assist, Alexa und Google freigegeben. Ein Admin kann sie dort einzeln freigeben.
+* **Sichtbarkeit:** Alle Benutzer im anderen Haus können die Sensoren sehen. Auch Fenster und Bewegung verraten, ob jemand zu Hause ist. Bereits aufgezeichnete Werte bleiben dort im Verlauf.
+* **Nichts empfangen:** Deaktiviere das Gerät des Freundes unter *Einstellungen → Geräte*.
+
+Steht im Formular bei **Stand**, dass das andere Haus ein Update braucht, muss dort zuerst ChatAssistant aktualisiert werden.
+
+> ⚠️ Das ist kein Alarmsystem. Fällt dort Strom oder Internet aus, zeigt sich das erst nach bis zu 15 Minuten. Mach Türen, Heizung oder Alarme nie allein von den Werten eines anderen Hauses abhängig.
+
 ### Sicherheit bei Freunden
 
 * Jede Freundschaft erhält beim Einlösen über HTTPS ein **eigenes, zufälliges 256-Bit-Geheimnis** (der Einladungscode enthält nur den Einmal-Schlüssel).

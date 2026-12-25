@@ -413,7 +413,15 @@
     "dialog_face": "Camera recognizes",
     "dialog_and": "and",
     "dialog_welcome": "Hello {name}, I will let them know.",
-    "dialog_welcome_away": "Hello {name}."
+    "dialog_welcome_away": "Hello {name}.",
+    "share_status_none": "nothing shared yet",
+    "share_status_waiting": "not sent yet",
+    "share_status_ok": "arriving at the friend",
+    "share_status_unreachable": "the friend's home cannot be reached at the moment",
+    "share_status_outdated": "the friend's home needs an update of ChatAssistant",
+    "share_status_not_shared": "the friend has saved you as a personal contact, they have to share it with their household first",
+    "share_status_refused": "the friend no longer knows this home, please connect again",
+    "share_status_ended": "ended"
   },
   "config": {
     "step": {
@@ -582,6 +590,7 @@
           "screen_share": "🖥️ Screen sharing",
           "babyphone": "👶 Baby monitor (experimental)",
           "family_alerts": "🛟 Grandparents network (beta)",
+          "share_entities": "🏡 Share sensors with a friend's home",
           "cameras": "📷 Cameras",
           "tablet_wake": "🖼️ Wake wall tablets (Browser Mod)",
           "init": "↩ Back"
@@ -655,6 +664,27 @@
           "loud": "On by default. Incoming help and smoke alerts bypass quiet hours. If you select no phones and leave Echo announcements off, only the HA notification appears.",
           "phones": "🌍 Leaves your home. Apple or Google may process the alert type, local receipt time and household name. You can hide the name under Privacy. Allow critical alerts on iPhone and check the alarm_stream channel on Android.",
           "announce": "🌍 Leaves your home. Alexa announces the alert type without a name on the devices selected under Announcements & names. Off by default."
+        }
+      },
+      "share_entities": {
+        "title": "Share sensors with a friend's home",
+        "description": "Choose a friend of the household with their own Home Assistant. Friends saved only for one person are not listed. Set up the friendship on the card first if the list is empty.",
+        "data": {
+          "friend": "Shared HA friend",
+          "back": "↩ Back"
+        }
+      },
+      "share_entities_select": {
+        "title": "Share with {friend}",
+        "description": "🌍 Leaves your home. The chosen sensors appear in the home of {friend} as one device, view only. Everyone there can see them, and windows or motion also reveal whether someone is at home. Values already recorded there stay in the history when sharing ends.\n\nThis is not an alarm system: without power or internet, the values become unavailable only after up to 15 minutes.\n\nSaving reloads ChatAssistant and ends running calls.\n\nStatus: {status}",
+        "data": {
+          "entities": "Sensors",
+          "until": "Share until",
+          "back": "↩ Back"
+        },
+        "data_description": {
+          "entities": "On/off sensors and sensors with a number, at most {max}. Leave empty to stop sharing.",
+          "until": "Up to and including this day. Leave empty for no end."
         }
       },
       "babyphone": {
@@ -1565,6 +1595,9 @@
       "camera_stream_name": "Enter a local go2rtc stream name, for example entrance_hd.",
       "family_friend_required": "Select a shared Home Assistant friend.",
       "family_sensor_required": "Select at least one binary sensor to send alerts.",
+      "share_not_possible": "These cannot be shared, because they contain text or come from a friend: {refused}",
+      "share_too_many": "Choose at most {max} sensors.",
+      "share_until_past": "This day is in the past.",
       "family_duplicate": "Select different sensors for help and smoke.",
       "babyphone_sensor_required": "Select an audio binary sensor.",
       "camera_entity_invalid": "Select a camera entity.",

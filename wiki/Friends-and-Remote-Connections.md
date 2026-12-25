@@ -60,6 +60,27 @@ Critical alerts ring even with the silent switch, a Focus or quiet hours. On an 
 
 > ⚠️ The grandparents network does not replace emergency services or a certified alarm system. If delivery fails, only the sending household sees a notice. There is no second attempt.
 
+### Share sensors with a friend's home
+
+One home shows selected sensors to a befriended home, view only. Use it to check that all is well at the grandparents', or let a neighbor look after your home while you are on holiday.
+
+1. Connect both households as shared friends.
+2. Under **Configure → 🏠 Intercom & card → 🏡 Share sensors with a friend's home**, choose the friend and the sensors.
+3. If you like, set the last day with **Share until**, then save.
+
+The other home gets one device with the name under which the friend is saved there. The sensors can be used in dashboards and automations. To stop, clear the selection and save. They then disappear again.
+
+* **Possible are** on/off sensors and sensors with a number, at most 50 per friend. Text, images and locations are never transmitted, and a friend's sensors are not passed on.
+* **Speed:** On/off sensors arrive within a few seconds, measurements at most once a minute. A sensor that is on for only a few seconds can be missed.
+* **Reachability:** The receiving home must be reachable from outside. If nothing arrives for 15 minutes, the sensors become unavailable there.
+* **Voice assistants:** Shared sensors are not exposed to Assist, Alexa and Google in the other home at first. An administrator there can expose them one by one.
+* **Visibility:** Every user in the other home can see the sensors. Windows and motion also reveal whether someone is at home. Values already recorded stay in the history there.
+* **Receive nothing:** Disable the friend's device under *Settings → Devices*.
+
+If **Status** in the form says that the other home needs an update, ChatAssistant has to be updated there first.
+
+> ⚠️ This is not an alarm system. If power or internet fails there, it only shows after up to 15 minutes. Never let doors, heating or alarms depend only on values from another home.
+
 ### Security
 
 * Every friendship generates its **own random 256-bit secret**, exchanged over HTTPS during code redemption (the invite code itself only carries a one-time key).

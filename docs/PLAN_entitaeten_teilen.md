@@ -1,6 +1,6 @@
 # Konzept: Entitäten mit einem befreundeten Haus teilen
 
-Stand 25.12.2026 · Ideen von Jan (Brainstorm 50da83cc, Urlaubsvertretung vom 25.12.) · Ziel: 1.2.0 · noch kein Code
+Stand 25.12.2026 · Ideen von Jan (Brainstorm 50da83cc, Urlaubsvertretung vom 25.12.) · Ziel: 1.2.0 · am 25.12. freigegeben
 
 **Kurz:** Ein Haus gibt einem befreundeten Haus einzelne Messwerte und Melder frei. Dort erscheinen sie als ein Gerät mit dem Namen des Freundes. 1.2.0 kann nur ansehen, nicht steuern. Am Anfang ist nichts freigegeben.
 
@@ -97,7 +97,9 @@ Wer nichts empfangen will, deaktiviert das Gerät in Home Assistant. Dafür brau
 - **Speicherort:** Die Auswahl gehört in die Optionen, nicht in den Freundesspeicher. Ältere Versionen verwerfen Freunde mit einem unbekannten Feld, ein Zurückgehen auf 1.1 könnte also Freunde kosten.
 - **Nachteil:** Speichern lädt die Integration neu, wie bei den anderen Optionen. Laufende Gespräche enden dabei.
 
-## 8. Entscheidungen für Jan
+## 8. Entscheidungen
+
+Jan hat am 25.12.2026 alle drei Empfehlungen angenommen.
 
 1. **Erscheinen die Entitäten beim Freund ohne Rückfrage?** Empfehlung: ja, sofort und eingeschaltet. Alternative: Der Empfänger bestätigt einmal je Freund, das ist sicherer, aber ein Schritt mehr.
 2. **„Freigeben bis“ schon in 1.2.0?** Empfehlung: ja, ein optionales Datum je Freund.

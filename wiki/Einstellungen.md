@@ -14,7 +14,7 @@ Unter **Erweitert** findest du die Mitschrift des klassischen KI-Assistenten, de
 
 | Hauptmenü | Seiten und Schritt-IDs |
 | --- | --- |
-| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 👶 Babyphone (experimentell) (`babyphone`) · 🛟 Großeltern-Netz (Beta) (`family_alerts`) · 📷 Kameras (`cameras`) · 🖼️ Wandtablets aufwecken (Browser Mod) (`tablet_wake`, nur mit Browser Mod) |
+| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 👶 Babyphone (experimentell) (`babyphone`) · 🛟 Großeltern-Netz (Beta) (`family_alerts`) · 🏡 Sensoren mit befreundetem Haus teilen (`share_entities`) · 📷 Kameras (`cameras`) · 🖼️ Wandtablets aufwecken (Browser Mod) (`tablet_wake`, nur mit Browser Mod) |
 | 🔔 Benachrichtigungen & Ansagen | 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`) · 📢 Ansagen auf Echo & Benutzernamen (`announce`) · 🔊 Vorlesen (Stimme & Lautsprecher) (`read_aloud`) |
 | 🚪 Türassistent | 🔔 Klingeln, Betriebsart und autonomer Dialog (`doorbell`) · 🤖 Klassischer KI-Assistent an der Station (`door_assistant`) · 💬 Eigener autonomer Gesprächsablauf (`door_dialog`) |
 | 💬 Messenger | ✈️ Telegram (eigenes Konto) (`telegram`) · 🟢 WhatsApp (gekoppeltes Gerät) (`whatsapp`) · 💬 Signal (neue Nummer oder gekoppeltes Gerät) (`signal`) · 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`) · 🎮 Discord (eigener Bot) (`discord`) · 🧒 Kinder-Messenger (`child_messenger`) · ⌚ Xplora-Freigaben (`xplora_access`) |
@@ -133,6 +133,16 @@ Für einen Alarm müssen standardmäßig zwei getrennte Sekunden innerhalb der l
 | **Audio-Binärsensor** (`sensor`) | Keiner | Wähle für beide Modi einen `binary_sensor` für das gewünschte Geräusch. Die Auswahl gilt für alle Babyphones. |
 
 Im eigenständigen Modus bleiben bei Verbindungsabbruch nur die Alarmwege aktiv. Es gibt dann keinen Videostream. Die erneute Anmeldung der Kamerastation, ein [Dienststopp](Dienste-und-Ereignisse#chatassistantbabyphone) oder das Neuladen beendet diese Alarmbereitschaft. Meldungen und das Attribut `source` des optionalen Geräuschsensors zeigen den Auslöser während des Alarms an (`yamnet`, `level` oder `frigate`).
+
+### 🏡 Sensoren mit befreundetem Haus teilen (`share_entities`)
+
+[Einrichtung und Grenzen](Freunde-und-Remote-Verbindungen#sensoren-mit-einem-befreundeten-haus-teilen)
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Gemeinsamer HA-Freund** (`friend`) | Keiner | Das Haus, das die Sensoren sieht. Bei nur einem gemeinsamen Freund entfällt die Frage. |
+| **Sensoren** (`entities`) | Keine | 🌍 Verlässt dein Zuhause. Höchstens 50 Melder und Sensoren mit Zahlenwert. Leer beendet die Freigabe. |
+| **Freigeben bis** (`until`) | Unbegrenzt | Letzter Tag der Freigabe. Danach verschwinden die Sensoren im anderen Haus. |
 
 ### 🛟 Großeltern-Netz (Beta) (`family_alerts`)
 

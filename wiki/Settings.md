@@ -14,7 +14,7 @@ Expand **Advanced** for classic AI assistant transcripts, the conference announc
 
 | Main menu | Pages and step IDs |
 | --- | --- |
-| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 📷 Cameras (`cameras`) · 🖼️ Wake wall tablets (Browser Mod) (`tablet_wake`, only with Browser Mod) |
+| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 🏡 Share sensors with a friend's home (`share_entities`) · 📷 Cameras (`cameras`) · 🖼️ Wake wall tablets (Browser Mod) (`tablet_wake`, only with Browser Mod) |
 | 🔔 Notifications & announcements | 📱 Push to phones (with reply buttons) (`push`) · 📢 Echo announcements & user names (`announce`) · 🔊 Read aloud (voice & speakers) (`read_aloud`) |
 | 🚪 Door assistant | 🔔 Doorbells, operating mode and autonomous dialogue (`doorbell`) · 🤖 Classic AI assistant at the station (`door_assistant`) · 💬 Custom autonomous conversation (`door_dialog`) |
 | 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · 🧒 Child messenger (`child_messenger`) · ⌚ Xplora sharing (`xplora_access`) |
@@ -133,6 +133,16 @@ By default, two non-overlapping seconds in the last three must reach the thresho
 | **Audio binary sensor** (`sensor`) | None | Both modes require a `binary_sensor` for the desired sound. The setting applies to all baby monitors. |
 
 In independent mode, only alert routes stay active when the camera disconnects. The video stream ends. Registering the camera station again, [stopping via the action](Services-and-Events#chatassistantbabyphone) or reloading the integration disarms those routes. Notifications and the optional noise sensor's `source` attribute identify the trigger during an alert (`yamnet`, `level` or `frigate`).
+
+### 🏡 Share sensors with a friend's home (`share_entities`)
+
+[Setup and limits](Friends-and-Remote-Connections#share-sensors-with-a-friends-home)
+
+| Field | Default | Effect and requirements |
+| --- | --- | --- |
+| **Shared HA friend** (`friend`) | None | The home that sees the sensors. With only one shared friend, this question is skipped. |
+| **Sensors** (`entities`) | None | 🌍 Leaves your home. At most 50 on/off sensors and sensors with a number. Empty stops sharing. |
+| **Share until** (`until`) | No end | Last day of sharing. After that, the sensors disappear in the other home. |
 
 ### 🛟 Grandparents network (beta) (`family_alerts`)
 

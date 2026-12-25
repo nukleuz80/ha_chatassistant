@@ -32,6 +32,7 @@ from .entity import ChatAssistantEntity
 from .messenger import MessengerHub
 from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
+from .shared_entity import SharedSensor, async_setup_shared
 
 PARALLEL_UPDATES = 0
 
@@ -81,6 +82,7 @@ async def async_setup_entry(
             registry.async_remove(entity_id)
 
     async_add_entities(entities)
+    async_setup_shared(hass, entry, async_add_entities, "sensor", SharedSensor)
 
 
 class ChatAssistantBaseSensor(ChatAssistantEntity, SensorEntity):

@@ -413,7 +413,15 @@
     "dialog_face": "Kamera erkennt",
     "dialog_and": "und",
     "dialog_welcome": "Hallo {name}, ich sage Bescheid.",
-    "dialog_welcome_away": "Hallo {name}."
+    "dialog_welcome_away": "Hallo {name}.",
+    "share_status_none": "noch nichts geteilt",
+    "share_status_waiting": "noch nicht gesendet",
+    "share_status_ok": "kommt beim Freund an",
+    "share_status_unreachable": "das andere Haus ist gerade nicht erreichbar",
+    "share_status_outdated": "das andere Haus braucht ein Update von ChatAssistant",
+    "share_status_not_shared": "der Freund hat euch nur persönlich gespeichert, er muss den Kontakt erst mit seinem Haushalt teilen",
+    "share_status_refused": "das andere Haus kennt dieses hier nicht mehr, bitte neu verbinden",
+    "share_status_ended": "beendet"
   },
   "config": {
     "step": {
@@ -582,6 +590,7 @@
           "screen_share": "🖥️ Bildschirmfreigabe",
           "babyphone": "👶 Babyphone (experimentell)",
           "family_alerts": "🛟 Großeltern-Netz (Beta)",
+          "share_entities": "🏡 Sensoren mit befreundetem Haus teilen",
           "cameras": "📷 Kameras",
           "tablet_wake": "🖼️ Wandtablets aufwecken (Browser Mod)",
           "init": "↩ Zurück"
@@ -655,6 +664,27 @@
           "loud": "Standardmäßig an. Eingehende Hilfe- und Rauchmeldungen umgehen die Ruhezeit. Ohne ausgewählte Handys oder aktivierte Echo-Ansage bleibt es bei der HA-Benachrichtigung.",
           "phones": "🌍 Verlässt das Haus. Alarmart, Empfangszeit und Haushaltsname können über Apple oder Google laufen. Unter Datenschutz kannst du den Namen ausblenden. Erlaube kritische Mitteilungen auf dem iPhone und prüfe auf Android den Kanal alarm_stream.",
           "announce": "🌍 Verlässt das Haus. Alexa spricht die Alarmart ohne Namen auf den unter „Ansagen auf Echo & Benutzernamen“ gewählten Geräten. Standardmäßig aus."
+        }
+      },
+      "share_entities": {
+        "title": "Sensoren mit befreundetem Haus teilen",
+        "description": "Wähle einen gemeinsamen Freund des Haushalts mit eigenem Home Assistant. Freunde, die nur für eine Person gespeichert sind, stehen hier nicht. Ist die Liste leer, richte zuerst in der Karte die Freundschaft ein.",
+        "data": {
+          "friend": "Gemeinsamer HA-Freund",
+          "back": "↩ Zurück"
+        }
+      },
+      "share_entities_select": {
+        "title": "Mit {friend} teilen",
+        "description": "🌍 Verlässt dein Zuhause. Die ausgewählten Sensoren erscheinen im Haus von {friend} als ein Gerät, nur zum Ansehen. Alle dort können sie sehen, und auch Fenster oder Bewegung verraten, ob jemand zu Hause ist. Schon aufgezeichnete Werte bleiben dort im Verlauf, wenn die Freigabe endet.\n\nDas ist kein Alarmsystem: Ohne Strom oder Internet gelten die Werte erst nach bis zu 15 Minuten als nicht verfügbar.\n\nSpeichern lädt ChatAssistant neu und beendet laufende Gespräche.\n\nStand: {status}",
+        "data": {
+          "entities": "Sensoren",
+          "until": "Freigeben bis",
+          "back": "↩ Zurück"
+        },
+        "data_description": {
+          "entities": "Melder (an/aus) und Sensoren mit einem Zahlenwert, höchstens {max}. Leer lassen, um die Freigabe zu beenden.",
+          "until": "Bis einschließlich dieses Tages. Leer lassen für unbegrenzt."
         }
       },
       "babyphone": {
@@ -1565,6 +1595,9 @@
       "camera_stream_name": "Gib einen lokalen go2rtc-Streamnamen ein, zum Beispiel eingang_hd.",
       "family_friend_required": "Wähle einen gemeinsamen Home-Assistant-Freund.",
       "family_sensor_required": "Wähle mindestens einen Binärsensor zum Senden.",
+      "share_not_possible": "Nicht teilbar, weil sie Text enthalten oder selbst von einem Freund kommen: {refused}",
+      "share_too_many": "Wähle höchstens {max} Sensoren.",
+      "share_until_past": "Dieser Tag liegt in der Vergangenheit.",
       "family_duplicate": "Wähle unterschiedliche Sensoren für Hilfe und Rauch.",
       "babyphone_sensor_required": "Wähle einen Audio-Binärsensor.",
       "camera_entity_invalid": "Wähle eine Kamera-Entität aus.",
