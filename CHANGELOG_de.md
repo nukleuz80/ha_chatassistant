@@ -5,6 +5,25 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.5] - 2026-12-25
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Status in WhatsApp und Telegram:** Sieh dir Statusmeldungen und Stories an, veröffentliche eigene und lösche sie wieder. Vor dem Veröffentlichen fragt die Karte nach. Telegram braucht dafür ein Foto.
+- **Eingehende Messenger-Anrufe:** Die Karte zeigt Anrufe aus WhatsApp, Telegram und Signal an. In WhatsApp und Telegram kannst du sie ablehnen, annehmen kannst du sie nur am Handy. Für Automationen gibt es das Ereignis `chatassistant_messenger_call`.
+- **Ablaufzeit für Nachrichten** in Telegram und Signal, einstellbar in der Chat-Info. Bei Signal lässt sie sich nur in der Signal-App wieder ausschalten.
+- **Einmal ansehen** für Fotos und Videos in Signal und in Telegram-Direktchats.
+- **Kanäle** haben in der Chatliste einen eigenen Filter.
+- **Namen und Begriffe für die KI:** Trage unter **Konfigurieren → KI & Mitschrift → KI-Assistent** Wörter ein, die oft falsch verstanden werden. Die KI schreibt sie in Zusammenfassungen, Protokoll-Auswertungen, Brainstorm-Vorschlägen und im Wochenrückblick richtig. Die gespeicherte Mitschrift bleibt unverändert. Bei einer Cloud-KI geht die Liste bei jeder Auswertung an den Anbieter.
+- **Systemcheck:** Unter **Einstellungen → Gerät** prüft ChatAssistant Kamera, Verbindung und Freigaben dieses Geräts und schlägt vor, was hilft. Die Messwerte bleiben im Browser, von selbst ändert sich nichts.
+- **Sparsames Kamerabild** für schwache Geräte und langsame Leitungen: 640 × 360 mit 15 Bildern pro Sekunde. Ab Werk aus.
+
+### 🐛 Behoben
+- **WhatsApp:** Ablaufzeit und „Einmal ansehen“ werden nicht mehr angeboten, weil das WhatsApp-Gateway beides nicht kann. Den eigenen Mitglieds-Tag in Gruppen kannst du jetzt setzen.
+
+---
+
 ## [1.1.0-rc.4] - 2026-12-25
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

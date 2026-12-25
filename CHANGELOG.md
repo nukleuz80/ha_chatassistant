@@ -5,6 +5,25 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.5] - 2026-12-25
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Status in WhatsApp and Telegram:** View status updates and stories, publish your own and delete them again. The card asks before publishing. Telegram needs a photo for this.
+- **Incoming messenger calls:** The card shows calls from WhatsApp, Telegram and Signal. You can reject them in WhatsApp and Telegram, but only answer them on your phone. Automations can use the event `chatassistant_messenger_call`.
+- **Disappearing messages** in Telegram and Signal, set in the chat info. For Signal, you can only turn them off again in the Signal app.
+- **View once** for photos and videos in Signal and in Telegram direct chats.
+- **Channels** have their own filter in the chat list.
+- **Names and terms for the AI:** Under **Configure → AI & transcription → AI assistant**, enter words that are often misheard. The AI spells them correctly in summaries, transcript evaluations, Brainstorm suggestions and the weekly review. The saved transcript stays unchanged. With a cloud AI, the list goes to the provider with every evaluation.
+- **System check:** Under **Settings → Device**, ChatAssistant checks this device's camera, connection and permissions and suggests what helps. Measurements stay in the browser, and nothing changes by itself.
+- **Economical camera picture** for weak devices and slow connections: 640 × 360 at 15 frames per second. Off by default.
+
+### 🐛 Fixed
+- **WhatsApp:** Disappearing messages and "View once" are no longer offered because the WhatsApp gateway supports neither. You can now set your own member tag in groups.
+
+---
+
 ## [1.1.0-rc.4] - 2026-12-25
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
