@@ -16,6 +16,7 @@ export const TEXTS = {
     own: 'Klingeltaste dieser Kamera, automatisch gefunden',
     other: 'Anderer Knopf', otherHint: 'Funktaster, Sensor oder Taste aus Home Assistant',
     cardOnly: 'Nur Knopf in der Karte', cardOnlyHint: 'Wenn es an der Tür keine Taste gibt',
+    kind: 'Klingelt bei', anyKind: 'Jeder Ereignisart', kindHint: 'Diese Taste meldet mehrere Ereignisarten. Wähle die, bei der es klingeln soll.',
     remotes: 'Fernbedienungen ohne eigene Entität klingeln über eine Automation, die eine Helfer-Taste drückt.',
     openAsk: 'Soll sich die Tür öffnen lassen?', openHint: 'Das kannst du auch später in den Integrationsoptionen festlegen.',
     lock: 'Schloss aus Home Assistant', script: 'Skript', scriptHint: 'Zum Beispiel für einen Türsummer',
@@ -42,6 +43,7 @@ export const TEXTS = {
     own: 'Doorbell button of this camera, found automatically',
     other: 'Another button', otherHint: 'Wireless button, sensor or button from Home Assistant',
     cardOnly: 'Only a button in the card', cardOnlyHint: 'If there is no button at the door',
+    kind: 'Rings on', anyKind: 'Every kind of event', kindHint: 'This button reports several kinds of events. Choose the one that should ring.',
     remotes: 'Remotes without an entity of their own ring through an automation that presses a helper button.',
     openAsk: 'Should the door be opened from here?', openHint: 'You can also set this later in the integration options.',
     lock: 'Lock from Home Assistant', script: 'Script', scriptHint: 'For example for a door buzzer',
@@ -155,6 +157,7 @@ export function payload(state) {
   if (!state.all && !state.stations.length) return null;
   return {
     name, camera_entity: state.camera, trigger_entity: trigger,
+    ...(trigger.startsWith('event.') && { event_type: state.eventType }),
     card_button: state.ring === CARD || state.cardButton,
     opener, lock_action: opener.startsWith('lock.') && state.pull ? 'open' : 'unlock',
     stations: state.all ? [] : state.stations,
@@ -201,12 +204,15 @@ export async function openSetup({ hass, german, toast }) {
   }
 
   const state = {
-    camera: '', ring: CARD, otherTrigger: '', opener: '', script: '', pull: false,
+    camera: '', ring: CARD, otherTrigger: '', eventType: '', opener: '', script: '', pull: false,
     name: '', all: true, stations: [], cardButton: false,
   };
   const nameOf = (list, id) => list.find((item) => item.entity_id === id)?.name || id;
+  const triggerOf = (id) => options.triggers.find((item) => item.entity_id === id);
+  const suggestKind = (id) => { state.eventType = triggerOf(id)?.event_type || ''; };
   const pickCamera = (camera) => {
     Object.assign(state, { camera: camera.entity_id, ring: camera.trigger || OTHER, otherTrigger: '', name: camera.name });
+    suggestKind(camera.trigger);
   };
   pickCamera(options.cameras[0]);
   let step = 0;
@@ -255,13 +261,31 @@ export async function openSetup({ hass, german, toast }) {
 
     () => {
       const camera = options.cameras.find((item) => item.entity_id === state.camera);
-      const pick = (value) => () => { state.ring = value; draw(value); };
+      const trigger = () => (state.ring === OTHER ? state.otherTrigger : state.ring);
+      const pick = (value) => () => { state.ring = value; suggestKind(trigger()); draw(value); };
+      const kinds = el('div');
+      const drawKinds = () => {
+        const { entity_id: id, event_types: types = [] } = triggerOf(trigger()) || {};
+        const label = (type) => hass().formatEntityAttributeValue?.(hass().states?.[id], 'event_type', type) || type;
+        kinds.hidden = types.length < 2;
+        kinds.replaceChildren(...(kinds.hidden ? [] : [el('label', { className: 'field' }, el('small', { textContent: t.kind }),
+          el('select', { onchange() { state.eventType = this.value; } },
+            types.map((type) => el('option', { value: type, textContent: label(type), selected: type === state.eventType })),
+            el('option', { value: '', textContent: t.anyKind, selected: !state.eventType }))),
+        el('p', { className: 'hint', textContent: t.kindHint })]));
+      };
+      drawKinds();
       return [...heading(t.ringAsk, camera.trigger ? t.ringHint : ''), el('div', { className: 'options', role: 'radiogroup', 'aria-label': t.ringAsk },
         camera.trigger ? option('ring', state.ring === camera.trigger, nameOf(options.triggers, camera.trigger), t.own, pick(camera.trigger)) : null,
         option('ring', state.ring === OTHER, t.other, t.otherHint, pick(OTHER)),
         option('ring', state.ring === CARD, t.cardOnly, t.cardOnlyHint, pick(CARD))),
-      state.ring === OTHER ? picker(options.triggers, state.otherTrigger, (value) => { state.otherTrigger = value; }) : null,
-      el('p', { className: 'note hint', textContent: t.remotes })];
+      state.ring === OTHER ? picker(options.triggers, state.otherTrigger, (value) => {
+        if (value === state.otherTrigger) return;
+        state.otherTrigger = value;
+        suggestKind(value);
+        drawKinds();
+      }) : null,
+      kinds, el('p', { className: 'note hint', textContent: t.remotes })];
     },
 
     () => {

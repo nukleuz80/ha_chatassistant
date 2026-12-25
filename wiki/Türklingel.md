@@ -7,7 +7,7 @@ Klingelt es, zeigt jede offene ChatAssistant-Station sofort das Kamerabild, auf 
 Jede Kamera in Home Assistant kann zur Türklingel werden, auch ohne eigene Klingeltaste. Öffne als Administrator in der Karte **Einstellungen → Türklingel → Türklingel mit Kamera → Einrichten**:
 
 1. **Kamera.** Kameras mit erkannter Klingeltaste stehen oben.
-2. **Klingel.** Nimm die erkannte Taste, einen anderen Knopf aus Home Assistant oder nur einen Knopf in der Karte.
+2. **Klingel.** Nimm die erkannte Taste, einen anderen Knopf aus Home Assistant oder nur einen Knopf in der Karte. Meldet eine Taste mehrere Ereignisarten, zum Beispiel Klingeln und Bewegung, wähle unter **Klingelt bei** die passende aus.
 3. **Türöffner.** Wähle ein Schloss, ein Skript oder keinen.
 4. **Test.** Vergib einen Namen, wähle die Geräte und tippe auf **Testklingeln**. Erst **Fertig** speichert. Dabei lädt ChatAssistant kurz neu, laufende Gespräche enden.
 

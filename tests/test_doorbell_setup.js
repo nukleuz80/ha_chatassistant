@@ -34,6 +34,13 @@ test('answers become a plain profile', () => {
   assert.deepEqual(payload(state({ all: false, stations: ['a'] })).stations, ['a']);
 });
 
+test('an event entity rings for the chosen kind of event', () => {
+  const event = { ring: 'other', otherTrigger: 'event.demo_door' };
+  assert.equal(payload(state({ ...event, eventType: 'ring' })).event_type, 'ring');
+  assert.equal(payload(state({ ...event, eventType: '' })).event_type, '');
+  assert.ok(!('event_type' in payload(state({ eventType: 'ring' }))));
+});
+
 test('an unfinished answer holds the step back', () => {
   assert.equal(complete(state({ ring: 'other' }), 1), false);
   assert.equal(complete(state({ ring: 'other', otherTrigger: 'input_button.demo' }), 1), true);

@@ -674,6 +674,7 @@ async function callWS(message) {
         triggers: [
           { entity_id: 'binary_sensor.demo_visitor', name: 'Einfahrt Besucher' },
           { entity_id: 'input_button.demo_bell', name: 'Klingeltaste' },
+          { entity_id: 'event.demo_door', name: 'Tür Ereignis', event_types: ['motion', 'ring'], event_type: 'ring' },
         ],
         scripts: [{ entity_id: 'script.demo_unlock', name: 'Türsummer' }],
         locks: [{ entity_id: 'lock.demo_front', name: 'Schloss <b>Haustür</b>', can_open: true }],

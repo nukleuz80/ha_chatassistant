@@ -173,8 +173,20 @@ export class DoorSignCalls {
       if ((visit && !visit.finished) || this.env.blocked()) return;
       if (visit) this.close(); // only the notice of the last visit
       this.visit = { id: event.visit_id, name: String(event.name || ''), media: event.media, stationId: this.env.stationId() };
+      // The end may never arrive, for example when the connection drops
+      const { visit: ringing } = this;
+      if (event.seconds) {
+        ringing.timer = setTimeout(() => {
+          if (this.visit === ringing && !ringing.accepted) this.close();
+        }, event.seconds * 1000);
+      }
       this.render();
       this.env.ring(true);
+      return;
+    }
+    if (event.action === 'sync') {
+      // Back again: only visits the server still knows may go on ringing
+      if (visit && !visit.accepted && !event.visits.includes(visit.id)) this.close();
       return;
     }
     if (!visit || visit.finished || visit.id !== event.visit_id) return;
@@ -215,6 +227,7 @@ export class DoorSignCalls {
   async accept(video) {
     const { visit, t } = this;
     visit.accepted = true;
+    clearTimeout(visit.timer);
     visit.status = t.connecting;
     this.env.ring(false);
     this.render();

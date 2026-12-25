@@ -71,6 +71,11 @@ async def signs(hass: HomeAssistant, clock: Clock) -> Any:
     return entry.runtime_data.session_manager.door_signs
 
 
+def _door(card: Card) -> list[dict[str, Any]]:
+    """Everything about visits, without the comparison after connecting."""
+    return [e for e in card.of("door_sign") if e["action"] != "sync"]
+
+
 async def _sign(signs: Any, **data: Any) -> DoorSign:
     values = {"name": "Front door", "stations": [], "paused": False, **data}
     return await signs.async_save_sign(None, **values)
@@ -166,7 +171,7 @@ async def test_visitor_cannot_tell_why_nobody_answers(
     await hass.async_block_till_done()
     if card and case == "declined":
         await card.drain()
-        visit_id = card.of("door_sign")[0]["visit_id"]
+        visit_id = _door(card)[0]["visit_id"]
         await card.cmd(
             "chatassistant/door_sign/call", station_id="tablet", visit_id=visit_id, action="end"
         )
@@ -174,7 +179,7 @@ async def test_visitor_cannot_tell_why_nobody_answers(
     assert await visitor.post("poll") == (200, {"state": "unavailable"})
     if card:
         await card.drain()
-        rings = [e for e in card.of("door_sign") if e["action"] == "ringing"]
+        rings = [e for e in _door(card) if e["action"] == "ringing"]
         assert len(rings) == (0 if case == "dnd" else 1)
 
 
@@ -197,7 +202,7 @@ async def test_answered_call(
     visitor = Visitor(await hass_client_no_auth(), sign.code)
     await visitor.ring("video")
     await first.drain()
-    visit_id = first.of("door_sign")[0]["visit_id"]
+    visit_id = _door(first)[0]["visit_id"]
 
     async def call(card: Card, action: str, **data: Any) -> dict[str, Any]:
         return await card.cmd(
@@ -226,8 +231,8 @@ async def test_answered_call(
     assert (await visitor.post("answer", sdp="v=0 again"))[0] == HTTPStatus.CONFLICT
     await first.drain()
     await second.drain()
-    assert first.of("door_sign")[-1]["sdp"] == "v=0 answer"
-    assert second.of("door_sign")[-1]["action"] == "claimed"
+    assert _door(first)[-1]["sdp"] == "v=0 answer"
+    assert _door(second)[-1]["action"] == "claimed"
     clock.tick(5)
     await call(first, "end")
     assert await visitor.state() == "ended"
@@ -498,7 +503,7 @@ async def test_visitor_answer_is_plain_ascii(
     assert visit.state == door_sign.OFFERED
     assert (await visitor.post("answer", sdp="v=0\r\ns=-\r\n"))[0] == HTTPStatus.OK
     await card.drain()
-    assert card.of("door_sign")[-1]["sdp"] == "v=0\r\ns=-\r\n"
+    assert _door(card)[-1]["sdp"] == "v=0\r\ns=-\r\n"
     assert not [r for r in caplog.records if r.levelname == "ERROR"]
 
 
@@ -536,11 +541,38 @@ async def test_card_opened_after_the_ring_still_rings(
     phone = await _card(hass_ws_client, "phone", "Phone")
     await other.drain()
     await phone.drain()
-    assert not other.of("door_sign")
-    ring = phone.of("door_sign")[0]
+    assert not _door(other)
+    ring = _door(phone)[0]
     assert ring["action"] == "ringing"
+    # The card stops by itself together with the server.
+    assert 0 < ring["seconds"] <= door_sign.RING_S
     accepted = await phone.cmd(
         "chatassistant/door_sign/call", station_id="phone",
         visit_id=ring["visit_id"], action="accept",
     )
     assert accepted["success"]
+
+
+async def test_back_online_the_card_learns_which_visits_still_ring(
+    hass: HomeAssistant, hass_ws_client: Any, hass_client_no_auth: Any, clock: Clock, signs: Any
+) -> None:
+    """A ring whose end got lost must not go on for ever."""
+    sign = await _sign(signs)
+    card = await _card(hass_ws_client, "tablet", "Tablet")
+    visitor = Visitor(await hass_client_no_auth(), sign.code)
+    await visitor.ring()
+    await hass.async_block_till_done()
+    await card.drain()
+    visit_id = _door(card)[0]["visit_id"]
+
+    async def known() -> list[str]:
+        again = await _card(hass_ws_client, "tablet", "Tablet")
+        await again.drain()
+        (sync,) = [e for e in again.of("door_sign") if e["action"] == "sync"]
+        # The comparison comes first, a ring that goes on follows.
+        assert again.of("door_sign")[0] is sync
+        return list(sync["visits"])
+
+    assert await known() == [visit_id]
+    signs.decline("tablet", visit_id)
+    assert await known() == []

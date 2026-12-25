@@ -21,10 +21,13 @@ from ..doorbell import (
     LOCK_OPEN,
     LOCK_UNLOCK,
     TRIGGER_CARD,
+    TRIGGER_EVENT,
     TRIGGER_KINDS,
     DoorbellProfile,
     discovery_candidates,
+    event_types,
     migrate_legacy_doorbell,
+    ring_event_type,
 )
 from .common import _get_manager
 
@@ -35,6 +38,8 @@ PROFILE_FIELDS: dict[Any, Any] = {
     vol.Required("trigger_entity"): vol.Any(
         "", cv.entity_domain([kind for kind in TRIGGER_KINDS if kind != TRIGGER_CARD])
     ),
+    # Only for event entities. Empty: every kind of event rings
+    vol.Optional("event_type"): vol.All(cv.string, vol.Length(max=255)),
     vol.Required("card_button"): bool,
     # Empty: nothing opens the door
     vol.Required("opener"): vol.Any("", cv.entity_domain(["lock", "script"])),
@@ -79,10 +84,17 @@ def ws_doorbell_setup_options(
         )
     cameras.sort(key=lambda item: (not item["trigger"], item["name"].casefold()))
 
-    def choices(*domains: str) -> list[dict[str, str]]:
+    def choice(state: State) -> dict[str, Any]:
+        item: dict[str, Any] = {"entity_id": state.entity_id, "name": state.name}
+        if state.domain == TRIGGER_EVENT:
+            kinds = event_types(state)
+            item |= {"event_types": kinds, "event_type": ring_event_type(kinds)}
+        return item
+
+    def choices(*domains: str) -> list[dict[str, Any]]:
         return sorted(
             (
-                {"entity_id": state.entity_id, "name": state.name}
+                choice(state)
                 for state in hass.states.async_all(domains)
                 if not (entry := registry.async_get(state.entity_id))
                 or entry.entity_category is None
@@ -136,7 +148,10 @@ def _profile(hass: HomeAssistant, msg: dict[str, Any]) -> DoorbellProfile | None
         ),
         {},
     )
-    suggested = bool(trigger) and trigger == found.get("trigger_entity")
+    kind = trigger.partition(".")[0] or TRIGGER_CARD
+    event_type = msg.get("event_type") if kind == TRIGGER_EVENT else ""
+    if event_type is None and trigger == found.get("trigger_entity"):
+        event_type = found["trigger_event_type"]
     return DoorbellProfile.from_dict(
         {
             "id": f"doorbell_{uuid.uuid4().hex[:10]}",
@@ -144,8 +159,8 @@ def _profile(hass: HomeAssistant, msg: dict[str, Any]) -> DoorbellProfile | None
             "adapter": found.get("adapter"),
             "trigger": {
                 "entity_id": trigger,
-                "kind": trigger.partition(".")[0] or TRIGGER_CARD,
-                "event_type": found.get("trigger_event_type") if suggested else "",
+                "kind": kind,
+                "event_type": event_type or "",
                 "card_button": msg["card_button"],
             },
             "poster": {"image_entity": found.get("image_entity")},

@@ -65,6 +65,43 @@ test('ringing stops when it is over, declined or answered elsewhere', () => {
   assert.deepEqual(log, ['ring', 'end', 'quiet']);
 });
 
+test('a ring ends by itself when the end never arrives', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { door, log } = calls();
+  door.handle({ ...event('ringing'), seconds: 60 });
+  t.mock.timers.tick(59999);
+  assert.equal(door.visit.id, 'a');
+  t.mock.timers.tick(1);
+  assert.equal(door.visit, null);
+  assert.deepEqual(log, ['ring', 'quiet']);
+  // A call that was answered goes on, and so does the next ring.
+  door.handle({ ...event('ringing', 'b'), seconds: 60 });
+  door.send = () => new Promise(() => {});
+  void door.accept(false);
+  t.mock.timers.tick(120000);
+  assert.equal(door.active, true);
+  assert.equal(door.visit.id, 'b');
+  door.close();
+});
+
+test('back online, only visits the server still knows ring on', () => {
+  const sync = (...visits) => ({ event_type: 'door_sign', action: 'sync', visits });
+  const { door, log } = calls();
+  door.handle(sync());
+  door.handle(event('ringing'));
+  door.handle(sync('a'));
+  assert.equal(door.visit.id, 'a');
+  door.handle(sync('b'));
+  assert.equal(door.visit, null);
+  assert.deepEqual(log, ['ring', 'quiet']);
+  door.handle(event('ringing', 'b'));
+  door.visit.accepted = true;
+  door.handle(sync());
+  door.handle({ ...event('ringing', 'c'), seconds: 60 });
+  assert.equal(door.visit.id, 'b');
+  door.close();
+});
+
 test('a second device that was too late says so', async () => {
   const { door } = calls();
   door.send = async () => { throw Object.assign(new Error(), { code: 'gone' }); };
