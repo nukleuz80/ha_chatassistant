@@ -91,7 +91,7 @@ Each sound has a binary sensor for your automations. Examples and all fields are
 
 Under **Fine-tuning → Screensaver**, choose what the device in the nursery shows. After the chosen time, a dark, calm scene appears: starry sky, moon, firefly meadow, counting sheep, mushroom forest, little dragon, cuddly toy cloud train, whale and jellyfish, fox in the winter forest, lighthouse, space journey, sleigh ride, owl family, hot-air balloons, water lily pond, night train, northern lights with polar bears, sleeping dinosaurs, tree house in the rain, sea turtles, lantern festival, hedgehog family in autumn leaves, kitten at the window, sleeping koalas, sailboat in the moonlight, penguins on an ice floe or unicorn on a cloud. If the device is set to reduce motion, the picture stays still. Brightness is adjustable, and 0 seconds turns it off.
 
-While the screensaver is running, tap the picture to open the controls. With a mouse, just move it. There you change **Music** and **Scene** without stopping the baby monitor. You can do both from the parent device too, see [Control it from the parent device](#control-it-from-the-parent-device).
+While the screensaver is running, tap the picture to open the controls. With a mouse, just move it. There you change **Music** and **Scene** and switch the [night light](#night-light-and-room-climate) without stopping the baby monitor. You can do both from the parent device too, see [Control it from the parent device](#control-it-from-the-parent-device).
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_babyphone_screensaver_mobile.png" alt="Screensaver with a dragon asleep on a cloud and the controls shown" width="300">
 
@@ -208,12 +208,14 @@ If your speaker is listed twice, use the entry from Music Assistant. Playback re
 
 ## Night light and room climate
 
-You can switch the night light from the parent device and see how warm and humid the nursery is. On the device in the nursery, open **Baby monitor → Fine-tuning → Night light and room climate** and select a lamp or smart plug, a temperature sensor and a humidity sensor from Home Assistant. Each of them is optional.
+You can switch the night light from the parent device or right in the nursery, and see how warm and humid it is there. On the device in the nursery, open **Baby monitor → Fine-tuning → Night light and room climate** and select a lamp or smart plug, a temperature sensor and a humidity sensor from Home Assistant. Each of them is optional.
 
-- **Night light with a timer.** Tap the lamp in the live view. It switches off after 15, 30 or 60 minutes, with **No timer** it stays on. Home Assistant runs the timer. It continues if you close the view, stop the baby monitor or restart Home Assistant. Dimmable lamps switch on at the brightness you set.
+- **Night light with a timer.** Tap the lamp in the live view. In the nursery, tap the screensaver to open its controls. The lamp switches off after 15, 30 or 60 minutes, with **No timer** it stays on. Home Assistant runs the timer. It continues if you close the view, stop the baby monitor or restart Home Assistant. Dimmable lamps switch on at the brightness you set.
+- **See the time left.** The live view and the screensaver show how bright the lamp is right now, for example **Night light 32%**. The bar below runs down with the timer. For a smart plug or a lamp without brightness, you only see that it is on.
+- **Fade out gently.** With a timer, a dimmable lamp gets evenly darker until the end and then switches off. This happens in small steps, at most every 30 seconds. If you change the brightness yourself in the meantime, the lamp continues from there and still switches off at the same time. If you select a new time, fading starts again from the current brightness. To keep the lamp equally bright until the end, switch off **Fade out gently with the timer**. Some lamps remember their last, very dark setting. If you then switch them on without the baby monitor, they may start dark.
 - **Room climate.** The values appear in the live view, on the device in the nursery and on its screensaver.
 - **Notification.** Enter when it is too cold, too warm or too dry. Empty fields never raise a warning. When a limit is crossed, the live view shows a notice and the phones that receive outage alerts get a normal notification. It arrives once per cause and only repeats after the value has clearly recovered in between (0.5 °C, 1 °F or 3% humidity).
-- **Who may do what.** All approved parent devices see the values. The lamp only appears for users who may also control it in Home Assistant.
+- **Who may do what.** All approved parent devices see the values. The lamp only appears for users who may also control it in Home Assistant. This also applies to the device in the nursery.
 
 If a sensor has no value, you see a dash and get no notification, so do not rely on it alone. With the [baby monitor app](#without-a-tablet-the-baby-monitor-app) as the source, night light and room climate are not available.
 

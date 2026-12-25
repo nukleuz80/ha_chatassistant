@@ -149,7 +149,7 @@ async def test_climate(home: Home, hass_ws_client: Any) -> None:
         "unit": "°C",
         "humidity": 50,
         "issues": [],
-        "lamp": {"on": False, "remaining": 0, "minutes": 0},
+        "lamp": {"on": False, "brightness": None, "remaining": 0, "minutes": 0},
     }
     assert await rooms(mum) == [expected]
     assert await rooms(cam) == [expected]
@@ -257,14 +257,19 @@ async def test_lamp(home: Home, hass_ws_client: Any) -> None:
     assert not await command(mum, "lamp", **on)
     assert await command(cam, "room", token=args["token"], room=ROOM)
     assert not await command(mum, "lamp", **args)
-    assert not await command(cam, "lamp", token=args["token"], on=True)
+    assert not await command(cam, "lamp", token=args["token"])
     with patch.object(nursery, "time", return_value=1000.0) as clock:
         assert await command(mum, "lamp", **on, minutes=15)
         await hass.async_block_till_done()
         assert home.calls[0].data == {"entity_id": LAMP, "brightness_pct": 7}
         assert home.calls[0].context.user_id
         shown = (await rooms(mum))[-1]["lamp"]
-        assert shown == {"on": True, "remaining": 900, "minutes": 15}
+        assert shown == {
+            "on": True,
+            "brightness": None,
+            "remaining": 900,
+            "minutes": 15,
+        }
         # A new time neither switches again nor keeps the old timer.
         assert await command(mum, "lamp", **on, minutes=30)
         assert len(home.calls) == 1
@@ -367,8 +372,189 @@ async def test_lamp_restart(home: Home, hass_ws_client: Any) -> None:
         assert LAMP in room.timers
         await home.pass_time(clock, nursery.LAMP_GIVE_UP + 1)
         assert not room.timers
-        await room._finish(LAMP, stale)
+        await room._tick(LAMP, stale)
         assert not room.timers
+
+
+def shine(hass: HomeAssistant, level: int | None, **more: Any) -> None:
+    hass.states.async_set(
+        LAMP,
+        "on" if level else "off",
+        {"supported_color_modes": ["brightness"], "brightness": level, **more},
+    )
+
+
+class Dimmer:
+    """A lamp that reports the brightness it was asked for."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+        self.sent: list[int] = []
+        self.works = True
+        for service in ("turn_on", "turn_off"):
+            hass.services.async_register("light", service, self._call)
+
+    async def _call(self, call: ServiceCall) -> None:
+        if not self.works:
+            raise HomeAssistantError("secret")
+        if call.service == "turn_off":
+            return shine(self.hass, None)
+        level = call.data.get("brightness") or round(call.data["brightness_pct"] * 2.55)
+        self.sent.append(level)
+        shine(self.hass, level)
+
+
+async def fading(home: Home, hass_ws_client: Any, **room: Any) -> tuple[Any, ...]:
+    dimmer = Dimmer(home.hass)
+    cam, mum, _ = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "mum", "dad")
+    ]
+    args = await home.start(cam)
+    assert await command(mum, "watch", **args)
+    setup = {"light": LAMP, "brightness": 50, **room}
+    assert await command(cam, "room", token=args["token"], room=setup)
+    return dimmer, cam, mum, args
+
+
+async def test_fade(home: Home, hass_ws_client: Any) -> None:
+    """The nursery switches the lamp itself, which then dims evenly until off."""
+    hass = home.hass
+    dimmer, cam, mum, args = await fading(home, hass_ws_client)
+    with patch.object(nursery, "time", return_value=1000.0) as clock:
+        assert await command(cam, "lamp", token=args["token"], on=True, minutes=15)
+        await hass.async_block_till_done()
+        assert (await rooms(cam))[-1]["lamp"]["brightness"] == 50
+        # Colors are nobody's business, a new brightness is.
+        count = len(await rooms(mum))
+        shine(hass, 128, hs_color=(30, 50))
+        await hass.async_block_till_done()
+        assert len(await rooms(mum)) == count
+        for _ in range(15):
+            await home.pass_time(clock, 30)
+        half = (await rooms(mum))[-1]["lamp"]
+        assert half["brightness"] == 25
+        assert half["remaining"] == 450
+        # The monitor may end, the lamp goes on.
+        assert await command(cam, "stop", token=args["token"])
+        for _ in range(14):
+            await home.pass_time(clock, 30)
+        assert hass.states.get(LAMP).state == "on"
+        await home.pass_time(clock, 30)
+        assert hass.states.get(LAMP).state == "off"
+    assert not home.monitors.nursery.timers
+    steps = [a - b for a, b in zip(dimmer.sent, dimmer.sent[1:], strict=False)]
+    assert len(dimmer.sent) <= nursery.FADE_STEPS
+    assert min(steps) >= 3 and max(steps) <= 5
+
+
+async def test_fade_by_hand(home: Home, hass_ws_client: Any) -> None:
+    """A brightness set by hand is never undone, the lamp goes on from there."""
+    hass = home.hass
+    dimmer, _, mum, args = await fading(home, hass_ws_client)
+    with patch.object(nursery, "time", return_value=1000.0) as clock:
+        assert await command(mum, "lamp", **args, on=True, minutes=15)
+        await hass.async_block_till_done()
+        await home.pass_time(clock, 300)
+        dimmed = dimmer.sent[-1]
+        assert 80 <= dimmed <= 90
+        shine(hass, 200)
+        await home.pass_time(clock, 30)
+        assert dimmer.sent[-1] == dimmed
+        for _ in range(9):
+            await home.pass_time(clock, 30)
+        assert 100 <= dimmer.sent[-1] <= 110
+        assert min(dimmer.sent[2:]) > dimmed
+        # A little darker by hand: it waits until its own line is darker still.
+        count = len(dimmer.sent)
+        shine(hass, dimmer.sent[-1] - 7)
+        await home.pass_time(clock, 15)
+        assert len(dimmer.sent) == count
+        # A new time starts at the current brightness.
+        shine(hass, 60)
+        await hass.async_block_till_done()
+        assert await command(mum, "lamp", **args, on=True, minutes=60)
+        await home.pass_time(clock, 1800)
+        assert dimmer.sent[-1] == 30
+        assert await command(mum, "lamp", **args, on=False)
+        await hass.async_block_till_done()
+        count = len(dimmer.sent)
+        await home.pass_time(clock, 1800)
+        assert len(dimmer.sent) == count
+        assert hass.states.get(LAMP).state == "off"
+
+
+async def test_fade_outage(
+    home: Home, hass_ws_client: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Neither a restart nor a lamp that was away makes the light jump."""
+    hass = home.hass
+    dimmer, _, mum, args = await fading(home, hass_ws_client)
+    with patch.object(nursery, "time", return_value=1000.0) as clock:
+        assert await command(mum, "lamp", **args, on=True, minutes=30)
+        await hass.async_block_till_done()
+        dimmer.works = False
+        for _ in range(3):
+            await home.pass_time(clock, 60)
+        assert caplog.text.count("Night light did not respond") == 1
+        assert "secret" not in caplog.text
+        dimmer.works = True
+        await home.pass_time(clock, 60)
+        assert caplog.text.count("Night light responds again") == 1
+
+        lamp(hass, "unavailable")
+        count = len(dimmer.sent)
+        await home.pass_time(clock, 600)
+        assert len(dimmer.sent) == count
+        shine(hass, 110)
+        await home.pass_time(clock, 60)
+        assert len(dimmer.sent) == count
+        await home.pass_time(clock, 60)
+        assert 95 <= dimmer.sent[-1] < 110
+
+        assert await hass.config_entries.async_unload(home.entry.entry_id)
+        clock.return_value += 300
+        left = dimmer.sent[-1]
+        assert await hass.config_entries.async_setup(home.entry.entry_id)
+        await hass.async_block_till_done()
+        assert home.monitors.nursery.timers[LAMP].fade
+        await home.pass_time(clock, 60)
+        assert dimmer.sent[-1] == left
+        await home.pass_time(clock, 60)
+        assert left * 0.7 < dimmer.sent[-1] < left
+        await home.pass_time(clock, 600)
+        assert hass.states.get(LAMP).state == "off"
+
+
+async def test_no_fade(home: Home, hass_ws_client: Any) -> None:
+    """Switched off, or without a brightness, the lamp just goes off in the end."""
+    hass = home.hass
+    dimmer, cam, mum, args = await fading(home, hass_ws_client, fade=False)
+    timers = home.monitors.nursery.timers
+    assert await command(mum, "lamp", **args, on=True, minutes=15)
+    assert not timers[LAMP].fade
+    assert await command(mum, "lamp", **args, on=False)
+    # Cards from before the fading do not mention it.
+    room = {"light": LAMP, "brightness": 50}
+    assert await command(cam, "room", token=args["token"], room=room)
+    assert await command(mum, "lamp", **args, on=True, minutes=15)
+    assert timers[LAMP].fade
+    assert await command(mum, "lamp", **args, on=False)
+    hass.states.async_set(LAMP, "off", {"supported_color_modes": ["onoff"]})
+    await hass.async_block_till_done()
+    count = len(dimmer.sent)
+    hass.states.async_set(LAMP, "on", {"supported_color_modes": ["onoff"]})
+    await hass.async_block_till_done()
+    assert await command(mum, "lamp", **args, on=True, minutes=15)
+    assert not timers[LAMP].fade
+    assert len(dimmer.sent) == count
+    assert await command(mum, "lamp", **args, on=False)
+    assert not timers
+    # Timers saved by an earlier version still load.
+    home.monitors.nursery.restore(
+        {LAMP: {"until": 1.0, "owner": "gone", "minutes": 15}}
+    )
+    assert not timers[LAMP].fade
+    assert await command(cam, "stop", token=args["token"])
 
 
 async def test_lamp_rights(home: Home, hass_ws_client: Any) -> None:
@@ -402,6 +588,8 @@ async def test_lamp_rights(home: Home, hass_ws_client: Any) -> None:
     with allow("mum", (LAMP, POLICY_CONTROL)):
         nights.publish("cam", session)
         assert not await nights.lamp("cam", session, "mum", True, 0)
+    with allow("cam", (LAMP, POLICY_CONTROL)):
+        assert not await nights.lamp("cam", session, "cam", True, 0)
     shown = (await rooms(mum))[-1]
     assert "lamp" not in shown and shown["temperature"] == 21.0
     assert "lamp" in (await rooms(cam))[-1]

@@ -698,7 +698,7 @@ test('the start menu submits only the selected profiles and overrides and reveal
   const defaults = {
     source: 'sound', tone: 'box', libraryId: '', libraryTitle: '', folder: false, shuffle: false, repeat: false,
     player: '', mediaId: '', mediaType: '', mediaTitle: '', similar: false, volumeMin: 1, volumeMax: 100, imageId: '', imageTitle: '', imageFolder: false, batterySensor: '',
-    light: '', lightLevel: 10, temperature: '', temperatureMin: null, temperatureMax: null, humidity: '', humidityMin: null,
+    light: '', lightLevel: 10, lightFade: true, temperature: '', temperatureMin: null, temperatureMax: null, humidity: '', humidityMin: null,
   };
   assert.deepEqual(structuredClone(new CaBabyphone(monitor.card).night), { ...night, ...defaults });
   saved.set(monitor.nightKey, JSON.stringify(night)); // A device using the older format.
@@ -819,7 +819,7 @@ test('sender keeps reporting noise under the screensaver with a receiver request
   Object.assign(monitor.night, { music: true, duck: true, scene: 'moon' });
   const classes = new Set();
   const fields = {
-    p: { after() {} },
+    p: { after() {} }, '[data-night-minutes]': {},
     '[data-sky]': { focus() {}, setAttribute() {}, firstElementChild: { style: {} } },
     '[data-controls]': { hidden: true, querySelector: key => fields[key] },
     '[data-confirmations]': requests,
@@ -3170,7 +3170,7 @@ test('the sender shares only a valid choice of night light and sensors', () => {
   assert.deepEqual(plain(caBabyRoom(caNightSettings({
     light: 'light.night', lightLevel: 500, temperature: 'sensor.t', temperatureMin: 16.5, temperatureMax: 999, humidity: 'sensor.h', humidityMin: 40,
   }))), {
-    light: 'light.night', brightness: 10, temperature: 'sensor.t', temperature_min: 16.5, humidity: 'sensor.h', humidity_min: 40,
+    light: 'light.night', brightness: 10, fade: true, temperature: 'sensor.t', temperature_min: 16.5, humidity: 'sensor.h', humidity_min: 40,
   });
   // Limits without their sensor mean nothing.
   assert.deepEqual(plain(caBabyRoom(caNightSettings({ temperatureMin: 0, humidityMin: 40 }))), {});

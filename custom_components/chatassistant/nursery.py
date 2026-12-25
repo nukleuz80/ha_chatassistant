@@ -7,8 +7,9 @@ permissions and shares them with the parents it lets in, like its picture.
 from __future__ import annotations
 
 import asyncio
+from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import logging
 from math import isfinite
 from time import time
@@ -21,6 +22,7 @@ else:
 
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.const import (
+    ATTR_ENTITY_ID,
     ATTR_UNIT_OF_MEASUREMENT,
     STATE_OFF,
     STATE_ON,
@@ -31,6 +33,7 @@ from homeassistant.core import (
     Event,
     EventStateChangedData,
     HomeAssistant,
+    State,
     callback,
 )
 from homeassistant.helpers import config_validation as cv
@@ -51,6 +54,12 @@ HUMIDITY_MARGIN = 3.0
 # After a restart, a lamp may take a while to become available again.
 LAMP_RETRY = 30
 LAMP_GIVE_UP = 900
+# Fading needs few commands: at most this many, and never closer together than
+# this many seconds. Many lamps share one slow radio network.
+FADE_STEPS = 30
+FADE_PAUSE = 30
+# Lamps round their brightness (0 to 255). More than this was somebody's hand.
+FADE_MARGIN = 8
 
 DEGREES = vol.All(vol.Any(float, int), vol.Range(min=-50, max=150))
 PERCENT = vol.All(int, vol.Range(min=1, max=100))
@@ -58,6 +67,7 @@ ROOM = vol.Schema(
     {
         vol.Optional("light"): cv.entity_domain(["light", "switch"]),
         vol.Optional("brightness", default=10): PERCENT,
+        vol.Optional("fade", default=True): bool,
         vol.Optional("temperature"): cv.entity_domain("sensor"),
         vol.Optional("temperature_min"): DEGREES,
         vol.Optional("temperature_max"): DEGREES,
@@ -71,6 +81,7 @@ SAVED_LAMPS = vol.Schema(
             vol.Required("until"): float,
             vol.Required("owner"): str,
             vol.Required("minutes"): int,
+            vol.Optional("fade", default=False): bool,
         }
     }
 )
@@ -82,7 +93,6 @@ class Room:
 
     config: dict[str, Any]
     owner: str
-    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     unsubscribe: Callable[[], None] | None = None
 
 
@@ -93,6 +103,12 @@ class LampTimer:
     until: float
     owner: str
     minutes: int = 0
+    fade: bool = False
+    # Where the straight line down to the end starts: time and brightness.
+    start: tuple[float, float] | None = None
+    # Between these values, the lamp still shows what the last step left.
+    expected: tuple[float, float] = (0, 0)
+    failed: bool = False
     handle: asyncio.TimerHandle | None = None
     unsubscribe: Callable[[], None] | None = None
 
@@ -103,12 +119,28 @@ class LampTimer:
             self.unsubscribe()
 
 
+def _percent(state: State | None) -> int | None:
+    """Brightness of a burning lamp, or nothing if it does not report one."""
+    if not (level := _level(state)):
+        return None
+    return max(1, round(level * 100 / 255))
+
+
+def _level(state: State | None) -> float:
+    if state is None or state.state != STATE_ON:
+        return 0
+    level = state.attributes.get("brightness")
+    return float(level) if isinstance(level, (int, float)) else 0
+
+
 class Nursery:
     """Rooms of the running monitors, and the timers of their lamps."""
 
     def __init__(self, monitors: Babyphones) -> None:
         self.monitors = monitors
         self.timers: dict[str, LampTimer] = {}
+        # One command at a time, so a late step never undoes a tap.
+        self.locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     @property
     def hass(self) -> HomeAssistant:
@@ -146,8 +178,11 @@ class Nursery:
             @callback
             def changed(event: Event[EventStateChangedData]) -> None:
                 old, new = event.data["old_state"], event.data["new_state"]
-                # Attributes such as the color of a lamp are of no interest here.
-                if (old.state if old else None) != (new.state if new else None):
+                # Of all attributes, only the shown brightness is of interest.
+                if (old.state if old else None, _percent(old)) != (
+                    new.state if new else None,
+                    _percent(new),
+                ):
                     self._update(source, session)
 
             room.unsubscribe = async_track_state_change_event(
@@ -256,6 +291,7 @@ class Nursery:
                 "on": {STATE_ON: True, STATE_OFF: False}.get(state.state)
                 if state
                 else None,
+                "brightness": _percent(state),
                 "remaining": max(1, round(timer.until - time())) if timer else 0,
                 "minutes": timer.minutes if timer else 0,
             }
@@ -288,7 +324,7 @@ class Nursery:
     async def lamp(
         self, source: str, session: Monitor, station: str, on: bool, minutes: int
     ) -> bool:
-        """Switch the shared lamp for a parent who may control it as well."""
+        """Switch the shared lamp for a device whose user may control it as well."""
         room = session.room
         sender = self.monitors.manager.get_station(station)
         light = room.config.get("light") if room else None
@@ -301,46 +337,71 @@ class Nursery:
         ):
             return False
         owner = sender.connection.user.id
-        async with room.lock:
+        async with self.locks[light]:
             state = self.hass.states.get(light)
             if not state or state.state not in (STATE_ON, STATE_OFF):
                 return False
+            dimmable = self._dimmable(light)
+            brightness = room.config["brightness"]
+            level = _level(state)
             # A new time for a burning lamp must not change its brightness.
-            if (state.state == STATE_ON) != on and not await self._switch(
-                light, on, owner, room.config["brightness"]
-            ):
-                return False
+            if (state.state == STATE_ON) != on:
+                data = {"brightness_pct": brightness} if on and dimmable else {}
+                if not await self._switch(light, on, owner, data):
+                    return False
+                level = brightness * 255 / 100
             self._drop(light)
             if on and minutes:
-                self._schedule(light, LampTimer(time() + 60 * minutes, owner, minutes))
+                now = time()
+                self._schedule(
+                    light,
+                    LampTimer(
+                        now + 60 * minutes,
+                        owner,
+                        minutes,
+                        fade=room.config["fade"] and dimmable,
+                        start=(now, level) if level else None,
+                        expected=(level, level),
+                    ),
+                )
             self.monitors.checkpoint()
         self._refresh(light)
         return True
 
-    async def _switch(
-        self, light: str, on: bool, owner: str, brightness: int = 0
-    ) -> bool:
-        data: dict[str, Any] = {"entity_id": light}
+    def _dimmable(self, light: str) -> bool:
         state = self.hass.states.get(light)
         modes = state.attributes.get("supported_color_modes") if state else None
-        if (
-            on
-            and light.startswith("light.")
-            and set(modes or ()) - {"onoff", "unknown"}
-        ):
-            data["brightness_pct"] = brightness
+        return light.startswith("light.") and bool(
+            set(modes or ()) - {"onoff", "unknown"}
+        )
+
+    async def _switch(
+        self,
+        light: str,
+        on: bool,
+        owner: str,
+        data: dict[str, Any] | None = None,
+        timer: LampTimer | None = None,
+    ) -> bool:
         try:
             async with asyncio.timeout(10):
                 await self.hass.services.async_call(
                     light.partition(".")[0],
                     "turn_on" if on else "turn_off",
-                    data,
+                    {ATTR_ENTITY_ID: light, **(data or {})},
                     context=Context(user_id=owner),
                     blocking=True,
                 )
         except Exception as err:  # noqa: BLE001 - any light integration may fail
-            _LOGGER.warning("Night light did not respond (%s)", type(err).__name__)
+            # A timer keeps trying, but one message is enough.
+            if not timer or not timer.failed:
+                _LOGGER.warning("Night light did not respond (%s)", type(err).__name__)
+            if timer:
+                timer.failed = True
             return False
+        if timer and timer.failed:
+            timer.failed = False
+            _LOGGER.info("Night light responds again")
         return True
 
     def _refresh(self, light: str) -> None:
@@ -366,23 +427,62 @@ class Nursery:
                 self._refresh(light)
 
         timer.unsubscribe = async_track_state_change_event(self.hass, [light], changed)
-        timer.handle = self.hass.loop.call_later(
-            max(0, timer.until - time()), self._due, light, timer
-        )
+        self._plan(light, timer)
+
+    def _plan(self, light: str, timer: LampTimer) -> None:
+        delay = max(0, timer.until - time())
+        if timer.fade:
+            delay = min(delay, max(FADE_PAUSE, 60 * timer.minutes / FADE_STEPS))
+        timer.handle = self.hass.loop.call_later(delay, self._due, light, timer)
 
     def _due(self, light: str, timer: LampTimer) -> None:
-        self.hass.async_create_task(self._finish(light, timer))
+        self.hass.async_create_task(self._tick(light, timer))
+
+    async def _tick(self, light: str, timer: LampTimer) -> None:
+        """Dim a little, or switch off when the time is up."""
+        async with self.locks[light]:
+            if self.timers.get(light) is not timer:
+                return
+            if time() >= timer.until:
+                return await self._finish(light, timer)
+            if timer.fade:
+                await self._dim(light, timer)
+            # Switched off in the meantime, the timer has ended by itself.
+            if self.timers.get(light) is timer:
+                self._plan(light, timer)
+
+    async def _dim(self, light: str, timer: LampTimer) -> None:
+        """Follow a straight line from the brightness of the lamp to the end.
+
+        Whoever changes the brightness by hand moves the line: it goes on from
+        there and still ends at the same time. A lamp that was away does too.
+        """
+        now = time()
+        level = _level(self.hass.states.get(light))
+        if not level:
+            timer.start = None
+            return
+        low, high = timer.expected
+        if not timer.start or not low - FADE_MARGIN <= level <= high + FADE_MARGIN:
+            timer.start = (now, level)
+            timer.expected = (level, level)
+            return
+        since, begin = timer.start
+        target = max(1, round(begin * (timer.until - now) / (timer.until - since)))
+        # Only ever darker, also after somebody dimmed the lamp a little more.
+        if target < level and await self._switch(
+            light, True, timer.owner, {"brightness": target}, timer
+        ):
+            timer.expected = (target, level)
 
     async def _finish(self, light: str, timer: LampTimer) -> None:
         """Switch off, and try again while the lamp cannot be reached."""
-        if self.timers.get(light) is not timer:
-            return
         state = self.hass.states.get(light)
         done = state is not None and (
             state.state == STATE_OFF
             or (
                 state.state == STATE_ON
-                and await self._switch(light, False, timer.owner)
+                and await self._switch(light, False, timer.owner, timer=timer)
             )
         )
         # Switching off already ends the timer through its own listener.
@@ -405,6 +505,7 @@ class Nursery:
                 "until": timer.until,
                 "owner": timer.owner,
                 "minutes": timer.minutes,
+                "fade": timer.fade,
             }
             for light, timer in self.timers.items()
         }
@@ -413,7 +514,9 @@ class Nursery:
         for light, data in SAVED_LAMPS(saved).items():
             # Overdue after a long outage: the retries count from now on.
             until = min(max(data["until"], time()), time() + 3600)
-            self._schedule(light, LampTimer(until, data["owner"], data["minutes"]))
+            self._schedule(
+                light, LampTimer(until, data["owner"], data["minutes"], data["fade"])
+            )
 
     def unload(self) -> None:
         for timer in self.timers.values():

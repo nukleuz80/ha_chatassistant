@@ -2586,12 +2586,16 @@ function lines(c, text, width) {
   return rows;
 }
 // age counts from the start of the title, gone from its end. Both in seconds.
-export function drawTitle(c, name, w, h, t, text, age, gone, still) {
+// The title stays below the line at top, where the room climate ends.
+export function drawTitle(c, name, w, h, t, text, age, gone, still, top = 0) {
   const visible = still ? 1 : 1 - max(0, gone) / 2.5;
   if (!text || age < 0 || visible <= 0) return;
   const [motion, across, upright] = TITLES[name];
   const u = min(w, h) / 100, size = u * (h > w ? 8 : 6);
-  const y = h * (h > w ? upright : across);
+  const sway = still ? 0 : u * 1.3, pitch = size * 1.25;
+  // Highest and lowest base line that keep the letters inside.
+  const first = top + size * 0.95 + sway, last = h - size * 0.35 - sway;
+  const wanted = h * (h > w ? upright : across);
   c.save();
   c.font = `600 ${size}px ui-rounded,system-ui,sans-serif`;
   c.fillStyle = '#ecd2a4';
@@ -2599,24 +2603,28 @@ export function drawTitle(c, name, w, h, t, text, age, gone, still) {
   if (motion === 'band' && !still) {
     const width = c.measureText(text).width + w;
     const x = w * 0.8 - mod(age * u * 3.4, width);
+    const y = max(first, wanted);
     c.globalAlpha = 0.8 * min(1, age / 2.5) * visible;
     c.fillText(text, x, y);
     c.fillText(text, x + width, y);
     c.restore();
     return;
   }
-  const rows = lines(c, text, w * 0.86).slice(0, 4);
+  const rows = lines(c, text, w * 0.86).slice(0, max(1, min(4, Math.floor((last - first) / pitch) + 1)));
+  const half = (rows.length - 1) / 2 * pitch;
+  const y = max(first + half, min(last - half, wanted));
+  const drop = min(u * 26, y - half - first); // letters do not fall through the climate either
   let n = 0;
   rows.forEach((row, i) => {
     let x = (w - c.measureText(row).width) / 2;
-    const base = y + (i - (rows.length - 1) / 2) * size * 1.25;
+    const base = y + i * pitch - half;
     for (const letter of row) {
       const delay = (n * 7 % 11) * 0.22 + n * 0.04;
       const shown = still ? 1 : max(0, min(1, (age - delay) / (motion === 'float' ? 2.5 : 5)));
       const rest = (1 - shown) ** 3;
       let dx = 0, dy = still ? 0 : sin(t * 0.45 + n * 0.32) * u * (motion === 'float' ? 1.3 : 0.5);
       if (motion === 'fall') {
-        dy -= rest * u * 26;
+        dy -= rest * drop;
         dx = sin(t * 0.8 + n) * u * 3 * rest;
       }
       if (motion === 'rise') {
@@ -2636,14 +2644,15 @@ const FRAME = 1000 / 24;
 const LONGEST = 1600; // pixels; the baby monitor needs its CPU for detection
 
 // Draws a scene until the returned function is called. A still image with reduced motion.
-// title() returns the song that is playing, or an empty text.
-export function play(canvas, name, title = () => '') {
+// title() returns the song that is playing, or an empty text. top() returns how
+// much space the room climate takes at the upper edge, in CSS pixels.
+export function play(canvas, name, title = () => '', top = () => 0) {
   const scene = scenes[name];
   const c = canvas.getContext('2d', { alpha: false });
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
   const back = document.createElement('canvas');
   let quality = 1, slow = 0, last = 0, started, frame, watch;
-  let song = '', since = 0, old = '', gone = 0;
+  let song = '', since = 0, old = '', gone = 0, edge = 0;
 
   const paint = t => {
     const { width: w, height: h } = canvas;
@@ -2656,8 +2665,10 @@ export function play(canvas, name, title = () => '') {
       song = now;
       since = old ? t + 1.5 : t; // the old title fades first
     }
-    if (!still.matches) drawTitle(c, name, w, h, t, old, 99, t - gone);
-    drawTitle(c, name, w, h, t, song, still.matches ? 0 : t - since, 0, still.matches);
+    edge = top();
+    const above = edge * h / (canvas.clientHeight || h);
+    if (!still.matches) drawTitle(c, name, w, h, t, old, 99, t - gone, false, above);
+    drawTitle(c, name, w, h, t, song, still.matches ? 0 : t - since, 0, still.matches, above);
   };
   const resize = () => {
     const { clientWidth: width, clientHeight: height } = canvas;
@@ -2687,8 +2698,8 @@ export function play(canvas, name, title = () => '') {
     clearInterval(watch);
     if (still.matches) {
       resize();
-      // Only a new song redraws the still picture.
-      watch = setInterval(() => { if (title() !== song) resize(); }, 2000);
+      // Only a new song, or more or less room for it, redraws the still picture.
+      watch = setInterval(() => { if (title() !== song || top() !== edge) resize(); }, 2000);
     }
     else frame = requestAnimationFrame(tick);
   };
