@@ -367,7 +367,7 @@ SERVICES: dict[str, tuple[str, dict[str, Any]]] = {
     "babyphone": (ADMIN, {**PARENT, "active": False}),
     "babyphone_reset": (ADMIN, {}),
     "babyphone_retrain": (ADMIN, {}),
-    "call": ("calls", {"caller_id": "st_parent", "target_id": "all"}),
+    "call": ("calls, own station", {"caller_id": "st_parent", "target_id": "all"}),
     "door_decision": (ADMIN, {"session": "x", "answer": False}),
     "door_flow_get": (ADMIN, {"profile_id": "x"}),
     "door_flow_reset": (ADMIN, {"profile_id": "x"}),
@@ -409,7 +409,7 @@ async def test_every_service_refuses_a_user_without_areas(
             assert refused.value.translation_key == expected, service
 
 
-async def test_presence_services_only_for_own_stations(
+async def test_services_only_for_own_stations(
     hass: HomeAssistant, entry: MockConfigEntry, hass_read_only_user: MockUser,
     hass_ws_client: Any, hass_read_only_access_token: str, restrict: Restrict,
 ) -> None:
@@ -435,7 +435,14 @@ async def test_presence_services_only_for_own_stations(
     await call("set_dnd", kid, station_id="st_kid", dnd=True)
     await call("set_presence", kid, station_id="st_kid", presence="dnd")
     await call("set_quiet", kid, station_id="st_kid")
+    with pytest.raises(HomeAssistantError) as refused:
+        await call("call", kid, caller_id="st_parent", target_id="st_kid")
+    assert refused.value.translation_key == "area_not_allowed"
+    await restrict(["calls"])
+    await call("call", kid, caller_id="st_kid", target_id="st_parent")
     for service, data in (
+        # Would open camera and microphone in another room
+        ("call", {"caller_id": "st_parent", "target_id": "st_kid"}),
         ("set_presence", {"presence": "invisible"}),
         ("set_quiet", {"station_id": "st_unknown"}),
         ("set_dnd", {"station_id": "st_unknown", "dnd": True}),
@@ -445,6 +452,7 @@ async def test_presence_services_only_for_own_stations(
         assert refused.value.translation_key == "own_station_only"
     assert manager.presence.hub() == "away"
     # An automation that no user started
+    await call("call", None, caller_id="st_parent", target_id="st_kid")
     await call("set_presence", None, presence="online")
     assert manager.presence.hub() == "online"
 

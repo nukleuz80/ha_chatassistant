@@ -170,7 +170,7 @@ async def test_card_button_rings_elsewhere_and_not_twice(
     assert not manager.doorbell_payloads("outside")
     assert len(manager.doorbell_payloads("inside")) == 1
 
-    assert (await _unlock(outside))["error"]["code"] == "unauthorized"
+    assert (await _unlock(outside))["error"]["code"] == "not_ringing"
     assert not unlocks
     assert (await _unlock(inside))["success"]
     assert [call.data["entity_id"] for call in unlocks] == [LOCK]
@@ -200,7 +200,7 @@ async def test_opener_belongs_to_the_ring_when_the_card_can_ring(
     outside = await _card(hass_ws_client, "outside", "Outside")
     inside = await _card(hass_ws_client, "inside", "Inside")
     for card in (outside, inside):
-        assert (await _unlock(card))["error"]["code"] == "unauthorized"
+        assert (await _unlock(card))["error"]["code"] == "not_ringing"
 
     assert (await _ring(outside))["success"]
     # The pop-up may stay open longer than the ring, for example while talking.
@@ -208,17 +208,17 @@ async def test_opener_belongs_to_the_ring_when_the_card_can_ring(
     freezer.tick(170)
     doors = entry.runtime_data.session_manager.doorbells
     assert not doors.active_payloads("inside")
-    assert (await _unlock(outside))["error"]["code"] == "unauthorized"
+    assert (await _unlock(outside))["error"]["code"] == "not_ringing"
     assert (await _unlock(inside))["success"]
     assert len(unlocks) == 1
 
     freezer.tick(11)
     doors.visit = SimpleNamespace(profile=doors.profiles[0], stop=lambda: None)
     assert (await _unlock(inside))["success"]
-    assert (await _unlock(outside))["error"]["code"] == "unauthorized"
+    assert (await _unlock(outside))["error"]["code"] == "not_ringing"
     doors.visit = None
     for card in (outside, inside):
-        assert (await _unlock(card))["error"]["code"] == "unauthorized"
+        assert (await _unlock(card))["error"]["code"] == "not_ringing"
     assert len(unlocks) == 2
 
 

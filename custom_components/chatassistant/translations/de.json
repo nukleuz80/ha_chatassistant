@@ -2245,7 +2245,7 @@
       "message": "Ein Administrator hat diesen Bereich von ChatAssistant für diesen Benutzer nicht freigegeben."
     },
     "own_station_only": {
-      "message": "Ein Administrator hat diesen Benutzer eingeschränkt. Er kann nur die Einstellungen seiner eigenen Geräte ändern."
+      "message": "Ein Administrator hat diesen Benutzer eingeschränkt. Er kann nur seine eigenen Geräte steuern."
     }
   },
   "services": {

@@ -358,6 +358,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
         manager.access.require(call.context.user_id, CALLS)
         caller_id = call.data["caller_id"]
         target_id = call.data["target_id"]
+        # Else somebody could make a device in another room call them
+        manager.access.require_own_station(
+            call.context.user_id, manager.get_station(caller_id)
+        )
         caller = _local_station(manager, caller_id)
         if caller.current_peer_id or caller.conference_id:
             # The dashboard would silently ignore the dial request

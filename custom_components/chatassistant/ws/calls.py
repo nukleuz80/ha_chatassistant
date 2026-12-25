@@ -657,10 +657,12 @@ async def ws_camera_unlock(
         return
     if (
         not profile.opener
-        or not manager.doorbells.may_open(profile, msg["station_id"])
         or not connection.user.permissions.check_entity(profile.opener, POLICY_CONTROL)
     ):
         connection.send_error(msg["id"], "unauthorized", "Unlock unavailable")
+        return
+    if not manager.doorbells.may_open(profile, msg["station_id"]):
+        connection.send_error(msg["id"], "not_ringing", "Only shortly after a ring")
         return
     try:
         await hass.services.async_call(

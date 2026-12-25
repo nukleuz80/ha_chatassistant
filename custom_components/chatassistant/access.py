@@ -300,7 +300,7 @@ class UserAccess:
     def require_own_station(
         self, user_id: str | None, station: StationInfo | None
     ) -> None:
-        """Refuse a restricted user everything but the settings of own devices.
+        """Refuse a restricted user everything but the own devices.
 
         Without a station the action concerns the whole home.
         """

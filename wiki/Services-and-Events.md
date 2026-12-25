@@ -10,12 +10,13 @@ If you restricted a user under [Allowed areas per user](Settings#22--allowed-are
 
 | Action | What the user needs |
 | :--- | :--- |
-| `call` | Area **Calls** |
-| `generate_summary` | Area **Calls**, **Landline** or **Call log, protocols and statistics** |
+| `call` | Area **Calls, video, conference, ring all and friends**, and `caller_id` must be an own station |
+| `generate_summary` | Area **Calls, video, conference, ring all and friends**, **Landline** or **Call log, protocols and statistics** |
 | `search_transcripts` | Area **Call log, protocols and statistics** |
-| `set_dnd`, `set_quiet`, `set_presence` | Only for stations currently connected with this user, not for the whole home |
+| `set_dnd`, `set_quiet`, `set_presence` | Own station, not for the whole home |
 | All others | Administrator, as for every user |
 
+- **Own station:** a device currently connected with this user.
 - **Scripts:** If the user starts a script directly, the limits also apply inside it.
 - **Automations:** They run without a user and may do everything, even if the user operated the trigger, for example a switch.
 
