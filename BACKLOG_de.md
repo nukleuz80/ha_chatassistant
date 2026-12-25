@@ -756,3 +756,4 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Fix** | QR-Klingel: Ist die Station im Gespräch länger als 30 Sekunden weg oder ihre Seite neu geladen, endet der Besuch und die Tür ist wieder frei (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
 | **P3 – Fix** | Wandtablet: Kehrt auch nach dem Neuladen der Integration zur vorherigen Seite zurück (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
 | **P3 – Fix** | Festnetz: Beim Neuladen während des Klingelns verschwindet die Anruf-Meldung vom Handy, dafür kommt die zum verpassten Anruf (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
+| **P2 – Fix** | Status: Große Fotos werden vor dem Veröffentlichen verkleinert, statt mit „HTTP 413“ zu scheitern (25.12.) | Karte | 🔎 Im PR |
