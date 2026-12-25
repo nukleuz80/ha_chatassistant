@@ -201,6 +201,10 @@ async def test_end_of_sharing(hass: HomeAssistant, home: Any) -> None:
     await home.later(2)
     assert [sent["items"] for sent in home.lists()] == [[]]
     assert home.manager.remote.sharing.status("a") == "ended"
+    # The other home knows it, its pings need no further answer
+    await home.manager.async_handle_remote_signal({"action": "ping"}, home.friend)
+    await home.later(65)
+    assert not home.lists()
     # The friend is gone
     home.manager.friends.friends.pop("a")
     assert await hass.config_entries.async_reload(home.entry.entry_id)

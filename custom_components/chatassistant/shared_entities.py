@@ -372,7 +372,8 @@ class _Outbox:
     @callback
     def refresh(self) -> None:
         """Send soon, for example because the friend has just started."""
-        self.schedule(1, SLOW_GAP)
+        if self.status != "ended":
+            self.schedule(1, SLOW_GAP)
 
     @callback
     def schedule(self, delay: float, gap: float = 0) -> None:
