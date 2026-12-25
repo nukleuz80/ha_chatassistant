@@ -490,7 +490,7 @@
       },
       "reauth_signal": {
         "title": "Reauthenticate Signal",
-        "description": "The configured Signal number is not registered in the Signal gateway. Verify the gateway address and registered phone number, or link the device via QR code in the ChatAssistant card.",
+        "description": "The configured Signal number no longer exists in the Signal app, or the app has several accounts. Choose the account for ChatAssistant. ChatAssistant never switches to another one by itself. Otherwise check the address, or link the device via QR code in the ChatAssistant card.",
         "data": {
           "signal_url": "Address of the Signal app",
           "signal_number": "Phone number (+49…)"
@@ -537,6 +537,7 @@
       "waha_cannot_connect": "WAHA is not reachable – is the app running and the address correct?",
       "signal_wrong_mode": "The Signal gateway must run in json-rpc mode.",
       "signal_cannot_connect": "Signal app not reachable – is it running and is the address correct?",
+      "signal_choose_account": "The Signal app has several accounts. Choose the account for ChatAssistant.",
       "signal_not_registered": "This number is not registered in the Signal app.",
       "phone_secret_short": "The secret needs at least 16 characters.",
       "phone_cannot_connect": "The app does not answer at this address and port. Is it running?",
@@ -1162,7 +1163,7 @@
         },
         "data_description": {
           "signal_url": "Local app: http://local-signal:8080",
-          "signal_number": "Required for registration; leave empty when linking."
+          "signal_number": "Required for registration; leave empty when linking. If the app has only one account, ChatAssistant fills it in here."
         }
       },
       "signal_captcha": {
@@ -1537,6 +1538,7 @@
       "signal_cannot_connect": "Signal app not reachable – is it running and is the address correct?",
       "signal_wrong_mode": "The Signal gateway must run in json-rpc mode.",
       "signal_number_required": "A phone number is required for registration.",
+      "signal_choose_account": "The Signal app has several accounts. Choose the account for ChatAssistant.",
       "signal_not_registered": "This number is not registered in the Signal app – choose “Register new number” or “Link to phone”.",
       "signal_captcha": "Captcha missing or expired – please solve it again and paste the signalcaptcha:// link.",
       "signal_rate_limit": "Too many attempts – Signal blocks for a while. Please try again later.",

@@ -42,13 +42,11 @@ from ..const import (
     DEFAULT_WAHA_URL,
 )
 from ..messenger.base import MessengerError
-from .common import _signal_error, _telegram_error
-
-SIGNAL_ACTIONS = ["keep", "link", "register", "unregister"]
 from ..messenger.discord import DiscordApiError
 from ..messenger.matrix import MatrixApiError
 from ..messenger.signal_cli import valid_phone
 from ..messenger.telegram_user import async_load_session
+from .common import SIGNAL_ACTIONS, _signal_error, _telegram_error, signal_number_field
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -342,6 +340,7 @@ class MessengerOptionsMixin(_OptionsBase):
         """Signal module: register a new number or link to a phone."""
         errors: dict[str, str] = {}
         current = {**self.config_entry.data, **self.config_entry.options}
+        accounts: list[str] = []
 
         if user_input is not None:
             self._read_form(user_input)
@@ -357,6 +356,7 @@ class MessengerOptionsMixin(_OptionsBase):
                 CONF_SIGNAL_URL: url,
                 CONF_SIGNAL_NUMBER: number,
             }
+            current.update(changes)
             if not changes[CONF_MSG_SIGNAL_ENABLED]:
                 return self._save(changes)
             if not url.startswith(("http://", "https://")):
@@ -386,8 +386,12 @@ class MessengerOptionsMixin(_OptionsBase):
                         return await self.async_step_signal_captcha()
                     if number and number not in accounts:
                         errors[CONF_SIGNAL_NUMBER] = "signal_not_registered"
+                    elif not number and len(accounts) > 1:
+                        errors[CONF_SIGNAL_NUMBER] = "signal_choose_account"
                     else:
-                        return self._save(changes)
+                        return self._save(
+                            {**changes, CONF_SIGNAL_NUMBER: number or "".join(accounts)}
+                        )
 
         schema = vol.Schema(
             {
@@ -401,7 +405,7 @@ class MessengerOptionsMixin(_OptionsBase):
                 ): str,
                 vol.Optional(
                     CONF_SIGNAL_NUMBER, default=current.get(CONF_SIGNAL_NUMBER, "")
-                ): str,
+                ): signal_number_field(accounts),
                 vol.Required("signal_action", default="keep"): SelectSelector(
                     SelectSelectorConfig(
                         options=SIGNAL_ACTIONS,

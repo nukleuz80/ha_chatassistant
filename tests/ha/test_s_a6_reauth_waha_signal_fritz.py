@@ -124,7 +124,12 @@ async def test_signal_reauth_flow(hass: HomeAssistant) -> None:
             "error": "not_registered",
         }
     )
-    await hass.async_block_till_done()
+    # The form asks the app for its accounts as soon as it opens
+    with patch(
+        "custom_components.chatassistant.config_flow.async_test_signal",
+        AsyncMock(return_value=["+49170222"]),
+    ):
+        await hass.async_block_till_done()
 
     flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     assert len(flows) == 1

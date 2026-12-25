@@ -10,6 +10,7 @@ from .common import (
     _signal_error,
     _telegram_error,
     _transcript_agent_choices,
+    signal_number_field,
 )
 from .messenger import MessengerOptionsMixin
 from .phone import PhoneOptionsMixin
@@ -26,4 +27,5 @@ __all__ = [
     "_signal_error",
     "_telegram_error",
     "_transcript_agent_choices",
+    "signal_number_field",
 ]

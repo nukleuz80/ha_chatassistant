@@ -37,6 +37,17 @@ PHONEBOOK_MANUAL = "manual"
 from .. import config_flow as _cf
 
 
+def signal_number_field(accounts: list[str]) -> Any:
+    """Offer the accounts of the Signal app if there is more than one."""
+    if len(accounts) < 2:
+        return str
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=accounts, custom_value=True, mode=SelectSelectorMode.DROPDOWN
+        )
+    )
+
+
 @callback
 def _transcript_agent_choices(hass: HomeAssistant) -> dict[str, str]:
     """List the installed conversation entities eligible for transcript analysis."""

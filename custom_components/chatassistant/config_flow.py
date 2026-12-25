@@ -160,6 +160,7 @@ from .config_flow_steps import (
     _signal_error,
     _telegram_error,
     _transcript_agent_choices,
+    signal_number_field,
 )
 from .texts import preset
 
@@ -354,7 +355,15 @@ class ChatAssistantConfigFlow(
         errors: dict[str, str] = {}
         entry = self._get_reauth_entry()
         current = {**entry.data, **entry.options}
-        if user_input is not None:
+        accounts: list[str] = []
+        if user_input is None:
+            try:
+                accounts = await async_test_signal(
+                    self.hass, str(current.get(CONF_SIGNAL_URL, ""))
+                )
+            except MessengerError:
+                _LOGGER.debug("Signal accounts not available for the form")
+        else:
             url = str(user_input.get(CONF_SIGNAL_URL) or "").strip().rstrip("/")
             number = str(user_input.get(CONF_SIGNAL_NUMBER) or "").replace(" ", "")
             if not url.startswith(("http://", "https://")):
@@ -369,7 +378,9 @@ class ChatAssistantConfigFlow(
                         else "signal_cannot_connect"
                     )
                 else:
-                    if not number or number not in accounts:
+                    if not number and len(accounts) > 1:
+                        errors[CONF_SIGNAL_NUMBER] = "signal_choose_account"
+                    elif number not in accounts:
                         errors[CONF_SIGNAL_NUMBER] = "signal_not_registered"
                     else:
                         return self._reauth_done(
@@ -389,7 +400,7 @@ class ChatAssistantConfigFlow(
                 vol.Required(
                     CONF_SIGNAL_NUMBER,
                     default=str(current.get(CONF_SIGNAL_NUMBER, "")),
-                ): str,
+                ): signal_number_field(accounts),
             }
         )
         return self.async_show_form(

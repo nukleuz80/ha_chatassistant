@@ -62,6 +62,12 @@ Die Signal-App nutzt den Open-Source-Client `signal-cli`.
    * **Mit Handy koppeln:** Im Reiter **Signal** erscheint ein QR-Code – am Handy unter *Signal → Einstellungen → Gekoppelte Geräte → ➕* scannen.
 3. Über **✏️** in der Chatliste startest du neue Chats mit jeder Signal-Nummer.
 
+**Mehrere Konten in der Signal-App.** ChatAssistant nutzt genau eines davon:
+
+* Hat die App nur ein Konto, wird es verwendet und dauerhaft gemerkt. Kommt später ein zweites dazu, ändert sich nichts.
+* Hat die App mehrere Konten und es ist noch keines gemerkt, öffnet ChatAssistant keines. Der Reiter und Home Assistant weisen darauf hin. Wähle das Konto über den Hinweis oder unter **ChatAssistant → Konfigurieren → 💬 Messenger → 💬 Signal** bei **Telefonnummer** aus. Lass das Feld leer und speichere, dann erscheint die Auswahl.
+* Verschwindet das gemerkte Konto aus der App, wechselt ChatAssistant nicht auf ein anderes. Du wirst gebeten, das Konto neu zu verbinden oder ein anderes auszuwählen.
+
 > [!CAUTION]
 > **Deine eigene Nummer nicht registrieren:** Signal erlaubt pro Nummer nur ein Hauptgerät. Registrierst du eine Nummer, die schon in der Signal-App auf deinem Handy läuft, wird das Handy abgemeldet. Für deine eigene Nummer wählst du deshalb immer **Mit Handy koppeln**. Home Assistant ist dann ein gekoppeltes Gerät wie Signal Desktop, dein Handy bleibt das Hauptgerät. Unter *Signal → Einstellungen → Gekoppelte Geräte* trennst du es jederzeit wieder. **Neue Nummer registrieren** ist nur für eine eigene Nummer von Home Assistant gedacht, zum Beispiel eine Zweitnummer.
 
