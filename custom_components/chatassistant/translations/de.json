@@ -676,7 +676,7 @@
       },
       "share_entities_select": {
         "title": "Mit {friend} teilen",
-        "description": "🌍 Verlässt dein Zuhause. Die ausgewählten Sensoren erscheinen im Haus von {friend} als ein Gerät, nur zum Ansehen. Alle dort können sie sehen, und auch Fenster oder Bewegung verraten, ob jemand zu Hause ist. Schon aufgezeichnete Werte bleiben dort im Verlauf, wenn die Freigabe endet.\n\nDas ist kein Alarmsystem: Ohne Strom oder Internet gelten die Werte erst nach bis zu 15 Minuten als nicht verfügbar.\n\nSpeichern lädt ChatAssistant neu und beendet laufende Gespräche.\n\nStand: {status}",
+        "description": "🌍 Verlässt das Haus. Die ausgewählten Sensoren erscheinen im Haus von {friend} als ein Gerät, nur zum Ansehen. Alle dort können sie sehen, und auch Fenster oder Bewegung verraten, ob jemand zu Hause ist. Schon aufgezeichnete Werte bleiben dort im Verlauf, wenn die Freigabe endet.\n\nDas ist kein Alarmsystem: Ohne Strom oder Internet gelten die Werte erst nach bis zu 15 Minuten als nicht verfügbar.\n\nSpeichern lädt ChatAssistant neu und beendet laufende Gespräche.\n\nStand: {status}",
         "data": {
           "entities": "Sensoren",
           "until": "Freigeben bis",

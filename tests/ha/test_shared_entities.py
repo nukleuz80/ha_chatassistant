@@ -60,6 +60,8 @@ async def home(hass: HomeAssistant) -> AsyncGenerator[Any]:
         await hass.async_block_till_done()
 
     async def later(seconds: float) -> None:
+        # Older HA cores deliver state events one turn later
+        await hass.async_block_till_done()
         async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=seconds))
         await hass.async_block_till_done(wait_background_tasks=True)
 

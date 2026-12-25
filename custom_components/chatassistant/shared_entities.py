@@ -58,6 +58,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, SIGNAL_FRIENDS_UPDATED, SIGNAL_SHARED_ENTITIES
 from .family_alerts import shared_friend
+from .flush_store import FlushableStore
 from .friends import Friend
 
 if TYPE_CHECKING:
@@ -514,7 +515,10 @@ class EntitySharing:
         self.outboxes: dict[str, _Outbox] = {}
         self.mirrored: set[str] = set()
         self._told: set[str] = set()
-        self._store = self.manager.remote.sharing_store
+        remote = self.manager.remote
+        if remote.sharing_store is None:
+            remote.sharing_store = FlushableStore(hass, 1, STORE_KEY, private=True)
+        self._store = remote.sharing_store
 
     async def async_start(self) -> None:
         """Restore what friends showed us and start sending our own lists."""

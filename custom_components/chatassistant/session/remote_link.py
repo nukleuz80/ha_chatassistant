@@ -46,11 +46,7 @@ from ..friends import Friend
 from ..models import StationInfo
 from ..privacy import mask_url, redact_sensitive_text
 from ..remote_payload import sanitize_remote_payload
-from ..shared_entities import (
-    ACTION as SHARED_ACTION,
-    STORE_KEY as SHARED_STORE_KEY,
-    EntitySharing,
-)
+from ..shared_entities import ACTION as SHARED_ACTION, EntitySharing
 from ..texts import home_text
 from ..versioning import (
     CHAT_EDIT_KEYS,
@@ -82,7 +78,7 @@ class RemoteLink:
         self.family_alerts: FamilyAlerts | None = None
         self.sharing: EntitySharing | None = None
         # Outlives a reload, or a delayed save would be lost
-        self.sharing_store = FlushableStore(mgr.hass, 1, SHARED_STORE_KEY, private=True)
+        self.sharing_store: FlushableStore | None = None
         self._media_times: dict[str, list[float]] = {}
 
     def _partner_polling(self) -> bool:
