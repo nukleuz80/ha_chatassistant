@@ -1,3 +1,9 @@
+import { CA_DOORBELL_CSS, caDoorbellHeadHtml } from '../camera/common.js';
+import { caEscape } from '../core/escape.js';
+import { caT } from '../core/i18n.js';
+import { caUiStyle } from '../ui/bytes.js';
+
+export class CaBabyphonePanel {
   panel(html, onClose = () => {}, { title, stop = false, menu = false, sender = false } = {}) {
     // Keep the modal independent of card rerenders, with the same scoped styles as the dock.
     const host = document.createElement('div');
@@ -237,4 +243,5 @@
   error() {
     this.panel(`<p class="baby-body" role="alert">${caT('Babyphone nicht verfügbar. Verbindung und Browserfreigaben prüfen.')}</p>`);
   }
+}
 

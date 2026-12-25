@@ -62,6 +62,8 @@ babyphone/panel.js
 babyphone/menu.js
 babyphone/sender.js
 babyphone/viewer.js
+core/mixin.js
+babyphone/index.js
 card/lifecycle.js
 card/messenger-tabs.js
 card/presence.js

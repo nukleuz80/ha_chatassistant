@@ -2,7 +2,7 @@
 
 Stand: 25.12.2026, gemessen an der Karte von beta mit 37 439 Zeilen. Gehört zu `PLAN_marktreife_messenger.md`, Abschnitt 5. Die erste Fassung vom 07.12.2026 kannte Babyphone und Klingelseite noch nicht.
 
-Der Umbau läuft auf dem Zweig `umbau/karte`. **Die Schritte 1 bis 5 und alle Teile, die ohne Änderung an der Karte gehen, sind gebaut:** Die Karte liegt in 134 Quelldateien unter `frontend/src/`, 68 davon sind echte Module. Die Arbeitsweise beschreibt [CARD_SOURCES.md](CARD_SOURCES.md).
+Der Umbau läuft auf dem Zweig `umbau/karte`. **Die Schritte 1 bis 5 und alle Teile, die ohne Änderung an der Karte gehen, sind gebaut:** Dazu kommt `CaBabyphone` als erste Klasse aus mehreren Modulen (Schritt 6b). Die Karte liegt in 136 Quelldateien unter `frontend/src/`, 75 davon sind echte Module. Die Arbeitsweise beschreibt [CARD_SOURCES.md](CARD_SOURCES.md).
 
 ## 1. Warum
 
@@ -24,7 +24,7 @@ Die Teile stehen in `frontend/src/parts.txt` in der Reihenfolge, in der sie zusa
 | Ordner | Zeilen | Dateien | Inhalt |
 | :--- | ---: | ---: | :--- |
 | `header.js` | 17 | 1 | Kopfkommentar, Version, Adressen |
-| `core/` | 3 823 | 21 | Sprache, englische Tabelle (2 136), Versionsvergleich, Konstanten, Klingelstatus, Chat-Bausteine, Foto und QR, Fehlerbericht, Speicher, Rechte, Station, signierte Adressen, Ungelesen-Zähler der Seitenleiste, Berechnung der Statistik |
+| `core/` | 3 838 | 22 | Sprache, englische Tabelle (2 136), Versionsvergleich, Konstanten, Klingelstatus, Chat-Bausteine, Foto und QR, Fehlerbericht, Speicher, Rechte, Station, signierte Adressen, Ungelesen-Zähler der Seitenleiste, Berechnung der Statistik |
 | `ui/` | 513 | 3 | gemeinsame Styles, Bytes und Base64, Toast und Dialoge |
 | `crypto/` | 167 | 1 | Verschlüsselung im Anruf-Chat |
 | `audio/` | 542 | 5 | Sprachnachricht, Klingeltöne, Gerätewahl mit Mikrofontest, Mikrofonzugriff, Wiedergabe-Sitzung |
@@ -35,12 +35,12 @@ Die Teile stehen in `frontend/src/parts.txt` in der Reihenfolge, in der sie zusa
 | `phone/` | 532 | 1 | Festnetz-Client |
 | `runtime/` | 2 682 | 6 | gemeinsamer Zustand, Browser-Tabs, Hintergrund-Runtime, Dock mit Klingelbild, Start auf allen Seiten |
 | `camera/` | 734 | 2 | Kamerabild, Player |
-| `babyphone/` | 4 402 | 17 | Erkennung, Nachtbild, Einschlafmusik, Kinderzimmer, Zoom, Fernsteuerung. `CaBabyphone` selbst in `controller`, `panel`, `menu`, `sender`, `viewer` |
+| `babyphone/` | 4 464 | 18 | Erkennung, Nachtbild, Einschlafmusik, Kinderzimmer, Zoom, Fernsteuerung. `CaBabyphone` selbst in `controller`, `panel`, `menu`, `sender`, `viewer`, zusammengesetzt in `index` |
 | `card/` | 13 084 | 34 | `ChatAssistantCard` nach Bereichen, von `lifecycle` bis `versions` |
 | `messenger/` | 7 209 | 30 | Formate, Vorlesen, `ChatAssistantMessenger` nach Bereichen, Familiengruppe |
 | `register.js`, `panel.js` | 81 | 2 | Elemente anmelden, Seitenleisten-Panel |
 
-**Module sind bisher:** alle Teile außer `register.js` und den Stücken der drei großen Klassen, siehe unten. Die Zeilenzahlen enthalten die `import`-Zeilen.
+**Module sind bisher:** alle Teile außer `register.js` und den Stücken von `ChatAssistantMessenger` und `ChatAssistantCard`, siehe unten. Die Zeilenzahlen enthalten die `import`-Zeilen.
 
 **Was sich nicht so einfach umstellen lässt:** Drei Klassen sind über mehrere Dateien geschnitten (`card/`, `messenger/`, die fünf genannten Babyphone-Dateien). Eine solche Datei enthält nur Methoden und ist allein kein gültiges JavaScript. Das löst erst Abschnitt 4.
 
@@ -119,7 +119,7 @@ Zuerst die Teile ohne Abhängigkeiten, zuletzt die Karte selbst. Jede Zeile ist 
 | 4 | `transcription/`, `signaling/`, `webrtc/` ✅ | mittel |
 | 5 | `phone/`, `overlay/`, `camera/`, `runtime/`, dazu drei Helferteile aus `messenger/` und `babyphone/`, die sie brauchen ✅ | mittel |
 | 6a | `babyphone/`: Musik, Nachtbild, Erkennung, Zoom und die übrigen eigenständigen Teile, dazu `messenger/reader`, `messenger/family-group` und `panel.js` ✅ | klein |
-| 6b | `CaBabyphone` mit `caMixin`. Hier ändert sich die Karte zum ersten Mal, deshalb Übernahme erst nach der stabilen 1.1.0 | mittel |
+| 6b | `CaBabyphone` mit `caMixin` ✅. Hier ändert sich die Karte zum ersten Mal, deshalb Übernahme erst nach der stabilen 1.1.0 | mittel |
 | 7 | `messenger/`: die Klasse je Bereich, danach `register.js` | mittel |
 | 8 | `card/`: Statistik, Automationen, Freunde, Navigation, Protokolle, Einstellungen, Xplora, Festnetz-Reiter, Kameras | mittel |
 | 9 | `card/`: Chat, Konferenz, Anrufe | hoch |
