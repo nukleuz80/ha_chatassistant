@@ -38,11 +38,13 @@ from ..const import (
     CONF_WAHA_URL,
     DEFAULT_WAHA_SESSION,
     DOMAIN,
+    EVENT_MESSENGER_CALL,
     SIGNAL_MESSENGER_EVENT,
 )
 from ..message_stats import MessageStats
 from ..notify_channels import xplora_phone_registrations
 from .base import (
+    CALL_RING_SECONDS,
     STATUS_CONNECTED,
     STATUS_ERROR,
     STATUS_UNAUTHORIZED,
@@ -68,6 +70,7 @@ TYPING_INTERVAL = 4
 TYPING_ACTORS = 64
 TYPING_UPDATE_INTERVAL = 1
 RECENT_MESSAGES = 2000
+ENDED_CALLS = 50
 
 
 def _child_display_name(name: str | None, identifier: str, fallback: str) -> str:
@@ -120,6 +123,10 @@ class MessengerHub:
         self.send_typing = False
         self._typing: OrderedDict[tuple[str, str], _TypingActivity] = OrderedDict()
         self._presence: OrderedDict[tuple[str, str], _PresenceActivity] = OrderedDict()
+        self._calls: dict[
+            tuple[str, str], tuple[dict[str, Any], asyncio.TimerHandle]
+        ] = {}
+        self._ended_calls: OrderedDict[tuple[str, str], None] = OrderedDict()
         self._last_typing: OrderedDict[tuple[str, str], float] = OrderedDict()
         self._typing_requests: set[tuple[str, str]] = set()
         self._deleted: set[tuple[str, str, str]] = set()
@@ -277,6 +284,10 @@ class MessengerHub:
                 self.trigger_reauth(str(event.get("key") or ""))
             if status != STATUS_CONNECTED:
                 self._clear_activity(event["key"])
+                for module, call_id in [
+                    key for key in self._calls if key[0] == event["key"]
+                ]:
+                    self.end_call(module, call_id)
         if event.get("type") in ("message", "sent") and isinstance(
             event.get("message"), dict
         ):
@@ -583,6 +594,70 @@ class MessengerHub:
         finally:
             self._typing_requests.discard(key)
         return True
+
+    @callback
+    def emit_call(
+        self,
+        module: MessengerModule,
+        call_id: str,
+        chat_id: str,
+        name: str,
+        *,
+        video: bool = False,
+        group: bool = False,
+        can_reject: bool = False,
+    ) -> None:
+        """Announce a ringing call that has to be answered in the messenger app."""
+        key = (module.key, call_id)
+        if not call_id or key in self._calls or key in self._ended_calls:
+            return
+        call = {
+            "module": module.key,
+            "id": call_id,
+            "chat_id": chat_id,
+            "name": name,
+            "video": video,
+            "group": group,
+            "can_reject": can_reject,
+        }
+        # The end of a call can get lost with the connection.
+        timer = self.hass.loop.call_later(
+            CALL_RING_SECONDS, self.end_call, module.key, call_id
+        )
+        self._calls[key] = (call, timer)
+        self._publish_call(call, "ringing")
+
+    @callback
+    def end_call(self, module: str, call_id: str) -> None:
+        """Stop announcing a call, no matter how it ended."""
+        key = (module, call_id)
+        # Gateways repeat the offer, also shortly after the end.
+        self._ended_calls[key] = None
+        self._ended_calls.move_to_end(key)
+        while len(self._ended_calls) > ENDED_CALLS:
+            self._ended_calls.popitem(last=False)
+        if (active := self._calls.pop(key, None)) is None:
+            return
+        call, timer = active
+        timer.cancel()
+        self._publish_call(call, "ended")
+
+    @callback
+    def _publish_call(self, call: dict[str, Any], state: str) -> None:
+        self.emit({"type": "call", "state": state, **call})
+        self.hass.bus.async_fire(
+            EVENT_MESSENGER_CALL,
+            {
+                key: call[key]
+                for key in ("module", "chat_id", "name", "video", "group")
+            }
+            | {"state": state},
+        )
+
+    @property
+    def calls(self) -> list[dict[str, Any]]:
+        """Return the calls ringing right now."""
+        return [call for call, _ in self._calls.values()]
 
     @callback
     def emit_reactions(
@@ -953,4 +1028,7 @@ class MessengerHub:
         self.modules.clear()
         self._child_sends.clear()
         self._clear_activity()
+        for _, timer in self._calls.values():
+            timer.cancel()
+        self._calls.clear()
         self._last_typing.clear()

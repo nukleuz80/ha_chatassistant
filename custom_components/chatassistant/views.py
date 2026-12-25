@@ -340,6 +340,7 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
                     "reply_to",
                     "voice",
                     "view_once",
+                    "status",
                 ):
                     fields[part.name] = (await part.text())[:_MAX_CAPTION]
         except web.HTTPRequestEntityTooLarge:
@@ -361,6 +362,29 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
         hub = runtime_data.messenger_hub
         try:
             target = hub.get(module)
+            if fields.get("status") == "1":
+                # A status goes to all contacts, never into the chat of the URL.
+                if "status_photo" not in target.capabilities or mime not in (
+                    "image/jpeg",
+                    "image/png",
+                ):
+                    return reject(
+                        await async_error_text(
+                            self.hass,
+                            messenger_action_error("messenger_status_photo_only"),
+                        ),
+                        status_code=400,
+                    )
+                await asyncio.wait_for(
+                    target.async_send_status(
+                        fields.get("caption", "").strip(),
+                        OutgoingMedia(
+                            data=data, filename=filename, mime=mime, kind="photo"
+                        ),
+                    ),
+                    180,
+                )
+                return self.json({"message": None})
             if view_once:
                 if "view_once" not in target.capabilities:
                     return reject(

@@ -435,6 +435,7 @@ async def test_start_registers_events_and_updates_session(
         "_on_read_inbox",
         "_on_reactions",
         "_on_poll_update",
+        "_on_phone_call",
         "_on_activity",
     }
     assert isinstance(handlers["_on_new_message"], events.NewMessage)
@@ -700,10 +701,12 @@ async def test_chat_participants_and_restricted_roster(
     group = types.Channel(
         42, "Test group", types.ChatPhotoEmpty(), None, megagroup=True
     )
-    group.ttl_period = 3600
     group.creator = True
     telegram_client.get_input_entity.return_value = types.InputPeerChannel(42, 1)
     telegram_client.get_entity.return_value = group
+    telegram_client.return_value = SimpleNamespace(
+        full_chat=SimpleNamespace(ttl_period=3600)
+    )
     admin = types.User(201, first_name="Test admin")
     admin.participant = SimpleNamespace(admin_rights=object(), rank=" Moderator ")
     users = [types.User(100, is_self=True), admin, types.User(202), object()]
@@ -1220,7 +1223,7 @@ async def test_telegram_rejects_unsupported_attachment_options_before_upload(
     assert sticker.value.translation_key == "messenger_sticker_format"
     with pytest.raises(HomeAssistantError) as view_once:
         await telegram_module.async_send_media(
-            "200",
+            "-1000000000042",
             OutgoingMedia(b"image", "test.png", "image/png", "photo", view_once=True),
             "",
         )

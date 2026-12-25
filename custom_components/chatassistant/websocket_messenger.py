@@ -47,6 +47,7 @@ from .messenger.base import (
     SEARCH_ALL_KINDS,
     STATUS_CONNECTED,
     TGS_MIME,
+    CallRejectUnsupportedError,
     ChatInfoUnsupportedError,
     DisappearingUnsupportedError,
     GroupCreateUnsupportedError,
@@ -61,6 +62,7 @@ from .messenger.base import (
     OutgoingMedia,
     PollUnsupportedError,
     PollVoteNotAllowedError,
+    StatusUnsupportedError,
     build_search_snippet,
     classify_message_kind,
     contact_card,
@@ -152,6 +154,22 @@ def _messenger_errors(
             ha_err = HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="messenger_disappearing_unsupported",
+            )
+            connection.send_error(
+                msg["id"], "messenger_error", await async_error_text(hass, ha_err)
+            )
+        except StatusUnsupportedError:
+            ha_err = HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="messenger_status_unsupported",
+            )
+            connection.send_error(
+                msg["id"], "messenger_error", await async_error_text(hass, ha_err)
+            )
+        except CallRejectUnsupportedError:
+            ha_err = HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="messenger_call_unavailable",
             )
             connection.send_error(
                 msg["id"], "messenger_error", await async_error_text(hass, ha_err)
@@ -1769,6 +1787,14 @@ async def ws_chat_info(
             result[opt] = val.strip()
     if "members" in info and isinstance(info["members"], list):
         result["members"] = info["members"]
+    if (
+        module is not None
+        and not is_import
+        and (options := module.chat_timer_options(chat_id))
+    ):
+        timer = info.get("chat_timer")
+        result["chat_timer"] = timer if isinstance(timer, int) else None
+        result["chat_timer_options"] = list(options)
 
     connection.send_result(msg["id"], result)
 
@@ -2026,9 +2052,118 @@ async def ws_chat_timer_get(
             "chat_id": msg["chat_id"],
             "seconds": chat_timer,
             "supported": "disappearing" in module.capabilities,
-            "allowed_seconds": list(DISAPPEARING_TIMER_SECONDS),
+            "allowed_seconds": list(module.chat_timer_options(msg["chat_id"])),
         },
     )
+
+
+@ws_decorators.websocket_command(
+    {vol.Required("type"): "chatassistant/messenger/calls"}
+)
+@ws_decorators.require_admin
+@callback
+def ws_calls(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return the messenger calls ringing right now (F23)."""
+    connection.send_result(msg["id"], {"calls": _hub(hass).calls})
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/call_reject",
+        vol.Required("module"): vol.All(str, vol.Length(min=1, max=32)),
+        vol.Required("call_id"): vol.All(str, vol.Length(min=1, max=200)),
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_messenger_errors
+async def ws_call_reject(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Reject a ringing messenger call (F23)."""
+    module = _hub(hass).get(msg["module"])
+    await asyncio.wait_for(module.async_reject_call(msg["call_id"]), 15)
+    connection.send_result(msg["id"])
+
+
+@ws_decorators.websocket_command(
+    {vol.Required("type"): "chatassistant/messenger/status_list"}
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_messenger_errors
+async def ws_status_list(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return the status updates of all messengers that have them (F21)."""
+    items: list[dict[str, Any]] = []
+    errors: list[str] = []
+
+    async def load(module: MessengerModule) -> None:
+        try:
+            rows = await asyncio.wait_for(module.async_list_status(), 30)
+        except Exception as err:  # noqa: BLE001 - one module must not hide the others
+            _LOGGER.debug("Status of %s failed (%s)", module.key, type(err).__name__)
+            errors.append(module.key)
+            return
+        items.extend({**row, "module": module.key} for row in rows)
+
+    await asyncio.gather(
+        *(
+            load(module)
+            for module in _hub(hass).modules.values()
+            if module.status == STATUS_CONNECTED and "status" in module.capabilities
+        )
+    )
+    items.sort(key=lambda item: str(item["ts"]), reverse=True)
+    connection.send_result(msg["id"], {"items": items, "errors": sorted(errors)})
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/status_send",
+        vol.Required("module"): vol.All(str, vol.Length(min=1, max=32)),
+        vol.Required("text"): vol.All(str, vol.Strip, vol.Length(min=1, max=700)),
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_messenger_errors
+async def ws_status_send(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Publish a text status; photos use the upload view (F21)."""
+    module = _hub(hass).get(msg["module"])
+    if "status_text" not in module.capabilities:
+        raise StatusUnsupportedError
+    await asyncio.wait_for(module.async_send_status(msg["text"], None), 120)
+    connection.send_result(msg["id"])
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/status_delete",
+        vol.Required("module"): vol.All(str, vol.Length(min=1, max=32)),
+        vol.Required("status_id"): vol.All(str, vol.Length(min=1, max=255)),
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_messenger_errors
+async def ws_status_delete(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Take back an own status update (F21)."""
+    module = _hub(hass).get(msg["module"])
+    try:
+        await asyncio.wait_for(module.async_delete_status(msg["status_id"]), 30)
+    except MessageDeleteNotAllowed as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_delete_not_allowed"
+        ) from err
+    connection.send_result(msg["id"])
 
 
 @ws_decorators.websocket_command(
@@ -2547,6 +2682,11 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_chat_info,
         ws_chat_timer_get,
         ws_chat_timer_set,
+        ws_calls,
+        ws_call_reject,
+        ws_status_list,
+        ws_status_send,
+        ws_status_delete,
         ws_group_create,
         ws_group_update,
         ws_group_members,

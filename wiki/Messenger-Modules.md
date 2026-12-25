@@ -136,7 +136,22 @@ Tap the chat name to open **Chat info**. Depending on your permissions, you can 
 
 The card shows how many messages were deleted or forwarded. If the action failed for some messages, only those remain selected.
 
-**Member tags.** Tap the chat name and open **Chat info → Members**. If you are a Home Assistant admin with group management rights and the service supports tags, choose **Edit member tag**. Enter up to 32 characters and tap **Save**. Save an empty field to remove the tag. Telegram restricts these titles to admins in supergroups and channels.
+**Member tags.** Tap the chat name and open **Chat info → Members**. If you are a Home Assistant admin with group management rights and the service supports tags, choose **Edit member tag**. Enter up to 32 characters and tap **Save**. Save an empty field to remove the tag. Telegram restricts these titles to admins in supergroups and channels. In WhatsApp, members set only their own tag (2 to 30 characters), which needs no admin rights in the group.
+
+**Disappearing messages.** Tap **Message timer** in **Chat info** and choose 24 hours, 7 days or 90 days. The timer applies to new messages and to everyone in the chat. For Signal, you can only turn it off in the Signal app.
+
+**View once.** Pick a photo or video and tap the **①** next to the file name before sending. Open view-once photos you receive on your phone. The card only shows a note.
+
+**Status and stories.** The circle button above the chat list shows status updates from the last 24 hours without sending a read receipt. Use **New status** to publish a photo or, for WhatsApp, plain text. Your contacts on the selected service can see it. Delete your own status with the bin button. Channels you follow in the app are listed under **Channels**.
+
+**Calls.** A ringing messenger call appears above the chat list, and as a notification if you enabled messages on all pages. You can decline WhatsApp and Telegram calls there. Answering works only on your phone, because none of the services passes the conversation to Home Assistant. Automations can use the [`chatassistant_messenger_call`](Services-and-Events#chatassistant_messenger_call) event.
+
+| Module | Message timer | View once | Status | Calls |
+| --- | --- | --- | --- | --- |
+| Telegram | Set and turn off | Photos and videos in direct chats | View, photo, delete | Show, decline |
+| WhatsApp | Phone only | Phone only | View, text, photo, delete | Show, decline |
+| Signal | Set, gateway 0.90 or later | Photos and videos, gateway 0.94 or later | Not supported | Show |
+| Matrix, Discord | Not supported | Not supported | Not supported | Not supported |
 
 | Module | Reactions | Edit or delete your own message for everyone | Forward | Group management | Polls |
 | --- | --- | --- | --- | --- | --- |

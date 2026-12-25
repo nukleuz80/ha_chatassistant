@@ -235,7 +235,7 @@ async def test_handle_incoming_media_quote_reaction_edit_delete() -> None:
     )
     vo_msg = mod._chats[chat_id]["messages"][-1]
     assert vo_msg["att"] is None
-    assert "Einmal-Ansicht" in vo_msg["text"]
+    assert "Einmal ansehen" in vo_msg["text"]
 
 
 @pytest.mark.asyncio

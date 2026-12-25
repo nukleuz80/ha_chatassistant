@@ -289,6 +289,10 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      Für F20 bis F23 prüft test_messenger_parity.py Ablaufzeit, Einmalansicht,
+      Status und Anrufe von WhatsApp, Telegram und Signal samt Fehlerfällen.
+      Mit den Modultests erfasst Coverage.py alle 380 geänderten ausführbaren
+      Backend-Zeilen (Abgleich mit Git).
       Für #551 prüft test_live_scheduled.py Änderungen während des Versands,
       Wartezeiten über Zeitumstellung und Jahreswechsel sowie den Datenschutz
       bei Versandfehlern. test_messenger_matrix.py prüft den erneuten Abruf

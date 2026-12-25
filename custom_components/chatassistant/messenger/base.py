@@ -79,9 +79,14 @@ MessengerCapability = Literal[
     "view_once",
     "member_tags",
     "group_create",
+    "status",
+    "status_text",
+    "status_photo",
 ]
 REACTION_EMOJIS = ("👍", "❤️", "😂", "😮", "😢", "🙏")
 DISAPPEARING_TIMER_SECONDS: tuple[int, ...] = (0, 86400, 604800, 7776000)
+# A call rings about a minute; older offers belong to calls that are over
+CALL_RING_SECONDS = 60
 
 
 def reaction_emoji(emoji: str) -> str:
@@ -290,6 +295,14 @@ class MemberTagUnsupportedError(MessengerError):
 
 class DisappearingUnsupportedError(MessengerError):
     """Raised when a messenger module or chat does not support disappearing timers."""
+
+
+class StatusUnsupportedError(MessengerError):
+    """Raised when a messenger module does not support status updates."""
+
+
+class CallRejectUnsupportedError(MessengerError):
+    """Raised when a messenger call cannot be rejected from here."""
 
 
 class PollUnsupportedError(MessengerError):
@@ -932,6 +945,30 @@ class MessengerModule(ABC):
     async def async_chat_info(self, chat_id: str) -> dict[str, Any]:
         """Return chat metadata and optional members (default: unsupported)."""
         raise ChatInfoUnsupportedError(f"{self.name} does not support chat_info")
+
+    def chat_timer_options(self, chat_id: str) -> tuple[int, ...]:
+        """Return the timers the gateway can really set for this chat."""
+        return DISAPPEARING_TIMER_SECONDS if "disappearing" in self.capabilities else ()
+
+    async def async_reject_call(self, call_id: str) -> None:
+        """Reject a ringing call of this messenger."""
+        raise CallRejectUnsupportedError(f"{self.name} cannot reject calls")
+
+    async def async_list_status(self) -> list[dict[str, Any]]:
+        """Return the status updates of the last 24 hours, newest first.
+
+        Each item has "id", "chat_id" (for the media URL), "author_id", "author",
+        "out", "ts", "text" and "media" (photo, video, voice or None).
+        """
+        raise StatusUnsupportedError(f"{self.name} does not support status updates")
+
+    async def async_send_status(self, text: str, photo: OutgoingMedia | None) -> None:
+        """Publish a status update to the contacts."""
+        raise StatusUnsupportedError(f"{self.name} does not support status updates")
+
+    async def async_delete_status(self, status_id: str) -> None:
+        """Take back an own status update."""
+        raise StatusUnsupportedError(f"{self.name} does not support status updates")
 
     async def async_set_chat_timer(
         self, chat_id: str, seconds: int
