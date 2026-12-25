@@ -35,12 +35,14 @@ ROOM = {
 }
 
 
-def warm(hass: HomeAssistant, value: Any, unit: str = "°C") -> None:
+async def warm(hass: HomeAssistant, value: Any, unit: str = "°C") -> None:
     hass.states.async_set(WARM, str(value), {"unit_of_measurement": unit})
+    await hass.async_block_till_done()
 
 
-def damp(hass: HomeAssistant, value: Any) -> None:
+async def damp(hass: HomeAssistant, value: Any) -> None:
     hass.states.async_set(DAMP, str(value), {"unit_of_measurement": "%"})
+    await hass.async_block_till_done()
 
 
 def lamp(hass: HomeAssistant, state: str) -> None:
@@ -113,8 +115,8 @@ class Home:
 @pytest.fixture
 async def home(hass: HomeAssistant) -> Home:
     lamp(hass, "off")
-    warm(hass, 21.04)
-    damp(hass, 50.4)
+    await warm(hass, 21.04)
+    await damp(hass, 50.4)
     return Home(hass, await _setup(hass))
 
 
@@ -157,38 +159,38 @@ async def test_climate(home: Home, hass_ws_client: Any) -> None:
         await hass.async_block_till_done()
         return len(home.pushes)
 
-    warm(hass, 22.5)
+    await warm(hass, 22.5)
     assert await push_count() == 0
-    warm(hass, 22.6)
+    await warm(hass, 22.6)
     assert await push_count() == 1
     assert "22.6 °C" in home.pushes[0]
     assert (await rooms(mum))[-1]["issues"] == ["hot"]
     # Around the limit, and without a value, nothing repeats or ends.
     for value in (22.1, 23, "unavailable", 24):
-        warm(hass, value)
+        await warm(hass, value)
     assert await push_count() == 1
-    warm(hass, "nan")
+    await warm(hass, "nan")
     await push_count()
     assert (await rooms(mum))[-1]["temperature"] is None
     assert (await rooms(mum))[-1]["issues"] == []
-    warm(hass, 22)
-    warm(hass, 23)
+    await warm(hass, 22)
+    await warm(hass, 23)
     assert await push_count() == 2
-    warm(hass, 59, "°F")
+    await warm(hass, 59, "°F")
     assert await push_count() == 3
     assert (await rooms(mum))[-1]["temperature"] == 15.0
     assert (await rooms(mum))[-1]["issues"] == ["cold"]
     with patch.object(hass.config, "language", "de"):
-        warm(hass, 23)
-        damp(hass, 39)
+        await warm(hass, 23)
+        await damp(hass, 39)
         assert await push_count() == 5
     assert any("23,0 °C" in message for message in home.pushes)
     assert any("39 %" in message for message in home.pushes)
-    damp(hass, 42)
-    damp(hass, 39)
+    await damp(hass, 42)
+    await damp(hass, 39)
     assert await push_count() == 5
-    damp(hass, 43)
-    damp(hass, 39)
+    await damp(hass, 43)
+    await damp(hass, 39)
     assert await push_count() == 6
 
     # Only new states count, and a later viewer gets the current values at once.
@@ -201,7 +203,7 @@ async def test_climate(home: Home, hass_ws_client: Any) -> None:
 
     # A restart keeps the warnings, the sender brings its choice again.
     home.monitors.disconnect("cam")
-    warm(hass, 23.5)
+    await warm(hass, 23.5)
     assert await push_count() == 6
     assert await hass.config_entries.async_reload(home.entry.entry_id)
     await hass.async_block_till_done()
@@ -215,7 +217,7 @@ async def test_climate(home: Home, hass_ws_client: Any) -> None:
     assert (await rooms(mum))[-1] is None
     assert not home.monitors.sessions["cam"].climate_warned
     count = len(await rooms(mum))
-    warm(hass, 30)
+    await warm(hass, 30)
     await push_count()
     assert len(await rooms(mum)) == count
     assert await command(cam, "stop", token=token)
@@ -226,7 +228,7 @@ async def test_fahrenheit(home: Home, hass_ws_client: Any) -> None:
     hass.config.units = US_CUSTOMARY_SYSTEM
     cam, *_ = [await _card(hass_ws_client, key, key) for key in ("cam", "mum", "dad")]
     token = (await home.start(cam))["token"]
-    warm(hass, 25)
+    await warm(hass, 25)
     room = {"temperature": WARM, "temperature_max": 72}
     assert await command(cam, "room", token=token, room=room)
     assert (await rooms(cam))[-1] == {
