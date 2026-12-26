@@ -211,7 +211,7 @@ async def test_starred_lifecycle_retention_and_user_removed() -> None:
     assert store.list_starred("user-old")["total"] == 0
     assert store.list_starred("user-keep")["total"] == 1
     assert len(scheduled_cbs) == 1
-    assert len(on_unload) == 2
+    assert len(on_unload) == 3
 
     # Daily timer also prunes
     store._users["user-keep"][0]["starred_at"] = 1.0
@@ -224,6 +224,7 @@ async def test_starred_lifecycle_retention_and_user_removed() -> None:
     await listeners["user_removed"][0](SimpleNamespace(data={"user_id": "user-gone"}))
     assert store.list_starred("user-gone")["total"] == 0
 
-    for unsub in on_unload:
+    assert on_unload[0] == store.async_flush
+    for unsub in on_unload[1:]:
         unsub()
     assert unsub_calls == ["timer", "bus:user_removed"]
