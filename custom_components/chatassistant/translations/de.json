@@ -413,7 +413,8 @@
     "dialog_face": "Kamera erkennt",
     "dialog_and": "und",
     "dialog_welcome": "Hallo {name}, ich sage Bescheid.",
-    "dialog_welcome_away": "Hallo {name}."
+    "dialog_welcome_away": "Hallo {name}.",
+    "phone_call_sender": "einer Automation"
   },
   "config": {
     "step": {
@@ -2250,6 +2251,57 @@
     },
     "babyphone_unavailable": {
       "message": "Das Babyphone konnte seine gespeicherten Einstellungen nicht lesen. Bitte gleich noch einmal versuchen."
+    },
+    "phone_call_target": {
+      "message": "Gib entweder eine Nummer oder einen Namen aus dem Telefonbuch an."
+    },
+    "phone_call_number": {
+      "message": "Die Nummer ist ungültig. Erlaubt sind 3 bis 20 Ziffern, vorne optional ein +."
+    },
+    "phone_call_blocked": {
+      "message": "Notruf-, Sonder- und Auskunftsnummern werden nicht automatisch angerufen."
+    },
+    "phone_call_name_unknown": {
+      "message": "Im Telefonbuch heißt niemand {name}."
+    },
+    "phone_call_name_ambiguous": {
+      "message": "Für {name} sind mehrere Nummern gespeichert. Gib die Nummer an."
+    },
+    "phone_call_line": {
+      "message": "Die Leitung {line} ist nicht eingerichtet oder nicht angemeldet."
+    },
+    "phone_call_station": {
+      "message": "Die Station {station_id} darf das Festnetz nicht nutzen."
+    },
+    "phone_call_silent": {
+      "message": "Gib eine Nachricht oder eine Station an, sonst bliebe der Anruf stumm."
+    },
+    "phone_call_key_needs_message": {
+      "message": "Auf eine Taste warten geht nur mit Nachricht und ohne Station."
+    },
+    "phone_call_message_local": {
+      "message": "Eine gesprochene Nachricht braucht die Telefon-App auf diesem Home Assistant (Host 127.0.0.1)."
+    },
+    "phone_call_offline": {
+      "message": "Die Telefon-App ist nicht verbunden."
+    },
+    "phone_call_busy": {
+      "message": "Es läuft noch ein anderer automatischer Anruf."
+    },
+    "phone_call_limit": {
+      "message": "Zu viele automatische Anrufe: dieselbe Nummer höchstens 3-mal in 10 Minuten, höchstens 20 Anrufe am Tag."
+    },
+    "phone_call_voice": {
+      "message": "Die Nachricht konnte nicht in Sprache umgewandelt werden. Prüfe die Sprachausgabe des Assistenten."
+    },
+    "phone_call_app_too_old": {
+      "message": "Aktualisiere die Telefon-App: Diese Version erlaubt keine automatischen Anrufe."
+    },
+    "phone_call_failed": {
+      "message": "Der Anruf konnte nicht gestartet werden."
+    },
+    "phone_call_stopped": {
+      "message": "Der Anruf wurde beendet, weil ChatAssistant neu geladen wurde."
     }
   },
   "services": {
@@ -2644,6 +2696,48 @@
         "push": {
           "name": "Push senden",
           "description": "Auch die Handy-Benachrichtigung schicken."
+        }
+      }
+    },
+    "phone_call": {
+      "name": "Telefonanruf",
+      "description": "Nur für Administratoren, kostet Geld. Ruft eine Nummer über das Festnetz an, spricht eine Nachricht und kann danach auf eine Taste warten oder eine Station klingeln lassen. Löst chatassistant_phone_call aus und gibt Status, Taste und Dauer zurück.",
+      "fields": {
+        "number": {
+          "name": "Nummer",
+          "description": "3 bis 20 Ziffern, vorne optional ein +. Notruf-, Sonder- und Auskunftsnummern werden abgelehnt."
+        },
+        "name": {
+          "name": "Name im Telefonbuch",
+          "description": "Statt einer Nummer: ein genauer Name aus dem Telefonbuch mit genau einer Nummer."
+        },
+        "line": {
+          "name": "Leitung",
+          "description": "line1, line2 oder der Name, etwa FRITZ!Box oder sipgate. Ohne Angabe die erste angemeldete Leitung."
+        },
+        "station_id": {
+          "name": "Station",
+          "description": "Lokale Station, die klingelt, sobald abgenommen wurde, bei einer Nachricht danach."
+        },
+        "message": {
+          "name": "Nachricht",
+          "description": "Bis zu 300 Zeichen, gesprochen von der Sprachausgabe des Assistenten. Braucht die Telefon-App auf diesem Home Assistant."
+        },
+        "repeat": {
+          "name": "Wiederholungen",
+          "description": "Wie oft die Nachricht gesprochen wird."
+        },
+        "wait_for_key": {
+          "name": "Auf Taste warten",
+          "description": "Nach der Nachricht auf eine Taste warten, etwa 1 zum Bestätigen. Braucht eine Nachricht, nicht zusammen mit einer Station."
+        },
+        "key_timeout": {
+          "name": "Wartezeit für die Taste",
+          "description": "Sekunden, die auf die Taste gewartet wird."
+        },
+        "pipeline": {
+          "name": "Assistent",
+          "description": "Sprachassistent, dessen Sprachausgabe die Nachricht spricht. Ohne Angabe der bevorzugte."
         }
       }
     }

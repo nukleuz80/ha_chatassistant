@@ -27,6 +27,7 @@ from homeassistant.helpers.event import async_call_later
 from .assist_media import Keypad, PinLimit, echo_call, internal_request
 from .const import DOMAIN, MODE_AUDIO, SIGNAL_PHONE_UPDATED
 from .messenger.base import AvailabilityLogger
+from .phone_call import PhoneCaller
 from .phone_guard import PhoneGuard
 from .phonebook import Phonebook
 from .privacy import mask_host
@@ -346,6 +347,7 @@ class PhoneManager:
         self._dialing: list[tuple[str, str, float, str]] = []
         self._pending_transfer: PendingTransfer | None = None
         self.guard = PhoneGuard(hass, manager, self)
+        self.caller = PhoneCaller(hass, manager, self)
         # Names for numbers (v2.33.0)
         self.phonebook = Phonebook(hass)
         self.phonebook.on_change = self._changed
@@ -397,8 +399,10 @@ class PhoneManager:
                 self._tunnels.discard(task)
 
     async def async_stop(self) -> None:
-        """Block new tunnels before stopping pending and active connections."""
+        """Block new tunnels, end an automated call, then stop connections."""
         self.enabled = False
+        # Hangs up an automated call while the connection is still there
+        await self.caller.async_stop()
         tunnels = tuple(self._tunnels)
         for task in tunnels:
             task.cancel()
@@ -563,6 +567,8 @@ class PhoneManager:
     # -------------------------------------------------------------- events
     @callback
     def _on_event(self, event: dict[str, str]) -> None:
+        if self.caller.handle(event):
+            return
         name = event.get("Event")
         if name == "DTMFEnd":
             uid = event.get("Uniqueid", "")
@@ -1137,6 +1143,62 @@ class PhoneManager:
         )
         self._changed()
         return True, None
+
+    async def async_hand_over(
+        self,
+        *,
+        channel: str,
+        uid: str,
+        number: str,
+        name: str,
+        station_id: str,
+        station_name: str,
+        answered: float | None,
+    ) -> bool:
+        """Ring one station with an automated call that somebody answered."""
+        if self._ami is None or not self._ami.connected or not channel:
+            return False
+        if self._pending_transfer is not None and time.time() < self._pending_transfer.expires:
+            return False
+        sender = home_text(self._hass, "phone_call_sender")
+        self._pending_transfer = PendingTransfer(
+            external_uid=uid,
+            external_channel=channel,
+            from_station_id="",
+            from_name=sender,
+            target_station_id=station_id,
+            target_name=station_name,
+            direction="out",
+            number=number,
+            name=name,
+            started=time.time(),
+            expires=time.time() + 45.0,
+            original_answered=answered,
+        )
+        self._manager.broadcast_phone_transfer(
+            from_station_id="",
+            from_name=sender,
+            target_station_id=station_id,
+            target_name=station_name,
+            number=number,
+            label=name or number,
+        )
+        try:
+            res = await self._ami.action(
+                {
+                    "Action": "Redirect",
+                    "Channel": channel,
+                    "Context": "from-fritz",
+                    "Exten": "ring",
+                    "Priority": "1",
+                }
+            )
+        except (ConnectionError, TimeoutError):
+            res = {}
+        if res.get("Response") != "Success":
+            self._pending_transfer = None
+            return False
+        return True
 
     async def async_hangup(self, key: str) -> bool:
         """Decline a ringing incoming call (push button)."""

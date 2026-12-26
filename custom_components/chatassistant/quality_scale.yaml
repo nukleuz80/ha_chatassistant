@@ -5,6 +5,8 @@ rules:
     comment: >-
       search_transcripts wird in async_setup_services() mit SupportsResponse.ONLY
       registriert. test_search_transcripts.py prüft die Aktion mit HA-Konten.
+      phone_call ist eine Admin-Aktion mit SupportsResponse.OPTIONAL;
+      test_phone_call.py prüft sie mit Admin- und Lesekonto.
       Der Admin-Dienst announce_with_replies wird in async_setup_services()
       registriert. test_announce_with_replies.py prüft Rechte und Aufrufe nach Unload.
       Die Admin-Dienste babyphone, babyphone_retrain und babyphone_reset
@@ -88,6 +90,8 @@ rules:
     comment: >-
       Für search_transcripts beschreiben services.yaml und die Aktionstexte
       in Deutsch und Englisch Suchtext, Begrenzung, Sichtbarkeit und Rückgabe.
+      phone_call steht samt Schutzregeln, Antwort und Ereignis in
+      wiki/Dienste-und-Ereignisse.md und wiki/Services-and-Events.md.
       Für announce_with_replies beschreiben services.yaml und die DE/EN-Texte
       die Ziele, Knöpfe, Wartezeit, Rückgabe und chatassistant_announcement_progress.
       Die Aktionen (inklusive babyphone, test_doorbell und weekly_review) sowie
@@ -183,6 +187,9 @@ rules:
     comment: >-
       test_search_transcripts.py prüft ungültige Suchparameter, fehlenden
       Benutzerkontext und Lesefehler im Index (search_index_failed).
+      test_phone_call.py prüft gesperrte Nummern, unbekannte Leitungen und
+      Namen, Mengengrenzen, fehlende Stimme, alte Telefon-App und Abbruch
+      beim Entladen; alle Fehler sind übersetzt (phone_call_*).
       test_announce_with_replies.py prüft übersetzte Validierungsfehler und
       einen Versandfehler ohne private Inhalte.
       services.py unterscheidet ungültige Eingaben (ServiceValidationError)

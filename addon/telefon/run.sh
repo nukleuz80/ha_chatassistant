@@ -188,7 +188,8 @@ bindaddr = $BIND
 [chatassistant]
 secret = $SECRET
 read = $AMI_READ
-write = call,system
+; originate: chatassistant.phone_call, only into the context ca-call
+write = call,system,originate
 CONF
 if [ "$ASSIST" = true ]; then
   # Asterisk 20.11 AudioSocket only relays voice. Forward non-DTMF events
@@ -465,6 +466,24 @@ exten => _[0-9+*#].,1,Set(REQ_LINE=${PJSIP_HEADER(read,X-CA-Line)})
  same => n,UserEvent(CAOutgoing,Number: ${EXTEN},Line: ${DIAL_TRUNK})
  same => n,Dial(PJSIP/${EXTEN}@${DIAL_TRUNK},120)
  same => n,Hangup()
+
+; Automated calls (chatassistant.phone_call): Asterisk dials, and once the
+; callee answers, the integration speaks over AudioSocket. After the message
+; one key is read here, because AudioSocket does not pass keys on.
+[ca-call]
+exten => up,1,Set(TIMEOUT(absolute)=300)
+ same => n,UserEvent(CACall)
+ same => n,Set(TRIES=0)
+ same => n(wait),Wait(0.1)
+ same => n,GotoIf($["${CA_MEDIA}" != ""]?ready)
+ same => n,Set(TRIES=$[${TRIES} + 1])
+ same => n,GotoIf($[${TRIES} < 100]?wait)
+ same => n,Hangup()
+ same => n(ready),AudioSocket(${CA_MEDIA})
+ same => n,GotoIf($["${CA_KEYS}" != "1"]?done)
+ same => n,Read(CA_KEY,,1,,1,${CA_KEY_S})
+ same => n,UserEvent(CACallKey,Key: ${CA_KEY})
+ same => n(done),Hangup()
 CONF
 
 if [ "$ASSIST" = true ]; then

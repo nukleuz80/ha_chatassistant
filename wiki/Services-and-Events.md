@@ -271,6 +271,45 @@ response_variable: replies
 
 The response contains `announcement_id`, `answered`, `total` and `counts` in button order. Each reply also fires the `chatassistant_announcement_progress` event. The first reply per phone counts.
 
+### `chatassistant.phone_call`
+
+Rings a number over your landline (FRITZ!Box or sipgate line of the Telefon app). The callee hears a spoken message, can confirm it with a key, or is put through to a station. Administrators only. **Every call costs money and rings a real person.**
+
+| Field | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `number` | *(either `number` or `name`)* | – | 3–20 digits, optionally with a leading `+` |
+| `name` | *(either `number` or `name`)* | – | Exact name from the phone book with exactly one number |
+| `line` | No | first registered line | `line1`, `line2` or the label, such as `sipgate` |
+| `station_id` | No | – | Station that rings once the call is answered, after the message |
+| `message` | No | – | Up to 300 characters, spoken by the text-to-speech of the assistant |
+| `repeat` | No | 1 | How often the message is spoken (1–5) |
+| `wait_for_key` | No | `false` | After the message, wait for one key. Needs `message`, not combined with `station_id` |
+| `key_timeout` | No | 10 | Seconds to wait for the key (3–30) |
+| `pipeline` | No | preferred assistant | Assistant whose voice speaks the message |
+
+You need `message`, `station_id` or both. A spoken message needs the Telefon app on the same Home Assistant and Telefon app version 2026.12.11 or later.
+
+```yaml
+action: chatassistant.phone_call
+data:
+  name: "Neighbour"
+  message: "The water alarm in the basement went off. Press 1 if you can take a look."
+  repeat: 2
+  wait_for_key: true
+response_variable: call
+```
+
+The response contains `call_id`, `status` (`answered`, `transferred`, `no_answer`, `busy`, `failed`), `key` (`null` without a key), `number`, `name`, `line`, `line_label`, `station_id` and `duration` in seconds. Without `response_variable` the action returns as soon as the number is dialled, and the `chatassistant_phone_call` event reports the result.
+
+Safeguards:
+
+- Emergency numbers (110, 112, 116117 and others), premium-rate numbers (0900, 0137, 0190) and directory enquiries (118xx) are refused, also with a leading 0 or +49.
+- Only registered lines are used.
+- One automated call at a time. The same number at most three times in ten minutes, at most 20 calls a day. The counters start again after a restart.
+- The voice is made before anybody is rung, so nobody picks up to silence.
+- Restricted users need the areas calls and landline. A station only rings if its user may use the landline.
+- Automated calls don't show up in the call log unless they are put through to a station.
+
 ### `chatassistant.search_transcripts`
 
 Searches your stored call transcripts locally. You only find transcripts your account can also see in the card.
@@ -438,6 +477,10 @@ Call events can include `line` and `line_label`. Transfer events include source 
 
 > [!NOTE]
 > The Home Assistant recorder stores events including phone numbers in the database. Exclude `chatassistant_phone_event` in `recorder:` if you do not want numbers recorded.
+
+### `chatassistant_phone_call`
+
+Fired when a call of `chatassistant.phone_call` ends, with the same fields as the action's response.
 
 ### `chatassistant_door_unlock_requested`
 

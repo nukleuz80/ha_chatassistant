@@ -20,6 +20,9 @@
     },
     "set_quiet": {
       "service": "mdi:bell-off-outline"
+    },
+    "phone_call": {
+      "service": "mdi:phone-dial"
     }
   },
   "entity": {
