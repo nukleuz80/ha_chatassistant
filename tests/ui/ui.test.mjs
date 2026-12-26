@@ -25,6 +25,9 @@ const files = new Map([
   ]],
   ['/chatassistant_card/jsqr.min.js', ['../../custom_components/chatassistant/cards/jsqr.min.js', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/icon.svg', ['../../custom_components/chatassistant/cards/icon.svg', 'image/svg+xml']],
+  ['/chatassistant_card/babyphone/pcm.js', [
+    '../../custom_components/chatassistant/cards/babyphone/pcm.js', 'text/javascript; charset=utf-8',
+  ]],
 ]);
 const themes = ['light', 'dark'];
 const viewports = {
@@ -4263,4 +4266,92 @@ test('Auch Admins sehen keine Meldelinks in Protokollen und Anruflisten', async 
   await page.click(inCard('[id="cam:demo_front"]'));
   await page.click(inCard('#cameraHistoryTitle'));
   await check('.ca-camera-events td');
+});
+
+test('Babyphone auf dem Handy: ohne Ton vom Mikrofon heilt es selbst, warnt ehrlich und startet neu', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'dark', viewports.mobile, '');
+  await waitForStart(page);
+  page.setDefaultTimeout(20000);
+  const baby = selector => `body > div >>> dialog.baby-sender ${selector}`;
+  // A worklet that delivers nothing, like the stuck iOS graph. The clock runs
+  // eight times faster, so each stage and the warning come within seconds.
+  await page.evaluate(() => {
+    const now = performance.now.bind(performance);
+    performance.now = () => now() * 8;
+    window.uiDeliver = false;
+    window.uiCaptures = 0;
+    window.uiNodes = [];
+    window.AudioWorkletNode = function (ctx) {
+      const node = ctx.createGain();
+      let timer;
+      node.port = { postMessage() {}, close() { clearInterval(timer); }, onmessage: null };
+      timer = setInterval(() => {
+        if (window.uiDeliver) node.port.onmessage?.({ data: new Float32Array(16000) });
+      }, 125);
+      window.uiNodes.push(ctx);
+      return node;
+    };
+    window.Worker = class {
+      constructor() { setTimeout(() => this.onmessage?.({ data: { ready: true } }), 10); }
+      postMessage() {}
+      terminate() {}
+    };
+    const canvas = document.createElement('canvas');
+    window.uiVideo = canvas.captureStream(5).getVideoTracks()[0];
+    navigator.mediaDevices.getUserMedia = async constraints => {
+      window.uiCaptures++;
+      const audio = new AudioContext();
+      const tone = audio.createOscillator();
+      const out = audio.createMediaStreamDestination();
+      tone.connect(out);
+      tone.start();
+      return new MediaStream([...out.stream.getAudioTracks(), ...(constraints.video ? [window.uiVideo] : [])]);
+    };
+    const button = document.createElement('button');
+    button.id = 'uiBaby';
+    button.textContent = 'Babyphone';
+    document.body.prepend(button);
+  });
+  const start = await page.$(card);
+  await page.$eval('#uiBaby', (button, el) => {
+    button.onclick = () => el._babyphoneController().start(
+      { sensitivity: 60, duration: 1, cooldown: 5, detect: ['baby'] }, new AudioContext());
+  }, start);
+  await page.click('#uiBaby');
+  await page.waitForFunction(() => {
+    const host = [...document.body.children].find(el => el.shadowRoot?.querySelector('dialog.baby-sender'));
+    return host?.shadowRoot.querySelector('[data-state]')?.textContent.includes('kein Ton vom Mikrofon');
+  });
+  const panel = await page.evaluate(() => {
+    const root = [...document.body.children].find(el => el.shadowRoot?.querySelector('dialog.baby-sender')).shadowRoot;
+    const restart = root.querySelector('[data-restart]');
+    const box = restart.getBoundingClientRect();
+    return {
+      pill: root.querySelector('[data-pill]').textContent,
+      restart: !restart.hidden && restart.textContent, width: box.width, height: box.height, right: box.right,
+      audio: root.querySelector('[data-audio]').textContent,
+      contexts: new Set(window.uiNodes).size, nodes: window.uiNodes.length, captures: window.uiCaptures,
+      video: root.querySelector('[data-preview]').srcObject?.getVideoTracks()[0] === window.uiVideo,
+    };
+  });
+  assert.equal(panel.pill, 'Pausiert');
+  assert.equal(panel.restart, 'Neu starten');
+  assert.ok(panel.height >= 36 && panel.right <= viewports.mobile.width, JSON.stringify(panel));
+  assert.match(panel.audio, /^Audio: running · Audiouhr läuft · \d+ Hz · letztes Fenster noch keins$/);
+  // The repair reached a new context and a new microphone. A standing audio
+  // clock may skip the rebuild on the old context. The camera stayed.
+  assert.ok(panel.nodes >= 3 && panel.contexts >= 2 && panel.captures >= 2, JSON.stringify(panel));
+  assert.equal(panel.video, true);
+  await page.evaluate(() => { window.uiDeliver = true; });
+  await page.tap(baby('[data-restart]'));
+  await page.waitForFunction(() => {
+    const root = [...document.body.children].find(el => el.shadowRoot?.querySelector('dialog.baby-sender'))?.shadowRoot;
+    return root?.querySelector('[data-pill]').textContent === 'Aktiv' && root.querySelector('[data-restart]').hidden;
+  });
+  await page.waitForFunction(() => /letztes Fenster vor \d+ s$/.test([...document.body.children]
+    .find(el => el.shadowRoot?.querySelector('dialog.baby-sender')).shadowRoot.querySelector('[data-audio]').textContent));
+  await page.$eval(card, el => el._babyphoneController().close());
 });
