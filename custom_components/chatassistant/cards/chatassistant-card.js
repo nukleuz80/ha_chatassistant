@@ -13407,9 +13407,9 @@ class CaBabyphone {
   }
 
   replaceLocalTrack(s, old, track) {
-    this.observeLocalTrack(s, track);
     s.stream.removeTrack(old);
     s.stream.addTrack(track);
+    this.observeLocalTrack(s, track);
     old.stop();
     for (const [peer, pc] of this.peers) {
       const sender = pc.getSenders().find(item => item.track === old);
@@ -13421,7 +13421,9 @@ class CaBabyphone {
     }
   }
 
-  cameraStatus(running) {
+  cameraStatus(running, reason) {
+    if (reason === 'microphone') return caT('🔴 Das Mikrofon liefert keinen Ton. Prüfe, ob es gesperrt ist oder eine andere App es benutzt.');
+    if (reason === 'model') return caT('🔴 Geräuscherkennung ausgefallen. Stoppe das Babyphone und starte es neu.');
     return running ? caT('🟢 Kamera und Mikrofon aktiv')
       : caT('🟢 Kamera und Mikrofon aktiv · Geräuscherkennung pausiert');
   }
@@ -13440,10 +13442,30 @@ class CaBabyphone {
   }
 
   observeLocalTrack(s, track) {
-    const changed = () => console.info('[Babyphone] track', track.kind, track.readyState, track.muted);
+    const changed = () => {
+      console.info('[Babyphone] track', track.kind, track.readyState, track.muted);
+      this.observeSilence(s);
+    };
     track.onmute = track.onunmute = changed;
     track.onended = () => { changed(); this.fail(s); };
     changed();
+  }
+
+  // The device can mute a live microphone, for example during a phone call.
+  // Short interruptions are normal, a lasting one means that nobody listens.
+  observeSilence(s) {
+    if (s.stream?.getAudioTracks?.()[0]?.muted) {
+      if (!s.silent) s.silence ??= setTimeout(() => {
+        s.silent = true;
+        s.updateStatus?.();
+      }, 5000);
+      return;
+    }
+    clearTimeout(s.silence);
+    s.silence = null;
+    if (!s.silent) return;
+    s.silent = false;
+    s.updateStatus?.();
   }
 
   eye(open) {
@@ -13582,9 +13604,13 @@ class CaBabyphone {
       const hearing = d.querySelector('[data-hearing]');
       const level = d.querySelector('[data-level]');
       session.meter = rms => { level.value = caSoundLevel(rms); };
-      let lastPaused = ctx.state !== 'running';
       const engine = d.querySelector('[data-engine]');
       let model = 'loading';
+      // Without the model only the baby has a volume alarm to fall back on.
+      const problem = () => ctx.state !== 'running' ? 'context'
+        : session.silent ? 'microphone'
+        : model === 'off' && !detect.includes('baby') ? 'model' : '';
+      let lastPaused = Boolean(problem());
       const showModel = () => {
         const paused = ctx.state !== 'running';
         (engine.dataset ??= {}).engine = paused && model === 'on' ? 'paused' : model;
@@ -13592,13 +13618,14 @@ class CaBabyphone {
           : model === 'off' ? caT('Erkennungsmodell nicht verfügbar')
           : paused ? caT('Erkennungsmodell pausiert (YAMNet)') : caT('Erkennungsmodell läuft (YAMNet)');
       };
-      const updateStatus = () => {
-        const paused = ctx.state !== 'running';
+      const updateStatus = session.updateStatus = () => {
+        const reason = problem();
+        const paused = Boolean(reason);
         showModel();
         session.saver?.setRunning(!paused);
-        resume.hidden = !paused;
+        resume.hidden = reason !== 'context';
         hearing.hidden = paused;
-        status.textContent = this.cameraStatus(!paused);
+        status.textContent = this.cameraStatus(!paused, reason);
         // The pill already says it. Screen readers still get the full sentence.
         (status.dataset ??= {}).state = paused ? 'paused' : 'ok';
         pill.textContent = paused ? caT('Pausiert') : caT('Aktiv');
@@ -13632,7 +13659,7 @@ class CaBabyphone {
       const hear = (...args) => session.check.hear(...args);
       session.cry = new CaCryMonitor(session, options, hear, mode => {
         model = mode === 'yamnet' ? 'on' : 'off';
-        showModel();
+        updateStatus();
         if (mode === 'yamnet') {
           info.innerHTML = detect.map(id => `<span>${caEscape(caT(caSoundNames[id]))}</span>`).join('');
           return;
@@ -14459,6 +14486,7 @@ class CaBabyphone {
     clearTimeout(s.roomRetry);
     s.lamp?.hide();
     clearTimeout(s.detectionRetry);
+    clearTimeout(s.silence);
     clearTimeout(s.talkTimer);
     s.reports?.forEach(attempt => clearTimeout(attempt.timer));
     if (s.source) {
@@ -35691,6 +35719,8 @@ function caEnTexts() {
     'Geräuscherkennung aktivieren': 'Enable noise detection',
     'Geräuscherkennung pausiert': 'Noise detection paused',
     '🟢 Kamera und Mikrofon aktiv': '🟢 Camera and microphone active',
+    '🔴 Das Mikrofon liefert keinen Ton. Prüfe, ob es gesperrt ist oder eine andere App es benutzt.': '🔴 The microphone delivers no sound. Check whether it is blocked or another app is using it.',
+    '🔴 Geräuscherkennung ausgefallen. Stoppe das Babyphone und starte es neu.': '🔴 Noise detection has failed. Stop the baby monitor and start it again.',
     '🟢 Kamera und Mikrofon aktiv · Geräuscherkennung pausiert': '🟢 Camera and microphone active · Noise detection paused',
     'Lokale Weinerkennung lädt …': 'Loading local crying detection …',
     'Weinerkennung aktiv (YAMNet)': 'Crying detection active (YAMNet)',

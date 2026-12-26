@@ -951,6 +951,113 @@ test('sender keeps reporting noise under the screensaver with a receiver request
   assert.equal(released, 1);
 });
 
+async function sendingMonitor(settings) {
+  const context = sleepContext();
+  context.state = 'running';
+  const timers = new Map(), states = [], fields = {};
+  const mic = { kind: 'audio', muted: false, getSettings: () => ({}), stop() {} };
+  const camera = { kind: 'video', muted: false, getSettings: () => ({}), stop() {} };
+  const { CaBabyphone } = load({
+    caT: String, caEscape: String, console: { info() {} },
+    setTimeout(fn, ms) { timers.set(fn, ms); return fn; }, clearTimeout(fn) { timers.delete(fn); },
+    navigator: {}, AudioContext: class { constructor() { return context; } },
+  });
+  const monitor = new CaBabyphone({ _hass: { connection: new EventTarget() } });
+  monitor.panel = () => ({
+    querySelector: key => fields[key] ??= { focus() {}, setAttribute() {}, after() {}, querySelector: () => ({}), firstElementChild: { style: {} } },
+    classList: { toggle() {}, add() {}, remove() {} }, close() {},
+  });
+  const tracks = [mic, camera];
+  Object.assign(monitor, {
+    capture: async () => ({
+      getTracks: () => [...tracks], getAudioTracks: () => tracks.filter(track => track.kind === 'audio'),
+      getVideoTracks: () => tracks.filter(track => track.kind === 'video'),
+      removeTrack: track => tracks.splice(tracks.indexOf(track), 1), addTrack: track => tracks.push(track),
+    }),
+    preview() {},
+    send: async (action, data) => { if (action === 'ready') states.push(data.paused); return true; },
+  });
+  await monitor.start({ ...options, ...settings, token: 'test' });
+  const fire = ms => {
+    const fn = [...timers.keys()].find(key => timers.get(key) === ms);
+    assert.ok(fn, 'missing timer ' + ms);
+    timers.delete(fn);
+    fn();
+  };
+  const set = (track, muted) => { track.muted = muted; track[muted ? 'onmute' : 'onunmute'](); };
+  return { monitor, context, timers, states, fields, mic, camera, fire, set };
+}
+
+test('a microphone that stays silent pauses the detection until the sound is back', async () => {
+  const { monitor, context, timers, states, fields, mic, camera, fire, set } = await sendingMonitor();
+  const waiting = () => [...timers.values()].filter(ms => ms === 5000).length;
+  assert.deepEqual(states, [false]);
+
+  // A short interruption and a covered camera change nothing.
+  set(mic, true);
+  assert.equal(fields['[data-pill]'].textContent, 'Aktiv');
+  set(mic, false);
+  set(camera, true);
+  assert.equal(waiting(), 0);
+  assert.deepEqual(states, [false]);
+
+  set(mic, true);
+  set(mic, true);
+  assert.equal(waiting(), 1);
+  fire(5000);
+  assert.deepEqual(states, [false, true]);
+  assert.equal(fields['[data-pill]'].textContent, 'Pausiert');
+  assert.match(fields['[data-state]'].textContent, /Mikrofon liefert keinen Ton/);
+  assert.equal(fields['[data-state]'].dataset.state, 'paused');
+  assert.equal(fields['[data-hearing]'].hidden, true);
+  assert.equal(fields['[data-resume]'].hidden, true, 'resuming the audio clock does not help');
+
+  // A running audio clock alone is no all-clear.
+  context.onstatechange();
+  assert.deepEqual(states, [false, true]);
+  set(mic, false);
+  assert.deepEqual(states, [false, true, false]);
+  assert.equal(fields['[data-pill]'].textContent, 'Aktiv');
+
+  // Another microphone takes over.
+  set(mic, true);
+  fire(5000);
+  const next = { ...mic, muted: false };
+  monitor.replaceLocalTrack(monitor.session, mic, next);
+  assert.deepEqual(states, [false, true, false, true, false]);
+
+  set(next, true);
+  monitor.close();
+  assert.equal(waiting(), 0);
+});
+
+test('a microphone that is silent from the start is noticed too', async () => {
+  const { monitor, states, mic, fire } = await sendingMonitor();
+  monitor.close();
+  mic.muted = true;
+  monitor.observeLocalTrack(monitor.session = { stream: { getAudioTracks: () => [mic] }, updateStatus: () => states.push('checked') }, mic);
+  fire(5000);
+  assert.equal(monitor.session.silent, true);
+  assert.equal(states.at(-1), 'checked');
+});
+
+test('a failed model pauses the detection unless the baby volume alarm takes over', async () => {
+  const lost = await sendingMonitor({ detect: ['dog', 'mouse'] });
+  lost.monitor.session.cry.fallback();
+  assert.deepEqual(lost.states, [false, true]);
+  assert.equal(lost.fields['[data-pill]'].textContent, 'Pausiert');
+  assert.match(lost.fields['[data-state]'].textContent, /ausgefallen/);
+  assert.equal(lost.fields['[data-resume]'].hidden, true);
+  lost.monitor.close();
+
+  const baby = await sendingMonitor({ detect: ['baby', 'dog'] });
+  baby.monitor.session.cry.fallback();
+  assert.deepEqual(baby.states, [false]);
+  assert.equal(baby.fields['[data-pill]'].textContent, 'Aktiv');
+  assert.match(baby.fields['[data-info]'].textContent, /Lautstärkealarm/);
+  baby.monitor.close();
+});
+
 // A canvas context that only accepts finite coordinates and balanced save/restore calls.
 function sceneContext() {
   const state = { calls: 0, depth: 0, globalAlpha: 1 };
