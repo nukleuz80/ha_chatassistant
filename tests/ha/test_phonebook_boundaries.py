@@ -207,3 +207,17 @@ async def test_remove_phonebook_during_save(hass: HomeAssistant) -> None:
             release.set()
             await hass.async_block_till_done(wait_background_tasks=True)
     assert await book._store.async_load() is None
+
+
+async def test_login_log_keeps_only_http_status(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger=phonebook.__name__)
+    with patch.object(
+        phonebook,
+        "async_read_phonebooks",
+        side_effect=phonebook.FritzConnectionError("HTTP 503, private server message"),
+    ):
+        assert await phonebook.async_test_login(hass, FRITZ) == "phonebook_failed"
+    assert "HTTP 503" in caplog.text
+    assert "private server message" not in caplog.text
