@@ -155,6 +155,8 @@ class Nursery:
         self.timers: dict[str, LampTimer] = {}
         # One command at a time, so a late step never undoes a tap.
         self.locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+        # Counts unloads: a command that began before one belongs to nobody.
+        self._epoch = 0
 
     @property
     def hass(self) -> HomeAssistant:
@@ -182,6 +184,12 @@ class Nursery:
             )
         ):
             return False
+        # A repeat must not carry the value of a sensor no longer in use.
+        previous = session.room.config if session.room else {}
+        for reason in [key for key in session.notices if key != "battery"]:
+            sensor = "humidity" if reason == "dry" else "temperature"
+            if previous.get(sensor) != config.get(sensor):
+                self.monitors.notice(source, session, reason, [])
         self.clear(session)
         entities = [
             config[key] for key in ("light", "temperature", "humidity") if key in config
@@ -253,24 +261,24 @@ class Nursery:
             ("dry", humidity, config.get("humidity_min"), -1, HUMIDITY_MARGIN),
         ):
             if limit is None:
-                warned.discard(reason)
+                session.rearm(reason, reason)
+                self.monitors.notice(source, session, reason, [])
                 continue
             # A sensor without a value neither raises nor ends a warning.
             if value is None:
+                if ("humidity" if reason == "dry" else "temperature") not in config:
+                    self.monitors.notice(source, session, reason, [])
                 continue
             beyond = sign * (value - limit)
-            if beyond > 0 and reason not in warned:
-                warned.add(reason)
-                self.hass.async_create_task(
-                    self.monitors.async_status_push(
-                        source,
-                        session,
-                        reason,
-                        value=f"{value} %" if reason == "dry" else self._local(value),
-                    )
-                )
-            elif beyond <= -back:
-                warned.discard(reason)
+            if beyond <= -back:
+                session.rearm(reason, reason)
+            self.monitors.notice(
+                source,
+                session,
+                reason,
+                [reason] if beyond > 0 and reason not in warned else [],
+                value=f"{value} %" if reason == "dry" else self._local(value),
+            )
         if warned != before:
             self.monitors.checkpoint()
         self.publish(source, session)
@@ -297,7 +305,9 @@ class Nursery:
             shown["humidity"] = self._humidity(config)
             if shown["humidity"] is not None:
                 known.add("dry")
-        shown["issues"] = sorted(session.climate_warned & known)
+        # A report still on its way counts, unless its cause ended meanwhile.
+        pending = {key for key, notice in session.notices.items() if notice.reasons}
+        shown["issues"] = sorted((session.climate_warned | pending) & known)
         if light := config.get("light"):
             state = self.hass.states.get(light)
             timer = self.timers.get(light)
@@ -351,6 +361,7 @@ class Nursery:
         ):
             return False
         owner = sender.connection.user.id
+        epoch = self._epoch
         async with self.locks[light]:
             state = self.hass.states.get(light)
             if not state or state.state not in (STATE_ON, STATE_OFF):
@@ -364,6 +375,10 @@ class Nursery:
                 if not await self._switch(light, on, owner, data):
                     return False
                 level = brightness * 255 / 100
+            if epoch != self._epoch:
+                # Unloaded while the lamp answered: no timer, and no checkpoint
+                # of a monitor list that is empty until the restore.
+                return False
             self._drop(light)
             if on and minutes:
                 now = time()
@@ -546,8 +561,17 @@ class Nursery:
             for light, timer in self.timers.items()
         }
 
-    def restore(self, saved: dict[str, Any]) -> None:
-        for light, data in SAVED_LAMPS(saved).items():
+    def restore(self, saved: object) -> None:
+        if not isinstance(saved, dict):
+            _LOGGER.warning("Skipping saved night lights (%s)", type(saved).__name__)
+            return
+        for light, entry in saved.items():
+            # A damaged lamp costs that lamp, never the monitors restored after it.
+            try:
+                data = SAVED_LAMPS({light: entry})[light]
+            except vol.Invalid as err:
+                _LOGGER.warning("Skipping saved night light (%s)", type(err).__name__)
+                continue
             # No timer is longer than an hour, unless the clock was wrong. An
             # overdue one keeps its time, or every restart would extend the wait.
             until = min(data["until"], time() + 3600)
@@ -557,6 +581,7 @@ class Nursery:
             self._refresh(light)
 
     def unload(self) -> None:
+        self._epoch += 1
         for timer in self.timers.values():
             timer.cancel()
         self.timers.clear()

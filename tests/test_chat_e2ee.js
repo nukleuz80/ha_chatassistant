@@ -143,6 +143,25 @@ test("wrong password, damaged and foreign files are told apart", async () => {
   assert.equal(CaChatE2ee.store.has("chatassistant_e2ee_former_new"), false);
 });
 
+test("a cancelled import stores nothing, and a full device can still be backed up", async () => {
+  const CaChatE2ee = makeCrypto();
+  const { seal, store } = CaChatE2ee;
+  const ids = Array.from({ length: 20 }, (_, i) => `d${i}`);
+  await Promise.all(ids.map((id) => new CaChatE2ee(id).ensureKeys()));
+  const keys = ids.map((id) => ({ id, jwk: JSON.parse(store.get(`chatassistant_e2ee_${id}`)) }));
+  const target = new CaChatE2ee("new");
+  const file = await seal(keys.slice(1), PASSWORD);
+  assert.equal(await target.importKeys(file, PASSWORD, () => false), 0);
+  assert.equal(target.formerKeys().length, 0);
+  await assert.rejects(target.importKeys(await seal(keys, PASSWORD), PASSWORD), reason("full"));
+  assert.equal(await target.importKeys(file, PASSWORD), 19);
+  await assert.rejects(target.importKeys(await seal(keys, PASSWORD), PASSWORD), reason("full"));
+  // Together with the own key this is the most a file may hold.
+  const reader = new CaChatE2ee("reader");
+  await assert.rejects(reader.importKeys(await target.exportKeys(PASSWORD), PASSWORD), reason("full"));
+  assert.equal(await new CaChatE2ee("new").importKeys(await target.exportKeys(PASSWORD), PASSWORD), 0);
+});
+
 test("a correct password does not let invalid keys in", async () => {
   const CaChatE2ee = makeCrypto();
   const { seal, store } = CaChatE2ee;

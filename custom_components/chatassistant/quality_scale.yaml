@@ -37,6 +37,8 @@ rules:
   config-flow-test-coverage:
     status: done
     comment: >-
+      test_setup_checks.py prüft für #661 ungültige Partner- und TURN-Adressen,
+      lokale HTTP-Ziele und unveränderte bestehende Partneradressen.
       Für #530 prüft test_live_dashboard_setup.py das Beibehalten der Seite
       bei einfacher Bestätigung und das ausdrückliche Entfernen.
       test_config_flow_steps.py öffnet die Optionen über HTTP mit abweichender
@@ -153,6 +155,9 @@ rules:
   test-before-configure:
     status: done
     comment: >-
+      config_flow.py prüft Host und Port und verlangt für neue externe
+      Partneradressen HTTPS. test_phone_connections.py prüft die Zeitgrenze
+      für die gesamte AMI-Anmeldung im Formular und im laufenden Betrieb.
       async_step_user ist bewusst lokal (ohne Internet/Gerät nutzbar); alle
       Schritte mit externen Endpunkten (phone/FRITZ!/CardDAV, telegram,
       whatsapp, matrix, discord, signal, remote/TURN) validieren Eingaben bzw.
@@ -188,10 +193,17 @@ rules:
   config-entry-unloading:
     status: done
     comment: >-
+      PhoneManager.async_stop beendet auch SIP-Tunnel im Aufbau und wartet
+      auf die Freigabe beider WebSockets (test_phone_connections.py).
+      test_phonebook_boundaries.py prüft den Erhalt der Kontakte beim Entladen
+      und die Löschung aus Arbeitsspeicher und Store ohne konfigurierte Quelle.
       __init__.py entlädt die Plattformen, entfernt Listener über async_on_unload
       und stoppt in _async_cleanup_entry_runtime auch laufende Manager und Timer.
       Für #551 prüft test_s_a2_unload_cleanup.py, dass beim Entladen der
       gemeinsame Timer für geplante Nachrichten und Wiederholungen abgemeldet wird.
+      Für M1 schreibt starred.py ausstehende Markierungen beim Entladen; laut
+      test_starred_reload.py bleiben Markieren und Entfernen kurz vor einem
+      Neuladen erhalten.
       family_alerts.py bindet Sensor-Listener und Empfangsfreigabe an den
       Eintrag und entfernt beide beim Entladen (test_family_alerts.py).
       Die Listener für Frigate und Babyphone-Push-Aktionen sind an den
@@ -272,6 +284,9 @@ rules:
   log-when-unavailable:
     status: done
     comment: >-
+      test_phone_connections.py und test_phonebook_boundaries.py prüfen
+      wiederholte Anmelde- und Lesefehler sowie die Rückkehr je Quelle.
+      Das Protokoll enthält dabei keine Fehlertexte der Gegenstelle.
       AvailabilityLogger in messenger/base.py protokolliert Ausfall und
       Wiederkehr jeweils einmal auf INFO. tests/ha/test_s_a3_log_unavailable.py
       prüft die fünf Messenger über messenger/__init__.py sowie Telefonie
@@ -292,6 +307,10 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      Für #661 prüft test_phonebook_boundaries.py auch die Entfernung der
+      letzten Quelle während eines laufenden Speichervorgangs. Die Tests
+      in test_phone_connections.py entladen SIP-Tunnel beim Verbinden,
+      beim WebSocket-Upgrade und während der Übertragung.
       Für den Systemcheck prüft tests/test_system_check.js Messung, Schwellen,
       fehlende Werte und dass Messfehler kein Gespräch stören; er läuft nur in
       der Karte.
@@ -387,9 +406,17 @@ rules:
       Für die Akku-Warnung prüft test_babyphone.py die Grenzen, das Scharfstellen
       nach dem Laden, Neuladen, Rechte und den normalen Push. Die Kartentests
       prüfen die Herkunft des Akkustands und die Anzeige am Elterngerät.
+      Für #654 prüfen test_babyphone_notices.py und test_babyphone_recovery.py
+      Wiederholung, neue Anlässe im letzten Versuch, Mitteilungen ohne
+      Empfänger, Sensorwechsel, unlesbaren Speicher mit selbständigem
+      Neulesen, Neuladen während Lesen und Senden sowie die Stationsbindung.
+      Coverage.py erfasst dabei 99 % von babyphone.py und 100 % von nursery.py.
       Die Babyphone-Tests prüfen außerdem Profilauswahl, Zielgrenzen, Vorrang,
       Schwellen und Frigate bei getrennter Kamera sowie Rückmeldungen,
       Speichergrenze, Rechte, Prüfung und Zurücksetzen.
+      Für H6 prüft test_live_reconnect.py, dass Klingel- und Wiederverbindungs-
+      fristen ein Neuladen überstehen, beim Entladen ruhen und überfällige
+      Fristen gleich nach dem Einrichten enden (session/deadline.py 97 %).
       Das Artefakt ha-coverage aus CI-Lauf 50477062142 (dbbd729) belegt
       97,36 % Zeilenabdeckung (23 115 von 23 742 ausführbaren Zeilen).
       Alle damaligen 89 Module liegen einzeln über 95 %. Für door_audio.py,
@@ -408,6 +435,8 @@ rules:
   diagnostics:
     status: done
     comment: >-
+      test_diagnostics.py prüft den Verbindungszustand der Telefon-App
+      über die boolesche Property connected.
       diagnostics.py implementiert async_get_config_entry_diagnostics mit
       einer Positivliste boolescher Einstellungen und festen Fehlerkategorien.
       test_babyphone.py prüft die Beschränkung der Trainingsdiagnose auf
@@ -544,6 +573,9 @@ rules:
   inject-websession:
     status: done
     comment: >-
+      CardDAV prüft in der HA-Sitzung jedes Ziel vor der Anfrage.
+      Die klassische Kopplung folgt keinen Weiterleitungen
+      (test_phonebook_boundaries.py und test_setup_checks.py).
       Alle direkten HTTP-Zugriffe nutzen async_get_clientsession (Freunde,
       CardDAV, FRITZ!Box-Telefonbuch, Messenger, Remote-Link und Views) oder
       async_create_clientsession (link_preview.py mit DummyCookieJar und

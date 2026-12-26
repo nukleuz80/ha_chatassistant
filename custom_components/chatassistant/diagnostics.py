@@ -136,9 +136,7 @@ async def async_get_config_entry_diagnostics(
         "modules": {
             "telephony": {
                 "enabled": bool(getattr(phone, "enabled", False)) if phone else False,
-                "connected": bool(phone.connected())
-                if phone and callable(getattr(phone, "connected", None))
-                else False,
+                "connected": bool(getattr(phone, "connected", False)),
                 "registered": bool(getattr(phone, "registered", False))
                 if phone
                 else False,

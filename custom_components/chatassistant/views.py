@@ -671,22 +671,23 @@ class ChatAssistantPhoneSocketView(HomeAssistantView):
             return web.Response(status=403)
         if not phone.enabled:
             return web.Response(status=404)
+        with phone.track_tunnel():
+            return await self._relay(request, user.id)
+
+    async def _relay(self, request: web.Request, user_id: str) -> web.StreamResponse:
+        """Keep both sockets within the lifetime of the tracked request."""
+        phone = self._manager.phone
         session = async_get_clientsession(self.hass)
         try:
             upstream = await session.ws_connect(
-                phone.ws_target, protocols=("sip",), timeout=ClientWSTimeout(ws_close=5), heartbeat=30
+                phone.ws_target,
+                protocols=("sip",),
+                timeout=ClientWSTimeout(ws_close=5),
+                heartbeat=30,
             )
         except (ClientError, TimeoutError) as err:
-            _LOGGER.debug("Telefon-App nicht erreichbar: %s", err)
+            _LOGGER.debug("Telefon-App nicht erreichbar: %s", type(err).__name__)
             return web.Response(status=502)
-        client = web.WebSocketResponse(protocols=("sip",), heartbeat=30, max_msg_size=256 * 1024)
-        try:
-            await client.prepare(request)
-        except Exception:
-            await upstream.close()
-            raise
-
-        forget = self._manager.access.async_track_tunnel(user.id, client)
 
         async def pump(src: Any, dst: Any) -> None:
             async for msg in src:
@@ -697,17 +698,32 @@ class ChatAssistantPhoneSocketView(HomeAssistantView):
                 else:
                     break
 
-        tasks = [
-            asyncio.create_task(pump(client, upstream)),
-            asyncio.create_task(pump(upstream, client)),
-        ]
+        client = web.WebSocketResponse(
+            protocols=("sip",), heartbeat=30, max_msg_size=256 * 1024
+        )
         try:
-            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            if not phone.enabled or not self._manager.access.allows(user_id, PHONE):
+                return web.Response(status=403)
+            await client.prepare(request)
+            # Permissions may change during either handshake.
+            if not phone.enabled or not self._manager.access.allows(user_id, PHONE):
+                return client
+            forget = self._manager.access.async_track_tunnel(user_id, client)
+            tasks = [
+                asyncio.create_task(pump(client, upstream)),
+                asyncio.create_task(pump(upstream, client)),
+            ]
+            try:
+                await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                forget()
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
         finally:
-            forget()
-            for task in tasks:
-                task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
-            await upstream.close()
-            await client.close()
+            try:
+                await upstream.close()
+            finally:
+                if client.prepared:
+                    await client.close()
         return client
