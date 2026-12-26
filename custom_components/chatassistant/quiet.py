@@ -78,11 +78,18 @@ class QuietStore:
         # Keep the display label separate from the editable device name.
         self.stations: dict[str, dict[str, Any]] = {}
         self.loaded = False
+        self._resume = False
         self.on_change: Callable[[], None] | None = None
         self._timer: CALLBACK_TYPE | None = None
 
     async def async_load(self) -> None:
         """Read the stored state and arm the expiry timer."""
+        if self._resume:
+            # The manager survives reload with potentially unsaved changes.
+            self._resume = False
+            self.loaded = True
+            self._expire()
+            return
         data = await self._store.async_load() or {}
         self.quiet = {}
         for station_id, until in (data.get("quiet") or {}).items():
@@ -144,6 +151,8 @@ class QuietStore:
         if self._timer is not None:
             self._timer()
             self._timer = None
+            self._resume = self.loaded
+            self.loaded = False
 
     # ----- stations -----
 
