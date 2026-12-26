@@ -335,6 +335,8 @@ async def _async_cleanup_entry_runtime(
 
 async def async_reload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> None:
     """Reload ChatAssistant entry when options change."""
+    if sharing := entry.runtime_data.session_manager.remote.sharing:
+        sharing.narrow(entry.options)
     if entry.runtime_data.messenger_hub.take_skip_reload():
         return
     manager = entry.runtime_data.session_manager

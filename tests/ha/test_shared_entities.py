@@ -13,6 +13,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from test_live_call_log import _setup
 
+from custom_components.chatassistant import async_unload_entry
 from custom_components.chatassistant.friends import Friend
 from custom_components.chatassistant.shared_entities import (
     ACTION,
@@ -112,13 +113,14 @@ async def test_send(hass: HomeAssistant, home: Any) -> None:
     assert sent["until"] is None
     window, temp = sent["items"]
     assert window == {
-        "id": window["id"], "kind": "binary_sensor", "name": "window", "state": True,
+        "id": window["id"], "kind": "binary_sensor", "name": "Sensor", "state": True,
         "unit": None, "device_class": "window", "state_class": None,
     }
     assert temp == {
         "id": temp["id"], "kind": "sensor", "name": "Wohnzimmer", "state": 21.5,
         "unit": "°C", "device_class": "temperature", "state_class": "measurement",
     }
+    # Without a friendly name: the entity ID stays private
     assert "window" not in window["id"] and window["id"] != temp["id"]
     assert parse_items(sent["items"])
     assert home.manager.remote.sharing.status("a") == "ok"
@@ -503,7 +505,7 @@ async def test_over_http(
     answer = await post(home.friend.secret)
     assert answer.status == 200 and await answer.json() == {"status": "ok"}
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert set(mirrors(hass)) == {"window", "Wohnzimmer"}
+    assert set(mirrors(hass)) == {"Sensor", "Wohnzimmer"}
 
 
 async def test_no_endless_new_entities(hass: HomeAssistant, home: Any) -> None:
@@ -652,3 +654,113 @@ async def test_rename_of_disabled_entity(hass: HomeAssistant, home: Any) -> None
     registry.async_remove("sensor.mine")
     await home.receive(item(name="C"), item(2, name="New"), item(3, name="Newer"))
     assert set(mirrors(hass)) == {"C", "New", "Newer"}
+
+
+async def test_revoke_before_slow_or_failed_reload(hass: HomeAssistant, home: Any) -> None:
+    """Taking it back counts at once, not only after the reload."""
+    hass.states.async_set(WINDOW, "off")
+    hass.states.async_set(TEMP, "18")
+    await home.start(**share(WINDOW, TEMP))
+    await home.later(2)
+    assert len(home.lists()[0]["items"]) == 2
+    with patch.object(
+        type(hass.config_entries), "async_unload_platforms", AsyncMock(return_value=False)
+    ):
+        hass.config_entries.async_update_entry(home.entry, options=share(TEMP))
+        await hass.async_block_till_done(wait_background_tasks=True)
+    hass.states.async_set(WINDOW, "on")
+    await home.later(7)
+    (sent,) = home.lists()
+    assert [i["kind"] for i in sent["items"]] == ["sensor"]
+    home.manager.remote.sharing.narrow({})
+    await home.later(7)
+    assert [sent["items"] for sent in home.lists()] == [[]]
+    # The reload has failed on purpose, so clean up by hand
+    assert await async_unload_entry(hass, home.entry)
+    await home.entry._async_process_on_unload(hass)
+
+
+@pytest.mark.parametrize("mirror", [False, True])
+async def test_reused_entity_id(hass: HomeAssistant, home: Any, mirror: bool) -> None:
+    """Another sensor under a freed entity ID has not been shared."""
+    entity_id = "sensor.oma_temp"
+    hass.states.async_set(entity_id, "12", {"friendly_name": "Temp"})
+    await home.start(**share(entity_id))
+    await home.later(2)
+    assert home.lists()[0]["items"]
+    hass.states.async_remove(entity_id)
+    await home.later(65)
+    if mirror:
+        third = Friend("b", "Oma", "https://b.example", "b" * 40)
+        home.manager.friends.friends["b"] = third
+        await home.receive(item(state=98), friend=third)
+        assert hass.states.get(entity_id).state == "98"
+    else:
+        er.async_get(hass).async_get_or_create(
+            "sensor", "demo", "private", suggested_object_id="oma_temp"
+        )
+        hass.states.async_set(entity_id, "98", {"friendly_name": "Privat"})
+    await home.later(65)
+    assert home.lists()[-1]["items"] == []
+
+
+async def test_quiet_after_end(hass: HomeAssistant, home: Any) -> None:
+    """Even an empty list would tell when a window moves."""
+    hass.states.async_set(WINDOW, "off")
+    yesterday = (dt_util.now() - timedelta(days=1)).date().isoformat()
+    await home.start(**share(WINDOW, until=yesterday))
+    await home.later(2)
+    assert home.lists()[0]["items"] == []
+    hass.states.async_set(WINDOW, "on")
+    await home.later(400)
+    assert not home.lists()
+
+
+async def test_measurements_wait(hass: HomeAssistant, home: Any) -> None:
+    """A window does not reveal measurements early, nor hold them back for ever."""
+    hass.states.async_set(WINDOW, "off")
+    hass.states.async_set(TEMP, "18")
+    await home.start(**share(WINDOW, TEMP))
+    await home.later(2)
+    home.lists()
+    outbox = home.manager.remote.sharing.outboxes["a"]
+    first = outbox._measured
+    hass.states.async_set(TEMP, "19")
+    for state in ("on", "off", "on"):
+        hass.states.async_set(WINDOW, state)
+        await home.later(7)
+        (sent,) = home.lists()
+        assert [i["state"] for i in sent["items"]] == [state == "on", 18]
+        assert outbox._measured == first
+        assert outbox._due <= first + 61, "the window must not push it back"
+    await home.later(65)
+    assert home.lists()[-1]["items"][1]["state"] == 19
+
+
+async def test_late_list(hass: HomeAssistant, home: Any) -> None:
+    """An old list that arrives late does not bring anything back."""
+    await home.start()
+    now = int(time.time() * 1000)
+    assert await home.receive(item(), sent_at=now) == {"status": "ok"}
+    assert await home.receive(sent_at=now + 2000) == {"status": "ok"}
+    assert await home.receive(item(), sent_at=now + 1000) == {"error": "old_list"}
+    assert not home.manager.remote.sharing.homes
+    assert await home.receive(item(), sent_at="x") == {"error": "bad_request"}
+    # The clock over there was wrong and has been set
+    assert await home.receive(item(), sent_at=now - 3_600_000) == {"status": "ok"}
+    sharing = home.manager.remote.sharing
+    assert sharing.stamp() < sharing.stamp()
+
+
+async def test_too_many_new_still_removes(hass: HomeAssistant, home: Any) -> None:
+    """Beyond the limit nothing new comes, but what was taken back goes."""
+    await home.start()
+    for start in (0, 50, 100):
+        assert await home.receive(
+            *(item(start + i, name=f"N{start + i}") for i in range(50))
+        ) == {"status": "ok"}
+    answer = await home.receive(item(100, name="N100"), item(500, name="Neu"))
+    assert answer == {"error": "too_many_new"}
+    assert set(mirrors(hass)) == {"N100"}
+    assert await home.receive(item(500, name="Neu")) == {"error": "too_many_new"}
+    assert not mirrors(hass)

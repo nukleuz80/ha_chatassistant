@@ -29,11 +29,12 @@ Es geht nur mit **gemeinsamen Freunden** des Haushalts, die ein eigenes Home Ass
 | --- | --- |
 | Anzeigename, Zustand, Einheit, Geräteklasse, Art des Messwerts (für Statistiken), zufällig wirkende Kennung, Enddatum | Entitäts-ID, Bereich, Gerät, Hersteller, Seriennummer, Standort, Benutzer, Bilder, Verlauf und alle übrigen Attribute |
 
-Erlaubt sind `binary_sensor` und `sensor` mit **Zahlenwert**. Textsensoren bleiben draußen: Sie können beliebige private Inhalte enthalten, und fremder Text könnte über Assist bei einer KI landen.
+Erlaubt sind `binary_sensor` und `sensor` mit **Zahlenwert**. Textsensoren bleiben draußen: Sie können beliebige private Inhalte enthalten, und fremder Text könnte über Assist bei einer KI landen. Hat ein Sensor keinen Anzeigenamen, heißt er drüben „Sensor“, denn sonst würde Home Assistant den Namen aus der Entitäts-ID bilden.
 
 | Ereignis | Folge im anderen Haus |
 | --- | --- |
 | Freigabe entzogen, Entität gelöscht | Die Spiegel-Entität verschwindet. |
+| Entität ohne feste Kennung verschwindet, eine andere übernimmt ihre ID | Die andere wird nicht übertragen. Sie muss neu ausgewählt werden. |
 | Entität umbenannt | Der Name ändert sich, die Entitäts-ID bleibt. |
 | Entität im Ursprungshaus nicht verfügbar | Der Spiegel ist ebenfalls nicht verfügbar. |
 | Enddatum erreicht, Freund entfernt | Gerät und Entitäten verschwinden. |
@@ -46,7 +47,7 @@ Bereits aufgezeichnete Werte bleiben im Verlauf des anderen Hauses, sie lassen s
 
 **Abweichung vom Vorschlag:** `poll_signals` und der Online-Status passen hier nicht. Das Abholen gibt es nur für den alten fest eingerichteten Partner, bei Freunden wird es abgelehnt. Der Online-Status wird in der Gegenrichtung gemessen und zeigt „unsichtbare“ Häuser als offline.
 
-Einfacher ist: Das freigebende Haus schickt über das vorhandene `remote_signal` immer die **ganze Liste** mit einer einzigen neuen Aktion. Was nicht mehr darin steht, wird entfernt. Eine verlorene Nachricht gleicht die nächste aus.
+Einfacher ist: Das freigebende Haus schickt über das vorhandene `remote_signal` immer die **ganze Liste** mit einer einzigen neuen Aktion. Was nicht mehr darin steht, wird entfernt. Eine verlorene Nachricht gleicht die nächste aus. Jede Liste trägt ihre Sendezeit, damit eine verspätete alte nichts zurückholt. Ein Widerruf gilt sofort, nicht erst nach dem Neuladen.
 
 | Lage | Verhalten |
 | --- | --- |
@@ -61,8 +62,8 @@ Einfacher ist: Das freigebende Haus schickt über das vorhandene `remote_signal`
 ## 4. Drosselung und Grenzen
 
 - Melder (an/aus) gehen innerhalb etwa einer Sekunde raus, höchstens alle 5 Sekunden.
-- Messwerte gehen höchstens einmal pro Minute raus, gebündelt.
-- Der Empfänger nimmt höchstens 4 Listen in 15 Sekunden an und höchstens **150 neue Entitäten je Freund und Tag**. Home Assistant merkt sich jede gelöschte Entität, ohne Grenze könnte ein böswilliger Freund die Registry füllen. Ständig wechselnde Werte kann er innerhalb dieser Grenzen weiter schicken, das bläht die Datenbank auf. Dagegen hilft, das Gerät zu deaktivieren oder den Freund zu entfernen.
+- Messwerte gehen höchstens einmal pro Minute raus, gebündelt. Meldet sich dazwischen ein Melder, enthält die Liste noch die alten Messwerte.
+- Der Empfänger nimmt höchstens 4 Listen in 15 Sekunden an und höchstens **150 neue Entitäten je Freund und Tag**. Darüber hinaus werden nur die neuen abgelehnt, entzogene Entitäten verschwinden trotzdem. Home Assistant merkt sich jede gelöschte Entität, ohne Grenze könnte ein böswilliger Freund die Registry füllen. Ständig wechselnde Werte kann er innerhalb dieser Grenzen weiter schicken, das bläht die Datenbank auf. Dagegen hilft, das Gerät zu deaktivieren oder den Freund zu entfernen.
 - Höchstens **50 Entitäten** je Freund. Eine Liste hat dann grob 12 KB, bei Messwerten im Minutentakt sind das unter 20 MB am Tag.
 
 ## 5. Sicherheit

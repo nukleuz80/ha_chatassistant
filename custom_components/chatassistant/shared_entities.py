@@ -31,6 +31,7 @@ from homeassistant.components.sensor.const import (
 )
 from homeassistant.const import (
     ATTR_DEVICE_CLASS,
+    ATTR_FRIENDLY_NAME,
     ATTR_UNIT_OF_MEASUREMENT,
     STATE_OFF,
     STATE_ON,
@@ -251,8 +252,15 @@ def end_of_day(value: object) -> float | None:
 
 @callback
 def own_state(hass: HomeAssistant, reference: str) -> tuple[str | None, State | None]:
-    """Entity ID and state behind a saved entry, also after a rename."""
-    entity_id = er.async_resolve_entity_id(er.async_get(hass), reference)
+    """Entity ID and state behind a saved entry, also after a rename.
+
+    Saved by its entity ID means it was not in the registry. An entry with
+    this entity ID is therefore another sensor that nobody has shared.
+    """
+    registry = er.async_get(hass)
+    entity_id = er.async_resolve_entity_id(registry, reference)
+    if entity_id == reference and registry.async_get(reference):
+        entity_id = None
     return entity_id, hass.states.get(entity_id) if entity_id else None
 
 
@@ -294,6 +302,7 @@ class _Outbox:
         self._sent: dict[str, SharedItem] | None = None
         self._shapes: dict[str, SharedItem] = {}
         self._last = -math.inf
+        self._measured = -math.inf  # When the friend last got new measurements
         self._failures = 0
         self._busy = False
         self._due = math.inf
@@ -305,6 +314,27 @@ class _Outbox:
         """The friend, as long as the whole household shares it."""
         friend = self.sharing.manager.friends.friends.get(self.friend_id)
         return friend if shared_friend(friend) else None
+
+    @property
+    def over(self) -> bool:
+        """The chosen day has passed."""
+        return self.until is not None and time.time() >= self.until
+
+    @callback
+    def narrow(self, settings: Mapping[str, Any]) -> None:
+        """Take back at once what is no longer shared; more needs a reload."""
+        allowed = set(settings.get("entities", []))
+        kept = [reference for reference in self.references if reference in allowed]
+        ends = [
+            end for end in (self.until, end_of_day(settings.get("until"))) if end is not None
+        ]
+        until = min(ends, default=None)
+        if kept == self.references and until == self.until:
+            return
+        self.references = kept
+        self.until = until
+        self.track()
+        self.schedule(1)
 
     @callback
     def start(self) -> None:
@@ -341,6 +371,8 @@ class _Outbox:
 
     def _item(self, friend: Friend, entity_id: str) -> SharedItem | None:
         reference = self._entity_ids[entity_id]
+        if own_state(self.hass, reference)[0] != entity_id:
+            return None  # Another sensor has taken over this entity ID
         state = self.hass.states.get(entity_id)
         entry = er.async_get(self.hass).async_get(entity_id)
         if state is None and entry is None:
@@ -348,7 +380,9 @@ class _Outbox:
         kind = entity_id.partition(".")[0]
         if kind not in KINDS or entity_id in self.sharing.mirrored:
             return None
-        name = state.name if state else (entry and (entry.name or entry.original_name))
+        # Never state.name: without a friendly name that is the entity ID
+        name = state.attributes.get(ATTR_FRIENDLY_NAME) if state else None
+        name = name or (entry and (entry.name or entry.original_name))
         # Without the secret of this friendship nobody can tell what it stands for
         key = hmac.new(
             friend.secret.encode(), reference.encode(), hashlib.sha256
@@ -385,7 +419,7 @@ class _Outbox:
 
     def items(self, friend: Friend) -> dict[str, SharedItem]:
         """The current list; empty once the sharing has ended."""
-        if self.until is not None and time.time() >= self.until:
+        if self.over:
             return {}
         found = (self._item(friend, entity_id) for entity_id in self._entity_ids)
         return {item.id: item for item in found if item}
@@ -393,11 +427,17 @@ class _Outbox:
     @callback
     def _changed(self, event: Event[EventStateChangedData]) -> None:
         friend = self.friend
-        if friend is None or self._busy or self._sent is None:
+        if friend is None or self._busy or self._sent is None or self.over:
             return  # The next list has it anyway
         item = self._item(friend, event.data["entity_id"])
         if item is None or self._sent.get(item.id) != item:
-            self.schedule(1, FAST_GAP if item and item.kind == "binary_sensor" else SLOW_GAP)
+            self._plan(item is not None and item.kind == "binary_sensor")
+
+    @callback
+    def _plan(self, fast: bool) -> None:
+        """On/off sensors soon, measurements a minute after the last ones."""
+        now = self.hass.loop.time()
+        self.schedule(1 if fast else max(1, self._measured + SLOW_GAP - now), FAST_GAP)
 
     @callback
     def refresh(self) -> None:
@@ -428,18 +468,18 @@ class _Outbox:
     @callback
     def _fire(self, _now: datetime) -> None:
         self._timer = None
-        self._due = math.inf
+        due, self._due = self._due, math.inf
         if self._busy:
             self.schedule(FAST_GAP)
             return
         self._busy = True
         self.sharing.entry.async_create_background_task(
-            self.hass, self._send(), "chatassistant_shared_entities"
+            self.hass, self._send(due < self._measured + SLOW_GAP), "chatassistant_shared_entities"
         )
 
-    async def _send(self) -> None:
+    async def _send(self, hold: bool) -> None:
         try:
-            await self._deliver()
+            await self._deliver(hold)
         finally:
             self._busy = False
             if self._due < self._last + FAST_GAP:
@@ -447,7 +487,19 @@ class _Outbox:
                 self._cancel()
                 self.schedule(0, FAST_GAP)
 
-    async def _deliver(self) -> None:
+    def _held(self, items: dict[str, SharedItem]) -> dict[str, SharedItem]:
+        """Keep the last measurements: a door must not reveal them early."""
+        sent = self._sent or {}
+        return {
+            key: old
+            if item.kind == "sensor"
+            and (old := sent.get(key))
+            and old.shape == item.shape
+            else item
+            for key, item in items.items()
+        }
+
+    async def _deliver(self, hold: bool) -> None:
         manager = self.sharing.manager
         friend = self.friend
         if friend is None or self.friend_id in manager._refused_friends:
@@ -455,7 +507,10 @@ class _Outbox:
             self.status = "refused"
             self.sharing.forget_told(self.friend_id)
             return
+        hold = hold and self._sent is not None
         items = self.items(friend)
+        if hold:
+            items = self._held(items)
         if items:
             self.sharing.remember_told(self.friend_id)
         # Bind to this friendship even if another user saved the same URL.
@@ -463,7 +518,11 @@ class _Outbox:
             friend.url,
             friend.secret,
             ACTION,
-            {"items": [asdict(item) for item in items.values()], "until": self.until},
+            {
+                "items": [asdict(item) for item in items.values()],
+                "until": self.until,
+                "sent_at": self.sharing.stamp(),
+            },
             timeout=12,
             queueable=False,
             quiet=True,
@@ -474,6 +533,8 @@ class _Outbox:
             self.status = "ok"
             self._failures = 0
             self._sent = items
+            if not hold:
+                self._measured = self._last
             if not items:
                 self._ended()
                 return
@@ -511,14 +572,13 @@ class _Outbox:
         changed = [now.get(key) or sent[key] for key in now.keys() | sent.keys()
                    if now.get(key) != sent.get(key)]
         if changed:
-            fast = any(item.kind == "binary_sensor" for item in changed)
-            self.schedule(1, FAST_GAP if fast else SLOW_GAP)
+            self._plan(any(item.kind == "binary_sensor" for item in changed))
 
     @callback
     def _ended(self) -> None:
         """The other home has removed everything."""
         self.sharing.forget_told(self.friend_id)
-        if self.references and (self.until is None or time.time() < self.until):
+        if self.references and not self.over:
             self.schedule(HEARTBEAT)  # The sensors are missing, not the sharing
         else:
             self.status = "ended"
@@ -556,6 +616,8 @@ class EntitySharing:
         self._arrivals: dict[str, deque[float]] = {}
         self._day = ""
         self._new_today: dict[str, set[str]] = {}
+        self._stamp = 0
+        self._stamps: dict[str, float] = {}
         remote = self.manager.remote
         if remote.sharing_store is None:
             remote.sharing_store = FlushableStore(hass, 1, STORE_KEY, private=True)
@@ -607,6 +669,19 @@ class EntitySharing:
                 er.EVENT_ENTITY_REGISTRY_UPDATED, self._registry_changed
             )
         )
+
+    @callback
+    def narrow(self, options: Mapping[str, Any]) -> None:
+        """New options: the reload may take a while or fail, this must not."""
+        shared: Mapping[str, Mapping[str, Any]] = options.get(CONF_SHARED_ENTITIES, {})
+        for friend_id, outbox in self.outboxes.items():
+            outbox.narrow(shared.get(friend_id, {}))
+
+    @callback
+    def stamp(self) -> int:
+        """Milliseconds, always rising, so the friend can sort our lists."""
+        self._stamp = max(self._stamp + 1, int(time.time() * 1000))
+        return self._stamp
 
     @callback
     def _stop(self) -> None:
@@ -673,8 +748,11 @@ class EntitySharing:
             outbox.refresh()
 
     @callback
-    def _too_many_new(self, friend_id: str, items: dict[str, SharedItem]) -> bool:
-        """Count sensors we did not have today, also over an end or a restart."""
+    def _over_allowance(self, friend_id: str, items: dict[str, SharedItem]) -> set[str]:
+        """Count sensors we did not have today, also over an end or a restart.
+
+        Returns the new ones if they are too many for today.
+        """
         today = dt_util.utcnow().date().isoformat()
         if self._day != today:
             self._day = today
@@ -682,12 +760,13 @@ class EntitySharing:
         old = self.homes.get(friend_id)
         known = {f"{i.kind}_{key}" for key, i in old.items.items()} if old else set()
         seen = self._new_today.get(friend_id, set())
-        added = {f"{i.kind}_{key}" for key, i in items.items()} - known - seen
+        added = {f"{i.kind}_{key}": key for key, i in items.items()}
+        added = {name: key for name, key in added.items() if name not in known | seen}
         if len(seen) + len(added) > MAX_NEW_PER_DAY:
-            return True
+            return set(added.values())
         if added:
-            self._new_today[friend_id] = seen | added
-        return False
+            self._new_today[friend_id] = seen | added.keys()
+        return set()
 
     @callback
     def receive(self, friend: Friend | None, data: Mapping[str, Any]) -> dict[str, str]:
@@ -706,13 +785,21 @@ class EntitySharing:
             until = _until(data.get("until"))
         except ValueError:
             items = None
-        if items is None:
+        sent_at = _number(data.get("sent_at", 0))
+        if items is None or sent_at is None:
             return {"error": "bad_request"}
+        # A list that was on its way for long must not bring back what a newer
+        # one has removed. Far older means that the clock over there was set.
+        if 0 < self._stamps.get(friend_id, 0) - sent_at < STALE_AFTER * 1000:
+            return {"error": "old_list"}
+        self._stamps[friend_id] = sent_at
+        # Too many new ones: those are refused, what is gone is still gone
+        refused = self._over_allowance(friend_id, items)
+        answer = {"error": "too_many_new"} if refused else {"status": "ok"}
+        items = {key: item for key, item in items.items() if key not in refused}
         if not items or (until is not None and until <= time.time()):
             self._drop(friend_id)
-            return {"status": "ok"}
-        if self._too_many_new(friend_id, items):
-            return {"error": "too_many_new"}
+            return answer
         same = (
             old is not None
             and old.until == until
@@ -735,7 +822,7 @@ class EntitySharing:
         if not same:
             self._save()
         async_dispatcher_send(self.hass, SIGNAL_SHARED_ENTITIES)
-        return {"status": "ok"}
+        return answer
 
     @callback
     def _watch_until(self, friend_id: str) -> None:
