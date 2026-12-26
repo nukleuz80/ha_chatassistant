@@ -187,6 +187,9 @@ class ScheduledMessages:
         return dict(item)
 
     def _find(self, item_id: str) -> dict[str, Any]:
+        # Match cancel(): a message already being sent is no longer editable.
+        if item_id in self._sending:
+            raise KeyError(item_id)
         for item in self._items:
             if item["id"] == item_id:
                 return item

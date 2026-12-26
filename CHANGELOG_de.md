@@ -5,6 +5,70 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.14] - 2026-12-26
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer. Prüfe dort, ob das Babyphone wieder **Aktiv** zeigt.
+
+### 🐛 Behoben
+- **Babyphone zeigt „Aktiv“ nur noch, wenn es wirklich hört:** Ist das Mikrofon stumm, das Erkennungsmodell ausgefallen oder das Gerät zu langsam, steht dort jetzt **Pausiert** mit dem Grund. Die Elterngeräte bekommen eine Ausfallwarnung. Ist das Gerät wieder schnell genug, geht es von selbst weiter. Beim Start zeigen die Elterngeräte deshalb kurz „Pausiert“.
+- **Babyphone, Ausfallwarnung:** Sie geht nicht mehr verloren, wenn die Integration gerade neu lädt oder der Speicher kurz nicht lesbar ist.
+- **Babyphone, Akku und Raumklima:** Scheitert eine Warnung beim Versand, wird sie wiederholt. Sie nennt immer den aktuellen Wert.
+- **Babyphone, Kamera und Mikrofon:** Das Gerät im Kinderzimmer nimmt jetzt die Geräte aus den Einstellungen und merkt sich eine Kamera, die du in der Vorschau wählst. Fehlt sie später, wechselst du mit einem Knopf zurück.
+- **QR-Klingel:** Beim Annehmen werden die gewählte Kamera und das gewählte Mikrofon benutzt.
+- **Nachtlicht:** Neuladen während eines Lampenbefehls und beschädigte Lampendaten stören das Babyphone nicht mehr.
+- **Anrufverlauf:** Nutzen mehrere Personen denselben Browser, sieht jede nur noch ihre eigenen Anrufe. Die lokale Liste im Browser beginnt dadurch einmal leer. Der Verlauf in Home Assistant bleibt erhalten.
+- **Telefonbuch:** ChatAssistant schickt die Zugangsdaten für CardDAV nur noch an die eingetragene Adresse. Leitet eine Adresse mit `http://` auf `https://` um, trage bitte die `https://`-Adresse ein. Entfernst du das letzte Telefonbuch, werden auch die gespeicherten Kontakte gelöscht.
+- **Verbundene Häuser:** Neue Adressen außerhalb des Heimnetzes brauchen `https://`. Bestehende Adressen und Tailscale funktionieren weiter.
+- **Festnetz:** Antwortet die Telefon-App nicht, bleibt die Anmeldung nicht mehr hängen. Ausfall und Rückkehr stehen je einmal im Protokoll.
+- **Neu laden der Integration:** Klingelnde Anrufe enden danach pünktlich, **Nicht stören** und die Ruhezeit laufen zur richtigen Zeit ab, und gerade markierte Nachrichten bleiben markiert.
+- **Geplante Nachrichten:** Eine Nachricht, die gerade verschickt wird, lässt sich nicht mehr scheinbar ändern oder ein zweites Mal senden.
+- **Konferenz mit Freunden:** Eine verspätete Einladung gilt nicht mehr für die nächste Konferenz im selben Raum.
+
+---
+
+## [1.1.0-rc.13] - 2026-12-26
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **Babyphone am Elterngerät, Alarm aufs Handy:** Das Feld **Alarm per Mobile-App für diesen Sender** zeigt wieder deine Handys. Bisher war es leer, und du konntest keines auswählen.
+- **Babyphone am Elterngerät, Einschlafmusik:** Der Lautstärkeregler wirkt wieder.
+
+---
+
+## [1.1.0-rc.12] - 2026-12-26
+
+**Bitte nach dem Update Home Assistant neu starten.** Stoppe vorher ein laufendes Babyphone und starte es danach neu, denn die alte Version übersteht den Neustart nicht zuverlässig. Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **Babyphone nach einem Neustart:** Die Wartezeit für das Gerät im Kinderzimmer beginnt erst, wenn Home Assistant fertig gestartet ist, und beträgt dann fünf Minuten.
+- **Ausfallwarnung:** Kommt sie nicht an, wird sie wiederholt, auch nach einem Neustart. Bisher galt sie schon vor dem Versand als gesendet.
+
+### ✨ Geändert
+- **Babyphone nach einem Ausfall:** Meldet sich das Gerät im Kinderzimmer erst später zurück, überwacht derselbe Tab von selbst weiter und schaltet Kamera und Mikrofon wieder ein. Das geht bis zu 12 Stunden lang. Ein gestopptes Babyphone bleibt aus.
+
+---
+
+## [1.1.0-rc.11] - 2026-12-25
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **Einmal ansehen (Signal und Telegram-Direktchats):** Die Büroklammer hat jetzt den Eintrag **Foto oder Video zum einmaligen Ansehen**. Bei einem schon ausgewählten Foto ist der Knopf mit **Einmal ansehen** beschriftet. Es klappt auch mit HEIC-Fotos vom iPhone.
+- **Fotos im Chat:** Lehnt ein Server vor Home Assistant ein Foto als zu groß ab, sendet ChatAssistant es automatisch verkleinert.
+
+---
+
+## [1.1.0-rc.10] - 2026-12-25
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **Status veröffentlichen:** Große Fotos werden vor dem Senden verkleinert, statt mit „HTTP 413“ zu scheitern. Lehnt der Server ein Foto trotzdem ab oder lässt es sich nicht öffnen, steht das verständlich im Fenster.
+- **WhatsApp:** Bei Anrufen mit interner Kennung sucht ChatAssistant die Telefonnummer heraus und zeigt keine fremde Ziffernfolge mehr.
+
+---
+
 ## [1.1.0-rc.9] - 2026-12-25
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
@@ -217,6 +281,20 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 - **Lange Gespräche ganz auswerten:** Bisher fehlte bei langen Gesprächen die Mitte. Jetzt wertet der KI-Assistent sie in Abschnitten aus und führt die Ergebnisse zusammen. Fehlt trotzdem etwas, steht es über dem Ergebnis. Das dauert länger und braucht mehr KI-Anfragen. Bei einem Cloud-Assistenten geht der ganze Text an dessen Anbieter.
 - **Texte in der Sprache von Home Assistant:** Vorgaben für Push-Antworten und Ansagen, Telegram-Knöpfe und Fehlermeldungen erscheinen auf Englisch, wenn Home Assistant nicht auf Deutsch steht. Eigene Texte bleiben unverändert.
 - **Nur bei anderen Sprachen als Deutsch:** Auf Android-Handys entstehen neue Benachrichtigungskanäle, stelle Ton und Wichtigkeit dort einmal neu ein. KI-Zusammenfassungen erscheinen auf Englisch. Hast du die Sprache gewechselt, lade die Integration neu.
+
+---
+
+## [1.0.2] - 2026-12-26
+
+**Bitte nach dem Update Home Assistant neu starten.** Stoppe vorher ein laufendes Babyphone und starte es danach neu, denn die alte Version übersteht den Neustart nicht zuverlässig. Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🔧 Behoben
+- **Babyphone nach einem Neustart:** Die Wartezeit für das Gerät im Kinderzimmer beginnt erst, wenn Home Assistant fertig gestartet ist, und beträgt dann fünf Minuten.
+- **Babyphone, Ausfallwarnung:** Kommt sie nicht an, wird sie wiederholt, auch nach einem Neustart. Bisher galt sie schon vor dem Versand als gesendet.
+- **Babyphone, Alarm aufs Handy:** Das Feld **Alarm per Mobile-App für diesen Sender** am Elterngerät zeigt wieder deine Handys. Bisher war es leer, und du konntest keines auswählen.
+
+### ✨ Geändert
+- **Babyphone nach einem Ausfall:** Meldet sich das Gerät im Kinderzimmer erst später zurück, überwacht derselbe Tab von selbst weiter und schaltet Kamera und Mikrofon wieder ein. Das geht bis zu 12 Stunden lang. Ein gestopptes Babyphone bleibt aus.
 
 ---
 

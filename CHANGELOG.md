@@ -5,6 +5,70 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.14] - 2026-12-26
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery. Check there that the baby monitor shows **Active** again.
+
+### 🐛 Fixed
+- **The baby monitor only shows "Active" while it really listens:** If the microphone is muted, the detection model has failed or the device is too slow, it now shows **Paused** with the reason. The parent devices get an outage warning. Once the device is fast enough again, it continues by itself. That is why the parent devices briefly show "Paused" at the start.
+- **Baby monitor, outage warning:** It is no longer lost when the integration is reloading or the storage cannot be read for a moment.
+- **Baby monitor, battery and room climate:** If sending a warning fails, it is repeated. It always states the current value.
+- **Baby monitor, camera and microphone:** The device in the nursery now uses the devices from the settings and remembers a camera you choose in the preview. If it is missing later, one button takes you back.
+- **QR doorbell:** Answering now uses the chosen camera and microphone.
+- **Night light:** Reloading during a lamp command and damaged lamp data no longer disturb the baby monitor.
+- **Call history:** If several people use the same browser, each one only sees their own calls. The local list in the browser therefore starts empty once. The history in Home Assistant is kept.
+- **Phone book:** ChatAssistant only sends the CardDAV login to the address you entered. If an `http://` address redirects to `https://`, please enter the `https://` address. Removing the last phone book also deletes the stored contacts.
+- **Connected homes:** New addresses outside the home network need `https://`. Existing addresses and Tailscale keep working.
+- **Landline:** If the phone app does not answer, signing in no longer hangs. An outage and its end are logged once each.
+- **Reloading the integration:** Ringing calls end on time afterwards, **Do not disturb** and quiet time expire at the right moment, and messages you just starred stay starred.
+- **Scheduled messages:** A message that is just being sent can no longer seemingly be edited or sent a second time.
+- **Conference with friends:** A late invitation no longer applies to the next conference in the same room.
+
+---
+
+## [1.1.0-rc.13] - 2026-12-26
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### 🐛 Fixed
+- **Baby monitor on the parent device, phone alerts:** The field **Mobile app alerts for this sender** lists your phones again. Until now it was empty and you could not choose one.
+- **Baby monitor on the parent device, sleep music:** The volume slider works again.
+
+---
+
+## [1.1.0-rc.12] - 2026-12-26
+
+**Please restart Home Assistant after the update.** Stop a running baby monitor first and start it again afterwards, because the old version does not reliably survive the restart. Then reload open dashboards once on every device.
+
+### 🐛 Fixed
+- **Baby monitor after a restart:** The waiting time for the device in the nursery only begins once Home Assistant has finished starting, and is then five minutes.
+- **Outage warning:** If it does not arrive, it is repeated, even after a restart. Until now it counted as sent before delivery.
+
+### ✨ Changed
+- **Baby monitor after an outage:** If the device in the nursery only reports back later, the same tab continues monitoring by itself and turns the camera and microphone back on. This works for up to 12 hours. A stopped baby monitor stays off.
+
+---
+
+## [1.1.0-rc.11] - 2026-12-25
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### 🐛 Fixed
+- **View once (Signal and Telegram private chats):** The paperclip menu now has the entry **Photo or video to view once**. For a photo you have already picked, the button is labeled **View once**. It also works with HEIC photos from an iPhone.
+- **Photos in chats:** If a server in front of Home Assistant refuses a photo as too large, ChatAssistant automatically sends a smaller one.
+
+---
+
+## [1.1.0-rc.10] - 2026-12-25
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### 🐛 Fixed
+- **Publishing a status:** Large photos are reduced before sending instead of failing with "HTTP 413". If the server still refuses a photo or it cannot be opened, the dialog says so in plain words.
+- **WhatsApp:** For calls with an internal ID, ChatAssistant looks up the phone number and no longer shows an unrelated row of digits.
+
+---
+
 ## [1.1.0-rc.9] - 2026-12-25
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
@@ -217,6 +281,20 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 - **Long conversations are evaluated completely:** Until now, the middle of long conversations was left out. The AI assistant now works through them in parts and merges the results. If something is still missing, it says so above the result. This takes longer and needs more AI requests. With a cloud assistant, the whole text goes to its provider.
 - **Texts in the language of Home Assistant:** Preset push replies and announcements, Telegram buttons and error messages appear in English unless Home Assistant is set to German. Your own texts stay as they are.
 - **Only for languages other than German:** Android phones get new notification channels, so set their sound and importance again once. AI summaries appear in English. After changing the language, reload the integration.
+
+---
+
+## [1.0.2] - 2026-12-26
+
+**Please restart Home Assistant after the update.** Stop a running baby monitor first and start it again afterwards, because the old version does not reliably survive the restart. Then reload open dashboards once on all devices.
+
+### 🔧 Fixed
+- **Baby monitor after a restart:** The waiting time for the device in the nursery only begins once Home Assistant has finished starting, and is then five minutes.
+- **Baby monitor, outage warning:** If it does not arrive, it is repeated, even after a restart. Until now it counted as sent before delivery.
+- **Baby monitor, phone alerts:** The field **Mobile app alerts for this sender** on the parent device lists your phones again. Until now it was empty and you could not choose one.
+
+### ✨ Changed
+- **Baby monitor after an outage:** If the device in the nursery only reports back later, the same tab continues monitoring by itself and turns the camera and microphone back on. This works for up to 12 hours. A stopped baby monitor stays off.
 
 ---
 

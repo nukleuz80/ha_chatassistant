@@ -707,7 +707,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Aufräumen** | Nach 1.0.0: ungenutzten Code aus Karte und Integration entfernen (Codex-Prüfung 23.12.) | Integration, Karte | 📋 Geplant |
 | **P1 – Fehler** | Fehlersuche vor 1.0.0 (#545): Push-Empfänger, Festnetz-Anonymisierung, Protokoll, beschädigte Anrufliste, Aufräumen nach Startfehler | Integration | ✅ Erledigt `v1.0.0-rc.28` |
 | **P2 – Bedienung** | Ungelesen-Zahl in der Seitenleiste auch für Nicht-Administratoren mit freigegebenen Telegram-Kontakten | Integration | ✅ Erledigt `v1.0.0-rc.35` |
-| **P3 – Technik** | Tests, die unter Last schwanken: test_search_all (Zeitlimit 0,05 s), test_options_menu_account_language („frozen router“ in der CI) | Tests | 🔎 Im PR |
+| **P3 – Technik** | Tests, die unter Last schwanken: test_search_all (Zeitlimit 0,05 s), test_options_menu_account_language („frozen router“ in der CI) | Tests | ✅ Erledigt `v1.1.0-rc.10` |
 | **P1 – Fehler** | Ein Gerät genau einmal erkennen: gleiche Kennung bei anderer Adresse oder gelöschtem Browserspeicher, Doppelte zusammenführen (#556, Jan 23.12.) | Integration, Karte | ✅ Erledigt `v1.0.0-rc.29` |
 | **P1 – Fehler** | Fehlersuche vor 1.0.0, Runde 2 (#551): geplante Nachrichten, Matrix-Abruf, private Daten im Protokoll | Integration | ✅ Erledigt `v1.0.0-rc.29` |
 | **P2 – Statistik** | Babyphone und Geräuschwächter in der Statistik: Laufzeit, Alarme je Geräusch, Ausfälle (#554, Jan 23.12.) | Integration, Karte | ✅ Erledigt `v1.0.0-rc.35` |
@@ -738,7 +738,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Repo** | Tests, die nie in der CI laufen: `tests/test_release_verification.py`, `addon/babyphone/test_server.py`, `tools/test_eufy_talkback_probe.py`, `tools/test_eufy_dialog_lab.py` (braucht ffmpeg) und alle Browser-Tests `tests/ui/*.test.mjs`. In die CI aufnehmen, sobald das Workflow-Recht da ist (25.12.) | CI | ⏳ Offen |
 | **P2 – Repo** | Die HA-Tests laufen in der CI auf Python 3.13 und damit auf Home Assistant 2026.2.3. ChatAssistant verlangt laut `hacs.json` aber mindestens 2026.11.0. Auf Python 3.14 und eine unterstützte Version umstellen, sobald das Workflow-Recht da ist (25.12.) | CI | ⏳ Offen |
 | **P3 – Repo** | `npm test` startet auch die fünf Browser-Tests des Babyphones (25.12.) | Tests | ✅ Erledigt `v1.1.0-rc.9` |
-| **P3 – Fix** | WhatsApp: Ein Anruf mit interner Kennung (`@lid`) zeigt eine Ziffernfolge statt Name oder „Unbekannt“ (25.12.) | Integration | 🔎 Im PR |
+| **P3 – Fix** | WhatsApp: Ein Anruf mit interner Kennung (`@lid`) zeigt eine Ziffernfolge statt Name oder „Unbekannt“ (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.10` |
 | **P3 – Idee** | Wörterliste für Namen und Begriffe, damit die KI-Auswertung falsch verstandene Namen richtig schreibt; die Mitschrift selbst bleibt unverändert (Yogurt-Recherche 24.12.) | Integration | ✅ Erledigt `v1.1.0-rc.5` |
 | **P3 – Fix** | Einstellungen → Freunde & Remote am Handy: Überschrift „Deine Adressen“ braucht Abstand zum Kasten darunter (25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.6` |
 | **P1 – Fix** | Babyphone: Bildschirmschoner schließt sich beim Start der Einschlafmusik sofort wieder (Jan 25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.7` |
@@ -756,3 +756,19 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Fix** | QR-Klingel: Ist die Station im Gespräch länger als 30 Sekunden weg oder ihre Seite neu geladen, endet der Besuch und die Tür ist wieder frei (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
 | **P3 – Fix** | Wandtablet: Kehrt auch nach dem Neuladen der Integration zur vorherigen Seite zurück (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
 | **P3 – Fix** | Festnetz: Beim Neuladen während des Klingelns verschwindet die Anruf-Meldung vom Handy, dafür kommt die zum verpassten Anruf (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
+| **P2 – Fix** | Status: Große Fotos werden vor dem Veröffentlichen verkleinert, statt mit „HTTP 413“ zu scheitern (25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.10` |
+| **P2 – Fix** | Einmal ansehen: eigener Eintrag im Büroklammer-Menü, beschrifteter Knopf, auch für HEIC-Fotos; zu große Fotos werden nach einer Ablehnung durch den Server verkleinert (25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.11` |
+| **P4 – Idee** | PlayStation-Chat als Messenger-Modul (Text und Bilder); inoffizielle Schnittstelle, Abruf in Abständen, Anmeldung etwa alle 2 Monate; frühestens nach 1.3.0 (Jan 25.12.) | Integration | 💡 Idee |
+| **P1 – Fix** | Babyphone übersteht einen HA-Neustart: Die Fristen laufen erst, wenn HA fertig gestartet ist, eine nicht zugestellte Ausfallwarnung wird wiederholt, und ein Kindergerät, das sich erst später zurückmeldet, überwacht weiter (Jan 25.12.) | Integration + Karte | ✅ Erledigt `v1.1.0-rc.12` |
+| **P2 – Fix** | Babyphone: Warnungen zu Akku und Raumklima gelten schon vor dem Versand als gesendet. Scheitert der Versand, werden sie nicht wiederholt (26.12.) | Integration | ✅ Erledigt `v1.1.0-rc.14` |
+| **P1 – Fix** | Babyphone am Elterngerät: Das Feld „Alarm per Mobile-App für diesen Sender“ war leer, kein Handy wählbar; die Handyliste landete in der Motiv-Auswahl (Jan 26.12.) | Karte | ✅ Erledigt `v1.1.0-rc.13` |
+| **P2 – Fix** | Babyphone am Elterngerät: Der Lautstärkeregler der Einschlafmusik wirkte nicht, seine Werte landeten im Pegelbalken des Kinderzimmers (26.12.) | Karte | ✅ Erledigt `v1.1.0-rc.13` |
+| **P2 – Fix** | Babyphone (Sender): gewählte Kamera und gewähltes Mikrofon aus den Einstellungen verwenden und einen Wechsel in der Vorschau merken. Bisher startet es immer mit den Standardgeräten des Browsers (Jan 26.12.) | Karte | ✅ Erledigt `v1.1.0-rc.14` |
+| **P2 – Fix** | QR-Klingel: beim Annehmen die gewählte Kamera und das gewählte Mikrofon verwenden. Chrome nahm immer die Standardgeräte (26.12.) | Karte | ✅ Erledigt `v1.1.0-rc.14` |
+| **P1 – Fix** | Der lokale Anrufverlauf gehört zum angemeldeten Konto, wenn mehrere Konten denselben Browser nutzen (26.12.) | Karte | ✅ Erledigt `v1.1.0-rc.14` |
+| **P1 – Fix** | Babyphone: Eine Ausfallwarnung geht nicht mehr verloren, wenn die Integration gerade neu lädt oder der Speicher kurz nicht lesbar ist (26.12.) | Integration | ✅ Erledigt `v1.1.0-rc.14` |
+| **P1 – Fix** | Babyphone zeigt „Aktiv“ nur noch, solange Ton ausgewertet wird; stummes Mikrofon, ausgefallenes oder zu langsames Modell melden „Pausiert“ (26.12.) | Karte | ✅ Erledigt `v1.1.0-rc.14` |
+| **P3 – Fix** | Babyphone: Ist die gewählte Kamera nicht mehr da, führt ein Knopf zurück zur Kamera aus den Einstellungen (26.12.) | Karte | ✅ Erledigt `v1.1.0-rc.14` |
+| **P2 – Fix** | Nachtlicht: Neuladen während eines Lampenbefehls und beschädigte Lampendaten stören das Babyphone nicht mehr (26.12.) | Integration | ✅ Erledigt `v1.1.0-rc.14` |
+| **P2 – Sicherheit** | Telefonbuch, verbundene Häuser und Telefon-App: Zugangsdaten nur an die eingetragene Adresse, neue externe Adressen nur mit HTTPS, Zeitgrenze für die Anmeldung (26.12.) | Integration | ✅ Erledigt `v1.1.0-rc.14` |
+| **P2 – Fix** | Neu laden der Integration: Klingel- und Wiederverbindungsfristen, Nicht stören, Ruhezeit und markierte Nachrichten bleiben erhalten (26.12.) | Integration | ✅ Erledigt `v1.1.0-rc.14` |

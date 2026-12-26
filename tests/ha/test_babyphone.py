@@ -364,6 +364,7 @@ async def test_monitor_resume(
     assert not manager.babyphones.sessions
     assert b.of("babyphone")[-1]["action"] == "stop"
     a = await _card(hass_ws_client, "st_a", "A")
+    assert await command(a, "stop", token="live")
     assert not await command(a, "resume", token="live")
     assert not await command(a, "start", source="st_a", token="live")
     assert not manager.babyphones.sessions
@@ -1256,7 +1257,9 @@ async def test_music_timer(hass: HomeAssistant, hass_ws_client: Any) -> None:
         # The same timer started again is a change for everyone watching.
         assert await command(cam, "music_state", token="live", state=state)
         await first.drain()
-        assert [e["state"]["remaining"] for e in music_events(first, "music_state")] == [
+        assert [
+            e["state"]["remaining"] for e in music_events(first, "music_state")
+        ] == [
             900,
             900,
         ]
@@ -1856,13 +1859,49 @@ async def test_recovery_load_failure(
         monitors.recovery, "async_load", side_effect=ValueError("secret")
     ):
         assert await hass.config_entries.async_reload(entry.entry_id)
-        assert await command(cam, "list") == {}
+        # An unknown session would make the card forget its token.
+        result = await cam.cmd(WS, station_id=cam.station_id, action="list")
+        assert not result["success"]
+        assert result["error"]["translation_key"] == "babyphone_unavailable"
         result = await cam.cmd(
             "chatassistant/babyphone_server", name="Test", data={"action": "stop"}
         )
         assert result["success"] and result["result"] is False
     assert "Baby monitor recovery failed (ValueError)" in caplog.text
     assert "secret" not in caplog.text
+    # Read again on the next use.
+    assert await command(cam, "list") == {}
+
+
+async def test_receivers_unreadable(
+    hass: HomeAssistant, hass_ws_client: Any, hass_admin_user: Any
+) -> None:
+    """Missing receiver choices neither cost the sessions nor get overwritten."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    cam = await _card(hass_ws_client, "cam", "Camera")
+    await _card(hass_ws_client, "viewer", "Viewer")
+    assert await command(cam, "start", token="valid", targets=["viewer"])
+    assert await command(cam, "ready", token="valid")
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    stored = await manager.babyphones.receivers.async_load()
+    manager.babyphones = monitors = babyphone.Babyphones(manager)
+    with patch.object(monitors.receivers, "async_load", side_effect=OSError("secret")):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert "cam" in monitors.sessions
+        assert monitors._at_started
+        assert await command(cam, "resume", token="valid")
+        # Choices that could not be read are never replaced.
+        result = await cam.cmd(
+            WS, station_id="cam", action="list", view="settings", urgent=False
+        )
+        assert not result["success"]
+        assert result["error"]["translation_key"] == "babyphone_unavailable"
+    assert await monitors.receivers.async_load() == stored
+    assert await command(cam, "list", view="settings", urgent=False)
+    assert monitors.urgent is False
 
 
 async def test_paused_detection(hass: HomeAssistant, hass_ws_client: Any) -> None:
@@ -1908,7 +1947,7 @@ async def test_paused_detection(hass: HomeAssistant, hass_ws_client: Any) -> Non
     assert len(pushes) == 1 and pushes[0].data["data"] == babyphone.critical_push_data()
     assert await command(cam, "offer", peer="viewer", token=token, sdp="offer")
     monitors.disconnect("cam")
-    assert session.outage is deadline
+    assert session.warned and session.outage is None
     assert await hass.config_entries.async_reload(entry.entry_id)
     assert await command(cam, "resume", token=token)
     assert await command(cam, "ready", token=token, paused=True)
@@ -2019,7 +2058,9 @@ async def test_battery_start_low(hass: HomeAssistant, hass_ws_client: Any) -> No
     entry = await _setup(hass)
     monitors = entry.runtime_data.session_manager.babyphones
     cam = await _card(hass_ws_client, "cam", "Camera")
-    with patch.object(monitors, "async_status_push", AsyncMock()) as push:
+    with patch.object(
+        monitors, "async_status_push", AsyncMock(return_value=None)
+    ) as push:
         for token, charging, expected in (
             ("a", True, 0),
             ("b", False, 1),
@@ -2149,7 +2190,12 @@ async def test_older_cards_negotiate_as_before(
     assert await _offer(cam, one, args["token"], talk=True)
     offer = (await _seen(one, "offer"))[-1]
     assert offer.keys() == {
-        "event_type", "action", "peer", "token", "sdp", *(offer.keys() & {"station_id"})
+        "event_type",
+        "action",
+        "peer",
+        "token",
+        "sdp",
+        *(offer.keys() & {"station_id"}),
     }
     assert not await command(one, "talk", **args)
     # An older sender never announces a way back
@@ -2329,4 +2375,3 @@ async def test_music_fade_respects_the_remote(
     assert hass.states.get(PLAYER).attributes["volume_level"] == 0.4
     assert await music(speaker.card, "stop")
     assert hass.states.get(PLAYER).attributes["volume_level"] == 0.4
-

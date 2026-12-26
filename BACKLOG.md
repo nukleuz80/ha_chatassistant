@@ -669,7 +669,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Cleanup** | After 1.0.0: remove unused code from the card and the integration (Codex check 12/23) | Integration, card | 📋 Planned |
 | **P1 – Bug** | Bug hunt before 1.0.0 (#545): push recipients, landline anonymization, log, damaged call log, cleanup after a failed start | Integration | ✅ Done `v1.0.0-rc.28` |
 | **P2 – Usability** | Unread number in the sidebar for non-administrators with shared Telegram contacts too | Integration | ✅ Done `v1.0.0-rc.35` |
-| **P3 – Technical** | Tests that vary under load: test_search_all (0.05 s limit), test_options_menu_account_language ("frozen router" in CI) | Tests | 🔎 In review |
+| **P3 – Technical** | Tests that vary under load: test_search_all (0.05 s limit), test_options_menu_account_language ("frozen router" in CI) | Tests | ✅ Done `v1.1.0-rc.10` |
 | **P1 – Bug** | Recognize a device exactly once: same id at another address or with cleared browser storage, merge duplicates (#556) | Integration, card | ✅ Done `v1.0.0-rc.29` |
 | **P1 – Bug** | Bug hunt before 1.0.0, round 2 (#551): scheduled messages, Matrix sync, private data in the log | Integration | ✅ Done `v1.0.0-rc.29` |
 | **P2 – Statistics** | Baby monitor and sound guard in the statistics: running time, alarms per sound, outages (#554) | Integration, card | ✅ Done `v1.0.0-rc.35` |
@@ -700,7 +700,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Repo** | Tests that never run in CI: `tests/test_release_verification.py`, `addon/babyphone/test_server.py`, `tools/test_eufy_talkback_probe.py`, `tools/test_eufy_dialog_lab.py` (needs ffmpeg) and all browser tests `tests/ui/*.test.mjs`. Add them to CI once the workflow permission is there (12/25) | CI | ⏳ Open |
 | **P2 – Repo** | The HA tests run in CI on Python 3.13 and therefore on Home Assistant 2026.2.3, but `hacs.json` requires at least 2026.11.0. Switch to Python 3.14 and a supported version once the workflow permission is there (12/25) | CI | ⏳ Open |
 | **P3 – Repo** | `npm test` also starts the five browser tests of the baby monitor (12/25) | Tests | ✅ Done `v1.1.0-rc.9` |
-| **P3 – Fix** | WhatsApp: a call with an internal ID (`@lid`) shows a row of digits instead of a name or “Unknown” (12/25) | Integration | 🔎 In review |
+| **P3 – Fix** | WhatsApp: a call with an internal ID (`@lid`) shows a row of digits instead of a name or “Unknown” (12/25) | Integration | ✅ Done `v1.1.0-rc.10` |
 | **P3 – Idea** | Word list for names and terms so the AI evaluation spells misheard names correctly; the transcript itself stays unchanged (Yogurt research 24 Dec) | Integration | ✅ Done `v1.1.0-rc.5` |
 | **P3 – Fix** | Settings → Friends & remote on phones: the heading “Your addresses” needs space above the box below it (12/25) | Card | ✅ Done `v1.1.0-rc.6` |
 | **P1 – Fix** | Baby monitor: the screensaver closes right away when the sleep music starts (Jan 12/25) | Card | ✅ Done `v1.1.0-rc.7` |
@@ -718,3 +718,19 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Fix** | QR doorbell: if the station in the call is gone for more than 30 seconds or its page was reloaded, the visit ends and the door is free again (12/25) | Integration | ✅ Done `v1.1.0-rc.9` |
 | **P3 – Fix** | Wall tablet: also returns to the previous page after the integration reloads (12/25) | Integration | ✅ Done `v1.1.0-rc.9` |
 | **P3 – Fix** | Landline: a reload while it rings removes the call notification from the phone and sends the one for the missed call (12/25) | Integration | ✅ Done `v1.1.0-rc.9` |
+| **P2 – Fix** | Status: large photos are reduced before publishing instead of failing with "HTTP 413" (12/25) | Card | ✅ Done `v1.1.0-rc.10` |
+| **P2 – Fix** | View once: own entry in the paperclip menu, labeled button, also for HEIC photos; photos the server refuses as too large are reduced (12/25) | Card | ✅ Done `v1.1.0-rc.11` |
+| **P4 – Idea** | PlayStation chat as a messenger module (text and images); unofficial interface, polling, sign-in about every 2 months; after 1.3.0 at the earliest (Jan 12/25) | Integration | 💡 Idea |
+| **P1 – Fix** | The baby monitor survives a Home Assistant restart: deadlines start once HA is fully up, an undelivered outage warning is repeated, and a nursery device that reports back later keeps monitoring (Jan 12/25) | Integration + card | ✅ Done `v1.1.0-rc.12` |
+| **P2 – Fix** | Baby monitor: battery and room climate warnings count as sent before delivery. If the push fails, they are not repeated (12/26) | Integration | ✅ Done `v1.1.0-rc.14` |
+| **P1 – Fix** | Baby monitor on the parent device: the "Mobile app alert for this sender" field was empty, no phone could be chosen; the phone list ended up in the scene selection (Jan 12/26) | Card | ✅ Done `v1.1.0-rc.13` |
+| **P2 – Fix** | Baby monitor on the parent device: the volume slider of the sleep music did nothing, its values ended up in the nursery sound meter (12/26) | Card | ✅ Done `v1.1.0-rc.13` |
+| **P2 – Fix** | Baby monitor (sender): use the camera and microphone chosen in the settings and remember a switch made in the preview. Until now it always starts with the default devices of the browser (Jan 12/26) | Card | ✅ Done `v1.1.0-rc.14` |
+| **P2 – Fix** | QR doorbell: answer a visitor with the chosen camera and microphone. Chrome always took the default devices (12/26) | Card | ✅ Done `v1.1.0-rc.14` |
+| **P1 – Fix** | The local call history belongs to the signed-in account when several accounts use one browser (12/26) | Card | ✅ Done `v1.1.0-rc.14` |
+| **P1 – Fix** | Baby monitor: an outage warning is no longer lost while the integration reloads or the storage cannot be read for a moment (12/26) | Integration | ✅ Done `v1.1.0-rc.14` |
+| **P1 – Fix** | Baby monitor only shows "Active" while sound is analysed; a muted microphone and a failed or slow model report "Paused" (12/26) | Card | ✅ Done `v1.1.0-rc.14` |
+| **P3 – Fix** | Baby monitor: if the chosen camera is gone, a button returns to the camera from the settings (12/26) | Card | ✅ Done `v1.1.0-rc.14` |
+| **P2 – Fix** | Night light: reloading during a lamp command and damaged lamp data no longer disturb the baby monitor (12/26) | Integration | ✅ Done `v1.1.0-rc.14` |
+| **P2 – Security** | Phone book, connected homes and phone app: login data only to the entered address, new external addresses only with HTTPS, time limit for signing in (12/26) | Integration | ✅ Done `v1.1.0-rc.14` |
+| **P2 – Fix** | Reloading the integration: ring and reconnect deadlines, do not disturb, quiet time and starred messages are kept (12/26) | Integration | ✅ Done `v1.1.0-rc.14` |

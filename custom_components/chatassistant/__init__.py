@@ -173,6 +173,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     hub: MessengerHub = hass.data[DOMAIN]["messenger_hub"]
     transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
     # Before any command can use the runtime data
+    manager.babyphones.hold()
     await manager.access.async_update(
         {**entry.data, **entry.options}.get(CONF_USER_AREAS)
     )
@@ -196,6 +197,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         if not manager.phone.phonebook.loaded:
             await manager.phone.phonebook.async_load()
         manager.update_config(options)
+        manager.resume_deadlines()
         await manager.call_log.async_load()
         await manager.door_signs.async_start()
         hub.stats.configure(

@@ -146,7 +146,7 @@ Die Karte zeigt an, wie viele Nachrichten gelöscht oder weitergeleitet wurden. 
 
 **Selbstlöschende Nachrichten.** Tippe in der **Chat-Info** auf **Ablaufzeit** und wähle 24 Stunden, 7 oder 90 Tage. Die Zeit gilt für neue Nachrichten und für alle im Chat. Bei Signal lässt sie sich nur in der Signal-App ausschalten.
 
-**Einmal ansehen.** Wähle ein Foto oder Video aus und tippe vor dem Senden auf die **①** neben dem Dateinamen. Empfangene Einmal-Fotos öffnest du am Handy, die Karte zeigt nur einen Hinweis.
+**Einmal ansehen.** Tippe auf die Büroklammer und wähle **Foto oder Video zum einmaligen Ansehen**. Hast du schon ein Foto ausgewählt, tippe vor dem Senden auf **Einmal ansehen** neben dem Dateinamen. Empfangene Einmal-Fotos öffnest du am Handy, die Karte zeigt nur einen Hinweis.
 
 **Status und Stories.** Der Kreis-Knopf über der Chatliste zeigt die Status der letzten 24 Stunden, ohne eine Lesebestätigung zu senden. Über **Neuer Status** veröffentlichst du ein Foto, bei WhatsApp auch reinen Text. Deine Kontakte beim gewählten Dienst können ihn sehen. Eigene Status löschst du über den Papierkorb. Kanäle, denen du in der App folgst, stehen in der Chatliste unter **Kanäle**.
 

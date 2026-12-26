@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 1.1.0-rc.9
+ * Version: 1.1.0-rc.14
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '1.1.0-rc.9';
+const CA_VERSION = '1.1.0-rc.14';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -663,6 +663,26 @@ function caImageToJpeg(file, maxSide = 1280) {
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('unreadable')); };
     img.src = url;
   });
+}
+
+function caIsImage(file) {
+  return /^image\/(jpeg|png|webp|hei[cf])$/.test(file.type || '')
+    || (!file.type && /\.(jpe?g|png|webp|hei[cf])$/i.test(file.name || ''));
+}
+
+// Many proxies in front of Home Assistant refuse uploads over 1 MB (HTTP 413)
+const CA_SMALL_PHOTO_MAX = 900 * 1024;
+
+// A photo as it is uploaded: small ones unchanged, others as a JPEG that
+// fits. 1920 px is the full height of a story.
+async function caSmallPhoto(file) {
+  if (file.size <= CA_SMALL_PHOTO_MAX) return file;
+  let photo;
+  for (const side of [1920, 1600, 1280, 960]) {
+    photo = caBase64ToBlob((await caImageToJpeg(file, side)).split(',')[1], 'image/jpeg');
+    if (photo.size <= CA_SMALL_PHOTO_MAX) break;
+  }
+  return photo;
 }
 
 // Safe storage utilities
@@ -3083,7 +3103,8 @@ class RoomSignalingClient {
 // Microphone, camera and speaker are remembered per device (browser storage).
 // Device ids are stable per site; the name is kept to find a device again
 // when the browser handed out a new id.
-const CA_DEV_KEYS = { audioinput: 'ca_dev_mic', videoinput: 'ca_dev_cam', audiooutput: 'ca_dev_out' };
+// The baby monitor keeps its own camera, so a rear camera there never affects calls.
+const CA_DEV_KEYS = { audioinput: 'ca_dev_mic', videoinput: 'ca_dev_cam', audiooutput: 'ca_dev_out', monitor: 'ca_dev_monitor' };
 const CA_DEV_NAMES = caTable({ audioinput: caK('Mikrofon'), videoinput: caK('Kamera'), audiooutput: caK('Lautsprecher') });
 
 function caDevicePref(kind) {
@@ -3108,12 +3129,12 @@ async function caListDevices(kind) {
 }
 
 /** The saved device for kind: {id, missing}; missing when it is not plugged in. */
-async function caResolveDevice(kind) {
-  const id = caDevicePref(kind);
+async function caResolveDevice(kind, slot = kind) {
+  const id = caDevicePref(slot);
   if (!id) return { id: '', missing: false };
   const list = await caListDevices(kind);
   if (list.some((d) => d.deviceId === id)) return { id, missing: false };
-  const label = safeGetStorage(`${CA_DEV_KEYS[kind]}_label`, '');
+  const label = safeGetStorage(`${CA_DEV_KEYS[slot]}_label`, '');
   const byName = label && list.find((d) => d.label === label);
   if (byName) return { id: byName.deviceId, missing: false };
   // Without permission the browser hides names and ids: just try it
@@ -6859,7 +6880,7 @@ const CA_SHARED_PROPS = [
   '_remoteStreams', '_peerMutes', '_peerMuted', '_peerVolumes', '_peerLocalMuted',
   '_callStartTime', '_callClockTimer', '_activeCallHistoryId',
   '_currentCallSnapshot', '_currentCallSnapshotUrl',
-  '_callHistory', '_callLog', '_babyStats', '_statsSince', '_callLogLoading', '_callLogTimer', '_missedCalls',
+  '_callHistory', '_callHistoryUser', '_callLog', '_babyStats', '_statsSince', '_callLogLoading', '_callLogTimer', '_missedCalls',
   '_transcripts', '_transcriptsLoaded', '_txLoading', '_txReload', '_txState', '_txAskers', '_txLog',
   '_isMuted', '_isVideoDisabled', '_isChatOpen', '_chatUnread', '_moreOpen',
   '_faceFx', '_faceEffect', '_isFaceFxOpen', '_faceFxLoading',
@@ -6903,14 +6924,23 @@ function caStationIdentity() {
   };
 }
 
+// Several accounts can use the same browser. Calls saved before the accounts
+// were separated name no owner, so nobody sees them.
+function caCallHistoryKey(userId) {
+  return `chatassistant_call_history_${userId}`;
+}
+
+function caLoadCallHistory(userId) {
+  try {
+    const list = userId && JSON.parse(safeGetStorage(caCallHistoryKey(userId), '[]'));
+    return Array.isArray(list) ? list.filter((item) => item && typeof item === 'object') : [];
+  } catch (_e) {
+    return [];
+  }
+}
+
 function caMakeInitialState() {
   const identity = caStationIdentity();
-  let callHistory = [];
-  try {
-    callHistory = JSON.parse(safeGetStorage('chatassistant_call_history', '[]')) || [];
-  } catch (_e) {
-    callHistory = [];
-  }
   return {
     _hass: null,
     ...identity,
@@ -6958,7 +6988,8 @@ function caMakeInitialState() {
     _activeCallHistoryId: null,
     _currentCallSnapshot: null,
     _currentCallSnapshotUrl: null,
-    _callHistory: callHistory,
+    _callHistory: [],
+    _callHistoryUser: '',
     _callLog: null,
     _babyStats: null,
     _statsSince: '',
@@ -7620,7 +7651,22 @@ class ChatAssistantRuntime {
 
   setHass(hass) {
     if (!hass) return;
+    const user = hass.user?.id;
+    const known = this.state._callHistoryUser;
+    if (user && known && user !== known) {
+      // Calls, dialogs and answers on their way still belong to the previous
+      // account. Home Assistant reloads the page on logout, so this is rare.
+      if (!this._reloading) {
+        this._reloading = true;
+        window.location.reload();
+      }
+      return;
+    }
     this.state._hass = hass;
+    if (user && !known) {
+      this.state._callHistoryUser = user;
+      this.state._callHistory = caLoadCallHistory(user);
+    }
     if (this.uiCards().length) this._discoverXplora(hass);
     if (this.state._signaling) this.state._signaling._hass = hass;
     if (this.state._messengerEl) this.state._messengerEl.hass = hass;
@@ -10020,6 +10066,9 @@ if (!customElements.get('chatassistant-dock')) {
 // A continuous run of loud samples triggers one alert per cooldown.
 // A suspended tab must not count the time between samples as noise.
 class CaNoiseDetector {
+  // A tab in the background only gets one tick per second.
+  static maxGap = 1500;
+
   constructor({ sensitivity, duration, cooldown }) {
     this.threshold = 10 ** ((-10 - sensitivity * 0.5) / 20);
     this.duration = duration * 1000;
@@ -10038,7 +10087,7 @@ class CaNoiseDetector {
   }
 
   sample(samples, now) {
-    if (now - this.last > 500) this.since = null;
+    if (now - this.last > CaNoiseDetector.maxGap) this.since = null;
     this.last = now;
     if (!this.loud(samples)) {
       this.since = null;
@@ -10290,6 +10339,8 @@ class CaCryMonitor {
     this.session = session;
     this.report = report;
     this.status = status;
+    this.late = [];
+    this.slow = false;
   }
 
   async start() {
@@ -10325,10 +10376,18 @@ class CaCryMonitor {
         const now = performance.now();
         // The parent's voice from the speaker is no alarm.
         if (now < this.session.talking) return this.profiles.reset();
-        if (context.state !== 'running' || this.skipped > 1 || now - this.sentAt > 1100) {
-          return this.profiles.reset();
+        if (context.state !== 'running') return this.profiles.reset();
+        const late = this.skipped > 1 || now - this.sentAt > 1100;
+        this.answered(late);
+        if (late) return this.profiles.reset();
+        this.session.heard?.(this.sentAt - 1000);
+        if (this.probe) this.buffer.expire(this.sentAt);
+        else if (this.useBaby) this.buffer.add(data.embedding, this.sentAt);
+        if (this.probe) {
+          this.listen({});
+          this.profiles.classify({}, now);
+          return;
         }
-        if (this.useBaby) this.buffer.add(data.embedding, this.sentAt);
         const reports = this.profiles.classify(data, now);
         if (this.skipped) this.profiles.classify({}, now);
         for (const evidence of reports) {
@@ -10339,6 +10398,28 @@ class CaCryMonitor {
         this.listen(data); // last, so a confirmed hit is reported once
       };
     } catch { fallback(); }
+  }
+
+  // A few late answers are normal. But each one starts the measurement again,
+  // so with too many of them no sound ever lasts long enough. The model keeps
+  // running, because a busy device often recovers within seconds.
+  answered(...late) {
+    this.late = [...this.late, ...late].slice(-10);
+    // Changing back needs more than not being slow, or the state would flap.
+    const slow = this.late.filter(Boolean).length > (this.slow ? 1 : 3);
+    if (slow === this.slow) return;
+    this.slow = slow;
+    clearTimeout(this.giveUp);
+    if (slow && this.useBaby) this.waitForModel();
+    this.session.updateStatus?.();
+  }
+
+  // Only the baby has a volume alarm that can take over.
+  waitForModel() {
+    this.giveUp = setTimeout(() => {
+      if (this.session.context.state === 'running') this.fallback();
+      else this.waitForModel();
+    }, 60000);
   }
 
   update(weights, reset) {
@@ -10359,17 +10440,22 @@ class CaCryMonitor {
     if (this.closed) return;
     if (performance.now() < this.session.talking) {
       this.session.meter?.(this.detect.rms(samples));
+      this.session.heard?.();
       return this.profiles.reset();
     }
     const loud = this.detect.loud(samples, this.session.check?.playing());
     this.session.meter?.(this.detect.rms(samples));
+    this.session.quiet?.(this.detect.rms(samples));
     if (this.busy) {
       // A slow worker can still analyse every other window without a queue.
       this.skipped++;
       return;
     }
-    if (!loud) {
+    // While the model is too slow, quiet sound also shows whether it recovered.
+    this.probe = !loud;
+    if (!loud && !this.slow) {
       this.sentAt = performance.now();
+      this.session.heard?.(this.sentAt - 1000);
       this.buffer.expire(this.sentAt);
       this.listen({});
       this.profiles.classify({}, this.sentAt);
@@ -10378,7 +10464,7 @@ class CaCryMonitor {
     this.skipped = 0;
     this.sentAt = performance.now();
     this.busy = true;
-    this.deadline = setTimeout(() => this.fallback(), 5000);
+    this.deadline = setTimeout(() => this.answered(true, true, true, true), 5000);
     this.worker.postMessage(samples, [samples.buffer]);
   }
 
@@ -10391,7 +10477,9 @@ class CaCryMonitor {
   close() {
     if (this.closed) return;
     this.closed = true;
+    this.slow = false;
     clearTimeout(this.deadline);
+    clearTimeout(this.giveUp);
     this.buffer = new CaCryBuffer();
     this.worker?.terminate();
     this.pcm?.port.close();
@@ -10448,19 +10536,38 @@ function caDoorSign() {
   return import(`/chatassistant_card/door-sign.mjs?v=${encodeURIComponent(CA_VERSION)}`);
 }
 
-/** Microphone, and camera if wanted, of the chosen devices for a QR doorbell visit. */
+/**
+ * Microphone, and camera if wanted, of the chosen devices for a QR doorbell visit.
+ * Chrome ignores a device that is only a wish. The error does not say which one
+ * failed, so each is swapped for the default on its own.
+ */
 async function caDoorSignMedia(video) {
   const pick = async (kind) => {
     const { id } = await caResolveDevice(kind);
-    return id ? { deviceId: { ideal: id } } : {};
+    return id ? [{ deviceId: { exact: id } }, {}] : [{}];
   };
-  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...await pick('audioinput') };
+  const audio = (await pick('audioinput')).map((device) => ({ echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...device }));
+  const cameras = video ? (await pick('videoinput')).map((device) => ({ facingMode: 'user', ...device })) : [];
+  const open = async (requests) => {
+    let failure;
+    for (const request of requests) {
+      try {
+        return await caCapture(request);
+      } catch (err) {
+        failure = err;
+        // Another device needs the same permission. Do not ask again.
+        if (err.name === 'NotAllowedError') break;
+      }
+    }
+    throw failure;
+  };
   if (video) {
     try {
-      return await caCapture({ audio, video: { facingMode: 'user', ...await pick('videoinput') } });
+      // The order keeps the chosen microphone as long as possible.
+      return await open(audio.flatMap((mic) => cameras.map((camera) => ({ audio: mic, video: camera }))));
     } catch { /* sound only */ }
   }
-  return caCapture({ audio });
+  return open(audio.map((mic) => ({ audio: mic })));
 }
 
 async function caMonitorDescription(pc, description) {
@@ -11661,7 +11768,7 @@ class CaBabyScreensaver {
     };
     d.onpointerdown = d.onkeydown = d.oninput = () => this.schedule();
     d.onpointermove = event => this.hover(event);
-    this.setRunning(session.context.state === 'running');
+    this.setRunning(!(session.blocked ?? session.context.state !== 'running'));
     this.changed();
   }
 
@@ -11935,12 +12042,14 @@ function caBabyRemoteHtml() {
 // The sleep music player of the sender, mirrored on a parent device.
 class CaBabyRemote {
   constructor(panel, send) {
-    const find = key => panel.querySelector(key);
+    // The panel has a sound meter with the same data-level.
+    const root = panel.querySelector('[data-remote]');
+    const find = key => root.querySelector(key);
     Object.assign(this, {
-      send, root: find('[data-remote]'), start: find('[data-play]'), title: find('[data-title]'), left: find('[data-left]'),
+      send, root, start: find('[data-play]'), title: find('[data-title]'), left: find('[data-left]'),
       next: find('[data-next]'), error: find('[data-error]'), level: find('[data-level]'), output: find('output'),
       min: find('[data-min]'), max: find('[data-max]'), sources: find('[data-sources]'),
-      timers: panel.querySelectorAll?.('[data-minutes]') ?? [], motif: find('[data-motif]'),
+      timers: root.querySelectorAll?.('[data-minutes]') ?? [], motif: find('[data-motif]'),
     });
     this.motif.onchange = () => this.command({ command: 'scene', scene: this.motif.value });
     const more = find('[data-more]'), details = find('[data-details]');
@@ -13280,18 +13389,69 @@ class CaBabyphone {
     };
   }
 
-  async capture(session) {
-    try {
-      // 'all' also removes sound from other apps. Older browsers read it as true.
-      return await caCapture({
-        audio: { echoCancellation: (this.night.music || this.night.musicSaver) && 'all', noiseSuppression: false, autoGainControl: false, channelCount: 1 },
-        video: true,
-      });
-    } catch (error) {
+  /** The chosen devices. This page's own camera goes before the one for calls. */
+  async devices() {
+    const own = await caResolveDevice('videoinput', 'monitor');
+    const camera = own.id ? own : await caResolveDevice('videoinput');
+    const microphone = await caResolveDevice('audioinput');
+    return {
+      camera: camera.id, microphone: microphone.id,
+      noCamera: own.missing || camera.missing, noMicrophone: microphone.missing, noOwn: own.missing,
+    };
+  }
+
+  async capture(session, again = true) {
+    const { camera, microphone, noCamera, noMicrophone, noOwn } = await this.devices();
+    session.lostCamera = noOwn;
+    // 'all' also removes sound from other apps. Older browsers read it as true.
+    const audio = { echoCancellation: (this.night.music || this.night.musicSaver) && 'all', noiseSuppression: false, autoGainControl: false, channelCount: 1 };
+    // Chrome ignores an "ideal" deviceId. Each device falls back on its own,
+    // and the last try always takes the defaults: better those than no monitor.
+    const pin = id => id && { deviceId: { exact: id } };
+    const tries = new Map([[microphone, camera], [microphone, ''], ['', camera], ['', '']].map(pair => [pair.join('\n'), pair]));
+    let stream, error;
+    for (const [mic, cam] of tries.values()) {
+      if (this.session !== session) throw error ?? Error('stopped');
+      try {
+        stream = await caCapture({ audio: { ...audio, ...pin(mic) }, video: pin(cam) || true });
+        session.defaults = { camera: noCamera || cam !== camera, microphone: noMicrophone || mic !== microphone };
+        break;
+      } catch (err) {
+        error = err;
+        if (['NotAllowedError', 'SecurityError'].includes(err.name)) throw err;
+      }
+    }
+    if (!stream) {
       if (error.name !== 'OverconstrainedError' || this.session !== session) throw error;
       session.fallback = error.name;
+      session.defaults = { camera: noCamera || camera, microphone: noMicrophone || microphone };
       return caCapture({ audio: true, video: true });
     }
+    if (!again || this.session !== session) return stream;
+    // The browser may show the names only now, and with them a device whose id changed.
+    const now = await this.devices();
+    session.lostCamera = now.noOwn;
+    if ((!now.camera || now.camera === camera) && (!now.microphone || now.microphone === microphone)) return stream;
+    stream.getTracks().forEach(track => track.stop());
+    return this.capture(session, false);
+  }
+
+  showDefaults(s) {
+    const names = [s.defaults?.camera && caT('Kamera'), s.defaults?.microphone && caT('Mikrofon')].filter(Boolean);
+    const note = s.panel.querySelector('[data-default]');
+    note.hidden = !names.length;
+    note.textContent = names.length ? caT('{0} nicht verfügbar. Ein anderes Gerät wird benutzt.', names.join(caT(' und '))) : '';
+    const back = s.panel.querySelector('[data-camera-back]');
+    back.hidden = !(s.lostCamera && s.defaults?.camera);
+    back.onclick = async () => {
+      caSetDevicePref('monitor', '');
+      s.lostCamera = false;
+      const { camera, noCamera } = await this.devices();
+      if (this.session !== s) return;
+      const used = s.stream.getVideoTracks()[0]?.getSettings().deviceId;
+      s.defaults.camera = noCamera || Boolean(camera && camera !== used);
+      this.showDefaults(s);
+    };
   }
 
   async enableEcho(s, analyser) {
@@ -13327,9 +13487,9 @@ class CaBabyphone {
   }
 
   replaceLocalTrack(s, old, track) {
-    this.observeLocalTrack(s, track);
     s.stream.removeTrack(old);
     s.stream.addTrack(track);
+    this.observeLocalTrack(s, track);
     old.stop();
     for (const [peer, pc] of this.peers) {
       const sender = pc.getSenders().find(item => item.track === old);
@@ -13341,7 +13501,11 @@ class CaBabyphone {
     }
   }
 
-  cameraStatus(running) {
+  cameraStatus(running, reason) {
+    if (reason === 'microphone') return caT('🔴 Das Mikrofon liefert keinen Ton. Prüfe, ob es gesperrt ist oder eine andere App es benutzt.');
+    if (reason === 'model') return caT('🔴 Geräuscherkennung ausgefallen. Stoppe das Babyphone und starte es neu.');
+    if (reason === 'slow') return caT('🔴 Das Gerät ist zu langsam für die Geräuscherkennung. Schließe andere Apps. Sie läuft weiter, sobald es wieder schnell genug ist.');
+    if (reason === 'starting') return caT('🟡 Geräuscherkennung startet …');
     return running ? caT('🟢 Kamera und Mikrofon aktiv')
       : caT('🟢 Kamera und Mikrofon aktiv · Geräuscherkennung pausiert');
   }
@@ -13360,10 +13524,32 @@ class CaBabyphone {
   }
 
   observeLocalTrack(s, track) {
-    const changed = () => console.info('[Babyphone] track', track.kind, track.readyState, track.muted);
+    const changed = () => {
+      console.info('[Babyphone] track', track.kind, track.readyState, track.muted);
+      this.observeSilence(s);
+    };
     track.onmute = track.onunmute = changed;
     track.onended = () => { changed(); this.fail(s); };
     changed();
+  }
+
+  // The device can mute a live microphone, for example during a phone call.
+  // Short interruptions are normal, a lasting one means that nobody listens.
+  observeSilence(s) {
+    if (s.stream?.getAudioTracks?.()[0]?.muted) {
+      if (s.silent || s.silence) return;
+      s.silence = setTimeout(() => {
+        s.silent = true;
+        s.updateStatus?.();
+      }, 5000);
+      s.updateStatus?.();
+      return;
+    }
+    clearTimeout(s.silence);
+    s.silence = null;
+    if (!s.silent) return;
+    s.silent = false;
+    s.updateStatus?.();
   }
 
   eye(open) {
@@ -13401,6 +13587,9 @@ class CaBabyphone {
         const track = stream.getVideoTracks()[0];
         if (this.session !== s) return track.stop();
         this.replaceLocalTrack(s, old, track);
+        caSetDevicePref('monitor', select.value, cameras.find(camera => camera.deviceId === select.value)?.label);
+        if (s.defaults) s.defaults.camera = false;
+        this.showDefaults(s);
       } catch {
         if (this.session === s) {
           select.value = old.getSettings().deviceId;
@@ -13432,6 +13621,9 @@ class CaBabyphone {
       </div>
       <div class="baby-body">
         <p data-state role="status">${caT('Kamera und Mikrofon werden angefordert …')}</p>
+        <p data-default role="status" hidden></p>
+        <button type="button" class="doorbell-btn" data-camera-back hidden>${caT('Kamera aus den Einstellungen verwenden')}</button>
+        <p data-quiet role="status"></p>
         <button type="button" class="doorbell-btn" data-resume hidden>${caT('Geräuscherkennung aktivieren')}</button>
         <div class="baby-hearing" data-hearing hidden>
           <ha-icon icon="mdi:microphone" aria-hidden="true"></ha-icon>
@@ -13470,6 +13662,7 @@ class CaBabyphone {
         return;
       }
       session.stream = stream;
+      this.showDefaults(session);
       void this.preview(session);
       for (const track of stream.getTracks()) {
         this.observeLocalTrack(session, track);
@@ -13484,7 +13677,7 @@ class CaBabyphone {
       const samples = new Float32Array(analyser.fftSize);
       const detect = options.detect ?? ['baby'];
       const detector = new CaNoiseDetector({ ...options, ...options.profiles?.baby });
-      const status = d.querySelector('p');
+      const status = d.querySelector('[data-state]');
       const pill = d.querySelector('[data-pill]');
       const resume = d.querySelector('[data-resume]');
       resume.onclick = () => ctx.resume().catch(() => this.error());
@@ -13497,9 +13690,22 @@ class CaBabyphone {
       const hearing = d.querySelector('[data-hearing]');
       const level = d.querySelector('[data-level]');
       session.meter = rms => { level.value = caSoundLevel(rms); };
-      let lastPaused = ctx.state !== 'running';
       const engine = d.querySelector('[data-engine]');
       let model = 'loading';
+      // Active means that a piece of sound was analysed, not only that nothing
+      // failed: Home Assistant ends a reported outage with it.
+      let proven = false, since = null, alive = 0, shown, lastPaused = true;
+      const muted = () => stream.getAudioTracks()[0]?.muted;
+      const problem = () => {
+        const running = ctx.state === 'running';
+        if (session.silent || (!running && muted())) return 'microphone';
+        if (!running) return 'context';
+        // Without the model only the baby has a volume alarm to fall back on.
+        if (model === 'off' && !detect.includes('baby')) return 'model';
+        if (session.cry?.slow) return 'slow';
+        if (proven) return '';
+        return since !== null && performance.now() - since > 30000 ? 'model' : 'starting';
+      };
       const showModel = () => {
         const paused = ctx.state !== 'running';
         (engine.dataset ??= {}).engine = paused && model === 'on' ? 'paused' : model;
@@ -13507,22 +13713,58 @@ class CaBabyphone {
           : model === 'off' ? caT('Erkennungsmodell nicht verfügbar')
           : paused ? caT('Erkennungsmodell pausiert (YAMNet)') : caT('Erkennungsmodell läuft (YAMNet)');
       };
-      const updateStatus = () => {
-        const paused = ctx.state !== 'running';
+      const updateStatus = session.updateStatus = () => {
+        const failed = session.silent || ctx.state !== 'running' || session.cry?.slow
+          || (model === 'off' && !detect.includes('baby'));
+        if (failed) {
+          proven = false;
+          since = null;
+        } else if (!proven) since ??= performance.now();
+        const reason = shown = problem();
+        const paused = Boolean(reason);
+        const starting = reason === 'starting';
+        session.blocked = paused && !starting;
         showModel();
-        session.saver?.setRunning(!paused);
-        resume.hidden = !paused;
+        session.saver?.setRunning(!session.blocked);
+        resume.hidden = ctx.state === 'running';
         hearing.hidden = paused;
-        status.textContent = this.cameraStatus(!paused);
+        status.textContent = this.cameraStatus(!paused, reason);
         // The pill already says it. Screen readers still get the full sentence.
         (status.dataset ??= {}).state = paused ? 'paused' : 'ok';
-        pill.textContent = paused ? caT('Pausiert') : caT('Aktiv');
-        (pill.dataset ??= {}).pill = paused ? 'paused' : 'on';
+        pill.textContent = starting ? caT('Startet …') : paused ? caT('Pausiert') : caT('Aktiv');
+        (pill.dataset ??= {}).pill = starting ? '' : paused ? 'paused' : 'on';
         if (paused !== lastPaused) {
           lastPaused = paused;
           void this.reportDetection(session, paused);
         }
       };
+      // The start of an analysed piece of sound, none while the parent talks.
+      session.heard = from => {
+        alive = performance.now();
+        // The time to start begins again after the parent talked.
+        if (from === undefined && since !== null) since = alive;
+        if (proven || from === undefined || since === null || from < since || muted()) return;
+        proven = true;
+        updateStatus();
+      };
+      // Some devices filter a quiet room down to exact silence. That is no
+      // failure, so it only shows a hint.
+      const quiet = d.querySelector('[data-quiet]');
+      let zero = null;
+      session.quiet = rms => {
+        const now = performance.now();
+        zero = rms === 0 ? zero ?? now : null;
+        const text = zero !== null && now - zero >= 60000
+          ? caT('Vom Mikrofon kommt seit einer Minute völlige Stille. Prüfe, ob es stumm geschaltet ist.') : '';
+        if ((quiet.textContent || '') !== text) quiet.textContent = text;
+      };
+      session.watch = setInterval(() => {
+        if (shown === '' && performance.now() - alive > 10000) {
+          proven = false;
+          since = performance.now();
+        }
+        if (problem() !== shown) updateStatus();
+      }, 1000);
       updateStatus();
       const ready = await this.send('ready', { token, paused: lastPaused });
       if (!ready) return this.fail(session);
@@ -13547,7 +13789,7 @@ class CaBabyphone {
       const hear = (...args) => session.check.hear(...args);
       session.cry = new CaCryMonitor(session, options, hear, mode => {
         model = mode === 'yamnet' ? 'on' : 'off';
-        showModel();
+        updateStatus();
         if (mode === 'yamnet') {
           info.innerHTML = detect.map(id => `<span>${caEscape(caT(caSoundNames[id]))}</span>`).join('');
           return;
@@ -13555,16 +13797,28 @@ class CaBabyphone {
         info.textContent = caT('Geräuscherkennung nicht verfügbar.');
         if (!detect.includes('baby')) return;
         info.textContent += ' ' + caT('Nur Babyphone-Lautstärkealarm aktiv.');
+        // Readings with gaps never reach the minimum duration. So they count
+        // only after that time, at most 5 s to stay below the outage message.
+        const enough = Math.min(detector.duration, 5000);
+        let steady = null;
         session.timer = setInterval(() => {
-          if (ctx.state !== 'running') return;
+          if (ctx.state !== 'running') {
+            steady = detector.since = null;
+            return;
+          }
           analyser.getFloatTimeDomainData(samples);
           const now = performance.now();
+          if (!(now - detector.last <= CaNoiseDetector.maxGap)) steady = null;
           if (now < session.talking) {
-            detector.since = null;
+            steady = detector.since = null;
+            session.heard();
             return session.meter(detector.rms(samples));
           }
           const heard = detector.sample(samples, now);
           session.meter(detector.rms(samples));
+          session.quiet(detector.rms(samples));
+          steady ??= now;
+          if (now - steady >= enough) session.heard(now - enough);
           session.check.window(now - 100, key => key === 'level' ? detector.loud(samples) : undefined, 3);
           if (heard) hear({ trigger: 'level' }, detector.rms(samples), () => { detector.next = 0; });
         }, 100);
@@ -13765,7 +14019,7 @@ class CaBabyphone {
       caPlaybackSession(false);
       this.playbackState(s, true);
     };
-    const phone = d.querySelector('select');
+    const phone = d.querySelector('[data-push] select');
     phone.onchange = async () => {
       phone.disabled = true;
       try {
@@ -13967,7 +14221,8 @@ class CaBabyphone {
     s.voiceOut = null;
     s.talking = performance.now() + 1000 * quiet;
     s.saver?.music.talk?.(false);
-    s.panel.querySelector('[data-talking]').textContent = '';
+    // The detection stays paused until the room is quiet again.
+    s.talkTimer = setTimeout(() => { s.panel.querySelector('[data-talking]').textContent = ''; }, 1000 * quiet);
   }
 
   resetViewer(s) {
@@ -14038,7 +14293,7 @@ class CaBabyphone {
     const phones = result.phones || [];
     s.panel.querySelector('[data-push]').hidden = !phones.length;
     if (phones.length) {
-      const select = s.panel.querySelector('select');
+      const select = s.panel.querySelector('[data-push] select');
       select.replaceChildren(new Option(caT('Aus'), ''));
       for (const phone of phones) select.add(new Option(phone.name, phone.service));
       select.value = s.phone = phones.find(p => p.selected)?.service || '';
@@ -14287,7 +14542,8 @@ class CaBabyphone {
         return this.retry(session);
       }
       if (e.action === 'online') {
-        session.offline = false;
+        // Home Assistant had given up, but the sender came back after all.
+        session.offline = session.ended = false;
         return this.connectViewer(session);
       }
     }
@@ -14370,9 +14626,11 @@ class CaBabyphone {
     window.removeEventListener('pagehide', this.hide);
     clearInterval(s.timer);
     clearInterval(s.batteryTimer);
+    clearInterval(s.watch);
     clearTimeout(s.roomRetry);
     s.lamp?.hide();
     clearTimeout(s.detectionRetry);
+    clearTimeout(s.silence);
     clearTimeout(s.talkTimer);
     s.reports?.forEach(attempt => clearTimeout(attempt.timer));
     if (s.source) {
@@ -16859,16 +17117,18 @@ class ChatAssistantCard extends HTMLElement {
   // Saves the call history; inline photos (base64) can outgrow the browser's
   // storage, so on a full quota they are dropped, oldest first
   _persistHistory() {
+    const user = this._callHistoryUser;
+    if (!user) return;
     const list = this._callHistory || [];
     const save = (items) => {
       try {
-        window.localStorage.setItem('chatassistant_call_history', JSON.stringify(items));
+        window.localStorage.setItem(caCallHistoryKey(user), JSON.stringify(items));
         return true;
       } catch (e) {
         return false;
       }
     };
-    if (typeof window === 'undefined' || !window.localStorage || save(list)) return;
+    if (save(list)) return;
     const slim = list.map((h) => ({ ...h }));
     for (let i = slim.length - 1; i >= 0; i -= 1) {
       if (!slim[i].snapshotData) continue;
@@ -16920,7 +17180,7 @@ class ChatAssistantCard extends HTMLElement {
     });
     if (!ok) return;
     this._callHistory = [];
-    safeSetStorage('chatassistant_call_history', '[]');
+    this._persistHistory();
     this._updateView();
   }
 
@@ -25614,7 +25874,7 @@ class ChatAssistantCard extends HTMLElement {
       clearBtn.onclick = async () => {
         const ok = await caDialog(this.shadowRoot, {
           title: caT('Lokale Gerätedaten löschen?'),
-          message: caT('Entfernt gespeicherte Verlaufs-, Audio- und Gerätedaten aus diesem Browser (Home Assistant bleibt unberührt).'),
+          message: caT('Entfernt die gespeicherten Verlaufs-, Audio- und Gerätedaten aller Benutzer aus diesem Browser (Home Assistant bleibt unberührt).'),
           confirmText: caT('Löschen'),
           danger: true,
         });
@@ -25735,7 +25995,8 @@ class ChatAssistantCard extends HTMLElement {
 
   // The calls this browser remembered before v2.22.0 go to Home Assistant once
   async _importCallHistoryOnce() {
-    const flag = `chatassistant_call_log_imported_${this._stationId}`;
+    if (!this._callHistoryUser) return;
+    const flag = `chatassistant_call_log_imported_${this._stationId}_${this._callHistoryUser}`;
     if (safeGetStorage(flag, '') === '1') return;
     const items = (this._callHistory || [])
       .filter((h) => h.status !== 'quick_reply' && h.timestamp)
@@ -25750,6 +26011,7 @@ class ChatAssistantCard extends HTMLElement {
     try {
       if (items.length) {
         const res = await this._hass.callWS({ type: 'chatassistant/call_log/add', station_id: this._stationId, items: items.slice(0, 200) });
+        if (!res || res.enabled === false) return; // switched off meanwhile, try again later
         if (res && res.added) {
           const again = await this._hass.callWS({ type: 'chatassistant/call_log/list', station_id: this._stationId, limit: 10000 });
           if (again) this._callLog = again;
@@ -29760,11 +30022,26 @@ class ChatAssistantMessenger extends HTMLElement {
     if (reply) form.append('reply_to', String(reply.id));
     if (voice) form.append('voice', '1');
     if (once) form.append('view_once', '1');
+    const send = () => this._hass.fetchWithAuth(
+      `/api/chatassistant/messenger/upload/${encodeURIComponent(chat.module)}/${encodeURIComponent(String(chat.id))}`,
+      { method: 'POST', body: form }
+    );
     try {
-      const resp = await this._hass.fetchWithAuth(
-        `/api/chatassistant/messenger/upload/${encodeURIComponent(chat.module)}/${encodeURIComponent(String(chat.id))}`,
-        { method: 'POST', body: form }
-      );
+      if (once && caIsImage(file) && !/^image\/(jpeg|png)$/.test(file.type)) {
+        // Photos of an iPhone are often HEIC, which many phones cannot open
+        const jpeg = await caImageToJpeg(file, 1920).catch(() => null);
+        if (!jpeg) throw new Error(caT('Dieses Foto lässt sich nicht öffnen. Bitte wähle ein anderes.'));
+        form.set('file', caBase64ToBlob(jpeg.split(',')[1], 'image/jpeg'), 'foto.jpg');
+      }
+      let resp = await send();
+      if (resp.status === 413 && caIsImage(file)) {
+        // A proxy in front of Home Assistant allows less than the messenger
+        const small = await caSmallPhoto(file).catch(() => file);
+        if (small !== file) {
+          form.set('file', small, 'foto.jpg');
+          resp = await send();
+        }
+      }
       let res = null;
       try { res = await resp.json(); } catch (err) { res = null; }
       if (!resp.ok) {
@@ -29823,12 +30100,15 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
-  _canViewOnce(file) {
+  _viewOnceOffered() {
     const module = this._modules.find((m) => m.key === this._open?.module);
     return !!module?.capabilities?.includes('view_once')
-      && /^(image\/(jpeg|png)|video\/.+)$/.test(file?.type || '')
       // Telegram offers it in private chats only
       && (module.key !== 'telegram' || !['group', 'channel'].includes(this._open.kind));
+  }
+
+  _canViewOnce(file) {
+    return this._viewOnceOffered() && !!file && (caIsImage(file) || /^video\/.+$/.test(file.type || ''));
   }
 
   _setAttach(file) {
@@ -29845,7 +30125,7 @@ class ChatAssistantMessenger extends HTMLElement {
     bar.innerHTML = `
       ${isImage ? `<img class="thumb" alt="" src="${caEscape(this._attachUrl)}">` : '<span class="file-icon"><ha-icon class="ca-i" icon="mdi:paperclip"></ha-icon></span>'}
       <div class="bar-text"><strong>${caEscape(file.name || caT('Bild'))}</strong>${caFileMeter(file.size, this._uploadLimit())}<span${this._attachOnce ? ' class="once-note"' : ''} role="status">${this._attachOnce ? caT('Der Empfänger kann das nur einmal ansehen.') : caT('Text wird als Bildunterschrift gesendet')}</span></div>
-      ${this._canViewOnce(file) ? `<button type="button" class="icon-btn once-btn${this._attachOnce ? ' on' : ''}" data-act="toggle-once" aria-pressed="${this._attachOnce}" title="${caT('Nur einmal ansehen')}" aria-label="${caT('Nur einmal ansehen')}"><ha-icon icon="mdi:numeric-1-circle-outline"></ha-icon></button>` : ''}
+      ${this._canViewOnce(file) ? `<button type="button" class="once-btn${this._attachOnce ? ' on' : ''}" data-act="toggle-once" aria-pressed="${this._attachOnce}"><ha-icon icon="mdi:numeric-1-circle-outline"></ha-icon> ${caT('Einmal ansehen')}</button>` : ''}
       <button type="button" class="icon-btn" data-act="cancel-attach" aria-label="${caT('Anhang entfernen')}"><ha-icon icon="mdi:close"></ha-icon></button>`;
     this._renderComposer();
   }
@@ -30073,7 +30353,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _hasAttachmentMenu() {
-    return this._canSendLocation() || ['contact', 'poll', 'sticker', 'gif'].some((kind) => this._richAttachmentSupported(kind));
+    return this._canSendLocation() || this._viewOnceOffered() || ['contact', 'poll', 'sticker', 'gif'].some((kind) => this._richAttachmentSupported(kind));
   }
 
   _openAttachPop(last = false) {
@@ -30088,6 +30368,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const option = (act, icon, label, extra = '') => `<button type="button" role="menuitem" tabindex="-1" class="attach-opt" data-loc="${act}"${extra}><ha-icon icon="mdi:${icon}"></ha-icon><span>${caEscape(label)}</span></button>`;
     pop.innerHTML = `
       ${this._supports('media_send') ? option('file', 'paperclip', caT('Foto, Video oder Datei senden')) : ''}
+      ${this._supports('media_send') && this._viewOnceOffered() ? option('once', 'numeric-1-circle-outline', caT('Foto oder Video zum einmaligen Ansehen')) : ''}
       ${this._richAttachmentSupported('contact') ? option('contact', 'card-account-phone-outline', caT('Kontakt teilen')) : ''}
       ${this._richAttachmentSupported('poll') ? option('poll', 'poll', caT('Umfrage erstellen')) : ''}
       ${canSticker || canGif ? option('animation', 'sticker-emoji', this._animationTitle(canSticker, canGif)) : ''}
@@ -31148,10 +31429,6 @@ class ChatAssistantMessenger extends HTMLElement {
       return;
     }
     if (!file && !text) { error.textContent = caT('Bitte gib einen Text ein oder wähle ein Foto.'); return; }
-    if (file && file.size > CA_MSG_UPLOAD_MAX) {
-      error.textContent = caT('Die Datei ist zu groß (höchstens {0}).', caUploadSize(CA_MSG_UPLOAD_MAX));
-      return;
-    }
     button.disabled = true;
     try {
       const ok = await caDialog(dialog, {
@@ -31161,13 +31438,16 @@ class ChatAssistantMessenger extends HTMLElement {
       });
       if (!ok) return;
       if (file) {
+        const photo = await caSmallPhoto(file).catch(() => null);
+        if (!photo) { error.textContent = caT('Dieses Foto lässt sich nicht öffnen. Bitte wähle ein anderes.'); return; }
         const data = new FormData();
-        data.append('file', file, file.name || 'status.jpg');
+        data.append('file', photo, photo === file ? file.name || 'status.jpg' : 'status.jpg');
         if (text) data.append('caption', text);
         data.append('status', '1');
         const resp = await this._hass.fetchWithAuth(
           `/api/chatassistant/messenger/upload/${encodeURIComponent(module.key)}/status`, { method: 'POST', body: data }
         );
+        if (resp.status === 413) throw new Error(caT('Das Foto ist für den Server zu groß. Bitte wähle ein kleineres.'));
         if (!resp.ok) throw new Error((await resp.json().catch(() => null))?.message || `HTTP ${resp.status}`);
       } else {
         await this._hass.callWS({ type: 'chatassistant/messenger/status_send', module: module.key, text });
@@ -32412,7 +32692,12 @@ class ChatAssistantMessenger extends HTMLElement {
         .call-row .bar-text span { white-space: normal; }
         .call-reject { min-height: 48px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--error-color); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
         .call-reject:disabled { opacity: .6; }
-        .once-btn { min-width: 48px; min-height: 48px; }
+        .once-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; padding: 0 12px; border: 1px solid var(--divider-color, rgba(127,127,127,.4)); border-radius: 999px;
+          background: none; color: var(--primary-text-color); font: inherit; font-size: var(--ca-fs-xs); white-space: nowrap; cursor: pointer; }
+        @media (max-width: 600px) {
+          .attach-bar { flex-wrap: wrap; }
+          .once-btn { order: 1; flex: 1 0 100%; justify-content: center; font-size: var(--ca-fs-sm); }
+        }
         .once-btn.on { background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff); }
         .to-latest { position: absolute; right: 14px; bottom: 76px; z-index: 2; padding: 8px 14px; border: none; border-radius: var(--ca-r-lg); cursor: pointer;
           background: var(--card-background-color, #2a2a2a); color: var(--primary-text-color); box-shadow: 0 2px 6px rgba(0,0,0,.3); font: inherit; font-size: var(--ca-fs-sm); }
@@ -32803,12 +33088,18 @@ class ChatAssistantMessenger extends HTMLElement {
       if (ev.target.classList.contains('emoji-search')) this._renderEmojiGrid(ev.target.value);
     });
     const attach = root.querySelector('.attach');
+    let pickOnce = false;
+    const pickFile = (once = false) => {
+      pickOnce = once;
+      fileInput.accept = once ? 'image/*,video/*' : '';
+      fileInput.click();
+    };
     attach.addEventListener('click', () => {
       if (this._hasAttachmentMenu()) {
         if (this._attachPop) this._closeAttachPop();
         else this._openAttachPop();
       } else {
-        fileInput.click();
+        pickFile();
       }
     });
     attach.addEventListener('keydown', (ev) => {
@@ -32826,7 +33117,8 @@ class ChatAssistantMessenger extends HTMLElement {
       if (!opt) return;
       const act = opt.dataset.loc;
       this._closeAttachPop(true);
-      if (act === 'file') fileInput.click();
+      if (act === 'file') pickFile();
+      else if (act === 'once') pickFile(true);
       else if (act === 'gps') this._sendBrowserLocation();
       else if (act === 'zone') this._sendZoneLocation(opt.dataset.entity);
       else this._openRichAttachment(act);
@@ -32850,7 +33142,17 @@ class ChatAssistantMessenger extends HTMLElement {
     fileInput.addEventListener('change', () => {
       const file = fileInput.files && fileInput.files[0];
       fileInput.value = '';
-      if (file) this._setAttach(file);
+      if (!file) return;
+      if (pickOnce && !this._canViewOnce(file)) {
+        // Never fall back to a permanent photo
+        this._toast(caT('Einmal ansehen geht nur mit Fotos und Videos.'));
+        return;
+      }
+      this._setAttach(file);
+      if (pickOnce && this._attach === file) {
+        this._attachOnce = true;
+        this._setAttach(file);
+      }
     });
     input.addEventListener('paste', (ev) => {
       if (!this._supports('media_send')) return;
@@ -35562,9 +35864,15 @@ function caEnTexts() {
     'Neu verbinden': 'Reconnect',
     'Babyphone nicht verfügbar. Verbindung und Browserfreigaben prüfen.': 'Baby monitor unavailable. Check your connection and browser permissions.',
     'Kamera und Mikrofon werden angefordert …': 'Requesting camera and microphone …',
+    'Kamera aus den Einstellungen verwenden': 'Use the camera from the settings',
     'Geräuscherkennung aktivieren': 'Enable noise detection',
     'Geräuscherkennung pausiert': 'Noise detection paused',
     '🟢 Kamera und Mikrofon aktiv': '🟢 Camera and microphone active',
+    '🔴 Das Gerät ist zu langsam für die Geräuscherkennung. Schließe andere Apps. Sie läuft weiter, sobald es wieder schnell genug ist.': '🔴 The device is too slow for noise detection. Close other apps. It continues as soon as the device is fast enough again.',
+    '🟡 Geräuscherkennung startet …': '🟡 Noise detection is starting …',
+    'Vom Mikrofon kommt seit einer Minute völlige Stille. Prüfe, ob es stumm geschaltet ist.': 'The microphone has delivered complete silence for a minute. Check whether it is muted.',
+    '🔴 Das Mikrofon liefert keinen Ton. Prüfe, ob es gesperrt ist oder eine andere App es benutzt.': '🔴 The microphone delivers no sound. Check whether it is blocked or another app is using it.',
+    '🔴 Geräuscherkennung ausgefallen. Stoppe das Babyphone und starte es neu.': '🔴 Noise detection has failed. Stop the baby monitor and start it again.',
     '🟢 Kamera und Mikrofon aktiv · Geräuscherkennung pausiert': '🟢 Camera and microphone active · Noise detection paused',
     'Lokale Weinerkennung lädt …': 'Loading local crying detection …',
     'Weinerkennung aktiv (YAMNet)': 'Crying detection active (YAMNet)',
@@ -35921,7 +36229,9 @@ function caEnTexts() {
     '{0} von {1} weitergeleitet.': 'Forwarded {0} of {1}.',
     'Aktion fehlgeschlagen. Prüfe den Chat vor einem erneuten Versuch.': 'Action failed. Check the chat before trying again.',
     'Mitglieds-Tag bearbeiten': 'Edit member tag',
-    'Nur einmal ansehen': 'View once only',
+    'Einmal ansehen': 'View once',
+    'Foto oder Video zum einmaligen Ansehen': 'Photo or video to view once',
+    'Einmal ansehen geht nur mit Fotos und Videos.': 'View once only works with photos and videos.',
     'Der Empfänger kann das nur einmal ansehen.': 'The recipient can view this only once.',
     'Einmal ansehen (nur am Handy)': 'View once (on the phone only)',
     'Ablaufzeit einstellen': 'Set message timer',
@@ -35945,6 +36255,8 @@ function caEnTexts() {
     'Status löschen': 'Delete status',
     'Keine Status in den letzten 24 Stunden.': 'No status updates in the last 24 hours.',
     'Foto (JPEG oder PNG)': 'Photo (JPEG or PNG)',
+    'Dieses Foto lässt sich nicht öffnen. Bitte wähle ein anderes.': 'This photo cannot be opened. Please choose another one.',
+    'Das Foto ist für den Server zu groß. Bitte wähle ein kleineres.': 'The photo is too large for the server. Please choose a smaller one.',
     'Veröffentlichen …': 'Publish …',
     'Veröffentlichen': 'Publish',
     '{0} braucht ein Foto.': '{0} needs a photo.',
@@ -36340,6 +36652,7 @@ function caEnTexts() {
     ' (von einer anderen App belegt?)': ' (used by another app?)',
     '{0} lässt sich nicht öffnen{1}': '{0} cannot be opened{1}',
     '{0} nicht angeschlossen – Standardgerät wird benutzt': '{0} not connected – using the default device',
+    '{0} nicht verfügbar. Ein anderes Gerät wird benutzt.': '{0} not available. Using another device.',
     'Weitere Knöpfe schließen': 'Close more buttons',
     'Weitere Knöpfe': 'More buttons',
     'Kamera wechseln (vorne/hinten)': 'Switch camera (front/back)',
@@ -36887,7 +37200,7 @@ function caEnTexts() {
     'Anonymisiertes Diagnose-Paket heruntergeladen.': 'Anonymised diagnostics package downloaded.',
     'Diagnose-Export fehlgeschlagen.': 'Diagnostics export failed.',
     'Lokale Gerätedaten löschen?': 'Delete local device data?',
-    'Entfernt gespeicherte Verlaufs-, Audio- und Gerätedaten aus diesem Browser (Home Assistant bleibt unberührt).': 'Removes stored history, audio and device data from this browser (Home Assistant is not affected).',
+    'Entfernt die gespeicherten Verlaufs-, Audio- und Gerätedaten aller Benutzer aus diesem Browser (Home Assistant bleibt unberührt).': 'Removes the stored history, audio and device data of all users from this browser (Home Assistant is not affected).',
     'Lokale Browser-Daten gelöscht.': 'Local browser data deleted.',
     'Haushalt': 'Household',
     'Zeitraum': 'Period',

@@ -237,6 +237,7 @@ class RemoteLink:
             else:
                 request = session.post(
                     endpoint,
+                    allow_redirects=False,
                     json=body,
                     headers=headers,
                     timeout=ClientTimeout(total=timeout),
@@ -258,6 +259,8 @@ class RemoteLink:
                     masked_target,
                     resp.status,
                 )
+                if 300 <= resp.status < 400:
+                    return None
                 # 502/530 from Cloudflare or Nabu Casa: the partner is offline,
                 # keep the signal for its next poll like a network error
                 if self._mgr.asymmetric_reverse and queueable:
