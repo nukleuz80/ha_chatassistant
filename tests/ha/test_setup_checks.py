@@ -164,3 +164,72 @@ async def test_friend_ping_polling_interval_and_backoff(hass: HomeAssistant) -> 
     assert track_mock.call_args.args[2] == timedelta(minutes=5)
     assert "f2" in mgr._refused_friends
     assert "f1" not in mgr._refused_friends
+
+
+@pytest.mark.parametrize(
+    ("address", "turn", "error"),
+    [
+        ("https://[bad", "", "remote_invalid_url"),
+        ("https://:8123", "", "remote_invalid_url"),
+        ("https://ha.example:65536", "", "remote_invalid_url"),
+        ("https://ha.example:", "", "remote_invalid_url"),
+        ("https://bad host.example", "", "remote_invalid_url"),
+        ("https://user@ha.example", "", "remote_invalid_url"),
+        ("http://partner.example", "", "remote_https_required"),
+        ("http://203.0.113.1", "", "remote_https_required"),
+        ("http://192.168.1.2:8123", "", ""),
+        ("http://[fd00::1]", "turns:[2001:db8::1]:5349?transport=tcp", ""),
+        ("https://ha.example", "turn:", "turn_invalid_server"),
+        ("https://ha.example", "turns::3478", "turn_invalid_server"),
+        ("https://ha.example", "turn:relay.example:0", "turn_invalid_server"),
+        ("https://ha.example", "turn:[bad", "turn_invalid_server"),
+        ("https://ha.example", "turn:bad host", "turn_invalid_server"),
+        ("https://ha.example", "turn:relay.example/path", "turn_invalid_server"),
+    ],
+)
+async def test_remote_address_form(
+    hass: HomeAssistant, address: str, turn: str, error: str
+) -> None:
+    """Only unchanged legacy URLs may keep external HTTP."""
+    legacy = "http://legacy.example"
+    entry = MockConfigEntry(domain=DOMAIN, options={CONF_REMOTE_URL: legacy})
+    entry.add_to_hass(hass)
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    options = hass.config_entries.options
+    await options.async_configure(flow["flow_id"], {"next_step_id": "remote"})
+    values = {
+        "own_addresses": {},
+        "room": {},
+        "cloudflare": {},
+        "notify_bridges": {},
+        "turn": {CONF_TURN_SERVER: turn},
+        CONF_REMOTE_URL: address,
+    }
+    result = await options.async_configure(flow["flow_id"], values)
+    if error:
+        field = "base" if error == "turn_invalid_server" else CONF_REMOTE_URL
+        assert result["errors"] == {field: error}
+        assert entry.options[CONF_REMOTE_URL] == legacy
+        result = await options.async_configure(
+            flow["flow_id"], {**values, "turn": {}, CONF_REMOTE_URL: legacy}
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_REMOTE_URL] == (legacy if error else address)
+
+
+async def test_classic_pairing_rejects_redirects() -> None:
+    """A partner must answer at the configured endpoint."""
+    from custom_components.chatassistant.session.remote_link import RemoteLink
+
+    manager = MagicMock(remote_url="https://partner.example", shared_secret="test")
+    manager.friends.by_url.return_value = None
+    with patch(
+        "custom_components.chatassistant.session.remote_link.async_get_clientsession"
+    ) as client:
+        post = client.return_value.post
+        post.return_value.__aenter__.return_value.status = 307
+        result = await RemoteLink(manager)._async_post_remote(
+            manager.remote_url, manager.shared_secret, "ping", {}, 5, False
+        )
+        assert result is None
+        assert post.call_args.kwargs["allow_redirects"] is False

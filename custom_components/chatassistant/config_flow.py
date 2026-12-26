@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
+from ipaddress import ip_address
 import logging
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 if TYPE_CHECKING:
     import probatio as vol
@@ -34,6 +35,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 from homeassistant.helpers.translation import async_get_translations
+from homeassistant.util.network import is_host_valid, is_local
 
 from .const import (
     CHILD_SEND_LIMITS,
@@ -200,6 +202,55 @@ __all__ = [
     "async_xplora_thread_name",
     "discovery_candidates",
 ]
+
+
+def _parse_endpoint(value: str) -> SplitResult | None:
+    """Check the authority, including ports which urlsplit validates lazily."""
+    if any(char.isspace() or ord(char) < 32 for char in value):
+        return None
+    try:
+        parsed = urlsplit(value)
+        if (
+            parsed.username is not None
+            or not parsed.hostname
+            or not is_host_valid(parsed.hostname)
+            or parsed.netloc.endswith(":")
+            or parsed.port == 0
+            or parsed.fragment
+        ):
+            return None
+    except ValueError:
+        return None
+    return parsed
+
+
+def _remote_url_error(value: str, previous: str) -> str | None:
+    """Keep an existing HTTP partner, but require HTTPS outside the LAN."""
+    parsed = _parse_endpoint(value)
+    if not parsed or parsed.scheme not in ("http", "https") or parsed.query:
+        return "remote_invalid_url"
+    if parsed.scheme == "http" and value != previous:
+        try:
+            if is_local(ip_address(parsed.hostname or "")):
+                return None
+        except ValueError:
+            # DNS names do not guarantee that the partner stays local.
+            pass
+        return "remote_https_required"
+    return None
+
+
+def _valid_turn_server(value: str) -> bool:
+    """Parse TURN URIs with a host, optional port and optional transport."""
+    scheme, sep, server = value.partition(":")
+    if not sep or scheme not in ("turn", "turns"):
+        return False
+    parsed = _parse_endpoint(f"//{server}")
+    return (
+        parsed is not None
+        and not parsed.path
+        and parsed.query in ("", "transport=udp", "transport=tcp")
+    )
 
 
 class ChatAssistantConfigFlow(
@@ -1230,6 +1281,7 @@ class ChatAssistantOptionsFlow(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Calls, remote pairing and notification bridges."""
+        current_options = {**self.config_entry.data, **self.config_entry.options}
         errors: dict[str, str] = {}
 
         if user_input is not None:
@@ -1242,19 +1294,14 @@ class ChatAssistantOptionsFlow(
                 else:
                     flat[key] = value
             remote_url = str(flat.get(CONF_REMOTE_URL) or "").strip()
-            if remote_url:
-                parsed = urlsplit(remote_url)
-                if parsed.scheme not in ("http", "https") or not parsed.netloc:
-                    errors[CONF_REMOTE_URL] = "remote_invalid_url"
+            previous = str(current_options.get(CONF_REMOTE_URL) or "").strip()
+            if remote_url and (error := _remote_url_error(remote_url, previous)):
+                errors[CONF_REMOTE_URL] = error
             turn_server = str(flat.get(CONF_TURN_SERVER) or "").strip()
-            if not errors and turn_server and not turn_server.startswith(
-                ("turn:", "turns:")
-            ):
+            if turn_server and not _valid_turn_server(turn_server):
                 errors["base"] = "turn_invalid_server"
             if not errors:
                 return self._save(flat)
-
-        current_options = {**self.config_entry.data, **self.config_entry.options}
 
         detected_nabu_url = ""
         detected_provider = REMOTE_PROVIDER_NABU
