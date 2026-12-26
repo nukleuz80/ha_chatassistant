@@ -23,6 +23,7 @@ from custom_components.chatassistant.assist_media import _telephone_audio
 from custom_components.chatassistant.phone_call import blocked_number
 from custom_components.chatassistant.phonebook import Contact
 from custom_components.chatassistant.telephony import PhoneManager
+from custom_components.chatassistant.texts import async_load_texts
 from homeassistant.core import Context, HomeAssistant, callback
 from homeassistant.exceptions import (
     HomeAssistantError,
@@ -98,6 +99,7 @@ async def phone(hass: HomeAssistant, socket_enabled: None, speech: Any) -> Any:
     }
     manager.get_station = stations.get
     manager.access.station_allows = lambda station, _: station.user_id != "kid"
+    await async_load_texts(hass)
     phone = PhoneManager(hass, manager)
     phone.host = "127.0.0.1"
     phone._ami = MagicMock(connected=True, stop=AsyncMock())
@@ -140,8 +142,10 @@ async def _until(check: Any) -> None:
 async def _start(phone: PhoneManager, **data: Any) -> tuple[asyncio.Task[Any], str]:
     """Ask for a call and wait until it is dialled."""
     request = phone.caller.prepare({"number": NUMBER, **data})
+    dialled = len(_actions(phone, "Originate"))
     task = asyncio.ensure_future(phone.caller.async_call(request, wait=True))
-    await _until(lambda: _actions(phone, "Originate") or task.done())
+    # Wait for this call's Originate, not one of an earlier call
+    await _until(lambda: len(_actions(phone, "Originate")) > dialled or task.done())
     return task, _actions(phone, "Originate")[-1]["ChannelId"]
 
 
@@ -569,7 +573,7 @@ async def test_errors_before_dialling(phone: PhoneManager, speech: Any) -> None:
     await fails("phone_call_voice")
     phone.caller._hass.data["tts"] = SimpleNamespace(get_entity=lambda _: None)
     await fails("phone_call_voice")
-    phone.caller._hass.config.components.discard("assist_pipeline")
+    phone.caller._hass.config.components.remove("assist_pipeline")
     await fails("phone_call_voice")
     assert not _actions(phone, "Originate")[3:], "nobody rung without a voice"
 
