@@ -5,6 +5,19 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.12] - 2026-12-26
+
+**Please restart Home Assistant after the update.** Stop a running baby monitor first and start it again afterwards, because the old version does not reliably survive the restart. Then reload open dashboards once on every device.
+
+### 🐛 Fixed
+- **Baby monitor after a restart:** The waiting time for the device in the nursery only begins once Home Assistant has finished starting, and is then five minutes.
+- **Outage warning:** If it does not arrive, it is repeated, even after a restart. Until now it counted as sent before delivery.
+
+### ✨ Changed
+- **Baby monitor after an outage:** If the device in the nursery only reports back later, the same tab continues monitoring by itself and turns the camera and microphone back on. This works for up to 12 hours. A stopped baby monitor stays off.
+
+---
+
 ## [1.1.0-rc.11] - 2026-12-25
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on every device.

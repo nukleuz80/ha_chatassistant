@@ -5,6 +5,19 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.12] - 2026-12-26
+
+**Bitte nach dem Update Home Assistant neu starten.** Stoppe vorher ein laufendes Babyphone und starte es danach neu, denn die alte Version übersteht den Neustart nicht zuverlässig. Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **Babyphone nach einem Neustart:** Die Wartezeit für das Gerät im Kinderzimmer beginnt erst, wenn Home Assistant fertig gestartet ist, und beträgt dann fünf Minuten.
+- **Ausfallwarnung:** Kommt sie nicht an, wird sie wiederholt, auch nach einem Neustart. Bisher galt sie schon vor dem Versand als gesendet.
+
+### ✨ Geändert
+- **Babyphone nach einem Ausfall:** Meldet sich das Gerät im Kinderzimmer erst später zurück, überwacht derselbe Tab von selbst weiter und schaltet Kamera und Mikrofon wieder ein. Das geht bis zu 12 Stunden lang. Ein gestopptes Babyphone bleibt aus.
+
+---
+
 ## [1.1.0-rc.11] - 2026-12-25
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
