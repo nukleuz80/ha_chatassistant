@@ -337,8 +337,13 @@ async def test_commands(
     assert res["result"]["chat"] is None
     assert "telegram" in res["result"]["modules"]
     assert res["result"]["messengers"]["telegram"] is None
+    admin_people = {p["id"] for p in res["result"]["people"]}
     res = await user.cmd("chatassistant/away_reply/get")
-    assert res["result"] == {"chat": None}
+    assert set(res["result"]) == {"chat", "people"}
+    assert res["result"]["chat"] is None
+    # Each sees the others, never themselves
+    user_people = {p["id"] for p in res["result"]["people"]}
+    assert user_people and admin_people and user_people != admin_people
     res = await user.cmd(
         "chatassistant/away_reply/set", target="telegram", setting=SETTING
     )
