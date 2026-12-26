@@ -600,8 +600,8 @@
         "title": "🚪 Türassistent",
         "menu_options": {
           "doorbell": "🔔 Klingeln und Betriebsart",
-          "door_assistant": "🤖 Klassische KI (Station)",
           "door_dialog": "💬 Autonom (Klingel): Gesprächsablauf",
+          "door_assistant": "🤖 Klassische KI (Station)",
           "init": "↩ Zurück"
         }
       },

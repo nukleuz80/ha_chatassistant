@@ -600,8 +600,8 @@
         "title": "🚪 Door assistant",
         "menu_options": {
           "doorbell": "🔔 Doorbells and operating mode",
-          "door_assistant": "🤖 Classic AI (station)",
           "door_dialog": "💬 Autonomous (doorbell): conversation flow",
+          "door_assistant": "🤖 Classic AI (station)",
           "init": "↩ Back"
         }
       },
