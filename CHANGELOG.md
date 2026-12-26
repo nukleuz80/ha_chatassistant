@@ -5,6 +5,23 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.3] - 2026-12-26
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery. Check there that the baby monitor shows **Active** again.
+
+### 🔧 Fixed
+- **The baby monitor only shows "Active" while it really listens:** If the microphone is muted, the detection model has failed or the device is too slow, it now shows **Paused** with the reason. The parent devices get an outage warning. Once the device is fast enough again, it continues by itself. That is why the parent devices briefly show "Paused" at the start.
+- **Baby monitor, outage warning:** It is no longer lost when the integration is reloading or the storage cannot be read for a moment.
+- **Call history:** If several people use the same browser, each one only sees their own calls. The local list in the browser therefore starts empty once. The history in Home Assistant is kept.
+- **Phone book:** ChatAssistant only sends the CardDAV login to the address you entered. If an `http://` address redirects to `https://`, please enter the `https://` address. Removing the last phone book also deletes the stored contacts.
+- **Connected homes:** New addresses outside the home network need `https://`. Existing addresses and Tailscale keep working.
+- **Landline:** If the phone app does not answer, signing in no longer hangs. An outage and its end are logged once each.
+- **Reloading the integration:** Ringing calls end on time afterwards, **Do not disturb** and quiet time expire at the right moment, and messages you just starred stay starred.
+- **Scheduled messages:** A message that is just being sent can no longer seemingly be edited or sent a second time.
+- **Conference with friends:** A late invitation no longer applies to the next conference in the same room.
+
+---
+
 ## [1.0.2] - 2026-12-26
 
 **Please restart Home Assistant after the update.** Stop a running baby monitor first and start it again afterwards, because the old version does not reliably survive the restart. Then reload open dashboards once on all devices.
