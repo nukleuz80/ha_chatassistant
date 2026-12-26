@@ -8,7 +8,6 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.helpers.event import async_track_time_interval
-from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
 from .flush_store import FlushableStore
@@ -27,7 +26,7 @@ class StarredStore:
     def __init__(self, hass: HomeAssistant) -> None:
         """Prepare the store; call async_load() before reading or writing."""
         self._hass = hass
-        self._store: Store[dict[str, Any]] = FlushableStore(
+        self._store: FlushableStore = FlushableStore(
             hass, STARRED_STORE_VERSION, STARRED_STORE_KEY, private=True
         )
         # user_id -> newest-first list of starred item dicts
@@ -60,6 +59,10 @@ class StarredStore:
 
     def _save(self) -> None:
         self._store.async_delay_save(lambda: {"users": self._users}, 5)
+
+    async def async_flush(self) -> None:
+        """Write a pending delayed save now, so the next instance loads it."""
+        await self._store.async_flush()
 
     def _key(self, module: str, chat_id: str, message_id: str) -> tuple[str, str, str]:
         return str(module), str(chat_id), deletion_id(str(module), message_id)
@@ -253,6 +256,9 @@ async def async_setup_starred_lifecycle(
     """Load starred messages, prune retention on start/daily, and clean up removed users."""
     store = starred_store(hass)
     await store.async_load()
+    # A reload builds a new store that reads the disk: write pending changes
+    # before it does, or the two delayed saves overwrite each other.
+    entry.async_on_unload(store.async_flush)
     days = max(0, int(retention_days or 0))
     if days > 0:
         store.prune_retention(days)
