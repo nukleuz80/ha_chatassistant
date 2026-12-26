@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter, deque
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from hashlib import sha256
@@ -649,6 +649,9 @@ class Babyphones:
         self._loaded = False
         self.sessions: dict[str, Monitor] = {}
         self._restoring: asyncio.Task[None] | None = None
+        self._pushes: set[asyncio.Task[None]] = set()
+        # The last saved sessions, for pushes that outlive the entry.
+        self._saved: dict[str, dict[str, object]] = {}
         self._restored = asyncio.Event()
         self._restored.set()
         self._at_started: Callable[[], None] | None = None
@@ -1024,7 +1027,7 @@ class Babyphones:
     def _checkpoint(self) -> None:
         """Save active grants privately, never streams, SDP or camera credentials."""
         self._prune_lapsed()
-        snapshot = {
+        snapshot: dict[str, dict[str, object]] = {
             source: {
                 "token": session.token,
                 "options": session.options,
@@ -1045,6 +1048,11 @@ class Babyphones:
             ).items()
             if session.ready or session.sleeping or session.server_source
         }
+        self._saved = snapshot
+        self._write()
+
+    def _write(self) -> None:
+        snapshot = self._saved
         failures = dict(self._failed)
         self.recovery.async_delay_save(
             lambda: (
@@ -1053,6 +1061,22 @@ class Babyphones:
                 else {}
             )
         )
+
+    def _unloaded(self) -> bool:
+        """From unloading until the saved sessions are back in memory."""
+        return (
+            get_runtime_data(self.manager.hass) is None or not self._restored.is_set()
+        )
+
+    def _save_late(self, source: str, token: str, key: str, value: object) -> None:
+        """Note a push that arrived while the entry was unloaded.
+
+        No session is in memory then, so a checkpoint would save an empty state.
+        """
+        entry = self._saved.get(source)
+        if entry and entry["token"] == token:
+            entry[key] = value
+            self._write()
 
     async def _restore(self) -> None:
         """Rebuild sleeping sessions. Capture still needs an authenticated resume."""
@@ -1064,6 +1088,8 @@ class Babyphones:
             )
         try:
             await self._load_choices()
+            if self._pushes:
+                await asyncio.wait(self._pushes, timeout=RESTORE_TIMEOUT / 2)
             self._restore_sessions(await self.recovery.async_load() or {})
         except Exception as err:  # noqa: BLE001 - keep both command paths usable
             _LOGGER.warning("Baby monitor recovery failed (%s)", type(err).__name__)
@@ -1072,6 +1098,7 @@ class Babyphones:
     def _restore_sessions(self, saved: dict[str, Any]) -> None:
         self._failed = vol.Schema({str: str})(saved.get("failed", {}))
         discarded = False
+        self._saved = {}
         for source, entry in saved.get("sessions", {}).items():
             if source in self.sessions:
                 continue
@@ -1110,6 +1137,7 @@ class Babyphones:
                 )
                 discarded = True
                 continue
+            self._saved[source] = data
             if server:
                 self._detached[source] = session
                 continue
@@ -1214,7 +1242,13 @@ class Babyphones:
         ):
             return
         session.warning = True
-        hass.async_create_task(self._send_warning(source, session))
+        self._push(self._send_warning(source, session))
+
+    def _push(self, warning: Coroutine[None, None, None]) -> None:
+        """A reload waits for these, or it could send the same warning again."""
+        task = self.manager.hass.async_create_task(warning)
+        self._pushes.add(task)
+        task.add_done_callback(self._pushes.discard)
 
     async def _send_warning(self, source: str, session: Monitor) -> None:
         delivered: bool | None = False
@@ -1228,6 +1262,10 @@ class Babyphones:
         self, source: str, session: Monitor, delivered: bool | None
     ) -> None:
         """The sender may have returned, ended or registered anew meanwhile."""
+        if self._unloaded():
+            if delivered:
+                self._save_late(source, session.token, "warned", True)
+            return
         current = self._current(source)
         if current and current.token == session.token:
             current.warning = False

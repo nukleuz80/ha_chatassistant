@@ -471,3 +471,59 @@ async def test_warning_goes_to_the_running_monitor(home: Home) -> None:
     home.token = "next"
     assert not new.warned
     await _end(home)
+
+
+@pytest.mark.parametrize("window", ["unloaded", "restoring"])
+@pytest.mark.parametrize("broken", [True, False])
+async def test_warning_answered_during_reload(
+    home: Home, broken: bool, window: str
+) -> None:
+    """A late answer neither loses the saved monitor nor repeats the warning."""
+    gate = asyncio.Event()
+    answered = asyncio.Event()
+    attempts = 0
+
+    async def slow(call: ServiceCall) -> None:
+        nonlocal attempts
+        attempts += 1
+        await gate.wait()
+        if broken:
+            raise HomeAssistantError("private")
+        home.pushes.append(call)
+
+    home.hass.services.async_register("notify", "mobile_app_test", slow)
+    monitors = home.monitors
+    done = monitors._warning_done
+    load = monitors._load_choices
+
+    def finished(*args: Any) -> None:
+        done(*args)
+        answered.set()
+
+    async def loading() -> None:
+        await load()
+        if window == "restoring":
+            gate.set()
+            await answered.wait()
+
+    monitors._warning_done = finished  # type: ignore[method-assign]
+    monitors._load_choices = loading  # type: ignore[method-assign]
+    monitors._warn("cam", monitors.sessions["cam"])
+    async with asyncio.timeout(5):
+        while not attempts:
+            await asyncio.sleep(0)
+    entry = home.entry.entry_id
+    assert await home.hass.config_entries.async_unload(entry)
+    if window == "unloaded":
+        gate.set()
+        await home.hass.async_block_till_done()
+    assert await home.hass.config_entries.async_setup(entry)
+    await home.hass.async_block_till_done()
+    assert answered.is_set()
+    session = monitors.sessions["cam"]
+    assert session.token == home.token
+    assert session.warned is not broken
+    assert len(home.pushes) == (0 if broken else 1)
+    await home.later(2000)
+    assert len(home.pushes) == (0 if broken else 1)
+    monitors.stop("cam")
