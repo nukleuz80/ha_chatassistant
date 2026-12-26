@@ -5,6 +5,16 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.13] - 2026-12-26
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **Babyphone am Elterngerät, Alarm aufs Handy:** Das Feld **Alarm per Mobile-App für diesen Sender** zeigt wieder deine Handys. Bisher war es leer, und du konntest keines auswählen.
+- **Babyphone am Elterngerät, Einschlafmusik:** Der Lautstärkeregler wirkt wieder.
+
+---
+
 ## [1.1.0-rc.12] - 2026-12-26
 
 **Bitte nach dem Update Home Assistant neu starten.** Stoppe vorher ein laufendes Babyphone und starte es danach neu, denn die alte Version übersteht den Neustart nicht zuverlässig. Lade danach offene Dashboards auf allen Geräten einmal neu.

@@ -5,6 +5,16 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.13] - 2026-12-26
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### 🐛 Fixed
+- **Baby monitor on the parent device, phone alerts:** The field **Mobile app alerts for this sender** lists your phones again. Until now it was empty and you could not choose one.
+- **Baby monitor on the parent device, sleep music:** The volume slider works again.
+
+---
+
 ## [1.1.0-rc.12] - 2026-12-26
 
 **Please restart Home Assistant after the update.** Stop a running baby monitor first and start it again afterwards, because the old version does not reliably survive the restart. Then reload open dashboards once on every device.

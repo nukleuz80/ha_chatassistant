@@ -723,5 +723,5 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P4 – Idea** | PlayStation chat as a messenger module (text and images); unofficial interface, polling, sign-in about every 2 months; after 1.3.0 at the earliest (Jan 12/25) | Integration | 💡 Idea |
 | **P1 – Fix** | The baby monitor survives a Home Assistant restart: deadlines start once HA is fully up, an undelivered outage warning is repeated, and a nursery device that reports back later keeps monitoring (Jan 12/25) | Integration + card | ✅ Done `v1.1.0-rc.12` |
 | **P2 – Fix** | Baby monitor: battery and room climate warnings count as sent before delivery. If the push fails, they are not repeated (12/26) | Integration | ⏳ Open |
-| **P1 – Fix** | Baby monitor on the parent device: the "Mobile app alert for this sender" field was empty, no phone could be chosen; the phone list ended up in the scene selection (Jan 12/26) | Card | 🔧 In review |
-| **P2 – Fix** | Baby monitor on the parent device: the volume slider of the sleep music did nothing, its values ended up in the nursery sound meter (12/26) | Card | 🔧 In review |
+| **P1 – Fix** | Baby monitor on the parent device: the "Mobile app alert for this sender" field was empty, no phone could be chosen; the phone list ended up in the scene selection (Jan 12/26) | Card | ✅ Done `v1.1.0-rc.13` |
+| **P2 – Fix** | Baby monitor on the parent device: the volume slider of the sleep music did nothing, its values ended up in the nursery sound meter (12/26) | Card | ✅ Done `v1.1.0-rc.13` |
