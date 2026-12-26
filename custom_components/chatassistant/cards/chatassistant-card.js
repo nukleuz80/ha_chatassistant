@@ -90,11 +90,18 @@ function caAwayChecks(list, chosen) {
   return list.map((c) => `<label class="ca-away-line"><input type="checkbox" data-away-contact="${caEscape(c.id)}" ${chosen.has(c.id) ? 'checked' : ''}> ${caEscape(c.name)}</label>`).join('');
 }
 
-// Form of the automatic reply; contacts are {people, groups} with ids and names
+// Saved contacts the list does not show right now (not loaded, beyond the limit, station hidden)
+function caAwayMissing(current, contacts) {
+  const shown = new Set([...contacts.people, ...contacts.groups].map((c) => c.id));
+  return (current.contacts || []).map(String).filter((id) => !shown.has(id));
+}
+
+// Form of the automatic reply; contacts are {people, groups, failed} with ids and names
 function caAwayForm(target, current, contacts) {
   const box = document.createElement('div');
   box.className = 'ca-away-form';
-  const chosen = new Set(current.contacts || []);
+  const chosen = new Set((current.contacts || []).map(String));
+  const missing = caAwayMissing(current, contacts).map((id) => ({ id, name: caT('{0} (nicht gefunden)', id) }));
   const period = current.mode === 'period';
   box.innerHTML = `
     <label class="ca-away-line"><input type="checkbox" data-away="enabled" ${current.enabled ? 'checked' : ''}> ${caT('Eingeschaltet')}</label>
@@ -110,10 +117,12 @@ function caAwayForm(target, current, contacts) {
     ${target === 'chat' ? '' : `<small class="ca-away-warn" ${current.everyone ? '' : 'hidden'}>${caT('Dann erfahren auch Fremde, dass niemand zu Hause ist.')}</small>`}
     ${target === 'chat' ? '' : `<label class="ca-away-line"><input type="checkbox" data-away="groups" ${current.groups ? 'checked' : ''}> ${caT('Auch in Gruppen antworten')}</label>`}
     <fieldset class="ca-away-contacts"><legend>${caT('Kontakte')}</legend>
-      ${contacts.people.length ? caAwayChecks(contacts.people, chosen) : `<small>${caT('Keine Kontakte gefunden.')}</small>`}
+      ${contacts.failed ? `<small class="ca-away-warn">${caT('Kontakte konnten nicht geladen werden. Gewählte Kontakte bleiben erhalten.')}</small>` : ''}
+      ${contacts.people.length ? caAwayChecks(contacts.people, chosen) : (contacts.failed || missing.length ? '' : `<small>${caT('Keine Kontakte gefunden.')}</small>`)}
+      ${caAwayChecks(missing, chosen)}
     </fieldset>
     ${target === 'chat' ? '' : `<fieldset class="ca-away-contacts ca-away-groups" ${current.groups ? '' : 'hidden'}><legend>${caT('Gruppen')}</legend>
-      ${contacts.groups.length ? caAwayChecks(contacts.groups, chosen) : `<small>${caT('Keine Gruppen gefunden.')}</small>`}
+      ${contacts.groups.length ? caAwayChecks(contacts.groups, chosen) : (contacts.failed ? '' : `<small>${caT('Keine Gruppen gefunden.')}</small>`)}
     </fieldset>`}`;
   const everyone = box.querySelector('[data-away="everyone"]');
   const groups = box.querySelector('[data-away="groups"]');
@@ -129,8 +138,8 @@ function caAwayFormValue(box, target) {
     enabled: Boolean(get('enabled')?.checked),
     text: String(get('text')?.value || '').trim().slice(0, 500),
     mode,
-    contacts: [...box.querySelectorAll('[data-away-contact]')]
-      .filter((el) => el.checked && !(el.closest && el.closest('[hidden]'))).map((el) => el.dataset.awayContact),
+    // Hidden groups stay chosen: switching groups off and on again keeps them
+    contacts: [...box.querySelectorAll('[data-away-contact]')].filter((el) => el.checked).map((el) => el.dataset.awayContact),
     everyone: Boolean(get('everyone')?.checked),
     groups: target !== 'chat' && Boolean(get('groups')?.checked),
   };
@@ -15457,7 +15466,7 @@ class ChatAssistantCard extends HTMLElement {
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/chats', module: target, limit: 200 });
       return caAwayChats(res.chats);
     } catch (err) {
-      return { people: [], groups: [] };
+      return { people: [], groups: [], failed: true };
     }
   }
 
@@ -38008,6 +38017,8 @@ function caEnTexts() {
     'Lade markierte Nachrichten …': 'Loading starred messages…',
     'Dann erfahren auch Fremde, dass niemand zu Hause ist.': 'Strangers then also learn that nobody is home.',
     'Keine Gruppen gefunden.': 'No groups found.',
+    '{0} (nicht gefunden)': '{0} (not found)',
+    'Kontakte konnten nicht geladen werden. Gewählte Kontakte bleiben erhalten.': 'Contacts could not be loaded. Chosen contacts are kept.',
     'Automatische Antwort': 'Automatic reply',
     'automatisch': 'automatic',
     'Automatische Antwort ist an – antippen zum Ausschalten': 'Automatic reply is on – tap to turn it off',

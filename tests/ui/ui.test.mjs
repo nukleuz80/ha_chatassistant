@@ -4940,6 +4940,56 @@ for (const view of ['desktop', 'mobile']) {
   });
 }
 
+test('Automatische Antwort: fehlende und nicht geladene Kontakte bleiben gewählt', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.$eval(card, (el) => {
+    const callWS = el._hass.callWS.bind(el._hass);
+    const base = { enabled: true, text: 'Weg.', mode: 'away', everyone: false };
+    window.awaySaved = [];
+    window.awayState = {
+      chat: { ...base, contacts: ['u2', 'gone'], groups: false },
+      messengers: { telegram: { ...base, contacts: ['c1', 'g1'], groups: true } },
+      modules: ['telegram'], people: [{ id: 'u2', name: 'Oma' }], active: ['chat', 'telegram'],
+    };
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/away_reply/get') return structuredClone(window.awayState);
+      if (msg.type === 'chatassistant/messenger/chats') throw new Error('offline');
+      if (msg.type !== 'chatassistant/away_reply/set') return callWS(msg);
+      window.awaySaved.push(msg);
+      return { setting: msg.setting };
+    };
+    el._loadAwayReply();
+  });
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  const open = async (target) => {
+    await page.click(inCard('#btnAwaySettings'));
+    await page.waitForSelector('>>> .ca-dialog select');
+    await page.select('>>> .ca-dialog select', target);
+    await page.click('>>> [data-act="ok"]');
+    await page.waitForSelector('>>> .ca-away-form');
+  };
+  // Own chat: a person whose station is hidden right now stays chosen and can be removed
+  await open('chat');
+  assert.equal(await page.$eval('>>> [data-away-contact="gone"]', (el) => el.checked), true);
+  assert.match(await page.$eval('>>> .ca-away-contacts', (el) => el.textContent), /gone \(nicht gefunden\)/);
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.awaySaved.length === 1);
+  assert.deepEqual((await page.evaluate(() => window.awaySaved))[0].setting.contacts, ['u2', 'gone']);
+  // Messenger list fails: a notice, both saved contacts kept, also with groups off and on again
+  await open('telegram');
+  assert.match(await page.$eval('>>> .ca-away-contacts', (el) => el.textContent), /nicht geladen/);
+  await page.click('>>> [data-away="groups"]');
+  await page.click('>>> [data-away="groups"]');
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.awaySaved.length === 2);
+  const [, saved] = await page.evaluate(() => window.awaySaved);
+  assert.deepEqual([saved.target, saved.setting.contacts.sort(), saved.setting.groups], ['telegram', ['c1', 'g1'], true]);
+});
+
 for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
   test(`Messenger-Parität: Anruf, Ablaufzeit, einmal ansehen und Status / ${view}`, async (t) => {
     const page = await openMessengerChat(t, 'telegram', theme, viewports[view], 'parity');

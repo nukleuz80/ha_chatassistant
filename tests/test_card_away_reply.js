@@ -13,7 +13,7 @@ const source = fs.readFileSync(
 const start = source.indexOf('// Automatic reply while away (#698): flag');
 const end = source.indexOf('function caTable(obj) {');
 const h = new Function('caT', 'caEscape', 'document',
-  `${source.slice(start, end)}; return { caIsAutoReply, caAutoBadge, caLocalInput, caLocalIso, caAwayFormValue, caAwayChats, caAwayPick };`,
+  `${source.slice(start, end)}; return { caIsAutoReply, caAutoBadge, caLocalInput, caLocalIso, caAwayFormValue, caAwayChats, caAwayPick, caAwayMissing };`,
 )((text) => text, (v) => String(v), null);
 
 test('a reply counts as automatic by flag or by its marker text', () => {
@@ -92,4 +92,10 @@ test('switching off sends back only stored fields', () => {
   assert.deepEqual(h.caAwayPick({ enabled: true, text: 'x', mode: 'away', active: true, start: null, contacts: [] }),
     { enabled: true, text: 'x', mode: 'away', contacts: [] });
   assert.deepEqual(h.caAwayPick(undefined), {});
+});
+
+test('saved contacts the list does not show are kept', () => {
+  const contacts = { people: [{ id: '1' }], groups: [{ id: 'g' }] };
+  assert.deepEqual(h.caAwayMissing({ contacts: ['1', 'g', 'far', 7] }, contacts), ['far', '7']);
+  assert.deepEqual(h.caAwayMissing({}, { people: [], groups: [], failed: true }), []);
 });
