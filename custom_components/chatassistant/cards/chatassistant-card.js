@@ -240,8 +240,9 @@ function caDoorStatus(profiles) {
       ${links[0].includes('/integrations/') ? `<small>${caT('In den Optionen: Konfigurieren → 🚪 Türassistent')}</small>` : ''}</div>` : ''}`;
 }
 
-// Status has no profile ID. Never guess between duplicate names, or offer
-// playback for a camera outside this station's authorized inventory.
+// Status rows carry the profile ID; older backends send only the name. Never
+// guess between duplicate names, or offer playback for a camera outside this
+// station's authorized inventory.
 async function caDoorSettings(hass, stationId, activeId) {
   const request = action => hass.callWS({ type: 'chatassistant/door_flow', action });
   const profiles = await request('status');
@@ -251,7 +252,8 @@ async function caDoorSettings(hass, stationId, activeId) {
       request('list'), hass.callWS({ type: 'chatassistant/cameras', station_id: stationId }),
     ]);
     return profiles.map(p => {
-      const matches = list.filter(item => item.enabled && item.mode === p.mode && item.name === p.name);
+      const matches = list.filter(item => item.enabled && item.mode === p.mode
+        && (p.id ? item.id === p.id : item.name === p.name));
       if (matches.length !== 1 || !matches[0].id) return p;
       const id = matches[0].id;
       if (!cameras.some(camera => camera.kind === 'doorbell' && camera.id === id)) return p;
@@ -274,7 +276,7 @@ function caVisitStatus(state) {
     ready: caT('Bereit'), play: caT('Assistent spricht'), listen: caT('Assistent hört zu'),
     busy: caT('Assistent denkt nach'), intercom: caT('Gegensprechen'),
   };
-  // Autonomous visits currently only report "autonomous" until they end.
+  // Older backends report only "autonomous" until the visit ends.
   return phases[state.phase === 'autonomous' ? state.activity : state.phase] || caT('Gespräch läuft');
 }
 

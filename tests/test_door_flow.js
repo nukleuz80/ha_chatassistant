@@ -103,6 +103,33 @@ test("playback requires a unique enabled profile and camera access for this stat
   assert.match(await received([profile], [authorized]), /data-door-test="front"/);
 });
 
+test("profiles with the same name are matched by their ID", async () => {
+  const settings = vm.runInNewContext(
+    source.slice(source.indexOf("async function caDoorSettings("), source.indexOf("function caVisitStatus(")) +
+      "\ncaDoorSettings",
+  );
+  const front = { ...ready, name: "Door", id: "front", enabled: true };
+  const back = { ...front, id: "back" };
+  const cameras = [{ kind: "doorbell", id: "front" }, { kind: "doorbell", id: "back" }];
+  const hass = rows => ({
+    async callWS(request) {
+      if (request.type === "chatassistant/cameras") return { cameras };
+      return request.action === "status" ? rows : [front, back];
+    },
+  });
+  const rows = [{ ...ready, name: "Door", id: "back" }, { ...ready, name: "Door", id: "front" }];
+  const profiles = await settings(hass(rows), "local", "front");
+  assert.deepEqual(profiles.map(p => [p.testId, p.active]), [["back", false], ["front", true]]);
+  // A disabled or unknown ID is never matched by its name instead.
+  const others = await settings(hass([{ ...rows[0], id: "gone" }]), "local", "");
+  assert.equal(others[0].testId, undefined);
+  // An older backend without IDs still refuses to guess between duplicate names.
+  const old = await settings(hass(rows.map(({ id, ...row }) => row)), "local", "front");
+  assert.deepEqual(old.map(p => p.testId), [undefined, undefined]);
+  assert.match(render(profiles), /data-door-test="back"[^]*Gespräch läuft/);
+  assert.doesNotMatch(render(profiles), /data-door-test="front"/);
+});
+
 test("English door states and actions use the card translation table", () => {
   const ctx = {
     navigator: { language: "en" }, HTMLElement: class {}, customElements: { get: () => true },

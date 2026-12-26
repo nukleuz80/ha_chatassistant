@@ -5014,6 +5014,120 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
   });
 }
 
+for (const [label, viewport] of [['mobile', { width: 390, height: 844 }], ['desktop', { width: 1280, height: 800 }]]) {
+  test(`Door visit view with the backend feed / ${label}`, async t => {
+    const context = await browser.createBrowserContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await openMock(page, 'light', { ...viewport, deviceScaleFactor: 1 }, 'kameras');
+    await page.$eval(card, el => {
+      const hass = el._hass;
+      const original = hass.callWS;
+      const subscribe = hass.connection.subscribeMessage.bind(hass.connection);
+      const camera = {
+        id: 'demo_front', kind: 'doorbell', name: 'Haustür', enabled: true,
+        mode: 'autonomous', talkback: true, can_talk: true, quick: ['Gleich da'],
+      };
+      window.visitActions = [];
+      hass.callWS = async request => {
+        if (request.type === 'chatassistant/door_flow') {
+          if (request.action === 'list') return [camera];
+          return [{ id: camera.id, name: camera.name, mode: camera.mode, missing: '', missing_all: [] }];
+        }
+        if (request.type === 'chatassistant/cameras') return { cameras: [camera] };
+        if (request.type === 'chatassistant/door_visit') window.visitActions.push(request.action);
+        return original(request);
+      };
+      hass.connection.subscribeMessage = async (receive, request) => {
+        if (request.type === 'chatassistant/door_visit') {
+          window.visit = receive;
+          return async () => { window.visit = null; };
+        }
+        if (request.type === 'chatassistant/camera_prepare') {
+          window.visitActions.push([request.talkback, request.index]);
+          return async () => {};
+        }
+        return subscribe(receive, request);
+      };
+      // The full state DoorVisit.publish() sends to a watching station.
+      window.feed = over => window.visit({
+        phase: 'autonomous', owner: false, peer: false, speaking: false, can_talk: false,
+        lines: [], quick: camera.quick, kind: 'unknown', choices: [], route_failed: false,
+        chat_failed: false, activity: 'play', outcome: 'unanswered', transcript_consent: false, ...over,
+      });
+      window.rings = 0;
+      window.doRing = () => {
+        const rt = window.__caRuntime;
+        rt.cameras = [camera];
+        rt.showDoorbell({
+          event_id: String(++window.rings), profile_id: camera.id, title: camera.name,
+          camera_entity: 'camera.demo_front', adapter: 'eufy', door_assistant: true,
+        });
+      };
+    });
+    const status = inDock('#dockDoorbell .doorbell-clock');
+    const said = inDock('#doorVisit [role=status]');
+    const take = inDock('#doorVisit [data-take]');
+    const text = selector => page.$eval(selector, el => el.textContent);
+    const ring = async () => {
+      await page.evaluate(() => window.doRing());
+      await page.waitForFunction(() => !!window.visit);
+      await page.evaluate(() => window.feed({}));
+    };
+    await ring();
+    for (const [activity, words] of [['play', 'spricht'], ['listen', 'hört zu'], ['busy', 'denkt nach']]) {
+      await page.evaluate(activity => window.feed({ activity }), activity);
+      assert.equal(await text(status), `Assistent ${words}`);
+      assert.equal(await text(said), '');
+    }
+
+    // The sentence shows only with consent, as text, and goes with the consent.
+    const sentence = 'Hallo, ich bringe ein Paket für die Nachbarn <img src=x onerror="window.injected=1"> '
+      + 'und warte gern noch einen Moment vor der Tür, falls jemand kommt.';
+    await page.evaluate(sentence => window.feed({
+      activity: 'listen', outcome: 'visitor', transcript_consent: true, visitor_sentence: sentence,
+    }), sentence);
+    assert.equal(await text(said), `Besuch · ${sentence}`);
+    assert.equal(await page.$(inDock('#doorVisit img')), null);
+    assert.equal(await page.evaluate(() => window.injected), undefined);
+    const panel = inDock('#dockDoorbell .doorbell-panel');
+    assert.equal(await page.$eval(panel, el => el.scrollWidth <= el.clientWidth), true);
+    assert.ok(await page.$eval(said, el => el.getBoundingClientRect().right <= innerWidth));
+    await page.evaluate(sentence => window.feed({
+      activity: 'busy', outcome: 'visitor', transcript_consent: false, visitor_sentence: sentence,
+    }), sentence);
+    assert.equal(await text(said), '');
+    await page.evaluate(() => window.feed({ activity: 'listen', outcome: 'visitor', transcript_consent: true }));
+    assert.equal(await text(said), '');
+
+    // Takeover: the assistant stops talking, the result stays "visitor".
+    for (const selector of [take, inDock('#doorVisit [data-end]')]) {
+      assert.ok(await page.$eval(selector, el => el.offsetWidth >= 44 && el.offsetHeight >= 44));
+    }
+    await page.click(take);
+    await page.waitForFunction(() => window.visitActions.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.visitActions), [['live', null]]);
+    await page.evaluate(() => window.feed({ phase: 'accepted', activity: '', outcome: 'visitor' }));
+    assert.equal(await text(status), 'Gespräch übernommen');
+    assert.equal(await page.$(take), null);
+    assert.equal(await page.$(said), null);
+
+    for (const [outcome, words] of Object.entries({
+      parcel: 'Paket', visitor: 'Besuch', message: 'Nachricht', unanswered: 'Niemand hat geantwortet',
+    })) {
+      await ring();
+      await page.evaluate(() => window.feed({ activity: 'listen', transcript_consent: true, visitor_sentence: 'Hallo' }));
+      await page.evaluate(outcome => window.feed({ phase: 'ended', activity: '', outcome }), outcome);
+      assert.equal(await text(status), words);
+      assert.equal(await page.$(take), null);
+      assert.equal(await page.$(said), null);
+    }
+    assert.deepEqual(errors, []);
+  });
+}
+
 for (const width of [320, 768]) {
   for (const theme of themes) {
     test(`Door assistant / ${width} / ${theme}`, async t => {
