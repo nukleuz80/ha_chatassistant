@@ -179,61 +179,103 @@ function caDoorbellDelays(timeoutSeconds) {
   return { fallback, giveUp };
 }
 
-/** Which mode every doorbell uses, what is missing and where to add it. */
+/** Show only the next repair for each doorbell, including older status replies. */
 function caDoorStatus(profiles) {
   if (!Array.isArray(profiles)) return caT('Türassistent nicht verfügbar');
   const bells = caT('🔔 Klingeln und Betriebsart');
   const station = caT('🤖 Klassische KI (Station)');
   const voice = caT('Sprachassistenten in Home Assistant');
   const hints = {
-    disabled: [caT('Schalte die klassische KI ein und wähle ihre Assist-Pipeline.'), station],
+    disabled: [caT('Schalte die klassische KI ein.'), station],
     storage: [caT('Die Einstellungen der klassischen KI sind nicht lesbar. Prüfe das Protokoll.'), station],
-    no_pipeline: [caT('Lege zuerst eine Assist-Pipeline mit Spracherkennung und Sprachausgabe an.'), voice],
-    pipeline: [caT('Wähle eine Assist-Pipeline.'), station],
-    own_pipeline: [caT('Wähle eine Assist-Pipeline.'), bells],
-    connection: [caT('Trage die Adresse des Eufy-Servers ein (Eufy-WS-URL).'), bells],
-    eufy: [caT('Prüfe die Adresse des Eufy-Servers und die Seriennummer der Klingel.'), bells],
-    serial: [caT('Trage die Seriennummer der Eufy-Klingel ein.'), bells],
-    voice: [caT('Richte die Sprachausgabe der Pipeline ein.'), voice],
-    speech: [caT('Richte die Spracherkennung der Pipeline ein.'), voice],
-    agent: [caT('Wähle einen lokalen Ollama-Agenten ohne Werkzeuge.'), voice],
-    local: [caT('Verwende Wyoming für Spracherkennung und Sprachausgabe.'), voice],
+    no_pipeline: [caT('Richte einen Sprachassistenten ein, der zuhören und sprechen kann.'), voice],
+    pipeline: [caT('Wähle einen Sprachassistenten.'), station],
+    own_pipeline: [caT('Wähle einen Sprachassistenten.'), bells],
+    connection: [caT('Trage unter „Erweitert“ die Serveradresse ein.'), bells],
+    eufy: [caT('Prüfe unter „Erweitert“ die Serveradresse und Seriennummer.'), bells],
+    serial: [caT('Trage unter „Erweitert“ die Seriennummer der Klingel ein.'), bells],
+    voice: [caT('Richte die Sprachausgabe ein.'), voice],
+    speech: [caT('Richte die Spracherkennung ein.'), voice],
+    agent: [caT('Wähle einen lokalen Gesprächsassistenten ohne Gerätesteuerung.'), voice],
+    local: [caT('Wähle lokale Dienste für Spracherkennung und Sprachausgabe.'), voice],
   };
-  // The two kinds share nothing but the doorbell, so each gets its own group.
   const modes = [
-    ['autonomous', caT('Autonom (Klingel)'), caT('Die Klingel spricht und hört selbst und folgt einem festen Ablauf.')],
-    ['assisted', caT('Klassische KI (Station)'), caT('Der ältere Weg: Eine Station an der Tür spricht, mit lokaler KI.')],
+    ['autonomous', caT('Autonom (Klingel)'), caT('Die Klingel begrüßt den Besuch und fragt nach dem Anliegen.')],
+    ['assisted', caT('Klassische KI (Station)'), caT('Eine Station an der Tür spricht mit dem Besuch.')],
     ['off', caT('Ohne Türassistent'), ''],
   ];
-  // An older Home Assistant part names only the first missing item, and
-  // does not tell the address from the serial number.
   const older = { pipeline: 'own_pipeline', connection: 'eufy' };
-  const missing = (p) => p.missing_all ?? (p.missing
-    ? [(p.mode === 'autonomous' && older[p.missing]) || p.missing] : []);
-  const open = profiles.flatMap(missing);
-  const row = (p) => `
-    <div class="ca-set-row">
+  const next = p => p.missing_all ? p.missing_all[0]
+    : (p.mode === 'autonomous' && older[p.missing]) || p.missing;
+  const open = profiles.map(next).filter(Boolean);
+  const row = p => {
+    const key = next(p);
+    const [text, place] = hints[key] ?? [caT('Türassistent nicht verfügbar'), bells];
+    const state = p.active ? caT('Gespräch läuft') : key
+      ? `${caT('Nicht bereit')} · ${text} <span class="ca-door-place">→ ${place}</span>`
+      : p.mode === 'off' ? '' : caT('Bereit');
+    return `<div class="ca-set-row">
       <ha-icon icon="mdi:doorbell"></ha-icon>
       <div class="ca-set-text"><div>${caEscape(p.name)}</div>
-        ${missing(p).map((key) => {
-    const [text, place] = hints[key] ?? [caT('Türassistent nicht verfügbar'), bells];
-    return `<small>• ${text} <span class="ca-door-place">→ ${place}</span></small>`;
-  }).join('') || (p.mode === 'off' ? '' : `<small>${caT('Eingerichtet')}</small>`)}
+        ${state ? `<small>${state}</small>` : ''}
+        ${p.testId && !p.active && !key && p.mode === 'autonomous' ? `
+          <button type="button" class="chip-btn" data-door-test="${caEscape(p.testId)}"
+            aria-label="${caT('Begrüßung an der Klingel abspielen')} · ${caEscape(p.name)}">${caT('Begrüßung an der Klingel abspielen')}</button>
+          <small role="status"></small>` : ''}
       </div>
     </div>`;
+  };
   const groups = modes.map(([mode, title, text]) => {
     const rows = profiles.filter((p) => p.mode === mode).map(row).join('');
     return rows && `<div class="ca-door-mode"><h4>${title}</h4>${text ? `<small>${text}</small>` : ''}</div><div class="ca-set-group">${rows}</div>`;
   }).join('');
   const link = (href, text) => `<a class="chip-btn" href="${href}">${text}</a>`;
   const links = [
-    (!profiles.length || open.some((key) => hints[key]?.[1] !== voice))
+    (!profiles.length || profiles.some(p => p.mode === 'off') || open.some((key) => hints[key]?.[1] !== voice))
       && link('/config/integrations/integration/chatassistant', caT('Optionen öffnen')),
     open.some((key) => hints[key]?.[1] === voice) && link('/config/voice-assistants/assistants', caT('Sprachassistenten öffnen')),
   ].filter(Boolean);
   return `${groups || `<div class="ca-set-group"><div class="ca-set-row">${caT('Keine aktive Klingel eingerichtet.')}</div></div>`}
     ${links.length ? `<div class="ca-door-links">${links.join('')}
       ${links[0].includes('/integrations/') ? `<small>${caT('In den Optionen: Konfigurieren → 🚪 Türassistent')}</small>` : ''}</div>` : ''}`;
+}
+
+// Status has no profile ID. Never guess between duplicate names, or offer
+// playback for a camera outside this station's authorized inventory.
+async function caDoorSettings(hass, stationId, activeId) {
+  const request = action => hass.callWS({ type: 'chatassistant/door_flow', action });
+  const profiles = await request('status');
+  if (!activeId && !profiles.some(p => p.mode === 'autonomous' && !p.missing && !p.missing_all?.length)) return profiles;
+  try {
+    const [list, { cameras }] = await Promise.all([
+      request('list'), hass.callWS({ type: 'chatassistant/cameras', station_id: stationId }),
+    ]);
+    return profiles.map(p => {
+      const matches = list.filter(item => item.enabled && item.mode === p.mode && item.name === p.name);
+      if (matches.length !== 1 || !matches[0].id) return p;
+      const id = matches[0].id;
+      if (!cameras.some(camera => camera.kind === 'doorbell' && camera.id === id)) return p;
+      return { ...p, testId: id, active: id === activeId };
+    });
+  } catch {
+    return profiles;
+  }
+}
+
+function caVisitStatus(state) {
+  const outcomes = {
+    parcel: caT('Paket'), visitor: caT('Besuch'), message: caT('Nachricht'),
+    unanswered: caT('Niemand hat geantwortet'),
+  };
+  if (state.phase === 'ended') return outcomes[state.outcome] || caT('Gespräch beendet');
+  if (state.phase === 'accepted') return caT('Gespräch übernommen');
+  if (state.phase === 'failed') return caT('Türassistent nicht verfügbar');
+  const phases = {
+    ready: caT('Bereit'), play: caT('Assistent spricht'), listen: caT('Assistent hört zu'),
+    busy: caT('Assistent denkt nach'), intercom: caT('Gegensprechen'),
+  };
+  // Autonomous visits currently only report "autonomous" until they end.
+  return phases[state.phase === 'autonomous' ? state.activity : state.phase] || caT('Gespräch läuft');
 }
 
 function caVisitNames() {
@@ -8937,11 +8979,22 @@ class ChatAssistantDock extends HTMLElement {
         .doorbell-tab.active { border-color: var(--primary-color); color: var(--ca-primary-text); }
         #doorVisit:not(:empty), #ringTalkback:has(button:not([hidden])) { padding: 8px; }
         #ringTalkback .ca-camera-tiles button { flex-direction: row; min-height: 48px; }
+        #doorVisit:has([data-take]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+        #doorVisit [role=status] { grid-column: 1 / -1; overflow-wrap: anywhere; }
+        #doorVisit [role=status]:empty { display: none; }
+        #doorVisit button[data-end] { background: color-mix(in srgb, var(--error-color) 75%, black); }
+        .doorbell-panel:has(#doorVisit [data-take]) #cameraTalk { display: none; }
+        .doorbell-panel:has(#doorVisit [data-take]) #ringTalkback section:has(#cameraSound[hidden]) { display: none; }
+        .doorbell-panel:has(#doorVisit [data-take]) .doorbell-media { max-height: 32dvh; margin: auto; }
+        .doorbell-panel:has(#doorVisit [data-take]) .doorbell-clock { max-width: 50%; font-weight: 600; color: var(--primary-text-color); }
+        @media (prefers-reduced-motion: reduce) {
+          #dockDoorbell *, #dockDoorbell *::before, #dockDoorbell *::after { animation: none !important; transition: none !important; }
+        }
         #doorVisit [role=log] {
           max-height: 20dvh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
         }
         #doorVisit button {
-          min-height: 44px; min-width: 44px; margin: 3px; border: 0; border-radius: var(--ca-r-sm); padding: 8px;
+          min-height: 44px; min-width: 44px; max-width: 100%; overflow-wrap: anywhere; margin: 3px; border: 0; border-radius: var(--ca-r-sm); padding: 8px;
           color: var(--ca-on-accent); background: var(--ca-primary-fill); cursor: pointer; font: inherit;
         }
         .doorbell-btn:disabled { opacity: 0.55; cursor: default; }
@@ -9259,7 +9312,10 @@ class ChatAssistantDock extends HTMLElement {
       if (live) {
         clearTimeout(live.timer);
         live.onEnd?.();
-      } else host.replaceChildren();
+      } else {
+        this._activeDoor = null;
+        host.replaceChildren();
+      }
     };
     if (live) {
       live.dispose = dispose;
@@ -9373,16 +9429,44 @@ class ChatAssistantDock extends HTMLElement {
         }
         const previous = phase;
         phase = state.phase;
+        const status = host.parentElement.querySelector('.doorbell-clock');
+        status.textContent = caVisitStatus(state);
         if (['ended', 'accepted', 'failed'].includes(phase)) {
-          if (phase === 'failed') fail();
-          else dispose();
-          if (phase === 'ended') this.closeDoorbell();
-          else this._doorbellTimer = setTimeout(() => this.closeDoorbell(), 45000);
+          dispose();
+          clearTimeout(this._doorbellTimer);
+          this._doorbellTimer = setTimeout(() => this.closeDoorbell(), phase === 'accepted' ? 45000 : 8000);
           return;
         }
+        this._activeDoor = phase === 'ready' ? null : this._doorbell.profile_id;
         if (phase !== 'ready') {
           clearTimeout(this._doorbellTimer);
           if (!state.owner && !state.peer) release();
+        }
+        if (phase === 'autonomous') {
+          if (previous !== phase) {
+            host.innerHTML = `<div role="status"></div>
+              <button type="button" data-take>${caT('Gespräch übernehmen')}</button>
+              <button type="button" data-end>${caT('Beenden')}</button>`;
+            const take = host.querySelector('[data-take]');
+            const end = host.querySelector('[data-end]');
+            take.onclick = () => {
+              const talk = host.parentElement.querySelector('#cameraTalk');
+              if (this._ringAudio && talk && !talk.hidden) {
+                if (!this._ringAudio.live) talk.click();
+              } else {
+                take.disabled = true;
+                send('accept').catch(fail);
+              }
+            };
+            end.onclick = () => {
+              end.disabled = true;
+              send('stop').catch(fail);
+            };
+          }
+          const sentence = state.transcript_consent === true && typeof state.visitor_sentence === 'string'
+            ? state.visitor_sentence : '';
+          host.querySelector('[role=status]').textContent = sentence ? `${caT('Besuch')} · ${sentence}` : '';
+          return;
         }
         host.replaceChildren();
         const log = document.createElement('div');
@@ -22316,6 +22400,10 @@ class ChatAssistantCard extends HTMLElement {
           .ca-set-row + .ca-set-row, #globalRingDialog + .ca-set-row { border-top: 1px solid var(--ca-border); }
           .ca-check-dot { display: inline-block; width: 8px; height: 8px; margin-left: 4px; border-radius: 50%; background: var(--warning-color, #ffa600); }
           .ca-set-row > ha-icon { color: var(--ca-subtext); --mdc-icon-size: 20px; flex-shrink: 0; }
+          #doorStatus [data-door-test] {
+            min-height: 44px; margin-top: 8px; max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+          }
+          #doorStatus .ca-set-text { overflow-wrap: anywhere; }
           .ca-door-mode { margin: 12px 2px 6px; }
           .ca-door-mode h4 { margin: 0; font-size: 0.86rem; }
           .ca-door-mode small, .ca-door-links small { font-size: 0.74rem; color: var(--ca-subtext); }
@@ -23439,7 +23527,7 @@ class ChatAssistantCard extends HTMLElement {
     if (document.hidden || !view?.root.isConnected || view.camera.kind !== 'doorbell'
         || view.camera.id !== event.profile_id) return false;
     // This view has no door opener, the pop-up does.
-    if (view.camera.card_button) return false;
+    if (view.camera.card_button || (event.door_assistant && this._hass?.user?.is_admin)) return false;
     if (view.ringId === event.event_id) return true;
     view.ringId = event.event_id;
     view.ringing = true;
@@ -27243,8 +27331,37 @@ class ChatAssistantCard extends HTMLElement {
         if (!doorStatus || !this._hass?.user?.is_admin || doorStatus.hasAttribute('aria-busy')) return;
         doorStatus.setAttribute('aria-busy', 'true');
         try {
-          const profiles = await this._hass.callWS({ type: 'chatassistant/door_flow', action: 'status' });
-          if (doorStatus.isConnected) doorStatus.innerHTML = caDoorStatus(profiles);
+          const hass = this._hass;
+          const profiles = await caDoorSettings(hass, this._stationId, this._rt?.dock?._activeDoor);
+          if (!doorStatus.isConnected || !this._hass?.user?.is_admin || this._hass.connection !== hass.connection) return;
+          doorStatus.innerHTML = caDoorStatus(profiles);
+          for (const button of doorStatus.querySelectorAll('[data-door-test]')) {
+            button.onclick = async () => {
+              if (button.disabled || !this._hass?.user?.is_admin || this._hass.connection !== hass.connection) return;
+              const result = button.nextElementSibling;
+              button.disabled = true;
+              result.textContent = caT('Begrüßung wird abgespielt …');
+              try {
+                // A station may have lost access since opening settings.
+                const { cameras } = await hass.callWS({ type: 'chatassistant/cameras', station_id: this._stationId });
+                if (!button.isConnected || !this._hass?.user?.is_admin || this._hass.connection !== hass.connection
+                    || !cameras.some(c => c.kind === 'doorbell' && c.id === button.dataset.doorTest)) {
+                  result.textContent = caT('Türassistent nicht verfügbar');
+                  return;
+                }
+                // Only a fixed public greeting belongs in the service call.
+                await hass.callService('chatassistant', 'door_talkback_test', {
+                  profile_id: button.dataset.doorTest,
+                  text: caT('Hallo, hier ist der KI-Türassistent. Wer ist da? Bitte sprechen Sie jetzt.'),
+                });
+                result.textContent = caT('Begrüßung abgespielt. War sie an der Tür zu hören?');
+              } catch {
+                result.textContent = caT('Wiedergabe fehlgeschlagen. Prüfe, ob die Klingel frei und erreichbar ist.');
+              } finally {
+                button.disabled = false;
+              }
+            };
+          }
         } catch {
           doorStatus.textContent = caT('Türassistent nicht verfügbar');
         } finally {
@@ -36386,27 +36503,41 @@ function caEnTexts() {
     'Experimentell': 'Experimental',
     'KI übernimmt': 'Let AI answer',
     'Türassistent': 'Door assistant',
+    'Schalte die klassische KI ein.': 'Turn on classic AI.',
+    'Richte einen Sprachassistenten ein, der zuhören und sprechen kann.': 'Set up a voice assistant that can listen and speak.',
+    'Wähle einen Sprachassistenten.': 'Choose a voice assistant.',
+    'Trage unter „Erweitert“ die Serveradresse ein.': 'Enter the server address under Advanced.',
+    'Prüfe unter „Erweitert“ die Serveradresse und Seriennummer.': 'Check the server address and serial number under Advanced.',
+    'Trage unter „Erweitert“ die Seriennummer der Klingel ein.': 'Enter the doorbell serial number under Advanced.',
+    'Richte die Sprachausgabe ein.': 'Set up speech output.',
+    'Richte die Spracherkennung ein.': 'Set up speech recognition.',
+    'Wähle einen lokalen Gesprächsassistenten ohne Gerätesteuerung.': 'Choose a local conversation assistant without device control.',
+    'Wähle lokale Dienste für Spracherkennung und Sprachausgabe.': 'Choose local services for speech recognition and speech output.',
+    'Die Klingel begrüßt den Besuch und fragt nach dem Anliegen.': 'The doorbell greets the visitor and asks what brings them here.',
+    'Eine Station an der Tür spricht mit dem Besuch.': 'A station at the door speaks to the visitor.',
+    'Gespräch läuft': 'In conversation',
+    'Nicht bereit': 'Not ready',
+    'Begrüßung an der Klingel abspielen': 'Play greeting at the doorbell',
+    'Begrüßung wird abgespielt …': 'Playing greeting …',
+    'Hallo, hier ist der KI-Türassistent. Wer ist da? Bitte sprechen Sie jetzt.': 'Hello, this is the AI door assistant. Who is there? Please speak now.',
+    'Begrüßung abgespielt. War sie an der Tür zu hören?': 'Greeting played. Could you hear it at the door?',
+    'Wiedergabe fehlgeschlagen. Prüfe, ob die Klingel frei und erreichbar ist.': 'Playback failed. Check that the doorbell is available and connected.',
+    'Besuch': 'Visitor',
+    'Niemand hat geantwortet': 'Nobody answered',
+    'Gespräch beendet': 'Conversation ended',
+    'Gespräch übernommen': 'Conversation taken over',
+    'Assistent spricht': 'Assistant speaking',
+    'Assistent hört zu': 'Assistant listening',
+    'Assistent denkt nach': 'Assistant thinking',
+    'Gespräch übernehmen': 'Take over',
     'Keine aktive Klingel eingerichtet.': 'No active doorbell configured.',
     '🔔 Klingeln und Betriebsart': '🔔 Doorbells and operating mode',
     '🤖 Klassische KI (Station)': '🤖 Classic AI (station)',
     'Sprachassistenten in Home Assistant': 'Voice assistants in Home Assistant',
-    'Schalte die klassische KI ein und wähle ihre Assist-Pipeline.': 'Turn on classic AI and select its Assist pipeline.',
-    'Trage die Adresse des Eufy-Servers ein (Eufy-WS-URL).': 'Enter the address of the Eufy server (Eufy WS URL).',
-    'Trage die Seriennummer der Eufy-Klingel ein.': 'Enter the serial number of the Eufy doorbell.',
-    'Die Klingel spricht und hört selbst und folgt einem festen Ablauf.': 'The doorbell speaks and listens itself and follows a fixed flow.',
-    'Der ältere Weg: Eine Station an der Tür spricht, mit lokaler KI.': 'The older way: a station at the door speaks, using local AI.',
     'Ohne Türassistent': 'Without door assistant',
-    'Eingerichtet': 'Set up',
     'Optionen öffnen': 'Open options',
     'Sprachassistenten öffnen': 'Open voice assistants',
     'In den Optionen: Konfigurieren → 🚪 Türassistent': 'In the options: Configure → 🚪 Door assistant',
-    'Wähle eine Assist-Pipeline.': 'Select an Assist pipeline.',
-    'Richte die Sprachausgabe der Pipeline ein.': 'Set up text-to-speech in the pipeline.',
-    'Richte die Spracherkennung der Pipeline ein.': 'Set up speech recognition in the pipeline.',
-    'Wähle einen lokalen Ollama-Agenten ohne Werkzeuge.': 'Select a local Ollama agent without tools.',
-    'Verwende Wyoming für Spracherkennung und Sprachausgabe.': 'Use Wyoming for speech recognition and synthesis.',
-    'Lege zuerst eine Assist-Pipeline mit Spracherkennung und Sprachausgabe an.': 'First create an Assist pipeline with speech recognition and speech output.',
-    'Prüfe die Adresse des Eufy-Servers und die Seriennummer der Klingel.': 'Check the address of the Eufy server and the serial number of the doorbell.',
     'Die Einstellungen der klassischen KI sind nicht lesbar. Prüfe das Protokoll.': 'The settings of the classic AI cannot be read. Check the log.',
     'Klassische KI (Station)': 'Classic AI (station)',
     'Autonom (Klingel)': 'Autonomous (doorbell)',
