@@ -12767,7 +12767,7 @@ class CaBabyphone {
       caPlaybackSession(false);
       this.playbackState(s, true);
     };
-    const phone = d.querySelector('select');
+    const phone = d.querySelector('[data-push] select');
     phone.onchange = async () => {
       phone.disabled = true;
       try {
@@ -12884,7 +12884,7 @@ class CaBabyphone {
     const phones = result.phones || [];
     s.panel.querySelector('[data-push]').hidden = !phones.length;
     if (phones.length) {
-      const select = s.panel.querySelector('select');
+      const select = s.panel.querySelector('[data-push] select');
       select.replaceChildren(new Option(caT('Aus'), ''));
       for (const phone of phones) select.add(new Option(phone.name, phone.service));
       select.value = s.phone = phones.find(p => p.selected)?.service || '';
@@ -13123,7 +13123,8 @@ class CaBabyphone {
         return this.retry(session);
       }
       if (e.action === 'online') {
-        session.offline = false;
+        // Home Assistant had given up, but the sender came back after all.
+        session.offline = session.ended = false;
         return this.connectViewer(session);
       }
     }
