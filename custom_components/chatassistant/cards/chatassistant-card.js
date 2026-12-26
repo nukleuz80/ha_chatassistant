@@ -179,35 +179,53 @@ function caDoorbellDelays(timeoutSeconds) {
   return { fallback, giveUp };
 }
 
+/** Which mode every doorbell uses, what is missing and where to add it. */
 function caDoorStatus(profiles) {
-  const hints = {
-    disabled: caT('Aktiviere die klassische KI für diese Betriebsart.'),
-    pipeline: caT('Wähle eine Assist-Pipeline.'),
-    voice: caT('Richte die Sprachausgabe der Pipeline ein.'),
-    speech: caT('Richte die Spracherkennung der Pipeline ein.'),
-    agent: caT('Wähle einen lokalen Ollama-Agenten ohne Werkzeuge.'),
-    local: caT('Verwende Wyoming für Spracherkennung und Sprachausgabe.'),
-    connection: caT('Prüfe Eufy-Verbindung und Seriennummer.'),
-  };
-  const modes = {
-    assisted: caT('Klassische KI (Station)'),
-    autonomous: caT('Autonom (Klingel)'),
-    off: caT('Aus'),
-  };
   if (!Array.isArray(profiles)) return caT('Türassistent nicht verfügbar');
-  const incomplete = !profiles.length || profiles.some(p => p.missing);
-  const rows = profiles.map(p => `
+  const bells = caT('🔔 Klingeln und Betriebsart');
+  const station = caT('🤖 Klassische KI (Station)');
+  const voice = caT('Sprachassistenten in Home Assistant');
+  const hints = {
+    disabled: [caT('Schalte die klassische KI ein und wähle ihre Assist-Pipeline.'), station],
+    pipeline: [caT('Wähle eine Assist-Pipeline.'), station],
+    own_pipeline: [caT('Wähle eine Assist-Pipeline.'), bells],
+    connection: [caT('Trage die Adresse des Eufy-Servers ein (Eufy-WS-URL).'), bells],
+    serial: [caT('Trage die Seriennummer der Eufy-Klingel ein.'), bells],
+    voice: [caT('Richte die Sprachausgabe der Pipeline ein.'), voice],
+    speech: [caT('Richte die Spracherkennung der Pipeline ein.'), voice],
+    agent: [caT('Wähle einen lokalen Ollama-Agenten ohne Werkzeuge.'), voice],
+    local: [caT('Verwende Wyoming für Spracherkennung und Sprachausgabe.'), voice],
+  };
+  // The two kinds share nothing but the doorbell, so each gets its own group.
+  const modes = [
+    ['autonomous', caT('Autonom (Klingel)'), caT('Die Klingel spricht und hört selbst und folgt einem festen Ablauf.')],
+    ['assisted', caT('Klassische KI (Station)'), caT('Der ältere Weg: Eine Station an der Tür spricht, mit lokaler KI.')],
+    ['off', caT('Ohne Türassistent'), ''],
+  ];
+  const open = profiles.flatMap((p) => p.missing);
+  const row = (p) => `
     <div class="ca-set-row">
       <ha-icon icon="mdi:doorbell"></ha-icon>
-      <div class="ca-set-text"><div>${caEscape(p.name)} · ${modes[p.mode] || modes.off}</div>
-        ${p.missing ? `<small>${hints[p.missing] || caT('Türassistent nicht verfügbar')}</small>` : ''}
+      <div class="ca-set-text"><div>${caEscape(p.name)}</div>
+        ${p.missing.map((key) => {
+    const [text, place] = hints[key] ?? [caT('Türassistent nicht verfügbar'), bells];
+    return `<small>• ${text} <span class="ca-door-place">→ ${place}</span></small>`;
+  }).join('') || (p.mode === 'off' ? '' : `<small>${caT('Eingerichtet')}</small>`)}
       </div>
-    </div>`).join('');
-  return `<div class="ca-set-group">${rows || `<div class="ca-set-row">${caT('Keine aktive Klingel eingerichtet.')}</div>`}
-    ${incomplete ? `<div class="ca-set-row">
-      <a class="chip-btn" style="min-height:44px;display:inline-flex;align-items:center"
-        href="/config/integrations/integration/chatassistant">${caT('Türassistent in den Integrationsoptionen einrichten')}</a>
-    </div>` : ''}</div>`;
+    </div>`;
+  const groups = modes.map(([mode, title, text]) => {
+    const rows = profiles.filter((p) => p.mode === mode).map(row).join('');
+    return rows && `<div class="ca-door-mode"><h4>${title}</h4>${text ? `<small>${text}</small>` : ''}</div><div class="ca-set-group">${rows}</div>`;
+  }).join('');
+  const link = (href, text) => `<a class="chip-btn" href="${href}">${text}</a>`;
+  const links = [
+    (!profiles.length || open.some((key) => hints[key]?.[1] !== voice))
+      && link('/config/integrations/integration/chatassistant', caT('Optionen öffnen')),
+    open.some((key) => hints[key]?.[1] === voice) && link('/config/voice-assistants/assistants', caT('Sprachassistenten öffnen')),
+  ].filter(Boolean);
+  return `${groups || `<div class="ca-set-group"><div class="ca-set-row">${caT('Keine aktive Klingel eingerichtet.')}</div></div>`}
+    ${links.length ? `<div class="ca-door-links">${links.join('')}
+      ${links[0].includes('/integrations/') ? `<small>${caT('In den Optionen: Konfigurieren → 🚪 Türassistent')}</small>` : ''}</div>` : ''}`;
 }
 
 function caVisitNames() {
@@ -22053,6 +22071,13 @@ class ChatAssistantCard extends HTMLElement {
           .ca-set-row + .ca-set-row, #globalRingDialog + .ca-set-row { border-top: 1px solid var(--ca-border); }
           .ca-check-dot { display: inline-block; width: 8px; height: 8px; margin-left: 4px; border-radius: 50%; background: var(--warning-color, #ffa600); }
           .ca-set-row > ha-icon { color: var(--ca-subtext); --mdc-icon-size: 20px; flex-shrink: 0; }
+          .ca-door-mode { margin: 12px 2px 6px; }
+          .ca-door-mode h4 { margin: 0; font-size: 0.86rem; }
+          .ca-door-mode small, .ca-door-links small { font-size: 0.74rem; color: var(--ca-subtext); }
+          .ca-door-place { display: block; padding-left: 0.8em; font-weight: 600; }
+          .ca-door-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 14px; }
+          .ca-door-links a { box-sizing: border-box; min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
+          .ca-door-links small { flex-basis: 100%; }
           .ca-set-text { flex: 1; min-width: 0; font-size: 0.88rem; font-weight: 600; }
           .ca-set-text small { display: block; font-weight: 400; font-size: 0.74rem; color: var(--ca-subtext); margin-top: 1px; overflow-wrap: anywhere; }
           .ca-set-text small.mono { font-family: monospace; }
@@ -36109,16 +36134,26 @@ function caEnTexts() {
     'KI übernimmt': 'Let AI answer',
     'Türassistent': 'Door assistant',
     'Keine aktive Klingel eingerichtet.': 'No active doorbell configured.',
-    'Aktiviere die klassische KI für diese Betriebsart.': 'Enable classic AI for this mode.',
+    '🔔 Klingeln und Betriebsart': '🔔 Doorbells and operating mode',
+    '🤖 Klassische KI (Station)': '🤖 Classic AI (station)',
+    'Sprachassistenten in Home Assistant': 'Voice assistants in Home Assistant',
+    'Schalte die klassische KI ein und wähle ihre Assist-Pipeline.': 'Turn on classic AI and select its Assist pipeline.',
+    'Trage die Adresse des Eufy-Servers ein (Eufy-WS-URL).': 'Enter the address of the Eufy server (Eufy WS URL).',
+    'Trage die Seriennummer der Eufy-Klingel ein.': 'Enter the serial number of the Eufy doorbell.',
+    'Die Klingel spricht und hört selbst und folgt einem festen Ablauf.': 'The doorbell speaks and listens itself and follows a fixed flow.',
+    'Der ältere Weg: Eine Station an der Tür spricht, mit lokaler KI.': 'The older way: a station at the door speaks, using local AI.',
+    'Ohne Türassistent': 'Without door assistant',
+    'Eingerichtet': 'Set up',
+    'Optionen öffnen': 'Open options',
+    'Sprachassistenten öffnen': 'Open voice assistants',
+    'In den Optionen: Konfigurieren → 🚪 Türassistent': 'In the options: Configure → 🚪 Door assistant',
     'Wähle eine Assist-Pipeline.': 'Select an Assist pipeline.',
     'Richte die Sprachausgabe der Pipeline ein.': 'Set up text-to-speech in the pipeline.',
     'Richte die Spracherkennung der Pipeline ein.': 'Set up speech recognition in the pipeline.',
     'Wähle einen lokalen Ollama-Agenten ohne Werkzeuge.': 'Select a local Ollama agent without tools.',
     'Verwende Wyoming für Spracherkennung und Sprachausgabe.': 'Use Wyoming for speech recognition and synthesis.',
-    'Prüfe Eufy-Verbindung und Seriennummer.': 'Check the Eufy connection and serial number.',
     'Klassische KI (Station)': 'Classic AI (station)',
     'Autonom (Klingel)': 'Autonomous (doorbell)',
-    'Türassistent in den Integrationsoptionen einrichten': 'Set up the door assistant in integration options',
     'Türassistent nicht verfügbar': 'Door assistant unavailable',
     'Stoppen': 'Stop',
     'Türklingel': 'Doorbell',

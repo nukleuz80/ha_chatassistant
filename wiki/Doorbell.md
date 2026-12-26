@@ -26,7 +26,7 @@ A lock (`lock.*`) is unlocked. If it can also pull the door open, you set that i
 
 ### All fields
 
-Push, ring duration, Eufy and the door assistant are set in the profile. Under **Settings → Devices & services → ChatAssistant → Configure → 🚪 Door assistant → 🔔 Doorbells, operating mode and autonomous dialogue** you add one profile per doorbell. The wizard suggests cameras, matching ring entities and event images and says why. All fields are listed under [Settings → Door assistant](Settings#7--doorbells-operating-mode-and-autonomous-dialogue-doorbell).
+Push, ring duration, Eufy and the door assistant are set in the profile. Under **Settings → Devices & services → ChatAssistant → Configure → 🚪 Door assistant → 🔔 Doorbells and operating mode** you add one profile per doorbell. The wizard suggests cameras, matching ring entities and event images and says why. All fields are listed under [Settings → Door assistant](Settings#7--doorbells-and-operating-mode-doorbell).
 
 ## Overlay in the card and on every page
 
@@ -57,7 +57,7 @@ Push, ring duration, Eufy and the door assistant are set in the profile. Under *
 
 **🧪 Experimental** · Off by default. In the doorbell profile, **Door assistant (experimental)** sets who talks to the visitor:
 
-* **Classic AI (station).** A station at the door talks using its microphone and speaker. The Assist pipeline, public answers and visit types are under **Configure → 🚪 Door assistant → 🤖 Classic AI assistant at the station**. [Setup and visit types](Settings#visit-types)
+* **Classic AI (station).** A station at the door talks using its microphone and speaker. The Assist pipeline, public answers and visit types are under **Configure → 🚪 Door assistant → 🤖 Classic AI (station)**. [Setup and visit types](Settings#visit-types)
 * **Autonomous (doorbell).** A Eufy doorbell asks what the visitor wants. [Autonomous door assistant](Autonomous-Door-Assistant)
 
 With classic AI, tap **Let AI answer** on the station at the door when the bell rings. Or select a station in the options that takes over by itself after 15 seconds. Keep the card open there and allow microphone access and audio playback. The assistant introduces itself and never unlocks the door. You can correct the visit type above the transcript.

@@ -599,9 +599,9 @@
       "doors": {
         "title": "🚪 Türassistent",
         "menu_options": {
-          "doorbell": "🔔 Klingeln, Betriebsart und autonomer Dialog",
-          "door_assistant": "🤖 Klassischer KI-Assistent an der Station",
-          "door_dialog": "💬 Eigener autonomer Gesprächsablauf",
+          "doorbell": "🔔 Klingeln und Betriebsart",
+          "door_dialog": "💬 Autonom (Klingel): Gesprächsablauf",
+          "door_assistant": "🤖 Klassische KI (Station)",
           "init": "↩ Zurück"
         }
       },
@@ -777,8 +777,8 @@
         }
       },
       "door_assistant": {
-        "title": "Klassischer KI-Assistent (experimentell)",
-        "description": "Wähle im Klingelprofil „Klassische KI“. Du startest das Gespräch an der Station oder lässt eine Station nach 15 Sekunden übernehmen. Der autonome Dialog an der Klingel braucht diese Einstellungen nicht.\n\nDie lokale Assist-Pipeline braucht Wyoming für Spracherkennung und Sprachausgabe (z. B. Whisper und Piper) und Ollama ohne Werkzeuge. Cloud-Pipelines werden nicht unterstützt.\n\nVerwende nur öffentliche Texte. Je Feld werden bis zu 12 Zeilen mit je 200 Zeichen verwendet. Push und Echo senden die Besuchsart an externe Dienste.",
+        "title": "Klassische KI (Station, experimentell)",
+        "description": "Wähle im Klingelprofil „Klassische KI“. Du startest das Gespräch an der Station oder lässt eine Station nach 15 Sekunden übernehmen. Für „Autonom (Klingel)“ brauchst du diese Seite nicht.\n\nDie lokale Assist-Pipeline braucht Wyoming für Spracherkennung und Sprachausgabe (z. B. Whisper und Piper) und Ollama ohne Werkzeuge. Cloud-Pipelines werden nicht unterstützt.\n\nVerwende nur öffentliche Texte. Je Feld werden bis zu 12 Zeilen mit je 200 Zeichen verwendet. Push und Echo senden die Besuchsart an externe Dienste.",
         "data": {
           "door_ai": "Klassische KI aktivieren",
           "door_pipeline": "Assist-Pipeline",
@@ -920,7 +920,7 @@
           "dialog_face_seconds": "Bekannte Gesichter: Zeitfenster um das Klingeln"
         },
         "data_description": {
-          "dialog_mode": "Klassische KI nutzt Mikrofon und Lautsprecher einer Station. Aktiviere sie unter „Klassischer KI-Assistent an der Station“. Autonom startet bei echtem Klingeln über Eufy und FFmpeg und folgt festen Regeln ohne KI-Agenten. Die Ja/Nein-Rückfrage öffnet keine Tür.",
+          "dialog_mode": "Klassische KI nutzt Mikrofon und Lautsprecher einer Station. Aktiviere sie unter „Klassische KI (Station)“. Autonom startet bei echtem Klingeln über Eufy und FFmpeg und folgt festen Regeln ohne KI-Agenten. Die Ja/Nein-Rückfrage öffnet keine Tür.",
           "dialog_pipeline": "Der autonome Dialog nutzt Spracherkennung und Sprachausgabe der gewählten Pipeline. Wähle für beides lokale Dienste, wenn die Daten im Haus bleiben sollen. 🌍 Cloud-Dienste erhalten je nach Schritt Audio oder Text.",
           "dialog_replies_de": "Eine Zeile je Aktion (max. 100 Zeichen). Reihenfolge: Komme gleich, Bitte abstellen (nur bei freigegebener Ablage), Bitte morgen wiederkommen, Ich übernehme (stumm). Fehlende Zeilen übernehmen den Standard. Push sendet die Texte an die gewählten Handys. Jede Antwort beendet den Dialog.",
           "dialog_replies_en": "Eine Zeile je Aktion (max. 100 Zeichen). Reihenfolge: Komme gleich, Bitte abstellen (nur bei freigegebener Ablage), Bitte morgen wiederkommen, Ich übernehme (stumm). Fehlende Zeilen übernehmen den Standard. Push sendet die Texte an die gewählten Handys. Jede Antwort beendet den Dialog.",
@@ -940,7 +940,7 @@
           "delete": "Nur das Profil wird entfernt; Kamera und Integration bleiben bestehen.",
           "notify_targets": "Kommt auch an, wenn keine HA-Seite offen ist: Ereignisbild, Live-Kamera beim langen Drücken, zeitkritisch.",
           "notify_unlock": "Nur mit Türöffner-Skript. Das iPhone verlangt vorher Entsperren; gilt nur während des Klingelns (max. 3 Minuten).",
-          "dialog_flow": "Den eigenen Ablauf bearbeitest du unter „Eigener autonomer Gesprächsablauf“. Ohne gespeicherten Ablauf gilt der Standard.",
+          "dialog_flow": "Den eigenen Ablauf bearbeitest du unter „Autonom (Klingel): Gesprächsablauf“. Ohne gespeicherten Ablauf gilt der Standard.",
           "dialog_faces": "Entitäten einer vorhandenen Gesichtserkennung. Erkennt sie jemanden aus der Liste, begrüßt der autonome Türassistent die Person mit Namen und fragt nicht mehr, wer da ist. Die Tür öffnet das nie. Leer lassen zum Ausschalten.",
           "dialog_face_names": "Eine Zeile je Person: Name aus der Gesichtserkennung = Anrede, zum Beispiel „erika = Oma“. Wer nicht in der Liste steht, wird wie jeder andere Besuch behandelt.",
           "dialog_face_seconds": "So viele Sekunden vor oder nach dem Klingeln darf das Gesicht erkannt worden sein.",
@@ -1477,7 +1477,7 @@
         }
       },
       "door_dialog": {
-        "title": "Eigener autonomer Gesprächsablauf",
+        "title": "Autonom (Klingel): Gesprächsablauf",
         "description": "Wähle eine vorhandene Klingel. Lege zuerst ein Klingelprofil an, falls die Liste leer ist. Aktiviere den eigenen Ablauf anschließend im Klingelprofil.",
         "data": {
           "profile": "Klingel",

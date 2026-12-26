@@ -300,10 +300,10 @@ async def test_private_status(
     card = await _card(hass_ws_client, "demo", "Demo")
     profile = doors.profiles[0]
 
-    async def check(missing: str, mode: str = "assisted") -> None:
+    async def check(*missing: str, mode: str = "assisted") -> None:
         reply = await card.cmd("chatassistant/door_flow", action="status")
         assert reply["result"] == [
-            {"name": profile.name, "mode": mode, "missing": missing}
+            {"name": profile.name, "mode": mode, "missing": list(missing)}
         ]
 
     await check("disabled")
@@ -316,13 +316,13 @@ async def test_private_status(
         "homeassistant.components.assist_pipeline",
         SimpleNamespace(async_get_pipelines=lambda _: [pipeline]),
     )
+    # Everything that is missing shows up at once.
     pipeline.tts_engine = None
-    await check("voice")
-    pipeline.tts_engine = "tts.demo"
     pipeline.stt_language = None
-    await check("speech")
+    await check("voice", "speech", "agent", "local")
+    pipeline.tts_engine = "tts.demo"
     pipeline.stt_language = "en"
-    await check("agent")
+    await check("agent", "local")
     registry = er.async_get(hass)
     pipeline.conversation_engine = registry.async_get_or_create(
         "conversation", "ollama", "demo"
@@ -335,13 +335,17 @@ async def test_private_status(
         pipeline.stt_engine = registry.async_get_or_create(
             "stt", "wyoming", "demo"
         ).entity_id
-        await check("")
-    profile.assistant = {"mode": "autonomous", "pipeline": "test"}
-    await check("connection", "autonomous")
-    profile.assistant.update(url="ws://example.invalid", serial="test")
-    await check("", "autonomous")
+        await check()
+    profile.assistant = {"mode": "autonomous"}
+    await check("connection", "serial", "own_pipeline", mode="autonomous")
+    profile.assistant["url"] = "ws://user@example.invalid"
+    await check("connection", "serial", "own_pipeline", mode="autonomous")
+    profile.assistant.update(url="ws://example.invalid", pipeline="test")
+    await check("serial", mode="autonomous")
+    profile.assistant["serial"] = "test"
+    await check(mode="autonomous")
     profile.assistant["mode"] = "off"
-    await check("", "off")
+    await check(mode="off")
     profile.enabled = False
     assert (await card.cmd("chatassistant/door_flow", action="status"))["result"] == []
     hass.config.components.remove("assist_pipeline")

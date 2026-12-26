@@ -16,7 +16,7 @@ Unter **Erweitert** findest du die Mitschrift des klassischen KI-Assistenten, de
 | --- | --- |
 | 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 👶 Babyphone (experimentell) (`babyphone`) · 🛟 Großeltern-Netz (Beta) (`family_alerts`) · 📷 Kameras (`cameras`) · 🖼️ Wandtablets aufwecken (Browser Mod) (`tablet_wake`, nur mit Browser Mod) |
 | 🔔 Benachrichtigungen & Ansagen | 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`) · 📢 Ansagen auf Echo & Benutzernamen (`announce`) · 🔊 Vorlesen (Stimme & Lautsprecher) (`read_aloud`) |
-| 🚪 Türassistent | 🔔 Klingeln, Betriebsart und autonomer Dialog (`doorbell`) · 🤖 Klassischer KI-Assistent an der Station (`door_assistant`) · 💬 Eigener autonomer Gesprächsablauf (`door_dialog`) |
+| 🚪 Türassistent | 🔔 Klingeln und Betriebsart (`doorbell`) · 💬 Autonom (Klingel): Gesprächsablauf (`door_dialog`) · 🤖 Klassische KI (Station) (`door_assistant`) |
 | 💬 Messenger | ✈️ Telegram (eigenes Konto) (`telegram`) · 🟢 WhatsApp (gekoppeltes Gerät) (`whatsapp`) · 💬 Signal (neue Nummer oder gekoppeltes Gerät) (`signal`) · 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`) · 🎮 Discord (eigener Bot) (`discord`) · 🧒 Kinder-Messenger (`child_messenger`) · ⌚ Xplora-Freigaben (`xplora_access`) |
 | 📞 Telefon | ☎️ Festnetz (FRITZ!Box über die App Telefon) (`phone`) · 🤵 Telefon-Türsteher (`phone_guard`, nur mit Festnetz) |
 | 🌍 Freunde & Fernzugriff | 🌐 Fernverbindung & Raum-Code (für Fortgeschrittene) (`remote`) |
@@ -226,7 +226,7 @@ Ungelesene Chats und einzelne Nachrichten lassen sich auch direkt auf dem Gerät
 <a name="5--türklingel-bild--liveansicht-doorbell"></a>
 <a name="7--türklingel-bild--liveansicht-doorbell"></a>
 
-## 7. 🔔 Klingeln, Betriebsart und autonomer Dialog (`doorbell`)
+## 7. 🔔 Klingeln und Betriebsart (`doorbell`)
 
 Richte für jede Türklingel ein Profil ein. Der Assistent kann das Klingelsignal, ein Ereignisbild und das Herstellerprofil anhand der Kamera vorschlagen.
 
@@ -234,7 +234,7 @@ Richte für jede Türklingel ein Profil ein. Der Assistent kann das Klingelsigna
 | --- | --- | --- |
 | **Türklingel zum Einrichten** (`profile_action`) | **➕ Türklingel hinzufügen** | Öffnet die Kameraauswahl für ein neues Profil oder direkt das Formular eines vorhandenen Profils. |
 
-### 🤖 Klassischer KI-Assistent an der Station (`door_assistant`)
+### 🤖 Klassische KI (Station) (`door_assistant`)
 
 **🧪 Experimentell** · Eine Station an der Tür spricht mit dem Besuch. Alle Texte und Schalter stehen auf dieser Seite und gelten für alle Klingelprofile.
 
@@ -253,7 +253,7 @@ Darunter folgen aufklappbare Abschnitte für die [Besuchsarten](#besuchsarten).
 
 1. Wähle eine eigene lokale Assist-Pipeline. Sie braucht Wyoming für Erkennung und Ausgabe sowie Ollama ohne Gerätezugriff oder Werkzeuge. Prüfe, dass alle drei Dienste lokal laufen. Schalte **Klassische KI aktivieren** ein.
 2. Öffne **Unbekannter Besuch und Standardtexte**. Trage unter **Infos für die Tür** pro Zeile eine vollständige öffentliche Antwort ein. Lege ebenso die **Kurztexte** fest. Beide Listen erlauben je zwölf Zeilen mit höchstens 200 Zeichen. Speichere.
-3. Öffne **🔔 Klingeln, Betriebsart und autonomer Dialog** und stelle im Klingelprofil **Türassistent (experimentell)** auf **Klassische KI (Station)**.
+3. Öffne **🔔 Klingeln und Betriebsart** und stelle im Klingelprofil **Türassistent (experimentell)** auf **Klassische KI (Station)**.
 4. Tippe bei echtem Klingeln an der Station **direkt an der Tür** auf **KI übernimmt** und erlaube den Mikrofonzugriff. Die Karte verwendet das Mikrofon und den Lautsprecher dieses Browsers. Halte die Karte offen. Eine Kamera allein stellt keinen Rückkanal bereit.
 
 Beispiele für **Infos für die Tür**
@@ -294,7 +294,7 @@ Gesprochene Hinweise haben Vorrang vor Sensoren und Zeitfenstern. Für Frigate w
 
 Externe Wege sind ab Werk aus. Push über die Companion App und Echo über Alexa Media Player senden nur die Besuchsart mit einem festen Titel. Wähle jeweils ein Ziel. Bei Wechsel zum Telegram-Chat beginnt die Weitergabe mit der auslösenden Aussage, bei manueller Wahl mit dem nächsten Gesprächsteil. Ein Wechsel weg vom Chat beendet die Weitergabe. Die Besuchsart steht auch im Titel der jeweiligen Zusammenfassung.
 
-### 💬 Eigener autonomer Gesprächsablauf (`door_dialog`)
+### 💬 Autonom (Klingel): Gesprächsablauf (`door_dialog`)
 
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
@@ -347,7 +347,7 @@ Externe Wege sind ab Werk aus. Push über die Companion App und Echo über Alexa
 | **Eufy-WS-URL** (`dialog_url`) | Leer | Adresse von `eufy-security-ws` mit `ws://` oder `wss://`, ohne Zugangsdaten. |
 | **Eufy-Klingel (Seriennummer)** (`dialog_serial`) | Leer | Legt die Klingel fest, über die gesprochen wird. |
 | **Assist-Pipeline für autonomen Betrieb** (`dialog_pipeline`) | Leer oder gespeicherte Pipeline | Liefert Spracherkennung und Sprachausgabe. 🌍 Cloud-Dienste erhalten je nach Schritt Audio oder Text. |
-| **Gesprächsablauf (experimentell)** (`dialog_flow`) | **Standard** | **Eigener Ablauf** nutzt die Schritte aus **💬 Eigener autonomer Gesprächsablauf**. Ohne gespeicherten Ablauf gilt der Standard. |
+| **Gesprächsablauf (experimentell)** (`dialog_flow`) | **Standard** | **Eigener Ablauf** nutzt die Schritte aus **💬 Autonom (Klingel): Gesprächsablauf**. Ohne gespeicherten Ablauf gilt der Standard. |
 | **Innenmeldungen nach jeder Antwort** (`dialog_targets`) | Keine | Wählt Handy-Push, Echo oder Mediaplayer im Haus. Lautsprecher melden sich nur bei Anwesenheit. Ruhezeiten gelten. 🌍 Push und Echo laufen über externe Dienste. |
 | **Anwesenheitsentitäten** (`dialog_presence`) | Keine | Ist niemand da, kann der Besuch eine Nachricht hinterlassen. [Nachricht bei Abwesenheit](Autonomer-Türassistent#nachricht-bei-abwesenheit) |
 | **Bekannte Gesichter** (`dialog_faces`, `dialog_face_names`, `dialog_face_seconds`) | Keine, 20 Sekunden | Begrüßt Personen mit Namen, die eine vorhandene Gesichtserkennung meldet. Erscheint nur, wenn es eine passende Entität gibt. Öffnet nie die Tür. [Bekannte Gesichter begrüßen](Autonomer-Türassistent#bekannte-gesichter-begrüßen) |

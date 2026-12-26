@@ -16,7 +16,7 @@ Expand **Advanced** for classic AI assistant transcripts, the conference announc
 | --- | --- |
 | 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 📷 Cameras (`cameras`) · 🖼️ Wake wall tablets (Browser Mod) (`tablet_wake`, only with Browser Mod) |
 | 🔔 Notifications & announcements | 📱 Push to phones (with reply buttons) (`push`) · 📢 Echo announcements & user names (`announce`) · 🔊 Read aloud (voice & speakers) (`read_aloud`) |
-| 🚪 Door assistant | 🔔 Doorbells, operating mode and autonomous dialogue (`doorbell`) · 🤖 Classic AI assistant at the station (`door_assistant`) · 💬 Custom autonomous conversation (`door_dialog`) |
+| 🚪 Door assistant | 🔔 Doorbells and operating mode (`doorbell`) · 💬 Autonomous (doorbell): conversation flow (`door_dialog`) · 🤖 Classic AI (station) (`door_assistant`) |
 | 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · 🧒 Child messenger (`child_messenger`) · ⌚ Xplora sharing (`xplora_access`) |
 | 📞 Phone | ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`) · 🤵 Phone doorman (`phone_guard`, only with the landline) |
 | 🌍 Friends & remote access | 🌐 Remote connection & room code (advanced) (`remote`) |
@@ -226,7 +226,7 @@ You can also read unread chats and individual messages aloud on the device where
 <a name="5--doorbell-image--live-view-doorbell"></a>
 <a name="7--doorbell-image--live-view-doorbell"></a>
 
-## 7. 🔔 Doorbells, operating mode and autonomous dialogue (`doorbell`)
+## 7. 🔔 Doorbells and operating mode (`doorbell`)
 
 Set up one profile per doorbell. The wizard can suggest a ring signal, event image and provider profile based on the camera.
 
@@ -234,7 +234,7 @@ Set up one profile per doorbell. The wizard can suggest a ring signal, event ima
 | --- | --- | --- |
 | **Doorbell to configure** (`profile_action`) | **➕ Add doorbell** | Opens the camera picker for a new profile or goes directly to the form for an existing profile. |
 
-### 🤖 Classic AI assistant at the station (`door_assistant`)
+### 🤖 Classic AI (station) (`door_assistant`)
 
 **🧪 Experimental** · A station at the door talks to the visitor. All texts and switches are on this page and apply to all doorbell profiles.
 
@@ -253,7 +253,7 @@ Expandable sections for the [visit types](#visit-types) follow below.
 
 1. Select a dedicated local Assist pipeline. Use Wyoming for recognition and speech output and Ollama with device control and tools disabled. Check that all three services run locally. Turn on **Enable classic AI**.
 2. Open **Unknown visitors and default texts**. Under **Information for the door**, enter one complete public answer per line. Set up **Quick replies** the same way. Each list accepts twelve lines of up to 200 characters each. Save.
-3. Open **🔔 Doorbells, operating mode and autonomous dialogue** and set **Door assistant (experimental)** to **Classic AI (station)** in the doorbell profile.
+3. Open **🔔 Doorbells and operating mode** and set **Door assistant (experimental)** to **Classic AI (station)** in the doorbell profile.
 4. When the doorbell rings, tap **Let AI answer** on the station **at the door** and allow microphone access. Keep the card open. It uses this browser’s microphone and speaker. A camera alone cannot provide two-way audio.
 
 Examples for **Information for the door**
@@ -294,7 +294,7 @@ Speech takes priority over sensors and time windows. For Frigate, choose an HA s
 
 External routes default to off. Companion App push and Alexa Media Player announcements only send the visit type with a fixed title. Choose a target for each. Telegram sharing starts with the triggering utterance, or the next turn after a manual selection. Switching away stops sharing. The summary title also includes the visit type.
 
-### 💬 Custom autonomous conversation (`door_dialog`)
+### 💬 Autonomous (doorbell): conversation flow (`door_dialog`)
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
@@ -347,7 +347,7 @@ External routes default to off. Companion App push and Alexa Media Player announ
 | **Eufy WS URL** (`dialog_url`) | Empty | Address of `eufy-security-ws` using `ws://` or `wss://`, without credentials. |
 | **Eufy doorbell serial number** (`dialog_serial`) | Empty | Selects the doorbell used for the conversation. |
 | **Assist pipeline for autonomous mode** (`dialog_pipeline`) | Empty or the saved pipeline | Provides speech recognition and speech output. 🌍 Cloud services receive audio or text depending on the step. |
-| **Conversation flow (experimental)** (`dialog_flow`) | **Default** | **Custom** uses the steps from **💬 Custom autonomous conversation**. The default applies until you save your own flow. |
+| **Conversation flow (experimental)** (`dialog_flow`) | **Default** | **Custom** uses the steps from **💬 Autonomous (doorbell): conversation flow**. The default applies until you save your own flow. |
 | **Indoor alerts after each reply** (`dialog_targets`) | None | Selects mobile push, Echo or media players in the house. Speakers only announce when someone is home. Quiet hours apply. 🌍 Push and Echo use external services. |
 | **Presence entities** (`dialog_presence`) | None | When nobody is home, the visitor can leave a message. [Message when nobody is home](Autonomous-Door-Assistant#message-when-nobody-is-home) |
 | **Known faces** (`dialog_faces`, `dialog_face_names`, `dialog_face_seconds`) | None, 20 seconds | Greets people by name when an existing face recognition reports them. Only appears if there is a suitable entity. Never opens the door. [Greet known faces](Autonomous-Door-Assistant#greet-known-faces) |
