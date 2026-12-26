@@ -1330,12 +1330,11 @@ class ChatAssistantOptionsFlow(
                         kinds[0] if len(kinds) == 1 else ring_event_type(kinds)
                     )
         result = await super().async_step_doorbell_edit(user_input)
-        if result.get("step_id") != "doorbell_edit":
+        schema = result.get("data_schema")
+        if result.get("step_id") != "doorbell_edit" or schema is None:
             return result
 
         labels = await self._door_labels()
-        schema = result["data_schema"]
-        assert schema is not None
         if targets := schema.schema.get("dialog_targets"):
             self._door_alert_names(targets, labels)
         errors = result.get("errors") or {}

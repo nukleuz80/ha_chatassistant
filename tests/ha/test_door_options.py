@@ -15,6 +15,8 @@ from test_live_doorbell import _setup
 from test_live_transcripts import _card
 
 from custom_components.chatassistant import websocket
+from custom_components.chatassistant.config_flow import ChatAssistantOptionsFlow
+from custom_components.chatassistant.config_flow_steps.calls import CallsOptionsMixin
 from custom_components.chatassistant.door_flow import default_flow
 from custom_components.chatassistant.doorbell import VISIT_TYPES
 from homeassistant import components
@@ -423,6 +425,19 @@ async def test_camera_selection(hass: HomeAssistant) -> None:
     assert labels["camera.front"] != labels["camera.side"]
     edit = await submit(page["flow_id"], {"doorbell_camera_entity": "camera.back"})
     assert edit["description_placeholders"]["name"] == "Garden"
+
+
+async def test_doorbell_edit_without_schema(hass: HomeAssistant) -> None:
+    """Pass through a form without a schema from the profile editor."""
+    flow = ChatAssistantOptionsFlow()
+    flow.hass = hass
+    form = {
+        "type": FlowResultType.FORM,
+        "step_id": "doorbell_edit",
+        "data_schema": None,
+    }
+    with patch.object(CallsOptionsMixin, "async_step_doorbell_edit", return_value=form):
+        assert await flow.async_step_doorbell_edit() is form
 
 
 async def test_replace_suggested_event(hass: HomeAssistant) -> None:
