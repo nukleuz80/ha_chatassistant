@@ -12550,7 +12550,10 @@ function caNightShiftHtml() {
  * confirm an alarm. Home Assistant decides, this only shows its answer.
  */
 class CaNightShift {
-  constructor(hass, box, { alarmOnly = false } = {}) {
+  constructor(hass, box, { alarmOnly = false, onSettled = null } = {}) {
+    // Called once when the alarm no longer waits for anybody
+    this.onSettled = onSettled;
+    this.opened = performance.now();
     this.hass = hass;
     this.box = box;
     this.alarmOnly = alarmOnly;
@@ -12595,6 +12598,11 @@ class CaNightShift {
     this.state = state || before;
     this.unknown = !state;
     if (state?.waiting && !before?.waiting) this.note = '';
+    this.seen ||= Boolean(state?.waiting);
+    // Without having seen it wait: the alarm may only just be on its way.
+    if (this.onSettled && state && !state.waiting && !this.done && (this.seen || performance.now() - this.opened > 15000)) {
+      return this.onSettled();
+    }
     this.render();
   }
 
@@ -14587,24 +14595,30 @@ class CaBabyphone {
     }
     if (e.action === 'alert') {
       const key = e.token + '/' + (e.profile ?? 'baby');
-      this.card._audioSynth?.playRingChime(caRingtonePref('call'), true);
-      this.alerts.get(key)?.dialog.close();
+      // Somebody else is on night shift: only shown here, until everybody is woken.
+      const held = e.held === true;
+      if (!held) this.card._audioSynth?.playRingChime(caRingtonePref('call'), true);
+      const open = this.alerts.get(key);
+      // The same alarm again, now for everybody: it can still be rated.
+      const alertId = e.alert_id || (e.escalated && open?.token === e.token ? open.alertId : null);
+      open?.dialog.close();
       const reason = e.profile && e.profile !== 'baby'
         ? caT(caSoundNames[e.profile]) + ' · ' + (e.trigger === 'frigate' ? 'Frigate' : 'YAMNet')
         : e.trigger === 'frigate' ? caT('Baby') + ' · ' + caT('Audioalarm (Frigate)')
         : e.trigger === 'yamnet' ? caT('Weinen erkannt (YAMNet)') : caT('Geräusch erkannt (Lautstärke)');
       const baby = !e.profile || e.profile === 'baby';
-      const d = this.panel(`<p class="baby-body" role="alert">${reason}</p>
+      const d = this.panel(`<p class="baby-body" role="${held ? 'status' : 'alert'}">${reason}</p>
+        ${held ? `<p class="baby-body">${caT('Hier bleibt es still. Geht niemand, klingelt es auch hier.')}</p>` : ''}
         ${baby ? caNightShiftHtml() : ''}
-        ${e.alert_id ? this.ratings() : ''}
+        ${alertId ? this.ratings() : ''}
         ${this.session || e.live === false ? '' : `<div class="baby-body">
           <button class="doorbell-btn" data-watch><ha-icon icon="mdi:video"></ha-icon>${caT('Ansehen und hören')}</button>
         </div>`}`, () => {
         if (this.alerts.get(key)?.dialog === d) this.alerts.delete(key);
       }, { title: this.name(e.source) });
-      this.alerts.set(key, { token: e.token, dialog: d });
-      if (baby) this.nightShift(d, { alarmOnly: true });
-      if (e.alert_id) this.bindRatings(d, e, () => d.close());
+      this.alerts.set(key, { token: e.token, dialog: d, alertId });
+      if (baby) this.nightShift(d, { alarmOnly: true, onSettled: held ? () => d.close() : null });
+      if (alertId) this.bindRatings(d, { ...e, alert_id: alertId }, () => d.close());
       const watch = d.querySelector('[data-watch]');
       if (watch) watch.onclick = () => {
         for (const alert of this.alerts.values()) alert.dialog.close();
@@ -36008,6 +36022,7 @@ function caEnTexts() {
     'Du hast Nachtschicht seit {0}.': 'You have been on night shift since {0}.',
     '{0} hat Nachtschicht seit {1}.': '{0} has been on night shift since {1}.',
     'Ich gehe': 'I’m going',
+    'Hier bleibt es still. Geht niemand, klingelt es auch hier.': 'It stays silent here. If nobody goes, it rings here too.',
     'Ich übernehme': 'I’ll take over',
     'Nachtschicht beenden': 'End night shift',
     'Weinen gemeldet. Geht niemand, werden gleich alle geweckt.': 'Crying reported. If nobody goes, everyone will be woken soon.',

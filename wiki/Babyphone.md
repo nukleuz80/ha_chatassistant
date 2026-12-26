@@ -108,7 +108,8 @@ Gut zu wissen:
 
 - **Im Zweifel werden sofort alle geweckt:** wenn dein Handy den Alarm nicht annimmt, wenn für den Sender kein Handy von dir ausgewählt ist und wenn der gespeicherte Stand nach einem Neustart nicht lesbar ist. Nach 14 Stunden endet die Nachtschicht von selbst.
 - Zusehen zählt nicht als Bestätigung. Öffnest du im Dienst die Live-Ansicht, verlängert sich die Frist einmal um zwei Minuten.
-- Die Nachtschicht betrifft nur den Alarm für **Babyweinen** auf Handy, Echo und Xplora-Uhr. Auf allen Geräten mit offener Karte erscheint er weiter sofort, mit Ton. Schließe die Karte neben dem Bett, wenn sie dort niemanden wecken soll.
+- Die Nachtschicht betrifft nur den Alarm für **Babyweinen**, auf Handy, Echo, Xplora-Uhr und in der offenen Karte.
+- **Karte neben dem Bett:** Ist dort jemand ohne Nachtschicht angemeldet, erscheint der Alarm zuerst nur stumm. Geht niemand, klingelt es auch dort. Voraussetzung ist, dass das Konto in Home Assistant genau einer **Person** zugeordnet ist. Alle anderen Geräte, zum Beispiel ein gemeinsames Tablet, klingeln sofort.
 - Warnungen zu Ausfall, Akku und Raumklima gehen immer an alle.
 - Den Namen übernimmt die Karte aus den **Personen** in Home Assistant. Ist das Konto dort nicht zugeordnet, steht **Eine andere Person** da.
 

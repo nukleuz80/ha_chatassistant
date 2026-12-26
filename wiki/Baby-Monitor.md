@@ -108,7 +108,8 @@ Good to know:
 
 - **When in doubt, everyone is woken at once:** if your phone does not take the alert, if none of your phones is selected for the sender, and if the saved status cannot be read after a restart. After 14 hours the night shift ends by itself.
 - Watching does not count as a confirmation. If you open the live view while on duty, the deadline is extended once by two minutes.
-- The night shift only affects the alert for **crying** on phones, Echo and Xplora watch. On all devices with the card open it still appears at once, with sound. Close the card next to the bed if it should not wake anyone there.
+- The night shift only affects the alert for **crying**, on phones, Echo, Xplora watch and in the open card.
+- **Card next to the bed:** if somebody who is not on night shift is signed in there, the alert first appears silently. If nobody goes, it rings there too. This requires the account to be assigned to exactly one **person** in Home Assistant. All other devices, for example a shared tablet, ring at once.
 - Warnings about outages, battery and room climate always go to everyone.
 - The card takes the name from the **people** in Home Assistant. If the account is not assigned there, it says **Another person**.
 
