@@ -28,9 +28,11 @@ Tap **Play greeting at the doorbell** to play the standard greeting aloud in the
 
 ## During a visit
 
-The ring window shows **In conversation**. Tap **Take over** to speak through the doorbell when intercom is available. You may need to allow microphone access. Without intercom, taking over stops the assistant so you can answer in person. A **Quick reply** speaks the selected text. **End** stops the conversation. None of these actions opens the door.
+The ring window shows what the assistant is doing: **Assistant speaking**, **Assistant listening** or **Assistant thinking**. Tap **Take over** to speak through the doorbell when intercom is available. You may need to allow microphone access. Without intercom, taking over stops the assistant so you can answer in person. A **Quick reply** speaks the selected text. **End** stops the conversation. None of these actions opens the door.
 
-The window briefly shows **Conversation ended**. The current autonomous assistant does not report individual speaking or listening phases, visitor sentences or a specific result to the card.
+If the visitor agreed to the transcript, their last sentence appears below. Without consent the sentence never reaches the card. It is not written to the log or to the event bus.
+
+At the end the window briefly shows the result: **Parcel**, **Message** (a message when nobody is home was saved), **Visitor** or **Nobody answered**. If you take over, it shows **Conversation taken over**. A detected parcel or a message stays the result, otherwise it counts as a visitor. If the conversation is aborted or fails, the card shows what was detected until then, otherwise **Nobody answered**. Only administrators at the ringing station see this.
 
 ## Reply from your phone
 

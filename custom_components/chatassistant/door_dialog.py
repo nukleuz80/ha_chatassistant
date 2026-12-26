@@ -53,6 +53,10 @@ _TIMINGS = _LOGGER.getChild("timings")
 REPLY_PREFIX = "CHATASSISTANT_REPLY_"
 # Lock screens show about two lines; the full talk is in the transcript.
 SPOKEN_MAX = 160
+# What each door event says about the visit; anything else means a visitor
+RESULTS = {"parcel": "parcel", "placement": "parcel", "voicemail": "message"}
+# Visit phases in which a resident has taken the door over from the dialog
+TAKEN_OVER = ("accepted", "intercom")
 # How long the house may answer whether to open the door
 QUESTION_S = 15
 REPLIES = ("coming", "leave", "tomorrow", "takeover")
@@ -276,6 +280,7 @@ class Dialog:
         quote: str = "",
     ) -> None:
         """Push a door event; quotes and names reach phones only."""
+        self.visit.note(RESULTS.get(key, "visitor"))
         if spoken.strip() and not self.refused:
             text = " ".join(spoken.split())
             if len(text) > SPOKEN_MAX:
@@ -513,6 +518,7 @@ class Dialog:
     ) -> None:
         phase = "greeting" if self.first else "reply"
         self.stage = f"{phase}/tts"
+        self.visit.show("busy")
         turn = Turn(self.ring, self.stream_ready)
         self.turns.append(turn)
         key = self.prompt_key(message)
@@ -527,6 +533,7 @@ class Dialog:
         if role == "phone" and self.reply == "leave" and not self.can_leave():
             raise ValueError
         self.stage = f"{phase}/talkback"
+        self.visit.show("play")
         if isinstance(audio, Eufy):
             await audio.play_frames(prepared.frames, self.mark, key.variant, turn)
         else:
@@ -614,6 +621,7 @@ class Dialog:
         self, audio: DoorAudio, seconds: int, *, recording: bool = False
     ) -> str:
         self.stage = "listen"
+        self.visit.show("listen")
         if recording:
             self.last_pcm = b""
         if not self.turns:
@@ -633,6 +641,7 @@ class Dialog:
                 self.event("E", stamp)
         self.stage = "transcription"
         self.ensure_active()
+        self.visit.show("busy")
         if pcm:
 
             async def chunks() -> AsyncIterator[bytes]:
@@ -649,6 +658,9 @@ class Dialog:
         answer = answer.strip()[:500]
         if not recording:
             self.record("guest", answer)
+            if answer:
+                self.visit.note("visitor")
+            self.visit.heard(answer)
         return answer
 
     def allowed(self) -> bool:
@@ -719,17 +731,27 @@ class Dialog:
                 saved = self.hass.async_create_background_task(
                     self.save_message(text), "door voicemail"
                 )
+                taken = False
                 try:
                     await self.say(
                         audio, (self.english or self.t)["goodbye"], fixed=True
                     )
                 except asyncio.CancelledError:
-                    saved.cancel()
+                    # A resident taking over still gets the message the visitor
+                    # agreed to leave; an unload or the visit end drops it.
+                    taken = self.visit.phase in TAKEN_OVER
+                    if not taken:
+                        saved.cancel()
                     raise
                 finally:
                     # Finish an accepted message even if playback failed.
                     # Never let a storage error mask a phone takeover.
                     await asyncio.gather(saved, return_exceptions=True)
+                    if taken:
+                        # run() cancels pending notifications when it ends.
+                        await asyncio.gather(
+                            *self.pending.values(), return_exceptions=True
+                        )
                 saved.result()
                 return
         await self.say(audio, (self.english or self.t)["goodbye"], fixed=True)
@@ -741,7 +763,8 @@ class Dialog:
         path = await self.hass.async_add_executor_job(
             save_voice, self.hass, self.last_pcm
         )
-        self.ensure_active()
+        if self.visit.manager.dialog is self or self.visit.phase not in TAKEN_OVER:
+            self.ensure_active()
         self.entries.insert(
             position, {"time": stamp, "sender": self.t["voicemail"], "text": text}
         )
@@ -788,6 +811,7 @@ class Dialog:
                 return False
             self.consent = words(reply) in YES
             self.refused = bool(reply) and not self.consent
+            self.visit.transcript_consent = self.consent
             if reply:
                 self.notify("answered")
                 if words(reply) in ("stop", "stopp", "abbrechen", "cancel"):
@@ -831,6 +855,8 @@ class Dialog:
                     return known
                 if answer:
                     if carriers(words(answer)):
+                        # A carrier is a parcel visit, even when help is needed.
+                        self.visit.note("parcel")
                         found = carriers(words(answer), certain=True)
                         self.carrier = found[0] if len(found) == 1 else ""
                     if (

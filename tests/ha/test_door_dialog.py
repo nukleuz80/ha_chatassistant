@@ -11,6 +11,7 @@ import math
 import shutil
 import struct
 import sys
+import threading
 import time
 from types import SimpleNamespace
 from typing import Any
@@ -23,7 +24,7 @@ from test_live_transcripts import Card, _card
 
 from custom_components.chatassistant import door_audio, door_dialog, door_flow
 from custom_components.chatassistant.const import CONF_DOORBELL_PROFILES
-from custom_components.chatassistant.doorbell import DoorbellManager
+from custom_components.chatassistant.doorbell import DoorbellManager, DoorVisit
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
 
@@ -188,6 +189,16 @@ async def test_custom_parcel_keyword(hass: HomeAssistant) -> None:
     assert door_flow.simulate(stored, "who", "Hier", False)["target"] == "service"
 
 
+def _visit(manager: DoorbellManager, profile: Any) -> DoorVisit:
+    """A real visit without its timers, as the autonomous ring creates it."""
+    visit = DoorVisit(manager, profile, "event")
+    visit.auto.cancel()
+    visit.deadline.cancel()
+    visit.phase = "autonomous"
+    visit.outcome = "unanswered"
+    return visit
+
+
 class Identity(dict[str, str]):
     def __missing__(self, key: str) -> str:
         return key
@@ -252,7 +263,7 @@ async def test_services(hass: HomeAssistant) -> None:
         assert reset["revision"] == 2 and reset["flow"] != flow
         doors = entry.runtime_data.session_manager.doorbells
         dialog = doors.dialog = door_dialog.Dialog(
-            SimpleNamespace(hass=hass, profile=doors.profiles[0], manager=doors)
+            _visit(doors, doors.profiles[0])
         )
         dialog.decision = hass.loop.create_future()
         result = await hass.services.async_call(
@@ -358,8 +369,11 @@ async def test_dialog(
                 manager.dialog.decide(event.data["session"], False)
 
     hass.bus.async_listen("chatassistant_door_decision", decide)
+    feed: list[dict[str, Any]] = []
 
     async def play(data: bytes, started: Callable[[], None]) -> None:
+        if manager.visit and not feed:
+            manager.visit.watchers["station"] = feed.append
         started()
         played.append(data.decode())
 
@@ -402,8 +416,20 @@ async def test_dialog(
     assert {"K", "B", "E", "F", "ended"} <= {s["step"] for s in steps}
     if expected[-1] == "wait":
         assert [d["state"] for d in decisions] == ["requested", "yes"]
-    assert manager.save.await_count == int(
-        answers[0] in ("ja", "Yeah.", "Ja, gerne.")
+    consent = answers[0] in ("ja", "Yeah.", "Ja, gerne.")
+    assert manager.save.await_count == int(consent)
+    # The stations see each step; the sentence only after the visitor's yes.
+    activities = {event["activity"] for event in feed}
+    assert {"listen", "busy"} <= activities <= {"", "play", "listen", "busy"}
+    assert feed[-1]["phase"] == "ended" and feed[-1]["activity"] == ""
+    assert feed[-1]["transcript_consent"] is consent
+    sentences = [e["visitor_sentence"] for e in feed if "visitor_sentence" in e]
+    later = [a for a in answers[1:] if a]
+    assert set(sentences) <= set(later)
+    assert bool(sentences) is (consent and bool(later))
+    carrier = any(door_dialog.carriers(door_dialog.words(a)) for a in answers)
+    assert feed[-1]["outcome"] == (
+        "parcel" if carrier else "visitor" if any(answers) else "unanswered"
     )
     assert manager.visit is None
     await manager.unload()
@@ -969,7 +995,7 @@ async def test_push_quotes_visitor(hass: HomeAssistant) -> None:
     manager = DoorbellManager(hass, lambda *_: 0)
     profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
     dialog = door_dialog.Dialog(
-        SimpleNamespace(hass=hass, profile=profile, manager=manager)
+        _visit(manager, profile)
     )
     dialog.t = Identity()
     dialog.pipeline = PIPELINE
@@ -1017,7 +1043,7 @@ async def test_alerts(hass: HomeAssistant) -> None:
     manager = DoorbellManager(hass, lambda *_: 0)
     profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
     dialog = door_dialog.Dialog(
-        SimpleNamespace(hass=hass, profile=profile, manager=manager)
+        _visit(manager, profile)
     )
     dialog.t = Identity()
     dialog.pipeline = PIPELINE
@@ -1168,7 +1194,7 @@ async def test_pending_timeout_and_cancel(hass: HomeAssistant) -> None:
     manager = DoorbellManager(hass, lambda *_: 0)
     profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
     dialog = door_dialog.Dialog(
-        SimpleNamespace(hass=hass, profile=profile, manager=manager)
+        _visit(manager, profile)
     )
     dialog.settings["targets"] = []
     decisions = []
@@ -1278,7 +1304,7 @@ async def test_pipeline_providers(
     manager = DoorbellManager(hass, lambda *_: 0)
     profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
     dialog = door_dialog.Dialog(
-        SimpleNamespace(hass=hass, profile=profile, manager=manager)
+        _visit(manager, profile)
     )
     audio = AsyncMock()
     manager.dialog = dialog
@@ -1687,7 +1713,7 @@ async def test_language_change(hass: HomeAssistant) -> None:
     manager = DoorbellManager(hass, lambda *_: 0)
     profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
     dialog = door_dialog.Dialog(
-        SimpleNamespace(hass=hass, profile=profile, manager=manager)
+        _visit(manager, profile)
     )
     dialog.t = Identity()
     dialog.pipeline = PIPELINE
@@ -2154,7 +2180,7 @@ async def test_presence(hass: HomeAssistant, entity: str, value: str) -> None:
     manager = DoorbellManager(hass, lambda *_: 0)
     profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
     dialog = door_dialog.Dialog(
-        SimpleNamespace(hass=hass, profile=profile, manager=manager)
+        _visit(manager, profile)
     )
     assert dialog.presence
     dialog.settings["presence"] = ["person.missing", entity]
@@ -2215,9 +2241,7 @@ async def test_leave_message(
     profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
     profile.assistant["presence"] = ["person.test"]
     hass.states.async_set("person.test", "not_home")
-    visit = SimpleNamespace(
-        hass=hass, profile=profile, manager=manager, stop=MagicMock()
-    )
+    visit = _visit(manager, profile)
     dialog = manager.dialog = door_dialog.Dialog(visit)
     logs = []
 
@@ -2288,6 +2312,88 @@ async def test_leave_message(
         with wave.open(str(files[0])) as stream:
             assert stream.getframerate() == door_audio.RATE
             assert stream.readframes(1) == b"\x01\x00"
+    manager.dialog = None
+    await manager.unload()
+
+
+@pytest.mark.parametrize(
+    ("phase", "kept"), [("accepted", True), ("intercom", True), ("ended", False)]
+)
+async def test_takeover_during_goodbye(
+    hass: HomeAssistant, phase: str, kept: bool, tmp_path: Any
+) -> None:
+    """A resident taking over must not lose the message the visitor just left."""
+    manager = DoorbellManager(hass, lambda *_: 0)
+    profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
+    profile.assistant["presence"] = ["person.test"]
+    hass.states.async_set("person.test", "not_home")
+    visit = _visit(manager, profile)
+    dialog = manager.dialog = door_dialog.Dialog(visit)
+    notifier = SimpleNamespace(
+        registered_targets={"mobile_app_example": "test"},
+        async_send_message=AsyncMock(),
+    )
+    hass.data["mobile_app"] = {
+        "notify": notifier,
+        "config_entries": {"test": SimpleNamespace(data={"device_name": "Example"})},
+    }
+    answers = ["Zoll", "ja", "Privat"]
+    audio = AsyncMock()
+    heard: list[str] = []
+    task: asyncio.Task[None] | None = None
+
+    async def listen(*args: Any) -> tuple[bytes, float]:
+        heard.append(answers[len(heard)])
+        return b"\x01\x00", time.time()
+
+    taken = threading.Event()
+    real_save = door_dialog.save_voice
+
+    def save_voice(*args: Any) -> str:
+        # Storage still runs when the resident takes over.
+        taken.wait(5)
+        return real_save(*args)
+
+    async def play(*args: Any) -> None:
+        if len(heard) == len(answers) and task:
+            taken.set()
+            # The goodbye: what accept, talk or the visit end do to the dialog.
+            visit.phase = phase
+            if phase != "intercom":
+                manager.dialog = None
+            task.cancel()
+            await asyncio.sleep(0)
+
+    audio.listen.side_effect = listen
+    audio.play.side_effect = play
+    speaker = MagicMock(supported_languages=["en"])
+    speaker.async_get_tts_audio = AsyncMock(return_value=("wav", b"test"))
+    with (
+        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
+        patch.object(door_dialog, "vocabulary", return_value=Identity()),
+        patch.object(door_dialog, "get_speaker", return_value=speaker),
+        patch.object(door_dialog, "open_audio") as transport,
+        patch.object(door_dialog, "Transcriber") as provider,
+        patch.object(door_dialog, "save_voice", save_voice),
+        patch(
+            "custom_components.chatassistant.call_media.media_dir",
+            return_value=tmp_path,
+        ),
+    ):
+        transport.return_value.__aenter__.return_value = audio
+        provider.return_value.async_transcribe_stream = AsyncMock(
+            side_effect=answers
+        )
+        task = hass.async_create_task(dialog.run())
+        await asyncio.gather(task, return_exceptions=True)
+        await hass.async_block_till_done()
+    sent = [
+        call.args[0]
+        for call in notifier.async_send_message.await_args_list
+        if "attachment" in call.kwargs["data"]
+    ]
+    assert sent == (["voicemail\nPrivat"] if kept else [])
+    assert visit.outcome == ("message" if kept else "visitor")
     manager.dialog = None
     await manager.unload()
 
@@ -2559,3 +2665,108 @@ async def test_listen_ws(
             ]
             await closed.wait()
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("consent", [True, False])
+async def test_visit_feed(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_access_token: str,
+    caplog: pytest.LogCaptureFixture,
+    consent: bool,
+) -> None:
+    """Admins see what the door does; the sentence only with the visitor's yes."""
+    entry = await _setup(hass, **{CONF_DOORBELL_PROFILES: [deepcopy(PROFILE)]})
+    doors = entry.runtime_data.session_manager.doorbells
+    visit = doors.visit = _visit(doors, doors.profiles[0])
+    admin = await _card(hass_ws_client, "st_feed", "Feed")
+    guest = Card(
+        await hass_ws_client(access_token=hass_read_only_access_token), "st_guest"
+    )
+    assert (
+        await guest.cmd(
+            "chatassistant/register", station_id=guest.station_id, name="Guest"
+        )
+    )["success"]
+    for card, allowed in ((admin, True), (guest, False)):
+        watch = await card.cmd(
+            "chatassistant/door_visit",
+            station_id=card.station_id,
+            action="watch",
+            event_id="event",
+        )
+        status = await card.cmd("chatassistant/door_flow", action="status")
+        assert watch["success"] is status["success"] is allowed
+        if allowed:
+            assert status["result"][0]["id"] == "front"
+    visit.show("listen")
+    visit.show("listen")
+    visit.heard("Private sentence")
+    visit.transcript_consent = consent
+    visit.heard("")
+    visit.heard("Private sentence")
+    visit.note("parcel")
+    visit.note("visitor")
+    visit.show("busy")
+    visit.stop()
+    visit.heard("Too late")
+    await admin.drain()
+    await guest.drain()
+    feed = [event for event in admin.events if "phase" in event]
+    assert [e["activity"] for e in feed] == [
+        "",
+        "listen",
+        *(["listen"] if consent else []),
+        "busy",
+        "",
+    ]
+    assert [e["transcript_consent"] for e in feed][-1] is consent
+    sentences = [e["visitor_sentence"] for e in feed if "visitor_sentence" in e]
+    assert sentences == (["Private sentence"] * 2 if consent else [])
+    assert feed[-1]["phase"] == "ended" and feed[-1]["outcome"] == "parcel"
+    assert "visitor_sentence" not in feed[-1]
+    assert not [event for event in guest.events if "phase" in event]
+    # HA's own websocket debug log shows sent frames; ours must not.
+    assert not [
+        r for r in caplog.records if "chatassistant" in r.name and "Private" in r.message
+    ]
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_visit_outcome(hass: HomeAssistant) -> None:
+    """Takeover, hang-up and error each leave a clear outcome."""
+    manager = DoorbellManager(hass, lambda *_: 0)
+    profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
+    # A classic visit has no outcome and never shows a sentence.
+    plain = DoorVisit(manager, profile, "plain")
+    plain.auto.cancel()
+    plain.deadline.cancel()
+    plain.transcript_consent = True
+    manager.visit = plain
+    plain.note("parcel")
+    plain.heard("x")
+    plain.publish()
+    assert plain.outcome == plain.visitor_sentence == ""
+    sent: list[dict[str, Any]] = []
+    plain.watchers["w"] = sent.append
+    plain.publish()
+    assert "outcome" not in sent[-1] and "activity" not in sent[-1]
+    for end, before, outcome in (
+        ("takeover", "", "visitor"),
+        ("takeover", "parcel", "parcel"),
+        ("accepted", "", "visitor"),
+        ("accepted", "message", "message"),
+        ("ended", "", "unanswered"),
+        ("ended", "visitor", "visitor"),
+    ):
+        visit = manager.visit = _visit(manager, profile)
+        visit.activity = "play"
+        if before:
+            visit.note(before)
+        if end == "takeover":
+            visit.takeover("resident")
+        else:
+            visit.stop(end)
+        assert (visit.outcome, visit.activity) == (outcome, ""), end
+    manager.visit = None
+    await manager.unload()

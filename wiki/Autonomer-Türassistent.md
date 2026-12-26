@@ -28,9 +28,11 @@ Tippe auf **Begrüßung an der Klingel abspielen**. Die Standardbegrüßung ert�
 
 ## Während eines Besuchs
 
-Im Klingelfenster steht **Gespräch läuft**. Tippe auf **Gespräch übernehmen**, um über die Klingel zu sprechen, wenn Gegensprechen verfügbar ist. Eventuell musst du den Mikrofonzugriff erlauben. Ohne Gegensprechen stoppt der Assistent, damit du selbst zur Tür gehen kannst. Eine **Kurzantwort** liest den gewählten Text vor. **Beenden** stoppt das Gespräch. Keine dieser Aktionen öffnet die Tür.
+Im Klingelfenster steht, was der Assistent gerade tut: **Assistent spricht**, **Assistent hört zu** oder **Assistent denkt nach**. Tippe auf **Gespräch übernehmen**, um über die Klingel zu sprechen, wenn Gegensprechen verfügbar ist. Eventuell musst du den Mikrofonzugriff erlauben. Ohne Gegensprechen stoppt der Assistent, damit du selbst zur Tür gehen kannst. Eine **Kurzantwort** liest den gewählten Text vor. **Beenden** stoppt das Gespräch. Keine dieser Aktionen öffnet die Tür.
 
-Zum Schluss erscheint kurz **Gespräch beendet**. Der autonome Assistent meldet der Karte derzeit keine einzelnen Sprech- oder Hörphasen, Besuchersätze oder genaueren Ergebnisse.
+Hat der Besuch dem Protokoll zugestimmt, steht darunter sein letzter Satz. Ohne Zustimmung geht der Satz gar nicht an die Karte. Er landet weder im Log noch im Ereignisbus.
+
+Zum Schluss erscheint kurz das Ergebnis: **Paket**, **Nachricht** (Nachricht bei Abwesenheit gespeichert), **Besuch** oder **Niemand hat geantwortet**. Übernimmst du das Gespräch, steht dort **Gespräch übernommen**. Ein erkanntes Paket oder eine Nachricht bleibt dabei das Ergebnis, sonst zählt der Besuch. Bricht das Gespräch ab oder scheitert es, zeigt die Karte, was bis dahin erkannt war, sonst **Niemand hat geantwortet**. Diese Anzeige sehen nur Administratoren an der angeklingelten Station.
 
 ## Antworten vom Handy
 

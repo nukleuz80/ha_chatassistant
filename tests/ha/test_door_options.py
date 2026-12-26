@@ -314,6 +314,7 @@ async def test_private_status(
         reply = await card.cmd("chatassistant/door_flow", action="status")
         assert reply["result"] == [
             {
+                "id": profile.id,
                 "name": profile.name,
                 "mode": mode,
                 # Cards from before the full list read only this single key.
