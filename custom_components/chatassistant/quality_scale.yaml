@@ -385,6 +385,9 @@ rules:
       Die Babyphone-Tests prüfen außerdem Profilauswahl, Zielgrenzen, Vorrang,
       Schwellen und Frigate bei getrennter Kamera sowie Rückmeldungen,
       Speichergrenze, Rechte, Prüfung und Zurücksetzen.
+      Für H6 prüft test_live_reconnect.py, dass Klingel- und Wiederverbindungs-
+      fristen ein Neuladen überstehen, beim Entladen ruhen und überfällige
+      Fristen gleich nach dem Einrichten enden (session/deadline.py 97 %).
       Das Artefakt ha-coverage aus CI-Lauf 50477062142 (dbbd729) belegt
       97,36 % Zeilenabdeckung (23 115 von 23 742 ausführbaren Zeilen).
       Alle damaligen 89 Module liegen einzeln über 95 %. Für door_audio.py,
