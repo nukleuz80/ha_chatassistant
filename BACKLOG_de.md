@@ -763,4 +763,4 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Fix** | Babyphone: Warnungen zu Akku und Raumklima gelten schon vor dem Versand als gesendet. Scheitert der Versand, werden sie nicht wiederholt (26.12.) | Integration | ⏳ Offen |
 | **P1 – Fix** | Babyphone am Elterngerät: Das Feld „Alarm per Mobile-App für diesen Sender“ war leer, kein Handy wählbar; die Handyliste landete in der Motiv-Auswahl (Jan 26.12.) | Karte | ✅ Erledigt `v1.1.0-rc.13` |
 | **P2 – Fix** | Babyphone am Elterngerät: Der Lautstärkeregler der Einschlafmusik wirkte nicht, seine Werte landeten im Pegelbalken des Kinderzimmers (26.12.) | Karte | ✅ Erledigt `v1.1.0-rc.13` |
-| **P2 – Fix** | Babyphone (Sender): gewählte Kamera und gewähltes Mikrofon aus den Einstellungen verwenden und einen Wechsel in der Vorschau merken. Bisher startet es immer mit den Standardgeräten des Browsers (Jan 26.12.) | Karte | ⏳ Offen |
+| **P2 – Fix** | Babyphone (Sender): gewählte Kamera und gewähltes Mikrofon aus den Einstellungen verwenden und einen Wechsel in der Vorschau merken. Bisher startet es immer mit den Standardgeräten des Browsers (Jan 26.12.) | Karte | 🔎 Im PR |
