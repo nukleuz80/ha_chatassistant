@@ -24,12 +24,14 @@ from homeassistant.loader import async_get_integration
 
 from . import (
     websocket,
+    websocket_away,
     websocket_bridge,
     websocket_messenger,
     websocket_stt,
     websocket_translation,
     websocket_xplora,
 )
+from .away_reply import AwayReply
 from .const import (
     CALL_TRANSCRIPTION_AUTO,
     CARD_URL_BASE,
@@ -107,6 +109,7 @@ def _ensure_data(hass: HomeAssistant) -> None:
     websocket_bridge.async_setup_bridge_websocket(hass)
     websocket_stt.async_setup_stt_websocket(hass)
     websocket_translation.async_setup_translation_websocket(hass)
+    websocket_away.async_setup_away_websocket(hass)
     websocket_xplora.async_setup_xplora_websocket(hass)
     hass.http.register_view(ChatAssistantRemoteSignalView(hass, manager))
     hass.http.register_view(DoorPageView(hass, manager))
@@ -250,6 +253,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
             await hass.data[DOMAIN]["messenger_hub"].async_start(options, entry=entry)
         except (HomeAssistantError, OSError, TimeoutError) as err:
             _LOGGER.warning("Messenger startup degraded; integration stays loaded: %s", err)
+        away = AwayReply(hass, manager, hub)
+        await away.async_start()
+        entry.runtime_data.away_reply = away
         bridge = FamilyBridge(hass, hub)
         await bridge.async_load()
         bridge.async_start()
@@ -321,6 +327,9 @@ async def _async_cleanup_entry_runtime(
     if runtime.weekly_review is not None:
         runtime.weekly_review.async_stop()
         runtime.weekly_review = None
+    if runtime.away_reply is not None:
+        await runtime.away_reply.async_stop()
+        runtime.away_reply = None
     if runtime.family_bridge is not None:
         runtime.family_bridge.async_stop()
         runtime.family_bridge = None

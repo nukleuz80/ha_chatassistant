@@ -83,6 +83,8 @@ def _commands() -> dict[str, frozenset[str]]:
         ),
         # chat_message is narrowed further by the state of the sending station
         (frozenset({CHAT, CALLS}), "chat_message friends/list ping_remote"),
+        # Own chat for everyone with the chat; messengers need an administrator
+        (frozenset({CHAT}), "away_reply/get away_reply/set"),
         (
             frozenset({PHONE}),
             ("phone/config phone/contacts phone/dialing phone/answered phone/hold"
@@ -209,6 +211,7 @@ EVENTS: dict[str, frozenset[str]] = {
     "friends_changed": frozenset({CALLS, CHAT}),
     "chat_message": frozenset({CALLS, CHAT}),
     "chat_e2ee_consent": frozenset({CHAT}),
+    "chat_auto_reply": frozenset({CHAT}),
     "ai_summary_ready": frozenset({CALLS, PHONE, HISTORY}),
     "transcript_suggestions": frozenset({CALLS, PHONE, HISTORY}),
     "phone_transfer": frozenset({PHONE}),

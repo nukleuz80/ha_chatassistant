@@ -310,6 +310,7 @@
     "log_video": "🎬 Video",
     "log_audio": "🎵 Audio",
     "log_file": "📎 Datei",
+    "away_reply_prefix": "Automatische Antwort:",
     "log_media_home_only": "📎 Video oder Sprachnachricht (nur im Haus abrufbar)",
     "transcript_call": "Gespräch {first} ↔ {second}",
     "transcript_phone": "Telefonat mit {name}",
@@ -1923,6 +1924,12 @@
     }
   },
   "exceptions": {
+    "away_reply_period": {
+      "message": "Der Zeitraum braucht einen Beginn vor dem Ende."
+    },
+    "away_reply_failed": {
+      "message": "Die automatische Antwort konnte nicht gesendet werden."
+    },
     "announcement_phone": {
       "message": "Wähle eindeutige, registrierte Companion-Apps aus."
     },

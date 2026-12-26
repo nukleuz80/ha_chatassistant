@@ -4891,6 +4891,105 @@ test('Wandtablet-Zuordnung schlägt den eigenen Browser vor und speichert', asyn
   assert.deepEqual([saved.browser, saved.back, Boolean(saved.station_id)], ['wall-1', false, true]);
 });
 
+for (const view of ['desktop', 'mobile']) {
+  test(`Automatische Antwort: einrichten, 🤖 in der Kopfzeile, per Tipp aus / ${view}`, async (t) => {
+    const context = await browser.createBrowserContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await openMock(page, 'light', viewports[view], '');
+    await page.$eval(card, (el) => {
+      const callWS = el._hass.callWS.bind(el._hass);
+      const fields = ['enabled', 'text', 'mode', 'start', 'end', 'contacts', 'everyone', 'groups'];
+      window.awaySaved = [];
+      window.awayState = { chat: null, people: [{ id: 'u2', name: 'Oma' }], active: [] };
+      el._hass.callWS = async (msg) => {
+        if (msg.type === 'chatassistant/away_reply/get') return structuredClone(window.awayState);
+        if (msg.type !== 'chatassistant/away_reply/set') return callWS(msg);
+        // Same rule as the backend: unknown keys are refused
+        const extra = Object.keys(msg.setting).filter((k) => !fields.includes(k));
+        if (extra.length) throw new Error(`extra keys not allowed: ${extra}`);
+        window.awaySaved.push(msg);
+        window.awayState.chat = msg.setting;
+        window.awayState.active = msg.setting.enabled ? ['chat'] : [];
+        return { setting: msg.setting };
+      };
+      el._loadAwayReply();
+    });
+    assert.equal(await page.$eval(inCard('#btnAwayActive'), (el) => el.hidden), true);
+    await page.click(inCard('#tabSettings'));
+    await page.click(inCard('[data-set-tab="device"]'));
+    await page.click(inCard('#btnAwaySettings'));
+    await page.waitForSelector('>>> .ca-away-form');
+    // Every line is a full touch target
+    const heights = await page.$$eval('>>> .ca-away-line', (lines) => lines.map((l) => l.getBoundingClientRect().height));
+    assert.ok(heights.length && heights.every((h) => h >= 44), String(heights));
+    await page.click('>>> [data-away="enabled"]');
+    await page.$eval('>>> [data-away="text"]', (el) => { el.value = 'Bin gleich zurück.'; });
+    await page.click('>>> [data-away-contact="u2"]');
+    if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/away-${view}.png` });
+    await page.click('>>> [data-act="ok"]');
+    await page.waitForFunction(() => window.awaySaved.length === 1);
+    const [saved] = await page.evaluate(() => window.awaySaved);
+    assert.deepEqual([saved.target, saved.setting.enabled, saved.setting.text, saved.setting.contacts], ['chat', true, 'Bin gleich zurück.', ['u2']]);
+    await page.waitForSelector(inCard('#btnAwayActive:not([hidden])'), { visible: true });
+    await page.click(inCard('#btnAwayActive'));
+    await page.click('>>> [data-act="ok"]');
+    await page.waitForFunction(() => window.awaySaved.length === 2);
+    assert.equal((await page.evaluate(() => window.awaySaved))[1].setting.enabled, false);
+    await page.waitForFunction((host) => document.querySelector(host).shadowRoot.getElementById('btnAwayActive').hidden, {}, card);
+  });
+}
+
+test('Automatische Antwort: fehlende und nicht geladene Kontakte bleiben gewählt', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.$eval(card, (el) => {
+    const callWS = el._hass.callWS.bind(el._hass);
+    const base = { enabled: true, text: 'Weg.', mode: 'away', everyone: false };
+    window.awaySaved = [];
+    window.awayState = {
+      chat: { ...base, contacts: ['u2', 'gone'], groups: false },
+      messengers: { telegram: { ...base, contacts: ['c1', 'g1'], groups: true } },
+      modules: ['telegram'], people: [{ id: 'u2', name: 'Oma' }], active: ['chat', 'telegram'],
+    };
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/away_reply/get') return structuredClone(window.awayState);
+      if (msg.type === 'chatassistant/messenger/chats') throw new Error('offline');
+      if (msg.type !== 'chatassistant/away_reply/set') return callWS(msg);
+      window.awaySaved.push(msg);
+      return { setting: msg.setting };
+    };
+    el._loadAwayReply();
+  });
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  const open = async (target) => {
+    await page.click(inCard('#btnAwaySettings'));
+    await page.waitForSelector('>>> .ca-dialog select');
+    await page.select('>>> .ca-dialog select', target);
+    await page.click('>>> [data-act="ok"]');
+    await page.waitForSelector('>>> .ca-away-form');
+  };
+  // Own chat: a person whose station is hidden right now stays chosen and can be removed
+  await open('chat');
+  assert.equal(await page.$eval('>>> [data-away-contact="gone"]', (el) => el.checked), true);
+  assert.match(await page.$eval('>>> .ca-away-contacts', (el) => el.textContent), /gone \(nicht gefunden\)/);
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.awaySaved.length === 1);
+  assert.deepEqual((await page.evaluate(() => window.awaySaved))[0].setting.contacts, ['u2', 'gone']);
+  // Messenger list fails: a notice, both saved contacts kept, also with groups off and on again
+  await open('telegram');
+  assert.match(await page.$eval('>>> .ca-away-contacts', (el) => el.textContent), /nicht geladen/);
+  await page.click('>>> [data-away="groups"]');
+  await page.click('>>> [data-away="groups"]');
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.awaySaved.length === 2);
+  const [, saved] = await page.evaluate(() => window.awaySaved);
+  assert.deepEqual([saved.target, saved.setting.contacts.sort(), saved.setting.groups], ['telegram', ['c1', 'g1'], true]);
+});
+
 for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
   test(`Messenger-Parität: Anruf, Ablaufzeit, einmal ansehen und Status / ${view}`, async (t) => {
     const page = await openMessengerChat(t, 'telegram', theme, viewports[view], 'parity');
