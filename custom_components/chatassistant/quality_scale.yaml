@@ -385,6 +385,11 @@ rules:
       Die Babyphone-Tests prüfen außerdem Profilauswahl, Zielgrenzen, Vorrang,
       Schwellen und Frigate bei getrennter Kamera sowie Rückmeldungen,
       Speichergrenze, Rechte, Prüfung und Zurücksetzen.
+      Für #655 prüfen test_babyphone_restart.py und test_babyphone_recovery.py
+      unlesbaren Speicher mit selbständigem Neulesen, beschädigte Speicherteile,
+      Neuladen während Lesen und Senden, Ausfallmeldungen über ein Neuladen
+      hinweg, Mitteilungen ohne lesbare Empfänger und die Stationsbindung.
+      Coverage.py erfasst dabei 99 % von babyphone.py.
       Das Artefakt ha-coverage aus CI-Lauf 50477062142 (dbbd729) belegt
       97,36 % Zeilenabdeckung (23 115 von 23 742 ausführbaren Zeilen).
       Alle damaligen 89 Module liegen einzeln über 95 %. Für door_audio.py,
