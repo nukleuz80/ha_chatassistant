@@ -31,7 +31,7 @@ test('presence changes redraw only when needed', () => {
 test('new chat messages are appended, read ticks updated in place', () => {
   const append = code.slice(code.indexOf('  _appendMessage(msg) {'), code.indexOf('  // ---- read aloud (v2.57.0) ----'));
   assert.match(append, /box\.insertAdjacentHTML\('beforeend', html\);/);
-  assert.match(code, /if \(meta\) meta\.innerHTML = `\$\{caEscape\(caMsgTime\(m\.ts, false\)\)\} <span class="read">✓✓<\/span>`;/);
+  assert.match(code, /if \(ticks\) \{\s+ticks\.classList\.add\('read'\);\s+ticks\.textContent = '✓✓';/);
 });
 
 test('the chat list keeps unchanged rows', () => {
