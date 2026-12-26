@@ -185,6 +185,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         if not manager.phone.phonebook.loaded:
             await manager.phone.phonebook.async_load()
         manager.update_config(options)
+        manager.resume_deadlines()
         await manager.call_log.async_load()
         hub.stats.configure(
             bool(options.get(CONF_MESSAGE_STATS_ENABLED, False)),

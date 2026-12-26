@@ -388,6 +388,9 @@ rules:
       Die Babyphone-Tests prüfen außerdem Profilauswahl, Zielgrenzen, Vorrang,
       Schwellen und Frigate bei getrennter Kamera sowie Rückmeldungen,
       Speichergrenze, Rechte, Prüfung und Zurücksetzen.
+      Für H6 prüft test_live_reconnect.py, dass Klingel- und Wiederverbindungs-
+      fristen ein Neuladen überstehen, beim Entladen ruhen und überfällige
+      Fristen gleich nach dem Einrichten enden (session/deadline.py 97 %).
       Für #655 prüfen test_babyphone_restart.py und test_babyphone_recovery.py
       unlesbaren Speicher mit selbständigem Neulesen, beschädigte Speicherteile,
       Neuladen während Lesen und Senden, Ausfallmeldungen über ein Neuladen
