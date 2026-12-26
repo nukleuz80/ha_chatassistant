@@ -28,7 +28,7 @@ Bild und Ton laufen direkt zwischen den Geräten. Nach Standby oder Neuladen ver
 - **Aktiv** oben rechts heißt: Kamera, Mikrofon und Geräuscherkennung laufen. Bei **Pausiert** tippe auf **Geräuscherkennung aktivieren**.
 - **Der Balken** zeigt, wie laut das Mikrofon den Raum gerade hört. Darunter stehen die Geräusche, auf die das Babyphone achtet.
 - **Das Auge** im Bild blendet nur die Vorschau aus. Die Kamera läuft für die Elterngeräte weiter.
-- **Mehrere Kameras.** Wähle die Kamera im Auswahlfeld über der Vorschau. Das Babyphone merkt sie sich für dieses Gerät, Anrufe behalten ihre eigene. Ohne eigene Auswahl nimmt es die Kamera aus **⚙️ Einstellungen → Anrufe & Ton → Mikrofon & Ton**, das Mikrofon kommt immer von dort. Ist ein Gerät nicht angeschlossen, nimmt es das Standardgerät des Browsers.
+- **Mehrere Kameras.** Wähle die Kamera im Auswahlfeld im Bild. Das Babyphone merkt sie sich für dieses Gerät, Anrufe behalten ihre eigene. Ohne eigene Auswahl nimmt es die Kamera aus **⚙️ Einstellungen → Anrufe & Ton → Mikrofon & Ton**, das Mikrofon kommt immer von dort. Ist ein Gerät nicht angeschlossen, nimmt es das Standardgerät des Browsers.
 - **Technische Details** zeigt mit einem farbigen Punkt, ob das Erkennungsmodell läuft: Grün läuft, Gelb lädt oder pausiert, Rot ist nicht verfügbar. Darunter stehen die Mikrofoneinstellungen, soweit der Browser sie verrät.
 
 ### Bild vergrößern und Foto speichern
