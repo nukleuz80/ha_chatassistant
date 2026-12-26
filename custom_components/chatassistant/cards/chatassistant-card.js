@@ -10528,6 +10528,8 @@ const CA_NIGHT_SCENES = {
   sailboat: 'Segelboot im Mondlicht',
   penguins: 'Pinguine auf der Eisscholle',
   unicorn: 'Einhorn auf der Wolke',
+  islands: 'Schwebende Trauminseln (3D)',
+  jars: 'Traumgläser (3D)',
 };
 
 const CA_NIGHT_NAMES = { stars: 'Sternenhimmel', moon: 'Mond', ...CA_NIGHT_SCENES };
@@ -35405,6 +35407,8 @@ function caEnTexts() {
     'Segelboot im Mondlicht': 'Sailboat in the moonlight',
     'Pinguine auf der Eisscholle': 'Penguins on an ice floe',
     'Einhorn auf der Wolke': 'Unicorn on a cloud',
+    'Schwebende Trauminseln (3D)': 'Floating dream islands (3D)',
+    'Traumgläser (3D)': 'Dream jars (3D)',
     'Start nach Inaktivität (s, 0 = aus)': 'Start after inactivity (s, 0 = off)',
     'Helligkeit': 'Brightness',
     'Einschlafmusik': 'Sleep music',

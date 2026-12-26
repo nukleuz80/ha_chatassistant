@@ -701,6 +701,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Fehler** | Rest dazu: Ein langes Lied oder einzelnes Video im Babyphone, das beim HA-Neustart läuft und noch nicht fertig geladen ist, kann einmal mit der alten Adresse nachladen. Geprüft: tritt nicht auf, Musik und Video enden schon beim Verbindungsabbruch; mit Test abgesichert | Karte | ✅ Erledigt `v1.1.0-beta.5` |
 | **P1 – Idee** | Babyphone: Kamerabild als Bild im Bild auf dem Bildschirmschoner (Jan 23.12.) | Karte | 📋 Geplant |
 | **P2 – Idee** | Babyphone: Steuerleiste des Bildschirmschoners schon beim Bewegen der Maus zeigen (Jan 23.12.) | Karte | ✅ Erledigt `v1.0.0-rc.33` |
+| **P2 – Babyphone** | Zwei aufwendige 3D-Bildschirmschoner: Schwebende Trauminseln und Traumgläser (Jan 26.12.) | Karte | 🔎 Im PR |
 | **P1 – Fehler** | Ungelesen-Zahl fehlt mit dem Plugin Custom Sidebar und ist nach dem Lesen am Handy zu niedrig (Jan 23.12., #562) | Karte, Messenger | ✅ Erledigt `v1.0.0-rc.32` |
 | **P1 – Fehler** | Raum-Code: Chat geht nicht, Schlüssel wird nie gesendet (#561) | Karte | ✅ Erledigt `v1.0.0-rc.32` |
 | **P1 – Doku** | Wiki DE/EN angleichen, englische Kartentexte und falsche Datenschutz-Aussagen (Raum-Code, Festnetz im Anrufbuch) korrigieren (#560) | Karte, Doku | ✅ Erledigt `v1.0.0-rc.31` |

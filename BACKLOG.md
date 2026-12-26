@@ -663,6 +663,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Bug** | Remainder: a long song or single video in the baby monitor that is playing and not fully loaded during an HA restart can request the old URL once. Checked: does not happen, music and video already end when the connection is lost; covered by a test | Card | ✅ Done `v1.1.0-beta.5` |
 | **P1 – Idea** | Baby monitor: camera picture-in-picture on the screensaver | Card | 📋 Planned |
 | **P2 – Idea** | Baby monitor: show the screensaver controls as soon as the mouse moves | Card | ✅ Done `v1.0.0-rc.33` |
+| **P2 – Baby monitor** | Two elaborate 3D screensavers: floating dream islands and dream jars | Card | 🔎 In review |
 | **P1 – Bug** | Unread number is missing with the Custom Sidebar plugin and too low after reading on the phone (#562) | Card, messengers | ✅ Done `v1.0.0-rc.32` |
 | **P1 – Bug** | Room code: chat does not work, the key is never sent (#561) | Card | ✅ Done `v1.0.0-rc.32` |
 | **P1 – Docs** | Align the German and English wiki, fix English card texts and wrong privacy statements (room code, landline calls in the call log) (#560) | Card, docs | ✅ Done `v1.0.0-rc.31` |

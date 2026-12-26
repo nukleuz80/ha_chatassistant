@@ -645,6 +645,7 @@ async def test_local_classifier_files(hass: HomeAssistant, hass_client: Any) -> 
     for name in (
         "classifier.js",
         "scenes.mjs",
+        "dreams.mjs",
         "songs.mjs",
         "pcm.js",
         "audio_bundle.mjs",
