@@ -3135,6 +3135,14 @@ class Babyphones:
             if session.server
             else session.targets.intersection(opts["targets"])
         )
+        pushing = bool(self._phone_choices.get(source)) or any(
+            opts.get(k) for k in ("phones", "echo", "watch")
+        )
+        duty = self.night.on_duty() if profile == "baby" and pushing else None
+        if duty is not None:
+            # Before the first await: "go" counts from the first moment
+            self.night.hold(source, trigger)
+        held = {key for key in recipients if duty and self._held(key, duty)}
         for key in recipients:
             self.send(
                 session,
@@ -3146,11 +3154,78 @@ class Babyphones:
                 token=session.token,
                 trigger=trigger,
                 live=session.ready,
+                held=key in held,
             )
-        if not self._phone_choices.get(source) and not any(
-            opts.get(k) for k in ("phones", "echo", "watch")
-        ):
+        if not pushing:
             return
+        message, data = await self._compose(source, session, profile, trigger)
+        if self.sessions.get(source) is not session:
+            return
+        strings = await async_get_translations(
+            hass, hass.config.language, "common", [DOMAIN]
+        )
+        actions = (
+            [
+                {
+                    "action": f"{PUSH_PREFIX}{choice}_{alert_id}",
+                    "title": strings[f"component.{DOMAIN}.common.babyphone_{choice}"],
+                }
+                for choice in ("yes", "no")
+            ]
+            if alert_id
+            else []
+        )
+        if duty is not None:
+            # The parent on duty first; the phone did not take it: everybody
+            if await self._deliver(
+                source, session, recipients, opts, message, data, actions, only=duty
+            ) or not self.night.waiting(source):
+                return
+            # Loud first, then nothing waits: the cards never go blank
+            self._wake(source, session, held, trigger)
+            self.night.drop(source)
+        await self._deliver(source, session, recipients, opts, message, data, actions)
+
+    def _held(self, key: str, duty: str) -> bool:
+        """Only a card that clearly belongs to somebody off duty stays silent.
+
+        Clearly: its account is the account of exactly one person. Shared
+        devices with an account of their own ring at once: in doubt loud.
+        """
+        station = self.manager.get_station(key)
+        if not station or station.is_remote or not station.user_id:
+            return False
+        user = station.user_id
+        people = self.manager.hass.states.async_all("person")
+        return user != duty and (
+            sum(state.attributes.get("user_id") == user for state in people) == 1
+        )
+
+    def _wake(
+        self, source: str, session: Monitor, keys: set[str], trigger: str
+    ) -> None:
+        """The silent alarm on these cards becomes loud."""
+        for key in keys:
+            self.send(
+                session,
+                key,
+                "alert",
+                profile="baby",
+                alert_id=None,
+                source=source,
+                token=session.token,
+                trigger=trigger,
+                live=session.ready,
+                held=False,
+                escalated=True,
+            )
+
+    async def _compose(
+        self, source: str, session: Monitor, profile: str, trigger: str
+    ) -> tuple[str, dict[str, Any]]:
+        """Push text and data of an alarm, with the link to the live view."""
+        hass = self.manager.hass
+        opts = session.settings(profile)
         strings = await async_get_translations(
             hass, hass.config.language, "common", [DOMAIN]
         )
@@ -3177,30 +3252,10 @@ class Babyphones:
                 path = CARD_DASHBOARD_PATH
             link = f"{path}?ca_babyphone={session.link}"
             data.update(url=link, clickAction=link)
-        if self.sessions.get(source) is not session:
-            return
-        actions = (
-            [
-                {
-                    "action": f"{PUSH_PREFIX}{choice}_{alert_id}",
-                    "title": strings[f"component.{DOMAIN}.common.babyphone_{choice}"],
-                }
-                for choice in ("yes", "no")
-            ]
-            if alert_id
-            else []
-        )
-        duty = self.night.on_duty() if profile == "baby" else None
-        # The parent on duty first; nobody took it: everybody at once
-        if duty is not None and await self._deliver(
-            source, session, recipients, opts, message, data, actions, only=duty
-        ):
-            self.night.hold(source, message, data)
-            return
-        await self._deliver(source, session, recipients, opts, message, data, actions)
+        return message, data
 
-    async def _escalate(self, source: str, message: str, data: dict[str, Any]) -> bool:
-        """Nobody confirmed the alarm in time: it goes to everybody."""
+    async def _escalate(self, source: str, trigger: str) -> bool:
+        """Nobody confirmed the alarm in time: it goes to everybody, loud."""
         if (session := self._current(source)) is None:
             _LOGGER.warning("Night shift alarm without its monitor")
             return False
@@ -3210,6 +3265,8 @@ class Babyphones:
             if session.server
             else session.targets.intersection(opts["targets"])
         )
+        self._wake(source, session, recipients, trigger)
+        message, data = await self._compose(source, session, "baby", trigger)
         return await self._deliver(source, session, recipients, opts, message, data)
 
     async def _deliver(

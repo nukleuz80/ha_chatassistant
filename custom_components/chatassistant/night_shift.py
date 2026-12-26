@@ -1,8 +1,10 @@
 """Night shift: the parent on duty gets the cry alarm first (stage 1).
 
 Off until somebody takes the shift. While one is on duty, a cry alarm goes
-to that parent's phones only. Unless somebody confirms within the grace
-period, the same alarm goes to everybody. In doubt everybody is woken: when
+to that parent's phones only; cards of the other parents get it silently.
+Unless somebody confirms within the grace period, the same alarm goes to
+everybody, loud. The deadline exists before the first push is sent, so a
+confirmation counts from the first moment. In doubt everybody is woken: when
 the phone on duty does not take the alarm, when the shift is older than
 DUTY_MAX_S, and when the saved state cannot be read after a restart.
 Warnings about the monitor itself (offline, battery, room climate) never
@@ -36,8 +38,8 @@ GRACE_S = 120
 # A forgotten shift must not hold back alarms the next night.
 DUTY_MAX_S = 14 * 3600
 
-# (source, message, push data) -> True if a provider took the alarm
-Escalate = Callable[[str, str, dict[str, Any]], Awaitable[bool]]
+# (source, trigger) -> True if a provider took the alarm
+Escalate = Callable[[str, str], Awaitable[bool]]
 
 
 def _now() -> float:
@@ -59,7 +61,7 @@ class NightShift:
             hass, STORE_VERSION, STORE_KEY, private=True, atomic_writes=True
         )
         self._duty: dict[str, Any] | None = None
-        # source -> {"due", "message", "data", "extended"}
+        # source -> {"due", "trigger", "extended"}
         self._pending: dict[str, dict[str, Any]] = {}
         self._timers: dict[str, CALLBACK_TYPE] = {}
         self._running = False
@@ -102,13 +104,11 @@ class NightShift:
                 isinstance(source, str)
                 and isinstance(entry, dict)
                 and _number(entry.get("due"))
-                and isinstance(entry.get("message"), str)
-                and isinstance(entry.get("data"), dict)
+                and isinstance(entry.get("trigger"), str)
             ):
                 self._pending[source] = {
                     "due": float(entry["due"]),
-                    "message": entry["message"],
-                    "data": entry["data"],
+                    "trigger": entry["trigger"],
                     "extended": bool(entry.get("extended")),
                 }
             else:
@@ -175,8 +175,8 @@ class NightShift:
         return True
 
     # ----------------------------------------------------------- alarms
-    def hold(self, source: str, message: str, data: dict[str, Any]) -> None:
-        """The phone on duty took the alarm: everybody follows unless confirmed.
+    def hold(self, source: str, trigger: str) -> None:
+        """Before the push to the phone on duty: everybody follows unless confirmed.
 
         A repeated alarm keeps the first deadline.
         """
@@ -184,12 +184,24 @@ class NightShift:
             return
         self._pending[source] = {
             "due": _now() + GRACE_S,
-            "message": message,
-            "data": data,
+            "trigger": trigger,
             "extended": False,
         }
         self._save()
         self._schedule(source)
+
+    def drop(self, source: str) -> bool:
+        """The phone on duty did not take it: True if it still waited.
+
+        The caller then wakes everybody at once; False means somebody
+        confirmed in the meantime.
+        """
+        if source not in self._pending:
+            return False
+        self._cancel(source)
+        del self._pending[source]
+        self._save()
+        return True
 
     def waiting(self, source: str) -> bool:
         """An alarm of this monitor waits for a confirmation."""
@@ -260,7 +272,7 @@ class NightShift:
     async def _send(self, source: str, entry: dict[str, Any]) -> None:
         # Kept until sent: a restart in between sends it once more rather than never.
         try:
-            await self._escalate(source, entry["message"], entry["data"])
+            await self._escalate(source, entry["trigger"])
         except Exception as err:  # noqa: BLE001 - providers fail on their own
             _LOGGER.warning("Night shift alarm failed (%s)", type(err).__name__)
         finally:
