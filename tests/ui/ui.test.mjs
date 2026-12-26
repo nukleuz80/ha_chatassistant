@@ -2406,6 +2406,131 @@ async function openComparedChat(t) {
   return { page, press, wait, open, checked, refresh };
 }
 
+test('Sicherheitsnummer: ohne aktuelle Schlüssel bleibt kein Haken stehen', async (t) => {
+  const { page, press, wait, checked, refresh } = await openComparedChat(t);
+  await page.evaluate(() => window.uiMock.addPeerDevice());
+  await press('#btnSafety');
+  await wait('.ca-safety em');
+  await press('[data-key="0"]');
+  await press('.ca-dialog [data-act="ok"]');
+  await refresh();
+  await press('#btnSafety');
+  await wait('.ca-safety input');
+  assert.deepEqual(await checked(), [true, false]);
+  // The compared device is gone, only the other one can be reached.
+  await page.$eval(card, async (el) => {
+    const { _signaling: signaling } = el;
+    const { keys } = await signaling.getChatKeys(el._chatTarget().id);
+    signaling.getChatKeys = async () => ({ keys: { ui_demo_new: keys.ui_demo_new } });
+    await el._refreshChatKeys(el._chatTarget());
+  });
+  await page.waitForFunction((host) => {
+    const boxes = [...document.querySelector(host).shadowRoot.querySelectorAll('.ca-safety input')];
+    return boxes.length === 1 && !boxes[0].checked;
+  }, {}, card);
+  // The keys cannot be read any more while the dialog is open.
+  await page.$eval(card, (el) => { el._signaling.getChatKeys = async () => { throw new Error('offline'); }; });
+  await page.waitForSelector(inCard('.ca-safety'), { hidden: true, timeout: 24000 });
+});
+
+test('Sicherheitsnummer: nach dem Vergleich bleibt die Sperre auch ohne Browserspeicher', async (t) => {
+  const { page } = await openComparedChat(t);
+  const result = await page.$eval(card, async (el) => {
+    const target = el._chatTarget();
+    const signaling = el._signaling;
+    const { keys } = await signaling.getChatKeys(target.id);
+    const extra = await new CaChatE2ee('extra').publicKey();
+    signaling.getChatKeys = async () => ({ keys: { ...keys, extra }, own_keys: {} });
+    Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('Access denied', 'SecurityError'); } });
+    let sent = 0;
+    signaling.sendChatMessage = async () => { sent += 1; };
+    const failed = await el._deliverChatPayload({ text: 'Demo' }, target).then(() => false, () => true);
+    return { failed, sent, blocked: el._chatCrypto.state(target.contact).blocked };
+  });
+  assert.deepEqual(result, { failed: true, sent: 0, blocked: true });
+});
+
+async function openRoomChat(t) {
+  const helpers = await openComparedChat(t);
+  await helpers.page.$eval(card, async (el) => {
+    el._closeDirectChat();
+    const keys = {};
+    for (const id of ['a', 'b']) keys[id] = await new CaChatE2ee(id).publicKey();
+    window.packets = [];
+    el._friendList = ['a', 'b'].map((id) => ({ kind: 'room', friend_id: id, room_id: id, name: id }));
+    RoomSignalingClient.prototype.connect = function connect() {
+      this._partnerPeerId = 'partner';
+      this.sendSignal = (type, payload) => { if (type === 'CHAT') window.packets.push({ room: this._roomId, payload }); };
+      window.receive = (type, payload) => this._handleMessage({ src: 'partner', type, payload });
+      window.receive('PING');
+      window.receive('CHATKEY', { public_key: keys[this._roomId] });
+    };
+    window.roomKeys = keys;
+    el._connectRoomFriend('a');
+    await el._openDirectChat('room_partner', 'A', true);
+  });
+  return helpers;
+}
+
+test('Sicherheitsnummer: Raum-Partner kommt ohne aktuellen Schlüssel zurück', async (t) => {
+  const { page, press, wait, checked } = await openRoomChat(t);
+  await press('#btnSafety');
+  await wait('.ca-safety input');
+  await press('.ca-safety input');
+  await page.evaluate(() => window.receive('LEAVE'));
+  await page.waitForSelector(inCard('.ca-safety'), { hidden: true });
+  await page.evaluate(() => window.receive('PING'));
+  await press('#btnSafety');
+  await page.waitForFunction((host) => document.querySelector(host).shadowRoot.textContent.includes('gerade nicht abrufbar'), {}, card);
+  assert.equal(await page.$(inCard('.ca-safety')), null);
+  await page.evaluate(() => window.receive('CHATKEY', { public_key: window.roomKeys.a }));
+  await press('#btnSafety');
+  await wait('.ca-safety input');
+  assert.deepEqual(await checked(), [true]);
+  // Another key while the dialog is open: drawn again without the mark.
+  await page.evaluate(() => window.receive('CHATKEY', { public_key: window.roomKeys.b }));
+  await wait('.ca-safety em');
+  assert.deepEqual(await checked(), [false]);
+});
+
+test('Sicherheitsnummer: Raumwechsel während des Verschlüsselns schickt nichts an den neuen Partner', async (t) => {
+  const { page } = await openRoomChat(t);
+  const result = await page.$eval(card, async (el) => {
+    const crypto = el._chatCrypto;
+    const outcome = [];
+    for (const [step, send] of [
+      ['encryptBlob', () => el._sendChatMedia(new Blob(['A'], { type: 'audio/ogg' }))],
+      ['seal', () => el._sendChatMessage('Nur für A')],
+    ]) {
+      const original = crypto[step].bind(crypto);
+      let go;
+      const started = new Promise((ready) => {
+        crypto[step] = async (...args) => {
+          const data = await original(...args);
+          ready();
+          await new Promise((resolve) => { go = resolve; });
+          return data;
+        };
+      });
+      const sending = send();
+      await started;
+      el._closeDirectChat();
+      el._connectRoomFriend('b');
+      go();
+      await sending;
+      await new Promise((resolve) => { setTimeout(resolve, 50); });
+      delete crypto[step];
+      const messages = el._chat._threadMessages('room_partner');
+      outcome.push([window.packets.length, messages.at(-1).failed, el._chatCrypto.trust.entry('room:a').known.size]);
+      el._connectRoomFriend('a');
+      await el._openDirectChat('room_partner', 'A', true);
+    }
+    await el._deliverChatPayload({ text: 'Wieder da' }, el._chatTarget());
+    return { outcome, sent: window.packets.map(({ room }) => room) };
+  });
+  assert.deepEqual(result, { outcome: [[0, true, 1], [0, true, 1]], sent: ['a'] });
+});
+
 test('Sicherheitsnummer: Haken fällt mit einem neuen eigenen Schlüssel weg', async (t) => {
   const { page, press, wait, open, checked } = await openComparedChat(t);
   await press('#btnSafety');

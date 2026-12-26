@@ -1099,14 +1099,14 @@ class CaKeyTrust {
   // Read every time: another tab of this device may have changed it.
   _load() {
     if (this.unsaved) return;
-    const raw = safeGetStorage(this._storageKey, '[]');
+    // Nothing stored means deleted. Without access or with damaged data what
+    // this page knows stays valid: a failed read must never open a lock.
     try {
+      const raw = window.localStorage.getItem(this._storageKey) || '[]';
       this._contacts = new Map(JSON.parse(raw).map(([id, known, own, mine, compared, guarded]) => [String(id), {
         known: new Set(known), own: new Set(own), mine: String(mine), compared: new Set(compared), guarded: guarded === 1,
       }]));
-    } catch (_err) {
-      this._contacts = new Map();
-    }
+    } catch (_err) { /* keep the state in memory */ }
   }
 
   _save() {
@@ -3062,6 +3062,7 @@ class RoomSignalingClient {
             this.sendPublicKey();
             if (this._partnerSeenAt && Date.now() - this._partnerSeenAt > 50000) {
               this._partnerSeenAt = 0;
+              this._partnerPublicKey = null;
               this._onEvent({ event_type: 'room_partner_offline', roomId: this._roomId });
             }
           }
@@ -3131,6 +3132,7 @@ class RoomSignalingClient {
       // EXPIRE: the server could not deliver to the partner; LEAVE: it left
       if (this._partnerSeenAt !== 0 || msg.type === 'LEAVE') {
         this._partnerSeenAt = 0;
+        this._partnerPublicKey = null; // may come back with another device
         this._onEvent({ event_type: 'room_partner_offline', roomId: this._roomId });
       }
       return;
@@ -15760,9 +15762,12 @@ class ChatAssistantCard extends HTMLElement {
 
   _onRoomSignalingEvent(event) {
     switch (event.event_type) {
-      case 'room_chat_key':
+      case 'room_chat_key': {
+        const target = this._chatTarget();
+        if (target?.room && !this._isConference && this._chatCrypto) this._refreshChatKeys(target).catch(() => {});
         if (!this._call) this._updateView();
         break;
+      }
 
       case 'room_connected':
         if (!this._call) this._updateView();
@@ -15794,6 +15799,7 @@ class ChatAssistantCard extends HTMLElement {
         }
         if (!this._roomPartnerOnline) break;
         this._roomPartnerOnline = false;
+        this._renderKeyNotice();
         if (!this._call) this._updateView();
         break;
 
@@ -19030,10 +19036,12 @@ class ChatAssistantCard extends HTMLElement {
     return `<button class="circle-btn chat-btn" id="btnChatToggle" title="${label}" aria-label="${label}"><ha-icon icon="mdi:chat-outline"></ha-icon>${n ? `<span class="chat-badge" aria-hidden="true">${n > 9 ? '9+' : n}</span>` : ''}</button>`;
   }
 
+  /** `contact` names the partner for good, `id` is the same for every room. */
   _chatTarget() {
-    if (this._isConference) return { id: 'all', name: caT('Hauskonferenz'), room: false, direct: false };
+    if (this._isConference) return { id: 'all', contact: 'all', name: caT('Hauskonferenz'), room: false, direct: false };
     if (this._call) {
       return {
+        contact: this._chatContact({ id: this._call.peerId, room: this._call.is_room }),
         id: this._call.peerId,
         name: this._call.peerName || caT('Partner'),
         room: Boolean(this._call.is_room),
@@ -19053,7 +19061,10 @@ class ChatAssistantCard extends HTMLElement {
       this._isTileExpanded = true;
       this._tileCollapsedInCall = false;
     }
-    this._directChat = { id: String(targetId), name: targetName || caT('Chat'), room: Boolean(room), direct: true };
+    this._directChat = {
+      id: String(targetId), contact: this._chatContact({ id: targetId, room }),
+      name: targetName || caT('Chat'), room: Boolean(room), direct: true,
+    };
     this._chat.activate(this._directChat.id);
     this._isChatOpen = true;
     this._chatUnread = this._chat.unreadTotal();
@@ -19356,7 +19367,7 @@ class ChatAssistantCard extends HTMLElement {
   // Room calls send the file through the relay (small), everything else
   // uploads it to Home Assistant and only sends the id.
   async _previewChatFile(target, file, image) {
-    if (!target || this._chatTarget()?.id !== target.id) return;
+    if (!target || this._chatTarget()?.contact !== target.contact) return;
     // Inline JPEG data URLs use the ASCII length cap in remote_payload.py.
     const size = image ? image.length : file.size;
     const limit = image ? 3 * 1024 * 1024 : this._callMediaLimit();
@@ -19365,7 +19376,7 @@ class ChatAssistantCard extends HTMLElement {
       confirmText: size > limit ? caT('Schließen') : caT('Senden'),
       cancelText: size > limit ? '' : caT('Abbrechen'),
     });
-    if (!ok || size > limit || this._chatTarget()?.id !== target.id) return;
+    if (!ok || size > limit || this._chatTarget()?.contact !== target.contact) return;
     if (image) this._sendChatMessage(null, image, file ? {} : { via: 'camera' });
     else this._sendChatMedia(file);
   }
@@ -19415,12 +19426,13 @@ class ChatAssistantCard extends HTMLElement {
       }
       if (target.room) {
         const data = await caBlobToBase64(upload);
-        return this._deliverChatPayload({
+        await this._deliverChatPayload({
           text: null,
           image: null,
           media: { ...deliveredMedia, data },
           ...meta,
         }, target, encryptionSession.contentKey);
+        return;
       }
       if (!this._signaling) throw new Error('offline');
       const up = await this._signaling.uploadCallMedia(
@@ -19450,7 +19462,15 @@ class ChatAssistantCard extends HTMLElement {
     return target.room ? `room:${this._roomClient?._roomId || ''}` : String(target.id);
   }
 
+  /** Still the partner this was meant for? A room may have been changed. */
+  _assertChatPartner(target) {
+    if (this._chatContact(target) !== target.contact) {
+      throw new Error(caT('Der Raum wurde inzwischen gewechselt. Die Nachricht wurde nicht gesendet.'));
+    }
+  }
+
   async _chatKeys(target) {
+    this._assertChatPartner(target);
     if (target.room) {
       if (!this._roomClient || !this._roomClient._partnerPublicKey) {
         throw new Error(caT('Der sichere Schlüssel des Raum-Partners ist noch nicht verfügbar.'));
@@ -19464,17 +19484,18 @@ class ChatAssistantCard extends HTMLElement {
 
   async _prepareDirectChat(target, contentKey = null) {
     if (!this._chatCrypto) throw new Error(caT('Ende-zu-Ende-Verschlüsselung ist noch nicht bereit.'));
-    const contact = this._chatContact(target);
+    const { contact } = target;
     const check = this._chatCrypto.nextCheck();
     const { keys, own } = await this._chatKeys(target);
     const state = await this._chatCrypto.checkKeys(contact, keys, own, check);
     this._renderKeyNotice();
-    this._assertChatKeys(contact, state);
-    return { ...await this._chatCrypto.prepare({ ...keys, ...own }, contentKey), contact, state };
+    this._assertChatKeys(target, state);
+    return { ...await this._chatCrypto.prepare({ ...keys, ...own }, contentKey), state };
   }
 
-  _assertChatKeys(contact, state) {
-    if (!this._chatCrypto.maySend(contact, state)) {
+  _assertChatKeys(target, state) {
+    this._assertChatPartner(target);
+    if (!this._chatCrypto.maySend(target.contact, state)) {
       throw new Error(caT('Neuer Schlüssel: Erst bestätigen, dann wird wieder gesendet.'));
     }
   }
@@ -19484,7 +19505,7 @@ class ChatAssistantCard extends HTMLElement {
    * Returns the newest result, which may come from a later request.
    */
   async _refreshChatKeys(target) {
-    const contact = this._chatContact(target);
+    const { contact } = target;
     const check = this._chatCrypto.nextCheck();
     const { keys, own } = await this._chatKeys(target);
     await this._chatCrypto.checkKeys(contact, keys, own, check);
@@ -19495,7 +19516,7 @@ class ChatAssistantCard extends HTMLElement {
   /** A message came from a key that was never offered for this contact. */
   async _checkSenderKey(target, sender) {
     try {
-      const contact = this._chatContact(target);
+      const { contact } = target;
       const digits = await CaKeyTrust.digits(sender);
       if (this._chatCrypto.trust.entry(contact)?.known.has(digits)) return;
       this._chatCrypto.noteSender(contact, digits);
@@ -19508,7 +19529,7 @@ class ChatAssistantCard extends HTMLElement {
 
   _keyNoticeHtml() {
     const target = this._chatTarget();
-    const state = target && !this._isConference && this._chatCrypto?.state(this._chatContact(target));
+    const state = target && !this._isConference && this._chatCrypto?.state(target.contact);
     if (!state || (!state.changed && !state.changedOwn)) return '';
     const text = state.changed
       ? caT('{0} nutzt einen neuen Schlüssel, zum Beispiel mit einem neuen Gerät.', target.name)
@@ -19533,14 +19554,14 @@ class ChatAssistantCard extends HTMLElement {
   async _showSafetyNumber() {
     const target = this._chatTarget();
     if (!target || this._isConference || !this._chatCrypto) return;
-    const contact = this._chatContact(target);
+    const { contact } = target;
     try {
-      // Opens again when a key turns up that the dialog did not show.
+      // Opens again whenever something it shows has changed.
       for (let again = false; ;) {
         // Never an older number: without the current keys it proves nothing.
-        const reachable = !target.room || this._roomPartnerOnline;
-        const state = reachable ? await this._refreshChatKeys(target).catch(() => null) : null;
-        if (!state?.partners.length) {
+        const state = this._safetyReachable(target) ? await this._refreshChatKeys(target).catch(() => null) : null;
+        // Only a key the partner offers can be shown on the other side.
+        if (!state?.partners.length || !this._safetyReachable(target)) {
           caToast(this.shadowRoot, caT('Die Sicherheitsnummer mit {0} ist gerade nicht abrufbar. Versuch es, wenn ihr beide online seid.', target.name), 'info', 6000);
           return;
         }
@@ -19553,7 +19574,11 @@ class ChatAssistantCard extends HTMLElement {
     await this._refreshChatKeys(target).catch(() => {});
   }
 
-  /** One round of the dialog for exactly these keys; true asks for another. */
+  _safetyReachable(target) {
+    return !target.room || Boolean(this._roomPartnerOnline && this._chatContact(target) === target.contact);
+  }
+
+  /** One round of the dialog for exactly this state; true asks for another. */
   async _safetyDialog(target, contact, state, again) {
     const content = document.createElement('div');
     content.className = 'ca-safety';
@@ -19580,19 +19605,24 @@ class ChatAssistantCard extends HTMLElement {
     if (!changed) {
       boxes.forEach((box) => {
         box.onchange = () => {
+          // Counts only if what is on the screen is still true.
+          if (this._safetyDialogCheck()) return;
           trust.setCompared(contact, state, compared());
+          shown = print();
           warnUnsaved();
         };
       });
     }
-    const shown = [state.mine, ...state.partners, ...state.own].map((key) => key.digits || key);
+    // Everything the dialog shows. Any difference draws it again from scratch.
+    const print = (now = this._chatCrypto.state(contact)) => JSON.stringify([now?.mine, now?.partners, now?.own]);
+    let shown = print(state);
     let outdated = false;
-    this._safetyDialogCheck = () => {
-      const now = this._chatCrypto.state(contact);
-      const listed = now && [now.mine, ...now.partners, ...now.own].every((key) => shown.includes(key.digits || key));
-      if (outdated || !content.isConnected || (listed && (!target.room || this._roomPartnerOnline))) return;
-      outdated = true;
-      content.closest('.ca-dialog-backdrop')?.click();
+    this._safetyDialogCheck = (failed = false) => {
+      if (!outdated && (failed || print() !== shown || !this._safetyReachable(target))) {
+        outdated = true;
+        content.closest('.ca-dialog-backdrop')?.click();
+      }
+      return outdated;
     };
     const opened = performance.now();
     const dialog = caDialog(this.shadowRoot, {
@@ -19608,12 +19638,18 @@ class ChatAssistantCard extends HTMLElement {
     });
     this._safetyDialogCheck(); // a key may have come in since the answer
     const timer = setInterval(() => {
-      if (content.isConnected) this._refreshChatKeys(target).catch(() => {});
-      else clearInterval(timer);
+      if (!content.isConnected) {
+        clearInterval(timer);
+        return;
+      }
+      const { _safetyDialogCheck: check } = this;
+      this._refreshChatKeys(target).catch(() => {
+        if (content.isConnected && this._safetyDialogCheck === check) check(true);
+      });
     }, 10000);
     const ok = await dialog;
     clearInterval(timer);
-    if (outdated) return true;
+    if (outdated || (ok && changed && this._safetyDialogCheck())) return true;
     if (ok && changed) {
       // The dialog has just been replaced under the finger: ask once more.
       if (again && performance.now() - opened < 700) return true;
@@ -19676,7 +19712,7 @@ class ChatAssistantCard extends HTMLElement {
         ? { ...payload, media: { ...payload.media, data: undefined } }
         : payload;
       const encrypted = await this._chatCrypto.seal(session, sealedPayload);
-      this._assertChatKeys(session.contact, session.state);
+      this._assertChatKeys(target, session.state);
       if (target.room) {
         this._roomClient.sendSignal('CHAT', {
           encrypted,
@@ -19751,6 +19787,7 @@ class ChatAssistantCard extends HTMLElement {
     const threadId = direct
       ? String(event.sender_id || 'room_partner')
       : (this._isConference ? 'all' : (this._call ? this._call.peerId : String(event.sender_id || 'room_partner')));
+    const contact = this._chatContact({ id: event.sender_id, room: event.sender_id === 'room_partner' });
     const station = (this._stations || []).find((item) => item.station_id === event.sender_id);
     const senderName = event.sender_name
       || (station && station.name)
@@ -19772,7 +19809,7 @@ class ChatAssistantCard extends HTMLElement {
         contentKey = opened.contentKey;
         sealed = opened.payload;
         const room = event.sender_id === 'room_partner';
-        void this._checkSenderKey({ id: event.sender_id, room }, event.encrypted.sender_public);
+        void this._checkSenderKey({ id: event.sender_id, room, contact }, event.encrypted.sender_public);
         text = opened.payload.text || null;
         image = opened.payload.image || null;
         media = opened.payload.media
@@ -19950,7 +19987,7 @@ class ChatAssistantCard extends HTMLElement {
       caToast(this.shadowRoot, caT('Dieser Browser kann keine Sprachnachrichten aufnehmen.'), 'error');
       return;
     }
-    const targetId = this._chatTarget()?.id;
+    const contact = this._chatTarget()?.contact;
     let stream;
     try {
       stream = await caCapture({ audio: true });
@@ -19958,7 +19995,7 @@ class ChatAssistantCard extends HTMLElement {
       caToast(this.shadowRoot, caT('Kein Zugriff aufs Mikrofon.'), 'error');
       return;
     }
-    if (this._callRec || this._chatTarget()?.id !== targetId) {
+    if (this._callRec || this._chatTarget()?.contact !== contact) {
       stream.getTracks().forEach((track) => track.stop());
       return;
     }
@@ -19979,7 +20016,7 @@ class ChatAssistantCard extends HTMLElement {
       this._sendChatActivity('idle');
       this._swapVoiceBtn();
       const duration = (performance.now() - rec.start) / 1000;
-      if (rec.cancel || this._chatTarget()?.id !== targetId || duration < 0.8 || !rec.chunks.length) return;
+      if (rec.cancel || this._chatTarget()?.contact !== contact || duration < 0.8 || !rec.chunks.length) return;
       const mime = (recorder.mimeType || type || 'audio/webm').split(';')[0];
       this._sendChatMedia(new Blob(rec.chunks, { type: mime }), { voice: true, duration: Math.round(duration * 10) / 10 });
     };
@@ -37222,6 +37259,7 @@ function caEnTexts() {
     'Der sichere Schlüssel des Raum-Partners ist noch nicht verfügbar.': 'The room partner\'s secure key is not available yet.',
     'Chat-Verbindung ist nicht bereit.': 'Chat connection is not ready.',
     'Verschlüsselungsmodul fehlt.': 'Encryption module missing.',
+    'Der Raum wurde inzwischen gewechselt. Die Nachricht wurde nicht gesendet.': 'The room has been changed in the meantime. The message was not sent.',
     'Neuer Schlüssel: Erst bestätigen, dann wird wieder gesendet.': 'New key: confirm it first, then sending resumes.',
     '{0} nutzt einen neuen Schlüssel, zum Beispiel mit einem neuen Gerät.': '{0} is using a new key, for example with a new device.',
     'Ein neues Gerät deines Kontos kann hier mitlesen.': 'A new device of your account can read along here.',

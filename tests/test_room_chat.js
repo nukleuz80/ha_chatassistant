@@ -124,7 +124,7 @@ function makeCard(broker, { role, station, name }) {
     _roomId: "demo-room",
     _roomName: "",
     _roomClient: null,
-    _directChat: { id: "room_partner", name: "Partner", room: true, direct: true },
+    _directChat: { id: "room_partner", contact: "room:demo-room", name: "Partner", room: true, direct: true },
     _chatCrypto: new context.card.CaChatE2ee(station),
     _chat: null,
     _chatReply: null,
@@ -259,7 +259,7 @@ test("a partner who returns with a new key can be written to again", async () =>
   const oldKey = a.card._roomClient._partnerPublicKey.x;
   b.card._roomClient.disconnect();
   const again = makeCard(broker, { role: "2", station: "station_c", name: "Neues Handy" });
-  await until(() => a.card._roomClient._partnerPublicKey.x !== oldKey, "new key at a");
+  await until(() => (a.card._roomClient._partnerPublicKey?.x ?? oldKey) !== oldKey, "new key at a");
   a.card._sendChatMessage("Wieder da?");
   await until(() => again.messages().length === 1, "text at the new device");
   assert.equal(again.messages()[0].text, "Wieder da?");
@@ -280,6 +280,6 @@ test("the room chat does not claim to be saved on Home Assistant", () => {
   const html = () => card._chatDrawerHtml({ title: "Partner", standalone: true });
   assert.match(html(), /Ende-zu-Ende verschlüsselt, nicht gespeichert/);
   assert.doesNotMatch(html(), /Auf Home Assistant gespeichert/);
-  card._directChat = { id: "station_b", name: "Handy", room: false, direct: true };
+  card._directChat = { id: "station_b", contact: "station_b", name: "Handy", room: false, direct: true };
   assert.match(html(), /Auf Home Assistant gespeichert/);
 });

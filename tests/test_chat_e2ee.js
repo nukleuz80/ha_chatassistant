@@ -27,6 +27,7 @@ function makeCrypto() {
     crypto: crypto.webcrypto,
     safeGetStorage: (_key, fallback = "") => store.get(_key) ?? fallback,
     safeSetStorage: (key, value) => store.set(key, value),
+    window: { localStorage: { getItem: (key) => store.get(key) ?? null } },
     caT: (text, ...args) => text.replace(/\{(\d+)\}/g, (m, i) => String(args[i] ?? m)),
   };
   vm.createContext(context);
@@ -254,6 +255,23 @@ test("a full browser storage neither opens nor jams the lock", async () => {
   me.trust.setCompared("f", state, all(state));
   assert.equal(me.trust.unsaved, false);
   assert.equal(ticks(await new CaChatE2ee("me", "account").checkKeys("f", { friend, tablet }, {})), "11");
+});
+
+test("a comparison stays valid when the storage can no longer be read", async () => {
+  const CaChatE2ee = makeCrypto();
+  const { store } = CaChatE2ee;
+  const [friend, stranger] = [await new CaChatE2ee("f").publicKey(), await new CaChatE2ee("s").publicKey()];
+  const me = new CaChatE2ee("me");
+  const state = await me.checkKeys("f", { friend }, {});
+  me.trust.setCompared("f", state, all(state));
+  const { get } = store;
+  for (const read of [() => { throw new Error("denied"); }, () => "{", () => "[1]"]) {
+    store.get = read;
+    assert.equal(ticks(await me.checkKeys("f", { friend }, {})), "1");
+    assert.equal(flags(await me.checkKeys("f", { friend, stranger }, {})), "101");
+    assert.equal(me.maySend("f", me.state("f")), false);
+  }
+  store.get = get;
 });
 
 test("deleted browser data does not come back", async () => {
