@@ -1276,8 +1276,14 @@ class Babyphones:
             if (session.expires or 0) <= now:
                 self._forget_lapsed(source)
 
-    def _forget_lapsed(self, source: str) -> None:
-        if (session := self._lapsed.pop(source, None)) and session.outage:
+    def _forget_lapsed(self, source: str, *, failed: bool = False) -> None:
+        """Drop the grants. Only a failure may still report its outage."""
+        session = self._lapsed.pop(source, None)
+        if not session or failed:
+            return
+        # A push in flight must not schedule another attempt.
+        session.down = False
+        if session.outage:
             session.outage.cancel()
             session.outage = None
 
@@ -2102,7 +2108,7 @@ class Babyphones:
         if expired and self.manager.hass.is_stopping:
             return
         if source in self._lapsed:
-            self._forget_lapsed(source)
+            self._forget_lapsed(source, failed=failed)
             if not failed:
                 self._failed.pop(source, None)
             self.checkpoint()

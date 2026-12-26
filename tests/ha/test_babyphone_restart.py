@@ -314,6 +314,59 @@ async def test_warning_in_flight(home: Home, ending: str) -> None:
     assert not home.monitors._failed
 
 
+@pytest.mark.parametrize("ending", ["stopped", "new", "expired", "failed"])
+async def test_warning_fails_after_the_end(home: Home, ending: str) -> None:
+    """Only a failure repeats a lost warning, never a monitor ended on purpose."""
+    gate = asyncio.Event()
+    attempts = 0
+
+    async def slow(call: ServiceCall) -> None:
+        nonlocal attempts
+        attempts += 1
+        await gate.wait()
+        raise HomeAssistantError("private")
+
+    home.hass.services.async_register("notify", "mobile_app_test", slow)
+    monitors = home.monitors
+    monitors.disconnect("cam")
+    session = monitors.sessions["cam"]
+    monitors.stop("cam", True)
+    while not attempts:
+        await asyncio.sleep(0)
+    assert session.warning and monitors._lapsed["cam"] is session
+    if ending == "new":
+        await home.start()
+        assert await command(home.cam, "ready", token=home.token)
+        assert await command(home.cam, "stop", token=home.token)
+    elif ending == "expired":
+        session.expires = 1
+        monitors._prune_lapsed()
+    else:
+        assert await command(
+            home.cam, "stop", token=home.token, failed=ending == "failed"
+        )
+    gate.set()
+    await home.hass.async_block_till_done()
+    home.hass.services.async_register("notify", "mobile_app_test", home.push)
+    await home.later(1000)
+    assert attempts == 1
+    assert home.urgent == ([True] if ending == "failed" else [])
+    assert not monitors.sessions and not monitors._lapsed
+
+
+@pytest.mark.parametrize("failed", [True, False])
+async def test_pending_repeat_after_the_end(home: Home, failed: bool) -> None:
+    home.broken = True
+    home.monitors.disconnect("cam")
+    home.monitors.stop("cam", True)
+    await home.hass.async_block_till_done()
+    assert home.monitors._lapsed["cam"].outage
+    assert await command(home.cam, "stop", token=home.token, failed=failed)
+    home.broken = False
+    await home.later(1000)
+    assert home.urgent == ([True] if failed else [])
+
+
 async def test_late_sender(home: Home) -> None:
     """The same tab and account may continue after the deadline, others not."""
     home.manager.unregister_station("cam")
