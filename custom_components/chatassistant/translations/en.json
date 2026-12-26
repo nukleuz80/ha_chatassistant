@@ -415,6 +415,9 @@
     "dialog_welcome": "Hello {name}, I will let them know.",
     "dialog_welcome_away": "Hello {name}.",
     "door_option_select_voice": "Select a voice assistant",
+    "door_option_phone": "Phone",
+    "door_option_speaker": "Speaker",
+    "door_option_echo": "Echo",
     "door_option_voice": "Voice assistant for the doorbell ·",
     "door_option_no_voice": "For the doorbell to answer, set up a voice assistant that can listen and speak in Home Assistant.",
     "door_option_no_alerts": "To get alerts, connect a phone or speaker to Home Assistant."

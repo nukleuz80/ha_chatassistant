@@ -397,6 +397,8 @@ async def test_profile_preserves_offline_options(hass: HomeAssistant) -> None:
     submit = hass.config_entries.options.async_configure
     edit = await submit(page["flow_id"], {"profile_action": "front"})
     assert edit["data_schema"]({})["dialog_pipeline"] == "test"
+    targets = edit["data_schema"].schema["dialog_targets"].config["options"]
+    assert targets[0]["label"].startswith("example · ")
     await submit(edit["flow_id"], {"dialog_mode": "off"})
     assert {**previous, "mode": "off"}.items() <= entry.options["doorbell_profiles"][0][
         "assistant"

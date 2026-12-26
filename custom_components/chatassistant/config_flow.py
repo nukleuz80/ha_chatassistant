@@ -1224,6 +1224,27 @@ class ChatAssistantOptionsFlow(
                 user_input = {CONF_DOORBELL_CAMERA_ENTITY: cameras.pop()}
         return await super().async_step_doorbell_camera(user_input)
 
+    def _door_alert_names(self, selector: SelectSelector, labels: dict[str, str]) -> None:
+        """Show device names but keep the exact saved values, including offline ones."""
+        phones = {f"notify.{p.service}": p.name for p in phone_targets(self.hass)}
+        options: list[SelectOptionDict] = []
+        for target in selector.config["options"]:
+            if not isinstance(target, str):
+                options.append(target)
+                continue
+            if target.startswith("notify.mobile_app_"):
+                name = phones.get(target) or target.removeprefix(
+                    "notify.mobile_app_"
+                ).replace("_", " ")
+                channel = labels["phone"]
+            else:
+                entity = target.removeprefix("echo:")
+                state = self.hass.states.get(entity)
+                name = state.name if state else entity.partition(".")[2].replace("_", " ")
+                channel = labels["echo" if target.startswith("echo:") else "speaker"]
+            options.append({"value": target, "label": f"{name} · {channel}"})
+        selector.config["options"] = options
+
     _door_voice: str = ""
 
     async def async_step_doorbell_edit(
@@ -1237,7 +1258,7 @@ class ChatAssistantOptionsFlow(
             camera = er.async_get(self.hass).async_get(camera_id)
             if camera and camera.platform == "eufy_security" and camera.device_id:
                 device = dr.async_get(self.hass).async_get(camera.device_id)
-                if device and device.serial_number:
+                if isinstance(device, dr.DeviceEntry) and device.serial_number:
                     profile.setdefault("assistant", {}).setdefault(
                         "serial", device.serial_number
                     )
@@ -1277,6 +1298,8 @@ class ChatAssistantOptionsFlow(
         labels = await self._door_labels()
         schema = result["data_schema"]
         assert schema is not None
+        if targets := schema.schema.get("dialog_targets"):
+            self._door_alert_names(targets, labels)
         errors = result.get("errors") or {}
         self._door_voice = ""
         voice = ""

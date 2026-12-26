@@ -415,6 +415,9 @@
     "dialog_welcome": "Hallo {name}, ich sage Bescheid.",
     "dialog_welcome_away": "Hallo {name}.",
     "door_option_select_voice": "Sprachassistent wählen",
+    "door_option_phone": "Handy",
+    "door_option_speaker": "Lautsprecher",
+    "door_option_echo": "Echo",
     "door_option_voice": "Sprachassistent für die Klingel ·",
     "door_option_no_voice": "Damit die Klingel antworten kann, richte in Home Assistant einen Sprachassistenten mit Spracherkennung und Sprachausgabe ein.",
     "door_option_no_alerts": "Für Mitteilungen verbinde ein Handy oder einen Lautsprecher mit Home Assistant."

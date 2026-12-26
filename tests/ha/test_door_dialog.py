@@ -1201,11 +1201,19 @@ async def test_profile_options(
         "homeassistant.components.assist_pipeline",
         SimpleNamespace(async_get_pipelines=lambda _: [PIPELINE]),
     )
-    hass.states.async_set("media_player.example", "idle")
+    hass.states.async_set(
+        "media_player.example", "idle", {"friendly_name": "Kitchen"}
+    )
     page = await _open_step(hass, entry.entry_id, "doorbell")
     submit = hass.config_entries.options.async_configure
     page = await submit(page["flow_id"], {"profile_action": "front"})
     assert page["step_id"] == "doorbell_edit"
+    targets = page["data_schema"].schema["dialog_targets"].config["options"]
+    assert {t["value"] for t in targets} == {
+        "media_player.example",
+        "echo:media_player.example",
+    }
+    assert all(t["label"].startswith("Kitchen · ") for t in targets)
     assert "dialog_pipeline" not in page["data_schema"].schema
     assert "Test" in page["description_placeholders"]["voice"]
     assert page["data_schema"].schema["advanced"].options["collapsed"]
