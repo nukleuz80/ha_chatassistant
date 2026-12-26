@@ -765,3 +765,18 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Fix** | Babyphone am Elterngerät: Der Lautstärkeregler der Einschlafmusik wirkte nicht, seine Werte landeten im Pegelbalken des Kinderzimmers (26.12.) | Karte | ✅ Erledigt `v1.1.0-rc.13` |
 | **P2 – Fix** | Babyphone (Sender): gewählte Kamera und gewähltes Mikrofon aus den Einstellungen verwenden und einen Wechsel in der Vorschau merken. Bisher startet es immer mit den Standardgeräten des Browsers (Jan 26.12.) | Karte | 🔎 Im PR |
 | **P2 – Fix** | QR-Klingel: beim Annehmen die gewählte Kamera und das gewählte Mikrofon verwenden. Chrome nahm immer die Standardgeräte (26.12.) | Karte | 🔧 Im PR |
+| **P2 – Alleinstellung** | Wartender Anruf: verbinden, sobald beide zwei Minuten frei sind. Der Anrufer erfährt nicht, warum er wartet (26.12.) | Karte, Backend | 🔎 Im PR (Feature-Regal) |
+| **P2 – Alleinstellung** | Babyphone-Nachtschicht: Nur wer Dienst hat, wird geweckt. Ist nach zwei Minuten niemand unterwegs, wird der andere Elternteil geweckt (26.12.) | Karte, Backend | ⏳ Offen |
+| **P2 – Alleinstellung** | Traumglas-Post: ein gesprochener Gruß leuchtet golden im Bildschirmschoner und öffnet sich zum Einschlafen oder morgens (26.12.) | Karte, Backend | ⏳ Offen |
+| **P2 – Alleinstellung** | Nächtlicher Probeanruf: Geräte prüfen sich lautlos gegenseitig, morgens steht im Bericht, was nicht geht und was zu tun ist (26.12.) | Karte, Backend | ⏳ Offen |
+| **P3 – Alleinstellung** | Fenster zu Oma: zwei Tablets als dauerhaftes Fenster wie Milchglas, das erst klar wird, wenn beide nah herangehen (26.12.) | Karte | 💡 Idee |
+| **P3 – Alleinstellung** | Anruf mit Raumwirkung: Beim Vorlesen aus der Ferne lösen freigegebene Effekte Licht und Klang im Kinderzimmer aus (26.12.) | Karte, Backend | 💡 Idee |
+| **P3 – Alleinstellung** | Unser kleines Dorf: Jedes verbundene Haus steht als 3D-Haus im Bildschirm, jeder bestimmt selbst, was er zeigt (26.12.) | Karte | 💡 Idee |
+| **P3 – Idee** | Rufkette: Nimmt am Tablet niemand ab, klingeln nacheinander Handy, Echo und ein verbundenes Haus (26.12.) | Backend | 💡 Idee |
+| **P3 – Idee** | Gespräch mitnehmen: laufenden Anruf mit einem Tipp vom Tablet aufs Handy übernehmen (26.12.) | Karte, Backend | 💡 Idee |
+| **P3 – Idee** | Einrichten durch Anrufen: QR-Code scannen, der Testanruf startet von selbst und jeder Schritt wird grün (26.12.) | Karte | 💡 Idee |
+| **P3 – Idee** | Liste „Offen“: verpasste Anrufe, ungelesene Nachrichten, Besucher und Sprachnachrichten in einer Liste (26.12.) | Karte | 💡 Idee |
+| **P2 – Idee** | Babyphone: Verlaufsprotokoll im Reiter Protokolle mit Start, Änderungen, Abbrüchen und Warnungen (Jan 26.12.) | Karte, Backend | ⏳ Offen |
+| **P3 – Fix** | Babyphone: Der Sensor „Babyphone aktiv“ bleibt an, obwohl die Geräuscherkennung pausiert oder ausgefallen ist (26.12.) | Backend | ⏳ Offen |
+| **P3 – Fix** | Babyphone: Die absichtliche Pause der Erkennung beim Gegensprechen am Sender anzeigen (26.12.) | Karte | ⏳ Offen |
+| **P3 – Fix** | Anrufliste: Ein geleerter Verlauf kommt zurück, wenn ein zweiter Browser-Reiter offen ist (26.12.) | Karte | ⏳ Offen |

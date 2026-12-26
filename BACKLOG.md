@@ -727,3 +727,18 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Fix** | Baby monitor on the parent device: the volume slider of the sleep music did nothing, its values ended up in the nursery sound meter (12/26) | Card | ✅ Done `v1.1.0-rc.13` |
 | **P2 – Fix** | Baby monitor (sender): use the camera and microphone chosen in the settings and remember a switch made in the preview. Until now it always starts with the default devices of the browser (Jan 12/26) | Card | 🔎 In review |
 | **P2 – Fix** | QR doorbell: answer a visitor with the chosen camera and microphone. Chrome always took the default devices (12/26) | Card | 🔧 In review |
+| **P2 – Unique** | Waiting call: connect two stations once both have been free for two minutes. The caller never learns why it is waiting (12/26) | Card, backend | 🔎 In review (feature shelf) |
+| **P2 – Unique** | Baby monitor night shift: only the parent on duty is woken. If nobody is up after two minutes, the other parent is woken (12/26) | Card, backend | ⏳ Open |
+| **P2 – Unique** | Dream jar post: a spoken greeting glows golden in the screensaver and opens at bedtime or in the morning (12/26) | Card, backend | ⏳ Open |
+| **P2 – Unique** | Nightly test call: devices check each other silently, the morning report says what does not work and what to do (12/26) | Card, backend | ⏳ Open |
+| **P3 – Unique** | Window to grandma: two tablets as a lasting window like frosted glass that clears only when both step close (12/26) | Card | 💡 Idea |
+| **P3 – Unique** | Call with room effects: while reading aloud from afar, approved effects trigger light and sound in the nursery (12/26) | Card, backend | 💡 Idea |
+| **P3 – Unique** | Our little village: every connected home appears as a 3D house on the screen, everyone decides what to show (12/26) | Card | 💡 Idea |
+| **P3 – Idea** | Call chain: if nobody answers on the tablet, the phone, an Echo and a connected home ring one after the other (12/26) | Backend | 💡 Idea |
+| **P3 – Idea** | Take the call along: move a running call from the tablet to the phone with one tap (12/26) | Card, backend | 💡 Idea |
+| **P3 – Idea** | Set up by calling: scan a QR code, the test call starts by itself and every step turns green (12/26) | Card | 💡 Idea |
+| **P3 – Idea** | "Open" list: missed calls, unread messages, visitors and voice messages in one list (12/26) | Card | 💡 Idea |
+| **P2 – Idea** | Baby monitor: activity log in the transcripts tab with start, changes, disconnects and warnings (Jan 12/26) | Card, backend | ⏳ Open |
+| **P3 – Fix** | Baby monitor: the "Baby monitor active" sensor stays on although sound detection is paused or has failed (12/26) | Backend | ⏳ Open |
+| **P3 – Fix** | Baby monitor: show the intended pause of the detection during talk-back on the sender (12/26) | Card | ⏳ Open |
+| **P3 – Fix** | Call list: a cleared history comes back if a second browser tab is open (12/26) | Card | ⏳ Open |
