@@ -405,6 +405,51 @@ async def test_profile_preserves_offline_options(hass: HomeAssistant) -> None:
     ].items()
 
 
+async def test_camera_selection(hass: HomeAssistant) -> None:
+    """Without cameras Back works. Multiple cameras use their display names."""
+    entry = _add_entry(hass)
+    page = await _open_step(hass, entry.entry_id, "doorbell")
+    assert set(page["data_schema"].schema) == {"back"}
+    submit = hass.config_entries.options.async_configure
+    menu = await submit(page["flow_id"], {"back": True})
+    assert menu["step_id"] == "doors"
+    assert not entry.options
+    for key, name in (("front", "Door"), ("side", "Door"), ("back", "Garden")):
+        hass.states.async_set(f"camera.{key}", "idle", {"friendly_name": name})
+    page = await submit(page["flow_id"], {"next_step_id": "doorbell"})
+    selector = page["data_schema"].schema["doorbell_camera_entity"]
+    labels = {item["value"]: item["label"] for item in selector.config["options"]}
+    assert labels["camera.back"] == "Garden"
+    assert labels["camera.front"] != labels["camera.side"]
+    edit = await submit(page["flow_id"], {"doorbell_camera_entity": "camera.back"})
+    assert edit["description_placeholders"]["name"] == "Garden"
+
+
+async def test_replace_suggested_event(hass: HomeAssistant) -> None:
+    """The suggested motion event must not filter out the selected ring."""
+    entry = _add_entry(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("demo", "door")}
+    )
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "camera", "demo", "front", device_id=device.id, config_entry=entry
+    )
+    motion = registry.async_get_or_create(
+        "event", "demo", "motion", device_id=device.id, config_entry=entry
+    )
+    hass.states.async_set(motion.entity_id, "idle", {"event_types": ["motion"]})
+    hass.states.async_set("event.button", "idle", {"event_types": ["motion", "ding"]})
+    page = await _open_step(hass, entry.entry_id, "doorbell")
+    assert page["data_schema"]({})["advanced"]["trigger_event_type"] == "motion"
+    await hass.config_entries.options.async_configure(
+        page["flow_id"], {"trigger_entity": "event.button"}
+    )
+    trigger = entry.options["doorbell_profiles"][0]["trigger"]
+    assert trigger["entity_id"] == "event.button"
+    assert trigger["event_type"] == "ding"
+
+
 async def test_first_door_setup(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from collections.abc import Mapping
 from ipaddress import ip_address, ip_network
 import logging
@@ -112,7 +113,12 @@ from .const import (
 )
 from .dashboard_setup import async_add_card, async_list_dashboards, async_list_views
 from .door_flow import valid_url
-from .doorbell import discovery_candidates, migrate_legacy_doorbell
+from .doorbell import (
+    discovery_candidates,
+    event_types,
+    migrate_legacy_doorbell,
+    ring_event_type,
+)
 from .family_alerts import ALERTS, shared_friend
 from .messenger.base import MessengerError
 from .messenger.discord import (
@@ -1216,13 +1222,35 @@ class ChatAssistantOptionsFlow(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Use the only camera directly, retaining discovery and manual overrides."""
-        if user_input is None:
-            cameras = set(self._doorbell_suggestions).union(
-                self.hass.states.async_entity_ids("camera")
+        if user_input is not None:
+            if CONF_DOORBELL_CAMERA_ENTITY not in user_input:
+                return self._menu("doors")
+            return await super().async_step_doorbell_camera(user_input)
+
+        known = sorted(self.hass.states.async_entity_ids("camera"))
+        cameras = dict.fromkeys([*self._doorbell_suggestions, *known])
+        if len(cameras) == 1:
+            return await super().async_step_doorbell_camera(
+                {CONF_DOORBELL_CAMERA_ENTITY: next(iter(cameras))}
             )
-            if len(cameras) == 1:
-                user_input = {CONF_DOORBELL_CAMERA_ENTITY: cameras.pop()}
-        return await super().async_step_doorbell_camera(user_input)
+        # An empty required selector would prevent even going back.
+        fields: dict[vol.Marker, SelectSelector] = {}
+        if cameras:
+            names: dict[str, str] = {}
+            for entity in cameras:
+                state = self.hass.states.get(entity)
+                suggestion = self._doorbell_suggestions.get(entity, {})
+                name = state.name if state else suggestion.get("name")
+                fallback = entity.partition(".")[2].replace("_", " ")
+                names[entity] = name if name and name != entity else fallback
+            counts = Counter(names.values())
+            for entity, name in names.items():
+                if counts[name] > 1:
+                    names[entity] = f"{name} · {entity}"
+            fields[vol.Required(CONF_DOORBELL_CAMERA_ENTITY)] = _door_choices(names, "")
+        return self.async_show_form(
+            step_id="doorbell_camera", data_schema=vol.Schema(fields)
+        )
 
     def _door_alert_names(self, selector: SelectSelector, labels: dict[str, str]) -> None:
         """Show device names but keep the exact saved values, including offline ones."""
@@ -1291,6 +1319,16 @@ class ChatAssistantOptionsFlow(
                 and user_input["trigger_kind"] != "card"
             ):
                 user_input["trigger_kind"] = button.partition(".")[0]
+                # A suggested event filter belongs to the original button only.
+                if (
+                    suggestion
+                    and user_input["trigger_kind"] == "event"
+                    and user_input["trigger_event_type"] == trigger.get("event_type")
+                ):
+                    kinds = event_types(self.hass.states.get(button))
+                    user_input["trigger_event_type"] = (
+                        kinds[0] if len(kinds) == 1 else ring_event_type(kinds)
+                    )
         result = await super().async_step_doorbell_edit(user_input)
         if result.get("step_id") != "doorbell_edit":
             return result

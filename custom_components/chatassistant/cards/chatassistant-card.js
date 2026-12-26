@@ -9281,6 +9281,15 @@ class ChatAssistantDock extends HTMLElement {
     if (!hass?.user?.is_admin) return live?.onEnd?.();
     const request = { type: 'chatassistant/door_visit', station_id, event_id };
     const send = (action, data = {}) => hass.callWS({ ...request, action, ...data });
+    const setActiveDoor = id => {
+      if (this._activeDoor === id) return;
+      this._activeDoor = id;
+      // Refresh an open settings panel only when a visit starts or ends.
+      for (const card of this._rt.uiCards()) {
+        const status = card.shadowRoot?.getElementById('doorStatus');
+        if (status && !status.closest('.ca-set-panel').hidden) void status.refreshDoorStatus?.();
+      }
+    };
     let disposed = false, unsubscribe, context, microphone, capture, source, phase;
     let player, nextAudio = 0, starting = false, transmitting = false;
     const silence = () => {
@@ -9313,7 +9322,7 @@ class ChatAssistantDock extends HTMLElement {
         clearTimeout(live.timer);
         live.onEnd?.();
       } else {
-        this._activeDoor = null;
+        if (this._activeDoor) setActiveDoor(null);
         host.replaceChildren();
       }
     };
@@ -9437,7 +9446,7 @@ class ChatAssistantDock extends HTMLElement {
           this._doorbellTimer = setTimeout(() => this.closeDoorbell(), phase === 'accepted' ? 45000 : 8000);
           return;
         }
-        this._activeDoor = phase === 'ready' ? null : this._doorbell.profile_id;
+        if (phase !== 'ready') setActiveDoor(this._doorbell.profile_id);
         if (phase !== 'ready') {
           clearTimeout(this._doorbellTimer);
           if (!state.owner && !state.peer) release();
@@ -27332,8 +27341,13 @@ class ChatAssistantCard extends HTMLElement {
         doorStatus.setAttribute('aria-busy', 'true');
         try {
           const hass = this._hass;
-          const profiles = await caDoorSettings(hass, this._stationId, this._rt?.dock?._activeDoor);
+          const activeId = this._rt?.dock?._activeDoor;
+          const profiles = await caDoorSettings(hass, this._stationId, activeId);
           if (!doorStatus.isConnected || !this._hass?.user?.is_admin || this._hass.connection !== hass.connection) return;
+          if (activeId !== this._rt?.dock?._activeDoor) {
+            queueMicrotask(refreshDoorStatus);
+            return;
+          }
           doorStatus.innerHTML = caDoorStatus(profiles);
           for (const button of doorStatus.querySelectorAll('[data-door-test]')) {
             button.onclick = async () => {
@@ -27345,6 +27359,7 @@ class ChatAssistantCard extends HTMLElement {
                 // A station may have lost access since opening settings.
                 const { cameras } = await hass.callWS({ type: 'chatassistant/cameras', station_id: this._stationId });
                 if (!button.isConnected || !this._hass?.user?.is_admin || this._hass.connection !== hass.connection
+                    || this._rt?.dock?._activeDoor === button.dataset.doorTest
                     || !cameras.some(c => c.kind === 'doorbell' && c.id === button.dataset.doorTest)) {
                   result.textContent = caT('Türassistent nicht verfügbar');
                   return;
@@ -27372,7 +27387,10 @@ class ChatAssistantCard extends HTMLElement {
       if (doorbellSetup) doorbellSetup.onclick = () => this._openDoorbellSetup();
       const doorSigns = this.shadowRoot.getElementById('btnDoorSigns');
       if (doorSigns) doorSigns.onclick = () => this._openDoorSign('openSigns');
-      if (doorStatus && !doorStatus.closest('.ca-set-panel').hidden) void refreshDoorStatus();
+      if (doorStatus) {
+        doorStatus.refreshDoorStatus = refreshDoorStatus;
+        if (!doorStatus.closest('.ca-set-panel').hidden) void refreshDoorStatus();
+      }
       const subtabs = [...this.shadowRoot.querySelectorAll('[data-set-tab]')];
       const showSetTab = (id, focus = false) => {
         if (id === 'door') void refreshDoorStatus();

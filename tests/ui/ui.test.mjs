@@ -5091,6 +5091,11 @@ for (const width of [320, 768]) {
       const failure = await page.$eval(testButton, b => b.nextElementSibling.textContent);
       assert.match(failure, /fehlgeschlagen/);
       assert.doesNotMatch(failure, /private/);
+      await page.evaluate(() => { window.hasAccess = false; });
+      await page.click(testButton);
+      assert.equal(await page.evaluate(() => window.testCalls.length), 2);
+      assert.match(await page.$eval(testButton, b => b.nextElementSibling.textContent), /nicht verfügbar/);
+      await page.evaluate(() => { window.hasAccess = true; });
 
       const status = inDock('#dockDoorbell .doorbell-clock');
       const ring = async () => {
@@ -5100,6 +5105,8 @@ for (const width of [320, 768]) {
       };
       await ring();
       assert.equal(await page.$eval(status, el => el.textContent), 'Gespräch läuft');
+      await page.waitForSelector(testButton, { hidden: true });
+      assert.match(await page.$eval(inCard('#doorStatus'), el => el.textContent), /Gespräch läuft/);
       const take = inDock('#doorVisit [data-take]');
       const end = inDock('#doorVisit [data-end]');
       await page.focus(take);
@@ -5128,6 +5135,8 @@ for (const width of [320, 768]) {
       assert.deepEqual(await page.evaluate(() => window.visitActions.at(-1)), ['quick', 0]);
       await page.evaluate(() => window.visit({ phase: 'ended' }));
       assert.equal(await page.$eval(status, el => el.textContent), 'Gespräch beendet');
+      await page.waitForSelector(testButton);
+      assert.match(await page.$eval(inCard('#doorStatus'), el => el.textContent), /Bereit/);
       for (const [outcome, label] of Object.entries({
         parcel: 'Paket', visitor: 'Besuch', message: 'Nachricht', unanswered: 'Niemand hat geantwortet',
       })) {
