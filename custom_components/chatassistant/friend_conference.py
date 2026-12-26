@@ -153,6 +153,8 @@ class FriendConference:
             return "too_many_guests"
         if any(g.friend_id == friend.friend_id for g in self.guests.get(conf, {}).values()):
             return "already_in_conference"
+        # A new meeting can reuse both the room name and the inviting station.
+        members = self.m._conferences.get(conf)
         res = await self.m._async_post_remote(
             friend.url,
             friend.secret,
@@ -165,6 +167,8 @@ class FriendConference:
             return "friend_busy"
         if not res or res.get("status") != "ok":
             return "unreachable"
+        if not members or self.m._conferences.get(conf) is not members:
+            return "not_in_conference"
         self._clear_pending(friend.friend_id)
         self.pending[friend.friend_id] = (conf, time.time() + INVITE_TIMEOUT, station_id)
         # Without an answer the inviting device hears about it (v2.18.1)
