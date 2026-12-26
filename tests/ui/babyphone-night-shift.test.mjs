@@ -192,10 +192,10 @@ test('Ohne Nachtschicht im Backend oder bei anderen Geräuschen bleibt alles wie
   assert.equal(boxes, 0);
 });
 
-/** The alarm windows on the page and how often it rang. */
+/** The open alarm windows (a closed one leaves the page a moment later) and how often it rang. */
 const alarms = (page) => page.evaluate(() => ({
   rings: window.rings,
-  open: [...document.body.children].filter((el) => el.shadowRoot?.querySelector('dialog')).length,
+  open: [...document.body.children].filter((el) => el.shadowRoot?.querySelector('dialog[open]')).length,
   silent: Boolean(window.shift()?.closest('dialog').textContent.includes('Hier bleibt es still')),
 }));
 
