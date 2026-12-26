@@ -182,6 +182,12 @@ class Nursery:
             )
         ):
             return False
+        # A repeat must not carry the value of a sensor no longer in use.
+        previous = session.room.config if session.room else {}
+        for reason in [key for key in session.notices if key != "battery"]:
+            sensor = "humidity" if reason == "dry" else "temperature"
+            if previous.get(sensor) != config.get(sensor):
+                self.monitors.notice(source, session, reason, [])
         self.clear(session)
         entities = [
             config[key] for key in ("light", "temperature", "humidity") if key in config
@@ -297,9 +303,9 @@ class Nursery:
             shown["humidity"] = self._humidity(config)
             if shown["humidity"] is not None:
                 known.add("dry")
-        shown["issues"] = sorted(
-            (session.climate_warned | session.notices.keys()) & known
-        )
+        # A report still on its way counts, unless its cause ended meanwhile.
+        pending = {key for key, notice in session.notices.items() if notice.reasons}
+        shown["issues"] = sorted((session.climate_warned | pending) & known)
         if light := config.get("light"):
             state = self.hass.states.get(light)
             timer = self.timers.get(light)

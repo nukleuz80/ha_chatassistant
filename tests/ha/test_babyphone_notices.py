@@ -353,3 +353,93 @@ async def test_room_no_longer_watched(home: Home, config: dict[str, Any]) -> Non
     home.broken = False
     await home.later(2000)
     assert not home.pushes
+
+
+async def test_two_crossings_while_queued(home: Home) -> None:
+    """A warning waiting behind another message sends what holds then, once."""
+    s = home.monitors.sessions["cam"]
+    async with s.notifications:
+        await begin(home, "climate")
+        await asyncio.sleep(0)
+        await room(home, 20)
+        await room(home, 25)
+    await home.hass.async_block_till_done()
+    assert len(messages(home)) == 1 and "25" in messages(home)[0], messages(home)
+
+
+async def test_no_stale_battery(home: Home) -> None:
+    s = home.monitors.sessions["cam"]
+    async with s.notifications:
+        await battery(home, 19, False)
+        await asyncio.sleep(0)
+        await battery(home, 35, False)
+    await home.hass.async_block_till_done()
+    assert "35" in messages(home)[0], messages(home)
+
+
+async def test_new_reason_on_last_attempt(home: Home) -> None:
+    """A low battery during the last attempt gets attempts of its own."""
+    slow = Slow(home)
+    slow.broken = True
+    slow.gate.set()
+    await battery(home, 60, False)
+    await home.hass.async_block_till_done()
+    for _ in range(5):
+        await home.later(1000)
+    assert len(slow.calls) == 6
+    slow.gate.clear()
+    s = home.monitors.sessions["cam"]
+    n = s.notices["battery"]
+    assert n.timer and n.retry == 1920
+    n.timer.cancel()
+    home.monitors._notify("cam", s, "battery", n)
+    async with asyncio.timeout(3):
+        while len(slow.calls) < 7:
+            await asyncio.sleep(0)
+    await battery(home, 19, False)
+    slow.gate.set()
+    await home.hass.async_block_till_done()
+    slow.broken = False
+    await battery(home, 18, False)
+    await home.later(2000)
+    assert any("19" in x or "18" in x for x in slow.calls), slow.calls
+
+
+async def test_cancelled_live_view(home: Home) -> None:
+    """The parents never see a warning whose cause already ended."""
+    slow = Slow(home)
+    slow.broken = True
+    await begin(home, "climate")
+    await slow.begun()
+    await room(home, 20)
+    slow.gate.set()
+    await home.hass.async_block_till_done()
+    await home.viewer.drain()
+    events = [e["room"] for e in home.viewer.of("babyphone") if e["action"] == "room"]
+    assert events[-1]["issues"] == [], events[-1]
+
+
+async def test_new_sensor(home: Home) -> None:
+    """A repeat never carries the value of a sensor that was replaced."""
+    home.broken = True
+    await begin(home, "climate")
+    await home.hass.async_block_till_done()
+    await share(home, {**ROOM, "temperature": "sensor.other"})
+    home.broken = False
+    await home.later(40)
+    assert not messages(home), messages(home)
+
+
+async def test_no_phone_then_phone(home: Home) -> None:
+    """Without a recipient nothing counts as reported."""
+    m = home.monitors
+    s = m.sessions["cam"]
+    phones = s.options.pop("phones")
+    await begin(home, "climate")
+    await home.hass.async_block_till_done()
+    assert not messages(home)
+    assert m.nursery.view(s)["issues"] == ["hot"]
+    s.options["phones"] = phones
+    await room(home, 25)
+    await home.later(40)
+    assert messages(home), s.climate_warned

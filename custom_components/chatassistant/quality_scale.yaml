@@ -387,6 +387,11 @@ rules:
       Für die Akku-Warnung prüft test_babyphone.py die Grenzen, das Scharfstellen
       nach dem Laden, Neuladen, Rechte und den normalen Push. Die Kartentests
       prüfen die Herkunft des Akkustands und die Anzeige am Elterngerät.
+      Für #654 prüfen test_babyphone_notices.py und test_babyphone_recovery.py
+      Wiederholung, neue Anlässe im letzten Versuch, Mitteilungen ohne
+      Empfänger, Sensorwechsel, unlesbaren Speicher mit selbständigem
+      Neulesen, Neuladen während Lesen und Senden sowie die Stationsbindung.
+      Coverage.py erfasst dabei 99 % von babyphone.py und 100 % von nursery.py.
       Die Babyphone-Tests prüfen außerdem Profilauswahl, Zielgrenzen, Vorrang,
       Schwellen und Frigate bei getrennter Kamera sowie Rückmeldungen,
       Speichergrenze, Rechte, Prüfung und Zurücksetzen.
