@@ -487,6 +487,13 @@ async def test_viewer_push(hass: HomeAssistant, hass_ws_client: Any) -> None:
         "url": link,
         "clickAction": link,
         **babyphone.critical_push_data(),
+        "actions": [
+            {"action": "URI", "title": "Watch", "uri": link},
+            {
+                "action": f"CA_BABY_lullaby_{session.push_id}",
+                "title": "Play lullaby",
+            },
+        ],
     }
     assert "secret" not in link
     b = await _card(hass_ws_client, "viewer", "again")
