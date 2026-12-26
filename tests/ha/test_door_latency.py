@@ -84,12 +84,24 @@ def test_slow_speaker_and_qualifications() -> None:
 
 
 @pytest.mark.parametrize(
-    "kind", ["live", "early", "failed", "empty", "quiet", "silent", "timeout"]
+    "kind",
+    [
+        "live",
+        "early",
+        "failed",
+        "cancelled",
+        "empty",
+        "quiet",
+        "clipped",
+        "silent",
+        "timeout",
+    ],
 )
 async def test_stream_quality(hass: HomeAssistant, kind: str) -> None:
     dialog = make_dialog(hass)
     device = door_audio.Eufy(hass, MagicMock(), "test")
-    voice = struct.pack("<f", 0.03) * 1024 if kind == "quiet" else VOICE
+    peak = {"quiet": 0.03, "clipped": 1.0}.get(kind, 0.25)
+    voice = struct.pack("<f", peak) * 1024
     first = asyncio.Event()
     calls = 0
 
@@ -103,6 +115,8 @@ async def test_stream_quality(hass: HomeAssistant, kind: str) -> None:
                 return "yes"
             if kind == "failed":
                 raise ValueError("private")
+            if kind == "cancelled":
+                raise asyncio.CancelledError
             data = b"".join([block async for block in stream])
             if kind == "timeout":
                 await asyncio.Future()
@@ -405,8 +419,9 @@ async def test_abort_greeting(hass: HomeAssistant, reason: str) -> None:
     assert closed.is_set() and not dialog.preparing
 
 
+@pytest.mark.parametrize("error", [ValueError("private"), asyncio.CancelledError()])
 async def test_prefetch_fallback_and_keys(
-    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture, error: BaseException
 ) -> None:
     dialog = make_dialog(hass)
     device = door_audio.Eufy(hass, MagicMock(), "test")
@@ -428,9 +443,7 @@ async def test_prefetch_fallback_and_keys(
     )
     with (
         patch.object(door_dialog, "get_speaker") as speaker,
-        patch.object(
-            door_audio, "encode", side_effect=[ValueError("private"), [b"ok"]]
-        ),
+        patch.object(door_audio, "encode", side_effect=[error, [b"ok"]]),
         patch.object(device, "play_frames") as play,
     ):
         tts = speaker.return_value.async_get_tts_audio = AsyncMock(
@@ -509,6 +522,70 @@ async def test_voicemail_overlaps_goodbye(hass: HomeAssistant) -> None:
         async with asyncio.timeout(1):
             await dialog.leave_message(AsyncMock())
     assert finished.is_set()
+
+
+@pytest.mark.parametrize("outcome", ["success", "failed", "cancelled"])
+async def test_slow_voicemail_save(hass: HomeAssistant, outcome: str) -> None:
+    """Keep the original transcript order even when playback finishes first."""
+    dialog = make_dialog(hass)
+    dialog.consent = True
+    storage = hass.loop.create_future()
+
+    async def say(audio: object, text: str) -> None:
+        assert not storage.done()
+        if outcome == "cancelled":
+            raise asyncio.CancelledError
+        storage.set_result("path")
+        if outcome == "failed":
+            raise ConnectionError
+        dialog.record("bot", text)
+
+    with (
+        patch.object(dialog, "ask", side_effect=["ja", "voice"]),
+        patch.object(dialog, "say", say),
+        patch.object(dialog, "notify") as notify,
+        patch.object(hass, "async_add_executor_job", return_value=storage),
+    ):
+        if outcome == "cancelled":
+            with pytest.raises(asyncio.CancelledError):
+                await dialog.leave_message(AsyncMock())
+            assert storage.cancelled() and not dialog.entries
+            notify.assert_not_called()
+            return
+        if outcome == "failed":
+            with pytest.raises(ConnectionError):
+                await dialog.leave_message(AsyncMock())
+        else:
+            await dialog.leave_message(AsyncMock())
+        notify.assert_called_once_with("voicemail", transcript="voice", path="path")
+        expected = ["voice", "goodbye"] if outcome == "success" else ["voice"]
+        assert [entry["text"] for entry in dialog.entries] == expected
+
+
+@pytest.mark.parametrize("takeover", [False, True])
+async def test_storage_error_during_goodbye(
+    hass: HomeAssistant, takeover: bool
+) -> None:
+    """A pending storage error must not replace the cancellation from the phone."""
+    dialog = make_dialog(hass)
+    failed = asyncio.Event()
+
+    async def save(text: str) -> None:
+        failed.set()
+        raise OSError
+
+    async def say(audio: object, text: str) -> None:
+        await failed.wait()
+        if takeover:
+            raise asyncio.CancelledError
+
+    with (
+        patch.object(dialog, "ask", side_effect=["ja", "voice"]),
+        patch.object(dialog, "save_message", save),
+        patch.object(dialog, "say", say),
+        pytest.raises(asyncio.CancelledError if takeover else OSError),
+    ):
+        await dialog.leave_message(AsyncMock())
 
 
 @pytest.mark.parametrize("failure", ["stream", "timeout", "stop"])

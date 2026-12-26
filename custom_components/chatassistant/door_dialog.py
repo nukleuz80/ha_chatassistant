@@ -453,7 +453,12 @@ class Dialog:
         if isinstance(audio, Eufy):
             await self.discard_prompts(key)
             task = self.preparing.get(key)
-            cached = await task if task else None
+            try:
+                cached = await task if task else None
+            except asyncio.CancelledError:
+                # Retry a cancelled provider, never a cancelled conversation.
+                self.ensure_active()
+                cached = None
             if cached is None:
                 self.preparing.pop(key, None)
             prepared = cached or await self.render(key)
@@ -530,12 +535,14 @@ class Dialog:
             # An engine returning before EOF may have missed a qualification.
             if recording:
                 self.last_pcm = await self.hass.async_add_executor_job(vad.normalized)
-            if 0.1 <= vad.peak <= 1:
+            if 0.1 <= vad.peak < 1:
                 try:
                     async with asyncio.timeout(1):
                         answer = await task
                     if complete and answer:
                         return answer, b""
+                except asyncio.CancelledError:
+                    self.ensure_active()
                 except Exception:  # noqa: BLE001 - retry from the complete recording
                     _LOGGER.debug("Door streaming recognition failed")
         finally:
@@ -657,20 +664,27 @@ class Dialog:
                 )
                 try:
                     await self.say(audio, (self.english or self.t)["goodbye"])
-                    await saved
-                finally:
+                except asyncio.CancelledError:
                     saved.cancel()
+                    raise
+                finally:
+                    # Finish an accepted message even if playback failed.
+                    # Never let a storage error mask a phone takeover.
                     await asyncio.gather(saved, return_exceptions=True)
+                saved.result()
                 return
         await self.say(audio, (self.english or self.t)["goodbye"])
 
     async def save_message(self, text: str) -> None:
+        # Storage can finish after the goodbye has already been recorded.
+        position = len(self.entries)
+        stamp = time.time()
         path = await self.hass.async_add_executor_job(
             save_voice, self.hass, self.last_pcm
         )
         self.ensure_active()
-        self.entries.append(
-            {"time": time.time(), "sender": self.t["voicemail"], "text": text}
+        self.entries.insert(
+            position, {"time": stamp, "sender": self.t["voicemail"], "text": text}
         )
         self.notify("voicemail", transcript=text, path=path)
         self.event("message_saved")
