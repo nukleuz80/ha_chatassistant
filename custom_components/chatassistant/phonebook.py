@@ -8,6 +8,7 @@ own Google/iCloud sync.
 """
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import timedelta
@@ -18,7 +19,6 @@ import quopri
 import re
 import time
 from typing import Any
-from urllib.parse import urlparse
 import xml.etree.ElementTree as ET
 
 import aiohttp
@@ -39,7 +39,6 @@ from .const import (
     CONF_PHONEBOOK_USER,
     DEFAULT_TR064_PORT,
 )
-from .privacy import mask_host, redact_sensitive_text
 from .tr064 import Tr064Client, parse_phonebook
 
 _LOGGER = logging.getLogger(__name__)
@@ -448,7 +447,13 @@ class Phonebook:
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Empty until async_load()."""
+        # messenger.base imports the vCard parser from this module.
+        from .messenger.base import AvailabilityLogger
+
         self._hass = hass
+        self._fritz_status = AvailabilityLogger(_LOGGER, "Phone book FRITZ!Box")
+        self._dav_status = AvailabilityLogger(_LOGGER, "Phone book CardDAV")
+        self._store_lock = asyncio.Lock()
         self._store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, STORE_KEY)
         self.contacts: list[Contact] = []
         self.updated: float | None = None
@@ -485,17 +490,25 @@ class Phonebook:
         carddav: CardDavLogin | None = None,
     ) -> None:
         """New logins (or none): refresh now and every few hours."""
-        if (login, carddav) == (self._login, self._carddav) and (
-            (login is None and carddav is None) or self._unsub is not None
-        ):
+        if (login, carddav) == (self._login, self._carddav) and self._unsub:
             return
+        if login != self._login:
+            self._fritz_status.reset()
+        if carddav != self._carddav:
+            self._dav_status.reset()
         self._login = login
         self._carddav = carddav
         if self._unsub is not None:
             self._unsub()
             self._unsub = None
-        if login is None and carddav is None:
-            self.error = None
+        if not self.enabled:
+            # This also handles a cache loaded before the first configure().
+            if self.contacts or self.updated is not None or self.error:
+                self._set([])
+                self.updated = None
+                self.error = None
+                self._hass.async_create_task(self._async_clear_store())
+                self._notify()
             return
         self._unsub = async_track_time_interval(
             self._hass, self._scheduled_refresh, REFRESH_EVERY, name="chatassistant phonebook"
@@ -503,6 +516,11 @@ class Phonebook:
         self._hass.async_create_background_task(
             self.async_refresh(), name="chatassistant_phonebook_refresh"
         )
+
+    async def _async_clear_store(self) -> None:
+        """Remove cached numbers after any outstanding save has finished."""
+        async with self._store_lock:
+            await self._store.async_remove()
 
     def async_stop(self) -> None:
         """Entry unload."""
@@ -526,8 +544,8 @@ class Phonebook:
             return False
         combined: list[Contact] = []
         seen: set[tuple[str, str]] = set()
-        errors: list[str] = []
-        any_ok = False
+        fritz_error: str | None = None
+        dav_error: str | None = None
 
         def _add_many(items: list[Contact]) -> None:
             for item in items:
@@ -543,41 +561,41 @@ class Phonebook:
         if login is not None:
             try:
                 _add_many(await async_read_phonebooks(self._hass, login))
-                any_ok = True
             except Exception as err:  # noqa: BLE001 - keep the old contacts
-                err_name = type(err).__name__
-                errors.append(err_name)
-                _LOGGER.warning(
-                    "FRITZ!Box-Telefonbuch nicht lesbar (%s): %s",
-                    mask_host(login.host),
-                    redact_sensitive_text(str(err)) or err_name,
-                )
+                fritz_error = type(err).__name__
+            if (login, carddav) != (self._login, self._carddav):
+                return False
 
         if carddav is not None:
             try:
                 _add_many(await async_read_carddav(self._hass, carddav))
-                any_ok = True
             except Exception as err:  # noqa: BLE001 - network/XML/HTTP errors
-                err_name = type(err).__name__
-                errors.append(err_name)
-                _LOGGER.warning(
-                    "CardDAV-Adressbuch nicht lesbar (%s): %s",
-                    mask_host(urlparse(carddav.url).hostname or carddav.url),
-                    redact_sensitive_text(str(err)) or err_name,
-                )
+                dav_error = type(err).__name__
+            if (login, carddav) != (self._login, self._carddav):
+                return False
 
-        if (login, carddav) != (self._login, self._carddav):
-            return False
+        self.error = fritz_error or dav_error
+        any_ok = False
+        for source, status, error in (
+            (login, self._fritz_status, fritz_error),
+            (carddav, self._dav_status, dav_error),
+        ):
+            if source is None:
+                continue
+            if error:
+                status.set_unavailable()
+            else:
+                status.set_available()
+                any_ok = True
         if not any_ok:
-            self.error = errors[0] if errors else "RefreshFailed"
             self._notify()
             return False
-        self.error = errors[0] if errors else None
         self.updated = time.time()
         self._set(combined)
-        await self._store.async_save(
-            {"updated": self.updated, "contacts": [asdict(c) for c in combined]}
-        )
+        async with self._store_lock:
+            await self._store.async_save(
+                {"updated": self.updated, "contacts": [asdict(c) for c in combined]}
+            )
         _LOGGER.debug("Telefonbuch: %s Nummern geladen", len(combined))
         self._notify()
         return True
@@ -628,10 +646,7 @@ async def async_test_login(hass: HomeAssistant, login: FritzLogin) -> str | None
         await async_read_phonebooks(hass, login)
     except Exception as err:  # noqa: BLE001
         name = type(err).__name__
-        _LOGGER.debug(
-            "Telefonbuch-Test fehlgeschlagen: %s",
-            redact_sensitive_text(str(err)) or name,
-        )
+        _LOGGER.debug("Telefonbuch-Test fehlgeschlagen: %s", name)
         if "Auth" in name or "Permission" in name or "401" in str(err):
             return "phonebook_auth"
         return "phonebook_failed"
@@ -647,9 +662,6 @@ async def async_test_carddav(hass: HomeAssistant, login: CardDavLogin) -> str | 
     except ValueError:
         return "carddav_invalid_url"
     except Exception as err:  # noqa: BLE001
-        _LOGGER.debug(
-            "CardDAV-Test fehlgeschlagen: %s",
-            redact_sensitive_text(str(err)) or type(err).__name__,
-        )
+        _LOGGER.debug("CardDAV-Test fehlgeschlagen: %s", type(err).__name__)
         return "carddav_failed"
     return None
