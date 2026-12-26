@@ -131,11 +131,13 @@ The safety number lets you check that your direct chat or call is really encrypt
 
 If the other person uses several devices, you see one number per device. One of them must appear on the device you are comparing with. Below are your own devices that can also read the chat.
 
-**When a key changes,** a notice appears in the chat. This happens for example with a new phone, a different browser or cleared browser data. If you have already compared the number with this contact, the card only sends again after you accept the new key. If in doubt, ask the person another way.
+**When a key changes,** a notice appears in the chat. This happens for example with a new phone, a different browser or cleared browser data. If you have already compared the number with this contact, the card only sends again after you accept the new key. **Later** changes nothing, sending stays paused. If in doubt, ask the person another way.
+
+The check mark applies to exactly the devices on both sides that you saw when comparing, and only to your Home Assistant account in this browser. If a device is added on either side or a key changes, the check mark disappears. Then compare again. If the current keys cannot be fetched, the card shows no number.
 
 **In a call**
 
-Tap **`⋯`** and then the shield. Read the number to each other. It is only valid for this call. In a house conference there is one number per participant.
+Tap **`⋯`** and then the shield. Read the number to each other. It is only valid for this call. In a house conference there is one number per participant, and the list updates when someone joins.
 
 **What the number cannot do:** On first contact the card trusts the key it is offered until you compare. The card itself comes from your Home Assistant. Anyone who fully controls it or one of your devices can also change what is displayed. There is no number here for landline calls or messengers such as Telegram.
 

@@ -2366,7 +2366,7 @@ for (const [size, theme] of [['desktop', 'light'], ['mobile', 'light'], ['mobile
     await shot('notice');
     await press('#chatKeyNotice button');
     await page.waitForSelector(inCard('.ca-safety em'), { visible: true });
-    assert.deepEqual(await page.$$eval(inCard('.ca-safety input'), (boxes) => boxes.map((box) => box.checked)), [true, false]);
+    assert.deepEqual(await page.$$eval(inCard('.ca-safety input'), (boxes) => boxes.map((box) => box.checked)), [false, false]);
     // Enter must not accept the new key by accident.
     assert.equal(await page.$eval(inCard('.ca-dialog [data-act="cancel"]'), (el) => el.getRootNode().activeElement === el), true);
     await shot('changed');
@@ -2380,6 +2380,112 @@ for (const [size, theme] of [['desktop', 'light'], ['mobile', 'light'], ['mobile
     assert.doesNotMatch(saved, /"d"/);
   });
 }
+
+async function openComparedChat(t) {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop);
+  const press = (selector) => page.$eval(inCard(selector), (el) => el.click());
+  const wait = (selector) => page.waitForSelector(inCard(selector), { visible: true });
+  const open = async () => {
+    await press(peerChat);
+    await wait('#btnSafety');
+    await press('#btnSafety');
+    await wait('.ca-safety input');
+  };
+  const checked = () => page.$$eval(inCard('.ca-safety input'), (boxes) => boxes.map((box) => box.checked));
+  const refresh = () => page.$eval(card, async (el) => {
+    const { blocked, changed } = await el._refreshChatKeys(el._chatTarget());
+    return { blocked, changed };
+  });
+  await open();
+  await press('.ca-safety input');
+  await press('.ca-dialog [data-act="ok"]');
+  await refresh();
+  return { page, press, wait, open, checked, refresh };
+}
+
+test('Sicherheitsnummer: Haken fällt mit einem neuen eigenen Schlüssel weg', async (t) => {
+  const { page, press, wait, open, checked } = await openComparedChat(t);
+  await press('#btnSafety');
+  await wait('.ca-safety input');
+  assert.deepEqual(await checked(), [true]);
+  await page.$eval(card, (el) => localStorage.removeItem(`chatassistant_e2ee_${el._stationId}`));
+  await page.reload();
+  await wait(peerChat);
+  await open();
+  assert.deepEqual(await checked(), [false]);
+});
+
+test('Sicherheitsnummer: Haken gilt nur für das eigene HA-Konto', async (t) => {
+  const { page, wait, open, checked } = await openComparedChat(t);
+  const user = () => page.$eval(card, (el) => el._hass.user.id);
+  const first = await user();
+  const url = new URL(page.url());
+  url.searchParams.set('xplora_viewer', '1');
+  await page.goto(url.href);
+  await wait(peerChat);
+  assert.notEqual(await user(), first);
+  await open();
+  assert.deepEqual(await checked(), [false]);
+});
+
+test('Sicherheitsnummer: „Später“ hebt die Sendesperre nie auf', async (t) => {
+  const { page, press, wait, refresh } = await openComparedChat(t);
+  await page.evaluate(() => window.uiMock.addPeerDevice());
+  await press('#btnSafety');
+  await wait('.ca-safety em');
+  await press('[data-key="1"]');
+  await press('[data-key="1"]');
+  await press('[data-key="0"]');
+  await press('.ca-dialog [data-act="cancel"]');
+  assert.deepEqual(await refresh(), { blocked: true, changed: true });
+});
+
+test('Sicherheitsnummer: ohne aktuelle Schlüssel keine alte Nummer', async (t) => {
+  const { page, press } = await openComparedChat(t);
+  await page.waitForSelector(inCard('.ca-safety'), { hidden: true });
+  await page.$eval(card, (el) => { el._signaling.getChatKeys = async () => { throw new Error('unavailable'); }; });
+  await press('#btnSafety');
+  await page.waitForFunction((selector) => document.querySelector(selector).shadowRoot.textContent.includes('gerade nicht abrufbar'), {}, card);
+  assert.equal(await page.$(inCard('.ca-safety')), null);
+});
+
+test('Sicherheitsnummer: verspätete ältere Antwort lässt die Warnung stehen', async (t) => {
+  const { page } = await openComparedChat(t);
+  const result = await page.$eval(card, async (el) => {
+    const target = el._chatTarget();
+    const signaling = el._signaling;
+    const original = signaling.getChatKeys.bind(signaling);
+    const earlier = await original(target.id);
+    let answer;
+    signaling.getChatKeys = () => new Promise((resolve) => { answer = resolve; });
+    const pending = el._refreshChatKeys(target);
+    signaling.getChatKeys = original;
+    await window.uiMock.addPeerDevice();
+    const refused = () => el._prepareDirectChat(target).then(() => false, () => true);
+    const before = await refused();
+    answer(earlier);
+    await pending;
+    return [before, Boolean(el._keyNoticeHtml()), await refused()];
+  });
+  assert.deepEqual(result, [true, true, true]);
+});
+
+test('Sicherheitsnummer im Anruf: später beigetretener Gast kommt dazu', async (t) => {
+  const page = await openMockCall(t, { variant: 'Hauskonferenz' });
+  await page.$eval(inCard('#btnMore'), (el) => el.click());
+  await page.waitForSelector(inCard('#btnCallSafety'), { visible: true });
+  await page.click(inCard('#btnCallSafety'));
+  await page.waitForSelector(inCard('.ca-safety-number'), { visible: true });
+  await page.evaluate(() => window.screenShareMock.addGuest());
+  await page.waitForFunction((selector) => {
+    const el = document.querySelector(selector);
+    return el._webrtc._peers.size > 1
+      && el.shadowRoot.querySelectorAll('.ca-safety-number').length === el._webrtc._peers.size;
+  }, {}, card);
+});
 
 test('Sicherheitsnummer im Anruf ist auf beiden Seiten gleich', async (t) => {
   const page = await openMockCall(t);
