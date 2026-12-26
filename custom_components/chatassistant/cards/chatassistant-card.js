@@ -27795,13 +27795,16 @@ class ChatAssistantCard extends HTMLElement {
   _renderKids(container) {
     const html = this._kidsHtml();
     // Presence updates arrive often: keep the page and the focus as they are.
-    if (this._kidsShown === html && container.querySelector(':scope > .ca-kids')) return;
+    const before = container.querySelector(':scope > .ca-kids')?.firstElementChild.className;
+    if (this._kidsShown === html && before) return;
     this._kidsShown = html;
     container.innerHTML = `<div class="ca-kids">${html}</div>`;
+    // Another page: a double tap on "back" or "hang up" must not call anyone.
+    if (container.firstElementChild.firstElementChild.className !== before) this._kidsSince = performance.now();
     container.querySelectorAll('.ca-kids-face img').forEach((img) => { img.onerror = () => img.remove(); });
     container.querySelector('.ca-kids').onclick = (event) => {
       const button = event.target.closest('button');
-      if (!button) return;
+      if (!button || performance.now() - this._kidsSince < 600) return;
       if (button.dataset.kids !== undefined) this._kidsCall(Number(button.dataset.kids));
       else if ('kidsBack' in button.dataset) this._noteUnanswered(null);
       else {

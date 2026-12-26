@@ -2341,6 +2341,8 @@ for (const [size, viewport, theme] of [
     };
     const shot = async (name) => process.env.CA_UI_SHOTS
       && page.screenshot({ path: join(process.env.CA_UI_SHOTS, `kids-${name}-${size}.png`) });
+    // Taps right after a change of the page are ignored.
+    const settle = () => new Promise((resolve) => { setTimeout(resolve, 700); });
     await open('');
     await page.waitForSelector(inCard('.ca-kids-person'), { visible: true });
     assert.deepEqual(await page.$$eval(inCard('.ca-kids-name'), (items) => items.map((el) => el.textContent)), ['Mama', 'Papa', 'Oma']);
@@ -2352,12 +2354,19 @@ for (const [size, viewport, theme] of [
     await shot('people');
 
     // Somebody who is offline: a friendly page, no call.
+    await settle();
     await page.tap(inCard('[data-kids="2"]'));
     await page.waitForSelector(inCard('.ca-kids-away'), { visible: true });
     assert.match(await page.$eval(inCard('.ca-kids-away'), (el) => el.textContent), /Oma ist gerade nicht da/);
     assert.equal(await page.$eval(card, (el) => el._call), null);
     await shot('away');
-    await page.tap(inCard('[data-kids-back]'));
+    await settle();
+    // The second tap on "back" lands on a photo and must not call.
+    await page.$eval(card, (el) => {
+      el.shadowRoot.querySelector('[data-kids-back]').click();
+      el.shadowRoot.querySelector('[data-kids="1"]').click();
+    });
+    assert.equal(await page.$eval(card, (el) => el._call), null);
 
     // One tap calls; when nobody answers the same page appears.
     await page.waitForSelector(inCard('[data-kids="1"]'), { visible: true });
@@ -2368,6 +2377,7 @@ for (const [size, viewport, theme] of [
       el._webrtc.createOffer = async () => ({ type: 'offer', sdp: '' });
       el._rt.engine._signaling.sendOffer = async (...args) => { window.offers.push(args.slice(0, 2)); };
     });
+    await settle();
     await page.tap(inCard('[data-kids="1"]'));
     await page.waitForFunction(() => window.offers.length === 1);
     assert.deepEqual(await page.evaluate(() => window.offers), [['ui_demo_studio', 'audio']]);
@@ -2388,6 +2398,7 @@ for (const [size, viewport, theme] of [
       el._noteUnanswered(null);
     });
     await page.waitForSelector(inCard('[data-kids="3"]:not(.away)'), { visible: true });
+    await settle();
     await page.$eval(inCard('[data-kids="3"]'), (el) => { el.click(); el.click(); });
     await page.waitForFunction(() => window.dialed.length > 0);
     await page.$eval(card, (el) => el._onPhoneCall(null, { direction: 'out', number: window.dialed[0], answered: null, cause: 'No Answer' }));
