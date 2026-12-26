@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from test_config_flow_coverage import _add_entry, _open_step
-from test_door_dialog import PIPELINE, PROFILE
+from test_door_dialog import PIPELINE, PROFILE, _visit
 
 from custom_components.chatassistant import door_dialog, door_flow
 from custom_components.chatassistant.door_faces import (
@@ -156,9 +156,9 @@ async def _talk(
         "config_entries": {"test": SimpleNamespace(data={"device_name": "Example"})},
     }
     manager.save = AsyncMock()
-    dialog = manager.dialog = door_dialog.Dialog(
-        SimpleNamespace(hass=hass, profile=profile, manager=manager, stop=MagicMock())
-    )
+    visit = _visit(manager, profile)
+    visit.stop = MagicMock()
+    dialog = manager.dialog = door_dialog.Dialog(visit)
     audio = AsyncMock()
 
     async def listen(seconds: int) -> tuple[bytes, float]:
