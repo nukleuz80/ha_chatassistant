@@ -31,6 +31,17 @@ Der Türassistent hat eine eigene Pipeline. Prüfe dort auch Konversationsagent 
   * `off`: Aus.
 * **Pro Karte überschreibbar:** `transcription: auto | ha | browser | off` in der Karten-YAML.
 
+### Anrufe zum Mitlesen (bei Hörverlust)
+
+Unter **⚙️ Einstellungen → Anrufe & Ton → Anrufe zum Mitlesen** stellst du deine Anrufe auf Lesen um. Der Schalter gilt für dich auf diesem Gerät.
+
+* **Lichtsignal:** Klingelt es, pulsiert der ganze Bildschirm langsam in der Farbe deines Themes. Hast du in deinem System Bewegungen reduziert, erscheint stattdessen ein ruhiger Rahmen. Bei **Nicht stören** und **Lautlos** gibt es kein Signal. ChatAssistant muss auf dem Gerät geöffnet sein.
+* **Große Untertitel:** Kurz nach dem Verbinden fragt die Karte die anderen von selbst, ob mitgeschrieben werden darf. Erst wenn sie zustimmen, erscheinen ihre Sätze groß im Bild. Deine Stimme wird dann ebenfalls als Text übertragen.
+* **Antworten tippen:** Schreib deine Antwort in das Feld unter den Untertiteln. Home Assistant liest sie im Anruf vor, auch wenn dein Mikrofon stummgeschaltet ist. Dafür brauchst du eine Sprachausgabe (TTS) in Home Assistant. Klappt das Vorlesen nicht, landet die Antwort im Chat des Anrufs.
+* **Festnetz:** Tippe im Telefonat auf **Mitlesen**. Die Gegenseite hört zuerst eine Ansage, dass du mitliest, danach siehst du ihre Worte als Text. Dieser Text wird nicht gespeichert. Dafür ist eine Spracherkennung in Home Assistant nötig. Getippte Antworten werden auch hier vorgelesen, aber nicht, solange das Gespräch gehalten wird.
+
+Spracherkennung macht Fehler und braucht einen Moment. Verlass dich für Notrufe nicht darauf, sondern nutze den Notruf-Dienst für Gehörlose und Hörgeschädigte in deinem Land.
+
 ## 2. Festnetz-Telefonate als Text protokollieren
 
 * **Bewusst einschalten:** Bei einem aktiven FRITZ!Box- oder direkten SIP-Gespräch
@@ -44,7 +55,7 @@ Der Türassistent hat eine eigene Pipeline. Prüfe dort auch Konversationsagent 
   Home-Assistant-STT-Engine. Gespeichert werden nur Textzeilen mit `Ich` und
   `Gegenstelle`; Asterisk zeichnet kein Audio auf.
 * **Keine Live-Untertitel:** Die Telefon-Mitschrift wird während des Gesprächs
-  nicht als Untertitel eingeblendet. Nach dem Auflegen erscheint das Ergebnis
+  nur eingeblendet, wenn **Anrufe zum Mitlesen** eingeschaltet ist. Nach dem Auflegen erscheint das Ergebnis
   im Reiter **Protokolle** und ist mit dem Festnetz-Anrufverlauf verknüpft.
 * **Betriebsgrenze:** Ist der Browser/Tab geschlossen oder die Station verliert
   die Verbindung, gibt es kein serverseitiges Ersatz-Recording.

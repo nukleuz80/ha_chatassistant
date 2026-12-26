@@ -31,6 +31,17 @@ The door assistant has its own pipeline. Check its conversation agent and speech
   * `off`: Disabled.
 * **Per-card override:** Set `transcription: auto | ha | browser | off` in card YAML.
 
+### Calls to read along (for hearing loss)
+
+**⚙️ Settings → Calls & sound → Calls to read along** turns your calls into something you can read. The switch applies to you on this device.
+
+* **Light signal:** When it rings, the whole screen pulses slowly in your theme color. If your system is set to reduce motion, a steady frame appears instead. There is no signal with **Do not disturb** and **Silent**. ChatAssistant has to be open on the device.
+* **Large captions:** Shortly after connecting, the card asks the others by itself whether the call may be transcribed. Only once they agree do their sentences appear in large type. Your voice is then sent as text as well.
+* **Type your answers:** Write your answer in the field below the captions. Home Assistant reads it aloud in the call, even while your microphone is muted. This needs a speech output (TTS) in Home Assistant. If reading aloud fails, the answer goes to the chat of the call.
+* **Landline:** Tap **Read along** during the call. The other side first hears an announcement that you are reading along, then you see their words as text. This text is not stored. It needs speech recognition in Home Assistant. Typed answers are read aloud here too, but not while the call is on hold.
+
+Speech recognition makes mistakes and takes a moment. Do not rely on it for emergency calls; use the emergency service for deaf and hard of hearing people in your country.
+
 ## 2. Landline Calls as Text
 
 * **Opt-in only:** During an active FRITZ!Box or direct SIP call (including
@@ -43,7 +54,8 @@ The door assistant has its own pipeline. Check its conversation agent and speech
   microphone and remote WebRTC audio stream separately through the selected
   Home Assistant STT engine. Only text lines labelled `Me` and `Other side`
   are stored; Asterisk does not record call audio.
-* **No live captions:** The landline transcript is not displayed over the call.
+* **No live captions:** The landline transcript is only displayed during the call
+  if **Calls to read along** is switched on.
   After hang-up it appears in **Transcripts** and links to the landline call log.
 * **Availability limit:** Closing the browser/tab or losing the station
   connection provides no server-side fallback recording.
