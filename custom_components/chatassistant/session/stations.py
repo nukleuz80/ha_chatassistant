@@ -559,5 +559,6 @@ class StationRegistry:
                     )
                 )
 
+        self._mgr.call_wishes.check()
         async_dispatcher_send(self._mgr.hass, SIGNAL_STATION_UPDATED)
 

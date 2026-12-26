@@ -13,6 +13,18 @@ Lokale 1:1-Gespräche, Rundrufe, WebRTC Full-Mesh-Hauskonferenzen, Türöffner u
 
 Bei mehreren offenen HA-Tabs klingelt pro Gerät ein Tab. Auch in den anderen kannst du den Anruf annehmen, ablehnen oder beantworten. Im Hintergrund blinkt der Tab-Titel. Über **Browser-Benachrichtigungen erlauben** kannst du zusätzlich einen Hinweis einschalten.
 
+## Wartender Anruf
+
+Ist die andere Station im Gespräch, auf „Nicht stören“, abwesend oder nicht erreichbar, steht in ihrer Zeile ein Telefon mit Uhr. Ein Tipp darauf merkt den Anruf vor. Nach einem Anruf, der besetzt war oder nicht angenommen wurde, bietet die Karte dasselbe an.
+
+- **Wann gefragt wird.** Erst wenn beide Stationen zwei Minuten lang durchgehend frei sind. Während „Nicht stören“ oder „Lautlos“ fragt ChatAssistant nicht.
+- **Was gefragt wird.** Auf dem Gerät des anderen erscheint lautlos eine Frage mit **Jetzt anrufen**, **In 10 Minuten** und **Heute nicht**. Erst **Jetzt anrufen** startet einen normalen Anruf. Vorher sind Mikrofon und Kamera aus.
+- **Ohne Antwort.** Die Frage verschwindet nach einer Minute und kommt frühestens zehn Minuten später wieder.
+- **Was du siehst.** In der Zeile steht „Anruf wartet“. Warum der andere gerade nicht kann, zeigt der wartende Anruf nicht. Auch ein „Heute nicht“ sieht für dich aus wie das normale Ende.
+- **Wann es endet.** Um 22 Uhr, frühestens aber nach zwei Stunden, oder sobald du den Anruf in der Zeile löschst. Nach „Heute nicht“ kannst du es am nächsten Tag wieder versuchen.
+
+Je Station können fünf Anrufe warten. Sie überstehen einen Neustart von Home Assistant und gelten nur zwischen Stationen in deinem Zuhause, nicht für Freunde und Räume. Die Karte muss auf beiden Geräten geöffnet sein.
+
 ## Bildschirmfreigabe
 
 **🧪 Experimentell** · Im Videoanruf oder in der Hauskonferenz kannst du über die Anrufleiste teilen, wenn die [Bildschirmfreigabe](Einstellungen#3-bildschirmfreigabe-screen_share) für Hausanrufe erlaubt ist.

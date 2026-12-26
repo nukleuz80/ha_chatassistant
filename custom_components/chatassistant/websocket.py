@@ -49,6 +49,7 @@ from .transcripts import (
     read_transcript,
     transcript_agent_supported,
 )
+from .ws.call_wishes import COMMANDS as CALL_WISH_COMMANDS
 from .ws.calls import (
     _camera_profiles,
     live_door_station,
@@ -323,6 +324,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         *DOOR_SIGN_COMMANDS,
         *TABLET_WAKE_COMMANDS,
         *DOORBELL_SETUP_COMMANDS,
+        *CALL_WISH_COMMANDS,
         ws_call_offer,
         ws_renegotiate,
         ws_screen_share,

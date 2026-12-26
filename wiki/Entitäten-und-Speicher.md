@@ -75,6 +75,7 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 ### Geschützte Speicherdateien unter `/config/.storage/`
 
 * `chatassistant.friends` – Freunde (inkl. 256-Bit-Geheimnissen) & gespeicherte Raum-Freunde
+* `chatassistant.call_wishes` – Wartende Anrufe: beide Stationen und ihre Benutzer, Anrufart und Ende
 * `chatassistant.quiet` – Bekannte lokale Stationen & aktive Lautlos-Laufzeiten
 * `chatassistant.call_log` – Haushaltsweites Anrufbuch (max. 10.000 Einträge, Standard-Aufbewahrung 90 Tage)
 * `chatassistant.call_transcripts` – Index der gespeicherten Gesprächsprotokolle

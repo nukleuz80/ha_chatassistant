@@ -71,7 +71,8 @@ def _commands() -> dict[str, frozenset[str]]:
         ),
         (
             frozenset({CALLS}),
-            ("screen_share call_offer call_answer call_reject call_end"
+            ("call_wish/list call_wish/add call_wish/cancel call_wish/answer"
+            " screen_share call_offer call_answer call_reject call_end"
             " ice_candidate renegotiate mute_state"
             " conference_join conference_leave get_conferences conference/mute_all"
             " conference/invite_friend conference/join_friend"
@@ -187,6 +188,7 @@ EVENTS: dict[str, frozenset[str]] = {
             "call_answered",
             "call_claimed_by_peer",
             "call_transcript",
+            "call_wish",
             "conference_force_mute",
             "conference_invite",
             "conference_invite_answered",

@@ -13,6 +13,18 @@ Local 1:1 intercom calls, ring-all, WebRTC Full-Mesh house conferences, door rel
 
 When several HA tabs are open, one tab per device rings. You can also answer, decline or reply from the other tabs. The background tab title flashes. Select **Allow browser notifications** for an additional alert.
 
+## Waiting call
+
+If the other station is in a call, on do not disturb, away or not reachable, its row shows a phone with a clock. One tap keeps the call for later. After a call that was busy or not answered the card offers the same.
+
+- **When it asks.** Only after both stations have been free for two minutes without a break. ChatAssistant does not ask during do not disturb or quiet mode.
+- **What it asks.** A silent question appears on the other device with **Call now**, **In 10 minutes** and **Not today**. Only **Call now** starts a normal call. Until then microphone and camera stay off.
+- **Without an answer.** The question disappears after one minute and comes back after ten minutes at the earliest.
+- **What you see.** The row says "Call waiting". The waiting call does not show why the other person cannot talk right now. "Not today" also looks like the normal end to you.
+- **When it ends.** At 10 pm, but not before two hours have passed, or as soon as you delete the call in the row. After "Not today" you can try again the next day.
+
+Five calls can wait per station. They survive a restart of Home Assistant and work only between stations in your home, not for friends and rooms. The card must be open on both devices.
+
 ## Screen sharing
 
 **🧪 Experimental** · In a video call or house conference, use the call bar to share if [screen sharing](Settings#3-screen-sharing-screen_share) is enabled for house calls.

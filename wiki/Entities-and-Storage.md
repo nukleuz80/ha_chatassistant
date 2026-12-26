@@ -75,6 +75,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 ### Protected Store Files under `/config/.storage/`
 
 * `chatassistant.friends` – Friends (including 256-bit secrets) & saved room friends
+* `chatassistant.call_wishes` – Waiting calls: both stations and their users, kind of call and end
 * `chatassistant.quiet` – Known local stations & active quiet timers
 * `chatassistant.call_log` – Household call log (max 10,000 records, default 90 days retention)
 * `chatassistant.call_transcripts` – Index of saved call transcripts
