@@ -300,10 +300,16 @@ async def test_private_status(
     card = await _card(hass_ws_client, "demo", "Demo")
     profile = doors.profiles[0]
 
-    async def check(*missing: str, mode: str = "assisted") -> None:
+    async def check(*missing: str, first: str = "", mode: str = "assisted") -> None:
         reply = await card.cmd("chatassistant/door_flow", action="status")
         assert reply["result"] == [
-            {"name": profile.name, "mode": mode, "missing": list(missing)}
+            {
+                "name": profile.name,
+                "mode": mode,
+                # Cards from before the full list read only this single key.
+                "missing": first or next(iter(missing), ""),
+                "missing_all": list(missing),
+            }
         ]
 
     await check("disabled")
@@ -337,11 +343,12 @@ async def test_private_status(
         ).entity_id
         await check()
     profile.assistant = {"mode": "autonomous"}
-    await check("connection", "serial", "own_pipeline", mode="autonomous")
+    everything = ("connection", "serial", "own_pipeline")
+    await check(*everything, first="pipeline", mode="autonomous")
     profile.assistant["url"] = "ws://user@example.invalid"
-    await check("connection", "serial", "own_pipeline", mode="autonomous")
+    await check(*everything, first="pipeline", mode="autonomous")
     profile.assistant.update(url="ws://example.invalid", pipeline="test")
-    await check("serial", mode="autonomous")
+    await check("serial", first="connection", mode="autonomous")
     profile.assistant["serial"] = "test"
     await check(mode="autonomous")
     profile.assistant["mode"] = "off"

@@ -402,6 +402,21 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         async_register_command(hass, cmd)
 
 
+# The first of these that is missing goes into the single key that cards from
+# before the full list understand.
+_FIRST_MISSING = {
+    "disabled": "disabled",
+    "pipeline": "pipeline",
+    "own_pipeline": "pipeline",
+    "voice": "voice",
+    "speech": "speech",
+    "agent": "agent",
+    "local": "local",
+    "connection": "connection",
+    "serial": "connection",
+}
+
+
 async def _door_status(
     hass: HomeAssistant, doors: DoorbellManager
 ) -> list[dict[str, str | list[str]]]:
@@ -422,7 +437,7 @@ async def _door_status(
         local = mode == "assisted"
         key = doors.pipeline if local else config.get("pipeline", "")
         pipeline = pipelines.get(key)
-        missing = []
+        missing: list[str] = []
         if mode == "autonomous":
             if not valid_url(config):
                 missing.append("connection")
@@ -452,7 +467,15 @@ async def _door_status(
                     for engine in (pipeline.stt_engine, pipeline.tts_engine)
                 ):
                     missing.append("local")
-        result.append({"name": profile.name, "mode": mode, "missing": missing})
+        first = next((old for key, old in _FIRST_MISSING.items() if key in missing), "")
+        result.append(
+            {
+                "name": profile.name,
+                "mode": mode,
+                "missing": first,
+                "missing_all": missing,
+            }
+        )
     return result
 
 

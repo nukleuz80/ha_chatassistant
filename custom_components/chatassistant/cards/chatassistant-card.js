@@ -202,12 +202,15 @@ function caDoorStatus(profiles) {
     ['assisted', caT('Klassische KI (Station)'), caT('Der ältere Weg: Eine Station an der Tür spricht, mit lokaler KI.')],
     ['off', caT('Ohne Türassistent'), ''],
   ];
-  const open = profiles.flatMap((p) => p.missing);
+  // An older Home Assistant part names only the first missing item.
+  const missing = (p) => p.missing_all ?? (p.missing
+    ? [p.mode === 'autonomous' && p.missing === 'pipeline' ? 'own_pipeline' : p.missing] : []);
+  const open = profiles.flatMap(missing);
   const row = (p) => `
     <div class="ca-set-row">
       <ha-icon icon="mdi:doorbell"></ha-icon>
       <div class="ca-set-text"><div>${caEscape(p.name)}</div>
-        ${p.missing.map((key) => {
+        ${missing(p).map((key) => {
     const [text, place] = hints[key] ?? [caT('Türassistent nicht verfügbar'), bells];
     return `<small>• ${text} <span class="ca-door-place">→ ${place}</span></small>`;
   }).join('') || (p.mode === 'off' ? '' : `<small>${caT('Eingerichtet')}</small>`)}

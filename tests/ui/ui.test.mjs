@@ -296,8 +296,8 @@ const scenarios = [
     await shot('einstellungen-hilfe');
     await page.evaluate(() => {
       window.uiMock.doorStatus = [
-        { name: 'Haustür', mode: 'autonomous', missing: ['serial', 'speech'] },
-        { name: 'Hintertür', mode: 'assisted', missing: [] },
+        { name: 'Haustür', mode: 'autonomous', missing: 'speech', missing_all: ['serial', 'speech'] },
+        { name: 'Hintertür', mode: 'assisted', missing: '', missing_all: [] },
       ];
     });
     await page.click(inCard('#setTab-door'));

@@ -17,7 +17,7 @@ const render = vm.runInNewContext(
 );
 const link = /href="\/config\/integrations\/integration\/chatassistant"/;
 const voice = /href="\/config\/voice-assistants\/assistants"/;
-const ready = { name: "<Demo>", mode: "autonomous", missing: [] };
+const ready = { name: "<Demo>", mode: "autonomous", missing: "", missing_all: [] };
 
 test("door status names everything missing and where to add it", () => {
   assert.match(render([]), /Keine aktive Klingel/);
@@ -34,17 +34,26 @@ test("door status names everything missing and where to add it", () => {
     ["local", /Wyoming/, /Sprachassistenten/, voice],
     ["later", /nicht verfügbar/, /🔔 Klingeln/, link],
   ]) {
-    const html = render([ready, { name: "Test", mode: "assisted", missing: [missing] }]);
+    const html = render([ready, { name: "Test", mode: "assisted", missing: "later", missing_all: [missing] }]);
     assert.match(html, hint);
     assert.match(html, place);
     assert.match(html, href);
     assert.equal(html.match(/<a /g).length, 1);
     assert.doesNotMatch(html, /<Demo>|<input|<form|<button/);
   }
-  const both = render([{ ...ready, missing: ["serial", "speech"] }]);
+  const both = render([{ ...ready, missing: "speech", missing_all: ["serial", "speech"] }]);
   assert.match(both, /Seriennummer[^]*Spracherkennung/);
   assert.equal(both.match(/<a /g).length, 2);
   assert.match(render(null), /nicht verfügbar/);
+});
+
+test("door status of an older Home Assistant part names the first missing item", () => {
+  const old = (mode, missing) => render([{ name: "Test", mode, missing }]);
+  assert.match(old("assisted", "agent"), /Ollama/);
+  assert.match(old("assisted", "pipeline"), /Assist-Pipeline[^]*🤖 Klassische KI/);
+  assert.match(old("autonomous", "pipeline"), /Assist-Pipeline[^]*🔔 Klingeln/);
+  assert.match(old("autonomous", "connection"), link);
+  for (const mode of ["autonomous", "assisted", "off"]) assert.doesNotMatch(old(mode, ""), /<a /);
 });
 
 test("the two kinds of door assistant are listed apart, without editors or warnings", () => {
