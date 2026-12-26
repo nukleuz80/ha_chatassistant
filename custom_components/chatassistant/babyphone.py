@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections import Counter, deque
 from collections.abc import Callable, Coroutine
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from hashlib import sha256
@@ -69,9 +70,12 @@ OUTAGE_DELAY = 30
 # After a restart a card may wait a full minute before it registers again.
 RESTART_GRACE = 300
 RESTART_OUTAGE = 90
-# An undelivered outage warning is repeated with a growing pause.
+# An outage warning whose sending failed is repeated with a growing pause.
 WARNING_RETRY = 30
 WARNING_RETRY_MAX = 960
+# An unreadable store is read again by itself, with a growing pause.
+READ_RETRY = 10
+READ_RETRY_MAX = 160
 # How long the same tab may continue a monitor that was given up.
 LAPSED_KEEP = 12 * 3600
 RESTORE_TIMEOUT = 30
@@ -340,7 +344,7 @@ class Monitor:
     server_source: str = ""
     server_owner: str = ""
     outage: asyncio.TimerHandle | None = None
-    # Only a delivered warning counts as sent, and only then an all-clear follows.
+    # Only a warning handed to a recipient counts as sent, and only then an all-clear follows.
     warned: bool = False
     warning: bool = False
     down: bool = False
@@ -657,6 +661,13 @@ class Babyphones:
         # The saved sessions could not be read: nothing may overwrite them.
         self._unread = False
         self._reading = asyncio.Lock()
+        self._reread: asyncio.TimerHandle | None = None
+        self._read_pause = READ_RETRY
+        # Counts unloads: a read that began before one belongs to nobody.
+        self._epoch = 0
+        # Ended by a failure, its warning still unsent at an unload.
+        self._owed: dict[str, Monitor] = {}
+        self._choices_lost = False
         self._at_started: Callable[[], None] | None = None
         # Given up, but the same tab and account may still continue them.
         self._lapsed: dict[str, Monitor] = {}
@@ -684,6 +695,7 @@ class Babyphones:
                 try:
                     data = await self.receivers.async_load() or {}
                 except Exception as err:
+                    self._choices_lost = True
                     raise HomeAssistantError(
                         translation_domain=DOMAIN,
                         translation_key="babyphone_unavailable",
@@ -693,6 +705,18 @@ class Babyphones:
                 self._phone_choices = data.get("phones", {})
                 self.urgent = data.get("urgent", True)
                 self._loaded = True
+                if self._choices_lost:
+                    self._choices_lost = False
+                    self._catch_up()
+
+    def _catch_up(self) -> None:
+        """Warnings given up while nobody knew the selected phones."""
+        for source, session in (self._lapsed | self.sessions | self._detached).items():
+            if session.down and not (
+                session.warned or session.warning or session.outage
+            ):
+                session.warning_retry = WARNING_RETRY
+                self._warn(source, session)
 
     async def _load_receivers(self) -> None:
         """Attach verified local accounts to the persistent quiet directory."""
@@ -1026,6 +1050,10 @@ class Babyphones:
 
     @callback
     def _unload(self) -> None:
+        self._epoch += 1
+        if self._reread:
+            self._reread.cancel()
+            self._reread = None
         if self._restoring:
             self._restoring.cancel()
             self._restoring = None
@@ -1102,10 +1130,11 @@ class Babyphones:
             _LOGGER.warning(
                 "Baby monitor statistics unavailable (%s)", type(err).__name__
             )
+        self._read_pause = READ_RETRY
         # Each store on its own: missing choices must not cost the sessions.
         try:
             await self._load_choices()
-        except Exception as err:  # noqa: BLE001 - retried on the next use
+        except Exception as err:  # noqa: BLE001 - read again later
             _LOGGER.warning(
                 "Baby monitor receivers unavailable (%s)", type(err).__name__
             )
@@ -1116,13 +1145,47 @@ class Babyphones:
         except Exception as err:  # noqa: BLE001 - keep both command paths usable
             _LOGGER.warning("Baby monitor recovery failed (%s)", type(err).__name__)
         self._restored.set()
+        if self._unread or not self._loaded:
+            self._read_later()
+
+    def _read_later(self) -> None:
+        """A failed sender sends no command that could start the next read."""
+        hass = self.manager.hass
+        if (
+            self._reread
+            or self._read_pause > READ_RETRY_MAX
+            or get_runtime_data(hass) is None
+        ):
+            return
+        self._reread = hass.loop.call_later(self._read_pause, self._read_now)
+        self._read_pause *= 2
+
+    def _read_now(self) -> None:
+        self._reread = None
+        self.manager.hass.async_create_task(self._read_both())
+
+    async def _read_both(self) -> None:
+        failed = False
+        for read in (self._load_choices, self._read_again):
+            try:
+                await read()
+            except HomeAssistantError:
+                failed = True
+        if failed:
+            self._read_later()
 
     async def _read_sessions(self) -> None:
+        epoch = self._epoch
         try:
             saved = await self.recovery.async_load() or {}
         except Exception:
             self._unread = True
             raise
+        # Unloaded meanwhile: the next setup reads them itself.
+        if epoch != self._epoch:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="babyphone_unavailable"
+            )
         self._unread = False
         self._restore_sessions(saved)
 
@@ -1140,11 +1203,26 @@ class Babyphones:
                     translation_key="babyphone_unavailable",
                 ) from None
 
-    def _restore_sessions(self, saved: dict[str, Any]) -> None:
-        self._failed = vol.Schema({str: str})(saved.get("failed", {}))
+    def _restore_sessions(self, saved: object) -> None:
+        """Skip what is damaged, so the cards keep the sessions that are not."""
         discarded = False
+        parts: list[dict[str, Any]] = []
+        for key, schema in (
+            ("failed", vol.Schema({str: str})),
+            ("sessions", vol.Schema({str: object})),
+        ):
+            try:
+                part = saved.get(key, {}) if isinstance(saved, dict) else None
+                parts.append(schema(part))
+            except vol.Invalid as err:
+                _LOGGER.warning(
+                    "Skipping saved baby monitor %s (%s)", key, type(err).__name__
+                )
+                parts.append({})
+                discarded = True
+        self._failed, sessions = parts
         self._saved = {}
-        for source, entry in saved.get("sessions", {}).items():
+        for source, entry in sessions.items():
             if source in self.sessions:
                 continue
             try:
@@ -1220,6 +1298,11 @@ class Babyphones:
                     source,
                     True,
                 )
+        owed, self._owed = self._owed, {}
+        for source, session in owed.items():
+            # A restored or new monitor of this sender reports for itself.
+            if not self._current(source):
+                self._schedule_warning(source, session, delay)
 
     def _prune_lapsed(self) -> None:
         """A tab that stays away for a night loses its grants for good."""
@@ -1282,9 +1365,12 @@ class Babyphones:
             session.warned
             or session.warning
             or hass.is_stopping
-            or get_runtime_data(hass) is None
             or (current and current.token != session.token)
         ):
+            return
+        if get_runtime_data(hass) is None:
+            # Ended by a failure: reported once the entry is back.
+            self._owed[source] = session
             return
         session.warning = True
         self._push(self._send_warning(source, session))
@@ -1310,6 +1396,9 @@ class Babyphones:
         if self._unloaded():
             if delivered:
                 self._save_late(source, session.token, "warned", True)
+            elif delivered is False and session.down:
+                # The entry is not there to repeat it: it does so once it is back.
+                self._owed[source] = session
             return
         current = self._current(source)
         if current and current.token == session.token:
@@ -1419,8 +1508,12 @@ class Babyphones:
         True once a recipient got it, False if all failed, None without any.
         """
         opts = session.settings("baby")
+        if not self._loaded:
+            with suppress(HomeAssistantError):
+                await self._load_choices()
         if not opts.get("phones") and not self._phone_choices.get(source):
-            return None
+            # Unread choices are no proof that nobody selected a phone.
+            return None if self._loaded else False
         hass = self.manager.hass
         async with session.notifications:
             strings = await async_get_translations(
@@ -2181,6 +2274,8 @@ class Babyphones:
             phone = msg["phone"]
             if not viewer or (phone and phone not in phones):
                 return False
+            # Fails before anything changes in memory.
+            await self._load_choices()
             async with self._receiver_lock:
                 if (
                     self.sessions.get(source) is not session
@@ -2247,7 +2342,11 @@ class Babyphones:
             if self.manager.get_station(sender) is not station:
                 return False
         if self._unread:
+            station = self.manager.get_station(sender)
             await self._read_again()
+            # Another connection may have taken over the station meanwhile.
+            if self.manager.get_station(sender) is not station:
+                return False
         view = msg.get("view")
         if action == "start" or (action == "list" and view):
             station = self.manager.get_station(sender)
@@ -2258,6 +2357,7 @@ class Babyphones:
             if view == "settings":
                 if not admin or "urgent" not in msg:
                     return False
+                await self._load_choices()
                 async with self._receiver_lock:
                     self.urgent = msg["urgent"]
                     await self._save_receivers()
