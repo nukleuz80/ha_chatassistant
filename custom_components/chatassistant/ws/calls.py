@@ -46,6 +46,7 @@ from ..door_flow import vocabulary
 from ..doorbell import ADAPTER_EUFY, EVENT_DOORBELL, DoorbellProfile, DoorVisit
 from ..friend_conference import GUEST_CONF_PREFIX, is_virtual
 from ..privacy import redact_sensitive_text
+from ..runtime_data import get_runtime_data
 from ..session_manager import SessionManager
 from ..snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
 from ..texts import home_text
@@ -1187,6 +1188,9 @@ async def ws_chat_message(
         )
         return
     connection.send_result(msg["id"], {"success": True})
+    runtime = get_runtime_data(hass)
+    if msg["direct"] and runtime is not None and runtime.away_reply is not None:
+        runtime.away_reply.on_chat_message(msg["sender_id"], msg["target_id"])
 
 
 @ws_decorators.websocket_command({vol.Required("type"): "chatassistant/my_addresses"})
