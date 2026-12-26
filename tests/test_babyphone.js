@@ -1733,6 +1733,23 @@ test('an expired viewer token cannot hide a new invitation on registration', asy
   monitor.destroy();
 });
 
+test('a viewer joins again when a sender returns after Home Assistant gave up', async () => {
+  const { create, commands, values } = viewerFixture();
+  const monitor = create();
+  await monitor.watch('cam', 'live');
+  await monitor.event({ action: 'stop', source: 'cam', token: 'live', failed: true });
+  assert.equal(monitor.session.status.textContent, 'Sender getrennt');
+  assert.equal(values.size, 0);
+  commands.length = 0;
+  await monitor.event({ action: 'online', source: 'cam', token: 'other' });
+  assert.deepEqual(commands, []);
+  await monitor.event({ action: 'online', source: 'cam', token: 'live' });
+  assert.deepEqual(commands, [{ action: 'resume', source: 'cam', token: 'live', video: false }]);
+  assert.equal(values.size, 1);
+  assert.ok(!monitor.session.ended);
+  monitor.destroy();
+});
+
 test('sender handles concurrent receiver requests and only approves a current ticket once', async () => {
   const { create, commands, document } = viewerFixture();
   const monitor = create();

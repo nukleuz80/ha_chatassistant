@@ -14307,7 +14307,8 @@ class CaBabyphone {
         return this.retry(session);
       }
       if (e.action === 'online') {
-        session.offline = false;
+        // Home Assistant had given up, but the sender came back after all.
+        session.offline = session.ended = false;
         return this.connectViewer(session);
       }
     }
