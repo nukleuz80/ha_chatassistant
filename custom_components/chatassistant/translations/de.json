@@ -413,7 +413,14 @@
     "dialog_face": "Kamera erkennt",
     "dialog_and": "und",
     "dialog_welcome": "Hallo {name}, ich sage Bescheid.",
-    "dialog_welcome_away": "Hallo {name}."
+    "dialog_welcome_away": "Hallo {name}.",
+    "door_option_select_voice": "Sprachassistent wählen",
+    "door_option_phone": "Handy",
+    "door_option_speaker": "Lautsprecher",
+    "door_option_echo": "Echo",
+    "door_option_voice": "Sprachassistent für die Klingel ·",
+    "door_option_no_voice": "Damit die Klingel antworten kann, richte in Home Assistant einen Sprachassistenten mit Spracherkennung und Sprachausgabe ein.",
+    "door_option_no_alerts": "Für Mitteilungen verbinde ein Handy oder einen Lautsprecher mit Home Assistant."
   },
   "config": {
     "step": {
@@ -778,10 +785,10 @@
       },
       "door_assistant": {
         "title": "Klassische KI (Station, experimentell)",
-        "description": "Wähle im Klingelprofil „Klassische KI“. Du startest das Gespräch an der Station oder lässt eine Station nach 15 Sekunden übernehmen. Für „Autonom (Klingel)“ brauchst du diese Seite nicht.\n\nDie lokale Assist-Pipeline braucht Wyoming für Spracherkennung und Sprachausgabe (z. B. Whisper und Piper) und Ollama ohne Werkzeuge. Cloud-Pipelines werden nicht unterstützt.\n\nVerwende nur öffentliche Texte. Je Feld werden bis zu 12 Zeilen mit je 200 Zeichen verwendet. Push und Echo senden die Besuchsart an externe Dienste.",
+        "description": "Wähle im Klingelprofil „Klassische KI“. Du startest das Gespräch an der Station oder lässt eine Station nach 15 Sekunden übernehmen. Für „Die Klingel antwortet selbst“ brauchst du diese Seite nicht.\n\nWähle einen lokalen Sprachassistenten. Cloud-Dienste werden hier nicht unterstützt.\n\nVerwende nur öffentliche Texte. Je Feld werden bis zu 12 Zeilen mit je 200 Zeichen verwendet. Push und Echo senden die Besuchsart an externe Dienste.",
         "data": {
           "door_ai": "Klassische KI aktivieren",
-          "door_pipeline": "Assist-Pipeline",
+          "door_pipeline": "Sprachassistent",
           "back": "↩ Zurück",
           "auto_station": "Nach 15 Sekunden automatisch übernehmen (Mikrofon und Lautsprecher)",
           "snapshot": "Kamerafoto in die Zusammenfassung aufnehmen (auch für Telegram)",
@@ -794,7 +801,8 @@
             "name": "Erweitert",
             "data": {
               "door_keep": "Mitschrift als HA-Benachrichtigung für bis zu 24 Stunden anzeigen"
-            }
+            },
+            "description": "Die lokale Assist-Pipeline braucht Wyoming für Spracherkennung und Sprachausgabe (z. B. Whisper und Piper) und Ollama ohne Werkzeuge. Cloud-Pipelines werden nicht unterstützt."
           },
           "unknown": {
             "name": "Unbekannter Besuch und Standardtexte",
@@ -865,7 +873,7 @@
       },
       "doorbell": {
         "title": "Türklingeln in ChatAssistant",
-        "description": "Wähle eine Klingel oder füge eine hinzu. Im Profil legst du fest, ob die Station mit lokaler KI hilft oder die Klingel selbstständig einem Gesprächsablauf folgt.",
+        "description": "Welche Klingel möchtest du einrichten? Du kannst auch eine weitere hinzufügen.",
         "data": {
           "profile_action": "Türklingel zum Einrichten",
           "back": "↩ Zurück"
@@ -873,78 +881,90 @@
       },
       "doorbell_camera": {
         "title": "Kamera auswählen",
-        "description": "Erkannte Kamerageräte stehen zuerst. Eine Home-Assistant-Kamera kann direkt genutzt werden; go2rtc bleibt ein optionaler Schnellpfad.",
+        "description": "Wähle die Kamera an der Tür. Falls die Liste leer ist, füge die Kamera zuerst in Home Assistant hinzu.",
         "data": {
           "doorbell_camera_entity": "Kamera",
           "back": "↩ Zurück"
         }
       },
       "doorbell_edit": {
-        "title": "Türklingel-Profil",
-        "description": "Nur die Fähigkeiten auswählen, die diese Türklingel wirklich hat. Standard ist eine HA-Kamera plus Event- oder Binärsensor als Klingelsignal.\n\n{faces}",
+        "title": "Klingel einrichten",
+        "description": "**{name}** · Wenn die Klingel antwortet, begrüßt sie den Besuch und fragt nach dem Anliegen. Die Tür bleibt zu.\n\n{voice}\n\nLokale Sprachdienste halten Ton und Text im Haus. Cloud-Dienste erhalten Ton oder Text. {alerts}\n\nPrüfe für die erste Verbindung Adresse und Seriennummer unter **Erweitert**.",
         "data": {
-          "dialog_mode": "Türassistent (experimentell)",
-          "dialog_rings": "Direkt auf Eufy-Klingeln hören (ersetzt den Entitätsauslöser im autonomen Betrieb)",
-          "dialog_url": "Eufy-WS-URL",
-          "dialog_serial": "Eufy-Klingel (Seriennummer)",
-          "dialog_pipeline": "Assist-Pipeline für autonomen Betrieb",
-          "dialog_replies_de": "Schnellantworten (Deutsch)",
-          "dialog_replies_en": "Schnellantworten (Englisch)",
-          "dialog_targets": "Innenmeldungen nach jeder Antwort",
-          "dialog_presence": "Anwesenheitsentitäten",
-          "dialog_delivery": "Freigabesensor für Paketablage",
-          "dialog_flow": "Gesprächsablauf (experimentell)",
-          "dialog_transcript": "Um Zustimmung zum Protokoll bitten",
-          "enabled": "Profil aktiv",
-          "name": "Name der Türklingel",
-          "adapter": "Herstellerprofil",
-          "trigger_entity": "Klingel-Entität",
-          "trigger_kind": "Klingel-Typ",
-          "card_button": "Klingelknopf in der Karte",
-          "trigger_state": "Klingel-Zustand",
-          "trigger_event_type": "Event-Typ",
-          "camera_entity": "Kamera-Entität",
-          "image_entity": "Ereignisbild",
-          "stream": "go2rtc-Streamname (optional)",
-          "prepare_script": "Stream vorbereiten per Skript (optional)",
-          "unlock_script": "Türöffner: Skript oder Schloss (optional)",
-          "lock_open": "Tür aufziehen statt nur aufschließen",
-          "timeout_s": "Overlay schließen nach",
-          "target_stations": "Nur diese Stationen (leer = alle offenen Stationen)",
-          "delete": "Dieses Profil löschen",
-          "notify_targets": "Push aufs Handy (Companion-App)",
-          "notify_unlock": "Knopf „Tür öffnen“ in der Push-Nachricht",
-          "back": "↩ Zurück",
-          "dialog_faces": "Bekannte Gesichter: Quelle",
-          "dialog_face_names": "Bekannte Gesichter: Namen und Anrede",
-          "dialog_face_seconds": "Bekannte Gesichter: Zeitfenster um das Klingeln"
+          "dialog_mode": "Wer antwortet beim Klingeln?",
+          "dialog_pipeline": "Sprachassistent der Klingel",
+          "dialog_targets": "Wer wird nach jeder Antwort benachrichtigt?",
+          "trigger_entity": "Klingelknopf",
+          "back": "↩ Zurück"
         },
         "data_description": {
-          "dialog_mode": "Klassische KI nutzt Mikrofon und Lautsprecher einer Station. Aktiviere sie unter „Klassische KI (Station)“. Autonom startet bei echtem Klingeln über Eufy und FFmpeg und folgt festen Regeln ohne KI-Agenten. Die Ja/Nein-Rückfrage öffnet keine Tür.",
-          "dialog_pipeline": "Der autonome Dialog nutzt Spracherkennung und Sprachausgabe der gewählten Pipeline. Wähle für beides lokale Dienste, wenn die Daten im Haus bleiben sollen. 🌍 Cloud-Dienste erhalten je nach Schritt Audio oder Text.",
-          "dialog_replies_de": "Eine Zeile je Aktion (max. 100 Zeichen). Reihenfolge: Komme gleich, Bitte abstellen (nur bei freigegebener Ablage), Bitte morgen wiederkommen, Ich übernehme (stumm). Fehlende Zeilen übernehmen den Standard. Push sendet die Texte an die gewählten Handys. Jede Antwort beendet den Dialog.",
-          "dialog_replies_en": "Eine Zeile je Aktion (max. 100 Zeichen). Reihenfolge: Komme gleich, Bitte abstellen (nur bei freigegebener Ablage), Bitte morgen wiederkommen, Ich übernehme (stumm). Fehlende Zeilen übernehmen den Standard. Push sendet die Texte an die gewählten Handys. Jede Antwort beendet den Dialog.",
-          "dialog_targets": "Nur Innenziele wählen. Echo und Push senden Kategorien an externe Dienste. Lautsprecher nur bei Anwesenheit. Ruhezeiten gelten.",
-          "dialog_presence": "Leer lassen für den bisherigen Ablauf. Bei home, on oder einer belegten Zone gilt jemand als anwesend. Sonst kann der Besuch eine Nachricht hinterlassen. Bei Ja erhalten ausgewählte Companion-Apps den Text und einen geschützten Audiolink (24 Stunden). Ruhezeiten gelten. Mindestens ein Mobilziel wählen und genug Gesprächszeit einplanen.",
-          "dialog_delivery": "Nur bei heute erwarteter Sendung den Dienstnamen als Zustand setzen (maximal 30 Minuten alt). Sonst wird kein Ablageort genannt.",
-          "dialog_transcript": "Nur bei aktivierten Protokollen und ausdrücklichem Ja des Besuchs. Nur für Administratoren.",
-          "trigger_entity": "Wenn möglich eine Event-Entität wählen. Binärsensoren reagieren auf den gewählten Klingelzustand. Bei „Nur der Knopf in der Karte“ leer lassen.",
-          "trigger_event_type": "Exakten Wert aus den event_types der Event-Entität übernehmen; nur für beliebiges Event leer lassen.",
-          "camera_entity": "Universelle Livequelle. Der Player liest direkt die Home-Assistant-Kamera.",
-          "image_entity": "Schnelle Posterquelle. Fallback ist der Kamera-Proxy.",
-          "stream": "Erweiterter go2rtc-Override; für direkte HA-Kamera leer lassen.",
-          "prepare_script": "Optionale Alternative zum Herstelleradapter. Darf den Stream wecken, aber kein Schloss öffnen.",
-          "unlock_script": "Skript: nur ein dashboard-sicheres, es muss Impulsdauer, Absicherung und Protokollierung selbst enthalten. Schloss: nur aus der Karte nach einer Rückfrage, nie aus der Push-Nachricht. Schlösser, die einen Code verlangen, werden nicht unterstützt.",
-          "lock_open": "Nur bei Schlössern, die das können.",
-          "target_stations": "Leer lassen, um alle aktuell verbundenen lokalen Stationen zu erreichen.",
-          "delete": "Nur das Profil wird entfernt; Kamera und Integration bleiben bestehen.",
-          "notify_targets": "Kommt auch an, wenn keine HA-Seite offen ist: Ereignisbild, Live-Kamera beim langen Drücken, zeitkritisch.",
-          "notify_unlock": "Nur mit Türöffner-Skript. Das iPhone verlangt vorher Entsperren; gilt nur während des Klingelns (max. 3 Minuten).",
-          "dialog_flow": "Den eigenen Ablauf bearbeitest du unter „Autonom (Klingel): Gesprächsablauf“. Ohne gespeicherten Ablauf gilt der Standard.",
-          "dialog_faces": "Entitäten einer vorhandenen Gesichtserkennung. Erkennt sie jemanden aus der Liste, begrüßt der autonome Türassistent die Person mit Namen und fragt nicht mehr, wer da ist. Die Tür öffnet das nie. Leer lassen zum Ausschalten.",
-          "dialog_face_names": "Eine Zeile je Person: Name aus der Gesichtserkennung = Anrede, zum Beispiel „erika = Oma“. Wer nicht in der Liste steht, wird wie jeder andere Besuch behandelt.",
-          "dialog_face_seconds": "So viele Sekunden vor oder nach dem Klingeln darf das Gesicht erkannt worden sein.",
-          "card_button": "Klingeln kann jeder angemeldete Benutzer, der die Kamera sehen darf. In der Kameraansicht dieser Türklingel gibt es dann keinen Türöffner."
+          "dialog_mode": "Die Klingel spricht selbst oder eine Station an der Tür übernimmt. Bei „Aus“ antwortet niemand automatisch.",
+          "dialog_pipeline": "Mit lokalen Diensten bleiben Gespräche im Haus. Cloud-Dienste erhalten Ton oder Text.",
+          "dialog_targets": "Leer lassen für keine Meldungen. Lautsprecher melden sich nur bei Anwesenheit. Echo und Handy-Mitteilungen nutzen externe Dienste. Das Handy kann auch Antworten und Nachrichten erhalten. Ruhezeiten gelten.",
+          "trigger_entity": "Wähle das Signal, das ein Druck auf den Klingelknopf auslöst."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Erweitert",
+            "data": {
+              "dialog_rings": "Direkt auf Eufy-Klingeln hören (ersetzt den Entitätsauslöser im autonomen Betrieb)",
+              "dialog_url": "Eufy-WS-URL",
+              "dialog_serial": "Eufy-Klingel (Seriennummer)",
+              "dialog_replies_de": "Schnellantworten (Deutsch)",
+              "dialog_replies_en": "Schnellantworten (Englisch)",
+              "dialog_presence": "Anwesenheitsentitäten",
+              "dialog_delivery": "Freigabesensor für Paketablage",
+              "dialog_flow": "Gesprächsablauf (experimentell)",
+              "dialog_transcript": "Um Zustimmung zum Protokoll bitten",
+              "enabled": "Profil aktiv",
+              "name": "Name der Türklingel",
+              "adapter": "Herstellerprofil",
+              "trigger_entity": "Klingelknopf",
+              "trigger_kind": "Klingel-Typ",
+              "card_button": "Klingelknopf in der Karte",
+              "trigger_state": "Klingel-Zustand",
+              "trigger_event_type": "Event-Typ",
+              "camera_entity": "Kamera-Entität",
+              "image_entity": "Ereignisbild",
+              "stream": "go2rtc-Streamname (optional)",
+              "prepare_script": "Stream vorbereiten per Skript (optional)",
+              "unlock_script": "Türöffner: Skript oder Schloss (optional)",
+              "lock_open": "Tür aufziehen statt nur aufschließen",
+              "timeout_s": "Overlay schließen nach",
+              "target_stations": "Nur diese Stationen (leer = alle offenen Stationen)",
+              "delete": "Dieses Profil löschen",
+              "notify_targets": "Push aufs Handy (Companion-App)",
+              "notify_unlock": "Knopf „Tür öffnen“ in der Push-Nachricht",
+              "dialog_faces": "Bekannte Gesichter: Quelle",
+              "dialog_face_names": "Bekannte Gesichter: Namen und Anrede",
+              "dialog_face_seconds": "Bekannte Gesichter: Zeitfenster um das Klingeln"
+            },
+            "data_description": {
+              "dialog_replies_de": "Eine Zeile je Aktion (max. 100 Zeichen). Reihenfolge: Komme gleich, Bitte abstellen (nur bei freigegebener Ablage), Bitte morgen wiederkommen, Ich übernehme (stumm). Fehlende Zeilen übernehmen den Standard. Push sendet die Texte an die gewählten Handys. Jede Antwort beendet den Dialog.",
+              "dialog_replies_en": "Eine Zeile je Aktion (max. 100 Zeichen). Reihenfolge: Komme gleich, Bitte abstellen (nur bei freigegebener Ablage), Bitte morgen wiederkommen, Ich übernehme (stumm). Fehlende Zeilen übernehmen den Standard. Push sendet die Texte an die gewählten Handys. Jede Antwort beendet den Dialog.",
+              "dialog_presence": "Leer lassen für den bisherigen Ablauf. Bei home, on oder einer belegten Zone gilt jemand als anwesend. Sonst kann der Besuch eine Nachricht hinterlassen. Bei Ja erhalten ausgewählte Companion-Apps den Text und einen geschützten Audiolink (24 Stunden). Ruhezeiten gelten. Mindestens ein Mobilziel wählen und genug Gesprächszeit einplanen.",
+              "dialog_delivery": "Nur bei heute erwarteter Sendung den Dienstnamen als Zustand setzen (maximal 30 Minuten alt). Sonst wird kein Ablageort genannt.",
+              "dialog_transcript": "Nur bei aktivierten Protokollen und ausdrücklichem Ja des Besuchs. Nur für Administratoren.",
+              "trigger_entity": "Wähle das Signal, das ein Druck auf den Klingelknopf auslöst.",
+              "trigger_event_type": "Exakten Wert aus den event_types der Event-Entität übernehmen; nur für beliebiges Event leer lassen.",
+              "camera_entity": "Universelle Livequelle. Der Player liest direkt die Home-Assistant-Kamera.",
+              "image_entity": "Schnelle Posterquelle. Fallback ist der Kamera-Proxy.",
+              "stream": "Erweiterter go2rtc-Override; für direkte HA-Kamera leer lassen.",
+              "prepare_script": "Optionale Alternative zum Herstelleradapter. Darf den Stream wecken, aber kein Schloss öffnen.",
+              "unlock_script": "Skript: nur ein dashboard-sicheres, es muss Impulsdauer, Absicherung und Protokollierung selbst enthalten. Schloss: nur aus der Karte nach einer Rückfrage, nie aus der Push-Nachricht. Schlösser, die einen Code verlangen, werden nicht unterstützt.",
+              "lock_open": "Nur bei Schlössern, die das können.",
+              "target_stations": "Leer lassen, um alle aktuell verbundenen lokalen Stationen zu erreichen.",
+              "delete": "Nur das Profil wird entfernt; Kamera und Integration bleiben bestehen.",
+              "notify_targets": "Kommt auch an, wenn keine HA-Seite offen ist: Ereignisbild, Live-Kamera beim langen Drücken, zeitkritisch.",
+              "notify_unlock": "Nur mit Türöffner-Skript. Das iPhone verlangt vorher Entsperren; gilt nur während des Klingelns (max. 3 Minuten).",
+              "dialog_flow": "Den eigenen Ablauf bearbeitest du unter „Autonom (Klingel): Gesprächsablauf“. Ohne gespeicherten Ablauf gilt der Standard.",
+              "dialog_faces": "Entitäten einer vorhandenen Gesichtserkennung. Erkennt sie jemanden aus der Liste, begrüßt der autonome Türassistent die Person mit Namen und fragt nicht mehr, wer da ist. Die Tür öffnet das nie. Leer lassen zum Ausschalten.",
+              "dialog_face_names": "Eine Zeile je Person: Name aus der Gesichtserkennung = Anrede, zum Beispiel „erika = Oma“. Wer nicht in der Liste steht, wird wie jeder andere Besuch behandelt.",
+              "dialog_face_seconds": "So viele Sekunden vor oder nach dem Klingeln darf das Gesicht erkannt worden sein.",
+              "card_button": "Klingeln kann jeder angemeldete Benutzer, der die Kamera sehen darf. In der Kameraansicht dieser Türklingel gibt es dann keinen Türöffner.",
+              "dialog_url": "Adresse des Eufy-Servers mit ws:// oder wss:// ohne Zugangsdaten. Die Klingel braucht Gegensprechen und FFmpeg."
+            }
+          }
         }
       },
       "remote": {
@@ -1572,7 +1592,7 @@
       "door_pipeline_missing": "Bitte eine Assist-Pipeline auswählen.",
       "dialog_replies_invalid": "Bis zu vier Zeilen mit jeweils 1 bis 100 Zeichen eingeben.",
       "dialog_invalid": "Gültige WS-URL, Seriennummer und Assist-Pipeline mit STT und TTS angeben.",
-      "doorbell_incomplete": "Ein aktives Profil braucht mindestens Name, Klingel-Entität und Kamera. Ereignisbild, go2rtc und Öffnen bleiben optional.",
+      "doorbell_incomplete": "Wähle den Klingelknopf. Prüfe bei Bedarf Name und Kamera unter „Erweitert“.",
       "phonebook_auth": "Die FRITZ!Box lehnt Benutzer oder Kennwort für das Telefonbuch ab.",
       "phonebook_failed": "Das Telefonbuch ließ sich nicht lesen: Stimmt die Adresse und ist TR-064 an (Heimnetz → Netzwerk → Netzwerkeinstellungen → Zugriff für Anwendungen zulassen)?",
       "phonebook_host_missing": "Bitte die FRITZ!Box-Adresse eintragen.",
@@ -1601,7 +1621,12 @@
       "door_flow_keyword": "Prüfe die Stichwörter (1 bis 24 pro Regel, je bis zu 60 Zeichen).",
       "door_flow_rules": "Prüfe die Regeln (maximal 20, bei Auswahl mindestens eine).",
       "door_flow_seconds": "Wähle eine Wartezeit zwischen 1 und 30 Sekunden.",
-      "dialog_face_names_invalid": "Bis zu 30 Zeilen „Name = Anrede“ mit jeweils höchstens 60 Zeichen eingeben, ohne Links und Klammern."
+      "dialog_face_names_invalid": "Bis zu 30 Zeilen „Name = Anrede“ mit jeweils höchstens 60 Zeichen eingeben, ohne Links und Klammern.",
+      "door_address": "Trage unter „Erweitert“ die Serveradresse mit ws:// oder wss:// ohne Zugangsdaten ein.",
+      "door_serial": "Trage unter „Erweitert“ die Seriennummer der Klingel ein.",
+      "door_voice": "Wähle einen verfügbaren Sprachassistenten für die Klingel.",
+      "door_voice_changed": "Der Sprachassistent hat sich geändert. Prüfe die neue Auswahl vor dem Speichern.",
+      "door_no_voice": "Damit die Klingel antworten kann, richte in Home Assistant einen Sprachassistenten mit Spracherkennung und Sprachausgabe ein."
     },
     "abort": {
       "xplora_no_watches": "Home Assistant hat noch keine Xplora-Uhr mit Nachrichtensensor registriert.",
@@ -1707,7 +1732,7 @@
       "options": {
         "off": "Aus",
         "assisted": "Klassische KI (Station)",
-        "autonomous": "Autonom (Klingel)"
+        "autonomous": "Die Klingel antwortet selbst"
       }
     },
     "dialog_flow": {

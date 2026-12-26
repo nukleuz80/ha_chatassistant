@@ -1201,23 +1201,28 @@ async def test_profile_options(
         "homeassistant.components.assist_pipeline",
         SimpleNamespace(async_get_pipelines=lambda _: [PIPELINE]),
     )
-    hass.states.async_set("media_player.example", "idle")
+    hass.states.async_set(
+        "media_player.example", "idle", {"friendly_name": "Kitchen"}
+    )
     page = await _open_step(hass, entry.entry_id, "doorbell")
     submit = hass.config_entries.options.async_configure
     page = await submit(page["flow_id"], {"profile_action": "front"})
     assert page["step_id"] == "doorbell_edit"
+    targets = page["data_schema"].schema["dialog_targets"].config["options"]
+    assert {t["value"] for t in targets} == {
+        "media_player.example",
+        "echo:media_player.example",
+    }
+    assert all(t["label"].startswith("Kitchen · ") for t in targets)
+    assert "dialog_pipeline" not in page["data_schema"].schema
+    assert "Test" in page["description_placeholders"]["voice"]
+    assert page["data_schema"].schema["advanced"].options["collapsed"]
     fields = {
-        "name": "Test",
-        "enabled": True,
-        "adapter": "eufy",
-        "trigger_entity": "binary_sensor.test_ring",
-        "trigger_kind": "binary_sensor",
-        "camera_entity": "camera.example",
-        "timeout_s": 60,
         "dialog_mode": "autonomous",
-        "dialog_serial": "test",
-        "dialog_pipeline": "test",
         "dialog_targets": ["media_player.example"],
+    }
+    advanced = {
+        "dialog_serial": "test",
         "dialog_presence": [
             "person.example",
             "zone.example",
@@ -1227,19 +1232,23 @@ async def test_profile_options(
         "dialog_flow": "custom",
     }
     bad = await submit(
-        page["flow_id"], {**fields, "dialog_url": "https://example.invalid"}
+        page["flow_id"],
+        {**fields, "advanced": {**advanced, "dialog_url": "https://example.invalid"}},
     )
-    assert bad["errors"] == {"base": "dialog_invalid"}
-    fields["dialog_url"] = "ws://example.invalid"
+    assert bad["errors"] == {"base": "door_address"}
+    assert not bad["data_schema"].schema["advanced"].options["collapsed"]
+    advanced["dialog_url"] = "ws://example.invalid"
     bad = await submit(
-        page["flow_id"], {**fields, "dialog_replies_de": "a\nb\nc\nd\ne"}
+        page["flow_id"],
+        {**fields, "advanced": {**advanced, "dialog_replies_de": "a\nb\nc\nd\ne"}},
     )
     assert bad["errors"] == {"dialog_replies_de": "dialog_replies_invalid"}
-    fields.update(dialog_replies_de=" Gleich da ", dialog_replies_en="Coming")
-    await submit(page["flow_id"], fields)
+    advanced.update(dialog_replies_de=" Gleich da ", dialog_replies_en="Coming")
+    await submit(page["flow_id"], {**fields, "advanced": advanced})
     saved = entry.options["doorbell_profiles"][0]["assistant"]
     assert saved["mode"] == "autonomous" and saved["flow"] == "custom"
-    assert saved["presence"] == fields["dialog_presence"]
+    assert saved["presence"] == advanced["dialog_presence"]
+    assert saved["pipeline"] == "test"
     assert saved["replies"] == {"de": ["Gleich da"], "en": ["Coming"]}
     assert not saved["transcript"] and not saved["confirm_phone"]
     hass.config.components.remove("assist_pipeline")

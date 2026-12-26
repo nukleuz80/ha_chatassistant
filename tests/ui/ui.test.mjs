@@ -302,9 +302,10 @@ const scenarios = [
     });
     await page.click(inCard('#setTab-door'));
     await page.waitForSelector(inCard('#doorStatus .ca-set-text'), { visible: true });
-    assert.match(await page.$eval(inCard('#doorStatus'), el => el.textContent), /Autonom[^]*Haustür[^]*Seriennummer[^]*Spracherkennung[^]*Klassische KI[^]*Hintertür/);
+    assert.match(await page.$eval(inCard('#doorStatus'), el => el.textContent), /Autonom[^]*Haustür[^]*Nicht bereit[^]*Seriennummer[^]*Klassische KI[^]*Hintertür[^]*Bereit/);
+    assert.doesNotMatch(await page.$eval(inCard('#doorStatus'), el => el.textContent), /Spracherkennung/);
     assert.deepEqual(await page.$$eval(inCard('#doorStatus a'), links => links.map(a => [a.getAttribute('href'), a.offsetHeight >= 44])),
-      [['/config/integrations/integration/chatassistant', true], ['/config/voice-assistants/assistants', true]]);
+      [['/config/integrations/integration/chatassistant', true]]);
     assert.equal(await page.$eval(inCard('#doorStatus'), el => el.scrollWidth <= el.clientWidth), true);
     assert.equal(await page.$(inCard('#doorStatus input, #doorStatus button')), null);
     await scrollSettingsTabIntoView(page, 'door');
@@ -5011,4 +5012,142 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
     await page.waitForFunction(() => window.uiMock.parityCommands.length);
     assert.equal((await commands())[0].status_id, '9');
   });
+}
+
+for (const width of [320, 768]) {
+  for (const theme of themes) {
+    test(`Door assistant / ${width} / ${theme}`, async t => {
+      const context = await browser.createBrowserContext();
+      t.after(() => context.close());
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await openMock(page, theme, { width, height: 844, deviceScaleFactor: 1 }, 'kameras');
+      await page.$eval(card, el => {
+        const hass = el._hass;
+        const original = hass.callWS;
+        const subscribe = hass.connection.subscribeMessage.bind(hass.connection);
+        const camera = {
+          id: 'demo_front', kind: 'doorbell', name: 'Haustür', enabled: true,
+          mode: 'autonomous', talkback: true, can_talk: true, quick: ['Gleich da', 'Morgen bitte'],
+        };
+        window.testCalls = [];
+        window.visitActions = [];
+        window.hasAccess = false;
+        hass.callWS = async request => {
+          if (request.type === 'chatassistant/door_flow') {
+            if (request.action === 'list') return [camera];
+            return [{ name: camera.name, mode: camera.mode, missing: '', missing_all: [] }];
+          }
+          if (request.type === 'chatassistant/cameras') return { cameras: window.hasAccess ? [camera] : [] };
+          if (request.type === 'chatassistant/door_visit') window.visitActions.push(request.action);
+          return original(request);
+        };
+        hass.callService = async (...args) => {
+          window.testCalls.push(args);
+          if (window.testCalls.length > 1) throw Error('private');
+        };
+        hass.connection.subscribeMessage = async (receive, request) => {
+          if (request.type === 'chatassistant/door_visit') {
+            window.visit = receive;
+            return async () => { window.visit = null; };
+          }
+          if (request.type === 'chatassistant/camera_prepare') {
+            window.visitActions.push([request.talkback, request.index]);
+            return async () => {};
+          }
+          return subscribe(receive, request);
+        };
+        window.doRing = () => {
+          const rt = window.__caRuntime;
+          rt.cameras = [camera];
+          rt.showDoorbell({
+            event_id: String(++window.rings), profile_id: camera.id, title: camera.name,
+            camera_entity: 'camera.demo_front', adapter: 'eufy', door_assistant: true,
+          });
+        };
+        window.rings = 0;
+      });
+      const testButton = inCard('[data-door-test]');
+      await page.click(inCard('#tabSettings'));
+      await page.click(inCard('#setTab-door'));
+      await page.waitForSelector(inCard('#doorStatus .ca-set-text'));
+      assert.equal(await page.$(testButton), null);
+      await page.click(inCard('#setTab-device'));
+      await page.evaluate(() => { window.hasAccess = true; });
+      await page.click(inCard('#setTab-door'));
+      await page.waitForSelector(testButton, { visible: true });
+      assert.deepEqual(await page.evaluate(() => window.testCalls), []);
+      assert.ok(await page.$eval(testButton, btn => btn.offsetHeight >= 44 && btn.offsetWidth >= 44));
+      await page.focus(testButton);
+      await page.keyboard.press('Enter');
+      const calls = await page.evaluate(() => window.testCalls);
+      assert.equal(calls.length, 1);
+      assert.deepEqual(calls[0].slice(0, 2), ['chatassistant', 'door_talkback_test']);
+      assert.equal(calls[0][2].profile_id, 'demo_front');
+      assert.match(calls[0][2].text, /Wer ist da/);
+      assert.match(await page.$eval(testButton, b => b.nextElementSibling.textContent), /abgespielt/);
+      await page.click(testButton);
+      const failure = await page.$eval(testButton, b => b.nextElementSibling.textContent);
+      assert.match(failure, /fehlgeschlagen/);
+      assert.doesNotMatch(failure, /private/);
+      await page.evaluate(() => { window.hasAccess = false; });
+      await page.click(testButton);
+      assert.equal(await page.evaluate(() => window.testCalls.length), 2);
+      assert.match(await page.$eval(testButton, b => b.nextElementSibling.textContent), /nicht verfügbar/);
+      await page.evaluate(() => { window.hasAccess = true; });
+
+      const status = inDock('#dockDoorbell .doorbell-clock');
+      const ring = async () => {
+        await page.evaluate(() => window.doRing());
+        await page.waitForFunction(() => !!window.visit);
+        await page.evaluate(() => window.visit({ phase: 'autonomous' }));
+      };
+      await ring();
+      assert.equal(await page.$eval(status, el => el.textContent), 'Gespräch läuft');
+      await page.waitForSelector(testButton, { hidden: true });
+      assert.match(await page.$eval(inCard('#doorStatus'), el => el.textContent), /Gespräch läuft/);
+      const take = inDock('#doorVisit [data-take]');
+      const end = inDock('#doorVisit [data-end]');
+      await page.focus(take);
+      for (const [activity, label] of [['play', 'spricht'], ['listen', 'hört zu'], ['busy', 'denkt nach']]) {
+        await page.evaluate(activity => window.visit({
+          phase: 'autonomous', activity, visitor_sentence: '<b>Hallo</b>', transcript_consent: activity === 'listen',
+        }), activity);
+        assert.equal(await page.$eval(status, el => el.textContent), `Assistent ${label}`);
+        assert.equal(await page.$eval(inDock('#doorVisit [role=status]'), el => el.textContent),
+          activity === 'listen' ? 'Besuch · <b>Hallo</b>' : '');
+        assert.equal(await page.$eval(take, el => el.getRootNode().activeElement === el), true);
+      }
+      const panel = inDock('#dockDoorbell .doorbell-panel');
+      assert.equal(await page.$eval(panel, el => el.scrollWidth <= el.clientWidth), true);
+      assert.equal(await page.$eval(panel, el => el.getAnimations({ subtree: true }).length), 0);
+      for (const selector of [take, end, inDock('#cameraQuick button')]) {
+        assert.ok(await page.$eval(selector, el => el.offsetWidth >= 44 && el.offsetHeight >= 44));
+      }
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => window.visitActions.length === 1);
+      assert.deepEqual(await page.evaluate(() => window.visitActions), [['live', null]]);
+      await page.evaluate(() => window.visit({ phase: 'accepted' }));
+      assert.equal(await page.$eval(status, el => el.textContent), 'Gespräch übernommen');
+      await ring();
+      await page.click(inDock('#cameraQuick button'));
+      assert.deepEqual(await page.evaluate(() => window.visitActions.at(-1)), ['quick', 0]);
+      await page.evaluate(() => window.visit({ phase: 'ended' }));
+      assert.equal(await page.$eval(status, el => el.textContent), 'Gespräch beendet');
+      await page.waitForSelector(testButton);
+      assert.match(await page.$eval(inCard('#doorStatus'), el => el.textContent), /Bereit/);
+      for (const [outcome, label] of Object.entries({
+        parcel: 'Paket', visitor: 'Besuch', message: 'Nachricht', unanswered: 'Niemand hat geantwortet',
+      })) {
+        await ring();
+        await page.click(end);
+        assert.equal(await page.evaluate(() => window.visitActions.at(-1)), 'stop');
+        await page.evaluate(outcome => window.visit({ phase: 'ended', outcome }), outcome);
+        assert.equal(await page.$eval(status, el => el.textContent), label);
+        assert.equal(await page.$(take), null);
+      }
+      assert.deepEqual(errors, []);
+    });
+  }
 }

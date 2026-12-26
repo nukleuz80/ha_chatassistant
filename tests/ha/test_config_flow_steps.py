@@ -141,7 +141,9 @@ async def test_all_options_steps_reachable_and_save(hass: HomeAssistant) -> None
             res = await hass.config_entries.options.async_configure(
                 flow["flow_id"], {"next_step_id": menu_or_form}
             )
-        assert res["step_id"] == menu_or_form
+        assert res["step_id"] == (
+            "doorbell_camera" if menu_or_form == "doorbell" else menu_or_form
+        )
 
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     flow = await hass.config_entries.options.async_configure(
@@ -441,8 +443,8 @@ async def test_back_from_doorbell_camera(hass: HomeAssistant) -> None:
     flow = await api.async_init(entry.entry_id)
     flow_id = flow["flow_id"]
     await api.async_configure(flow_id, {"next_step_id": "doors"})
-    await api.async_configure(flow_id, {"next_step_id": "doorbell"})
-    form = await api.async_configure(flow_id, {"profile_action": "add"})
+    hass.states.async_set("camera.second", "idle")
+    form = await api.async_configure(flow_id, {"next_step_id": "doorbell"})
     assert form["step_id"] == "doorbell_camera"
     result = await api.async_configure(
         flow_id, {c.CONF_DOORBELL_CAMERA_ENTITY: "camera.test", "back": True}

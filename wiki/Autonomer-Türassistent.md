@@ -6,26 +6,35 @@ Beim echten Klingeln spricht ChatAssistant direkt über die Klingel mit dem Besu
 
 Der Ton wurde an der Eufy T8200 getestet. Der Ablauf ist noch nicht im Alltag erprobt. ChatAssistant versucht, einen laufenden Eufy-Livestream mitzunutzen, und beendet ihn anschließend nicht selbst. Ein unterbrechungsfreies Livebild ist dabei noch nicht am Gerät bestätigt.
 
+## Vor dem Start
+
+Du brauchst eine Klingel, die über `eufy-security-ws` sprechen und Ton übertragen kann, ihre Seriennummer und die Serveradresse. Nutze den Server nur im vertrauenswürdigen Netz ohne Portfreigabe. Home Assistant braucht FFmpeg und einen Sprachassistenten, der zuhören und sprechen kann. Mit lokalen Sprachdiensten bleiben Ton und Text im Haus.
+
 ## Türstation einrichten
 
-1. Prüfe, ob Home Assistant auf FFmpeg und eine Assist-Pipeline mit Spracherkennung (STT) und Sprachausgabe (TTS) zugreifen kann. Die Klingel muss über `eufy-security-ws` Livestream und Gegensprechen unterstützen. Nutze den WebSocket nur im vertrauenswürdigen Netz ohne Portfreigabe.
-2. Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🚪 Türassistent → 🔔 Klingeln und Betriebsart**. Erstelle oder bearbeite ein [Klingelprofil](Türklingel). Gib einen Namen an, wähle Klingel-Entität und Kamera und aktiviere das Profil.
-3. Trage unter **Eufy-WS-URL** die Adresse des WebSocket-Servers mit `ws://` oder `wss://` ohne Zugangsdaten ein. Gib die Seriennummer der Klingel an und wähle die **Assist-Pipeline für autonomen Betrieb**. Mit **Direkt auf Eufy-Klingeln hören** ersetzt im autonomen Betrieb das Eufy-Signal den Entitätsauslöser.
-4. Wähle unter **Innenmeldungen nach jeder Antwort** bei Bedarf Handy-Push, Echo oder Mediaplayer. Die Meldungen nennen Kategorien wie „Paketlieferung an der Tür“. Ruhezeiten gelten für alle Ziele. Lautsprecher melden sich nur, wenn mindestens eine Person in Home Assistant den Zustand `home` hat.
-5. Lass den **Freigabesensor für Paketablage** zunächst leer. Prüfe vor der Freigabe den Ablageort weiter unten. Wähle unter **Gesprächsablauf (experimentell)** den Eintrag **Standard**.
-6. Wähle unter **Türassistent (experimentell)** die Betriebsart und speichere. Mit **Aus** kannst du den Ablauf zuerst [testen](#ablauf-bearbeiten-und-testen). ChatAssistant lädt nach dem Speichern neu, laufende Gespräche können enden.
+1. Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🚪 Türassistent → 🔔 Klingeln und Betriebsart**. Wähle eine [Klingel](Türklingel) oder füge eine hinzu. Beim ersten Mal überspringt der Assistent die Profilliste. Gibt es nur eine Kamera, verwendet er sie automatisch. Wähle den Klingelknopf, falls Home Assistant ihn nicht gefunden hat.
+2. Wähle unter **Wer antwortet beim Klingeln?** den Eintrag **Die Klingel antwortet selbst**. Ab Werk ist **Aus** gewählt. Die **Klassische KI (Station)** nutzt eine eigene Station an der Tür und hat [eigene Einstellungen](Einstellungen#besuchsarten).
+3. Prüfe den Sprachassistenten. Kann nur einer zuhören und sprechen, steht sein Name über dem Formular. Andernfalls wählst du einen aus. Eine gespeicherte Auswahl bleibt erhalten, auch wenn sie gerade offline ist.
+4. Wähle, wer nach jeder Antwort benachrichtigt wird. Lass das Feld leer, wenn du keine Meldungen möchtest. Handys können Antworten und Nachrichten erhalten. Lautsprecher nennen nur die Besuchsart und melden sich nur bei Anwesenheit. Die Ruhezeiten gelten für alle Ziele.
+5. Öffne **Erweitert**. Trage für die erste Verbindung die **Eufy-WS-URL** mit `ws://` oder `wss://` ohne Zugangsdaten und die Seriennummer der Klingel ein. Prüfe für Gegensprechen und Kurzantworten, ob das Herstellerprofil Eufy gewählt ist. Lass den Gesprächsablauf auf **Standard** und den Freigabesensor für Paketablage leer, bis du den Ablageort geprüft hast. Speichere das Profil. ChatAssistant lädt neu und kann laufende Gespräche beenden.
 
-| Betriebsart | Beim Klingeln |
-| --- | --- |
-| **Aus** | Der Türassistent bleibt aus. |
-| **Klassische KI (Station)** | Eine Station übernimmt das Gespräch mit ihrem Mikrofon und Lautsprecher. Schalte sie unter **🤖 [Klassische KI (Station)](Einstellungen#besuchsarten)** ein. |
-| **Autonom (Klingel)** | Die Klingel spricht und hört selbst. Zum Testen am Gerät den echten Klingeltaster drücken. |
+Unter **Erweitert** kannst du Kamera, Klingelknopf, Zeitlimit, Melderegeln und weitere Optionen ändern. Wenn du direkt auf Eufy-Klingeln hörst, ersetzt dieses Signal im autonomen Betrieb den Klingelknopf.
 
-Administratoren sehen in der Karte unter **Einstellungen → Türklingel**, welche Klingel **Autonom (Klingel)** und welche **Klassische KI (Station)** nutzt. Darunter steht alles, was noch fehlt, und wo du es einträgst. **Optionen öffnen** führt zur Integration, **Sprachassistenten öffnen** zu den Assist-Pipelines in Home Assistant. Ändern kannst du die Angaben nur dort, nicht in der Karte.
+## Begrüßung ohne Klingeln anhören
+
+Öffne als Administrator in der Karte **Einstellungen → Türklingel**. Bei **Nicht bereit** steht der nächste Schritt. Folge dem Link und öffne den Reiter nach dem Speichern erneut. **Bereit** bedeutet, dass die Einstellungen vollständig sind. Den Lautsprecher prüfst du selbst.
+
+Tippe auf **Begrüßung an der Klingel abspielen**. Die Standardbegrüßung ertönt in der Sprache der Karte. Der Test läuft nur auf Wunsch und startet kein Gespräch. Prüfe das Ergebnis neben dem Knopf und höre an der Tür zu. Fehlt der Knopf, prüfe, ob die Station die Klingel sehen darf, der Profilname eindeutig ist und gerade kein Gespräch läuft.
+
+## Während eines Besuchs
+
+Im Klingelfenster steht **Gespräch läuft**. Tippe auf **Gespräch übernehmen**, um über die Klingel zu sprechen, wenn Gegensprechen verfügbar ist. Eventuell musst du den Mikrofonzugriff erlauben. Ohne Gegensprechen stoppt der Assistent, damit du selbst zur Tür gehen kannst. Eine **Kurzantwort** liest den gewählten Text vor. **Beenden** stoppt das Gespräch. Keine dieser Aktionen öffnet die Tür.
+
+Zum Schluss erscheint kurz **Gespräch beendet**. Der autonome Assistent meldet der Karte derzeit keine einzelnen Sprech- oder Hörphasen, Besuchersätze oder genaueren Ergebnisse.
 
 ## Antworten vom Handy
 
-Wählst du unter **Innenmeldungen nach jeder Antwort** ein Handy mit der Companion App, zeigt die Mitteilung, was der Besuch gesagt hat, und bis zu vier Knöpfe:
+Wählst du unter **Wer wird nach jeder Antwort benachrichtigt?** ein Handy mit der Companion App, zeigt die Mitteilung, was der Besuch gesagt hat, und bis zu vier Knöpfe:
 
 | Knopf | Was passiert |
 | --- | --- |
@@ -39,7 +48,7 @@ Jede Antwort beendet den Dialog. Die Texte änderst du im Klingelprofil unter **
 ## Nachricht bei Abwesenheit
 
 1. Wähle im Klingelprofil unter **Anwesenheitsentitäten** Personen, Schalter oder Zonen. Bei `home`, `on` oder einer belegten Zone gilt jemand als anwesend. Ohne Auswahl bleibt der Ablauf wie bisher.
-2. Wähle unter **Innenmeldungen nach jeder Antwort** mindestens ein Handy.
+2. Wähle unter **Wer wird nach jeder Antwort benachrichtigt?** mindestens ein Handy.
 3. Stelle **Overlay schließen nach** lang genug ein. Diese Zeit begrenzt das gesamte Gespräch.
 
 Ist niemand da, sagt der Assistent das dem Besuch und fragt, ob er eine Nachricht hinterlassen möchte. Bei „Ja“ hat der Besuch 20 Sekunden Zeit. Die gewählten Handys bekommen den Text und einen geschützten Link zum Ton. Die Nachricht ist 24 Stunden abrufbar. Danach löscht Home Assistant die Datei bei der nächsten Bereinigung, alle 6 Stunden und beim Start. Ruhezeiten gelten auch hier.
