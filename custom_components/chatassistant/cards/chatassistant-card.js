@@ -10072,15 +10072,47 @@ class CaCryMonitor {
     this.slow = false;
   }
 
+  static url(file) {
+    return `/chatassistant_card/babyphone/${file}?v=${encodeURIComponent(CA_VERSION)}`;
+  }
+
+  // A new audio context needs the worklet module before attach().
+  load(context) {
+    return context.audioWorklet.addModule(CaCryMonitor.url('pcm.js'));
+  }
+
+  // Connects the current input. The sender can build its audio graph again
+  // when it stops delivering windows, so this runs more than once.
+  attach() {
+    const { context, input } = this.session;
+    const pcm = this.pcm = new AudioWorkletNode(context, 'babyphone-pcm', {
+      channelCount: 1, channelCountMode: 'explicit',
+    });
+    pcm.onprocessorerror = () => this.fallback();
+    pcm.port.onmessage = event => this.window(event.data);
+    input.connect(pcm);
+    this.connected = true;
+    this.connectedAt = performance.now();
+    pcm.connect(context.destination); // output is silent
+  }
+
+  // Before the input or the context is replaced.
+  detach() {
+    if (!this.connected) return;
+    this.connected = false;
+    this.pcm.port.close();
+    this.pcm.disconnect();
+    try { this.session.input.disconnect(this.pcm); } catch { /* already gone */ }
+  }
+
   async start() {
     const { context } = this.session;
-    const url = file => `/chatassistant_card/babyphone/${file}?v=${encodeURIComponent(CA_VERSION)}`;
     const fallback = () => this.fallback();
     try {
       this.deadline = setTimeout(fallback, 20000);
-      await context.audioWorklet.addModule(url('pcm.js'));
+      await this.load(context);
       if (this.closed) return;
-      const worker = this.worker = new Worker(url('classifier.js'));
+      const worker = this.worker = new Worker(CaCryMonitor.url('classifier.js'));
       worker.onerror = fallback;
       worker.onmessage = ({ data }) => {
         if (this.closed || data.failed) return fallback();
@@ -10089,21 +10121,14 @@ class CaCryMonitor {
           try {
             if (this.profiles.classes.length) worker.postMessage({ classes: this.profiles.classes });
             if (this.weights) worker.postMessage({ weights: this.weights });
-            const pcm = this.pcm = new AudioWorkletNode(context, 'babyphone-pcm', {
-              channelCount: 1, channelCountMode: 'explicit',
-            });
-            pcm.onprocessorerror = fallback;
-            pcm.port.onmessage = event => this.window(event.data);
-            this.session.input.connect(pcm);
-            this.connected = true;
-            pcm.connect(context.destination); // output is silent
+            this.attach();
             this.status('yamnet');
           } catch { fallback(); }
           return;
         }
         this.busy = false;
         const now = performance.now();
-        if (context.state !== 'running') return this.profiles.reset();
+        if (this.session.context.state !== 'running') return this.profiles.reset();
         const late = this.skipped > 1 || now - this.sentAt > 1100;
         this.answered(late);
         if (late) return this.profiles.reset();
@@ -10165,6 +10190,8 @@ class CaCryMonitor {
 
   window(samples) {
     if (this.closed) return;
+    // Silent windows count too: only missing ones mean a stuck audio graph.
+    this.windowAt = performance.now();
     const loud = this.detect.loud(samples, this.session.check?.playing());
     this.session.meter?.(this.detect.rms(samples));
     this.session.quiet?.(this.detect.rms(samples));
@@ -10204,9 +10231,7 @@ class CaCryMonitor {
     clearTimeout(this.giveUp);
     this.buffer = new CaCryBuffer();
     this.worker?.terminate();
-    this.pcm?.port.close();
-    this.pcm?.disconnect();
-    if (this.connected) this.session.input.disconnect(this.pcm);
+    this.detach();
   }
 }
 
@@ -12470,6 +12495,7 @@ class CaBabyphone {
 
   cameraStatus(running, reason) {
     if (reason === 'microphone') return caT('🔴 Das Mikrofon liefert keinen Ton. Prüfe, ob es gesperrt ist oder eine andere App es benutzt.');
+    if (reason === 'nosound') return caT('🔴 Es kommt kein Ton vom Mikrofon an. Tippe auf „Neu starten“.');
     if (reason === 'model') return caT('🔴 Geräuscherkennung ausgefallen. Stoppe das Babyphone und starte es neu.');
     if (reason === 'slow') return caT('🔴 Das Gerät ist zu langsam für die Geräuscherkennung. Schließe andere Apps. Sie läuft weiter, sobald es wieder schnell genug ist.');
     if (reason === 'starting') return caT('🟡 Geräuscherkennung startet …');
@@ -12587,6 +12613,7 @@ class CaBabyphone {
         <p data-state role="status">${caT('Kamera und Mikrofon werden angefordert …')}</p>
         <p data-quiet role="status"></p>
         <button type="button" class="doorbell-btn" data-resume hidden>${caT('Geräuscherkennung aktivieren')}</button>
+        <button type="button" class="doorbell-btn" data-restart hidden>${caT('Neu starten')}</button>
         <div class="baby-hearing" data-hearing hidden>
           <ha-icon icon="mdi:microphone" aria-hidden="true"></ha-icon>
           <progress max="100" value="0" data-level aria-label="${caT('Mikrofonpegel')}"></progress>
@@ -12599,7 +12626,7 @@ class CaBabyphone {
         <div data-confirmations aria-live="polite"></div>
         <div class="baby-devices" data-viewers></div>
         <details><summary>${caT('Technische Details')}</summary><p data-engine></p>
-          <p data-mic></p></details>
+          <p data-mic></p><p data-audio></p></details>
       </div>
       <div class="sender-actions">${this.actions(this.tile('data-dark', 'theme-light-dark', caT('Dunkel')) +
         this.tile('data-saver disabled', 'weather-night', caT('Bildschirmschoner').replace('schirms', 'schirm\u00ads')) +
@@ -12609,7 +12636,7 @@ class CaBabyphone {
     d.querySelector('[data-dark]').onclick = () => d.classList.toggle('dark');
     d.classList.toggle('dark', options.dark);
     try {
-      const ctx = session.context = context ?? new AudioContext();
+      let ctx = session.context = context ?? new AudioContext();
       if (ctx.state === 'suspended') {
         void ctx.resume().catch(() => { /* offer manual activation below */ });
       }
@@ -12625,13 +12652,19 @@ class CaBabyphone {
       for (const track of stream.getTracks()) {
         this.observeLocalTrack(session, track);
       }
-      const analyser = ctx.createAnalyser();
-      session.input = ctx.createMediaStreamSource(stream);
-      session.input.connect(analyser);
-      // Safari needs a connected output. Never feed microphone sound back.
-      const mute = ctx.createGain();
-      mute.gain.value = 0;
-      analyser.connect(mute).connect(ctx.destination);
+      let analyser;
+      // Turns the microphone into readings. It can be built again, also on a
+      // new context, when it stops delivering sound.
+      const wire = () => {
+        analyser = ctx.createAnalyser();
+        session.input = ctx.createMediaStreamSource(stream);
+        session.input.connect(analyser);
+        // Safari needs a connected output. Never feed microphone sound back.
+        const mute = ctx.createGain();
+        mute.gain.value = 0;
+        analyser.connect(mute).connect(ctx.destination);
+      };
+      wire();
       const samples = new Float32Array(analyser.fftSize);
       const detect = options.detect ?? ['baby'];
       const detector = new CaNoiseDetector({ ...options, ...options.profiles?.baby });
@@ -12639,6 +12672,7 @@ class CaBabyphone {
       const pill = d.querySelector('[data-pill]');
       const resume = d.querySelector('[data-resume]');
       resume.onclick = () => ctx.resume().catch(() => this.error());
+      const restart = d.querySelector('[data-restart]');
       const mic = d.querySelector('[data-mic]');
       mic.textContent = this.microphoneStatus(session);
       session.enableEcho = async () => {
@@ -12657,6 +12691,13 @@ class CaBabyphone {
       // failed: Home Assistant ends a reported outage with it.
       let proven = false, since = null, alive = 0, shown, lastPaused = true;
       const muted = () => stream.getAudioTracks()[0]?.muted;
+      // Time without a window from the worklet. Silence is a window too, so
+      // this only grows when the audio graph itself stopped delivering.
+      const starved = () => {
+        const cry = session.cry;
+        if (!cry?.connected || cry.closed) return 0;
+        return performance.now() - Math.max(cry.windowAt ?? 0, cry.connectedAt, healedAt);
+      };
       const problem = () => {
         const running = ctx.state === 'running';
         if (session.silent || (!running && muted())) return 'microphone';
@@ -12665,7 +12706,8 @@ class CaBabyphone {
         if (model === 'off' && !detect.includes('baby')) return 'model';
         if (session.cry?.slow) return 'slow';
         if (proven) return '';
-        return since !== null && performance.now() - since > 30000 ? 'model' : 'starting';
+        if (since === null || performance.now() - since <= 30000) return 'starting';
+        return starved() >= 10000 || healing ? 'nosound' : 'model';
       };
       const showModel = () => {
         const paused = ctx.state !== 'running';
@@ -12688,6 +12730,7 @@ class CaBabyphone {
         showModel();
         session.saver?.setRunning(!session.blocked);
         resume.hidden = ctx.state === 'running';
+        restart.hidden = reason !== 'nosound';
         hearing.hidden = paused;
         status.textContent = this.cameraStatus(!paused, reason);
         // The pill already says it. Screen readers still get the full sentence.
@@ -12717,11 +12760,138 @@ class CaBabyphone {
           ? caT('Vom Mikrofon kommt seit einer Minute völlige Stille. Prüfe, ob es stumm geschaltet ist.') : '';
         if ((quiet.textContent || '') !== text) quiet.textContent = text;
       };
-      session.watch = setInterval(() => {
-        if (shown === '' && performance.now() - alive > 10000) {
-          proven = false;
-          since = performance.now();
+      // iOS can leave a running context whose microphone source or worklet
+      // delivers nothing, for example after it switched the audio mode for
+      // capture. Each stage tries something stronger. Live image and WebRTC
+      // keep their tracks, sleep music keeps its context.
+      let healing = false, healedAt = 0, stage = 0, rounds = 0, pauseUntil = 0;
+      // WebKit may never settle resume() or getUserMedia() outside a tap.
+      // A late result is cleaned up instead of being used.
+      const within = (promise, ms, late = () => {}) => new Promise((resolve, reject) => {
+        let over = false;
+        const timer = setTimeout(() => {
+          over = true;
+          reject(Error('timeout'));
+        }, ms);
+        promise.then(value => {
+          clearTimeout(timer);
+          if (over) late(value);
+          else resolve(value);
+        }, error => {
+          clearTimeout(timer);
+          if (!over) reject(error);
+        });
+      });
+      const rebuild = () => {
+        session.cry.detach();
+        session.input.disconnect();
+        wire();
+        session.cry.attach();
+      };
+      const renew = async () => {
+        const fresh = new AudioContext();
+        try {
+          if (fresh.state !== 'running') await within(fresh.resume(), 3000);
+          await within(session.cry.load(fresh), 5000);
+        } catch (error) {
+          void fresh.close();
+          throw error;
         }
+        if (this.session !== session || session.cry.closed) return void fresh.close();
+        const old = ctx;
+        session.cry.detach();
+        session.input.disconnect();
+        old.onstatechange = null;
+        ctx = session.context = fresh;
+        ctx.onstatechange = updateStatus;
+        wire();
+        session.cry.attach();
+        void old.close();
+      };
+      const reopen = async () => {
+        const old = stream.getAudioTracks()[0];
+        const stop = late => late.getTracks().forEach(t => t.stop());
+        let fresh;
+        try {
+          fresh = await within(caCapture({ audio: old.getConstraints() }), 8000, stop);
+        } catch (error) {
+          if (error.name !== 'OverconstrainedError') throw error;
+          fresh = await within(caCapture({ audio: true }), 8000, stop);
+        }
+        const track = fresh.getAudioTracks()[0];
+        if (this.session !== session || session.cry.closed) return void track?.stop();
+        session.cry.detach();
+        session.input.disconnect();
+        this.replaceLocalTrack(session, old, track);
+        wire();
+        session.cry.attach();
+        mic.textContent = this.microphoneStatus(session);
+      };
+      const heal = async (full = false) => {
+        healing = true;
+        const step = full ? 3 : stage++;
+        // A new context would end the sleep music, also one that is starting.
+        const music = session.saver?.music?.active || session.saver?.music?.pending;
+        console.info('[Babyphone] no sound windows, repair stage', step);
+        try {
+          if (step === 0) {
+            await within(ctx.suspend(), 3000);
+            await within(ctx.resume(), 3000);
+          } else if (step === 1) rebuild();
+          else if (step === 2 && !music) await renew();
+          else {
+            if (full && !music) await renew();
+            await reopen();
+          }
+        } catch (error) {
+          console.warn('[Babyphone] repair failed', step, error);
+        } finally {
+          healing = false;
+          healedAt = performance.now();
+          if (full || stage > 3) {
+            stage = 0;
+            rounds = full ? 0 : rounds + 1;
+            pauseUntil = healedAt + 60000;
+          }
+          if (this.session === session) updateStatus();
+        }
+      };
+      restart.onclick = () => {
+        restart.disabled = true;
+        void heal(true).finally(() => { restart.disabled = false; });
+      };
+      // Seconds without a window before the next stage: soon after the start,
+      // because the first window comes after one second.
+      const repair = now => {
+        const cry = session.cry;
+        if (!cry?.connected || cry.closed || healing || this.session !== session) return;
+        if ((cry.windowAt ?? 0) > healedAt && (stage || rounds)) stage = rounds = pauseUntil = 0;
+        if (ctx.state !== 'running' || session.silent || muted() || rounds >= 3) return;
+        // Starting music may swap the microphone for echo cancellation.
+        if (session.saver?.music?.pending) return;
+        const wait = cry.windowAt === undefined ? 4000 : 10000;
+        if (starved() >= wait && now >= pauseUntil) void heal();
+      };
+      const audio = d.querySelector('[data-audio]');
+      let clock = null, clockAt = 0;
+      const showAudio = now => {
+        if (clock !== ctx.currentTime) {
+          clock = ctx.currentTime;
+          clockAt = now;
+        }
+        const last = session.cry?.windowAt;
+        audio.textContent = caT('Audio: {0} · Audiouhr {1} · {2} Hz · letztes Fenster {3}', ctx.state,
+          now - clockAt < 2500 ? caT('läuft') : caT('steht'), ctx.sampleRate,
+          last === undefined ? caT('noch keins') : caT('vor {0} s', Math.round((now - last) / 1000)));
+      };
+      session.watch = setInterval(() => {
+        const now = performance.now();
+        if (shown === '' && now - alive > 10000) {
+          proven = false;
+          since = now;
+        }
+        repair(now);
+        showAudio(now);
         if (problem() !== shown) updateStatus();
       }, 1000);
       updateStatus();
@@ -33734,6 +33904,12 @@ function caEnTexts() {
     'Vom Mikrofon kommt seit einer Minute völlige Stille. Prüfe, ob es stumm geschaltet ist.': 'The microphone has delivered complete silence for a minute. Check whether it is muted.',
     '🔴 Das Mikrofon liefert keinen Ton. Prüfe, ob es gesperrt ist oder eine andere App es benutzt.': '🔴 The microphone delivers no sound. Check whether it is blocked or another app is using it.',
     '🔴 Geräuscherkennung ausgefallen. Stoppe das Babyphone und starte es neu.': '🔴 Noise detection has failed. Stop the baby monitor and start it again.',
+    '🔴 Es kommt kein Ton vom Mikrofon an. Tippe auf „Neu starten“.': '🔴 No sound is coming from the microphone. Tap “Restart”.',
+    'Audio: {0} · Audiouhr {1} · {2} Hz · letztes Fenster {3}': 'Audio: {0} · audio clock {1} · {2} Hz · last window {3}',
+    'Neu starten': 'Restart',
+    'steht': 'stopped',
+    'noch keins': 'none yet',
+    'vor {0} s': '{0} s ago',
     '🟢 Kamera und Mikrofon aktiv · Geräuscherkennung pausiert': '🟢 Camera and microphone active · Noise detection paused',
     'Lokale Weinerkennung lädt …': 'Loading local crying detection …',
     'Weinerkennung aktiv (YAMNet)': 'Crying detection active (YAMNet)',
