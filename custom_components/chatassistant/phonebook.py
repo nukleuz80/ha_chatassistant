@@ -52,9 +52,19 @@ MIN_SUFFIX = 6
 DEFAULT_COUNTRY = "49"
 
 
+def compact(number: str) -> str:
+    """The number without separators and without the trunk zero in brackets.
+
+    "+49 (0)30 123" is dialled as +4930123: after a country code the "(0)" is
+    only a hint for callers from inside the country.
+    """
+    text = re.sub(r"[\s\-/.]", "", str(number or ""))
+    return re.sub(r"^(\+|00)([1-9][0-9]{0,2})\(0\)", r"\1\2", text)
+
+
 def normalize(number: str, country: str = DEFAULT_COUNTRY) -> str:
     """Digits in national format: +49 30 123 / 0049-30-123 / 030 123 -> 030123."""
-    text = str(number or "").strip()
+    text = compact(number)
     plus = text.startswith("+")
     digits = re.sub(r"\D", "", text)
     if plus:

@@ -52,10 +52,17 @@ def test_normalize_and_lookup(hass: HomeAssistant) -> None:
     assert normalize("0049-711-123456") == "0711123456"
     assert normalize("0711/123 456") == "0711123456"
     assert normalize("+43 1 2345") == "00431" + "2345"
+    # The trunk zero in brackets is not dialled after a country code
+    assert normalize("+49 (0)711 123456") == "0711123456"
+    assert normalize("+49(0)711-123456") == "0711123456"
+    assert normalize("0049 (0) 711 123456") == "0711123456"
+    assert normalize("+43 (0)1 2345") == "00431" + "2345"
+    assert normalize("(0711) 123456") == "0711123456"
     book = Phonebook(hass)
     book._set(BOOK)
     assert book.lookup("0711123456") == "Oma"
     assert book.lookup("+49711123456") == "Oma"
+    assert book.lookup("+49 (0)711 123456") == "Oma"
     assert book.lookup("0711987654") == "Pizza Roma"
     # Stored without area code: unique suffix of at least 6 digits
     assert book.lookup("0711555123") == "Nachbar"
