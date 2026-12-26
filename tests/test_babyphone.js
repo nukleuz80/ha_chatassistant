@@ -954,7 +954,7 @@ async function sendingMonitor(settings, { muted = false, worklet = true } = {}) 
   const context = sleepContext();
   if (!worklet) delete context.audioWorklet;
   const timers = new Map(), intervals = new Map(), states = [], fields = {}, noises = [];
-  let time = 1000, volume = 0.01, worker;
+  let time = 1000, volume = 0.01, due = Infinity, worker;
   context.createAnalyser = () => ({
     fftSize: 4, connect(target) { return target; }, getFloatTimeDomainData(samples) { samples.fill(volume); },
   });
@@ -1012,14 +1012,14 @@ async function sendingMonitor(settings, { muted = false, worklet = true } = {}) 
     },
     // Half a second of real time each, the model answers after its own delay.
     listen(seconds, delays, value = 0.5) {
-      let sent = 0, due = Infinity;
+      let sent = 0;
       for (let t = 100; t <= seconds * 1000 && !session.cry.closed; t += 100) {
         time += 100;
-        if (t >= due) { due = Infinity; worker.onmessage({ data: { score: 0.99, scores: { 70: 0.99 } } }); }
+        if (time >= due) { due = Infinity; worker.onmessage({ data: { score: 0.99, scores: { 70: 0.99 } } }); }
         if (!(t % 1000)) for (const [fn, every] of [...intervals]) if (every === 1000) fn();
         if (t % 500 || session.cry.closed) continue;
         session.cry.pcm.port.onmessage({ data: Float32Array.of(value) });
-        if (due === Infinity && session.cry.busy) due = t + delays[sent++ % delays.length];
+        if (due === Infinity && session.cry.busy) due = time + delays[sent++ % delays.length];
       }
     },
     // The browser runs its timers every ms, slower in a background tab.
@@ -1172,27 +1172,82 @@ test('the volume alarm also works with the slow timers of a background tab', asy
   monitor.close();
 });
 
-test('a model that stays too slow hands over to the volume alarm or counts as failed', async () => {
-  const baby = await sendingMonitor();
+test('a busy device only pauses the detection until the model keeps up again', async () => {
+  for (const value of [0.5, 0.0001]) {
+    const dog = await sendingMonitor({ duration: 2, detect: ['dog'], cry_prefilter: 60 });
+    dog.model();
+    dog.listen(5, [100], value);
+    assert.equal(dog.pill(), 'Aktiv');
+    dog.listen(8, [1200], 0.5);
+    assert.equal(dog.pill(), 'Pausiert');
+    assert.match(dog.state(), /zu langsam/);
+    assert.deepEqual(dog.states, [true, false, true]);
+    // A quiet room proves it as well.
+    dog.listen(15, [100], value);
+    assert.equal(dog.pill(), 'Aktiv');
+    assert.deepEqual(dog.states, [true, false, true, false]);
+    const before = dog.noises.length;
+    dog.listen(10, [100], 0.5);
+    assert.ok(dog.noises.length > before);
+    dog.monitor.close();
+  }
+
+  // The quiet pieces of sound are no evidence, whatever the model says.
+  const quiet = await sendingMonitor({ duration: 2, detect: ['dog'], cry_prefilter: 60 });
+  quiet.model();
+  quiet.listen(8, [1200], 0.5);
+  quiet.listen(4, [100], 0.0001);
+  assert.equal(quiet.noises.length, 0);
+  quiet.monitor.close();
+});
+
+test('only a lasting overload hands over to the volume alarm, and only for the baby', async () => {
+  const baby = await sendingMonitor({ duration: 2, cry_prefilter: 60 });
   baby.model();
-  baby.hear();
-  // Single late answers are normal.
-  for (let i = 0; i < 8; i++) baby.hear(0.5, i % 4 ? 100 : 1200, 0.9);
+  baby.listen(8, [1200]);
+  assert.equal(baby.pill(), 'Pausiert');
   assert.equal(baby.session.cry.closed, undefined);
-  for (let i = 0; i < 6; i++) baby.hear(0.5, 1200, 0.9);
+  // An interrupted audio clock says nothing about the model.
+  baby.context.state = 'interrupted';
+  baby.fire(60000);
+  assert.equal(baby.session.cry.closed, undefined);
+  baby.context.state = 'running';
+  baby.fire(60000);
   assert.equal(baby.session.cry.closed, true);
-  const before = baby.noises.length;
   baby.pass(8, 100, 0.5);
-  assert.ok(baby.noises.length > before);
+  assert.ok(baby.noises.length);
   assert.equal(baby.pill(), 'Aktiv');
   baby.monitor.close();
 
-  const dog = await sendingMonitor({ detect: ['dog'] });
+  const dog = await sendingMonitor({ duration: 2, detect: ['dog'], cry_prefilter: 60 });
   dog.model();
-  dog.hear();
-  for (let i = 0; i < 6; i++) dog.hear(0.5, 1200, 0.9);
+  dog.listen(120, [1200]);
   assert.equal(dog.pill(), 'Pausiert');
-  assert.deepEqual(dog.states, [true, false, true]);
+  assert.ok(![...dog.timers.values()].includes(60000));
+  dog.listen(15, [100]);
+  assert.equal(dog.pill(), 'Aktiv');
+  assert.ok(dog.noises.length);
+  dog.monitor.close();
+
+  // Recovered in time, so nothing is handed over later.
+  const back = await sendingMonitor({ duration: 2, cry_prefilter: 60 });
+  back.model();
+  back.listen(8, [1200]);
+  back.listen(15, [100]);
+  assert.ok(![...back.timers.values()].includes(60000));
+  assert.equal(back.pill(), 'Aktiv');
+  back.monitor.close();
+});
+
+test('a single answer that takes very long only pauses the detection', async () => {
+  const dog = await sendingMonitor({ duration: 2, detect: ['dog'], cry_prefilter: 60 });
+  dog.model();
+  dog.listen(5, [100]);
+  dog.listen(1, [9000]);
+  dog.fire(5000);
+  assert.equal(dog.pill(), 'Pausiert');
+  dog.listen(20, [100]);
+  assert.equal(dog.session.cry.closed, undefined);
   dog.monitor.close();
 });
 
@@ -1242,16 +1297,23 @@ test('changing answer times of the model do not hide a lasting noise', async () 
     const dog = await sendingMonitor({ duration: 2, detect: ['dog'], cry_prefilter: 60 });
     dog.model();
     dog.listen(45, delays);
-    assert.ok(dog.noises.length || dog.pill() === 'Pausiert', 'silent and active, delays ' + delays);
+    assert.equal(dog.noises.length, 0);
+    assert.equal(dog.pill(), 'Pausiert', 'silent and active, delays ' + delays);
+    assert.deepEqual(dog.states, [true, false, true], 'no flapping');
     dog.monitor.close();
   }
   const fast = await sendingMonitor({ duration: 2, detect: ['dog'], cry_prefilter: 60 });
   fast.model();
   fast.listen(45, [100]);
   assert.ok(fast.noises.length);
+  const some = await sendingMonitor({ duration: 2, detect: ['dog'], cry_prefilter: 60 });
+  some.model();
+  some.listen(45, [100, 100, 100, 1200]);
+  assert.ok(some.noises.length);
+  some.monitor.close();
   // Three late answers in a row, for example while the device is busy.
   fast.listen(6, [1200, 1200, 1200, 100, 100, 100, 100, 100, 100, 100]);
-  assert.equal(fast.session.cry.closed, undefined);
+  assert.equal(fast.pill(), 'Aktiv');
   fast.monitor.close();
 });
 

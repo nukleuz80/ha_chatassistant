@@ -10043,6 +10043,8 @@ class CaCryMonitor {
     this.session = session;
     this.report = report;
     this.status = status;
+    this.late = [];
+    this.slow = false;
   }
 
   async start() {
@@ -10077,14 +10079,17 @@ class CaCryMonitor {
         this.busy = false;
         const now = performance.now();
         if (context.state !== 'running') return this.profiles.reset();
-        // A few late answers are normal. But each one starts the measurement
-        // again, so with too many of them no sound ever lasts long enough.
         const late = this.skipped > 1 || now - this.sentAt > 1100;
-        this.late = [...(this.late ?? []), late].slice(-10);
-        if (this.late.filter(Boolean).length > 3) return fallback();
+        this.answered(late);
         if (late) return this.profiles.reset();
         this.session.heard?.(this.sentAt - 1000);
-        if (this.useBaby) this.buffer.add(data.embedding, this.sentAt);
+        if (this.probe) this.buffer.expire(this.sentAt);
+        else if (this.useBaby) this.buffer.add(data.embedding, this.sentAt);
+        if (this.probe) {
+          this.listen({});
+          this.profiles.classify({}, now);
+          return;
+        }
         const reports = this.profiles.classify(data, now);
         if (this.skipped) this.profiles.classify({}, now);
         for (const evidence of reports) {
@@ -10095,6 +10100,28 @@ class CaCryMonitor {
         this.listen(data); // last, so a confirmed hit is reported once
       };
     } catch { fallback(); }
+  }
+
+  // A few late answers are normal. But each one starts the measurement again,
+  // so with too many of them no sound ever lasts long enough. The model keeps
+  // running, because a busy device often recovers within seconds.
+  answered(...late) {
+    this.late = [...this.late, ...late].slice(-10);
+    // Changing back needs more than not being slow, or the state would flap.
+    const slow = this.late.filter(Boolean).length > (this.slow ? 1 : 3);
+    if (slow === this.slow) return;
+    this.slow = slow;
+    clearTimeout(this.giveUp);
+    if (slow && this.useBaby) this.waitForModel();
+    this.session.updateStatus?.();
+  }
+
+  // Only the baby has a volume alarm that can take over.
+  waitForModel() {
+    this.giveUp = setTimeout(() => {
+      if (this.session.context.state === 'running') this.fallback();
+      else this.waitForModel();
+    }, 60000);
   }
 
   update(weights, reset) {
@@ -10121,7 +10148,9 @@ class CaCryMonitor {
       this.skipped++;
       return;
     }
-    if (!loud) {
+    // While the model is too slow, quiet sound also shows whether it recovered.
+    this.probe = !loud;
+    if (!loud && !this.slow) {
       this.sentAt = performance.now();
       this.session.heard?.(this.sentAt - 1000);
       this.buffer.expire(this.sentAt);
@@ -10132,7 +10161,7 @@ class CaCryMonitor {
     this.skipped = 0;
     this.sentAt = performance.now();
     this.busy = true;
-    this.deadline = setTimeout(() => this.fallback(), 5000);
+    this.deadline = setTimeout(() => this.answered(true, true, true, true), 5000);
     this.worker.postMessage(samples, [samples.buffer]);
   }
 
@@ -10145,7 +10174,9 @@ class CaCryMonitor {
   close() {
     if (this.closed) return;
     this.closed = true;
+    this.slow = false;
     clearTimeout(this.deadline);
+    clearTimeout(this.giveUp);
     this.buffer = new CaCryBuffer();
     this.worker?.terminate();
     this.pcm?.port.close();
@@ -12415,6 +12446,7 @@ class CaBabyphone {
   cameraStatus(running, reason) {
     if (reason === 'microphone') return caT('🔴 Das Mikrofon liefert keinen Ton. Prüfe, ob es gesperrt ist oder eine andere App es benutzt.');
     if (reason === 'model') return caT('🔴 Geräuscherkennung ausgefallen. Stoppe das Babyphone und starte es neu.');
+    if (reason === 'slow') return caT('🔴 Das Gerät ist zu langsam für die Geräuscherkennung. Schließe andere Apps. Sie läuft weiter, sobald es wieder schnell genug ist.');
     if (reason === 'starting') return caT('🟡 Geräuscherkennung startet …');
     return running ? caT('🟢 Kamera und Mikrofon aktiv')
       : caT('🟢 Kamera und Mikrofon aktiv · Geräuscherkennung pausiert');
@@ -12606,6 +12638,7 @@ class CaBabyphone {
         if (!running) return 'context';
         // Without the model only the baby has a volume alarm to fall back on.
         if (model === 'off' && !detect.includes('baby')) return 'model';
+        if (session.cry?.slow) return 'slow';
         if (proven) return '';
         return since !== null && performance.now() - since > 30000 ? 'model' : 'starting';
       };
@@ -12617,7 +12650,8 @@ class CaBabyphone {
           : paused ? caT('Erkennungsmodell pausiert (YAMNet)') : caT('Erkennungsmodell läuft (YAMNet)');
       };
       const updateStatus = session.updateStatus = () => {
-        const failed = session.silent || ctx.state !== 'running' || (model === 'off' && !detect.includes('baby'));
+        const failed = session.silent || ctx.state !== 'running' || session.cry?.slow
+          || (model === 'off' && !detect.includes('baby'));
         if (failed) {
           proven = false;
           since = null;
@@ -33662,6 +33696,7 @@ function caEnTexts() {
     'Geräuscherkennung aktivieren': 'Enable noise detection',
     'Geräuscherkennung pausiert': 'Noise detection paused',
     '🟢 Kamera und Mikrofon aktiv': '🟢 Camera and microphone active',
+    '🔴 Das Gerät ist zu langsam für die Geräuscherkennung. Schließe andere Apps. Sie läuft weiter, sobald es wieder schnell genug ist.': '🔴 The device is too slow for noise detection. Close other apps. It continues as soon as the device is fast enough again.',
     '🟡 Geräuscherkennung startet …': '🟡 Noise detection is starting …',
     'Vom Mikrofon kommt seit einer Minute völlige Stille. Prüfe, ob es stumm geschaltet ist.': 'The microphone has delivered complete silence for a minute. Check whether it is muted.',
     '🔴 Das Mikrofon liefert keinen Ton. Prüfe, ob es gesperrt ist oder eine andere App es benutzt.': '🔴 The microphone delivers no sound. Check whether it is blocked or another app is using it.',
