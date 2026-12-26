@@ -6880,7 +6880,7 @@ const CA_SHARED_PROPS = [
   '_remoteStreams', '_peerMutes', '_peerMuted', '_peerVolumes', '_peerLocalMuted',
   '_callStartTime', '_callClockTimer', '_activeCallHistoryId',
   '_currentCallSnapshot', '_currentCallSnapshotUrl',
-  '_callHistory', '_callLog', '_babyStats', '_statsSince', '_callLogLoading', '_callLogTimer', '_missedCalls',
+  '_callHistory', '_callHistoryUser', '_callLog', '_babyStats', '_statsSince', '_callLogLoading', '_callLogTimer', '_missedCalls',
   '_transcripts', '_transcriptsLoaded', '_txLoading', '_txReload', '_txState', '_txAskers', '_txLog',
   '_isMuted', '_isVideoDisabled', '_isChatOpen', '_chatUnread', '_moreOpen',
   '_faceFx', '_faceEffect', '_isFaceFxOpen', '_faceFxLoading',
@@ -6924,14 +6924,23 @@ function caStationIdentity() {
   };
 }
 
+// Several accounts can use the same browser. Calls saved before the accounts
+// were separated name no owner, so nobody sees them.
+function caCallHistoryKey(userId) {
+  return `chatassistant_call_history_${userId}`;
+}
+
+function caLoadCallHistory(userId) {
+  try {
+    const list = userId && JSON.parse(safeGetStorage(caCallHistoryKey(userId), '[]'));
+    return Array.isArray(list) ? list : [];
+  } catch (_e) {
+    return [];
+  }
+}
+
 function caMakeInitialState() {
   const identity = caStationIdentity();
-  let callHistory = [];
-  try {
-    callHistory = JSON.parse(safeGetStorage('chatassistant_call_history', '[]')) || [];
-  } catch (_e) {
-    callHistory = [];
-  }
   return {
     _hass: null,
     ...identity,
@@ -6979,7 +6988,8 @@ function caMakeInitialState() {
     _activeCallHistoryId: null,
     _currentCallSnapshot: null,
     _currentCallSnapshotUrl: null,
-    _callHistory: callHistory,
+    _callHistory: [],
+    _callHistoryUser: '',
     _callLog: null,
     _babyStats: null,
     _statsSince: '',
@@ -7642,6 +7652,11 @@ class ChatAssistantRuntime {
   setHass(hass) {
     if (!hass) return;
     this.state._hass = hass;
+    const user = hass.user?.id || '';
+    if (user !== this.state._callHistoryUser) {
+      this.state._callHistoryUser = user;
+      this.state._callHistory = caLoadCallHistory(user);
+    }
     if (this.uiCards().length) this._discoverXplora(hass);
     if (this.state._signaling) this.state._signaling._hass = hass;
     if (this.state._messengerEl) this.state._messengerEl.hass = hass;
@@ -16945,10 +16960,12 @@ class ChatAssistantCard extends HTMLElement {
   // Saves the call history; inline photos (base64) can outgrow the browser's
   // storage, so on a full quota they are dropped, oldest first
   _persistHistory() {
+    const user = this._callHistoryUser;
+    if (!user) return;
     const list = this._callHistory || [];
     const save = (items) => {
       try {
-        window.localStorage.setItem('chatassistant_call_history', JSON.stringify(items));
+        window.localStorage.setItem(caCallHistoryKey(user), JSON.stringify(items));
         return true;
       } catch (e) {
         return false;
@@ -17006,7 +17023,7 @@ class ChatAssistantCard extends HTMLElement {
     });
     if (!ok) return;
     this._callHistory = [];
-    safeSetStorage('chatassistant_call_history', '[]');
+    this._persistHistory();
     this._updateView();
   }
 
@@ -25821,7 +25838,8 @@ class ChatAssistantCard extends HTMLElement {
 
   // The calls this browser remembered before v2.22.0 go to Home Assistant once
   async _importCallHistoryOnce() {
-    const flag = `chatassistant_call_log_imported_${this._stationId}`;
+    if (!this._callHistoryUser) return;
+    const flag = `chatassistant_call_log_imported_${this._stationId}_${this._callHistoryUser}`;
     if (safeGetStorage(flag, '') === '1') return;
     const items = (this._callHistory || [])
       .filter((h) => h.status !== 'quick_reply' && h.timestamp)
