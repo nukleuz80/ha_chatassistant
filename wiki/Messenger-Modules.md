@@ -251,6 +251,22 @@ When you read a chat, the card loads previews as messages come into view. Select
 
 ---
 
+## Automatic reply while away
+
+Answers incoming messages once while nobody is home. It is off by default.
+
+- **Where:** for each messenger (WhatsApp, Telegram, Signal, Matrix, Discord) and for the own chat between the cards, each with its own text. Messengers are house accounts: only administrators set them up. Each user sets up the own chat for themselves.
+- **When:** in a fixed period, or as long as the status "Away" applies. For messengers the house status counts. For the own chat the house status or that of one of the user's stations counts.
+- **To whom:** only selected contacts, so strangers don't learn that nobody is home. "Answer everyone" and groups are off by default. Channels and bots never get a reply.
+- **How often:** once per contact and absence, also after a restart. At most 20 replies per hour and target.
+- **Never answered:** own messages, automatic replies (they start with 🤖, also those of another home), group events, and messages from before the absence began or older than 10 minutes.
+- **Marking:** the reply starts with "🤖 Automatic reply:" and is marked as automatic in the history.
+- **Errors:** a failed send is not repeated. The log only names the messenger and the type of error, never texts or contacts.
+
+> ⚠️ **Own chat:** Home Assistant sends this reply itself. Its text is therefore **not end-to-end encrypted**, unlike the messages between the cards. Only the station that wrote gets the reply.
+
+**Limit (stage 1):** friends from other homes don't get an automatic reply.
+
 ## Limits and troubleshooting
 
 - **Session expired.** Follow the Home Assistant prompt to sign in again for the affected module.
