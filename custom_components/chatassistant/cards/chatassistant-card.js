@@ -5848,7 +5848,8 @@ class CaPhoneTranscriber {
   finish() {
     this.stop();
     const call = this._call;
-    const entries = (this.captionsOnly ? [] : this._entries)
+    if (this.captionsOnly) this._entries = []; // was only for reading along
+    const entries = this._entries
       .slice()
       .sort((a, b) => (a.time || 0) - (b.time || 0));
     this._call = null;
@@ -5924,22 +5925,29 @@ class CaSpokenReply {
    */
   say(hass, text, line) {
     const run = this._run;
-    const job = this._queue.then(() => (run === this._run ? this._speak(hass, text, line, run) : undefined));
+    const job = this._queue.then(() => this._speak(hass, text, line, run));
     this._queue = job.catch(() => {});
     return job;
   }
 
+  /** Rejects unless the whole text went out: an announcement must be heard. */
   async _speak(hass, text, line, run) {
+    const interrupted = () => new Error(caT('Vorlesen ging nicht.'));
+    const within = (promise, ms) => {
+      let timer;
+      const late = new Promise((_resolve, reject) => { timer = setTimeout(() => reject(interrupted()), ms); });
+      return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+    };
     const engine = caReadEngine(hass);
     if (!engine) throw new Error(caT('Keine Sprachausgabe (TTS) in Home Assistant eingerichtet.'));
     const language = caReadLanguage(hass);
-    const spoken = await hass.callApi('POST', 'tts_get_url', { engine_id: engine, message: text, ...(language ? { language } : {}) });
+    const spoken = await within(hass.callApi('POST', 'tts_get_url', { engine_id: engine, message: text, ...(language ? { language } : {}) }), 20000);
     const path = spoken.path || spoken.url;
-    const response = await fetch(path.startsWith('/') && hass.hassUrl ? hass.hassUrl(path) : path);
+    const response = await within(fetch(path.startsWith('/') && hass.hassUrl ? hass.hassUrl(path) : path), 20000);
     if (!response.ok) throw new Error(`TTS ${response.status}`);
     const ctx = this._ctx;
-    const audio = await ctx.decodeAudioData(await response.arrayBuffer());
-    if (run !== this._run) return;
+    const audio = await ctx.decodeAudioData(await within(response.arrayBuffer(), 20000));
+    if (run !== this._run) throw interrupted();
     const targets = line();
     if (!targets.length || ctx.state !== 'running') throw new Error(caT('Dieser Anruf überträgt gerade keinen Ton.'));
     const out = ctx.createMediaStreamDestination();
@@ -5950,13 +5958,17 @@ class CaSpokenReply {
     this._source = source;
     try {
       await Promise.all(targets.map(({ sender }) => sender.replaceTrack(track)));
-      if (run !== this._run) return;
-      await new Promise((resolve) => {
+      if (run !== this._run) throw interrupted();
+      // The browser may pause the audio; the microphone must come back anyway.
+      await within(new Promise((resolve) => {
         source.onended = () => setTimeout(resolve, 200); // let the last word through
         source.start(ctx.currentTime + 0.15);
-      });
+      }), audio.duration * 1000 + 4000);
+      // Hung up, muted or put on hold in between
+      if (run !== this._run || !track.enabled) throw interrupted();
     } finally {
       this._source = null;
+      source.disconnect();
       track.stop();
       await Promise.all(targets.map(({ restore }) => restore().catch(() => { /* the call is over */ })));
     }
@@ -17792,6 +17804,8 @@ class ChatAssistantCard extends HTMLElement {
       confirmText: caT('Einschalten'),
     })) return;
     safeSetStorage(`chatassistant_captions_${this._hass?.user?.id}`, on ? '1' : '');
+    if (this._transcription) this._transcription.keepLong = on;
+    if (on) this._requestCaptions(0);
     this._updateView();
   }
 
@@ -17867,7 +17881,7 @@ class ChatAssistantCard extends HTMLElement {
       if (!phone && this._call === call) {
         this._sendChatMessage(text);
         caToast(this.shadowRoot, caT('{0} Deine Antwort steht jetzt im Chat.', reason), 'info', 7000);
-      } else if (phone) {
+      } else if (phone && this._phone?.call?.state === 'active') {
         caToast(this.shadowRoot, caT('Deine Antwort wurde nicht vorgelesen: {0}', reason), 'error', 7000);
       }
     }

@@ -4048,8 +4048,11 @@ for (const size of ['desktop', 'mobile']) {
     await page.$eval(inCard('.ca-dialog [data-act="ok"]'), (el) => el.click());
     await page.waitForSelector(inCard('.stage.is-captions .ca-say input'), { visible: true });
 
-    // A new call asks by itself, nothing is written before the others agree.
-    await page.$eval(card, (el) => el._rt.engine._resetTranscriptConsent());
+    // Asks at once in a running call, and by itself in a new one. Nothing is
+    // written before the others agree.
+    await page.waitForFunction(() => window.consent.length === 1);
+    assert.equal(await page.$eval(card, (el) => Boolean(el._transcription._running)), false);
+    await page.$eval(card, (el) => { window.consent.length = 0; el._rt.engine._resetTranscriptConsent(); });
     await page.waitForFunction(() => window.consent.length === 1);
     assert.deepEqual(await page.evaluate(() => window.consent), ['request']);
     assert.equal(await page.$eval(card, (el) => el._txState), 'requested');
@@ -4082,6 +4085,23 @@ for (const size of ['desktop', 'mobile']) {
       return { spoken: spoken !== microphone, back: back === microphone, texts: window.texts, said: window.spokenTexts };
     });
     assert.deepEqual(result, { spoken: true, back: true, texts: [['Ja, danke', true]], said: ['Ja, danke'] });
+
+    // Audio paused by the browser or a call that ends: the microphone comes back.
+    const broken = await page.$eval(card, async (el) => {
+      const { rtc, replacements } = window.screenShareMock;
+      const line = () => rtc.spokenLine();
+      const spoken = el._rt.engine._spoken;
+      const last = () => replacements.at(-1).track === rtc._localStream.getAudioTracks()[0];
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = () => {};
+      const paused = await spoken.say(el._hass, 'Pause', line).then(() => 'gesprochen', () => 'abgebrochen');
+      const first = last();
+      AudioBufferSourceNode.prototype.start = start;
+      const ended = spoken.say(el._hass, 'Ende', line).then(() => 'gesprochen', () => 'abgebrochen');
+      setTimeout(() => spoken.stop(), 250);
+      return [paused, first, await ended, last()];
+    });
+    assert.deepEqual(broken, ['abgebrochen', true, 'abgebrochen', true]);
 
     // Without speech output the answer lands in the chat.
     const messages = await page.$eval(card, async (el) => {
@@ -4200,6 +4220,39 @@ test('Festnetz mitlesen: erst Ansage, dann nur die Gegenseite, nichts wird gespe
     engine._onPhoneCall(null, ended);
   });
   assert.deepEqual(await page.evaluate(() => window.saved), []);
+  assert.equal(await page.$eval(card, (el) => el._phoneTranscriber.lines), 0);
+});
+
+test('Festnetz mitlesen: ohne hörbare Ansage wird nichts mitgelesen', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'dark', viewports.mobile);
+  await mockSpeech(page);
+  await page.$eval(card, (el) => {
+    localStorage.setItem(`chatassistant_captions_${el._hass.user.id}`, '1');
+    const { engine } = el._rt;
+    const call = { state: 'active', direction: 'in', number: '5550100', started: Date.now(), answered: Date.now() };
+    // Put on hold while the announcement runs: it stays silent.
+    const sender = { replaceTrack: async (track) => { if (track) track.enabled = false; } };
+    engine._phone = {
+      call, config: {}, audioStreams: () => ({}),
+      spokenLine: () => [{ sender, restore: async () => {} }],
+    };
+    engine._initPhoneTranscriber();
+    engine._phoneTranscriber.info = async () => ({ available: true, call_mode: 'auto', engine_name: 'Demo-STT' });
+    engine._renderPhoneOverlay();
+  });
+  await page.waitForSelector(inCard('#phRead'), { visible: true });
+  await page.click(inCard('#phRead'));
+  await page.waitForSelector(inCard('.ca-dialog-pre'), { visible: true });
+  await page.click(inCard('.ca-dialog [data-act="ok"]'));
+  await page.waitForFunction((host) => document.querySelector(host).shadowRoot.querySelector('.ca-dialog')
+    ?.textContent.includes('Ansage nicht möglich'), {}, card);
+  assert.equal(await page.$eval(card, (el) => el._phoneTranscriber.active), false);
+  await page.click(inCard('.ca-dialog [data-act="cancel"]'));
+  await page.waitForSelector(inCard('.ca-dialog'), { hidden: true });
+  assert.equal(await page.$eval(card, (el) => el._phoneTranscriber.active), false);
 });
 
 test('Stichworte im Telefonat landen beim Telefonprotokoll, auch nach dem Auflegen', async () => {
