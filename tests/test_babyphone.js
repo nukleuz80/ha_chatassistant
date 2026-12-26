@@ -424,6 +424,7 @@ test('both rating buttons send only the active alert reference and label', async
   const buttons = { '[data-yes]': {}, '[data-no]': {} };
   const sent = [];
   monitor.send = async (action, data) => { sent.push({ action, ...data }); return true; };
+  monitor.nightShift = () => {}; // has its own browser test
   monitor.panel = html => {
     assert.match(html, /ca-camera-actions[^]*ca-camera-tiles[^]*data-yes aria-label="Stimmt"/);
     assert.match(html, /data-no aria-label="Fehlalarm"/);

@@ -94,6 +94,24 @@ Hängt das Gerät nicht am Strom oder fällt sein Akku unter 20 %, zeigt die Liv
 
 Bleibt der Hinweis aus, heißt das also nicht, dass das Gerät lädt. Prüfe vor der Nacht, ob das Ladegerät steckt.
 
+### Nachtschicht: zuerst wird nur eine Person geweckt
+
+Teilt ihr euch die Nächte, kann eine Person die Nachtschicht übernehmen. Weint das Kind, bekommt zuerst nur ihr Handy den Push. Meldet sich zwei Minuten lang niemand mit **Ich gehe**, bekommen ihn alle. Ab Werk ist das aus, dann weckt jedes Weinen alle.
+
+1. Wähle in der Live-Ansicht unter **Alarm per Mobile-App für diesen Sender** dein Handy.
+2. Öffne auf deinem Gerät **Babyphone** und tippe auf **Ich übernehme**. Dort und in der Live-Ansicht steht, wer gerade Nachtschicht hat und seit wann.
+3. Kommt der Alarm, tippe auf **Ich gehe**. Den Knopf findest du im Alarmfenster und in der Live-Ansicht, die sich auch über den Push öffnet.
+
+**Übergeben:** Die andere Person tippt auf ihrem Gerät auf **Ich übernehme**. Bis dahin bleibst du zuständig. **Nachtschicht beenden** können du selbst und Administratoren. Wartet dabei noch ein Alarm, geht er sofort an alle.
+
+Gut zu wissen:
+
+- **Im Zweifel werden sofort alle geweckt:** wenn dein Handy den Alarm nicht annimmt, wenn für den Sender kein Handy von dir ausgewählt ist und wenn der gespeicherte Stand nach einem Neustart nicht lesbar ist. Nach 14 Stunden endet die Nachtschicht von selbst.
+- Zusehen zählt nicht als Bestätigung. Öffnest du im Dienst die Live-Ansicht, verlängert sich die Frist einmal um zwei Minuten.
+- Die Nachtschicht betrifft nur den Alarm für **Babyweinen** auf Handy, Echo und Xplora-Uhr. Auf allen Geräten mit offener Karte erscheint er weiter sofort, mit Ton. Schließe die Karte neben dem Bett, wenn sie dort niemanden wecken soll.
+- Warnungen zu Ausfall, Akku und Raumklima gehen immer an alle.
+- Den Namen übernimmt die Karte aus den **Personen** in Home Assistant. Ist das Konto dort nicht zugeordnet, steht **Eine andere Person** da.
+
 ## Geräusche wählen
 
 Ab Werk achtet das Babyphone auf Babyweinen. Im Startdialog kannst du auch Hund, Katze, Maus, Alarm oder ein eigenes Geräusch antippen, einzeln oder zusammen. Unter **Feineinstellungen** hat jedes Geräusch eine eigene Schwelle, Mindestdauer und Alarmpause sowie auf Wunsch eigene Zielstationen.

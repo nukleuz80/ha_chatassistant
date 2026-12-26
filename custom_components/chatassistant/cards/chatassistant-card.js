@@ -12541,6 +12541,147 @@ class CaBabyZoom {
   }
 }
 
+function caNightShiftHtml() {
+  return `<section class="baby-shift" data-shift aria-label="${caT('Nachtschicht')}" hidden></section>`;
+}
+
+/**
+ * Who is on duty tonight, on a parent device: take or hand over the shift and
+ * confirm an alarm. Home Assistant decides, this only shows its answer.
+ */
+class CaNightShift {
+  constructor(hass, box, { alarmOnly = false } = {}) {
+    this.hass = hass;
+    this.box = box;
+    this.alarmOnly = alarmOnly;
+    this.note = '';
+    void this.poll();
+  }
+
+  /** Off the page: the panel was closed. */
+  get closed() {
+    return !this.box.isConnected;
+  }
+
+  call(action) {
+    return this.hass().callWS({ type: 'chatassistant/night_shift', action });
+  }
+
+  async poll() {
+    clearTimeout(this.timer);
+    if (this.closed) return;
+    if (!this.busy && !globalThis.document?.hidden) {
+      try {
+        const state = await this.call('status');
+        if (this.closed) return;
+        // An answer from before a tap says nothing about the time after it.
+        if (!this.busy) this.show(state);
+      } catch {
+        if (this.state) this.show(null);
+      }
+    }
+    clearTimeout(this.timer);
+    if (!this.closed) this.timer = setTimeout(() => this.poll(), this.alarmOnly ? 3000 : 10000);
+  }
+
+  person(id) {
+    const states = Object.entries(this.hass().states || {});
+    const match = states.find(([key, state]) => key.startsWith('person.') && state.attributes?.user_id === id);
+    return match?.[1].attributes.friendly_name || caT('Eine andere Person');
+  }
+
+  show(state) {
+    const before = this.state;
+    this.state = state || before;
+    this.unknown = !state;
+    if (state?.waiting && !before?.waiting) this.note = '';
+    this.render();
+  }
+
+  text() {
+    const { on_duty: duty, mine, since, lost } = this.state;
+    if (this.unknown) return caT('Der Stand der Nachtschicht ist gerade nicht abrufbar.');
+    if (lost) return caT('Der Stand der Nachtschicht ging verloren. Weinen weckt alle.');
+    if (!duty) return caT('Niemand hat Nachtschicht. Weinen weckt alle.');
+    const time = new Date(since).toLocaleTimeString(caLangCode, { hour: '2-digit', minute: '2-digit' });
+    return mine ? caT('Du hast Nachtschicht seit {0}.', time)
+      : caT('{0} hat Nachtschicht seit {1}.', caEscape(this.person(duty)), time);
+  }
+
+  render() {
+    if (!this.state) return;
+    const { on_duty: duty, mine, waiting, grace } = this.state;
+    const button = (action, label, look = '') =>
+      `<button type="button" data-shift-do="${action}" class="${look}"${this.busy ? ' disabled' : ''}>${label}</button>`;
+    const buttons = [];
+    // Right after an alarm Home Assistant may not know yet that it waits.
+    if (waiting || this.alarmOnly && duty && !this.done) buttons.push(button('go', caT('Ich gehe'), 'go'));
+    if (!this.alarmOnly) {
+      if (!mine) buttons.push(button('start', caT('Ich übernehme')));
+      if (mine || duty && this.hass().user?.is_admin) buttons.push(button('end', caT('Nachtschicht beenden')));
+    }
+    const minutes = Math.max(1, Math.round((grace || 120) / 60));
+    const open = this.box.querySelector('details')?.open;
+    const html = `
+      <p class="baby-shift-text"><ha-icon icon="mdi:weather-night" aria-hidden="true"></ha-icon><span>${this.text()}</span></p>
+      ${waiting ? `<p class="baby-shift-alarm">${caT('Weinen gemeldet. Geht niemand, werden gleich alle geweckt.')}</p>` : ''}
+      <p role="status">${this.note}</p>
+      ${buttons.length ? `<div class="baby-shift-buttons">${buttons.join('')}</div>` : ''}
+      ${mine && !this.alarmOnly ? `<details${open ? ' open' : ''}><summary>${caT('Nachtschicht übergeben')}</summary>
+        <p>${caT('Die andere Person tippt auf ihrem Gerät auf „Ich übernehme“. Bis dahin bleibst du zuständig.')}</p>
+        <p>${caT('Weint das Kind, meldet sich zuerst dein Handy. Tippst du nicht innerhalb von {0} Minuten auf „Ich gehe“, werden alle geweckt. Ist für diesen Sender kein Handy von dir ausgewählt, werden sofort alle geweckt.', minutes)}</p>
+      </details>` : ''}`;
+    this.box.hidden = this.alarmOnly && !buttons.length && !this.note;
+    // Redrawing the same content would take the focus from the button in use.
+    if (html === this.html) return;
+    this.html = html;
+    const focus = this.box.getRootNode().activeElement?.dataset?.shiftDo;
+    this.box.innerHTML = html;
+    for (const el of this.box.querySelectorAll('[data-shift-do]')) el.onclick = () => this.tap(el.dataset.shiftDo);
+    if (focus) this.box.querySelector(`[data-shift-do="${focus}"]`)?.focus();
+  }
+
+  async tap(action) {
+    if (this.busy) return;
+    const { on_duty: duty, mine, waiting } = this.state;
+    if (action === 'start' && duty && !window.confirm(caT('Nachtschicht von {0} übernehmen?', this.person(duty)))) return;
+    if (action === 'end' && !window.confirm(waiting
+      ? caT('Es wartet noch ein Alarm. Beim Beenden werden sofort alle geweckt. Trotzdem beenden?')
+      : mine ? caT('Nachtschicht beenden? Danach weckt Weinen wieder alle.')
+        : caT('Nachtschicht von {0} beenden? Danach weckt Weinen wieder alle.', this.person(duty)))) return;
+    this.busy = true;
+    this.note = action === 'go' ? caT('Wird gemeldet …') : '';
+    this.render();
+    let state = null;
+    try {
+      if (action === 'go') {
+        [state, this.note] = await this.go();
+        this.done = true;
+      }
+      else state = await this.call(action);
+    } catch {
+      this.note = action === 'go' ? caT('Das wurde nicht gemeldet. Bitte noch einmal tippen.') : caT('Das hat nicht geklappt. Bitte noch einmal versuchen.');
+    }
+    this.busy = false;
+    if (this.closed) return;
+    if (state) this.show(state);
+    else this.render();
+  }
+
+  /** Only an alarm that Home Assistant still holds back can be confirmed. */
+  async go() {
+    let state;
+    // The alarm waits only after the phone took it, which can last ten seconds.
+    for (let i = 0; i < 13; i += 1) {
+      state = await this.call('status');
+      if (state.waiting) return [await this.call('go'), caT('Gemeldet: Du gehst.')];
+      if (!this.alarmOnly || !state.on_duty) break;
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+    return [state, caT('Es wartet kein Alarm mehr. Er wurde schon bestätigt oder an alle geschickt.')];
+  }
+}
+
 class CaBabyphone {
   constructor(card) {
     this.card = card;
@@ -12740,6 +12881,10 @@ class CaBabyphone {
     return this.card._stations.find(s => s.station_id === id)?.name || id;
   }
 
+  nightShift(panel, options) {
+    return new CaNightShift(() => this.card._hass, panel.querySelector('[data-shift]'), options);
+  }
+
   panel(html, onClose = () => {}, { title, stop = false, menu = false, sender = false } = {}) {
     // Keep the modal independent of card rerenders, with the same scoped styles as the dock.
     const host = document.createElement('div');
@@ -12830,6 +12975,22 @@ class CaBabyphone {
       .baby-power {display:flex;align-items:center;gap:8px;margin:8px 12px;padding:8px 12px;
         border:1px solid var(--warning-color,#b67716);border-radius:var(--ca-r-sm)}
       .baby-power ha-icon {flex:none;color:var(--warning-color,#b67716)}
+      .baby-shift {margin:8px 12px;padding:10px 12px;border:1px solid var(--divider-color);border-radius:var(--ca-r-md);
+        background:var(--ca-surface-1)}
+      .baby-shift p {margin:0 0 8px;overflow-wrap:anywhere}
+      .baby-shift p:empty {display:none}
+      .baby-shift .baby-shift-text {display:flex;align-items:center;gap:8px;--mdc-icon-size:20px}
+      .baby-shift ha-icon {flex:none;color:var(--secondary-text-color)}
+      .baby-shift .baby-shift-alarm {font-weight:600}
+      .baby-shift-buttons {display:flex;flex-wrap:wrap;gap:8px}
+      .baby-shift button {flex:1 1 120px;min-height:44px;padding:0 12px;font:inherit;cursor:pointer;color:inherit;
+        border:1px solid var(--divider-color);border-radius:var(--ca-r-full);background:none}
+      .baby-shift button.go {flex-basis:100%;min-height:56px;font-weight:600;border-color:transparent;
+        background:var(--ca-primary-fill);color:var(--ca-on-accent)}
+      .baby-shift button:disabled {opacity:.6}
+      .baby-shift button:focus-visible,.baby-shift summary:focus-visible {outline:2px solid var(--primary-color);outline-offset:2px}
+      .baby-shift summary {cursor:pointer;min-height:44px;line-height:44px}
+      .baby-shift details p {font-size:var(--ca-fs-sm);color:var(--secondary-text-color)}
       .baby-power small {display:block;color:var(--secondary-text-color);font-size:var(--ca-fs-sm)}
       .ca-baby [data-ack] {min-height:44px;margin-top:8px}
       .ca-baby [hidden],.ca-camera-tiles label:has(button[hidden]),
@@ -13078,7 +13239,7 @@ class CaBabyphone {
     const entitySelect = (name, list, current) => `<select name="${name}"><option value="">–</option>${
       list.map(([id, title]) => option(caEscape(id), caEscape(title), caEscape(current))).join('')}</select>`;
     const degree = this.card._hass.config?.unit_system?.temperature || '°C';
-    const d = this.panel(`<div class="baby-body">
+    const d = this.panel(`${caNightShiftHtml()}<div class="baby-body">
       ${Object.keys(sources).map(id => `<button type="button" data-watch="${caEscape(id)}">
         <ha-icon icon="mdi:video-outline" aria-hidden="true"></ha-icon>
         ${caT('Ansehen und hören')} · ${caEscape(this.name(id))}</button>`).join('')}
@@ -13209,6 +13370,7 @@ class CaBabyphone {
           <button class="doorbell-btn" type="submit">${caT('Babyphone starten')}</button>
         </footer>
       </form></div>`, undefined, { menu: true });
+    this.nightShift(d);
     const lamp = d.querySelector('[name="light"]');
     const fading = () => { d.querySelector('[data-fade]').hidden = !caDimmable(lamp.value, states[lamp.value]); };
     if (hasRoom) {
@@ -13954,6 +14116,7 @@ class CaBabyphone {
         <ha-icon icon="mdi:battery-alert-variant-outline" aria-hidden="true"></ha-icon>
         <div><span role="alert"></span><small></small></div>
       </div>
+      ${caNightShiftHtml()}
       <audio autoplay></audio>
       <div class="doorbell-media" hidden>
         <video class="doorbell-player" autoplay playsinline></video>
@@ -13981,6 +14144,7 @@ class CaBabyphone {
       </div>`);
     s.remote = new CaBabyRemote(d, data => this.send('music_command', { source, token, ...data }));
     s.room = new CaBabyRoom(d, data => this.send('lamp', { source, token, ...data }));
+    s.shift = this.nightShift(d);
     s.zoom = new CaBabyZoom(d, () => { if (this.session === s) void this.play(s); });
     this.bindTalk(s, d);
     s.warning = d.querySelector('[data-outage]');
@@ -14429,7 +14593,9 @@ class CaBabyphone {
         ? caT(caSoundNames[e.profile]) + ' · ' + (e.trigger === 'frigate' ? 'Frigate' : 'YAMNet')
         : e.trigger === 'frigate' ? caT('Baby') + ' · ' + caT('Audioalarm (Frigate)')
         : e.trigger === 'yamnet' ? caT('Weinen erkannt (YAMNet)') : caT('Geräusch erkannt (Lautstärke)');
+      const baby = !e.profile || e.profile === 'baby';
       const d = this.panel(`<p class="baby-body" role="alert">${reason}</p>
+        ${baby ? caNightShiftHtml() : ''}
         ${e.alert_id ? this.ratings() : ''}
         ${this.session || e.live === false ? '' : `<div class="baby-body">
           <button class="doorbell-btn" data-watch><ha-icon icon="mdi:video"></ha-icon>${caT('Ansehen und hören')}</button>
@@ -14437,6 +14603,7 @@ class CaBabyphone {
         if (this.alerts.get(key)?.dialog === d) this.alerts.delete(key);
       }, { title: this.name(e.source) });
       this.alerts.set(key, { token: e.token, dialog: d });
+      if (baby) this.nightShift(d, { alarmOnly: true });
       if (e.alert_id) this.bindRatings(d, e, () => d.close());
       const watch = d.querySelector('[data-watch]');
       if (watch) watch.onclick = () => {
@@ -35833,6 +36000,29 @@ function caEnTexts() {
     'Die Zeit ist um. Zum Weitersprechen neu drücken.': 'Time is up. Press again to keep talking.',
     'Das Gerät im Kinderzimmer kann gerade keinen Ton abspielen.': 'The device in the nursery cannot play sound right now.',
     'Weinen wurde übersehen': 'Crying was missed',
+    'Nachtschicht': 'Night shift',
+    'Eine andere Person': 'Another person',
+    'Der Stand der Nachtschicht ist gerade nicht abrufbar.': 'The night shift status is not available right now.',
+    'Der Stand der Nachtschicht ging verloren. Weinen weckt alle.': 'The night shift status was lost. Crying wakes everyone.',
+    'Niemand hat Nachtschicht. Weinen weckt alle.': 'Nobody is on night shift. Crying wakes everyone.',
+    'Du hast Nachtschicht seit {0}.': 'You have been on night shift since {0}.',
+    '{0} hat Nachtschicht seit {1}.': '{0} has been on night shift since {1}.',
+    'Ich gehe': 'I’m going',
+    'Ich übernehme': 'I’ll take over',
+    'Nachtschicht beenden': 'End night shift',
+    'Weinen gemeldet. Geht niemand, werden gleich alle geweckt.': 'Crying reported. If nobody goes, everyone will be woken soon.',
+    'Nachtschicht übergeben': 'Hand over night shift',
+    'Die andere Person tippt auf ihrem Gerät auf „Ich übernehme“. Bis dahin bleibst du zuständig.': 'The other person taps “I’ll take over” on their device. Until then you stay on duty.',
+    'Weint das Kind, meldet sich zuerst dein Handy. Tippst du nicht innerhalb von {0} Minuten auf „Ich gehe“, werden alle geweckt. Ist für diesen Sender kein Handy von dir ausgewählt, werden sofort alle geweckt.': 'If the child cries, your phone alerts first. If you do not tap “I’m going” within {0} minutes, everyone is woken. If none of your phones is selected for this sender, everyone is woken at once.',
+    'Nachtschicht von {0} übernehmen?': 'Take over the night shift from {0}?',
+    'Es wartet noch ein Alarm. Beim Beenden werden sofort alle geweckt. Trotzdem beenden?': 'An alarm is still waiting. Ending the shift wakes everyone at once. End it anyway?',
+    'Nachtschicht beenden? Danach weckt Weinen wieder alle.': 'End the night shift? Crying will then wake everyone again.',
+    'Nachtschicht von {0} beenden? Danach weckt Weinen wieder alle.': 'End the night shift of {0}? Crying will then wake everyone again.',
+    'Wird gemeldet …': 'Reporting …',
+    'Das wurde nicht gemeldet. Bitte noch einmal tippen.': 'This was not reported. Please tap again.',
+    'Das hat nicht geklappt. Bitte noch einmal versuchen.': 'That did not work. Please try again.',
+    'Gemeldet: Du gehst.': 'Reported: you’re going.',
+    'Es wartet kein Alarm mehr. Er wurde schon bestätigt oder an alle geschickt.': 'No alarm is waiting any more. It was already confirmed or sent to everyone.',
     'Gelerntes zurücksetzen': 'Reset learning',
     'Alle Beispiele und persönlichen Gewichte löschen?': 'Delete all examples and personal weights?',
     'Prüfung schlechter. Bisherige Gewichte bleiben aktiv.': 'Validation was worse. Previous weights remain active.',

@@ -81,6 +81,7 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 * `chatassistant.transcripts` – Cache abgeschriebener Messenger-Sprachnachrichten (max. 3000 Einträge)
 * `chatassistant.message_stats` – Tageszähler der Messenger-Nachrichten (nur Zahlen & Chatnamen)
 * `chatassistant.babyphone_stats` – Tageszähler für Babyphone und Geräuschwächter (nur Zahlen, Gerätekennung & Gerätename)
+* `chatassistant.night_shift` – Nachtschicht am Babyphone (Konto im Dienst, Beginn, noch wartende Alarme)
 * `chatassistant.child_unread` – Ungelesen-Zähler des Kinder-Messengers (Benutzer-, Konto- und Kontaktkennung, nur Zahlen)
 * `chatassistant.babyphone` – gelernte Klangmerkmale des Babyphones, kein Ton
 * `chatassistant.babyphone_receivers` – gewählte Handys für Babyphone-Alarme
