@@ -225,7 +225,7 @@ const station = (id, name, extra = {}) => ({
 const stations = [
   station(stationId, 'Demo-Tablet'),
   station(peerId, peerName, { public_key: peerPublicKey }),
-  station('ui_demo_studio', 'Demo-Atelier', { presence: 'away' }),
+  station('ui_demo_studio', 'Demo-Atelier', { presence: 'away', accepts_calls: true }),
 ];
 const doorbell = {
   id: 'demo_front', kind: 'doorbell', name: 'Haustür', camera_entity: 'camera.demo_front',

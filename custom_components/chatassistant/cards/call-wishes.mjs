@@ -121,10 +121,11 @@ export class CallWishes {
     ], question.wish_id);
   }
 
-  async answer({ wish_id, caller_name }, answer) {
+  /** The mode comes from the question: it is what the person has agreed to. */
+  async answer({ wish_id, caller_name, call_mode }, answer) {
     try {
       const { call } = await this.host.ws({ type: 'chatassistant/call_wish/answer', wish_id, answer });
-      if (call) this.host.call(call.target_id, caller_name || this.t.someone, call.call_mode);
+      if (call) this.host.call(call.target_id, caller_name || this.t.someone, call_mode === 'video' ? 'video' : 'audio');
     } catch (err) { this.failed(err); }
   }
 

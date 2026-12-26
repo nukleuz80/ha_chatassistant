@@ -286,6 +286,8 @@ class UserAccess:
             return self._chat_area(station, event) in allowed
         if kind in ("babyphone", "door_sign") and event.get("action") in _CLOSING:
             return True
+        if kind == "call_wish" and event.get("action") == "close":
+            return True
         return not allowed.isdisjoint(areas)
 
     def station_allows(self, station: StationInfo, area: str) -> bool:

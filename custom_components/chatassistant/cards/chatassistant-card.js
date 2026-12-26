@@ -15710,7 +15710,7 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'call_wish':
-        void this._callWish((wishes) => wishes.event(event));
+        void this._callWish((wishes) => wishes.event(event), event.action === 'close');
         break;
 
       case 'conference_invite_answered':
@@ -16061,15 +16061,15 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   /** Waiting calls live in their own module; without it the card works as before. */
-  async _callWish(action) {
-    if (!this._may('calls')) return;
+  async _callWish(action, closing = false) {
+    if (!this._may('calls') && !(closing && this._callWishes)) return;
     try {
       this._callWishes ??= import(`/chatassistant_card/call-wishes.mjs?v=${encodeURIComponent(CA_VERSION)}`)
         .then(({ CallWishes }) => new CallWishes({
           ws: (message) => this._hass.callWS({ ...message, station_id: this._stationId }),
           root: () => this._uiRoot() || this.shadowRoot,
           call: (id, name, mode) => this._startCall(id, name, mode),
-          busy: () => Boolean(this._call || this._isConference),
+          busy: () => Boolean(this._call || this._isConference || this._phone?.call),
           change: (list) => { this._callWishList = list; if (!this._call) this._updateView(); },
           toast: (text, kind) => caToast(this.shadowRoot, text, kind),
         }, caIsGerman()));
@@ -16086,7 +16086,8 @@ class ChatAssistantCard extends HTMLElement {
 
   /** Instead of locked call buttons: ask to be connected once both are free. */
   _callWishBtn(s) {
-    if (!this._may('calls') || s.is_remote || s.friend_id || s.accepts_calls === false || caExternalPeer(s.station_id)) return '';
+    // Tabs that only appear in the list have no accepts_calls and cannot be asked
+    if (!this._may('calls') || s.is_remote || s.friend_id || s.accepts_calls !== true || caExternalPeer(s.station_id)) return '';
     const wish = (this._callWishList || []).find((w) => w.target_id === s.station_id);
     if (!wish && this._stationState(s).cls === '') return '';
     const label = wish ? caT('Wartenden Anruf an {0} löschen', s.name) : caT('Mit {0} verbinden, sobald ihr beide Zeit habt', s.name);

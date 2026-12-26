@@ -118,3 +118,10 @@ test('every refusal has its own words, everything else one general text', async 
   await wishes.answer(ask, 'now');
   assert.deepEqual([calls, toasts], [[], [[TEXTS.en.wish_waiting, 'error']]]);
 });
+
+test('the call uses the mode the person has agreed to', async () => {
+  const { wishes, calls, tap } = page({ answer: { call: { target_id: 'kid', call_mode: 'video' } } });
+  wishes.event({ ...ask, call_mode: 'audio' });
+  await tap('Call now');
+  assert.equal(calls[0][2], 'audio');
+});

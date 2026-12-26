@@ -41,6 +41,8 @@ AGAIN_S = 600
 END_HOUR = 22
 LEAST_S = 7200
 MAX_PER_STATION = 5
+# So long a caller counts as busy after "now", until the call back has arrived
+CONNECT_S = 15
 
 ANSWER_NOW = "now"
 ANSWER_LATER = "later"
@@ -127,6 +129,7 @@ class CallWishes:
             hass, WISH_STORE_VERSION, WISH_STORE_KEY, private=True
         )
         self._wishes: dict[str, Wish] = {}
+        self._connecting: dict[str, float] = {}
         self._timer: CALLBACK_TYPE | None = None
         self._loaded = False
         self._active = False
@@ -134,8 +137,8 @@ class CallWishes:
     async def async_load(self) -> None:
         """Read the stored wishes once; the manager outlives a reload."""
         if not self._loaded:
-            data = await self._store.async_load() or {}
-            rows = data.get("wishes")
+            data = await self._store.async_load()
+            rows = data.get("wishes") if isinstance(data, Mapping) else None
             for row in rows if isinstance(rows, list) else ():
                 if (wish := Wish.restore(row)) is not None:
                     self._wishes[wish.wish_id] = wish
@@ -145,13 +148,13 @@ class CallWishes:
 
     @callback
     def async_stop(self) -> None:
-        """Stop asking on entry unload; the wishes stay."""
+        """Stop asking on entry unload; the wishes stay, open questions close."""
         self._active = False
         if self._timer is not None:
             self._timer()
             self._timer = None
         for wish in self._wishes.values():
-            wish.asked_at = wish.free_since = None
+            self._withdraw(wish)
 
     # ---------------------------------------------------------- for the card
     @callback
@@ -181,7 +184,11 @@ class CallWishes:
         if same is not None:
             if same.declined:
                 raise WishError("wish_not_today")
-            same.mode = mode
+            if same.mode != mode:
+                same.mode = mode
+                if same.asked_at is not None:
+                    # The question on the screen must say what is being asked
+                    self._tell(same.callee_id, self._question(same))
             self._changed(caller.station_id)
             return same
         if sum(not wish.declined for wish in mine) >= MAX_PER_STATION:
@@ -217,8 +224,11 @@ class CallWishes:
     def answer(self, callee: StationInfo, wish_id: str, answer: str) -> Wish | None:
         """Take the answer; returns the wish when the card may call back now."""
         wish = self._wishes.get(wish_id)
-        if wish is None or wish.asked_at is None or not self._is_callee(wish, callee):
+        if wish is None or wish.declined or not self._is_callee(wish, callee):
             raise WishError("wish_over")
+        if wish.asked_at is None:
+            # Taken off the screen a moment ago, it will come again
+            raise WishError("wish_waiting")
         now = time.time()
         wish.asked_at = wish.free_since = None
         if answer == ANSWER_NOT_TODAY:
@@ -231,10 +241,11 @@ class CallWishes:
             wish.not_before = now + AGAIN_S
             self._save()
             return None
-        if not self._free(self._caller(wish)):
+        if not self._caller_free(wish, now):
             # Someone else was faster: keep waiting instead of a busy tone
             self._save()
             raise WishError("wish_waiting")
+        self._connecting[wish.caller_id] = now + CONNECT_S
         del self._wishes[wish_id]
         self._changed(wish.caller_id)
         self._arm()
@@ -268,19 +279,24 @@ class CallWishes:
             return
         now = time.time()
         self._drop_ended(now)
+        self._connecting = {k: v for k, v in self._connecting.items() if v > now}
         asked = {w.callee_id for w in self._wishes.values() if w.asked_at is not None}
         for wish in list(self._wishes.values()):
             if wish.declined:
                 continue
             callee_free = self._free(self._callee(wish))
+            caller_free = self._caller_free(wish, now)
             if wish.asked_at is not None:
-                if not callee_free or now - wish.asked_at >= ASK_S:
+                if callee_free and not caller_free:
+                    # Nobody to call back at the moment: no answer is needed
+                    self._withdraw(wish)
+                elif not callee_free or now - wish.asked_at >= ASK_S:
                     # No answer is no decision: ask again later
                     self._withdraw(wish)
                     wish.not_before = now + AGAIN_S
                     self._save()
                 continue
-            if not callee_free or not self._free(self._caller(wish)):
+            if not callee_free or not caller_free:
                 wish.free_since = None
                 continue
             if wish.free_since is None:
@@ -298,6 +314,12 @@ class CallWishes:
     def _caller(self, wish: Wish) -> StationInfo | None:
         station = self._manager.get_station(wish.caller_id)
         return station if station and station.user_id == wish.caller_user else None
+
+    def _caller_free(self, wish: Wish, now: float) -> bool:
+        """Free, and nobody else has just said "now" to the same person."""
+        return now >= self._connecting.get(wish.caller_id, 0) and self._free(
+            self._caller(wish)
+        )
 
     def _callee(self, wish: Wish) -> StationInfo | None:
         station = self._manager.get_station(wish.callee_id)
@@ -360,6 +382,8 @@ class CallWishes:
     @callback
     def _over(self, wish: Wish) -> None:
         """Same text for the evening and for a no: the caller learns no reason."""
+        if self._caller(wish) is None:
+            return  # Somebody else is signed in there now
         self._tell(
             wish.caller_id,
             {

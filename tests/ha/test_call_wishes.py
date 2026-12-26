@@ -165,7 +165,7 @@ async def test_later_no_answer_and_not_today(
 
     await _pass(hass, clock, 70)
     assert len(await _events(callee, "close")) == 1
-    assert (await _answer(callee, wish_id, "now"))["error"]["code"] == "wish_over"
+    assert (await _answer(callee, wish_id, "now"))["error"]["code"] == "wish_waiting"
     await _pass(hass, clock, 620)
     assert len(await _events(callee, "ask")) == 3
 
@@ -202,7 +202,7 @@ async def test_busy_caller_cancel_and_evening(
         "chatassistant/call_wish/cancel", station_id="kid", wish_id=wish_id
     )
     assert cancelled["result"]["cancelled"]
-    assert len(await _events(callee, "close")) == 1
+    assert len(await _events(callee, "close")) == 2
 
     manager.set_station_presence("dad", "dnd")
     await _wish(caller)
@@ -296,6 +296,7 @@ async def test_reload_and_restart(
     await _pass(hass, clock, 130)
     assert len(await _events(callee, "ask")) == 1
     assert await hass.config_entries.async_unload(entry.entry_id)
+    assert len(await _events(callee, "close")) == 1
     assert manager.call_wishes._timer is None
     manager.call_wishes.check()
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -324,3 +325,96 @@ async def test_the_clock_runs_only_while_someone_waits(
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=11))
     await hass.async_block_till_done()
     assert wishes._wishes[wish_id].asked_at is not None
+
+
+async def _asked(
+    hass: HomeAssistant, clock: Clock, caller: Card, callee: Card
+) -> str:
+    wish_id = (await _wish(caller))["result"]["wish_id"]
+    await _pass(hass, clock, 130)
+    assert (await _events(callee, "ask"))[-1]["wish_id"] == wish_id
+    return wish_id
+
+
+async def test_a_new_mode_changes_the_open_question(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, clock: Clock
+) -> None:
+    """Nobody agrees to audio and gets a video call."""
+    caller, callee, _ = await _home(hass, hass_ws_client)
+    await _asked(hass, clock, caller, callee)
+    await _wish(caller)
+    assert len(await _events(callee, "ask")) == 1
+    await _wish(caller, mode="video")
+    questions = await _events(callee, "ask")
+    assert [q["call_mode"] for q in questions] == ["audio", "video"]
+
+
+async def test_another_user_during_the_question(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, clock: Clock
+) -> None:
+    """The new user learns nothing, and is not shown as the caller."""
+    caller, callee, manager = await _home(hass, hass_ws_client)
+    wish_id = await _asked(hass, clock, caller, callee)
+    kid = manager.get_station("kid")
+    assert kid is not None
+    kid.user_id = "somebody else"
+    await _answer(callee, wish_id, "not_today")
+    assert not await _events(caller, "over")
+    assert all(not e["wishes"] for e in (await _events(caller, "list"))[1:])
+
+
+async def test_a_busy_caller_closes_the_question(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, clock: Clock
+) -> None:
+    """It comes again after the usual wait, without the longer break."""
+    caller, callee, manager = await _home(hass, hass_ws_client)
+    await _asked(hass, clock, caller, callee)
+    manager.set_station_presence("kid", "dnd")
+    await _pass(hass, clock, 10)
+    assert len(await _events(callee, "close")) == 1
+    assert (await _list(callee))["question"] is None
+    manager.set_station_presence("kid", "online")
+    await _pass(hass, clock, 140)
+    assert len(await _events(callee, "ask")) == 2
+
+
+async def test_two_stations_say_now(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, clock: Clock
+) -> None:
+    """The second one keeps its wish instead of hearing a busy tone."""
+    caller, callee, _ = await _home(hass, hass_ws_client)
+    mum = await _card(hass_ws_client, "mum", "Kitchen")
+    first = (await _wish(caller))["result"]["wish_id"]
+    second = (await _wish(caller, target="mum"))["result"]["wish_id"]
+    await _pass(hass, clock, 130)
+    assert (await _answer(callee, first, "now"))["result"]["call"]
+    answer = await _answer(mum, second, "now")
+    assert answer["error"]["code"] == "wish_waiting"
+    assert [w["wish_id"] for w in (await _list(caller))["wishes"]] == [second]
+    await _pass(hass, clock, 160)
+    assert len(await _events(mum, "ask")) == 2
+
+
+async def test_losing_the_right_to_call_closes_the_question(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, clock: Clock
+) -> None:
+    """The name of the caller does not stay on the screen."""
+    caller, callee, manager = await _home(hass, hass_ws_client)
+    await _asked(hass, clock, caller, callee)
+    dad = manager.get_station("dad")
+    assert dad is not None
+    dad.user_id = "restricted"
+    manager.access._areas["restricted"] = frozenset({"chat"})
+    await _pass(hass, clock, 10)
+    assert len(await _events(callee, "close")) == 1
+
+
+async def test_damaged_store(
+    hass: HomeAssistant, hass_storage: dict[str, dict]
+) -> None:
+    """A list instead of an object must not stop the integration."""
+    hass_storage[WISH_STORE_KEY] = {
+        "version": 1, "key": WISH_STORE_KEY, "data": ["nonsense"]
+    }
+    await _setup(hass)
+    assert require_runtime_data(hass).session_manager.call_wishes._wishes == {}
