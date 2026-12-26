@@ -1075,7 +1075,7 @@ function caSdpFingerprints(sdp) {
  * compared. Only digits of public keys are stored, separately for each Home
  * Assistant account.
  *
- * known    keys of the contact that were accepted
+ * known    keys of the contact that were accepted, also while they are offline
  * own      other devices of the user that were accepted for this contact
  * mine     own key at the time of the comparison
  * compared keys of the contact whose number was compared
@@ -1085,6 +1085,7 @@ class CaKeyTrust {
   constructor(stationId, accountId = '') {
     this._storageKey = `chatassistant_safety_${accountId || 'anon'}_${stationId}`;
     this._contacts = new Map();
+    this.unsaved = false; // storage full or blocked: this page keeps the state
   }
 
   static digits(publicJwk) {
@@ -1097,8 +1098,8 @@ class CaKeyTrust {
 
   // Read every time: another tab of this device may have changed it.
   _load() {
-    const raw = safeGetStorage(this._storageKey, '');
-    if (!raw) return;
+    if (this.unsaved) return;
+    const raw = safeGetStorage(this._storageKey, '[]');
     try {
       this._contacts = new Map(JSON.parse(raw).map(([id, known, own, mine, compared, guarded]) => [String(id), {
         known: new Set(known), own: new Set(own), mine: String(mine), compared: new Set(compared), guarded: guarded === 1,
@@ -1120,9 +1121,17 @@ class CaKeyTrust {
         if (!entry.compared.has(digits)) entry.known.delete(digits);
       }
     }
-    safeSetStorage(this._storageKey, JSON.stringify([...this._contacts].map(([id, entry]) => [
+    const value = JSON.stringify([...this._contacts].map(([id, entry]) => [
       id, [...entry.known], [...entry.own], entry.mine, [...entry.compared], entry.guarded ? 1 : 0,
-    ])));
+    ]));
+    safeSetStorage(this._storageKey, value);
+    this.unsaved = safeGetStorage(this._storageKey, '') !== value;
+  }
+
+  /** The user deleted the data of this browser. */
+  clear() {
+    this._contacts = new Map();
+    this.unsaved = false;
   }
 
   /** What is known about a contact, or null before the first contact. */
@@ -1142,16 +1151,17 @@ class CaKeyTrust {
   }
 
   /**
-   * The user has compared `compared` while exactly these keys were shown. Keys
-   * that were not shown have to be confirmed when they turn up again.
+   * The user has compared `compared` while exactly these keys were shown. The
+   * first comparison ends the trust in keys nobody confirmed; later ones only
+   * add, so devices that take turns do not ask again and again.
    */
   setCompared(contact, state, compared) {
     this.update(contact, (entry) => {
       const shown = state.partners.map((key) => key.digits);
       const elsewhere = entry.mine === state.mine
         ? [...entry.compared].filter((digits) => !shown.includes(digits)) : [];
-      if (compared.length) {
-        entry.known = new Set([...shown, ...elsewhere]);
+      if (compared.length && !entry.guarded) {
+        entry.known = new Set(shown);
         entry.own = new Set(state.own.map((key) => key.digits));
       }
       entry.compared = new Set([...elsewhere, ...compared]);
@@ -1166,10 +1176,9 @@ class CaChatE2ee {
     this._stationId = stationId;
     this._promise = null;
     this.trust = new CaKeyTrust(stationId, accountId);
-    this.keyStates = new Map(); // contact -> newest result of checkKeys
+    this._offers = new Map(); // contact -> keys of the newest answer
     this._senders = new Map(); // contact -> digits of senders that were never offered
     this._checks = 0;
-    this._newest = new Map(); // contact -> number of the check behind keyStates
   }
 
   /** Take a number before asking for keys, so a late answer is recognised. */
@@ -1209,32 +1218,46 @@ class CaChatE2ee {
     if (own && !this.trust.entry('@own')) {
       this.trust.update('@own', (item) => { item.known = new Set(others.map((key) => key.digits)); });
     }
-    const entry = this.trust.entry(contact);
-    const known = entry?.known || new Set();
-    for (const digits of this._senders.get(contact) || []) {
-      if (digits !== mine && !known.has(digits) && ![...partners, ...others].some((key) => key.digits === digits)) {
-        partners.push({ digits, id: '', sender: true });
-      }
-    }
-    const knownOwn = (entry?.guarded ? entry.own : this.trust.entry('@own')?.known) || new Set();
-    const mark = (keys, seen) => keys.map((key) => ({ ...key, fresh: !seen.has(key.digits) }));
-    const state = { mine, partners: mark(partners, known), own: mark(others, knownOwn) };
-    state.changed = state.partners.some((key) => key.fresh);
-    state.changedOwn = state.own.some((key) => key.fresh);
-    // A comparison counts for the keys of both sides it was made with.
-    const valid = !state.changed && !state.changedOwn && entry?.mine === mine;
-    for (const key of state.partners) key.compared = valid && entry.compared.has(key.digits);
-    // After a comparison nothing goes to an unknown key without consent.
-    state.blocked = (state.changed || state.changedOwn) && Boolean(entry?.guarded);
-    if (check > (this._newest.get(contact) || 0)) {
-      this._newest.set(contact, check);
-      this.keyStates.set(contact, state);
-    }
-    return state;
+    const offer = { check, mine, partners, own: others };
+    if (check > (this._offers.get(contact)?.check || 0)) this._offers.set(contact, offer);
+    return this.state(contact, offer);
   }
 
   /**
-   * The user has seen the unknown keys of this result and accepts them.
+   * What an answer means right now, by default the newest one. Never stored:
+   * it depends on what the user has confirmed and who has written since.
+   */
+  state(contact, offer = this._offers.get(contact)) {
+    if (!offer) return null;
+    const entry = this.trust.entry(contact);
+    const known = entry?.known || new Set();
+    const knownOwn = (entry?.guarded ? entry.own : this.trust.entry('@own')?.known) || new Set();
+    const offered = [...offer.partners, ...offer.own].map((key) => key.digits).concat(offer.mine);
+    const senders = [...this._senders.get(contact) || []]
+      .filter((digits) => !known.has(digits) && !offered.includes(digits))
+      .map((digits) => ({ digits, id: '', sender: true }));
+    const mark = (keys, seen) => keys.map((key) => ({ ...key, fresh: !seen.has(key.digits) }));
+    const partners = mark([...offer.partners, ...senders], known);
+    const own = mark(offer.own, knownOwn);
+    const changed = partners.some((key) => key.fresh);
+    const changedOwn = own.some((key) => key.fresh);
+    // A comparison counts for the keys of both sides it was made with.
+    const valid = !changed && !changedOwn && entry?.mine === offer.mine;
+    for (const key of partners) key.compared = valid && entry.compared.has(key.digits);
+    return {
+      offer, mine: offer.mine, partners, own, changed, changedOwn,
+      // After a comparison nothing goes to an unknown key without consent.
+      blocked: (changed || changedOwn) && Boolean(entry?.guarded),
+    };
+  }
+
+  /** Last look before sending: neither these keys nor newer ones are locked. */
+  maySend(contact, { offer }) {
+    return !this.state(contact, offer).blocked && !this.state(contact)?.blocked;
+  }
+
+  /**
+   * The user has seen the keys of this result and accepts exactly them.
    * Earlier comparisons end here, only `compared` counts from now on.
    */
   acceptKeys(contact, state, compared = []) {
@@ -1247,8 +1270,14 @@ class CaChatE2ee {
       entry.mine = state.mine;
     });
     if (compared.length) this.trust.setCompared(contact, state, compared);
-    this._senders.delete(contact);
-    this.keyStates.delete(contact);
+    digits(state.partners).forEach((value) => this._senders.get(contact)?.delete(value));
+  }
+
+  /** The user deleted the data of this browser. */
+  forgetContacts() {
+    this.trust.clear();
+    this._offers.clear();
+    this._senders.clear();
   }
 
   async ensureKeys() {
@@ -1317,11 +1346,12 @@ class CaChatE2ee {
     );
   }
 
-  async prepare(recipients) {
+  /** `existing` is the key a file of this message was already encrypted with. */
+  async prepare(recipients, existing = null) {
     await this.ensureKeys();
     const entries = Object.entries(recipients || {});
     if (!entries.length) throw new Error(caT('Für diesen Kontakt ist noch kein Schlüssel verfügbar.'));
-    const contentKey = await crypto.subtle.generateKey(
+    const contentKey = existing || await crypto.subtle.generateKey(
       { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']
     );
     const rawKey = await crypto.subtle.exportKey('raw', contentKey);
@@ -19390,7 +19420,7 @@ class ChatAssistantCard extends HTMLElement {
           image: null,
           media: { ...deliveredMedia, data },
           ...meta,
-        }, target, encryptionSession);
+        }, target, encryptionSession.contentKey);
       }
       if (!this._signaling) throw new Error('offline');
       const up = await this._signaling.uploadCallMedia(
@@ -19406,7 +19436,7 @@ class ChatAssistantCard extends HTMLElement {
       await this._deliverChatPayload(
         { text: null, image: null, media: payloadMedia, ...meta },
         target,
-        encryptionSession,
+        encryptionSession?.contentKey,
         ref
       );
     } catch (err) {
@@ -19432,14 +19462,21 @@ class ChatAssistantCard extends HTMLElement {
     return { keys: response?.keys || {}, own: response?.own_keys || {} };
   }
 
-  async _prepareDirectChat(target) {
+  async _prepareDirectChat(target, contentKey = null) {
     if (!this._chatCrypto) throw new Error(caT('Ende-zu-Ende-Verschlüsselung ist noch nicht bereit.'));
+    const contact = this._chatContact(target);
     const check = this._chatCrypto.nextCheck();
     const { keys, own } = await this._chatKeys(target);
-    const state = await this._chatCrypto.checkKeys(this._chatContact(target), keys, own, check);
+    const state = await this._chatCrypto.checkKeys(contact, keys, own, check);
     this._renderKeyNotice();
-    if (state.blocked) throw new Error(caT('Neuer Schlüssel: Erst bestätigen, dann wird wieder gesendet.'));
-    return this._chatCrypto.prepare({ ...keys, ...own });
+    this._assertChatKeys(contact, state);
+    return { ...await this._chatCrypto.prepare({ ...keys, ...own }, contentKey), contact, state };
+  }
+
+  _assertChatKeys(contact, state) {
+    if (!this._chatCrypto.maySend(contact, state)) {
+      throw new Error(caT('Neuer Schlüssel: Erst bestätigen, dann wird wieder gesendet.'));
+    }
   }
 
   /**
@@ -19450,9 +19487,9 @@ class ChatAssistantCard extends HTMLElement {
     const contact = this._chatContact(target);
     const check = this._chatCrypto.nextCheck();
     const { keys, own } = await this._chatKeys(target);
-    const state = await this._chatCrypto.checkKeys(contact, keys, own, check);
+    await this._chatCrypto.checkKeys(contact, keys, own, check);
     this._renderKeyNotice();
-    return this._chatCrypto.keyStates.get(contact) || state;
+    return this._chatCrypto.state(contact);
   }
 
   /** A message came from a key that was never offered for this contact. */
@@ -19462,6 +19499,7 @@ class ChatAssistantCard extends HTMLElement {
       const digits = await CaKeyTrust.digits(sender);
       if (this._chatCrypto.trust.entry(contact)?.known.has(digits)) return;
       this._chatCrypto.noteSender(contact, digits);
+      this._renderKeyNotice();
       await this._refreshChatKeys(target);
     } catch (err) {
       console.warn('[ChatAssistant] Chat key check failed:', err?.message);
@@ -19470,7 +19508,7 @@ class ChatAssistantCard extends HTMLElement {
 
   _keyNoticeHtml() {
     const target = this._chatTarget();
-    const state = target && !this._isConference && this._chatCrypto?.keyStates.get(this._chatContact(target));
+    const state = target && !this._isConference && this._chatCrypto?.state(this._chatContact(target));
     if (!state || (!state.changed && !state.changedOwn)) return '';
     const text = state.changed
       ? caT('{0} nutzt einen neuen Schlüssel, zum Beispiel mit einem neuen Gerät.', target.name)
@@ -19482,6 +19520,7 @@ class ChatAssistantCard extends HTMLElement {
 
   _renderKeyNotice() {
     if (this._broadcastSync('_renderKeyNotice')) return;
+    this._safetyDialogCheck?.();
     const notice = this.shadowRoot?.getElementById('chatKeyNotice');
     if (!notice) return;
     const html = this._keyNoticeHtml();
@@ -19495,12 +19534,27 @@ class ChatAssistantCard extends HTMLElement {
     const target = this._chatTarget();
     if (!target || this._isConference || !this._chatCrypto) return;
     const contact = this._chatContact(target);
-    // Never an older number: without the current keys it proves nothing.
-    const state = await this._refreshChatKeys(target).catch(() => null);
-    if (!state?.partners.length) {
-      caToast(this.shadowRoot, caT('Die Sicherheitsnummer mit {0} ist gerade nicht abrufbar. Versuch es, wenn ihr beide online seid.', target.name), 'info', 6000);
-      return;
+    try {
+      // Opens again when a key turns up that the dialog did not show.
+      for (let again = false; ;) {
+        // Never an older number: without the current keys it proves nothing.
+        const reachable = !target.room || this._roomPartnerOnline;
+        const state = reachable ? await this._refreshChatKeys(target).catch(() => null) : null;
+        if (!state?.partners.length) {
+          caToast(this.shadowRoot, caT('Die Sicherheitsnummer mit {0} ist gerade nicht abrufbar. Versuch es, wenn ihr beide online seid.', target.name), 'info', 6000);
+          return;
+        }
+        again = await this._safetyDialog(target, contact, state, again);
+        if (!again) break;
+      }
+    } finally {
+      this._safetyDialogCheck = null;
     }
+    await this._refreshChatKeys(target).catch(() => {});
+  }
+
+  /** One round of the dialog for exactly these keys; true asks for another. */
+  async _safetyDialog(target, contact, state, again) {
     const content = document.createElement('div');
     content.className = 'ca-safety';
     const count = state.partners.length;
@@ -19515,12 +19569,33 @@ class ChatAssistantCard extends HTMLElement {
     return `${this._escape(station?.name || caT('Unbekanntes Gerät'))}${key.fresh ? ` <em>${caT('Neu')}</em>` : ''}`;
   }).join(', ')}</p>` : ''}
       <p>${caT('Vergleicht nebeneinander oder am Telefon, nicht in diesem Chat. Stimmt sie nicht, schreib nichts Vertrauliches.')}</p>`;
+    const { trust } = this._chatCrypto;
     const changed = state.changed || state.changedOwn;
     const boxes = [...content.querySelectorAll('[data-key]')];
     const compared = () => boxes.filter((box) => box.checked).map((box) => state.partners[box.dataset.key].digits);
+    const warnUnsaved = () => {
+      if (trust.unsaved) caToast(this.shadowRoot, caT('Der Browserspeicher ist voll. Dein Vergleich gilt nur, bis du diese Seite neu lädst.'), 'warning', 9000);
+    };
     // With new keys the check marks count only once the keys are accepted.
-    if (!changed) boxes.forEach((box) => { box.onchange = () => this._chatCrypto.trust.setCompared(contact, state, compared()); });
-    const ok = await caDialog(this.shadowRoot, {
+    if (!changed) {
+      boxes.forEach((box) => {
+        box.onchange = () => {
+          trust.setCompared(contact, state, compared());
+          warnUnsaved();
+        };
+      });
+    }
+    const shown = [state.mine, ...state.partners, ...state.own].map((key) => key.digits || key);
+    let outdated = false;
+    this._safetyDialogCheck = () => {
+      const now = this._chatCrypto.state(contact);
+      const listed = now && [now.mine, ...now.partners, ...now.own].every((key) => shown.includes(key.digits || key));
+      if (outdated || !content.isConnected || (listed && (!target.room || this._roomPartnerOnline))) return;
+      outdated = true;
+      content.closest('.ca-dialog-backdrop')?.click();
+    };
+    const opened = performance.now();
+    const dialog = caDialog(this.shadowRoot, {
       title: caT('Sicherheitsnummer mit {0}', target.name),
       message: count > 1
         ? caT('Öffnet beide diese Ansicht. Eine dieser Nummern muss auch auf dem anderen Gerät stehen.')
@@ -19531,11 +19606,22 @@ class ChatAssistantCard extends HTMLElement {
       cancelText: changed ? caT('Später') : '',
       focusCancel: changed,
     });
+    this._safetyDialogCheck(); // a key may have come in since the answer
+    const timer = setInterval(() => {
+      if (content.isConnected) this._refreshChatKeys(target).catch(() => {});
+      else clearInterval(timer);
+    }, 10000);
+    const ok = await dialog;
+    clearInterval(timer);
+    if (outdated) return true;
     if (ok && changed) {
+      // The dialog has just been replaced under the finger: ask once more.
+      if (again && performance.now() - opened < 700) return true;
       this._chatCrypto.acceptKeys(contact, state, compared());
+      warnUnsaved();
       this._renderKeyNotice();
     }
-    await this._refreshChatKeys(target).catch(() => {});
+    return false;
   }
 
   async _showCallSafetyNumber() {
@@ -19582,13 +19668,15 @@ class ChatAssistantCard extends HTMLElement {
     return `<button class="circle-btn" id="btnCallSafety" title="${caT('Sicherheitsnummer')}" aria-label="${caT('Sicherheitsnummer dieses Anrufs')}"><ha-icon icon="mdi:shield-key-outline"></ha-icon></button>`;
   }
 
-  async _deliverChatPayload(payload, target, prepared = null, mediaReference = null) {
+  async _deliverChatPayload(payload, target, contentKey = null, mediaReference = null) {
     if (target.direct || !this._isConference) {
-      const session = prepared || await this._prepareDirectChat(target);
+      // Also after a long upload: the recipients are always decided here.
+      const session = await this._prepareDirectChat(target, contentKey);
       const sealedPayload = payload.media && payload.media.data
         ? { ...payload, media: { ...payload.media, data: undefined } }
         : payload;
       const encrypted = await this._chatCrypto.seal(session, sealedPayload);
+      this._assertChatKeys(session.contact, session.state);
       if (target.room) {
         this._roomClient.sendSignal('CHAT', {
           encrypted,
@@ -26282,6 +26370,7 @@ class ChatAssistantCard extends HTMLElement {
           keys.forEach((k) => window.localStorage.removeItem(k));
         } catch (_err) { /* ignore storage restrictions */ }
         this._callHistory = [];
+        this._chatCrypto?.forgetContacts();
         this._isPrivacyModalOpen = false;
         this._updateView();
         caToast(this.shadowRoot, caT('Lokale Browser-Daten gelöscht.'), 'success', 3500);
@@ -37137,6 +37226,7 @@ function caEnTexts() {
     '{0} nutzt einen neuen Schlüssel, zum Beispiel mit einem neuen Gerät.': '{0} is using a new key, for example with a new device.',
     'Ein neues Gerät deines Kontos kann hier mitlesen.': 'A new device of your account can read along here.',
     'Neue Nachrichten gehen erst nach deiner Bestätigung raus.': 'New messages are only sent after you confirm.',
+    'Der Browserspeicher ist voll. Dein Vergleich gilt nur, bis du diese Seite neu lädst.': 'The browser storage is full. Your comparison only counts until you reload this page.',
     'Die Sicherheitsnummer mit {0} ist gerade nicht abrufbar. Versuch es, wenn ihr beide online seid.': 'The safety number with {0} is not available right now. Try again when you are both online.',
     'Absender der letzten Nachricht': 'Sender of the last message',
     'Gerät {0} von {1}': 'Device {0} of {1}',

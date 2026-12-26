@@ -133,7 +133,7 @@ If the other person uses several devices, you see one number per device. One of 
 
 **When a key changes,** a notice appears in the chat. This happens for example with a new phone, a different browser or cleared browser data. If you have already compared the number with this contact, the card only sends again after you accept the new key. **Later** changes nothing, sending stays paused. If in doubt, ask the person another way.
 
-The check mark applies to exactly the devices on both sides that you saw when comparing, and only to your Home Assistant account in this browser. If a device is added on either side or a key changes, the check mark disappears. Then compare again. If the current keys cannot be fetched, the card shows no number.
+The check mark applies to exactly the devices on both sides that you saw when comparing, and only to your Home Assistant account in this browser. If a device is added on either side or a key changes, the check mark disappears. Then compare again. Devices you have accepted stay accepted, even if they take turns being online. If the current keys cannot be fetched, the card shows no number.
 
 **In a call**
 

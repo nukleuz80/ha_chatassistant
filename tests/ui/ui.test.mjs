@@ -2473,6 +2473,140 @@ test('Sicherheitsnummer: verspätete ältere Antwort lässt die Warnung stehen',
   assert.deepEqual(result, [true, true, true]);
 });
 
+test('Sicherheitsnummer: verspätete ältere Antwort sendet nicht an der Sperre vorbei', async (t) => {
+  const { page } = await openComparedChat(t);
+  const result = await page.$eval(card, async (el) => {
+    const target = el._chatTarget();
+    const signaling = el._signaling;
+    const original = signaling.getChatKeys.bind(signaling);
+    const earlier = await original(target.id);
+    let answer;
+    signaling.getChatKeys = () => new Promise((resolve) => { answer = resolve; });
+    const pending = el._deliverChatPayload({ text: 'zu spät' }, target).then(() => 'sent', () => 'refused');
+    signaling.getChatKeys = original;
+    await window.uiMock.addPeerDevice();
+    await el._refreshChatKeys(target);
+    answer(earlier);
+    return [await pending, window.uiMock.hasReceivedChat('zu spät')];
+  });
+  assert.deepEqual(result, ['refused', false]);
+});
+
+test('Sicherheitsnummer: nach dem Medienupload entscheidet der neue Stand', async (t) => {
+  const { page } = await openComparedChat(t);
+  const result = await page.$eval(card, async (el) => {
+    const target = el._chatTarget();
+    const signaling = el._signaling;
+    const { keys } = await signaling.getChatKeys(target.id);
+    const second = new el._chatCrypto.constructor('ui_demo_second');
+    const both = { ...keys, ui_demo_second: await second.publicKey() };
+    const sent = [];
+    signaling.sendChatMessage = async (...args) => { sent.push(args[5]); };
+    const upload = async (before, after) => {
+      signaling.getChatKeys = async () => ({ keys: before });
+      let finish;
+      const started = new Promise((resolve) => {
+        signaling.uploadCallMedia = () => new Promise((done) => { finish = () => done({ id: 'demo' }); resolve(); });
+      });
+      const sending = el._sendChatMedia(new Blob(['demo'], { type: 'audio/ogg' }));
+      await started;
+      signaling.getChatKeys = async () => ({ keys: after });
+      finish();
+      await sending;
+      return sent.map((envelope) => Object.keys(envelope.recipients).join());
+    };
+    // Device accepted before the upload, gone afterwards: it gets nothing.
+    signaling.getChatKeys = async () => ({ keys: both });
+    el._chatCrypto.acceptKeys(target.id, await el._refreshChatKeys(target));
+    const gone = await upload(both, keys);
+    // Unknown device turns up during the upload: nothing goes out.
+    const added = { ...keys, ui_demo_third: await new el._chatCrypto.constructor('ui_demo_third').publicKey() };
+    const blocked = await upload(keys, added);
+    return { gone, blocked };
+  });
+  assert.deepEqual(result, { gone: ['ui_demo_workshop'], blocked: ['ui_demo_workshop'] });
+});
+
+test('Sicherheitsnummer: neues Gerät während des Dialogs wird gezeigt, nicht mitbestätigt', async (t) => {
+  const { page, press, wait, checked, refresh } = await openComparedChat(t);
+  const count = (number) => page.waitForFunction((host, expected) => document.querySelector(host)
+    .shadowRoot.querySelectorAll('.ca-safety input').length === expected, {}, card, number);
+  await press('#btnSafety');
+  await wait('.ca-safety input');
+  assert.deepEqual(await checked(), [true]);
+  await page.evaluate(() => window.uiMock.addPeerDevice());
+  await refresh();
+  await count(2);
+  assert.deepEqual(await checked(), [false, false]);
+  // A message from yet another key while the dialog is open.
+  await page.$eval(card, async (el) => {
+    const key = await new el._chatCrypto.constructor('ui_demo_stranger').publicKey();
+    await el._checkSenderKey(el._chatTarget(), key);
+  });
+  await count(3);
+  // A tap meant for the dialog before does not accept the new one.
+  await press('.ca-dialog [data-act="ok"]');
+  await count(3);
+  assert.deepEqual(await refresh(), { blocked: true, changed: true });
+  await new Promise((resolve) => { setTimeout(resolve, 800); });
+  await press('.ca-dialog [data-act="ok"]');
+  await page.waitForSelector(inCard('.ca-safety'), { hidden: true });
+  assert.deepEqual(await refresh(), { blocked: false, changed: false });
+});
+
+test('Sicherheitsnummer: voller Browserspeicher wird gemeldet und sperrt nicht dauerhaft', async (t) => {
+  const { page, press, wait, refresh } = await openComparedChat(t);
+  await page.evaluate(() => {
+    window.uiMock.addPeerDevice();
+    const { setItem } = Storage.prototype;
+    Storage.prototype.setItem = function set(key, value) {
+      if (key.startsWith('chatassistant_safety_')) throw new DOMException('full', 'QuotaExceededError');
+      return setItem.call(this, key, value);
+    };
+  });
+  await press('#btnSafety');
+  await wait('.ca-safety em');
+  await press('[data-key="0"]');
+  await press('.ca-dialog [data-act="ok"]');
+  await page.waitForFunction((host) => document.querySelector(host).shadowRoot.textContent.includes('Browserspeicher ist voll'), {}, card);
+  assert.deepEqual(await refresh(), { blocked: false, changed: false });
+});
+
+test('Sicherheitsnummer: Raumpartner offline zeigt keine Nummer', async (t) => {
+  const { page, press, wait } = await openComparedChat(t);
+  await page.$eval(card, async (el) => {
+    const { keys } = await el._signaling.getChatKeys(el._chatTarget().id);
+    el._roomClient = { _roomId: 'demo', _partnerPublicKey: Object.values(keys)[0], disconnect() {} };
+    el._roomPartnerOnline = true;
+    await el._openDirectChat('room_partner', 'Demo', true);
+  });
+  await press('#btnSafety');
+  await wait('.ca-safety input');
+  await press('.ca-safety input');
+  await press('.ca-dialog [data-act="ok"]');
+  await page.waitForSelector(inCard('.ca-safety'), { hidden: true });
+  await page.$eval(card, (el) => { el._roomPartnerOnline = false; });
+  await press('#btnSafety');
+  await page.waitForFunction((host) => document.querySelector(host).shadowRoot.textContent.includes('gerade nicht abrufbar'), {}, card);
+  assert.equal(await page.$(inCard('.ca-safety')), null);
+});
+
+test('Sicherheitsnummer: gelöschte Gerätedaten kommen nicht zurück', async (t) => {
+  const { page, press, wait } = await openComparedChat(t);
+  await page.$eval(card, (el) => { el._closeDirectChat(); el._isPrivacyModalOpen = true; el._updateView(); });
+  await wait('#btnClearLocalData');
+  await press('#btnClearLocalData');
+  await wait('.ca-dialog [data-act="ok"]');
+  await press('.ca-dialog [data-act="ok"]');
+  await page.waitForFunction((host) => document.querySelector(host).shadowRoot.textContent.includes('Lokale Browser-Daten gelöscht'), {}, card);
+  const saved = await page.$eval(card, async (el) => {
+    await el._chatCrypto.checkKeys('ui_demo_other', { other: await new el._chatCrypto.constructor('x').publicKey() }, {});
+    return localStorage.getItem(el._chatCrypto.trust._storageKey);
+  });
+  assert.match(saved, /ui_demo_other/);
+  assert.doesNotMatch(saved, /ui_demo_workshop/);
+});
+
 test('Sicherheitsnummer im Anruf: später beigetretener Gast kommt dazu', async (t) => {
   const page = await openMockCall(t, { variant: 'Hauskonferenz' });
   await page.$eval(inCard('#btnMore'), (el) => el.click());

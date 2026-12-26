@@ -191,11 +191,84 @@ test("a known device that was not shown while comparing asks again", async () =>
   me.trust.setCompared("f", state, all(state));
   state = await me.checkKeys("f", { phone, tablet }, {});
   assert.deepEqual([flags(state), ticks(state)], ["101", "00"]);
-  // Compared one after the other, both count together.
-  const alone = await me.checkKeys("f", { tablet }, {});
+});
+
+test("devices that take turns are confirmed once", async () => {
+  const CaChatE2ee = makeCrypto();
+  const [phone, tablet] = [await new CaChatE2ee("p").publicKey(), await new CaChatE2ee("t").publicKey()];
+  const me = new CaChatE2ee("me");
+  let state = await me.checkKeys("f", { phone }, {});
+  me.trust.setCompared("f", state, all(state));
+  state = await me.checkKeys("f", { tablet }, {});
+  assert.equal(flags(state), "101");
   me.acceptKeys("f", state, all(state));
-  me.trust.setCompared("f", alone, all(alone));
+  for (const keys of [{ phone }, { tablet }, { phone }, { phone, tablet }]) {
+    assert.equal(flags(await me.checkKeys("f", keys, {})), "000");
+  }
+  // Compared one after the other, both count together.
+  state = await me.checkKeys("f", { phone }, {});
+  assert.equal(ticks(state), "0");
+  me.trust.setCompared("f", state, all(state));
   assert.equal(ticks(await me.checkKeys("f", { phone, tablet }, {})), "11");
+});
+
+test("only the keys that were shown are accepted", async () => {
+  const CaChatE2ee = makeCrypto();
+  const { CaKeyTrust } = CaChatE2ee.tools;
+  const key = (id) => new CaChatE2ee(id).publicKey();
+  const [friend, tablet, stranger, extra] = [await key("f"), await key("t"), await key("s"), await key("e")];
+  const me = new CaChatE2ee("me");
+  let state = await me.checkKeys("f", { friend }, {});
+  me.trust.setCompared("f", state, all(state));
+  const shown = await me.checkKeys("f", { friend, tablet }, {});
+  me.noteSender("f", await CaKeyTrust.digits(stranger));
+  assert.equal(me.state("f").partners.at(-1).sender, true, "visible at once, without a new answer");
+  me.acceptKeys("f", shown, all(shown));
+  state = me.state("f");
+  assert.deepEqual([flags(state), state.partners.length], ["101", 3]);
+  me.acceptKeys("f", state);
+  assert.equal(flags(me.state("f")), "000");
+  // An answer that is no longer the newest one does not open the lock.
+  const older = me.nextCheck();
+  await me.checkKeys("f", { friend, tablet, extra }, {});
+  const late = await me.checkKeys("f", { friend }, {}, older);
+  assert.deepEqual([late.blocked, me.maySend("f", late)], [false, false]);
+});
+
+test("a full browser storage neither opens nor jams the lock", async () => {
+  const CaChatE2ee = makeCrypto();
+  const { store } = CaChatE2ee;
+  const [friend, tablet] = [await new CaChatE2ee("f").publicKey(), await new CaChatE2ee("t").publicKey()];
+  const me = new CaChatE2ee("me", "account");
+  let state = await me.checkKeys("f", { friend }, {});
+  const set = store.set;
+  store.set = () => store;
+  me.trust.setCompared("f", state, all(state));
+  assert.equal(me.trust.unsaved, true);
+  state = await me.checkKeys("f", { friend, tablet }, {});
+  assert.equal(flags(state), "101");
+  me.acceptKeys("f", state, all(state));
+  state = await me.checkKeys("f", { friend, tablet }, {});
+  assert.deepEqual([flags(state), ticks(state)], ["000", "11"]);
+  store.set = set;
+  me.trust.setCompared("f", state, all(state));
+  assert.equal(me.trust.unsaved, false);
+  assert.equal(ticks(await new CaChatE2ee("me", "account").checkKeys("f", { friend, tablet }, {})), "11");
+});
+
+test("deleted browser data does not come back", async () => {
+  const CaChatE2ee = makeCrypto();
+  const friend = await new CaChatE2ee("f").publicKey();
+  const me = new CaChatE2ee("me");
+  const other = new CaChatE2ee("me");
+  const state = await me.checkKeys("f", { friend }, {});
+  me.trust.setCompared("f", state, all(state));
+  assert.equal(ticks(await other.checkKeys("f", { friend }, {})), "1");
+  CaChatE2ee.store.delete("chatassistant_safety_anon_me");
+  me.forgetContacts();
+  await me.checkKeys("g", { friend }, {});
+  assert.equal(me.trust.entry("f"), null);
+  assert.equal(other.trust.entry("f"), null, "another tab forgets as well");
 });
 
 test("each Home Assistant account has its own comparisons", async () => {
@@ -216,7 +289,7 @@ test("a late older answer does not replace a newer warning", async () => {
   const older = me.nextCheck();
   await me.checkKeys("f", { f: friend, g: swapped }, {});
   await me.checkKeys("f", { f: friend }, {}, older);
-  assert.equal(me.keyStates.get("f").changed, true);
+  assert.equal(me.state("f").changed, true);
 });
 
 test("a message from a key that was never offered is shown until it is accepted", async () => {
@@ -231,7 +304,7 @@ test("a message from a key that was never offered is shown until it is accepted"
   const state = await me.checkKeys("f", { f: friend }, {});
   assert.deepEqual([state.changed, state.partners[1].sender], [true, true]);
   me.acceptKeys("f", state);
-  assert.deepEqual([(await me.checkKeys("f", { f: friend }, {})).changed, me.keyStates.get("f").partners.length], [false, 1]);
+  assert.deepEqual([(await me.checkKeys("f", { f: friend }, {})).changed, me.state("f").partners.length], [false, 1]);
   // Also when the very first message comes from a key the server does not offer.
   me.noteSender("new", await CaKeyTrust.digits(stranger));
   assert.equal((await me.checkKeys("new", {}, {})).changed, true);

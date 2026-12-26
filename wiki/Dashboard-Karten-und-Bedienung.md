@@ -133,7 +133,7 @@ Nutzt dein Gegenüber mehrere Geräte, siehst du je Gerät eine Nummer. Eine dav
 
 **Wenn sich ein Schlüssel ändert,** erscheint im Chat ein Hinweis. Das passiert zum Beispiel bei einem neuen Handy, einem anderen Browser oder gelöschten Browserdaten. Hast du die Nummer mit diesem Kontakt schon verglichen, sendet die Karte erst wieder, wenn du den neuen Schlüssel annimmst. **Später** ändert nichts, das Senden bleibt angehalten. Frag im Zweifel auf einem anderen Weg nach.
 
-Der Haken gilt genau für die Geräte auf beiden Seiten, die du beim Vergleich gesehen hast, und nur für dein Home-Assistant-Konto in diesem Browser. Kommt auf einer der beiden Seiten ein Gerät dazu oder ändert sich ein Schlüssel, verschwindet er. Vergleicht dann neu. Sind die aktuellen Schlüssel nicht abrufbar, zeigt die Karte keine Nummer.
+Der Haken gilt genau für die Geräte auf beiden Seiten, die du beim Vergleich gesehen hast, und nur für dein Home-Assistant-Konto in diesem Browser. Kommt auf einer der beiden Seiten ein Gerät dazu oder ändert sich ein Schlüssel, verschwindet er. Vergleicht dann neu. Angenommene Geräte bleiben angenommen, auch wenn sie abwechselnd online sind. Sind die aktuellen Schlüssel nicht abrufbar, zeigt die Karte keine Nummer.
 
 **Im Anruf**
 
