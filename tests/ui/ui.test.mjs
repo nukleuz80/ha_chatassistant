@@ -2326,6 +2326,65 @@ async function openMockCall(t, { variant = 'direkt', mode = 'video', environment
   return page;
 }
 
+for (const [size, viewport, theme] of [
+  ['tablet', { width: 1024, height: 768, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, 'light'],
+  ['mobile', viewports.mobile, 'dark'],
+]) {
+  test(`Kindertelefon zeigt nur freigegebene Personen und ruft mit einem Tipp an (${size}, ${theme})`, async (t) => {
+    const context = await browser.createBrowserContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await page.setViewport(viewport);
+    const open = async (query) => {
+      await page.goto(`${origin}/?theme=${theme}&kids${query}`);
+      await page.waitForFunction(() => window.uiMock?.connected);
+    };
+    const shot = async (name) => process.env.CA_UI_SHOTS
+      && page.screenshot({ path: join(process.env.CA_UI_SHOTS, `kids-${name}-${size}.png`) });
+    await open('');
+    await page.waitForSelector(inCard('.ca-kids-person'), { visible: true });
+    assert.deepEqual(await page.$$eval(inCard('.ca-kids-name'), (items) => items.map((el) => el.textContent)), ['Mama', 'Papa', 'Oma']);
+    assert.equal(await page.$(inCard('.ca-tabs')), null);
+    assert.equal(await page.$eval(inCard('.header'), (el) => getComputedStyle(el).display), 'none');
+    assert.equal(await page.$eval(inCard('.ca-kids'), (el) => el.scrollWidth <= el.clientWidth), true);
+    assert.ok(await page.$$eval(inCard('.ca-kids-person'), (items) => items.every((el) => el.offsetWidth >= 140 && el.offsetHeight >= 140)));
+    assert.equal(await page.$$eval(inCard('.ca-kids-face img'), (items) => items.length), 1);
+    await shot('people');
+
+    // Somebody who is offline: a friendly page, no call.
+    await page.tap(inCard('[data-kids="2"]'));
+    await page.waitForSelector(inCard('.ca-kids-away'), { visible: true });
+    assert.match(await page.$eval(inCard('.ca-kids-away'), (el) => el.textContent), /Oma ist gerade nicht da/);
+    assert.equal(await page.$eval(card, (el) => el._call), null);
+    await shot('away');
+    await page.tap(inCard('[data-kids-back]'));
+
+    // One tap calls; when nobody answers the same page appears.
+    await page.waitForSelector(inCard('[data-kids="1"]'), { visible: true });
+    await page.$eval(card, (el) => {
+      window.offers = [];
+      el._rt.engine._initCallModules();
+      el._webrtc.initialize = async () => {};
+      el._webrtc.createOffer = async () => ({ type: 'offer', sdp: '' });
+      el._rt.engine._signaling.sendOffer = async (...args) => { window.offers.push(args.slice(0, 2)); };
+    });
+    await page.tap(inCard('[data-kids="1"]'));
+    await page.waitForFunction(() => window.offers.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.offers), [['ui_demo_studio', 'audio']]);
+    await page.waitForSelector(inCard('#btnCancelCall'), { visible: true });
+    await page.evaluate(() => window.uiMock.emit({ event_type: 'call_rejected', callee_id: 'ui_demo_studio', reason: 'no_answer' }));
+    await page.waitForSelector(inCard('.ca-kids-away'), { visible: true });
+    assert.match(await page.$eval(inCard('.ca-kids-away'), (el) => el.textContent), /Papa ist gerade nicht da/);
+    assert.equal(await page.$eval(card, (el) => el._unanswered.reason), 'no_answer');
+
+    // Without contacts an admin gets a template with the known stations.
+    await open('=empty');
+    await page.waitForSelector(inCard('.ca-kids-empty pre'), { visible: true });
+    assert.match(await page.$eval(inCard('.ca-kids-empty pre'), (el) => el.textContent), /contacts:\n {2}- station: "ui_demo_workshop"\n {4}name: "Demo-Werkstatt"/);
+    await shot('template');
+  });
+}
+
 const shareButton = inCard('#btnScreenShare');
 const startSharing = (page) => page.waitForSelector(`${shareButton}[aria-label="Bildschirm teilen"]`, { visible: true });
 const sharing = (page) => page.waitForSelector(`${shareButton}[aria-label="Bildschirmfreigabe beenden"]`, { visible: true });

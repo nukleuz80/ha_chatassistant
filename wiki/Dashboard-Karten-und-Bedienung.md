@@ -47,7 +47,39 @@ door_entity: switch.haustuer_summer
 
 Maximierte Ansicht für Kiosk-Tablets mit dauerhaft präsentem Video- und Steuerbereich.
 
-### 4. Modales Pop-up mit `custom:bubble-card`
+### 4. Kindertelefon (`layout: kids`)
+
+Große Fotos auf dem Tablet, ein Tipp ruft an. Dein Kind sieht nur die Personen, die du einträgst. Reiter, Einstellungen, Chat und Türöffner sind ausgeblendet.
+
+```yaml
+type: custom:chatassistant-card
+layout: kids
+station_name: Kinderzimmer
+contacts:
+  - station: station_ab12cd
+    name: Mama
+    photo: person.mama
+  - station: station_ef34gh
+    name: Papa
+    photo: /local/fotos/papa.jpg
+    mode: audio
+  - number: "030 1234567"
+    name: Oma
+```
+
+| Angabe | Bedeutung |
+| :--- | :--- |
+| `station` | Kennung einer Station oder eines Freundes. Lass `contacts` zuerst weg: Als Administrator siehst du dann eine Vorlage mit allen Kennungen zum Kopieren. |
+| `number` | Festnetznummer statt einer Station. Setzt ein eingerichtetes [Festnetz](Festnetz-ueber-die-FRITZBox) voraus. |
+| `name` | Name unter dem Foto. |
+| `photo` | Person oder Bild aus Home Assistant (`person.…`, `image.…`) oder eine Datei unter `/local/`. Ohne Foto erscheinen die Anfangsbuchstaben. |
+| `mode` | `video` (Standard) oder `audio`. |
+
+Ist jemand nicht erreichbar oder nimmt nicht ab, steht dort groß **… ist gerade nicht da**.
+
+> **Gut zu wissen:** Die Ansicht blendet andere Kontakte nur aus. Damit dein Kind nicht in andere Dashboards wechselt, gib dem Tablet ein eigenes Benutzerkonto ohne Administratorrechte, beschränke es unter **Konfigurieren → 🔒 Datenschutz & Statistik → 👤 Erlaubte Bereiche je Benutzer** und nutze einen Kiosk-Modus. Eingehende Anrufe von anderen klingeln weiterhin. Das Kindertelefon ist nicht für Notrufe gedacht.
+
+### 5. Modales Pop-up mit `custom:bubble-card`
 
 ```yaml
 type: custom:bubble-card

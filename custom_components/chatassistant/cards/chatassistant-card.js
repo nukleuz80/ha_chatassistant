@@ -6900,6 +6900,7 @@ const CA_SHARED_PROPS = [
   // Version notice (v2.49.0) and chat extras (v2.50.0)
   '_integrationInfo', '_roomPartnerVersion', '_roomPartnerVersionKey', '_versionWarned',
   '_chatActivity', '_chatActivityTimer', '_chatActivitySent', '_chatDictated', '_dictation', '_openRow', '_chatReply', '_chatEdit', '_msgTargets',
+  '_unanswered',
 ];
 
 function caStationIdentity() {
@@ -7063,6 +7064,7 @@ function caMakeInitialState() {
     _chatReply: null,
     _msgTargets: null,
     _chatEdit: null,
+    _unanswered: null,
   };
 }
 
@@ -14523,7 +14525,7 @@ class ChatAssistantCard extends HTMLElement {
 
   getCardSize() {
     if (this._layout === 'tile') return 1;
-    if (this._layout === 'panel') return 8;
+    if (this._layout === 'panel' || this._layout === 'kids') return 8;
     return 4;
   }
 
@@ -15870,6 +15872,7 @@ class ChatAssistantCard extends HTMLElement {
         await this._signaling.sendOffer(targetId, callMode, offer);
       }
     } catch (err) {
+      this._noteUnanswered(targetId, 'unavailable');
       caToast(this.shadowRoot, caT('Anruf konnte nicht aufgebaut werden: {0}', err.message), 'error');
       this._terminateCall();
     }
@@ -16018,6 +16021,7 @@ class ChatAssistantCard extends HTMLElement {
         this._currentCallSnapshot
       );
     }
+    if (this._call?.state === 'calling') this._noteUnanswered(this._call.peerId, reason || 'declined');
     caToast(this.shadowRoot, caRejectText(reason), 'info');
     this._terminateCall();
   }
@@ -20035,6 +20039,34 @@ class ChatAssistantCard extends HTMLElement {
           }
           .card-box.is-tile .header {
             display: none !important;
+          }
+
+          .card-box.is-kids .header, .card-box.is-kids .ca-xplora-banner,
+          .card-box.is-kids .stage :is(.e2ee-tag, .chat-drawer, .action-more, #btnMore, #btnChatToggle, #btnScreenShare, #btnDoorUnlock) { display: none !important; }
+          .card-box.is-kids .action-bar { gap: 20px; }
+          .card-box.is-kids .action-bar .circle-btn { flex: 0 0 64px; }
+          .card-box.is-kids .action-bar ha-icon { --mdc-icon-size: 32px; }
+          .ca-kids-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 18px; }
+          .ca-kids button { font: inherit; color: var(--ca-text); border: none; border-radius: var(--ca-radius); cursor: pointer; }
+          .ca-kids button:focus-visible { outline: 4px solid var(--ca-primary); outline-offset: 2px; }
+          .ca-kids-person { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 10px; background: var(--ca-surface-1); }
+          .ca-kids-person:active { transform: scale(.98); }
+          .ca-kids-person > ha-icon { position: absolute; top: 18px; right: 18px; padding: 10px; border-radius: 50%; background: var(--ca-primary-fill); color: white; --mdc-icon-size: 28px; }
+          .ca-kids-person.away > ha-icon { background: var(--ca-surface-1); color: var(--ca-subtext); }
+          .ca-kids-person.away .ca-kids-face { opacity: .45; filter: grayscale(1); }
+          .ca-kids-face { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 16px; color: white; font-size: 4rem; font-weight: 700; }
+          .ca-kids-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+          .ca-kids-name { padding-bottom: 6px; font-size: 1.5rem; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
+          .ca-kids-away, .ca-kids-empty { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 24px 8px; text-align: center; font-size: 1.5rem; font-weight: 600; }
+          .ca-kids-away p, .ca-kids-empty p { margin: 0; }
+          .ca-kids-away .ca-kids-face { width: min(60%, 260px); }
+          .ca-kids-empty { font-size: 1rem; font-weight: 400; }
+          .ca-kids-empty pre { align-self: stretch; margin: 0; padding: 12px; overflow: auto; text-align: left; border-radius: 12px; background: var(--ca-surface-1); }
+          .ca-kids [data-kids-back], .ca-kids [data-kids-copy] { min-height: 56px; padding: 0 32px; background: var(--ca-primary-fill); color: white; font-weight: 700; }
+          @media (max-width: 700px) {
+            .ca-kids-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+            .ca-kids-name { font-size: 1.15rem; }
+            .ca-kids-face { font-size: 2.6rem; }
           }
 
           .card-box.is-panel {
@@ -26333,6 +26365,7 @@ class ChatAssistantCard extends HTMLElement {
       this._disposeCameraView();
     }
     if (cardBox) {
+      cardBox.classList.toggle('is-kids', this._layout === 'kids');
       cardBox.classList.toggle('is-tile', isTileMode);
       cardBox.classList.toggle('is-panel', this._layout === 'panel');
     }
@@ -26418,6 +26451,12 @@ class ChatAssistantCard extends HTMLElement {
       if (tileBody) {
         tileBody.onclick = () => expandFromTile();
       }
+      return;
+    }
+
+    if (!this._call && this._layout === 'kids') {
+      if (this._phone && this._phone.call) this._renderPhoneOverlay();
+      this._renderKids(container);
       return;
     }
 
@@ -27454,6 +27493,111 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   /** Dot colour and status line of a station in the list (v2.11.18). */
+  // ---------- Children's phone (layout: kids) ----------
+  /** Approved people with their current state. */
+  _kidsPeople() {
+    const stations = (this._stations || []).filter((item) => item.station_id !== this._stationId);
+    return caKidsContacts(this._config.contacts).map((contact, index) => {
+      if (contact.number) {
+        const ready = Boolean(this._phone) && this._may('phone');
+        return { ...contact, index, name: contact.name || contact.number, ready };
+      }
+      const station = stations.find((item) => item.station_id === contact.station);
+      const state = station ? this._stationState(station).cls : 'offline';
+      return {
+        ...contact,
+        index,
+        name: contact.name || station?.name || contact.station,
+        ready: this._may('calls') && state !== 'offline' && state !== 'dnd' && station.status === 'idle'
+          && !this._stationBlocks(contact.station, 'accepts_calls'),
+        unknown: !station,
+      };
+    });
+  }
+
+  _kidsFace(person) {
+    const photo = caKidsPhoto(this._hass, person.photo);
+    return `<span class="ca-kids-face" style="background: ${caMsgAvatarColor(person.name)};"><span aria-hidden="true">${this._escape(caMsgInitials(person.name))}</span>${photo ? `<img src="${this._escape(photo)}" alt="">` : ''}</span>`;
+  }
+
+  _kidsHtml() {
+    const people = this._kidsPeople();
+    const missed = this._unanswered && people.find((person) => (person.station || person.number) === this._unanswered.target);
+    if (missed) {
+      return `<div class="ca-kids-away" role="status">
+        ${this._kidsFace(missed)}
+        <p>${caT('{0} ist gerade nicht da.', this._escape(missed.name))}</p>
+        <button type="button" data-kids-back>${caT('Zurück')}</button>
+      </div>`;
+    }
+    if (!people.length) {
+      if (!this._hass?.user?.is_admin) return `<p class="ca-kids-empty">${caT('Hier ist noch niemand eingetragen. Frag einen Erwachsenen.')}</p>`;
+      const stations = (this._stations || []).filter((item) => item.station_id !== this._stationId);
+      const quote = (value) => JSON.stringify(String(value));
+      const yaml = ['contacts:', ...stations.map((item) => `  - station: ${quote(item.station_id)}\n    name: ${quote(item.name)}\n    photo: ""`)].join('\n');
+      return `<div class="ca-kids-empty">
+        <p>${caT('Trag in der Kartenkonfiguration ein, wen dein Kind anrufen darf. Nimm aus dieser Vorlage nur die gewünschten Personen.')}</p>
+        ${stations.length ? `<pre tabindex="0">${this._escape(yaml)}</pre>
+        <button type="button" data-kids-copy>${caT('Kopieren')}</button>` : `<p>${caT('Noch keine weitere Station online.')}</p>`}
+      </div>`;
+    }
+    return `<div class="ca-kids-grid">${people.map((person) => `
+      <button type="button" class="ca-kids-person${person.ready ? '' : ' away'}" data-kids="${person.index}"
+        aria-label="${person.ready ? caT('{0} anrufen', this._escape(person.name)) : caT('{0} ist gerade nicht da.', this._escape(person.name))}">
+        ${this._kidsFace(person)}
+        <span class="ca-kids-name">${this._escape(person.name)}</span>
+        <ha-icon icon="mdi:${person.ready ? (person.mode === 'video' ? 'video' : 'phone') : 'sleep'}"></ha-icon>
+      </button>`).join('')}</div>`;
+  }
+
+  _renderKids(container) {
+    const html = this._kidsHtml();
+    // Presence updates arrive often: keep the page and the focus as they are.
+    if (this._kidsShown === html && container.querySelector(':scope > .ca-kids')) return;
+    this._kidsShown = html;
+    container.innerHTML = `<div class="ca-kids">${html}</div>`;
+    container.querySelectorAll('.ca-kids-face img').forEach((img) => { img.onerror = () => img.remove(); });
+    container.querySelector('.ca-kids').onclick = (event) => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.dataset.kids !== undefined) this._kidsCall(Number(button.dataset.kids));
+      else if ('kidsBack' in button.dataset) this._noteUnanswered(null);
+      else {
+        caCopyText(container.querySelector('pre').textContent).then((ok) => caToast(this.shadowRoot,
+          ok ? caT('Kopiert.') : caT('Kopieren wird von diesem Browser blockiert.'), ok ? 'success' : 'error'));
+      }
+    };
+  }
+
+  _kidsCall(index) {
+    const person = this._kidsPeople().find((item) => item.index === index);
+    if (!person || this._call) return;
+    if (!person.ready) {
+      this._noteUnanswered(person.station || person.number, 'unavailable');
+    } else if (person.number) {
+      this._phoneDial(person.number);
+    } else {
+      this._noteUnanswered(null);
+      this._startCall(person.station, person.name, person.mode);
+    }
+  }
+
+  /**
+   * Nobody answered: {target, reason, at} for ten seconds. A recorded greeting
+   * would start here. reason: unavailable, no_answer, busy, dnd, declined …
+   */
+  _noteUnanswered(target, reason = '') {
+    const note = target ? { target, reason, at: Date.now() } : null;
+    if (!note && !this._unanswered) return;
+    this._unanswered = note;
+    this._updateView();
+    if (note) {
+      setTimeout(() => {
+        if (this._unanswered?.at === note.at) this._noteUnanswered(null);
+      }, 10000);
+    }
+  }
+
   _stationState(s) {
     if (s.status === 'offline') return { cls: 'offline', text: caT('Nicht erreichbar') };
     if (s.presence === 'invisible' || s.availability === 'invisible') return { cls: 'offline', text: caT('Unsichtbar') };
@@ -28084,6 +28228,24 @@ const CA_MSG_TEXT_MAX = 4096;
 const CA_MSG_CAPTION_MAX = 1024;
 // The poll endpoints predate capability advertising for these modules.
 const CA_MSG_POLL_MODULES = ['telegram', 'whatsapp', 'matrix', 'discord'];
+
+/** `contacts` of the children's phone: who may be called, in this order. */
+function caKidsContacts(list) {
+  return (Array.isArray(list) ? list : []).filter((item) => item && (item.station || item.number)).slice(0, 24)
+    .map((item) => ({
+      station: item.station ? String(item.station) : '',
+      number: item.station ? '' : String(item.number),
+      name: String(item.name || '').trim(),
+      photo: String(item.photo || ''),
+      mode: item.mode === 'audio' || !item.station ? 'audio' : 'video',
+    }));
+}
+
+/** Pictures come from this Home Assistant only: a local path or an entity. */
+function caKidsPhoto(hass, photo) {
+  const path = caLocalImagePath(photo.startsWith('/') ? photo : hass?.states?.[photo]?.attributes?.entity_picture);
+  return path && hass?.hassUrl ? hass.hassUrl(path) : path;
+}
 
 function caMsgInitials(name) {
   // "Anrufer-A (Jan)" → "AN": the user in brackets and signs are no initials
@@ -36757,6 +36919,9 @@ function caEnTexts() {
     'Rundruf': 'Broadcast',
     'Alle Stationen klingeln': 'All stations ring',
     'Stationen': 'Stations',
+    '{0} ist gerade nicht da.': '{0} is not there right now.',
+    'Hier ist noch niemand eingetragen. Frag einen Erwachsenen.': 'Nobody has been added yet. Ask a grown-up.',
+    'Trag in der Kartenkonfiguration ein, wen dein Kind anrufen darf. Nimm aus dieser Vorlage nur die gewünschten Personen.': 'Add the people your child may call to the card configuration. Keep only those you want from this template.',
     'Noch keine weitere Station online.': 'No other station online yet.',
     'Öffne das Dashboard auf einem zweiten Gerät; es erscheint dann hier.': 'Open the dashboard on a second device; it then appears here.',
     'Stummgeschaltet': 'Muted',

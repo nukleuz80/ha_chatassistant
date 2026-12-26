@@ -791,7 +791,18 @@ if (params.has('no_card')) {
   document.querySelector('#dashboard').hidden = false;
 } else {
   const card = document.createElement('chatassistant-card');
-  card.setConfig({ station_id: stationId, station_name: stations[0].name });
+  card.setConfig({
+    station_id: stationId, station_name: stations[0].name,
+    ...(params.has('kids') ? {
+      layout: 'kids',
+      contacts: params.get('kids') === 'empty' ? undefined : [
+        { station: peerId, name: 'Mama', photo: '/assets/camera-poster.png' },
+        { station: 'ui_demo_studio', name: 'Papa', mode: 'audio' },
+        { station: 'ui_demo_missing', name: 'Oma', photo: 'person.unknown' },
+        { name: 'Ohne Ziel' },
+      ],
+    } : {}),
+  });
   card.hass = hass;
   host.querySelector('main').append(card);
 }

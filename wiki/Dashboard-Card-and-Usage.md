@@ -47,7 +47,39 @@ door_entity: switch.door_buzzer
 
 Maximized view for dedicated wall tablets with permanently visible video and control bars.
 
-### 4. Modal Pop-up with `custom:bubble-card`
+### 4. Children's phone (`layout: kids`)
+
+Large photos on the tablet, one tap calls. Your child only sees the people you add. Tabs, settings, chat and the door opener are hidden.
+
+```yaml
+type: custom:chatassistant-card
+layout: kids
+station_name: Kids room
+contacts:
+  - station: station_ab12cd
+    name: Mum
+    photo: person.mum
+  - station: station_ef34gh
+    name: Dad
+    photo: /local/photos/dad.jpg
+    mode: audio
+  - number: "030 1234567"
+    name: Grandma
+```
+
+| Option | Meaning |
+| :--- | :--- |
+| `station` | ID of a station or friend. Leave out `contacts` at first: as an administrator you then see a template with all IDs to copy. |
+| `number` | Landline number instead of a station. Requires the [landline](Landline-via-FRITZBox) to be set up. |
+| `name` | Name below the photo. |
+| `photo` | Person or image from Home Assistant (`person.…`, `image.…`) or a file under `/local/`. Without a photo the initials are shown. |
+| `mode` | `video` (default) or `audio`. |
+
+If somebody is unavailable or does not answer, the screen says **… is not there right now** in large letters.
+
+> **Good to know:** The view only hides other contacts. To keep your child from switching to other dashboards, give the tablet its own user account without administrator rights, restrict it under **Configure → 🔒 Privacy & statistics → 👤 Allowed areas per user** and use a kiosk mode. Incoming calls from others still ring. The children's phone is not meant for emergency calls.
+
+### 5. Modal Pop-up with `custom:bubble-card`
 
 ```yaml
 type: custom:bubble-card
