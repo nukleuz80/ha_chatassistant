@@ -19146,12 +19146,13 @@ class ChatAssistantCard extends HTMLElement {
       }
       if (target.room) {
         const data = await caBlobToBase64(upload);
-        return this._deliverChatPayload({
+        await this._deliverChatPayload({
           text: null,
           image: null,
           media: { ...deliveredMedia, data },
           ...meta,
         }, target, encryptionSession);
+        return;
       }
       if (!this._signaling) throw new Error('offline');
       const up = await this._signaling.uploadCallMedia(
