@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import time
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, Mock
 from uuid import UUID
 
 import pytest
@@ -20,8 +21,8 @@ import voluptuous as vol
 
 from custom_components.chatassistant import phone_call, phone_guard
 from custom_components.chatassistant.assist_media import _telephone_audio
-from custom_components.chatassistant.phone_call import blocked_number
-from custom_components.chatassistant.phonebook import Contact
+from custom_components.chatassistant.phone_call import dial_number
+from custom_components.chatassistant.phonebook import Contact, normalize
 from custom_components.chatassistant.telephony import PhoneManager
 from custom_components.chatassistant.texts import async_load_texts
 from homeassistant.core import Context, HomeAssistant, callback
@@ -99,6 +100,7 @@ async def phone(hass: HomeAssistant, socket_enabled: None, speech: Any) -> Any:
     }
     manager.get_station = stations.get
     manager.access.station_allows = lambda station, _: station.user_id != "kid"
+    hass.config.country = "DE"
     await async_load_texts(hass)
     phone = PhoneManager(hass, manager)
     phone.host = "127.0.0.1"
@@ -111,6 +113,10 @@ async def phone(hass: HomeAssistant, socket_enabled: None, speech: Any) -> Any:
             Contact("Grandma", "030/1234567", "mobile"),
             Contact("Uncle", "0301111111", "home"),
             Contact("Uncle", "0302222222", "mobile"),
+            Contact("Aunt", "+49 (0)30 7654321", "home"),
+            Contact("Aunt", "030 7654321", "work"),
+            Contact("Service", "**610", "home"),
+            Contact("Hotline", "01806 123456", "home"),
         ]
     )
     yield phone
@@ -173,32 +179,92 @@ async def _media(phone: PhoneManager) -> tuple[Any, Any]:
 
 # ---------------------------------------------------------------- checks
 @pytest.mark.parametrize(
-    "number",
+    ("number", "dialled"),
     [
-        "110",
-        "112",
-        "0112",
-        "+49112",
-        "+49 110",
-        "0049110",
-        "116117",
-        "019222",
-        "0900123456",
-        "+49900123456",
-        "0137123456",
-        "011833",
-        "0190123456",
-        "000",
-        "0000",
+        ("0301234567", "0301234567"),
+        ("030 123 45-67", "0301234567"),
+        ("(030) 1234567", "0301234567"),
+        ("(0)30 1234567", "0301234567"),
+        ("030/1234567", "0301234567"),
+        ("+49301234567", "0301234567"),
+        ("+49 (0)30 1234567", "0301234567"),
+        ("+49(0)30-1234567", "0301234567"),
+        ("0049 30 1234567", "0301234567"),
+        ("0049 (0) 30 1234567", "0301234567"),
+        ("0171 1234567", "01711234567"),
+        ("+49 151 12345678", "015112345678"),
+        ("0800 1234567", "08001234567"),
+        ("07021 123456", "07021123456"),
+        ("0906 12345", "090612345"),
+        ("089 123456", "089123456"),
     ],
 )
-def test_emergency_and_paid_numbers_are_blocked(number: str) -> None:
-    assert blocked_number(number)
+def test_german_numbers_are_dialled_unambiguously(number: str, dialled: str) -> None:
+    assert dial_number(number) == dialled
+    # The phone book matches the same way
+    assert normalize(number) == dialled
 
 
-@pytest.mark.parametrize("number", ["0301234567", "+49301234567", "+441234567890"])
-def test_ordinary_numbers_pass(number: str) -> None:
-    assert not blocked_number(number)
+@pytest.mark.parametrize(
+    ("number", "key"),
+    [
+        # Not clear: refused, never guessed
+        ("**610", "phone_call_number"),
+        ("*31#0301234567", "phone_call_number"),
+        ("0301234567#", "phone_call_number"),
+        ("1234567", "phone_call_number"),
+        ("110", "phone_call_number"),
+        ("112", "phone_call_number"),
+        ("11833", "phone_call_number"),
+        ("00049112", "phone_call_number"),
+        ("00049 30 1234567", "phone_call_number"),
+        ("+49 0 30 1234567", "phone_call_number"),
+        ("0049112", "phone_call_number"),
+        ("+1 911", "phone_call_number"),
+        ("030 (0) 1234567", "phone_call_number"),
+        ("0000", "phone_call_number"),
+        ("12", "phone_call_number"),
+        # Emergency, service and paid numbers, with every prefix: too short
+        # with a country code, outside the list with an area code
+        ("0112", "phone_call_number"),
+        ("+49112", "phone_call_number"),
+        ("+49 110", "phone_call_number"),
+        ("0049110", "phone_call_number"),
+        ("116117", "phone_call_number"),
+        ("0116117", "phone_call_blocked"),
+        ("019222", "phone_call_blocked"),
+        ("0900123456", "phone_call_blocked"),
+        ("+49900123456", "phone_call_blocked"),
+        ("0137123456", "phone_call_blocked"),
+        ("011833", "phone_call_blocked"),
+        ("0190123456", "phone_call_blocked"),
+        ("01806123456", "phone_call_blocked"),
+        ("0180 5 123456", "phone_call_blocked"),
+        ("0700 12345678", "phone_call_blocked"),
+        ("0310 123456", "phone_call_blocked"),
+        ("032 12345678", "phone_call_blocked"),
+        ("0801 1234567", "phone_call_blocked"),
+        ("012 3456789", "phone_call_blocked"),
+        ("0800 123", "phone_call_blocked"),
+        ("0171 123", "phone_call_blocked"),
+        # Abroad only with an explicit release
+        ("+449012345678", "phone_call_blocked"),
+        ("+44 20 12345678", "phone_call_blocked"),
+        ("0043 1 2345678", "phone_call_blocked"),
+    ],
+)
+def test_unclear_and_unwanted_numbers_are_refused(number: str, key: str) -> None:
+    with pytest.raises(ServiceValidationError) as err:
+        dial_number(number)
+    assert err.value.translation_key == key
+
+
+def test_abroad_only_when_released() -> None:
+    assert dial_number("+44 20 12345678", foreign=True) == "00442012345678"
+    assert dial_number("0043 1 2345678", foreign=True) == "004312345678"
+    # Still never guessed
+    with pytest.raises(ServiceValidationError):
+        dial_number("00049112", foreign=True)
 
 
 @pytest.mark.parametrize(
@@ -210,26 +276,16 @@ def test_ordinary_numbers_pass(number: str) -> None:
         ({"name": "Uncle"}, "phone_call_name_ambiguous"),
         ({"number": "12"}, "phone_call_number"),
         ({"number": "030-ABC"}, "phone_call_number"),
-        ({"number": "112"}, "phone_call_blocked"),
+        ({"number": "112"}, "phone_call_number"),
         ({"number": "0900 123456"}, "phone_call_blocked"),
         ({"number": NUMBER, "line": "line3"}, "phone_call_line"),
         ({"number": NUMBER, "station_id": "nowhere"}, "unknown_station"),
         ({"number": NUMBER, "station_id": "friend"}, "unknown_station"),
         ({"number": NUMBER, "station_id": "kid"}, "phone_call_station"),
         ({"number": NUMBER}, "phone_call_silent"),
-        (
-            {"number": NUMBER, "station_id": "kitchen", "wait_for_key": True},
-            "phone_call_key_needs_message",
-        ),
-        (
-            {
-                "number": NUMBER,
-                "message": "Hi",
-                "station_id": "kitchen",
-                "wait_for_key": True,
-            },
-            "phone_call_key_needs_message",
-        ),
+        ({"number": "**610", "message": "Hi"}, "phone_call_number"),
+        ({"name": "Service"}, "phone_call_number"),
+        ({"name": "Hotline"}, "phone_call_blocked"),
     ],
 )
 async def test_requests_are_checked_before_dialling(
@@ -249,7 +305,10 @@ async def test_lines_names_and_defaults(phone: PhoneManager) -> None:
         "fritzbox",
         "FRITZ!Box",
     )
-    assert (request.repeat, request.key_timeout) == (1, phone_call.KEY_S_DEFAULT)
+    assert request.repeat == 1
+    # "+49 (0)30" in the phone book is the same number as "030"
+    aunt = phone.caller.prepare({"name": "Aunt", "message": "x"})
+    assert (aunt.number, aunt.name) == ("0307654321", "Aunt")
     assert request.station_name == "Kitchen"
     assert (
         phone.caller.prepare(
@@ -273,6 +332,16 @@ async def test_lines_names_and_defaults(phone: PhoneManager) -> None:
     assert err.value.translation_placeholders == {"line": "-"}
 
 
+async def test_only_with_germany_as_country(
+    hass: HomeAssistant, phone: PhoneManager
+) -> None:
+    for country in ("AT", None):
+        hass.config.country = country
+        with pytest.raises(ServiceValidationError) as err:
+            phone.caller.prepare({"number": NUMBER, "message": "Hi"})
+        assert err.value.translation_key == "phone_call_country"
+
+
 async def test_a_message_needs_the_app_on_this_home(phone: PhoneManager) -> None:
     phone.host = "192.0.2.10"
     with pytest.raises(ServiceValidationError) as err:
@@ -283,13 +352,11 @@ async def test_a_message_needs_the_app_on_this_home(phone: PhoneManager) -> None
 
 
 # ------------------------------------------------------------------ call
-async def test_message_is_spoken_and_the_key_comes_back(
+async def test_message_is_spoken_and_the_call_ends(
     hass: HomeAssistant, phone: PhoneManager, speech: Any
 ) -> None:
     events = _events(hass)
-    task, uid = await _start(
-        phone, message="Please press 1", repeat=2, wait_for_key=True, key_timeout=5
-    )
+    task, uid = await _start(phone, message="The alarm went off", repeat=2)
     originate = _actions(phone, "Originate")[0]
     assert originate == {
         "Action": "Originate",
@@ -299,35 +366,34 @@ async def test_message_is_spoken_and_the_key_comes_back(
         "Priority": "1",
         "Timeout": "45000",
         "ChannelId": uid,
-        "Variable": "CA_KEYS=1,CA_KEY_S=5",
+        "ActionID": uid,
         "Async": "true",
     }
     # The voice is ready before anybody is rung
     speech.async_get_tts_audio.assert_awaited_once_with(
-        "Please press 1", "de-DE", {"voice": "anna"}
+        "The alarm went off", "de-DE", {"voice": "anna"}
     )
     # Ringing and other channels' events don't settle the call
     phone._on_event(
         {"Event": "Newstate", "Uniqueid": uid, "Channel": "PJSIP/fritzbox-0001"}
     )
-    phone._on_event({"Event": "OriginateResponse", "Response": "Success"})
+    phone._on_event(
+        {"Event": "OriginateResponse", "Response": "Success", "ActionID": uid}
+    )
     assert not task.done()
     _answer(phone, uid)
     _answer(phone, uid)  # repeated: still one media task
     reader, writer = await _media(phone)
     sound = await asyncio.wait_for(reader.read(), 5)
-    # Two times one frame, then the hangup frame lets the dialplan read the key
+    # Two times one frame, then the hangup frame ends the call in the app
     assert sound.count(b"\x10\x01\x40") == 2
     assert sound.endswith(b"\x00\x00\x00")
     writer.close()
-    phone._on_event(
-        {"Event": "UserEvent", "UserEvent": "CACallKey", "Key": "1", "Uniqueid": uid}
-    )
+    phone._on_event({"Event": "Hangup", "Uniqueid": uid})
     result = await asyncio.wait_for(task, 5)
     assert result == {
         "call_id": uid,
         "status": "answered",
-        "key": "1",
         "number": NUMBER,
         "name": "Grandma",
         "line": "line1",
@@ -335,25 +401,32 @@ async def test_message_is_spoken_and_the_key_comes_back(
         "station_id": None,
         "duration": 0,
     }
-    assert events == [result]
+    # Number and name stay off the event bus
+    assert events == [
+        {
+            "call_id": uid,
+            "status": "answered",
+            "line": "line1",
+            "station_id": None,
+            "duration": 0,
+        }
+    ]
     assert not _actions(phone, "Hangup"), "the app ends an answered call itself"
     # Free for the next call
     assert phone.caller._call is None
 
 
-async def test_no_key_and_a_broken_key(
-    hass: HomeAssistant, phone: PhoneManager
-) -> None:
-    task, uid = await _start(phone, message="Hi", wait_for_key=True)
+async def test_a_broken_media_handshake_ends_the_call(phone: PhoneManager) -> None:
+    task, uid = await _start(phone, message="Hi")
     _answer(phone, uid)
-    reader, writer = await _media(phone)
-    await asyncio.wait_for(reader.read(), 5)
+    await _until(lambda: _actions(phone, "Setvar"))
+    _, address = _actions(phone, "Setvar")[-1]["Value"].split(",")
+    _, writer = await asyncio.open_connection("127.0.0.1", int(address.split(":")[1]))
+    writer.write(b"\x01\x00")  # half a header, then gone
     writer.close()
-    phone._on_event(
-        {"Event": "UserEvent", "UserEvent": "CACallKey", "Key": "", "Uniqueid": uid}
-    )
     result = await asyncio.wait_for(task, 5)
-    assert (result["status"], result["key"]) == ("answered", None)
+    assert result["status"] == "failed"
+    assert _actions(phone, "Hangup")[-1]["Channel"] == "PJSIP/fritzbox-0001"
 
 
 async def test_the_callee_hangs_up_during_the_message(phone: PhoneManager) -> None:
@@ -371,7 +444,12 @@ async def test_nobody_answers_or_busy(hass: HomeAssistant, phone: PhoneManager) 
     for reason, status in (("3", "no_answer"), ("5", "busy"), ("0", "failed")):
         task, uid = await _start(phone, message="Hi", number=f"030123456{reason}")
         phone._on_event(
-            {"Event": "OriginateResponse", "Response": "Failure", "Reason": reason}
+            {
+                "Event": "OriginateResponse",
+                "Response": "Failure",
+                "Reason": reason,
+                "ActionID": uid,
+            }
         )
         assert (await asyncio.wait_for(task, 5))["status"] == status
     task, uid = await _start(phone, message="Hi", number="0309999999")
@@ -414,7 +492,6 @@ async def test_station_without_message_and_a_failed_redirect(
     phone: PhoneManager,
 ) -> None:
     task, uid = await _start(phone, station_id="kitchen")
-    assert _actions(phone, "Originate")[0]["Variable"] == "CA_KEYS=0,CA_KEY_S=10"
     _answer(phone, uid)
     result = await asyncio.wait_for(task, 5)
     assert result["status"] == "transferred"
@@ -492,8 +569,7 @@ async def test_a_call_that_never_ends_is_hung_up(
     phone: PhoneManager, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(phone_call, "RING_S", -19.5)
-    monkeypatch.setattr(phone_call, "KEY_S_DEFAULT", 0)
-    task, uid = await _start(phone, station_id="kitchen", key_timeout=0)
+    task, uid = await _start(phone, station_id="kitchen")
     phone._on_event({"Event": "Newstate", "Uniqueid": uid, "Channel": "PJSIP/f-9"})
     result = await asyncio.wait_for(task, 5)
     assert result["status"] == "failed"
@@ -563,6 +639,16 @@ async def test_errors_before_dialling(phone: PhoneManager, speech: Any) -> None:
     await fails("phone_call_failed")
     phone._ami.action.side_effect = ConnectionError
     await fails("phone_call_failed")
+    # The outcome is unknown until the app says the call never started
+    phone._on_event(
+        {
+            "Event": "OriginateResponse",
+            "Response": "Failure",
+            "Reason": "0",
+            "ActionID": _actions(phone, "Originate")[-1]["ActionID"],
+        }
+    )
+    await _until(lambda: phone.caller._call is None)
     phone._ami.action.side_effect = None
     phone._ami.action.return_value = {"Response": "Success"}
     assert phone.caller._call is None
@@ -602,8 +688,233 @@ async def test_a_cancelled_caller_ends_the_call(phone: PhoneManager) -> None:
     await _until(lambda: phone.caller._call is None)
 
 
+# ------------------------------------------------- one call, one identity
+async def test_a_stale_originate_response_changes_nothing(phone: PhoneManager) -> None:
+    task, uid = await _start(phone, station_id="kitchen")
+    # The answer to an earlier call: neither busy nor failed for this one
+    assert phone.caller.handle(
+        {
+            "Event": "OriginateResponse",
+            "Response": "Failure",
+            "Reason": "5",
+            "ActionID": "ca-call-earlier",
+        }
+    )
+    # Nor one without an ID, from another client of the app
+    assert not phone.caller.handle(
+        {"Event": "OriginateResponse", "Response": "Failure", "Reason": "5"}
+    )
+    await asyncio.sleep(0.05)
+    assert not task.done()
+    phone._on_event({"Event": "Hangup", "Uniqueid": uid})
+    assert (await asyncio.wait_for(task, 5))["status"] == "no_answer"
+
+
+@pytest.mark.parametrize("error", [TimeoutError, ConnectionError])
+async def test_an_unknown_outcome_is_hung_up_before_the_next_call(
+    phone: PhoneManager, error: type[Exception]
+) -> None:
+    """The app may have taken the order although the answer never came."""
+
+    async def originate(fields: dict[str, str]) -> dict[str, str]:
+        if fields["Action"] == "Originate":
+            raise error
+        return {"Response": "Success"}
+
+    phone._ami.action.side_effect = originate
+    request = phone.caller.prepare({"number": NUMBER, "station_id": "kitchen"})
+    with pytest.raises(HomeAssistantError) as err:
+        await phone.caller.async_call(request, wait=True)
+    assert err.value.translation_key == "phone_call_failed"
+    uid = _actions(phone, "Originate")[0]["ChannelId"]
+    # Still held: no second call while the first might ring
+    with pytest.raises(HomeAssistantError) as err:
+        await phone.caller.async_call(request, wait=True)
+    assert err.value.translation_key == "phone_call_busy"
+    # The call shows up after all: it is ended, then the line is free
+    phone._on_event({"Event": "Newstate", "Uniqueid": uid, "Channel": "PJSIP/f-7"})
+    await _until(lambda: phone.caller._call is None)
+    assert _actions(phone, "Hangup")[-1]["Channel"] == "PJSIP/f-7"
+
+
+async def test_an_unknown_outcome_that_never_shows_up_frees_the_line(
+    phone: PhoneManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(phone_call, "UNKNOWN_S", 0.05)
+    phone._ami.action.side_effect = TimeoutError
+    request = phone.caller.prepare({"number": NUMBER, "station_id": "kitchen"})
+    with pytest.raises(HomeAssistantError):
+        await phone.caller.async_call(request, wait=True)
+    assert phone.caller._call is not None
+    await _until(lambda: phone.caller._call is None)
+    assert len(phone._ami.action.await_args_list) == 1, "no hangup without channel"
+
+
+async def test_a_refused_unknown_call_needs_no_hangup(phone: PhoneManager) -> None:
+    phone._ami.action.side_effect = TimeoutError
+    request = phone.caller.prepare({"number": NUMBER, "station_id": "kitchen"})
+    with pytest.raises(HomeAssistantError):
+        await phone.caller.async_call(request, wait=True)
+    uid = phone.caller._call.channel_id
+    phone._on_event(
+        {
+            "Event": "OriginateResponse",
+            "Response": "Failure",
+            "Reason": "3",
+            "ActionID": uid,
+        }
+    )
+    await _until(lambda: phone.caller._call is None)
+    assert len(phone._ami.action.await_args_list) == 1
+
+
+async def test_cancelled_while_dialling_still_ends_the_call(
+    phone: PhoneManager,
+) -> None:
+    dialling = asyncio.Event()
+
+    async def originate(fields: dict[str, str]) -> dict[str, str]:
+        if fields["Action"] == "Originate":
+            dialling.set()
+            await asyncio.sleep(10)
+        return {"Response": "Success"}
+
+    phone._ami.action.side_effect = originate
+    request = phone.caller.prepare({"number": NUMBER, "station_id": "kitchen"})
+    task = asyncio.ensure_future(phone.caller.async_call(request, wait=True))
+    await dialling.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert phone.caller._call is not None
+    uid = phone.caller._call.channel_id
+    phone._on_event({"Event": "Newstate", "Uniqueid": uid, "Channel": "PJSIP/f-8"})
+    await _until(lambda: phone.caller._call is None)
+    assert _actions(phone, "Hangup")[-1]["Channel"] == "PJSIP/f-8"
+
+
+async def test_an_action_keeps_the_id_it_brings(hass: HomeAssistant) -> None:
+    from custom_components.chatassistant import telephony
+
+    ami = telephony.AmiClient("ami.example.invalid", 5038, "x", Mock(), Mock())
+    sent: list[bytes] = []
+    ami._writer = Mock(drain=AsyncMock(), write=sent.append)
+    ami.connected = True
+    ids: list[str] = []
+
+    async def reply() -> None:
+        await _until(lambda: ami._pending)
+        (action_id,) = ami._pending
+        ids.append(action_id)
+        ami._pending[action_id].set_result({"Response": "Success"})
+
+    for fields in (
+        {"Action": "Originate", "ActionID": "ca-call-x"},
+        {"Action": "Ping"},
+    ):
+        replying = asyncio.ensure_future(reply())
+        assert await ami.action(fields, timeout=2) == {"Response": "Success"}
+        await replying
+    assert ids[0] == "ca-call-x"
+    assert ids[1].startswith("ca") and not ids[1].startswith("ca-call-")
+    assert b"ActionID: ca-call-x" in sent[0]
+
+
+async def test_transfer_pending_only_for_this_call(phone: PhoneManager) -> None:
+    assert not phone.transfer_pending("ca-call-a")
+    phone._pending_transfer = SimpleNamespace(
+        external_uid="ca-call-a", expires=time.time() + 30
+    )
+    assert phone.transfer_pending("ca-call-a")
+    assert not phone.transfer_pending("ca-call-b")
+    phone._pending_transfer.expires = time.time() - 1
+    assert not phone.transfer_pending("ca-call-a")
+    phone._pending_transfer = None
+
+
+# ------------------------------------------------------------ unload
+async def test_unload_while_the_voice_is_made_never_dials(
+    phone: PhoneManager, speech: Any
+) -> None:
+    started = asyncio.Event()
+
+    async def slow(*_: Any) -> Any:
+        started.set()
+        await asyncio.sleep(10)
+
+    speech.async_get_tts_audio.side_effect = slow
+    request = phone.caller.prepare({"number": NUMBER, "message": "Hi"})
+    task = asyncio.ensure_future(phone.caller.async_call(request, wait=True))
+    await started.wait()
+    await phone.caller.async_stop()
+    with pytest.raises(HomeAssistantError) as err:
+        await asyncio.wait_for(task, 5)
+    assert err.value.translation_key == "phone_call_stopped"
+    assert not _actions(phone, "Originate")
+    # And never again after the unload
+    with pytest.raises(HomeAssistantError) as err:
+        await phone.caller.async_call(request, wait=True)
+    assert err.value.translation_key == "phone_call_stopped"
+    assert not _actions(phone, "Originate")
+
+
+async def test_a_cancelled_voice_is_passed_on(
+    phone: PhoneManager, speech: Any
+) -> None:
+    started = asyncio.Event()
+
+    async def slow(*_: Any) -> Any:
+        started.set()
+        await asyncio.sleep(10)
+
+    speech.async_get_tts_audio.side_effect = slow
+    request = phone.caller.prepare({"number": NUMBER, "message": "Hi"})
+    task = asyncio.ensure_future(phone.caller.async_call(request, wait=True))
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert not phone.caller._speaking
+
+
+async def test_unload_ends_a_call_put_through_but_not_taken(
+    phone: PhoneManager,
+) -> None:
+    phone.async_hand_over = AsyncMock(return_value=True)
+    task, uid = await _start(phone, station_id="kitchen")
+    _answer(phone, uid)
+    assert (await asyncio.wait_for(task, 5))["status"] == "transferred"
+    pending = [True]
+    phone.transfer_pending = lambda _: pending[0]
+    await phone.caller.async_stop()
+    assert _actions(phone, "Hangup")[-1]["Channel"] == "PJSIP/fritzbox-0001"
+
+
+async def test_unload_leaves_a_taken_call_alone(phone: PhoneManager) -> None:
+    phone.async_hand_over = AsyncMock(return_value=True)
+    task, uid = await _start(phone, station_id="kitchen")
+    _answer(phone, uid)
+    await asyncio.wait_for(task, 5)
+    phone.transfer_pending = lambda _: False
+    await phone.caller.async_stop()
+    assert not _actions(phone, "Hangup")
+
+
+async def test_the_end_of_a_call_put_through_is_noted(phone: PhoneManager) -> None:
+    phone.async_hand_over = AsyncMock(return_value=True)
+    task, uid = await _start(phone, station_id="kitchen")
+    _answer(phone, uid)
+    await asyncio.wait_for(task, 5)
+    assert phone.caller._handed is not None
+    # Passed on: the transfer logic needs the same event
+    assert not phone.caller.handle({"Event": "Hangup", "Uniqueid": uid})
+    assert phone.caller._handed is None
+
+
 async def test_other_events_pass_through(phone: PhoneManager) -> None:
     assert not phone.caller.handle({"Event": "OriginateResponse"})
+    # A late answer to an earlier automated call is taken, but changes nothing
+    assert phone.caller.handle({"Event": "OriginateResponse", "ActionID": "ca-call-0"})
     task, uid = await _start(phone, station_id="kitchen")
     assert not phone.caller.handle({"Event": "Hangup", "Uniqueid": "other"})
     assert (
@@ -624,6 +935,7 @@ async def test_action_for_admins_only(
     hass_admin_user: Any,
     hass_read_only_user: Any,
 ) -> None:
+    hass.config.country = "DE"
     entry = await _setup(hass)
     phone = entry.runtime_data.session_manager.phone
     phone.host = "127.0.0.1"
@@ -644,7 +956,7 @@ async def test_action_for_admins_only(
     with pytest.raises(Unauthorized):
         await call(Context(user_id=hass_read_only_user.id))
     with pytest.raises(ServiceValidationError) as err:
-        await call(Context(user_id=hass_admin_user.id), number="112")
+        await call(Context(user_id=hass_admin_user.id), number="0900123456")
     assert err.value.translation_key == "phone_call_blocked"
     # Schema: message length and repeats
     with pytest.raises(vol.Invalid):

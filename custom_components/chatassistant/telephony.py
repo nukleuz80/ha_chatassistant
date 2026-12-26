@@ -304,7 +304,8 @@ class AmiClient:
         if self._writer is None or not self.connected:
             raise ConnectionError("not connected")
         self._action_id += 1
-        action_id = f"ca{self._action_id}"
+        # An own ID lets the caller match the action's later events
+        action_id = fields.get("ActionID") or f"ca{self._action_id}"
         future: asyncio.Future[dict[str, str]] = asyncio.get_running_loop().create_future()
         self._pending[action_id] = future
         try:
@@ -1199,6 +1200,15 @@ class PhoneManager:
             self._pending_transfer = None
             return False
         return True
+
+    def transfer_pending(self, uid: str) -> bool:
+        """True while a station rings for the call and nobody took it yet."""
+        pending = self._pending_transfer
+        return (
+            pending is not None
+            and pending.external_uid == uid
+            and time.time() < pending.expires
+        )
 
     async def async_hangup(self, key: str) -> bool:
         """Decline a ringing incoming call (push button)."""

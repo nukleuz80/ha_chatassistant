@@ -188,7 +188,9 @@ bindaddr = $BIND
 [chatassistant]
 secret = $SECRET
 read = $AMI_READ
-; originate: chatassistant.phone_call, only into the context ca-call
+; originate: chatassistant.phone_call. Asterisk cannot limit it to a context;
+; the integration only originates into ca-call, and only this user with its
+; random secret may send it. call and system were needed before.
 write = call,system,originate
 CONF
 if [ "$ASSIST" = true ]; then
@@ -468,8 +470,8 @@ exten => _[0-9+*#].,1,Set(REQ_LINE=${PJSIP_HEADER(read,X-CA-Line)})
  same => n,Hangup()
 
 ; Automated calls (chatassistant.phone_call): Asterisk dials, and once the
-; callee answers, the integration speaks over AudioSocket. After the message
-; one key is read here, because AudioSocket does not pass keys on.
+; callee answers, the integration speaks over AudioSocket. AudioSocket always
+; ends with a hangup (app_audiosocket.c returns -1), so nothing runs after it.
 [ca-call]
 exten => up,1,Set(TIMEOUT(absolute)=300)
  same => n,UserEvent(CACall)
@@ -480,10 +482,7 @@ exten => up,1,Set(TIMEOUT(absolute)=300)
  same => n,GotoIf($[${TRIES} < 100]?wait)
  same => n,Hangup()
  same => n(ready),AudioSocket(${CA_MEDIA})
- same => n,GotoIf($["${CA_KEYS}" != "1"]?done)
- same => n,Read(CA_KEY,,1,,1,${CA_KEY_S})
- same => n,UserEvent(CACallKey,Key: ${CA_KEY})
- same => n(done),Hangup()
+ same => n,Hangup()
 CONF
 
 if [ "$ASSIST" = true ]; then

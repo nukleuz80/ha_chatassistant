@@ -39,7 +39,7 @@ from .door_dialog import REPLIES
 from .door_flow import default_flow
 from .messenger.base import MessengerError
 from .models import StationInfo
-from .phone_call import KEY_S_DEFAULT, KEY_S_MAX, KEY_S_MIN, MESSAGE_MAX, REPEAT_MAX
+from .phone_call import MESSAGE_MAX, REPEAT_MAX
 from .privacy import redact_sensitive_text
 from .push import ACTION_EVENT
 from .quiet import DURATION_ALWAYS, DURATIONS
@@ -101,10 +101,6 @@ PHONE_CALL_SCHEMA = vol.Schema(
         vol.Optional("message"): vol.All(str, vol.Length(max=MESSAGE_MAX)),
         vol.Optional("repeat", default=1): vol.All(
             vol.Coerce(int), vol.Range(min=1, max=REPEAT_MAX)
-        ),
-        vol.Optional("wait_for_key", default=False): cv.boolean,
-        vol.Optional("key_timeout", default=KEY_S_DEFAULT): vol.All(
-            vol.Coerce(int), vol.Range(min=KEY_S_MIN, max=KEY_S_MAX)
         ),
         vol.Optional("pipeline"): vol.All(str, vol.Length(max=80)),
     }
@@ -357,7 +353,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async def handle_phone_call(call: ServiceCall) -> ServiceResponse:
         """Ring a landline number from an automation (admins only, it costs money)."""
         manager = _manager(hass)
-        manager.access.require(call.context.user_id, CALLS, PHONE)
+        # Both areas: a call is a landline call. Admins are never restricted,
+        # so this only guards a future non-admin path.
+        for area in (CALLS, PHONE):
+            manager.access.require(call.context.user_id, area)
         caller = manager.phone.caller
         request = caller.prepare(call.data)
         return await caller.async_call(request, wait=call.return_response)

@@ -2255,11 +2255,14 @@
     "phone_call_target": {
       "message": "Enter either a number or a phone book name."
     },
+    "phone_call_country": {
+      "message": "Automated calls only work with Germany as the country of Home Assistant for now."
+    },
     "phone_call_number": {
-      "message": "The number is not valid. Use 3 to 20 digits, optionally with a leading +."
+      "message": "The number is not clear. Use a German number with area code, such as 030 1234567 or +49 30 1234567, without * or #."
     },
     "phone_call_blocked": {
-      "message": "Emergency, premium-rate and directory numbers can't be called automatically."
+      "message": "Only German landline, mobile and 0800 numbers can be called automatically. Emergency, service, premium-rate and foreign numbers are refused."
     },
     "phone_call_name_unknown": {
       "message": "No phone book entry is named {name}."
@@ -2275,9 +2278,6 @@
     },
     "phone_call_silent": {
       "message": "Add a message or a station; otherwise the call would be silent."
-    },
-    "phone_call_key_needs_message": {
-      "message": "Waiting for a key needs a message and can't be combined with a station."
     },
     "phone_call_message_local": {
       "message": "A spoken message needs the phone app on this Home Assistant (host 127.0.0.1)."
@@ -2701,11 +2701,11 @@
     },
     "phone_call": {
       "name": "Phone call",
-      "description": "Administrators only, costs money. Rings a number over the landline, speaks a message and can wait for a key or ring a station afterwards. Fires chatassistant_phone_call and returns status, key and duration.",
+      "description": "Administrators only, costs money. Rings a German number over the landline, speaks a message or rings a station afterwards. Fires chatassistant_phone_call and returns status and duration.",
       "fields": {
         "number": {
           "name": "Number",
-          "description": "3 to 20 digits, optionally with a leading +. Emergency, premium-rate and directory numbers are refused."
+          "description": "German landline, mobile or 0800 number with area code, such as 030 1234567 or +49 30 1234567. Emergency, service, premium-rate and foreign numbers are refused."
         },
         "name": {
           "name": "Phone book name",
@@ -2726,14 +2726,6 @@
         "repeat": {
           "name": "Repeats",
           "description": "How often the message is spoken."
-        },
-        "wait_for_key": {
-          "name": "Wait for a key",
-          "description": "After the message, wait for one key, such as 1 to confirm. Needs a message, not combined with a station."
-        },
-        "key_timeout": {
-          "name": "Key timeout",
-          "description": "Seconds to wait for the key."
         },
         "pipeline": {
           "name": "Assistant",

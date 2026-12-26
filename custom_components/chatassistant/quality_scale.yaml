@@ -187,9 +187,12 @@ rules:
     comment: >-
       test_search_transcripts.py prüft ungültige Suchparameter, fehlenden
       Benutzerkontext und Lesefehler im Index (search_index_failed).
-      test_phone_call.py prüft gesperrte Nummern, unbekannte Leitungen und
-      Namen, Mengengrenzen, fehlende Stimme, alte Telefon-App und Abbruch
-      beim Entladen; alle Fehler sind übersetzt (phone_call_*).
+      test_phone_call.py prüft unklare und gesperrte Nummern (Erlaubnisliste
+      Festnetz, Mobil, 0800), andere Länder, unbekannte Leitungen und Namen,
+      Mengengrenzen, fehlende Stimme, alte Telefon-App, unbekannten Ausgang
+      nach Zeitlimit oder Abbruch (erst auflegen, dann freigeben) und das
+      Entladen während der Sprachausgabe; alle Fehler sind übersetzt
+      (phone_call_*). test_user_access.py prüft beide Bereiche.
       test_announce_with_replies.py prüft übersetzte Validierungsfehler und
       einen Versandfehler ohne private Inhalte.
       services.py unterscheidet ungültige Eingaben (ServiceValidationError)

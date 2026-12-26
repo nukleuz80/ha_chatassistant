@@ -273,18 +273,16 @@ The response contains `announcement_id`, `answered`, `total` and `counts` in but
 
 ### `chatassistant.phone_call`
 
-Rings a number over your landline (FRITZ!Box or sipgate line of the Telefon app). The callee hears a spoken message, can confirm it with a key, or is put through to a station. Administrators only. **Every call costs money and rings a real person.**
+Rings a number over your landline (FRITZ!Box or sipgate line of the Telefon app). The callee hears a spoken message, is put through to a station, or both. Administrators only. **Every call costs money and rings a real person.**
 
 | Field | Required | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `number` | *(either `number` or `name`)* | – | 3–20 digits, optionally with a leading `+` |
+| `number` | *(either `number` or `name`)* | – | German number with area code, such as `030 1234567` or `+49 30 1234567` |
 | `name` | *(either `number` or `name`)* | – | Exact name from the phone book with exactly one number |
 | `line` | No | first registered line | `line1`, `line2` or the label, such as `sipgate` |
 | `station_id` | No | – | Station that rings once the call is answered, after the message |
 | `message` | No | – | Up to 300 characters, spoken by the text-to-speech of the assistant |
 | `repeat` | No | 1 | How often the message is spoken (1–5) |
-| `wait_for_key` | No | `false` | After the message, wait for one key. Needs `message`, not combined with `station_id` |
-| `key_timeout` | No | 10 | Seconds to wait for the key (3–30) |
 | `pipeline` | No | preferred assistant | Assistant whose voice speaks the message |
 
 You need `message`, `station_id` or both. A spoken message needs the Telefon app on the same Home Assistant and Telefon app version 2026.12.11 or later.
@@ -293,22 +291,25 @@ You need `message`, `station_id` or both. A spoken message needs the Telefon app
 action: chatassistant.phone_call
 data:
   name: "Neighbour"
-  message: "The water alarm in the basement went off. Press 1 if you can take a look."
+  message: "The water alarm in the basement went off. Please take a look."
   repeat: 2
-  wait_for_key: true
 response_variable: call
 ```
 
-The response contains `call_id`, `status` (`answered`, `transferred`, `no_answer`, `busy`, `failed`), `key` (`null` without a key), `number`, `name`, `line`, `line_label`, `station_id` and `duration` in seconds. Without `response_variable` the action returns as soon as the number is dialled, and the `chatassistant_phone_call` event reports the result.
+The response contains `call_id`, `status` (`answered`, `transferred`, `no_answer`, `busy`, `failed`), `number`, `name`, `line`, `line_label`, `station_id` and `duration` in seconds. Without `response_variable` the action returns as soon as the number is dialled, and the `chatassistant_phone_call` event reports the result.
 
 Safeguards:
 
-- Emergency numbers (110, 112, 116117 and others), premium-rate numbers (0900, 0137, 0190) and directory enquiries (118xx) are refused, also with a leading 0 or +49.
+- Only German landline, mobile (015, 016, 017) and freephone (0800) numbers are dialled. Everything else is refused: emergency and service numbers (110, 112, 116xxx, 118xx), premium-rate and shared-cost numbers (0900, 0137, 018x), personal numbers (0700) and foreign numbers.
+- A number that is not clear is refused instead of guessed: `*` and `#`, a number without area code, `0049` with a further 0. `+49 (0)30 …` is dialled as `030 …`.
+- For now, automated calls need Germany as the country of Home Assistant.
 - Only registered lines are used.
 - One automated call at a time. The same number at most three times in ten minutes, at most 20 calls a day. The counters start again after a restart.
 - The voice is made before anybody is rung, so nobody picks up to silence.
-- Restricted users need the areas calls and landline. A station only rings if its user may use the landline.
+- A station only rings if its user may use the landline.
 - Automated calls don't show up in the call log unless they are put through to a station.
+- A reload ends a running call and a voice still being made; nothing is dialled after it.
+- Keys are not read: the Telefon app's AudioSocket always ends the call when the message is over.
 
 ### `chatassistant.search_transcripts`
 
@@ -480,7 +481,7 @@ Call events can include `line` and `line_label`. Transfer events include source 
 
 ### `chatassistant_phone_call`
 
-Fired when a call of `chatassistant.phone_call` ends, with the same fields as the action's response.
+Fired when a call of `chatassistant.phone_call` ends, with `call_id`, `status`, `line`, `station_id` and `duration`. Number and name stay out of the event. The action's data, including the message, is part of Home Assistant's own `call_service` event.
 
 ### `chatassistant_door_unlock_requested`
 

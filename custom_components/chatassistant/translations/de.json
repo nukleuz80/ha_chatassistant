@@ -2255,11 +2255,14 @@
     "phone_call_target": {
       "message": "Gib entweder eine Nummer oder einen Namen aus dem Telefonbuch an."
     },
+    "phone_call_country": {
+      "message": "Automatische Anrufe gehen vorerst nur, wenn in Home Assistant Deutschland als Land eingestellt ist."
+    },
     "phone_call_number": {
-      "message": "Die Nummer ist ungültig. Erlaubt sind 3 bis 20 Ziffern, vorne optional ein +."
+      "message": "Die Nummer ist nicht eindeutig. Nutze eine deutsche Nummer mit Vorwahl, etwa 030 1234567 oder +49 30 1234567, ohne * oder #."
     },
     "phone_call_blocked": {
-      "message": "Notruf-, Sonder- und Auskunftsnummern werden nicht automatisch angerufen."
+      "message": "Automatisch angerufen werden nur deutsche Festnetz-, Mobil- und 0800-Nummern. Notruf-, Service-, Bezahl- und Auslandsnummern werden abgelehnt."
     },
     "phone_call_name_unknown": {
       "message": "Im Telefonbuch heißt niemand {name}."
@@ -2275,9 +2278,6 @@
     },
     "phone_call_silent": {
       "message": "Gib eine Nachricht oder eine Station an, sonst bliebe der Anruf stumm."
-    },
-    "phone_call_key_needs_message": {
-      "message": "Auf eine Taste warten geht nur mit Nachricht und ohne Station."
     },
     "phone_call_message_local": {
       "message": "Eine gesprochene Nachricht braucht die Telefon-App auf diesem Home Assistant (Host 127.0.0.1)."
@@ -2701,11 +2701,11 @@
     },
     "phone_call": {
       "name": "Telefonanruf",
-      "description": "Nur für Administratoren, kostet Geld. Ruft eine Nummer über das Festnetz an, spricht eine Nachricht und kann danach auf eine Taste warten oder eine Station klingeln lassen. Löst chatassistant_phone_call aus und gibt Status, Taste und Dauer zurück.",
+      "description": "Nur für Administratoren, kostet Geld. Ruft eine deutsche Nummer über das Festnetz an, spricht eine Nachricht oder lässt danach eine Station klingeln. Löst chatassistant_phone_call aus und gibt Status und Dauer zurück.",
       "fields": {
         "number": {
           "name": "Nummer",
-          "description": "3 bis 20 Ziffern, vorne optional ein +. Notruf-, Sonder- und Auskunftsnummern werden abgelehnt."
+          "description": "Deutsche Festnetz-, Mobil- oder 0800-Nummer mit Vorwahl, etwa 030 1234567 oder +49 30 1234567. Notruf-, Service-, Bezahl- und Auslandsnummern werden abgelehnt."
         },
         "name": {
           "name": "Name im Telefonbuch",
@@ -2726,14 +2726,6 @@
         "repeat": {
           "name": "Wiederholungen",
           "description": "Wie oft die Nachricht gesprochen wird."
-        },
-        "wait_for_key": {
-          "name": "Auf Taste warten",
-          "description": "Nach der Nachricht auf eine Taste warten, etwa 1 zum Bestätigen. Braucht eine Nachricht, nicht zusammen mit einer Station."
-        },
-        "key_timeout": {
-          "name": "Wartezeit für die Taste",
-          "description": "Sekunden, die auf die Taste gewartet wird."
         },
         "pipeline": {
           "name": "Assistent",
