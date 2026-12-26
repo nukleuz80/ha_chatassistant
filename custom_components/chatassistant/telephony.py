@@ -388,13 +388,13 @@ class PhoneManager:
     @contextmanager
     def track_tunnel(self) -> Iterator[None]:
         """Track the request from the first connection attempt through cleanup."""
-        task = asyncio.current_task()
-        assert task is not None
-        self._tunnels.add(task)
+        if (task := asyncio.current_task()) is not None:
+            self._tunnels.add(task)
         try:
             yield
         finally:
-            self._tunnels.discard(task)
+            if task is not None:
+                self._tunnels.discard(task)
 
     async def async_stop(self) -> None:
         """Block new tunnels before stopping pending and active connections."""

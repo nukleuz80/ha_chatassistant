@@ -178,6 +178,7 @@ async def test_friend_ping_polling_interval_and_backoff(hass: HomeAssistant) -> 
         ("http://partner.example", "", "remote_https_required"),
         ("http://203.0.113.1", "", "remote_https_required"),
         ("http://192.168.1.2:8123", "", ""),
+        ("http://100.101.102.103:8123", "", ""),
         ("http://[fd00::1]", "turns:[2001:db8::1]:5349?transport=tcp", ""),
         ("https://ha.example", "turn:", "turn_invalid_server"),
         ("https://ha.example", "turns::3478", "turn_invalid_server"),

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
-from ipaddress import ip_address
+from ipaddress import ip_address, ip_network
 import logging
 from typing import TYPE_CHECKING, Any
 from urllib.parse import SplitResult, urlsplit
@@ -204,6 +204,10 @@ __all__ = [
 ]
 
 
+# Tailscale encrypts the way itself and gives every device such an address
+_TAILSCALE_NETWORK = ip_network("100.64.0.0/10")
+
+
 def _parse_endpoint(value: str) -> SplitResult | None:
     """Check the authority, including ports which urlsplit validates lazily."""
     if any(char.isspace() or ord(char) < 32 for char in value):
@@ -231,7 +235,8 @@ def _remote_url_error(value: str, previous: str) -> str | None:
         return "remote_invalid_url"
     if parsed.scheme == "http" and value != previous:
         try:
-            if is_local(ip_address(parsed.hostname or "")):
+            address = ip_address(parsed.hostname or "")
+            if is_local(address) or address in _TAILSCALE_NETWORK:
                 return None
         except ValueError:
             # DNS names do not guarantee that the partner stays local.
