@@ -5,6 +5,27 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.14] - 2026-12-26
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer. Prüfe dort, ob das Babyphone wieder **Aktiv** zeigt.
+
+### 🐛 Behoben
+- **Babyphone zeigt „Aktiv“ nur noch, wenn es wirklich hört:** Ist das Mikrofon stumm, das Erkennungsmodell ausgefallen oder das Gerät zu langsam, steht dort jetzt **Pausiert** mit dem Grund. Die Elterngeräte bekommen eine Ausfallwarnung. Ist das Gerät wieder schnell genug, geht es von selbst weiter. Beim Start zeigen die Elterngeräte deshalb kurz „Pausiert“.
+- **Babyphone, Ausfallwarnung:** Sie geht nicht mehr verloren, wenn die Integration gerade neu lädt oder der Speicher kurz nicht lesbar ist.
+- **Babyphone, Akku und Raumklima:** Scheitert eine Warnung beim Versand, wird sie wiederholt. Sie nennt immer den aktuellen Wert.
+- **Babyphone, Kamera und Mikrofon:** Das Gerät im Kinderzimmer nimmt jetzt die Geräte aus den Einstellungen und merkt sich eine Kamera, die du in der Vorschau wählst. Fehlt sie später, wechselst du mit einem Knopf zurück.
+- **QR-Klingel:** Beim Annehmen werden die gewählte Kamera und das gewählte Mikrofon benutzt.
+- **Nachtlicht:** Neuladen während eines Lampenbefehls und beschädigte Lampendaten stören das Babyphone nicht mehr.
+- **Anrufverlauf:** Nutzen mehrere Personen denselben Browser, sieht jede nur noch ihre eigenen Anrufe. Die lokale Liste im Browser beginnt dadurch einmal leer. Der Verlauf in Home Assistant bleibt erhalten.
+- **Telefonbuch:** ChatAssistant schickt die Zugangsdaten für CardDAV nur noch an die eingetragene Adresse. Leitet eine Adresse mit `http://` auf `https://` um, trage bitte die `https://`-Adresse ein. Entfernst du das letzte Telefonbuch, werden auch die gespeicherten Kontakte gelöscht.
+- **Verbundene Häuser:** Neue Adressen außerhalb des Heimnetzes brauchen `https://`. Bestehende Adressen und Tailscale funktionieren weiter.
+- **Festnetz:** Antwortet die Telefon-App nicht, bleibt die Anmeldung nicht mehr hängen. Ausfall und Rückkehr stehen je einmal im Protokoll.
+- **Neu laden der Integration:** Klingelnde Anrufe enden danach pünktlich, **Nicht stören** und die Ruhezeit laufen zur richtigen Zeit ab, und gerade markierte Nachrichten bleiben markiert.
+- **Geplante Nachrichten:** Eine Nachricht, die gerade verschickt wird, lässt sich nicht mehr scheinbar ändern oder ein zweites Mal senden.
+- **Konferenz mit Freunden:** Eine verspätete Einladung gilt nicht mehr für die nächste Konferenz im selben Raum.
+
+---
+
 ## [1.1.0-rc.13] - 2026-12-26
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
