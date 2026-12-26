@@ -728,4 +728,3 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Fix** | Baby monitor (sender): use the camera and microphone chosen in the settings and remember a switch made in the preview. Until now it always starts with the default devices of the browser (Jan 12/26) | Card | 🔎 In review |
 | **P2 – Fix** | QR doorbell: answer a visitor with the chosen camera and microphone. Chrome always took the default devices (12/26) | Card | 🔧 In review |
 | **P1 – Fix** | The local call history belongs to the signed-in account when several accounts use one browser (12/26) | Card | 🔧 In review |
-| **P1 – Fix** | Baby monitor (sender): showed "Active" although the microphone stayed silent or the detection model had failed without a volume alarm to replace it (12/26) | Card | 🔧 In review |
