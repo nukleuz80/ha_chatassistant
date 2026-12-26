@@ -155,6 +155,8 @@ class Nursery:
         self.timers: dict[str, LampTimer] = {}
         # One command at a time, so a late step never undoes a tap.
         self.locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+        # Counts unloads: a command that began before one belongs to nobody.
+        self._epoch = 0
 
     @property
     def hass(self) -> HomeAssistant:
@@ -359,6 +361,7 @@ class Nursery:
         ):
             return False
         owner = sender.connection.user.id
+        epoch = self._epoch
         async with self.locks[light]:
             state = self.hass.states.get(light)
             if not state or state.state not in (STATE_ON, STATE_OFF):
@@ -372,6 +375,10 @@ class Nursery:
                 if not await self._switch(light, on, owner, data):
                     return False
                 level = brightness * 255 / 100
+            if epoch != self._epoch:
+                # Unloaded while the lamp answered: no timer, and no checkpoint
+                # of a monitor list that is empty until the restore.
+                return False
             self._drop(light)
             if on and minutes:
                 now = time()
@@ -554,8 +561,17 @@ class Nursery:
             for light, timer in self.timers.items()
         }
 
-    def restore(self, saved: dict[str, Any]) -> None:
-        for light, data in SAVED_LAMPS(saved).items():
+    def restore(self, saved: object) -> None:
+        if not isinstance(saved, dict):
+            _LOGGER.warning("Skipping saved night lights (%s)", type(saved).__name__)
+            return
+        for light, entry in saved.items():
+            # A damaged lamp costs that lamp, never the monitors restored after it.
+            try:
+                data = SAVED_LAMPS({light: entry})[light]
+            except vol.Invalid as err:
+                _LOGGER.warning("Skipping saved night light (%s)", type(err).__name__)
+                continue
             # No timer is longer than an hour, unless the clock was wrong. An
             # overdue one keeps its time, or every restart would extend the wait.
             until = min(data["until"], time() + 3600)
@@ -565,6 +581,7 @@ class Nursery:
             self._refresh(light)
 
     def unload(self) -> None:
+        self._epoch += 1
         for timer in self.timers.values():
             timer.cancel()
         self.timers.clear()

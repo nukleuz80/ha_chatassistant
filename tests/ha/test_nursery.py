@@ -822,3 +822,66 @@ async def test_lamp_rights(home: Home, hass_ws_client: Any) -> None:
     assert "lamp" in (await rooms(cam))[-1]
     assert not home.calls
     assert await command(cam, "stop", token=token)
+
+
+async def test_lamp_answers_after_unload(home: Home, hass_ws_client: Any) -> None:
+    """A lamp that answers after a reload must not change what was saved."""
+    hass = home.hass
+    cam, mum, _ = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "mum", "dad")
+    ]
+    args = await home.start(cam)
+    assert await command(mum, "watch", **args)
+    assert await command(cam, "room", token=args["token"], room=ROOM)
+    monitors = home.monitors
+    answer = asyncio.Event()
+
+    async def slow(call: ServiceCall) -> None:
+        home.calls.append(call)
+        await answer.wait()
+        lamp(hass, "on")
+
+    hass.services.async_register("light", "turn_on", slow)
+    switching = asyncio.create_task(command(mum, "lamp", **args, on=True, minutes=15))
+    async with asyncio.timeout(5):
+        while not home.calls:
+            await asyncio.sleep(0.01)
+    assert await hass.config_entries.async_unload(home.entry.entry_id)
+    answer.set()
+    await switching
+    await home.settle()
+    assert not monitors.nursery.timers
+    saved = await monitors.recovery.async_load()
+    assert "cam" in saved["sessions"]
+    assert await hass.config_entries.async_setup(home.entry.entry_id)
+    await hass.async_block_till_done()
+    assert "cam" in home.monitors.sessions
+
+
+@pytest.mark.parametrize(
+    "lamps",
+    [
+        {LAMP: {"until": "soon", "owner": "x", "minutes": 15}},
+        {LAMP: None, "light.other": {"until": 1.0, "owner": "x", "minutes": 1}},
+        ["not", "a", "mapping"],
+    ],
+)
+async def test_lamp_damaged(home: Home, hass_ws_client: Any, lamps: Any) -> None:
+    """Damaged lamp data costs that lamp, not the monitors or their deadlines."""
+    hass = home.hass
+    cam, mum, _ = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "mum", "dad")
+    ]
+    args = await home.start(cam)
+    assert await command(mum, "watch", **args)
+    monitors = home.monitors
+    assert await hass.config_entries.async_unload(home.entry.entry_id)
+    saved = await monitors.recovery.async_load()
+    await monitors.recovery.async_save({**saved, "lamps": lamps})
+    assert await hass.config_entries.async_setup(home.entry.entry_id)
+    await hass.async_block_till_done()
+    assert "cam" in home.monitors.sessions
+    assert home.monitors._at_started is not None
+    assert LAMP not in home.monitors.nursery.timers
+    if isinstance(lamps, dict) and "light.other" in lamps:
+        assert "light.other" in home.monitors.nursery.timers
