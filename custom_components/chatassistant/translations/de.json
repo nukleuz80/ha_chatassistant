@@ -2246,6 +2246,9 @@
     },
     "own_station_only": {
       "message": "Ein Administrator hat diesen Benutzer eingeschränkt. Er kann nur seine eigenen Geräte steuern."
+    },
+    "babyphone_unavailable": {
+      "message": "Das Babyphone konnte seine gespeicherten Einstellungen nicht lesen. Bitte gleich noch einmal versuchen."
     }
   },
   "services": {

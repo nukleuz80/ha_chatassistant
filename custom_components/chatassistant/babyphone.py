@@ -36,7 +36,7 @@ from homeassistant.core import (
     HomeAssistant,
     callback,
 )
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
@@ -808,6 +808,9 @@ class Babyphones:
         )
         self._restored = asyncio.Event()
         self._restored.set()
+        # The saved sessions could not be read: nothing may overwrite them.
+        self._unread = False
+        self._reading = asyncio.Lock()
         self._at_started: Callable[[], None] | None = None
         # Given up, but the same tab and account may still continue them.
         self._lapsed: dict[str, Monitor] = {}
@@ -833,7 +836,13 @@ class Babyphones:
         """Load preferences even before the station directory is available."""
         async with self._receiver_lock:
             if not self._loaded:
-                data = await self.receivers.async_load() or {}
+                try:
+                    data = await self.receivers.async_load() or {}
+                except Exception as err:
+                    raise HomeAssistantError(
+                        translation_domain=DOMAIN,
+                        translation_key="babyphone_unavailable",
+                    ) from err
                 self._accounts = data.get("accounts", {}) | self._accounts
                 self._choices = data.get("choices", {})
                 self._phone_choices = data.get("phones", {})
@@ -857,6 +866,11 @@ class Babyphones:
                 await self._save_receivers()
 
     async def _save_receivers(self) -> None:
+        # Never replace stored accounts and choices that could not be read.
+        if not self._loaded:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="babyphone_unavailable"
+            )
         await self.receivers.async_save(
             {
                 "accounts": self._accounts,
@@ -1209,6 +1223,8 @@ class Babyphones:
         self._write()
 
     def _write(self) -> None:
+        if self._unread:
+            return
         snapshot, lamps = self._saved
         failures = dict(self._failed)
         self.recovery.async_delay_save(
@@ -1243,14 +1259,43 @@ class Babyphones:
             _LOGGER.warning(
                 "Baby monitor statistics unavailable (%s)", type(err).__name__
             )
+        # Each store on its own: missing choices must not cost the sessions.
         try:
             await self._load_choices()
+        except Exception as err:  # noqa: BLE001 - retried on the next use
+            _LOGGER.warning(
+                "Baby monitor receivers unavailable (%s)", type(err).__name__
+            )
+        try:
             if self._pushes:
                 await asyncio.wait(self._pushes, timeout=RESTORE_TIMEOUT / 2)
-            self._restore_sessions(await self.recovery.async_load() or {})
+            await self._read_sessions()
         except Exception as err:  # noqa: BLE001 - keep both command paths usable
             _LOGGER.warning("Baby monitor recovery failed (%s)", type(err).__name__)
         self._restored.set()
+
+    async def _read_sessions(self) -> None:
+        try:
+            saved = await self.recovery.async_load() or {}
+        except Exception:
+            self._unread = True
+            raise
+        self._unread = False
+        self._restore_sessions(saved)
+
+    async def _read_again(self) -> None:
+        """An unknown session would make the card forget its token: fail instead."""
+        async with self._reading:
+            if not self._unread:
+                return
+            try:
+                await self._read_sessions()
+            except Exception as err:  # noqa: BLE001 - only reported as unavailable
+                _LOGGER.warning("Baby monitor recovery failed (%s)", type(err).__name__)
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="babyphone_unavailable",
+                ) from None
 
     def _restore_sessions(self, saved: dict[str, Any]) -> None:
         self._failed = vol.Schema({str: str})(saved.get("failed", {}))
@@ -2579,6 +2624,8 @@ class Babyphones:
             await self._ready()
             if self.manager.get_station(sender) is not station:
                 return False
+        if self._unread:
+            await self._read_again()
         view = msg.get("view")
         if action == "start" or (action == "list" and view):
             station = self.manager.get_station(sender)

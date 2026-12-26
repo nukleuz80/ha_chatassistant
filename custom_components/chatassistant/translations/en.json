@@ -2246,6 +2246,9 @@
     },
     "own_station_only": {
       "message": "An administrator has restricted this user. Only the user's own devices can be controlled."
+    },
+    "babyphone_unavailable": {
+      "message": "The baby monitor could not read its saved settings. Please try again shortly."
     }
   },
   "services": {
