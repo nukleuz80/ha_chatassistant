@@ -6194,7 +6194,7 @@ class ChatOverlay {
       const run = (item) => (item.isMe ? 'me' : `${item.platform || ''} ${item.senderName}`);
       const next = this._messages[index + 1];
       const text = m.text ? caChatDisplayText(m) : '';
-      const long = caMsgIsLong(text.replace(/\s+/g, ' ')); // this bubble shows no line breaks
+      const long = caMsgIsLong(text);
       const open = this._expanded.has(m.key);
       return `
         <div class="chat-bubble ${m.isMe ? 'outgoing' : 'incoming'}${hasMenu ? ' can-react' : ''}${next && run(next) === run(m) ? '' : ' tail'}" data-key="${m.key}"${m.mid ? ` data-mid="${this._escape(m.mid)}"` : ''}>
@@ -22140,7 +22140,7 @@ class ChatAssistantCard extends HTMLElement {
           .chat-menu-acts button.danger { color: var(--ca-amber-text); }
           .chat-menu-acts ha-icon { --mdc-icon-size: 20px; opacity: .85; }
           .chat-bubble { -webkit-touch-callout: none; }
-          .chat-bubble .chat-text { -webkit-user-select: text; user-select: text; }
+          .chat-bubble .chat-text { white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
           .chat-bubble.flash { animation: ca-flash 1.2s ease; }
           @keyframes ca-flash { 0%, 100% { box-shadow: none; } 30% { box-shadow: 0 0 0 3px var(--ca-primary, #3b82f6); } }
           .chat-quote {
@@ -29203,8 +29203,11 @@ class ChatAssistantMessenger extends HTMLElement {
             if (!m.out || m.read || m.module !== event.module) continue;
             if (ids ? ids.includes(String(m.id)) : m.id <= event.max_id) {
               m.read = true;
-              const meta = this.shadowRoot.querySelector(`.msg[data-id="${CSS.escape(String(m.id))}"] .meta`);
-              if (meta) meta.innerHTML = `${caEscape(caMsgTime(m.ts, false))} <span class="read">✓✓</span>`;
+              const ticks = this.shadowRoot.querySelector(`.msg[data-id="${CSS.escape(String(m.id))}"] .meta .ticks`);
+              if (ticks) {
+                ticks.classList.add('read');
+                ticks.textContent = '✓✓';
+              }
             }
           }
         }
@@ -34902,7 +34905,7 @@ class ChatAssistantMessenger extends HTMLElement {
         </div>` : '';
     const long = text && !m.deleted && caMsgIsLong(text);
     const forward = (m.media === 'photo' && !m.view_once || m.link || caMsgFirstHttpUrl(m.text)) && this._canForward(m);
-    const ticks = m.out ? (m.read ? ' <span class="read">✓✓</span>' : ' ✓') : '';
+    const ticks = m.out ? ` <span class="ticks${m.read ? ' read' : ''}">${m.read ? '✓✓' : '✓'}</span>` : '';
     return `
         <div class="msg ${m.out ? 'out' : ''}${m.deleted ? ' deleted' : ''}${sticker ? ' sticker-message' : ''}${m.mentioned_me && !m.deleted ? ' mentioned-me' : ''}${forward ? ' forwardable' : ''}" data-id="${caEscape(String(m.id))}" data-run="${m.out ? 'out' : `in ${caEscape(String(m.sender || ''))}`}"${group}${m.deleted ? ' tabindex="-1"' : this._canReact(m) || this._canEdit(m) || this._canDelete(m) || this._canForward(m) || this._canStar(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
           ${showSender && !m.out && m.sender ? `<div class="sender" style="color:color-mix(in srgb, ${caMsgAvatarColor(m.sender)} 70%, var(--primary-text-color))">${caEscape(m.sender)}</div>` : ''}
