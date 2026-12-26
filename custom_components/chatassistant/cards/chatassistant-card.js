@@ -10350,12 +10350,12 @@ class CaCryMonitor {
         // The parent's voice from the speaker is no alarm.
         if (now < this.session.talking) return this.profiles.reset();
         if (context.state !== 'running') return this.profiles.reset();
-        if (this.skipped > 1 || now - this.sentAt > 1100) {
-          // One late answer is normal. A model that is always late hears nothing.
-          this.late = (this.late ?? 0) + 1;
-          return this.late < 5 ? this.profiles.reset() : fallback();
-        }
-        this.late = 0;
+        // A few late answers are normal. But each one starts the measurement
+        // again, so with too many of them no sound ever lasts long enough.
+        const late = this.skipped > 1 || now - this.sentAt > 1100;
+        this.late = [...(this.late ?? []), late].slice(-10);
+        if (this.late.filter(Boolean).length > 3) return fallback();
+        if (late) return this.profiles.reset();
         this.session.heard?.(this.sentAt - 1000);
         if (this.useBaby) this.buffer.add(data.embedding, this.sentAt);
         const reports = this.profiles.classify(data, now);
@@ -13668,6 +13668,8 @@ class CaBabyphone {
       // The start of an analysed piece of sound, none while the parent talks.
       session.heard = from => {
         alive = performance.now();
+        // The time to start begins again after the parent talked.
+        if (from === undefined && since !== null) since = alive;
         if (proven || from === undefined || since === null || from < since || muted()) return;
         proven = true;
         updateStatus();
@@ -13722,20 +13724,28 @@ class CaBabyphone {
         info.textContent = caT('Geräuscherkennung nicht verfügbar.');
         if (!detect.includes('baby')) return;
         info.textContent += ' ' + caT('Nur Babyphone-Lautstärkealarm aktiv.');
+        // Readings with gaps never reach the minimum duration. So they count
+        // only after that time, at most 5 s to stay below the outage message.
+        const enough = Math.min(detector.duration, 5000);
+        let steady = null;
         session.timer = setInterval(() => {
-          if (ctx.state !== 'running') return;
+          if (ctx.state !== 'running') {
+            steady = detector.since = null;
+            return;
+          }
           analyser.getFloatTimeDomainData(samples);
           const now = performance.now();
-          const slow = now - detector.last > CaNoiseDetector.maxGap;
+          if (!(now - detector.last <= CaNoiseDetector.maxGap)) steady = null;
           if (now < session.talking) {
-            detector.since = null;
+            steady = detector.since = null;
             session.heard();
             return session.meter(detector.rms(samples));
           }
           const heard = detector.sample(samples, now);
           session.meter(detector.rms(samples));
           session.quiet(detector.rms(samples));
-          if (!slow) session.heard(now);
+          steady ??= now;
+          if (now - steady >= enough) session.heard(now - enough);
           session.check.window(now - 100, key => key === 'level' ? detector.loud(samples) : undefined, 3);
           if (heard) hear({ trigger: 'level' }, detector.rms(samples), () => { detector.next = 0; });
         }, 100);
@@ -14138,7 +14148,8 @@ class CaBabyphone {
     s.voiceOut = null;
     s.talking = performance.now() + 1000 * quiet;
     s.saver?.music.talk?.(false);
-    s.panel.querySelector('[data-talking]').textContent = '';
+    // The detection stays paused until the room is quiet again.
+    s.talkTimer = setTimeout(() => { s.panel.querySelector('[data-talking]').textContent = ''; }, 1000 * quiet);
   }
 
   resetViewer(s) {

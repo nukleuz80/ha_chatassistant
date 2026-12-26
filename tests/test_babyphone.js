@@ -1016,6 +1016,18 @@ async function sendingMonitor(settings, { muted = false, worklet = true } = {}) 
       time += answer;
       worker.onmessage({ data: { score } });
     },
+    // Half a second of real time each, the model answers after its own delay.
+    listen(seconds, delays, value = 0.5) {
+      let sent = 0, due = Infinity;
+      for (let t = 100; t <= seconds * 1000 && !session.cry.closed; t += 100) {
+        time += 100;
+        if (t >= due) { due = Infinity; worker.onmessage({ data: { score: 0.99, scores: { 70: 0.99 } } }); }
+        if (!(t % 1000)) for (const [fn, every] of [...intervals]) if (every === 1000) fn();
+        if (t % 500 || session.cry.closed) continue;
+        session.cry.pcm.port.onmessage({ data: Float32Array.of(value) });
+        if (due === Infinity && session.cry.busy) due = t + delays[sent++ % delays.length];
+      }
+    },
     // The browser runs its timers every ms, slower in a background tab.
     pass(seconds, ms = 100, loudness = 0.01) {
       volume = loudness;
@@ -1139,7 +1151,7 @@ test('a failed model pauses the detection unless the baby volume alarm takes ove
   const baby = await sendingMonitor({ detect: ['baby', 'dog'] });
   baby.session.cry.fallback();
   assert.equal(baby.pill(), 'Startet …');
-  baby.pass(1);
+  baby.pass(1.2);
   assert.deepEqual(baby.states, [true, false]);
   assert.equal(baby.pill(), 'Aktiv');
   assert.match(baby.fields['[data-info]'].textContent, /Lautstärkealarm/);
@@ -1171,7 +1183,7 @@ test('a model that stays too slow hands over to the volume alarm or counts as fa
   baby.model();
   baby.hear();
   // Single late answers are normal.
-  for (let i = 0; i < 8; i++) baby.hear(0.5, i % 2 ? 100 : 1200, 0.9);
+  for (let i = 0; i < 8; i++) baby.hear(0.5, i % 4 ? 100 : 1200, 0.9);
   assert.equal(baby.session.cry.closed, undefined);
   for (let i = 0; i < 6; i++) baby.hear(0.5, 1200, 0.9);
   assert.equal(baby.session.cry.closed, true);
@@ -1212,6 +1224,76 @@ test('missing sound windows end the active state, talking does not', async () =>
   for (let i = 0; i < 15; i++) { hear(); pass(1, 1000); }
   assert.equal(pill(), 'Aktiv');
   monitor.close();
+});
+
+test('the volume alarm counts as active only once its readings can raise an alarm', async () => {
+  for (const ticks of [[2], [1, 2]]) {
+    const slow = await sendingMonitor({ duration: 2 }, { worklet: false });
+    for (let i = 0; i < 60; i++) slow.pass(ticks[i % ticks.length], ticks[i % ticks.length] * 1000, 0.5);
+    assert.equal(slow.noises.length, 0);
+    assert.deepEqual(slow.states, [true], 'no all-clear, ticks ' + ticks);
+    assert.equal(slow.pill(), 'Pausiert');
+    slow.pass(3);
+    assert.deepEqual(slow.states, [true, false]);
+    slow.monitor.close();
+  }
+
+  // A long minimum duration must not look like an outage at the start.
+  const long = await sendingMonitor({ duration: 30 }, { worklet: false });
+  long.pass(4);
+  assert.deepEqual(long.states, [true]);
+  long.pass(2);
+  assert.deepEqual(long.states, [true, false]);
+  long.monitor.close();
+});
+
+test('changing answer times of the model do not hide a lasting noise', async () => {
+  for (const delays of [[100, 1200], [100, 100, 1200]]) {
+    const dog = await sendingMonitor({ duration: 2, detect: ['dog'], cry_prefilter: 60 });
+    dog.model();
+    dog.listen(45, delays);
+    assert.ok(dog.noises.length || dog.pill() === 'Pausiert', 'silent and active, delays ' + delays);
+    dog.monitor.close();
+  }
+  const fast = await sendingMonitor({ duration: 2, detect: ['dog'], cry_prefilter: 60 });
+  fast.model();
+  fast.listen(45, [100]);
+  assert.ok(fast.noises.length);
+  // Three late answers in a row, for example while the device is busy.
+  fast.listen(6, [1200, 1200, 1200, 100, 100, 100, 100, 100, 100, 100]);
+  assert.equal(fast.session.cry.closed, undefined);
+  fast.monitor.close();
+});
+
+test('an interrupted audio clock does not count as loud', async () => {
+  const { monitor, context, noises, pass } = await sendingMonitor({ duration: 2 }, { worklet: false });
+  pass(1.1, 100, 0.5);
+  context.state = 'interrupted';
+  context.onstatechange();
+  pass(1, 100, 0);
+  context.state = 'running';
+  context.onstatechange();
+  pass(1.5, 100, 0.5);
+  assert.equal(noises.length, 0);
+  pass(1, 100, 0.5);
+  assert.equal(noises.length, 1);
+  monitor.close();
+});
+
+test('talking before the first analysis is no failed model', async () => {
+  for (const worklet of [true, false]) {
+    const { monitor, session, states, pill, model, listen, pass } = await sendingMonitor({}, { worklet });
+    if (worklet) model();
+    const sound = seconds => (worklet ? listen(seconds, [100], 0.0001) : pass(seconds));
+    session.talking = Infinity;
+    sound(40);
+    assert.equal(pill(), 'Startet …');
+    session.talking = 0;
+    sound(3);
+    assert.equal(pill(), 'Aktiv');
+    assert.deepEqual(states, [true, false]);
+    monitor.close();
+  }
 });
 
 test('complete digital silence only shows a hint', async () => {
@@ -3467,6 +3549,10 @@ test('detection rests only during a turn, forgets that sound and then hears cryi
   assert.deepEqual([...ducks], [true, false]);
   now = 6900; loud();
   assert.equal(posted.length, 1, 'two more seconds');
+  assert.match(text.textContent, /kurz pausiert/);
+  assert.equal(timers.at(-1)[1], 2000);
+  timers.at(-1)[0]();
+  assert.equal(text.textContent, '');
   now = 7100; loud();
   assert.equal(posted.length, 2);
   // Without any word from Home Assistant it still ends by itself.
