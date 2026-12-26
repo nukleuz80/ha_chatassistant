@@ -11,7 +11,7 @@ is pruned after the configured number of days.
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 import logging
 from math import isfinite
@@ -69,6 +69,18 @@ def _participant(station: StationInfo | None, station_id: str, now: float) -> di
         "left": None,
         "answered": False,
     }
+
+
+def _owns_participant(
+    participant: Mapping[str, object], user_id: str | None, station_id: str | None
+) -> bool:
+    """A reused station ID must never override a known account mismatch."""
+    if participant.get("remote"):
+        return False
+    owner = participant.get("user_id")
+    if user_id and owner:
+        return owner == user_id
+    return bool(station_id and participant.get("id") == station_id)
 
 
 def _valid_record(record: Any) -> bool:
@@ -175,11 +187,9 @@ class CallLog:
         for idx, record in enumerate(self._records):
             if record.get("id") != record_id:
                 continue
-            parts = [p for p in record.get("participants") or [] if not p.get("remote")]
             owns = any(
-                (user_id and p.get("user_id") == user_id)
-                or (station_id and p.get("id") == station_id)
-                for p in parts
+                _owns_participant(p, user_id, station_id)
+                for p in record.get("participants") or []
             )
             if not owns:
                 return False
@@ -406,8 +416,7 @@ class CallLog:
                 break
             # Landline and door belong to the household: everyone sees them
             if everything or record.get("kind") in ("phone", "door_sign") or any(
-                not p.get("remote")
-                and ((station_id and p["id"] == station_id) or (user_id and p.get("user_id") == user_id))
+                _owns_participant(p, user_id, station_id)
                 for p in record["participants"]
             ):
                 out.append(record)
