@@ -22,6 +22,7 @@ from homeassistant.components.http.const import KEY_HASS_USER
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import section
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.http import current_request
 from homeassistant.helpers.selector import (
     EntitySelector,
@@ -48,6 +49,7 @@ from .const import (
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
     CONF_CHILD_MESSENGER,
+    CONF_DOORBELL_CAMERA_ENTITY,
     CONF_GLOBAL_REACHABILITY,
     CONF_MATRIX_HOMESERVER,
     CONF_MATRIX_USER,
@@ -109,6 +111,7 @@ from .const import (
     REMOTE_PROVIDER_TAILSCALE,
 )
 from .dashboard_setup import async_add_card, async_list_dashboards, async_list_views
+from .door_flow import valid_url
 from .doorbell import discovery_candidates, migrate_legacy_doorbell
 from .family_alerts import ALERTS, shared_friend
 from .messenger.base import MessengerError
@@ -164,6 +167,7 @@ from .config_flow_steps import (
     _transcript_agent_choices,
     signal_number_field,
 )
+from .config_flow_steps.calls import _door_choices
 from .texts import preset
 
 __all__ = [
@@ -774,6 +778,52 @@ def _flat_options(options: Mapping[str, Any]) -> dict[str, Any]:
     return flat
 
 
+def _doorbell_form(
+    schema: vol.Schema,
+    *,
+    collapsed: bool,
+    show_trigger: bool,
+    voices: dict[str, str],
+    saved: str,
+    none: str,
+) -> vol.Schema:
+    """Keep the editor's flat field names and values inside a UI-only section."""
+    basic = ("trigger_entity", "dialog_mode", "dialog_pipeline", "dialog_targets")
+    fields = dict(schema.schema)
+    fields.pop("dialog_pipeline", None)
+    if len(voices) > 1 or (saved and saved not in voices):
+        fields[vol.Optional("dialog_pipeline", default=saved)] = _door_choices(
+            {"": none, **voices}, saved
+        )
+    visible = {}
+    advanced = {}
+    for key, validator in fields.items():
+        name = str(key)
+        if name in basic and (name != "trigger_entity" or show_trigger):
+            visible[key] = validator
+        else:
+            advanced[key] = validator
+
+    # First-time setup needs the connection before the optional tuning fields.
+    connection = {"dialog_url": 0, "dialog_serial": 1}
+    child = vol.Schema(
+        dict(sorted(advanced.items(), key=lambda item: connection.get(str(item[0]), 2)))
+    )
+    # A closed section also needs the editor's suggested image and scripts.
+    defaults = child(
+        {
+            str(key): key.description["suggested_value"]
+            for key in advanced
+            if key.description and key.description.get("suggested_value")
+        }
+    )
+    ordered = dict(sorted(visible.items(), key=lambda item: basic.index(str(item[0]))))
+    ordered[vol.Required("advanced", default=defaults.copy)] = section(
+        child, {"collapsed": collapsed}
+    )
+    return vol.Schema(ordered)
+
+
 def _with_back(
     step_id: str, schema: vol.Schema, options: Mapping[str, Any]
 ) -> vol.Schema:
@@ -880,7 +930,7 @@ class ChatAssistantOptionsFlow(
         if kwargs.get("errors"):
             # A corrected submission may choose a different navigation action.
             self._back = False
-        if step_id and data_schema is not None:
+        if step_id and step_id != "doorbell_edit" and data_schema is not None:
             data_schema = _with_back(step_id, data_schema, self.config_entry.options)
         return super().async_show_form(
             step_id=step_id, data_schema=data_schema, **kwargs
@@ -1152,6 +1202,115 @@ class ChatAssistantOptionsFlow(
     ) -> ConfigFlowResult:
         """Show the notifications menu."""
         return self._menu("notifications")
+
+    async def async_step_doorbell(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Skip the add-or-edit question for the first doorbell."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        if user_input is None and not migrate_legacy_doorbell(current):
+            user_input = {"profile_action": "add"}
+        return await super().async_step_doorbell(user_input)
+
+    async def async_step_doorbell_camera(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Use the only camera directly, retaining discovery and manual overrides."""
+        if user_input is None:
+            cameras = set(self._doorbell_suggestions).union(
+                self.hass.states.async_entity_ids("camera")
+            )
+            if len(cameras) == 1:
+                user_input = {CONF_DOORBELL_CAMERA_ENTITY: cameras.pop()}
+        return await super().async_step_doorbell_camera(user_input)
+
+    _door_voice: str = ""
+
+    async def async_step_doorbell_edit(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Offer one voice choice and reuse the existing profile editor and checks."""
+        profile = self._doorbell_profile or {}
+        camera_id = profile.get("live", {}).get("camera_entity", "")
+        suggestion = self._doorbell_suggestions.get(camera_id)
+        if user_input is None and suggestion:
+            camera = er.async_get(self.hass).async_get(camera_id)
+            if camera and camera.platform == "eufy_security" and camera.device_id:
+                device = dr.async_get(self.hass).async_get(camera.device_id)
+                if device and device.serial_number:
+                    profile.setdefault("assistant", {}).setdefault(
+                        "serial", device.serial_number
+                    )
+        trigger = profile.get("trigger", {})
+        show_trigger = (
+            not suggestion.get("trigger_certain")
+            if suggestion
+            else not trigger.get("entity_id") and trigger.get("kind") != "card"
+        )
+        saved = profile.get("assistant", {}).get("pipeline", "")
+        voices = {}
+        if "assist_pipeline" in self.hass.config.components:
+            from homeassistant.components.assist_pipeline import async_get_pipelines
+
+            voices = {
+                p.id: p.name
+                for p in async_get_pipelines(self.hass)
+                if p.stt_engine and p.tts_engine and p.stt_language and p.tts_language
+            }
+        if user_input is not None:
+            user_input.update(user_input.pop("advanced"))
+            if user_input["dialog_mode"] == "autonomous" and user_input["enabled"]:
+                # Bind to the choice shown, even if discovery changed meanwhile.
+                selected = self._door_voice or user_input.get("dialog_pipeline")
+                user_input["dialog_pipeline"] = selected if selected in voices else ""
+            button = user_input.get("trigger_entity")
+            if (
+                button
+                and button != trigger.get("entity_id")
+                and user_input["trigger_kind"] != "card"
+            ):
+                user_input["trigger_kind"] = button.partition(".")[0]
+        result = await super().async_step_doorbell_edit(user_input)
+        if result.get("step_id") != "doorbell_edit":
+            return result
+
+        labels = await self._door_labels()
+        schema = result["data_schema"]
+        assert schema is not None
+        errors = result.get("errors") or {}
+        self._door_voice = ""
+        voice = ""
+        if len(voices) == 1 and (not saved or saved in voices):
+            self._door_voice, name = next(iter(voices.items()))
+            voice = f"{labels['voice']} {name}"
+        elif not voices:
+            voice = labels["no_voice"]
+        if errors.get("base") == "dialog_invalid" and user_input:
+            if not valid_url({"url": user_input["dialog_url"].strip()}):
+                errors["base"] = "door_address"
+            elif not user_input["dialog_serial"].strip():
+                errors["base"] = "door_serial"
+            else:
+                errors["base"] = "door_voice" if voices else "door_no_voice"
+                if self._door_voice:
+                    errors["base"] = "door_voice_changed"
+        result["description_placeholders"] = {
+            "name": str(profile.get("name", "")),
+            "voice": voice,
+            "alerts": "" if "dialog_targets" in schema.schema else labels["no_alerts"],
+        }
+        schema = _doorbell_form(
+            schema,
+            collapsed=not errors,
+            show_trigger=show_trigger,
+            voices=voices,
+            saved=saved,
+            none=labels["select_voice"],
+        )
+        result["data_schema"] = _with_back(
+            "doorbell_edit", schema, self.config_entry.options
+        )
+        return result
 
     async def async_step_doors(
         self, user_input: dict[str, Any] | None = None

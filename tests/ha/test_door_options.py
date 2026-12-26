@@ -20,7 +20,7 @@ from custom_components.chatassistant.doorbell import VISIT_TYPES
 from homeassistant import components
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.data_entry_flow import FlowManagerIndexView
 from homeassistant.helpers.storage import Store
 
@@ -60,8 +60,16 @@ async def test_door_texts(hass: HomeAssistant, filename: str) -> None:
         hass.config_entries.options.async_abort(form["flow_id"])
     for key in ("dialog_mode", "door_expect", "door_action", "door_route"):
         assert all(catalog["selector"][key]["options"].values())
-    assert "Ollama" in steps["door_assistant"]["description"]
-    assert "FFmpeg" in steps["doorbell_edit"]["data_description"]["dialog_mode"]
+    classic = steps["door_assistant"]
+    assert "Ollama" in classic["sections"]["advanced"]["description"]
+    editor = steps["doorbell_edit"]
+    advanced = editor["sections"]["advanced"]
+    assert "FFmpeg" in advanced["data_description"]["dialog_url"]
+    assert "FFmpeg" not in editor["data_description"]["dialog_mode"]
+    assert (
+        not {"dialog_replies_de", "dialog_flow", "dialog_faces"} & editor["data"].keys()
+    )
+    assert {"dialog_targets", "dialog_pipeline"} <= editor["data"].keys()
 
 
 async def test_classic_migration(
@@ -393,3 +401,129 @@ async def test_profile_preserves_offline_options(hass: HomeAssistant) -> None:
     assert {**previous, "mode": "off"}.items() <= entry.options["doorbell_profiles"][0][
         "assistant"
     ].items()
+
+
+async def test_first_door_setup(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One camera, no voice, then multiple voices and a deliberate opt-in."""
+    entry = _add_entry(hass)
+    hass.states.async_set("camera.demo", "idle", {"friendly_name": "Demo"})
+    submit = hass.config_entries.options.async_configure
+    page = await _open_step(hass, entry.entry_id, "doorbell")
+    schema = page["data_schema"]
+    assert set(schema.schema) == {"dialog_mode", "advanced", "trigger_entity", "back"}
+    assert schema({})["dialog_mode"] == "off"
+    assert page["description_placeholders"]["voice"]
+    assert page["description_placeholders"]["alerts"]
+    view = FlowManagerIndexView(hass.config_entries.options)
+    json.dumps(view._prepare_result_json(page)["data_schema"])
+    values = {
+        "trigger_entity": "event.demo",
+        "dialog_mode": "autonomous",
+        "advanced": {"dialog_url": "ws://example.invalid"},
+    }
+    flow_id = page["flow_id"]
+    assert (await submit(flow_id, values))["errors"] == {"base": "door_serial"}
+    values["advanced"]["dialog_serial"] = "demo"
+    assert (await submit(flow_id, values))["errors"] == {"base": "door_no_voice"}
+    hass.config.components.add("assist_pipeline")
+    pipelines = [PIPELINE, SimpleNamespace(**{**vars(PIPELINE), "id": "second"})]
+    monkeypatch.setitem(
+        sys.modules,
+        "homeassistant.components.assist_pipeline",
+        SimpleNamespace(async_get_pipelines=lambda _: pipelines),
+    )
+    choices = await submit(flow_id, values)
+    assert choices["errors"] == {"base": "door_voice"}
+    assert "dialog_pipeline" in choices["data_schema"].schema
+    assert not entry.options
+    await submit(flow_id, {**values, "dialog_pipeline": "second"})
+    profile = entry.options["doorbell_profiles"][0]
+    assert profile["assistant"]["pipeline"] == "second"
+    assert profile["trigger"]["kind"] == "event"
+    assert profile["assistant"]["targets"] == []
+    assert profile["live"]["camera_entity"] == "camera.demo"
+    hass.config.components.remove("assist_pipeline")
+
+
+async def test_door_voice_disappears(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Never silently substitute a different voice when a form is open."""
+    entry = _add_entry(hass, doorbell_profiles=[{**PROFILE, "assistant": {}}])
+    hass.config.components.add("assist_pipeline")
+    pipelines = [PIPELINE]
+    monkeypatch.setitem(
+        sys.modules,
+        "homeassistant.components.assist_pipeline",
+        SimpleNamespace(async_get_pipelines=lambda _: pipelines),
+    )
+    page = await _open_step(hass, entry.entry_id, "doorbell")
+    submit = hass.config_entries.options.async_configure
+    form = await submit(page["flow_id"], {"profile_action": "front"})
+    pipelines[0] = SimpleNamespace(**{**vars(PIPELINE), "id": "other"})
+    result = await submit(
+        form["flow_id"],
+        {
+            "dialog_mode": "autonomous",
+            "advanced": {"dialog_url": "ws://example.invalid", "dialog_serial": "demo"},
+        },
+    )
+    assert result["errors"] == {"base": "door_voice_changed"}
+    assert not entry.options["doorbell_profiles"][0]["assistant"]
+    hass.config.components.remove("assist_pipeline")
+
+
+async def test_disabled_door_keeps_unavailable_voice(hass: HomeAssistant) -> None:
+    """A disabled profile retains its voice, scripts and poster while collapsed."""
+    profile = {
+        **PROFILE,
+        "enabled": False,
+        "actions": {"prepare_script": "script.prepare", "unlock_script": "script.open"},
+        "poster": {"image_entity": "image.poster"},
+    }
+    entry = _add_entry(hass, doorbell_profiles=[profile])
+    page = await _open_step(hass, entry.entry_id, "doorbell")
+    submit = hass.config_entries.options.async_configure
+    edit = await submit(page["flow_id"], {"profile_action": "front"})
+    await submit(edit["flow_id"], {})
+    saved = entry.options["doorbell_profiles"][0]
+    assert saved["assistant"]["pipeline"] == "test"
+    assert saved["poster"]["image_entity"] == "image.poster"
+    assert saved["actions"] == profile["actions"]
+    assert not saved["enabled"]
+
+
+async def test_discovered_doorbell(hass: HomeAssistant) -> None:
+    """Match the physical button and serial only to the same camera device."""
+    entry = _add_entry(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={("eufy_security", "demo")},
+        serial_number="demo",
+    )
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "camera", "eufy_security", "demo", device_id=device.id, config_entry=entry
+    )
+    button = registry.async_get_or_create(
+        "binary_sensor",
+        "eufy_security",
+        "demo_button",
+        device_id=device.id,
+        config_entry=entry,
+        translation_key="visitor",
+    )
+    form = await _open_step(hass, entry.entry_id, "doorbell")
+    assert form["step_id"] == "doorbell_edit"
+    assert "trigger_entity" not in form["data_schema"].schema
+    defaults = form["data_schema"]({})["advanced"]
+    assert list(form["data_schema"].schema["advanced"].schema.schema)[:2] == [
+        "dialog_url",
+        "dialog_serial",
+    ]
+    assert defaults["dialog_serial"] == "demo"
+    assert defaults["trigger_entity"] == button.entity_id
+    assert defaults["adapter"] == "eufy"
+    assert not entry.options

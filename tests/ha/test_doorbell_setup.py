@@ -532,7 +532,9 @@ async def test_options_form_keeps_lock_and_card_button(hass: HomeAssistant) -> N
     form = await configure(flow_id, {"profile_action": "door"})
     assert form["step_id"] == "doorbell_edit"
     with patch.object(hass.config_entries, "async_reload"):
-        await configure(flow_id, {"unlock_script": LOCK, "camera_entity": CAMERA})
+        await configure(
+            flow_id, {"advanced": {"unlock_script": LOCK, "camera_entity": CAMERA}}
+        )
         await hass.async_block_till_done()
     (stored,) = entry.options[CONF_DOORBELL_PROFILES]
     profile = DoorbellProfile.from_dict(stored)

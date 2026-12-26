@@ -413,7 +413,11 @@
     "dialog_face": "Camera recognizes",
     "dialog_and": "and",
     "dialog_welcome": "Hello {name}, I will let them know.",
-    "dialog_welcome_away": "Hello {name}."
+    "dialog_welcome_away": "Hello {name}.",
+    "door_option_select_voice": "Select a voice assistant",
+    "door_option_voice": "Voice assistant for the doorbell ·",
+    "door_option_no_voice": "For the doorbell to answer, set up a voice assistant that can listen and speak in Home Assistant.",
+    "door_option_no_alerts": "To get alerts, connect a phone or speaker to Home Assistant."
   },
   "config": {
     "step": {
@@ -778,10 +782,10 @@
       },
       "door_assistant": {
         "title": "Classic AI (station, experimental)",
-        "description": "Select “Classic AI” in the doorbell profile. Start a conversation at the station or let a station take over after 15 seconds. “Autonomous (doorbell)” does not need this page.\n\nThe local Assist pipeline requires Wyoming for speech recognition and synthesis (e.g. Whisper and Piper) and tool-free Ollama. Cloud pipelines are unsupported.\n\nOnly enter public information. Each field uses up to 12 lines of 200 characters. Push and Echo send the visit type to external services.",
+        "description": "Select “Classic AI” in the doorbell profile. Start a conversation at the station or let a station take over after 15 seconds. “The doorbell answers” does not need this page.\n\nChoose a local voice assistant. Cloud services are unsupported here.\n\nOnly enter public information. Each field uses up to 12 lines of 200 characters. Push and Echo send the visit type to external services.",
         "data": {
           "door_ai": "Enable classic AI",
-          "door_pipeline": "Assist pipeline",
+          "door_pipeline": "Voice assistant",
           "back": "↩ Back",
           "auto_station": "Take over automatically after 15 seconds (microphone and speaker)",
           "snapshot": "Include a camera snapshot in the summary (also for Telegram)",
@@ -794,7 +798,8 @@
             "name": "Advanced",
             "data": {
               "door_keep": "Show transcript in an HA notification for up to 24 hours"
-            }
+            },
+            "description": "The local Assist pipeline requires Wyoming for speech recognition and synthesis (e.g. Whisper and Piper) and tool-free Ollama. Cloud pipelines are unsupported."
           },
           "unknown": {
             "name": "Unknown visitors and default texts",
@@ -865,7 +870,7 @@
       },
       "doorbell": {
         "title": "Doorbells in ChatAssistant",
-        "description": "Select or add a doorbell. Choose in its profile whether the station assists with local AI or the doorbell follows a conversation flow on its own.",
+        "description": "Which doorbell would you like to set up? You can also add another one.",
         "data": {
           "profile_action": "Doorbell to configure",
           "back": "↩ Back"
@@ -873,78 +878,90 @@
       },
       "doorbell_camera": {
         "title": "Choose the camera",
-        "description": "Detected camera devices are ranked first. A camera can be used directly by Home Assistant; go2rtc is an optional faster path.",
+        "description": "Choose the camera at the door. If the list is empty, add the camera to Home Assistant first.",
         "data": {
           "doorbell_camera_entity": "Camera",
           "back": "↩ Back"
         }
       },
       "doorbell_edit": {
-        "title": "Doorbell profile",
-        "description": "Only choose the capabilities this doorbell actually provides. The default is an HA camera plus an event or binary ring sensor.\n\n{faces}",
+        "title": "Set up your doorbell",
+        "description": "**{name}** · When the doorbell answers, it greets the visitor and asks what brings them here. The door stays closed.\n\n{voice}\n\nLocal speech services keep audio and text in your home. Cloud services receive audio or text. {alerts}\n\nFor the first connection, check the address and serial number under **Advanced**.",
         "data": {
-          "dialog_mode": "Door assistant (experimental)",
-          "dialog_rings": "Listen for Eufy rings directly (replaces the entity trigger in autonomous mode)",
-          "dialog_url": "Eufy WS URL",
-          "dialog_serial": "Eufy doorbell serial number",
-          "dialog_pipeline": "Assist pipeline for autonomous mode",
-          "dialog_replies_de": "Quick replies (German)",
-          "dialog_replies_en": "Quick replies (English)",
-          "dialog_targets": "Indoor alerts after each reply",
-          "dialog_presence": "Presence entities",
-          "dialog_delivery": "Parcel placement approval sensor",
-          "dialog_flow": "Conversation flow (experimental)",
-          "dialog_transcript": "Ask for transcript consent",
-          "enabled": "Profile enabled",
-          "name": "Doorbell name",
-          "adapter": "Provider profile",
-          "trigger_entity": "Ring entity",
-          "trigger_kind": "Ring type",
-          "card_button": "Ring button in the card",
-          "trigger_state": "Ring state",
-          "trigger_event_type": "Event type",
-          "camera_entity": "Camera entity",
-          "image_entity": "Event image",
-          "stream": "go2rtc stream name (optional)",
-          "prepare_script": "Prepare stream script (optional)",
-          "unlock_script": "Door opener: script or lock (optional)",
-          "lock_open": "Pull the door open instead of only unlocking",
-          "timeout_s": "Close overlay after",
-          "target_stations": "Only these stations (empty = all open stations)",
-          "delete": "Delete this profile",
-          "notify_targets": "Push to phones (Companion app)",
-          "notify_unlock": "\"Open door\" button in the push",
-          "back": "↩ Back",
-          "dialog_faces": "Known faces: source",
-          "dialog_face_names": "Known faces: names and form of address",
-          "dialog_face_seconds": "Known faces: time window around the ring"
+          "dialog_mode": "Who answers the doorbell?",
+          "dialog_pipeline": "Doorbell voice assistant",
+          "dialog_targets": "Who gets notified after each reply?",
+          "trigger_entity": "Doorbell button",
+          "back": "↩ Back"
         },
         "data_description": {
-          "dialog_mode": "Classic AI uses a station’s microphone and speaker. Enable it under “Classic AI (station)”. Autonomous mode starts on a real ring via Eufy and FFmpeg and follows rules without an AI agent. The yes/no prompt cannot unlock doors.",
-          "dialog_pipeline": "Autonomous mode uses speech recognition and synthesis from the selected pipeline. Use local services for both to keep the data in your home. 🌍 Cloud services receive audio or text depending on the step.",
-          "dialog_replies_de": "One line per action (max. 100 characters), in order: coming, leave parcel (only if allowed), come back tomorrow, take over (silent). Missing lines use defaults. Push sends these texts to selected phones. Each reply ends the conversation.",
-          "dialog_replies_en": "One line per action (max. 100 characters), in order: coming, leave parcel (only if allowed), come back tomorrow, take over (silent). Missing lines use defaults. Push sends these texts to selected phones. Each reply ends the conversation.",
-          "dialog_targets": "Indoor targets only. Echo and push send categories to external services. Speakers require someone at home. Quiet hours apply.",
-          "dialog_presence": "Leave empty to keep the current flow. Home, on or an occupied zone indicates presence. Otherwise visitors can leave a message instead of a handoff. On consent, selected Companion Apps receive the text and a protected audio link (24 hours). Quiet hours apply. Select a mobile target and allow enough time for the conversation.",
-          "dialog_delivery": "Set the state to the carrier name only for a delivery expected today (maximum age 30 minutes). Otherwise no location is given.",
-          "dialog_transcript": "Requires enabled transcripts and explicit visitor consent. Administrators only.",
-          "trigger_entity": "Prefer an event entity. Binary sensors work when they change to the selected ring state. Leave empty for “Only the button in the card”.",
-          "trigger_event_type": "Read the exact value from the event entity's event_types; leave empty only for any event.",
-          "camera_entity": "Universal live source. The player reads this directly from Home Assistant.",
-          "image_entity": "Fast poster source. The camera proxy is the fallback.",
-          "stream": "Advanced override for a go2rtc key; leave empty for direct HA camera streaming.",
-          "prepare_script": "Optional alternative to a built-in provider adapter. It may wake the stream but must not open a lock.",
-          "unlock_script": "Script: only a dashboard-safe one, it must own impulse duration, safety checks and audit notifications. Lock: only from the card after a question, never from the push notification. Locks that ask for a code are not supported.",
-          "lock_open": "Only for locks that support it.",
-          "target_stations": "Leave empty to reach every currently connected local station.",
-          "delete": "The profile is removed; the camera and integration remain untouched.",
-          "notify_targets": "Arrives even when no HA page is open: event picture, live camera on long press, time-sensitive.",
-          "notify_unlock": "Needs the door opener script. The phone asks to unlock first; works only while it rings (max. 3 minutes).",
-          "dialog_flow": "Edit the custom flow under “Autonomous (doorbell): conversation flow”. The default applies until you save your own flow.",
-          "dialog_faces": "Entities of an existing face recognition. If it recognizes someone on the list, the autonomous door assistant greets them by name and no longer asks who is there. This never opens the door. Leave empty to turn it off.",
-          "dialog_face_names": "One line per person: name from the face recognition = form of address, for example “erika = Grandma”. Anyone not on the list is treated like any other visitor.",
-          "dialog_face_seconds": "The face may have been recognized this many seconds before or after the ring.",
-          "card_button": "Every signed-in user who may see the camera can ring. The camera view of this doorbell then shows no door opener."
+          "dialog_mode": "The doorbell can speak directly or a station at the door can answer. Off keeps automatic answering disabled.",
+          "dialog_pipeline": "Local services keep conversations at home. Cloud services receive audio or text.",
+          "dialog_targets": "Leave empty for no alerts. Speakers announce only when someone is home. Echo and phone alerts use external services. Phones may receive visitor replies and messages. Quiet hours apply.",
+          "trigger_entity": "Choose the signal sent when someone presses the button."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced",
+            "data": {
+              "dialog_rings": "Listen for Eufy rings directly (replaces the entity trigger in autonomous mode)",
+              "dialog_url": "Eufy WS URL",
+              "dialog_serial": "Eufy doorbell serial number",
+              "dialog_replies_de": "Quick replies (German)",
+              "dialog_replies_en": "Quick replies (English)",
+              "dialog_presence": "Presence entities",
+              "dialog_delivery": "Parcel placement approval sensor",
+              "dialog_flow": "Conversation flow (experimental)",
+              "dialog_transcript": "Ask for transcript consent",
+              "enabled": "Profile enabled",
+              "name": "Doorbell name",
+              "adapter": "Provider profile",
+              "trigger_entity": "Doorbell button",
+              "trigger_kind": "Ring type",
+              "card_button": "Ring button in the card",
+              "trigger_state": "Ring state",
+              "trigger_event_type": "Event type",
+              "camera_entity": "Camera entity",
+              "image_entity": "Event image",
+              "stream": "go2rtc stream name (optional)",
+              "prepare_script": "Prepare stream script (optional)",
+              "unlock_script": "Door opener: script or lock (optional)",
+              "lock_open": "Pull the door open instead of only unlocking",
+              "timeout_s": "Close overlay after",
+              "target_stations": "Only these stations (empty = all open stations)",
+              "delete": "Delete this profile",
+              "notify_targets": "Push to phones (Companion app)",
+              "notify_unlock": "\"Open door\" button in the push",
+              "dialog_faces": "Known faces: source",
+              "dialog_face_names": "Known faces: names and form of address",
+              "dialog_face_seconds": "Known faces: time window around the ring"
+            },
+            "data_description": {
+              "dialog_replies_de": "One line per action (max. 100 characters), in order: coming, leave parcel (only if allowed), come back tomorrow, take over (silent). Missing lines use defaults. Push sends these texts to selected phones. Each reply ends the conversation.",
+              "dialog_replies_en": "One line per action (max. 100 characters), in order: coming, leave parcel (only if allowed), come back tomorrow, take over (silent). Missing lines use defaults. Push sends these texts to selected phones. Each reply ends the conversation.",
+              "dialog_presence": "Leave empty to keep the current flow. Home, on or an occupied zone indicates presence. Otherwise visitors can leave a message instead of a handoff. On consent, selected Companion Apps receive the text and a protected audio link (24 hours). Quiet hours apply. Select a mobile target and allow enough time for the conversation.",
+              "dialog_delivery": "Set the state to the carrier name only for a delivery expected today (maximum age 30 minutes). Otherwise no location is given.",
+              "dialog_transcript": "Requires enabled transcripts and explicit visitor consent. Administrators only.",
+              "trigger_entity": "Choose the signal sent when someone presses the button.",
+              "trigger_event_type": "Read the exact value from the event entity's event_types; leave empty only for any event.",
+              "camera_entity": "Universal live source. The player reads this directly from Home Assistant.",
+              "image_entity": "Fast poster source. The camera proxy is the fallback.",
+              "stream": "Advanced override for a go2rtc key; leave empty for direct HA camera streaming.",
+              "prepare_script": "Optional alternative to a built-in provider adapter. It may wake the stream but must not open a lock.",
+              "unlock_script": "Script: only a dashboard-safe one, it must own impulse duration, safety checks and audit notifications. Lock: only from the card after a question, never from the push notification. Locks that ask for a code are not supported.",
+              "lock_open": "Only for locks that support it.",
+              "target_stations": "Leave empty to reach every currently connected local station.",
+              "delete": "The profile is removed; the camera and integration remain untouched.",
+              "notify_targets": "Arrives even when no HA page is open: event picture, live camera on long press, time-sensitive.",
+              "notify_unlock": "Needs the door opener script. The phone asks to unlock first; works only while it rings (max. 3 minutes).",
+              "dialog_flow": "Edit the custom flow under “Autonomous (doorbell): conversation flow”. The default applies until you save your own flow.",
+              "dialog_faces": "Entities of an existing face recognition. If it recognizes someone on the list, the autonomous door assistant greets them by name and no longer asks who is there. This never opens the door. Leave empty to turn it off.",
+              "dialog_face_names": "One line per person: name from the face recognition = form of address, for example “erika = Grandma”. Anyone not on the list is treated like any other visitor.",
+              "dialog_face_seconds": "The face may have been recognized this many seconds before or after the ring.",
+              "card_button": "Every signed-in user who may see the camera can ring. The camera view of this doorbell then shows no door opener.",
+              "dialog_url": "Enter the Eufy server address starting with ws:// or wss:// without credentials. The doorbell needs talkback and FFmpeg."
+            }
+          }
         }
       },
       "remote": {
@@ -1572,7 +1589,7 @@
       "door_pipeline_missing": "Please select an Assist pipeline.",
       "dialog_replies_invalid": "Enter up to four lines of 1 to 100 characters each.",
       "dialog_invalid": "Specify a valid WS URL, serial number and Assist pipeline with STT and TTS.",
-      "doorbell_incomplete": "An enabled profile requires a name, ring entity and camera. Event image, go2rtc stream and unlock remain optional.",
+      "doorbell_incomplete": "Select the doorbell button. If needed, check the name and camera under Advanced.",
       "phonebook_auth": "The FRITZ!Box rejects the user or password for the phone book.",
       "phonebook_failed": "The phone book could not be read: is the address right and TR-064 (Home Network → Network → Network Settings → Allow access for applications) switched on?",
       "phonebook_host_missing": "Enter the FRITZ!Box address.",
@@ -1601,7 +1618,12 @@
       "door_flow_keyword": "Check the keywords (1 to 24 per rule, up to 60 characters each).",
       "door_flow_rules": "Check the rules (up to 20, at least one for choices).",
       "door_flow_seconds": "Choose a wait time between 1 and 30 seconds.",
-      "dialog_face_names_invalid": "Enter up to 30 lines “name = form of address” with at most 60 characters each, without links or brackets."
+      "dialog_face_names_invalid": "Enter up to 30 lines “name = form of address” with at most 60 characters each, without links or brackets.",
+      "door_address": "Under Advanced, enter the server address starting with ws:// or wss:// without credentials.",
+      "door_serial": "Under Advanced, enter the doorbell serial number.",
+      "door_voice": "Select an available voice assistant for the doorbell.",
+      "door_voice_changed": "The voice assistant changed. Check the new selection before saving.",
+      "door_no_voice": "For the doorbell to answer, set up a voice assistant that can listen and speak in Home Assistant."
     },
     "abort": {
       "xplora_no_watches": "Home Assistant has not registered a Xplora watch with a message sensor.",
@@ -1707,7 +1729,7 @@
       "options": {
         "off": "Off",
         "assisted": "Classic AI (station)",
-        "autonomous": "Autonomous (doorbell)"
+        "autonomous": "The doorbell answers"
       }
     },
     "dialog_flow": {
