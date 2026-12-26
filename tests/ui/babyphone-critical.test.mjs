@@ -1,0 +1,103 @@
+// Own choice for the critical cry alert, below the phone of the same panel.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import puppeteer from 'puppeteer';
+
+const card = process.env.CA_UI_CARD ?? new URL('../../custom_components/chatassistant/cards/chatassistant-card.js', import.meta.url);
+const source = await readFile(card, 'utf8');
+
+test('Kritischer Weinalarm: eigene Wahl, Lautstärke nur bei An', async () => {
+  const server = createServer((req, res) => { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><html lang="de"><meta name="viewport" content="width=device-width"><body>'); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const browser = await puppeteer.launch({
+    headless: 'shell',
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', ...(process.env.CA_UI_NO_SANDBOX ? ['--no-sandbox'] : [])],
+  });
+  try {
+    const page = await browser.newPage();
+    page.on('pageerror', (err) => { throw err; });
+    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    await page.evaluate(async (text) => {
+      // A selector that fits several elements takes the first one, sooner or later the wrong one.
+      window.ambiguous = [];
+      for (const proto of [Element.prototype, DocumentFragment.prototype]) {
+        const { querySelector } = proto;
+        proto.querySelector = function find(key) {
+          const count = this.querySelectorAll(key).length;
+          if (count > 1) window.ambiguous.push(key);
+          return querySelector.call(this, key);
+        };
+      }
+      const script = document.createElement('script');
+      script.textContent = `(() => { ${text}\n caLangCode = 'de'; window.Monitor = CaBabyphone; })()`;
+      document.head.append(script);
+      const device = (id) => new window.Monitor({
+        _stationId: id, _stations: [{ station_id: 'cam', name: 'Kinderzimmer' }, { station_id: 'mum', name: 'Küche' }], _initialIceServers: [], _uiRoot: () => document.body,
+        _hass: {
+          connection: new EventTarget(), user: { id: 'u' }, config: { unit_system: { temperature: '°C' } },
+          states: { 'light.night': { state: 'off', attributes: { friendly_name: 'Mondlampe', supported_color_modes: ['brightness'] } } },
+        },
+      });
+      const last = () => [...document.body.children].map((el) => el.shadowRoot).filter((root) => root?.querySelectorAll('dialog').length).at(-1);
+      const room = { temperature: 21, unit: '°C', humidity: 45, issues: [], lamp: { on: true, brightness: 30, remaining: 400, minutes: 15 } };
+
+      const cam = window.cam = device('cam');
+      cam.send = async (action) => (action === 'list' ? {} : true);
+      await cam.menu();
+      last().querySelector('form').requestSubmit();
+      while (!cam.session?.saver) await new Promise((resolve) => setTimeout(resolve, 50));
+      const { token } = cam.session;
+      const tell = window.tell = (monitor, event) => monitor.event({ source: 'cam', token, ...event });
+      await tell(cam, { action: 'room', room });
+      await tell(cam, { action: 'battery', battery: { level: 10, low: true } });
+      await tell(cam, { action: 'viewers', viewers: [{ station: 'mum', sleeping: false }] });
+
+      const mum = window.mum = device('mum');
+      window.sent = [];
+      window.answer = { phones: [{ service: 'mobile_app_one', name: 'Handy eins' }, { service: 'mobile_app_two', name: 'Handy zwei', selected: true }], critical: { on: true, volume: 0.6 } };
+      mum.send = async (action, data) => { window.sent.push({ action, ...data }); return action === 'list' ? {} : window.answer; };
+      await mum.watch('cam', token);
+      window.panel = mum.session.panel;
+      await tell(mum, { action: 'room', room });
+      await tell(mum, { action: 'music_state', state: { sound: 'songs', sources: ['songs', 'library'], playing: true, title: 'Lied', skip: true, volume: 50, volume_min: 10, volume_max: 80, minutes: 15, remaining: 100, error: '', scene: 'moon' } });
+    }, source.slice(0, source.indexOf('class ChatAssistantCard extends')));
+
+    const read = () => page.evaluate(() => {
+      const [box] = window.panel.querySelectorAll('[data-critical]');
+      const [mode] = box.querySelectorAll('[data-critical-mode]'), [level] = box.querySelectorAll('[data-critical-volume]');
+      const [row] = box.querySelectorAll('[data-critical-row]');
+      return { shown: box.checkVisibility(), mode: mode.value, level: row.checkVisibility() && level.value, hint: box.querySelector('small').textContent.includes('iPhone') };
+    });
+    assert.deepEqual(await read(), { shown: true, mode: 'on', level: '60', hint: true });
+
+    const choose = (key, value) => page.evaluate(async (k, v) => {
+      window.sent = [];
+      const [field] = window.panel.querySelectorAll(k);
+      field.value = v;
+      field.dispatchEvent(new Event('change'));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return window.sent.map(({ token, ...rest }) => rest);
+    }, key, value);
+    const watch = { action: 'watch', source: 'cam' };
+    assert.deepEqual(await choose('[data-critical-volume]', '40'), [{ ...watch, critical: true, critical_volume: 0.4 }]);
+    assert.deepEqual(await choose('[data-critical-mode]', 'off'), [{ ...watch, critical: false }]);
+    assert.deepEqual(await read(), { shown: true, mode: 'off', level: false, hint: true });
+    assert.deepEqual(await choose('[data-critical-mode]', ''), [{ ...watch, critical: null }]);
+    assert.deepEqual(await choose('[data-critical-mode]', 'on'), [{ ...watch, critical: true, critical_volume: 1 }]);
+    assert.deepEqual(await read(), { shown: true, mode: 'on', level: '100', hint: true });
+
+    // A refused choice shows the stored one again.
+    await page.evaluate(() => { window.answer = false; });
+    await choose('[data-critical-mode]', 'off');
+    assert.equal((await read()).mode, 'on');
+    // Without an own phone the choice has nothing to act on.
+    await page.evaluate(() => { window.answer = {}; });
+    await choose('[data-push] select', '');
+    assert.equal((await read()).shown, false);
+    assert.deepEqual(await page.evaluate(() => window.ambiguous), [], 'every selector finds exactly one element');
+    await page.evaluate(() => { window.mum.close(false); window.cam.close(false); });
+  } finally { await browser.close(); server.close(); }
+});

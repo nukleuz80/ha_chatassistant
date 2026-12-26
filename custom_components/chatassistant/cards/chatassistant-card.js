@@ -12818,6 +12818,9 @@ class CaBabyphone {
       .baby-body label:has([data-picture],[data-awake],[data-toggle]),.baby-body [data-push] {font-size:var(--ca-fs-sm)}
       .baby-body [data-picture],.baby-body [data-awake],.baby-body [data-toggle] {order:1}
       .baby-body [data-push] select {min-width:44px;max-width:50%}
+      .baby-body [data-critical] {display:grid;gap:4px;font-size:var(--ca-fs-sm)}
+      .baby-body [data-critical][hidden] {display:none}
+      .baby-body [data-critical] small {color:var(--secondary-text-color)}
       .baby-body .doorbell-btn,.baby-body .ring-reply {margin:4px 0;max-width:100%}
       [data-confirmations] {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:8px}
       [data-confirmations] fieldset {min-width:0;margin:0;border:1px solid var(--divider-color);border-radius:var(--ca-r-sm)}
@@ -13978,6 +13981,13 @@ class CaBabyphone {
         <label><input data-picture type="checkbox" role="switch">${caT('Bild einschalten')}</label>
         <label data-awake-row hidden><input data-awake type="checkbox" role="switch">${caT('Bildschirm anlassen')}</label>
         <label data-push hidden>${caT('Alarm per Mobile-App für diesen Sender')}<select></select></label>
+        <div data-critical hidden>
+          <label>${caT('Weinalarm durch Stumm und Fokus')}<select data-critical-mode>
+            <option value="">${caT('Wie Hauptschalter')}</option><option value="on">${caT('An')}</option><option value="off">${caT('Aus')}</option>
+          </select></label>
+          <label data-critical-row hidden>${caT('Lautstärke')}<input data-critical-volume type="range" min="30" max="100" step="10"></label>
+          <small>${caT('Kritische Hinweise muss iOS einmal erlauben (Einstellungen → Mitteilungen → Home Assistant). Die Lautstärke wirkt nur auf dem iPhone.')}</small>
+        </div>
       </div>`);
     s.remote = new CaBabyRemote(d, data => this.send('music_command', { source, token, ...data }));
     s.room = new CaBabyRoom(d, data => this.send('lamp', { source, token, ...data }));
@@ -14025,13 +14035,39 @@ class CaBabyphone {
       try {
         if (!await this.send('watch', { source, token, phone: phone.value })) throw Error();
         s.phone = phone.value;
+        this.showCritical(s);
       } catch {
         phone.value = s.phone;
         if (this.session === s) this.error();
       } finally { phone.disabled = false; }
     };
+    const mode = d.querySelector('[data-critical-mode]'), level = d.querySelector('[data-critical-volume]');
+    // Only for the cry alert on this account's own phones; empty = the main switch decides.
+    const critical = async () => {
+      const on = mode.value === 'on', choice = mode.value ? on : null;
+      mode.disabled = level.disabled = true;
+      try {
+        const data = on ? { critical: true, critical_volume: Number(level.value) / 100 } : { critical: choice };
+        if (!await this.send('watch', { source, token, ...data })) throw Error();
+        s.critical = choice === null ? null : { on, ...(on && { volume: data.critical_volume }) };
+      } catch {
+        if (this.session === s) this.error();
+      } finally {
+        mode.disabled = level.disabled = false;
+        this.showCritical(s);
+      }
+    };
+    mode.onchange = level.onchange = critical;
     d.querySelector('[data-retry]').onclick = () => this.connectViewer(s);
     return this.connectViewer(s);
+  }
+
+  showCritical(s) {
+    const { panel, critical } = s;
+    panel.querySelector('[data-critical]').hidden = !s.phone;
+    panel.querySelector('[data-critical-mode]').value = critical ? (critical.on ? 'on' : 'off') : '';
+    panel.querySelector('[data-critical-row]').hidden = !critical?.on;
+    panel.querySelector('[data-critical-volume]').value = Math.round((critical?.volume ?? 1) * 100);
   }
 
   clearWarning(s) {
@@ -14298,6 +14334,8 @@ class CaBabyphone {
       for (const phone of phones) select.add(new Option(phone.name, phone.service));
       select.value = s.phone = phones.find(p => p.selected)?.service || '';
     }
+    s.critical = result.critical || null;
+    this.showCritical(s);
   }
 
   retry(s) {
@@ -35846,6 +35884,9 @@ function caEnTexts() {
     'Bild einschalten': 'Enable video',
     'Bildschirm anlassen': 'Keep screen on',
     'Alarm per Mobile-App für diesen Sender': 'Mobile app alerts for this sender',
+    'Weinalarm durch Stumm und Fokus': 'Crying alert through silent mode and Focus',
+    'Wie Hauptschalter': 'Like the main switch',
+    'Kritische Hinweise muss iOS einmal erlauben (Einstellungen → Mitteilungen → Home Assistant). Die Lautstärke wirkt nur auf dem iPhone.': 'iOS has to allow critical alerts once (Settings → Notifications → Home Assistant). The volume only applies on the iPhone.',
     'Gemerkte Geräte': 'Remembered devices',
     'Schläft': 'Sleeping',
     'Verbunden': 'Connected',
