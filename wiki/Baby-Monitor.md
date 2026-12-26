@@ -83,7 +83,7 @@ Home Assistant saves the active session in private storage and checks accounts a
 
 ### When the device in the nursery runs on battery
 
-If the device is not plugged in or its battery drops below 20%, the live view on the parent device shows a notice with the battery level. The phones that receive outage alerts also get a normal notification, not an urgent alert. It arrives once per cause. For the battery level, the baby monitor only reports again after it has risen to 25% in between, for the charger only after at least five minutes on power.
+If the device is not plugged in or its battery drops below 20%, the live view on the parent device shows a notice with the battery level. The phones that receive outage alerts also get a normal notification, not an urgent alert. It arrives once per cause. If it cannot be delivered, Home Assistant repeats it for about half an hour as long as the cause persists. For the battery level, the baby monitor only reports again after it has risen to 25% in between, for the charger only after at least five minutes on power.
 
 | Device in the nursery | Where the battery level comes from |
 | --- | --- |
@@ -227,7 +227,7 @@ You can switch the night light from the parent device or right in the nursery, a
 - **See the time left.** The live view and the screensaver show how bright the lamp is right now, for example **Night light 32%**. The bar below runs down with the timer. For a smart plug or a lamp without brightness, you only see that it is on. For dashboards and automations, there is the sensor **Night light off at**, see [Sensors](Entities-and-Storage#sensors). It is disabled by default.
 - **Fade out gently.** With a timer, a dimmable lamp gets evenly darker until the end and then switches off. This happens in small steps, at most every 30 seconds. If you change the brightness yourself in the meantime, the lamp continues from there and still switches off at the same time. If you select a new time, fading starts again from the current brightness. To keep the lamp equally bright until the end, switch off **Fade out gently with the timer**. Some lamps remember their last, very dark setting. If you then switch them on without the baby monitor, they may start dark.
 - **Room climate.** The values appear in the live view, on the device in the nursery and on its screensaver.
-- **Notification.** Enter when it is too cold, too warm or too dry. Empty fields never raise a warning. When a limit is crossed, the live view shows a notice and the phones that receive outage alerts get a normal notification. It arrives once per cause and only repeats after the value has clearly recovered in between (0.5 °C, 1 °F or 3% humidity).
+- **Notification.** Enter when it is too cold, too warm or too dry. Empty fields never raise a warning. When a limit is crossed, the live view shows a notice and the phones that receive outage alerts get a normal notification. It arrives once per cause and only repeats after the value has clearly recovered in between (0.5 °C, 1 °F or 3% humidity). If it cannot be delivered, Home Assistant repeats it for about half an hour as long as the cause persists.
 - **Who may do what.** All approved parent devices see the values. The lamp only appears for users who may also control it in Home Assistant. This also applies to the device in the nursery.
 
 If a sensor has no value, you see a dash and get no notification, so do not rely on it alone. With the [baby monitor app](#without-a-tablet-the-baby-monitor-app) as the source, night light and room climate are not available.

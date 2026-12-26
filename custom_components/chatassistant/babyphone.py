@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter, deque
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from hashlib import sha256
@@ -341,6 +341,25 @@ class Viewer:
 
 
 @dataclass
+class Notice:
+    """Battery or climate reasons that still have to reach a phone."""
+
+    state: str
+    reasons: set[str] = field(default_factory=set)
+    values: dict[str, str | int] = field(default_factory=dict)
+    sending: bool = False
+    timer: asyncio.TimerHandle | None = None
+    retry: int = WARNING_RETRY
+
+    def cancel(self) -> None:
+        """Nothing is left to report. A push in flight learns it from this."""
+        self.reasons = set()
+        if self.timer:
+            self.timer.cancel()
+            self.timer = None
+
+
+@dataclass
 class Monitor:
     """One capture and its explicitly authorized local viewers."""
 
@@ -368,9 +387,11 @@ class Monitor:
     # Set once the reconnect deadline has passed, kept until the sender is back.
     expires: float | None = None
     battery: dict[str, Any] | None = None
+    # Like the outage, a reason only counts here once it was delivered.
     battery_warned: set[str] = field(default_factory=set)
     room: Room | None = field(default=None, repr=False)
     climate_warned: set[str] = field(default_factory=set)
+    notices: dict[str, Notice] = field(default_factory=dict)
     weak_charger: bool = False
     plugged_at: float | None = None
     notifications: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -408,6 +429,12 @@ class Monitor:
         level, charging = self.battery["level"], self.battery["charging"]
         low = level < BATTERY_LOW and (not charging or self.weak_charger)
         return {"level": level, "low": low} if low or charging is False else None
+
+    def reported(self, key: str) -> tuple[str, set[str]]:
+        """The delivered reasons a notice belongs to, and their saved name."""
+        if key == "battery":
+            return "battery_warned", self.battery_warned
+        return "climate_warned", self.climate_warned
 
     def sender_account(self, source: str) -> str:
         """Bind saved phone choices to both the source and its account."""
@@ -764,6 +791,12 @@ class Babyphones:
         self._loaded = False
         self.sessions: dict[str, Monitor] = {}
         self._restoring: asyncio.Task[None] | None = None
+        self._pushes: set[asyncio.Task[None]] = set()
+        # The last saved sessions and lamps, for pushes that outlive the entry.
+        self._saved: tuple[dict[str, dict[str, object]], dict[str, dict[str, Any]]] = (
+            {},
+            {},
+        )
         self._restored = asyncio.Event()
         self._restored.set()
         self._at_started: Callable[[], None] | None = None
@@ -1141,7 +1174,7 @@ class Babyphones:
     def checkpoint(self) -> None:
         """Save active grants privately, never streams, SDP or camera credentials."""
         self._prune_lapsed()
-        snapshot = {
+        snapshot: dict[str, dict[str, object]] = {
             source: {
                 "token": session.token,
                 "options": session.options,
@@ -1163,8 +1196,12 @@ class Babyphones:
             ).items()
             if session.ready or session.sleeping or session.server_source
         }
+        self._saved = snapshot, self.nursery.saved()
+        self._write()
+
+    def _write(self) -> None:
+        snapshot, lamps = self._saved
         failures = dict(self._failed)
-        lamps = self.nursery.saved()
         self.recovery.async_delay_save(
             lambda: (
                 {"sessions": snapshot, "failed": failures, "lamps": lamps}
@@ -1172,6 +1209,22 @@ class Babyphones:
                 else {}
             )
         )
+
+    def _unloaded(self) -> bool:
+        """From unloading until the saved sessions are back in memory."""
+        return (
+            get_runtime_data(self.manager.hass) is None or not self._restored.is_set()
+        )
+
+    def _save_late(self, source: str, token: str, key: str, value: object) -> None:
+        """Note a push that arrived while the entry was unloaded.
+
+        No session is in memory then, so a checkpoint would save an empty state.
+        """
+        entry = self._saved[0].get(source)
+        if entry and entry["token"] == token:
+            entry[key] = value
+            self._write()
 
     async def _restore(self) -> None:
         """Rebuild sleeping sessions. Capture still needs an authenticated resume."""
@@ -1183,6 +1236,8 @@ class Babyphones:
             )
         try:
             await self._load_choices()
+            if self._pushes:
+                await asyncio.wait(self._pushes, timeout=RESTORE_TIMEOUT / 2)
             self._restore_sessions(await self.recovery.async_load() or {})
         except Exception as err:  # noqa: BLE001 - keep both command paths usable
             _LOGGER.warning("Baby monitor recovery failed (%s)", type(err).__name__)
@@ -1191,6 +1246,7 @@ class Babyphones:
     def _restore_sessions(self, saved: dict[str, Any]) -> None:
         self._failed = vol.Schema({str: str})(saved.get("failed", {}))
         discarded = False
+        self._saved = {}, saved.get("lamps", {})
         for source, entry in saved.get("sessions", {}).items():
             if source in self.sessions:
                 continue
@@ -1230,6 +1286,7 @@ class Babyphones:
                 )
                 discarded = True
                 continue
+            self._saved[0][source] = data
             if server:
                 self._detached[source] = session
                 continue
@@ -1335,7 +1392,13 @@ class Babyphones:
         ):
             return
         session.warning = True
-        hass.async_create_task(self._send_warning(source, session))
+        self._push(self._send_warning(source, session))
+
+    def _push(self, warning: Coroutine[None, None, None]) -> None:
+        """A reload waits for these, or it could send the same warning again."""
+        task = self.manager.hass.async_create_task(warning)
+        self._pushes.add(task)
+        task.add_done_callback(self._pushes.discard)
 
     async def _send_warning(self, source: str, session: Monitor) -> None:
         delivered: bool | None = False
@@ -1349,6 +1412,10 @@ class Babyphones:
         self, source: str, session: Monitor, delivered: bool | None
     ) -> None:
         """The sender may have returned, ended or registered anew meanwhile."""
+        if self._unloaded():
+            if delivered:
+                self._save_late(source, session.token, "warned", True)
+            return
         current = self._current(source)
         if current and current.token == session.token:
             current.warning = False
@@ -1364,17 +1431,107 @@ class Babyphones:
                     self._online(source, current)
                     return
             self.checkpoint()
-        elif (
-            delivered is False
-            and session.down
-            and not session.outage
-            and not self.manager.hass.is_stopping
-            and session.warning_retry <= WARNING_RETRY_MAX
-        ):
-            session.outage = self.manager.hass.loop.call_later(
+        elif delivered is False and session.down and not session.outage:
+            session.outage = self._retry(
                 session.warning_retry, self._warn, source, session
             )
             session.warning_retry *= 2
+
+    def _retry[*Ts](
+        self, pause: int, action: Callable[[*Ts], None], *args: *Ts
+    ) -> asyncio.TimerHandle | None:
+        """Repeat an undelivered warning, but neither forever nor in a shutdown."""
+        hass = self.manager.hass
+        if hass.is_stopping or pause > WARNING_RETRY_MAX:
+            return None
+        return hass.loop.call_later(pause, action, *args)
+
+    def notice(
+        self,
+        source: str,
+        session: Monitor,
+        key: str,
+        reasons: list[str],
+        **values: str | int,
+    ) -> None:
+        """Report these reasons once. Without any, an open report is dropped.
+
+        The key is the battery or one climate limit. The first reason names the
+        message, which always carries the latest values.
+        """
+        notice = session.notices.get(key)
+        if not reasons:
+            if notice:
+                notice.cancel()
+                if not notice.sending:
+                    del session.notices[key]
+            return
+        if not notice:
+            notice = session.notices[key] = Notice(reasons[0])
+        new = set(reasons) - notice.reasons
+        notice.state, notice.reasons = reasons[0], set(reasons)
+        notice.values = values
+        if new and not notice.sending:
+            if notice.timer:
+                notice.timer.cancel()
+            notice.retry = WARNING_RETRY
+            self._notify(source, session, key, notice)
+
+    def _notify(self, source: str, session: Monitor, key: str, notice: Notice) -> None:
+        notice.timer = None
+        # Not saved as sent, so it is reported after the restart.
+        if self.manager.hass.is_stopping:
+            return
+        notice.sending = True
+        self._push(self._send_notice(source, session, key, notice))
+
+    async def _send_notice(
+        self, source: str, session: Monitor, key: str, notice: Notice
+    ) -> None:
+        sent = set(notice.reasons)
+        delivered: bool | None = False
+        try:
+            delivered = await self.async_status_push(
+                source, session, notice.state, notice, **notice.values
+            )
+        finally:
+            notice.sending = False
+            self._notice_done(source, session, key, notice, sent, delivered)
+
+    def _notice_done(
+        self,
+        source: str,
+        session: Monitor,
+        key: str,
+        notice: Notice,
+        sent: set[str],
+        delivered: bool | None,
+    ) -> None:
+        """The value may have recovered or the monitor ended meanwhile."""
+        unloaded = self._unloaded()
+        current = None if unloaded else self._current(source)
+        if current and current.token != session.token:
+            current = None
+        # Without any recipient there is nothing to repeat either.
+        if delivered is not False:
+            notice.reasons -= sent
+            name, warned = (current or session).reported(key)
+            warned |= sent
+            if current:
+                self.checkpoint()
+            elif unloaded:
+                self._save_late(source, session.token, name, list(warned))
+        if current is not session or not notice.reasons:
+            if session.notices.get(key) is notice:
+                del session.notices[key]
+        elif delivered is False:
+            notice.timer = self._retry(
+                notice.retry, self._notify, source, session, key, notice
+            )
+            notice.retry *= 2
+        else:
+            # Another reason came up while this one was on its way.
+            self._notify(source, session, key, notice)
 
     def _online(self, source: str, session: Monitor) -> None:
         if session.outage:
@@ -1425,16 +1582,18 @@ class Babyphones:
                 session.plugged_at = None
             if level >= BATTERY_REARM:
                 warned.discard("low")
-            reasons = []
+            reasons: list[str] = []
             if level < BATTERY_LOW and (not charging or session.weak_charger):
                 reasons.append("low")
             if charging is False:
                 reasons.append("unplugged")
-            if new := [reason for reason in reasons if reason not in warned]:
-                warned.update(new)
-                self.manager.hass.async_create_task(
-                    self.async_status_push(source, session, new[0], level=level)
-                )
+            self.notice(
+                source,
+                session,
+                "battery",
+                [reason for reason in reasons if reason not in warned],
+                level=level,
+            )
         if warned != before:
             self.checkpoint()
         if (issue := session.battery_issue()) != shown:
@@ -1450,7 +1609,12 @@ class Babyphones:
                     )
 
     async def async_status_push(
-        self, source: str, session: Monitor, state: str, **values: Any
+        self,
+        source: str,
+        session: Monitor,
+        state: str,
+        notice: Notice | None = None,
+        **values: Any,
     ) -> bool | None:
         """Serialize warning and all-clear, never send a camera link during loss.
 
@@ -1464,6 +1628,9 @@ class Babyphones:
             strings = await async_get_translations(
                 hass, hass.config.language, "common", [DOMAIN]
             )
+            # It waited for other messages, and the reason can be gone by now.
+            if notice and not notice.reasons:
+                return False
             return await self._deliver(
                 source,
                 session,
@@ -2116,6 +2283,9 @@ class Babyphones:
             source, None
         ):
             session.music_state = None
+            for notice in session.notices.values():
+                notice.cancel()
+            session.notices.clear()
             self.nursery.clear(session)
             self._end_talk(session, source)
             speaker = self.speakers.get(source)

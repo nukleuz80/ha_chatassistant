@@ -254,23 +254,23 @@ class Nursery:
         ):
             if limit is None:
                 warned.discard(reason)
+                self.monitors.notice(source, session, reason, [])
                 continue
             # A sensor without a value neither raises nor ends a warning.
             if value is None:
+                if ("humidity" if reason == "dry" else "temperature") not in config:
+                    self.monitors.notice(source, session, reason, [])
                 continue
             beyond = sign * (value - limit)
-            if beyond > 0 and reason not in warned:
-                warned.add(reason)
-                self.hass.async_create_task(
-                    self.monitors.async_status_push(
-                        source,
-                        session,
-                        reason,
-                        value=f"{value} %" if reason == "dry" else self._local(value),
-                    )
-                )
-            elif beyond <= -back:
+            if beyond <= -back:
                 warned.discard(reason)
+            self.monitors.notice(
+                source,
+                session,
+                reason,
+                [reason] if beyond > 0 and reason not in warned else [],
+                value=f"{value} %" if reason == "dry" else self._local(value),
+            )
         if warned != before:
             self.monitors.checkpoint()
         self.publish(source, session)
@@ -297,7 +297,9 @@ class Nursery:
             shown["humidity"] = self._humidity(config)
             if shown["humidity"] is not None:
                 known.add("dry")
-        shown["issues"] = sorted(session.climate_warned & known)
+        shown["issues"] = sorted(
+            (session.climate_warned | session.notices.keys()) & known
+        )
         if light := config.get("light"):
             state = self.hass.states.get(light)
             timer = self.timers.get(light)
