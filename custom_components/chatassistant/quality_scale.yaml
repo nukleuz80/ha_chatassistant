@@ -37,6 +37,8 @@ rules:
   config-flow-test-coverage:
     status: done
     comment: >-
+      test_setup_checks.py prüft für #661 ungültige Partner- und TURN-Adressen,
+      lokale HTTP-Ziele und unveränderte bestehende Partneradressen.
       Für #530 prüft test_live_dashboard_setup.py das Beibehalten der Seite
       bei einfacher Bestätigung und das ausdrückliche Entfernen.
       test_config_flow_steps.py öffnet die Optionen über HTTP mit abweichender
@@ -153,6 +155,9 @@ rules:
   test-before-configure:
     status: done
     comment: >-
+      config_flow.py prüft Host und Port und verlangt für neue externe
+      Partneradressen HTTPS. test_phone_connections.py prüft die Zeitgrenze
+      für die gesamte AMI-Anmeldung im Formular und im laufenden Betrieb.
       async_step_user ist bewusst lokal (ohne Internet/Gerät nutzbar); alle
       Schritte mit externen Endpunkten (phone/FRITZ!/CardDAV, telegram,
       whatsapp, matrix, discord, signal, remote/TURN) validieren Eingaben bzw.
@@ -188,6 +193,10 @@ rules:
   config-entry-unloading:
     status: done
     comment: >-
+      PhoneManager.async_stop beendet auch SIP-Tunnel im Aufbau und wartet
+      auf die Freigabe beider WebSockets (test_phone_connections.py).
+      test_phonebook_boundaries.py prüft den Erhalt der Kontakte beim Entladen
+      und die Löschung aus Arbeitsspeicher und Store ohne konfigurierte Quelle.
       __init__.py entlädt die Plattformen, entfernt Listener über async_on_unload
       und stoppt in _async_cleanup_entry_runtime auch laufende Manager und Timer.
       Für #551 prüft test_s_a2_unload_cleanup.py, dass beim Entladen der
@@ -269,6 +278,9 @@ rules:
   log-when-unavailable:
     status: done
     comment: >-
+      test_phone_connections.py und test_phonebook_boundaries.py prüfen
+      wiederholte Anmelde- und Lesefehler sowie die Rückkehr je Quelle.
+      Das Protokoll enthält dabei keine Fehlertexte der Gegenstelle.
       AvailabilityLogger in messenger/base.py protokolliert Ausfall und
       Wiederkehr jeweils einmal auf INFO. tests/ha/test_s_a3_log_unavailable.py
       prüft die fünf Messenger über messenger/__init__.py sowie Telefonie
@@ -289,6 +301,10 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      Für #661 prüft test_phonebook_boundaries.py auch die Entfernung der
+      letzten Quelle während eines laufenden Speichervorgangs. Die Tests
+      in test_phone_connections.py entladen SIP-Tunnel beim Verbinden,
+      beim WebSocket-Upgrade und während der Übertragung.
       Für #551 prüft test_live_scheduled.py Änderungen während des Versands,
       Wartezeiten über Zeitumstellung und Jahreswechsel sowie den Datenschutz
       bei Versandfehlern. test_messenger_matrix.py prüft den erneuten Abruf
@@ -387,6 +403,8 @@ rules:
   diagnostics:
     status: done
     comment: >-
+      test_diagnostics.py prüft den Verbindungszustand der Telefon-App
+      über die boolesche Property connected.
       diagnostics.py implementiert async_get_config_entry_diagnostics mit
       einer Positivliste boolescher Einstellungen und festen Fehlerkategorien.
       test_babyphone.py prüft die Beschränkung der Trainingsdiagnose auf
@@ -520,6 +538,9 @@ rules:
   inject-websession:
     status: done
     comment: >-
+      CardDAV prüft in der HA-Sitzung jedes Ziel vor der Anfrage.
+      Die klassische Kopplung folgt keinen Weiterleitungen
+      (test_phonebook_boundaries.py und test_setup_checks.py).
       Alle direkten HTTP-Zugriffe nutzen async_get_clientsession (Freunde,
       CardDAV, Messenger, Remote-Link und Views) oder async_create_clientsession
       (link_preview.py mit DummyCookieJar und detach). test_link_preview.py

@@ -731,7 +731,7 @@
           "remote_enabled": "Nur nötig für eine fest eingetragene Verbindung ohne Einladungscode.",
           "remote_provider": "Wie das Home Assistant des Partners von außen erreichbar ist.",
           "remote_name": "z. B. „Alex“. Erscheint in der Stationsliste.",
-          "remote_url": "z. B. xyz.ui.nabu.casa, eine Cloudflare- oder Tailscale-Adresse.",
+          "remote_url": "Verwende HTTPS, z. B. xyz.ui.nabu.casa mit https davor. Für lokale IP-Adressen und Tailscale-IP-Adressen ist HTTP erlaubt.",
           "shared_secret": "Beide Seiten tragen denselben Schlüssel ein."
         },
         "sections": {
@@ -1284,7 +1284,8 @@
       "discord_invalid_token": "Discord hat das Token abgelehnt (ist es ein Bot-Token?).",
       "discord_cannot_connect": "Discord ist nicht erreichbar.",
       "remote_invalid_url": "Die Fern-URL muss mit http oder https und gültigem Host beginnen.",
-      "turn_invalid_server": "Der TURN-Server muss mit turn: oder turns: beginnen.",
+      "remote_https_required": "Verwende für diesen Partner HTTPS. Neue HTTP-Adressen brauchen eine lokale IP-Adresse oder eine von Tailscale.",
+      "turn_invalid_server": "Gib einen TURN-Server mit gültigem Host und optionalem Port ein, z. B. turn:relay.example:3478.",
       "phone_secret_short": "Das Geheimnis braucht mindestens 16 Zeichen.",
       "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht. Läuft sie?",
       "phone_invalid_auth": "Die App lehnt das Geheimnis ab. Es muss dasselbe sein wie in den App-Optionen.",
