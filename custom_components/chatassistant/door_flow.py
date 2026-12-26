@@ -159,6 +159,58 @@ def prompt(step: Flow, english: dict[str, str] | None, retry: bool = False) -> s
     return english["end" if step["expect"] == "end" else "retry"]
 
 
+def next_prompts(
+    flow: Flow,
+    step: Flow | None,
+    texts: dict[str, str],
+    english: dict[str, str] | None,
+    mailbox: bool,
+) -> list[str]:
+    """Enumerate possible speech without predicting presence or authorization."""
+    steps = {item["id"]: item for item in flow["steps"]}
+    language = english or texts
+    candidates: list[str] = []
+    seen: set[str] = set()
+
+    def add(key: str) -> None:
+        if key in seen:
+            return
+        seen.add(key)
+        target = steps[key]
+        if target["expect"] == "presence":
+            add(target["yes"])
+            add(target["no"])
+            return
+        if target.get("requires_delivery"):
+            add(target["blocked"])
+        if target["expect"] == "message" and not mailbox:
+            candidates.append(language["goodbye"])
+        else:
+            candidates.append(prompt(target, english))
+
+    if step is None or "expect" not in step:
+        add(flow["start"])
+    elif step["expect"] in ("message", "record"):
+        if step["expect"] == "message":
+            candidates.append(language["record"])
+        candidates.append(language["goodbye"])
+    else:
+        for edge in ("next", "yes", "no", "ambiguous", "timeout"):
+            if edge in step:
+                add(step[edge])
+        for rule in step.get("rules", []):
+            add(rule["next"])
+        if step.get("retry"):
+            candidates.append(prompt(step, english, True))
+    if step is not None:
+        candidates.append(prompt(step, english))
+        if step.get("expect") not in ("message", "record"):
+            candidates.append(language["help"])
+            if mailbox:
+                candidates.append(language["message"])
+    return list(dict.fromkeys(candidates))
+
+
 def _misheard(phrase: str, key: str) -> bool:
     """Accept the garbled name alone or next to a word for a parcel."""
     name = MISHEARD.get(key, "")

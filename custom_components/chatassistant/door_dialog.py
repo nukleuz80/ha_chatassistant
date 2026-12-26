@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import astuple, dataclass
 from io import BytesIO
 import logging
 import time
@@ -14,16 +15,18 @@ import wave
 
 from homeassistant.util import dt as dt_util
 
+from . import door_audio
 from .announce import async_announce, in_quiet_time
 from .call_media import save_media
 from .const import CONF_ANNOUNCE_QUIET_FROM, CONF_ANNOUNCE_QUIET_TO, DOMAIN
-from .door_audio import RATE, DoorAudio, open_audio
+from .door_audio import DEFAULT, RATE, DoorAudio, Eufy, Talkback, Turn, open_audio
 from .door_faces import recognized
 from .door_flow import (
     YES,
     Flow,
     Repetitions,
     carriers,
+    next_prompts,
     prompt,
     standard,
     transition,
@@ -32,7 +35,7 @@ from .door_flow import (
 )
 from .notify_channels import xplora_phone_registrations
 from .privacy import redact_sensitive_text
-from .transcription import Transcriber, pick_language
+from .transcription import EngineChoice, Transcriber, pick_language
 
 if TYPE_CHECKING:
     from homeassistant.components.assist_pipeline.pipeline import Pipeline
@@ -42,6 +45,7 @@ if TYPE_CHECKING:
     from .doorbell import DoorVisit
 
 _LOGGER = logging.getLogger(__name__)
+_TIMINGS = _LOGGER.getChild("timings")
 
 
 REPLY_PREFIX = "CHATASSISTANT_REPLY_"
@@ -77,6 +81,26 @@ def save_voice(hass: HomeAssistant, pcm: bytes) -> str:
     return f"/api/chatassistant/call_media/{media.media_id}"
 
 
+@dataclass(frozen=True)
+class PromptKey:
+    text: str
+    language: str
+    voice: str | None
+    engine: str
+    variant: Talkback = DEFAULT
+
+
+@dataclass
+class Prepared:
+    frames: list[bytes]
+    tts_ready: float
+    encoded: float
+
+
+# A validated flow contains at most 40 spoken steps plus mailbox and retries.
+MAX_PROMPTS = 48
+
+
 class Dialog:
     pipeline: Pipeline
 
@@ -97,7 +121,14 @@ class Dialog:
         self.carrier = ""
         self.pending: dict[str, asyncio.Task[None]] = {}
         self.started = time.time()
+        self.ring = time.monotonic()
+        self.stream_ready = 0.0
+        self.turns: list[Turn] = []
+        self.flow: Flow = {}
+        self.preparing: dict[PromptKey, asyncio.Task[Prepared | None]] = {}
+        self.slots = asyncio.Semaphore(2)
         self.step_number = 0
+        self.last_pcm = b""
         self.consent = False
         # The visitor declined that their words be kept beyond the call.
         self.refused = False
@@ -328,31 +359,116 @@ class Dialog:
         await asyncio.gather(*self.pending.values())
 
     def mark(self) -> None:
+        self.turns[-1].talkback_open = time.monotonic()
         self.event("B" if self.first else "F")
         self.first = False
+
+    def prompt_key(self, message: str) -> PromptKey:
+        p = self.pipeline
+        if not p.tts_language or not p.tts_engine:
+            raise ValueError
+        language, voice = p.tts_language, p.tts_voice
+        if self.english is not None:
+            speaker = get_speaker(self.hass, p.tts_engine)
+            tag = pick_language(list(speaker.supported_languages or []), ["en"])
+            if tag:
+                language, voice = tag, None
+        return PromptKey(message, language, voice, p.tts_engine)
+
+    async def synthesize(self, key: PromptKey) -> bytes:
+        speaker = get_speaker(self.hass, key.engine)
+        options = {"voice": key.voice} if key.voice else {}
+        async with asyncio.timeout(10):
+            _, data = await speaker.async_get_tts_audio(key.text, key.language, options)
+        self.ensure_active()
+        if not data:
+            raise ValueError
+        return data
+
+    async def render(self, key: PromptKey) -> Prepared:
+        data = await self.synthesize(key)
+        ready = time.monotonic()
+        frames = await door_audio.encode(self.hass, data, key.variant)
+        return Prepared(frames, ready, time.monotonic())
+
+    async def prepare(self, key: PromptKey) -> Prepared | None:
+        try:
+            async with self.slots, asyncio.timeout(10):
+                return await self.render(key)
+        except Exception:  # noqa: BLE001 - retry on demand, never log prompt data
+            _LOGGER.debug("Door prompt preparation failed")
+            return None
+
+    def prefetch(self, step: Flow | None) -> None:
+        """Only fixed prompts enter this visit's bounded cache."""
+        try:
+            if (
+                step is None
+                and self.settings.get("transcript")
+                and self.visit.manager.save
+            ):
+                messages = [self.t["consent"]]
+            else:
+                messages = next_prompts(
+                    self.flow,
+                    step,
+                    self.t,
+                    self.english,
+                    bool(self.settings.get("presence")),
+                )
+            keys = [self.prompt_key(message) for message in messages[:MAX_PROMPTS]]
+            # Evict older completed branches first on long custom flows.
+            for key in list(self.preparing):
+                if len(self.preparing) + len(keys) <= MAX_PROMPTS:
+                    break
+                if key not in keys and self.preparing[key].done():
+                    del self.preparing[key]
+            for key in keys:
+                if key not in self.preparing and len(self.preparing) < MAX_PROMPTS:
+                    self.preparing[key] = self.hass.async_create_background_task(
+                        self.prepare(key), "door prompt", eager_start=False
+                    )
+        except Exception:  # noqa: BLE001 - speculative lookup must never affect routing
+            _LOGGER.debug("Door prompt lookup failed")
+
+    async def discard_prompts(self, keep: PromptKey | None = None) -> None:
+        """Release worker slots before waiting for a selected branch."""
+        unused = []
+        for key, task in list(self.preparing.items()):
+            if keep is None or (key != keep and not task.done()):
+                task.cancel()
+                unused.append(task)
+        if unused:
+            await asyncio.gather(*unused, return_exceptions=True)
+        for key in list(self.preparing):
+            if keep is None or self.preparing[key].cancelled():
+                del self.preparing[key]
 
     async def say(self, audio: DoorAudio, message: str, *, role: str = "bot") -> None:
         phase = "greeting" if self.first else "reply"
         self.stage = f"{phase}/tts"
-        p = self.pipeline
-        if not p.tts_language or not p.tts_engine:
-            raise ValueError
-        speaker = get_speaker(self.hass, p.tts_engine)
-        options = {"voice": p.tts_voice} if p.tts_voice else {}
-        language = p.tts_language
-        if self.english is not None:
-            tag = pick_language(list(speaker.supported_languages or []), ["en"])
-            if tag:
-                language, options = tag, {}
-        async with asyncio.timeout(10):
-            _, data = await speaker.async_get_tts_audio(message, language, options)
-        if not data:
-            raise ValueError
+        turn = Turn(self.ring, self.stream_ready)
+        self.turns.append(turn)
+        key = self.prompt_key(message)
+        if isinstance(audio, Eufy):
+            await self.discard_prompts(key)
+            task = self.preparing.get(key)
+            cached = await task if task else None
+            if cached is None:
+                self.preparing.pop(key, None)
+            prepared = cached or await self.render(key)
+            turn.tts_ready, turn.encoded = prepared.tts_ready, prepared.encoded
+        else:
+            data = await self.synthesize(key)
+            turn.tts_ready = time.monotonic()
         self.ensure_active()
         if role == "phone" and self.reply == "leave" and not self.can_leave():
             raise ValueError
         self.stage = f"{phase}/talkback"
-        await audio.play(data, self.mark)
+        if isinstance(audio, Eufy):
+            await audio.play_frames(prepared.frames, self.mark, key.variant, turn)
+        else:
+            await audio.play(data, self.mark)
         self.stage = "dialog"
         self.ensure_active()
         self.record(role, message)
@@ -363,23 +479,7 @@ class Dialog:
                 {"time": time.time(), "sender": self.t[role], "text": text}
             )
 
-    async def hear(
-        self, audio: DoorAudio, seconds: int, *, recording: bool = False
-    ) -> str:
-        self.stage = "listen"
-        pcm, stamp = await audio.listen(seconds)
-        self.stage = "transcription"
-        if recording:
-            self.last_pcm = pcm
-        self.ensure_active()
-        if not pcm:
-            return ""
-        self.event("E", stamp)
-
-        async def chunks() -> AsyncIterator[bytes]:
-            for offset in range(0, len(pcm), 1024):
-                yield pcm[offset : offset + 1024]
-
+    def recognizer(self) -> tuple[Transcriber, EngineChoice]:
         transcriber = Transcriber(self.hass)
         transcriber.engine_option = self.pipeline.stt_engine or ""
         choice = transcriber.resolve(self.pipeline.stt_language)
@@ -387,11 +487,102 @@ class Dialog:
             tag = pick_language(list(choice.engine.supported_languages or []), ["en"])
             if tag:
                 choice.language = tag
-        async with asyncio.timeout(5):
-            answer = (
-                await transcriber.async_transcribe_stream(choice, chunks())
-            ).strip()[:500]
+        return transcriber, choice
+
+    async def stream_answer(
+        self, audio: Eufy, seconds: int, recording: bool
+    ) -> tuple[str, bytes]:
+        """Do not let slow, early or failed recognition truncate the recording."""
+        # Bounded by capture's sample limit. Never back-pressure the microphone.
+        queue: asyncio.Queue[bytes | None] = asyncio.Queue()
+        complete = False
+
+        async def chunks() -> AsyncIterator[bytes]:
+            nonlocal complete
+            while (chunk := await queue.get()) is not None:
+                yield door_audio.pcm_frame(chunk)
+            complete = True
+
+        async def recognize() -> str:
+            transcriber, choice = self.recognizer()
+            return (await transcriber.async_transcribe_stream(choice, chunks())).strip()
+
+        task: asyncio.Task[str] | None = None
+
+        def feed(chunk: bytes) -> None:
+            nonlocal task
+            if task is None:
+                task = self.hass.async_create_background_task(
+                    recognize(), "door recognition", eager_start=False
+                )
+            queue.put_nowait(chunk)
+
+        try:
+            vad = await audio.capture(seconds, feed)
+            self.ensure_active()
+            if task is None:
+                return "", b""
+            self.stage = "transcription"
+            self.turns[-1].speech_end = vad.monotonic_end
+            self.event("E", vad.end)
+            queue.put_nowait(None)
+            # Quiet or clipped input needs whole-recording peak normalization.
+            # An engine returning before EOF may have missed a qualification.
+            if recording:
+                self.last_pcm = await self.hass.async_add_executor_job(vad.normalized)
+            if 0.1 <= vad.peak <= 1:
+                try:
+                    async with asyncio.timeout(1):
+                        answer = await task
+                    if complete and answer:
+                        return answer, b""
+                except Exception:  # noqa: BLE001 - retry from the complete recording
+                    _LOGGER.debug("Door streaming recognition failed")
+        finally:
+            if task is not None:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+        if recording:
+            return "", self.last_pcm
+        return "", await self.hass.async_add_executor_job(vad.normalized)
+
+    async def hear(
+        self, audio: DoorAudio, seconds: int, *, recording: bool = False
+    ) -> str:
+        self.stage = "listen"
+        if recording:
+            self.last_pcm = b""
+        if not self.turns:
+            self.turns.append(Turn(self.ring, self.stream_ready))
+        turn = self.turns[-1]
+        turn.listening = time.monotonic()
+        answer = ""
+        if isinstance(audio, Eufy):
+            answer, pcm = await self.stream_answer(audio, seconds, recording)
+        else:
+            pcm, stamp = await audio.listen(seconds)
+            self.ensure_active()
+            if recording:
+                self.last_pcm = pcm
+            if pcm:
+                turn.speech_end = time.monotonic()
+                self.event("E", stamp)
+        self.stage = "transcription"
         self.ensure_active()
+        if pcm:
+
+            async def chunks() -> AsyncIterator[bytes]:
+                for offset in range(0, len(pcm), 1024):
+                    yield pcm[offset : offset + 1024]
+
+            transcriber, choice = self.recognizer()
+            async with asyncio.timeout(5):
+                answer = await transcriber.async_transcribe_stream(choice, chunks())
+            self.ensure_active()
+        if not pcm and not answer:
+            return ""
+        turn.transcript = time.monotonic()
+        answer = answer.strip()[:500]
         if not recording:
             self.record("guest", answer)
         return answer
@@ -414,10 +605,13 @@ class Dialog:
         """Repeat the active prompt without consuming a routing attempt."""
         while True:
             await self.say(audio, prompt(step, self.english, retry))
+            if isinstance(audio, Eufy):
+                self.prefetch(step)
             recording = step.get("expect") == "record"
             answer = await self.hear(audio, step["seconds"], recording=recording)
             was_english = self.repetitions.english
             reason = self.repetitions.check(answer)
+            self.turns[-1].decision = time.monotonic()
             if not reason:
                 return answer
             if self.repetitions.english and not was_english:
@@ -457,16 +651,29 @@ class Dialog:
                 },
             )
             if text and words(text) not in ("stop", "stopp", "abbrechen", "cancel"):
-                path = await self.hass.async_add_executor_job(
-                    save_voice, self.hass, self.last_pcm
+                # Start storage immediately, without holding up the goodbye.
+                saved = self.hass.async_create_background_task(
+                    self.save_message(text), "door voicemail"
                 )
-                self.ensure_active()
-                self.entries.append(
-                    {"time": time.time(), "sender": self.t["voicemail"], "text": text}
-                )
-                self.notify("voicemail", transcript=text, path=path)
-                self.event("message_saved")
+                try:
+                    await self.say(audio, (self.english or self.t)["goodbye"])
+                    await saved
+                finally:
+                    saved.cancel()
+                    await asyncio.gather(saved, return_exceptions=True)
+                return
         await self.say(audio, (self.english or self.t)["goodbye"])
+
+    async def save_message(self, text: str) -> None:
+        path = await self.hass.async_add_executor_job(
+            save_voice, self.hass, self.last_pcm
+        )
+        self.ensure_active()
+        self.entries.append(
+            {"time": time.time(), "sender": self.t["voicemail"], "text": text}
+        )
+        self.notify("voicemail", transcript=text, path=path)
+        self.event("message_saved")
 
     async def welcome(self, audio: DoorAudio, flow: Flow) -> bool | None:
         """Greet somebody the camera knows. None continues the usual dialog.
@@ -538,6 +745,7 @@ class Dialog:
                 if answer is None:
                     return False
                 dest, result = transition(step, answer, bool(attempt))
+                self.turns[-1].decision = time.monotonic()
                 # The camera may need longer than the first question. A clear
                 # request such as a parcel still takes precedence.
                 if (
@@ -636,9 +844,17 @@ class Dialog:
                     )["flow"]
                 self.ensure_active()
                 self.stage = "livestream"
+                self.flow = flow
+                self.prefetch(None)
                 async with open_audio(self.hass, self.settings) as audio:
                     self.ensure_active()
-                    ask = await self.interactive(audio, flow)
+                    self.stream_ready = time.monotonic()
+                    if not isinstance(audio, Eufy):
+                        await self.discard_prompts()
+                    try:
+                        ask = await self.interactive(audio, flow)
+                    finally:
+                        await self.discard_prompts()
             # The visitor conversation is over. Give delivery and the indoor
             # decision their own deadlines, even after a long conversation.
             async with self.finish_step("drain"):
@@ -662,9 +878,13 @@ class Dialog:
             )
             self.event("failed")
         finally:
+            await self.discard_prompts()
+            if _TIMINGS.isEnabledFor(logging.DEBUG):
+                _TIMINGS.debug("%s", [astuple(t) for t in self.turns])
             for task in self.pending.values():
                 task.cancel()
             await asyncio.gather(*self.pending.values(), return_exceptions=True)
             self.entries.clear()
+            self.last_pcm = b""
             self.event("ended")
             self.visit.stop()
