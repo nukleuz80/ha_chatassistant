@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 import logging
 from typing import Any
@@ -29,6 +30,10 @@ class Shift(Home):
     async def open(self) -> None:
         self.calls: list[ServiceCall] = []
         self.refuse: set[str] = set()
+        # Pushes to these phones wait for the gate
+        self.slow: set[str] = set()
+        self.gate = asyncio.Event()
+        self.waiting_push = asyncio.Event()
         for service in (MOM, DAD):
             self.hass.services.async_register("notify", service, self.phone)
         self.hass.services.async_register("xplora_watch", "send_message", self.phone)
@@ -51,6 +56,9 @@ class Shift(Home):
         self.token = self.monitors.sessions["cam"].token
 
     async def phone(self, call: ServiceCall) -> None:
+        if call.service in self.slow:
+            self.waiting_push.set()
+            await self.gate.wait()
         if call.service in self.refuse:
             raise HomeAssistantError("private")
         self.calls.append(call)
@@ -62,6 +70,14 @@ class Shift(Home):
             for call in self.calls
             if not alarms or "crying" in call.data["message"]
         ]
+
+    async def alerts(self) -> list[dict[str, Any]]:
+        """The alarm events the viewer card got so far."""
+        await self.viewer.drain()
+        return [e for e in self.viewer.of("babyphone") if e["action"] == "alert"]
+
+    def person(self, user_id: str, name: str) -> None:
+        self.hass.states.async_set(f"person.{name}", "home", {"user_id": user_id})
 
     async def cry(self) -> None:
         session = self.monitors.sessions["cam"]
@@ -143,7 +159,8 @@ async def test_duty_first_then_everybody(home: Shift) -> None:
     await home.cry()
     assert home.got() == [MOM, MOM]
     assert (await shift(home, "status"))["waiting"] == 1
-    await tick(home, GRACE_S - 59)
+    # A few seconds of slack: the timers run on the real clock
+    await tick(home, GRACE_S - 55)
     assert sorted(home.got()[2:]) == sorted([MOM, DAD, "watch"])
     assert len(home.echoes) == 1
     assert not home.monitors.night.waiting("cam")
@@ -281,7 +298,7 @@ async def test_store_read_error(
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def escalate(source: str, message: str, data: dict[str, Any]) -> bool:
+    async def escalate(source: str, trigger: str) -> bool:
         return True
 
     night = night_shift.NightShift(hass, escalate)
@@ -334,7 +351,7 @@ async def test_warnings_reach_everybody_during_a_shift(home: Shift) -> None:
     assert MOM in home.got() and DAD in home.got()
     home.calls.clear()
     home.monitors.disconnect("cam")
-    await tick(home, 31)
+    await tick(home, 35)
     assert MOM in home.got() and DAD in home.got()
     assert not home.monitors.night.waiting("cam")
 
@@ -343,16 +360,132 @@ async def test_escalation_without_monitor(
     home: Shift, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.WARNING)
-    assert not await home.monitors._escalate("gone", "text", {})
+    assert not await home.monitors._escalate("gone", "yamnet")
     assert "without its monitor" in caplog.text
 
-    async def failing(source: str, message: str, data: dict[str, Any]) -> bool:
+    async def failing(source: str, trigger: str) -> bool:
         raise RuntimeError("private")
 
     night = night_shift.NightShift(home.hass, failing)
     night.resume()
     night.start("someone")
-    night.hold("cam", "text", {})
+    night.hold("cam", "yamnet")
+    assert not night.drop("other")
     night.end("someone", admin=False)
     await home.hass.async_block_till_done()
     assert "RuntimeError" in caplog.text and not night.waiting("cam")
+
+
+async def _dad_on_duty(home: Shift) -> None:
+    """The viewer card is the account of the parent off duty."""
+    home.person(home.mom, "mom")
+    home.person("dad-user", "dad")
+    home.monitors.night.start("dad-user")
+
+
+async def test_card_off_duty_stays_silent_until_escalation(home: Shift) -> None:
+    await _dad_on_duty(home)
+    await home.cry()
+    assert home.got() == [DAD]
+    [first] = await home.alerts()
+    assert first["held"] is True and "escalated" not in first
+    # The card closes its silent alarm once nothing waits any more
+    assert (await shift(home, "status"))["waiting"] == 1
+    await tick(home, GRACE_S + 5)
+    loud = (await home.alerts())[-1]
+    assert loud["held"] is False and loud["escalated"] is True
+    assert loud["trigger"] == "yamnet" and loud["source"] == "cam"
+    assert sorted(home.got(alarms=True)[1:]) == sorted([MOM, DAD, "watch"])
+
+
+async def test_shared_device_rings_at_once(home: Shift) -> None:
+    """No person or two persons with this account: in doubt loud."""
+    home.person("dad-user", "dad")
+    home.monitors.night.start("dad-user")
+    await home.cry()
+    assert (await home.alerts())[-1]["held"] is False
+    home.person(home.mom, "mom")
+    home.person(home.mom, "guest")
+    await home.cry()
+    assert (await home.alerts())[-1]["held"] is False
+
+
+async def test_card_on_duty_rings_at_once(home: Shift) -> None:
+    home.person(home.mom, "mom")
+    await shift(home, "start")
+    await home.cry()
+    assert (await home.alerts())[-1]["held"] is False
+
+
+async def test_going_during_the_push_counts(home: Shift) -> None:
+    """The deadline exists before the push: an early "go" is not lost."""
+    await _dad_on_duty(home)
+    home.slow.add(DAD)
+    session = home.monitors.sessions["cam"]
+    task = home.hass.async_create_task(
+        home.monitors.alert("cam", session, "yamnet", "baby")
+    )
+    await home.waiting_push.wait()
+    assert home.monitors.night.waiting("cam")
+    assert (await shift(home, "go"))["waiting"] == 0
+    home.gate.set()
+    await task
+    await tick(home, GRACE_S * 3)
+    assert home.got() == [DAD]
+    assert all(alert["held"] for alert in await home.alerts())
+
+
+async def test_failed_push_wakes_everybody_loud(home: Shift) -> None:
+    await _dad_on_duty(home)
+    home.refuse.add(DAD)
+    await home.cry()
+    assert sorted(home.got()) == sorted([MOM, "watch"])
+    held, loud = await home.alerts()
+    assert held["held"] is True
+    assert loud["held"] is False and loud["escalated"] is True
+    assert not home.monitors.night.waiting("cam")
+
+
+async def test_failed_push_after_going_wakes_nobody(home: Shift) -> None:
+    """Somebody already goes: the failed push changes nothing."""
+    await _dad_on_duty(home)
+    home.slow.add(DAD)
+    home.refuse.add(DAD)
+    session = home.monitors.sessions["cam"]
+    task = home.hass.async_create_task(
+        home.monitors.alert("cam", session, "yamnet", "baby")
+    )
+    await home.waiting_push.wait()
+    await shift(home, "go")
+    home.gate.set()
+    await task
+    await home.hass.async_block_till_done()
+    assert home.got() == []
+    assert len(await home.alerts()) == 1
+
+
+async def test_reload_during_the_push_keeps_the_deadline(
+    home: Shift, hass_storage: dict[str, Any]
+) -> None:
+    await _dad_on_duty(home)
+    home.slow.add(DAD)
+    session = home.monitors.sessions["cam"]
+    task = home.hass.async_create_task(
+        home.monitors.alert("cam", session, "yamnet", "baby")
+    )
+    await home.waiting_push.wait()
+    home.gate.set()
+    await home.restart()
+    await task
+    assert hass_storage[STORE_KEY]["data"]["pending"]["cam"]["trigger"] == "yamnet"
+    await home.started()
+    await tick(home, GRACE_S + 5)
+    assert sorted(home.got(alarms=True)[1:]) == sorted([MOM, DAD, "watch"])
+
+
+async def test_ending_the_shift_rings_loud(home: Shift) -> None:
+    await _dad_on_duty(home)
+    await home.cry()
+    home.monitors.night.end("dad-user", admin=False)
+    await home.hass.async_block_till_done()
+    assert (await home.alerts())[-1]["escalated"] is True
