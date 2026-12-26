@@ -10468,19 +10468,38 @@ function caDoorSign() {
   return import(`/chatassistant_card/door-sign.mjs?v=${encodeURIComponent(CA_VERSION)}`);
 }
 
-/** Microphone, and camera if wanted, of the chosen devices for a QR doorbell visit. */
+/**
+ * Microphone, and camera if wanted, of the chosen devices for a QR doorbell visit.
+ * Chrome ignores a device that is only a wish. The error does not say which one
+ * failed, so each is swapped for the default on its own.
+ */
 async function caDoorSignMedia(video) {
   const pick = async (kind) => {
     const { id } = await caResolveDevice(kind);
-    return id ? { deviceId: { ideal: id } } : {};
+    return id ? [{ deviceId: { exact: id } }, {}] : [{}];
   };
-  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...await pick('audioinput') };
+  const audio = (await pick('audioinput')).map((device) => ({ echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...device }));
+  const cameras = video ? (await pick('videoinput')).map((device) => ({ facingMode: 'user', ...device })) : [];
+  const open = async (requests) => {
+    let failure;
+    for (const request of requests) {
+      try {
+        return await caCapture(request);
+      } catch (err) {
+        failure = err;
+        // Another device needs the same permission. Do not ask again.
+        if (err.name === 'NotAllowedError') break;
+      }
+    }
+    throw failure;
+  };
   if (video) {
     try {
-      return await caCapture({ audio, video: { facingMode: 'user', ...await pick('videoinput') } });
+      // The order keeps the chosen microphone as long as possible.
+      return await open(audio.flatMap((mic) => cameras.map((camera) => ({ audio: mic, video: camera }))));
     } catch { /* sound only */ }
   }
-  return caCapture({ audio });
+  return open(audio.map((mic) => ({ audio: mic })));
 }
 
 async function caMonitorDescription(pc, description) {
