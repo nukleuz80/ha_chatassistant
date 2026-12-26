@@ -6,14 +6,17 @@ Beim echten Klingeln spricht ChatAssistant direkt über die Klingel mit dem Besu
 
 Der Ton wurde an der Eufy T8200 getestet. Der Ablauf ist noch nicht im Alltag erprobt. ChatAssistant versucht, einen laufenden Eufy-Livestream mitzunutzen, und beendet ihn anschließend nicht selbst. Ein unterbrechungsfreies Livebild ist dabei noch nicht am Gerät bestätigt.
 
+## Vor dem Start
+
+Du brauchst eine Klingel, die über `eufy-security-ws` sprechen und Ton übertragen kann, ihre Seriennummer und die Serveradresse. Nutze den Server nur im vertrauenswürdigen Netz ohne Portfreigabe. Home Assistant braucht FFmpeg und einen Sprachassistenten, der zuhören und sprechen kann. Mit lokalen Sprachdiensten bleiben Ton und Text im Haus.
+
 ## Türstation einrichten
 
-1. Prüfe, ob Home Assistant auf FFmpeg und eine Assist-Pipeline mit Spracherkennung (STT) und Sprachausgabe (TTS) zugreifen kann. Die Klingel muss über `eufy-security-ws` Livestream und Gegensprechen unterstützen. Nutze den WebSocket nur im vertrauenswürdigen Netz ohne Portfreigabe.
-2. Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🚪 Türassistent → 🔔 Klingeln und Betriebsart**. Erstelle oder bearbeite ein [Klingelprofil](Türklingel). Gib einen Namen an, wähle Klingel-Entität und Kamera und aktiviere das Profil.
-3. Trage unter **Eufy-WS-URL** die Adresse des WebSocket-Servers mit `ws://` oder `wss://` ohne Zugangsdaten ein. Gib die Seriennummer der Klingel an und wähle die **Assist-Pipeline für autonomen Betrieb**. Mit **Direkt auf Eufy-Klingeln hören** ersetzt im autonomen Betrieb das Eufy-Signal den Entitätsauslöser.
-4. Wähle unter **Innenmeldungen nach jeder Antwort** bei Bedarf Handy-Push, Echo oder Mediaplayer. Die Meldungen nennen Kategorien wie „Paketlieferung an der Tür“. Ruhezeiten gelten für alle Ziele. Lautsprecher melden sich nur, wenn mindestens eine Person in Home Assistant den Zustand `home` hat.
-5. Lass den **Freigabesensor für Paketablage** zunächst leer. Prüfe vor der Freigabe den Ablageort weiter unten. Wähle unter **Gesprächsablauf (experimentell)** den Eintrag **Standard**.
-6. Wähle unter **Türassistent (experimentell)** die Betriebsart und speichere. Mit **Aus** kannst du den Ablauf zuerst [testen](#ablauf-bearbeiten-und-testen). ChatAssistant lädt nach dem Speichern neu, laufende Gespräche können enden.
+1. Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🚪 Türassistent → 🔔 Klingeln und Betriebsart**. Erstelle oder bearbeite ein [Klingelprofil](Türklingel). Gib einen Namen an, wähle Klingel-Entität und Kamera und aktiviere das Profil.
+2. Trage unter **Eufy-WS-URL** die Adresse des WebSocket-Servers mit `ws://` oder `wss://` ohne Zugangsdaten ein. Gib die Seriennummer der Klingel an und wähle die **Assist-Pipeline für autonomen Betrieb**. Mit **Direkt auf Eufy-Klingeln hören** ersetzt im autonomen Betrieb das Eufy-Signal den Entitätsauslöser.
+3. Wähle unter **Innenmeldungen nach jeder Antwort** bei Bedarf Handy-Push, Echo oder Mediaplayer. Die Meldungen nennen Kategorien wie „Paketlieferung an der Tür“. Ruhezeiten gelten für alle Ziele. Lautsprecher melden sich nur, wenn mindestens eine Person in Home Assistant den Zustand `home` hat.
+4. Lass den **Freigabesensor für Paketablage** zunächst leer. Prüfe vor der Freigabe den Ablageort weiter unten. Wähle unter **Gesprächsablauf (experimentell)** den Eintrag **Standard**.
+5. Wähle unter **Türassistent (experimentell)** die Betriebsart und speichere. Mit **Aus** kannst du den Ablauf zuerst [testen](#ablauf-bearbeiten-und-testen). ChatAssistant lädt nach dem Speichern neu, laufende Gespräche können enden.
 
 | Betriebsart | Beim Klingeln |
 | --- | --- |

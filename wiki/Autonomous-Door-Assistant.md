@@ -6,14 +6,17 @@ When someone presses the doorbell, ChatAssistant talks to them through the doorb
 
 Audio was tested on the Eufy T8200. The conversation flow has yet to be tested in everyday use. ChatAssistant tries to share an existing Eufy live stream and leaves it running afterwards. Uninterrupted video during a conversation has yet to be verified on the device.
 
+## Before you start
+
+You need a doorbell that can play speech and stream audio through `eufy-security-ws`, its serial number and the server address. Keep the server on a trusted network without port forwarding. Home Assistant needs FFmpeg and a voice assistant that can both listen and speak. Choose local speech services to keep audio and text in your home.
+
 ## Set up a door station
 
-1. Check that Home Assistant has access to FFmpeg and an Assist pipeline with speech-to-text (STT) and text-to-speech (TTS). The doorbell must support live streaming and talkback through `eufy-security-ws`. Use the WebSocket only on a trusted network without port forwarding.
-2. Open **Settings → Devices & services → ChatAssistant → Configure → 🚪 Door assistant → 🔔 Doorbells and operating mode**. Create or edit a [doorbell profile](Doorbell). Name it, select a ring entity and camera, and enable the profile.
-3. Enter the WebSocket server address under **Eufy WS URL** using `ws://` or `wss://` without credentials. Enter the doorbell serial number and select the **Assist pipeline for autonomous mode**. Enabling **Listen for Eufy rings directly** replaces the entity trigger with the Eufy signal in autonomous mode.
-4. Under **Indoor alerts after each reply**, optionally select mobile push, Echo or a media player. Alerts report categories such as a parcel delivery. Quiet hours apply to all targets. Speakers only announce alerts when at least one person in Home Assistant is `home`.
-5. Leave **Parcel placement approval sensor** empty until you’ve reviewed the location below. Under **Conversation flow (experimental)**, select **Default**.
-6. Select the operating mode under **Door assistant (experimental)** and save. With **Off**, you can [test the flow](#edit-and-test-the-flow) first. ChatAssistant reloads after saving and active calls may end.
+1. Open **Settings → Devices & services → ChatAssistant → Configure → 🚪 Door assistant → 🔔 Doorbells and operating mode**. Create or edit a [doorbell profile](Doorbell). Name it, select a ring entity and camera, and enable the profile.
+2. Enter the WebSocket server address under **Eufy WS URL** using `ws://` or `wss://` without credentials. Enter the doorbell serial number and select the **Assist pipeline for autonomous mode**. Enabling **Listen for Eufy rings directly** replaces the entity trigger with the Eufy signal in autonomous mode.
+3. Under **Indoor alerts after each reply**, optionally select mobile push, Echo or a media player. Alerts report categories such as a parcel delivery. Quiet hours apply to all targets. Speakers only announce alerts when at least one person in Home Assistant is `home`.
+4. Leave **Parcel placement approval sensor** empty until you’ve reviewed the location below. Under **Conversation flow (experimental)**, select **Default**.
+5. Select the operating mode under **Door assistant (experimental)** and save. With **Off**, you can [test the flow](#edit-and-test-the-flow) first. ChatAssistant reloads after saving and active calls may end.
 
 | Operating mode | When someone rings |
 | --- | --- |
