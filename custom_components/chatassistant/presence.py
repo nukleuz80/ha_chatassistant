@@ -45,11 +45,18 @@ class PresenceStore:
         self.hub_until: float | None = None
         self.stations: dict[str, dict[str, Any]] = {}
         self.loaded = False
+        self._resume = False
         self.on_change: Callable[[], None] | None = None
         self._timer: CALLBACK_TYPE | None = None
 
     async def async_load(self) -> None:
         """Load saved presence state and arm the expiry timer."""
+        if self._resume:
+            # The manager survives reload with potentially unsaved changes.
+            self._resume = False
+            self.loaded = True
+            self._expire()
+            return
         data = await self._store.async_load() or {}
         mode = str(data.get("hub_presence") or PRESENCE_ONLINE)
         self.hub_presence = mode if mode in PRESENCE_MODES else PRESENCE_ONLINE
@@ -92,6 +99,8 @@ class PresenceStore:
         if self._timer is not None:
             self._timer()
             self._timer = None
+            self._resume = self.loaded
+            self.loaded = False
 
     def hub(self, now: float | None = None) -> str:
         """Return active hub presence mode."""
