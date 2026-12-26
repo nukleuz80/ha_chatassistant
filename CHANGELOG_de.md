@@ -284,6 +284,23 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.3] - 2026-12-26
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer. Prüfe dort, ob das Babyphone wieder **Aktiv** zeigt.
+
+### 🔧 Behoben
+- **Babyphone zeigt „Aktiv“ nur noch, wenn es wirklich hört:** Ist das Mikrofon stumm, das Erkennungsmodell ausgefallen oder das Gerät zu langsam, steht dort jetzt **Pausiert** mit dem Grund. Die Elterngeräte bekommen eine Ausfallwarnung. Ist das Gerät wieder schnell genug, geht es von selbst weiter. Beim Start zeigen die Elterngeräte deshalb kurz „Pausiert“.
+- **Babyphone, Ausfallwarnung:** Sie geht nicht mehr verloren, wenn die Integration gerade neu lädt oder der Speicher kurz nicht lesbar ist.
+- **Anrufverlauf:** Nutzen mehrere Personen denselben Browser, sieht jede nur noch ihre eigenen Anrufe. Die lokale Liste im Browser beginnt dadurch einmal leer. Der Verlauf in Home Assistant bleibt erhalten.
+- **Telefonbuch:** ChatAssistant schickt die Zugangsdaten für CardDAV nur noch an die eingetragene Adresse. Leitet eine Adresse mit `http://` auf `https://` um, trage bitte die `https://`-Adresse ein. Entfernst du das letzte Telefonbuch, werden auch die gespeicherten Kontakte gelöscht.
+- **Verbundene Häuser:** Neue Adressen außerhalb des Heimnetzes brauchen `https://`. Bestehende Adressen und Tailscale funktionieren weiter.
+- **Festnetz:** Antwortet die Telefon-App nicht, bleibt die Anmeldung nicht mehr hängen. Ausfall und Rückkehr stehen je einmal im Protokoll.
+- **Neu laden der Integration:** Klingelnde Anrufe enden danach pünktlich, **Nicht stören** und die Ruhezeit laufen zur richtigen Zeit ab, und gerade markierte Nachrichten bleiben markiert.
+- **Geplante Nachrichten:** Eine Nachricht, die gerade verschickt wird, lässt sich nicht mehr scheinbar ändern oder ein zweites Mal senden.
+- **Konferenz mit Freunden:** Eine verspätete Einladung gilt nicht mehr für die nächste Konferenz im selben Raum.
+
+---
+
 ## [1.0.2] - 2026-12-26
 
 **Bitte nach dem Update Home Assistant neu starten.** Stoppe vorher ein laufendes Babyphone und starte es danach neu, denn die alte Version übersteht den Neustart nicht zuverlässig. Lade danach offene Dashboards auf allen Geräten einmal neu.
