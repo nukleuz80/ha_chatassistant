@@ -7,7 +7,9 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname,
   '../custom_components/chatassistant/cards/chatassistant-card.js'), 'utf8');
-const code = source.slice(source.indexOf('function caCameraStatusHtml'), source.indexOf('function caCameraTalkHtml')) +
+const devices = source.match(/^const CA_DEV_KEYS.*$/m)[0] + source.slice(source.indexOf('function caDevicePref'), source.indexOf('function caDeviceLabel')) +
+  source.slice(source.indexOf('function safeGetStorage'), source.indexOf('\n}\n', source.indexOf('function safeSetStorage')) + 3);
+const code = devices + source.slice(source.indexOf('function caCameraStatusHtml'), source.indexOf('function caCameraTalkHtml')) +
   source.slice(source.indexOf('class CaNoiseDetector'), source.indexOf('class ChatAssistantCard extends'));
 
 function load(globals = {}) {
@@ -52,6 +54,7 @@ test('a late permission grant after stop releases camera and mic without going l
   };
   monitor.send = async action => { commands.push(action); return true; };
   const pending = monitor.start({ ...options, token: 'test' });
+  await new Promise(resolve => setImmediate(resolve));
   monitor.close();
   resolveMedia({ getTracks: () => ['audio', 'video'].map(() => ({ stop() { stopped++; } })) });
   await pending;
@@ -364,11 +367,12 @@ test('only an active overconstrained request retries and reports the reason', as
   assert.deepEqual(structuredClone(calls[1]), { audio: true, video: true });
   assert.match(baby.microphoneStatus(session), /OverconstrainedError/);
   baby.session = null;
-  await assert.rejects(baby.capture(session), { name });
+  await assert.rejects(baby.capture(session), /stopped/);
+  assert.equal(calls.length, 2);
   baby.session = {};
   name = 'NotAllowedError';
   await assert.rejects(baby.capture(baby.session), { name });
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 3);
 });
 
 test('auto gate uses 25 s of RMS, ignores outliers and stays fixed afterwards', () => {
@@ -1538,13 +1542,82 @@ test('viewer starts with audio, recovers blocked playback and checks video only 
   assert.doesNotMatch(JSON.stringify(logs), /private|cam|live-token/);
 });
 
+test('the sender opens the chosen devices, each falls back alone and the defaults come last', async () => {
+  const saved = new Map([['ca_dev_cam', 'desk'], ['ca_dev_mic', 'mic']]), calls = [];
+  const all = [['videoinput', 'desk'], ['videoinput', 'crib'], ['audioinput', 'mic'], ['audioinput', 'other']]
+    .map(([kind, deviceId]) => ({ kind, deviceId, label: 'Name ' + deviceId }));
+  let listed = all, busy = [], name = 'NotReadableError', stopped = 0, opened = () => {};
+  const { CaBabyphone } = load({
+    window: Object.assign(new EventTarget(), { localStorage: { getItem: key => saved.get(key) ?? null } }),
+    navigator: { mediaDevices: {
+      enumerateDevices: async () => listed,
+      getUserMedia: async request => {
+        const pair = [request.audio.deviceId?.exact, request.video.deviceId?.exact];
+        calls.push(pair);
+        if (busy.includes('all') || pair.some(id => busy.includes(id))) throw Object.assign(new Error(), { name });
+        opened();
+        return { getTracks: () => [{ stop() { stopped++; } }] };
+      },
+    } },
+  });
+  const baby = new CaBabyphone({});
+  const capture = async (...ids) => {
+    calls.length = 0;
+    busy = ids;
+    await baby.capture(baby.session = {});
+    return calls.at(-1);
+  };
+  const defaults = () => ({ ...baby.session.defaults });
+  assert.deepEqual(await capture(), ['mic', 'desk']);
+  saved.set('ca_dev_monitor', 'crib');
+  saved.set('ca_dev_monitor_label', 'Name crib');
+  assert.deepEqual(await capture(), ['mic', 'crib']);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(defaults(), { camera: false, microphone: false });
+  for (name of ['NotReadableError', 'OverconstrainedError']) {
+    assert.deepEqual(await capture('crib'), ['mic', undefined]);
+    assert.deepEqual(defaults(), { camera: true, microphone: false });
+    assert.deepEqual(await capture('mic'), [undefined, 'crib']);
+    assert.deepEqual(defaults(), { camera: false, microphone: true });
+    assert.deepEqual(await capture('mic', 'crib'), [undefined, undefined]);
+  }
+  name = 'NotReadableError';
+  await assert.rejects(capture('all'), { name });
+  assert.deepEqual(calls.at(-1), [undefined, undefined]);
+  name = 'NotAllowedError';
+  await assert.rejects(capture('all'), { name });
+  assert.equal(calls.length, 1);
+
+  // Not plugged in: the camera for calls, then the default.
+  listed = all.filter(device => device.deviceId !== 'crib');
+  assert.deepEqual(await capture(), ['mic', 'desk']);
+  assert.deepEqual(defaults(), { camera: true, microphone: false });
+
+  // Names and ids stay hidden until access is granted, and the id is a new one.
+  listed = [];
+  name = 'OverconstrainedError';
+  opened = () => { listed = [...all, { kind: 'videoinput', deviceId: 'new', label: 'Name crib' }].filter(device => device.deviceId !== 'crib'); };
+  stopped = 0;
+  assert.deepEqual(await capture('crib'), ['mic', 'new']);
+  assert.equal(stopped, 1);
+  assert.deepEqual(defaults(), { camera: false, microphone: false });
+
+  calls.length = 0;
+  const pending = baby.capture(baby.session = {});
+  baby.session = null;
+  await assert.rejects(pending, /stopped/);
+  assert.equal(calls.length, 0);
+});
+
 test('preview switches the outgoing track without reopening the microphone', async () => {
+  const saved = new Map();
   const old = { getSettings: () => ({ deviceId: 'a' }), stop() { this.stopped = true; } };
   const next = {};
   const { CaBabyphone } = load({
     Option: class {}, caT: String,
+    window: Object.assign(new EventTarget(), { localStorage: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) } }),
     navigator: { mediaDevices: {
-      enumerateDevices: async () => ['a', 'b'].map(deviceId => ({ kind: 'videoinput', deviceId })),
+      enumerateDevices: async () => ['a', 'b'].map(deviceId => ({ kind: 'videoinput', deviceId, label: 'Camera ' + deviceId })),
       getUserMedia: async constraints => {
         assert.equal(constraints.audio, undefined);
         assert.equal(constraints.video.deviceId.exact, 'b');
@@ -1573,6 +1646,7 @@ test('preview switches the outgoing track without reopening the microphone', asy
   assert.ok(old.stopped);
   assert.equal(sender.track, next);
   assert.deepEqual(tracks, [next]);
+  assert.deepEqual([...saved], [['ca_dev_monitor', 'b'], ['ca_dev_monitor_label', 'Camera b']]);
 });
 
 test('only an interrupted sender requests its own token after registration', async () => {

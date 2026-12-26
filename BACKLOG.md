@@ -725,5 +725,5 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Fix** | Baby monitor: battery and room climate warnings count as sent before delivery. If the push fails, they are not repeated (12/26) | Integration | ⏳ Open |
 | **P1 – Fix** | Baby monitor on the parent device: the "Mobile app alert for this sender" field was empty, no phone could be chosen; the phone list ended up in the scene selection (Jan 12/26) | Card | ✅ Done `v1.1.0-rc.13` |
 | **P2 – Fix** | Baby monitor on the parent device: the volume slider of the sleep music did nothing, its values ended up in the nursery sound meter (12/26) | Card | ✅ Done `v1.1.0-rc.13` |
-| **P2 – Fix** | Baby monitor (sender): use the camera and microphone chosen in the settings and remember a switch made in the preview. Until now it always starts with the default devices of the browser (Jan 12/26) | Card | ⏳ Open |
-| **P2 – Clarity** | Door assistant: the card separates “Autonomous (doorbell)” and “Classic AI (station)”, lists everything missing with its place and links there; same names in card, options and manual (device test 12/20) | Integration + card | 🔧 In review |
+| **P2 – Fix** | Baby monitor (sender): use the camera and microphone chosen in the settings and remember a switch made in the preview. Until now it always starts with the default devices of the browser (Jan 12/26) | Card | 🔎 In review |
+| **P2 – Fix** | QR doorbell: answer a visitor with the chosen camera and microphone. Chrome always took the default devices (12/26) | Card | 🔧 In review |
