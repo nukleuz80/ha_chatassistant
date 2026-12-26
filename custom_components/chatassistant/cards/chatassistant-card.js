@@ -22113,7 +22113,7 @@ class ChatAssistantCard extends HTMLElement {
           .chat-menu-acts button.danger { color: var(--ca-amber-text); }
           .chat-menu-acts ha-icon { --mdc-icon-size: 20px; opacity: .85; }
           .chat-bubble { -webkit-touch-callout: none; }
-          .chat-bubble .chat-text { -webkit-user-select: text; user-select: text; }
+          .chat-bubble .chat-text { white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
           .chat-bubble.flash { animation: ca-flash 1.2s ease; }
           @keyframes ca-flash { 0%, 100% { box-shadow: none; } 30% { box-shadow: 0 0 0 3px var(--ca-primary, #3b82f6); } }
           .chat-quote {
@@ -29161,8 +29161,11 @@ class ChatAssistantMessenger extends HTMLElement {
             if (!m.out || m.read || m.module !== event.module) continue;
             if (ids ? ids.includes(String(m.id)) : m.id <= event.max_id) {
               m.read = true;
-              const meta = this.shadowRoot.querySelector(`.msg[data-id="${CSS.escape(String(m.id))}"] .meta`);
-              if (meta) meta.innerHTML = `${caEscape(caMsgTime(m.ts, false))} <span class="read">✓✓</span>`;
+              const ticks = this.shadowRoot.querySelector(`.msg[data-id="${CSS.escape(String(m.id))}"] .meta .ticks`);
+              if (ticks) {
+                ticks.classList.add('read');
+                ticks.textContent = '✓✓';
+              }
             }
           }
         }
@@ -34650,7 +34653,7 @@ class ChatAssistantMessenger extends HTMLElement {
         <div class="quote" data-reply="${caEscape(String(m.reply.id))}" role="button" tabindex="0">
           <strong>${caEscape(m.reply.sender || caT('Antwort auf'))}</strong><span>${caEscape(m.reply.deleted ? caT('Nachricht gelöscht') : m.reply.text || caT('Nachricht'))}</span>
         </div>` : '';
-    const ticks = m.out ? (m.read ? ' <span class="read">✓✓</span>' : ' ✓') : '';
+    const ticks = m.out ? ` <span class="ticks${m.read ? ' read' : ''}">${m.read ? '✓✓' : '✓'}</span>` : '';
     return `
         <div class="msg ${m.out ? 'out' : ''}${m.deleted ? ' deleted' : ''}${sticker ? ' sticker-message' : ''}${m.mentioned_me && !m.deleted ? ' mentioned-me' : ''}" data-id="${caEscape(String(m.id))}"${group}${m.deleted ? ' tabindex="-1"' : this._canReact(m) || this._canEdit(m) || this._canDelete(m) || this._canForward(m) || this._canStar(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
           ${showSender && !m.out && m.sender ? `<div class="sender" style="color:color-mix(in srgb, ${caMsgAvatarColor(m.sender)} 70%, var(--primary-text-color))">${caEscape(m.sender)}</div>` : ''}
