@@ -257,7 +257,8 @@ Antwortet einmal auf eingehende Nachrichten, während niemand zu Hause ist. Ab W
 
 - **Wo:** für jeden Messenger (WhatsApp, Telegram, Signal, Matrix, Discord) und für den eigenen Chat zwischen den Karten, jeweils mit eigenem Text. Die Messenger sind Konten des Hauses: Nur Administratoren richten sie ein. Den eigenen Chat stellt jeder Benutzer für sich ein.
 - **Wann:** in einem festen Zeitraum oder solange der Status „Abwesend“ gilt. Bei Messengern zählt der Status des Hauses. Beim eigenen Chat zählt der Status des Hauses oder einer Station des Benutzers.
-- **Wem:** nur ausgewählten Kontakten, damit Fremde nicht erfahren, dass niemand da ist. „Allen antworten“ und Gruppen sind ab Werk aus. Kanäle und Bots bekommen nie eine Antwort.
+- **Wem:** nur ausgewählten Kontakten, damit Fremde nicht erfahren, dass niemand da ist. Beim eigenen Chat stehen nur Personen zur Wahl, deren Station du im Chat siehst. „Allen antworten“ ist ab Werk aus; ist es an, erfahren auch Fremde, dass niemand zu Hause ist. Gruppen sind ab Werk aus; mit „Auch in Gruppen antworten“ wählst du die Gruppen einzeln aus. Kanäle und Bots bekommen nie eine Antwort.
+- **Text ändern:** Wer schon eine Antwort bekam, bekommt keine zweite. Erst ein anderer Zeitraum oder eine andere Art („Abwesend“ oder Zeitraum) beginnt neu.
 - **Wie oft:** einmal pro Kontakt und Abwesenheit, auch nach einem Neustart. Insgesamt höchstens 20 Antworten pro Stunde und Ziel.
 - **Nie beantwortet** werden eigene Nachrichten, automatische Antworten (sie beginnen mit 🤖, auch die eines anderen Hauses), Gruppenereignisse und Nachrichten von vor Beginn der Abwesenheit oder älter als 10 Minuten.
 - **Kennzeichnung:** Die Antwort beginnt mit „🤖 Automatische Antwort:“ und ist im Verlauf als automatisch markiert.

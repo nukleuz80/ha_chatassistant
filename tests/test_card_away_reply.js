@@ -13,7 +13,7 @@ const source = fs.readFileSync(
 const start = source.indexOf('// Automatic reply while away (#698): flag');
 const end = source.indexOf('function caTable(obj) {');
 const h = new Function('caT', 'caEscape', 'document',
-  `${source.slice(start, end)}; return { caIsAutoReply, caAutoBadge, caLocalInput, caLocalIso, caAwayFormValue };`,
+  `${source.slice(start, end)}; return { caIsAutoReply, caAutoBadge, caLocalInput, caLocalIso, caAwayFormValue, caAwayChats, caAwayPick };`,
 )((text) => text, (v) => String(v), null);
 
 test('a reply counts as automatic by flag or by its marker text', () => {
@@ -61,4 +61,35 @@ test('the form becomes the setting the backend takes', () => {
   assert.equal(chat.groups, false);
   assert.equal(chat.enabled, false);
   assert.equal('start' in chat, false);
+});
+
+// Kinds as each module lists its chats (messenger/chats) or describes one (chat info)
+const MODULE_CHATS = {
+  telegram: [{ id: 1, kind: 'user', name: 'A' }, { id: 2, kind: 'bot' }, { id: 3, kind: 'channel' }, { id: 4, kind: 'group', name: 'G' }],
+  whatsapp: [{ id: 'a@c.us', kind: 'user' }, { id: 'g@g.us', kind: 'group' }, { id: 'n@newsletter', kind: 'channel' }],
+  signal: [{ id: '+1', kind: 'user' }, { id: '+2', kind: 'direct' }, { id: 'g:x', kind: 'group' }],
+  matrix: [{ id: '!a', kind: 'user' }, { id: '!b', kind: 'direct' }, { id: '!c', kind: 'group' }],
+  discord: [{ id: '10', kind: 'user' }, { id: '11', kind: 'direct' }, { id: '12', kind: 'group' }, { id: '13', kind: 'channel' }],
+};
+
+test('every module offers its single chats and groups, never bots or channels', () => {
+  const want = {
+    telegram: [['1'], ['4']],
+    whatsapp: [['a@c.us'], ['g@g.us']],
+    signal: [['+1', '+2'], ['g:x']],
+    matrix: [['!a', '!b'], ['!c']],
+    discord: [['10', '11'], ['12']],
+  };
+  for (const [module, chats] of Object.entries(MODULE_CHATS)) {
+    const got = h.caAwayChats(chats);
+    assert.deepEqual([got.people.map((c) => c.id), got.groups.map((c) => c.id)], want[module], module);
+  }
+  assert.deepEqual(h.caAwayChats(undefined), { people: [], groups: [] });
+  assert.equal(h.caAwayChats([{ id: 5 }]).people[0].name, '5');
+});
+
+test('switching off sends back only stored fields', () => {
+  assert.deepEqual(h.caAwayPick({ enabled: true, text: 'x', mode: 'away', active: true, start: null, contacts: [] }),
+    { enabled: true, text: 'x', mode: 'away', contacts: [] });
+  assert.deepEqual(h.caAwayPick(undefined), {});
 });

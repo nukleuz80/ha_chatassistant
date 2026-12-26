@@ -128,10 +128,10 @@ async def test_messenger_reply_once_per_absence(
     hub = hass.data["chatassistant"]["messenger_hub"]
     # At home: nothing
     await _emit(hass, _event())
-    assert module.sent == [] and away.describe("telegram")["active"] is False
+    assert module.sent == [] and away.active("telegram") is False
     _set_house(hass, entry, PRESENCE_AWAY)
     await hass.async_block_till_done()
-    assert away.describe("telegram")["active"] is True
+    assert away.active("telegram") is True
     # Written before the absence began, or loaded history: nothing
     await _emit(hass, _event(ago=30))
     # Not selected, own message, an earlier reply, group event, channel, group
@@ -151,6 +151,8 @@ async def test_messenger_reply_once_per_absence(
     assert module.sent == [("friend@chat", "🤖 Automatic reply: Back on Monday.")]
     assert sent[-1]["type"] == "sent" and sent[-1]["message"]["auto"] is True
     hub.emit = hub_emit
+    # A new text on the way keeps who was answered
+    away.set("telegram", {**SETTING, "text": "Back on Tuesday."})
     # The same contact again: no second reply, also after a reload
     await _emit(hass, _event())
     assert await hass.config_entries.async_reload(entry.entry_id)
@@ -173,6 +175,33 @@ async def test_messenger_reply_once_per_absence(
         if r.name.startswith("custom_components.chatassistant")
     )
     assert SECRET not in own and "friend@chat" not in own
+
+
+async def test_only_chosen_groups(hass: HomeAssistant) -> None:
+    module = FakeModule()
+    entry, away = await _away(
+        hass, module, {**SETTING, "groups": True, "contacts": ["family@group"]}
+    )
+    _set_house(hass, entry, PRESENCE_AWAY)
+    await hass.async_block_till_done()
+    await _emit(hass, _event("club@group", kind="group"))
+    await _emit(hass, _event("family@group", kind="group"))
+    assert [chat for chat, _ in module.sent] == ["family@group"]
+    # Another mode starts a new absence: answered again
+    away.set(
+        "telegram",
+        {
+            **SETTING,
+            "groups": True,
+            "contacts": ["family@group"],
+            "mode": "period",
+            "start": (dt_util.utcnow() - timedelta(hours=1)).isoformat(),
+            "end": (dt_util.utcnow() + timedelta(hours=1)).isoformat(),
+        },
+    )
+    away.set("telegram", {**SETTING, "groups": True, "contacts": ["family@group"]})
+    await _emit(hass, _event("family@group", kind="group"))
+    assert len(module.sent) == 2
 
 
 async def test_everyone_groups_and_old_messages(hass: HomeAssistant) -> None:
@@ -249,11 +278,11 @@ async def test_period(hass: HomeAssistant) -> None:
         "end": (now + timedelta(hours=1)).isoformat(),
     }
     _entry, away = await _away(hass, module, period)
-    assert away.describe("telegram")["active"] is True
+    assert away.active("telegram") is True
     await _emit(hass, _event())
     assert len(module.sent) == 1
     away.set("telegram", {**period, "end": (now - timedelta(minutes=1)).isoformat()})
-    assert away.describe("telegram")["active"] is False
+    assert away.active("telegram") is False
     await _emit(hass, _event())
     assert len(module.sent) == 1
     with pytest.raises(HomeAssistantError) as err:
@@ -337,13 +366,10 @@ async def test_commands(
     assert res["result"]["chat"] is None
     assert "telegram" in res["result"]["modules"]
     assert res["result"]["messengers"]["telegram"] is None
-    admin_people = {p["id"] for p in res["result"]["people"]}
+    assert res["result"]["active"] == []
     res = await user.cmd("chatassistant/away_reply/get")
-    assert set(res["result"]) == {"chat", "people"}
+    assert set(res["result"]) == {"chat", "people", "active"}
     assert res["result"]["chat"] is None
-    # Each sees the others, never themselves
-    user_people = {p["id"] for p in res["result"]["people"]}
-    assert user_people and admin_people and user_people != admin_people
     res = await user.cmd(
         "chatassistant/away_reply/set", target="telegram", setting=SETTING
     )
@@ -373,7 +399,18 @@ async def test_commands(
     assert res["result"]["setting"]["groups"] is False
     assert res["result"]["setting"]["everyone"] is False
     res = await user.cmd("chatassistant/away_reply/set", target="chat", setting=SETTING)
-    assert res["result"]["setting"]["active"] is False
+    assert "active" not in res["result"]["setting"]
+    # What get returns goes back to set unchanged, e.g. to switch it off
+    for target in ("chat", "telegram"):
+        got = (await admin.cmd("chatassistant/away_reply/get"))["result"]
+        setting = got["chat"] if target == "chat" else got["messengers"][target]
+        res = await admin.cmd(
+            "chatassistant/away_reply/set",
+            target=target,
+            setting={**(setting or SETTING), "enabled": False},
+        )
+        assert res["success"], res
+        assert res["result"]["setting"]["enabled"] is False
     res = await user.cmd("chatassistant/away_reply/set", target="chat", setting=None)
     assert res["result"] == {"setting": None}
     # Not loaded
@@ -414,3 +451,43 @@ async def test_task_cancelled_on_unload(hass: HomeAssistant) -> None:
     hass.data["chatassistant"]["messenger_hub"].emit(_event())
     await hass.async_block_till_done(wait_background_tasks=False)
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_people_follow_what_the_user_sees(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_access_token: str,
+    hass_read_only_user: Any,
+    hass_admin_user: Any,
+) -> None:
+    """Restricted users and children only get people they see as a station."""
+    entry = await _setup(hass)
+    home = await _card(hass_ws_client, "st_home", "Tablet")
+    guest = await _card(
+        hass_ws_client, "st_guest", "Phone", access_token=hass_read_only_access_token
+    )
+
+    async def people(card: Card) -> list[str]:
+        res = await card.cmd("chatassistant/away_reply/get")
+        assert res["success"], res
+        return [p["id"] for p in res["result"]["people"]]
+
+    # Each sees the other, never themselves; users without a station are no one
+    assert await people(home) == [hass_read_only_user.id]
+    assert await people(guest) == [hass_admin_user.id]
+
+    async def areas(saved: dict[str, list[str]]) -> None:
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, "user_areas": saved}
+        )
+        await hass.async_block_till_done()
+
+    # Restricted to the chat: same as before
+    await areas({hass_read_only_user.id: ["chat"]})
+    assert await people(guest) == [hass_admin_user.id]
+    assert await people(home) == [hass_read_only_user.id]
+    # Without chat: the station is no contact and the user may not ask at all
+    await areas({hass_read_only_user.id: ["calls"]})
+    assert await people(home) == []
+    res = await guest.cmd("chatassistant/away_reply/get")
+    assert res["success"] is False

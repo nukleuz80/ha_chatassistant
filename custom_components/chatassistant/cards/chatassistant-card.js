@@ -70,7 +70,27 @@ function caLocalIso(value) {
   return `${caLocalInput(d.toISOString())}:00${off >= 0 ? '+' : '-'}${pad(off / 60)}:${pad(off % 60)}`;
 }
 
-// Form of the automatic reply; contacts are ids with names
+// Chats a messenger may answer: single chats ("user" or "direct" by module) and groups; never channels or bots
+function caAwayChats(chats) {
+  const out = { people: [], groups: [] };
+  for (const c of Array.isArray(chats) ? chats : []) {
+    if (!c || c.id == null || c.kind === 'channel' || c.kind === 'bot') continue;
+    (c.kind === 'group' ? out.groups : out.people).push({ id: String(c.id), name: c.name || String(c.id) });
+  }
+  return out;
+}
+
+// Only the fields the backend stores go back with a change; anything else would be refused
+const CA_AWAY_FIELDS = ['enabled', 'text', 'mode', 'start', 'end', 'contacts', 'everyone', 'groups'];
+function caAwayPick(setting) {
+  return Object.fromEntries(CA_AWAY_FIELDS.filter((k) => setting && setting[k] !== undefined && setting[k] !== null).map((k) => [k, setting[k]]));
+}
+
+function caAwayChecks(list, chosen) {
+  return list.map((c) => `<label class="ca-away-line"><input type="checkbox" data-away-contact="${caEscape(c.id)}" ${chosen.has(c.id) ? 'checked' : ''}> ${caEscape(c.name)}</label>`).join('');
+}
+
+// Form of the automatic reply; contacts are {people, groups} with ids and names
 function caAwayForm(target, current, contacts) {
   const box = document.createElement('div');
   box.className = 'ca-away-form';
@@ -87,10 +107,18 @@ function caAwayForm(target, current, contacts) {
       <label>${caT('Bis')} <input type="datetime-local" data-away="end" value="${caLocalInput(current.end)}"></label>
     </div>
     <label class="ca-away-line"><input type="checkbox" data-away="everyone" ${current.everyone ? 'checked' : ''}> ${caT('Allen antworten, nicht nur ausgewählten Kontakten')}</label>
+    ${target === 'chat' ? '' : `<small class="ca-away-warn" ${current.everyone ? '' : 'hidden'}>${caT('Dann erfahren auch Fremde, dass niemand zu Hause ist.')}</small>`}
     ${target === 'chat' ? '' : `<label class="ca-away-line"><input type="checkbox" data-away="groups" ${current.groups ? 'checked' : ''}> ${caT('Auch in Gruppen antworten')}</label>`}
     <fieldset class="ca-away-contacts"><legend>${caT('Kontakte')}</legend>
-      ${contacts.length ? contacts.map((c) => `<label class="ca-away-line"><input type="checkbox" data-away-contact="${caEscape(c.id)}" ${chosen.has(c.id) ? 'checked' : ''}> ${caEscape(c.name)}</label>`).join('') : `<small>${caT('Keine Kontakte gefunden.')}</small>`}
-    </fieldset>`;
+      ${contacts.people.length ? caAwayChecks(contacts.people, chosen) : `<small>${caT('Keine Kontakte gefunden.')}</small>`}
+    </fieldset>
+    ${target === 'chat' ? '' : `<fieldset class="ca-away-contacts ca-away-groups" ${current.groups ? '' : 'hidden'}><legend>${caT('Gruppen')}</legend>
+      ${contacts.groups.length ? caAwayChecks(contacts.groups, chosen) : `<small>${caT('Keine Gruppen gefunden.')}</small>`}
+    </fieldset>`}`;
+  const everyone = box.querySelector('[data-away="everyone"]');
+  const groups = box.querySelector('[data-away="groups"]');
+  if (everyone && target !== 'chat') everyone.onchange = () => { box.querySelector('.ca-away-warn').hidden = !everyone.checked; };
+  if (groups) groups.onchange = () => { box.querySelector('.ca-away-groups').hidden = !groups.checked; };
   return box;
 }
 
@@ -101,7 +129,8 @@ function caAwayFormValue(box, target) {
     enabled: Boolean(get('enabled')?.checked),
     text: String(get('text')?.value || '').trim().slice(0, 500),
     mode,
-    contacts: [...box.querySelectorAll('[data-away-contact]')].filter((el) => el.checked).map((el) => el.dataset.awayContact),
+    contacts: [...box.querySelectorAll('[data-away-contact]')]
+      .filter((el) => el.checked && !(el.closest && el.closest('[hidden]'))).map((el) => el.dataset.awayContact),
     everyone: Boolean(get('everyone')?.checked),
     groups: target !== 'chat' && Boolean(get('groups')?.checked),
   };
@@ -943,7 +972,10 @@ const CA_UI_CSS = `
   .ca-away-form { display: grid; gap: 8px; margin: 0 0 12px; max-height: 50vh; overflow: auto; }
   .ca-away-form textarea, .ca-away-form input[type="datetime-local"] { width: 100%; box-sizing: border-box; font: inherit;
     color: var(--primary-text-color); background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 8px; padding: 8px; }
-  .ca-away-line { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+  .ca-away-line { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+  .ca-away-line input { width: 20px; height: 20px; margin: 0; }
+  .ca-away-warn { color: var(--warning-color, #f57c00); }
+  .ca-away-contacts[hidden], .ca-away-warn[hidden] { display: none; }
   .ca-away-block, .ca-away-period { display: grid; gap: 6px; }
   .ca-away-contacts { border: 1px solid var(--divider-color); border-radius: 8px; margin: 0; padding: 4px 10px; }
   .ca-dialog .ca-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
@@ -15412,19 +15444,20 @@ class ChatAssistantCard extends HTMLElement {
     });
     if (!ok) return;
     for (const target of targets) {
-      if (!await this._saveAwayReply(target, { ...this._awaySetting(target), enabled: false })) return;
+      if (!await this._saveAwayReply(target, { ...caAwayPick(this._awaySetting(target)), enabled: false })) return;
     }
     caToast(this.shadowRoot, caT('Automatische Antwort ist aus.'), 'info');
   }
 
   async _awayContacts(target) {
-    if (target === 'chat') return (this._away?.people || []).map((p) => ({ id: p.id, name: p.name || p.id }));
+    if (target === 'chat') {
+      return { people: (this._away?.people || []).map((p) => ({ id: p.id, name: p.name || p.id })), groups: [] };
+    }
     try {
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/chats', module: target, limit: 200 });
-      return (res.chats || []).filter((c) => c.kind === 'user' || !c.kind)
-        .map((c) => ({ id: String(c.id), name: c.name || String(c.id) }));
+      return caAwayChats(res.chats);
     } catch (err) {
-      return [];
+      return { people: [], groups: [] };
     }
   }
 
@@ -37973,6 +38006,8 @@ function caEnTexts() {
     'Markieren fehlgeschlagen: {0}': 'Could not star message: {0}',
     'Markierte Nachrichten konnten nicht geladen werden.': 'Could not load starred messages.',
     'Lade markierte Nachrichten …': 'Loading starred messages…',
+    'Dann erfahren auch Fremde, dass niemand zu Hause ist.': 'Strangers then also learn that nobody is home.',
+    'Keine Gruppen gefunden.': 'No groups found.',
     'Automatische Antwort': 'Automatic reply',
     'automatisch': 'automatic',
     'Automatische Antwort ist an – antippen zum Ausschalten': 'Automatic reply is on – tap to turn it off',

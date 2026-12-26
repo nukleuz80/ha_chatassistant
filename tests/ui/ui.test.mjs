@@ -4891,6 +4891,55 @@ test('Wandtablet-Zuordnung schlägt den eigenen Browser vor und speichert', asyn
   assert.deepEqual([saved.browser, saved.back, Boolean(saved.station_id)], ['wall-1', false, true]);
 });
 
+for (const view of ['desktop', 'mobile']) {
+  test(`Automatische Antwort: einrichten, 🤖 in der Kopfzeile, per Tipp aus / ${view}`, async (t) => {
+    const context = await browser.createBrowserContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await openMock(page, 'light', viewports[view], '');
+    await page.$eval(card, (el) => {
+      const callWS = el._hass.callWS.bind(el._hass);
+      const fields = ['enabled', 'text', 'mode', 'start', 'end', 'contacts', 'everyone', 'groups'];
+      window.awaySaved = [];
+      window.awayState = { chat: null, people: [{ id: 'u2', name: 'Oma' }], active: [] };
+      el._hass.callWS = async (msg) => {
+        if (msg.type === 'chatassistant/away_reply/get') return structuredClone(window.awayState);
+        if (msg.type !== 'chatassistant/away_reply/set') return callWS(msg);
+        // Same rule as the backend: unknown keys are refused
+        const extra = Object.keys(msg.setting).filter((k) => !fields.includes(k));
+        if (extra.length) throw new Error(`extra keys not allowed: ${extra}`);
+        window.awaySaved.push(msg);
+        window.awayState.chat = msg.setting;
+        window.awayState.active = msg.setting.enabled ? ['chat'] : [];
+        return { setting: msg.setting };
+      };
+      el._loadAwayReply();
+    });
+    assert.equal(await page.$eval(inCard('#btnAwayActive'), (el) => el.hidden), true);
+    await page.click(inCard('#tabSettings'));
+    await page.click(inCard('[data-set-tab="device"]'));
+    await page.click(inCard('#btnAwaySettings'));
+    await page.waitForSelector('>>> .ca-away-form');
+    // Every line is a full touch target
+    const heights = await page.$$eval('>>> .ca-away-line', (lines) => lines.map((l) => l.getBoundingClientRect().height));
+    assert.ok(heights.length && heights.every((h) => h >= 44), String(heights));
+    await page.click('>>> [data-away="enabled"]');
+    await page.$eval('>>> [data-away="text"]', (el) => { el.value = 'Bin gleich zurück.'; });
+    await page.click('>>> [data-away-contact="u2"]');
+    if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/away-${view}.png` });
+    await page.click('>>> [data-act="ok"]');
+    await page.waitForFunction(() => window.awaySaved.length === 1);
+    const [saved] = await page.evaluate(() => window.awaySaved);
+    assert.deepEqual([saved.target, saved.setting.enabled, saved.setting.text, saved.setting.contacts], ['chat', true, 'Bin gleich zurück.', ['u2']]);
+    await page.waitForSelector(inCard('#btnAwayActive:not([hidden])'), { visible: true });
+    await page.click(inCard('#btnAwayActive'));
+    await page.click('>>> [data-act="ok"]');
+    await page.waitForFunction(() => window.awaySaved.length === 2);
+    assert.equal((await page.evaluate(() => window.awaySaved))[1].setting.enabled, false);
+    await page.waitForFunction((host) => document.querySelector(host).shadowRoot.getElementById('btnAwayActive').hidden, {}, card);
+  });
+}
+
 for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
   test(`Messenger-Parität: Anruf, Ablaufzeit, einmal ansehen und Status / ${view}`, async (t) => {
     const page = await openMessengerChat(t, 'telegram', theme, viewports[view], 'parity');

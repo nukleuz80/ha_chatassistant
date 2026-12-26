@@ -257,7 +257,8 @@ Answers incoming messages once while nobody is home. It is off by default. Set i
 
 - **Where:** for each messenger (WhatsApp, Telegram, Signal, Matrix, Discord) and for the own chat between the cards, each with its own text. Messengers are house accounts: only administrators set them up. Each user sets up the own chat for themselves.
 - **When:** in a fixed period, or as long as the status "Away" applies. For messengers the house status counts. For the own chat the house status or that of one of the user's stations counts.
-- **To whom:** only selected contacts, so strangers don't learn that nobody is home. "Answer everyone" and groups are off by default. Channels and bots never get a reply.
+- **To whom:** only selected contacts, so strangers don't learn that nobody is home. For the own chat you can only pick people whose station you see in the chat. "Answer everyone" is off by default; when it is on, strangers also learn that nobody is home. Groups are off by default; with "Also answer in groups" you pick the groups one by one. Channels and bots never get a reply.
+- **Changing the text:** whoever already got a reply doesn't get a second one. Only a different period or mode ("Away" or period) starts over.
 - **How often:** once per contact and absence, also after a restart. At most 20 replies per hour and target.
 - **Never answered:** own messages, automatic replies (they start with 🤖, also those of another home), group events, and messages from before the absence began or older than 10 minutes.
 - **Marking:** the reply starts with "🤖 Automatic reply:" and is marked as automatic in the history.

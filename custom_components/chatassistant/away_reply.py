@@ -51,6 +51,8 @@ MODE_PERIOD = "period"
 MAX_PER_HOUR = 20
 # History loaded after a reconnect is never answered
 MAX_AGE = 600.0
+# Fields that start a new absence when they change
+_WHEN = ("mode", "start", "end")
 HOUR = 3600.0
 _SKIPPED_KINDS = frozenset({"channel", "bot"})
 
@@ -163,21 +165,43 @@ class AwayReply:
     @callback
     def set(self, target: str, setting: dict[str, Any] | None) -> None:
         """Store a checked setting, or remove it with None."""
-        if setting is None:
+        old = self.settings.get(target)
+        new = None if setting is None else check_setting(setting)
+        if new is None:
             self.settings.pop(target, None)
         else:
-            self.settings[target] = check_setting(setting)
-        self._absence.pop(target, None)
+            self.settings[target] = new
+        # A new text keeps who was answered: still once per absence
+        if old is None or new is None or any(old.get(k) != new.get(k) for k in _WHEN):
+            self._absence.pop(target, None)
         self._capped.discard(target)
         self.sync_presence()
         self._save()
 
     def describe(self, target: str) -> dict[str, Any] | None:
-        """The setting and whether it answers right now."""
+        """The setting as set() takes it back."""
         setting = self.settings.get(target)
-        if setting is None:
-            return None
-        return {**setting, "active": self._since(target) is not None}
+        return None if setting is None else dict(setting)
+
+    def active(self, target: str) -> bool:
+        """Whether the target answers right now."""
+        return self._since(target) is not None
+
+    def people(self, user_id: str) -> list[dict[str, str]]:
+        """Other people with a local station this user sees, for the own chat."""
+        found: dict[str, str] = {}
+        for item in self._manager.list_stations(user_id):
+            station = self._manager.get_station(str(item.get("station_id")))
+            if (
+                station is None
+                or station.is_remote
+                or not station.user_id
+                or station.user_id == user_id
+                or not item.get("accepts_chat")
+            ):
+                continue
+            found.setdefault(station.user_id, station.user_name or station.label)
+        return [{"id": uid, "name": name} for uid, name in found.items()]
 
     def hub_modules(self) -> list[str]:
         """Keys of the messenger modules of this home."""

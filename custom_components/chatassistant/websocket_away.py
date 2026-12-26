@@ -11,7 +11,7 @@ else:
 
 from homeassistant.components.websocket_api import decorators as ws_decorators
 from homeassistant.components.websocket_api.connection import ActiveConnection
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 
 from .access import async_register_command
@@ -43,25 +43,26 @@ def _target(connection: ActiveConnection, target: str) -> str:
 
 
 @ws_decorators.websocket_command({vol.Required("type"): "chatassistant/away_reply/get"})
-@ws_decorators.async_response
-async def ws_away_get(
+@callback
+def ws_away_get(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """The own chat setting, and for administrators the messenger settings."""
     if (away := _away(hass, connection, msg["id"])) is None:
         return
-    result: dict[str, Any] = {"chat": away.describe(_target(connection, CHAT))}
-    me = connection.user.id if connection.user is not None else None
-    # Contacts of the own chat: the other people of this home
-    result["people"] = [
-        {"id": user.id, "name": user.name or ""}
-        for user in await hass.auth.async_get_users()
-        if user.is_active and not user.system_generated and user.id != me
-    ]
+    own = _target(connection, CHAT)
+    user_id = own.split(":", 1)[1]
+    result: dict[str, Any] = {
+        "chat": away.describe(own),
+        # Contacts of the own chat: people whose stations this user sees anyway
+        "people": away.people(user_id),
+        "active": [own] if away.active(own) else [],
+    }
     if connection.user is not None and connection.user.is_admin:
         modules = sorted(away.hub_modules())
         result["modules"] = modules
         result["messengers"] = {key: away.describe(key) for key in modules}
+        result["active"] += [key for key in modules if away.active(key)]
     connection.send_result(msg["id"], result)
 
 
