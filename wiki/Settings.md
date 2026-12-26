@@ -518,7 +518,7 @@ The **Telefon (ChatAssistant)** app registers with the FRITZ!Box as an IP phone.
 | **FRITZ!Box address (✏️ only)** (`phonebook_host`) | Empty | Address of the FRITZ!Box when configuring it manually via **✏️ …**. |
 | **FRITZ!Box user (✏️ only)** (`phonebook_user`) | Empty | User for the manual FRITZ!Box phone book. In the FRITZ!Box, the user needs permission for settings or for voice messages, faxes, FRITZ!App Fon and the call list. |
 | **FRITZ!Box password (✏️ only)** (`phonebook_password`) | Empty | Password for manual FRITZ!Box access. Empty retains the saved password. |
-| **CardDAV URL (without FRITZ!Box)** (`carddav_url`) | Empty | Sets the URL of a CardDAV address book for contact search, including when no FRITZ!Box phone book is configured. |
+| **CardDAV URL (without FRITZ!Box)** (`carddav_url`) | Empty | Sets the URL of a CardDAV address book for contact search, including when no FRITZ!Box phone book is configured. Use an address with `https://`; with `http://` the user and password cross the network unencrypted. ChatAssistant only sends them to this server (with iCloud also to other iCloud servers). If the address redirects elsewhere, even just from `http://` to `https://`, enter the target address instead. |
 | **CardDAV user / email** (`carddav_user`) | Empty | Username or email address for the CardDAV account. |
 | **CardDAV password / app password** (`carddav_password`) | Empty | Password or app-specific password required by the CardDAV provider. Empty retains the saved password. |
 
@@ -531,7 +531,7 @@ For fixed partner connections, fixed room codes and your own TURN server. You ca
 | **Turn on fixed partner connection** (`remote_enabled`) | Off | Enables a fixed connection to another Home Assistant instance without an invitation code. |
 | **Connection type** (`remote_provider`) | Nabu Casa or detected from your own external URL | Sets how to reach the partner. Available options are Nabu Casa, Cloudflare Tunnel, Tailscale and a custom URL. |
 | **Partner name** (`remote_name`) | `Kumpel (Remote)` (German) | Names the fixed partner in the station list. |
-| **Partner address** (`remote_url`) | Empty | Address of the reachable partner Home Assistant instance, starting with `http://` or `https://`. |
+| **Partner address** (`remote_url`) | Empty | Address where the partner's Home Assistant can be reached, with `https://`. For a new address, `http://` only works with an IP address from the home network or Tailscale, not with a name. An `http://` address that is already saved keeps working. |
 | **Shared key** (`shared_secret`) | Empty | Authenticates the fixed connection. Both sides enter the same key. |
 
 ### Own addresses

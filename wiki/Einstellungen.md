@@ -518,7 +518,7 @@ Die App **Telefon (ChatAssistant)** meldet sich als IP-Telefon an der FRITZ!Box 
 | **FRITZ!Box-Adresse (nur ✏️)** (`phonebook_host`) | Leer | Adresse der FRITZ!Box bei manueller Einrichtung über **✏️ …**. |
 | **FRITZ!Box-Benutzer (nur ✏️)** (`phonebook_user`) | Leer | Benutzer für das manuelle FRITZ!Box-Telefonbuch. Er braucht in der FRITZ!Box das Recht für Einstellungen oder für Sprachnachrichten, Faxnachrichten, FRITZ!App Fon und Anrufliste. |
 | **FRITZ!Box-Kennwort (nur ✏️)** (`phonebook_password`) | Leer | Kennwort für den manuellen FRITZ!Box-Zugang. Leer behält das gespeicherte Kennwort. |
-| **CardDAV-URL (ohne FRITZ!Box)** (`carddav_url`) | Leer | Legt die Adresse eines CardDAV-Adressbuchs für die Kontaktsuche fest, auch ohne FRITZ!Box-Telefonbuch. |
+| **CardDAV-URL (ohne FRITZ!Box)** (`carddav_url`) | Leer | Legt die Adresse eines CardDAV-Adressbuchs für die Kontaktsuche fest, auch ohne FRITZ!Box-Telefonbuch. Nimm eine Adresse mit `https://`, bei `http://` gehen Benutzer und Kennwort unverschlüsselt durchs Netz. ChatAssistant schickt sie nur an diesen Server (bei iCloud auch an andere iCloud-Server). Leitet die Adresse woandershin um, auch nur von `http://` auf `https://`, trage gleich die Zieladresse ein. |
 | **CardDAV-Benutzer / E-Mail** (`carddav_user`) | Leer | Benutzername oder E-Mail für das CardDAV-Konto. |
 | **CardDAV-Passwort / App-Passwort** (`carddav_password`) | Leer | Kennwort oder vom CardDAV-Anbieter verlangtes App-Passwort. Leer behält das gespeicherte Kennwort. |
 
@@ -531,7 +531,7 @@ Für feste Partnerverbindungen, feste Raum-Codes und einen eigenen TURN-Server. 
 | **Feste Partner-Verbindung einschalten** (`remote_enabled`) | Aus | Aktiviert eine fest eingetragene Verbindung zu einem anderen Home Assistant ohne Einladungscode. |
 | **Verbindungsweg** (`remote_provider`) | Nabu Casa oder aus der eigenen externen URL erkannt | Legt den Verbindungsweg zum Partner fest. Verfügbar sind Nabu Casa, Cloudflare Tunnel, Tailscale und eine eigene URL. |
 | **Name des Partners** (`remote_name`) | `Kumpel (Remote)` | Benennt den festen Partner in der Stationsliste. |
-| **Adresse des Partners** (`remote_url`) | Leer | Adresse des erreichbaren Home Assistant des Partners mit `http://` oder `https://`. |
+| **Adresse des Partners** (`remote_url`) | Leer | Adresse, unter der das Home Assistant des Partners erreichbar ist, mit `https://`. `http://` geht bei einer neuen Adresse nur mit einer IP-Adresse aus dem Heimnetz oder von Tailscale, nicht mit einem Namen. Eine schon gespeicherte Adresse mit `http://` funktioniert weiter. |
 | **Gemeinsamer Schlüssel** (`shared_secret`) | Leer | Schützt die feste Verbindung. Beide Seiten tragen denselben Schlüssel ein. |
 
 ### Eigene Adressen
