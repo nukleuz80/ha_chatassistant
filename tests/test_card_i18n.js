@@ -163,6 +163,7 @@ test('quick replies travel in the compatible format and render in the recipient 
     chat.activate(peerId);
     const previews = [];
     const card = {
+      _chatContact: ({ id }) => id,
       _stations: [],
       _chat: chat,
       _setChatActivity() {},
@@ -219,6 +220,7 @@ test('a reply to an own message shows You locally and transmits the station name
   const received = new german.ChatOverlay();
   received.activate('station_a');
   const receiver = {
+    _chatContact: ({ id }) => id,
     _chat: received,
     _setChatActivity() {},
     _updateChatList() {},
