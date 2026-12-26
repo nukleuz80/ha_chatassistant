@@ -6880,7 +6880,7 @@ const CA_SHARED_PROPS = [
   '_remoteStreams', '_peerMutes', '_peerMuted', '_peerVolumes', '_peerLocalMuted',
   '_callStartTime', '_callClockTimer', '_activeCallHistoryId',
   '_currentCallSnapshot', '_currentCallSnapshotUrl',
-  '_callHistory', '_callHistoryUser', '_callLog', '_babyStats', '_statsSince', '_callLogLoading', '_callLogTimer', '_missedCalls',
+  '_callHistory', '_callHistoryUser', '_callWishList', '_callLog', '_babyStats', '_statsSince', '_callLogLoading', '_callLogTimer', '_missedCalls',
   '_transcripts', '_transcriptsLoaded', '_txLoading', '_txReload', '_txState', '_txAskers', '_txLog',
   '_isMuted', '_isVideoDisabled', '_isChatOpen', '_chatUnread', '_moreOpen',
   '_faceFx', '_faceEffect', '_isFaceFxOpen', '_faceFxLoading',
@@ -6992,6 +6992,7 @@ function caMakeInitialState() {
     _callHistoryUser: '',
     _callLog: null,
     _babyStats: null,
+    _callWishList: [],
     _statsSince: '',
     _callLogLoading: false,
     _callLogTimer: null,
@@ -15626,6 +15627,7 @@ class ChatAssistantCard extends HTMLElement {
   _onSignalingEvent(event) {
     switch (event.event_type) {
       case 'babyphone_ready':
+        void this._callWish((wishes) => wishes.sync());
         if (!this._may('babyphone')) break;
         void this._babyphoneController().reconnect();
         break;
@@ -15705,6 +15707,10 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'conference_invite':
         this._onConferenceInvite(event);
+        break;
+
+      case 'call_wish':
+        void this._callWish((wishes) => wishes.event(event), event.action === 'close');
         break;
 
       case 'conference_invite_answered':
@@ -16054,6 +16060,40 @@ class ChatAssistantCard extends HTMLElement {
     this.shadowRoot.appendChild(bar);
   }
 
+  /** Waiting calls live in their own module; without it the card works as before. */
+  async _callWish(action, closing = false) {
+    if (!this._may('calls') && !(closing && this._callWishes)) return;
+    try {
+      this._callWishes ??= import(`/chatassistant_card/call-wishes.mjs?v=${encodeURIComponent(CA_VERSION)}`)
+        .then(({ CallWishes }) => new CallWishes({
+          ws: (message) => this._hass.callWS({ ...message, station_id: this._stationId }),
+          root: () => this._uiRoot() || this.shadowRoot,
+          call: (id, name, mode) => this._startCall(id, name, mode),
+          busy: () => Boolean(this._call || this._isConference || this._phone?.call),
+          change: (list) => { this._callWishList = list; if (!this._call) this._updateView(); },
+          toast: (text, kind) => caToast(this.shadowRoot, text, kind),
+        }, caIsGerman()));
+      await action(await this._callWishes);
+    } catch (err) {
+      console.warn('[ChatAssistant] Waiting calls:', err);
+    }
+  }
+
+  _offerCallWish(call) {
+    if (!call || call.is_room || call.peerId === 'all' || caExternalPeer(call.peerId)) return;
+    void this._callWish((wishes) => wishes.offer(call.peerId, call.peerName, call.mode));
+  }
+
+  /** Instead of locked call buttons: ask to be connected once both are free. */
+  _callWishBtn(s) {
+    // Tabs that only appear in the list have no accepts_calls and cannot be asked
+    if (!this._may('calls') || s.is_remote || s.friend_id || s.accepts_calls !== true || caExternalPeer(s.station_id)) return '';
+    const wish = (this._callWishList || []).find((w) => w.target_id === s.station_id);
+    if (!wish && this._stationState(s).cls === '') return '';
+    const label = wish ? caT('Wartenden Anruf an {0} löschen', s.name) : caT('Mit {0} verbinden, sobald ihr beide Zeit habt', s.name);
+    return `<button class="ca-icon-btn" data-call-wish="${this._escape(s.station_id)}" data-wish="${this._escape(wish?.wish_id || '')}" data-name="${this._escape(s.name)}" title="${this._escape(label)}" aria-label="${this._escape(label)}"><ha-icon icon="mdi:${wish ? 'phone-remove-outline' : 'phone-clock'}"></ha-icon></button>`;
+  }
+
   async _startCall(targetId, targetName, callMode) {
     if (this._call || !this._may('calls')) return;
     if (this._rt?.doorSign?.active) {
@@ -16106,6 +16146,7 @@ class ChatAssistantCard extends HTMLElement {
       }
     } catch (err) {
       caToast(this.shadowRoot, caT('Anruf konnte nicht aufgebaut werden: {0}', err.message), 'error');
+      if (err.code === 'call_failed') this._offerCallWish(this._call);
       this._terminateCall();
     }
   }
@@ -16254,6 +16295,7 @@ class ChatAssistantCard extends HTMLElement {
       );
     }
     caToast(this.shadowRoot, caRejectText(reason), 'info');
+    if (reason === 'busy' || reason === 'no_answer') this._offerCallWish(this._call);
     this._terminateCall();
   }
 
@@ -24721,11 +24763,12 @@ class ChatAssistantCard extends HTMLElement {
             <div class="indicator ${st.cls}"></div>
             <div class="ca-row-main">
               <div class="ca-row-name">${this._escape(s.name)}${muted ? ` <ha-icon class="ca-i" icon="mdi:bell-off-outline" title="${caT('Stummgeschaltet')}"></ha-icon>` : ''}${s.is_remote ? ' <span class="remote-pill"><ha-icon class="ca-i" icon="mdi:web"></ha-icon> Remote</span>' : ''}${caVersionChip(ver)}</div>
-              <div class="ca-row-sub">${st.text}</div>
+              <div class="ca-row-sub">${st.text}${(this._callWishList || []).some((w) => w.target_id === s.station_id) ? ` · ${caT('Anruf wartet')}` : ''}</div>
             </div>
             <div class="ca-row-actions${this._rowMoreCls(s.station_id)}">${this._rowMoreBtn(s.station_id, s.name)}
               <button class="ca-icon-btn" data-contact-mute="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" title="${muted ? caT('Stummschaltung bearbeiten') : caT('Kontakt stummschalten')}" aria-label="${caT('Stummschaltung für {0}', this._escape(s.name))}"><ha-icon icon="mdi:${muted ? 'bell-off-outline' : 'bell-outline'}"></ha-icon></button>
               ${this._contactChatBtn(s.station_id, s.name, { disabled: !s.public_key })}
+              ${this._callWishBtn(s)}
               ${this._contactCallBtn(s.station_id, s.name, 'audio', { disabled: busy })}
               ${this._contactCallBtn(s.station_id, s.name, 'video', { disabled: busy })}
             </div>
@@ -27045,6 +27088,10 @@ class ChatAssistantCard extends HTMLElement {
       });
       container.querySelectorAll('[data-contact-mute]').forEach((btn) => {
         btn.onclick = () => this._muteContactPrompt(btn.dataset.contactMute, btn.dataset.name);
+      });
+      container.querySelectorAll('[data-call-wish]').forEach((btn) => {
+        btn.onclick = () => this._callWish((wishes) => (btn.dataset.wish
+          ? wishes.cancel(btn.dataset.wish) : wishes.add(btn.dataset.callWish, btn.dataset.name, 'audio')));
       });
       container.querySelectorAll('[data-audio]').forEach((btn) => {
         btn.onclick = () => this._startCall(btn.dataset.audio, btn.dataset.name, 'audio');
@@ -36502,6 +36549,9 @@ function caEnTexts() {
     'Partner': 'Partner',
     'Zurückrufen geht gerade nicht: die Station ist nicht erreichbar.': 'Calling back is not possible right now: the station is not reachable.',
     '{0} zurückrufen?': 'Call {0} back?',
+    'Anruf wartet': 'Call waiting',
+    'Wartenden Anruf an {0} löschen': 'Delete the waiting call to {0}',
+    'Mit {0} verbinden, sobald ihr beide Zeit habt': 'Connect to {0} as soon as you both have time',
     'Raum-Verbindung nicht aktiv': 'Room connection not active',
     'Anruf konnte nicht aufgebaut werden: {0}': 'Call could not be set up: {0}',
     '🔇 Nur Zuhören: Diese Seite ist ohne HTTPS geöffnet, deshalb gibt der Browser Mikrofon und Kamera nicht frei. Öffne Home Assistant über HTTPS (z. B. die Nabu-Casa-Adresse) oder in der Companion-App.': '🔇 Listen only: this page is open without HTTPS, so the browser does not allow microphone and camera. Open Home Assistant via HTTPS (for example the Nabu Casa address) or in the Companion app.',

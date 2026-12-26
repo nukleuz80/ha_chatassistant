@@ -225,6 +225,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
             await FamilyAlerts(hass, entry).async_start()
         await manager.async_setup_quiet()
         await manager.async_setup_presence()
+        await manager.call_wishes.async_load()
         await manager.async_setup_user_mutes()
         await hass.data[DOMAIN]["scheduled"].async_start()
     except (HomeAssistantError, OSError, ValueError) as err:
