@@ -30,6 +30,7 @@ from .announce import (
 from .babyphone import Babyphones
 from .call_log import CallLog
 from .call_media import prune_media
+from .card_reload import CardReload
 from .const import (
     AWAY_BEHAVIOR_REJECT,
     AWAY_BEHAVIOR_RING,
@@ -332,6 +333,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.babyphones = Babyphones(self)
         self.door_signs = DoorSigns(hass, self)
         self.tablets = TabletWake(self)
+        self.card_reload = CardReload(self)
         self.doorbells.on_question = self.tablets.doorbell
         self.stations = StationRegistry(self)
         self.conference = ConferenceCoordinator(self)
@@ -1433,6 +1435,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         await self.phone.async_stop()
         self.push.async_stop()
         self.tablets.async_stop()
+        self.card_reload.async_stop()
         self.quiet.async_stop()
         self.presence.async_stop()
         self.user_mutes.async_stop()

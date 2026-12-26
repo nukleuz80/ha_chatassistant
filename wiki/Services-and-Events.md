@@ -168,6 +168,21 @@ data:
 
 ---
 
+### `chatassistant.reload_cards`
+
+Asks stations that still show an older card to reload their page. Administrators only. [Reload stations remotely](Troubleshooting-and-FAQ#reload-stations-remotely) explains what happens.
+
+| Field | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `stations` | No | All outdated ones | List of station IDs |
+
+```yaml
+action: chatassistant.reload_cards
+response_variable: result
+```
+
+The response gives the state of each station: `sent` (requested), `waiting` (until it is free), `reloading`, `failed` (already tried for this version), `current` (the card is up to date) or `offline`.
+
 ### `chatassistant.set_quiet`
 
 Turns **Quiet mode** on or off for a station (works even while the station is offline).

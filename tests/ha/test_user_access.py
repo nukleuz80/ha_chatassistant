@@ -375,6 +375,7 @@ SERVICES: dict[str, tuple[str, dict[str, Any]]] = {
     "door_talkback_test": (ADMIN, {"text": "x"}),
     "generate_summary": ("calls, phone or history", {"text": "x", "caller": "y"}),
     "read_unread": (ADMIN, {"target": "media_player.x"}),
+    "reload_cards": (ADMIN, {}),
     "search_transcripts": ("history", {"query": "x"}),
     "send_broadcast_message": (ADMIN, {"message": "x"}),
     "set_dnd": (OWN, {**PARENT, "dnd": True}),

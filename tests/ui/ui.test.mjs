@@ -4591,6 +4591,174 @@ test('Direktchat zeigt Restzeit und prüft verschlüsselte Medien vor dem Senden
   assert.equal(await page.$eval(inCard('.ca-dialog [data-act=ok]'), (el) => el.textContent), 'Schließen');
 });
 
+/** This page got the request to reload; nothing really reloads in here. */
+async function openReload(t) {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile);
+  await page.$eval(card, (el) => {
+    window.reports = [];
+    window.reloads = 0;
+    const { callWS } = el._hass;
+    el._hass.callWS = async (message) => {
+      if (message.type !== 'chatassistant/card_reload/report') return callWS.call(el._hass, message);
+      window.reports.push([message.state, message.reason || null]);
+      return null;
+    };
+    el._rt.pageReload.reload = () => { window.reloads += 1; };
+    window.ask = (target) => el._rt.engine._onSignalingEvent({ event_type: 'card_reload', target });
+  });
+  return page;
+}
+
+const reloads = (page) => page.evaluate(() => window.reloads);
+
+test('Neuladen aus der Ferne: freie Seite lädt genau einmal je Version', async (t) => {
+  const page = await openReload(t);
+  assert.equal(await page.$eval(card, (el) => el._rt.pageReload.busy()), '');
+  await page.evaluate(() => window.ask('9.9.9'));
+  await page.waitForFunction(() => window.reports.length === 1);
+  assert.equal(await reloads(page), 0, 'not at once: a call may just be ending');
+  await page.waitForFunction(() => window.reloads === 1, { timeout: 12000 });
+  assert.deepEqual(await page.evaluate(() => window.reports), [['waiting', null], ['reloading', null]]);
+  // The page came back with the old card and is asked again
+  await page.$eval(card, (el) => { el._rt.pageReload.leaving = false; el._rt.pageReload.target = null; window.ask('9.9.9'); });
+  await page.waitForFunction(() => window.reports.at(-1)[0] === 'failed');
+  await new Promise((resolve) => setTimeout(resolve, 7000));
+  assert.equal(await reloads(page), 1);
+});
+
+test('Neuladen aus der Ferne: wartet bei Anruf, Babyphone, Tür, Aufnahme, Text, Fenster und Einstellungen', async (t) => {
+  const page = await openReload(t);
+  const reasons = await page.$eval(card, async (el) => {
+    const { pageReload, state, engine } = el._rt;
+    const seen = {};
+    const during = async (name, start, stop) => {
+      const undo = await start();
+      seen[name] = pageReload.busy();
+      await (stop || undo)?.();
+      if (pageReload.busy()) seen[name] += `, still ${pageReload.busy()}`;
+    };
+    const type = (field, value) => { field.value = value; return () => field.remove(); };
+    await during('call', () => { state._call = { state: 'ringing' }; }, () => { state._call = null; });
+    await during('conference', () => { state._isConference = true; }, () => { state._isConference = false; });
+    const phone = state._phone;
+    await during('phone', () => { state._phone = { call: {} }; }, () => { state._phone = phone; });
+    const baby = el._babyphoneController();
+    await during('sender', () => { baby.resumeToken = 'x'; }, () => { baby.resumeToken = null; });
+    await during('viewer', () => { baby.session = { source: 'cam' }; }, () => { baby.session = null; });
+    const sign = el._rt.doorSign;
+    await during('door', () => { el._rt.doorSign = { active: true }; }, () => { el._rt.doorSign = sign; });
+    const view = el._cameraView;
+    await during('camera', () => { el._cameraView = {}; }, () => { el._cameraView = view; });
+    const recorder = { state: 'inactive' };
+    window.MediaRecorder = class extends EventTarget {
+      static isTypeSupported() { return true; }
+      constructor() { super(); recorder.self = this; this.state = 'inactive'; }
+    };
+    await during('dialog', () => {
+      const back = document.createElement('div');
+      back.className = 'ca-dialog-backdrop';
+      el.shadowRoot.append(back);
+      return () => back.remove();
+    });
+    await during('draft', () => el.shadowRoot.appendChild(document.createElement('textarea')) && type(el.shadowRoot.lastElementChild, 'Hallo'));
+    await during('elsewhere', () => {
+      const field = document.body.appendChild(document.createElement('input'));
+      field.focus();
+      return type(field, 'Notiz');
+    });
+    const url = location.href;
+    await during('edit', () => history.replaceState(null, '', '/?edit=1'), () => history.replaceState(null, '', url));
+    await during('config', () => history.replaceState(null, '', '/config/automation/edit/1'), () => history.replaceState(null, '', url));
+    return seen;
+  });
+  assert.deepEqual(reasons, {
+    call: 'call', conference: 'call', phone: 'call', sender: 'babyphone', viewer: 'babyphone', door: 'door', camera: 'door',
+    dialog: 'dialog', draft: 'text', elsewhere: 'text', edit: 'editor', config: 'editor',
+  });
+
+  await page.$eval(card, (el) => { el._rt.state._isConference = true; window.ask('9.9.9'); });
+  await new Promise((resolve) => setTimeout(resolve, 7000));
+  assert.equal(await reloads(page), 0);
+  assert.deepEqual(await page.evaluate(() => window.reports), [['waiting', 'call']]);
+  await page.$eval(card, (el) => { el._rt.state._isConference = false; });
+  await page.waitForFunction(() => window.reloads === 1, { timeout: 12000 });
+});
+
+test('Neuladen aus der Ferne: eine laufende Sprachaufnahme wird nicht abgebrochen', async (t) => {
+  const page = await openReload(t);
+  await page.click(inCard(peerActions));
+  await page.click(inCard(peerChat));
+  await page.waitForSelector(inCard('#chatDrawer.open'));
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    window.MediaRecorder = class extends EventTarget {
+      static isTypeSupported() { return true; }
+      start() { this.state = 'recording'; this.dispatchEvent(new Event('start')); }
+      stop() { this.state = 'inactive'; this.onstop(); }
+    };
+  });
+  await page.click(inCard('#btnVoice'));
+  await page.waitForFunction((host) => document.querySelector(host)._rt.pageReload.busy() === 'recording', {}, card);
+});
+
+test('Stationsliste: Administrator sieht veraltete Karten und lädt sie neu', async (t) => {
+  for (const theme of ['light', 'dark']) {
+    const context = await browser.createBrowserContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await openMock(page, theme, viewports.mobile);
+    await page.$eval(card, (el) => {
+      window.asked = [];
+      const { callWS } = el._hass;
+      el._hass.callWS = async (message) => {
+        if (message.type !== 'chatassistant/card_reload') return callWS.call(el._hass, message);
+        window.asked.push(message.station_ids);
+        return { stations: Object.fromEntries(message.station_ids.map((id) => [id, id === 'st_b' ? 'offline' : 'sent'])) };
+      };
+      const station = (id, name, extra) => ({
+        station_id: id, name, status: 'idle', online: true, last_seen: 1, version: '1.0.0', protocol: 1,
+        card_outdated: true, card_reload: null, card_reload_reason: null, ...extra,
+      });
+      el._rt.engine._onSignalingEvent({ event_type: 'stations_updated', stations: [
+        station('st_a', 'Küche'), station('st_b', 'Flur'),
+        station('st_c', 'Kinderzimmer', { card_reload: 'waiting', card_reload_reason: 'babyphone' }),
+        station('st_d', 'Büro', { card_reload: 'failed' }), station('st_e', 'Gäste', { card_reload: 'no_answer' }),
+        station('st_f', 'Werkstatt', { status: 'offline', online: false }),
+        station('st_g', 'Neu', { card_outdated: false }),
+      ] });
+    });
+    await page.waitForFunction((host) => document.querySelector(host).shadowRoot.textContent.includes('Werkstatt'), {}, card);
+    const seen = await page.$eval(card, (el) => ({
+      note: el.shadowRoot.querySelector('.ca-outdated span')?.textContent,
+      buttons: [...el.shadowRoot.querySelectorAll('[data-reload-station]')].map((b) => b.dataset.reloadStation),
+      rows: [...el.shadowRoot.querySelectorAll('.ca-reload-row span')].map((row) => row.textContent),
+      small: [...el.shadowRoot.querySelectorAll('.ca-reload-row button,.ca-outdated button')].some((b) => b.offsetHeight < 44),
+      wide: el.shadowRoot.querySelector('.ca-list').scrollWidth > el.shadowRoot.querySelector('.ca-list').clientWidth,
+    }));
+    assert.match(seen.note, /^5 Stationen/);
+    assert.deepEqual(seen.buttons, ['st_a', 'st_b', 'st_e']);
+    assert.match(seen.rows[2], /Babyphone/);
+    assert.match(seen.rows[3], /am Gerät selbst/);
+    assert.match(seen.rows[4], /Keine Antwort/);
+    assert.deepEqual([seen.small, seen.wide], [false, false]);
+    if (process.env.CA_UI_SHOTS) {
+      await (await page.$(card)).screenshot({ path: `${process.env.CA_UI_SHOTS}/reload-list-${theme}.png` });
+    }
+    await page.$eval(card, (el) => el.shadowRoot.querySelector('[data-reload-station="st_a"]').click());
+    await page.waitForFunction(() => window.asked.length === 1);
+    await page.$eval(card, (el) => el.shadowRoot.getElementById('btnReloadOutdated').click());
+    await page.waitForFunction((host) => document.querySelector(host).shadowRoot.textContent.includes('Nicht erreichbar: Flur'), {}, card);
+    assert.deepEqual(await page.evaluate(() => window.asked), [['st_a'], ['st_a', 'st_b', 'st_e']]);
+    assert.deepEqual(await page.$eval(card, (el) => {
+      el._hass.user.is_admin = false;
+      return [el._outdatedNote(el._stations), ...el._stations.map((s) => el._outdatedRow(s))].filter(Boolean);
+    }), [], 'only administrators see it');
+  }
+});
+
 test('Matrix blocks an oversized image and a delayed final recording chunk before upload', async (t) => {
   const page = await openMessengerChat(t, 'matrix', 'light', viewports.mobile, 'messenger-gruppe-anlegen-en');
   const result = await page.$eval(inCard('chatassistant-messenger'), async (chat) => {

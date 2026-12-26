@@ -132,6 +132,14 @@ set_quiet:
           max: 10080
           unit_of_measurement: min
 
+reload_cards:
+  fields:
+    stations:
+      example: ["wall_tablet"]
+      selector:
+        text:
+          multiple: true
+
 set_presence:
   fields:
     presence:

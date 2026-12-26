@@ -325,6 +325,7 @@ class StationRegistry:
                 old.version = version
                 old.protocol = protocol
                 self._mgr._remember_station(station_id, name, login=login)
+                self._mgr.card_reload.registered(old)
                 _LOGGER.debug(
                     "Station resumed active call/conference: %s (%s)", name, station_id
                 )
@@ -362,6 +363,7 @@ class StationRegistry:
         self._mgr._stations[station_id] = station
         self._mgr._remember_station(station_id, name, login=login)
         self._mgr.door_signs.station_back(station_id, resume)
+        self._mgr.card_reload.registered(station)
         _LOGGER.debug("Station registered: %s (%s)", name, station_id)
         self._mgr.broadcast_station_list()
         return station
@@ -477,6 +479,7 @@ class StationRegistry:
             }
             if not s.is_remote:
                 # Other cards hide the buttons this station cannot take
+                item.update(self._mgr.card_reload.describe(s))
                 item["accepts_calls"] = access.station_allows(s, CALLS)
                 item["accepts_chat"] = access.station_allows(s, CHAT)
                 eff = self._mgr.presence.effective(s.station_id)

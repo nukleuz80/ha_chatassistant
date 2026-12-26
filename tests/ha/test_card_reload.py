@@ -1,0 +1,240 @@
+"""Outdated cards are reloaded from afar: once, never in a loop, admins only."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    MockUser,
+    async_fire_time_changed,
+)
+from test_live_transcripts import DOMAIN, Card
+
+from custom_components.chatassistant.card_reload import ANSWER_S, RELOAD_S
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
+
+NEW = "1.4.0-rc.14"
+OLD = "1.4.0-rc.9"
+
+
+@pytest.fixture
+async def manager(hass: HomeAssistant) -> Any:
+    assert await async_setup_component(hass, "http", {})
+    entry = MockConfigEntry(
+        domain=DOMAIN, data={}, options={"ai_summary": False}, unique_id=DOMAIN
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    manager = hass.data[DOMAIN]["session_manager"]
+    manager.version = NEW
+    return manager
+
+
+async def _register(card: Card, version: str | None) -> None:
+    extra = {"version": version} if version else {}
+    for command, data in (
+        ("register", {"name": card.station_id, **extra}),
+        ("subscribe_events", {}),
+    ):
+        answer = await card.cmd(
+            f"chatassistant/{command}", station_id=card.station_id, **data
+        )
+        assert answer["success"], answer
+
+
+async def _open(
+    hass_ws_client: Any, station_id: str, version: str | None, **client: Any
+) -> Card:
+    card = Card(await hass_ws_client(**client), station_id)
+    await _register(card, version)
+    return card
+
+
+def _listed(manager: Any, station_id: str) -> tuple[bool, str | None, str | None]:
+    item = next(s for s in manager.list_stations() if s["station_id"] == station_id)
+    return item["card_outdated"], item["card_reload"], item["card_reload_reason"]
+
+
+async def _ask(card: Card, *station_ids: str) -> dict[str, str]:
+    data = {"station_ids": list(station_ids)} if station_ids else {}
+    answer = await card.cmd("chatassistant/card_reload", **data)
+    assert answer["success"], answer
+    return dict(answer["result"]["stations"])
+
+
+async def _report(card: Card, state: str, **data: Any) -> None:
+    answer = await card.cmd(
+        "chatassistant/card_reload/report",
+        station_id=card.station_id, state=state, **data,
+    )
+    assert answer["success"], answer
+
+
+async def _wait(hass: HomeAssistant, seconds: float) -> None:
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=seconds))
+    await hass.async_block_till_done()
+
+
+async def test_only_outdated_stations_reload(manager: Any, hass_ws_client: Any) -> None:
+    """Numbers count, not letters: rc.9 is older than rc.14."""
+    admin = await _open(hass_ws_client, "st_new", NEW)
+    old = await _open(hass_ws_client, "st_old", OLD)
+    newer = await _open(hass_ws_client, "st_newer", "1.4.0")
+    assert _listed(manager, "st_new") == (False, None, None)
+    assert _listed(manager, "st_old") == (True, None, None)
+    assert _listed(manager, "st_newer") == (False, None, None)
+
+    assert await _ask(admin) == {"st_old": "sent"}
+    for card in (old, newer, admin):
+        await card.drain()
+    assert old.of("card_reload") == [{"event_type": "card_reload", "target": NEW}]
+    assert not newer.of("card_reload") and not admin.of("card_reload")
+    assert await _ask(admin, "st_new", "st_gone") == {
+        "st_new": "current", "st_gone": "offline",
+    }
+
+
+async def test_busy_station_waits_and_then_has_the_new_card(
+    hass: HomeAssistant, manager: Any, hass_ws_client: Any
+) -> None:
+    admin = await _open(hass_ws_client, "st_new", NEW)
+    old = await _open(hass_ws_client, "st_old", OLD)
+    await _ask(admin)
+    await _report(old, "waiting", reason="babyphone")
+    # As long as it takes: a night with the baby monitor is no failure
+    await _wait(hass, 8 * 3600)
+    assert _listed(manager, "st_old") == (True, "waiting", "babyphone")
+    assert await _ask(admin) == {"st_old": "waiting"}
+    # A dropped connection is no reload
+    await _register(old, OLD)
+    assert _listed(manager, "st_old") == (True, "waiting", "babyphone")
+
+    await _report(old, "reloading")
+    assert _listed(manager, "st_old") == (True, "reloading", None)
+    await _register(old, NEW)
+    assert _listed(manager, "st_old") == (False, None, None)
+    await _wait(hass, RELOAD_S + 1)
+    assert _listed(manager, "st_old") == (False, None, None)
+
+
+async def test_no_second_attempt_for_the_same_version(
+    hass: HomeAssistant, manager: Any, hass_ws_client: Any
+) -> None:
+    admin = await _open(hass_ws_client, "st_new", NEW)
+    old = await _open(hass_ws_client, "st_old", OLD)
+    await _ask(admin)
+    await _report(old, "reloading")
+    await _register(old, OLD)
+    assert _listed(manager, "st_old") == (True, "failed", None)
+    assert await _ask(admin) == {"st_old": "failed"}
+    await old.drain()
+    assert len(old.of("card_reload")) == 1
+
+
+async def test_card_that_stays_open_or_already_tried(
+    hass: HomeAssistant, manager: Any, hass_ws_client: Any
+) -> None:
+    admin = await _open(hass_ws_client, "st_new", NEW)
+    stuck = await _open(hass_ws_client, "st_stuck", OLD)
+    tried = await _open(hass_ws_client, "st_tried", OLD)
+    await _ask(admin)
+    await _report(stuck, "reloading")
+    await _report(tried, "failed", reason="text")
+    await _wait(hass, RELOAD_S + 1)
+    assert _listed(manager, "st_stuck") == (True, "failed", None)
+    assert _listed(manager, "st_tried") == (True, "failed", None)
+
+
+async def test_card_without_the_command_is_named(
+    hass: HomeAssistant, manager: Any, hass_ws_client: Any
+) -> None:
+    """A card from before this feature stays silent and may be asked again."""
+    admin = await _open(hass_ws_client, "st_new", NEW)
+    await _open(hass_ws_client, "st_ancient", None)
+    assert await _ask(admin) == {"st_ancient": "sent"}
+    assert await _ask(admin) == {"st_ancient": "sent"}
+    await _wait(hass, ANSWER_S + 1)
+    assert _listed(manager, "st_ancient") == (True, "no_answer", None)
+    assert await _ask(admin) == {"st_ancient": "sent"}
+
+
+async def test_a_card_cannot_report_without_a_request(
+    manager: Any, hass_ws_client: Any
+) -> None:
+    old = await _open(hass_ws_client, "st_old", OLD)
+    other = await _open(hass_ws_client, "st_other", OLD)
+    await _report(old, "failed")
+    assert _listed(manager, "st_old") == (True, None, None)
+    answer = await other.cmd(
+        "chatassistant/card_reload/report", station_id="st_old", state="failed"
+    )
+    assert answer["error"]["code"] == "not_owner"
+
+
+async def test_only_administrators_may_ask(
+    hass: HomeAssistant, manager: Any, hass_ws_client: Any,
+    hass_read_only_user: MockUser, hass_read_only_access_token: str,
+) -> None:
+    old = await _open(
+        hass_ws_client, "st_old", OLD, access_token=hass_read_only_access_token
+    )
+    answer = await old.cmd("chatassistant/card_reload")
+    assert answer["error"]["code"] == "unauthorized"
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN, "reload_cards", {}, blocking=True,
+            context=Context(user_id=hass_read_only_user.id),
+        )
+    assert _listed(manager, "st_old") == (True, None, None)
+
+
+async def test_action_names_offline_and_unknown_stations(
+    hass: HomeAssistant, manager: Any, hass_ws_client: Any
+) -> None:
+    old = await _open(hass_ws_client, "st_old", OLD)
+    gone = await _open(hass_ws_client, "st_gone", OLD)
+    await gone.ws.close()
+    await hass.async_block_till_done()
+
+    async def call(**data: Any) -> Any:
+        return await hass.services.async_call(
+            DOMAIN, "reload_cards", data, blocking=True, return_response=True
+        )
+
+    assert await call(stations=["st_old", "st_gone"]) == {
+        "stations": {"st_old": "sent", "st_gone": "offline"}
+    }
+    await old.drain()
+    assert len(old.of("card_reload")) == 1
+    with pytest.raises(ServiceValidationError) as error:
+        await call(stations=["st_typo"])
+    assert error.value.translation_key == "unknown_station"
+
+
+async def test_versions_that_cannot_be_compared(
+    hass: HomeAssistant, manager: Any, hass_ws_client: Any
+) -> None:
+    await _open(hass_ws_client, "st_old", OLD)
+    assert _listed(manager, "st_old")[0]
+    manager.version = "nightly build"
+    assert not _listed(manager, "st_old")[0]
+    manager.version = ""
+    assert not _listed(manager, "st_old")[0]
+
+
+async def test_unload_leaves_no_timer(
+    hass: HomeAssistant, manager: Any, hass_ws_client: Any
+) -> None:
+    admin = await _open(hass_ws_client, "st_new", NEW)
+    await _open(hass_ws_client, "st_old", OLD)
+    await _ask(admin)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert not manager.card_reload._timers

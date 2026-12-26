@@ -61,6 +61,7 @@ SERVICE_TRANSCRIBE = "transcribe"
 SERVICE_READ_UNREAD = "read_unread"
 SERVICE_TEST_DOORBELL = "test_doorbell"
 SERVICE_ANNOUNCE = "announce_with_replies"
+SERVICE_RELOAD_CARDS = "reload_cards"
 EVENT_PROGRESS = "chatassistant_announcement_progress"
 
 ANNOUNCE_SCHEMA = vol.Schema(
@@ -86,6 +87,14 @@ ANNOUNCE_SCHEMA = vol.Schema(
         ),
         vol.Optional("timeout", default=30): vol.All(
             vol.Coerce(int), vol.Range(min=1, max=300)
+        ),
+    }
+)
+
+RELOAD_CARDS_SCHEMA = vol.Schema(
+    {
+        vol.Optional("stations"): vol.All(
+            cv.ensure_list, [str], vol.Length(min=1, max=200), vol.Unique()
         ),
     }
 )
@@ -421,6 +430,15 @@ def async_setup_services(hass: HomeAssistant) -> None:
             station_id, call.data.get("minutes") or call.data["duration"]
         )
 
+    async def handle_reload_cards(call: ServiceCall) -> ServiceResponse:
+        manager = _manager(hass)
+        stations: list[str] | None = call.data.get("stations")
+        for station_id in stations or ():
+            # Offline is no error, a typing mistake is
+            if station_id not in manager.quiet.stations:
+                _local_station(manager, station_id)
+        return {"stations": dict(manager.card_reload.request(stations))}
+
     async def handle_set_presence(call: ServiceCall) -> None:
         manager = _manager(hass)
         duration = call.data.get("minutes") or call.data["duration"]
@@ -583,6 +601,14 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_SET_PRESENCE, handle_set_presence, SET_PRESENCE_SCHEMA
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_RELOAD_CARDS,
+        handle_reload_cards,
+        RELOAD_CARDS_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
     )
     async_register_admin_service(
         hass, DOMAIN, SERVICE_BROADCAST, handle_broadcast, BROADCAST_SCHEMA

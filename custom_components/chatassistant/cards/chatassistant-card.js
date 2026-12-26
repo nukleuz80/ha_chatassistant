@@ -1648,7 +1648,22 @@ function caVoiceBitrate(hass) {
   return [24000, 32000, 64000, 128000].includes(rate) ? rate : 32000;
 }
 
+// Recordings under way anywhere on this page: it must not reload then.
+const caRecorders = new Set();
+
+function caRecording() {
+  for (const recorder of caRecorders) if (recorder.state === 'inactive') caRecorders.delete(recorder);
+  return caRecorders.size > 0;
+}
+
 function caVoiceRecorder(stream, hass) {
+  const recording = caNewVoiceRecorder(stream, hass);
+  const { recorder } = recording;
+  recorder.addEventListener?.('start', () => caRecorders.add(recorder));
+  return recording;
+}
+
+function caNewVoiceRecorder(stream, hass) {
   const type = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4']
     .find((t) => MediaRecorder.isTypeSupported(t)) || '';
   const options = type ? { mimeType: type } : {};
@@ -3190,6 +3205,7 @@ class AudioLoopbackTester {
       };
       this._recorder.onerror = (e) => reject(e);
       this._recorder.start();
+      caRecorders.add(this._recorder);
     });
   }
 
@@ -7129,6 +7145,117 @@ class CaBackgroundRing {
   }
 }
 
+/** Fields inside open shadow roots as well; the page itself has no other way in. */
+function caDeepFields(root, out = []) {
+  for (const el of root.querySelectorAll('*')) {
+    if (el.matches('textarea,input,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]')) out.push(el);
+    if (el.shadowRoot) caDeepFields(el.shadowRoot, out);
+  }
+  return out;
+}
+
+function caHasTypedText(field) {
+  if (field.isContentEditable) return Boolean(field.textContent.trim());
+  if (field.tagName === 'INPUT' && !['text', 'search', 'email', 'url', 'tel', 'password', 'number'].includes(field.type)) return false;
+  return Boolean(field.value) && field.value !== field.defaultValue;
+}
+
+/**
+ * An administrator asked this page to load the new card. It does so once per
+ * version and tab, and never while somebody is using it: until then it waits.
+ */
+class CaPageReload {
+  constructor(runtime) {
+    this.rt = runtime;
+    this.reload = () => window.location.reload();
+  }
+
+  /** Every tab reloads, or an old one would take the station over. */
+  request(target) {
+    if (typeof target !== 'string' || !target || this.leaving) return;
+    this.rt.tabs?.leader && this.rt.tabs.post('reload', { target });
+    if (target === CA_VERSION) return;
+    if (this._tried() === target) return void this._report('failed');
+    if (this.target) return void this._report('waiting', this.reason);
+    this.target = target;
+    this.reason = undefined;
+    this.free = 0;
+    this._check();
+  }
+
+  _tried() {
+    try { return sessionStorage.getItem('chatassistant_reload_tried'); } catch { return null; }
+  }
+
+  /** Free means free for five seconds: a call may just be saving its end. */
+  _check() {
+    clearTimeout(this.timer);
+    const reason = this.busy();
+    if (reason) this.free = 0;
+    else this.free ||= performance.now();
+    if (reason && reason !== this.reason) this._report('waiting', reason);
+    this.reason = reason || this.reason;
+    if (!reason && performance.now() - this.free >= 5000) return void this._go();
+    this.timer = setTimeout(() => this._check(), 1000);
+    if (!this.answered) this._report('waiting', reason || undefined);
+  }
+
+  async _go() {
+    const target = this.target;
+    try {
+      sessionStorage.setItem('chatassistant_reload_tried', target);
+    } catch { /* checked next */ }
+    // Without this note the page could try again and again.
+    if (this._tried() !== target) {
+      this.target = null;
+      return void this._report('failed');
+    }
+    this.leaving = true;
+    await Promise.race([this._report('reloading'), new Promise((resolve) => setTimeout(resolve, 2000))]);
+    const reason = this.busy();
+    if (!reason) return this.reload();
+    // A call came in between
+    this.leaving = false;
+    try { sessionStorage.removeItem('chatassistant_reload_tried'); } catch { /* stays noted */ }
+    this.reason = undefined;
+    this._check();
+  }
+
+  async _report(state, reason) {
+    this.answered = true;
+    if (this.rt.tabs && !this.rt.tabs.leader) return;
+    try {
+      await this.rt.state._hass.callWS({
+        type: 'chatassistant/card_reload/report', station_id: this.rt.state._stationId, state,
+        ...(reason ? { reason } : {}),
+      });
+    } catch { /* the station list then shows the last state */ }
+  }
+
+  /** Why this page must not reload now, or '' if nobody needs it. */
+  busy() {
+    const { state: st, engine, tabs, doorSign, dock } = this.rt;
+    if (st._call || st._isConference || st._phone?.call || engine?._confInvite || tabs?.ring || tabs?.mirror) return 'call';
+    const baby = engine?._babyphone;
+    if (baby && (baby.session || baby.starting || baby.resumeToken || baby.viewer || baby.pendingStop || baby.alerts.size)) return 'babyphone';
+    const cards = this.rt.uiCards();
+    const doorbell = dock?.shadowRoot?.getElementById('dockDoorbell');
+    if (doorSign?.active || doorSign?.visit || (doorbell && !doorbell.hidden) || cards.some((card) => card._cameraView)) return 'door';
+    if (caRecording()) return 'recording';
+    const messenger = st._messengerEl;
+    if (messenger?._attach || messenger?._sending) return 'text';
+    const roots = [...new Set([...cards, dock, messenger].map((el) => el?.shadowRoot).filter(Boolean))];
+    if (roots.some((root) => root.querySelector('.ca-dialog-backdrop, dialog[open]'))) return 'dialog';
+    if (roots.some((root) => caDeepFields(root).some(caHasTypedText))) return 'text';
+    // The rest of the page belongs to Home Assistant
+    if (/^\/config(\/|$)/.test(window.location.pathname) || new URLSearchParams(window.location.search).get('edit') === '1') return 'editor';
+    let field = document.activeElement;
+    while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
+    if (field?.matches?.('textarea,input,[contenteditable]') && caHasTypedText(field)) return 'text';
+    return '';
+  }
+}
+
 class CaStationTabs {
   constructor(runtime) {
     this.rt = runtime;
@@ -7240,6 +7367,7 @@ class CaStationTabs {
     if (message.type === 'access' && message.areas !== undefined) this.rt.setAreas(message.areas);
     if (message.type === 'doorbell') this.rt.showDoorbell(message.event, true);
     if (message.type === 'reachability') this.rt.setGlobalAllowed(message.enabled);
+    if (message.type === 'reload') this.rt.pageReload.request(message.target);
   }
 
   _showMirror(ring, sender = null) {
@@ -7402,6 +7530,7 @@ class ChatAssistantRuntime {
     this._keepCardStation = false;
     this.cameras = [];
     this._cameraListRequest = 0;
+    this.pageReload = new CaPageReload(this);
   }
 
   hasActiveSession() {
@@ -15637,6 +15766,10 @@ class ChatAssistantCard extends HTMLElement {
         this._applyScreenSettings(event.screen_share);
         break;
 
+      case 'card_reload':
+        this._rt?.pageReload.request(event.target);
+        break;
+
       case 'access_updated':
         if (event.ice_servers) {
           this._initialIceServers = event.ice_servers;
@@ -22213,6 +22346,10 @@ class ChatAssistantCard extends HTMLElement {
           .ca-ver-chip ha-icon { --mdc-icon-size: 12px; }
           .ca-ver-chip.warn { color: var(--ca-amber); border-color: color-mix(in srgb, var(--ca-amber) 50%, transparent); }
           .ca-ver-chip.critical { color: var(--ca-red); border-color: var(--ca-red); background: color-mix(in srgb, var(--ca-red) 12%, transparent); }
+          .ca-reload-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; overflow-wrap: anywhere; white-space: normal; }
+          .ca-reload-row .ca-link, .ca-outdated .ca-link { min-height: 44px; min-width: 44px; padding: 0 8px; margin: 0; text-align: start; }
+          .ca-outdated { flex-wrap: wrap; }
+          .ca-outdated span { flex: 1 1 160px; }
           .ca-row-sub.ca-ver-crit { color: var(--ca-red); }
           .ca-tx-item {
             padding: 10px 8px 10px 12px;
@@ -24706,6 +24843,7 @@ class ChatAssistantCard extends HTMLElement {
         ` : ''}
       </div>
       ${contacts ? `<div class="ca-section-title"><span>${caT('Stationen')}</span><span>${plain.length + (roomPartner ? 1 : 0)}</span></div>
+      ${this._outdatedNote(plain)}
       <div class="ca-list">
         ${roomPartner}
         ${plain.length === 0 && !roomPartner ? `
@@ -24722,7 +24860,7 @@ class ChatAssistantCard extends HTMLElement {
             <div class="indicator ${st.cls}"></div>
             <div class="ca-row-main">
               <div class="ca-row-name">${this._escape(s.name)}${muted ? ` <ha-icon class="ca-i" icon="mdi:bell-off-outline" title="${caT('Stummgeschaltet')}"></ha-icon>` : ''}${s.is_remote ? ' <span class="remote-pill"><ha-icon class="ca-i" icon="mdi:web"></ha-icon> Remote</span>' : ''}${caVersionChip(ver)}</div>
-              <div class="ca-row-sub">${st.text}</div>
+              <div class="ca-row-sub">${st.text}</div>${this._outdatedRow(s)}
             </div>
             <div class="ca-row-actions${this._rowMoreCls(s.station_id)}">${this._rowMoreBtn(s.station_id, s.name)}
               <button class="ca-icon-btn" data-contact-mute="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" title="${muted ? caT('Stummschaltung bearbeiten') : caT('Kontakt stummschalten')}" aria-label="${caT('Stummschaltung für {0}', this._escape(s.name))}"><ha-icon icon="mdi:${muted ? 'bell-off-outline' : 'bell-outline'}"></ha-icon></button>
@@ -24735,6 +24873,62 @@ class ChatAssistantCard extends HTMLElement {
       </div>
       ${this._friendsHtml(friends)}` : ''}
       ${this._lastTranscriptHtml()}`;
+  }
+
+  // ---- Reload outdated cards from afar (administrators only) ----
+  _outdatedStations(stations) {
+    if (!this._hass?.user?.is_admin) return [];
+    return stations.filter((s) => s.card_outdated && !s.is_remote && s.status !== 'offline');
+  }
+
+  /** A station is asked once per version; one that never answered may be asked again. */
+  _mayAskReload(s) {
+    return !s.card_reload || s.card_reload === 'no_answer';
+  }
+
+  _outdatedNote(stations) {
+    const old = this._outdatedStations(stations);
+    if (!old.length) return '';
+    return `<div class="ca-note subtle ca-outdated"><ha-icon icon="mdi:update"></ha-icon>
+      <span>${old.length === 1 ? caT('1 Station zeigt noch eine ältere Karte.') : caT('{0} Stationen zeigen noch eine ältere Karte.', old.length)}</span>
+      ${old.length > 1 && old.some((s) => this._mayAskReload(s)) ? `<button type="button" class="ca-link" id="btnReloadOutdated">${caT('Alle veralteten neu laden')}</button>` : ''}
+    </div>`;
+  }
+
+  _outdatedRow(s) {
+    if (!this._outdatedStations([s]).length) return '';
+    const waiting = {
+      call: caT('Wartet mit dem Neuladen, bis der Anruf beendet ist.'),
+      babyphone: caT('Wartet mit dem Neuladen, bis das Babyphone aus ist.'),
+      door: caT('Wartet mit dem Neuladen, bis die Türansicht geschlossen ist.'),
+      recording: caT('Wartet mit dem Neuladen, bis die Aufnahme fertig ist.'),
+      text: caT('Wartet mit dem Neuladen, dort steht noch ungesendeter Text.'),
+      dialog: caT('Wartet mit dem Neuladen, dort ist ein Fenster offen.'),
+      editor: caT('Wartet mit dem Neuladen, dort sind Einstellungen von Home Assistant offen.'),
+    };
+    const text = {
+      sent: caT('Neuladen angefragt …'),
+      waiting: waiting[s.card_reload_reason] || caT('Wartet kurz und lädt dann neu.'),
+      reloading: caT('Lädt neu …'),
+      failed: caT('Nach dem Neuladen immer noch die ältere Karte. Bitte am Gerät selbst neu laden.'),
+      no_answer: caT('Keine Antwort. Ältere Karten kennen den Befehl noch nicht: bitte einmal am Gerät neu laden.'),
+    }[s.card_reload] || caT('Ältere Karte');
+    return `<div class="ca-row-sub ca-reload-row"><span>${text}</span>${this._mayAskReload(s)
+      ? `<button type="button" class="ca-link" data-reload-station="${this._escape(s.station_id)}" aria-label="${caT('{0} neu laden', this._escape(s.name))}">${s.card_reload ? caT('Erneut versuchen') : caT('Neu laden')}</button>` : ''}</div>`;
+  }
+
+  async _reloadStations(stations) {
+    if (this._askingReload || !stations.length) return;
+    this._askingReload = true;
+    try {
+      const { stations: result } = await this._hass.callWS({
+        type: 'chatassistant/card_reload', station_ids: stations.map((s) => s.station_id),
+      });
+      const offline = stations.filter((s) => result[s.station_id] === 'offline').map((s) => s.name);
+      if (offline.length) caToast(this.shadowRoot, caT('Nicht erreichbar: {0}', offline.join(', ')), 'info', 8000);
+    } catch {
+      caToast(this.shadowRoot, caT('Das Neuladen konnte nicht angefragt werden.'), 'error');
+    } finally { this._askingReload = false; }
   }
 
   // Narrow screens: one ⋮ per contact row unfolds its buttons (v2.50.1)
@@ -26920,6 +27114,13 @@ class ChatAssistantCard extends HTMLElement {
       }
       const reloadBtn = this.shadowRoot.getElementById('btnReloadCard');
       if (reloadBtn) reloadBtn.onclick = () => window.location.reload();
+      const reloadAll = this.shadowRoot.getElementById('btnReloadOutdated');
+      if (reloadAll) reloadAll.onclick = () => this._reloadStations(
+        this._outdatedStations(this._stations).filter((s) => this._mayAskReload(s))
+      );
+      this.shadowRoot.querySelectorAll('[data-reload-station]').forEach((button) => {
+        button.onclick = () => this._reloadStations(this._stations.filter((s) => s.station_id === button.dataset.reloadStation));
+      });
       const rejoinBtn = this.shadowRoot.getElementById('btnRejoinConf');
       if (rejoinBtn) {
         rejoinBtn.onclick = () => {
@@ -37004,6 +37205,26 @@ function caEnTexts() {
     'Rundruf': 'Broadcast',
     'Alle Stationen klingeln': 'All stations ring',
     'Stationen': 'Stations',
+    '1 Station zeigt noch eine ältere Karte.': '1 station still shows an older card.',
+    '{0} Stationen zeigen noch eine ältere Karte.': '{0} stations still show an older card.',
+    'Alle veralteten neu laden': 'Reload all outdated',
+    'Wartet mit dem Neuladen, bis der Anruf beendet ist.': 'Will reload once the call has ended.',
+    'Wartet mit dem Neuladen, bis das Babyphone aus ist.': 'Will reload once the baby monitor is off.',
+    'Wartet mit dem Neuladen, bis die Türansicht geschlossen ist.': 'Will reload once the door view is closed.',
+    'Wartet mit dem Neuladen, bis die Aufnahme fertig ist.': 'Will reload once the recording is finished.',
+    'Wartet mit dem Neuladen, dort steht noch ungesendeter Text.': 'Waiting to reload, there is unsent text.',
+    'Wartet mit dem Neuladen, dort ist ein Fenster offen.': 'Waiting to reload, a dialog is open there.',
+    'Wartet mit dem Neuladen, dort sind Einstellungen von Home Assistant offen.': 'Waiting to reload, Home Assistant settings are open there.',
+    'Neuladen angefragt …': 'Reload requested …',
+    'Wartet kurz und lädt dann neu.': 'Waits a moment, then reloads.',
+    'Lädt neu …': 'Reloading …',
+    'Nach dem Neuladen immer noch die ältere Karte. Bitte am Gerät selbst neu laden.': 'Still the older card after reloading. Please reload on the device itself.',
+    'Keine Antwort. Ältere Karten kennen den Befehl noch nicht: bitte einmal am Gerät neu laden.': 'No answer. Older cards do not know the command yet: please reload once on the device.',
+    'Ältere Karte': 'Older card',
+    '{0} neu laden': 'Reload {0}',
+    'Erneut versuchen': 'Try again',
+    'Nicht erreichbar: {0}': 'Not reachable: {0}',
+    'Das Neuladen konnte nicht angefragt werden.': 'The reload could not be requested.',
     'Noch keine weitere Station online.': 'No other station online yet.',
     'Öffne das Dashboard auf einem zweiten Gerät; es erscheint dann hier.': 'Open the dashboard on a second device; it then appears here.',
     'Stummgeschaltet': 'Muted',

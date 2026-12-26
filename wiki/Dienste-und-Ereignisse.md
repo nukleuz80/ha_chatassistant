@@ -168,6 +168,21 @@ data:
 
 ---
 
+### `chatassistant.reload_cards`
+
+Bittet Stationen, die noch eine ältere Karte zeigen, ihre Seite neu zu laden. Nur für Administratoren. Was dabei passiert, steht unter [Stationen aus der Ferne neu laden](Fehlerbehebung-und-FAQ#stationen-aus-der-ferne-neu-laden).
+
+| Feld | Pflicht | Standard | Beschreibung |
+| :--- | :--- | :--- | :--- |
+| `stations` | Nein | Alle veralteten | Liste mit Stations-IDs |
+
+```yaml
+action: chatassistant.reload_cards
+response_variable: ergebnis
+```
+
+Die Antwort nennt je Station den Stand: `sent` (angefragt), `waiting` (wartet, bis sie frei ist), `reloading` (lädt gerade), `failed` (hat es für diese Version schon versucht), `current` (Karte ist aktuell) oder `offline`.
+
 ### `chatassistant.set_quiet`
 
 Aktiviert oder beendet den **Lautlos-Modus** einer Station (funktioniert auch, wenn die Station gerade offline ist).

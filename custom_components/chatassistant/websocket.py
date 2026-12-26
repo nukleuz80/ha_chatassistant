@@ -85,6 +85,7 @@ from .ws.calls import (
     ws_screen_share,
     ws_subscribe_events,
 )
+from .ws.card_reload import COMMANDS as CARD_RELOAD_COMMANDS
 from .ws.common import _get_manager, _get_stt_bridge, _require_station
 from .ws.door_sign import COMMANDS as DOOR_SIGN_COMMANDS
 from .ws.doorbell_setup import COMMANDS as DOORBELL_SETUP_COMMANDS
@@ -322,6 +323,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_babyphone_stats_clear,
         *DOOR_SIGN_COMMANDS,
         *TABLET_WAKE_COMMANDS,
+        *CARD_RELOAD_COMMANDS,
         *DOORBELL_SETUP_COMMANDS,
         ws_call_offer,
         ws_renegotiate,

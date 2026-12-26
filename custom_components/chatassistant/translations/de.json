@@ -2535,6 +2535,16 @@
         }
       }
     },
+    "reload_cards": {
+      "name": "Karten neu laden",
+      "description": "Bittet offene Seiten, sich neu zu laden, wenn sie noch eine ältere ChatAssistant-Karte zeigen. Eine Station mit laufendem Anruf, Babyphone oder ungesendetem Text wartet, bis sie frei ist. Jede Station versucht es je Version einmal. Nur für Administratoren.",
+      "fields": {
+        "stations": {
+          "name": "Stationen",
+          "description": "IDs der Stationen. Leer lassen für alle Stationen mit älterer Karte."
+        }
+      }
+    },
     "set_presence": {
       "name": "Präsenzstatus setzen",
       "description": "Setzt den Präsenzstatus für das gesamte System oder eine Station (online, away, dnd, invisible). Bei invisible wird der Online-Status vor Freunden verborgen und eingehende Anrufe werden abgelehnt.",

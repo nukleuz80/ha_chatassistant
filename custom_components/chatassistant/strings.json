@@ -2535,6 +2535,16 @@
         }
       }
     },
+    "reload_cards": {
+      "name": "Reload cards",
+      "description": "Asks open pages to reload if they still show an older ChatAssistant card. A station that is in a call, runs a baby monitor or has unsent text waits until it is free. Each station tries once per version. Only for administrators.",
+      "fields": {
+        "stations": {
+          "name": "Stations",
+          "description": "Station IDs. Leave empty for all stations with an older card."
+        }
+      }
+    },
     "set_presence": {
       "name": "Set presence mode",
       "description": "Sets the hub-wide or station-level presence status (online, away, dnd, or invisible). Invisible hides online status from friends and refuses incoming calls.",

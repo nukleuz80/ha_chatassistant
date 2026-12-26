@@ -113,6 +113,18 @@ Lokale Anrufe brauchen keine Änderung am Router. Raum-Codes nutzen einen öffen
 * Oben im Kartenkopf steht direkt die aktuell geladene Version. Falls dort eine ältere Version steht: Browser-Cache leeren bzw. die Companion-App neu laden.
 * Falls noch vorhanden, bitte die veraltete manuelle Ressource `/local/chatassistant/chatassistant-card.js` entfernen.
 
+### Stationen aus der Ferne neu laden
+
+Nach einem Update zeigt jede offene Seite die alte Karte, bis sie neu geladen wird. Als Administrator musst du dafür nicht zu jedem Tablet laufen:
+
+1. Öffne die Karte. Unter **Stationen** steht, welche Geräte noch eine ältere Karte zeigen.
+2. Tippe bei einer Station auf **Neu laden** oder oben auf **Alle veralteten neu laden**.
+
+- **Es wird niemand unterbrochen.** Läuft dort ein Anruf, ein Babyphone oder eine Aufnahme, ist eine Türansicht, ein Fenster oder eine Einstellungsseite von Home Assistant offen oder steht noch ungesendeter Text da, wartet die Station. In der Liste siehst du, worauf. Danach lädt sie von selbst neu.
+- **Jede Station versucht es je Version nur einmal.** Zeigt sie danach immer noch die ältere Karte, steht das in der Liste. Lade die Seite dann am Gerät selbst neu und leere bei Bedarf den Browser-Cache.
+- **Nicht erreichbare Stationen** kannst du nicht neu laden. Wird die Seite dort neu geöffnet, lädt sie normalerweise gleich die neue Karte.
+- **Beim ersten Mal von Hand:** Karten aus einer Version ohne diese Funktion kennen den Befehl nicht. In der Liste steht dann **Keine Antwort**. Lade diese Geräte einmal selbst neu, ab dann geht es aus der Ferne.
+
 ## Was gehört in einen Fehlerbericht?
 
 Nenne die ChatAssistant-Version aus dem Kartenkopf, Browser oder Companion-App und die Schritte, mit denen sich der Fehler wiederholen lässt. Wenn er weiterhin auftritt, nutze den [Diagnose-Download](Datenschutz-und-DSGVO#diagnose-herunterladen).

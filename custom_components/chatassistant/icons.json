@@ -18,6 +18,9 @@
     "transcribe": {
       "service": "mdi:microphone-message"
     },
+    "reload_cards": {
+      "service": "mdi:update"
+    },
     "set_quiet": {
       "service": "mdi:bell-off-outline"
     }

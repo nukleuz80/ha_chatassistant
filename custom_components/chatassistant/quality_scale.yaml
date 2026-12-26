@@ -181,6 +181,8 @@ rules:
   action-exceptions:
     status: done
     comment: >-
+      test_card_reload.py prüft für reload_cards unbekannte und nicht
+      erreichbare Stationen sowie Aufrufe ohne Administratorrechte.
       test_search_transcripts.py prüft ungültige Suchparameter, fehlenden
       Benutzerkontext und Lesefehler im Index (search_index_failed).
       test_announce_with_replies.py prüft übersetzte Validierungsfehler und
@@ -307,6 +309,8 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      test_card_reload.py prüft card_reload.py und ws/card_reload.py: ein
+      Versuch je Version, Warten, keine Antwort, Entladen ohne offene Timer.
       Für #661 prüft test_phonebook_boundaries.py auch die Entfernung der
       letzten Quelle während eines laufenden Speichervorgangs. Die Tests
       in test_phone_connections.py entladen SIP-Tunnel beim Verbinden,

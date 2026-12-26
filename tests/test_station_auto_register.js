@@ -154,7 +154,7 @@ test("#262 focus catches a passive rename when the storage event was missed", as
 });
 
 test("#263 two passive stations alone do not enable ring-all", () => {
-  const method = section("  _startTabHtml(localStations) {", "  _rowMoreCls(key) {");
+  const method = section("  _startTabHtml(localStations) {", "  _outdatedStations(stations) {");
   const card = vm.runInNewContext(`({${method}})`, {
     window: {}, caT: (text) => text, caVersionChip: () => "",
   });
@@ -165,7 +165,7 @@ test("#263 two passive stations alone do not enable ring-all", () => {
     _isContactMuted: () => false, _stationVersionCompat: empty,
     _escape: (text) => text, _rowMoreCls: empty, _rowMoreBtn: empty,
     _contactChatBtn: empty, _contactCallBtn: empty, _friendsHtml: empty,
-    _lastTranscriptHtml: empty, _babyStartTileHtml: empty, _may: () => true,
+    _lastTranscriptHtml: empty, _babyStartTileHtml: empty, _may: () => true, _outdatedNote: empty, _outdatedRow: empty,
   });
   card._stations = ["one", "two"].map((name) => ({
     station_id: name, name, is_remote: false, status: "offline", online: false,
@@ -187,7 +187,7 @@ function stationRuntime() {
   const events = [];
   const Runtime = vm.runInNewContext(
     section("class ChatAssistantRuntime {", "function caGetRuntime(") + "\nChatAssistantRuntime",
-    { caMakeInitialState: () => ({ _modulesReady: true }), caGlobalReachability: () => prefs, navigator: {} },
+    { caMakeInitialState: () => ({ _modulesReady: true }), caGlobalReachability: () => prefs, navigator: {}, CaPageReload: class {} },
   );
   const runtime = new Runtime();
   runtime.globalAllowed = true;

@@ -113,6 +113,18 @@ Local calls need no router changes. Room-code calls use a public signaling broke
 * The card header shows the active version (e.g., `the installed version`). If an older version appears, clear the browser cache or reload the Companion app.
 * If it is still there, remove the obsolete `/local/chatassistant/chatassistant-card.js` dashboard resource.
 
+### Reload stations remotely
+
+After an update, every open page shows the old card until it is reloaded. As an administrator you do not have to walk to each tablet:
+
+1. Open the card. Under **Stations** you can see which devices still show an older card.
+2. Tap **Reload** next to a station, or **Reload all outdated** at the top.
+
+- **Nobody is interrupted.** If there is a call, a baby monitor or a recording, if a door view, a dialog or a Home Assistant settings page is open, or if there is unsent text, the station waits. The list shows what it is waiting for. Afterwards it reloads by itself.
+- **Each station tries only once per version.** If it still shows the older card afterwards, the list says so. Then reload the page on the device itself and clear the browser cache if necessary.
+- **Unreachable stations** cannot be reloaded. When the page is opened there again, it normally loads the new card right away.
+- **By hand the first time:** cards from a version without this feature do not know the command. The list then shows **No answer**. Reload these devices yourself once, from then on it works remotely.
+
 ## What should I include in a bug report?
 
 Include the ChatAssistant version from the card header, the browser or Companion app, and the steps that reproduce the problem. If the problem persists, use the [diagnostics download](Privacy-and-GDPR#download-diagnostics).
