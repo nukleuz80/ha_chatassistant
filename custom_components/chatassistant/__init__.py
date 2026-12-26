@@ -49,6 +49,8 @@ from .const import (
 from .dashboard_setup import async_sync_panel
 from .door_view import DoorActionView, DoorPageView, DoorVoiceView
 from .doorbell import migrate_legacy_doorbell
+from .dream_post import async_setup_dream_post
+from .dream_post_view import DreamPostUploadView, DreamPostView
 from .family_alerts import FamilyAlerts
 from .messenger import MessengerHub
 from .messenger.bridge import FamilyBridge
@@ -116,6 +118,8 @@ def _ensure_data(hass: HomeAssistant) -> None:
     hass.http.register_view(ChatAssistantMessengerUploadView(hass))
     hass.http.register_view(ChatAssistantCallMediaUploadView(hass))
     hass.http.register_view(ChatAssistantCallMediaView(hass))
+    hass.http.register_view(DreamPostUploadView(hass))
+    hass.http.register_view(DreamPostView(hass))
     hass.http.register_view(ChatAssistantPhoneSocketView(hass, manager))
     hass.http.register_view(ChatAssistantRingtoneUploadView(hass))
     hass.http.register_view(ChatAssistantRingtoneView(hass))
@@ -219,6 +223,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
                 or 0
             ),
         )
+        await async_setup_dream_post(hass, entry)
         await manager.async_setup_friends()
         alerts = entry.options.get("family_alerts", {})
         if alerts.get("send") or alerts.get("receive"):

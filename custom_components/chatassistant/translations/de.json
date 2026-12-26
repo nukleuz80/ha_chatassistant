@@ -2250,6 +2250,33 @@
     },
     "babyphone_unavailable": {
       "message": "Das Babyphone konnte seine gespeicherten Einstellungen nicht lesen. Bitte gleich noch einmal versuchen."
+    },
+    "dream_post_off": {
+      "message": "Die Traumglas-Post ist ausgeschaltet."
+    },
+    "dream_post_format": {
+      "message": "Nimm das Traumglas als Ton auf (Ogg, WebM, MP4, AAC, MP3 oder WAV)."
+    },
+    "dream_post_length": {
+      "message": "Ein Traumglas fasst eine Aufnahme bis 60 Sekunden und 3 MB."
+    },
+    "dream_post_dream": {
+      "message": "Wähle einen Traum für das Glas."
+    },
+    "dream_post_full": {
+      "message": "Es gibt schon 30 Traumgläser. Lösche zuerst eines."
+    },
+    "dream_post_store": {
+      "message": "Die Aufnahme konnte nicht gespeichert werden."
+    },
+    "dream_post_missing": {
+      "message": "Dieses Traumglas gibt es nicht (mehr)."
+    },
+    "dream_post_not_released": {
+      "message": "Ein Elternteil hat dieses Traumglas noch nicht freigegeben."
+    },
+    "dream_post_tap_only": {
+      "message": "Nachts öffnet sich ein Traumglas nur durch Antippen."
     }
   },
   "services": {

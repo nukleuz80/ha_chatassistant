@@ -204,6 +204,9 @@ rules:
       Für M1 schreibt starred.py ausstehende Markierungen beim Entladen; laut
       test_starred_reload.py bleiben Markieren und Entfernen kurz vor einem
       Neuladen erhalten.
+      dream_post.py schreibt Gläser und Einstellungen beim Entladen;
+      test_dream_post.py prüft, dass freigegebene Gläser samt Aufnahme ein
+      Neuladen überstehen.
       family_alerts.py bindet Sensor-Listener und Empfangsfreigabe an den
       Eintrag und entfernt beide beim Entladen (test_family_alerts.py).
       Die Listener für Frigate und Babyphone-Push-Aktionen sind an den
@@ -417,6 +420,12 @@ rules:
       Für H6 prüft test_live_reconnect.py, dass Klingel- und Wiederverbindungs-
       fristen ein Neuladen überstehen, beim Entladen ruhen und überfällige
       Fristen gleich nach dem Einrichten enden (session/deadline.py 97 %).
+      test_dream_post.py deckt dream_post.py zu 99 %, dream_post_view.py und
+      ws/dream_post.py zu 100 % ab: aus bis zum Einschalten, ohne Freigabe im
+      Kinderzimmer weder sichtbar noch abrufbar, nachts nur durch Antippen,
+      Grenzen bei Format, Länge, Größe und Anzahl, Ablauf 30 Tage nach dem
+      Öffnen, Löschen entfernt die Aufnahme, Speicherfehler und Benutzer ohne
+      Babyphone-Bereich.
       Das Artefakt ha-coverage aus CI-Lauf 50477062142 (dbbd729) belegt
       97,36 % Zeilenabdeckung (23 115 von 23 742 ausführbaren Zeilen).
       Alle damaligen 89 Module liegen einzeln über 95 %. Für door_audio.py,

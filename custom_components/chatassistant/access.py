@@ -92,6 +92,8 @@ def _commands() -> dict[str, frozenset[str]]:
             frozenset({BABYPHONE}),
             "babyphone babyphone_music babyphone_search babyphone_stats/list",
         ),
+        # Releasing, keeping and the settings are checked for administrators
+        (frozenset({BABYPHONE}), "dream_post"),
         (
             frozenset({CAMERAS}),
             ("cameras camera_prepare camera_unlock camera_ring camera_history"
