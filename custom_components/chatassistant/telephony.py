@@ -28,7 +28,7 @@ from .const import DOMAIN, MODE_AUDIO, SIGNAL_PHONE_UPDATED
 from .messenger.base import AvailabilityLogger
 from .phone_guard import PhoneGuard
 from .phonebook import Phonebook
-from .privacy import mask_host, redact_sensitive_text
+from .privacy import mask_host
 from .texts import home_text
 
 if TYPE_CHECKING:
@@ -37,6 +37,8 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 AMI_USER = "chatassistant"
+AMI_LOGIN_TIMEOUT = 10
+AMI_PROBE_TIMEOUT = 5
 SIP_USER = "ca"
 SIP_DOMAIN = "chatassistant"
 REPAIR_AMI_UNREACHABLE = "telefon_ami_unreachable"
@@ -205,18 +207,11 @@ class AmiClient:
                 delay = 2
             except asyncio.CancelledError:
                 raise
-            except PermissionError as err:
+            except PermissionError:
                 self.error = "auth"
-                _LOGGER.warning("Telefon-App lehnt die Anmeldung ab: %s", err)
                 delay = RECONNECT_MAX
-            except (OSError, ConnectionError, asyncio.IncompleteReadError, TimeoutError) as err:
+            except (OSError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
                 self.error = "ami_unreachable"
-                _LOGGER.debug(
-                    "Telefon-App nicht erreichbar (%s:%s): %s",
-                    mask_host(self.host),
-                    self.port,
-                    redact_sensitive_text(str(err)) or type(err).__name__,
-                )
             finally:
                 was_connected = self.connected
                 self._close()
@@ -229,36 +224,45 @@ class AmiClient:
             await asyncio.sleep(delay)
             delay = min(delay * 2, RECONNECT_MAX)
 
-    async def _session(self) -> None:
-        reader, writer = await asyncio.wait_for(
-            asyncio.open_connection(self.host, self.port), 10
-        )
-        self._writer = writer
-        banner = await asyncio.wait_for(reader.readline(), 10)
+    @staticmethod
+    async def _login(
+        reader: asyncio.StreamReader,
+        writer: asyncio.StreamWriter,
+        secret: str,
+        events: str,
+    ) -> None:
+        """Authenticate within the caller's connection deadline."""
+        banner = await reader.readline()
         if b"Asterisk Call Manager" not in banner:
-            raise ConnectionError(f"no Asterisk manager: {banner[:40]!r}")
-        writer.write(
-            self._encode(
-                {
-                    "Action": "Login",
-                    "Username": AMI_USER,
-                    "Secret": self._secret,
-                    "Events": (
-                        "call,user,system,dtmf"
-                        if self.host == "127.0.0.1"
-                        else "call,user,system"
-                    ),
-                    "ActionID": "login",
-                }
-            )
-        )
+            raise ConnectionError("Invalid AMI banner")
+        fields = {
+            "Action": "Login",
+            "Username": AMI_USER,
+            "Secret": secret,
+            "Events": events,
+        }
+        if events != "off":
+            fields["ActionID"] = "login"
+        writer.write(AmiClient._encode(fields))
         await writer.drain()
         while True:
-            message = await self._read(reader)
-            if message.get("ActionID") == "login":
-                if message.get("Response") != "Success":
-                    raise PermissionError(message.get("Message") or "login failed")
-                break
+            message = await AmiClient._read(reader)
+            if "Response" not in message:
+                continue
+            if events != "off" and message.get("ActionID") != "login":
+                continue
+            if message["Response"] != "Success":
+                raise PermissionError("AMI login failed")
+            return
+
+    async def _session(self) -> None:
+        async with asyncio.timeout(AMI_LOGIN_TIMEOUT):
+            reader, writer = await asyncio.open_connection(self.host, self.port)
+            self._writer = writer
+            events = "call,user,system"
+            if self.host == "127.0.0.1":
+                events += ",dtmf"
+            await self._login(reader, writer, self._secret, events)
         self.connected = True
         self.error = None
         self._on_state(True)
@@ -329,7 +333,6 @@ class PhoneManager:
         self.fritz_reachable: bool | None = None
         self.fritz_error: str | None = None
         self._last_fritz_warn: float = 0.0
-        self._last_ami_warn: float = 0.0
         self._availability = AvailabilityLogger(_LOGGER, "Telephony/FRITZ!Box")
         self._ami_issue_active: bool = False
         self._ami_down_since: float | None = None
@@ -469,14 +472,6 @@ class PhoneManager:
         if not self.enabled or self.connected or self.error != "ami_unreachable" or self._ami_issue_active:
             return
         self._ami_issue_active = True
-        now = time.monotonic()
-        if now - self._last_ami_warn > 300:
-            self._last_ami_warn = now
-            _LOGGER.warning(
-                "Telefon-App (AMI) nicht erreichbar (%s:%s). Tipp: Watchdog prüfen oder App neu starten.",
-                mask_host(self.host),
-                self.ami_port,
-            )
         ir.async_create_issue(
             self._hass,
             DOMAIN,
@@ -1153,25 +1148,16 @@ def sip_password(secret: str) -> str:
 
 async def async_test_app(host: str, port: int, secret: str) -> str | None:
     """Log in once: None when it works, else "cannot_connect" or "invalid_auth"."""
+    writer = None
     try:
-        reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), 5)
-    except (OSError, TimeoutError):
-        return "cannot_connect"
-    try:
-        banner = await asyncio.wait_for(reader.readline(), 5)
-        if b"Asterisk Call Manager" not in banner:
-            return "cannot_connect"
-        writer.write(
-            AmiClient._encode(
-                {"Action": "Login", "Username": AMI_USER, "Secret": secret, "Events": "off"}
-            )
-        )
-        await writer.drain()
-        while True:
-            message = await asyncio.wait_for(AmiClient._read(reader), 5)
-            if "Response" in message:
-                return None if message["Response"] == "Success" else "invalid_auth"
-    except (OSError, TimeoutError, asyncio.IncompleteReadError):
+        async with asyncio.timeout(AMI_PROBE_TIMEOUT):
+            reader, writer = await asyncio.open_connection(host, port)
+            await AmiClient._login(reader, writer, secret, "off")
+    except PermissionError:
+        return "invalid_auth"
+    except (OSError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
         return "cannot_connect"
     finally:
-        writer.close()
+        if writer is not None:
+            writer.close()
+    return None
