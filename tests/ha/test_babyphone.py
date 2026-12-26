@@ -1850,13 +1850,49 @@ async def test_recovery_load_failure(
         monitors.recovery, "async_load", side_effect=ValueError("secret")
     ):
         assert await hass.config_entries.async_reload(entry.entry_id)
-        assert await command(cam, "list") == {}
+        # An unknown session would make the card forget its token.
+        result = await cam.cmd(WS, station_id=cam.station_id, action="list")
+        assert not result["success"]
+        assert result["error"]["translation_key"] == "babyphone_unavailable"
         result = await cam.cmd(
             "chatassistant/babyphone_server", name="Test", data={"action": "stop"}
         )
         assert result["success"] and result["result"] is False
     assert "Baby monitor recovery failed (ValueError)" in caplog.text
     assert "secret" not in caplog.text
+    # Read again on the next use.
+    assert await command(cam, "list") == {}
+
+
+async def test_receivers_unreadable(
+    hass: HomeAssistant, hass_ws_client: Any, hass_admin_user: Any
+) -> None:
+    """Missing receiver choices neither cost the sessions nor get overwritten."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    cam = await _card(hass_ws_client, "cam", "Camera")
+    await _card(hass_ws_client, "viewer", "Viewer")
+    assert await command(cam, "start", token="valid", targets=["viewer"])
+    assert await command(cam, "ready", token="valid")
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    stored = await manager.babyphones.receivers.async_load()
+    manager.babyphones = monitors = babyphone.Babyphones(manager)
+    with patch.object(monitors.receivers, "async_load", side_effect=OSError("secret")):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert "cam" in monitors.sessions
+        assert monitors._at_started
+        assert await command(cam, "resume", token="valid")
+        # Choices that could not be read are never replaced.
+        result = await cam.cmd(
+            WS, station_id="cam", action="list", view="settings", urgent=False
+        )
+        assert not result["success"]
+        assert result["error"]["translation_key"] == "babyphone_unavailable"
+    assert await monitors.receivers.async_load() == stored
+    assert await command(cam, "list", view="settings", urgent=False)
+    assert monitors.urgent is False
 
 
 async def test_paused_detection(hass: HomeAssistant, hass_ws_client: Any) -> None:

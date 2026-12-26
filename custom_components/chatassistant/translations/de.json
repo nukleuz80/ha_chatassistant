@@ -1921,6 +1921,9 @@
     },
     "bridge_not_found": {
       "message": "Die Familiengruppe wurde nicht gefunden."
+    },
+    "babyphone_unavailable": {
+      "message": "Das Babyphone konnte seine gespeicherten Einstellungen nicht lesen. Bitte gleich noch einmal versuchen."
     }
   },
   "services": {

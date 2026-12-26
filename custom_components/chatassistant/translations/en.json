@@ -1921,6 +1921,9 @@
     },
     "bridge_not_found": {
       "message": "The family group was not found."
+    },
+    "babyphone_unavailable": {
+      "message": "The baby monitor could not read its saved settings. Please try again shortly."
     }
   },
   "services": {
