@@ -31,6 +31,16 @@ SENSITIVE_SAMPLES = [
 @pytest.mark.asyncio
 async def test_diagnostics_redacts_all_sensitive_fields() -> None:
     """Verify no tokens, secrets, phone numbers, chat IDs, URLs, names, or texts leak."""
+
+    class Phone:
+        enabled = True
+        registered = False
+        error = "Cannot connect to host abcdef.ui.nabu.casa ssl: fail"
+
+        @property
+        def connected(self) -> bool:
+            return True
+
     hass = MagicMock()
     manager = SimpleNamespace(
         version="2.71.0",
@@ -39,12 +49,7 @@ async def test_diagnostics_redacts_all_sensitive_fields() -> None:
             friends={"f1": SimpleNamespace(name="Alice SecretName")}
         ),
         _sessions={"s1": SimpleNamespace(transcript="Secret call transcript text")},
-        phone=SimpleNamespace(
-            enabled=True,
-            connected=lambda: True,
-            registered=False,
-            error="Cannot connect to host abcdef.ui.nabu.casa ssl: fail",
-        ),
+        phone=Phone(),
     )
     mod = SimpleNamespace(
         status="error",
@@ -87,6 +92,7 @@ async def test_diagnostics_redacts_all_sensitive_fields() -> None:
     }
     assert result["modules"]["messengers"]["matrix"]["status"] == "error"
     assert result["modules"]["telephony"]["enabled"] is True
+    assert result["modules"]["telephony"]["connected"] is True
     assert result["entry"]["options"]["archive_enabled"] is True
     assert result["external_url_provider"] == "nabu_casa"
     assert result["error_counts"] == {"messenger": 1, "phone": 1}
