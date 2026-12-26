@@ -7,7 +7,9 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname,
   '../custom_components/chatassistant/cards/chatassistant-card.js'), 'utf8');
-const code = source.slice(source.indexOf('function caCameraStatusHtml'), source.indexOf('function caCameraTalkHtml')) +
+const devices = source.match(/^const CA_DEV_KEYS.*$/m)[0] + source.slice(source.indexOf('function caDevicePref'), source.indexOf('function caDeviceLabel')) +
+  source.slice(source.indexOf('function safeGetStorage'), source.indexOf('\n}\n', source.indexOf('function safeSetStorage')) + 3);
+const code = devices + source.slice(source.indexOf('function caCameraStatusHtml'), source.indexOf('function caCameraTalkHtml')) +
   source.slice(source.indexOf('class CaNoiseDetector'), source.indexOf('class ChatAssistantCard extends'));
 
 function load(globals = {}) {
@@ -1538,13 +1540,49 @@ test('viewer starts with audio, recovers blocked playback and checks video only 
   assert.doesNotMatch(JSON.stringify(logs), /private|cam|live-token/);
 });
 
+test('the sender opens the chosen devices, its own camera first, and never fails because of them', async () => {
+  const saved = new Map([['ca_dev_cam', 'desk'], ['ca_dev_mic', 'mic']]), calls = [];
+  const listed = [['videoinput', 'desk'], ['videoinput', 'crib'], ['audioinput', 'mic']]
+    .map(([kind, deviceId]) => ({ kind, deviceId, label: deviceId }));
+  let fail = '';
+  const { CaBabyphone } = load({
+    window: Object.assign(new EventTarget(), { localStorage: { getItem: key => saved.get(key) ?? null } }),
+    navigator: { mediaDevices: {
+      enumerateDevices: async () => listed,
+      getUserMedia: async request => {
+        calls.push(structuredClone(request));
+        if (fail && calls.length === 1) throw Object.assign(new Error(), { name: fail });
+        return {};
+      },
+    } },
+  });
+  const baby = new CaBabyphone({});
+  const capture = async error => {
+    calls.length = 0;
+    fail = error;
+    await baby.capture(baby.session = {});
+    return calls.map(({ audio, video }) => [audio.deviceId?.ideal, video.deviceId?.ideal ?? video]);
+  };
+  assert.deepEqual(await capture(), [['mic', 'desk']]);
+  saved.set('ca_dev_monitor', 'crib');
+  assert.deepEqual(await capture(), [['mic', 'crib']]);
+  assert.deepEqual(await capture('OverconstrainedError'), [['mic', 'crib'], ['mic', 'crib']]);
+  assert.deepEqual(await capture('NotReadableError'), [['mic', 'crib'], [undefined, true]]);
+  await assert.rejects(capture('NotAllowedError'), { name: 'NotAllowedError' });
+  assert.equal(calls.length, 1);
+  listed.splice(1, 2, { kind: 'audioinput', deviceId: 'other', label: 'other' });
+  assert.deepEqual(await capture(), [[undefined, 'desk']]);
+});
+
 test('preview switches the outgoing track without reopening the microphone', async () => {
+  const saved = new Map();
   const old = { getSettings: () => ({ deviceId: 'a' }), stop() { this.stopped = true; } };
   const next = {};
   const { CaBabyphone } = load({
     Option: class {}, caT: String,
+    window: Object.assign(new EventTarget(), { localStorage: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) } }),
     navigator: { mediaDevices: {
-      enumerateDevices: async () => ['a', 'b'].map(deviceId => ({ kind: 'videoinput', deviceId })),
+      enumerateDevices: async () => ['a', 'b'].map(deviceId => ({ kind: 'videoinput', deviceId, label: 'Camera ' + deviceId })),
       getUserMedia: async constraints => {
         assert.equal(constraints.audio, undefined);
         assert.equal(constraints.video.deviceId.exact, 'b');
@@ -1573,6 +1611,7 @@ test('preview switches the outgoing track without reopening the microphone', asy
   assert.ok(old.stopped);
   assert.equal(sender.track, next);
   assert.deepEqual(tracks, [next]);
+  assert.deepEqual([...saved], [['ca_dev_monitor', 'b'], ['ca_dev_monitor_label', 'Camera b']]);
 });
 
 test('only an interrupted sender requests its own token after registration', async () => {

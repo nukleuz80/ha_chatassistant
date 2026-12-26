@@ -3103,7 +3103,8 @@ class RoomSignalingClient {
 // Microphone, camera and speaker are remembered per device (browser storage).
 // Device ids are stable per site; the name is kept to find a device again
 // when the browser handed out a new id.
-const CA_DEV_KEYS = { audioinput: 'ca_dev_mic', videoinput: 'ca_dev_cam', audiooutput: 'ca_dev_out' };
+// The baby monitor keeps its own camera, so a rear camera there never affects calls.
+const CA_DEV_KEYS = { audioinput: 'ca_dev_mic', videoinput: 'ca_dev_cam', audiooutput: 'ca_dev_out', monitor: 'ca_dev_monitor' };
 const CA_DEV_NAMES = caTable({ audioinput: caK('Mikrofon'), videoinput: caK('Kamera'), audiooutput: caK('Lautsprecher') });
 
 function caDevicePref(kind) {
@@ -3128,12 +3129,12 @@ async function caListDevices(kind) {
 }
 
 /** The saved device for kind: {id, missing}; missing when it is not plugged in. */
-async function caResolveDevice(kind) {
-  const id = caDevicePref(kind);
+async function caResolveDevice(kind, slot = kind) {
+  const id = caDevicePref(slot);
   if (!id) return { id: '', missing: false };
   const list = await caListDevices(kind);
   if (list.some((d) => d.deviceId === id)) return { id, missing: false };
-  const label = safeGetStorage(`${CA_DEV_KEYS[kind]}_label`, '');
+  const label = safeGetStorage(`${CA_DEV_KEYS[slot]}_label`, '');
   const byName = label && list.find((d) => d.label === label);
   if (byName) return { id: byName.deviceId, missing: false };
   // Without permission the browser hides names and ids: just try it
@@ -13303,16 +13304,24 @@ class CaBabyphone {
   }
 
   async capture(session) {
+    const camera = (await caResolveDevice('videoinput', 'monitor')).id || (await caResolveDevice('videoinput')).id;
+    const microphone = (await caResolveDevice('audioinput')).id;
+    // Only a wish: without the chosen device the browser takes its default.
+    const video = camera ? { deviceId: { ideal: camera } } : true;
+    const pick = microphone ? { deviceId: { ideal: microphone } } : null;
+    // 'all' also removes sound from other apps. Older browsers read it as true.
+    const audio = { echoCancellation: (this.night.music || this.night.musicSaver) && 'all', noiseSuppression: false, autoGainControl: false, channelCount: 1 };
     try {
-      // 'all' also removes sound from other apps. Older browsers read it as true.
-      return await caCapture({
-        audio: { echoCancellation: (this.night.music || this.night.musicSaver) && 'all', noiseSuppression: false, autoGainControl: false, channelCount: 1 },
-        video: true,
-      });
+      return await caCapture({ audio: { ...audio, ...pick }, video });
     } catch (error) {
-      if (error.name !== 'OverconstrainedError' || this.session !== session) throw error;
-      session.fallback = error.name;
-      return caCapture({ audio: true, video: true });
+      if (this.session !== session) throw error;
+      if (error.name === 'OverconstrainedError') {
+        session.fallback = error.name;
+        return caCapture({ audio: pick ?? true, video });
+      }
+      // Another program can hold the chosen device. Better monitor with the default one.
+      if (!(camera || microphone) || !['NotReadableError', 'AbortError', 'NotFoundError'].includes(error.name)) throw error;
+      return caCapture({ audio, video: true });
     }
   }
 
@@ -13423,6 +13432,7 @@ class CaBabyphone {
         const track = stream.getVideoTracks()[0];
         if (this.session !== s) return track.stop();
         this.replaceLocalTrack(s, old, track);
+        caSetDevicePref('monitor', select.value, cameras.find(camera => camera.deviceId === select.value)?.label);
       } catch {
         if (this.session === s) {
           select.value = old.getSettings().deviceId;
