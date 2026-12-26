@@ -2041,6 +2041,63 @@ test('the sender opens the chosen devices, each falls back alone and the default
   assert.equal(calls.length, 0);
 });
 
+test('a camera that is gone for good can be given up for the one from the settings', async () => {
+  const saved = new Map([['ca_dev_monitor', 'crib'], ['ca_dev_monitor_label', 'Name crib']]);
+  let listed = ['desk', 'other'], label = id => 'Name ' + id;
+  const { CaBabyphone } = load({
+    caT: (text, ...values) => text.replace(/\{(\d)\}/g, (_, i) => values[i]),
+    window: Object.assign(new EventTarget(), { localStorage: {
+      getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value),
+    } }),
+    navigator: { mediaDevices: {
+      enumerateDevices: async () => listed.map(deviceId => ({ kind: 'videoinput', deviceId, label: label(deviceId) })),
+      getUserMedia: async request => {
+        const deviceId = request.video.deviceId?.exact ?? 'desk';
+        if (!listed.includes(deviceId)) throw Object.assign(new Error(), { name: 'OverconstrainedError' });
+        label = id => 'Name ' + id; // Names appear once access is granted.
+        const track = { getSettings: () => ({ deviceId }), stop() {} };
+        return { getTracks: () => [track], getVideoTracks: () => [track] };
+      },
+    } },
+  });
+  const baby = new CaBabyphone({});
+  const begin = async () => {
+    const elements = {};
+    const session = baby.session = { panel: { querySelector: key => elements[key] ??= {} } };
+    session.stream = await baby.capture(session);
+    baby.showDefaults(session);
+    return { note: elements['[data-default]'], back: elements['[data-camera-back]'] };
+  };
+  for (const hidden of [false, true]) {
+    if (hidden) label = () => '';
+    saved.set('ca_dev_monitor', 'crib');
+    const { note, back } = await begin();
+    assert.match(note.textContent, /^Kamera nicht verfügbar/);
+    assert.equal(back.hidden, false);
+    await back.onclick();
+    assert.equal(note.hidden, true);
+    assert.equal(back.hidden, true);
+    assert.deepEqual([saved.get('ca_dev_monitor'), saved.get('ca_dev_monitor_label')], ['', '']);
+    assert.equal((await begin()).note.hidden, true, 'also after the next start');
+    saved.set('ca_dev_monitor_label', 'Name crib');
+  }
+
+  // The camera from the settings is gone as well: the note stays, the way back is used up.
+  saved.set('ca_dev_monitor', 'crib');
+  saved.set('ca_dev_cam', 'lost');
+  const both = await begin();
+  await both.back.onclick();
+  assert.equal(both.note.hidden, false);
+  assert.equal(both.back.hidden, true);
+
+  // Plugged in: nothing to give up.
+  listed = ['desk', 'crib'];
+  saved.set('ca_dev_monitor', 'crib');
+  const found = await begin();
+  assert.equal(found.note.hidden, true);
+  assert.equal(found.back.hidden, true);
+});
+
 test('preview switches the outgoing track without reopening the microphone', async () => {
   const saved = new Map();
   const old = { getSettings: () => ({ deviceId: 'a' }), stop() { this.stopped = true; } };

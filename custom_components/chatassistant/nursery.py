@@ -182,6 +182,12 @@ class Nursery:
             )
         ):
             return False
+        # A repeat must not carry the value of a sensor no longer in use.
+        previous = session.room.config if session.room else {}
+        for reason in [key for key in session.notices if key != "battery"]:
+            sensor = "humidity" if reason == "dry" else "temperature"
+            if previous.get(sensor) != config.get(sensor):
+                self.monitors.notice(source, session, reason, [])
         self.clear(session)
         entities = [
             config[key] for key in ("light", "temperature", "humidity") if key in config
@@ -253,24 +259,24 @@ class Nursery:
             ("dry", humidity, config.get("humidity_min"), -1, HUMIDITY_MARGIN),
         ):
             if limit is None:
-                warned.discard(reason)
+                session.rearm(reason, reason)
+                self.monitors.notice(source, session, reason, [])
                 continue
             # A sensor without a value neither raises nor ends a warning.
             if value is None:
+                if ("humidity" if reason == "dry" else "temperature") not in config:
+                    self.monitors.notice(source, session, reason, [])
                 continue
             beyond = sign * (value - limit)
-            if beyond > 0 and reason not in warned:
-                warned.add(reason)
-                self.hass.async_create_task(
-                    self.monitors.async_status_push(
-                        source,
-                        session,
-                        reason,
-                        value=f"{value} %" if reason == "dry" else self._local(value),
-                    )
-                )
-            elif beyond <= -back:
-                warned.discard(reason)
+            if beyond <= -back:
+                session.rearm(reason, reason)
+            self.monitors.notice(
+                source,
+                session,
+                reason,
+                [reason] if beyond > 0 and reason not in warned else [],
+                value=f"{value} %" if reason == "dry" else self._local(value),
+            )
         if warned != before:
             self.monitors.checkpoint()
         self.publish(source, session)
@@ -297,7 +303,9 @@ class Nursery:
             shown["humidity"] = self._humidity(config)
             if shown["humidity"] is not None:
                 known.add("dry")
-        shown["issues"] = sorted(session.climate_warned & known)
+        # A report still on its way counts, unless its cause ended meanwhile.
+        pending = {key for key, notice in session.notices.items() if notice.reasons}
+        shown["issues"] = sorted((session.climate_warned | pending) & known)
         if light := config.get("light"):
             state = self.hass.states.get(light)
             timer = self.timers.get(light)

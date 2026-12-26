@@ -79,6 +79,19 @@ test('Gewählte Kamera und gewähltes Mikrofon laufen auch nach einem Neustart',
       await select.onchange();
       return window.read();
     }, camera), chosen);
+    // A camera that never comes back can be given up, one that is only busy cannot.
+    const back = () => page.evaluateHandle(() => window.cam.session.panel.querySelector('[data-camera-back]'));
+    assert.equal(await (await back()).evaluate((el) => el.hidden), true);
+    const lost = await page.evaluate(() => { window.setPref('monitor', 'gone', 'Demo-Kamera'); return window.run(); });
+    assert.equal(lost.note, fallback.note);
+    await page.setViewport({ width: 390, height: 844 });
+    const button = await back();
+    assert.ok(await button.evaluate((el) => el.offsetHeight >= 44 && el.scrollWidth <= el.clientWidth));
+    if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/camera-back.png` });
+    await button.click();
+    await page.waitForFunction((el) => el.hidden, {}, button);
+    assert.equal((await page.evaluate(() => window.read())).note, '');
+    assert.equal((await page.evaluate(() => window.run())).note, '');
     await page.evaluate(() => window.cam.close(false));
   } finally {
     await browser.close();

@@ -13396,12 +13396,13 @@ class CaBabyphone {
     const microphone = await caResolveDevice('audioinput');
     return {
       camera: camera.id, microphone: microphone.id,
-      noCamera: own.missing || camera.missing, noMicrophone: microphone.missing,
+      noCamera: own.missing || camera.missing, noMicrophone: microphone.missing, noOwn: own.missing,
     };
   }
 
   async capture(session, again = true) {
-    const { camera, microphone, noCamera, noMicrophone } = await this.devices();
+    const { camera, microphone, noCamera, noMicrophone, noOwn } = await this.devices();
+    session.lostCamera = noOwn;
     // 'all' also removes sound from other apps. Older browsers read it as true.
     const audio = { echoCancellation: (this.night.music || this.night.musicSaver) && 'all', noiseSuppression: false, autoGainControl: false, channelCount: 1 };
     // Chrome ignores an "ideal" deviceId. Each device falls back on its own,
@@ -13429,6 +13430,7 @@ class CaBabyphone {
     if (!again || this.session !== session) return stream;
     // The browser may show the names only now, and with them a device whose id changed.
     const now = await this.devices();
+    session.lostCamera = now.noOwn;
     if ((!now.camera || now.camera === camera) && (!now.microphone || now.microphone === microphone)) return stream;
     stream.getTracks().forEach(track => track.stop());
     return this.capture(session, false);
@@ -13439,6 +13441,17 @@ class CaBabyphone {
     const note = s.panel.querySelector('[data-default]');
     note.hidden = !names.length;
     note.textContent = names.length ? caT('{0} nicht verfügbar. Ein anderes Gerät wird benutzt.', names.join(caT(' und '))) : '';
+    const back = s.panel.querySelector('[data-camera-back]');
+    back.hidden = !(s.lostCamera && s.defaults?.camera);
+    back.onclick = async () => {
+      caSetDevicePref('monitor', '');
+      s.lostCamera = false;
+      const { camera, noCamera } = await this.devices();
+      if (this.session !== s) return;
+      const used = s.stream.getVideoTracks()[0]?.getSettings().deviceId;
+      s.defaults.camera = noCamera || Boolean(camera && camera !== used);
+      this.showDefaults(s);
+    };
   }
 
   async enableEcho(s, analyser) {
@@ -13609,6 +13622,7 @@ class CaBabyphone {
       <div class="baby-body">
         <p data-state role="status">${caT('Kamera und Mikrofon werden angefordert …')}</p>
         <p data-default role="status" hidden></p>
+        <button type="button" class="doorbell-btn" data-camera-back hidden>${caT('Kamera aus den Einstellungen verwenden')}</button>
         <p data-quiet role="status"></p>
         <button type="button" class="doorbell-btn" data-resume hidden>${caT('Geräuscherkennung aktivieren')}</button>
         <div class="baby-hearing" data-hearing hidden>
@@ -35850,6 +35864,7 @@ function caEnTexts() {
     'Neu verbinden': 'Reconnect',
     'Babyphone nicht verfügbar. Verbindung und Browserfreigaben prüfen.': 'Baby monitor unavailable. Check your connection and browser permissions.',
     'Kamera und Mikrofon werden angefordert …': 'Requesting camera and microphone …',
+    'Kamera aus den Einstellungen verwenden': 'Use the camera from the settings',
     'Geräuscherkennung aktivieren': 'Enable noise detection',
     'Geräuscherkennung pausiert': 'Noise detection paused',
     '🟢 Kamera und Mikrofon aktiv': '🟢 Camera and microphone active',
