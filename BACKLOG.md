@@ -734,3 +734,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Fix** | Night light: reloading during a lamp command and damaged lamp data no longer disturb the baby monitor (12/26) | Integration | ✅ Done `v1.1.0-rc.14` |
 | **P2 – Security** | Phone book, connected homes and phone app: login data only to the entered address, new external addresses only with HTTPS, time limit for signing in (12/26) | Integration | ✅ Done `v1.1.0-rc.14` |
 | **P2 – Fix** | Reloading the integration: ring and reconnect deadlines, do not disturb, quiet time and starred messages are kept (12/26) | Integration | ✅ Done `v1.1.0-rc.14` |
+| **P2 – Usability** | **Reload stations remotely** | Idea Jan (12/26): after a card update, reload all or single stations with a button or action instead of walking to each device. Never during a call, a baby monitor session or ringing, but right afterwards; also show the loaded card version per station | – | 💡 Idea |

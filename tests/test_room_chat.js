@@ -275,6 +275,13 @@ test("without the partner key nothing is sent and the message is marked as faile
   assert.equal(broker.traffic.some((raw) => JSON.parse(raw).payload.ca.t === "CHAT"), false);
 });
 
+test("a file that cannot be sent in the room is marked as failed", async () => {
+  const { a } = await connectedPair();
+  a.card._chatCrypto.seal = async () => { throw new Error("no key"); };
+  await a.card._sendChatMedia(new Blob(["Ton"], { type: "audio/ogg" }));
+  assert.equal(a.messages()[0].failed, true);
+});
+
 test("the room chat does not claim to be saved on Home Assistant", () => {
   const { card } = makeCard(new Broker(), { role: "1", station: "station_a", name: "Tablet" });
   const html = () => card._chatDrawerHtml({ title: "Partner", standalone: true });
