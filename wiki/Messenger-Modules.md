@@ -253,7 +253,7 @@ When you read a chat, the card loads previews as messages come into view. Select
 
 ## Automatic reply while away
 
-Answers incoming messages once while nobody is home. It is off by default.
+Answers incoming messages once while nobody is home. It is off by default. Set it up under **Settings → Device → Automatic reply**. While it is on, the header shows 🤖; tap it to turn it off.
 
 - **Where:** for each messenger (WhatsApp, Telegram, Signal, Matrix, Discord) and for the own chat between the cards, each with its own text. Messengers are house accounts: only administrators set them up. Each user sets up the own chat for themselves.
 - **When:** in a fixed period, or as long as the status "Away" applies. For messengers the house status counts. For the own chat the house status or that of one of the user's stations counts.

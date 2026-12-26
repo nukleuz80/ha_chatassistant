@@ -253,7 +253,7 @@ Beim Lesen lädt die Karte die Vorschau, sobald die Nachricht sichtbar wird. Tip
 
 ## Automatische Antwort bei Abwesenheit
 
-Antwortet einmal auf eingehende Nachrichten, während niemand zu Hause ist. Ab Werk ist sie aus.
+Antwortet einmal auf eingehende Nachrichten, während niemand zu Hause ist. Ab Werk ist sie aus. Einrichten unter **Einstellungen → Gerät → Automatische Antwort**. Solange sie an ist, zeigt die Kopfzeile 🤖; ein Tipp darauf schaltet sie aus.
 
 - **Wo:** für jeden Messenger (WhatsApp, Telegram, Signal, Matrix, Discord) und für den eigenen Chat zwischen den Karten, jeweils mit eigenem Text. Die Messenger sind Konten des Hauses: Nur Administratoren richten sie ein. Den eigenen Chat stellt jeder Benutzer für sich ein.
 - **Wann:** in einem festen Zeitraum oder solange der Status „Abwesend“ gilt. Bei Messengern zählt der Status des Hauses. Beim eigenen Chat zählt der Status des Hauses oder einer Station des Benutzers.
