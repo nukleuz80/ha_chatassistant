@@ -361,6 +361,7 @@ async def test_monitor_resume(
     assert not manager.babyphones.sessions
     assert b.of("babyphone")[-1]["action"] == "stop"
     a = await _card(hass_ws_client, "st_a", "A")
+    assert await command(a, "stop", token="live")
     assert not await command(a, "resume", token="live")
     assert not await command(a, "start", source="st_a", token="live")
     assert not manager.babyphones.sessions
@@ -1901,7 +1902,7 @@ async def test_paused_detection(hass: HomeAssistant, hass_ws_client: Any) -> Non
     assert len(pushes) == 1 and pushes[0].data["data"] == babyphone.critical_push_data()
     assert await command(cam, "offer", peer="viewer", token=token, sdp="offer")
     monitors.disconnect("cam")
-    assert session.outage is deadline
+    assert session.warned and session.outage is None
     assert await hass.config_entries.async_reload(entry.entry_id)
     assert await command(cam, "resume", token=token)
     assert await command(cam, "ready", token=token, paused=True)

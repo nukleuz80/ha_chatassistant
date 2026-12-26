@@ -163,6 +163,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     manager: SessionManager = hass.data[DOMAIN]["session_manager"]
     hub: MessengerHub = hass.data[DOMAIN]["messenger_hub"]
     transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
+    # Before any command can use the runtime data
+    manager.babyphones.hold()
     entry.runtime_data = ChatAssistantRuntimeData(
         session_manager=manager,
         stt_bridge=hass.data[DOMAIN]["stt_bridge"],
