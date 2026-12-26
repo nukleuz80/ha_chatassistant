@@ -1,6 +1,7 @@
 // Small worlds in real 3D for the baby monitor screensaver: islands() floats above a sea of
 // clouds, jars() keeps dreams in glasses and lets one out now and then, cave() shows a
-// Stone Age family asleep by the fire.
+// Stone Age family asleep by the fire, reef() lets turtles sleep under jellyfish, and
+// globe() is a snow globe on a music box whose carousel turns now and then.
 // Everything is built and drawn here with WebGL, without image files or libraries.
 // Loaded only when such a scene is selected. scenes.mjs paints a flat picture without WebGL.
 // y points up. All colors are dim and warm, all motion is slow.
@@ -268,6 +269,14 @@ const HOMES = [ // the smaller islands: position, radius, depth, seed
   [10.5, -2.6, 12, 2.5, 3.6, 0.7],
   [-10.5, 5.6, -15, 2.7, 4, 5.9],
 ];
+// The height y at x, z moved over or under every island, so that a whale never swims through one.
+function above(x, z, y) {
+  for (const [ix, iy, iz, r, d] of [[0, 0, 0, 10, 9.5], ...HOMES]) {
+    const near = smooth(r + 8, r + 3, hypot(x - ix, z - iz)), top = iy + 8.5, bottom = iy - d - 2.5;
+    if (near > 0 && y > bottom && y < top) y = mix(y, y > (top + bottom) / 2 ? top : bottom, near);
+  }
+  return y;
+}
 const soft = seed => (x, z) => 0.14 * sin(x * 1.4 + seed) + 0.12 * sin(z * 1.6 - seed) + 0.3 * exp(-(x * x + z * z) / 5);
 
 function world() {
@@ -441,8 +450,8 @@ const HEAD = '#version 300 es\nprecision highp float;\nprecision highp sampler2D
 const LIGHT = `
 uniform vec3 uEye; uniform float uTime; uniform sampler2D uNoise;
 const vec3 MOON = normalize(vec3(-.36, .125, -.92));
-const vec3 HORIZON = vec3(.026, .018, .041);
-const vec3 ZENITH = vec3(.0035, .0035, .0145);
+const vec3 HORIZON = vec3(.005, .01, .042);
+const vec3 ZENITH = vec3(.0008, .002, .015);
 float ebb(float a, float b, float x) { return 1. - smoothstep(a, b, x); }
 vec3 finish(vec3 c) {
   c = c * (1. + c * .2) / (1. + c * .9);
@@ -454,7 +463,7 @@ vec3 haze(vec3 c, vec3 world) {
   float far = distance(world, uEye);
   float low = ebb(-8.6, -1.5, world.y);
   float side = pow(max(0., dot(normalize(world - uEye), MOON)), 6.);
-  vec3 air = HORIZON * 1.1 + vec3(.075, .048, .036) * side;
+  vec3 air = HORIZON * 1.1 + vec3(.06, .044, .04) * side;
   return mix(c, air, clamp(1. - exp(-far * .0062) + low * .93, 0., 1.));
 }`;
 
@@ -489,13 +498,13 @@ void main() {
   } else light = 1.;
   if (uSwim > 0.) light = 1.;
   vec3 c = vec3(.50, .47, .72) * max(0., dot(n, uSun)) * light * 1.05;
-  c += mix(vec3(.115, .066, .085), vec3(.105, .1, .19), n.y * .5 + .5);
+  c += mix(vec3(.085, .05, .07), vec3(.075, .088, .19), n.y * .5 + .5);
   c += vec3(.20, .13, .11) * max(0., dot(n, normalize(vec3(.35, .25, .9)))) * .55;
   for (int i = 0; i < 5; i++) {
     vec3 way = uLamps[i].xyz - vWorld; float d = dot(way, way);
     c += vec3(1., .5, .19) * uLamps[i].w * (max(0., dot(n, normalize(way))) * .8 + .2) / (1. + d * .55);
   }
-  c *= vColor;
+  c *= vColor * mix(.42, 1., smoothstep(-7.5, -.5, vWorld.y));
   float edge = pow(1. - max(0., dot(n, toEye)), 3.) * max(0., dot(-toEye, MOON) * .6 + .4);
   c += vec3(.34, .29, .36) * edge * (uSwim > 0. ? .55 : .28) * light;
   float flicker = .92 + .08 * sin(uTime * 2.1 + vWorld.x * 3.) * sin(uTime * 1.3 + vWorld.z);
@@ -513,20 +522,20 @@ void main() {
   vec3 d = normalize(uRight * vAt.x * uLens.x + uUp * vAt.y * uLens.y - uBack);
   float up = max(d.y, 0.); // the clouds cover the rest
   vec3 c = mix(HORIZON * 1.15, ZENITH, pow(up, .42));
-  c += vec3(.05, .022, .016) * exp(-up * 9.);
+  c += vec3(.02, .016, .026) * exp(-up * 9.);
   // The milky way, and ribbons of light that wander across the sky.
   vec3 axis = normalize(vec3(.55, .62, -.3));
   float band = exp(-pow(dot(d, axis) * 3.4, 2.));
   vec2 at = vec2(atan(d.x, -d.z) * .3183, d.y);
   float dust = texture(uNoise, at * 1.7).r * texture(uNoise, at * 4.3 + .3).g;
-  c += vec3(.075, .058, .095) * band * smoothstep(.12, .5, dust) * smoothstep(0., .3, up) * .8;
+  c += vec3(.03, .04, .085) * band * smoothstep(.12, .5, dust) * smoothstep(0., .3, up) * .45;
   float wave = texture(uNoise, vec2(at.x * .8 + uTime * .0011, uTime * .0007)).r;
   float curtain = texture(uNoise, vec2(at.x * 1.3 + wave * .5 - uTime * .0016, .21)).g;
   float ribbon = exp(-pow((up - .2 - wave * .34) * 7.5, 2.)) + .5 * exp(-pow((up - .5 - wave * .2) * 8., 2.));
-  c += mix(vec3(.05, .085, .06), vec3(.13, .05, .085), smoothstep(.15, .6, up + wave * .2)) * ribbon * smoothstep(.3, .8, curtain) * .5;
+  c += mix(vec3(.03, .07, .065), vec3(.06, .04, .1), smoothstep(.15, .6, up + wave * .2)) * ribbon * smoothstep(.3, .8, curtain) * .16;
   // The moon with its seas and a wide halo.
   float m = dot(d, MOON), r = acos(min(m, 1.)) / .068;
-  c += vec3(.17, .11, .07) * exp(-r * .75) + vec3(.05, .032, .028) * exp(-r * .2);
+  c += vec3(.15, .11, .08) * exp(-r * 1.15) + vec3(.008, .012, .028) * exp(-r * .55);
   if (r < 1.03) {
     vec3 side = normalize(cross(MOON, vec3(0., 1., 0.))), top = cross(side, MOON);
     vec2 face = vec2(dot(d, side), dot(d, top)) / .068;
@@ -559,10 +568,10 @@ void main() {
   float lit = clamp(.32 + (d - toward) * 5., 0., 1.) * smoothstep(.25, .7, d);
   lit = mix(lit, .3, smoothstep(30., 110., far)); // calm at the horizon
   float glare = pow(max(0., dot(normalize(vWorld - uEye), MOON)), 5.);
-  vec3 c = mix(vec3(.008, .006, .018), vec3(.165, .125, .175), lit * (.4 + .6 * uLayer));
+  vec3 c = mix(vec3(.004, .006, .022), vec3(.11, .125, .21), lit * (.4 + .6 * uLayer));
   c += vec3(.34, .21, .13) * glare * lit;
   for (int i = 0; i < 5; i++) { vec3 way = uLamps[i].xyz - vWorld; c += vec3(.3, .13, .05) * uLamps[i].w * .5 / (1. + dot(way, way) * .03); }
-  c = mix(c, HORIZON * 1.15 + vec3(.04, .02, .015) + vec3(.075, .048, .036) * glare, 1. - exp(-far * .0065));
+  c = mix(c, HORIZON * 1.15 + vec3(.012, .012, .02) + vec3(.06, .044, .04) * glare, 1. - exp(-far * .0065));
   color = vec4(finish(c), a * ebb(90., 205., far));
 }`;
 
@@ -837,9 +846,9 @@ export function islands() {
     put(at, wings, chain(move(mx, my + soft(HOMES[0][5])(0, 0) + 3.35, mz), turnY(0.5), move(0, 0, 1.12), turnZ(-t * 0.16)));
     const drift = t * TAU / 420;
     put(at, air, chain(move(sin(drift + 0.9) * 19, 6.2 + sin(t * 0.13) * 0.9, -7 + cos(drift + 0.9) * 13), turnY(t * 0.03), turnZ(sin(t * 0.31) * 0.035)));
-    // The whales swim a wide loop, dive into the clouds and rise again.
+    // The whales swim a wide loop, dive into the clouds and rise again, never through an island.
     const swim = (thing, time, offset, scale) => {
-      const path = k => { const a = k * TAU / 340 + 2.55; return [cos(a) * 25 - 2, 1.4 + sin(a * 2 + 0.7) * 5.6, sin(a) * 18 - 5]; };
+      const path = k => { const a = k * TAU / 340 + 2.55, x = cos(a) * 26 - 2, z = sin(a) * 19 - 5; return [x, above(x, z, 1.4 + sin(a * 2 + 0.7) * 5.6), z]; };
       const [here, next] = [path(time), path(time + 1)], way = unit(sub(next, here));
       put(at, thing, chain(move(here[0], here[1] + offset, here[2]), turnY(atan2(way[2], -way[0])), turnZ(-way[1] * 0.8), turnX(0.12 * sin(time * 0.17)), size(scale)), 1);
     };
@@ -1421,6 +1430,18 @@ function valley() {
   for (let i = 0; i < 11; i++) rock(HEARTH[0] + cos(i * 0.571) * 0.95, 0.12, HEARTH[2] + sin(i * 0.571) * 0.95, 0.24, C.stone);
   for (let i = 0; i < 5; i++) mesh.place(chain(move(HEARTH[0], 0.1, HEARTH[2]), turnY(i * 1.26), move(0.42, 0, 0), turnZ(0.75)), () => mesh.lathe([[0.1, 0], [0.09, 0.95], [0, 1]], 6, (_, j) => j ? C.lamp : C.bark, { glow: 0.5 }));
   mesh.place(move(HEARTH[0], 0.02, HEARTH[2]), () => mesh.lathe([[0.75, 0], [0, 0.12]], 9, rgb('c2502a'), { glow: 0.9, rough: 0.2 }));
+  // A home: furs to sleep on, a pile of wood, pots, bones and a drum by the wall.
+  for (const [x, z, rx, rz, turn, tone] of [[6.8, 0.5, 2.9, 1.9, 0.2, S.fur], [0.2, -1.3, 2.4, 1.8, -0.2, S.cream], [3, -5.3, 1.2, 1, 0, S.stripe]]) {
+    mesh.place(chain(move(x, plain(x, z) + 0.04, z), turnY(turn), size(rx, 1, rz)), () => {
+      mesh.lathe(Array.from({ length: 5 }, (_, i) => [1 - i / 4, 0.1 * (1 - (1 - i / 4) ** 2)]), 16, (i, j) => shade(tone, 0.8 + ((i * 7 + j * 3) % 5) * 0.07), {});
+    });
+  }
+  for (let i = 0; i < 7; i++) mesh.place(chain(move(-2.7 + (i % 4) * 0.36 + (i > 3) * 0.18, 0.16 + (i > 3) * 0.3, 3.3), turnY(0.9), turnX(TAU / 4)), () => mesh.lathe([[0.15, -0.8], [0.15, 0.8], [0, 0.82]], 7, C.bark, { rough: 0.08 }));
+  for (const [x, z, r, tone] of [[9.6, -2.6, 0.42, S.paint], [10.4, -2.1, 0.3, C.clay], [9.9, -1.6, 0.25, S.paint]]) mesh.place(move(x, 0, z), () => {
+    mesh.lathe([[r * 0.5, 0], [r, r * 0.6], [r * 0.95, r * 1.3], [r * 0.55, r * 1.7], [r * 0.62, r * 1.85], [r * 0.5, r * 1.85]], 10, (i, j) => j === 2 && i % 2 ? S.soot : tone, { rough: 0.05 });
+  });
+  mesh.place(move(-0.9, 0, -3.6), () => { mesh.lathe([[0.45, 0], [0.5, 0.55], [0.47, 0.62], [0, 0.63]], 12, (i, j) => j === 2 ? S.bone : j ? S.paint : C.bark); });
+  for (const [x, z, a] of [[1.9, 4.6, 0.4], [-0.9, 2.2, 2]]) mesh.place(chain(move(x, 0.06, z), turnY(a), turnZ(TAU / 4)), () => mesh.lathe([[0.07, -0.4], [0.05, 0.35], [0.11, 0.42], [0, 0.48]], 6, S.bone));
   for (const [x, z, turn] of [[-1.3, 4.5, 0.5], [2.7, 4.6, -0.6]]) mesh.place(chain(move(x, 0.3, z), turnY(turn), move(0, 0, -0.8), turnX(TAU / 4)), () => mesh.lathe([[0, -0.02], [0.32, 0], [0.33, 1.7], [0, 1.72]], 9, C.bark, { rough: 0.05 }));
   // The jungle: ferns, palms, shining flowers and mushrooms frame the picture.
   const put = (x, z, turn, build) => mesh.place(chain(move(x, plain(x, z) - 0.05, z), turnY(turn)), build);
@@ -1502,7 +1523,7 @@ export function cave() {
       gl.uniform3fv(at.uSun ?? null, sun);
       gl.uniform4fv(at.uLamps ?? null, [
         HEARTH[0] + 0.12 * sin(t * 1.9), 1.25, HEARTH[2] + 0.12 * cos(t * 1.6), fire, 4.4, 3.2, -1.6, fire * 0.62,
-        -7, 1.6, 2, 0.35, 14, 1.6, 3, 0.35, -17, 15, -60, 4,
+        7.2, 2.1, 1.9, fire * 0.3, 14, 1.6, 3, 0.35, -17, 15, -60, 4,
       ]);
       gl.uniformMatrix4fv(at.uView ?? null, false, camera);
       gl.uniformMatrix4fv(at.uShadow ?? null, false, shadowView);
@@ -1571,6 +1592,509 @@ export function cave() {
     gl.uniform2f(at.uLens, half * aspect, half);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    at = use(dots);
+    gl.uniform1f(at.uPixels, height / (2 * half));
+    gl.bindVertexArray(sprites.array);
+    gl.drawArrays(gl.POINTS, 0, sprites.count);
+    gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
+    use(frame);
+    gl.bindVertexArray(empty);
+    gl.disable(gl.DEPTH_TEST);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return canvas;
+  };
+  return { draw, end };
+}
+
+// ── The night reef: a sea turtle and her little one asleep on the sand ──
+const R = Object.fromEntries(Object.entries({
+  sand: '6f6a5c', silt: '4f5352', rock: '4a4f5c', shell: '7a5c38', plate: 'a07a44', skin: '7d8a6a', belly: 'b9ad86',
+  kelp: '4c6a3c', kelpy: '657d40', coral: 'c0607a', peach: 'd48a66', lilac: '9a72c8', teal: '3fb2a8', mint: '7ad6b8',
+  jelly: 'b48ce0', pale: 'cfe6f0', fish: '9fb4c0', manta: '3c4660', clam: '6c6286', pearl: 'f0e6d2',
+}).map(([name, hex]) => [name, rgb(hex)]));
+const NEST = [0.4, 0, 0.6];
+
+function seabed(x, z) {
+  const far = hypot(x, z);
+  return 0.24 * sin(x * 0.55 + z * 0.3) + 0.16 * sin(z * 0.8 - x * 0.45) + 0.05 * sin(x * 2.3 + z * 1.7)
+    - 0.22 * exp(-((x - NEST[0]) ** 2 + (z - NEST[2]) ** 2) / 9) + smooth(18, 70, far) * (4 + 3 * sin(x * 0.08 + 1) + 2 * sin(z * 0.11));
+}
+
+/** The resting turtle, looking along +x. */
+function turtle(mesh, k = 1) {
+  mesh.place(size(k), () => {
+    mesh.place(move(0, 0.12, 0), () => mesh.ball(1.7, 0.42, 1.35, R.belly, {}, 6));
+    // The shell: rings of plates, each a little lighter in the middle.
+    mesh.place(move(0, 0.3, 0), () => mesh.lathe(
+      Array.from({ length: 7 }, (_, i) => { const a = i / 6 * TAU / 4; return [cos(a) * 1.75, sin(a) ** 0.8 * 0.72]; }).map(([r, y], i) => [i === 6 ? 0 : r, y]),
+      12, (i, j) => j === 0 ? shade(R.belly, 0.8) : shade(j % 2 === (i % 2) ? R.plate : R.shell, 0.9 + ((i * 5 + j * 3) % 4) * 0.1), {}));
+    mesh.place(move(2.05, 0.28, 0), () => {
+      mesh.ball(0.48, 0.36, 0.4, R.skin, {}, 6);
+      for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { // closed eyes, a soft line each
+        const a = (i + 0.5) / 4 * TAU / 2;
+        mesh.place(move(0.22 - cos(a) * 0.07, 0.1 - sin(a) * 0.035, s * 0.37), () => mesh.ball(0.03, 0.017, 0.02, S.black, {}, 3));
+      }
+    });
+    mesh.place(move(1.55, 0.24, 0), () => mesh.ball(0.5, 0.26, 0.32, R.skin, {}, 5));
+    for (const [x, z, a, l] of [[1, 1, 0.6, 1.15], [1, -1, -0.6, 1.15], [-1.1, 0.95, 2.4, 0.7], [-1.1, -0.95, -2.4, 0.7]]) {
+      mesh.place(chain(move(x, 0.1, z), turnY(-a)), () => mesh.place(move(l * 0.5, 0, 0), () => mesh.ball(l * 0.6, 0.08, l * 0.24, R.skin, {}, 5)));
+    }
+    mesh.place(move(-1.75, 0.12, 0), () => mesh.ball(0.3, 0.08, 0.1, R.skin, {}, 4));
+  });
+}
+
+function kelp(mesh, h, lean) {
+  tube(mesh, k => [sin(k * 2.4 + lean) * 0.5 * k, k * h, cos(k * 1.7 + lean) * 0.4 * k, 0.07], 12, 4, R.kelp, { sway: ([, y]) => (y / h) ** 1.4 * h * 0.55 });
+  for (let i = 1; i < 11; i++) {
+    const k = i / 11, [x, y, z] = [sin(k * 2.4 + lean) * 0.5 * k, k * h, cos(k * 1.7 + lean) * 0.4 * k];
+    mesh.place(chain(move(x, y, z), turnY(i * 2.3 + lean), turnZ(0.7)), () => leafStrip(mesh, 0.9 + mesh.random() * 0.5, 0.36, 0.1, 0.3, i % 2 ? R.kelp : R.kelpy, { sway: k ** 1.4 * h * 0.55 }));
+  }
+}
+function coral(mesh, depth, r, tone, glow) { // branches that fork and end in shining tips
+  if (!depth) { mesh.ball(r * 1.6, r * 1.6, r * 1.6, shade(tone, 1.3), { glow }, 3); return; }
+  const l = 0.55 + depth * 0.18;
+  mesh.lathe([[r, 0], [r * 0.75, l]], 5, tone, {});
+  for (let i = 0; i < 2 + (depth > 2); i++) mesh.place(chain(move(0, l, 0), turnY(i * 2.4 + depth), turnZ(0.45 + mesh.random() * 0.3)), () => coral(mesh, depth - 1, r * 0.75, tone, glow));
+}
+function anemone(mesh, r, tone) {
+  mesh.lathe([[r * 0.8, 0], [r, r * 0.6], [r * 0.9, r * 1.1], [0, r * 1.15]], 8, R.rock, {});
+  for (let i = 0; i < 22; i++) {
+    const a = i * 2.4, d = sqrt((i + 0.5) / 22) * r * 0.85, l = r * (1.3 + mesh.random() * 0.6);
+    tube(mesh, k => [cos(a) * (d + k * l * 0.35), r * 1.1 + sin(k * 2.6) * l * 0.7, sin(a) * (d + k * l * 0.35), r * 0.07 * (1 - k * 0.6)], 4, 4,
+      k => shade(tone, 0.7 + k * 0.8), { glow: 0.55, sway: ([, y]) => max(0, y - r) * 0.7 });
+  }
+}
+function clam(mesh) {
+  const half = top => mesh.lathe(Array.from({ length: 6 }, (_, i) => { const a = i / 5 * TAU / 4; return [i === 5 ? 0 : cos(a) * 1.1, sin(a) * 0.42 * (top ? 1 : -1)]; }), 14,
+    (i) => shade(R.clam, i % 2 ? 0.8 : 1.15), {});
+  mesh.place(size(1, 1, 0.75), () => half(false));
+  mesh.place(chain(move(-0.95, 0, 0), turnZ(-0.55), move(0.95, 0, 0), size(1, 1, 0.75)), () => half(true));
+  mesh.place(move(0.15, 0.02, 0), () => mesh.ball(0.26, 0.26, 0.26, R.pearl, { glow: 1.6 }, 6));
+}
+
+function reefWorld() {
+  const mesh = new Mesh(), { random } = mesh;
+  const rings = 30, sides = 64, at = (i, j) => {
+    const n = j % sides, wild = i && i < rings, d = ((i + wild * 0.35 * sin(n * 12.9 + i * 7.3)) / rings) ** 2.1 * 100, a = (n + (i % 2) * 0.5 + wild * 0.3 * sin(n * 5.7 + i * 11.1)) / sides * TAU;
+    const [x, z] = [cos(a) * d, sin(a) * d]; return [x, seabed(x, z), z];
+  };
+  for (let i = 0; i < rings; i++) for (let j = 0; j < sides; j++) {
+    const points = i ? [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)] : [at(0, 0), at(1, j + 1), at(1, j)];
+    const pick = random();
+    mesh.face(points, shade(pick < 0.25 ? R.silt : R.sand, 0.82 + random() * 0.12 + pick * 0.1));
+  }
+  const rock = (x, z, r, tall = 0.8) => mesh.place(chain(move(x, seabed(x, z) - r * 0.2, z), turnY(random() * 6)), () => mesh.ball(r, r * (tall + random() * 0.3), r * 0.9, shade(R.rock, 0.75 + random() * 0.4), { rough: 0.3 }, 5));
+  // A ring of rocks behind the nest, an arch of stone over it.
+  for (let i = 0; i < 14; i++) { const a = 0.25 + i * 0.2, d = 7.5 + 1.2 * sin(i * 3.1); rock(cos(a) * d, -sin(a) * d * 0.9 - 1, 1 + random() * 1.1); }
+  for (let i = 0; i < 9; i++) { const k = i / 8, a = k * Math.PI; rock(-5.6 + cos(a) * -2.4, -4 + i * 0.05, 0.9 - sin(a) * 0.15); mesh.place(move(-5.6 - cos(a) * 2.4, sin(a) * 3.6 + 0.3, -4), () => mesh.ball(0.85, 0.7, 0.8, shade(R.rock, 0.8 + random() * 0.3), { rough: 0.3 }, 5)); }
+  for (let i = 0; i < 22; i++) { const a = random() * TAU, d = 12 + random() * 22; rock(cos(a) * d, sin(a) * d, 0.8 + random() * 2.2); }
+  // Corals in groups, kelp behind them, anemones near the nest.
+  const tones = [[R.coral, 0.5], [R.peach, 0.35], [R.lilac, 0.6], [R.teal, 0.7]];
+  for (let i = 0; i < 26; i++) {
+    const a = 0.15 + random() * 2.85, d = 5.2 + random() * 5, x = cos(a) * d * 1.2, z = -sin(a) * d * 0.7 - 1, [tone, glow] = tones[i % 4];
+    mesh.place(chain(move(x, seabed(x, z) - 0.1, z), turnY(random() * 6), size(0.35 + random() * 0.4)), () => coral(mesh, 3 + (i % 2), 0.16, tone, glow));
+  }
+  for (let i = 0; i < 34; i++) {
+    const a = (i % 5 ? 0.1 + random() * 2.9 : 3.4 + random() * 2.6), d = 9 + random() * 10, x = cos(a) * d * 1.2, z = -sin(a) * d - 2;
+    mesh.place(move(x, seabed(x, z), z), () => kelp(mesh, 5 + random() * 7, random() * 6));
+  }
+  for (const [x, z, r, tone] of [[3.6, 3.2, 0.55, R.mint], [4.4, 2.4, 0.4, R.coral], [-3.4, 3.4, 0.5, R.lilac], [-2.6, 4.2, 0.32, R.teal]]) mesh.place(move(x, seabed(x, z) - 0.1, z), () => anemone(mesh, r, tone));
+  mesh.place(chain(move(-3.3, seabed(-3.3, 1.4) + 0.15, 1.4), turnY(0.6)), () => clam(mesh));
+  for (let i = 0; i < 160; i++) { // sea grass
+    const a = random() * TAU, d = 3 + random() * 9, x = cos(a) * d, z = sin(a) * d, h = 0.4 + random() * 0.7;
+    if (hypot(x - NEST[0], z - NEST[2]) < 3.2) continue;
+    mesh.place(chain(move(x, seabed(x, z), z), turnY(random() * 6)), () => mesh.face([[-0.05, 0, 0], [0.05, 0, 0], [0.02 + random() * 0.1, h, 0]], shade(R.kelpy, 0.7 + random() * 0.4), { sway: ([, y]) => y * 0.9 }));
+  }
+  for (let i = 0; i < 9; i++) { // starfish and shells in the sand
+    const a = random() * TAU, d = 2.8 + random() * 4, x = cos(a) * d, z = sin(a) * d;
+    mesh.place(chain(move(x, seabed(x, z) + 0.02, z), turnY(random() * 6)), () => {
+      if (i % 2) for (let n = 0; n < 5; n++) mesh.place(turnY(n * TAU / 5), () => mesh.face([[0, 0.05, -0.07], [0.34, 0.02, 0], [0, 0.05, 0.07]], R.peach, { glow: 0.15 }));
+      else mesh.ball(0.16, 0.08, 0.12, R.belly, {}, 4);
+    });
+  }
+  return mesh;
+}
+
+function jellyfish(mesh) {
+  mesh.lathe([[0.75, 0], [0.98, 0.18], [0.92, 0.55], [0.62, 0.92], [0, 1.06]], 12, (i, j) => shade(R.jelly, 0.7 + j * 0.1), { glow: 0.4 });
+  mesh.place(move(0, 0.35, 0), () => mesh.ball(0.36, 0.3, 0.36, R.pale, { glow: 1.3 }, 5));
+  for (let i = 0; i < 9; i++) {
+    const a = i / 9 * TAU, r = i % 3 ? 0.62 : 0.2, l = i % 3 ? 2.6 : 1.5;
+    tube(mesh, k => [cos(a) * r + sin(k * 7 + i) * 0.12 * k, -k * l, sin(a) * r + cos(k * 6 + i) * 0.12 * k, 0.04 * (1 - k * 0.7)], 8, 3, R.jelly, { glow: 0.7, sway: ([, y]) => -y * 0.5 });
+  }
+}
+function fish(mesh) {
+  mesh.ball(0.32, 0.12, 0.06, R.fish, { glow: 0.35 }, 5);
+  mesh.face([[-0.24, 0, 0], [-0.5, 0.13, 0], [-0.5, -0.13, 0]], R.teal, { glow: 0.6 });
+  mesh.place(move(0.05, 0.02, 0), () => mesh.ball(0.2, 0.025, 0.065, R.mint, { glow: 1.1 }, 3));
+}
+function mantaBody(mesh) {
+  mesh.ball(1, 0.26, 0.85, R.manta, {}, 6);
+  mesh.place(move(0.85, -0.02, 0), () => { for (const s of [-1, 1]) mesh.place(move(0, 0, s * 0.35), () => mesh.ball(0.38, 0.07, 0.07, R.manta, {}, 3)); });
+  mesh.place(move(-0.9, 0, 0), () => tube(mesh, k => [-k * 2.6, sin(k * 3) * 0.1, 0, 0.06 * (1 - k)], 6, 3, R.manta));
+  for (let i = 0; i < 6; i++) mesh.place(move(-0.3 + i * 0.18, 0.2, (i % 2 - 0.5) * 0.5), () => mesh.ball(0.04, 0.02, 0.04, R.mint, { glow: 1.2 }, 3));
+}
+function mantaWing(mesh) {
+  mesh.face([[0.8, 0, 0], [-0.9, 0, 0.1], [-0.3, 0, 2.6], [0.35, 0, 1.4]], R.manta);
+  mesh.face([[0.6, 0.01, 0.5], [-0.5, 0.01, 0.6], [-0.2, 0.01, 2], [0.2, 0.01, 1.2]], shade(R.teal, 0.6), { glow: 0.25 });
+}
+
+function reefLights() {
+  const data = [], random = randomizer(27182);
+  const add = (kind, [x, y, z], color, r, phase = random()) => data.push(x, y, z, ...color, r, phase, KIND[kind]);
+  for (let i = 0; i < 260; i++) add('dust', [random() * 40 - 20, random() * 14 - 2, random() * 40 - 20], [0.55, 0.72, 0.78], 0.07 + random() * 0.07);
+  for (let i = 0; i < 70; i++) { const a = random() * TAU, d = 2 + random() * 12, x = cos(a) * d, z = sin(a) * d; add('firefly', [x, seabed(x, z) + 0.6 + random() * 4, z], i % 3 ? [0.3, 0.85, 0.8] : [0.6, 0.45, 0.95], 0.22); }
+  const pearl = [-3.3 + cos(0.6) * 0.15, seabed(-3.3, 1.4) + 0.4, 1.4 - sin(0.6) * 0.15];
+  add('halo', pearl, [0.95, 0.85, 0.7], 2.6);
+  for (let i = 0; i < 18; i++) add('ember', [-3.1, seabed(-3.1, 1.4) + 0.6, 1.3], [0.5, 0.75, 0.85], 0.12); // bubbles from the clam
+  for (let i = 0; i < 14; i++) add('ember', [NEST[0] + 2.2, seabed(NEST[0] + 2.2, NEST[2]) + 1, NEST[2]], [0.45, 0.65, 0.75], 0.09); // the turtle breathes out
+  for (const [x, z, color] of [[3.6, 3.2, [0.3, 0.9, 0.7]], [-3.4, 3.4, [0.6, 0.45, 0.95]], [4.4, 2.4, [0.9, 0.4, 0.5]]]) add('halo', [x, seabed(x, z) + 0.9, z], color, 2.2);
+  for (let i = 0; i < 24; i++) add('mist', [random() * 30 - 15, 0.2, -6 - random() * 16], [0.25, 0.4, 0.45], 6 + random() * 5);
+  return { data, pearl };
+}
+
+// Under water the night is blue-green and the light comes down through the waves.
+const DEEP_LIGHT = LIGHT
+  .replace(/const vec3 HORIZON = [^;]*;/, 'const vec3 HORIZON = vec3(.006, .03, .045);')
+  .replace(/const vec3 ZENITH = [^;]*;/, 'const vec3 ZENITH = vec3(.03, .085, .1);')
+  .replace(/vec3 haze\(vec3 c, vec3 world\) \{[\s\S]*?\n\}/, `vec3 haze(vec3 c, vec3 world) {
+  float far = distance(world, uEye), up = normalize(world - uEye).y;
+  vec3 water = mix(vec3(.002, .012, .02), vec3(.012, .05, .066), smoothstep(-.5, .7, up));
+  return mix(c, water, 1. - exp(-far * .052));
+}
+float caustic(vec3 p) {
+  vec2 q = p.xz * .16;
+  float a = texture(uNoise, q + vec2(uTime * .009, uTime * .006)).r, b = texture(uNoise, q * 1.4 - vec2(uTime * .007, -uTime * .01)).g;
+  return pow(max(0., 1. - abs(a - b) * 6.), 4.);
+}`);
+const swap = (text, pairs) => pairs.reduce((s, [a, b]) => { if (!s.includes(a)) throw Error(`missing: ${a}`); return s.replace(a, b); }, text);
+const DEEP_F = swap(SOLID_F, [
+  [LIGHT, DEEP_LIGHT],
+  ['vec3 c = vec3(.50, .47, .72) * max(0., dot(n, uSun)) * light * 1.05;', 'vec3 c = vec3(.2, .42, .48) * max(0., dot(n, uSun)) * light * (.5 + 1.6 * caustic(vWorld));'],
+  ['c += mix(vec3(.085, .05, .07), vec3(.075, .088, .19), n.y * .5 + .5);', 'c += mix(vec3(.02, .04, .06), vec3(.04, .1, .13), n.y * .5 + .5);'],
+  ['c += vec3(.20, .13, .11) * max(0., dot(n, normalize(vec3(.35, .25, .9)))) * .55;', 'c += vec3(.03, .07, .08) * max(0., dot(n, normalize(vec3(.35, .25, .9))));'],
+  ['c += vec3(1., .5, .19) * uLamps[i].w', 'c += vec3(.45, .8, .85) * uLamps[i].w'],
+  ['c *= vColor * mix(.42, 1., smoothstep(-7.5, -.5, vWorld.y));', 'c *= vColor;'],
+  ['c += vec3(.34, .29, .36) * edge', 'c += vec3(.12, .3, .34) * edge'],
+]);
+// Looking up: the moving surface with the moon behind it, and the deep below.
+const SEA_F = `${HEAD}${DEEP_LIGHT}
+in vec2 vAt; uniform vec3 uRight, uUp, uBack; uniform vec2 uLens; out vec4 color;
+const vec3 TOP = normalize(vec3(-.3, 1., -.45));
+void main() {
+  vec3 d = normalize(uRight * vAt.x * uLens.x + uUp * vAt.y * uLens.y - uBack);
+  vec3 c = mix(vec3(.002, .01, .018), vec3(.012, .05, .066), smoothstep(-.5, .7, d.y));
+  float window = smoothstep(.62, .8, d.y);
+  vec2 at = d.xz / max(d.y, .2);
+  float wave = texture(uNoise, at * .25 + uTime * .006).r * .6 + texture(uNoise, at * .6 - uTime * .009).g * .4;
+  c += vec3(.03, .09, .1) * window * (.6 + wave);
+  float m = max(0., dot(d, TOP));
+  c += vec3(.26, .32, .3) * pow(m, 160. + wave * 200.) + vec3(.05, .1, .1) * pow(m, 12.);
+  color = vec4(finish(c), 1.);
+}`;
+// Shafts of moonlight, added over everything and fading with the depth.
+const RAYS_F = `${HEAD}${DEEP_LIGHT}
+in vec2 vAt; uniform vec3 uRight, uUp, uBack; uniform vec2 uLens; out vec4 color;
+void main() {
+  vec3 d = normalize(uRight * vAt.x * uLens.x + uUp * vAt.y * uLens.y - uBack);
+  float a = atan(d.x + .3, -d.z - .45) * 2.2;
+  float shaft = texture(uNoise, vec2(a * .25 + uTime * .0018, .5)).r * texture(uNoise, vec2(a * .61 - uTime * .0012, .2)).g;
+  float k = smoothstep(.18, .42, shaft) * smoothstep(-.3, .5, d.y) * (1. - smoothstep(.6, .95, d.y));
+  color = vec4(vec3(.022, .05, .052) * k, 1.);
+}`;
+
+/** The night reef. draw() returns the canvas with the finished picture, or nothing. */
+export function reef() {
+  const { canvas, gl, program, buffer, model, begin, put, end, shadows } = stage();
+  const solid = program(SOLID_V, DEEP_F), sea = program(FULL_V, SEA_F), rays = program(FULL_V, RAYS_F), frame = program(FULL_V, FRAME_F), dots = program(POINT_V, POINT_F);
+  const lights = reefLights();
+  const still = buffer(reefWorld().data, 3, 3, 3, 2), sprites = buffer(lights.data, 3, 3, 3), empty = gl.createVertexArray();
+  const shape = Object.fromEntries(Object.entries({
+    mother: mesh => turtle(mesh, 1.35), little: mesh => turtle(mesh, 0.46), jellyfish, fish, mantaBody, mantaWing,
+  }).map(([name, build]) => [name, model(build)]));
+  const sun = unit([-0.3, 1, -0.45]), shadowView = shadows(still, sun, [0, 0, 0], 22);
+  const school = Array.from({ length: 22 }, (_, i) => [sin(i * 12.9) * 0.9, sin(i * 7.7) * 0.6, sin(i * 4.1) * 0.9, (i * 0.37) % 1]);
+
+  const draw = (w, h, t) => {
+    const picture = begin(w, h);
+    if (!picture) return null;
+    const { aspect, height } = picture, upright = smooth(1.2, 0.6, aspect);
+    const around = -0.15 + 0.3 * sin(t * TAU / 263) + 0.1 * sin(t * TAU / 101 + 1);
+    const away = (14.5 + 2 * sin(t * TAU / 193 + 2)) * mix(1, 1.2, upright);
+    const aim = [0.6 * sin(t * TAU / 217), 2.2 + 0.4 * sin(t * TAU / 171) + upright * 1.2, -0.5];
+    const eye = [aim[0] + sin(around) * away, 3.4 + 1 * sin(t * TAU / 207 + 0.6), cos(around) * away];
+    const { view, x, y, z } = look(eye, aim);
+    const half = min(tan(0.52), max(tan(0.36), tan(0.29) / aspect));
+    const camera = times(perspective(1 / half, aspect, 0.4, 300), view);
+    const jellies = Array.from({ length: 6 }, (_, i) => {
+      const k = t * 0.035 + i * 1.7, r = 4.5 + (i % 3) * 2.2;
+      return [cos(k + i) * r - 1, 4.2 + (i % 3) * 1.3 + 1.2 * sin(t * 0.12 + i * 2) + 0.25 * sin(t * 0.7 + i), sin(k + i) * r * 0.7 - 2.5 - (i % 2) * 3];
+    });
+    const use = ({ p, at }) => {
+      gl.useProgram(p);
+      gl.uniform3fv(at.uEye ?? null, eye);
+      gl.uniform3fv(at.uFire ?? null, [0, -50, 0]);
+      gl.uniform1f(at.uTime ?? null, t);
+      gl.uniform1i(at.uNoise ?? null, 0);
+      gl.uniform1i(at.uDepth ?? null, 1);
+      gl.uniform3fv(at.uSun ?? null, sun);
+      gl.uniform4fv(at.uLamps ?? null, [
+        ...lights.pearl, 1.4 + 0.15 * sin(t * 0.5), 3.6, 0.9, 3.2, 0.7, -3.4, 0.9, 3.4, 0.6,
+        ...jellies[0], 0.55, ...jellies[1], 0.55,
+      ]);
+      gl.uniformMatrix4fv(at.uView ?? null, false, camera);
+      gl.uniformMatrix4fv(at.uShadow ?? null, false, shadowView);
+      return at;
+    };
+    let at = use(solid);
+    put(at, still, ONE);
+    // Mother and child breathe slowly. Now and then the little one lifts its head.
+    const nest = chain(move(NEST[0], seabed(NEST[0], NEST[2]) + 0.05, NEST[2]), turnY(-0.9)), breath = 1 + 0.035 * sin(t * 0.5);
+    put(at, shape.mother, chain(nest, size(1, breath, 1)));
+    put(at, shape.little, chain(nest, move(-0.4, 1.55 * breath, 0.1), turnY(-0.5 + 0.05 * sin(t * 0.21)), turnZ(-0.08 + 0.04 * sin(t * 0.8)), size(1, 1 + 0.04 * sin(t * 0.8), 1)));
+    for (const [i, p] of jellies.entries()) {
+      const pulse = sin(t * (0.9 + i * 0.07) + i * 2), k = 0.75 + (i % 3) * 0.2;
+      put(at, shape.jellyfish, chain(move(...p), turnY(i + t * 0.05), turnX(0.12 * sin(t * 0.2 + i)), size(k * (1 + 0.08 * pulse), k * (1 - 0.1 * pulse), k * (1 + 0.08 * pulse))));
+    }
+    // A school of small shining fish circles the reef.
+    for (const [dx, dy, dz, phase] of school) {
+      const a = t * 0.11 + phase * 0.6, r = 9 + dx;
+      const here = [cos(a) * r, 3 + dy + 0.6 * sin(a * 2), sin(a) * r * 0.75 - 2 + dz];
+      put(at, shape.fish, chain(move(...here), turnY(-a - TAU / 4 + 0.15 * sin(t * 1.4 + phase * 9)), turnZ(0.1 * sin(a * 2 + 1))));
+    }
+    // A manta ray glides slowly high above.
+    const glide = t * TAU / 140, manta = chain(move(cos(glide) * 13, 8.5 + sin(glide * 2), sin(glide) * 9 - 5), turnY(-glide - TAU / 4), turnX(0.15 * sin(glide)));
+    const flap = 0.35 * sin(t * 0.9);
+    put(at, shape.mantaBody, manta);
+    for (const s of [1, -1]) put(at, shape.mantaWing, chain(manta, move(0, 0, s * 0.5), size(1, 1, s), turnX(flap)));
+
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(false);
+    gl.bindVertexArray(empty);
+    const lens = ({ at }) => { gl.uniform3fv(at.uRight, x); gl.uniform3fv(at.uUp, y); gl.uniform3fv(at.uBack, z); gl.uniform2f(at.uLens, half * aspect, half); };
+    use(sea);
+    lens(sea);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    at = use(dots);
+    gl.uniform1f(at.uPixels, height / (2 * half));
+    gl.bindVertexArray(sprites.array);
+    gl.drawArrays(gl.POINTS, 0, sprites.count);
+    gl.disable(gl.DEPTH_TEST);
+    use(rays);
+    lens(rays);
+    gl.bindVertexArray(empty);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
+    use(frame);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return canvas;
+  };
+  return { draw, end };
+}
+
+// ── The music box with the snow globe ────────────────────────────────
+const G = Object.fromEntries(Object.entries({
+  snow: 'dfe3ec', snowy: 'b9c1d2', wood: '4b3129', woody: '6e4636', brass: 'c8a060', pine: '56766e', table: '3a2923',
+  wall: '2a2733', frame: '4a3a3a', pane: '1a2650', red: 'a3474a', carrot: 'd07a3a', coal: '252228', bulb: 'ffd08a',
+}).map(([name, hex]) => [name, rgb(hex)]));
+const BALL = [0, 3.5, 0], GLOBE = 3.2, FLOOR = 1.62;
+const HOUSES = [-0.35, -1.15, -2, -2.8].map(a => [cos(a) * 1.75, sin(a) * 1.75]);
+const LAMP = [3.4, 0.95, 2.6]; // the mushroom night light on the table
+
+function snowGround(x, z) {
+  return FLOOR + 0.3 * exp(-(x * x + z * z) / 2.2) + 0.03 * sin(x * 5 + z * 3) + 0.02 * sin(z * 7 - x * 2);
+}
+function snowyCottage(mesh) {
+  cottage(mesh);
+  for (const s of [-1, 1]) { // a blanket of snow on both sides of the roof
+    const p = [[-1.78, 3.12, 0], [1.78, 3.12, 0], [1.78, 1.62, 1.22 * s], [-1.78, 1.62, 1.22 * s]];
+    mesh.face(s > 0 ? p.reverse() : p, G.snow);
+  }
+}
+function clockTower(mesh) {
+  mesh.box(0.5, 1.5, 0.5, C.stone);
+  mesh.place(move(0, 1.5, 0), () => mesh.lathe([[0.42, 0], [0.42, 0.06], [0, 0.62]], 4, C.roofy));
+  mesh.place(move(0, 1.62, 0), () => mesh.lathe([[0.36, 0], [0, 0.5]], 4, G.snow));
+  mesh.place(chain(move(0, 1.15, 0.26), turnX(TAU / 4)), () => mesh.lathe([[0.17, 0], [0, 0.01]], 12, G.bulb, { glow: 1.1 }));
+  mesh.place(chain(move(0, 1.15, 0.28), turnZ(0.5)), () => mesh.box(0.02, 0.12, 0.01, C.dark));
+  mesh.place(chain(move(0, 1.15, 0.28), turnZ(-2)), () => mesh.box(0.02, 0.08, 0.01, C.dark));
+  mesh.place(move(0, 0, 0.26), () => mesh.box(0.2, 0.36, 0.03, C.roofy));
+}
+function snowman(mesh) {
+  for (const [y, r] of [[0.16, 0.2], [0.44, 0.15], [0.66, 0.11]]) mesh.place(move(0, y, 0), () => mesh.ball(r, r * 0.95, r, G.snow, { rough: 0.06 }, 6));
+  mesh.place(move(0, 0.54, 0), () => mesh.lathe([[0.12, 0], [0.13, 0.05], [0.1, 0.07]], 10, G.red));
+  mesh.place(chain(move(0.05, 0.5, 0.1), turnX(0.3)), () => mesh.box(0.05, 0.16, 0.03, G.red));
+  mesh.place(chain(move(0, 0.66, 0.1), turnX(TAU / 4)), () => mesh.lathe([[0.022, 0], [0, 0.11]], 5, G.carrot));
+  for (const s of [-1, 1]) mesh.place(move(s * 0.04, 0.7, 0.1), () => mesh.ball(0.014, 0.008, 0.01, G.coal, {}, 3)); // asleep
+  for (const y of [0.4, 0.48]) mesh.place(move(0, y, 0.15), () => mesh.ball(0.016, 0.016, 0.01, G.coal, {}, 3));
+}
+function nightLight(mesh) { // a mushroom lamp, warm and soft
+  mesh.lathe([[0.32, 0], [0.26, 0.06], [0.14, 0.1], [0.12, 0.55]], 10, G.wood);
+  mesh.place(move(0, 0.12, 0), () => mesh.lathe([[0.1, 0], [0.09, 0.5]], 8, C.cream, { glow: 0.6 }));
+  mesh.place(move(0, 0.55, 0), () => mesh.lathe([[0.1, 0], [0.48, 0.04], [0.42, 0.24], [0.22, 0.4], [0, 0.44]], 12, C.petal, { glow: 1.05 }));
+}
+
+/** Everything that stays still: the room, the music box, the little town under the glass. */
+function globeWorld() {
+  const mesh = new Mesh(), { random } = mesh;
+  // Table, wall and a window with the moon.
+  for (let x = -20; x < 20; x += 1.6) mesh.place(move(x + 0.8, -0.4, 2), () => mesh.box(1.58, 0.4, 24, shade(G.table, 0.8 + random() * 0.35)));
+  mesh.place(move(0, -2, -9.2), () => mesh.box(44, 26, 0.3, G.wall));
+  const [wx, wy, wz] = [-6.2, 4.4, -9];
+  for (const [x, y, w, h] of [[0, -0.15, 3.6, 0.22], [0, 5.05, 3.6, 0.22], [-1.75, 0, 0.18, 5.1], [1.75, 0, 0.18, 5.1], [0, 0, 0.12, 5.1], [0, 2.5, 3.5, 0.1]]) {
+    mesh.place(move(wx + x, wy + y, wz + 0.12), () => mesh.box(w, h, 0.2, G.frame));
+  }
+  mesh.place(move(wx, wy - 0.3, wz + 0.3), () => mesh.box(4, 0.15, 0.6, G.frame)); // the sill
+  mesh.place(move(wx, wy, wz + 0.02), () => mesh.box(3.4, 5, 0.04, G.pane, { glow: 0.75 }));
+  mesh.place(chain(move(wx - 0.8, wy + 3.8, wz + 0.06), turnX(TAU / 4)), () => mesh.lathe([[0.45, 0], [0, 0.001]], 18, C.cream, { glow: 1.25 }));
+  for (let i = 0; i < 22; i++) mesh.place(move(wx - 1.6 + random() * 3.2, wy + 0.2 + random() * 4.6, wz + 0.05), () => mesh.box(0.035, 0.035, 0.01, C.cream, { glow: 0.9 + random() }));
+  // The music box: wood and brass, little stars around it.
+  mesh.lathe([[2.75, 0], [2.85, 0.12], [2.85, 0.22]], 40, G.brass);
+  mesh.lathe([[2.85, 0.22], [2.8, 0.85]], 40, G.wood);
+  mesh.lathe([[2.8, 0.85], [2.92, 0.95], [2.75, 1.05]], 40, G.brass);
+  mesh.lathe([[2.75, 1.05], [2.6, 1.45], [2.55, 1.6], [2.3, 1.64], [0, 1.64]], 40, G.woody);
+  for (let i = 0; i < 14; i++) mesh.place(chain(turnY(i * TAU / 14 + 0.2), move(0, 0.55, 2.84)), () => mesh.ball(0.1, 0.1, 0.03, G.brass, { glow: 0.35 }, 4));
+  // The town on a snowy hill.
+  const rings = 9, sides = 40, at = (i, j) => { const a = j / sides * TAU, d = i / rings * 2.52, x = cos(a) * d, z = sin(a) * d; return [x, snowGround(x, z), z]; };
+  for (let i = 0; i < rings; i++) for (let j = 0; j < sides; j++) {
+    mesh.face(i ? [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)] : [at(0, 0), at(1, j + 1), at(1, j)], shade(random() < 0.3 ? G.snowy : G.snow, 0.88 + random() * 0.12));
+  }
+  HOUSES.forEach(([x, z], i) => mesh.place(chain(move(x, snowGround(x, z) - 0.04, z), turnY(-0.5 * x), size(0.27 + (i % 2) * 0.03)), () => snowyCottage(mesh)));
+  mesh.place(move(0, snowGround(0, -2.1) - 0.05, -2.1), () => clockTower(mesh));
+  for (const [x, z, h] of [[-1.9, 0.9, 0.9], [2.05, 0.3, 1], [-1.25, -0.6, 0.7], [1.3, -0.4, 0.65], [-0.55, 2.05, 0.55], [1.75, 1.35, 0.6], [-2.15, -0.5, 0.75]]) {
+    mesh.place(move(x, snowGround(x, z) - 0.03, z), () => pine(mesh, h, G.pine));
+  }
+  for (const [x, z] of [[-1.15, 1.5], [1.45, 0.75]]) mesh.place(move(x, snowGround(x, z), z), () => mesh.place(size(0.5), () => lampPost(mesh, 1.2)));
+  mesh.place(chain(move(0.75, snowGround(0.75, 1.75), 1.75), turnY(-0.3), size(0.9)), () => snowman(mesh));
+  // Beside it: a sleeping bear, books and the night light.
+  mesh.place(chain(move(4.5, 0, 1.2), turnY(-0.65), size(1.3)), () => teddy(mesh));
+  for (const [i, color] of ['46547c', '7d3f3c', '4f7350'].entries()) mesh.place(chain(move(-4.7, i * 0.32, 1), turnY(0.3 + i * 0.25)), () => mesh.box(1.9 - i * 0.2, 0.3, 1.3, rgb(color)));
+  mesh.place(move(LAMP[0], 0, LAMP[2]), () => nightLight(mesh));
+  return mesh;
+}
+function carousel(mesh) {
+  mesh.lathe([[0.8, 0], [0.82, 0.1], [0, 0.13]], 18, (i) => i % 2 ? G.woody : G.brass);
+  mesh.lathe([[0.1, 0.1], [0.08, 1.08]], 8, G.brass, { glow: 0.2 });
+  mesh.lathe([[0.9, 1.04], [0.92, 1.12], [0.5, 1.36], [0, 1.56]], 12, (i) => i % 2 ? C.cream : G.red);
+  mesh.place(move(0, 1.6, 0), () => mesh.ball(0.08, 0.08, 0.08, G.bulb, { glow: 1.4 }, 5));
+  for (let i = 0; i < 12; i++) mesh.place(move(cos(i * TAU / 12) * 0.88, 1.04, sin(i * TAU / 12) * 0.88), () => mesh.ball(0.04, 0.04, 0.04, G.bulb, { glow: 1.3 }, 3));
+  for (let i = 0; i < 6; i++) mesh.place(move(cos(i * TAU / 6) * 0.58, 0.1, -sin(i * TAU / 6) * 0.58), () => mesh.lathe([[0.018, 0], [0.018, 0.96]], 5, G.brass, { glow: 0.3 }));
+}
+function windingKey(mesh) { // looks along +x
+  mesh.place(turnZ(-TAU / 4), () => mesh.lathe([[0.06, 0], [0.05, 0.4]], 6, G.brass));
+  for (const s of [-1, 1]) mesh.place(move(0.45, s * 0.2, 0), () => mesh.ball(0.05, 0.24, 0.17, G.brass, {}, 5));
+}
+
+const GLOBE_F = `${HEAD}${LIGHT}
+in vec3 vWorld, vNormal, vColor; in float vGlow; in vec4 vShadow; out vec4 color;
+uniform float uStir;
+void main() {
+  vec3 n = normalize(vNormal), v = normalize(vWorld - uEye), r = reflect(v, n);
+  float edge = 1. - abs(dot(n, v));
+  vec3 c = vec3(.07, .08, .13) * pow(edge, 2.4) + vec3(.16, .11, .07) * pow(edge, 5.) * (.6 + .4 * uStir);
+  float window = 1. - smoothstep(.0, .05, abs(abs(dot(r, normalize(vec3(-.62, .38, .68))) - 1.) - .02) - .02);
+  c += vec3(.20, .22, .33) * window * .2 + vec3(.6, .4, .22) * pow(max(0., dot(r, normalize(vec3(.55, .1, .55)))), 140.) * .5;
+  float cover = .05 + .24 * pow(edge, 4.);
+  color = vec4(pow(max(c, 0.) / (1. + c * .7), vec3(.7)), cover);
+}`;
+// Snow inside the glass: it falls slowly, and when the music plays it whirls up a little.
+const SNOW_V = `${HEAD}
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aFx;
+uniform mat4 uView; uniform vec3 uBall; uniform float uTime, uPixels, uStir, uRadius, uFloor; out vec3 vColor;
+void main() {
+  float k = fract(aFx.y - uTime * .016);
+  float y = mix(uFloor, .9, k) + uStir * .55 * (.5 + .5 * sin(aFx.y * 37. + uTime * .25)) * (1. - k);
+  y = min(y, .9);
+  float a = atan(aPos.z, aPos.x) + uTime * .03 + uStir * (1.2 + y), d = length(aPos.xz) * sqrt(max(0., 1. - y * y)) * .92;
+  vec3 p = uBall + vec3(cos(a) * d + sin(uTime * .4 + aFx.y * 30.) * .02, y, sin(a) * d) * uRadius;
+  gl_Position = uView * vec4(p, 1.);
+  float light = smoothstep(0., .06, k) * mix(.35, 1., smoothstep(uFloor, uFloor + .12, y));
+  vColor = vec3(.5, .55, .68) * .55 * light;
+  gl_PointSize = clamp(aFx.x * uPixels / max(.1, gl_Position.w), 1.2, 16.);
+}`;
+
+/** The snow globe on the music box. draw() returns the canvas with the finished picture, or nothing. */
+export function globe() {
+  const { canvas, gl, program, buffer, model, begin, put, end, shadows } = stage();
+  const solid = program(SOLID_V, SOLID_F), glass = program(SOLID_V, GLOBE_F), snow = program(SNOW_V, SPARK_F);
+  const frame = program(FULL_V, FRAME_F), dots = program(POINT_V, POINT_F);
+  const still = buffer(globeWorld().data, 3, 3, 3, 2), empty = gl.createVertexArray();
+  const shape = Object.fromEntries(Object.entries({
+    carousel, windingKey, rider: mesh => sheep(mesh, 1.05),
+    ball: mesh => smoothLathe(mesh, Array.from({ length: 25 }, (_, i) => { const a = (i / 24 - 0.5) * Math.PI; return [i % 24 ? cos(a) * GLOBE : 0, sin(a) * GLOBE]; }), 40, [1, 1, 1]),
+  }).map(([name, build]) => [name, model(build)]));
+  const random = randomizer(3001), flakes = [], glows = [];
+  for (let i = 0; i < 420; i++) { const a = random() * TAU, d = sqrt(random()); flakes.push(cos(a) * d, 0, sin(a) * d, 0.035 + random() * 0.04, random(), 0); }
+  const flurry = buffer(flakes, 3, 3);
+  const add = (kind, [x, y, z], color, r, phase = random()) => glows.push(x, y, z, ...color, r, phase, KIND[kind]);
+  add('halo', [LAMP[0], LAMP[1] + 0.2, LAMP[2]], [1, 0.6, 0.35], 4.2);
+  add('halo', [-0.4, 2.5, 0], [1, 0.7, 0.4], 2.2);
+  HOUSES.forEach(([x, z]) => add('halo', [x * 1.05, snowGround(x, z) + 0.2, z * 1.05 + 0.25], [1, 0.62, 0.3], 0.8));
+  add('halo', [0, snowGround(0, -2.1) + 1.1, -1.8], [1, 0.8, 0.5], 0.7);
+  for (let i = 0; i < 50; i++) add('dust', [random() * 40 - 20, random() * 12, random() * 30 - 20], [0.45, 0.42, 0.5], 0.06 + random() * 0.05);
+  const sprites = buffer(glows, 3, 3, 3);
+  const sun = unit([-0.45, 0.6, -0.65]), shadowView = shadows(still, sun, [0, 2, -2], 24);
+
+  const draw = (w, h, t) => {
+    const picture = begin(w, h);
+    if (!picture) return null;
+    const { aspect, height } = picture, upright = smooth(1.2, 0.6, aspect);
+    // Every few minutes the music box plays for a while: the carousel turns faster, the snow whirls.
+    const n = floor(t / 170), p = t - n * 170, stir = smooth(4, 14, p) - smooth(34, 60, p);
+    const turn = t * 0.08 + (n + smooth(4, 60, p)) * 6;
+    const around = 0.32 * sin(t * TAU / 241) + 0.12 * sin(t * TAU / 97 + 1);
+    const away = (12 + 1.3 * sin(t * TAU / 181 + 2)) * mix(1, 1.55, upright);
+    const aim = [0.3 * sin(t * TAU / 211), 3.1 + 0.25 * sin(t * TAU / 167), 0];
+    const eye = [sin(around) * away, 4.8 + 0.9 * sin(t * TAU / 149 + 0.6), cos(around) * away];
+    const { view } = look(eye, aim);
+    const half = min(tan(0.52), max(tan(0.36), tan(0.29) / aspect));
+    const camera = times(perspective(1 / half, aspect, 0.5, 120), view);
+    const use = ({ p: shader, at }) => {
+      gl.useProgram(shader);
+      gl.uniform3fv(at.uEye ?? null, eye);
+      gl.uniform3fv(at.uFire ?? null, [0, -50, 0]);
+      gl.uniform1f(at.uTime ?? null, t);
+      gl.uniform1f(at.uStir ?? null, stir);
+      gl.uniform1i(at.uNoise ?? null, 0);
+      gl.uniform1i(at.uDepth ?? null, 1);
+      gl.uniform3fv(at.uSun ?? null, sun);
+      gl.uniform4fv(at.uLamps ?? null, [
+        ...LAMP, 1.15, 0, 2.6, 0, 0.45 + 0.35 * stir,
+        HOUSES[0][0], 2.1, HOUSES[0][1] + 0.3, 0.3, HOUSES[3][0], 2.1, HOUSES[3][1] + 0.3, 0.3, 0, 2.8, -1.8, 0.2,
+      ]);
+      gl.uniformMatrix4fv(at.uView ?? null, false, camera);
+      gl.uniformMatrix4fv(at.uShadow ?? null, false, shadowView);
+      return at;
+    };
+    let at = use(solid);
+    put(at, still, ONE);
+    const ride = chain(move(0, snowGround(0, 0) - 0.04, 0), size(0.78), turnY(turn));
+    put(at, shape.carousel, ride);
+    for (let i = 0; i < 6; i++) { // the sheep ride up and down, each a little later
+      const lift = 0.42 + 0.12 * sin(turn * 2.2 + i * 2.1);
+      put(at, shape.rider, chain(ride, turnY(i * TAU / 6), move(0.58, lift, 0), turnY(TAU / 4), size(0.34)));
+    }
+    put(at, shape.windingKey, chain(move(2.86, 0.55, 0), turnX(-turn * 0.7)));
+
+    gl.enable(gl.BLEND);
+    gl.depthMask(false);
+    gl.depthFunc(gl.LEQUAL);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    at = use(snow);
+    gl.uniform3fv(at.uBall, BALL);
+    gl.uniform1f(at.uRadius, GLOBE);
+    gl.uniform1f(at.uFloor, (FLOOR - BALL[1]) / GLOBE + 0.02);
+    gl.uniform1f(at.uPixels, height / (2 * half));
+    gl.bindVertexArray(flurry.array);
+    gl.drawArrays(gl.POINTS, 0, flurry.count);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+    put(use(glass), shape.ball, move(...BALL));
+    gl.disable(gl.CULL_FACE);
     gl.blendFunc(gl.ONE, gl.ONE);
     at = use(dots);
     gl.uniform1f(at.uPixels, height / (2 * half));

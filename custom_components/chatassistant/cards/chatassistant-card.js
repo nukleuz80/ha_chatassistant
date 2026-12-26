@@ -10618,6 +10618,8 @@ const CA_NIGHT_SCENES = {
   islands: 'Schwebende Trauminseln (3D)',
   jars: 'Traumgläser (3D)',
   cave: 'Steinzeitnacht (3D)',
+  reef: 'Nachtriff mit Schildkröten (3D)',
+  globe: 'Schneekugel-Spieluhr (3D)',
 };
 
 const CA_NIGHT_NAMES = { stars: 'Sternenhimmel', moon: 'Mond', ...CA_NIGHT_SCENES };
@@ -35650,6 +35652,8 @@ function caEnTexts() {
     'Schwebende Trauminseln (3D)': 'Floating dream islands (3D)',
     'Traumgläser (3D)': 'Dream jars (3D)',
     'Steinzeitnacht (3D)': 'Stone Age night (3D)',
+    'Nachtriff mit Schildkröten (3D)': 'Night reef with turtles (3D)',
+    'Schneekugel-Spieluhr (3D)': 'Snow globe music box (3D)',
     'Start nach Inaktivität (s, 0 = aus)': 'Start after inactivity (s, 0 = off)',
     'Helligkeit': 'Brightness',
     'Einschlafmusik': 'Sleep music',
