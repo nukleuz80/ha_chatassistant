@@ -16,31 +16,42 @@ const render = vm.runInNewContext(
   { caEscape: value => value.replaceAll("<", "&lt;"), caT: text => text },
 );
 const link = /href="\/config\/integrations\/integration\/chatassistant"/;
-const ready = { name: "<Demo>", mode: "autonomous", missing: "" };
+const voice = /href="\/config\/voice-assistants\/assistants"/;
+const ready = { name: "<Demo>", mode: "autonomous", missing: [] };
 
-test("door status links to options only for incomplete setups", () => {
+test("door status names everything missing and where to add it", () => {
   assert.match(render([]), /Keine aktive Klingel/);
   assert.match(render([]), link);
-  for (const [missing, hint] of Object.entries({
-    disabled: /Aktiviere/, pipeline: /Assist-Pipeline/, agent: /Ollama/,
-    speech: /Spracherkennung/, voice: /Sprachausgabe/, local: /Wyoming/, connection: /Eufy/,
-  })) {
-    const html = render([ready, { name: "Test", mode: "assisted", missing }]);
+  for (const [missing, hint, place, href] of [
+    ["disabled", /Schalte die klassische KI ein/, /🤖 Klassische KI/, link],
+    ["pipeline", /Assist-Pipeline/, /🤖 Klassische KI/, link],
+    ["own_pipeline", /Assist-Pipeline/, /🔔 Klingeln/, link],
+    ["connection", /Eufy-WS-URL/, /🔔 Klingeln/, link],
+    ["serial", /Seriennummer/, /🔔 Klingeln/, link],
+    ["voice", /Sprachausgabe/, /Sprachassistenten/, voice],
+    ["speech", /Spracherkennung/, /Sprachassistenten/, voice],
+    ["agent", /Ollama/, /Sprachassistenten/, voice],
+    ["local", /Wyoming/, /Sprachassistenten/, voice],
+    ["later", /nicht verfügbar/, /🔔 Klingeln/, link],
+  ]) {
+    const html = render([ready, { name: "Test", mode: "assisted", missing: [missing] }]);
     assert.match(html, hint);
-    assert.match(html, link);
+    assert.match(html, place);
+    assert.match(html, href);
     assert.equal(html.match(/<a /g).length, 1);
     assert.doesNotMatch(html, /<Demo>|<input|<form|<button/);
   }
+  const both = render([{ ...ready, missing: ["serial", "speech"] }]);
+  assert.match(both, /Seriennummer[^]*Spracherkennung/);
+  assert.equal(both.match(/<a /g).length, 2);
   assert.match(render(null), /nicht verfügbar/);
 });
 
-test("configured doorbells show their modes without editors or warnings", () => {
-  const html = render([ready, { ...ready, mode: "assisted" }, { ...ready, mode: "off" }]);
-  assert.match(html, /Autonom/);
-  assert.match(html, /Klassische KI/);
-  assert.match(html, /Aus/);
-  assert.match(html, /&lt;Demo/);
-  assert.doesNotMatch(html, link);
+test("the two kinds of door assistant are listed apart, without editors or warnings", () => {
+  const html = render([{ ...ready, name: "C", mode: "off" }, { ...ready, name: "B", mode: "assisted" }, ready]);
+  assert.match(html, /Autonom \(Klingel\)[^]*&lt;Demo[^]*Klassische KI \(Station\)[^]*B[^]*Ohne Türassistent[^]*C/);
+  assert.doesNotMatch(html, /<a /);
+  assert.doesNotMatch(render([ready]), /Klassische KI|Ohne Türassistent/);
   assert.doesNotMatch(source, /doorForm|caFlowEditor|caVisitEditor|chatassistant\/door_settings/);
   assert.match(source, /type: 'chatassistant\/door_flow', action: 'status'/);
 });

@@ -599,9 +599,9 @@
       "doors": {
         "title": "🚪 Door assistant",
         "menu_options": {
-          "doorbell": "🔔 Doorbells, operating mode and autonomous dialogue",
-          "door_assistant": "🤖 Classic AI assistant at the station",
-          "door_dialog": "💬 Custom autonomous conversation",
+          "doorbell": "🔔 Doorbells and operating mode",
+          "door_assistant": "🤖 Classic AI (station)",
+          "door_dialog": "💬 Autonomous (doorbell): conversation flow",
           "init": "↩ Back"
         }
       },
@@ -777,8 +777,8 @@
         }
       },
       "door_assistant": {
-        "title": "Classic AI assistant (experimental)",
-        "description": "Select “Classic AI” in the doorbell profile. Start a conversation at the station or let a station take over after 15 seconds. The autonomous doorbell dialogue works independently.\n\nThe local Assist pipeline requires Wyoming for speech recognition and synthesis (e.g. Whisper and Piper) and tool-free Ollama. Cloud pipelines are unsupported.\n\nOnly enter public information. Each field uses up to 12 lines of 200 characters. Push and Echo send the visit type to external services.",
+        "title": "Classic AI (station, experimental)",
+        "description": "Select “Classic AI” in the doorbell profile. Start a conversation at the station or let a station take over after 15 seconds. “Autonomous (doorbell)” does not need this page.\n\nThe local Assist pipeline requires Wyoming for speech recognition and synthesis (e.g. Whisper and Piper) and tool-free Ollama. Cloud pipelines are unsupported.\n\nOnly enter public information. Each field uses up to 12 lines of 200 characters. Push and Echo send the visit type to external services.",
         "data": {
           "door_ai": "Enable classic AI",
           "door_pipeline": "Assist pipeline",
@@ -920,7 +920,7 @@
           "dialog_face_seconds": "Known faces: time window around the ring"
         },
         "data_description": {
-          "dialog_mode": "Classic AI uses a station’s microphone and speaker. Enable it under “Classic AI assistant at the station”. Autonomous mode starts on a real ring via Eufy and FFmpeg and follows rules without an AI agent. The yes/no prompt cannot unlock doors.",
+          "dialog_mode": "Classic AI uses a station’s microphone and speaker. Enable it under “Classic AI (station)”. Autonomous mode starts on a real ring via Eufy and FFmpeg and follows rules without an AI agent. The yes/no prompt cannot unlock doors.",
           "dialog_pipeline": "Autonomous mode uses speech recognition and synthesis from the selected pipeline. Use local services for both to keep the data in your home. 🌍 Cloud services receive audio or text depending on the step.",
           "dialog_replies_de": "One line per action (max. 100 characters), in order: coming, leave parcel (only if allowed), come back tomorrow, take over (silent). Missing lines use defaults. Push sends these texts to selected phones. Each reply ends the conversation.",
           "dialog_replies_en": "One line per action (max. 100 characters), in order: coming, leave parcel (only if allowed), come back tomorrow, take over (silent). Missing lines use defaults. Push sends these texts to selected phones. Each reply ends the conversation.",
@@ -940,7 +940,7 @@
           "delete": "The profile is removed; the camera and integration remain untouched.",
           "notify_targets": "Arrives even when no HA page is open: event picture, live camera on long press, time-sensitive.",
           "notify_unlock": "Needs the door opener script. The phone asks to unlock first; works only while it rings (max. 3 minutes).",
-          "dialog_flow": "Edit the custom flow under “Custom autonomous conversation”. The default applies until you save your own flow.",
+          "dialog_flow": "Edit the custom flow under “Autonomous (doorbell): conversation flow”. The default applies until you save your own flow.",
           "dialog_faces": "Entities of an existing face recognition. If it recognizes someone on the list, the autonomous door assistant greets them by name and no longer asks who is there. This never opens the door. Leave empty to turn it off.",
           "dialog_face_names": "One line per person: name from the face recognition = form of address, for example “erika = Grandma”. Anyone not on the list is treated like any other visitor.",
           "dialog_face_seconds": "The face may have been recognized this many seconds before or after the ring.",
@@ -1477,7 +1477,7 @@
         }
       },
       "door_dialog": {
-        "title": "Custom autonomous conversation",
+        "title": "Autonomous (doorbell): conversation flow",
         "description": "Select an existing doorbell. If the list is empty, create a doorbell profile first. Enable the custom flow in the doorbell profile.",
         "data": {
           "profile": "Doorbell",

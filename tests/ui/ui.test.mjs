@@ -295,12 +295,20 @@ const scenarios = [
     ]);
     await shot('einstellungen-hilfe');
     await page.evaluate(() => {
-      window.uiMock.doorStatus = [{ name: 'Demo', mode: 'autonomous', missing: '' }];
+      window.uiMock.doorStatus = [
+        { name: 'Haustür', mode: 'autonomous', missing: ['serial', 'speech'] },
+        { name: 'Hintertür', mode: 'assisted', missing: [] },
+      ];
     });
     await page.click(inCard('#setTab-door'));
     await page.waitForSelector(inCard('#doorStatus .ca-set-text'), { visible: true });
-    assert.match(await page.$eval(inCard('#doorStatus'), el => el.textContent), /Demo · Autonom/);
-    assert.equal(await page.$(inCard('#doorStatus a, #doorStatus input, #doorStatus button')), null);
+    assert.match(await page.$eval(inCard('#doorStatus'), el => el.textContent), /Autonom[^]*Haustür[^]*Seriennummer[^]*Spracherkennung[^]*Klassische KI[^]*Hintertür/);
+    assert.deepEqual(await page.$$eval(inCard('#doorStatus a'), links => links.map(a => [a.getAttribute('href'), a.offsetHeight >= 44])),
+      [['/config/integrations/integration/chatassistant', true], ['/config/voice-assistants/assistants', true]]);
+    assert.equal(await page.$eval(inCard('#doorStatus'), el => el.scrollWidth <= el.clientWidth), true);
+    assert.equal(await page.$(inCard('#doorStatus input, #doorStatus button')), null);
+    await scrollSettingsTabIntoView(page, 'door');
+    await shot('einstellungen-tuerassistent-offen');
   }],
   ['klingel-einrichten', async (page, shot) => {
     const setup = (selector) => `dialog[open] ${selector}`;

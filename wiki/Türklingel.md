@@ -26,7 +26,7 @@ Ein Schloss (`lock.*`) wird aufgeschlossen. Kann es die Tür auch aufziehen, ste
 
 ### Alle Felder
 
-Push, Klingeldauer, Eufy und Türassistent stellst du im Profil ein. Unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🚪 Türassistent → 🔔 Klingeln, Betriebsart und autonomer Dialog** legst du pro Türklingel ein Profil an. Der Assistent schlägt Kameras, passende Klingel-Entitäten und Ereignisbilder vor und sagt, warum. Alle Felder stehen unter [Einstellungen → Türassistent](Einstellungen#7--klingeln-betriebsart-und-autonomer-dialog-doorbell).
+Push, Klingeldauer, Eufy und Türassistent stellst du im Profil ein. Unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🚪 Türassistent → 🔔 Klingeln und Betriebsart** legst du pro Türklingel ein Profil an. Der Assistent schlägt Kameras, passende Klingel-Entitäten und Ereignisbilder vor und sagt, warum. Alle Felder stehen unter [Einstellungen → Türassistent](Einstellungen#7--klingeln-und-betriebsart-doorbell).
 
 ## Overlay in der Karte und auf allen Seiten
 
@@ -59,7 +59,7 @@ Push, Klingeldauer, Eufy und Türassistent stellst du im Profil ein. Unter **Ein
 
 **🧪 Experimentell** · Ab Werk aus. Im Klingelprofil wählst du unter **Türassistent (experimentell)**, wer mit dem Besuch spricht:
 
-* **Klassische KI (Station).** Eine Station an der Tür spricht mit ihrem Mikrofon und Lautsprecher. Assist-Pipeline, öffentliche Antworten und Besuchsarten stehen unter **Konfigurieren → 🚪 Türassistent → 🤖 Klassischer KI-Assistent an der Station**. [Einrichtung und Besuchsarten](Einstellungen#besuchsarten)
+* **Klassische KI (Station).** Eine Station an der Tür spricht mit ihrem Mikrofon und Lautsprecher. Assist-Pipeline, öffentliche Antworten und Besuchsarten stehen unter **Konfigurieren → 🚪 Türassistent → 🤖 Klassische KI (Station)**. [Einrichtung und Besuchsarten](Einstellungen#besuchsarten)
 * **Autonom (Klingel).** Eine Eufy-Klingel fragt selbst nach dem Anliegen. [Autonomer Türassistent](Autonomer-Türassistent)
 
 Bei der klassischen KI tippst du beim Klingeln an der Station an der Tür auf **KI übernimmt**. Oder du wählst in den Optionen eine Station, die nach 15 Sekunden von selbst übernimmt. Dort muss die Karte geöffnet bleiben und Mikrofon und Lautsprecher nutzen dürfen. Der Assistent stellt sich vor und öffnet nie die Tür. Du kannst die Besuchsart über der Mitschrift korrigieren.

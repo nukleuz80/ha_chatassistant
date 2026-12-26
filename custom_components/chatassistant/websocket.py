@@ -32,6 +32,7 @@ from .door_flow import (
     flow_language,
     simulate,
     valid_assistant,
+    valid_url,
     validate,
     vocabulary,
 )
@@ -403,7 +404,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
 
 async def _door_status(
     hass: HomeAssistant, doors: DoorbellManager
-) -> list[dict[str, str]]:
+) -> list[dict[str, str | list[str]]]:
     """Only expose the mode and missing prerequisites, never private settings."""
     pipelines = {}
     if "assist_pipeline" in hass.config.components:
@@ -412,7 +413,7 @@ async def _door_status(
         pipelines = {p.id: p for p in async_get_pipelines(hass)}
     enabled = (await doors.settings.async_load() or {}).get("enabled")
     registry = er.async_get(hass)
-    result = []
+    result: list[dict[str, str | list[str]]] = []
     for profile in doors.profiles:
         if not profile.enabled:
             continue
@@ -421,32 +422,36 @@ async def _door_status(
         local = mode == "assisted"
         key = doors.pipeline if local else config.get("pipeline", "")
         pipeline = pipelines.get(key)
-        missing = ""
-        if mode == "off":
-            pass
-        elif local and (not enabled or not doors.pipeline):
-            missing = "disabled"
-        elif not pipeline:
-            missing = "pipeline"
-        elif not pipeline.tts_engine or not pipeline.tts_language:
-            missing = "voice"
-        elif not pipeline.stt_engine or not pipeline.stt_language:
-            missing = "speech"
-        elif local:
-            agent = pipeline.conversation_engine
-            if (
-                not agent
-                or getattr(registry.async_get(agent), "platform", None) != "ollama"
-                or not transcript_agent_supported(get_transcript_agent(hass, agent))
-            ):
-                missing = "agent"
-            elif any(
-                getattr(registry.async_get(engine), "platform", None) != "wyoming"
-                for engine in (pipeline.stt_engine, pipeline.tts_engine)
-            ):
-                missing = "local"
-        elif not valid_assistant(config, list(pipelines)):
-            missing = "connection"
+        missing = []
+        if mode == "autonomous":
+            if not valid_url(config):
+                missing.append("connection")
+            if not config.get("serial"):
+                missing.append("serial")
+        if local and (not enabled or not doors.pipeline):
+            missing.append("disabled")
+        elif mode != "off" and not pipeline:
+            missing.append("pipeline" if local else "own_pipeline")
+        elif mode != "off" and pipeline:
+            if not pipeline.tts_engine or not pipeline.tts_language:
+                missing.append("voice")
+            if not pipeline.stt_engine or not pipeline.stt_language:
+                missing.append("speech")
+            if local:
+                agent = pipeline.conversation_engine
+                if (
+                    not agent
+                    or getattr(registry.async_get(agent), "platform", None) != "ollama"
+                    or not transcript_agent_supported(get_transcript_agent(hass, agent))
+                ):
+                    missing.append("agent")
+                if any(
+                    engine
+                    and getattr(registry.async_get(engine), "platform", None)
+                    != "wyoming"
+                    for engine in (pipeline.stt_engine, pipeline.tts_engine)
+                ):
+                    missing.append("local")
         result.append({"name": profile.name, "mode": mode, "missing": missing})
     return result
 

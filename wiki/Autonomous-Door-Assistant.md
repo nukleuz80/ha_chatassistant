@@ -9,7 +9,7 @@ Audio was tested on the Eufy T8200. The conversation flow has yet to be tested i
 ## Set up a door station
 
 1. Check that Home Assistant has access to FFmpeg and an Assist pipeline with speech-to-text (STT) and text-to-speech (TTS). The doorbell must support live streaming and talkback through `eufy-security-ws`. Use the WebSocket only on a trusted network without port forwarding.
-2. Open **Settings → Devices & services → ChatAssistant → Configure → 🚪 Door assistant → 🔔 Doorbells, operating mode and autonomous dialogue**. Create or edit a [doorbell profile](Doorbell). Name it, select a ring entity and camera, and enable the profile.
+2. Open **Settings → Devices & services → ChatAssistant → Configure → 🚪 Door assistant → 🔔 Doorbells and operating mode**. Create or edit a [doorbell profile](Doorbell). Name it, select a ring entity and camera, and enable the profile.
 3. Enter the WebSocket server address under **Eufy WS URL** using `ws://` or `wss://` without credentials. Enter the doorbell serial number and select the **Assist pipeline for autonomous mode**. Enabling **Listen for Eufy rings directly** replaces the entity trigger with the Eufy signal in autonomous mode.
 4. Under **Indoor alerts after each reply**, optionally select mobile push, Echo or a media player. Alerts report categories such as a parcel delivery. Quiet hours apply to all targets. Speakers only announce alerts when at least one person in Home Assistant is `home`.
 5. Leave **Parcel placement approval sensor** empty until you’ve reviewed the location below. Under **Conversation flow (experimental)**, select **Default**.
@@ -18,10 +18,10 @@ Audio was tested on the Eufy T8200. The conversation flow has yet to be tested i
 | Operating mode | When someone rings |
 | --- | --- |
 | **Off** | The door assistant stays off. |
-| **Classic AI (station)** | A station handles the conversation with its microphone and speaker. Enable it under **🤖 [Classic AI assistant at the station](Settings#visit-types)**. |
+| **Classic AI (station)** | A station handles the conversation with its microphone and speaker. Enable it under **🤖 [Classic AI (station)](Settings#visit-types)**. |
 | **Autonomous (doorbell)** | The doorbell speaks and listens directly. Press the physical doorbell button to test the device. |
 
-In the card, administrators can see under **Settings → Doorbell** which mode applies to each doorbell and whether anything is missing. **Set up the door assistant in integration options** opens the settings.
+In the card, administrators can see under **Settings → Doorbell** which doorbell uses **Autonomous (doorbell)** and which uses **Classic AI (station)**. Below that is everything still missing and where to enter it. **Open options** leads to the integration, **Open voice assistants** to the Assist pipelines in Home Assistant. You can only change the settings there, not in the card.
 
 ## Reply from your phone
 
@@ -70,7 +70,7 @@ Select a `sensor` entity in the profile. Have it report the carrier name, for ex
 
 ## Edit and test the flow
 
-Open **Configure → 🚪 Door assistant → 💬 Custom autonomous conversation** and select the doorbell. The form starts with the default flow.
+Open **Configure → 🚪 Door assistant → 💬 Autonomous (doorbell): conversation flow** and select the doorbell. The form starts with the default flow.
 
 1. Under **Conversation steps**, open a step or add one. Each step needs its own **Step ID** made of lowercase letters, digits and underscores, for example `parcel_question`. Enter the **Prompt** and, if you like, the **English prompt**, each up to 300 characters.
 2. Select the **Response type** and connect the steps using their IDs. **First step ID** sets the starting point.
