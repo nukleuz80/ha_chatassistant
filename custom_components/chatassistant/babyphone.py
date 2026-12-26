@@ -30,6 +30,7 @@ from homeassistant.components.media_player.const import MediaPlayerEntityFeature
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, HASSIO_USER_NAME
 from homeassistant.core import (
     Context,
+    CoreState,
     Event,
     EventStateChangedData,
     HomeAssistant,
@@ -43,6 +44,7 @@ from homeassistant.helpers.event import (
     async_track_time_interval,
 )
 from homeassistant.helpers.http import HomeAssistantView
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util, slugify
@@ -79,6 +81,15 @@ MUSIC_TYPES = {
 }
 RECONNECT_GRACE = 120
 OUTAGE_DELAY = 30
+# After a restart a card may wait a full minute before it registers again.
+RESTART_GRACE = 300
+RESTART_OUTAGE = 90
+# An undelivered outage warning is repeated with a growing pause.
+WARNING_RETRY = 30
+WARNING_RETRY_MAX = 960
+# How long the same tab may continue a monitor that was given up.
+LAPSED_KEEP = 12 * 3600
+RESTORE_TIMEOUT = 30
 BATTERY_LOW = 20
 # Rearm above the limit, and only after the charger stayed connected for a while.
 BATTERY_REARM = 25
@@ -213,6 +224,7 @@ RECOVERY_SESSION = vol.Schema(
         vol.Required("users"): [str],
         vol.Required("warned"): bool,
         vol.Optional("started", default=True): bool,
+        vol.Optional("expires"): vol.Any(int, float),
         vol.Optional("battery_warned", default=list): [vol.In(["unplugged", "low"])],
         vol.Optional("climate_warned", default=list): [vol.In(["hot", "cold", "dry"])],
     }
@@ -348,7 +360,13 @@ class Monitor:
     server_source: str = ""
     server_owner: str = ""
     outage: asyncio.TimerHandle | None = None
+    # Only a delivered warning counts as sent, and only then an all-clear follows.
     warned: bool = False
+    warning: bool = False
+    down: bool = False
+    warning_retry: int = WARNING_RETRY
+    # Set once the reconnect deadline has passed, kept until the sender is back.
+    expires: float | None = None
     battery: dict[str, Any] | None = None
     battery_warned: set[str] = field(default_factory=set)
     room: Room | None = field(default=None, repr=False)
@@ -746,6 +764,11 @@ class Babyphones:
         self._loaded = False
         self.sessions: dict[str, Monitor] = {}
         self._restoring: asyncio.Task[None] | None = None
+        self._restored = asyncio.Event()
+        self._restored.set()
+        self._at_started: Callable[[], None] | None = None
+        # Given up, but the same tab and account may still continue them.
+        self._lapsed: dict[str, Monitor] = {}
         # A lost app socket can re-register under its original administrator.
         self._detached: dict[str, Monitor] = {}
         self._failed: dict[str, str] = {}
@@ -924,7 +947,9 @@ class Babyphones:
         )
 
     def _usages(self) -> list[MonitorUsage]:
-        return [s.usage for s in (self.sessions | self._detached).values()]
+        return [
+            s.usage for s in (self._lapsed | self.sessions | self._detached).values()
+        ]
 
     @callback
     def _checkpoint_stats(self, _now: datetime | None = None) -> None:
@@ -934,6 +959,8 @@ class Babyphones:
     @callback
     def _prune_stats(self, _now: datetime) -> None:
         self._checkpoint_stats()
+        if self._lapsed:
+            self.checkpoint()
         self.stats.prune(self._usages())
 
     @callback
@@ -943,8 +970,7 @@ class Babyphones:
 
     async def statistics(self, station: str, user: str, admin: bool) -> dict[str, Any]:
         """Apply the same current account and camera checks as live viewing."""
-        if self._restoring:
-            await asyncio.shield(self._restoring)
+        await self._ready()
         self._checkpoint_stats()
         visible = (
             session.usage
@@ -960,8 +986,7 @@ class Babyphones:
 
     async def clear_statistics(self) -> int:
         """Delete all counters, including any interrupted monitor's view."""
-        if self._restoring:
-            await asyncio.shield(self._restoring)
+        await self._ready()
         return await self.stats.async_clear(self._usages())
 
     async def diagnostics(self) -> dict[str, Any]:
@@ -1059,6 +1084,15 @@ class Babyphones:
                     self.feedback(source, session, choice == "yes", key)
                 return
 
+    def hold(self) -> None:
+        """Entry setup begins: a card may ask before its session is restored."""
+        self._restored.clear()
+
+    async def _ready(self) -> None:
+        """An early "unknown session" would make the card forget its token."""
+        async with asyncio.timeout(RESTORE_TIMEOUT):
+            await self._restored.wait()
+
     def configure(self, options: dict[str, Any]) -> None:
         """Restore grants during entry setup, before processing station commands."""
         self.frigate_sensor = options.get("sensor", "")
@@ -1094,14 +1128,19 @@ class Babyphones:
         if self._restoring:
             self._restoring.cancel()
             self._restoring = None
-        for session in self._detached.values():
+        if self._at_started:
+            self._at_started()
+            self._at_started = None
+        for session in (*self._detached.values(), *self._lapsed.values()):
             if session.outage:
                 session.outage.cancel()
         self._detached.clear()
+        self._lapsed.clear()
         self.nursery.unload()
 
     def checkpoint(self) -> None:
         """Save active grants privately, never streams, SDP or camera credentials."""
+        self._prune_lapsed()
         snapshot = {
             source: {
                 "token": session.token,
@@ -1117,8 +1156,11 @@ class Babyphones:
                 "started": session.usage.started,
                 "battery_warned": list(session.battery_warned),
                 "climate_warned": list(session.climate_warned),
+                **({"expires": session.expires} if session.expires else {}),
             }
-            for source, session in (self.sessions | self._detached).items()
+            for source, session in (
+                self._lapsed | self.sessions | self._detached
+            ).items()
             if session.ready or session.sleeping or session.server_source
         }
         failures = dict(self._failed)
@@ -1144,6 +1186,7 @@ class Babyphones:
             self._restore_sessions(await self.recovery.async_load() or {})
         except Exception as err:  # noqa: BLE001 - keep both command paths usable
             _LOGGER.warning("Baby monitor recovery failed (%s)", type(err).__name__)
+        self._restored.set()
 
     def _restore_sessions(self, saved: dict[str, Any]) -> None:
         self._failed = vol.Schema({str: str})(saved.get("failed", {}))
@@ -1179,6 +1222,7 @@ class Babyphones:
                     warned=data["warned"],
                     battery_warned=set(data["battery_warned"]),
                     climate_warned=set(data["climate_warned"]),
+                    expires=data.get("expires"),
                 )
             except Exception as err:  # noqa: BLE001 - isolate untrusted stored entries
                 _LOGGER.warning(
@@ -1186,24 +1230,79 @@ class Babyphones:
                 )
                 discarded = True
                 continue
-            self._schedule_warning(source, session)
             if server:
                 self._detached[source] = session
                 continue
-            self.sessions[source] = session
-            session.pending = self.manager.hass.loop.call_later(
-                RECONNECT_GRACE, self.stop, source, True
-            )
+            if session.expires:
+                self._lapsed[source] = session
+            else:
+                self.sessions[source] = session
             # On entry reload there is no new station registration.
             self.send(session, source, "restore")
         if discarded:
             self.checkpoint()
         self.nursery.restore(saved.get("lamps", {}))
+        # Neither senders nor push services are reliable while HA still starts.
+        restarted = self.manager.hass.state is not CoreState.running
 
-    def _schedule_warning(self, source: str, session: Monitor) -> None:
-        if not session.warned and not session.outage:
+        @callback
+        def begin(hass: HomeAssistant) -> None:
+            self._begin_deadlines(restarted)
+
+        self._at_started = async_at_started(self.manager.hass, begin)
+
+    def _begin_deadlines(self, restarted: bool) -> None:
+        """Start both clocks for every restored sender that is not back yet."""
+        self._prune_lapsed()
+        delay = RESTART_OUTAGE if restarted else OUTAGE_DELAY
+        for source, session in (self._lapsed | self.sessions | self._detached).items():
+            if not session.sleeping:
+                continue
+            self._schedule_warning(source, session, delay)
+            if self.sessions.get(source) is session and not (
+                session.pending or session.server
+            ):
+                session.pending = self.manager.hass.loop.call_later(
+                    RESTART_GRACE if restarted else RECONNECT_GRACE,
+                    self.stop,
+                    source,
+                    True,
+                )
+
+    def _prune_lapsed(self) -> None:
+        """A tab that stays away for a night loses its grants for good."""
+        now = time()
+        for source, session in list(self._lapsed.items()):
+            if (session.expires or 0) <= now:
+                self._forget_lapsed(source)
+
+    def _forget_lapsed(self, source: str) -> None:
+        if (session := self._lapsed.pop(source, None)) and session.outage:
+            session.outage.cancel()
+            session.outage = None
+
+    def _revive(self, source: str, session: Monitor) -> None:
+        """The verified sender came back after its deadline. Give it a new one."""
+        del self._lapsed[source]
+        self.sessions[source] = session
+        session.pending = self.manager.hass.loop.call_later(
+            RECONNECT_GRACE, self.stop, source, True
+        )
+
+    def _current(self, source: str) -> Monitor | None:
+        return (
+            self.sessions.get(source)
+            or self._detached.get(source)
+            or self._lapsed.get(source)
+        )
+
+    def _schedule_warning(
+        self, source: str, session: Monitor, delay: float = OUTAGE_DELAY
+    ) -> None:
+        session.down = True
+        if not (session.warned or session.warning or session.outage):
             session.outage = self.manager.hass.loop.call_later(
-                OUTAGE_DELAY, self._warn, source, session
+                delay, self._warn, source, session
             )
 
     def _detection(self, source: str, session: Monitor, paused: bool) -> None:
@@ -1216,17 +1315,68 @@ class Babyphones:
             self._online(source, session)
 
     def _warn(self, source: str, session: Monitor) -> None:
-        if session.warned:
+        """Report the outage unless this is a shutdown, which reports it later."""
+        session.outage = None
+        session.down = True
+        hass = self.manager.hass
+        current = self._current(source)
+        if (
+            session.warned
+            or session.warning
+            or hass.is_stopping
+            or get_runtime_data(hass) is None
+            or (current and current.token != session.token)
+        ):
             return
-        session.warned = True
-        if source in self.sessions or source in self._detached:
+        session.warning = True
+        hass.async_create_task(self._send_warning(source, session))
+
+    async def _send_warning(self, source: str, session: Monitor) -> None:
+        delivered: bool | None = False
+        try:
+            delivered = await self.async_status_push(source, session, "down")
+        finally:
+            session.warning = False
+            self._warning_done(source, session, delivered)
+
+    def _warning_done(
+        self, source: str, session: Monitor, delivered: bool | None
+    ) -> None:
+        """The sender may have returned, ended or registered anew meanwhile."""
+        current = self._current(source)
+        if current and current.token == session.token:
+            current.warning = False
+            session = current
+        if delivered:
+            session.warned = True
+            account = session.sender_account(source)
+            if session.down and (current is None or source in self._lapsed):
+                self._failed[source] = account
+            if current and current.sender_account(source) == account:
+                current.warned = True
+                if current.ready and not current.paused:
+                    self._online(source, current)
+                    return
             self.checkpoint()
-        self.manager.hass.async_create_task(self.async_status_push(source, session, "down"))
+        elif (
+            delivered is False
+            and session.down
+            and not session.outage
+            and not self.manager.hass.is_stopping
+            and session.warning_retry <= WARNING_RETRY_MAX
+        ):
+            session.outage = self.manager.hass.loop.call_later(
+                session.warning_retry, self._warn, source, session
+            )
+            session.warning_retry *= 2
 
     def _online(self, source: str, session: Monitor) -> None:
         if session.outage:
             session.outage.cancel()
             session.outage = None
+        session.down = False
+        session.expires = None
+        session.warning_retry = WARNING_RETRY
         self._failed.pop(source, None)
         if session.warned:
             session.warned = False
@@ -1295,17 +1445,20 @@ class Babyphones:
 
     async def async_status_push(
         self, source: str, session: Monitor, state: str, **values: Any
-    ) -> None:
-        """Serialize warning and all-clear, never send a camera link during loss."""
+    ) -> bool | None:
+        """Serialize warning and all-clear, never send a camera link during loss.
+
+        True once a recipient got it, False if all failed, None without any.
+        """
         opts = session.settings("baby")
         if not opts.get("phones") and not self._phone_choices.get(source):
-            return
+            return None
         hass = self.manager.hass
         async with session.notifications:
             strings = await async_get_translations(
                 hass, hass.config.language, "common", [DOMAIN]
             )
-            await self._deliver(
+            return await self._deliver(
                 source,
                 session,
                 session.targets.intersection(opts["targets"]),
@@ -1492,8 +1645,7 @@ class Babyphones:
         self, connection: ActiveConnection, msg: dict[str, Any]
     ) -> Any:
         """Bind one source to its admin socket, independent of browser IDs."""
-        if self._restoring:
-            await asyncio.shield(self._restoring)
+        await self._ready()
         source = "Server · " + msg["name"]
         data = msg["data"]
         action = data["action"]
@@ -1543,6 +1695,7 @@ class Babyphones:
                 }
                 registered.sleeping = True
                 registered.warned = previous.warned
+                registered.warning = previous.warning
                 registered.notifications = previous.notifications
             if previous and previous.outage:
                 previous.outage.cancel()
@@ -1676,6 +1829,7 @@ class Babyphones:
                 translation_key="station_busy",
                 translation_placeholders={"station_id": source},
             )
+        self._forget_lapsed(source)
         # Only an administrator can grant use of the shared household model.
         session = Monitor(
             token or uuid4().hex,
@@ -1941,7 +2095,17 @@ class Babyphones:
         await asyncio.gather(*(speaker.stop() for speaker in self.speakers.values()))
 
     def stop(self, source: str, expired: bool = False, *, failed: bool = False) -> None:
-        """Revoke grants and close both ends, including pending captures."""
+        """Revoke grants and close both ends, including pending captures.
+
+        Only the sender may continue a session whose reconnect deadline expired.
+        """
+        if expired and self.manager.hass.is_stopping:
+            return
+        if source in self._lapsed:
+            self._forget_lapsed(source)
+            if not failed:
+                self._failed.pop(source, None)
+            self.checkpoint()
         if session := self.sessions.pop(source, None) or self._detached.pop(
             source, None
         ):
@@ -1957,27 +2121,42 @@ class Babyphones:
                 speaker.end()
             if session.unsubscribe:
                 session.unsubscribe()
+                session.unsubscribe = None
             for timer in session.timers.values():
                 timer.cancel()
+            session.timers.clear()
+            session.hits.clear()
             if session.pending:
                 session.pending.cancel()
+                session.pending = None
             # SessionManager also calls stop while unloading a config entry.
             unloading = get_runtime_data(self.manager.hass) is None
             detached = self._detached.get(source) is session
             self.stats.checkpoint(session.usage, pause=True)
             if not detached and session.outage:
                 session.outage.cancel()
+                session.outage = None
+            # It worked before and nobody stopped it, so the sender may return.
+            lapsed = expired and session.sleeping and not unloading
             if not unloading:
                 if expired or failed:
-                    self.stats.record(
-                        session.usage, dt_util.now().date().isoformat(), failures=1
-                    )
-                    self._failed[source] = session.sender_account(source)
+                    if session.expires is None:
+                        self.stats.record(
+                            session.usage, dt_util.now().date().isoformat(), failures=1
+                        )
+                    if lapsed:
+                        session.expires = session.expires or time() + LAPSED_KEEP
+                        self._lapsed[source] = session
+                    if session.warned:
+                        self._failed[source] = session.sender_account(source)
                     self._warn(source, session)
                 elif not detached:
+                    session.down = False
                     self._failed.pop(source, None)
                 self.checkpoint()
             for key in self._targets(session) | {source}:
+                if lapsed and key == source:
+                    continue
                 action = "stop"
                 if detached or (unloading and key != source):
                     action = "offline"
@@ -2013,6 +2192,8 @@ class Babyphones:
         current = self.manager.get_station(station)
         if current and not current.is_remote and current.user_id:
             self._accounts[station] = current.user_id
+        if lapsed := self._lapsed.get(station):
+            lapsed.resuming = False
         session = self.sessions.get(station)
         if session and session.server:
             session = None
@@ -2205,9 +2386,9 @@ class Babyphones:
     ) -> Any:
         """Handle a command from a verified local station."""
         sender, action = msg["station_id"], msg["action"]
-        if self._restoring:
+        if not self._restored.is_set():
             station = self.manager.get_station(sender)
-            await asyncio.shield(self._restoring)
+            await self._ready()
             if self.manager.get_station(sender) is not station:
                 return False
         view = msg.get("view")
@@ -2265,7 +2446,14 @@ class Babyphones:
         source = msg.get("source", sender)
         session = self.sessions.get(source)
         if not session and action == "resume" and source != sender:
-            session = self._detached.get(source)
+            self._prune_lapsed()
+            # A waiting viewer keeps warning and joins once the sender is back.
+            session = self._detached.get(source) or self._lapsed.get(source)
+        lapsed = False
+        if not session and source == sender and action in ("resume", "ready", "stop"):
+            self._prune_lapsed()
+            session = self._lapsed.get(source)
+            lapsed = session is not None
         if not session or session.token != token:
             return False
         if sender == source and session.server:
@@ -2275,6 +2463,10 @@ class Babyphones:
             return False
         elif sender != source and action in ("watch", "resume"):
             return await self._watch(session, source, sender, owner, msg)
+        if lapsed and action != "stop":
+            if msg.get("probe") or (action == "ready" and not session.resuming):
+                return False
+            self._revive(source, session)
         if action == "talk":
             return self._start_talk(session, source, sender)
         if action == "talk_end":
@@ -2409,12 +2601,13 @@ class Babyphones:
                                 paused=session.paused,
                             )
                 return True
-            if action == "ready" and session.pending:
+            if action == "ready" and (session.pending or session.sleeping):
                 if session.sleeping and not session.resuming:
                     return False
                 session.resuming = False
-                session.pending.cancel()
-                session.pending = None
+                if session.pending:
+                    session.pending.cancel()
+                    session.pending = None
                 session.ready = True
                 session.usage.name = self._source_name(source)
                 self.stats.ready(session.usage)
@@ -2647,18 +2840,18 @@ class Babyphones:
         message: str,
         data: dict[str, Any],
         actions: list[dict[str, str]] | None = None,
-    ) -> None:
-        """Isolate providers, including failures before the first await."""
+    ) -> bool:
+        """Isolate providers. True if at least one of them took the message."""
         hass = self.manager.hass
         phones = set(opts.get("phones", []))
 
-        async def send(domain: str, service: str, **payload: Any) -> None:
+        async def send(domain: str, service: str, **payload: Any) -> bool:
             try:
                 async with asyncio.timeout(10):
                     if domain == "echo":
                         await async_announce(hass, opts["echo"], message)
                     elif domain == "mobile_app":
-                        await viewer_push(service)
+                        return await viewer_push(service)
                     else:
                         await hass.services.async_call(
                             domain,
@@ -2668,16 +2861,18 @@ class Babyphones:
                         )
             except Exception as err:  # noqa: BLE001 - providers can echo private data
                 _LOGGER.warning("Baby monitor alert failed (%s)", type(err).__name__)
+                return False
+            return True
 
-        async def viewer_push(owner: str) -> None:
+        async def viewer_push(owner: str) -> bool:
             # A selected device can receive alerts even with its browser closed.
             user = await hass.auth.async_get_user(owner)
             if not user or not user.is_active:
-                return
+                return False
             if (camera := session.options.get("camera")) and not (
                 user.permissions.check_entity(camera, POLICY_READ)
             ):
-                return
+                return False
             if owner not in session.users and not any(
                 session.owners.get(key) == owner
                 and key in session.targets
@@ -2687,7 +2882,8 @@ class Babyphones:
                 )
                 for key in recipients
             ):
-                return
+                return False
+            sent = False
             for service, (_, key) in self._phones(owner).items():
                 if service not in phones and self._selected(
                     source, session, owner, key
@@ -2695,6 +2891,8 @@ class Babyphones:
                     await hass.data["mobile_app"]["notify"].async_send_message(
                         message, target=[key], data=data
                     )
+                    sent = True
+            return sent
 
         # Only service targets can submit training feedback.
         payload = {**data, "actions": actions} if actions else data
@@ -2708,4 +2906,4 @@ class Babyphones:
             send("mobile_app", owner)
             for owner in owners.intersection(self._phone_choices.get(source, {}))
         )
-        await asyncio.gather(*routes)
+        return any(await asyncio.gather(*routes))
