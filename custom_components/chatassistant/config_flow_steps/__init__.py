@@ -14,6 +14,7 @@ from .common import (
 )
 from .messenger import MessengerOptionsMixin
 from .phone import PhoneOptionsMixin
+from .sharing import SharingOptionsMixin
 from .transcription import TranscriptionOptionsMixin
 
 __all__ = [
@@ -22,6 +23,7 @@ __all__ = [
     "CallsOptionsMixin",
     "MessengerOptionsMixin",
     "PhoneOptionsMixin",
+    "SharingOptionsMixin",
     "TranscriptionOptionsMixin",
     "_CardPlacementMixin",
     "_signal_error",

@@ -157,6 +157,7 @@ from .config_flow_steps import (
     CallsOptionsMixin,
     MessengerOptionsMixin,
     PhoneOptionsMixin,
+    SharingOptionsMixin,
     TranscriptionOptionsMixin,
     _CardPlacementMixin,
     _signal_error,
@@ -729,6 +730,7 @@ _MENUS = {
     ],
     "house": [
         "card", "reachability", "screen_share", "babyphone", "family_alerts",
+        "share_entities",
         "cameras",
     ],
     "notifications": ["push", "announce", "read_aloud"],
@@ -804,6 +806,7 @@ class ChatAssistantOptionsFlow(
     CallsOptionsMixin,
     AccessOptionsMixin,
     PhoneOptionsMixin,
+    SharingOptionsMixin,
     AnnounceOptionsMixin,
     TranscriptionOptionsMixin,
     MessengerOptionsMixin,
