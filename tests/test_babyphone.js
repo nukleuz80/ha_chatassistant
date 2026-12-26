@@ -820,7 +820,7 @@ test('sender keeps reporting noise under the screensaver with a receiver request
   Object.assign(monitor.night, { music: true, duck: true, scene: 'moon' });
   const classes = new Set();
   const fields = {
-    p: { after() {} }, '[data-night-minutes]': {},
+    '[data-state]': {}, '[data-night-minutes]': {},
     '[data-sky]': { focus() {}, setAttribute() {}, firstElementChild: { style: {} } },
     '[data-controls]': { hidden: true, querySelector: key => fields[key] },
     '[data-confirmations]': requests,
@@ -840,7 +840,7 @@ test('sender keeps reporting noise under the screensaver with a receiver request
   const { saver, cry, input } = monitor.session;
   const states = () => commands.filter(([action]) => action === 'ready').map(([, data]) => data.paused);
   assert.deepEqual(states(), [true]);
-  assert.match(fields.p.textContent, /Geräuscherkennung pausiert/);
+  assert.match(fields['[data-state]'].textContent, /Geräuscherkennung pausiert/);
   context.state = 'running';
   context.onstatechange();
   assert.deepEqual(states(), [true, false]);
@@ -1313,7 +1313,8 @@ test('simultaneous viewer alerts preserve baby feedback and close with their ses
 function viewerFields() {
   const icon = { setAttribute(key, value) { this[key] = value; } };
   return {
-    select: { replaceChildren() {}, add() {} },
+    '[data-push] select': { replaceChildren() {}, add() {} },
+    '[data-remote]': { querySelector: () => ({}) },
     '.doorbell-media': { dataset: {} },
     '[data-missed]': { hidden: true },
     '[data-sound]': {
@@ -1854,7 +1855,7 @@ test('push is opt-in and its link opens the authorized monitor after explicit cl
   const { create, commands, window } = viewerFixture();
   const monitor = create();
   await monitor.watch('cam', 'live');
-  const select = monitor.session.panel.querySelector('select');
+  const select = monitor.session.panel.querySelector('[data-push] select');
   assert.equal(select.value, '');
   select.value = 'mobile_app_test';
   await select.onchange();

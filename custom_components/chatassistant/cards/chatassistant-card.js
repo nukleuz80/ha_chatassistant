@@ -11955,12 +11955,14 @@ function caBabyRemoteHtml() {
 // The sleep music player of the sender, mirrored on a parent device.
 class CaBabyRemote {
   constructor(panel, send) {
-    const find = key => panel.querySelector(key);
+    // The panel has a sound meter with the same data-level.
+    const root = panel.querySelector('[data-remote]');
+    const find = key => root.querySelector(key);
     Object.assign(this, {
-      send, root: find('[data-remote]'), start: find('[data-play]'), title: find('[data-title]'), left: find('[data-left]'),
+      send, root, start: find('[data-play]'), title: find('[data-title]'), left: find('[data-left]'),
       next: find('[data-next]'), error: find('[data-error]'), level: find('[data-level]'), output: find('output'),
       min: find('[data-min]'), max: find('[data-max]'), sources: find('[data-sources]'),
-      timers: panel.querySelectorAll?.('[data-minutes]') ?? [], motif: find('[data-motif]'),
+      timers: root.querySelectorAll?.('[data-minutes]') ?? [], motif: find('[data-motif]'),
     });
     this.motif.onchange = () => this.command({ command: 'scene', scene: this.motif.value });
     const more = find('[data-more]'), details = find('[data-details]');
@@ -13504,7 +13506,7 @@ class CaBabyphone {
       const samples = new Float32Array(analyser.fftSize);
       const detect = options.detect ?? ['baby'];
       const detector = new CaNoiseDetector({ ...options, ...options.profiles?.baby });
-      const status = d.querySelector('p');
+      const status = d.querySelector('[data-state]');
       const pill = d.querySelector('[data-pill]');
       const resume = d.querySelector('[data-resume]');
       resume.onclick = () => ctx.resume().catch(() => this.error());
@@ -13785,7 +13787,7 @@ class CaBabyphone {
       caPlaybackSession(false);
       this.playbackState(s, true);
     };
-    const phone = d.querySelector('select');
+    const phone = d.querySelector('[data-push] select');
     phone.onchange = async () => {
       phone.disabled = true;
       try {
@@ -14058,7 +14060,7 @@ class CaBabyphone {
     const phones = result.phones || [];
     s.panel.querySelector('[data-push]').hidden = !phones.length;
     if (phones.length) {
-      const select = s.panel.querySelector('select');
+      const select = s.panel.querySelector('[data-push] select');
       select.replaceChildren(new Option(caT('Aus'), ''));
       for (const phone of phones) select.add(new Option(phone.name, phone.service));
       select.value = s.phone = phones.find(p => p.selected)?.service || '';

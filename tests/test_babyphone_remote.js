@@ -254,7 +254,8 @@ function parent() {
   });
   const fields = { '[data-details]': Object.assign(element({}), { hidden: true }) };
   const minutes = [15, 30, 60, 0].map(n => element({ minutes: String(n) }));
-  const panel = { querySelector: key => fields[key] ??= element({}), querySelectorAll: () => minutes };
+  const panel = { querySelector: key => fields[key] ??= element({}) };
+  fields['[data-remote]'] = Object.assign(element({}), { querySelector: panel.querySelector, querySelectorAll: () => minutes });
   let answer = true;
   const remote = new CaBabyRemote(panel, async data => { commands.push(plain(data)); return answer; });
   return { remote, fields, minutes, timers, commands, now, refuse: () => { answer = false; } };
