@@ -18,10 +18,11 @@ import quopri
 import re
 import time
 from typing import Any
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urlparse
 import xml.etree.ElementTree as ET
 
 import aiohttp
+from yarl import URL
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -268,12 +269,12 @@ def _xml_find_hrefs(xml_text: str, local_name: str) -> list[str]:
     return out
 
 
-def _xml_find_addressbooks(xml_text: str, base_url: str) -> list[tuple[str, str]]:
+def _xml_find_addressbooks(xml_text: str, base_url: URL) -> list[tuple[URL, str]]:
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError:
         return []
-    found: list[tuple[str, str]] = []
+    found: list[tuple[URL, str]] = []
     for resp in root.iter():
         if resp.tag.split("}")[-1] != "response":
             continue
@@ -289,7 +290,7 @@ def _xml_find_addressbooks(xml_text: str, base_url: str) -> list[tuple[str, str]
             elif tag == "addressbook":
                 is_ab = True
         if is_ab and href:
-            found.append((urljoin(base_url, href), display[:40]))
+            found.append((base_url.join(URL(href)), display[:40]))
     return found
 
 
@@ -305,26 +306,75 @@ def _xml_extract_card_data(xml_text: str) -> list[str]:
     ]
 
 
+_CARDDAV_REDIRECT_LIMIT = 5
+_CARDDAV_PROVIDERS = ("icloud.com",)
+
+
+def _check_carddav_target(origin: URL, target: URL) -> None:
+    """Check the exact URL aiohttp will receive, always against the initial login."""
+    host = target.raw_host
+    if (
+        not host
+        or target.scheme not in ("http", "https")
+        or target.raw_user is not None
+        or target.raw_password is not None
+        or not target.port
+    ):
+        raise ValueError("invalid_carddav_url")
+    if (
+        target.scheme == origin.scheme
+        and host == origin.raw_host
+        and target.port == origin.port
+    ):
+        return
+    # iCloud assigns the account to a different HTTPS host during discovery.
+    if target.scheme == origin.scheme == "https" and target.port == origin.port == 443:
+        for domain in _CARDDAV_PROVIDERS:
+            if all(
+                name == domain or name.endswith("." + domain)
+                for name in (origin.raw_host or "", host)
+            ):
+                return
+    raise ValueError("invalid_carddav_url")
+
+
 async def async_read_carddav(hass: HomeAssistant, login: CardDavLogin) -> list[Contact]:
     """Read vCard contacts from a CardDAV endpoint (iCloud, Nextcloud, Google, etc.)."""
-    parsed = urlparse(login.url)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        raise ValueError("invalid_carddav_url")
-
+    origin = URL(login.url)
     session = async_get_clientsession(hass)
     auth = aiohttp.BasicAuth(login.user, login.password) if login.user else None
     timeout = aiohttp.ClientTimeout(total=20)
     xml_headers = {"Content-Type": "application/xml; charset=utf-8"}
 
-    async def req(method: str, url: str, body: str | None = None, depth: str = "0") -> tuple[int, str]:
+    async def req(
+        method: str, url: URL, body: str | None = None, depth: str = "0"
+    ) -> tuple[int, str, URL]:
         headers = {**xml_headers, "Depth": depth} if body is not None else {}
-        async with session.request(method, url, data=body, headers=headers, auth=auth, timeout=timeout) as resp:
-            if resp.status in (401, 403):
-                raise PermissionError(f"HTTP {resp.status}")
-            return resp.status, await resp.text(errors="replace")
+        for _ in range(_CARDDAV_REDIRECT_LIMIT + 1):
+            _check_carddav_target(origin, url)
+            async with session.request(
+                method,
+                url,
+                data=body,
+                headers=headers,
+                auth=auth,
+                timeout=timeout,
+                allow_redirects=False,
+            ) as resp:
+                if resp.status in (401, 403):
+                    raise PermissionError(f"HTTP {resp.status}")
+                if resp.status in (301, 302, 303, 307, 308):
+                    if location := resp.headers.get("Location"):
+                        url = url.join(URL(location))
+                        continue
+                    raise ConnectionError("Missing CardDAV redirect location")
+                return resp.status, await resp.text(errors="replace"), url
+        raise ConnectionError("Too many CardDAV redirects")
 
-    async def fetch_collection(col_url: str, name: str) -> list[Contact]:
-        status, text = await req("REPORT", col_url, _REPORT_ADDRESSBOOK, depth="1")
+    async def fetch_collection(col_url: URL, name: str) -> list[Contact]:
+        status, text, col_url = await req(
+            "REPORT", col_url, _REPORT_ADDRESSBOOK, depth="1"
+        )
         if 200 <= status < 300:
             cards = _xml_extract_card_data(text)
             if cards:
@@ -337,7 +387,9 @@ async def async_read_carddav(hass: HomeAssistant, login: CardDavLogin) -> list[C
         # Direct .vcf or PROPFIND listing fallback
         if 200 <= status < 300 and "BEGIN:VCARD" in text.upper():
             return parse_vcards(text, name)
-        st2, pf_text = await req("PROPFIND", col_url, _PROPFIND_BOOKS, depth="1")
+        st2, pf_text, col_url = await req(
+            "PROPFIND", col_url, _PROPFIND_BOOKS, depth="1"
+        )
         if st2 >= 400:
             return []
         try:
@@ -345,13 +397,13 @@ async def async_read_carddav(hass: HomeAssistant, login: CardDavLogin) -> list[C
         except ET.ParseError:
             return []
         vcf_urls = [
-            urljoin(col_url, el.text.strip())
+            col_url.join(URL(el.text.strip()))
             for el in root.iter()
             if el.tag.split("}")[-1] == "href" and el.text and el.text.strip().lower().endswith(".vcf")
         ]
         out = []
         for vcf_url in vcf_urls[:500]:
-            vst, vtext = await req("GET", vcf_url)
+            vst, vtext, _ = await req("GET", vcf_url)
             if 200 <= vst < 300:
                 out.extend(parse_vcards(vtext, name))
                 if len(out) >= MAX_CONTACTS:
@@ -359,26 +411,26 @@ async def async_read_carddav(hass: HomeAssistant, login: CardDavLogin) -> list[C
         return out
 
     # Try direct collection REPORT first (Nextcloud / direct addressbook URL)
-    direct = await fetch_collection(login.url, "CardDAV")
+    direct = await fetch_collection(origin, "CardDAV")
     if direct:
         return direct
 
     # Standard CardDAV discovery: principal -> addressbook-home-set -> addressbooks
-    target = login.url
-    st_p, txt_p = await req("PROPFIND", target, _PROPFIND_PRINCIPAL, depth="0")
+    st_p, txt_p, target = await req("PROPFIND", origin, _PROPFIND_PRINCIPAL)
     if 200 <= st_p < 300:
         principals = _xml_find_hrefs(txt_p, "current-user-principal")
         if principals:
-            target = urljoin(target, principals[0])
+            target = target.join(URL(principals[0]))
 
-    st_h, txt_h = await req("PROPFIND", target, _PROPFIND_HOME, depth="0")
-    home_url = target
+    st_h, txt_h, home_url = await req("PROPFIND", target, _PROPFIND_HOME)
     if 200 <= st_h < 300:
         homes = _xml_find_hrefs(txt_h, "addressbook-home-set")
         if homes:
-            home_url = urljoin(target, homes[0])
+            home_url = home_url.join(URL(homes[0]))
 
-    st_b, txt_b = await req("PROPFIND", home_url, _PROPFIND_BOOKS, depth="1")
+    st_b, txt_b, home_url = await req(
+        "PROPFIND", home_url, _PROPFIND_BOOKS, depth="1"
+    )
     if st_b >= 400:
         raise ConnectionError(f"HTTP {st_b}")
 
