@@ -118,6 +118,20 @@ Ein Tipp auf **`⋯`** klappt eine zweite Zeile darüber auf (bleibt offen, bis 
 * **Schnappschuss (`📸`):** Manuellen Besucher-Schnappschuss speichern.
 * **Freund einladen (`👤+`):** In einer Hauskonferenz einen Home-Assistant-Freund als Gast einladen.
 
+### Chat-Schlüssel sichern und übertragen
+
+Jedes Gerät hat einen eigenen privaten Chat-Schlüssel, der nur in seinem Browser liegt. Bei strikter Verschlüsselung kann ein neues Handy oder ein Browser mit gelöschten Daten den bisherigen Verlauf deshalb nicht lesen, auch nicht mit einem Home-Assistant-Backup. Eine Sicherung des Schlüssels löst das.
+
+**Sichern:** Öffne auf dem bisherigen Gerät **Einstellungen → Datenschutz → Schlüssel sichern**. Vergib ein Passwort mit mindestens 12 Zeichen und speichere die Datei.
+
+**Einlesen:** Öffne auf dem neuen Gerät **Einstellungen → Datenschutz → Sicherung einlesen**, wähle die Datei und gib das Passwort ein. Öffne danach den Chat.
+
+> **Wichtig:** Vergisst du das Passwort, ist die Sicherung wertlos. Niemand kann es zurücksetzen. Wer Datei und Passwort hat, kann deine verschlüsselten Chats lesen. Bewahre beides getrennt auf.
+
+* Die Datei enthält nur Schlüssel, keine Nachrichten. Der Verlauf kommt weiter von deinem Home Assistant. Melde dich dort mit demselben Benutzer an.
+* Das neue Gerät behält für neue Nachrichten seinen eigenen Schlüssel. Der eingelesene dient nur zum Lesen.
+* Eine Sicherung hilft nur, solange du sie vor dem Verlust des Geräts erstellt hast.
+
 ### Bildschirm teilen
 
 Tippe in einem laufenden Videoanruf oder einer Hauskonferenz in der Anrufleiste auf **Bildschirm teilen** (Monitor mit Pfeil). Wähle im Browser einen Bildschirm, ein Fenster oder einen Tab. Das geteilte Bild ersetzt dein Kamerabild, dein Mikrofon läuft wie eingestellt weiter. Zum Beenden nutze denselben Knopf oder die Schaltfläche des Browsers. Das Kamerabild kehrt zurück, sofern es eingeschaltet war.

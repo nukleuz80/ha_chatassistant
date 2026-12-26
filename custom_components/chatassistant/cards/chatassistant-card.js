@@ -861,6 +861,10 @@ const CA_UI_CSS = `
   .ca-dialog:has(.ca-upload-meter) .ca-dialog-actions button { min-height: 44px; }
   .ca-dialog:has(.ca-dialog-img) { width: min(100%, 720px); }
   .ca-dialog-img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 8px; object-fit: contain; }
+  .ca-key-form { display: grid; gap: 10px; margin: 4px 0 8px; }
+  .ca-key-form label { display: grid; gap: 4px; font-size: .9rem; }
+  .ca-key-form p { margin: 0; font-size: .85rem; }
+  .ca-dialog .ca-key-error { color: var(--primary-text-color); font-weight: 600; min-height: 1.3em; }
   .ca-dialog-pre { margin: 0; max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-word;
     font-size: var(--ca-fs-sm); line-height: 1.45; font-family: inherit; padding: 12px; border-radius: var(--ca-r-sm);
     background: var(--ca-surface-1); border: 1px solid var(--ca-border); }
@@ -1082,7 +1086,54 @@ class CaChatE2ee {
     return { ...this._publicJwk };
   }
 
-  async _sharedKey(publicJwk) {
+  /** Own key first, then imported keys of former devices this was sent to. */
+  async _readerKeys(recipients, recipientId) {
+    await this.ensureKeys();
+    const found = [];
+    if (recipients?.[recipientId]) found.push({ wrapped: recipients[recipientId], privateKey: this._privateKey });
+    for (const { id, jwk } of this.formerKeys()) {
+      if (recipients?.[id]) found.push({ wrapped: recipients[id], privateKey: await caImportChatKey(jwk) });
+    }
+    return found;
+  }
+
+  /** Keys from a backup. They only read, new messages use the device's own key. */
+  formerKeys() {
+    try {
+      const list = JSON.parse(safeGetStorage(`chatassistant_e2ee_former_${this._stationId}`, '[]'));
+      return Array.isArray(list) ? list.filter((item) => item?.id && item.jwk) : [];
+    } catch (_err) {
+      return [];
+    }
+  }
+
+  async exportKeys(password) {
+    await this.ensureKeys();
+    const own = JSON.parse(safeGetStorage(`chatassistant_e2ee_${this._stationId}`, 'null'));
+    // Without browser storage there is no key that could be saved.
+    if (!own?.d) throw new CaKeyBackupError('empty');
+    return caSealKeyBackup([{ id: this._stationId, jwk: own }, ...this.formerKeys()], password);
+  }
+
+  /** Returns how many keys were new on this device. */
+  async importKeys(text, password) {
+    const keys = await caOpenKeyBackup(text, password);
+    const own = await this.publicKey();
+    const former = this.formerKeys();
+    const known = [{ id: this._stationId, jwk: own }, ...former];
+    const fresh = keys.filter((key) => !known.some((item) => (
+      item.id === key.id && item.jwk.x === key.jwk.x && item.jwk.y === key.jwk.y
+    )));
+    if (!fresh.length) return 0;
+    if (former.length + fresh.length > CA_KEY_BACKUP.maxKeys) throw new CaKeyBackupError('full');
+    const storageKey = `chatassistant_e2ee_former_${this._stationId}`;
+    const value = JSON.stringify([...fresh, ...former]);
+    safeSetStorage(storageKey, value);
+    if (safeGetStorage(storageKey, '') !== value) throw new CaKeyBackupError('storage');
+    return fresh.length;
+  }
+
+  async _sharedKey(publicJwk, privateKey = null) {
     await this.ensureKeys();
     const publicKey = await crypto.subtle.importKey(
       'jwk',
@@ -1093,7 +1144,7 @@ class CaChatE2ee {
     );
     return crypto.subtle.deriveKey(
       { name: 'ECDH', public: publicKey },
-      this._privateKey,
+      privateKey || this._privateKey,
       { name: 'AES-GCM', length: 256 },
       false,
       ['encrypt', 'decrypt']
@@ -1152,8 +1203,8 @@ class CaChatE2ee {
     if (!envelope || envelope.version !== 1 || envelope.algorithm !== 'ECDH-P256+A256GCM') {
       throw new Error(caT('Unbekanntes verschlüsseltes Chatformat.'));
     }
-    const wrapped = envelope.recipients && envelope.recipients[String(recipientId)];
-    if (!wrapped) throw new Error(caT('Diese Nachricht ist nicht für diese Station verschlüsselt.'));
+    const keys = await this._readerKeys(envelope.recipients, String(recipientId));
+    if (!keys.length) throw new Error(caT('Diese Nachricht ist nicht für diese Station verschlüsselt.'));
     const senderPublic = envelope.sender_public;
     if (
       expectedSenderPublic
@@ -1161,15 +1212,22 @@ class CaChatE2ee {
     ) {
       throw new Error(caT('Schlüssel der Gegenstelle hat sich unerwartet geändert.'));
     }
-    const shared = await this._sharedKey(senderPublic);
-    const rawKey = await crypto.subtle.decrypt(
-      {
-        name: 'AES-GCM',
-        iv: Uint8Array.from(atob(wrapped.iv), (c) => c.charCodeAt(0)),
-      },
-      shared,
-      Uint8Array.from(atob(wrapped.key), (c) => c.charCodeAt(0))
-    );
+    let rawKey;
+    for (const [index, { wrapped, privateKey }] of keys.entries()) {
+      try {
+        rawKey = await crypto.subtle.decrypt(
+          {
+            name: 'AES-GCM',
+            iv: Uint8Array.from(atob(wrapped.iv), (c) => c.charCodeAt(0)),
+          },
+          await this._sharedKey(senderPublic, privateKey),
+          Uint8Array.from(atob(wrapped.key), (c) => c.charCodeAt(0))
+        );
+        break;
+      } catch (err) {
+        if (index === keys.length - 1) throw err;
+      }
+    }
     const contentKey = await crypto.subtle.importKey(
       'raw', rawKey, { name: 'AES-GCM' }, false, ['decrypt']
     );
@@ -1189,6 +1247,127 @@ class CaChatE2ee {
     );
     return new Blob([plain]);
   }
+}
+
+// ---- password protected backup of the chat keys ------------------------
+// Web Crypto offers PBKDF2 only, no Argon2 or scrypt. OWASP asks for at
+// least 600,000 rounds with SHA-256; a file may not ask for fewer.
+const CA_KEY_BACKUP = {
+  format: 'chatassistant-chat-key', version: 1, iterations: 1000000,
+  minIterations: 600000, maxIterations: 10000000, minPassword: 12, maxKeys: 20, maxBytes: 100000,
+};
+
+/** reason: password | damaged | unsupported | empty | full | storage */
+class CaKeyBackupError extends Error {
+  constructor(reason) {
+    super(`Key backup: ${reason}`);
+    this.reason = reason;
+  }
+}
+
+function caImportChatKey({ x, y, d }) {
+  return crypto.subtle.importKey(
+    'jwk', { kty: 'EC', crv: 'P-256', x, y, d }, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey', 'deriveBits']
+  );
+}
+
+/** Only complete key pairs whose public part belongs to the private one. */
+async function caCheckChatKey(item) {
+  const { id, jwk } = item || {};
+  const valid = typeof id === 'string' && id.length > 0 && id.length <= 64 && jwk?.kty === 'EC' && jwk.crv === 'P-256'
+    && ['x', 'y', 'd'].every((part) => /^[A-Za-z0-9_-]{43}$/.test(jwk[part]));
+  if (!valid) throw new CaKeyBackupError('damaged');
+  try {
+    const curve = { name: 'ECDH', namedCurve: 'P-256' };
+    const probe = await crypto.subtle.generateKey(curve, false, ['deriveBits']);
+    const publicKey = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }, curve, false, []);
+    const [one, two] = await Promise.all([
+      crypto.subtle.deriveBits({ name: 'ECDH', public: probe.publicKey }, await caImportChatKey(jwk), 256),
+      crypto.subtle.deriveBits({ name: 'ECDH', public: publicKey }, probe.privateKey, 256),
+    ]);
+    if (caBytesToBase64(new Uint8Array(one)) !== caBytesToBase64(new Uint8Array(two))) throw new Error('mismatch');
+  } catch (_err) {
+    throw new CaKeyBackupError('damaged');
+  }
+  return { id, jwk: { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y, d: jwk.d } };
+}
+
+async function caBackupCipher(password, file, usage) {
+  const bytes = (value) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+  const material = await crypto.subtle.importKey(
+    'raw', new TextEncoder().encode(password.normalize('NFC')), 'PBKDF2', false, ['deriveKey']
+  );
+  const key = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: bytes(file.salt), iterations: file.iterations },
+    material, { name: 'AES-GCM', length: 256 }, false, [usage]
+  );
+  // The settings are authenticated too, so nobody can change them unnoticed.
+  const header = JSON.stringify([file.format, file.version, file.kdf, file.cipher, file.iterations, file.salt, file.iv]);
+  return [{ name: 'AES-GCM', iv: bytes(file.iv), additionalData: new TextEncoder().encode(header) }, key];
+}
+
+/** Tells a damaged file from a wrong password; no secret goes in. */
+async function caBackupChecksum({ checksum: _checksum, ...file }) {
+  const text = JSON.stringify(Object.entries(file).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return caBytesToBase64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))));
+}
+
+async function caSealKeyBackup(keys, password) {
+  const file = {
+    format: CA_KEY_BACKUP.format,
+    version: CA_KEY_BACKUP.version,
+    kdf: 'PBKDF2-SHA-256',
+    cipher: 'AES-256-GCM',
+    iterations: CA_KEY_BACKUP.iterations,
+    salt: caBytesToBase64(crypto.getRandomValues(new Uint8Array(16))),
+    iv: caBytesToBase64(crypto.getRandomValues(new Uint8Array(12))),
+  };
+  const [algorithm, key] = await caBackupCipher(password, file, 'encrypt');
+  file.data = caBytesToBase64(new Uint8Array(await crypto.subtle.encrypt(
+    algorithm, key, new TextEncoder().encode(JSON.stringify({ keys }))
+  )));
+  file.checksum = await caBackupChecksum(file);
+  return JSON.stringify(file, null, 2);
+}
+
+/** Everything that can be checked before the password is needed. */
+async function caReadKeyBackup(text) {
+  let file;
+  try {
+    file = JSON.parse(text);
+  } catch (_err) {
+    throw new CaKeyBackupError('damaged');
+  }
+  if (file?.format !== CA_KEY_BACKUP.format) throw new CaKeyBackupError('damaged');
+  if (file.version !== CA_KEY_BACKUP.version || file.kdf !== 'PBKDF2-SHA-256' || file.cipher !== 'AES-256-GCM') {
+    throw new CaKeyBackupError('unsupported');
+  }
+  const base64 = (value, length) => typeof value === 'string' && value.length === length && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
+  if (!Number.isInteger(file.iterations) || file.iterations < CA_KEY_BACKUP.minIterations || file.iterations > CA_KEY_BACKUP.maxIterations
+    || !base64(file.salt, 24) || !base64(file.iv, 16) || !base64(file.data, file.data?.length)
+    || file.checksum !== await caBackupChecksum(file)) {
+    throw new CaKeyBackupError('damaged');
+  }
+  return file;
+}
+
+async function caOpenKeyBackup(text, password) {
+  const file = await caReadKeyBackup(text);
+  let plain;
+  try {
+    const [algorithm, key] = await caBackupCipher(password, file, 'decrypt');
+    plain = await crypto.subtle.decrypt(algorithm, key, Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0)));
+  } catch (_err) {
+    throw new CaKeyBackupError('password');
+  }
+  let keys;
+  try {
+    ({ keys } = JSON.parse(new TextDecoder().decode(plain)));
+  } catch (_err) {
+    throw new CaKeyBackupError('damaged');
+  }
+  if (!Array.isArray(keys) || !keys.length || keys.length > CA_KEY_BACKUP.maxKeys) throw new CaKeyBackupError('damaged');
+  return Promise.all(keys.map(caCheckChatKey));
 }
 
 /** Media a room partner sent: only playable types, sane size, base64 data. */
@@ -1318,7 +1497,7 @@ function caKeywordsHint() {
  */
 function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelText = caT('Abbrechen'),
   danger = false, focusCancel = false, input = null, options = null, choices = null,
-  pre = null, image = null, upload = null, wikiPage = null, content = null, onConfirm = null } = {}) {
+  pre = null, image = null, upload = null, wikiPage = null, content = null, onConfirm = null, check = null } = {}) {
   return new Promise((resolve) => {
     if (root && root.host && typeof root.host._uiRoot === 'function') {
       root = root.host._uiRoot() || root;
@@ -1402,7 +1581,16 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
       field.addEventListener('input', validate);
       validate();
     }
-    const finish = (ok) => {
+    let checking = false;
+    const finish = async (ok) => {
+      if (ok && check) { // stays open until the check agrees
+        if (checking) return;
+        checking = confirm.disabled = true;
+        const passed = await check();
+        checking = confirm.disabled = false;
+        if (!passed) (content?.querySelector('[data-autofocus]') || confirm).focus();
+        if (!passed || !back.isConnected) return;
+      }
       back.remove();
       if (!ok) resolve(input || options || choices ? null : false);
       else if (choices) resolve(selected);
@@ -1437,7 +1625,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
       }
     });
     root.appendChild(back);
-    const initialFocus = content?.querySelector('button:enabled')
+    const initialFocus = content?.querySelector('[data-autofocus], button:enabled')
       || (focusCancel && back.querySelector('[data-act="cancel"]'));
     (initialFocus || (input || choices ? field : options ? back.querySelector('.ca-dialog') : confirm)).focus();
   });
@@ -18579,6 +18767,7 @@ class ChatAssistantCard extends HTMLElement {
       if (!this._directChatLoaded) this._directChatLoaded = new Set();
       this._directChatLoaded.add(key);
       const restored = [];
+      let locked = 0;
       for (const item of (res.messages || [])) {
         if (!item || typeof item !== 'object') continue;
         if (item.encrypted) {
@@ -18604,7 +18793,7 @@ class ChatAssistantCard extends HTMLElement {
               contentKey: opened.contentKey,
             });
           } catch (_err) {
-            /* encrypted for another device key */
+            locked += 1; // encrypted for another device key
           }
         } else {
           restored.push({
@@ -18626,6 +18815,10 @@ class ChatAssistantCard extends HTMLElement {
         }
       }
       const changed = this._chat.restoreMessages(key, restored, res.pin || null);
+      if (locked && !this._chatCrypto?.lockedHintShown) {
+        this._chatCrypto.lockedHintShown = true;
+        caToast(this.shadowRoot, caT('Ältere Nachrichten sind mit einem anderen Schlüssel verschlüsselt. Eine Sicherung liest du unter Einstellungen → Datenschutz ein.'), 'info', 8000);
+      }
       if (changed || this._directChat && this._directChat.id === key) {
         this._updateView();
         this._updateChatList();
@@ -18633,6 +18826,123 @@ class ChatAssistantCard extends HTMLElement {
     } catch (err) {
       console.warn('[ChatAssistant] Direct chat history load failed:', err);
     }
+  }
+
+  _bindKeyBackup() {
+    const root = this.shadowRoot;
+    const exportBtn = root.getElementById('btnKeyExport');
+    if (exportBtn) exportBtn.onclick = () => this._exportChatKey();
+    const file = root.getElementById('keyBackupFile');
+    const importBtn = root.getElementById('btnKeyImport');
+    if (!file || !importBtn) return;
+    importBtn.onclick = () => file.click();
+    file.onchange = () => {
+      const [picked] = file.files;
+      file.value = '';
+      if (picked) this._importChatKey(picked);
+    };
+  }
+
+  /** Password fields with their own error line; nothing of it is stored. */
+  _passwordForm(labels, hint = '') {
+    const content = document.createElement('div');
+    content.className = 'ca-key-form';
+    content.innerHTML = `${labels.map((label, index) => `<label>${label}
+      <input type="password" autocomplete="${labels.length > 1 ? 'new-password' : 'off'}" ${index ? '' : ' data-autofocus'} maxlength="200"></label>`).join('')}
+      ${hint ? `<p>${hint}</p>` : ''}
+      <p class="ca-key-error" role="alert"></p>`;
+    return {
+      content,
+      values: () => [...content.querySelectorAll('input')].map((input) => input.value),
+      say: (text) => { content.querySelector('.ca-key-error').textContent = text; },
+    };
+  }
+
+  _keyBackupText(err) {
+    return {
+      password: caT('Das Passwort passt nicht zu dieser Datei.'),
+      damaged: caT('Die Datei ist beschädigt oder keine Schlüssel-Sicherung.'),
+      unsupported: caT('Die Datei stammt aus einer neueren Version. Aktualisiere ChatAssistant.'),
+      empty: caT('Dieser Browser hat keinen Schlüssel gespeichert.'),
+      full: caT('Auf diesem Gerät sind schon zu viele Schlüssel eingelesen.'),
+      storage: caT('Der Browser konnte den Schlüssel nicht speichern.'),
+    }[err?.reason] || caT('Das hat nicht geklappt. Verschlüsselung braucht HTTPS und einen aktuellen Browser.');
+  }
+
+  async _exportChatKey() {
+    if (!this._chatCrypto) return;
+    const form = this._passwordForm(
+      [caT('Passwort (mindestens {0} Zeichen)', CA_KEY_BACKUP.minPassword), caT('Passwort wiederholen')],
+      `<b>${caT('Vergisst du das Passwort, ist die Sicherung wertlos. Niemand kann es zurücksetzen.')}</b>
+       ${caT('Wer Datei und Passwort hat, kann deine verschlüsselten Chats lesen. Bewahre beides getrennt auf.')}`
+    );
+    let text;
+    const ok = await caDialog(this.shadowRoot, {
+      title: caT('Chat-Schlüssel sichern'),
+      message: caT('Die Datei enthält den privaten Schlüssel dieses Geräts, geschützt mit deinem Passwort. Nachrichten sind nicht dabei.'),
+      content: form.content,
+      confirmText: caT('Datei speichern'),
+      check: async () => {
+        const [password, again] = form.values();
+        if (password.length < CA_KEY_BACKUP.minPassword) {
+          form.say(caT('Das Passwort braucht mindestens {0} Zeichen.', CA_KEY_BACKUP.minPassword));
+          return false;
+        }
+        if (password !== again) {
+          form.say(caT('Die Passwörter sind verschieden.'));
+          return false;
+        }
+        form.say(caT('Einen Moment …'));
+        try {
+          text = await this._chatCrypto.exportKeys(password);
+          return true;
+        } catch (err) {
+          form.say(this._keyBackupText(err));
+          return false;
+        }
+      },
+    });
+    if (!ok || !text) return;
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    caDownload(url, `chatassistant-schluessel-${new Date().toISOString().slice(0, 10)}.json`);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    caToast(this.shadowRoot, caT('Sicherung erstellt. Prüfe, ob die Datei bei deinen Downloads liegt.'), 'success', 6000);
+  }
+
+  async _importChatKey(file) {
+    if (!this._chatCrypto) return;
+    let text;
+    try {
+      if (file.size > CA_KEY_BACKUP.maxBytes) throw new CaKeyBackupError('damaged');
+      text = await file.text();
+      await caReadKeyBackup(text);
+    } catch (err) {
+      caToast(this.shadowRoot, this._keyBackupText(err), 'error', 6000);
+      return;
+    }
+    const form = this._passwordForm([caT('Passwort der Sicherung')]);
+    let added = 0;
+    const ok = await caDialog(this.shadowRoot, {
+      title: caT('Sicherung einlesen'),
+      message: caT('Danach kann dieses Gerät die Chats lesen, die für das frühere Gerät verschlüsselt wurden. Neue Nachrichten nutzen weiter den eigenen Schlüssel dieses Geräts.'),
+      content: form.content,
+      confirmText: caT('Einlesen'),
+      check: async () => {
+        form.say(caT('Einen Moment …'));
+        try {
+          added = await this._chatCrypto.importKeys(text, form.values()[0]);
+          return true;
+        } catch (err) {
+          form.say(this._keyBackupText(err));
+          return false;
+        }
+      },
+    });
+    if (!ok) return;
+    this._directChatLoaded?.clear(); // read the stored history again
+    caToast(this.shadowRoot, added
+      ? caT('Schlüssel eingelesen. Öffne den Chat, um ältere Nachrichten zu sehen.')
+      : caT('Dieser Schlüssel ist auf dem Gerät schon vorhanden.'), added ? 'success' : 'info', 6000);
   }
 
   async _toggleDirectChatE2ee() {
@@ -18659,7 +18969,7 @@ class ChatAssistantCard extends HTMLElement {
     }
     const ok = await caDialog(this.shadowRoot, {
       title: caT('Strikte E2EE-Verschlüsselung anfragen?'),
-      message: caT('Nach Zustimmung beider Seiten speichert Home Assistant nur noch Browser-verschlüsselte Nachrichten (für HA selbst nicht lesbar).'),
+      message: caT('Nach Zustimmung beider Seiten speichert Home Assistant nur noch Browser-verschlüsselte Nachrichten (für HA selbst nicht lesbar). Sichere danach deinen Chat-Schlüssel unter Einstellungen → Datenschutz, sonst ist der Verlauf auf einem neuen Gerät nicht lesbar.'),
       confirmText: caT('Anfragen'),
     });
     if (!ok) return;
@@ -25418,6 +25728,20 @@ class ChatAssistantCard extends HTMLElement {
             <div class="ca-set-text"><div>${caT('Einstellungen der Integration')}</div><small>${caT('Für alle Geräte: Messenger, Festnetz, Türklingel, KI, Fernverbindung')}</small></div>
             <button class="chip-btn" id="btnOpenIntegration">${caT('Öffnen')}</button>
           </div>` : ''}
+      </div>
+      <div class="ca-section-title"><span>${caT('Chat-Schlüssel')}</span></div>
+      <div class="ca-set-group">
+        <div class="ca-set-row">
+          <ha-icon icon="mdi:key-arrow-right"></ha-icon>
+          <div class="ca-set-text"><div>${caT('Schlüssel sichern')}</div><small>${caT('Damit streng verschlüsselte Chats auf einem neuen Gerät lesbar bleiben')}</small></div>
+          <button type="button" class="chip-btn" id="btnKeyExport">${caT('Sichern')}</button>
+        </div>
+        <div class="ca-set-row">
+          <ha-icon icon="mdi:key-plus"></ha-icon>
+          <div class="ca-set-text"><div>${caT('Sicherung einlesen')}</div><small>${caT('Schlüsseldatei eines früheren Geräts öffnen')}</small></div>
+          <button type="button" class="chip-btn" id="btnKeyImport">${caT('Einlesen')}</button>
+          <input type="file" id="keyBackupFile" accept=".json,application/json" hidden>
+        </div>
       </div>`)}
       ${panel('help', `
       <div class="ca-set-group">
@@ -27047,6 +27371,7 @@ class ChatAssistantCard extends HTMLElement {
         };
       }
 
+      this._bindKeyBackup();
       const btnOpenPrivacy = this.shadowRoot.getElementById('btnOpenPrivacyModal');
       if (btnOpenPrivacy) {
         btnOpenPrivacy.onclick = () => {
@@ -37400,8 +37725,37 @@ function caEnTexts() {
     'Neue Nachrichten werden dann wieder normal über Home Assistant gespeichert.': 'New messages will then be stored normally via Home Assistant again.',
     'Beenden': 'End',
     'Strikte Verschlüsselung beendet.': 'Strict encryption ended.',
+    'Chat-Schlüssel': 'Chat key',
+    'Schlüssel sichern': 'Back up key',
+    'Damit streng verschlüsselte Chats auf einem neuen Gerät lesbar bleiben': 'So strictly encrypted chats stay readable on a new device',
+    'Sichern': 'Back up',
+    'Sicherung einlesen': 'Import backup',
+    'Schlüsseldatei eines früheren Geräts öffnen': 'Open the key file of a former device',
+    'Einlesen': 'Import',
+    'Das Passwort passt nicht zu dieser Datei.': 'The password does not match this file.',
+    'Die Datei ist beschädigt oder keine Schlüssel-Sicherung.': 'The file is damaged or not a key backup.',
+    'Die Datei stammt aus einer neueren Version. Aktualisiere ChatAssistant.': 'The file comes from a newer version. Update ChatAssistant.',
+    'Dieser Browser hat keinen Schlüssel gespeichert.': 'This browser has no stored key.',
+    'Auf diesem Gerät sind schon zu viele Schlüssel eingelesen.': 'Too many keys have already been imported on this device.',
+    'Der Browser konnte den Schlüssel nicht speichern.': 'The browser could not store the key.',
+    'Das hat nicht geklappt. Verschlüsselung braucht HTTPS und einen aktuellen Browser.': 'That did not work. Encryption needs HTTPS and an up-to-date browser.',
+    'Passwort (mindestens {0} Zeichen)': 'Password (at least {0} characters)',
+    'Passwort wiederholen': 'Repeat password',
+    'Vergisst du das Passwort, ist die Sicherung wertlos. Niemand kann es zurücksetzen.': 'If you forget the password, the backup is useless. Nobody can reset it.',
+    'Wer Datei und Passwort hat, kann deine verschlüsselten Chats lesen. Bewahre beides getrennt auf.': 'Anyone with the file and the password can read your encrypted chats. Keep them in separate places.',
+    'Chat-Schlüssel sichern': 'Back up chat key',
+    'Die Datei enthält den privaten Schlüssel dieses Geräts, geschützt mit deinem Passwort. Nachrichten sind nicht dabei.': "The file contains this device's private key, protected with your password. It does not contain messages.",
+    'Datei speichern': 'Save file',
+    'Das Passwort braucht mindestens {0} Zeichen.': 'The password needs at least {0} characters.',
+    'Die Passwörter sind verschieden.': 'The passwords are different.',
+    'Sicherung erstellt. Prüfe, ob die Datei bei deinen Downloads liegt.': 'Backup created. Check that the file is in your downloads.',
+    'Passwort der Sicherung': 'Password of the backup',
+    'Danach kann dieses Gerät die Chats lesen, die für das frühere Gerät verschlüsselt wurden. Neue Nachrichten nutzen weiter den eigenen Schlüssel dieses Geräts.': "This device can then read the chats that were encrypted for the former device. New messages still use this device's own key.",
+    'Schlüssel eingelesen. Öffne den Chat, um ältere Nachrichten zu sehen.': 'Key imported. Open the chat to see older messages.',
+    'Dieser Schlüssel ist auf dem Gerät schon vorhanden.': 'This key is already on the device.',
+    'Ältere Nachrichten sind mit einem anderen Schlüssel verschlüsselt. Eine Sicherung liest du unter Einstellungen → Datenschutz ein.': 'Older messages are encrypted with a different key. You can import a backup under Settings → Privacy.',
     'Strikte E2EE-Verschlüsselung anfragen?': 'Request strict end-to-end encryption?',
-    'Nach Zustimmung beider Seiten speichert Home Assistant nur noch Browser-verschlüsselte Nachrichten (für HA selbst nicht lesbar).': 'Once both sides consent, Home Assistant only stores browser-encrypted messages (unreadable to HA itself).',
+    'Nach Zustimmung beider Seiten speichert Home Assistant nur noch Browser-verschlüsselte Nachrichten (für HA selbst nicht lesbar). Sichere danach deinen Chat-Schlüssel unter Einstellungen → Datenschutz, sonst ist der Verlauf auf einem neuen Gerät nicht lesbar.': 'Once both sides consent, Home Assistant only stores browser-encrypted messages (unreadable to HA itself). Afterwards, back up your chat key under Settings → Privacy, otherwise a new device cannot read the history.',
     'Anfragen': 'Request',
     'Anfrage zur strikten Verschlüsselung gesendet – wird erst nach Zustimmung aktiv.': 'Strict encryption request sent – activates only after consent.',
     'Gegenstelle ist gerade offline.': 'The other side is currently offline.',

@@ -118,6 +118,20 @@ Tapping **`⋯`** opens a persistent second row above it:
 * **Snapshot (`📸`):** Capture a manual visitor snapshot.
 * **Invite friend (`👤+`):** Invite a Home Assistant friend as a guest into an active house conference.
 
+### Back up and transfer the chat key
+
+Each device has its own private chat key, which is stored only in its browser. With strict encryption, a new phone or a browser with cleared data therefore cannot read the existing history, not even with a Home Assistant backup. Backing up the key solves this.
+
+**Back up:** On the old device, open **Settings → Privacy → Back up key**. Choose a password with at least 12 characters and save the file.
+
+**Import:** On the new device, open **Settings → Privacy → Import backup**, pick the file and enter the password. Then open the chat.
+
+> **Important:** If you forget the password, the backup is useless. Nobody can reset it. Anyone with the file and the password can read your encrypted chats. Keep them in separate places.
+
+* The file contains keys only, no messages. The history still comes from your Home Assistant. Sign in there with the same user.
+* The new device keeps its own key for new messages. The imported one is only used for reading.
+* A backup only helps if you made it before losing the device.
+
 ### Share your screen
 
 During a video call or house conference, tap **Share screen** (monitor with arrow) in the call bar. Choose a screen, window or tab in the browser picker. The shared picture replaces your camera feed. Your microphone keeps its current setting. Stop sharing with the same button or the browser control. Your camera feed returns if it was on.
