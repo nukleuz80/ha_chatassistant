@@ -6880,7 +6880,7 @@ const CA_SHARED_PROPS = [
   '_remoteStreams', '_peerMutes', '_peerMuted', '_peerVolumes', '_peerLocalMuted',
   '_callStartTime', '_callClockTimer', '_activeCallHistoryId',
   '_currentCallSnapshot', '_currentCallSnapshotUrl',
-  '_callHistory', '_callLog', '_babyStats', '_statsSince', '_callLogLoading', '_callLogTimer', '_missedCalls',
+  '_callHistory', '_callHistoryUser', '_callLog', '_babyStats', '_statsSince', '_callLogLoading', '_callLogTimer', '_missedCalls',
   '_transcripts', '_transcriptsLoaded', '_txLoading', '_txReload', '_txState', '_txAskers', '_txLog',
   '_isMuted', '_isVideoDisabled', '_isChatOpen', '_chatUnread', '_moreOpen',
   '_faceFx', '_faceEffect', '_isFaceFxOpen', '_faceFxLoading',
@@ -6924,14 +6924,23 @@ function caStationIdentity() {
   };
 }
 
+// Several accounts can use the same browser. Calls saved before the accounts
+// were separated name no owner, so nobody sees them.
+function caCallHistoryKey(userId) {
+  return `chatassistant_call_history_${userId}`;
+}
+
+function caLoadCallHistory(userId) {
+  try {
+    const list = userId && JSON.parse(safeGetStorage(caCallHistoryKey(userId), '[]'));
+    return Array.isArray(list) ? list.filter((item) => item && typeof item === 'object') : [];
+  } catch (_e) {
+    return [];
+  }
+}
+
 function caMakeInitialState() {
   const identity = caStationIdentity();
-  let callHistory = [];
-  try {
-    callHistory = JSON.parse(safeGetStorage('chatassistant_call_history', '[]')) || [];
-  } catch (_e) {
-    callHistory = [];
-  }
   return {
     _hass: null,
     ...identity,
@@ -6979,7 +6988,8 @@ function caMakeInitialState() {
     _activeCallHistoryId: null,
     _currentCallSnapshot: null,
     _currentCallSnapshotUrl: null,
-    _callHistory: callHistory,
+    _callHistory: [],
+    _callHistoryUser: '',
     _callLog: null,
     _babyStats: null,
     _statsSince: '',
@@ -7641,7 +7651,22 @@ class ChatAssistantRuntime {
 
   setHass(hass) {
     if (!hass) return;
+    const user = hass.user?.id;
+    const known = this.state._callHistoryUser;
+    if (user && known && user !== known) {
+      // Calls, dialogs and answers on their way still belong to the previous
+      // account. Home Assistant reloads the page on logout, so this is rare.
+      if (!this._reloading) {
+        this._reloading = true;
+        window.location.reload();
+      }
+      return;
+    }
     this.state._hass = hass;
+    if (user && !known) {
+      this.state._callHistoryUser = user;
+      this.state._callHistory = caLoadCallHistory(user);
+    }
     if (this.uiCards().length) this._discoverXplora(hass);
     if (this.state._signaling) this.state._signaling._hass = hass;
     if (this.state._messengerEl) this.state._messengerEl.hass = hass;
@@ -16945,16 +16970,18 @@ class ChatAssistantCard extends HTMLElement {
   // Saves the call history; inline photos (base64) can outgrow the browser's
   // storage, so on a full quota they are dropped, oldest first
   _persistHistory() {
+    const user = this._callHistoryUser;
+    if (!user) return;
     const list = this._callHistory || [];
     const save = (items) => {
       try {
-        window.localStorage.setItem('chatassistant_call_history', JSON.stringify(items));
+        window.localStorage.setItem(caCallHistoryKey(user), JSON.stringify(items));
         return true;
       } catch (e) {
         return false;
       }
     };
-    if (typeof window === 'undefined' || !window.localStorage || save(list)) return;
+    if (save(list)) return;
     const slim = list.map((h) => ({ ...h }));
     for (let i = slim.length - 1; i >= 0; i -= 1) {
       if (!slim[i].snapshotData) continue;
@@ -17006,7 +17033,7 @@ class ChatAssistantCard extends HTMLElement {
     });
     if (!ok) return;
     this._callHistory = [];
-    safeSetStorage('chatassistant_call_history', '[]');
+    this._persistHistory();
     this._updateView();
   }
 
@@ -25700,7 +25727,7 @@ class ChatAssistantCard extends HTMLElement {
       clearBtn.onclick = async () => {
         const ok = await caDialog(this.shadowRoot, {
           title: caT('Lokale Gerätedaten löschen?'),
-          message: caT('Entfernt gespeicherte Verlaufs-, Audio- und Gerätedaten aus diesem Browser (Home Assistant bleibt unberührt).'),
+          message: caT('Entfernt die gespeicherten Verlaufs-, Audio- und Gerätedaten aller Benutzer aus diesem Browser (Home Assistant bleibt unberührt).'),
           confirmText: caT('Löschen'),
           danger: true,
         });
@@ -25821,7 +25848,8 @@ class ChatAssistantCard extends HTMLElement {
 
   // The calls this browser remembered before v2.22.0 go to Home Assistant once
   async _importCallHistoryOnce() {
-    const flag = `chatassistant_call_log_imported_${this._stationId}`;
+    if (!this._callHistoryUser) return;
+    const flag = `chatassistant_call_log_imported_${this._stationId}_${this._callHistoryUser}`;
     if (safeGetStorage(flag, '') === '1') return;
     const items = (this._callHistory || [])
       .filter((h) => h.status !== 'quick_reply' && h.timestamp)
@@ -25836,6 +25864,7 @@ class ChatAssistantCard extends HTMLElement {
     try {
       if (items.length) {
         const res = await this._hass.callWS({ type: 'chatassistant/call_log/add', station_id: this._stationId, items: items.slice(0, 200) });
+        if (!res || res.enabled === false) return; // switched off meanwhile, try again later
         if (res && res.added) {
           const again = await this._hass.callWS({ type: 'chatassistant/call_log/list', station_id: this._stationId, limit: 10000 });
           if (again) this._callLog = again;
@@ -37018,7 +37047,7 @@ function caEnTexts() {
     'Anonymisiertes Diagnose-Paket heruntergeladen.': 'Anonymised diagnostics package downloaded.',
     'Diagnose-Export fehlgeschlagen.': 'Diagnostics export failed.',
     'Lokale Gerätedaten löschen?': 'Delete local device data?',
-    'Entfernt gespeicherte Verlaufs-, Audio- und Gerätedaten aus diesem Browser (Home Assistant bleibt unberührt).': 'Removes stored history, audio and device data from this browser (Home Assistant is not affected).',
+    'Entfernt die gespeicherten Verlaufs-, Audio- und Gerätedaten aller Benutzer aus diesem Browser (Home Assistant bleibt unberührt).': 'Removes the stored history, audio and device data of all users from this browser (Home Assistant is not affected).',
     'Lokale Browser-Daten gelöscht.': 'Local browser data deleted.',
     'Haushalt': 'Household',
     'Zeitraum': 'Period',
