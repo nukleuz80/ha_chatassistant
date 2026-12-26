@@ -372,21 +372,31 @@ function caCaptureCameraPhoto(root) {
   });
 }
 
-/** -1, 0 or 1 for two versions like 2.48.0 and 2.49.0 (pre-releases count lower). */
+/**
+ * -1, 0 or 1 by SemVer: 1.1.0-beta.9 < 1.1.0-rc.1 < 1.1.0-rc.14 < 1.1.0.
+ * NaN if either is no version, so neither `< 0` nor `>= 0` holds.
+ */
 function caCompareVersions(a, b) {
   const parse = (v) => {
-    const [main, pre] = String(v || '').split('-');
-    return { nums: main.split('.').map((n) => parseInt(n, 10) || 0), pre: pre || '' };
+    const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?$/.exec(String(v ?? '').trim());
+    return m && { nums: m.slice(1, 4).map(Number), pre: m[4] ? m[4].split('.') : [] };
   };
-  const x = parse(a);
-  const y = parse(b);
-  for (let i = 0; i < 3; i++) {
-    if ((x.nums[i] || 0) !== (y.nums[i] || 0)) return (x.nums[i] || 0) < (y.nums[i] || 0) ? -1 : 1;
+  const x = parse(a), y = parse(b);
+  if (!x || !y) return NaN;
+  const sign = (d) => (d < 0 ? -1 : d > 0 ? 1 : 0);
+  for (let i = 0; i < 3; i++) if (x.nums[i] !== y.nums[i]) return sign(x.nums[i] - y.nums[i]);
+  // A release ranks above its pre-releases.
+  if (!x.pre.length || !y.pre.length) return sign(y.pre.length - x.pre.length);
+  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
+    const p = x.pre[i], q = y.pre[i];
+    if (p === undefined || q === undefined) return p === undefined ? -1 : 1;
+    if (p === q) continue;
+    const pn = /^\d+$/.test(p), qn = /^\d+$/.test(q);
+    if (pn && qn) return sign(Number(p) - Number(q));
+    if (pn !== qn) return pn ? -1 : 1;
+    return p < q ? -1 : 1;
   }
-  if (x.pre === y.pre) return 0;
-  if (!x.pre) return 1;
-  if (!y.pre) return -1;
-  return x.pre < y.pre ? -1 : 1;
+  return 0;
 }
 
 // HTML escaping for text and attribute values (escapes quotes too)
@@ -27681,7 +27691,10 @@ class ChatAssistantCard extends HTMLElement {
     const integ = this._integrationInfo;
     if (!integ || integ.version === CA_VERSION) return '';
     const critical = (integ.min_protocol || 1) > CA_PROTOCOL || (integ.protocol || 1) < CA_MIN_PROTOCOL;
-    const cardOlder = caCompareVersions(CA_VERSION, integ.version) < 0;
+    const order = caCompareVersions(CA_VERSION, integ.version);
+    // An unreadable version says nothing about which side is old.
+    if (Number.isNaN(order) && !critical) return '';
+    const cardOlder = Number.isNaN(order) ? (integ.min_protocol || 1) > CA_PROTOCOL : order < 0;
     const text = cardOlder
       ? caT('Installiert ist v{0}, diese Seite zeigt noch v{1}.{2}', caEscape(integ.version), CA_VERSION, critical ? caT(' Anrufe gehen erst nach dem Neuladen wieder.') : '')
       : caT('Diese Seite hat schon v{0}, Home Assistant läuft noch mit v{1}. Nach dem nächsten Neustart passt es.', CA_VERSION, caEscape(integ.version));
