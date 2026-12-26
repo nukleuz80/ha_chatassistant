@@ -1270,6 +1270,50 @@ async function openNewGroup(page, module) {
   return dialog;
 }
 
+test('Lesebestätigung ändert nur die Häkchen und lässt Stern und „bearbeitet“ stehen', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'deletions');
+  await page.waitForSelector(inMessenger('.msg[data-id="own"]'));
+  const seen = await page.$eval(inMessenger('.msgs'), (box) => {
+    const chat = box.getRootNode().host;
+    chat._messages = [{
+      module: 'telegram', chat_id: chat._open.id, id: 7, out: true, text: 'Bis gleich', ts: '2026-01-15T09:00:00Z',
+      starred: true, edited_at: '2026-01-15T09:05:00Z',
+    }];
+    chat._renderMessages(true);
+    const meta = box.querySelector('.meta');
+    const extra = document.createElement('i');
+    extra.textContent = 'x';
+    meta.prepend(extra);
+    const before = meta.textContent;
+    chat._onEvent({ type: 'read', module: 'telegram', chat_id: chat._open.id, max_id: 7, outbox: true });
+    return { before, after: meta.textContent, star: !!meta.querySelector('.msg-star'), edited: !!meta.querySelector('.edited'),
+      read: meta.querySelector('.read')?.textContent };
+  });
+  assert.deepEqual([seen.star, seen.edited, seen.read], [true, true, '✓✓']);
+  assert.equal(seen.after, seen.before.replace('✓', '✓✓'), 'everything else in the line stays');
+});
+
+test('Direktchat zeigt Zeilenumbrüche ohne zusätzliche Leerzeilen', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile, 'chat');
+  await page.click(inCard(peerActions));
+  await page.click(inCard(`${peerChat}:enabled`));
+  await page.waitForSelector(inCard('#chatDrawer.open'), { visible: true });
+  const lines = await page.$eval(inCard('#chatDrawer .chat-list'), (list) => {
+    const el = list.getRootNode().host;
+    const chat = el._chat;
+    const base = { time: '09:00', reactions: {}, senderName: 'Mika', isMe: false };
+    chat._messages = ['Eins', 'Eins\nZwei\nDrei', 'Eins\n\nDrei'].map((text, key) => ({ ...base, key, text }))
+      .concat({ ...base, key: 9, text: null, deleted: true });
+    chat.renderMessages(list);
+    const heights = [...list.querySelectorAll('.chat-text')].map((text) => text.offsetHeight);
+    return heights.map((height) => Math.round(height / heights[0]));
+  });
+  assert.deepEqual(lines, [1, 3, 3, 1]);
+});
+
 test('Messenger legt eine Gruppe mit ausgewählten Kontakten an und öffnet sie', async (t) => {
   const context = await browser.createBrowserContext();
   t.after(() => context.close());
