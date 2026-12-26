@@ -2841,6 +2841,12 @@ export function play(canvas, name, title = () => '', top = () => 0) {
       quality -= 0.25;
       slow = 0;
       resize();
+    } else if (slow > 12 && world) {
+      // Still too slow at the coarsest step: the flat picture costs far less.
+      world.end();
+      world = null;
+      slow = 0;
+      paint((now - started) / 1000);
     } else paint((now - started) / 1000);
   };
   const begin = () => {

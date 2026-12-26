@@ -76,6 +76,30 @@ test('the 3D night scenes draw, move, fall back and clean up', { timeout: 110000
   await motion('no-preference');
   await new Promise(resolve => setTimeout(resolve, 2500));
   assert.equal(await page.evaluate(() => { window.stop(); return window.flat; }), 0);
+  // A device that misses frames even at the coarsest step gives up 3D for the flat picture.
+  const weak = await page.evaluate(async () => {
+    const { scenes, play } = await import('/scenes.mjs?v=1');
+    const getExtension = WebGL2RenderingContext.prototype.getExtension, raf = window.requestAnimationFrame;
+    let lost = 0, clock = 0;
+    WebGL2RenderingContext.prototype.getExtension = function (name) {
+      const found = getExtension.call(this, name);
+      if (name !== 'WEBGL_lose_context' || !found) return found;
+      return { loseContext: () => { lost++; found.loseContext(); }, restoreContext: () => found.restoreContext() };
+    };
+    window.requestAnimationFrame = callback => setTimeout(() => callback(clock += 150), 15);
+    window.flat = 0;
+    const stop = play(document.querySelector('#c'), 'jars');
+    for (let i = 0; i < 100 && !lost; i++) await new Promise(resolve => setTimeout(resolve, 100));
+    window.flat = 0;
+    await new Promise(resolve => setTimeout(resolve, 300));
+    const result = { lost, flat: window.flat };
+    stop();
+    window.requestAnimationFrame = raf;
+    WebGL2RenderingContext.prototype.getExtension = getExtension;
+    return result;
+  });
+  assert.equal(weak.lost, 1, '3D is given up once');
+  assert.ok(weak.flat > 3, `the flat picture takes over: ${weak.flat}`);
   assert.deepEqual(errors, []);
   assert.ok(Object.keys(result.found).length >= 3);
   for (const [name, world] of Object.entries(result.found)) {

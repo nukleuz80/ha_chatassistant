@@ -932,11 +932,12 @@ function room() {
     for (let x = -11; x <= 11; x += 5.5) mesh.place(move(x, y - 0.75, -1.3), () => mesh.box(0.22, 0.46, 1.1, shade(wood, 0.7)));
   }
   for (const x of [-10.4, 10.4]) mesh.place(move(x, -11, -0.4), () => mesh.box(0.5, 22, 3, shade(wood, 0.8)));
-  // Books, a sleeping bear and little things in the gaps at both ends.
+  // Books and a sleeping bear in the gaps at the ends. No books on the left: through the
+  // first jar they looked like a loose pane of glass.
   const covers = ['7d3f3c', '46547c', '4f7350', '8a5f7d', 'b39a74'].map(rgb);
   for (let row = 0; row < ROWS + 1; row++) for (const s of [-1, 1]) {
     const y = (row - 1) * RISE;
-    if ((row + (s > 0)) % 2) for (let i = 0, x = 9.9; i < 3; i++) {
+    if ((row + (s > 0)) % 2 && s > 0) for (let i = 0, x = 9.9; i < 3; i++) {
       const h = 1.5 + random() * 0.8, w = 0.24 + random() * 0.16;
       x -= w;
       mesh.place(move(s * x, y, -0.7), () => mesh.box(w - 0.03, h, 1.3, covers[floor(random() * 5)]));
@@ -1609,11 +1610,11 @@ export function cave() {
 
 // ── The night reef: a sea turtle and her little one asleep on the sand ──
 const R = Object.fromEntries(Object.entries({
-  sand: '6f6a5c', silt: '4f5352', rock: '4a4f5c', shell: '7a5c38', plate: 'a07a44', skin: '7d8a6a', belly: 'b9ad86',
+  sand: '6f6a5c', silt: '4f5352', rock: '4a4f5c', shell: '7a5c38', plate: 'a07a44', skin: '8a9c74', belly: 'b9ad86',
   kelp: '4c6a3c', kelpy: '657d40', coral: 'c0607a', peach: 'd48a66', lilac: '9a72c8', teal: '3fb2a8', mint: '7ad6b8',
   jelly: 'b48ce0', pale: 'cfe6f0', fish: '9fb4c0', manta: '3c4660', clam: '6c6286', pearl: 'f0e6d2',
 }).map(([name, hex]) => [name, rgb(hex)]));
-const NEST = [0.4, 0, 0.6];
+const NEST = [0.4, 0, 0.6], LITTLE = [-1.2, 3.6]; // the mother lies in a hollow, her little one beside her
 
 function seabed(x, z) {
   const far = hypot(x, z);
@@ -1621,26 +1622,53 @@ function seabed(x, z) {
     - 0.22 * exp(-((x - NEST[0]) ** 2 + (z - NEST[2]) ** 2) / 9) + smooth(18, 70, far) * (4 + 3 * sin(x * 0.08 + 1) + 2 * sin(z * 0.11));
 }
 
-/** The resting turtle, looking along +x. */
+/** The resting turtle, looking along +x: a high shell with clear plates and a pale rim, a round sleepy head, broad flippers. */
 function turtle(mesh, k = 1) {
+  const A = 1.55, B = 1.2, H = 0.82, base = 0.34;
+  const dome = (x, z) => H * sqrt(max(0, 1 - (x / A) ** 2 - (z / B) ** 2));
+  const onShell = (x, z, draw) => { // lies flat on the dome
+    const e = 0.04, dx = (dome(x + e, z) - dome(x - e, z)) / (2 * e), dz = (dome(x, z + e) - dome(x, z - e)) / (2 * e);
+    mesh.place(chain(move(x, base + dome(x, z), z), turnZ(Math.atan(dx)), turnX(-Math.atan(dz))), draw);
+  };
   mesh.place(size(k), () => {
-    mesh.place(move(0, 0.12, 0), () => mesh.ball(1.7, 0.42, 1.35, R.belly, {}, 6));
-    // The shell: rings of plates, each a little lighter in the middle.
-    mesh.place(move(0, 0.3, 0), () => mesh.lathe(
-      Array.from({ length: 7 }, (_, i) => { const a = i / 6 * TAU / 4; return [cos(a) * 1.75, sin(a) ** 0.8 * 0.72]; }).map(([r, y], i) => [i === 6 ? 0 : r, y]),
-      12, (i, j) => j === 0 ? shade(R.belly, 0.8) : shade(j % 2 === (i % 2) ? R.plate : R.shell, 0.9 + ((i * 5 + j * 3) % 4) * 0.1), {}));
-    mesh.place(move(2.05, 0.28, 0), () => {
-      mesh.ball(0.48, 0.36, 0.4, R.skin, {}, 6);
-      for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { // closed eyes, a soft line each
-        const a = (i + 0.5) / 4 * TAU / 2;
-        mesh.place(move(0.22 - cos(a) * 0.07, 0.1 - sin(a) * 0.035, s * 0.37), () => mesh.ball(0.03, 0.017, 0.02, S.black, {}, 3));
+    mesh.place(move(0.05, 0.2, 0), () => mesh.ball(1.55, 0.24, 1.15, R.belly, {}, 6));
+    mesh.place(move(0, base, 0), () => mesh.ball(A, H, B, shade(R.shell, 0.55), {}, 8));
+    // Plates: a row along the back and four on each side, each with a lighter middle.
+    const plates = [[-1, 0, 0.3], [-0.34, 0, 0.32], [0.32, 0, 0.32], [0.95, 0, 0.28]];
+    for (const s of [-1, 1]) for (const x of [-0.78, 0, 0.74]) plates.push([x, s * 0.66, 0.3]);
+    for (const [i, [x, z, r]] of plates.entries()) onShell(x, z, () => {
+      mesh.ball(r, 0.06, r * 0.88, shade(R.plate, 0.85 + (i % 3) * 0.08), {}, 6);
+      mesh.place(move(0, 0.035, 0), () => mesh.ball(r * 0.55, 0.04, r * 0.48, shade(R.plate, 1.3), {}, 5));
+    });
+    for (let i = 0; i < 22; i++) { // the pale rim
+      const a = i / 22 * TAU;
+      mesh.place(chain(move(cos(a) * A * 0.98, base + 0.02, sin(a) * B * 0.98), turnY(-a - TAU / 4)), () => mesh.ball(0.26, 0.09, 0.17, shade(R.belly, 1.05 + (i % 2) * 0.12), {}, 4));
+    }
+    // Neck and a round head, a little raised, eyes shut, a soft smile.
+    mesh.place(chain(move(1.45, 0.34, 0), turnZ(0.25)), () => mesh.ball(0.55, 0.28, 0.33, R.skin, {}, 6));
+    mesh.place(chain(move(2.05, 0.52, 0), turnZ(0.12)), () => {
+      mesh.ball(0.52, 0.42, 0.44, R.skin, {}, 7);
+      for (const [x, y, z, r] of [[0.1, 0.25, 0.2, 0.09], [-0.2, 0.18, -0.26, 0.07], [0.25, 0.05, -0.33, 0.06], [-0.15, 0.3, 0.05, 0.08]]) {
+        mesh.place(move(x, y, z), () => mesh.ball(r, r * 0.35, r, shade(R.skin, 1.35), {}, 4)); // freckles
+      }
+      for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { // closed eyes: little arcs
+        const a = (i + 0.5) / 6 * Math.PI;
+        mesh.place(move(0.24 - cos(a) * 0.1, 0.14 - sin(a) * 0.04, s * 0.39), () => mesh.ball(0.034, 0.024, 0.03, S.black, {}, 3));
+      }
+      for (let i = 0; i < 7; i++) { // the smile
+        const a = (i / 6 - 0.5) * 1.6;
+        mesh.place(move(0.44 + cos(a) * 0.02, -0.1 + (1 - cos(a)) * 0.08, sin(a) * 0.2), () => mesh.ball(0.025, 0.016, 0.03, shade(S.black, 1.5), {}, 3));
       }
     });
-    mesh.place(move(1.55, 0.24, 0), () => mesh.ball(0.5, 0.26, 0.32, R.skin, {}, 5));
-    for (const [x, z, a, l] of [[1, 1, 0.6, 1.15], [1, -1, -0.6, 1.15], [-1.1, 0.95, 2.4, 0.7], [-1.1, -0.95, -2.4, 0.7]]) {
-      mesh.place(chain(move(x, 0.1, z), turnY(-a)), () => mesh.place(move(l * 0.5, 0, 0), () => mesh.ball(l * 0.6, 0.08, l * 0.24, R.skin, {}, 5)));
+    // Broad front flippers lying on the sand, small back ones, a short tail.
+    for (const s of [-1, 1]) {
+      mesh.place(chain(move(0.9, 0.12, s * 0.95), turnY(-s * 0.75), turnZ(-0.1)), () => {
+        mesh.place(move(0.7, 0, 0), () => mesh.ball(0.95, 0.08, 0.34, R.skin, {}, 6));
+        for (let i = 0; i < 3; i++) mesh.place(move(0.3 + i * 0.42, 0.06, 0), () => mesh.ball(0.14, 0.03, 0.12, shade(R.skin, 1.35), {}, 4));
+      });
+      mesh.place(chain(move(-1.25, 0.14, s * 0.75), turnY(s * 2.3)), () => mesh.place(move(0.35, 0, 0), () => mesh.ball(0.45, 0.07, 0.24, R.skin, {}, 5)));
     }
-    mesh.place(move(-1.75, 0.12, 0), () => mesh.ball(0.3, 0.08, 0.1, R.skin, {}, 4));
+    mesh.place(move(-1.7, 0.14, 0), () => mesh.ball(0.3, 0.08, 0.1, R.skin, {}, 4));
   });
 }
 
@@ -1697,13 +1725,14 @@ function reefWorld() {
   }
   for (let i = 0; i < 34; i++) {
     const a = (i % 5 ? 0.1 + random() * 2.9 : 3.4 + random() * 2.6), d = 9 + random() * 10, x = cos(a) * d * 1.2, z = -sin(a) * d - 2;
+    if (z > 4 && abs(x) < 12) continue; // never right in front of the camera
     mesh.place(move(x, seabed(x, z), z), () => kelp(mesh, 5 + random() * 7, random() * 6));
   }
-  for (const [x, z, r, tone] of [[3.6, 3.2, 0.55, R.mint], [4.4, 2.4, 0.4, R.coral], [-3.4, 3.4, 0.5, R.lilac], [-2.6, 4.2, 0.32, R.teal]]) mesh.place(move(x, seabed(x, z) - 0.1, z), () => anemone(mesh, r, tone));
+  for (const [x, z, r, tone] of [[5.6, 1.4, 0.55, R.mint], [6.3, 0.4, 0.4, R.coral], [-3.4, 3.4, 0.5, R.lilac], [-2.6, 4.2, 0.32, R.teal]]) mesh.place(move(x, seabed(x, z) - 0.1, z), () => anemone(mesh, r, tone));
   mesh.place(chain(move(-3.3, seabed(-3.3, 1.4) + 0.15, 1.4), turnY(0.6)), () => clam(mesh));
   for (let i = 0; i < 160; i++) { // sea grass
     const a = random() * TAU, d = 3 + random() * 9, x = cos(a) * d, z = sin(a) * d, h = 0.4 + random() * 0.7;
-    if (hypot(x - NEST[0], z - NEST[2]) < 3.2) continue;
+    if (hypot(x - NEST[0], z - NEST[2]) < 3.2 || hypot(x - LITTLE[0], z - LITTLE[1]) < 1.2) continue;
     mesh.place(chain(move(x, seabed(x, z), z), turnY(random() * 6)), () => mesh.face([[-0.05, 0, 0], [0.05, 0, 0], [0.02 + random() * 0.1, h, 0]], shade(R.kelpy, 0.7 + random() * 0.4), { sway: ([, y]) => y * 0.9 }));
   }
   for (let i = 0; i < 9; i++) { // starfish and shells in the sand
@@ -1717,8 +1746,8 @@ function reefWorld() {
 }
 
 function jellyfish(mesh) {
-  mesh.lathe([[0.75, 0], [0.98, 0.18], [0.92, 0.55], [0.62, 0.92], [0, 1.06]], 12, (i, j) => shade(R.jelly, 0.7 + j * 0.1), { glow: 0.4 });
-  mesh.place(move(0, 0.35, 0), () => mesh.ball(0.36, 0.3, 0.36, R.pale, { glow: 1.3 }, 5));
+  mesh.lathe([[0.75, 0], [0.98, 0.18], [0.92, 0.55], [0.62, 0.92], [0, 1.06]], 12, (i, j) => shade(R.jelly, 0.75 + j * 0.12), { glow: 0.85 });
+  mesh.place(move(0, 0.35, 0), () => mesh.ball(0.5, 0.4, 0.5, R.pale, { glow: 1.9 }, 5));
   for (let i = 0; i < 9; i++) {
     const a = i / 9 * TAU, r = i % 3 ? 0.62 : 0.2, l = i % 3 ? 2.6 : 1.5;
     tube(mesh, k => [cos(a) * r + sin(k * 7 + i) * 0.12 * k, -k * l, sin(a) * r + cos(k * 6 + i) * 0.12 * k, 0.04 * (1 - k * 0.7)], 8, 3, R.jelly, { glow: 0.7, sway: ([, y]) => -y * 0.5 });
@@ -1748,20 +1777,20 @@ function reefLights() {
   const pearl = [-3.3 + cos(0.6) * 0.15, seabed(-3.3, 1.4) + 0.4, 1.4 - sin(0.6) * 0.15];
   add('halo', pearl, [0.95, 0.85, 0.7], 2.6);
   for (let i = 0; i < 18; i++) add('ember', [-3.1, seabed(-3.1, 1.4) + 0.6, 1.3], [0.5, 0.75, 0.85], 0.12); // bubbles from the clam
-  for (let i = 0; i < 14; i++) add('ember', [NEST[0] + 2.2, seabed(NEST[0] + 2.2, NEST[2]) + 1, NEST[2]], [0.45, 0.65, 0.75], 0.09); // the turtle breathes out
-  for (const [x, z, color] of [[3.6, 3.2, [0.3, 0.9, 0.7]], [-3.4, 3.4, [0.6, 0.45, 0.95]], [4.4, 2.4, [0.9, 0.4, 0.5]]]) add('halo', [x, seabed(x, z) + 0.9, z], color, 2.2);
-  for (let i = 0; i < 24; i++) add('mist', [random() * 30 - 15, 0.2, -6 - random() * 16], [0.25, 0.4, 0.45], 6 + random() * 5);
+  for (let i = 0; i < 14; i++) add('ember', [NEST[0] + 2.4, seabed(NEST[0] + 2.4, NEST[2] + 1.45) + 1.3, NEST[2] + 1.45], [0.45, 0.65, 0.75], 0.09); // the turtle breathes out
+  for (const [x, z, color] of [[5.6, 1.4, [0.3, 0.9, 0.7]], [-3.4, 3.4, [0.6, 0.45, 0.95]], [6.3, 0.4, [0.9, 0.4, 0.5]]]) add('halo', [x, seabed(x, z) + 0.9, z], color, 2.2);
+  for (let i = 0; i < 12; i++) add('mist', [random() * 30 - 15, 0.2, -8 - random() * 16], [0.12, 0.22, 0.34], 6 + random() * 5);
   return { data, pearl };
 }
 
 // Under water the night is blue-green and the light comes down through the waves.
 const DEEP_LIGHT = LIGHT
-  .replace(/const vec3 HORIZON = [^;]*;/, 'const vec3 HORIZON = vec3(.006, .03, .045);')
-  .replace(/const vec3 ZENITH = [^;]*;/, 'const vec3 ZENITH = vec3(.03, .085, .1);')
+  .replace(/const vec3 HORIZON = [^;]*;/, 'const vec3 HORIZON = vec3(.003, .016, .05);')
+  .replace(/const vec3 ZENITH = [^;]*;/, 'const vec3 ZENITH = vec3(.015, .06, .12);')
   .replace(/vec3 haze\(vec3 c, vec3 world\) \{[\s\S]*?\n\}/, `vec3 haze(vec3 c, vec3 world) {
   float far = distance(world, uEye), up = normalize(world - uEye).y;
-  vec3 water = mix(vec3(.002, .012, .02), vec3(.012, .05, .066), smoothstep(-.5, .7, up));
-  return mix(c, water, 1. - exp(-far * .052));
+  vec3 water = mix(vec3(.001, .005, .024), vec3(.008, .036, .085), smoothstep(-.5, .7, up));
+  return mix(c, water, 1. - exp(-far * .045));
 }
 float caustic(vec3 p) {
   vec2 q = p.xz * .16;
@@ -1774,7 +1803,7 @@ const DEEP_F = swap(SOLID_F, [
   ['vec3 c = vec3(.50, .47, .72) * max(0., dot(n, uSun)) * light * 1.05;', 'vec3 c = vec3(.2, .42, .48) * max(0., dot(n, uSun)) * light * (.5 + 1.6 * caustic(vWorld));'],
   ['c += mix(vec3(.085, .05, .07), vec3(.075, .088, .19), n.y * .5 + .5);', 'c += mix(vec3(.02, .04, .06), vec3(.04, .1, .13), n.y * .5 + .5);'],
   ['c += vec3(.20, .13, .11) * max(0., dot(n, normalize(vec3(.35, .25, .9)))) * .55;', 'c += vec3(.03, .07, .08) * max(0., dot(n, normalize(vec3(.35, .25, .9))));'],
-  ['c += vec3(1., .5, .19) * uLamps[i].w', 'c += vec3(.45, .8, .85) * uLamps[i].w'],
+  ['c += vec3(1., .5, .19) * uLamps[i].w', 'c += (i == 0 ? vec3(.9, .75, .55) : vec3(.55, .5, .95)) * uLamps[i].w'],
   ['c *= vColor * mix(.42, 1., smoothstep(-7.5, -.5, vWorld.y));', 'c *= vColor;'],
   ['c += vec3(.34, .29, .36) * edge', 'c += vec3(.12, .3, .34) * edge'],
 ]);
@@ -1784,7 +1813,7 @@ in vec2 vAt; uniform vec3 uRight, uUp, uBack; uniform vec2 uLens; out vec4 color
 const vec3 TOP = normalize(vec3(-.3, 1., -.45));
 void main() {
   vec3 d = normalize(uRight * vAt.x * uLens.x + uUp * vAt.y * uLens.y - uBack);
-  vec3 c = mix(vec3(.002, .01, .018), vec3(.012, .05, .066), smoothstep(-.5, .7, d.y));
+  vec3 c = mix(vec3(.001, .005, .024), vec3(.008, .036, .085), smoothstep(-.5, .7, d.y));
   float window = smoothstep(.62, .8, d.y);
   vec2 at = d.xz / max(d.y, .2);
   float wave = texture(uNoise, at * .25 + uTime * .006).r * .6 + texture(uNoise, at * .6 - uTime * .009).g * .4;
@@ -1828,6 +1857,7 @@ export function reef() {
     const half = min(tan(0.52), max(tan(0.36), tan(0.29) / aspect));
     const camera = times(perspective(1 / half, aspect, 0.4, 300), view);
     const jellies = Array.from({ length: 6 }, (_, i) => {
+      if (!i) return [NEST[0] + 0.6 * sin(t * 0.04), 4.3 + 0.5 * sin(t * 0.12), NEST[2] + 1.2 + 0.6 * cos(t * 0.05)];
       const k = t * 0.035 + i * 1.7, r = 4.5 + (i % 3) * 2.2;
       return [cos(k + i) * r - 1, 4.2 + (i % 3) * 1.3 + 1.2 * sin(t * 0.12 + i * 2) + 0.25 * sin(t * 0.7 + i), sin(k + i) * r * 0.7 - 2.5 - (i % 2) * 3];
     });
@@ -1840,8 +1870,8 @@ export function reef() {
       gl.uniform1i(at.uDepth ?? null, 1);
       gl.uniform3fv(at.uSun ?? null, sun);
       gl.uniform4fv(at.uLamps ?? null, [
-        ...lights.pearl, 1.4 + 0.15 * sin(t * 0.5), 3.6, 0.9, 3.2, 0.7, -3.4, 0.9, 3.4, 0.6,
-        ...jellies[0], 0.55, ...jellies[1], 0.55,
+        ...lights.pearl, 1.4 + 0.15 * sin(t * 0.5),
+        ...jellies.slice(0, 4).flatMap((p, i) => [...p, (i ? 1.3 : 1.7) * (0.85 + 0.15 * sin(t * (0.9 + i * 0.07) + i * 2))]),
       ]);
       gl.uniformMatrix4fv(at.uView ?? null, false, camera);
       gl.uniformMatrix4fv(at.uShadow ?? null, false, shadowView);
@@ -1850,9 +1880,10 @@ export function reef() {
     let at = use(solid);
     put(at, still, ONE);
     // Mother and child breathe slowly. Now and then the little one lifts its head.
-    const nest = chain(move(NEST[0], seabed(NEST[0], NEST[2]) + 0.05, NEST[2]), turnY(-0.9)), breath = 1 + 0.035 * sin(t * 0.5);
+    const nest = chain(move(NEST[0], seabed(NEST[0], NEST[2]) + 0.05, NEST[2]), turnY(-0.55)), breath = 1 + 0.035 * sin(t * 0.5);
     put(at, shape.mother, chain(nest, size(1, breath, 1)));
-    put(at, shape.little, chain(nest, move(-0.4, 1.55 * breath, 0.1), turnY(-0.5 + 0.05 * sin(t * 0.21)), turnZ(-0.08 + 0.04 * sin(t * 0.8)), size(1, 1 + 0.04 * sin(t * 0.8), 1)));
+    const [lx, lz] = LITTLE;
+    put(at, shape.little, chain(move(lx, seabed(lx, lz) + 0.04, lz), turnY(-0.25 + 0.04 * sin(t * 0.21)), turnZ(0.03 * sin(t * 0.8)), size(1, 1 + 0.04 * sin(t * 0.8), 1)));
     for (const [i, p] of jellies.entries()) {
       const pulse = sin(t * (0.9 + i * 0.07) + i * 2), k = 0.75 + (i % 3) * 0.2;
       put(at, shape.jellyfish, chain(move(...p), turnY(i + t * 0.05), turnX(0.12 * sin(t * 0.2 + i)), size(k * (1 + 0.08 * pulse), k * (1 - 0.1 * pulse), k * (1 + 0.08 * pulse))));
