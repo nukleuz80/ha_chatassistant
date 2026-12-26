@@ -118,7 +118,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 | **Familiengruppen** | `.storage/chatassistant.bridges` | Namen, Mitglieder und Zustimmungen. Einladungen verfallen nach 7 Tagen. | Administratoren |
 | **Türassistent** | `.storage/chatassistant.door`, `.storage/chatassistant.door_flows`, hinterlassene Nachrichten unter `/config/chatassistant/call_media/` | Einstellungen und Gesprächsabläufe bis zur Änderung. Ton der Nachrichten **24 Stunden** abrufbar, danach löscht die nächste Bereinigung die Datei (alle 6 Stunden und beim Start) | Einstellungen für Administratoren; Nachrichten für die gewählten Handys |
 | **QR-Klingel** | `.storage/chatassistant.door_signs`, Tonnachrichten unter `/config/chatassistant/door_messages/` | Schilder bis zum Löschen. Max. 50 Nachrichten, Frist wie beim Anrufbuch. | Schilder und Codes nur Administratoren; Nachrichten Haushaltsbenutzer, Löschung durch Administratoren |
-| **Browser-Speicher (Karte)** | `window.localStorage` (`chatassistant_*`) | Gerätename, lokale ID, privater P-256-Chatschlüssel, Audio-Gerätewahl, lokaler Fallback-Verlauf | Nur jeweiliges Endgerät; der private Schlüssel wird nie hochgeladen |
+| **Browser-Speicher (Karte)** | `window.localStorage` (`chatassistant_*`) | Gerätename, lokale ID, privater P-256-Chatschlüssel, Ziffern bekannter öffentlicher Chatschlüssel je Kontakt und ob sie verglichen wurden, Audio-Gerätewahl, lokaler Fallback-Verlauf | Nur jeweiliges Endgerät; der private Schlüssel wird nie hochgeladen |
 
 Beide Beteiligten stimmen der strikten Verschlüsselung neu gespeicherter Direktchat-Nachrichten zu. Bei zwei Home-Assistant-Instanzen sind dafür eine bestätigte Verbindung und die aktualisierte Integration auf beiden Seiten erforderlich.
 

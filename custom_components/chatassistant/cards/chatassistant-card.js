@@ -861,6 +861,14 @@ const CA_UI_CSS = `
   .ca-dialog:has(.ca-upload-meter) .ca-dialog-actions button { min-height: 44px; }
   .ca-dialog:has(.ca-dialog-img) { width: min(100%, 720px); }
   .ca-dialog-img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 8px; object-fit: contain; }
+  .ca-safety { display: grid; gap: 14px; margin: 4px 0 8px; }
+  .ca-safety h4 { margin: 0 0 6px; font-size: .9rem; }
+  .ca-safety em { font-style: normal; font-size: .75rem; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--warning-color, #d97706); }
+  .ca-safety p { margin: 0; font-size: .85rem; }
+  .ca-safety label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; font-size: .9rem; }
+  .ca-safety input { width: 20px; height: 20px; min-width: 20px; margin: 0; accent-color: var(--primary-color); }
+  .ca-safety-number { list-style: none; margin: 0; padding: 12px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center;
+    font: 600 1.05rem/1.4 ui-monospace, monospace; border-radius: 12px; background: var(--secondary-background-color); color: var(--primary-text-color); }
   .ca-dialog-pre { margin: 0; max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-word;
     font-size: var(--ca-fs-sm); line-height: 1.45; font-family: inherit; padding: 12px; border-radius: var(--ca-r-sm);
     background: var(--ca-surface-1); border: 1px solid var(--ca-border); }
@@ -1028,10 +1036,165 @@ function caBytesToBase64(bytes) {
   return btoa(binary);
 }
 
+/** 30 decimal digits (about 99 bits) that stand for one public value. */
+async function caKeyDigits(purpose, bytes) {
+  const label = new TextEncoder().encode(`ChatAssistant ${purpose} v1\n`);
+  const input = new Uint8Array(label.length + bytes.length);
+  input.set(label);
+  input.set(bytes, label.length);
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', input));
+  let digits = '';
+  for (let i = 0; i < 30; i += 5) {
+    const value = hash.subarray(i, i + 5).reduce((sum, byte) => sum * 256 + byte, 0);
+    digits += String(value % 100000).padStart(5, '0');
+  }
+  return digits;
+}
+
+/**
+ * Both halves in a fixed order, so both devices show the same number. The
+ * halves stay separate: to imitate a number, one exact half has to be hit.
+ */
+function caSafetyNumber(one, two) {
+  return [one, two].sort().join('').match(/.{5}/g);
+}
+
+/** Twelve groups of five digits; screen readers get them one by one. */
+function caSafetyDigitsHtml(groups) {
+  return `<ol class="ca-safety-number" aria-label="${caT('Sicherheitsnummer')}">${groups.map((group) => `<li>${group}</li>`).join('')}</ol>`;
+}
+
+/** Certificate fingerprints of one side of a call; the browser enforces them. */
+function caSdpFingerprints(sdp) {
+  const found = String(sdp || '').matchAll(/^a=fingerprint:(\S+)[ \t]+([0-9a-f:]+)[ \t]*$/gim);
+  return [...new Set([...found].map((m) => `${m[1].toLowerCase()} ${m[2].toUpperCase()}`))].sort().join('\n');
+}
+
+/**
+ * Which public keys of which contact this browser has seen (1) or its user
+ * has compared (2). Only digits of public keys are stored.
+ */
+class CaKeyTrust {
+  constructor(stationId) {
+    this._storageKey = `chatassistant_safety_${stationId}`;
+    this._contacts = new Map();
+  }
+
+  static digits(publicJwk) {
+    const bytes = [publicJwk.x, publicJwk.y].map((value) => (
+      Uint8Array.from(atob(String(value).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
+    ));
+    if (bytes.some((value) => value.length !== 32)) throw new Error('Invalid public key');
+    return caKeyDigits('chat key', new Uint8Array([...bytes[0], ...bytes[1]]));
+  }
+
+  // Read every time: another tab of this device may have changed it.
+  _load() {
+    const raw = safeGetStorage(this._storageKey, '');
+    if (!raw) return;
+    try {
+      this._contacts = new Map(JSON.parse(raw).map(([id, keys]) => [
+        String(id), new Map(keys.map(([digits, state]) => [String(digits), state === 2 ? 2 : 1])),
+      ]));
+    } catch (_err) {
+      this._contacts = new Map();
+    }
+  }
+
+  _save() {
+    const drop = (map, max, keep) => {
+      for (const [key, value] of map) {
+        if (map.size <= max) break;
+        if (!keep(value)) map.delete(key);
+      }
+    };
+    for (const keys of this._contacts.values()) drop(keys, 60, (state) => state === 2);
+    drop(this._contacts, 300, (keys) => [...keys.values()].includes(2));
+    safeSetStorage(this._storageKey, JSON.stringify(
+      [...this._contacts].map(([id, keys]) => [id, [...keys]])
+    ));
+  }
+
+  known(contact) {
+    this._load();
+    return this._contacts.get(contact) || null;
+  }
+
+  /** Unknown keys of a known contact. The first contact is taken as it is. */
+  unseen(contact, digits) {
+    const keys = this.known(contact);
+    if (keys) return digits.filter((value) => !keys.has(value));
+    this.set(contact, digits);
+    return [];
+  }
+
+  /** State 1 never lowers a compared key; `force` takes the check mark back. */
+  set(contact, digits, state = 1, force = false) {
+    if (!digits.length) return;
+    const keys = this.known(contact) || new Map();
+    for (const value of digits) {
+      if (force || !(keys.get(value) >= state)) keys.set(value, state);
+    }
+    this._contacts.set(contact, keys);
+    this._save();
+  }
+}
+
 class CaChatE2ee {
   constructor(stationId) {
     this._stationId = stationId;
     this._promise = null;
+    this.trust = new CaKeyTrust(stationId);
+    this.keyStates = new Map(); // contact -> last result of checkKeys
+  }
+
+  /**
+   * Compare the keys that would be used for a contact with the known ones.
+   * `own` are the user's other devices, which can read along as well.
+   */
+  async checkKeys(contact, partner, own = {}, sender = null) {
+    const mine = await CaKeyTrust.digits(await this.publicKey());
+    const list = async (keys) => {
+      const found = new Map();
+      for (const [id, jwk] of Object.entries(keys || {})) {
+        const digits = await CaKeyTrust.digits(jwk);
+        if (digits !== mine && !found.has(digits)) found.set(digits, id);
+      }
+      return [...found].map(([digits, id]) => ({ digits, id }));
+    };
+    const partners = await list(partner);
+    const others = (await list(own)).filter((key) => !partners.some((item) => item.digits === key.digits));
+    // Keep a sender whose key was not offered until the user has seen it.
+    const from = sender ? await CaKeyTrust.digits(sender) : this.keyStates.get(contact)?.from;
+    if (from && from !== mine && ![...partners, ...others].some((key) => key.digits === from)) {
+      partners.push({ digits: from, id: '', sender: true });
+    }
+    const baseline = partners.filter((key) => !key.sender).map((key) => key.digits);
+    this.trust.unseen(contact, baseline);
+    const fresh = this.trust.unseen(contact, partners.map((key) => key.digits));
+    const freshOwn = this.trust.unseen('@own', others.map((key) => key.digits));
+    const known = this.trust.known(contact) || new Map();
+    const mark = (key, unseen) => ({ ...key, fresh: unseen.includes(key.digits) });
+    const state = {
+      mine,
+      from: fresh.includes(from) ? from : null,
+      partners: partners.filter((key) => !key.sender || fresh.includes(key.digits))
+        .map((key) => ({ ...mark(key, fresh), compared: known.get(key.digits) === 2 })),
+      own: others.map((key) => mark(key, freshOwn)),
+      changed: fresh.length > 0,
+      changedOwn: freshOwn.length > 0,
+      // After a comparison nothing goes to an unknown key without consent.
+      blocked: fresh.length + freshOwn.length > 0 && [...known.values()].includes(2),
+    };
+    this.keyStates.set(contact, state);
+    return state;
+  }
+
+  /** The user has seen the unknown keys of this result and accepts them. */
+  acceptKeys(contact, state) {
+    const fresh = (keys) => keys.filter((key) => key.fresh).map((key) => key.digits);
+    this.trust.set(contact, fresh(state.partners));
+    this.trust.set('@own', fresh(state.own));
   }
 
   async ensureKeys() {
@@ -4044,6 +4207,18 @@ class WebRTCManager {
     const offer = await pc.createOffer({ iceRestart: true });
     await pc.setLocalDescription(offer);
     return { type: offer.type, sdp: offer.sdp };
+  }
+
+  /** Safety number per call partner, from the certificates of both sides. */
+  async safetyNumbers() {
+    const result = [];
+    for (const peer of this._peers.values()) {
+      const sides = [peer.pc.localDescription, peer.pc.remoteDescription].map((desc) => caSdpFingerprints(desc?.sdp));
+      if (!sides.every(Boolean)) continue;
+      const [one, two] = await Promise.all(sides.map((side) => caKeyDigits('call certificate', new TextEncoder().encode(side))));
+      result.push({ name: peer.peerName, number: caSafetyNumber(one, two) });
+    }
+    return result;
   }
 
   async _sendRestart(peerId) {
@@ -18354,6 +18529,7 @@ class ChatAssistantCard extends HTMLElement {
             <div class="chat-top-name">${this._escape(title)}</div>
             <div class="chat-top-sub"><ha-icon class="ca-i" icon="${this._isDirectChatE2ee(this._directChat && this._directChat.id) || this._directChat?.room ? 'mdi:lock-check' : 'mdi:database-lock-outline'}"></ha-icon> ${this._directChat?.room ? caT('Ende-zu-Ende verschlüsselt, nicht gespeichert') : this._isDirectChatE2ee(this._directChat && this._directChat.id) ? caT('Strikte Ende-zu-Ende-Verschlüsselung aktiv') : caT('Auf Home Assistant gespeichert (Transport E2EE)')}</div>
           </div>
+          ${this._directChat ? `<button type="button" id="btnSafety" class="chat-round ghost" title="${caT('Sicherheitsnummer vergleichen')}" aria-label="${caT('Sicherheitsnummer vergleichen')}"><ha-icon icon="mdi:shield-key-outline"></ha-icon></button>` : ''}
           ${this._directChat && !this._directChat.room ? `
             <button type="button" id="btnChatE2ee" class="chat-round ghost" title="${this._isDirectChatE2ee(this._directChat.id) ? caT('Strikte Verschlüsselung beenden') : caT('Strikte E2EE-Verschlüsselung anfragen')}" aria-label="${caT('Chat-Verschlüsselung')}"><ha-icon icon="${this._isDirectChatE2ee(this._directChat.id) ? 'mdi:lock-check' : 'mdi:lock-open-outline'}"></ha-icon></button>
             <button type="button" id="btnClearDirectChat" class="chat-round ghost" title="${caT('Chatverlauf auf Home Assistant löschen')}" aria-label="${caT('Chatverlauf löschen')}"><ha-icon icon="mdi:delete-sweep-outline"></ha-icon></button>
@@ -18363,6 +18539,7 @@ class ChatAssistantCard extends HTMLElement {
           <span><ha-icon class="ca-i" icon="${secure ? 'mdi:lock-check' : 'mdi:chat-outline'}"></ha-icon> ${this._escape(title)}</span>
           <button id="btnCloseChat" style="background: none; color: white; padding: 4px;" title="${caT('Chat schließen')}" aria-label="${caT('Chat schließen')}"><ha-icon icon="mdi:close"></ha-icon></button>
         </div>`}
+        <div class="chat-key-notice" id="chatKeyNotice" role="status"${this._keyNoticeHtml() ? '' : ' hidden'}>${this._keyNoticeHtml()}</div>
         <div class="chat-list" id="chatList" role="log" aria-live="polite" aria-label="${caT('Chatverlauf')}"></div>
         <div class="chat-activity" id="chatActivity" aria-live="polite">${this._chatActivityText()}</div>
         <div class="chat-emoji-panel" id="chatEmojiPanel" hidden role="listbox" aria-label="${caT('Emoji einfügen')}">
@@ -18401,6 +18578,12 @@ class ChatAssistantCard extends HTMLElement {
     const e2eeBtn = root.getElementById('btnChatE2ee');
     if (e2eeBtn) {
       e2eeBtn.onclick = () => this._toggleDirectChatE2ee();
+    }
+    const safetyBtn = root.getElementById('btnSafety');
+    if (safetyBtn) safetyBtn.onclick = () => this._showSafetyNumber();
+    const keyNotice = root.getElementById('chatKeyNotice');
+    if (keyNotice) {
+      keyNotice.onclick = (event) => { if (event.target.closest('[data-key-check]')) this._showSafetyNumber(); };
     }
     const clearChatBtn = root.getElementById('btnClearDirectChat');
     if (clearChatBtn) {
@@ -18556,6 +18739,8 @@ class ChatAssistantCard extends HTMLElement {
     this._updateView();
     this._rt && this._rt.syncDock(true);
     if (!room) void this._loadDirectChatHistory(this._directChat.id);
+    // Offline or without a key: the check runs again before sending.
+    if (this._chatCrypto) this._refreshChatKeys(this._directChat).catch(() => {});
     setTimeout(() => {
       const input = this._uiRoot() && this._uiRoot().getElementById('chatInput');
       if (input) input.focus({ preventScroll: true });
@@ -18940,20 +19125,140 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
-  async _prepareDirectChat(target) {
-    if (!this._chatCrypto) throw new Error(caT('Ende-zu-Ende-Verschlüsselung ist noch nicht bereit.'));
-    let keys;
+  _chatContact(target) {
+    return target.room ? `room:${this._roomClient?._roomId || ''}` : String(target.id);
+  }
+
+  async _chatKeys(target) {
     if (target.room) {
       if (!this._roomClient || !this._roomClient._partnerPublicKey) {
         throw new Error(caT('Der sichere Schlüssel des Raum-Partners ist noch nicht verfügbar.'));
       }
-      keys = { room_partner: this._roomClient._partnerPublicKey };
-    } else {
-      if (!this._signaling) throw new Error(caT('Chat-Verbindung ist nicht bereit.'));
-      const response = await this._signaling.getChatKeys(target.id);
-      keys = { ...(response && response.keys ? response.keys : {}), ...(response && response.own_keys ? response.own_keys : {}) };
+      return { keys: { room_partner: this._roomClient._partnerPublicKey }, own: {} };
     }
-    return this._chatCrypto.prepare(keys);
+    if (!this._signaling) throw new Error(caT('Chat-Verbindung ist nicht bereit.'));
+    const response = await this._signaling.getChatKeys(target.id);
+    return { keys: response?.keys || {}, own: response?.own_keys || {} };
+  }
+
+  async _prepareDirectChat(target) {
+    if (!this._chatCrypto) throw new Error(caT('Ende-zu-Ende-Verschlüsselung ist noch nicht bereit.'));
+    const { keys, own } = await this._chatKeys(target);
+    const state = await this._chatCrypto.checkKeys(this._chatContact(target), keys, own);
+    this._renderKeyNotice();
+    if (state.blocked) throw new Error(caT('Neuer Schlüssel: Erst bestätigen, dann wird wieder gesendet.'));
+    return this._chatCrypto.prepare({ ...keys, ...own });
+  }
+
+  /** Ask for the current keys and show a notice when one of them is new. */
+  async _refreshChatKeys(target, sender = null) {
+    const { keys, own } = await this._chatKeys(target);
+    const state = await this._chatCrypto.checkKeys(this._chatContact(target), keys, own, sender);
+    this._renderKeyNotice();
+    return state;
+  }
+
+  /** A message came from a key that was never offered for this contact. */
+  async _checkSenderKey(target, sender) {
+    try {
+      const known = this._chatCrypto.trust.known(this._chatContact(target));
+      if (known?.has(await CaKeyTrust.digits(sender))) return;
+      await this._refreshChatKeys(target, sender);
+    } catch (err) {
+      console.warn('[ChatAssistant] Chat key check failed:', err?.message);
+    }
+  }
+
+  _keyNoticeHtml() {
+    const target = this._chatTarget();
+    const state = target && !this._isConference && this._chatCrypto?.keyStates.get(this._chatContact(target));
+    if (!state || (!state.changed && !state.changedOwn)) return '';
+    const text = state.changed
+      ? caT('{0} nutzt einen neuen Schlüssel, zum Beispiel mit einem neuen Gerät.', target.name)
+      : caT('Ein neues Gerät deines Kontos kann hier mitlesen.');
+    return `<ha-icon icon="mdi:shield-alert-outline"></ha-icon>
+      <span>${this._escape(text)}${state.blocked ? ` <b>${caT('Neue Nachrichten gehen erst nach deiner Bestätigung raus.')}</b>` : ''}</span>
+      <button type="button" data-key-check>${caT('Prüfen')}</button>`;
+  }
+
+  _renderKeyNotice() {
+    if (this._broadcastSync('_renderKeyNotice')) return;
+    const notice = this.shadowRoot?.getElementById('chatKeyNotice');
+    if (!notice) return;
+    const html = this._keyNoticeHtml();
+    if (notice.dataset.html === html) return;
+    notice.dataset.html = html;
+    notice.innerHTML = html;
+    notice.hidden = !html;
+  }
+
+  async _showSafetyNumber() {
+    const target = this._chatTarget();
+    if (!target || this._isConference || !this._chatCrypto) return;
+    const contact = this._chatContact(target);
+    const state = await this._refreshChatKeys(target).catch(() => this._chatCrypto.keyStates.get(contact));
+    if (!state?.partners.length) {
+      caToast(this.shadowRoot, caT('Gerade ist kein Gerät von {0} erreichbar. Versuch es, wenn ihr beide online seid.', target.name), 'info', 6000);
+      return;
+    }
+    const content = document.createElement('div');
+    content.className = 'ca-safety';
+    const count = state.partners.length;
+    content.innerHTML = `${state.partners.map((key, index) => `
+      <section>
+        ${count > 1 || key.fresh ? `<h4>${key.sender ? caT('Absender der letzten Nachricht') : count > 1 ? caT('Gerät {0} von {1}', index + 1, count) : caT('Gerät von {0}', this._escape(target.name))}${key.fresh ? ` <em>${caT('Neu')}</em>` : ''}</h4>` : ''}
+        ${caSafetyDigitsHtml(caSafetyNumber(state.mine, key.digits))}
+        <label><input type="checkbox" data-key="${index}"${key.compared ? ' checked' : ''}> ${caT('Verglichen, die Nummer stimmt überein')}</label>
+      </section>`).join('')}
+      ${state.own.length ? `<p>${caT('Deine anderen Geräte können ebenfalls mitlesen:')} ${state.own.map((key) => {
+    const station = (this._stations || []).find((item) => item.station_id === key.id);
+    return `${this._escape(station?.name || caT('Unbekanntes Gerät'))}${key.fresh ? ` <em>${caT('Neu')}</em>` : ''}`;
+  }).join(', ')}</p>` : ''}
+      <p>${caT('Vergleicht nebeneinander oder am Telefon, nicht in diesem Chat. Stimmt sie nicht, schreib nichts Vertrauliches.')}</p>`;
+    content.querySelectorAll('[data-key]').forEach((box) => {
+      box.onchange = () => this._chatCrypto.trust.set(contact, [state.partners[box.dataset.key].digits], box.checked ? 2 : 1, true);
+    });
+    const changed = state.changed || state.changedOwn;
+    const ok = await caDialog(this.shadowRoot, {
+      title: caT('Sicherheitsnummer mit {0}', target.name),
+      message: count > 1
+        ? caT('Öffnet beide diese Ansicht. Eine dieser Nummern muss auch auf dem anderen Gerät stehen.')
+        : caT('Öffnet beide diese Ansicht. Auf dem anderen Gerät muss dieselbe Nummer stehen.'),
+      content,
+      wikiPage: caIsGerman() ? 'Dashboard-Karten-und-Bedienung#sicherheitsnummer-vergleichen' : 'Dashboard-Card-and-Usage#compare-the-safety-number',
+      confirmText: changed ? caT('Neuen Schlüssel annehmen') : caT('Schließen'),
+      cancelText: changed ? caT('Später') : '',
+      focusCancel: changed,
+    });
+    if (ok && changed) this._chatCrypto.acceptKeys(contact, state);
+    await this._refreshChatKeys(target).catch(() => {});
+  }
+
+  async _showCallSafetyNumber() {
+    const numbers = this._webrtc ? await this._webrtc.safetyNumbers() : [];
+    if (!numbers.length) {
+      caToast(this.shadowRoot, caT('Die Verbindung steht noch nicht.'), 'info');
+      return;
+    }
+    const content = document.createElement('div');
+    content.className = 'ca-safety';
+    content.innerHTML = `${numbers.map(({ name, number }) => `<section>
+        ${numbers.length > 1 ? `<h4>${this._escape(name || caT('Partner'))}</h4>` : ''}${caSafetyDigitsHtml(number)}
+      </section>`).join('')}
+      <p>${caT('Die Nummer gilt nur für dieses Gespräch. Beim nächsten Anruf ist sie anders.')}</p>`;
+    await caDialog(this.shadowRoot, {
+      title: caT('Sicherheitsnummer dieses Anrufs'),
+      message: caT('Öffnet beide diese Ansicht und lest euch die Nummer vor. Ist sie gleich, hört niemand auf dem Weg zwischen euren Geräten mit.'),
+      content,
+      wikiPage: caIsGerman() ? 'Dashboard-Karten-und-Bedienung#sicherheitsnummer-vergleichen' : 'Dashboard-Card-and-Usage#compare-the-safety-number',
+      confirmText: caT('Schließen'),
+      cancelText: '',
+    });
+  }
+
+  _safetyBtnHtml() {
+    if (this._call?.is_doorbell) return '';
+    return `<button class="circle-btn" id="btnCallSafety" title="${caT('Sicherheitsnummer')}" aria-label="${caT('Sicherheitsnummer dieses Anrufs')}"><ha-icon icon="mdi:shield-key-outline"></ha-icon></button>`;
   }
 
   async _deliverChatPayload(payload, target, prepared = null, mediaReference = null) {
@@ -19057,6 +19362,8 @@ class ChatAssistantCard extends HTMLElement {
         );
         contentKey = opened.contentKey;
         sealed = opened.payload;
+        const room = event.sender_id === 'room_partner';
+        void this._checkSenderKey({ id: event.sender_id, room }, event.encrypted.sender_public);
         text = opened.payload.text || null;
         image = opened.payload.image || null;
         media = opened.payload.media
@@ -21888,7 +22195,14 @@ class ChatAssistantCard extends HTMLElement {
             display: flex; align-items: center; gap: 8px; margin: 0 8px; padding: 6px 6px 6px 10px; border-left: 3px solid var(--ca-primary, #3b82f6);
             border-radius: 10px; background: rgba(255,255,255,.08); color: white;
           }
-          .chat-reply-bar[hidden] { display: none; }
+          .chat-reply-bar[hidden], .chat-key-notice[hidden] { display: none; }
+          .chat-key-notice {
+            display: flex; align-items: center; gap: 10px; margin: 8px 8px 0; padding: 6px 6px 6px 12px; flex-shrink: 0; font-size: .85rem;
+            border-radius: 12px; border: 1px solid var(--ca-amber); background: var(--ca-bg); color: var(--ca-text);
+          }
+          .chat-key-notice span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+          .chat-key-notice ha-icon { color: var(--ca-amber); flex: 0 0 auto; }
+          .chat-key-notice button { min-width: 44px; min-height: 44px; padding: 0 14px; border: none; border-radius: 999px; font: inherit; font-weight: 600; background: var(--ca-primary-fill); color: white; cursor: pointer; }
           .chat-reply-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: .8rem; }
           .chat-reply-text b { color: var(--ca-primary, #60a5fa); }
           .chat-reply-text span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .85; }
@@ -27230,6 +27544,7 @@ class ChatAssistantCard extends HTMLElement {
               ${this._devBtnHtml()}
               ${this._faceFxBtnHtml()}
               ${this._txBtnHtml()}
+              ${this._safetyBtnHtml()}
               <button class="circle-btn" id="btnSnapshot" title="${caT('Schnappschuss aufnehmen & archivieren')}" aria-label="${caT('Schnappschuss aufnehmen & archivieren')}"><ha-icon icon="mdi:camera-iris"></ha-icon></button>
               ${!this._confHost && this._inviteableFriends().length ? `<button class="circle-btn" id="btnInviteFriend" title="${caT('Freund einladen')}" aria-label="${caT('Freund in die Konferenz einladen')}"><ha-icon icon="mdi:account-plus"></ha-icon></button>` : ''}
               ${this._isConfHost ? `<button class="circle-btn" id="btnMuteAllOthers" title="${caT('Alle anderen stummschalten')}" aria-label="${caT('Alle anderen Teilnehmer stummschalten')}"><ha-icon icon="mdi:microphone-off"></ha-icon></button>` : ''}
@@ -27276,6 +27591,7 @@ class ChatAssistantCard extends HTMLElement {
               ${this._devBtnHtml()}
               ${this._call.mode === 'video' ? this._faceFxBtnHtml() : ''}
               ${this._txBtnHtml()}
+              ${this._safetyBtnHtml()}
               ${this._call.mode === 'video' ? `<button class="circle-btn" id="btnSnapshot" title="${caT('Schnappschuss aufnehmen & archivieren')}" aria-label="${caT('Schnappschuss aufnehmen & archivieren')}"><ha-icon icon="mdi:camera-iris"></ha-icon></button>` : ''}
             </div>
             <div class="action-bar">
@@ -27317,6 +27633,8 @@ class ChatAssistantCard extends HTMLElement {
       const faceFxBtn = this.shadowRoot.getElementById('btnFaceFx');
       if (faceFxBtn) faceFxBtn.onclick = () => this._toggleFaceFxTray();
       this._bindFaceFxTray();
+      const callSafetyBtn = this.shadowRoot.getElementById('btnCallSafety');
+      if (callSafetyBtn) callSafetyBtn.onclick = () => this._showCallSafetyNumber();
       const snapBtnCall = this.shadowRoot.getElementById('btnSnapshot');
       if (snapBtnCall) {
         snapBtnCall.onclick = () => {
@@ -36485,6 +36803,28 @@ function caEnTexts() {
     'Der sichere Schlüssel des Raum-Partners ist noch nicht verfügbar.': 'The room partner\'s secure key is not available yet.',
     'Chat-Verbindung ist nicht bereit.': 'Chat connection is not ready.',
     'Verschlüsselungsmodul fehlt.': 'Encryption module missing.',
+    'Neuer Schlüssel: Erst bestätigen, dann wird wieder gesendet.': 'New key: confirm it first, then sending resumes.',
+    '{0} nutzt einen neuen Schlüssel, zum Beispiel mit einem neuen Gerät.': '{0} is using a new key, for example with a new device.',
+    'Ein neues Gerät deines Kontos kann hier mitlesen.': 'A new device of your account can read along here.',
+    'Neue Nachrichten gehen erst nach deiner Bestätigung raus.': 'New messages are only sent after you confirm.',
+    'Gerade ist kein Gerät von {0} erreichbar. Versuch es, wenn ihr beide online seid.': 'No device of {0} is reachable right now. Try again when you are both online.',
+    'Absender der letzten Nachricht': 'Sender of the last message',
+    'Gerät {0} von {1}': 'Device {0} of {1}',
+    'Gerät von {0}': 'Device of {0}',
+    'Verglichen, die Nummer stimmt überein': 'Compared, the number matches',
+    'Deine anderen Geräte können ebenfalls mitlesen:': 'Your other devices can read along too:',
+    'Unbekanntes Gerät': 'Unknown device',
+    'Vergleicht nebeneinander oder am Telefon, nicht in diesem Chat. Stimmt sie nicht, schreib nichts Vertrauliches.': 'Compare side by side or on the phone, not in this chat. If it does not match, do not write anything confidential.',
+    'Sicherheitsnummer mit {0}': 'Safety number with {0}',
+    'Öffnet beide diese Ansicht. Eine dieser Nummern muss auch auf dem anderen Gerät stehen.': 'Both open this view. One of these numbers must also appear on the other device.',
+    'Öffnet beide diese Ansicht. Auf dem anderen Gerät muss dieselbe Nummer stehen.': 'Both open this view. The other device must show the same number.',
+    'Neuen Schlüssel annehmen': 'Accept new key',
+    'Die Verbindung steht noch nicht.': 'The connection is not ready yet.',
+    'Die Nummer gilt nur für dieses Gespräch. Beim nächsten Anruf ist sie anders.': 'The number is only valid for this call. It will be different next time.',
+    'Sicherheitsnummer dieses Anrufs': 'Safety number of this call',
+    'Öffnet beide diese Ansicht und lest euch die Nummer vor. Ist sie gleich, hört niemand auf dem Weg zwischen euren Geräten mit.': 'Both open this view and read the number to each other. If it is the same, nobody is listening in between your devices.',
+    'Sicherheitsnummer': 'Safety number',
+    'Sicherheitsnummer vergleichen': 'Compare safety number',
     'Eine verschlüsselte Nachricht konnte nicht geöffnet werden.': 'An encrypted message could not be opened.',
     'Aufnahme beenden und senden': 'Stop recording and send',
     'Sprachnachricht aufnehmen': 'Record voice message',

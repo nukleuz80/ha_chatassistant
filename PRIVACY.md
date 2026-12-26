@@ -101,7 +101,7 @@ Depending on configuration, the following external services may be involved:
 | **Family Groups** | `.storage/chatassistant.bridges` | Names, members and approvals. Invitations expire after 7 days. | Administrators |
 | **Door Assistant** | `.storage/chatassistant.door`, `.storage/chatassistant.door_flows`, messages left at the door in `/config/chatassistant/call_media/` | Settings and conversation flows until changed. Message audio available for **24 hours**, then the next cleanup deletes the file (every 6 hours and at startup) | Settings for administrators; messages for the selected phones |
 | **QR doorbell** | `.storage/chatassistant.door_signs`, voice messages in `/config/chatassistant/door_messages/` | Signs until deleted. Max. 50 messages, same period as the call log. | Signs and codes administrators only; messages household users, deletion by administrators |
-| **Browser Storage (Card)** | `window.localStorage` (`chatassistant_*`) | Device name, local ID, P-256 private chat key, audio device choices, fallback history | Local browser only; private key is never uploaded |
+| **Browser Storage (Card)** | `window.localStorage` (`chatassistant_*`) | Device name, local ID, P-256 private chat key, digits of known public chat keys per contact and whether they were compared, audio device choices, fallback history | Local browser only; private key is never uploaded |
 
 Both participants confirm strict storage encryption for new direct-chat messages. Consent between two Home Assistant instances requires an acknowledged connection and the updated integration on both sides.
 

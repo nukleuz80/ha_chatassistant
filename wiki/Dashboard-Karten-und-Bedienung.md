@@ -116,7 +116,28 @@ Ein Tipp auf **`⋯`** klappt eine zweite Zeile darüber auf (bleibt offen, bis 
 * **Geräte:** Mikrofon, Kamera und Lautsprecher direkt im Gespräch wechseln, ohne aufzulegen. Wird ein neues Headset angesteckt, erscheint ein Hinweis zum schnellen Wechsel.
 * **Untertitel (`CC`):** Live-Transkription nach gegenseitiger Zustimmung anfordern/beenden.
 * **Schnappschuss (`📸`):** Manuellen Besucher-Schnappschuss speichern.
+* **Sicherheitsnummer (Schild mit Schlüssel):** Prüfen, ob die Verbindung wirklich direkt zu deinem Gesprächspartner führt, siehe [Sicherheitsnummer vergleichen](#sicherheitsnummer-vergleichen).
 * **Freund einladen (`👤+`):** In einer Hauskonferenz einen Home-Assistant-Freund als Gast einladen.
+
+### Sicherheitsnummer vergleichen
+
+Mit der Sicherheitsnummer prüfst du, ob dein Direktchat oder Anruf wirklich mit dem Gerät deines Gegenübers verschlüsselt ist und niemand dazwischen einen Schlüssel ausgetauscht hat. Sie besteht aus zwölf Gruppen mit je fünf Ziffern.
+
+**Im Chat**
+
+1. Öffne den Chat und tippe oben auf das Schild mit dem Schlüssel. Dein Gegenüber macht dasselbe.
+2. Vergleicht die Nummern nebeneinander oder am Telefon, nicht in diesem Chat.
+3. Setze bei gleicher Nummer den Haken **Verglichen, die Nummer stimmt überein**.
+
+Nutzt dein Gegenüber mehrere Geräte, siehst du je Gerät eine Nummer. Eine davon muss auf dem Gerät stehen, das ihr gerade vergleicht. Darunter stehen deine eigenen Geräte, die den Chat ebenfalls lesen können.
+
+**Wenn sich ein Schlüssel ändert,** erscheint im Chat ein Hinweis. Das passiert zum Beispiel bei einem neuen Handy, einem anderen Browser oder gelöschten Browserdaten. Hast du die Nummer mit diesem Kontakt schon verglichen, sendet die Karte erst wieder, wenn du den neuen Schlüssel annimmst. Frag im Zweifel auf einem anderen Weg nach.
+
+**Im Anruf**
+
+Tippe auf **`⋯`** und dann auf das Schild. Lest euch die Nummer gegenseitig vor. Sie gilt nur für dieses Gespräch. In der Hauskonferenz steht eine Nummer je Teilnehmer.
+
+**Was die Nummer nicht leistet:** Beim ersten Kontakt vertraut die Karte dem angebotenen Schlüssel, bis ihr vergleicht. Die Karte selbst kommt von deinem Home Assistant. Wer ihn oder eines eurer Geräte vollständig kontrolliert, kann auch die Anzeige verändern. Für Festnetzanrufe und Messenger wie Telegram gibt es hier keine Nummer.
 
 ### Bildschirm teilen
 

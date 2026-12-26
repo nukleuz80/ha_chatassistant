@@ -116,7 +116,28 @@ Tapping **`⋯`** opens a persistent second row above it:
 * **Devices:** Switch microphone, camera, and speaker mid-call without hanging up. Plugging in a headset shows a quick-switch prompt.
 * **Subtitles (`CC`):** Request or stop consent-based live captions.
 * **Snapshot (`📸`):** Capture a manual visitor snapshot.
+* **Safety number (shield with key):** Check that the connection really leads straight to the other person, see [Compare the safety number](#compare-the-safety-number).
 * **Invite friend (`👤+`):** Invite a Home Assistant friend as a guest into an active house conference.
+
+### Compare the safety number
+
+The safety number lets you check that your direct chat or call is really encrypted with the other person's device and that nobody in between has swapped a key. It has twelve groups of five digits.
+
+**In a chat**
+
+1. Open the chat and tap the shield with the key at the top. The other person does the same.
+2. Compare the numbers side by side or on the phone, not in this chat.
+3. If they match, tick **Compared, the number matches**.
+
+If the other person uses several devices, you see one number per device. One of them must appear on the device you are comparing with. Below are your own devices that can also read the chat.
+
+**When a key changes,** a notice appears in the chat. This happens for example with a new phone, a different browser or cleared browser data. If you have already compared the number with this contact, the card only sends again after you accept the new key. If in doubt, ask the person another way.
+
+**In a call**
+
+Tap **`⋯`** and then the shield. Read the number to each other. It is only valid for this call. In a house conference there is one number per participant.
+
+**What the number cannot do:** On first contact the card trusts the key it is offered until you compare. The card itself comes from your Home Assistant. Anyone who fully controls it or one of your devices can also change what is displayed. There is no number here for landline calls or messengers such as Telegram.
 
 ### Share your screen
 

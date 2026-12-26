@@ -2326,6 +2326,80 @@ async function openMockCall(t, { variant = 'direkt', mode = 'video', environment
   return page;
 }
 
+for (const [size, theme] of [['desktop', 'light'], ['mobile', 'light'], ['mobile', 'dark']]) {
+  test(`Sicherheitsnummer im Direktchat: vergleichen, neuer Schlüssel, bestätigen (${size}, ${theme})`, async (t) => {
+    const context = await browser.createBrowserContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await openMock(page, theme, viewports[size]);
+    const shot = async (name) => process.env.CA_UI_SHOTS
+      && page.screenshot({ path: join(process.env.CA_UI_SHOTS, `safety-${name}-${size}-${theme}.png`) });
+    const press = (selector) => page.$eval(inCard(selector), (el) => el.click());
+    const send = async (text) => {
+      await page.$eval(inCard('#chatInput'), (el, value) => { el.value = value; }, text);
+      await press('#btnSend');
+    };
+    const received = (text) => page.waitForFunction((value) => window.uiMock.hasReceivedChat(value), {}, text);
+    await press(peerChat);
+    await page.waitForSelector(inCard('#btnSafety'), { visible: true });
+    assert.ok(await page.$eval(inCard('#btnSafety'), (el) => el.offsetWidth >= 40 && el.offsetHeight >= 40));
+    assert.equal(await page.$eval(inCard('#chatKeyNotice'), (el) => el.hidden), true);
+    await send('Erste Nachricht');
+    await received('Erste Nachricht');
+
+    await press('#btnSafety');
+    await page.waitForSelector(inCard('.ca-safety-number'), { visible: true });
+    const groups = await page.$$eval(inCard('.ca-safety-number li'), (items) => items.map((el) => el.textContent));
+    assert.equal(groups.length, 12);
+    assert.ok(groups.every((group) => /^\d{5}$/.test(group)));
+    assert.equal(await page.$eval(inCard('.ca-safety'), (el) => el.scrollWidth <= el.clientWidth), true);
+    await shot('number');
+    await press('.ca-safety input');
+    await press('.ca-dialog [data-act="ok"]');
+
+    // A second key after the comparison: nothing is sent until it is accepted.
+    await page.evaluate(() => window.uiMock.addPeerDevice());
+    await send('Vertraulich');
+    await page.waitForSelector(inCard('#chatKeyNotice button'), { visible: true });
+    assert.match(await page.$eval(inCard('#chatKeyNotice'), (el) => el.textContent), /neuen Schlüssel[^]*erst nach deiner Bestätigung/);
+    assert.equal(await page.evaluate(() => window.uiMock.hasReceivedChat('Vertraulich')), false);
+    await shot('notice');
+    await press('#chatKeyNotice button');
+    await page.waitForSelector(inCard('.ca-safety em'), { visible: true });
+    assert.deepEqual(await page.$$eval(inCard('.ca-safety input'), (boxes) => boxes.map((box) => box.checked)), [true, false]);
+    // Enter must not accept the new key by accident.
+    assert.equal(await page.$eval(inCard('.ca-dialog [data-act="cancel"]'), (el) => el.getRootNode().activeElement === el), true);
+    await shot('changed');
+    await press('.ca-dialog [data-act="ok"]');
+    await page.waitForSelector(inCard('#chatKeyNotice'), { hidden: true });
+    await send('Wieder da');
+    await received('Wieder da');
+    const saved = await page.evaluate(() => Object.entries(localStorage)
+      .filter(([key]) => key.startsWith('chatassistant_safety_')).map(([, value]) => value).join());
+    assert.match(saved, /^[\[\]",\w@:-]+$/);
+    assert.doesNotMatch(saved, /"d"/);
+  });
+}
+
+test('Sicherheitsnummer im Anruf ist auf beiden Seiten gleich', async (t) => {
+  const page = await openMockCall(t);
+  await page.$eval(inCard('#btnMore'), (el) => el.click());
+  await page.waitForSelector(inCard('#btnCallSafety'), { visible: true });
+  await page.click(inCard('#btnCallSafety'));
+  await page.waitForSelector(inCard('.ca-safety-number'), { visible: true });
+  const shown = await page.$$eval(inCard('.ca-safety-number li'), (items) => items.map((el) => el.textContent));
+  const other = await page.evaluate(async () => {
+    const { rtc, remote } = window.screenShareMock;
+    const far = Object.assign(Object.create(Object.getPrototypeOf(rtc)), {
+      _peers: new Map([...remote].map(([id, { pc }]) => [id, { pc, peerName: id }])),
+    });
+    return (await far.safetyNumbers())[0].number;
+  });
+  assert.equal(shown.length, 12);
+  assert.deepEqual(shown, other);
+  if (process.env.CA_UI_SHOTS) await page.screenshot({ path: join(process.env.CA_UI_SHOTS, 'safety-call.png') });
+});
+
 const shareButton = inCard('#btnScreenShare');
 const startSharing = (page) => page.waitForSelector(`${shareButton}[aria-label="Bildschirm teilen"]`, { visible: true });
 const sharing = (page) => page.waitForSelector(`${shareButton}[aria-label="Bildschirmfreigabe beenden"]`, { visible: true });

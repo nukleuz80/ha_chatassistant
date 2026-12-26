@@ -212,6 +212,7 @@ const roomSignals = [];
 const receivedChatTexts = new Set();
 const peerCrypto = new CaChatE2ee(peerId);
 const peerPublicKey = await peerCrypto.publicKey();
+let chatKeys = { [peerId]: peerPublicKey };
 const station = (id, name, extra = {}) => ({
   station_id: id,
   name,
@@ -421,7 +422,7 @@ async function callWS(message) {
       declineCommands.push(message);
       return {};
     case 'chatassistant/chat_keys':
-      return { keys: { [peerId]: peerPublicKey } };
+      return { keys: chatKeys };
     case 'chatassistant/cameras':
       return { cameras };
     case 'chatassistant/phone/contacts':
@@ -835,6 +836,9 @@ window.uiMock = {
   answerCommands,
   hangupCommands,
   roomSignals,
+  async addPeerDevice() {
+    chatKeys = { ...chatKeys, ui_demo_new: await new CaChatE2ee('ui_demo_new').publicKey() };
+  },
   hasReceivedChat(text) {
     return receivedChatTexts.has(text);
   },
