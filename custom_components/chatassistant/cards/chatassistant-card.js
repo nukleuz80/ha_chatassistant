@@ -13303,26 +13303,56 @@ class CaBabyphone {
     };
   }
 
-  async capture(session) {
-    const camera = (await caResolveDevice('videoinput', 'monitor')).id || (await caResolveDevice('videoinput')).id;
-    const microphone = (await caResolveDevice('audioinput')).id;
-    // Only a wish: without the chosen device the browser takes its default.
-    const video = camera ? { deviceId: { ideal: camera } } : true;
-    const pick = microphone ? { deviceId: { ideal: microphone } } : null;
+  /** The chosen devices. This page's own camera goes before the one for calls. */
+  async devices() {
+    const own = await caResolveDevice('videoinput', 'monitor');
+    const camera = own.id ? own : await caResolveDevice('videoinput');
+    const microphone = await caResolveDevice('audioinput');
+    return {
+      camera: camera.id, microphone: microphone.id,
+      noCamera: own.missing || camera.missing, noMicrophone: microphone.missing,
+    };
+  }
+
+  async capture(session, again = true) {
+    const { camera, microphone, noCamera, noMicrophone } = await this.devices();
     // 'all' also removes sound from other apps. Older browsers read it as true.
     const audio = { echoCancellation: (this.night.music || this.night.musicSaver) && 'all', noiseSuppression: false, autoGainControl: false, channelCount: 1 };
-    try {
-      return await caCapture({ audio: { ...audio, ...pick }, video });
-    } catch (error) {
-      if (this.session !== session) throw error;
-      if (error.name === 'OverconstrainedError') {
-        session.fallback = error.name;
-        return caCapture({ audio: pick ?? true, video });
+    // Chrome ignores an "ideal" deviceId. Each device falls back on its own,
+    // and the last try always takes the defaults: better those than no monitor.
+    const pin = id => id && { deviceId: { exact: id } };
+    const tries = new Map([[microphone, camera], [microphone, ''], ['', camera], ['', '']].map(pair => [pair.join('\n'), pair]));
+    let stream, error;
+    for (const [mic, cam] of tries.values()) {
+      if (this.session !== session) throw error ?? Error('stopped');
+      try {
+        stream = await caCapture({ audio: { ...audio, ...pin(mic) }, video: pin(cam) || true });
+        session.defaults = { camera: noCamera || cam !== camera, microphone: noMicrophone || mic !== microphone };
+        break;
+      } catch (err) {
+        error = err;
+        if (['NotAllowedError', 'SecurityError'].includes(err.name)) throw err;
       }
-      // Another program can hold the chosen device. Better monitor with the default one.
-      if (!(camera || microphone) || !['NotReadableError', 'AbortError', 'NotFoundError'].includes(error.name)) throw error;
-      return caCapture({ audio, video: true });
     }
+    if (!stream) {
+      if (error.name !== 'OverconstrainedError' || this.session !== session) throw error;
+      session.fallback = error.name;
+      session.defaults = { camera: noCamera || camera, microphone: noMicrophone || microphone };
+      return caCapture({ audio: true, video: true });
+    }
+    if (!again || this.session !== session) return stream;
+    // The browser may show the names only now, and with them a device whose id changed.
+    const now = await this.devices();
+    if ((!now.camera || now.camera === camera) && (!now.microphone || now.microphone === microphone)) return stream;
+    stream.getTracks().forEach(track => track.stop());
+    return this.capture(session, false);
+  }
+
+  showDefaults(s) {
+    const names = [s.defaults?.camera && caT('Kamera'), s.defaults?.microphone && caT('Mikrofon')].filter(Boolean);
+    const note = s.panel.querySelector('[data-default]');
+    note.hidden = !names.length;
+    note.textContent = names.length ? caT('{0} nicht verfügbar. Ein anderes Gerät wird benutzt.', names.join(caT(' und '))) : '';
   }
 
   async enableEcho(s, analyser) {
@@ -13433,6 +13463,8 @@ class CaBabyphone {
         if (this.session !== s) return track.stop();
         this.replaceLocalTrack(s, old, track);
         caSetDevicePref('monitor', select.value, cameras.find(camera => camera.deviceId === select.value)?.label);
+        if (s.defaults) s.defaults.camera = false;
+        this.showDefaults(s);
       } catch {
         if (this.session === s) {
           select.value = old.getSettings().deviceId;
@@ -13464,6 +13496,7 @@ class CaBabyphone {
       </div>
       <div class="baby-body">
         <p data-state role="status">${caT('Kamera und Mikrofon werden angefordert …')}</p>
+        <p data-default role="status" hidden></p>
         <button type="button" class="doorbell-btn" data-resume hidden>${caT('Geräuscherkennung aktivieren')}</button>
         <div class="baby-hearing" data-hearing hidden>
           <ha-icon icon="mdi:microphone" aria-hidden="true"></ha-icon>
@@ -13502,6 +13535,7 @@ class CaBabyphone {
         return;
       }
       session.stream = stream;
+      this.showDefaults(session);
       void this.preview(session);
       for (const track of stream.getTracks()) {
         this.observeLocalTrack(session, track);
@@ -36417,6 +36451,7 @@ function caEnTexts() {
     ' (von einer anderen App belegt?)': ' (used by another app?)',
     '{0} lässt sich nicht öffnen{1}': '{0} cannot be opened{1}',
     '{0} nicht angeschlossen – Standardgerät wird benutzt': '{0} not connected – using the default device',
+    '{0} nicht verfügbar. Ein anderes Gerät wird benutzt.': '{0} not available. Using another device.',
     'Weitere Knöpfe schließen': 'Close more buttons',
     'Weitere Knöpfe': 'More buttons',
     'Kamera wechseln (vorne/hinten)': 'Switch camera (front/back)',
