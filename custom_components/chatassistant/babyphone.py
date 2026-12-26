@@ -350,6 +350,8 @@ class Notice:
     sending: bool = False
     timer: asyncio.TimerHandle | None = None
     retry: int = WARNING_RETRY
+    # Reasons whose cause ended while a push was on its way.
+    rearmed: set[str] = field(default_factory=set)
 
     def cancel(self) -> None:
         """Nothing is left to report. A push in flight learns it from this."""
@@ -435,6 +437,13 @@ class Monitor:
         if key == "battery":
             return "battery_warned", self.battery_warned
         return "climate_warned", self.climate_warned
+
+    def rearm(self, key: str, reason: str) -> None:
+        """The cause ended: the next one is a new warning, even if a late
+        delivery of the old one is still on its way."""
+        self.reported(key)[1].discard(reason)
+        if notice := self.notices.get(key):
+            notice.rearmed.add(reason)
 
     def sender_account(self, source: str) -> str:
         """Bind saved phone choices to both the source and its account."""
@@ -1489,6 +1498,7 @@ class Babyphones:
         self, source: str, session: Monitor, key: str, notice: Notice
     ) -> None:
         sent = set(notice.reasons)
+        notice.rearmed = set()
         delivered: bool | None = False
         try:
             delivered = await self.async_status_push(
@@ -1514,6 +1524,8 @@ class Babyphones:
             current = None
         # Without any recipient there is nothing to repeat either.
         if delivered is not False:
+            # A reason that ended meanwhile was not the warning they read.
+            sent -= notice.rearmed
             notice.reasons -= sent
             name, warned = (current or session).reported(key)
             warned |= sent
@@ -1578,10 +1590,10 @@ class Babyphones:
                     session.plugged_at is not None
                     and now - session.plugged_at >= CHARGER_SETTLE
                 ):
-                    warned.discard("unplugged")
+                    session.rearm("battery", "unplugged")
                 session.plugged_at = None
             if level >= BATTERY_REARM:
-                warned.discard("low")
+                session.rearm("battery", "low")
             reasons: list[str] = []
             if level < BATTERY_LOW and (not charging or session.weak_charger):
                 reasons.append("low")

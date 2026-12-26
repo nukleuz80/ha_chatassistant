@@ -157,6 +157,50 @@ async def test_recovered_in_flight(home: Home, kind: str, broken: bool) -> None:
     assert len(slow.calls) == (2 if broken else 1)
 
 
+async def test_reset_in_flight_warns_again(home: Home) -> None:
+    """A late delivery must not hide the next rise past the limit."""
+    slow = Slow(home)
+    await begin(home, "climate")
+    await slow.begun()
+    await room(home, 20)
+    slow.gate.set()
+    await home.hass.async_block_till_done()
+    session = home.monitors.sessions["cam"]
+    assert not session.climate_warned and not session.notices
+    await room(home, 24)
+    await home.hass.async_block_till_done()
+    assert len(slow.calls) == 2
+    assert session.climate_warned == {"hot"}
+
+
+async def test_reset_and_back_in_flight(home: Home) -> None:
+    """Gone and back while the first one travels is a second warning."""
+    slow = Slow(home)
+    await begin(home, "climate")
+    await slow.begun()
+    await room(home, 20)
+    await room(home, 25)
+    slow.gate.set()
+    await home.hass.async_block_till_done()
+    assert len(slow.calls) == 2 and "25" in slow.calls[1]
+    assert home.monitors.sessions["cam"].climate_warned == {"hot"}
+
+
+async def test_battery_recharged_in_flight(home: Home) -> None:
+    """Only the reason that ended is armed again, the other stays reported."""
+    slow = Slow(home)
+    await battery(home, 19, False)
+    await slow.begun()
+    await battery(home, 30, False)
+    slow.gate.set()
+    await home.hass.async_block_till_done()
+    session = home.monitors.sessions["cam"]
+    assert session.battery_warned == {"unplugged"}
+    await battery(home, 19, False)
+    await home.hass.async_block_till_done()
+    assert len(slow.calls) == 2
+
+
 @both
 async def test_recovered_while_waiting(home: Home, kind: str) -> None:
     """Behind another message, a warning is dropped before it is sent."""

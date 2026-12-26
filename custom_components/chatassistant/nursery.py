@@ -253,7 +253,7 @@ class Nursery:
             ("dry", humidity, config.get("humidity_min"), -1, HUMIDITY_MARGIN),
         ):
             if limit is None:
-                warned.discard(reason)
+                session.rearm(reason, reason)
                 self.monitors.notice(source, session, reason, [])
                 continue
             # A sensor without a value neither raises nor ends a warning.
@@ -263,7 +263,7 @@ class Nursery:
                 continue
             beyond = sign * (value - limit)
             if beyond <= -back:
-                warned.discard(reason)
+                session.rearm(reason, reason)
             self.monitors.notice(
                 source,
                 session,
