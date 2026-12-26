@@ -10085,15 +10085,23 @@ class CaCryMonitor {
   // when it stops delivering windows, so this runs more than once.
   attach() {
     const { context, input } = this.session;
-    const pcm = this.pcm = new AudioWorkletNode(context, 'babyphone-pcm', {
+    const pcm = new AudioWorkletNode(context, 'babyphone-pcm', {
       channelCount: 1, channelCountMode: 'explicit',
     });
     pcm.onprocessorerror = () => this.fallback();
     pcm.port.onmessage = event => this.window(event.data);
-    input.connect(pcm);
+    try {
+      input.connect(pcm);
+      pcm.connect(context.destination); // output is silent
+    } catch (error) {
+      pcm.port.close();
+      pcm.disconnect();
+      throw error;
+    }
+    this.pcm = pcm;
     this.connected = true;
+    // Stays after detach(): a repair that fails halfway still counts as starved.
     this.connectedAt = performance.now();
-    pcm.connect(context.destination); // output is silent
   }
 
   // Before the input or the context is replaced.
@@ -12695,19 +12703,20 @@ class CaBabyphone {
       // this only grows when the audio graph itself stopped delivering.
       const starved = () => {
         const cry = session.cry;
-        if (!cry?.connected || cry.closed) return 0;
+        if (!cry?.connectedAt || cry.closed) return 0;
         return performance.now() - Math.max(cry.windowAt ?? 0, cry.connectedAt, healedAt);
       };
       const problem = () => {
         const running = ctx.state === 'running';
         if (session.silent || (!running && muted())) return 'microphone';
-        if (!running) return 'context';
+        // A pause from outside, like a phone call. Our own repair pause is none.
+        if (!running && !held) return 'context';
         // Without the model only the baby has a volume alarm to fall back on.
         if (model === 'off' && !detect.includes('baby')) return 'model';
         if (session.cry?.slow) return 'slow';
         if (proven) return '';
         if (since === null || performance.now() - since <= 30000) return 'starting';
-        return starved() >= 10000 || healing ? 'nosound' : 'model';
+        return tried || starved() >= 10000 ? 'nosound' : 'model';
       };
       const showModel = () => {
         const paused = ctx.state !== 'running';
@@ -12717,7 +12726,10 @@ class CaBabyphone {
           : paused ? caT('Erkennungsmodell pausiert (YAMNet)') : caT('Erkennungsmodell läuft (YAMNet)');
       };
       const updateStatus = session.updateStatus = () => {
-        const failed = session.silent || ctx.state !== 'running' || session.cry?.slow
+        if (ctx.state === 'running') held = false;
+        // A repair keeps the time since the last proof, so its own suspend
+        // neither delays the warning nor hides it again.
+        const failed = session.silent || (ctx.state !== 'running' && !held) || session.cry?.slow
           || (model === 'off' && !detect.includes('baby'));
         if (failed) {
           proven = false;
@@ -12729,7 +12741,7 @@ class CaBabyphone {
         session.blocked = paused && !starting;
         showModel();
         session.saver?.setRunning(!session.blocked);
-        resume.hidden = ctx.state === 'running';
+        resume.hidden = ctx.state === 'running' || held;
         restart.hidden = reason !== 'nosound';
         hearing.hidden = paused;
         status.textContent = this.cameraStatus(!paused, reason);
@@ -12764,7 +12776,11 @@ class CaBabyphone {
       // delivers nothing, for example after it switched the audio mode for
       // capture. Each stage tries something stronger. Live image and WebRTC
       // keep their tracks, sleep music keeps its context.
-      let healing = false, healedAt = 0, stage = 0, rounds = 0, pauseUntil = 0;
+      // held: the context is suspended by a repair, not from outside.
+      // tried: a repair ran and no window came since.
+      let healing = false, held = false, tried = false, healedAt = 0, stage = 0, rounds = 0, pauseUntil = 0;
+      // Sleep music lives in this context, also while it starts.
+      const music = () => Boolean(session.saver?.music?.active || session.saver?.music?.pending);
       // WebKit may never settle resume() or getUserMedia() outside a tap.
       // A late result is cleaned up instead of being used.
       const within = (promise, ms, late = () => {}) => new Promise((resolve, reject) => {
@@ -12797,16 +12813,17 @@ class CaBabyphone {
           void fresh.close();
           throw error;
         }
-        if (this.session !== session || session.cry.closed) return void fresh.close();
+        // Music may have started while we waited: it plays in the old context.
+        if (this.session !== session || session.cry.closed || music()) return void fresh.close();
         const old = ctx;
         session.cry.detach();
         session.input.disconnect();
         old.onstatechange = null;
         ctx = session.context = fresh;
         ctx.onstatechange = updateStatus;
+        void old.close();
         wire();
         session.cry.attach();
-        void old.close();
       };
       const reopen = async () => {
         const old = stream.getAudioTracks()[0];
@@ -12823,24 +12840,25 @@ class CaBabyphone {
         session.cry.detach();
         session.input.disconnect();
         this.replaceLocalTrack(session, old, track);
+        mic.textContent = this.microphoneStatus(session);
         wire();
         session.cry.attach();
-        mic.textContent = this.microphoneStatus(session);
       };
       const heal = async (full = false) => {
-        healing = true;
-        const step = full ? 3 : stage++;
-        // A new context would end the sleep music, also one that is starting.
-        const music = session.saver?.music?.active || session.saver?.music?.pending;
+        healing = tried = true;
+        let step = full ? 3 : stage++;
+        // Music must neither pause nor lose its context.
+        while (!full && music() && (step === 0 || step === 2)) step = stage++;
         console.info('[Babyphone] no sound windows, repair stage', step);
         try {
           if (step === 0) {
+            held = true;
             await within(ctx.suspend(), 3000);
             await within(ctx.resume(), 3000);
           } else if (step === 1) rebuild();
-          else if (step === 2 && !music) await renew();
+          else if (step === 2) await renew();
           else {
-            if (full && !music) await renew();
+            if (full && !music()) await renew();
             await reopen();
           }
         } catch (error) {
@@ -12864,13 +12882,21 @@ class CaBabyphone {
       // because the first window comes after one second.
       const repair = now => {
         const cry = session.cry;
-        if (!cry?.connected || cry.closed || healing || this.session !== session) return;
-        if ((cry.windowAt ?? 0) > healedAt && (stage || rounds)) stage = rounds = pauseUntil = 0;
-        if (ctx.state !== 'running' || session.silent || muted() || rounds >= 3) return;
+        if (!cry?.connectedAt || cry.closed || healing || this.session !== session) return;
+        if ((cry.windowAt ?? 0) > healedAt && tried) {
+          stage = rounds = pauseUntil = 0;
+          tried = false;
+        }
+        if ((ctx.state !== 'running' && !held) || session.silent || muted() || rounds >= 3) return;
         // Starting music may swap the microphone for echo cancellation.
         if (session.saver?.music?.pending) return;
         const wait = cry.windowAt === undefined ? 4000 : 10000;
-        if (starved() >= wait && now >= pauseUntil) void heal();
+        if (starved() < wait || now < pauseUntil) return;
+        // A standing audio clock means the context itself is stuck, as iOS
+        // leaves it when capture switches the audio session (see
+        // CA_AUDIO_CLOCK_MS). Then only a new context helps.
+        if (stage < 2 && clock !== null && now - clockAt >= 2500 && !music()) stage = 2;
+        void heal();
       };
       const audio = d.querySelector('[data-audio]');
       let clock = null, clockAt = 0;
