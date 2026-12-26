@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from test_door_dialog import PIPELINE, Identity
+from test_live_doorbell import _setup
 
 from custom_components.chatassistant import door_audio, door_dialog, door_flow
 from homeassistant.core import HomeAssistant
@@ -37,36 +38,24 @@ def test_branches() -> None:
     texts = Identity()
     flow = door_flow.standard(texts)
 
-    def options(index: int, mailbox: bool = True) -> set[str]:
-        return set(
-            door_flow.next_prompts(flow, flow["steps"][index], texts, None, mailbox)
+    def options(index: int, home: bool = True) -> list[str]:
+        return door_flow.next_prompts(
+            flow, flow["steps"][index], texts, None, True, home
         )
 
-    assert options(0) == {
-        "who",
-        "whom",
-        "retry",
-        "help",
-        "liability",
-        "signature",
-        "service",
-        "end",
-        "message",
-    }
-    assert options(3, False) == {"signature", "help", "drop", "liability", "goodbye"}
-    assert options(-1) == {"message", "record", "goodbye"}
-    assert door_flow.next_prompts(flow, None, texts, None, True) == ["who"]
+    assert options(0) == ["whom", "help", "liability"]
+    assert options(0, False) == ["whom", "message", "liability"]
+    assert options(3) == ["help", "drop", "liability"]
+    assert options(-1) == ["record", "goodbye"]
+    assert door_flow.next_prompts(flow, None, texts, None, True, True) == ["who"]
     consent = {"id": "consent", "text": "consent"}
-    assert door_flow.next_prompts(flow, consent, texts, None, False) == [
-        "who",
-        "consent",
-        "help",
-    ]
+    assert door_flow.next_prompts(flow, consent, texts, None, False, True) == ["who"]
     record = {"id": "record", "expect": "record", "text": "record"}
-    assert door_flow.next_prompts(flow, record, texts, None, True) == [
-        "goodbye",
-        "record",
-    ]
+    assert door_flow.next_prompts(flow, record, texts, None, True, True) == ["goodbye"]
+    flow["steps"][0]["rules"] = []
+    assert options(0) == ["whom", "retry", "service"]
+    flow["start"] = "message"
+    assert door_flow.next_prompts(flow, None, texts, None, False, True) == ["goodbye"]
 
 
 def test_slow_speaker_and_qualifications() -> None:
@@ -228,12 +217,13 @@ class Clock:
 
 async def simulate(
     hass: HomeAssistant, delays: Delays, serial: bool
-) -> tuple[float, float]:
+) -> tuple[float, float, int]:
     """Run the same dialog, optionally restoring serial TTS and offline STT."""
     clock = Clock()
     device = door_audio.Eufy(hass, MagicMock(), "test")
     frames = iter([VOICE] * 10 + [QUIET] * 11)
     heard: list[bytes] = []
+    requests = 0
 
     @asynccontextmanager
     async def connect(*_: object) -> AsyncIterator[door_audio.Eufy]:
@@ -242,6 +232,8 @@ async def simulate(
         yield device
 
     async def tts(text: str, *_: object) -> tuple[str, bytes]:
+        nonlocal requests
+        requests += 1
         await clock.delay(delays.greeting if text == "who" else delays.reply)
         return "wav", text.encode()
 
@@ -305,6 +297,7 @@ async def simulate(
         patch.object(door_dialog, "Transcriber") as transcriber,
     ):
         dialog = make_dialog(hass)
+        cached_reply = dialog.prompt_key("help") in dialog.cache
         decoded.return_value.__aenter__.return_value.readexactly = read
         speaker.return_value.async_get_tts_audio = tts
         transcriber.return_value.async_transcribe_stream = recognize
@@ -325,12 +318,16 @@ async def simulate(
         assert reply.tts_ready > greeting.decision
     else:
         assert greeting.tts_ready < greeting.stream_ready + delays.greeting
-        assert reply.encoded < greeting.transcript
+        if cached_reply:
+            assert reply.encoded == greeting.decision
+        else:
+            assert reply.encoded < greeting.transcript
     # Nominal silence plus one AAC priming frame. No acoustic measurements.
     lead = door_audio.DEFAULT.lead_in_ms / 1000 + 1024 / door_audio.RATE
     return (
         greeting.first_frame - greeting.ring + lead,
         reply.first_frame - greeting.speech_end + lead,
+        requests,
     )
 
 
@@ -356,6 +353,9 @@ async def test_latency(hass: HomeAssistant, cold: bool) -> None:
                     serial,
                 )
             )
+        counts = [sample[2] for sample in samples]
+        print("TTS calls per visit", counts)
+        assert counts == [2 if serial else 4] * len(samples)
         for index, name in enumerate(("greeting", "follow-up")):
             values = sorted(pair[index] for pair in samples)
             ranks = [values[math.ceil(q * len(values)) - 1] for q in (0.50, 0.95, 1)]
@@ -368,6 +368,18 @@ async def test_latency(hass: HomeAssistant, cold: bool) -> None:
             if not serial:
                 assert ranks[1] < (2 if index == 0 and not cold else 3)
                 assert ranks[2] < 5
+
+
+@pytest.mark.parametrize("cold", [False, True])
+async def test_latency_reuse(hass: HomeAssistant, cold: bool) -> None:
+    """Repeat one delay profile with a single loaded entry and no jitter."""
+    entry = await _setup(hass)
+    delays = Delays(1.2, 1.15, 0.45) if cold else Delays(0.3, 0.56, 0.36)
+    counts = [(await simulate(hass, delays, False))[2] for _ in range(3)]
+    print("cold" if cold else "warm", "consecutive visit calls", counts)
+    # The cold visit cancels its third alternative before encoding completes.
+    assert counts == [4, int(cold), 0]
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 @pytest.mark.parametrize("reason", ["cancel", "timeout", "offline"])
@@ -452,19 +464,159 @@ async def test_prefetch_fallback_and_keys(
         dialog.prefetch(None)
         dialog.prefetch(None)
         assert list(dialog.preparing) == [key]
-        await dialog.say(device, "consent")
+        await dialog.say(device, "consent", fixed=True)
         assert tts.await_count == 2 and play.await_args_list[0].args[0] == [b"ok"]
+        dialog.prefetch(dialog.flow["steps"][0])
         assert not dialog.preparing and "private" not in caplog.text
-        with patch.object(
-            door_dialog, "next_prompts", side_effect=ValueError("private")
-        ):
-            dialog.prefetch(dialog.flow["steps"][0])
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+async def test_prefetch_budget(hass: HomeAssistant, cancel: bool) -> None:
+    """Reservations survive cancellation, eviction and step changes."""
+    dialog = make_dialog(hass)
+    with (
+        patch.object(door_dialog, "get_speaker") as speaker,
+        patch.object(door_audio, "encode", return_value=[b"frame"]),
+        patch.object(door_dialog, "CACHE_SIZE", 2),
+    ):
+        tts = speaker.return_value.async_get_tts_audio = AsyncMock(
+            return_value=("wav", b"speech")
+        )
+        dialog.prefetch(None)
+        await asyncio.gather(*dialog.preparing.values())
+        await dialog.discard_prompts()
+        dialog.prefetch(None)
+        assert not dialog.preparing
+        dialog.prefetch(dialog.flow["steps"][0])
+        await asyncio.gather(*dialog.preparing.values())
+        await dialog.discard_prompts()
+        assert [c.args[0] for c in tts.await_args_list] == [
+            "who",
+            "whom",
+            "help",
+            "liability",
+        ]
+        dialog.prefetch({"id": "consent", "text": "consent"})
+        if not cancel:
+            await asyncio.gather(*dialog.preparing.values())
+        await dialog.discard_prompts()
+        dialog.prefetch(dialog.flow["steps"][-1])
+        await asyncio.gather(*dialog.preparing.values())
+        assert [key.text for key in dialog.preparing] == ["record"]
+        await dialog.discard_prompts()
+        dialog.prefetch(dialog.flow["steps"][0])
+        assert not dialog.preparing and tts.await_count == 6 - int(cancel)
+        assert dialog.remaining == 0
+
+
+@pytest.mark.parametrize("failure", ["tts", "cancelled", "lookup"])
+async def test_failure_stops_queue(hass: HomeAssistant, failure: str) -> None:
+    dialog = make_dialog(hass)
+    device = door_audio.Eufy(hass, MagicMock(), "test")
+    with (
+        patch.object(door_dialog, "get_speaker") as speaker,
+        patch.object(door_audio, "encode", return_value=[b"frame"]),
+        patch.object(device, "play_frames") as play,
+    ):
+        tts = speaker.return_value.async_get_tts_audio = AsyncMock()
+        if failure == "lookup":
+            with patch.object(door_dialog, "next_prompts", side_effect=ValueError):
+                dialog.prefetch(dialog.flow["steps"][0])
             assert not dialog.preparing
-        with patch.object(door_dialog, "MAX_PROMPTS", 2):
+        else:
+            tts.side_effect = (
+                asyncio.CancelledError if failure == "cancelled" else TimeoutError
+            )
             dialog.prefetch(dialog.flow["steps"][0])
-            assert len(dialog.preparing) == 2
+            await asyncio.gather(*dialog.preparing.values(), return_exceptions=True)
+            assert tts.await_count == 1
             await dialog.discard_prompts()
-        assert not dialog.preparing and "private" not in caplog.text
+        dialog.prefetch(None)
+        assert not dialog.preparing
+        tts.side_effect = None
+        tts.return_value = ("wav", b"needed")
+        await dialog.say(device, "help", fixed=True)
+        play.assert_awaited_once()
+        other = make_dialog(hass)
+        other.prefetch(None)
+        await asyncio.gather(*other.preparing.values())
+        assert tts.await_args_list[-1].args[0] == "who"
+        await other.discard_prompts()
+
+
+async def test_cancelled_greeting_retries_on_demand(hass: HomeAssistant) -> None:
+    dialog = make_dialog(hass)
+    device = door_audio.Eufy(hass, MagicMock(), "test")
+    dialog.prefetch(None)
+    dialog.preparing[dialog.prompt_key("who")].cancel()
+    with (
+        patch.object(door_dialog, "get_speaker") as speaker,
+        patch.object(door_audio, "encode", return_value=[b"frame"]),
+        patch.object(device, "play_frames") as play,
+    ):
+        tts = speaker.return_value.async_get_tts_audio = AsyncMock(
+            return_value=("wav", b"speech")
+        )
+        await dialog.say(device, "who", fixed=True)
+        dialog.prefetch(dialog.flow["steps"][0])
+        tts.assert_awaited_once()
+        play.assert_awaited_once()
+        assert not dialog.preparing
+
+
+async def test_reuse_and_unload(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    device = door_audio.Eufy(hass, MagicMock(), "test")
+    with (
+        patch.object(door_dialog, "get_speaker") as speaker,
+        patch.object(door_audio, "encode", return_value=[b"frame"]) as encode,
+        patch.object(device, "play_frames") as play,
+        patch.object(door_dialog, "CACHE_SIZE", 2),
+    ):
+        tts = speaker.return_value.async_get_tts_audio = AsyncMock(
+            return_value=("wav", b"speech")
+        )
+        first = make_dialog(hass)
+        first.prefetch(None)
+        await first.say(device, "who", fixed=True)
+        await first.say(device, "help", fixed=True)
+        await first.discard_prompts()
+        second = make_dialog(hass)
+        second.prefetch(None)
+        assert not second.preparing and second.remaining == door_dialog.PREFETCH_BUDGET
+        await second.say(device, "who", fixed=True)
+        assert second.turns[-1].tts_ready >= second.ring
+        await second.say(device, "help", fixed=True)
+        assert tts.await_count == encode.await_count == 2
+        assert play.await_count == 4
+        await second.say(device, "who", fixed=True)
+        second.pipeline = MagicMock(**{**vars(PIPELINE), "tts_voice": "other"})
+        await second.say(device, "who", fixed=True)
+        assert tts.await_count == 3
+        assert [key.voice for key in second.cache] == [None, "other"]
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        assert not first.cache and not second.cache
+        assert door_dialog._PROMPTS not in hass.data
+
+
+async def test_only_fixed_prompts_cached(hass: HomeAssistant) -> None:
+    dialog = make_dialog(hass)
+    dialog.t["welcome"] = "Hi {name}"
+    device = door_audio.Eufy(hass, MagicMock(), "test")
+    with (
+        patch.object(door_dialog, "get_speaker") as speaker,
+        patch.object(door_audio, "encode", return_value=[b"frame"]),
+        patch.object(device, "play_frames"),
+        patch.object(door_dialog, "recognized", return_value=["private"]),
+    ):
+        tts = speaker.return_value.async_get_tts_audio = AsyncMock(
+            return_value=("wav", b"speech")
+        )
+        for _ in range(2):
+            await dialog.welcome(device, dialog.flow)
+            await dialog.say(device, "phone reply", role="phone")
+            await dialog.say(device, "visitor text")
+        assert tts.await_count == 6 and not dialog.cache
 
 
 async def test_selected_branch_has_priority(hass: HomeAssistant) -> None:
@@ -474,10 +626,10 @@ async def test_selected_branch_has_priority(hass: HomeAssistant) -> None:
     busy = asyncio.Event()
 
     async def tts(message: str, *_: object) -> tuple[str, bytes]:
-        if message == "signature":
+        if message == "liability":
             return "wav", b"chosen"
         working.add(message)
-        if len(working) == 2:
+        if len(working) == 1:
             busy.set()
         try:
             await asyncio.Future()
@@ -494,10 +646,10 @@ async def test_selected_branch_has_priority(hass: HomeAssistant) -> None:
             speaker.return_value.async_get_tts_audio = tts
             dialog.prefetch(dialog.flow["steps"][0])
             await busy.wait()
-            await dialog.say(device, "signature")
-            await dialog.say(device, "signature")
+            await dialog.say(device, "liability", fixed=True)
+            await dialog.say(device, "liability", fixed=True)
             assert play.await_count == 2
-            assert not working and len(dialog.preparing) == 1
+            assert not working and not dialog.preparing
             await dialog.discard_prompts()
 
 
@@ -510,7 +662,8 @@ async def test_voicemail_overlaps_goodbye(hass: HomeAssistant) -> None:
         await goodbye.wait()
         finished.set()
 
-    async def say(audio: object, text: str) -> None:
+    async def say(audio: object, text: str, *, fixed: bool) -> None:
+        assert fixed
         assert text == "goodbye" and not finished.is_set()
         goodbye.set()
 
@@ -531,7 +684,8 @@ async def test_slow_voicemail_save(hass: HomeAssistant, outcome: str) -> None:
     dialog.consent = True
     storage = hass.loop.create_future()
 
-    async def say(audio: object, text: str) -> None:
+    async def say(audio: object, text: str, *, fixed: bool) -> None:
+        assert fixed
         assert not storage.done()
         if outcome == "cancelled":
             raise asyncio.CancelledError
@@ -574,7 +728,8 @@ async def test_storage_error_during_goodbye(
         failed.set()
         raise OSError
 
-    async def say(audio: object, text: str) -> None:
+    async def say(audio: object, text: str, *, fixed: bool) -> None:
+        assert fixed
         await failed.wait()
         if takeover:
             raise asyncio.CancelledError
@@ -712,7 +867,6 @@ async def test_cached_audio_never_authorizes_delivery(hass: HomeAssistant) -> No
     hass.states.async_set("sensor.expected", "dhl")
     assert dialog.can_leave()
     with (
-        patch.object(door_dialog, "MAX_PROMPTS", 2),
         patch.object(door_dialog, "next_prompts") as candidates,
         patch.object(door_dialog, "get_speaker") as speaker,
         patch.object(door_audio, "encode", return_value=[b"frame"]),
@@ -724,9 +878,7 @@ async def test_cached_audio_never_authorizes_delivery(hass: HomeAssistant) -> No
         candidates.return_value = ["first", "drop"]
         dialog.prefetch(None)
         await asyncio.gather(*dialog.preparing.values())
-        candidates.return_value = ["drop", "help"]
-        dialog.prefetch(None)
-        assert [key.text for key in dialog.preparing] == ["drop", "help"]
+        assert dialog.prompt_key("drop") in dialog.cache
         hass.states.async_set("sensor.expected", "unknown")
         dialog.reply = "leave"
         with pytest.raises(ValueError):

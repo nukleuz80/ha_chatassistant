@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import astuple, dataclass
@@ -14,6 +15,7 @@ import uuid
 import wave
 
 from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
 
 from . import door_audio
 from .announce import async_announce, in_quiet_time
@@ -97,8 +99,26 @@ class Prepared:
     encoded: float
 
 
-# A validated flow contains at most 40 spoken steps plus mailbox and retries.
-MAX_PROMPTS = 48
+PREFETCH_BUDGET = 6
+CACHE_SIZE = 16
+type PromptCache = OrderedDict[PromptKey, list[bytes]]
+_PROMPTS: HassKey[PromptCache] = HassKey(f"{DOMAIN}_door_prompts")
+
+
+def prompt_cache(hass: HomeAssistant) -> PromptCache:
+    """Share only encoded fixed prompts for the lifetime of the single entry."""
+    cache = hass.data.get(_PROMPTS)
+    if cache is not None:
+        return cache
+    cache = OrderedDict()
+    if entries := hass.config_entries.async_loaded_entries(DOMAIN):
+        hass.data[_PROMPTS] = cache
+
+        def clear() -> None:
+            hass.data.pop(_PROMPTS).clear()
+
+        entries[0].async_on_unload(clear)
+    return cache
 
 
 class Dialog:
@@ -126,7 +146,10 @@ class Dialog:
         self.turns: list[Turn] = []
         self.flow: Flow = {}
         self.preparing: dict[PromptKey, asyncio.Task[Prepared | None]] = {}
-        self.slots = asyncio.Semaphore(2)
+        self.cache = prompt_cache(self.hass)
+        self.prefetch_lock = asyncio.Lock()
+        self.remaining = PREFETCH_BUDGET
+        self.prefetch_failed = False
         self.step_number = 0
         self.last_pcm = b""
         self.consent = False
@@ -391,16 +414,37 @@ class Dialog:
         frames = await door_audio.encode(self.hass, data, key.variant)
         return Prepared(frames, ready, time.monotonic())
 
+    def remember(self, key: PromptKey, prepared: Prepared) -> None:
+        self.cache[key] = prepared.frames
+        if len(self.cache) > CACHE_SIZE:
+            self.cache.popitem(last=False)
+
     async def prepare(self, key: PromptKey) -> Prepared | None:
-        try:
-            async with self.slots, asyncio.timeout(10):
-                return await self.render(key)
-        except Exception:  # noqa: BLE001 - retry on demand, never log prompt data
-            _LOGGER.debug("Door prompt preparation failed")
-            return None
+        # Serialize speculative requests so the first failure stops the queue.
+        async with self.prefetch_lock:
+            if self.prefetch_failed:
+                return None
+            try:
+                async with asyncio.timeout(10):
+                    prepared = await self.render(key)
+                    self.ensure_active()
+                    self.remember(key, prepared)
+                    return prepared
+            except asyncio.CancelledError:
+                # Discarded branches were removed before cancellation. A
+                # provider cancelling its own task must also stop the queue.
+                if key in self.preparing:
+                    self.prefetch_failed = True
+                raise
+            except Exception:  # noqa: BLE001 - retry on demand, never log prompt data
+                self.prefetch_failed = True
+                _LOGGER.debug("Door prompt preparation failed")
+                return None
 
     def prefetch(self, step: Flow | None) -> None:
-        """Only fixed prompts enter this visit's bounded cache."""
+        """Reserve a visit slot for each new request, even if later cancelled."""
+        if self.prefetch_failed or not self.remaining:
+            return
         try:
             if (
                 step is None
@@ -415,53 +459,66 @@ class Dialog:
                     self.t,
                     self.english,
                     bool(self.settings.get("presence")),
+                    self.presence,
                 )
-            keys = [self.prompt_key(message) for message in messages[:MAX_PROMPTS]]
-            # Evict older completed branches first on long custom flows.
-            for key in list(self.preparing):
-                if len(self.preparing) + len(keys) <= MAX_PROMPTS:
+            for message in messages:
+                key = self.prompt_key(message)
+                if key in self.cache or key in self.preparing:
+                    continue
+                self.remaining -= 1
+                self.preparing[key] = self.hass.async_create_background_task(
+                    self.prepare(key), "door prompt", eager_start=False
+                )
+                if not self.remaining:
                     break
-                if key not in keys and self.preparing[key].done():
-                    del self.preparing[key]
-            for key in keys:
-                if key not in self.preparing and len(self.preparing) < MAX_PROMPTS:
-                    self.preparing[key] = self.hass.async_create_background_task(
-                        self.prepare(key), "door prompt", eager_start=False
-                    )
         except Exception:  # noqa: BLE001 - speculative lookup must never affect routing
+            self.prefetch_failed = True
             _LOGGER.debug("Door prompt lookup failed")
 
     async def discard_prompts(self, keep: PromptKey | None = None) -> None:
-        """Release worker slots before waiting for a selected branch."""
+        """Cancel unused work before the selected prompt needs the provider."""
         unused = []
-        for key, task in list(self.preparing.items()):
-            if keep is None or (key != keep and not task.done()):
+        for key in list(self.preparing):
+            if key != keep:
+                task = self.preparing.pop(key)
                 task.cancel()
                 unused.append(task)
         if unused:
             await asyncio.gather(*unused, return_exceptions=True)
-        for key in list(self.preparing):
-            if keep is None or self.preparing[key].cancelled():
-                del self.preparing[key]
 
-    async def say(self, audio: DoorAudio, message: str, *, role: str = "bot") -> None:
+    async def fixed_prompt(self, key: PromptKey) -> Prepared:
+        """Reuse only fixed dialog text, including on-demand fallback audio."""
+        task = self.preparing.pop(key, None)
+        try:
+            prepared = await task if task else None
+        except asyncio.CancelledError:
+            # Retry a cancelled provider, never a cancelled conversation.
+            self.ensure_active()
+            self.prefetch_failed = True
+            prepared = None
+        if key in self.cache:
+            self.cache.move_to_end(key)
+            if prepared is None:
+                # A previous visit's timestamps do not belong to this turn.
+                now = time.monotonic()
+                return Prepared(self.cache[key], now, now)
+        if prepared is None:
+            prepared = await self.render(key)
+            self.ensure_active()
+            self.remember(key, prepared)
+        return prepared
+
+    async def say(
+        self, audio: DoorAudio, message: str, *, role: str = "bot", fixed: bool = False
+    ) -> None:
         phase = "greeting" if self.first else "reply"
         self.stage = f"{phase}/tts"
         turn = Turn(self.ring, self.stream_ready)
         self.turns.append(turn)
         key = self.prompt_key(message)
         if isinstance(audio, Eufy):
-            await self.discard_prompts(key)
-            task = self.preparing.get(key)
-            try:
-                cached = await task if task else None
-            except asyncio.CancelledError:
-                # Retry a cancelled provider, never a cancelled conversation.
-                self.ensure_active()
-                cached = None
-            if cached is None:
-                self.preparing.pop(key, None)
-            prepared = cached or await self.render(key)
+            await self.discard_prompts(key if fixed else None)
+            prepared = await self.fixed_prompt(key) if fixed else await self.render(key)
             turn.tts_ready, turn.encoded = prepared.tts_ready, prepared.encoded
         else:
             data = await self.synthesize(key)
@@ -611,7 +668,7 @@ class Dialog:
     ) -> str | None:
         """Repeat the active prompt without consuming a routing attempt."""
         while True:
-            await self.say(audio, prompt(step, self.english, retry))
+            await self.say(audio, prompt(step, self.english, retry), fixed=True)
             if isinstance(audio, Eufy):
                 self.prefetch(step)
             recording = step.get("expect") == "record"
@@ -632,7 +689,7 @@ class Dialog:
                     await self.leave_message(audio)
                 else:
                     self.notify("needed")
-                    await self.say(audio, (self.english or self.t)["help"])
+                    await self.say(audio, (self.english or self.t)["help"], fixed=True)
                 return None
             self.event("repeat")
 
@@ -663,7 +720,9 @@ class Dialog:
                     self.save_message(text), "door voicemail"
                 )
                 try:
-                    await self.say(audio, (self.english or self.t)["goodbye"])
+                    await self.say(
+                        audio, (self.english or self.t)["goodbye"], fixed=True
+                    )
                 except asyncio.CancelledError:
                     saved.cancel()
                     raise
@@ -673,7 +732,7 @@ class Dialog:
                     await asyncio.gather(saved, return_exceptions=True)
                 saved.result()
                 return
-        await self.say(audio, (self.english or self.t)["goodbye"])
+        await self.say(audio, (self.english or self.t)["goodbye"], fixed=True)
 
     async def save_message(self, text: str) -> None:
         # Storage can finish after the goodbye has already been recorded.
@@ -748,10 +807,12 @@ class Dialog:
                 if self.settings.get("presence"):
                     await self.leave_message(audio, step)
                 else:
-                    await self.say(audio, (self.english or self.t)["goodbye"])
+                    await self.say(
+                        audio, (self.english or self.t)["goodbye"], fixed=True
+                    )
                 return False
             if step["expect"] == "end":
-                await self.say(audio, prompt(step, self.english))
+                await self.say(audio, prompt(step, self.english), fixed=True)
                 return bool(step.get("decision"))
             self.repetitions.count = 0
             for attempt in range(2):
