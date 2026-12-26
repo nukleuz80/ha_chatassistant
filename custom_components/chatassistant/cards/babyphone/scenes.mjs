@@ -2546,6 +2546,51 @@ Object.assign(scenes, {
       drift(5, 0.92, 1.25, 'rgba(74,64,98,.6)', -0.35);
     },
   },
+
+  // The 3D worlds are in dreams.mjs. These flat pictures show while a world is being
+  // built, and on devices that cannot draw it.
+  islands: {
+    world: 'islands',
+    back(c, w, h, u) {
+      sky(c, w, h, '#14121f', '#2b2132', '#46343f');
+      glow(c, w * 0.62, h * 0.2, u * 40, '205,170,120', 0.25);
+      moon(c, w * 0.62, h * 0.2, u * 9);
+    },
+    draw(c, w, h, u, t) {
+      starrySky(c, w, h, u, t, 70, 0.6);
+      for (const [x, y, size, phase] of [[0.5, 0.56, 1, 0], [0.16, 0.45, 0.42, 2], [0.86, 0.38, 0.36, 4]]) {
+        at(c, w * x, h * y + sin(t * 0.25 + phase) * u, u * size, 0, () => {
+          fill(c, '#3a2c3d', () => { c.moveTo(-34, 0); c.lineTo(-20, 13); c.lineTo(-3, 26); c.lineTo(16, 15); c.lineTo(34, 0); });
+          oval(c, 0, 0, 34, 5, '#3f4f38');
+          fill(c, '#4c352e', () => c.rect(-14, -20, 3, 20));
+          oval(c, -12, -23, 11, 8, '#5b3f58');
+          fill(c, '#a08463', () => c.rect(6, -9, 14, 9));
+          fill(c, '#7a4038', () => { c.moveTo(3, -9); c.lineTo(13, -18); c.lineTo(23, -9); });
+          fill(c, '#dba055', () => c.rect(11, -6, 4, 4));
+        });
+      }
+      for (let i = 0; i < 6; i++) cloud(c, mod(i / 6 * w * 1.5 + t * u * 0.35, w * 1.5) - w * 0.25, h * (0.86 + (i % 2) * 0.07), u * 1.3, 'rgba(74,60,80,.55)');
+    },
+  },
+
+  jars: {
+    world: 'jars',
+    back(c, w, h, u) {
+      sky(c, w, h, '#120f17', '#1a141d', '#120f17');
+      for (const y of [0.36, 0.66, 0.96]) fill(c, '#33241e', () => c.rect(0, h * y, w, u * 3));
+    },
+    draw(c, w, h, u, t) {
+      const colors = ['120,145,230', '230,170,95', '215,110,95', '140,205,125', '170,125,225', '95,195,195'];
+      const count = h > w ? 3 : 6;
+      for (let i = 0; i < count * 3; i++) {
+        const x = w * (i % count + 0.5) / count, y = h * (0.36 + Math.floor(i / count) * 0.3), rgb = colors[i * 5 % 6];
+        fade(c, 0.5, () => fill(c, `rgba(${rgb},.3)`, () => box(c, x - u * 7, y - u * 17, u * 14, u * 17, u * 3)));
+        fill(c, '#5e4936', () => box(c, x - u * 5, y - u * 20, u * 10, u * 3.4, u));
+        glow(c, x, y - u * 8, u * 9, rgb, 0.45 + 0.12 * sin(t * 0.5 + i * 2));
+        star(c, x, y - u * 8 + sin(t * 0.4 + i) * u, u * 2.2, '#e2c391');
+      }
+    },
+  },
 });
 
 // Where and how the song title moves: [motion, height across, height upright].
@@ -2575,6 +2620,8 @@ const TITLES = {
   sailboat: ['float', 0.1, 0.1],
   penguins: ['float', 0.11, 0.11],
   unicorn: ['rise', 0.12, 0.13],
+  islands: ['float', 0.11, 0.1],
+  jars: ['float', 0.1, 0.09],
 };
 function lines(c, text, width) {
   const rows = [];
@@ -2640,6 +2687,12 @@ export function drawTitle(c, name, w, h, t, text, age, gone, still, top = 0) {
   c.restore();
 }
 
+// Loaded with the version of this file, so that both always fit together.
+async function build(world) {
+  const worlds = await import(`./dreams.mjs${new URL(import.meta.url).search}`);
+  return worlds[world]();
+}
+
 const FRAME = 1000 / 24;
 const LONGEST = 1600; // pixels; the baby monitor needs its CPU for detection
 
@@ -2653,11 +2706,18 @@ export function play(canvas, name, title = () => '', top = () => 0) {
   const back = document.createElement('canvas');
   let quality = 1, slow = 0, last = 0, started, frame, watch;
   let song = '', since = 0, old = '', gone = 0, edge = 0;
+  let world, born, stopped = false;
 
   const paint = t => {
     const { width: w, height: h } = canvas;
-    c.drawImage(back, 0, 0);
-    scene.draw(c, w, h, min(w, h) / 100, t);
+    const picture = world?.draw(w, h, t);
+    if (picture) born ??= t;
+    const shown = !picture ? 0 : still.matches ? 1 : min(1, (t - born) / 2);
+    if (shown < 1) {
+      c.drawImage(back, 0, 0);
+      scene.draw(c, w, h, min(w, h) / 100, t);
+    }
+    if (shown) fade(c, shown, () => c.drawImage(picture, 0, 0, w, h));
     const now = title();
     if (now !== song) {
       old = song;
@@ -2709,7 +2769,16 @@ export function play(canvas, name, title = () => '', top = () => 0) {
   observer.observe(canvas);
   still.addEventListener?.('change', begin);
   begin();
+  if (scene.world) {
+    build(scene.world).then(built => {
+      if (stopped) return built.end();
+      world = built;
+      if (still.matches) resize();
+    }).catch(() => {}); // the flat picture stays
+  }
   return () => {
+    stopped = true;
+    world?.end();
     cancelAnimationFrame(frame);
     clearInterval(watch);
     observer.disconnect();
