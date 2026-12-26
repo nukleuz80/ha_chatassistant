@@ -28,6 +28,8 @@ test("door status names everything missing and where to add it", () => {
     ["own_pipeline", /Assist-Pipeline/, /🔔 Klingeln/, link],
     ["connection", /Eufy-WS-URL/, /🔔 Klingeln/, link],
     ["serial", /Seriennummer/, /🔔 Klingeln/, link],
+    ["storage", /Prüfe das Protokoll/, /🤖 Klassische KI/, link],
+    ["no_pipeline", /Lege zuerst eine Assist-Pipeline/, /Sprachassistenten/, voice],
     ["voice", /Sprachausgabe/, /Sprachassistenten/, voice],
     ["speech", /Spracherkennung/, /Sprachassistenten/, voice],
     ["agent", /Ollama/, /Sprachassistenten/, voice],
@@ -53,6 +55,7 @@ test("door status of an older Home Assistant part names the first missing item",
   assert.match(old("assisted", "pipeline"), /Assist-Pipeline[^]*🤖 Klassische KI/);
   assert.match(old("autonomous", "pipeline"), /Assist-Pipeline[^]*🔔 Klingeln/);
   assert.match(old("autonomous", "connection"), link);
+  assert.match(old("autonomous", "connection"), /Adresse des Eufy-Servers und die Seriennummer/);
   for (const mode of ["autonomous", "assisted", "off"]) assert.doesNotMatch(old(mode, ""), /<a /);
 });
 

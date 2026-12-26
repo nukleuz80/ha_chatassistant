@@ -187,9 +187,12 @@ function caDoorStatus(profiles) {
   const voice = caT('Sprachassistenten in Home Assistant');
   const hints = {
     disabled: [caT('Schalte die klassische KI ein und wähle ihre Assist-Pipeline.'), station],
+    storage: [caT('Die Einstellungen der klassischen KI sind nicht lesbar. Prüfe das Protokoll.'), station],
+    no_pipeline: [caT('Lege zuerst eine Assist-Pipeline mit Spracherkennung und Sprachausgabe an.'), voice],
     pipeline: [caT('Wähle eine Assist-Pipeline.'), station],
     own_pipeline: [caT('Wähle eine Assist-Pipeline.'), bells],
     connection: [caT('Trage die Adresse des Eufy-Servers ein (Eufy-WS-URL).'), bells],
+    eufy: [caT('Prüfe die Adresse des Eufy-Servers und die Seriennummer der Klingel.'), bells],
     serial: [caT('Trage die Seriennummer der Eufy-Klingel ein.'), bells],
     voice: [caT('Richte die Sprachausgabe der Pipeline ein.'), voice],
     speech: [caT('Richte die Spracherkennung der Pipeline ein.'), voice],
@@ -202,9 +205,11 @@ function caDoorStatus(profiles) {
     ['assisted', caT('Klassische KI (Station)'), caT('Der ältere Weg: Eine Station an der Tür spricht, mit lokaler KI.')],
     ['off', caT('Ohne Türassistent'), ''],
   ];
-  // An older Home Assistant part names only the first missing item.
+  // An older Home Assistant part names only the first missing item, and
+  // does not tell the address from the serial number.
+  const older = { pipeline: 'own_pipeline', connection: 'eufy' };
   const missing = (p) => p.missing_all ?? (p.missing
-    ? [p.mode === 'autonomous' && p.missing === 'pipeline' ? 'own_pipeline' : p.missing] : []);
+    ? [(p.mode === 'autonomous' && older[p.missing]) || p.missing] : []);
   const open = profiles.flatMap(missing);
   const row = (p) => `
     <div class="ca-set-row">
@@ -36400,6 +36405,9 @@ function caEnTexts() {
     'Richte die Spracherkennung der Pipeline ein.': 'Set up speech recognition in the pipeline.',
     'Wähle einen lokalen Ollama-Agenten ohne Werkzeuge.': 'Select a local Ollama agent without tools.',
     'Verwende Wyoming für Spracherkennung und Sprachausgabe.': 'Use Wyoming for speech recognition and synthesis.',
+    'Lege zuerst eine Assist-Pipeline mit Spracherkennung und Sprachausgabe an.': 'First create an Assist pipeline with speech recognition and speech output.',
+    'Prüfe die Adresse des Eufy-Servers und die Seriennummer der Klingel.': 'Check the address of the Eufy server and the serial number of the doorbell.',
+    'Die Einstellungen der klassischen KI sind nicht lesbar. Prüfe das Protokoll.': 'The settings of the classic AI cannot be read. Check the log.',
     'Klassische KI (Station)': 'Classic AI (station)',
     'Autonom (Klingel)': 'Autonomous (doorbell)',
     'Türassistent nicht verfügbar': 'Door assistant unavailable',

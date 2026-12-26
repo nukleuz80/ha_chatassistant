@@ -312,9 +312,9 @@ async def test_private_status(
             }
         ]
 
-    await check("disabled")
+    await check("disabled", "no_pipeline")
     await doors.settings.async_save({"enabled": True, "knowledge": "Private"})
-    await check("pipeline")
+    await check("no_pipeline", first="pipeline")
     pipeline = SimpleNamespace(**vars(PIPELINE), conversation_engine=None)
     hass.config.components.add("assist_pipeline")
     monkeypatch.setitem(
@@ -322,10 +322,22 @@ async def test_private_status(
         "homeassistant.components.assist_pipeline",
         SimpleNamespace(async_get_pipelines=lambda _: [pipeline]),
     )
+    # The chosen one is gone: another one can be chosen only if there is one.
+    doors.options = {**doors.options, "door_pipeline": "gone"}
+    await check("pipeline")
+    pipeline.tts_engine = None
+    await check("no_pipeline", first="pipeline")
+    doors.options = {**doors.options, "door_pipeline": "test"}
     # Everything that is missing shows up at once.
     pipeline.tts_engine = None
     pipeline.stt_language = None
     await check("voice", "speech", "agent", "local")
+    # Also before the classic AI is switched on.
+    await doors.settings.async_save({"enabled": False})
+    await check("disabled", "voice", "speech", "agent", "local")
+    with patch.object(doors.settings, "async_load", side_effect=OSError):
+        await check("storage", "voice", "speech", "agent", "local")
+    await doors.settings.async_save({"enabled": True})
     pipeline.tts_engine = "tts.demo"
     pipeline.stt_language = "en"
     await check("agent", "local")
@@ -351,6 +363,9 @@ async def test_private_status(
     await check("serial", first="connection", mode="autonomous")
     profile.assistant["serial"] = "test"
     await check(mode="autonomous")
+    # Its status does not depend on the file of the classic AI.
+    with patch.object(doors.settings, "async_load", side_effect=OSError):
+        await check(mode="autonomous")
     profile.assistant["mode"] = "off"
     await check(mode="off")
     profile.enabled = False
