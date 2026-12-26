@@ -800,6 +800,7 @@ if (params.has('no_card')) {
         { station: 'ui_demo_studio', name: 'Papa', mode: 'audio' },
         { station: 'ui_demo_missing', name: 'Oma', photo: 'person.unknown' },
         { name: 'Ohne Ziel' },
+        ...(params.get('kids') === 'phone' ? [{ number: '030 123-4567', name: 'Opa' }] : []),
       ],
     } : {}),
   });

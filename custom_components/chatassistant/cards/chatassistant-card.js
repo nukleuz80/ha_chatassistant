@@ -16107,7 +16107,8 @@ class ChatAssistantCard extends HTMLElement {
         await this._signaling.sendOffer(targetId, callMode, offer);
       }
     } catch (err) {
-      this._noteUnanswered(targetId, 'unavailable');
+      // Without a microphone here the other person is not to blame.
+      if (!['NotAllowedError', 'NotFoundError', 'NotReadableError'].includes(err?.name)) this._noteUnanswered(targetId, 'unavailable');
       caToast(this.shadowRoot, caT('Anruf konnte nicht aufgebaut werden: {0}', err.message), 'error');
       this._terminateCall();
     }
@@ -20283,10 +20284,10 @@ class ChatAssistantCard extends HTMLElement {
           .card-box.is-kids .action-bar { gap: 20px; }
           .card-box.is-kids .action-bar .circle-btn { flex: 0 0 64px; }
           .card-box.is-kids .action-bar ha-icon { --mdc-icon-size: 32px; }
-          .ca-kids-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 18px; }
+          .ca-kids-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 18px; }
           .ca-kids button { font: inherit; color: var(--ca-text); border: none; border-radius: var(--ca-radius); cursor: pointer; }
           .ca-kids button:focus-visible { outline: 4px solid var(--ca-primary); outline-offset: 2px; }
-          .ca-kids-person { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 10px; background: var(--ca-surface-1); }
+          .ca-kids-person { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; width: 100%; max-width: 340px; box-sizing: border-box; justify-self: center; padding: 10px; background: var(--ca-surface-1); }
           .ca-kids-person:active { transform: scale(.98); }
           .ca-kids-person > ha-icon { position: absolute; top: 18px; right: 18px; padding: 10px; border-radius: 50%; background: var(--ca-primary-fill); color: white; --mdc-icon-size: 28px; }
           .ca-kids-person.away > ha-icon { background: var(--ca-surface-1); color: var(--ca-subtext); }
@@ -20304,6 +20305,7 @@ class ChatAssistantCard extends HTMLElement {
             .ca-kids-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
             .ca-kids-name { font-size: 1.15rem; }
             .ca-kids-face { font-size: 2.6rem; }
+            .ca-kids-person > ha-icon { top: 14px; right: 14px; padding: 7px; --mdc-icon-size: 20px; }
           }
 
           .card-box.is-panel {
@@ -22597,6 +22599,7 @@ class ChatAssistantCard extends HTMLElement {
       this._phoneTransferOpen = false;
       if (ended && ended.direction === 'out' && !ended.answered && ended.cause && !['Canceled', 'Terminated'].includes(ended.cause)) {
         caToast(this.shadowRoot, ended.cause === 'Busy' ? caT('Besetzt.') : caT('Nicht erreicht ({0}).', ended.cause), 'info');
+        this._noteUnanswered(ended.number, ended.cause === 'Busy' ? 'busy' : 'no_answer');
       }
       setTimeout(() => this._loadCallLog(), 1500);
     }
@@ -27808,13 +27811,15 @@ class ChatAssistantCard extends HTMLElement {
     };
   }
 
-  _kidsCall(index) {
+  async _kidsCall(index) {
     const person = this._kidsPeople().find((item) => item.index === index);
-    if (!person || this._call) return;
+    if (!person || this._call || this._phone?.call || this._kidsDialing) return;
     if (!person.ready) {
       this._noteUnanswered(person.station || person.number, 'unavailable');
     } else if (person.number) {
-      this._phoneDial(person.number);
+      this._kidsDialing = true; // small fingers tap twice
+      this._noteUnanswered(null);
+      await this._phoneDial(person.number).finally(() => { this._kidsDialing = false; });
     } else {
       this._noteUnanswered(null);
       this._startCall(person.station, person.name, person.mode);
@@ -28473,7 +28478,7 @@ function caKidsContacts(list) {
   return (Array.isArray(list) ? list : []).filter((item) => item && (item.station || item.number)).slice(0, 24)
     .map((item) => ({
       station: item.station ? String(item.station) : '',
-      number: item.station ? '' : String(item.number),
+      number: item.station ? '' : caPhoneNumber(String(item.number)),
       name: String(item.name || '').trim(),
       photo: String(item.photo || ''),
       mode: item.mode === 'audio' || !item.station ? 'audio' : 'video',

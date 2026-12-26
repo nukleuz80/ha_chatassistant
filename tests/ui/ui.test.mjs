@@ -2377,6 +2377,24 @@ for (const [size, viewport, theme] of [
     assert.match(await page.$eval(inCard('.ca-kids-away'), (el) => el.textContent), /Papa ist gerade nicht da/);
     assert.equal(await page.$eval(card, (el) => el._unanswered.reason), 'no_answer');
 
+    // A landline number dials once and shows the same page when nobody answers.
+    await open('=phone');
+    await page.waitForSelector(inCard('[data-kids="3"]'), { visible: true });
+    await page.$eval(card, (el) => {
+      window.dialed = [];
+      const engine = el._rt.engine;
+      engine._phone = { call: null, dial: (number) => window.dialed.push(number) };
+      el._noteUnanswered('x');
+      el._noteUnanswered(null);
+    });
+    await page.waitForSelector(inCard('[data-kids="3"]:not(.away)'), { visible: true });
+    await page.$eval(inCard('[data-kids="3"]'), (el) => { el.click(); el.click(); });
+    await page.waitForFunction(() => window.dialed.length > 0);
+    await page.$eval(card, (el) => el._onPhoneCall(null, { direction: 'out', number: window.dialed[0], answered: null, cause: 'No Answer' }));
+    await page.waitForSelector(inCard('.ca-kids-away'), { visible: true });
+    assert.match(await page.$eval(inCard('.ca-kids-away'), (el) => el.textContent), /Opa ist gerade nicht da/);
+    assert.deepEqual(await page.evaluate(() => window.dialed), ['0301234567']);
+
     // Without contacts an admin gets a template with the known stations.
     await open('=empty');
     await page.waitForSelector(inCard('.ca-kids-empty pre'), { visible: true });
