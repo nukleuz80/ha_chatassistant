@@ -126,10 +126,11 @@ Jedes Gerät hat einen eigenen privaten Chat-Schlüssel, der nur in seinem Brows
 
 **Einlesen:** Öffne auf dem neuen Gerät **Einstellungen → Datenschutz → Sicherung einlesen**, wähle die Datei und gib das Passwort ein. Öffne danach den Chat.
 
-> **Wichtig:** Vergisst du das Passwort, ist die Sicherung wertlos. Niemand kann es zurücksetzen. Wer Datei und Passwort hat, kann deine verschlüsselten Chats lesen. Bewahre beides getrennt auf.
+> **Wichtig:** Vergisst du das Passwort, ist die Sicherung wertlos. Niemand kann es zurücksetzen. Wer Datei und Passwort hat, kann deine verschlüsselten Chats lesen, **auch Nachrichten, die später an diesen Schlüssel gehen**. Bewahre beides getrennt auf. Ist die Datei in fremde Hände geraten, lösche unter **Einstellungen → Datenschutz** die lokalen Gerätedaten: Danach bekommt das Gerät einen neuen Schlüssel. Den bisherigen Verlauf liest es dann nur noch mit der Sicherung.
 
 * Die Datei enthält nur Schlüssel, keine Nachrichten. Der Verlauf kommt weiter von deinem Home Assistant. Melde dich dort mit demselben Benutzer an.
 * Das neue Gerät behält für neue Nachrichten seinen eigenen Schlüssel. Der eingelesene dient nur zum Lesen.
+* Jedes Home-Assistant-Konto hat im selben Browser seinen eigenen Schlüssel und sichert nur diesen. Der bisher gemeinsame Schlüssel gehört nach dem Update dem Konto, das sich zuerst anmeldet. Andere Konten lesen damit weiter ihren eigenen älteren Verlauf, sichern können sie ihn nicht. Teilen sich mehrere Personen ein Gerät, trennt ein eigenes Browserprofil ihre Daten zuverlässiger.
 * Eine Sicherung hilft nur, solange du sie vor dem Verlust des Geräts erstellt hast.
 
 ### Bildschirm teilen

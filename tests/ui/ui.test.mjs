@@ -2369,7 +2369,7 @@ for (const [size, theme] of [['desktop', 'dark'], ['mobile', 'light']]) {
     await page.waitForSelector(inCard('.ca-key-form'), { hidden: true });
     const { text, name, secret } = await page.evaluate(async () => ({
       text: await window.savedBackup, name: window.savedName,
-      secret: JSON.parse(Object.entries(localStorage).find(([key]) => key.startsWith('chatassistant_e2ee_') && !key.includes('workshop'))[1]).d,
+      secret: JSON.parse(Object.entries(localStorage).find(([key]) => key.startsWith('chatassistant_chatkey:') && !key.includes('workshop'))[1]).d,
     }));
     assert.match(name, /^chatassistant-schluessel-.*\.json$/);
     assert.equal(text.includes(secret), false);
@@ -2402,10 +2402,55 @@ for (const [size, theme] of [['desktop', 'dark'], ['mobile', 'light']]) {
     await tap('.ca-dialog [data-act="ok"]');
     await toast('Schlüssel eingelesen');
     const former = await second.evaluate(() => JSON.parse(Object.entries(localStorage)
-      .find(([key]) => key.startsWith('chatassistant_e2ee_former_'))[1]).map((item) => item.jwk.d));
+      .find(([key]) => key.startsWith('chatassistant_chatkeys_former:'))[1]).map((item) => item.jwk.d));
     assert.deepEqual(former, [secret]);
   });
 }
+
+test('Lokale Gerätedaten löschen: neuer Chat-Schlüssel wird gemeldet, Passwortfeld bleibt nirgends stehen', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile);
+  const press = (selector) => page.$eval(inCard(selector), (el) => el.click());
+  await page.waitForFunction((host) => document.querySelector(host)._signaling?._subscribed, {}, card);
+  const before = await page.$eval(card, async (el) => {
+    window.registered = [];
+    const { connection } = el._hass;
+    const send = connection.sendMessagePromise.bind(connection);
+    connection.sendMessagePromise = (message) => {
+      if (message.type === 'chatassistant/register') window.registered.push(message.public_key);
+      return send(message);
+    };
+    return el._chatCrypto.publicKey();
+  });
+  await press('#tabSettings');
+  await press('#setTab-privacy');
+  await press('#btnKeyExport');
+  await page.waitForSelector(inCard('.ca-key-form input'), { visible: true });
+  const left = await page.$eval(card, (el) => {
+    const inputs = [...el.shadowRoot.querySelectorAll('.ca-key-form input')];
+    inputs.forEach((input) => { input.value = 'Demo-Passwort 1'; });
+    const parent = el.parentNode;
+    el.remove();
+    const values = inputs.map((input) => input.value);
+    parent.append(el);
+    return values;
+  });
+  assert.deepEqual(left, ['', '']);
+  await page.$$eval(inCard('.ca-dialog [data-act="cancel"]'), (list) => list.forEach((el) => el.click()));
+  await press('#tabSettings');
+  await press('#setTab-privacy');
+  await press('#btnOpenPrivacyModal');
+  await page.waitForSelector(inCard('#btnClearLocalData'));
+  await press('#btnClearLocalData');
+  await page.waitForSelector(inCard('.ca-dialog [data-act="ok"]'), { visible: true });
+  await press('.ca-dialog [data-act="ok"]');
+  await page.waitForFunction(() => window.registered.length === 1);
+  const [sent, now] = await page.$eval(card, async (el) => [window.registered[0], await el._chatCrypto.publicKey()]);
+  assert.deepEqual(sent, now);
+  assert.notDeepEqual(now, before);
+});
 
 const shareButton = inCard('#btnScreenShare');
 const startSharing = (page) => page.waitForSelector(`${shareButton}[aria-label="Bildschirm teilen"]`, { visible: true });

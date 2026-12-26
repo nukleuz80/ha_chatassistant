@@ -126,10 +126,11 @@ Each device has its own private chat key, which is stored only in its browser. W
 
 **Import:** On the new device, open **Settings → Privacy → Import backup**, pick the file and enter the password. Then open the chat.
 
-> **Important:** If you forget the password, the backup is useless. Nobody can reset it. Anyone with the file and the password can read your encrypted chats. Keep them in separate places.
+> **Important:** If you forget the password, the backup is useless. Nobody can reset it. Anyone with the file and the password can read your encrypted chats, **including messages sent to this key later**. Keep them in separate places. If the file falls into the wrong hands, delete the local device data under **Settings → Privacy**: the device then gets a new key. It can read the existing history only with the backup from then on.
 
 * The file contains keys only, no messages. The history still comes from your Home Assistant. Sign in there with the same user.
 * The new device keeps its own key for new messages. The imported one is only used for reading.
+* Each Home Assistant account has its own key in the same browser and backs up only that one. After the update, the key shared until then belongs to the account that signs in first. Other accounts still read their own older history with it, but cannot back it up. If several people share a device, separate browser profiles keep their data apart more reliably.
 * A backup only helps if you made it before losing the device.
 
 ### Share your screen

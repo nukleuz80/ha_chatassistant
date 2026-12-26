@@ -1033,66 +1033,98 @@ function caBytesToBase64(bytes) {
 }
 
 class CaChatE2ee {
-  constructor(stationId) {
+  /** A key belongs to one Home Assistant account on one station. */
+  constructor(stationId, accountId = '') {
     this._stationId = stationId;
+    this._accountId = accountId || 'anon';
+    this._promise = null;
+    // Fixed prefixes and a separator, so no station id can hit another name.
+    this.ownName = `chatassistant_chatkey:${this._accountId}:${stationId}`;
+    this._formerName = `chatassistant_chatkeys_former:${this._accountId}:${stationId}`;
+    this._claimName = `chatassistant_chatkey_claim:${stationId}`;
+  }
+
+  /** The key pair in use: { privateKey, publicJwk }. */
+  ensureKeys() {
+    if (!this._promise) {
+      const loading = this._loadOrCreateKeys();
+      this._promise = loading;
+      loading.catch(() => { if (this._promise === loading) this._promise = null; });
+    }
+    return this._promise;
+  }
+
+  /** The browser data are gone: the next use reads or creates a key again. */
+  forget() {
     this._promise = null;
   }
 
-  async ensureKeys() {
-    if (!this._promise) this._promise = this._loadOrCreateKeys();
-    return this._promise;
+  _storedKey(name) {
+    try {
+      const jwk = JSON.parse(safeGetStorage(name, 'null'));
+      return jwk?.kty === 'EC' && jwk.crv === 'P-256' && jwk.d ? jwk : null;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  /** From when all accounts of a browser shared one key. Only for reading. */
+  _sharedStationKey() {
+    return this._storedKey(`chatassistant_e2ee_${this._stationId}`);
   }
 
   async _loadOrCreateKeys() {
     if (!globalThis.crypto || !globalThis.crypto.subtle) {
       throw new Error(caT('Dieser Browser unterstützt keine Ende-zu-Ende-Verschlüsselung.'));
     }
-    const storageKey = `chatassistant_e2ee_${this._stationId}`;
-    let privateJwk = null;
-    try {
-      privateJwk = JSON.parse(safeGetStorage(storageKey, 'null'));
-    } catch (_err) {}
-    let pair;
-    if (privateJwk && privateJwk.kty === 'EC' && privateJwk.crv === 'P-256' && privateJwk.d) {
-      const privateKey = await crypto.subtle.importKey(
-        'jwk', privateJwk, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey']
-      );
-      pair = { privateKey, publicKey: null, publicJwk: { kty: 'EC', crv: 'P-256', x: privateJwk.x, y: privateJwk.y } };
+    // Two tabs starting together must end up with the same key.
+    const locks = globalThis.navigator?.locks;
+    const jwk = await (locks?.request ? locks.request(this.ownName, () => this._ownKey()) : this._ownKey());
+    const { kty, crv, x, y } = jwk;
+    return {
+      privateKey: await crypto.subtle.importKey('jwk', jwk, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey']),
+      publicJwk: { kty, crv, x, y },
+    };
+  }
+
+  async _ownKey() {
+    const stored = this._storedKey(this.ownName);
+    if (stored) return stored;
+    // The shared key goes to the account that comes first after the update.
+    const shared = this._sharedStationKey();
+    let jwk;
+    if (shared && [this._accountId, ''].includes(safeGetStorage(this._claimName, ''))) {
+      safeSetStorage(this._claimName, this._accountId);
+      jwk = shared;
     } else {
-      const generated = await crypto.subtle.generateKey(
+      const { privateKey } = await crypto.subtle.generateKey(
         { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']
       );
-      const exportedPrivate = await crypto.subtle.exportKey('jwk', generated.privateKey);
-      safeSetStorage(storageKey, JSON.stringify(exportedPrivate));
-      pair = {
-        privateKey: generated.privateKey,
-        publicKey: generated.publicKey,
-        publicJwk: null,
-      };
-      pair.publicJwk = await crypto.subtle.exportKey('jwk', generated.publicKey);
+      jwk = await crypto.subtle.exportKey('jwk', privateKey);
+      // Without Web Locks another tab may have been faster.
+      const other = this._storedKey(this.ownName);
+      if (other) return other;
     }
-    this._privateKey = pair.privateKey;
-    this._publicJwk = {
-      kty: 'EC',
-      crv: 'P-256',
-      x: pair.publicJwk.x,
-      y: pair.publicJwk.y,
-    };
-    return this._publicJwk;
+    safeSetStorage(this.ownName, JSON.stringify(jwk));
+    return this._storedKey(this.ownName) || jwk;
   }
 
   async publicKey() {
-    await this.ensureKeys();
-    return { ...this._publicJwk };
+    return { ...(await this.ensureKeys()).publicJwk };
   }
 
-  /** Own key first, then imported keys of former devices this was sent to. */
+  /** Own key first, then the former shared one and those from backups. */
   async _readerKeys(recipients, recipientId) {
-    await this.ensureKeys();
+    const { privateKey, publicJwk } = await this.ensureKeys();
     const found = [];
-    if (recipients?.[recipientId]) found.push({ wrapped: recipients[recipientId], privateKey: this._privateKey });
+    const wrapped = recipients?.[recipientId];
+    if (wrapped) {
+      found.push({ wrapped, key: () => privateKey });
+      const shared = this._sharedStationKey();
+      if (shared && shared.x !== publicJwk.x) found.push({ wrapped, key: () => caImportChatKey(shared) });
+    }
     for (const { id, jwk } of this.formerKeys()) {
-      if (recipients?.[id]) found.push({ wrapped: recipients[id], privateKey: await caImportChatKey(jwk) });
+      if (recipients?.[id]) found.push({ wrapped: recipients[id], key: () => caImportChatKey(jwk) });
     }
     return found;
   }
@@ -1100,7 +1132,7 @@ class CaChatE2ee {
   /** Keys from a backup. They only read, new messages use the device's own key. */
   formerKeys() {
     try {
-      const list = JSON.parse(safeGetStorage(`chatassistant_e2ee_former_${this._stationId}`, '[]'));
+      const list = JSON.parse(safeGetStorage(this._formerName, '[]'));
       return Array.isArray(list) ? list.filter((item) => item?.id && item.jwk) : [];
     } catch (_err) {
       return [];
@@ -1109,9 +1141,9 @@ class CaChatE2ee {
 
   async exportKeys(password) {
     await this.ensureKeys();
-    const own = JSON.parse(safeGetStorage(`chatassistant_e2ee_${this._stationId}`, 'null'));
+    const own = this._storedKey(this.ownName);
     // Without browser storage there is no key that could be saved.
-    if (!own?.d) throw new CaKeyBackupError('empty');
+    if (!own) throw new CaKeyBackupError('empty');
     return caSealKeyBackup([{ id: this._stationId, jwk: own }, ...this.formerKeys()], password);
   }
 
@@ -1128,15 +1160,13 @@ class CaChatE2ee {
     if (!fresh.length) return 0;
     // The next backup holds the device's own key as well.
     if (former.length + fresh.length >= CA_KEY_BACKUP.maxKeys) throw new CaKeyBackupError('full');
-    const storageKey = `chatassistant_e2ee_former_${this._stationId}`;
     const value = JSON.stringify([...fresh, ...former]);
-    safeSetStorage(storageKey, value);
-    if (safeGetStorage(storageKey, '') !== value) throw new CaKeyBackupError('storage');
+    safeSetStorage(this._formerName, value);
+    if (safeGetStorage(this._formerName, '') !== value) throw new CaKeyBackupError('storage');
     return fresh.length;
   }
 
-  async _sharedKey(publicJwk, privateKey = null) {
-    await this.ensureKeys();
+  async _sharedKey(publicJwk, privateKey) {
     const publicKey = await crypto.subtle.importKey(
       'jwk',
       { kty: 'EC', crv: 'P-256', x: publicJwk.x, y: publicJwk.y },
@@ -1146,7 +1176,7 @@ class CaChatE2ee {
     );
     return crypto.subtle.deriveKey(
       { name: 'ECDH', public: publicKey },
-      privateKey || this._privateKey,
+      privateKey,
       { name: 'AES-GCM', length: 256 },
       false,
       ['encrypt', 'decrypt']
@@ -1154,7 +1184,7 @@ class CaChatE2ee {
   }
 
   async prepare(recipients) {
-    await this.ensureKeys();
+    const own = await this.ensureKeys();
     const entries = Object.entries(recipients || {});
     if (!entries.length) throw new Error(caT('Für diesen Kontakt ist noch kein Schlüssel verfügbar.'));
     const contentKey = await crypto.subtle.generateKey(
@@ -1163,7 +1193,7 @@ class CaChatE2ee {
     const rawKey = await crypto.subtle.exportKey('raw', contentKey);
     const wrapped = {};
     for (const [recipientId, publicJwk] of entries) {
-      const shared = await this._sharedKey(publicJwk);
+      const shared = await this._sharedKey(publicJwk, own.privateKey);
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, shared, rawKey);
       wrapped[String(recipientId)] = {
@@ -1171,7 +1201,7 @@ class CaChatE2ee {
         key: caBytesToBase64(new Uint8Array(encrypted)),
       };
     }
-    return { contentKey, wrapped, senderPublic: { ...this._publicJwk } };
+    return { contentKey, wrapped, senderPublic: { ...own.publicJwk } };
   }
 
   async seal(session, payload) {
@@ -1215,21 +1245,23 @@ class CaChatE2ee {
       throw new Error(caT('Schlüssel der Gegenstelle hat sich unerwartet geändert.'));
     }
     let rawKey;
-    for (const [index, { wrapped, privateKey }] of keys.entries()) {
+    let failure;
+    for (const { wrapped, key } of keys) {
       try {
         rawKey = await crypto.subtle.decrypt(
           {
             name: 'AES-GCM',
             iv: Uint8Array.from(atob(wrapped.iv), (c) => c.charCodeAt(0)),
           },
-          await this._sharedKey(senderPublic, privateKey),
+          await this._sharedKey(senderPublic, await key()),
           Uint8Array.from(atob(wrapped.key), (c) => c.charCodeAt(0))
         );
         break;
       } catch (err) {
-        if (index === keys.length - 1) throw err;
+        failure ||= err; // one unusable key must not stop the others
       }
     }
+    if (!rawKey) throw failure;
     const contentKey = await crypto.subtle.importKey(
       'raw', rawKey, { name: 'AES-GCM' }, false, ['decrypt']
     );
@@ -2696,6 +2728,18 @@ class SignalingClient {
       this._retryTimer = null;
       if (!this._destroyed) this.init().catch(() => {});
     }, this._retryDelay);
+  }
+
+  /** Tell Home Assistant about a new chat key by registering again. */
+  async renewKey(publicKey) {
+    this._publicKey = publicKey;
+    if (this._connecting) await this._connecting.catch(() => {});
+    if (this._destroyed) return;
+    const unsubscribe = this._unsubscribe;
+    this._unsubscribe = null;
+    this._subscribed = false;
+    await unsubscribe?.();
+    await this.init();
   }
 
   async destroy() {
@@ -6105,7 +6149,10 @@ class ChatOverlay {
       });
     }
     if (restored.length) {
-      const merged = [...restored, ...existing];
+      // Home Assistant knows the order; what it does not have yet comes last.
+      const byMid = new Map([...existing, ...restored].filter((m) => m.mid).map((m) => [m.mid, m]));
+      const stored = new Set((items || []).map((raw) => byMid.get(raw?.mid)).filter(Boolean));
+      const merged = [...new Set([...restored.filter((m) => !m.mid), ...stored, ...existing])];
       this._threads.set(key, merged);
       if (key === this._activeThread) this._messages = merged;
     }
@@ -15069,6 +15116,7 @@ class ChatAssistantCard extends HTMLElement {
 
   disconnectedCallback() {
     this._cancelNavDrag?.();
+    this.shadowRoot?.querySelectorAll('.ca-key-form input').forEach((input) => { input.value = ''; });
     clearTimeout(this._txSearchTimer);
     if (this._hass) caSignedUrls(this._hass).unwatch(this._onSnapshotUrlsReset);
     window.removeEventListener('hashchange', this._onInviteLink);
@@ -15138,7 +15186,7 @@ class ChatAssistantCard extends HTMLElement {
       this._audioSynth.onRingUnlocked = () => this._rt?.dock?.updateRingAudioHint();
       this._audioSynth.armUnlock();
     }
-    if (!this._chatCrypto) this._chatCrypto = new CaChatE2ee(this._stationId);
+    if (!this._chatCrypto) this._chatCrypto = new CaChatE2ee(this._stationId, this._hass?.user?.id);
     this._rt.updateStationTabs();
   }
 
@@ -15247,6 +15295,16 @@ class ChatAssistantCard extends HTMLElement {
       console.error('[ChatAssistant] Connect error:', err);
       return false;
     });
+  }
+
+  /** The stored chat key is gone or was replaced, here or in another tab. */
+  _renewChatKey() {
+    if (!this._chatCrypto) return;
+    this._chatCrypto.forget();
+    this._directChatLoaded?.clear();
+    const publicKey = this._chatCrypto.publicKey().catch(() => null);
+    this._signaling?.renewKey(publicKey).catch((err) => console.warn('[ChatAssistant] New chat key not registered:', err));
+    if (this._roomClient && !this._call?.is_room) this._initRoomClient();
   }
 
   _stopStation() {
@@ -19113,7 +19171,7 @@ class ChatAssistantCard extends HTMLElement {
     const form = this._passwordForm(
       [caT('Passwort (mindestens {0} Zeichen)', CA_KEY_BACKUP.minPassword), caT('Passwort wiederholen')],
       `<b>${caT('Vergisst du das Passwort, ist die Sicherung wertlos. Niemand kann es zurücksetzen.')}</b>
-       ${caT('Wer Datei und Passwort hat, kann deine verschlüsselten Chats lesen. Bewahre beides getrennt auf.')}`
+       ${caT('Wer Datei und Passwort hat, kann deine verschlüsselten Chats lesen, auch spätere Nachrichten an diesen Schlüssel. Bewahre beides getrennt auf.')}`
     );
     let text;
     const ok = await caDialog(this.shadowRoot, {
@@ -26210,6 +26268,7 @@ class ChatAssistantCard extends HTMLElement {
           keys.forEach((k) => window.localStorage.removeItem(k));
         } catch (_err) { /* ignore storage restrictions */ }
         this._callHistory = [];
+        this._renewChatKey();
         this._isPrivacyModalOpen = false;
         this._updateView();
         caToast(this.shadowRoot, caT('Lokale Browser-Daten gelöscht.'), 'success', 3500);
@@ -35910,6 +35969,8 @@ if (typeof window !== 'undefined') {
       const hass = caGlobalFrontendHass();
       if (caPassiveTabs.has(hass?.connection)) void caStartGlobalDoorbellRuntime(hass);
     }
+    const station = window.__caRuntime?.engine;
+    if (ev.oldValue && ev.key === station?._chatCrypto?.ownName) station._renewChatKey();
     if (ev.key === CA_GLOBAL_REACHABILITY_KEY && caGlobalReachability().enabled === true) {
       void caStartGlobalDoorbellRuntime();
     }
@@ -37990,7 +38051,7 @@ function caEnTexts() {
     'Passwort (mindestens {0} Zeichen)': 'Password (at least {0} characters)',
     'Passwort wiederholen': 'Repeat password',
     'Vergisst du das Passwort, ist die Sicherung wertlos. Niemand kann es zurücksetzen.': 'If you forget the password, the backup is useless. Nobody can reset it.',
-    'Wer Datei und Passwort hat, kann deine verschlüsselten Chats lesen. Bewahre beides getrennt auf.': 'Anyone with the file and the password can read your encrypted chats. Keep them in separate places.',
+    'Wer Datei und Passwort hat, kann deine verschlüsselten Chats lesen, auch spätere Nachrichten an diesen Schlüssel. Bewahre beides getrennt auf.': 'Anyone with the file and the password can read your encrypted chats, including later messages to this key. Keep them in separate places.',
     'Chat-Schlüssel sichern': 'Back up chat key',
     'Die Datei enthält den privaten Schlüssel dieses Geräts, geschützt mit deinem Passwort. Nachrichten sind nicht dabei.': "The file contains this device's private key, protected with your password. It does not contain messages.",
     'Datei speichern': 'Save file',
