@@ -141,6 +141,7 @@ from .session import (
     StationRegistry,
     TranscriptCoordinator,
 )
+from .session.deadline import Deadline
 from .snapshots import clear_snapshots, prune_snapshots
 from .tablet_wake import TabletWake
 from .telephony import PhoneManager
@@ -250,8 +251,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         # When the partner (behind CGNAT) last fetched signals from us
         self._partner_polled_at: float = 0.0
         self._poll_partner_online = True
-        self._ring_timers: dict[str, CALLBACK_TYPE] = {}
-        self._disconnect_timers: dict[str, CALLBACK_TYPE] = {}
+        self._ring_timers: dict[str, Deadline] = {}
+        self._disconnect_timers: dict[str, Deadline] = {}
         # Signaling events kept while a station reconnects mid-call (v2.59.0)
         self._held_events: dict[str, list[tuple[float, dict[str, Any]]]] = {}
         self._asymmetric_poll_task: asyncio.Task[None] | None = None
@@ -1397,6 +1398,15 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
     async def _async_asymmetric_poll_loop(self) -> None:
         return await self.remote._async_asymmetric_poll_loop()
 
+    @callback
+    def resume_deadlines(self) -> None:
+        """Ring and reconnect deadlines go on after a reload where they stopped."""
+        for deadline in (
+            *self._ring_timers.values(),
+            *self._disconnect_timers.values(),
+        ):
+            deadline.resume()
+
     async def async_unload(self) -> None:
         """Stop background work and messenger listeners on entry unload.
 
@@ -1453,9 +1463,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             sid for sid in self._stations if sid.startswith(FRIEND_STATION_PREFIX)
         ]:
             self._stations.pop(station_id, None)
-        for unsub in self._ring_timers.values():
-            unsub()
-        self._ring_timers.clear()
-        for unsub in self._disconnect_timers.values():
-            unsub()
-        self._disconnect_timers.clear()
+        # Calls and stations stay with the manager: their deadlines wait for
+        # the next setup instead of being lost (resume_deadlines).
+        for deadline in (
+            *self._ring_timers.values(),
+            *self._disconnect_timers.values(),
+        ):
+            deadline.pause()
