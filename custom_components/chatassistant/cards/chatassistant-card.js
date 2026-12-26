@@ -5881,6 +5881,7 @@ class ChatOverlay {
     this._activeThread = 'default';
     this._unread = new Map();
     this._messages = [];
+    this._expanded = new Set();
     this.onUnreadChange = null;
   }
 
@@ -6173,7 +6174,7 @@ class ChatOverlay {
     const pinBar = pinMsg
       ? `<div class="chat-pinned" data-jump="${this._escape(pinMid)}" role="button" tabindex="0" title="${caT('Zur angehefteten Nachricht')}"><ha-icon class="ca-i" icon="mdi:pin"></ha-icon><span><b>${this._escape(pinMsg.isMe ? caT('Du') : pinMsg.senderName)}</b> ${this._escape(caMessagePreview(pinMsg))}</span></div>`
       : '';
-    listElement.innerHTML = pinBar + this._messages.map((m) => {
+    listElement.innerHTML = pinBar + this._messages.map((m, index) => {
       let badge = '';
       if (m.platform === 'telegram') {
         badge = '<span class="ca-msg-badge ca-badge-telegram"><ha-icon class="ca-i" icon="mdi:send-circle-outline"></ha-icon> Telegram</span>';
@@ -6190,8 +6191,13 @@ class ChatOverlay {
       const quote = m.reply
         ? `<div class="chat-quote"${m.reply.mid ? ` data-jump="${this._escape(m.reply.mid)}" role="button" tabindex="0" title="${caT('Zur Nachricht springen')}"` : ''}><b>${this._escape(quoteAuthor)}</b><span>${this._escape(caChatDisplayText(m.reply))}</span></div>`
         : '';
+      const run = (item) => (item.isMe ? 'me' : `${item.platform || ''} ${item.senderName}`);
+      const next = this._messages[index + 1];
+      const text = m.text ? caChatDisplayText(m) : '';
+      const long = caMsgIsLong(text.replace(/\s+/g, ' ')); // this bubble shows no line breaks
+      const open = this._expanded.has(m.key);
       return `
-        <div class="chat-bubble ${m.isMe ? 'outgoing' : 'incoming'}${hasMenu ? ' can-react' : ''}" data-key="${m.key}"${m.mid ? ` data-mid="${this._escape(m.mid)}"` : ''}>
+        <div class="chat-bubble ${m.isMe ? 'outgoing' : 'incoming'}${hasMenu ? ' can-react' : ''}${next && run(next) === run(m) ? '' : ' tail'}" data-key="${m.key}"${m.mid ? ` data-mid="${this._escape(m.mid)}"` : ''}>
           ${hasMenu ? `<button type="button" class="chat-react-btn" data-menu-open="${m.key}" title="${caT('Reagieren, antworten, kopieren …')}" aria-label="${caT('Nachrichtenmenü')}" aria-haspopup="menu"><ha-icon icon="mdi:chevron-down"></ha-icon></button>` : ''}
           ${m.fwd ? `<div class="chat-fwd"><ha-icon class="ca-i" icon="mdi:share"></ha-icon> ${caT('Weitergeleitet')}</div>` : ''}
           <div class="chat-sender">
@@ -6200,7 +6206,8 @@ class ChatOverlay {
           </div>
           ${m.deleted ? `<div class="chat-text chat-deleted"><ha-icon class="ca-i" icon="mdi:cancel"></ha-icon> ${m.isMe ? caT('Du hast diese Nachricht gelöscht') : caT('Diese Nachricht wurde gelöscht')}</div>` : ''}
           ${quote}
-          ${m.text ? `<div class="chat-text">${this._escape(caChatDisplayText(m))}</div>` : ''}
+          ${m.text ? `<div class="chat-text${long ? ' long' : ''}${open ? ' open' : ''}">${this._escape(text)}</div>` : ''}
+          ${long ? `<button type="button" class="chat-more" data-more="${m.key}" aria-expanded="${open}">${open ? caT('Weniger anzeigen') : caT('Mehr lesen')}</button>` : ''}
           ${caSafeImageSrc(m.image) ? `<img class="chat-img" src="${caSafeImageSrc(m.image)}" alt="${caT('Foto von {0} – antippen zum Vergrößern', this._escape(m.senderName))}" role="button" tabindex="0" />` : ''}
           ${m.media ? this._mediaHtml(m) : ''}
           ${m.failed ? `<div class="chat-failed">${caT('Nicht zugestellt')}</div>` : ''}
@@ -6267,6 +6274,17 @@ class ChatOverlay {
           return;
         }
         const old = listElement.querySelector('.chat-menu');
+        const more = t.closest && t.closest('[data-more]');
+        if (more) {
+          const key = Number(more.dataset.more);
+          const open = !this._expanded.delete(key);
+          if (open) this._expanded.add(key);
+          more.previousElementSibling.classList.toggle('open', open);
+          more.setAttribute('aria-expanded', String(open));
+          more.textContent = open ? caT('Weniger anzeigen') : caT('Mehr lesen');
+          if (!open) more.closest('.chat-bubble').scrollIntoView({ block: 'nearest' });
+          return;
+        }
         const openBtn = t.closest && t.closest('[data-menu-open]');
         if (openBtn) {
           ev.stopPropagation();
@@ -22077,6 +22095,15 @@ class ChatAssistantCard extends HTMLElement {
           .ca-note.warn ha-icon { color: var(--ca-amber); }
           /* Chat extras (v2.50.0) */
           .chat-bubble { position: relative; }
+          .chat-bubble.tail::after { content: ''; position: absolute; bottom: 0; width: 9px; height: 14px; background: inherit; }
+          .chat-bubble.tail.outgoing { border-bottom-right-radius: 0; }
+          .chat-bubble.tail.outgoing::after { left: 100%; clip-path: path('M0 0Q3 9 8.5 12.4Q9.5 14 8 14L0 14Z'); }
+          .chat-bubble.tail.incoming { border-bottom-left-radius: 0; }
+          .chat-bubble.tail.incoming::after { right: 100%; clip-path: path('M9 0Q6 9 .5 12.4Q-.5 14 1 14L9 14Z'); }
+          .chat-text.long:not(.open) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 10; overflow: hidden; }
+          .chat-more { display: block; min-height: 44px; padding: 0 8px 0 0; border: none; background: none; cursor: pointer;
+            color: inherit; font: inherit; font-weight: 600; text-decoration: underline; }
+          .chat-more:focus-visible { outline: 2px solid currentColor; }
           .chat-react-btn {
             position: absolute; top: 4px; width: 30px; height: 30px; min-width: 30px; min-height: 30px; padding: 0;
             border-radius: 50%; border: 1px solid var(--ca-border); background: var(--ca-surface, var(--card-background-color));
@@ -28329,6 +28356,19 @@ function caMsgFormatMentions(text, links, mentions) {
   return base;
 }
 
+/** Long enough that the end is worth hiding behind "Mehr lesen". */
+function caMsgIsLong(text) {
+  const value = String(text || '');
+  return value.length > 900 || value.split('\n', 15).length > 14;
+}
+
+/** The first emoji in a text, for emoji typed on the keyboard. */
+function caFirstEmoji(text) {
+  const part = '(?:\\p{Emoji_Presentation}|\\p{Extended_Pictographic})\\p{Emoji_Modifier}?\\uFE0F?';
+  const match = String(text || '').match(new RegExp(`\\p{RI}\\p{RI}|${part}(?:\\u200D${part})*`, 'u'));
+  return match ? match[0] : '';
+}
+
 const CA_MSG_MEDIA_LABELS = caTable({ photo: caK('📷 Foto'), sticker: '🙂 Sticker', voice: caK('🎤 Sprachnachricht'), video: '🎬 Video', audio: '🎵 Audio', document: caK('📎 Datei'), other: caK('📎 Anhang') });
 const CA_MSG_UPLOAD_MAX = 15 * 1024 * 1024;
 const CA_MSG_REC_MAX_MS = 5 * 60 * 1000;
@@ -28682,6 +28722,8 @@ class ChatAssistantMessenger extends HTMLElement {
     this._participantsCache = new Map();
     this._attachPop = false;
     this._emojiPop = false;
+    this._reactTo = null;
+    this._expanded = new Set();
     this._emojiCat = 'smileys';
     this._chatFilter = this._loadChatFilter();
     this._starredList = { items: [], total: 0, has_more: false, loading: false, loaded: false };
@@ -29209,6 +29251,7 @@ class ChatAssistantMessenger extends HTMLElement {
     box.insertAdjacentHTML('beforeend', html);
     const el = box.lastElementChild;
     if (msg.album_id) this._joinAlbum(el);
+    this._markTails();
     if (this._selection) this._syncSelection();
     this._loadMessageMedia(el);
     if (atBottom || this._stick) box.scrollTop = box.scrollHeight;
@@ -29434,11 +29477,11 @@ class ChatAssistantMessenger extends HTMLElement {
     this._menuMsg = m;
     const menu = this.shadowRoot.querySelector('.msg-menu');
     menu.innerHTML = `<div class="msg-menu-box" role="menu" aria-label="${caT('Nachrichtenmenü')}">
-      ${canReact ? `<div class="msg-reaction-picker" role="group" aria-label="${caT('Reaktion wählen')}">${CA_REACTIONS.map((emoji) => {
+      ${canReact ? `<div class="msg-reaction-picker" role="group" aria-label="${caT('Reaktion wählen')}">${[...new Set([...CA_REACTIONS, ...(m.own_reactions || [])])].map((emoji) => {
         const own = (m.own_reactions || []).includes(emoji);
         const label = own ? caT('Reaktion {0} entfernen', emoji) : caT('Mit {0} reagieren', emoji);
-        return `<button type="button" tabindex="-1" role="menuitemcheckbox" aria-checked="${own}" aria-label="${caEscape(label)}" data-choose-reaction="${emoji}">${emoji}</button>`;
-      }).join('')}</div>` : ''}
+        return `<button type="button" tabindex="-1" role="menuitemcheckbox" aria-checked="${own}" aria-label="${caEscape(label)}" data-choose-reaction="${caEscape(emoji)}">${caEscape(this._reactionText(m, emoji))}</button>`;
+      }).join('')}${this._supports('any_reaction') ? `<button type="button" tabindex="-1" role="menuitem" data-act="react-more" title="${caT('Weitere Emojis')}" aria-label="${caT('Weitere Emojis')}"><ha-icon icon="mdi:plus"></ha-icon></button>` : ''}</div>` : ''}
       ${canRead ? `<button type="button" tabindex="-1" role="menuitem" data-act="read"><ha-icon icon="mdi:volume-high"></ha-icon>${caT('Vorlesen')}</button>` : ''}
       ${canEdit ? `<button type="button" tabindex="-1" role="menuitem" data-act="edit"><ha-icon icon="mdi:pencil-outline"></ha-icon>${caT('Bearbeiten')}</button>` : ''}
       ${canReply ? `<button type="button" tabindex="-1" role="menuitem" data-act="reply"><ha-icon icon="mdi:reply"></ha-icon>${caT('Antworten')}</button>` : ''}
@@ -29449,6 +29492,7 @@ class ChatAssistantMessenger extends HTMLElement {
       ${canStar ? `<button type="button" tabindex="-1" role="menuitem" data-act="star"><ha-icon icon="${m.starred ? 'mdi:star-off-outline' : 'mdi:star-outline'}"></ha-icon>${m.starred ? caT('Markierung entfernen') : caT('Markieren')}</button>` : ''}
       ${this._canSelectMessage(m) ? `<button type="button" tabindex="-1" role="menuitem" data-act="select"><ha-icon icon="mdi:checkbox-multiple-marked-outline"></ha-icon>${caT('Nachrichten auswählen')}</button>` : ''}
       ${canCopy ? `<button type="button" tabindex="-1" role="menuitem" data-act="copy"><ha-icon icon="mdi:content-copy"></ha-icon>${caT('Kopieren')}</button>` : ''}
+      <button type="button" tabindex="-1" role="menuitem" data-act="info"><ha-icon icon="mdi:information-outline"></ha-icon>${caT('Info')}</button>
       ${canDelete ? `<button type="button" tabindex="-1" role="menuitem" data-act="delete"><ha-icon icon="mdi:delete-outline"></ha-icon>${caT('Für alle löschen')}</button>` : ''}
     </div>`;
     menu.hidden = false;
@@ -29530,6 +29574,8 @@ class ChatAssistantMessenger extends HTMLElement {
     this._closeMsgMenu(true);
     if (!m || m.deleted) return;
     if (act === 'reply') this._setReply(m);
+    else if (act === 'react-more') this._openEmojiPop(m, row);
+    else if (act === 'info') await this._showMessageInfo(m);
     else if (act === 'arrival') await this._copyArrival(m, row);
     else if (act === 'transcript') {
       if (typeof m.transcript !== 'string') await this._transcribe(m);
@@ -29555,6 +29601,29 @@ class ChatAssistantMessenger extends HTMLElement {
       const ok = await caCopyText(this._messageCopyText(m));
       this._toast(ok ? caT('Kopiert') : caT('Kopieren ging nicht.'), ok);
     }
+  }
+
+  /** Only what the messenger really told us. */
+  async _showMessageInfo(m) {
+    const time = (value) => {
+      const stamp = value ? new Date(value) : null;
+      return stamp && !Number.isNaN(stamp.getTime()) ? caFmt({ dateStyle: 'medium', timeStyle: 'short' }).format(stamp) : '';
+    };
+    const rows = [
+      [caT('Von'), m.out ? '' : m.sender || (this._open.kind === 'group' ? '' : this._open.name)],
+      [m.out ? caT('Gesendet') : caT('Empfangen'), time(m.ts)],
+      [caT('Bearbeitet'), time(m.edited_at)],
+      [caT('Gelesen'), !m.out ? '' : m.read ? caT('Ja')
+        : this._supports('read_receipts') ? caT('Noch nicht gemeldet') : caT('Meldet dieser Messenger nicht')],
+    ].filter(([, value]) => value);
+    const content = document.createElement('dl');
+    content.className = 'msg-info';
+    for (const row of rows) {
+      const [dt, dd] = [document.createElement('dt'), document.createElement('dd')];
+      [dt.textContent, dd.textContent] = row;
+      content.append(dt, dd);
+    }
+    await caDialog(this.shadowRoot, { title: caT('Nachrichten-Info'), content, confirmText: caT('Schließen'), cancelText: '' });
   }
 
   async _toggleStarMessage(m) {
@@ -29592,6 +29661,7 @@ class ChatAssistantMessenger extends HTMLElement {
         if (m.kind || m.album_id || m.media === 'sticker') this._loadMessageMedia(row.previousElementSibling);
         this._observeMessageLinks(row.previousElementSibling);
         row.remove();
+        this._markTails();
       }
       this._starredList.loaded = false;
       if (this._chatFilter === 'starred') this._loadStarredList(true);
@@ -30167,14 +30237,7 @@ class ChatAssistantMessenger extends HTMLElement {
     send.disabled = this._sending || readOnly || this._attach?.size > this._uploadLimit();
     const attach = root.querySelector('.attach');
     const hasMenu = this._hasAttachmentMenu();
-    attach.hidden = !this._supports('media_send') && !hasMenu;
-    if (hasMenu) {
-      attach.setAttribute('aria-haspopup', 'menu');
-      attach.setAttribute('aria-expanded', String(this._attachPop));
-    } else {
-      attach.removeAttribute('aria-haspopup');
-      attach.removeAttribute('aria-expanded');
-    }
+    attach.setAttribute('aria-expanded', String(this._attachPop));
     attach.disabled = this._sending || readOnly;
     const tlBtn = root.querySelector('.translate-out');
     const tlLang = this._open ? this._chatLang[this._chatKey(this._open.module, this._open.id)] : '';
@@ -30189,6 +30252,14 @@ class ChatAssistantMessenger extends HTMLElement {
     const sched = root.querySelector('.schedule');
     if (sched) sched.hidden = readOnly || recording || !!this._attach || !(input.value || '').trim();
     if (sched && sched.hidden && this._schedPop) this._closeSchedPop();
+    // On narrow screens translating and scheduling are in the plus menu
+    attach.hidden = !hasMenu && !!sched?.hidden && !!tlBtn?.hidden;
+    attach.classList.toggle('only-tools', !hasMenu);
+    if (attach.hidden && this._attachPop) this._closeAttachPop();
+    const camera = root.querySelector('.camera');
+    camera.hidden = !this._offersCamera() || !!this._attach || !!(input.value || '').trim();
+    camera.disabled = this._sending || readOnly;
+    this._autoGrow(input); // the buttons next to it change its width
     const chat = this._open;
     const showPreview = chat && chat.kind !== 'channel' && !readOnly && !recording
       && !this._draftLinkDismissed.has(this._chatKey(chat.module, chat.id));
@@ -30366,8 +30437,13 @@ class ChatAssistantMessenger extends HTMLElement {
     return this._supports('location') && this._hass?.user?.is_admin !== false;
   }
 
+  /** Only where the browser opens the camera instead of a file dialog. */
+  _offersCamera() {
+    return this._supports('media_send') && matchMedia('(pointer: coarse)').matches;
+  }
+
   _hasAttachmentMenu() {
-    return this._canSendLocation() || this._viewOnceOffered() || ['contact', 'poll', 'sticker', 'gif'].some((kind) => this._richAttachmentSupported(kind));
+    return this._supports('media_send') || this._canSendLocation() || this._viewOnceOffered() || ['contact', 'poll', 'sticker', 'gif'].some((kind) => this._richAttachmentSupported(kind));
   }
 
   _openAttachPop(last = false) {
@@ -30379,29 +30455,59 @@ class ChatAssistantMessenger extends HTMLElement {
       .slice(0, 8);
     const canSticker = this._richAttachmentSupported('sticker');
     const canGif = this._richAttachmentSupported('gif');
-    const option = (act, icon, label, extra = '') => `<button type="button" role="menuitem" tabindex="-1" class="attach-opt" data-loc="${act}"${extra}><ha-icon icon="mdi:${icon}"></ha-icon><span>${caEscape(label)}</span></button>`;
+    const option = (act, icon, color, label, { name = '', entity = '', tool = false } = {}) => `
+      <button type="button" role="menuitem" tabindex="-1" class="attach-opt${tool ? ' tool' : ''}" data-loc="${act}" style="--tile:var(${color})"
+        ${name ? ` aria-label="${caEscape(name)}"` : ''}${entity ? ` data-entity="${caEscape(entity)}"` : ''}><span class="tile"><ha-icon icon="mdi:${icon}"></ha-icon></span><span class="tile-label">${caEscape(label)}</span></button>`;
+    const media = this._supports('media_send');
+    const usable = (selector) => {
+      const button = this.shadowRoot.querySelector(selector);
+      return button && !button.hidden && !button.disabled;
+    };
+    const lang = this._chatLang[this._chatKey(this._open.module, this._open.id)];
     pop.innerHTML = `
-      ${this._supports('media_send') ? option('file', 'paperclip', caT('Foto, Video oder Datei senden')) : ''}
-      ${this._supports('media_send') && this._viewOnceOffered() ? option('once', 'numeric-1-circle-outline', caT('Foto oder Video zum einmaligen Ansehen')) : ''}
-      ${this._richAttachmentSupported('contact') ? option('contact', 'card-account-phone-outline', caT('Kontakt teilen')) : ''}
-      ${this._richAttachmentSupported('poll') ? option('poll', 'poll', caT('Umfrage erstellen')) : ''}
-      ${canSticker || canGif ? option('animation', 'sticker-emoji', this._animationTitle(canSticker, canGif)) : ''}
-      ${canLoc ? option('gps', 'crosshairs-gps', caT('Meinen Standort senden')) : ''}
-      ${zones.map((z) => option('zone', 'home-map-marker', caT('Zone senden: {0}', z.attributes.friendly_name || z.entity_id),
-        ` data-entity="${caEscape(z.entity_id)}"`)).join('')}`;
+      ${usable('.schedule') ? option('schedule', 'clock-outline', '--orange-color, #ff9800', caT('Später senden'), { tool: true }) : ''}
+      ${usable('.translate-out') ? option('translate', 'translate', '--purple-color, #926bc7', caT('Übersetzen'),
+        { tool: true, name: `${caT('Übersetzen')}: ${caT('In {0} übersetzen', String(lang || '').toUpperCase())} (${caT('Experimentell')})` }) : ''}
+      ${media ? option('photos', 'image-multiple', '--blue-color, #2196f3', caT('Fotos')) : ''}
+      ${this._offersCamera() ? option('camera', 'camera', '--pink-color, #e91e63', caT('Kamera')) : ''}
+      ${media ? option('file', 'file-document', '--indigo-color, #3f51b5', caT('Datei')) : ''}
+      ${media && this._viewOnceOffered() ? option('once', 'numeric-1-circle-outline', '--teal-color, #009688', caT('Einmal ansehen'),
+        { name: `${caT('Einmal ansehen')}: ${caT('Foto oder Video zum einmaligen Ansehen')}` }) : ''}
+      ${canLoc ? option('gps', 'map-marker', '--green-color, #4caf50', caT('Standort'), { name: `${caT('Standort')}: ${caT('Meinen Standort senden')}` }) : ''}
+      ${this._richAttachmentSupported('contact') ? option('contact', 'account-circle', '--cyan-color, #00bcd4', caT('Kontakt')) : ''}
+      ${this._richAttachmentSupported('poll') ? option('poll', 'poll', '--amber-color, #ffc107', caT('Umfrage')) : ''}
+      ${canSticker || canGif ? option('animation', 'sticker-emoji', '--purple-color, #926bc7',
+        canSticker && canGif ? caT('Sticker, GIF') : canSticker ? 'Sticker' : 'GIF') : ''}
+      ${zones.map((z) => {
+        const zone = z.attributes.friendly_name || z.entity_id;
+        return option('zone', 'home-map-marker', '--green-color, #4caf50', zone, { name: caT('Zone senden: {0}', zone), entity: z.entity_id });
+      }).join('')}`;
     pop.hidden = false;
     this._attachPop = true;
     this.shadowRoot.querySelector('.attach').setAttribute('aria-expanded', 'true');
-    const items = pop.querySelectorAll('button');
-    (last ? items[items.length - 1] : items[0])?.focus();
+    const items = [...pop.querySelectorAll('button')].filter((button) => button.offsetParent);
+    items.at(last ? -1 : 0)?.focus({ preventScroll: true });
+    this._syncSheet();
+  }
+
+  /** Keep notices and floating buttons above the menu, which pushes the field up. */
+  _syncSheet() {
+    const pop = this.shadowRoot.querySelector('.attach-pop');
+    const sheet = !pop.hidden && getComputedStyle(pop).position !== 'absolute';
+    this.style.setProperty('--ca-sheet', `${sheet ? pop.offsetHeight : 0}px`);
+    if (this._stick && !this._jumped) this._scrollEnd();
   }
 
   _closeAttachPop(restoreFocus = false) {
     const pop = this.shadowRoot.querySelector('.attach-pop');
-    if (pop) { pop.hidden = true; pop.innerHTML = ''; }
+    if (pop && this._attachPop) {
+      pop.hidden = true;
+      pop.innerHTML = '';
+      this._syncSheet();
+    }
     this._attachPop = false;
     const trigger = this.shadowRoot.querySelector('.attach');
-    if (trigger?.hasAttribute('aria-haspopup')) trigger.setAttribute('aria-expanded', 'false');
+    trigger?.setAttribute('aria-expanded', 'false');
     if (restoreFocus) trigger?.focus();
   }
 
@@ -30734,17 +30840,26 @@ class ChatAssistantMessenger extends HTMLElement {
     try { localStorage.setItem('ca_recent_emojis', JSON.stringify(list)); } catch (err) { /* ignore */ }
   }
 
-  _openEmojiPop() {
+  /** For the message field, or with `reactTo` to react to that message. */
+  _openEmojiPop(reactTo = null, row = null) {
     this._closeMentionPop();
     this._closeAttachPop();
     this._emojiPop = true;
+    this._reactTo = reactTo;
+    this._reactRow = row;
     this._renderEmojiPop();
+    this.shadowRoot.querySelector('.emoji-pop').setAttribute('aria-label', reactTo ? caT('Reaktion wählen') : caT('Emoji auswählen'));
+    if (reactTo) this.shadowRoot.querySelector('.emoji-cat.on')?.focus({ preventScroll: true });
   }
 
-  _closeEmojiPop() {
+  _closeEmojiPop(restoreFocus = false) {
+    const target = this._reactTo ? this._reactRow : this.shadowRoot.querySelector('.emoji-btn');
     this._emojiPop = false;
+    this._reactTo = null;
+    this._reactRow = null;
     const pop = this.shadowRoot.querySelector('.emoji-pop');
     if (pop) { pop.hidden = true; pop.innerHTML = ''; }
+    if (restoreFocus) target?.focus({ preventScroll: true });
   }
 
   _renderEmojiPop() {
@@ -30770,6 +30885,9 @@ class ChatAssistantMessenger extends HTMLElement {
     if (q) {
       items = CA_EMOJI_CATALOG.filter((c) => c.cat.includes(q)).flatMap((c) => c.items);
       if (!items.length) items = CA_EMOJI_CATALOG.flatMap((c) => c.items).filter((e) => e.includes(q));
+      // The keyboard knows more emoji than this list
+      const typed = caFirstEmoji(q);
+      if (typed && !items.includes(typed)) items = [typed, ...items];
     } else if (this._emojiCat === 'recent') {
       items = this._recentEmojis();
     } else {
@@ -30782,6 +30900,13 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _insertEmoji(emoji) {
+    if (this._reactTo && emoji) {
+      const m = this._reactTo;
+      this._rememberEmoji(emoji);
+      this._closeEmojiPop(true);
+      if (!(m.own_reactions || []).includes(emoji)) this._setReaction(m, emoji);
+      return;
+    }
     const input = this.shadowRoot.querySelector('textarea');
     if (!input || !emoji) return;
     const res = caInsertAtCursor(input.value, input.selectionStart, input.selectionEnd, emoji);
@@ -32204,6 +32329,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const box = this.shadowRoot.querySelector('.msgs');
     const el = Array.from(box.querySelectorAll('.msg[data-id]')).find((x) => x.dataset.id === String(id));
     if (!el) return;
+    this._expandMessage(el, true);
     if (focus) {
       el.tabIndex = -1;
       el.focus({ preventScroll: true });
@@ -32231,7 +32357,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _autoGrow(el) {
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+    el.style.height = `${Math.min(el.scrollHeight + el.offsetHeight - el.clientHeight, 140)}px`;
   }
 
   _loadMessageMedia(box) {
@@ -32394,7 +32520,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .msgs .msg[aria-checked] { cursor: pointer; min-height: 44px; min-width: 44px; }
         .msgs .msg[aria-checked="true"] { outline: 3px solid var(--primary-color); outline-offset: -2px; }
         .msgs .msg[aria-checked="true"]::before { content: '✓'; font-weight: bold; margin-inline-end: 6px; }
-        .msgs:has(.msg[aria-checked]) .msg-actions { display: none; }
+        .msgs:has(.msg[aria-checked]) :is(.msg-actions, .msg-forward) { display: none; }
         .msgs .msg[aria-checked]:focus-visible { box-shadow: 0 0 0 3px var(--primary-text-color); }
         .msgs { flex: 1; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 3px; }
         .day { align-self: center; margin: 10px 0 6px; padding: 3px 10px; border-radius: var(--ca-r-md); font-size: var(--ca-fs-xs);
@@ -32402,6 +32528,21 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg { flex: none; box-sizing: border-box; min-height: 44px; max-width: min(78%, 520px, 100% - 44px); padding: 6px 10px 4px; border-radius: var(--ca-r-md); line-height: 1.35; word-wrap: break-word; overflow-wrap: anywhere;
           background: var(--card-background-color, #2a2a2a); align-self: flex-start; box-shadow: 0 1px 1px rgba(0,0,0,.12); }
         .msg.out { align-self: flex-end; background: color-mix(in srgb, var(--primary-color) 22%, var(--card-background-color, #2a2a2a)); }
+        /* A small point at the last bubble of a run */
+        .msg.tail:not(.sticker-message)::after { content: ''; position: absolute; bottom: 0; width: 9px; height: 14px; background: inherit; }
+        .msg.tail.out { border-bottom-right-radius: 0; }
+        .msg.tail.out::after { left: 100%; clip-path: path('M0 0Q3 9 8.5 12.4Q9.5 14 8 14L0 14Z'); }
+        .msg.tail:not(.out) { border-bottom-left-radius: 0; }
+        .msg.tail:not(.out)::after { right: 100%; clip-path: path('M9 0Q6 9 .5 12.4Q-.5 14 1 14L9 14Z'); }
+        .msg.mentioned-me.tail::after { right: calc(100% + 3px); background: var(--primary-color); }
+        .msg-text.long { display: block; }
+        .msg-text.long:not(.open) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 10; overflow: hidden; }
+        .read-more { display: block; min-height: 44px; padding: 0 8px 0 0; border: none; background: none; cursor: pointer;
+          color: var(--ca-primary-text, var(--primary-color)); font: inherit; font-weight: 600; }
+        .read-more:focus-visible { outline: 2px solid var(--primary-color); }
+        .msg-info { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0 0 12px; }
+        .msg-info dt { color: var(--secondary-text-color); }
+        .msg-info dd { margin: 0; overflow-wrap: anywhere; }
         .msg.mentioned-me { border-left: 3px solid var(--primary-color); background: color-mix(in srgb, var(--primary-color) 14%, var(--card-background-color, #2a2a2a)); }
         .msg.sticker-message { background: transparent; box-shadow: none; }
         .msg img.photo.msg-sticker { max-width: min(100%, 160px); max-height: 160px; object-fit: contain; }
@@ -32438,7 +32579,23 @@ class ChatAssistantMessenger extends HTMLElement {
         .mention-pop, .attach-pop { position: absolute; left: 10px; right: 10px; bottom: 64px; z-index: 9; max-height: 220px; overflow-y: auto; padding: 6px; border-radius: var(--ca-r-md); background: var(--card-background-color, #222); border: 1px solid var(--divider-color, rgba(127,127,127,.25)); box-shadow: 0 6px 20px rgba(0,0,0,.35); }
         .mention-pop[hidden], .attach-pop[hidden] { display: none; }
         .mention-opt, .attach-opt { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 10px; border: none; border-radius: var(--ca-r-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-        .attach-opt { min-height: 48px; }
+        .attach-pop { right: auto; box-sizing: border-box; width: min(360px, 100% - 20px); max-height: min(340px, 100% - 76px); padding: 10px; }
+        .attach-pop:not([hidden]) { display: grid; grid-auto-rows: max-content; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+        .attach-opt { flex-direction: column; gap: 6px; min-width: 0; min-height: 76px; padding: 6px 2px; font-size: var(--ca-fs-xs); text-align: center; }
+        .attach-opt .tile { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; --mdc-icon-size: 24px;
+          background: color-mix(in srgb, var(--tile, var(--primary-color)) 18%, var(--card-background-color));
+          color: color-mix(in srgb, var(--tile, var(--primary-color)) 75%, var(--primary-text-color)); }
+        .tile-label { max-width: 100%; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+        :host(:not([narrow])) :is(.attach-opt.tool, .attach.only-tools) { display: none; }
+        :host([narrow]) :is(.composer .schedule, .composer .translate-out) { display: none; }
+        :host([narrow]) .attach-pop:not([hidden]) { position: static; order: 2; flex: none; width: 100%; max-height: min(320px, 50dvh);
+          grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 12px 4px; padding: 16px 10px max(16px, env(safe-area-inset-bottom));
+          border: none; border-radius: var(--ca-r-lg) var(--ca-r-lg) 0 0; box-shadow: none; background: var(--secondary-background-color); }
+        :host([narrow]) .composer { gap: 4px; padding-inline: 6px; }
+        :host([narrow]) .composer .attach { min-width: 44px; min-height: 44px; }
+        :host([narrow]) .field textarea { padding-left: 12px; }
+        :host([narrow]) .attach-opt { gap: 8px; padding: 0 2px; font-size: var(--ca-fs-sm); }
+        :host([narrow]) .attach-opt .tile { width: 58px; height: 58px; --mdc-icon-size: 28px; background: color-mix(in srgb, var(--tile, var(--primary-color)) 14%, var(--card-background-color)); }
         .mention-opt:hover, .mention-opt.on, .attach-opt:hover { background: rgba(127,127,127,.16); }
         .chat-filters { display: flex; gap: 6px; padding: 0 10px 8px; overflow-x: auto; }
         .chat-filter { flex: none; min-height: 34px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--divider-color, rgba(127,127,127,.3)); background: transparent; color: inherit; font: inherit; font-size: var(--ca-fs-xs); cursor: pointer; }
@@ -32496,6 +32653,14 @@ class ChatAssistantMessenger extends HTMLElement {
           background: var(--card-background-color, #1c1c1c); }
         textarea:focus { outline: none; border-color: var(--primary-color); }
         @media (pointer: coarse) { textarea, .msg-search { font-size: 16px; } }
+        .field { position: relative; flex: 1; min-width: 0; display: flex; }
+        .field textarea { width: 100%; min-width: 0; padding-right: 48px; }
+        .field .emoji-btn { position: absolute; right: 2px; bottom: 0; width: 44px; height: 44px; }
+        .composer .camera { flex: none; min-width: 44px; min-height: 44px; }
+        .composer [hidden] { display: none; }
+        .composer .attach ha-icon { transition: transform .15s; }
+        .composer .attach[aria-expanded="true"] ha-icon { transform: rotate(45deg); }
+        @media (prefers-reduced-motion: reduce) { .composer .attach ha-icon { transition: none; } }
         textarea { flex: 1; resize: none; min-height: 44px; box-sizing: border-box; max-height: 140px; padding: 11px 14px; border-radius: var(--ca-r-lg); border: 1px solid var(--divider-color, rgba(127,127,127,.3));
           background: var(--secondary-background-color, transparent); color: inherit; font: inherit; line-height: 1.3; }
         .send { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff);
@@ -32503,7 +32668,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .send:disabled { opacity: .5; }
         .empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--ca-sub, var(--secondary-text-color)); padding: 20px; text-align: center; }
         .hint { padding: 24px 16px; text-align: center; color: var(--ca-sub, var(--secondary-text-color)); font-size: var(--ca-fs-sm); }
-        div.ca-toasts { bottom: 88px; } /* above the message field */
+        div.ca-toasts { bottom: calc(88px + var(--ca-sheet, 0px)); } /* above the message field */
         .msgs[data-loading]::before { content: '…'; align-self: center; color: var(--ca-sub, var(--secondary-text-color)); }
         .chat-pane { position: relative; }
         .chat-head .head-main { flex: 1; min-width: 0; }
@@ -32522,7 +32687,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg { position: relative; }
         .msg.flash { animation: ca-flash 1.6s ease-out; }
         @keyframes ca-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--primary-color); } 100% { box-shadow: 0 1px 1px rgba(0,0,0,.12); } }
-        .reader-bar { position: absolute; z-index: 6; left: 50%; bottom: 76px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px;
+        .reader-bar { position: absolute; z-index: 6; left: 50%; bottom: calc(76px + var(--ca-sheet, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 2px;
           max-width: calc(100% - 24px); padding: 2px 4px 2px 12px; border-radius: 999px; background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff);
           box-shadow: 0 4px 14px rgba(0,0,0,.3); font-size: var(--ca-fs-sm); }
         .reader-bar[hidden] { display: none; }
@@ -32548,7 +32713,19 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg.out .msg-actions { right: 100%; }
         .msg .msg-actions:hover, .msg .msg-actions:focus-visible, .msg .msg-actions[aria-expanded="true"] {
           background: var(--card-background-color); color: var(--ca-primary-text, var(--primary-color)); }
-        .msg .msg-actions:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+        .msg.forwardable { max-width: min(78%, 520px, 100% - 88px); }
+        .msg-forward { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; display: inline-flex; align-items: center;
+          justify-content: center; padding: 0; border: 6px solid transparent; border-radius: 50%; cursor: pointer; --mdc-icon-size: 20px;
+          background: var(--card-background-color) padding-box; color: var(--ca-sub, var(--secondary-text-color)); }
+        .msg:not(.out) .msg-forward { left: calc(100% + 44px); }
+        .msg.out .msg-forward { right: calc(100% + 44px); }
+        .msg-forward:hover { color: var(--ca-primary-text, var(--primary-color)); }
+        .msg :is(.msg-actions, .msg-forward):focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+        .album .msg.forwardable { max-width: none; }
+        .album .msg.forwardable .msg-actions { top: calc(50% - 22px); }
+        .album .msg .msg-forward { top: calc(50% + 22px); }
+        .album .msg:not(.out) .msg-forward { left: 100%; }
+        .album .msg.out .msg-forward { right: 100%; }
         @media (pointer: coarse) {
           .msg { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
         }
@@ -32558,6 +32735,8 @@ class ChatAssistantMessenger extends HTMLElement {
         .album .msg { box-sizing: border-box; min-width: 0; max-width: none; padding: 5px; align-self: stretch; }
         .album .msg:not(.out) { margin-right: 44px; }
         .album .msg.out { margin-left: 44px; }
+        .album .msg.tail { border-radius: var(--ca-r-md); }
+        .album .msg.tail::after { display: none; }
         .album-photo { display: block; padding: 0; border: 0; background: transparent; cursor: pointer; min-width: 44px; min-height: 44px; max-width: 100%; }
         .album .album-photo, .album .msg img.photo { width: 100%; }
         .album .msg img.photo { aspect-ratio: 1; object-fit: cover; min-width: 44px; }
@@ -32713,9 +32892,11 @@ class ChatAssistantMessenger extends HTMLElement {
           .once-btn { order: 1; flex: 1 0 100%; justify-content: center; font-size: var(--ca-fs-sm); }
         }
         .once-btn.on { background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff); }
-        .to-latest { position: absolute; right: 14px; bottom: 76px; z-index: 2; padding: 8px 14px; border: none; border-radius: var(--ca-r-lg); cursor: pointer;
-          background: var(--card-background-color, #2a2a2a); color: var(--primary-text-color); box-shadow: 0 2px 6px rgba(0,0,0,.3); font: inherit; font-size: var(--ca-fs-sm); }
-        .to-latest.new::after { content: ' •'; color: var(--ca-primary-text, var(--primary-color)); font-weight: 700; }
+        .to-latest { position: absolute; right: 14px; bottom: calc(76px + var(--ca-sheet, 0px)); z-index: 2; display: grid; place-items: center; width: 44px; height: 44px;
+          padding: 0; border: 1px solid var(--divider-color); border-radius: 50%; cursor: pointer;
+          background: var(--card-background-color, #2a2a2a); color: var(--primary-text-color); box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+        .to-latest:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+        .to-latest.new::after { content: ''; position: absolute; top: 0; right: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--ca-primary-fill, var(--primary-color)); }
 
         .gallery { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; background: var(--card-background-color, #1c1c1c); }
         .gallery[hidden], .g-viewer[hidden] { display: none !important; }
@@ -32859,7 +33040,7 @@ class ChatAssistantMessenger extends HTMLElement {
           <div class="msgs"></div>
           <div class="msg-menu" hidden></div>
           <div class="results" hidden></div>
-          <button type="button" class="to-latest" hidden><ha-icon icon="mdi:arrow-down"></ha-icon> ${caT('Neueste')}</button>
+          <button type="button" class="to-latest" hidden title="${caT('Zu den neuesten Nachrichten')}" aria-label="${caT('Zu den neuesten Nachrichten')}"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
           <div class="reply-bar" hidden></div>
           <div class="attach-bar" hidden></div>
           <div class="sched-bar" hidden></div>
@@ -32875,12 +33056,15 @@ class ChatAssistantMessenger extends HTMLElement {
             <button type="button" class="rec-send" data-act="rec-send" aria-label="${caT('Sprachnachricht senden')}"><ha-icon icon="mdi:send"></ha-icon></button>
           </div>
           <form class="composer">
-            <button type="button" class="icon-btn attach" title="${caT('Anhang senden')}" aria-label="${caT('Anhang senden')}" aria-controls="attachment-menu"><ha-icon icon="mdi:paperclip"></ha-icon></button>
-            <button type="button" class="icon-btn emoji-btn" title="${caT('Emoji einfügen')}" aria-label="${caT('Emoji einfügen')}"><ha-icon icon="mdi:emoticon-outline"></ha-icon></button>
+            <button type="button" class="icon-btn attach" title="${caT('Anhang senden')}" aria-label="${caT('Anhang senden')}" aria-haspopup="menu" aria-expanded="false" aria-controls="attachment-menu"><ha-icon icon="mdi:plus"></ha-icon></button>
             <input type="file" class="file-input" hidden>
-            <textarea rows="1" placeholder="${caT('Nachricht')}" aria-label="${caT('Nachricht')}"></textarea>
+            <div class="field">
+              <textarea rows="1" placeholder="${caT('Nachricht')}" aria-label="${caT('Nachricht')}"></textarea>
+              <button type="button" class="icon-btn emoji-btn" title="${caT('Emoji einfügen')}" aria-label="${caT('Emoji einfügen')}"><ha-icon icon="mdi:emoticon-outline"></ha-icon></button>
+            </div>
             <button type="button" class="icon-btn translate-out" hidden><ha-icon icon="mdi:translate"></ha-icon></button>
             <button type="button" class="icon-btn schedule" title="${caT('Später senden')}" aria-label="${caT('Später senden')}" hidden><ha-icon icon="mdi:clock-outline"></ha-icon></button>
+            <button type="button" class="icon-btn camera" title="${caT('Kamera')}" aria-label="${caT('Kamera')}" hidden><ha-icon icon="mdi:camera-outline"></ha-icon></button>
             <button class="send" type="button" aria-label="${caT('Senden')}"><ha-icon icon="mdi:send"></ha-icon></button>
           </form>
           <div class="draft-link-preview" hidden>
@@ -33096,28 +33280,36 @@ class ChatAssistantMessenger extends HTMLElement {
       if (cat) { this._emojiCat = cat.dataset.cat; this._renderEmojiPop(); return; }
       const item = ev.target.closest('.emoji-item');
       if (item) this._insertEmoji(item.dataset.emoji);
-      if (ev.target.closest('.emoji-close')) this._closeEmojiPop();
+      if (ev.target.closest('.emoji-close')) this._closeEmojiPop(true);
+    });
+    root.querySelector('.emoji-pop')?.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Escape') return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      this._closeEmojiPop(true);
     });
     root.querySelector('.emoji-pop')?.addEventListener('input', (ev) => {
       if (ev.target.classList.contains('emoji-search')) this._renderEmojiGrid(ev.target.value);
     });
     const attach = root.querySelector('.attach');
     let pickOnce = false;
-    const pickFile = (once = false) => {
-      pickOnce = once;
-      fileInput.accept = once ? 'image/*,video/*' : '';
+    const pickFile = (kind) => {
+      pickOnce = kind === 'once';
+      fileInput.accept = kind === 'file' ? '' : 'image/*,video/*';
+      fileInput.toggleAttribute('capture', kind === 'camera');
       fileInput.click();
     };
     attach.addEventListener('click', () => {
-      if (this._hasAttachmentMenu()) {
-        if (this._attachPop) this._closeAttachPop();
-        else this._openAttachPop();
-      } else {
-        pickFile();
+      if (this._attachPop) this._closeAttachPop();
+      else {
+        this._closeEmojiPop();
+        this._openAttachPop();
       }
     });
+    root.querySelector('.camera').addEventListener('click', () => pickFile('camera'));
+    input.addEventListener('focus', () => this._closeAttachPop());
     attach.addEventListener('keydown', (ev) => {
-      if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && this._hasAttachmentMenu()) {
+      if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
         ev.preventDefault();
         this._openAttachPop(ev.key === 'ArrowUp');
       }
@@ -33131,17 +33323,20 @@ class ChatAssistantMessenger extends HTMLElement {
       if (!opt) return;
       const act = opt.dataset.loc;
       this._closeAttachPop(true);
-      if (act === 'file') pickFile();
-      else if (act === 'once') pickFile(true);
+      if (['photos', 'camera', 'file', 'once'].includes(act)) pickFile(act);
+      else if (act === 'schedule') this._openSchedPop();
+      else if (act === 'translate') this._translateDraft();
       else if (act === 'gps') this._sendBrowserLocation();
       else if (act === 'zone') this._sendZoneLocation(opt.dataset.entity);
       else this._openRichAttachment(act);
     });
     root.querySelector('.attach-pop')?.addEventListener('keydown', (ev) => {
-      const buttons = [...ev.currentTarget.querySelectorAll('button')];
+      const buttons = [...ev.currentTarget.querySelectorAll('button')].filter((button) => button.offsetParent);
       const index = buttons.indexOf(ev.target);
+      const columns = buttons.filter((button) => button.offsetTop === buttons[0].offsetTop).length;
       const target = {
-        ArrowDown: (index + 1) % buttons.length, ArrowUp: (index + buttons.length - 1) % buttons.length,
+        ArrowRight: (index + 1) % buttons.length, ArrowLeft: (index + buttons.length - 1) % buttons.length,
+        ArrowDown: Math.min(index + columns, buttons.length - 1), ArrowUp: Math.max(index - columns, 0),
         Home: 0, End: buttons.length - 1,
       }[ev.key];
       if (ev.key === 'Escape' || ev.key === 'Tab') {
@@ -33238,6 +33433,15 @@ class ChatAssistantMessenger extends HTMLElement {
         }
         return;
       }
+      const more = ev.target.closest('.read-more');
+      if (more) {
+        const row = more.closest('.msg');
+        this._expandMessage(row, more.getAttribute('aria-expanded') !== 'true');
+        if (more.getAttribute('aria-expanded') !== 'true') row.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      const forward = ev.target.closest('.msg-forward');
+      if (forward) { this._forwardMessage(this._msgById(forward.closest('.msg').dataset.id)); return; }
       const actions = ev.target.closest('.msg-actions');
       if (actions) { this._openMsgMenu(actions.closest('.msg'), actions); return; }
       const img = ev.target.closest('img.photo') || ev.target.closest('.album-photo')?.querySelector('img');
@@ -33248,6 +33452,10 @@ class ChatAssistantMessenger extends HTMLElement {
       if (play) { this._play(play); return; }
       const file = ev.target.closest('a.file');
       if (file) { ev.preventDefault(); this._download(file); }
+    });
+    // A link behind "Mehr lesen" must not get the focus unseen.
+    msgs.addEventListener('focusin', (ev) => {
+      if (ev.target.closest('.msg-text.long')) this._expandMessage(ev.target.closest('.msg'), true);
     });
     // Long press opens the same menu as the button and right-click.
     // Opens on release; the menu taps are real gestures, so iOS plays audio.
@@ -33340,6 +33548,12 @@ class ChatAssistantMessenger extends HTMLElement {
     this._resizeObserver = new ResizeObserver((entries) => {
       const width = entries[0].contentRect.width;
       this.toggleAttribute('wide', width >= 720);
+      // A phone, or a narrow chat next to the list
+      const narrow = root.querySelector('.chat-pane').clientWidth < 480;
+      if (narrow !== this.hasAttribute('narrow')) {
+        this.toggleAttribute('narrow', narrow);
+        this._syncSheet();
+      }
     });
     this._resizeObserver.observe(this);
     this._renderHeader();
@@ -34212,6 +34426,7 @@ class ChatAssistantMessenger extends HTMLElement {
             album.replaceWith(...rows);
             rows.forEach((item) => this._joinAlbum(item));
           }
+          this._markTails();
           if (focused) root.querySelector(`.msg[data-id="${CSS.escape(String(m.id))}"]`)?.focus({ preventScroll: true });
         } else if (m.reply && this._isMessageDeleted(m.module, m.chat_id, m.reply.id)) {
           m.reply = { ...m.reply, deleted: true, text: '' };
@@ -34300,6 +34515,9 @@ class ChatAssistantMessenger extends HTMLElement {
           const body = row.querySelector('.msg-text');
           body.innerHTML = caMsgFormatText(m.text, m.links);
           body.hidden = !m.text;
+          row.querySelector('.read-more')?.remove();
+          body.classList.toggle('long', caMsgIsLong(m.text));
+          body.insertAdjacentHTML('afterend', this._readMoreHtml(m));
           delete m.translation;
           this._updateTranslation(m);
           this._linkPreviewObserver?.unobserve(row);
@@ -34330,7 +34548,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _reactionLabel(m, emoji, count, own) {
-    const display = m.module === 'discord' && /^\w*:\d+$/.test(emoji) ? `:${emoji.split(':')[0]}:` : emoji;
+    const display = this._reactionText(m, emoji);
     const names = m.reactions?.[emoji] || [];
     const senders = (own ? [caT('Du'), ...names] : names).join(', ');
     const summary = senders ? `${display} ${count} · ${senders}` : `${display} ${count}`;
@@ -34638,6 +34856,38 @@ class ChatAssistantMessenger extends HTMLElement {
     album.append(row);
   }
 
+  /** The last bubble of a run by the same person on the same day gets a point. */
+  _markTails() {
+    const block = (row) => row.closest('.album') || row;
+    const rows = [...this.shadowRoot.querySelectorAll('.msgs .msg[data-id]')];
+    rows.forEach((row, index) => {
+      const next = rows[index + 1];
+      const follows = next && next.dataset.run === row.dataset.run
+        && (block(next) === block(row) || block(row).nextElementSibling === block(next));
+      row.classList.toggle('tail', !follows);
+    });
+  }
+
+  _readMoreHtml(m) {
+    if (m.deleted || !caMsgIsLong(m.text)) return '';
+    const open = this._expanded.has(String(m.id));
+    return `<button type="button" class="read-more" aria-expanded="${open}">${open ? caT('Weniger anzeigen') : caT('Mehr lesen')}</button>`;
+  }
+
+  _expandMessage(row, open) {
+    const more = row.querySelector('.read-more');
+    if (!more) return;
+    if (open) this._expanded.add(row.dataset.id);
+    else this._expanded.delete(row.dataset.id);
+    row.querySelector('.msg-text').classList.toggle('open', open);
+    more.setAttribute('aria-expanded', String(open));
+    more.textContent = open ? caT('Weniger anzeigen') : caT('Mehr lesen');
+  }
+
+  _reactionText(m, emoji) {
+    return m.module === 'discord' && /^\w*:\d+$/.test(emoji) ? `:${emoji.split(':')[0]}:` : emoji;
+  }
+
   // One message bubble; shared by the full render and by appending (D9)
   _msgHtml(m, showSender) {
     const albumId = m.module === 'telegram' && m.chat_id != null && m.media === 'photo'
@@ -34650,22 +34900,25 @@ class ChatAssistantMessenger extends HTMLElement {
         <div class="quote" data-reply="${caEscape(String(m.reply.id))}" role="button" tabindex="0">
           <strong>${caEscape(m.reply.sender || caT('Antwort auf'))}</strong><span>${caEscape(m.reply.deleted ? caT('Nachricht gelöscht') : m.reply.text || caT('Nachricht'))}</span>
         </div>` : '';
+    const long = text && !m.deleted && caMsgIsLong(text);
+    const forward = (m.media === 'photo' && !m.view_once || m.link || caMsgFirstHttpUrl(m.text)) && this._canForward(m);
     const ticks = m.out ? (m.read ? ' <span class="read">✓✓</span>' : ' ✓') : '';
     return `
-        <div class="msg ${m.out ? 'out' : ''}${m.deleted ? ' deleted' : ''}${sticker ? ' sticker-message' : ''}${m.mentioned_me && !m.deleted ? ' mentioned-me' : ''}" data-id="${caEscape(String(m.id))}"${group}${m.deleted ? ' tabindex="-1"' : this._canReact(m) || this._canEdit(m) || this._canDelete(m) || this._canForward(m) || this._canStar(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
+        <div class="msg ${m.out ? 'out' : ''}${m.deleted ? ' deleted' : ''}${sticker ? ' sticker-message' : ''}${m.mentioned_me && !m.deleted ? ' mentioned-me' : ''}${forward ? ' forwardable' : ''}" data-id="${caEscape(String(m.id))}" data-run="${m.out ? 'out' : `in ${caEscape(String(m.sender || ''))}`}"${group}${m.deleted ? ' tabindex="-1"' : this._canReact(m) || this._canEdit(m) || this._canDelete(m) || this._canForward(m) || this._canStar(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
           ${showSender && !m.out && m.sender ? `<div class="sender" style="color:color-mix(in srgb, ${caMsgAvatarColor(m.sender)} 70%, var(--primary-text-color))">${caEscape(m.sender)}</div>` : ''}
           ${quote}
           ${m.forwarded && !m.deleted ? `<div class="edited forwarded">${caT('Weitergeleitet')}</div>` : ''}
           ${albumId ? `<button type="button" class="album-photo">${media}</button>` : media}
           ${m.poll ? this._pollHtml(m) : ''}
           ${this._msgLocationHtml(m)}
-          <span class="msg-text"${text || m.deleted ? '' : ' hidden'}>${m.deleted ? caEscape(caT('Nachricht gelöscht')) : caMsgFormatMentions(text, m.links, m.mentions)}</span>
+          <span class="msg-text${long ? ` long${this._expanded.has(String(m.id)) ? ' open' : ''}` : ''}"${text || m.deleted ? '' : ' hidden'}>${m.deleted ? caEscape(caT('Nachricht gelöscht')) : caMsgFormatMentions(text, m.links, m.mentions)}</span>${long ? this._readMoreHtml(m) : ''}
           <div class="tl-slot" role="status">${this._translationInner(m)}</div>
           ${this._msgLinkSlot(m)}
           <span class="meta">${m.starred && !m.deleted ? `<span class="msg-star" title="${caT('Markiert')}" aria-label="${caT('Markiert')}">⭐</span>` : ''}<span class="msg-edit-info">${this._editedLabel(m)}</span>${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
           <div class="msg-reactions">${this._reactionBar(m)}</div>
           ${m.deleted ? '' : `<button type="button" class="msg-actions" aria-haspopup="menu" aria-expanded="false"
             title="${caT('Nachrichtenmenü')}" aria-label="${caT('Nachrichtenmenü')}"><ha-icon icon="mdi:dots-horizontal"></ha-icon></button>`}
+          ${forward ? `<button type="button" class="msg-forward" title="${caT('Weiterleiten')}" aria-label="${caT('Weiterleiten')}"><ha-icon icon="mdi:share"></ha-icon></button>` : ''}
         </div>`;
   }
 
@@ -34697,6 +34950,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (this._open.module === 'telegram') {
       box.querySelectorAll('.msg[data-album]').forEach((row) => this._joinAlbum(row));
     }
+    this._markTails();
     if (this._selection) this._syncSelection();
     this._loadMessageMedia(box);
     if (scrollToEnd) this._stick = true;
@@ -37501,10 +37755,21 @@ function caEnTexts() {
     'Im Chat suchen – Enter': 'Search in chat – Enter',
     'Im Chat suchen': 'Search in chat',
     'Suche schließen': 'Close search',
-    'Neueste': 'Newest',
+    'Von': 'From',
+    'Bearbeitet': 'Edited',
+    'Gelesen': 'Read',
+    'Ja': 'Yes',
+    'Zu den neuesten Nachrichten': 'Go to the newest messages',
+    'Mehr lesen': 'Read more',
+    'Weniger anzeigen': 'Show less',
+    'Weitere Emojis': 'More emoji',
+    'Nachrichten-Info': 'Message info',
+    'Noch nicht gemeldet': 'Not reported yet',
+    'Meldet dieser Messenger nicht': 'This messenger does not report it',
+    'Fotos': 'Photos',
+    'Sticker, GIF': 'Sticker, GIF',
     'Aufnahme verwerfen': 'Discard recording',
     'Sprachnachricht senden': 'Send voice message',
-    'Foto, Video oder Datei senden': 'Send photo, video or file',
     'Anhang senden': 'Send attachment',
     'Medien, Links und Dokumente': 'Media, links and documents',
     'Zurück zum Chat': 'Back to the chat',

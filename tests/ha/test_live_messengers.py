@@ -86,12 +86,13 @@ NOW = 1764680000
     [
         (
             DiscordModule,
-            {"contact_send", "delete_for_all", "edit", "forward", "media_send",
+            {"any_reaction", "contact_send", "delete_for_all", "edit", "forward", "media_send",
              "mentions", "presence", "reactions", "typing", "voice_send"},
         ),
         (
             MatrixModule,
             {
+                "any_reaction",
                 "contact_send",
                 "delete_for_all",
                 "edit",
@@ -109,8 +110,8 @@ NOW = 1764680000
         ),
         (
             SignalModule,
-            {"contact_send", "media_send", "mentions", "reactions", "read_receipts",
-             "typing", "voice_send"},
+            {"any_reaction", "contact_send", "media_send", "mentions", "reactions",
+             "read_receipts", "typing", "voice_send"},
         ),
         (
             TelegramUserModule,
@@ -139,6 +140,7 @@ NOW = 1764680000
         (
             WahaWhatsAppModule,
             {
+                "any_reaction",
                 "contact_send",
                 "delete_for_all",
                 "edit",
@@ -1439,6 +1441,35 @@ async def test_matrix_context_uses_later_reactions(hass: HomeAssistant) -> None:
     assert message["own_reactions"] == []
 
 
+async def test_react_with_any_emoji(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """Free emoji only where the messenger takes them, and never plain text."""
+    assert await async_setup_component(hass, "websocket_api", {})
+    hub = MessengerHub(hass)
+    module = Mock(spec=WahaWhatsAppModule)
+    module.key = "whatsapp"
+    hub.modules["whatsapp"] = module
+    _attach_runtime_data(hass, messenger_hub=hub)
+    async_setup_messenger_websocket(hass)
+    client = await hass_ws_client(hass)
+
+    async def react(emoji: str) -> bool:
+        await client.send_json_auto_id({
+            "type": "chatassistant/messenger/react", "module": "whatsapp",
+            "chat_id": "example@c.us", "message_id": "demo", "emoji": emoji,
+        })
+        return bool((await client.receive_json())["success"])
+
+    module.capabilities = frozenset({"reactions"})
+    assert await react("👍")
+    assert not await react("🦊")
+    module.capabilities = frozenset({"any_reaction", "reactions"})
+    for emoji in ("🦊", "👍🏽", "👩‍🚀", "🇩🇪", "❤️"):
+        assert await react(emoji), emoji
+    for text in ("a", "1", "🦊 ok", "party:42", "🦊" * 17, "\u200d"):
+        assert not await react(text), text
+    assert module.async_react.await_count == 6
+
+
 async def test_react_websocket_permissions(
     hass: HomeAssistant, hass_ws_client: Any, hass_read_only_access_token: str
 ) -> None:
@@ -2165,7 +2196,7 @@ async def test_whatsapp_and_signal(
         assert modules["whatsapp"]["status"] == "connected", modules
         assert modules["signal"]["status"] == "connected", modules
         expected_capabilities = [
-            "contact_send", "media_send", "mentions", "reactions", "read_receipts",
+            "any_reaction", "contact_send", "media_send", "mentions", "reactions", "read_receipts",
             "typing", "voice_send",
         ]
         whatsapp_capabilities = sorted([

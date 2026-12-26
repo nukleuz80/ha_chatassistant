@@ -11,6 +11,7 @@ import math
 import re
 from time import time
 from typing import TYPE_CHECKING, Any, Literal, TypedDict
+import unicodedata
 
 from homeassistant.exceptions import HomeAssistantError
 
@@ -61,6 +62,7 @@ class AvailabilityLogger:
         self._unavailable_logged = False
 
 MessengerCapability = Literal[
+    "any_reaction",
     "reactions",
     "edit",
     "delete_for_all",
@@ -87,6 +89,12 @@ REACTION_EMOJIS = ("👍", "❤️", "😂", "😮", "😢", "🙏")
 DISAPPEARING_TIMER_SECONDS: tuple[int, ...] = (0, 86400, 604800, 7776000)
 # A call rings about a minute; older offers belong to calls that are over
 CALL_RING_SECONDS = 60
+
+
+def is_emoji(value: str) -> bool:
+    """One emoji, including skin tones and joined ones; no letters or custom keys."""
+    kinds = {unicodedata.category(char) for char in value}
+    return len(value) <= 16 and "So" in kinds and kinds <= {"So", "Sk", "Mn", "Cf"}
 
 
 def reaction_emoji(emoji: str) -> str:

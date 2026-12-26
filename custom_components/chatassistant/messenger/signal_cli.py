@@ -313,7 +313,8 @@ class SignalModule(MessengerModule):
     key = KEY
     name = "Signal"
     capabilities = frozenset(
-        {"contact_send", "media_send", "mentions", "reactions", "read_receipts",
+        {"any_reaction", "contact_send",
+         "media_send", "mentions", "reactions", "read_receipts",
          "typing", "voice_send"}
     )
 

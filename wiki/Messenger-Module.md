@@ -106,6 +106,7 @@ Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierun
 
 ## Chat-Funktionen in allen Messengern
 
+* **➕ Anhänge:** Tippe auf das Plus neben dem Textfeld. Dort findest du alles, was der Dienst kann, zum Beispiel Fotos, Datei, Standort, Kontakt und Umfrage. Am Handy öffnet der Kameraknopf direkt die Kamera. Auf schmalen Bildschirmen stehen auch **Später senden** und **Übersetzen** im Plus-Menü, sobald du Text eingegeben hast.
 * **📎 Dateianhänge:** Fotos, Videos oder Dateien bis **15 MB** (Discord **10 MB**) auswählen oder Bilder direkt per **Strg+V** einfügen (Eingabetext wird Bildunterschrift). Ausführbare Dateien werden aus Sicherheitsgründen nur als Download angeboten.
 * **🎤 Sprachnachrichten:** Bei leerem Eingabefeld wird der Senden-Knopf zum Mikrofon. Aufnahme starten, mit **➤** senden oder **🗑️** verwerfen (max. **5 Minuten**, erfordert HTTPS/Companion-App). `ffmpeg` wandelt passend in Opus (Telegram/WhatsApp) bzw. AAC (Signal) um. Mit **⋯ → Transkript anzeigen** lässt sich die Abschrift in der Blase einblenden. Die automatische Transkription eingehender Nachrichten bleibt optional.
 * **Nachrichtenmenü** – Tippe auf **⋯** neben der Nachricht, halte die Blase gedrückt oder klicke mit der rechten Maustaste. Je nach Nachricht kannst du antworten, vorlesen, weiterleiten, mehrere Nachrichten auswählen oder löschen. Mit **Umschalt+F10** öffnest du das Menü, mit den Pfeiltasten wählst du eine Aktion und mit **Esc** schließt du es. Ein Doppelklick antwortet direkt.
@@ -127,13 +128,18 @@ Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierun
 - **Chatfilter.** Wähle **Alle**, **Ungelesen**, **Gruppen** oder **Angeheftet**. Mit der Namenssuche kannst du die Auswahl weiter eingrenzen. Unter **Angeheftet** erscheinen die angehefteten Chats aus Telegram und WhatsApp, sofern der Dienst diesen Status liefert.
 - **Emojis.** Öffne den Smiley neben dem Eingabefeld und wähle eine Kategorie oder die zuletzt verwendeten Emojis. Beim Antippen erscheint das Emoji an der Schreibmarke.
 - **Erwähnungen.** Tippe in einem unterstützten Gruppenchat `@` am Anfang oder nach einem Leerzeichen und danach einen Teil des Namens. Wähle einen Vorschlag per Tipp oder mit den Pfeiltasten und Enter oder Tab aus. Welche Personen erscheinen, hängt von den Teilnehmerdaten des verbundenen Kontos ab. Die Karte hebt erwähnte Namen und Nachrichten hervor, in denen du erwähnt wirst. In der Chatliste erscheint ein `@` am Chat.
-- **Standort.** Empfangene Standorte erscheinen als kleine Karte mit Koordinaten und, falls vorhanden, Name, Home-Assistant-Zone oder Adresse. Ein Tipp darauf öffnet OpenStreetMap in einem neuen Tab. Um als Administrator einen Standort in Telegram, WhatsApp oder einem unverschlüsselten Matrix-Chat zu senden, öffne das Büroklammer-Menü. Wähle **Meinen Standort senden**, bestätige und erlaube dem Browser die Standortabfrage, oder wähle eine Home-Assistant-Zone. Gesendet wird eine einzelne Position.
+- **Standort.** Empfangene Standorte erscheinen als kleine Karte mit Koordinaten und, falls vorhanden, Name, Home-Assistant-Zone oder Adresse. Ein Tipp darauf öffnet OpenStreetMap in einem neuen Tab. Um als Administrator einen Standort in Telegram, WhatsApp oder einem unverschlüsselten Matrix-Chat zu senden, tippe auf das Plus. Wähle **Standort**, bestätige und erlaube dem Browser die Standortabfrage, oder wähle eine Home-Assistant-Zone. Gesendet wird eine einzelne Position.
 
 ## Nachrichtenaktionen
 
 Halte eine Nachricht gedrückt oder öffne das Menü per Rechtsklick bzw. **Umschalt+F10**. Welche Aktionen erscheinen, hängt von Dienst, Chat und Nachricht ab. Tippe auf die Reaktion unter einer Nachricht, um Details zu sehen, soweit der Dienst sie liefert.
 
-Tippe auf den Chatnamen, um die **Chat-Info** zu öffnen. Je nach Rechten kannst du dort Mitglieder und Gruppenbeschreibung bearbeiten. **Neue Gruppe** findest du in der Chatliste. Über das Anhangmenü kannst du Kontakte aus dem Telefonbuch teilen, Sticker oder GIFs senden und Umfragen erstellen. Zum Abstimmen tippst du im Chat auf eine Antwort.
+- **Andere Emojis.** In WhatsApp, Signal, Matrix und Discord öffnet das Plus neben den Reaktionen eine größere Auswahl. Fehlt dein Emoji, gib es über die Tastatur ins Suchfeld ein. Telegram erlaubt nur bestimmte Emojis, deshalb fehlt das Plus dort.
+- **Info.** Zeigt, wann eine Nachricht gesendet, empfangen oder bearbeitet wurde und ob eine eigene Nachricht als gelesen gemeldet ist. **Noch nicht gemeldet** heißt nicht, dass sie ungelesen ist: Die andere Person kann Lesebestätigungen ausgeschaltet haben.
+- **Weiterleiten.** Neben Fotos und Links gibt es dafür einen eigenen Knopf.
+- **Lange Nachrichten** sind eingeklappt. **Mehr lesen** zeigt den ganzen Text.
+
+Tippe auf den Chatnamen, um die **Chat-Info** zu öffnen. Je nach Rechten kannst du dort Mitglieder und Gruppenbeschreibung bearbeiten. **Neue Gruppe** findest du in der Chatliste. Über das Plus neben dem Textfeld kannst du Kontakte aus dem Telefonbuch teilen, Sticker oder GIFs senden und Umfragen erstellen. Zum Abstimmen tippst du im Chat auf eine Antwort.
 
 **Mehrfachauswahl.** Öffne als Home-Assistant-Admin das Nachrichtenmenü und tippe auf **Nachrichten auswählen**. Tippe auf weitere Nachrichten oder nutze die Leertaste auf einer fokussierten Nachricht. Bis zu 50 Nachrichten pro Chat sind möglich. Mit **Abbrechen** oder **Esc** beendest du die Auswahl.
 
@@ -146,7 +152,7 @@ Die Karte zeigt an, wie viele Nachrichten gelöscht oder weitergeleitet wurden. 
 
 **Selbstlöschende Nachrichten.** Tippe in der **Chat-Info** auf **Ablaufzeit** und wähle 24 Stunden, 7 oder 90 Tage. Die Zeit gilt für neue Nachrichten und für alle im Chat. Bei Signal lässt sie sich nur in der Signal-App ausschalten.
 
-**Einmal ansehen.** Tippe auf die Büroklammer und wähle **Foto oder Video zum einmaligen Ansehen**. Hast du schon ein Foto ausgewählt, tippe vor dem Senden auf **Einmal ansehen** neben dem Dateinamen. Empfangene Einmal-Fotos öffnest du am Handy, die Karte zeigt nur einen Hinweis.
+**Einmal ansehen.** Tippe auf das Plus und wähle **Einmal ansehen**. Hast du schon ein Foto ausgewählt, tippe vor dem Senden auf **Einmal ansehen** neben dem Dateinamen. Empfangene Einmal-Fotos öffnest du am Handy, die Karte zeigt nur einen Hinweis.
 
 **Status und Stories.** Der Kreis-Knopf über der Chatliste zeigt die Status der letzten 24 Stunden, ohne eine Lesebestätigung zu senden. Über **Neuer Status** veröffentlichst du ein Foto, bei WhatsApp auch reinen Text. Deine Kontakte beim gewählten Dienst können ihn sehen. Eigene Status löschst du über den Papierkorb. Kanäle, denen du in der App folgst, stehen in der Chatliste unter **Kanäle**.
 

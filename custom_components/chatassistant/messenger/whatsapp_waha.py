@@ -319,7 +319,8 @@ class WahaWhatsAppModule(MessengerModule):
     key = KEY
     name = "WhatsApp"
     capabilities = frozenset(
-        {"contact_send", "delete_for_all", "edit", "forward",
+        {"any_reaction", "contact_send",
+         "delete_for_all", "edit", "forward",
          "group_create", "location", "media_send", "member_tags", "mentions",
          "presence", "reactions", "read_receipts", "status", "status_photo",
          "status_text", "sticker_send", "typing", "voice_send"}
