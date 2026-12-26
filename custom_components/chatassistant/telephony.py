@@ -10,7 +10,8 @@ the call log. A push button "Ablehnen" hangs the call up through AMI.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 import hashlib
 import logging
@@ -328,6 +329,7 @@ class PhoneManager:
         self._pin_limit = PinLimit()
         self._keypads: dict[str, Keypad] = {}
         self._media: dict[str, asyncio.Task[None]] = {}
+        self._tunnels: set[asyncio.Task[object]] = set()
         self._ami: AmiClient | None = None
         self.registered: bool | None = None
         self.fritz_reachable: bool | None = None
@@ -383,8 +385,24 @@ class PhoneManager:
         for task in self._media.values():
             task.cancel()
 
+    @contextmanager
+    def track_tunnel(self) -> Iterator[None]:
+        """Track the request from the first connection attempt through cleanup."""
+        task = asyncio.current_task()
+        assert task is not None
+        self._tunnels.add(task)
+        try:
+            yield
+        finally:
+            self._tunnels.discard(task)
+
     async def async_stop(self) -> None:
-        """Entry unload: close the manager connection."""
+        """Block new tunnels before stopping pending and active connections."""
+        self.enabled = False
+        tunnels = tuple(self._tunnels)
+        for task in tunnels:
+            task.cancel()
+        await asyncio.gather(*tunnels, return_exceptions=True)
         if self._ami is not None:
             await self._ami.stop()
             self._ami = None
@@ -395,7 +413,6 @@ class PhoneManager:
         self._availability.reset()
         self.phonebook.async_stop()
         # The next configure() after a reload must connect again
-        self.enabled = False
         self.secret = ""
         self.registered = None
         self.fritz_reachable = None

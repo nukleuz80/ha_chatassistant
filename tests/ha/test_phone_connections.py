@@ -8,7 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 
-from custom_components.chatassistant import telephony
+from custom_components.chatassistant import telephony, views
+from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.telephony import AmiClient, PhoneManager
 from homeassistant.core import HomeAssistant
 
@@ -67,3 +68,65 @@ async def test_login_outage_and_recovery(
     assert "private server message" not in caplog.text
     assert caplog.text.count("Telephony/FRITZ!Box is unavailable") == 1
     assert caplog.text.count("Telephony/FRITZ!Box is back online") == 1
+
+
+@pytest.mark.parametrize("stage", ["connect", "prepare", "relay", "revoke"])
+async def test_phone_tunnel_lifetime(hass: HomeAssistant, stage: str) -> None:
+    """Stop pending and active tunnels, and deny access revoked during upgrade."""
+    manager = MagicMock()
+    hass.data[DOMAIN] = {"session_manager": manager}
+    phone = manager.phone = PhoneManager(hass, manager)
+    phone.enabled = True
+    manager.access.allows.return_value = True
+    request = MagicMock()
+    request.get.return_value.id = "test"
+    view = views.ChatAssistantPhoneSocketView(hass, manager)
+    ready = asyncio.Event()
+
+    async def block(*_args: object, **_kwargs: object) -> None:
+        ready.set()
+        await asyncio.Event().wait()
+
+    async def revoke(_request: object) -> None:
+        manager.access.allows.return_value = False
+
+    with (
+        patch.object(views, "async_get_clientsession") as session,
+        patch.object(views.web, "WebSocketResponse") as socket,
+    ):
+        upstream = MagicMock(close=AsyncMock())
+        client = socket.return_value
+        client.prepare = AsyncMock()
+        client.close = AsyncMock()
+        connect = session.return_value.ws_connect = AsyncMock(return_value=upstream)
+        if stage == "connect":
+            connect.side_effect = block
+        elif stage == "prepare":
+            client.prepare.side_effect = block
+        elif stage == "relay":
+            client.__anext__.side_effect = block
+            upstream.__anext__.side_effect = block
+            client.__aiter__.side_effect = lambda: client
+            upstream.__aiter__.side_effect = lambda: upstream
+        else:
+            client.prepare.side_effect = revoke
+
+        task = asyncio.create_task(view.get(request))
+        try:
+            if stage == "revoke":
+                await task
+            else:
+                await asyncio.wait_for(ready.wait(), 2)
+                await phone.async_stop()
+                assert task.done()
+            if stage != "connect":
+                upstream.close.assert_awaited_once()
+            if stage in ("relay", "revoke"):
+                client.close.assert_awaited_once()
+            if stage == "relay":
+                manager.access.async_track_tunnel.return_value.assert_called_once()
+            else:
+                manager.access.async_track_tunnel.assert_not_called()
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
