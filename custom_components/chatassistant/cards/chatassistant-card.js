@@ -6933,7 +6933,7 @@ function caCallHistoryKey(userId) {
 function caLoadCallHistory(userId) {
   try {
     const list = userId && JSON.parse(safeGetStorage(caCallHistoryKey(userId), '[]'));
-    return Array.isArray(list) ? list : [];
+    return Array.isArray(list) ? list.filter((item) => item && typeof item === 'object') : [];
   } catch (_e) {
     return [];
   }
@@ -7651,9 +7651,19 @@ class ChatAssistantRuntime {
 
   setHass(hass) {
     if (!hass) return;
+    const user = hass.user?.id;
+    const known = this.state._callHistoryUser;
+    if (user && known && user !== known) {
+      // Calls, dialogs and answers on their way still belong to the previous
+      // account. Home Assistant reloads the page on logout, so this is rare.
+      if (!this._reloading) {
+        this._reloading = true;
+        window.location.reload();
+      }
+      return;
+    }
     this.state._hass = hass;
-    const user = hass.user?.id || '';
-    if (user !== this.state._callHistoryUser) {
+    if (user && !known) {
       this.state._callHistoryUser = user;
       this.state._callHistory = caLoadCallHistory(user);
     }
@@ -16971,7 +16981,7 @@ class ChatAssistantCard extends HTMLElement {
         return false;
       }
     };
-    if (typeof window === 'undefined' || !window.localStorage || save(list)) return;
+    if (save(list)) return;
     const slim = list.map((h) => ({ ...h }));
     for (let i = slim.length - 1; i >= 0; i -= 1) {
       if (!slim[i].snapshotData) continue;
@@ -25717,7 +25727,7 @@ class ChatAssistantCard extends HTMLElement {
       clearBtn.onclick = async () => {
         const ok = await caDialog(this.shadowRoot, {
           title: caT('Lokale Gerätedaten löschen?'),
-          message: caT('Entfernt gespeicherte Verlaufs-, Audio- und Gerätedaten aus diesem Browser (Home Assistant bleibt unberührt).'),
+          message: caT('Entfernt die gespeicherten Verlaufs-, Audio- und Gerätedaten aller Benutzer aus diesem Browser (Home Assistant bleibt unberührt).'),
           confirmText: caT('Löschen'),
           danger: true,
         });
@@ -25854,6 +25864,7 @@ class ChatAssistantCard extends HTMLElement {
     try {
       if (items.length) {
         const res = await this._hass.callWS({ type: 'chatassistant/call_log/add', station_id: this._stationId, items: items.slice(0, 200) });
+        if (!res || res.enabled === false) return; // switched off meanwhile, try again later
         if (res && res.added) {
           const again = await this._hass.callWS({ type: 'chatassistant/call_log/list', station_id: this._stationId, limit: 10000 });
           if (again) this._callLog = again;
@@ -37036,7 +37047,7 @@ function caEnTexts() {
     'Anonymisiertes Diagnose-Paket heruntergeladen.': 'Anonymised diagnostics package downloaded.',
     'Diagnose-Export fehlgeschlagen.': 'Diagnostics export failed.',
     'Lokale Gerätedaten löschen?': 'Delete local device data?',
-    'Entfernt gespeicherte Verlaufs-, Audio- und Gerätedaten aus diesem Browser (Home Assistant bleibt unberührt).': 'Removes stored history, audio and device data from this browser (Home Assistant is not affected).',
+    'Entfernt die gespeicherten Verlaufs-, Audio- und Gerätedaten aller Benutzer aus diesem Browser (Home Assistant bleibt unberührt).': 'Removes the stored history, audio and device data of all users from this browser (Home Assistant is not affected).',
     'Lokale Browser-Daten gelöscht.': 'Local browser data deleted.',
     'Haushalt': 'Household',
     'Zeitraum': 'Period',

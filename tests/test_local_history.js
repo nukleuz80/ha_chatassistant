@@ -17,15 +17,23 @@ const OLD = 'chatassistant_call_history';
 function browser(saved = {}) {
   const store = new Map(Object.entries(saved));
   const added = [];
+  let reloads = 0;
+  const page = { store, added, open, reloads: () => reloads, blocked: false, answer: { enabled: true, added: 1 } };
   const localStorage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)) };
-  const open = (id) => {
-    const context = vm.createContext({ console, window: { localStorage } });
+  function open(id) {
+    const context = vm.createContext({ console: { warn() {} }, window: {
+      get localStorage() {
+        if (page.blocked) throw Object.assign(new Error(), { name: 'SecurityError' });
+        return localStorage;
+      },
+      location: { reload() { reloads++; } },
+    } });
     vm.runInContext(`
       ${slice('function safeGetStorage', '\nfunction safeSetStorage')}
       ${slice('function safeSetStorage', '\n}\n')}\n}
       ${source.includes('function caCallHistoryKey') ? slice('function caCallHistoryKey', '\nfunction caMakeInitialState') : ''}
       const caStationIdentity = () => ({ _stationId: 'station_demo' });
-      const caT = String, localStorage = window.localStorage;
+      const caT = String;
       ${slice('function caMakeInitialState()', '\n}\n')}\n}
       class Runtime { uiCards() { return []; } ${method('setHass')} }
       class Card { ${method('_persistHistory')} ${method('async _importCallHistoryOnce')} }
@@ -35,12 +43,16 @@ function browser(saved = {}) {
     const runtime = Object.assign(new Runtime(), { state });
     const login = (user) => runtime.setHass({
       user: user && { id: user },
-      callWS: async (message) => { if (message.type.endsWith('/add')) added.push([user, Array.from(message.items, (item) => item.peerName)]); },
+      callWS: async (message) => { if (!message.type.endsWith('/add')) return null;
+        added.push([user, Array.from(message.items, (item) => item.peerName)]);
+        if (page.answer instanceof Error) throw page.answer;
+        return page.answer;
+      },
     });
     login(id);
     return { state, login, card: Object.setPrototypeOf(state, Card.prototype) };
-  };
-  return { store, added, open };
+  }
+  return page;
 }
 
 const names = (card) => Array.from(card._callHistory, (item) => item.peerName);
@@ -66,25 +78,59 @@ test('each account sees and imports only its own local calls', async () => {
   assert.deepEqual(added, [['one', ['Demo A']]], 'once, although the other account has imported before');
 });
 
-test('the account can change without a new page, an unknown account keeps nothing', () => {
-  const { store, open } = browser();
-  const page = open('one');
-  page.card._callHistory = [call('Demo A')];
-  page.card._persistHistory();
-  const kept = page.card._callHistory;
-  page.login('one');
-  assert.equal(page.card._callHistory, kept);
-  page.login('two');
-  assert.deepEqual(names(page.card), []);
-  page.login('one');
-  assert.deepEqual(names(page.card), ['Demo A']);
+test('another account on the same page reloads it once and takes nothing over', () => {
+  const page = browser();
+  const { card, login } = page.open('one');
+  card._callHistory = [call('Demo A')];
+  card._persistHistory();
+  login(null);
+  login('one');
+  assert.equal(page.reloads(), 0, 'neither the same nor a missing user reloads');
 
-  const before = [...store];
+  login('two');
+  login('two');
+  assert.equal(page.reloads(), 1);
+  // A call that ends before the page is gone still belongs to its account.
+  card._callHistory = [call('Demo B'), ...card._callHistory];
+  card._persistHistory();
+  assert.equal(card._hass.user.id, 'one');
+  assert.deepEqual(names(page.open('one').card), ['Demo B', 'Demo A']);
+  assert.deepEqual(names(page.open('two').card), []);
+  assert.equal(page.reloads(), 1, 'the new page does not reload again');
+});
+
+test('an unknown account keeps nothing', () => {
+  const { store, open, reloads } = browser();
   const unknown = open(null);
-  assert.deepEqual(names(unknown.card), []);
   unknown.card._callHistory = [call('Demo C')];
   unknown.card._persistHistory();
-  assert.deepEqual([...store], before);
+  assert.equal(store.size, 0);
+  unknown.login('one');
+  assert.equal(reloads(), 0);
+  assert.deepEqual(names(unknown.card), []);
+});
+
+test('an import that Home Assistant did not take is repeated', async () => {
+  const page = browser();
+  const { card } = page.open('one');
+  card._callHistory = [call('Demo A')];
+  for (const answer of [{ enabled: false, added: 0 }, undefined, new Error('offline')]) {
+    page.answer = answer;
+    await card._importCallHistoryOnce();
+  }
+  page.answer = { enabled: true, added: 0 };
+  await card._importCallHistoryOnce();
+  await card._importCallHistoryOnce();
+  assert.equal(page.added.length, 4);
+});
+
+test('blocked storage does not stop the end of a call', () => {
+  const page = browser();
+  const { card } = page.open('one');
+  card._callHistory = [{ ...call('Demo A'), snapshotData: 'data' }];
+  page.blocked = true;
+  card._persistHistory();
+  assert.deepEqual(names(card), ['Demo A']);
 });
 
 test('calls saved before accounts were separated are neither shown nor imported', async () => {
@@ -98,7 +144,7 @@ test('calls saved before accounts were separated are neither shown nor imported'
 });
 
 test('a damaged list starts empty', () => {
-  for (const damaged of ['{', 'null', '{}']) {
+  for (const damaged of ['{', 'null', '{}', '[null]', '[1,"a",null]']) {
     assert.deepEqual(names(open(damaged).card), []);
   }
   function open(value) { return browser({ [`${OLD}_one`]: value }).open('one'); }
