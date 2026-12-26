@@ -55,6 +55,7 @@ from .const import CARD_DASHBOARD_PATH, DOMAIN
 from .dashboard_setup import async_card_path
 from .family_alerts import critical_push_data
 from .message_stats import BabyphoneStats, MonitorUsage
+from .night_shift import NightShift
 from .nursery import ROOM, Nursery, Room
 from .privacy import redact_sensitive_text
 from .push import phone_targets
@@ -826,6 +827,8 @@ class Babyphones:
         # Ended by a failure, its warning still unsent at an unload.
         self._owed: dict[str, Monitor] = {}
         self._choices_lost = False
+        # Off until a parent takes the shift: then alarms go to them first.
+        self.night = NightShift(manager.hass, self._escalate)
         self._at_started: Callable[[], None] | None = None
         # Given up, but the same tab and account may still continue them.
         self._lapsed: dict[str, Monitor] = {}
@@ -1177,6 +1180,11 @@ class Babyphones:
         async with asyncio.timeout(RESTORE_TIMEOUT):
             await self._restored.wait()
 
+    async def night_shift(self) -> NightShift:
+        """The night shift, once its saved state is read."""
+        await self._ready()
+        return self.night
+
     def configure(self, options: dict[str, Any]) -> None:
         """Restore grants during entry setup, before processing station commands."""
         self.frigate_sensor = options.get("sensor", "")
@@ -1190,6 +1198,7 @@ class Babyphones:
             if runtime and getattr(entry, "runtime_data", None) is runtime:
                 entry.async_on_unload(self._unload)
                 entry.async_on_unload(self.stats.async_flush)
+                entry.async_on_unload(self.night.async_flush)
                 entry.async_on_unload(
                     async_track_time_interval(
                         hass, self._checkpoint_stats, timedelta(minutes=5)
@@ -1210,6 +1219,8 @@ class Babyphones:
     @callback
     def _unload(self) -> None:
         self._epoch += 1
+        # Kept in the store: the next instance picks the deadlines up again
+        self.night.pause()
         if self._reread:
             self._reread.cancel()
             self._reread = None
@@ -1299,6 +1310,7 @@ class Babyphones:
             _LOGGER.warning(
                 "Baby monitor receivers unavailable (%s)", type(err).__name__
             )
+        await self.night.async_load()
         try:
             if self._pushes:
                 await asyncio.wait(self._pushes, timeout=RESTORE_TIMEOUT / 2)
@@ -1306,6 +1318,8 @@ class Babyphones:
         except Exception as err:  # noqa: BLE001 - keep both command paths usable
             _LOGGER.warning("Baby monitor recovery failed (%s)", type(err).__name__)
         self._restored.set()
+        # After the sessions: an overdue alarm finds its monitor again
+        self.night.resume()
         if self._unread or not self._loaded:
             self._read_later()
 
@@ -2681,6 +2695,8 @@ class Babyphones:
             session.late.discard(sender)
             viewer = session.viewers[sender] = Viewer(owner)
             self.checkpoint()
+        # Looking is not going: the deadline grows once, never for good
+        self.night.viewed(owner, source)
         # A new connection always starts silent.
         self._end_talk(session, source, sender)
         viewer.sleeping = viewer.voice = False
@@ -3174,7 +3190,27 @@ class Babyphones:
             if alert_id
             else []
         )
+        duty = self.night.on_duty() if profile == "baby" else None
+        # The parent on duty first; nobody took it: everybody at once
+        if duty is not None and await self._deliver(
+            source, session, recipients, opts, message, data, actions, only=duty
+        ):
+            self.night.hold(source, message, data)
+            return
         await self._deliver(source, session, recipients, opts, message, data, actions)
+
+    async def _escalate(self, source: str, message: str, data: dict[str, Any]) -> bool:
+        """Nobody confirmed the alarm in time: it goes to everybody."""
+        if (session := self._current(source)) is None:
+            _LOGGER.warning("Night shift alarm without its monitor")
+            return False
+        opts = session.settings("baby")
+        recipients = (
+            self._targets(session)
+            if session.server
+            else session.targets.intersection(opts["targets"])
+        )
+        return await self._deliver(source, session, recipients, opts, message, data)
 
     async def _deliver(
         self,
@@ -3185,10 +3221,20 @@ class Babyphones:
         message: str,
         data: dict[str, Any],
         actions: list[dict[str, str]] | None = None,
+        only: str | None = None,
     ) -> bool:
-        """Isolate providers. True if at least one of them took the message."""
+        """Isolate providers. True if at least one of them took the message.
+
+        With only, just the phones of that user: no watch, no Echo.
+        """
         hass = self.manager.hass
         phones = set(opts.get("phones", []))
+        if only is not None:
+            phones = {
+                target.service
+                for target in phone_targets(hass)
+                if target.service in phones and target.user_id == only
+            }
 
         async def send(domain: str, service: str, **payload: Any) -> bool:
             try:
@@ -3242,11 +3288,13 @@ class Babyphones:
         # Only service targets can submit training feedback.
         payload = {**data, "actions": actions} if actions else data
         routes = [send("notify", phone, data=payload) for phone in phones]
-        if watch := opts.get("watch"):
+        if only is None and (watch := opts.get("watch")):
             routes.append(send("xplora_watch", "send_message", entity_id=[watch]))
-        if opts.get("echo"):
+        if only is None and opts.get("echo"):
             routes.append(send("echo", ""))
         owners = session.users | {session.owners.get(k, "") for k in recipients}
+        if only is not None:
+            owners &= {only}
         routes.extend(
             send("mobile_app", owner)
             for owner in owners.intersection(self._phone_choices.get(source, {}))

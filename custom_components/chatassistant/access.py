@@ -90,7 +90,8 @@ def _commands() -> dict[str, frozenset[str]]:
         ),
         (
             frozenset({BABYPHONE}),
-            "babyphone babyphone_music babyphone_search babyphone_stats/list",
+            ("babyphone babyphone_music babyphone_search babyphone_stats/list"
+            " night_shift"),
         ),
         (
             frozenset({CAMERAS}),

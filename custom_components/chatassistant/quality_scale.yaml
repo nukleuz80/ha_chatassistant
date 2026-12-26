@@ -204,6 +204,10 @@ rules:
       Für M1 schreibt starred.py ausstehende Markierungen beim Entladen; laut
       test_starred_reload.py bleiben Markieren und Entfernen kurz vor einem
       Neuladen erhalten.
+      night_shift.py schreibt Dienst und offene Weiterleitungen beim Entladen
+      und lässt die Fristen ruhen; test_night_shift.py prüft, dass eine
+      laufende Frist ein Neuladen übersteht und eine überfällige gleich nach
+      dem Einrichten an alle geht.
       family_alerts.py bindet Sensor-Listener und Empfangsfreigabe an den
       Eintrag und entfernt beide beim Entladen (test_family_alerts.py).
       Die Listener für Frigate und Babyphone-Push-Aktionen sind an den
@@ -417,6 +421,12 @@ rules:
       Für H6 prüft test_live_reconnect.py, dass Klingel- und Wiederverbindungs-
       fristen ein Neuladen überstehen, beim Entladen ruhen und überfällige
       Fristen gleich nach dem Einrichten enden (session/deadline.py 97 %).
+      test_night_shift.py deckt night_shift.py zu 98 % und ws/night_shift.py
+      zu 100 % ab: ohne Dienst alles wie bisher, sonst zuerst die Person im
+      Dienst und ohne Bestätigung nach zwei Minuten alle; im Zweifel sofort
+      alle (Handy nimmt nicht an, kein Handy, Dienst älter als 14 Stunden,
+      unlesbarer Zustand), Warnungen zu Akku, Raumklima und Ausfall gehen
+      auch während des Dienstes an alle.
       Das Artefakt ha-coverage aus CI-Lauf 50477062142 (dbbd729) belegt
       97,36 % Zeilenabdeckung (23 115 von 23 742 ausführbaren Zeilen).
       Alle damaligen 89 Module liegen einzeln über 95 %. Für door_audio.py,
