@@ -61,8 +61,23 @@ test('the 3D night scenes draw, move, fall back and clean up', { timeout: 110000
     HTMLCanvasElement.prototype.getContext = original;
     return { found, flat };
   });
+  // Allowing motion again keeps the 3D picture instead of going back to the flat one.
+  const motion = value => page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value }]);
+  await motion('reduce');
+  await page.evaluate(async () => {
+    const { scenes, play } = await import('/scenes.mjs?v=1');
+    const flat = scenes.jars.draw;
+    window.flat = 0;
+    scenes.jars.draw = (...all) => { window.flat++; flat(...all); };
+    window.stop = play(document.querySelector('#c'), 'jars');
+  });
+  await new Promise(resolve => setTimeout(resolve, 6000));
+  await page.evaluate(() => { window.flat = 0; });
+  await motion('no-preference');
+  await new Promise(resolve => setTimeout(resolve, 2500));
+  assert.equal(await page.evaluate(() => { window.stop(); return window.flat; }), 0);
   assert.deepEqual(errors, []);
-  assert.ok(Object.keys(result.found).length >= 2);
+  assert.ok(Object.keys(result.found).length >= 3);
   for (const [name, world] of Object.entries(result.found)) {
     assert.ok(world.bright > 200, `${name} is not empty: ${JSON.stringify(world)}`);
     assert.ok(world.average < 90, `${name} stays dark: ${world.average}`);

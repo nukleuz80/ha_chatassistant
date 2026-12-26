@@ -2591,6 +2591,35 @@ Object.assign(scenes, {
       }
     },
   },
+
+  cave: {
+    world: 'cave',
+    back(c, w, h, u) {
+      sky(c, w, h, '#12111d', '#241d2c', '#3a2b33');
+      glow(c, w * 0.2, h * 0.24, u * 36, '205,170,120', 0.22);
+      moon(c, w * 0.2, h * 0.24, u * 8);
+      hills(c, w, h, h * 0.66, u * 4, 5, 1, '#1d1b24');
+      const y = h * 0.8, r = u * (h > w ? 44 : 58);
+      oval(c, w * 0.58, y, r, r * 0.86, '#352a30');
+      oval(c, w * 0.58, y, r * 0.82, r * 0.68, '#1f1719');
+      fill(c, '#241c1f', () => c.rect(0, y, w, h - y));
+    },
+    draw(c, w, h, u, t) {
+      starrySky(c, w, h, u, t, 50, 0.45);
+      const x = w * 0.58, y = h * 0.86, warm = 0.4 + 0.05 * sin(t * 2.3) * sin(t * 1.1);
+      glow(c, x, y - u * 5, u * 46, '225,120,55', warm);
+      for (const [dx, size, color, phase] of [[-25, 1.25, '#7d6040', 0], [24, 1, '#5e4634', 1], [36, 0.7, '#75634d', 2]]) { // asleep under their furs
+        const breath = 1 + 0.05 * sin(t * 0.9 + phase);
+        oval(c, x + dx * u, y - 5 * size * u, 13 * size * u, 6.5 * size * u * breath, color);
+        oval(c, x + (dx - 12 * size) * u, y - 4.5 * size * u, 4.6 * size * u, 4.4 * size * u, phase ? '#8a6248' : color);
+      }
+      for (let i = 0; i < 5; i++) {
+        const k = mod(t * 0.4 + i * 0.2, 1);
+        fade(c, (1 - k) * 0.7, () => oval(c, x + sin(t + i * 2) * u * 1.5, y - k * u * 13, u * (3.4 - k * 2.6), u * (4.6 - k * 3), i % 2 ? '#c0602c' : '#d99343'));
+      }
+      line(c, '#4c352b', u * 2, () => { c.moveTo(x - u * 6, y + u); c.lineTo(x + u * 6, y - u); c.moveTo(x - u * 6, y - u); c.lineTo(x + u * 6, y + u); });
+    },
+  },
 });
 
 // Where and how the song title moves: [motion, height across, height upright].
@@ -2622,6 +2651,7 @@ const TITLES = {
   unicorn: ['rise', 0.12, 0.13],
   islands: ['float', 0.11, 0.1],
   jars: ['float', 0.1, 0.09],
+  cave: ['float', 0.93, 0.14],
 };
 function lines(c, text, width) {
   const rows = [];
@@ -2711,7 +2741,9 @@ export function play(canvas, name, title = () => '', top = () => 0) {
   const paint = t => {
     const { width: w, height: h } = canvas;
     const picture = world?.draw(w, h, t);
-    if (picture) born ??= t;
+    // A still image counts as faded in, also once motion is allowed again.
+    if (picture && still.matches) born = -2;
+    else if (picture) born ??= t;
     const shown = !picture ? 0 : still.matches ? 1 : min(1, (t - born) / 2);
     if (shown < 1) {
       c.drawImage(back, 0, 0);

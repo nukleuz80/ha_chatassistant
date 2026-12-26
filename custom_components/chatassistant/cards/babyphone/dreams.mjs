@@ -1,5 +1,6 @@
-// Two small worlds in real 3D for the baby monitor screensaver: islands() floats above a
-// sea of clouds, jars() keeps dreams in glasses and lets one out now and then.
+// Small worlds in real 3D for the baby monitor screensaver: islands() floats above a sea of
+// clouds, jars() keeps dreams in glasses and lets one out now and then, cave() shows a
+// Stone Age family asleep by the fire.
 // Everything is built and drawn here with WebGL, without image files or libraries.
 // Loaded only when such a scene is selected. scenes.mjs paints a flat picture without WebGL.
 // y points up. All colors are dim and warm, all motion is slow.
@@ -402,7 +403,7 @@ function water() {
 }
 
 // ── Lights that are only points: kind, position, color, size, phase ──
-const KIND = { star: 0, firefly: 1, lantern: 2, mist: 3, smoke: 4, halo: 5, dust: 6, shooting: 7 };
+const KIND = { star: 0, firefly: 1, lantern: 2, mist: 3, smoke: 4, halo: 5, dust: 6, shooting: 7, flame: 8, ember: 9 };
 function points({ foot, lip }) {
   const data = [], random = randomizer(90210);
   const add = (kind, [x, y, z], color, r, phase = random()) => data.push(x, y, z, ...color, r, phase, KIND[kind]);
@@ -592,7 +593,7 @@ void main() {
 
 const POINT_V = `${HEAD}
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aColor; layout(location=2) in vec3 aFx;
-uniform mat4 uView; uniform vec3 uEye; uniform float uTime, uPixels; out vec3 vColor; out float vKind; out float vTurn;
+uniform mat4 uView; uniform vec3 uEye, uFire; uniform float uTime, uPixels; out vec3 vColor; out float vKind; out float vTurn;
 void main() {
   vec3 p = aPos; float phase = aFx.y, kind = aFx.z, light = 1., grow = 1.; vKind = kind; vTurn = 0.;
   if (kind < .5) { // stars stay at the end of the world
@@ -614,6 +615,15 @@ void main() {
   } else if (kind < 5.5) light = .30 + .025 * sin(uTime * 1.7 + p.x);
   else if (kind < 6.5) {
     p = mod(p + vec3(uTime * .06, uTime * .025, uTime * .04) + 20., 40.) - 20.; light = .3 + .3 * sin(uTime * .7 + phase * 50.);
+  } else if (kind > 7.5) { // flames and sparks rise from the fire
+    float way = fract(uTime * (kind < 8.5 ? .55 + phase * .3 : .14) + phase * 7.);
+    if (kind < 8.5) {
+      p.xz = uFire.xz + (p.xz - uFire.xz) * (1. - way * .8); p += vec3(sin(uTime * 1.7 + way * 5. + phase * 9.) * .16 * way, way * (1.5 + phase * .8), 0.);
+      light = smoothstep(0., .15, way) * (1. - way) * .95; grow = 1.15 - way * .75;
+    } else {
+      p += vec3(sin(way * 9. + phase * 40.) * .8 * way + way * 1.4, way * 7.5, cos(way * 7. + phase * 20.) * .6 * way);
+      light = smoothstep(0., .1, way) * (1. - way) * .9;
+    }
   } else { // a shooting star now and then
     float turn = floor(uTime / 47.), way = fract(uTime / 47.) * 47. / 1.6; float a = fract(sin(turn * 12.99) * 4375.5) * 1.6 - 2.4;
     vec3 from = normalize(vec3(sin(a), .62, -abs(cos(a)) - .2)); p = uEye + normalize(from + vec3(.32, -.2, .05) * way) * 90.;
@@ -633,7 +643,7 @@ void main() {
     p = mat2(cos(vTurn), -sin(vTurn), sin(vTurn), cos(vTurn)) * p;
     float wide = mix(.2, .3, (1. - smoothstep(-.3, .42, p.y))), body = (1. - smoothstep(-.02, .03, abs(p.x) - wide)) * (1. - smoothstep(.4, .44, p.y)) * smoothstep(-.44, -.36, p.y + p.x * p.x);
     a = body * mix(.42, 1.15, smoothstep(-.4, .42, p.y)) + exp(-r * r * 5.) * .26 * (1. - smoothstep(.6, 1., r));
-  } else if (vKind > 6.5) { vec2 q = mat2(.85, .53, -.53, .85) * p; a = exp(-abs(q.y) * 38.) * smoothstep(-1., .7, q.x) * (1. - smoothstep(.7, .85, q.x)); }
+  } else if (vKind > 6.5 && vKind < 7.5) { vec2 q = mat2(.85, .53, -.53, .85) * p; a = exp(-abs(q.y) * 38.) * smoothstep(-1., .7, q.x) * (1. - smoothstep(.7, .85, q.x)); }
   else if (vKind < .5) a = exp(-r * r * 4.5);
   else if (vKind > 2.5 && vKind < 4.5) a = pow(max(0., 1. - r), 1.5);
   else a = pow(max(0., 1. - r), 2.2) + (vKind < 1.5 ? 1. - smoothstep(.05, .22, r) : 0.);
@@ -673,17 +683,19 @@ function stage() {
   let lost = false;
   canvas.addEventListener('webglcontextlost', () => { lost = true; });
 
+  // Browsers allow only a few 3D pictures at a time, so give this one back first.
+  const fail = text => { end(); throw Error(text); };
   const program = (vertex, fragment) => {
     const p = gl.createProgram();
     for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, text);
       gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) fail(gl.getShaderInfoLog(shader));
       gl.attachShader(p, shader);
     }
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail(gl.getProgramInfoLog(p));
     const at = {};
     for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
       const name = gl.getActiveUniform(p, i).name.replace('[0]', '');
@@ -714,6 +726,34 @@ function stage() {
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 
+  // What never moves needs its shadows only once. sun is the way to the light, reach the
+  // half width of the lit square around center.
+  const shadows = (thing, sun, center, reach) => {
+    const SHADOW = 2048, shadow = program(SOLID_V, DEPTH_F);
+    const from = look(sun.map((v, i) => v * 45 + (i ? 0 : center[0] + 2)), center);
+    const shadowView = times(orthographic(reach, 90), from.view);
+    const depth = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, depth);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SHADOW, SHADOW, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    for (const [key, value] of [['MIN_FILTER', 'LINEAR'], ['MAG_FILTER', 'LINEAR'], ['COMPARE_MODE', 'COMPARE_REF_TO_TEXTURE'], ['WRAP_S', 'CLAMP_TO_EDGE'], ['WRAP_T', 'CLAMP_TO_EDGE']]) {
+      gl.texParameteri(gl.TEXTURE_2D, gl[`TEXTURE_${key}`], gl[value]);
+    }
+    const target = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.viewport(0, 0, SHADOW, SHADOW);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(shadow.p);
+    gl.uniformMatrix4fv(shadow.at.uModel, false, ONE);
+    gl.uniformMatrix4fv(shadow.at.uView, false, shadowView);
+    gl.bindVertexArray(thing.array);
+    gl.drawArrays(gl.TRIANGLES, 0, thing.count);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return shadowView;
+  };
   // Fits the picture and starts a new one. Returns nothing while the 3D picture is lost.
   const begin = (w, h) => {
     if (lost) return null;
@@ -735,13 +775,13 @@ function stage() {
   };
   // Browsers allow only a few 3D pictures at a time, so give this one back at once.
   const end = () => gl.getExtension('WEBGL_lose_context')?.loseContext();
-  return { canvas, gl, program, buffer, model, begin, put, end };
+  return { canvas, gl, program, buffer, model, begin, put, end, shadows };
 }
 
 /** The floating dream islands. draw() returns the canvas with the finished picture, or nothing. */
 export function islands() {
-  const { canvas, gl, program, buffer, model, begin, put, end } = stage();
-  const solid = program(SOLID_V, SOLID_F), shadow = program(SOLID_V, DEPTH_F), wet = program(SOLID_V, WATER_F);
+  const { canvas, gl, program, buffer, model, begin, put, end, shadows } = stage();
+  const solid = program(SOLID_V, SOLID_F), wet = program(SOLID_V, WATER_F);
   const sky = program(FULL_V, SKY_F), frame = program(FULL_V, FRAME_F), cloud = program(CLOUD_V, CLOUD_F), dots = program(POINT_V, POINT_F);
   const lake = water(), lights = points(lake);
   const still = buffer(world().data, 3, 3, 3, 2), pool = buffer(lake.mesh.data, 3, 3, 3, 2);
@@ -756,30 +796,8 @@ export function islands() {
   const sheet = buffer(plane, 2);
   const empty = gl.createVertexArray();
 
-  // The islands never move, so their shadows are calculated only once.
-  const sun = unit([-0.62, 0.66, -0.3]), SHADOW = 2048;
-  const fromSun = look(sun.map(v => v * 45), [-2, 0, 0]);
-  const shadowView = times(orthographic(27, 90), fromSun.view);
-  const depth = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE1);
-  gl.bindTexture(gl.TEXTURE_2D, depth);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SHADOW, SHADOW, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
-  for (const [key, value] of [['MIN_FILTER', 'LINEAR'], ['MAG_FILTER', 'LINEAR'], ['COMPARE_MODE', 'COMPARE_REF_TO_TEXTURE'], ['WRAP_S', 'CLAMP_TO_EDGE'], ['WRAP_T', 'CLAMP_TO_EDGE']]) {
-    gl.texParameteri(gl.TEXTURE_2D, gl[`TEXTURE_${key}`], gl[value]);
-  }
-  const target = gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
-  gl.drawBuffers([gl.NONE]);
-  gl.viewport(0, 0, SHADOW, SHADOW);
-  gl.enable(gl.DEPTH_TEST);
-  gl.clear(gl.DEPTH_BUFFER_BIT);
-  gl.useProgram(shadow.p);
-  gl.uniformMatrix4fv(shadow.at.uModel, false, ONE);
-  gl.uniformMatrix4fv(shadow.at.uView, false, shadowView);
-  gl.bindVertexArray(still.array);
-  gl.drawArrays(gl.TRIANGLES, 0, still.count);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  // Light from behind the moon's side gives the islands their shape.
+  const sun = unit([-0.62, 0.66, -0.3]), shadowView = shadows(still, sun, [-2, 0, 0], 27);
 
   const [mx, my, mz] = HOMES[0];
   const lamps = new Float32Array([
@@ -1197,6 +1215,367 @@ export function jars() {
     gl.uniform1f(at.uFlow, flow);
     gl.bindVertexArray(dust.array);
     gl.drawArrays(gl.POINTS, 0, dust.count);
+    gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
+    use(frame);
+    gl.bindVertexArray(empty);
+    gl.disable(gl.DEPTH_TEST);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return canvas;
+  };
+  return { draw, end };
+}
+
+// ── The Stone Age night ──────────────────────────────────────────────
+const HEARTH = [0.6, 0, 3.2], CAVE = [4.6, 0, -1.5], DOME = 8.2;
+const S = Object.fromEntries(Object.entries({
+  skin: 'b98a68', tan: '9c6f52', pale: 'c49a7c', black: '2c2430', brown: '5a3b2c', grey: '9a939a', blond: 'b08a4e',
+  fur: '7a5a42', spots: '4f382c', cream: 'a8906f', cat: 'b98d58', stripe: '4a3550', bone: 'd8c9a8', mammoth: '5c463d',
+  paint: 'c06a3a', soot: '3b2a28', cave: '6d5650', cliff: '5a4c55', teal: '3fa79a', pink: 'c25a92', violet: '7a5bc0', jungle: '3f6a4a', reed: '557a45',
+}).map(([name, hex]) => [name, rgb(hex)]));
+
+function plain(x, z) {
+  const far = hypot(x, z), near = 1 - smooth(5, 13, hypot(x - 2, z - 1));
+  return (0.22 * sin(x * 0.7 + z * 0.4) + 0.18 * sin(z * 0.9 - x * 0.3)) * (1 - near * 0.8) + smooth(26, 80, far) * (3 + 2.6 * sin(x * 0.09) + 1.6 * sin(z * 0.13 + x * 0.05)) - smooth(9, 20, z) * 0.6;
+}
+
+/** A bent round shape: path(k) gives [x, y, z, radius] for k from 0 to 1. */
+function tube(mesh, path, steps, sides, color, options) {
+  const rings = Array.from({ length: steps + 1 }, (_, i) => {
+    const k = i / steps, [x, y, z, r] = path(k), before = path(max(0, k - 0.01)), after = path(min(1, k + 0.01));
+    const way = unit(sub(after, before)), side = unit(cross(abs(way[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], way)), up = cross(way, side);
+    return Array.from({ length: sides }, (_, j) => {
+      const a = j / sides * TAU;
+      return [0, 1, 2].map(n => [x, y, z][n] + (side[n] * cos(a) + up[n] * sin(a)) * r);
+    });
+  });
+  for (let i = 0; i < steps; i++) for (let j = 0; j < sides; j++) {
+    const n = (j + 1) % sides;
+    mesh.face([rings[i][j], rings[i][n], rings[i + 1][n], rings[i + 1][j]], typeof color === 'function' ? color(i / steps, j) : shade(color, 0.92 + mesh.random() * 0.16), options);
+  }
+}
+function leafStrip(mesh, length, width, rise, droop, color, options = {}) {
+  const at = (k, s) => [k * length * (1 - droop * k * 0.25), rise * sin(k * 1.9) - droop * k * k * length * 0.45, s * width * sin(min(1, k * 1.15 + 0.08) * 3) * 0.5];
+  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) {
+    const [a, b] = [i / 6, (i + 1) / 6], fold = p => [p[0], p[1] - 0.12 * width, p[2]];
+    const points = [at(a, 0), fold(at(a, s)), fold(at(b, s)), at(b, 0)];
+    mesh.face(s > 0 ? points : points.reverse(), shade(color, 0.85 + mesh.random() * 0.3), { sway: ([x]) => (x / length) ** 2 * 1.3, ...options });
+  }
+}
+function fern(mesh, h, color = S.jungle) {
+  for (let i = 0; i < 9; i++) mesh.place(turnY(i * 2.4), () => leafStrip(mesh, h * (0.8 + mesh.random() * 0.4), h * 0.24, h * 0.62, 0.9, color));
+}
+function palm(mesh, h) {
+  tube(mesh, k => [sin(k * 1.3) * h * 0.16, k * h, 0, 0.32 - k * 0.14], 9, 7, k => shade(C.bark, floor(k * 18) % 2 ? 0.8 : 1.15));
+  for (let i = 0; i < 10; i++) mesh.place(chain(move(sin(1.3) * h * 0.16, h, 0), turnY(i * 0.63 + (i % 2) * 0.2)), () => leafStrip(mesh, 2.9, 0.75, 1, 1.3, i % 2 ? S.jungle : S.reed));
+}
+function lightFlower(mesh, h, color) {
+  tube(mesh, k => [sin(k * 2.2) * h * 0.18, k * h, 0, 0.05 - k * 0.02], 6, 5, S.reed, { sway: 0.1 });
+  mesh.place(chain(move(sin(2.2) * h * 0.18, h, 0), turnZ(-0.5)), () => {
+    for (let i = 0; i < 6; i++) mesh.place(turnY(i * TAU / 6), () => leafStrip(mesh, h * 0.34, h * 0.2, h * 0.2, 0.5, color, { glow: 0.55, sway: 0.1 }));
+    mesh.ball(h * 0.09, h * 0.12, h * 0.09, C.cream, { glow: 1.3, sway: 0.1 }, 4);
+  });
+}
+function hairs(mesh, r, color, count, long = 1) { // a wild mop of thick strands
+  for (let i = 0; i < count; i++) {
+    const a = i * 2.4, up = 1 - i / count * 1.25;
+    mesh.place(chain(turnY(a), turnZ(-(1.45 - up * 1.35))), () => mesh.lathe([[r * 0.36, r * 0.55], [r * 0.24, r * (1.05 + 0.2 * long)], [0, r * (1.25 + 0.45 * long + mesh.random() * 0.25)]], 5, shade(color, 0.85 + mesh.random() * 0.4)));
+  }
+}
+/** A sleeping head, looking towards +z: heavy brow, big nose, closed eyes, content smile. */
+function head(mesh, r, skin, hair, { beard, long = 1, bone, flower } = {}) {
+  mesh.ball(r, r * 0.96, r * 0.92, skin, {}, 7);
+  mesh.place(move(0, -r * 0.42, r * 0.3), () => mesh.ball(r * 0.74, r * 0.5, r * 0.66, beard || skin, beard ? { rough: 0.22 } : {}, 6));
+  mesh.place(move(0, -r * 0.05, r * 0.98), () => mesh.ball(r * 0.27, r * 0.22, r * 0.24, shade(skin, 1.12), {}, 5));
+  mesh.place(move(0, r * 0.3, r * 0.7), () => mesh.ball(r * 0.66, r * 0.13, r * 0.26, shade(skin, 0.93), {}, 5));
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 4; i++) { const a = (i + 0.5) / 4 * TAU / 2; mesh.place(move(s * r * 0.4 - cos(a) * r * 0.16, r * 0.1 - sin(a) * r * 0.08, r * 0.9), () => mesh.ball(r * 0.06, r * 0.035, r * 0.04, S.black, {}, 3)); }
+    mesh.place(move(s * r * 0.98, 0, 0), () => mesh.ball(r * 0.14, r * 0.24, r * 0.17, skin, {}, 4));
+  }
+  for (let i = 0; i < 5; i++) { const a = (i + 0.5) / 5 * TAU / 2; mesh.place(move(-cos(a) * r * 0.28, -r * 0.42 - sin(a) * r * 0.1, r * 0.94 - abs(cos(a)) * r * 0.05), () => mesh.ball(r * 0.06, r * 0.03, r * 0.04, beard ? S.soot : shade(skin, 0.45), {}, 3)); }
+  mesh.place(move(0, r * 0.12, -r * 0.18), () => hairs(mesh, r * 0.95, hair, 17, long));
+  if (bone) mesh.place(chain(move(-r * 0.5, r * 1.35, 0), turnZ(-TAU / 4 + 0.15)), () => mesh.lathe([[r * 0.12, 0], [r * 0.07, r * 0.15], [r * 0.07, r * 0.95], [r * 0.12, r * 1.1], [0, r * 1.15]], 6, S.bone));
+  if (flower) mesh.place(chain(move(r * 0.75, r * 0.6, r * 0.55), turnX(1.1)), () => { for (let i = 0; i < 5; i++) mesh.place(turnY(i * TAU / 5), () => leafStrip(mesh, r * 0.42, r * 0.3, r * 0.1, 0.2, S.pink, { glow: 0.35, sway: 0 })); });
+}
+function spotted(mesh, rx, ry, rz, base = S.fur) { // a fur cover with dark spots
+  mesh.ball(rx, ry, rz, base, { rough: 0.13 }, 8);
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4, e = 0.35 + (i % 4) * 0.27, p = [cos(a) * cos(e) * rx, sin(e) * ry, sin(a) * cos(e) * rz];
+    mesh.place(move(p[0] * 1.02, p[1] * 1.02, p[2] * 1.02), () => mesh.ball(rx * 0.09, ry * 0.08, rz * 0.1, S.spots, {}, 4));
+  }
+}
+const limb = (mesh, from, to, r, color) => tube(mesh, k => [mix(from[0], to[0], k), mix(from[1], to[1], k) + sin(k * TAU / 2) * r * 0.5, mix(from[2], to[2], k), r * (1 - k * 0.25)], 4, 7, color);
+
+function father(mesh) { // on his back, the big belly goes up and down
+  spotted(mesh, 1.05, 0.72, 0.8);
+  limb(mesh, [-0.7, 0.1, 0.55], [-0.9, -0.42, 1.25], 0.24, S.skin);
+  limb(mesh, [0.7, 0, 0.3], [2, -0.38, 0.45], 0.27, S.skin);
+  limb(mesh, [0.7, 0, -0.3], [1.9, -0.1, -0.4], 0.27, S.skin);
+  for (const [x, y, z] of [[2.1, -0.18, 0.47], [2, 0.08, -0.42]]) mesh.place(move(x, y, z), () => mesh.ball(0.16, 0.34, 0.2, S.skin, {}, 5));
+}
+function baby(mesh) {
+  mesh.ball(0.36, 0.24, 0.28, S.cream, { rough: 0.15 }, 6);
+  mesh.place(chain(move(-0.38, 0.12, 0.05), turnY(0.3), turnX(-0.25)), () => head(mesh, 0.24, S.pale, S.brown, { long: 0.6 }));
+  for (const s of [-1, 1]) mesh.place(move(0.36, -0.06, s * 0.15), () => mesh.ball(0.1, 0.07, 0.07, S.pale, {}, 4));
+}
+function sleeper(mesh, big, cover) { // on the side, under a fur
+  spotted(mesh, 1.15 * big, 0.5 * big, 0.62 * big, cover);
+  mesh.place(move(0.75 * big, -0.1 * big, 0.12 * big), () => mesh.ball(0.75 * big, 0.36 * big, 0.5 * big, shade(cover, 0.9), { rough: 0.12 }, 6));
+  limb(mesh, [-0.85 * big, 0.12 * big, 0.45 * big], [-1.35 * big, -0.32 * big, 0.65 * big], 0.13 * big, S.tan);
+}
+function grandmother(mesh) { // sits against the wall and nods over her stick
+  mesh.place(move(0, 0.55, 0), () => spotted(mesh, 0.62, 0.75, 0.55, S.cream));
+  for (const s of [-1, 1]) limb(mesh, [s * 0.3, 0.3, 0.35], [s * 0.36, 0.08, 1.15], 0.17, S.tan);
+  limb(mesh, [0.55, 0.85, 0.15], [0.62, 0.75, 0.75], 0.1, S.tan);
+  tube(mesh, k => [0.66 + sin(k * 5) * 0.05, k * 2.5, 0.8, 0.06], 8, 6, C.bark);
+  mesh.place(move(0.66, 2.55, 0.8), () => mesh.ball(0.17, 0.2, 0.17, S.teal, { glow: 0.5 }, 5));
+}
+function sabreCat(mesh) { // curled up like a kitten, only much bigger
+  const bend = k => { const a = -0.5 + k * 3.7; return [cos(a) * 1.75, 0.62 + 0.42 * sin(k * TAU / 2), -sin(a) * 1.35, 0.3 + 0.82 * sin(min(1, k * 1.05 + 0.06) * TAU / 2) ** 0.7]; };
+  tube(mesh, bend, 22, 13, (k, j) => floor(k * 22) % 4 === 1 && j !== 3 ? S.stripe : shade(S.cat, 0.9 + mesh.random() * 0.2));
+  mesh.place(move(...bend(1).slice(0, 3)), () => mesh.ball(0.5, 0.55, 0.5, S.cat, {}, 6));
+  tube(mesh, k => { const a = -0.35 - k * 2; return [cos(a) * (1.9 + k * 0.5), 0.25, -sin(a) * (1.6 + k * 0.6), 0.2 - k * 0.07]; }, 14, 7, k => floor(k * 14) % 3 === 1 || k > 0.88 ? S.stripe : S.cat);
+}
+function catHead(mesh) { // looks towards +z
+  mesh.ball(0.78, 0.62, 0.7, S.cat, {}, 7);
+  mesh.place(move(0, -0.16, 0.6), () => mesh.ball(0.44, 0.3, 0.34, S.bone, {}, 6));
+  mesh.place(move(0, 0, 0.92), () => mesh.ball(0.14, 0.09, 0.07, S.pink, {}, 4));
+  for (const s of [-1, 1]) {
+    mesh.place(chain(move(s * 0.2, -0.24, 0.86), turnX(0.12), turnZ(TAU / 2)), () => mesh.lathe([[0.075, 0], [0.055, 0.28], [0, 0.58]], 6, S.bone));
+    mesh.place(chain(move(s * 0.48, 0.5, -0.05), turnZ(-s * 0.4)), () => mesh.lathe([[0.24, 0], [0.2, 0.18], [0, 0.42]], 6, i => i % 2 ? S.cat : S.stripe));
+    for (let i = 0; i < 5; i++) { const a = (i + 0.5) / 5 * TAU / 2; mesh.place(move(s * 0.33 - cos(a) * 0.14, 0.12 - sin(a) * 0.08, 0.62 - abs(s * 0.33 - cos(a) * 0.14) * 0.14), () => mesh.ball(0.045, 0.03, 0.04, S.black, {}, 3)); }
+    for (let i = 0; i < 2; i++) mesh.place(chain(move(s * 0.62, 0.12 - i * 0.24, 0.2), turnZ(s * 0.2)), () => mesh.ball(0.18, 0.05, 0.22, S.stripe, {}, 4));
+  }
+  for (const x of [-0.18, 0, 0.18]) mesh.place(chain(move(x, 0.55, 0.22), turnX(0.7)), () => mesh.ball(0.05, 0.05, 0.26, S.stripe, {}, 4));
+  for (const s of [-1, 1]) mesh.place(move(s * 0.45, -0.5, 0.55), () => mesh.ball(0.3, 0.2, 0.45, S.cat, {}, 5)); // the paws below
+}
+function mammoth(mesh) { // walks towards +x
+  mesh.place(move(0, 2.7, 0), () => mesh.ball(1.9, 1.35, 1.15, S.mammoth, { rough: 0.16 }, 8));
+  mesh.place(move(0.7, 3.4, 0), () => mesh.ball(1, 0.95, 0.95, S.mammoth, { rough: 0.18 }, 7));
+  mesh.place(move(1.95, 3.35, 0), () => mesh.ball(0.85, 1, 0.8, shade(S.mammoth, 1.1), { rough: 0.16 }, 7));
+  mesh.place(move(1.9, 4.25, 0), () => mesh.ball(0.5, 0.45, 0.5, S.spots, { rough: 0.3 }, 5));
+  tube(mesh, k => [2.65 + sin(k * 2.6) * 0.5, 3.2 - k * 2.5, 0, 0.36 - k * 0.22], 9, 8, S.mammoth);
+  for (const s of [-1, 1]) {
+    tube(mesh, k => [2.55 + sin(k * 2.7) * 1.25, 2.75 - sin(k * 3) * 0.75 + k * 0.7, s * (0.45 + sin(k * 3.1) * 0.35), 0.15 - k * 0.12], 9, 6, S.bone);
+    mesh.place(chain(move(1.7, 3.35, s * 0.85), turnZ(0.2)), () => mesh.ball(0.4, 0.55, 0.1, shade(S.mammoth, 0.8), {}, 5));
+    mesh.place(move(2.55, 3.6, s * 0.52), () => mesh.ball(0.07, 0.06, 0.05, C.lamp, { glow: 0.8 }, 3));
+  }
+  tube(mesh, k => [-1.85 - k * 0.35, 2.9 - k * 1.2, 0, 0.1 - k * 0.04], 4, 5, S.spots);
+}
+const mammothLeg = mesh => mesh.lathe([[0.36, -2.1], [0.38, -1.9], [0.32, -1], [0.45, 0.2], [0, 0.4]], 8, S.mammoth, { rough: 0.08 });
+// The paintings on the wall wake up in the firelight. They are flat and walk towards +x.
+function painted(mesh, kindOf) {
+  const flat = (...points) => mesh.face(points.map(([x, y]) => [x, y, 0]), S.paint, { glow: 0.16 });
+  if (kindOf) { // a deer with big antlers
+    flat([-0.6, 0.62], [0.42, 0.6], [0.5, 0.98], [-0.05, 0.92], [-0.62, 0.88]);
+    flat([0.35, 0.7], [0.5, 0.62], [0.82, 1.32], [0.66, 1.38]);
+    flat([0.64, 1.25], [1.02, 1.2], [1, 1.32], [0.72, 1.46]);
+    for (const [a, b] of [[[0.7, 1.42], [0.45, 2]], [[0.55, 1.75], [0.25, 1.8]], [[0.74, 1.42], [0.95, 2]], [[0.86, 1.72], [1.12, 1.78]]]) flat(a, b, [b[0] + 0.05, b[1]], [a[0] + 0.07, a[1]]);
+  } else {
+    flat([-0.85, 0.6], [0.45, 0.62], [0.72, 1.05], [0.45, 1.42], [0, 1.52], [-0.6, 1.35], [-0.9, 1]);
+    flat([0.4, 0.9], [0.8, 0.8], [1.08, 1.15], [1, 1.5], [0.7, 1.66], [0.42, 1.4]);
+    flat([0.95, 1.1], [1.1, 1.15], [1.22, 0.55], [1.12, 0.5]);
+    flat([0.9, 0.98], [1.38, 0.78], [1.5, 1.02], [1.34, 0.9]);
+    flat([-0.86, 1.1], [-1.02, 0.72], [-0.97, 0.7], [-0.8, 0.98]);
+  }
+}
+const paintedLeg = mesh => mesh.face([[-0.08, 0.12, 0], [0.08, 0.12, 0], [0.045, -0.62, 0], [-0.045, -0.62, 0]], S.paint, { glow: 0.16 });
+
+function valley() {
+  const mesh = new Mesh(), { random } = mesh;
+  // The ground gets coarser with the distance.
+  const rings = 34, sides = 72, at = (i, j) => { const n = j % sides, wild = i && i < rings, d = ((i + wild * 0.35 * sin(n * 12.9 + i * 7.3)) / rings) ** 2.1 * 118, a = (n + (i % 2) * 0.5 + wild * 0.3 * sin(n * 5.7 + i * 11.1)) / sides * TAU; const [x, z] = [2 + cos(a) * d, 1 + sin(a) * d]; return [x, plain(x, z), z]; };
+  for (let i = 0; i < rings; i++) for (let j = 0; j < sides; j++) {
+    const points = i ? [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)] : [at(0, 0), at(1, j + 1), at(1, j)];
+    const near = hypot(points[0][0] - 2, points[0][2] - 1), pick = random();
+    const green = pick < 0.3 ? C.moss : pick > 0.9 ? C.grass : S.jungle, worn = 1 - smooth(4.6, 8.2, near + pick);
+    mesh.face(points, green.map((v, n) => mix(v, C.clay[n] * 0.85, worn) * (0.9 + random() * 0.04 + pick * 0.12)));
+  }
+  // The cave: a dome of rock that is open to the front, with a thick, broken edge.
+  const wide = 20, high = 9, start = 0.93 * Math.PI, stop = 2.1 * Math.PI;
+  const wall = (i, j, r) => {
+    const a = mix(start, stop, i / wide), e = j / high * 1.42, wild = 0.5 + 0.5 * sin(i * 12.9 + j * 7.7), d = r * (0.95 + wild * 0.09);
+    const front = max(0, e - 0.75) * 3.4; // the roof comes forward
+    return [CAVE[0] + cos(a) * cos(e) * d * 1.08, sin(e) * d * 0.86 - 0.3, CAVE[2] + sin(a) * cos(e) * d + front];
+  };
+  for (let i = 0; i < wide; i++) for (let j = 0; j < high; j++) {
+    const inner = [wall(i, j, DOME), wall(i + 1, j, DOME), wall(i + 1, j + 1, DOME), wall(i, j + 1, DOME)];
+    mesh.face(inner, shade(S.cave, 0.75 + random() * 0.45));
+    mesh.face([wall(i, j, DOME + 2), wall(i, j + 1, DOME + 2.4), wall(i + 1, j + 1, DOME + 2.4), wall(i + 1, j, DOME + 2)], shade(S.cliff, 0.7 + random() * 0.5));
+  }
+  const rock = (x, y, z, r, tone = S.cliff) => mesh.place(chain(move(x, y, z), turnY(random() * 6)), () => mesh.ball(r, r * (0.7 + random() * 0.4), r * 0.9, shade(tone, 0.8 + random() * 0.4), { rough: 0.32 }, 5));
+  for (let j = 0; j <= high; j++) for (const i of [0, wide]) { const [x, y, z] = wall(i, j, DOME + 0.9); rock(x, y, z, 1.35 - j * 0.03); }
+  for (let i = 0; i <= wide; i += 1) { const [x, y, z] = wall(i, high, DOME + 1); rock(x, y + 0.3, z + 0.4, 1.3); }
+  for (let i = 0; i < 9; i++) { // stones hang from the roof
+    const [x, y, z] = wall(3 + i * 1.7, 7, DOME - 0.4);
+    mesh.place(chain(move(x, y + 0.3, z + 0.6), turnX(TAU / 2)), () => mesh.lathe([[0.32, 0], [0.18, 0.5 + random() * 0.4], [0, 1.1 + random() * 0.7]], 6, S.cave, { rough: 0.15 }));
+  }
+  // Hand prints, a sun and stars that somebody painted long ago.
+  const onWall = (a, y, r, build) => mesh.place(chain(move(CAVE[0], y, CAVE[2]), turnY(a), move(0, 0, -r)), build);
+  const dab = (x, y, rx, ry, turn = 0, tone = S.paint) => mesh.place(chain(move(x, y, 0), turnZ(turn)), () => mesh.ball(rx, ry, 0.02, tone, { glow: 0.14 }, 4));
+  for (const [a, y, tone] of [[0.72, 2, S.paint], [0.79, 2.7, S.teal], [0.66, 3.1, S.bone]]) onWall(a, y, 7.05, () => {
+    dab(0, 0, 0.17, 0.2, 0, tone);
+    for (let i = 0; i < 5; i++) dab(sin(-0.75 + i * 0.36) * 0.34, cos(-0.75 + i * 0.36) * 0.34, 0.04, 0.16, 0.75 - i * 0.36, tone);
+  });
+  onWall(-0.05, 4.9, 5.7, () => { dab(0, 0, 0.32, 0.32); for (let i = 0; i < 10; i++) dab(sin(i * 0.628) * 0.6, cos(i * 0.628) * 0.6, 0.035, 0.15, -i * 0.628); });
+  // Fireplace.
+  for (let i = 0; i < 11; i++) rock(HEARTH[0] + cos(i * 0.571) * 0.95, 0.12, HEARTH[2] + sin(i * 0.571) * 0.95, 0.24, C.stone);
+  for (let i = 0; i < 5; i++) mesh.place(chain(move(HEARTH[0], 0.1, HEARTH[2]), turnY(i * 1.26), move(0.42, 0, 0), turnZ(0.75)), () => mesh.lathe([[0.1, 0], [0.09, 0.95], [0, 1]], 6, (_, j) => j ? C.lamp : C.bark, { glow: 0.5 }));
+  mesh.place(move(HEARTH[0], 0.02, HEARTH[2]), () => mesh.lathe([[0.75, 0], [0, 0.12]], 9, rgb('c2502a'), { glow: 0.9, rough: 0.2 }));
+  for (const [x, z, turn] of [[-1.3, 4.5, 0.5], [2.7, 4.6, -0.6]]) mesh.place(chain(move(x, 0.3, z), turnY(turn), move(0, 0, -0.8), turnX(TAU / 4)), () => mesh.lathe([[0, -0.02], [0.32, 0], [0.33, 1.7], [0, 1.72]], 9, C.bark, { rough: 0.05 }));
+  // The jungle: ferns, palms, shining flowers and mushrooms frame the picture.
+  const put = (x, z, turn, build) => mesh.place(chain(move(x, plain(x, z) - 0.05, z), turnY(turn)), build);
+  for (const [x, z, h] of [[-8, -3, 6.5], [-11.5, 1, 7.8], [-10, -9, 8.5], [-15, -6, 9], [15.5, -1, 7.5], [17, 4, 6.4], [-19, -14, 9.5], [-6.5, -14, 7.5], [20, -7, 9]]) put(x, z, x, () => palm(mesh, h));
+  for (let i = 0; i < 46; i++) {
+    const side = i % 3 ? -1 : 1, x = side < 0 ? -5.2 - random() * 16 : 14 + random() * 8, z = 7 - random() * 24;
+    put(x, z, random() * 6, () => fern(mesh, 1 + random() * 1.5, [S.jungle, S.reed, C.pine, C.leafy][i % 4]));
+  }
+  for (let i = 0; i < 26; i++) {
+    const side = i % 4 ? -1 : 1, x = side < 0 ? -4.4 - random() * 10 : 13.4 + random() * 4, z = 6.5 - random() * 14;
+    put(x, z, random() * 6, () => i % 5 ? lightFlower(mesh, 0.9 + random() * 1.3, [S.teal, S.pink, S.violet][i % 3]) : mushroom(mesh, 1 + random(), S.violet));
+  }
+  for (let i = 0; i < 420; i++) { const a = random() * TAU, d = 6 + random() * 13; put(2 + cos(a) * d, 1 + sin(a) * d, a, () => { for (const lean of [-0.4, 0.5]) mesh.place(turnY(lean), () => leafStrip(mesh, 0.16 + random() * 0.2, 0.07, 0.3 + random() * 0.2, 0.4, S.reed)); }); }
+  for (let i = 0; i < 12; i++) { const a = random() * TAU, d = 9 + random() * 16, [x, z] = [cos(a) * d - 6, sin(a) * d]; if (hypot(x - CAVE[0], z - CAVE[2]) > 12 && z < 9) rock(x, plain(x, z), z, 0.5 + random() * 1.1); }
+  // A sleepy volcano at the end of the valley.
+  mesh.place(move(-17, 0, -62), () => mesh.lathe([[23, -1], [14, 4], [7, 9.5], [3.4, 13.4], [2.3, 13], [0, 11.8]], 18, (_, j) => j > 2 ? rgb('c2502a') : S.cliff, { rough: 0.1 }));
+  for (const a of [1.1, 1.75]) mesh.place(move(-17, 0, -62), () => tube(mesh, k => { const d = 3.3 + k * 6; return [cos(a + sin(k * 7) * 0.08) * d, 13.4 - k * 7.4 + 0.3, sin(a + sin(k * 7) * 0.08) * d, 0.42 - k * 0.3]; }, 10, 5, rgb('d8622e'), { glow: 0.8 }));
+  return mesh;
+}
+function caveLights() {
+  const data = [], random = randomizer(31415);
+  const add = (kind, [x, y, z], color, r, phase = random()) => data.push(x, y, z, ...color, r, phase, KIND[kind]);
+  for (let i = 0; i < 900; i++) {
+    const a = random() * TAU, y = random() ** 1.3 * 0.98 + 0.01, r = sqrt(1 - y * y);
+    if (hypot(cos(a) * r + 0.36, y - 0.125, sin(a) * r + 0.92) < 0.08) continue;
+    add('star', [cos(a) * r, y, sin(a) * r], random() < 0.25 ? [1, 0.75, 0.55] : [1, 0.93, 0.82], 0.7 + random() ** 5 * 2.6);
+  }
+  add('shooting', [0, 0, 0], [1, 0.9, 0.75], 3, 0);
+  for (let i = 0; i < 64; i++) { const a = random() * TAU, d = random() * 0.45; add('flame', [HEARTH[0] + cos(a) * d, 0.22, HEARTH[2] + sin(a) * d], i % 3 ? [1, 0.36, 0.09] : [1, 0.62, 0.2], 0.85); }
+  for (let i = 0; i < 26; i++) add('ember', [HEARTH[0], 0.6, HEARTH[2]], [1, 0.45, 0.14], 0.11);
+  for (let i = 0; i < 10; i++) add('smoke', [HEARTH[0], 1.8, HEARTH[2]], [0.3, 0.24, 0.26], 1.1, i / 10);
+  add('halo', [HEARTH[0], 0.9, HEARTH[2]], [1, 0.46, 0.17], 5);
+  for (let i = 0; i < 44; i++) { const x = -3.5 - random() * 13, z = 7 - random() * 16; add('firefly', [x, plain(x, z) + 0.6 + random() * 2.6, z], i % 3 ? [0.75, 0.9, 0.35] : [0.35, 0.8, 0.85], 0.32); }
+  for (let i = 0; i < 26; i++) add('mist', [-5 - random() * 22, 0.2, -6 - random() * 20], [0.42, 0.42, 0.6], 7 + random() * 5);
+  add('halo', [-17, 14, -61], [1, 0.36, 0.14], 15);
+  for (let i = 0; i < 12; i++) add('smoke', [-17, 14, -62], [0.5, 0.3, 0.3], 7, i / 12);
+  for (let i = 0; i < 60; i++) add('dust', [random() * 40 - 20, random() * 12, random() * 40 - 20], [0.9, 0.72, 0.5], 0.08 + random() * 0.07);
+  return data;
+}
+
+/** The Stone Age night. draw() returns the canvas with the finished picture, or nothing. */
+export function cave() {
+  const { canvas, gl, program, buffer, model, begin, put, end, shadows } = stage();
+  const solid = program(SOLID_V, SOLID_F), sky = program(FULL_V, SKY_F), frame = program(FULL_V, FRAME_F), dots = program(POINT_V, POINT_F);
+  const still = buffer(valley().data, 3, 3, 3, 2), sprites = buffer(caveLights(), 3, 3, 3), empty = gl.createVertexArray();
+  const shape = Object.fromEntries(Object.entries({
+    father, baby, grandmother, sabreCat, catHead, mammoth, mammothLeg, paintedLeg,
+    fatherHead: mesh => head(mesh, 0.52, S.skin, S.brown, { beard: S.brown }),
+    mother: mesh => sleeper(mesh, 1.02, S.fur), motherHead: mesh => head(mesh, 0.42, S.tan, S.black, { long: 1.5, bone: true }),
+    boy: mesh => sleeper(mesh, 0.72, S.cream), boyHead: mesh => head(mesh, 0.36, S.skin, S.blond),
+    girl: mesh => sleeper(mesh, 0.78, S.stripe), girlHead: mesh => head(mesh, 0.36, S.tan, S.black, { long: 1.3, flower: true }),
+    oldHead: mesh => head(mesh, 0.4, S.pale, S.grey, { long: 1.6, bone: true }),
+    paintedMammoth: mesh => painted(mesh, 0), paintedDeer: mesh => painted(mesh, 1),
+    moth: mesh => mesh.ball(0.22, 0.06, 0.06, C.cream, { glow: 0.8 }, 4),
+    mothWing: mesh => { mesh.face([[-0.1, 0, 0], [0.12, 0, 0], [0.34, 0, 0.46], [0, 0, 0.55]], S.teal, { glow: 0.9 }); mesh.face([[-0.12, 0, 0], [0, 0, 0], [-0.1, 0, 0.42], [-0.32, 0, 0.34]], S.violet, { glow: 0.9 }); },
+  }).map(([name, build]) => [name, model(build)]));
+  const sun = unit([-0.62, 0.66, -0.3]), shadowView = shadows(still, sun, [2, 0, 0], 24);
+
+  const draw = (w, h, t) => {
+    const picture = begin(w, h);
+    if (!picture) return null;
+    const { aspect, height } = picture, upright = smooth(1.2, 0.6, aspect);
+    const around = 0.13 + 0.26 * sin(t * TAU / 251) + 0.09 * sin(t * TAU / 97 + 1);
+    const away = (17.8 + 2.6 * sin(t * TAU / 187 + 2)) * mix(1, 1.12, upright);
+    const aim = [mix(0.6, 2, upright) + 1.5 * sin(t * TAU / 211 + 0.5), 2.7 + 0.4 * sin(t * TAU / 163) + upright, 0];
+    const eye = [aim[0] + sin(around) * away, 4.6 + 1.3 * sin(t * TAU / 199 + 0.6), cos(around) * away];
+    const { view, x, y, z } = look(eye, aim);
+    const half = min(tan(0.52), max(tan(0.355), tan(0.285) / aspect));
+    const camera = times(perspective(1 / half, aspect, 0.5, 400), view);
+    // The fire flickers softly, never fast.
+    const fire = 5.2 + 0.7 * sin(t * 2.3) * sin(t * 1.1 + 1) + 0.45 * sin(t * 3.7);
+    const use = ({ p, at }) => {
+      gl.useProgram(p);
+      gl.uniform3fv(at.uEye ?? null, eye);
+      gl.uniform3fv(at.uFire ?? null, HEARTH);
+      gl.uniform1f(at.uTime ?? null, t);
+      gl.uniform1i(at.uNoise ?? null, 0);
+      gl.uniform1i(at.uDepth ?? null, 1);
+      gl.uniform3fv(at.uSun ?? null, sun);
+      gl.uniform4fv(at.uLamps ?? null, [
+        HEARTH[0] + 0.12 * sin(t * 1.9), 1.25, HEARTH[2] + 0.12 * cos(t * 1.6), fire, 4.4, 3.2, -1.6, fire * 0.62,
+        -7, 1.6, 2, 0.35, 14, 1.6, 3, 0.35, -17, 15, -60, 4,
+      ]);
+      gl.uniformMatrix4fv(at.uView ?? null, false, camera);
+      gl.uniformMatrix4fv(at.uShadow ?? null, false, shadowView);
+      return at;
+    };
+    let at = use(solid);
+    put(at, still, ONE);
+    const breath = (pace, phase) => sin(t * pace + phase);
+
+    // The family. Everybody breathes at their own pace.
+    const papa = chain(move(5.4, 0.68, 0.6), turnY(0.35)), belly = 1 + 0.07 * breath(0.95, 0);
+    put(at, shape.father, chain(papa, size(1, belly, 1)));
+    put(at, shape.fatherHead, chain(papa, move(-1.35, 0.02 + 0.03 * breath(0.95, 0.4), 0.05), turnY(-0.35), turnZ(0.35), turnX(-0.55)));
+    put(at, shape.baby, chain(papa, move(0.05, 0.72 * belly + 0.17, 0.05), turnZ(0.05 * breath(0.95, 0.5))));
+    const mama = chain(move(8.6, 0.42, -0.6), turnY(-0.25));
+    put(at, shape.mother, chain(mama, size(1, 1 + 0.05 * breath(0.8, 1), 1)));
+    put(at, shape.motherHead, chain(mama, move(-1.42, -0.02, 0.15), turnY(0.1), turnZ(0.5)));
+    const boy = chain(move(7.6, 0.3, 1.7), turnY(0.15));
+    put(at, shape.boy, chain(boy, size(1, 1 + 0.06 * breath(1.1, 2), 1)));
+    put(at, shape.boyHead, chain(boy, move(-1.05, 0.05, 0.1), turnY(0.15), turnZ(0.6)));
+    const old = chain(move(2.9, 0, -5.9), turnY(0.12));
+    put(at, shape.grandmother, old);
+    put(at, shape.oldHead, chain(old, move(0, 1.55 + 0.03 * breath(0.7, 0), 0.12), turnX(0.32 + 0.09 * breath(0.35, 0))));
+
+    // The sabre-toothed cat, with the girl asleep against its side.
+    const cat = chain(move(-0.4, 0, -1.6), turnY(-0.15), size(1.12)), purr = 1 + 0.035 * breath(0.6, 1);
+    put(at, shape.sabreCat, chain(cat, size(1 + (purr - 1) * 0.5, purr, 1 + (purr - 1) * 0.5)));
+    put(at, shape.catHead, chain(cat, move(-1, 0.66 + 0.02 * breath(0.6, 1.4), 1.5), turnY(-0.2), turnZ(0.1), size(1 + 0.004 * breath(0.6, 0))));
+    const girl = chain(move(2.35, 0.4, -0.5), turnY(0.5), turnZ(-0.16));
+    put(at, shape.girl, chain(girl, size(1, 1 + 0.05 * breath(0.9, 3), 1)));
+    put(at, shape.girlHead, chain(girl, move(-1.1, 0.22, 0.12), turnY(-0.3), turnZ(0.45)));
+
+    // Painted animals walk along the wall while the fire burns.
+    for (let i = 0; i < 5; i++) {
+      const deer = i % 2, span = 1.75, a = 0.85 - (((t * 0.0085 + i * 0.2) % 1 + 1) % 1) * span, step = t * 1.5 + i * 2;
+      const scale = (deer ? 0.72 : 0.85) * smooth(0.86, 0.7, a) * smooth(-0.9, -0.75, a);
+      if (scale < 0.02) continue;
+      const spot = chain(move(CAVE[0], 2.5 + (i % 3) * 0.75 + 0.03 * sin(step * 2), CAVE[2]), turnY(a), move(0, 0, -(6.75 - (i % 3) * 0.42)), size(scale));
+      put(at, deer ? shape.paintedDeer : shape.paintedMammoth, spot);
+      for (let leg = 0; leg < 4; leg++) put(at, shape.paintedLeg, chain(spot, move([-0.62, -0.42, 0.22, 0.38][leg], 0.62, 0), turnZ(0.38 * sin(step + leg * 1.7))));
+    }
+
+    // Mammoths cross the valley in the mist.
+    for (let i = 0; i < 3; i++) {
+      const way = (((t * 0.0023 + 0.27 - i * 0.05) % 1) + 1) % 1, px = -62 + way * 124, pz = -27 - i * 2.6 + 3 * sin(px * 0.06), scale = [1.35, 1.2, 0.62][i], step = t * 0.85 + i * 1.3;
+      const here = chain(move(px, plain(px, pz) + 0.08 * abs(sin(step)), pz), turnY(-0.18 * cos(px * 0.06)), size(scale));
+      put(at, shape.mammoth, chain(here, turnZ(0.012 * sin(step * 2))));
+      for (let leg = 0; leg < 4; leg++) put(at, shape.mammothLeg, chain(here, move(leg < 2 ? -1.05 : 1.05, 2.1, leg % 2 ? 0.6 : -0.6), turnZ(0.3 * sin(step + [0, TAU / 2, TAU / 4, TAU * 0.75][leg]))));
+    }
+
+    // Big shining moths over the flowers.
+    for (let i = 0; i < 6; i++) {
+      const k = t * (0.09 + i * 0.011) + i * 2.1, px = -7.5 + 3.8 * sin(k) - (i % 3), pz = 1.5 + 3.4 * cos(k * 0.8 + i), py = 3 + 1.2 * sin(k * 1.3 + i) + (i % 2) * 1.3;
+      const here = chain(move(px, py, pz), turnY(-k * 0.9 + i), turnZ(0.2), size(0.85)), flap = 0.55 + 0.5 * sin(t * 3.4 + i * 1.9);
+      put(at, shape.moth, here);
+      for (const s of [1, -1]) put(at, shape.mothWing, chain(here, size(1, 1, s), turnX(-flap)));
+    }
+
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(false);
+    gl.bindVertexArray(empty);
+    at = use(sky);
+    gl.uniform3fv(at.uRight, x);
+    gl.uniform3fv(at.uUp, y);
+    gl.uniform3fv(at.uBack, z);
+    gl.uniform2f(at.uLens, half * aspect, half);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    at = use(dots);
+    gl.uniform1f(at.uPixels, height / (2 * half));
+    gl.bindVertexArray(sprites.array);
+    gl.drawArrays(gl.POINTS, 0, sprites.count);
     gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
     use(frame);
     gl.bindVertexArray(empty);
