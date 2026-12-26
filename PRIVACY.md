@@ -99,6 +99,7 @@ Depending on configuration, the following external services may be involved:
 | **Starred Messenger Messages** | `.storage/chatassistant.starred` | Backend support, up to 2,000 entries per user with text previews | Associated Home Assistant user |
 | **Messenger Drafts** | Browser storage, per Home Assistant user | Text per chat. Hidden after 30 days and pruned on the next save. | Current browser |
 | **Quiet Mode** | `.storage/chatassistant.quiet` | Inactive stations pruned after 30 days | Household |
+| **Waiting calls** | `.storage/chatassistant.call_wishes` | End the same evening, a "Not today" at midnight | Household |
 | **Baby Monitor Training** | `.storage/chatassistant.babyphone` | Max. 2,000 rated examples as sound features and personal weights, no audio. Can be reset at any time. | Not displayed; reset by administrators |
 | **Family Groups** | `.storage/chatassistant.bridges` | Names, members and approvals. Invitations expire after 7 days. | Administrators |
 | **Door Assistant** | `.storage/chatassistant.door`, `.storage/chatassistant.door_flows`, messages left at the door in `/config/chatassistant/call_media/` | Settings and conversation flows until changed. Message audio available for **24 hours**, then the next cleanup deletes the file (every 6 hours and at startup) | Settings for administrators; messages for the selected phones |

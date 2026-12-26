@@ -164,7 +164,7 @@ test("#263 two passive stations alone do not enable ring-all", () => {
     _stationState: () => ({ cls: "offline", text: "Offline" }),
     _isContactMuted: () => false, _stationVersionCompat: empty,
     _escape: (text) => text, _rowMoreCls: empty, _rowMoreBtn: empty,
-    _contactChatBtn: empty, _contactCallBtn: empty, _friendsHtml: empty,
+    _contactChatBtn: empty, _contactCallBtn: empty, _callWishBtn: empty, _friendsHtml: empty,
     _lastTranscriptHtml: empty, _babyStartTileHtml: empty, _may: () => true,
   });
   card._stations = ["one", "two"].map((name) => ({

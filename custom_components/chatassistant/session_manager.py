@@ -30,6 +30,7 @@ from .announce import (
 from .babyphone import Babyphones
 from .call_log import CallLog
 from .call_media import prune_media
+from .call_wishes import CallWishes
 from .const import (
     AWAY_BEHAVIOR_REJECT,
     AWAY_BEHAVIOR_RING,
@@ -302,6 +303,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         # Presence & availability (v2.35.2): online, away, dnd, invisible
         self.presence = PresenceStore(hass)
         self.presence.on_change = self._on_presence_change
+        # Waiting calls: connect two stations once both are free
+        self.call_wishes = CallWishes(hass, self)
         self.away_behavior: str = AWAY_BEHAVIOR_RING
         # Per-user mutes for contacts & messenger chats (v2.35.5)
         self.user_mutes = UserMuteStore(hass)
@@ -1435,6 +1438,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.tablets.async_stop()
         self.quiet.async_stop()
         self.presence.async_stop()
+        self.call_wishes.async_stop()
         self.user_mutes.async_stop()
         self.fconf.async_unload()
 
