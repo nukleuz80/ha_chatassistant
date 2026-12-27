@@ -12713,6 +12713,7 @@ class CaBabyphone {
     globalThis.document?.removeEventListener?.('visibilitychange', this.visible);
     window.removeEventListener('pageshow', this.show);
     window.removeEventListener('location-changed', this.navigate);
+    clearTimeout(this.stopRetry);
     clearTimeout(this.resumeRetry);
     this.close(!!this.session?.source, true);
     this.paused?.close();
@@ -12880,7 +12881,15 @@ class CaBabyphone {
   async sendStop(entry) {
     const now = Date.now();
     // Every tab of this station reads the entry; only one sends it.
-    if (entry.tab && entry.tab !== this.tabId && entry.until > now) return;
+    if (entry.tab && entry.tab !== this.tabId && entry.until > now) {
+      // That tab may be the page before a reload: look again once its claim ran out.
+      clearTimeout(this.stopRetry);
+      this.stopRetry = setTimeout(() => {
+        const stop = this.destroyed ? null : this.loadStop();
+        if (stop) void this.sendStop(stop);
+      }, Math.min(entry.until - now, CA_BABY_STOP_CLAIM) + 100);
+      return;
+    }
     const claimed = { ...entry, tab: this.tabId, until: now + CA_BABY_STOP_CLAIM };
     this.saveStop(claimed);
     try {
