@@ -673,3 +673,6 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Bug** | Baby monitor on the iPhone: no sound right after the start, message "Noise detection failed" although the model runs; now repairs itself (Jan 12/26) | Card | ✅ Done `v1.0.4` |
 | **P3 – Bug** | Room chat: mark photos and voice messages that could not be sent as failed (12/26) | Card | ✅ Done `v1.0.4` |
 | **P3 – Bug** | Phone book: recognise numbers with "+49 (0)30" (12/26) | Integration | ✅ Done `v1.0.4` |
+| **P1 – Privacy** | Writing along in a conference of three or more people starts on each device only after its own consent (12/27, #707) | Card | ✅ Done `v1.0.5` |
+| **P2 – Calls** | Cancelled calls release the camera, late refusals and stale ringing no longer disturb (12/27, #709) | Card + integration | ✅ Done `v1.0.5` |
+| **P3 – Baby monitor** | Remembered devices show their name while they sleep (12/27, #706) | Card + integration | ✅ Done `v1.0.5` |

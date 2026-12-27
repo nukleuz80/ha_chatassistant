@@ -711,3 +711,6 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Fehler** | Babyphone auf dem iPhone: direkt nach dem Start kein Ton, Meldung „Geräuscherkennung ausgefallen“ trotz laufendem Modell; repariert sich jetzt selbst (Jan 26.12.) | Karte | ✅ Erledigt `v1.0.4` |
 | **P3 – Fehler** | Raum-Chat: nicht gesendete Fotos und Sprachnachrichten als fehlgeschlagen markieren (26.12.) | Karte | ✅ Erledigt `v1.0.4` |
 | **P3 – Fehler** | Telefonbuch: Nummern mit „+49 (0)30“ erkennen (26.12.) | Integration | ✅ Erledigt `v1.0.4` |
+| **P1 – Datenschutz** | Mitschreiben in der Konferenz ab drei Personen startet je Gerät erst nach der eigenen Zustimmung (27.12., #707) | Karte | ✅ Erledigt `v1.0.5` |
+| **P2 – Anrufe** | Abgebrochene Anrufe geben die Kamera frei, verspätete Ablehnungen und altes Klingeln stören nicht mehr (27.12., #709) | Karte + Integration | ✅ Erledigt `v1.0.5` |
+| **P3 – Babyphone** | Gemerkte Geräte zeigen beim Schlafen ihren Namen (27.12., #706) | Karte + Integration | ✅ Erledigt `v1.0.5` |
