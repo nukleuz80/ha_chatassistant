@@ -1690,6 +1690,12 @@ class Babyphones:
             for _, key in self._phones(owner).values()
         )
 
+    def _label(self, key: str) -> str:
+        """Name a device that is offline as well, never by its internal ID."""
+        if station := self.manager.get_station(key):
+            return station.label
+        return str(self.manager.quiet.stations.get(key, {}).get("label", ""))
+
     def _viewer_status(self, source: str, session: Monitor) -> None:
         self._send(
             session,
@@ -1697,7 +1703,11 @@ class Babyphones:
             "viewers",
             token=session.token,
             viewers=[
-                {"station": key, "sleeping": viewer.sleeping}
+                {
+                    "station": key,
+                    "sleeping": viewer.sleeping,
+                    "name": self._label(key),
+                }
                 for key, viewer in session.viewers.items()
             ],
         )

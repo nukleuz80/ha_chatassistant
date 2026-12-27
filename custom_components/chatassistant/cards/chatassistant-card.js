@@ -11679,6 +11679,7 @@ class CaBabyphone {
   constructor(card) {
     this.card = card;
     this.peers = new Map();
+    this.names = new Map();
     this.alerts = new Map();
     this.disconnect = () => {
       const s = this.session;
@@ -11865,7 +11866,10 @@ class CaBabyphone {
   }
 
   name(id) {
-    return this.card._stations.find(s => s.station_id === id)?.name || id;
+    // A sleeping device leaves the station list, but keeps its name here.
+    const name = this.card._stations?.find(s => s.station_id === id)?.name;
+    if (name) this.names.set(id, name);
+    return name || this.names.get(id) || id;
   }
 
   panel(html, onClose = () => {}, { title, stop = false, menu = false, sender = false } = {}) {
@@ -13404,7 +13408,8 @@ class CaBabyphone {
       void session.saver?.report();
       const list = session.panel.querySelector('[data-viewers]');
       list.innerHTML = e.viewers.length ? `<strong>${caT('Gemerkte Geräte')}</strong>` : '';
-      for (const { station, sleeping } of e.viewers) {
+      for (const { station, sleeping, name: label } of e.viewers) {
+        if (label) this.names.set(station, label);
         const row = document.createElement('div');
         const name = caEscape(this.name(station));
         row.className = 'baby-device';
