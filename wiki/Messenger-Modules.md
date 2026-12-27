@@ -106,7 +106,8 @@ Discord runs through a **bot of your own** (Discord forbids automating user acco
 
 ## Chat Features Across All Messengers
 
-* **📎 Attachments:** Pick photos, videos, or files up to **15 MB** (Discord **10 MB**), or paste images with **Ctrl+V** (input text becomes the caption). Executable file types are offered as downloads only.
+* **➕ Attachments:** Tap the plus next to the message field. It offers everything the service supports, such as photos, file, location, contact and poll. On a phone, the camera button opens the camera directly. On narrow screens, **Send later** and **Translate** are in the plus menu too, once you have typed some text.
+* **📎 Files:** Pick photos, videos, or files up to **15 MB** (Discord **10 MB**), or paste images with **Ctrl+V** (input text becomes the caption). Executable file types are offered as downloads only.
 * **🎤 Voice messages:** When the input field is empty, the send button turns into a microphone. Tap to record, **➤** to send, or **🗑️** to discard (max **5 minutes**, requires HTTPS or the Companion app). `ffmpeg` converts audio to Opus (Telegram/WhatsApp) or AAC (Signal). Choose **⋯ → Show transcript** to display the text in the bubble. Automatic transcription of incoming messages remains optional.
 * **Message menu** – Tap **⋯** next to a message, long-press the bubble or right-click. Depending on the message, you can reply, read aloud, forward, select multiple messages or delete. Press **Shift+F10** to open the menu, use the arrow keys to navigate and press **Esc** to close it. Double-click to reply directly.
 * **⋯ → Copy** copies the entire message, including line breaks. For voice messages, it copies the transcript if available, even when collapsed. For media, it copies the caption or link. **Copied** briefly confirms success.
@@ -127,13 +128,18 @@ Use **Search all messengers** to find messages across chats. **Search chats** fi
 - **Chat filters.** Use **All**, **Unread**, **Groups** or **Pinned**, and narrow the results by chat name. **Pinned** shows pinned Telegram and WhatsApp chats when the service supplies pin status.
 - **Emoji.** Use the smiley next to the text field, choose a category or open your recently used emojis. Selecting an emoji inserts it where you are typing.
 - **Mentions.** In a supported group chat, type `@` at the start of the field or after a space, then type part of a name. Select a suggestion by tapping or with the arrow keys and Enter or Tab. Suggestions depend on which participants the linked account can see. The card highlights mentioned names and messages that mention you. An `@` appears next to the chat in the list.
-- **Location.** Received locations appear as a card with coordinates and any available name, Home Assistant zone or address. Selecting the card opens OpenStreetMap in a new tab. To send a location as an administrator in Telegram, WhatsApp or an unencrypted Matrix chat, open the paperclip menu. Choose **Send my location**, confirm and allow location access in the browser, or select a Home Assistant zone. This sends a single location.
+- **Location.** Received locations appear as a card with coordinates and any available name, Home Assistant zone or address. Selecting the card opens OpenStreetMap in a new tab. To send a location as an administrator in Telegram, WhatsApp or an unencrypted Matrix chat, tap the plus. Choose **Location**, confirm and allow location access in the browser, or select a Home Assistant zone. This sends a single location.
 
 ## Message actions
 
 Long-press a message or open its menu with a right-click or **Shift+F10**. Available actions depend on the service, conversation and message. Select a reaction below a message to see its details when the service provides them.
 
-Tap the chat name to open **Chat info**. Depending on your permissions, you can manage members and edit the group description there. Find **New group** in the chat list. Use the attachment menu to share phone book contacts, send stickers or GIFs and create polls. Tap an answer in the chat to vote.
+- **Other emoji.** In WhatsApp, Signal, Matrix and Discord, the plus next to the reactions opens a larger selection. If your emoji is missing, enter it in the search field with your keyboard. Telegram only allows certain emoji, so the plus is missing there.
+- **Info.** Shows when a message was sent, received or edited, and whether your own message was reported as read. **Not reported yet** does not mean it is unread: the other person may have turned off read receipts.
+- **Forward.** Photos and links have their own button for this.
+- **Long messages** are collapsed. **Read more** shows the whole text.
+
+Tap the chat name to open **Chat info**. Depending on your permissions, you can manage members and edit the group description there. Find **New group** in the chat list. Use the plus next to the message field to share phone book contacts, send stickers or GIFs and create polls. Tap an answer in the chat to vote.
 
 **Select multiple messages.** As a Home Assistant admin, choose **Select messages** from the message menu. Tap other messages or focus a message and press Space. You can select up to 50 messages in one chat. Choose **Cancel** or press **Esc** to exit selection mode.
 
@@ -146,7 +152,7 @@ The card shows how many messages were deleted or forwarded. If the action failed
 
 **Disappearing messages.** Tap **Message timer** in **Chat info** and choose 24 hours, 7 days or 90 days. The timer applies to new messages and to everyone in the chat. For Signal, you can only turn it off in the Signal app.
 
-**View once.** Tap the paperclip and choose **Photo or video to view once**. If you have already picked a photo, tap **View once** next to the file name before sending. Open view-once photos you receive on your phone. The card only shows a note.
+**View once.** Tap the plus and choose **View once**. If you have already picked a photo, tap **View once** next to the file name before sending. Open view-once photos you receive on your phone. The card only shows a note.
 
 **Status and stories.** The circle button above the chat list shows status updates from the last 24 hours without sending a read receipt. Use **New status** to publish a photo or, for WhatsApp, plain text. Your contacts on the selected service can see it. Delete your own status with the bin button. Channels you follow in the app are listed under **Channels**.
 

@@ -290,7 +290,8 @@ class DiscordModule(MessengerModule):
     name = "Discord"
     # Discord sends the card's recordings as audio attachments.
     capabilities = frozenset(
-        {"contact_send", "delete_for_all", "edit", "forward", "media_send", "mentions",
+        {"any_reaction", "contact_send",
+         "delete_for_all", "edit", "forward", "media_send", "mentions",
          "presence", "reactions", "typing", "voice_send"}
     )
 
