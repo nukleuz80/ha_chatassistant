@@ -785,6 +785,6 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Babyphone** | Laufendes Babyphone als Kachel auf der Startseite, ein Tipp öffnet Bild und Ton (Jan 27.12., #704) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.17` |
 | **P2 – Babyphone** | Gemerkte Geräte zeigen beim Schlafen ihren Namen statt der internen Kennung (Jan 27.12.) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.17` |
 | **P2 – Babyphone** | Mehrere Babyphones und Geräuschwächter gleichzeitig überwachen: gemeinsame Ansicht für bis zu vier Räume, Raumname in Push und Ansage (Jan 27.12., geplant für 1.2.0) | – | Karte + Integration | 🔵 In Arbeit |
-| **P1 – Datenschutz** | Mitschreiben in der Konferenz ab drei Personen startet je Gerät erst nach der eigenen Zustimmung (27.12., #707, auch 1.0.x) | – | Karte | 🔎 Im PR |
-| **P2 – Anrufe** | Klingelnde Karte nach kurzem Verbindungsabbruch: Hat der Anrufer inzwischen aufgelegt, klingelt sie weiter (27.12., #709, auch 1.0.x) | – | Karte + Integration | 🔎 Im PR |
+| **P1 – Datenschutz** | Mitschreiben in der Konferenz ab drei Personen startet je Gerät erst nach der eigenen Zustimmung (27.12., #707, auch 1.0.x) | – | Karte | ✅ Erledigt `v1.1.0-rc.18` |
+| **P2 – Anrufe** | Klingelnde Karte nach kurzem Verbindungsabbruch: Hat der Anrufer inzwischen aufgelegt, klingelt sie weiter (27.12., #709, auch 1.0.x) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.18` |
 | **P2 – Babyphone** | Raumklima: in der Auswahl den aktuellen Wert zeigen und Sensoren ohne Wert kennzeichnen, damit man keinen toten Sensor wählt (27.12.) | – | Karte | 💡 Idee |

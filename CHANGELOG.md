@@ -5,6 +5,18 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.18] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🐛 Fixed
+- **Writing along in conferences:** With three or more people in a call, each device now starts only after the person there has agreed. Before, the consent of one person could also start the device of another.
+- **Hanging up while connecting:** If you hang up while the browser still asks for camera and microphone, no call is placed any more and the camera switches off again.
+- **Declined calls:** A late refusal no longer ends the next call.
+- **Ringing after a connection loss:** If the caller has hung up meanwhile, your device stops ringing as soon as it is connected again.
+
+---
+
 ## [1.1.0-rc.17] - 2026-12-27
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
@@ -43,6 +55,19 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 - **Room chat:** A photo or voice message that could not be sent is now marked as failed.
 - **Phone book:** Numbers written as "+49 (0)30 …" are recognised, so the name also appears for these calls.
 - **Outdated page notice:** It now compares pre-release versions correctly and shows the reload button again.
+
+---
+
+## [1.0.5] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🔧 Fixed
+- **Writing along in conferences:** With three or more people in a call, each device now starts only after the person there has agreed. Before, the consent of one person could also start the device of another.
+- **Hanging up while connecting:** If you hang up while the browser still asks for camera and microphone, no call is placed any more and the camera switches off again.
+- **Declined calls:** A late refusal no longer ends the next call.
+- **Ringing after a connection loss:** If the caller has hung up meanwhile, your device stops ringing as soon as it is connected again.
+- **Baby monitor:** Remembered devices now show their name while they sleep, not an internal ID.
 
 ---
 
