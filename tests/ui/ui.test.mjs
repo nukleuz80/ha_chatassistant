@@ -4382,22 +4382,24 @@ test('Mitlesen: kurzes Halten unterbricht die Festnetzansage', async (t) => {
   assert.deepEqual(await page.$eval(card, (el) => [window.held, window.resumed, el._phoneTranscriber.active]), [true, true, false]);
 });
 
-async function openPhoneCaptions(t) {
+async function openPhoneCaptions(t, available = true) {
   const context = await browser.createBrowserContext();
   t.after(() => context.close());
   const page = await context.newPage();
   await openMock(page, 'light', viewports.mobile);
   await enableMockCaptions(page);
-  await page.$eval(card, async (el) => {
+  await page.$eval(card, async (el, available) => {
     const { engine } = el._rt;
     const call = { state: 'active', direction: 'in', answered: Date.now() };
-    engine._phone = { call, config: {}, audioStreams: () => ({}) };
+    const remote = new AudioContext().createMediaStreamDestination().stream;
+    engine._phone = { call, config: {}, audioStreams: () => ({ remote }) };
     engine._onPhoneCall(call);
     const tx = engine._phoneTranscriber;
     tx.info = async () => ({ available: true });
+    tx._remote._loadInfo = async () => ({ available });
     await tx.start(call, engine._phone, { captionsOnly: true });
-    await tx._remote.start(null, false, { speaker: 'Gegenstelle', hideOutput: true, requireHa: true });
-  });
+  }, available);
+  await page.waitForFunction((host) => document.querySelector(host)._phoneTranscriber._remote.status !== 'idle', {}, card);
   return page;
 }
 
@@ -4416,8 +4418,33 @@ test('Mitlesen: Festnetztext hinterlässt nach dem Auflegen keinen Verlauf', asy
   assert.deepEqual(result, [1, 0, [], []]);
 });
 
-test('Mitlesen: Ausfall der Festnetz-Spracherkennung ist sichtbar', async (t) => {
+test('Mitlesen: offene Sätze beim Auflegen bleiben aus dem nächsten Telefonat heraus', async (t) => {
   const page = await openPhoneCaptions(t);
+  const result = await page.$eval(card, async (el) => {
+    const { engine } = el._rt;
+    const tx = engine._phoneTranscriber;
+    const remote = tx._remote;
+    const segment = () => {
+      const item = new window.ChatAssistantStt.CaSttSegment(remote, ++remote._seq);
+      remote._segments.add(item);
+      return item;
+    };
+    const pending = segment();
+    const ended = engine._phone.call;
+    engine._phone.call = null;
+    engine._onPhoneCall(null, ended);
+    engine._phone.call = { ...ended };
+    engine._onPhoneCall(engine._phone.call);
+    await tx.start(engine._phone.call, engine._phone, { captionsOnly: true });
+    pending._onEvent({ type: 'result', text: 'Alt' });
+    segment()._onEvent({ type: 'result', text: 'Neu' });
+    return tx.recent(4).map((line) => line.text);
+  });
+  assert.deepEqual(result, ['Neu']);
+});
+
+test('Mitlesen: Ausfall der Festnetz-Spracherkennung ist sichtbar', async (t) => {
+  const page = await openPhoneCaptions(t, false);
   assert.match(await page.$eval(inCard('#phCaptions'), (el) => el.textContent), /Untertitel nicht verfügbar/);
 });
 

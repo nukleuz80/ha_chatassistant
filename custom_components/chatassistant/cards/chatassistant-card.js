@@ -5142,7 +5142,9 @@ class CaSttSegment {
         language ? { type: 'chatassistant/stt/stream', language } : { type: 'chatassistant/stt/stream' },
         { resubscribe: false }
       );
+      if (this.done) this._close();
     } catch (err) {
+      if (this.done) return;
       this.done = true;
       this.engine._segmentFailed(this, (err && err.code) || 'open_failed');
     }
@@ -5332,6 +5334,7 @@ class TranscriptionEngine {
     for (const seg of this._segments) seg.abort();
     this._segments.clear();
     this._results.clear();
+    this._nextOut = this._seq + 1;
     this._current = null;
     if (this._ctx) {
       try { this._ctx.close(); } catch (err) { /* already closed */ }
