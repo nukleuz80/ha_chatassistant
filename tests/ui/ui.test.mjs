@@ -5373,3 +5373,40 @@ test('Babyphone auf dem Handy: ohne Ton vom Mikrofon heilt es selbst, warnt ehrl
     .find(el => el.shadowRoot?.querySelector('dialog.baby-sender')).shadowRoot.querySelector('[data-audio]').textContent));
   await page.$eval(card, el => el._babyphoneController().close());
 });
+
+test('Startseite zeigt laufende Babyphones als Kachel und öffnet sie mit einem Tipp', async (t) => {
+  for (const theme of themes) {
+    for (const [view, viewport] of Object.entries(viewports)) {
+      const context = await browser.createBrowserContext();
+      t.after(() => context.close());
+      const page = await context.newPage();
+      await openMock(page, theme, viewport, 'startseite');
+      const event = (action) => page.$eval(card, (el, action) => el._babyphoneController()
+        .event({ action, source: 'ui_demo_workshop', token: 'demo' }), action);
+      const tile = inCard('[data-baby-live="ui_demo_workshop"]');
+      assert.equal(await page.$(tile), null);
+      await event('online');
+      await page.waitForSelector(tile, { visible: true });
+      const read = () => page.$eval(tile, (el) => {
+        const box = el.getBoundingClientRect(), outer = el.parentElement.getBoundingClientRect();
+        return { text: el.textContent.replace(/\s+/g, ' ').trim(), live: el.classList.contains('live'),
+          height: box.height, wide: box.width >= outer.width - 40, inside: box.right <= innerWidth };
+      });
+      let state = await read();
+      assert.match(state.text, /^Babyphone läuft · .+ Tippen zum Ansehen und Hören$/);
+      assert.ok(state.live && state.wide && state.inside && state.height >= 44, JSON.stringify(state));
+      assert.match(await page.$eval(inCard(`.ca-row:has(${peerActions})`), el => el.textContent), /· Babyphone läuft/);
+      if (process.env.CA_UI_TILE_DIR) await page.screenshot({ path: join(process.env.CA_UI_TILE_DIR, `${view}-${theme}.png`) });
+      await event('offline');
+      state = await read();
+      assert.match(state.text, /Verbindung unterbrochen$/);
+      assert.equal(state.live, false);
+      await event('online');
+      await page.$eval(card, (el) => { el._babyphoneController().watch = (...args) => { window.uiWatched = args; }; });
+      await page.click(tile);
+      assert.deepEqual(await page.evaluate(() => window.uiWatched), ['ui_demo_workshop', 'demo']);
+      await event('stop');
+      assert.equal(await page.$(tile), null);
+    }
+  }
+});

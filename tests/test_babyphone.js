@@ -3707,6 +3707,39 @@ test('the start tile appears only with a remembered start and counts each receiv
   assert.equal(tile._babyStartTileHtml(), '');
 });
 
+test('the start page follows running baby monitors and opens them with one tap', async () => {
+  const { CaBabyphone } = load();
+  let renders = 0;
+  const monitor = new CaBabyphone({ _stationId: 'mum', _stations: [], _rt: { broadcastUi: () => { renders++; } } });
+  const answers = [];
+  monitor.send = () => new Promise(resolve => answers.push(resolve));
+  const shown = () => [...monitor.live].map(([id, { token, offline }]) => `${id}:${token}${offline ? ':offline' : ''}`).join();
+  const first = monitor.refreshLive();
+  // A monitor starts while the older list is still on its way.
+  await monitor.event({ action: 'online', source: 'dog', token: 'two' });
+  answers[0]({ baby: 'one' });
+  await new Promise(setImmediate);
+  answers[1]({ baby: 'one', dog: 'two' });
+  await first;
+  assert.equal(shown(), 'baby:one,dog:two');
+  await monitor.event({ action: 'offline', source: 'dog', token: 'two' });
+  assert.equal(shown(), 'baby:one,dog:two:offline');
+  const before = renders;
+  await monitor.event({ action: 'online', source: 'baby', token: 'one' });
+  await monitor.event({ action: 'stop', source: 'baby', token: 'old' });
+  await monitor.event({ action: 'online', source: 'mum', token: 'own' });
+  assert.equal(shown(), 'baby:one,dog:two:offline');
+  assert.equal(renders, before);
+  await monitor.event({ action: 'online', source: 'dog', token: 'two' });
+  await monitor.event({ action: 'stop', source: 'baby', token: 'one' });
+  assert.equal(shown(), 'dog:two');
+  const opened = [];
+  monitor.watch = (...args) => opened.push(args.join());
+  await monitor.watchLive('dog');
+  await monitor.watchLive('gone');
+  assert.deepEqual(opened, ['dog:two'.replace(':', ',')]);
+});
+
 function talkSetup({ capture, replies = {} } = {}) {
   const log = [];
   const button = { dataset: {}, querySelector: () => (button.label ??= {}), setPointerCapture() {} };
