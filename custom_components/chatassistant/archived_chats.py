@@ -102,6 +102,12 @@ class ArchivedChats:
         if self._users.pop(user_id, None) is not None:
             self._save()
 
+    @callback
+    def keep_users(self, user_ids: set[str]) -> None:
+        """Forget all users that are not in user_ids."""
+        for user_id in self._users.keys() - user_ids:
+            self.remove_user(user_id)
+
     def _notify(self, user_id: str, module: str, chat_id: str, archived: bool) -> None:
         """Tell the user's open cards and the unread counters."""
         async_dispatcher_send(
@@ -118,10 +124,17 @@ class ArchivedChats:
 
 
 async def async_setup_archived_chats(
-    hass: HomeAssistant, entry: ConfigEntry, store: ArchivedChats
-) -> None:
-    """Load the archived chats and forget those of removed users."""
+    hass: HomeAssistant, entry: ConfigEntry
+) -> ArchivedChats:
+    """Return the loaded archived chats without those of removed users.
+
+    Runs before the runtime data exists: a change that arrives while the
+    entry is loading must not replace the saved chats.
+    """
+    store = ArchivedChats(hass)
     await store.async_load()
+    # A user may have been removed while the entry was not loaded
+    store.keep_users({user.id for user in await hass.auth.async_get_users()})
     entry.async_on_unload(store.async_flush)
 
     @callback
@@ -129,3 +142,4 @@ async def async_setup_archived_chats(
         store.remove_user(str(event.data.get("user_id") or ""))
 
     entry.async_on_unload(hass.bus.async_listen("user_removed", user_removed))
+    return store

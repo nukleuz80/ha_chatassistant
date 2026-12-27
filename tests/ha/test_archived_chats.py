@@ -1,8 +1,9 @@
 """Archived messenger chats: per user, kept over restarts, only in ChatAssistant."""
 from __future__ import annotations
 
+import asyncio
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from pytest_homeassistant_custom_component.common import MockUser
 from test_live_privacy_v3 import _setup
@@ -18,7 +19,7 @@ from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import MessengerError
 from custom_components.chatassistant.runtime_data import require_runtime_data
 from custom_components.chatassistant.websocket_messenger import ws_archived_chats_set
-from homeassistant.auth.const import GROUP_ID_ADMIN
+from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_READ_ONLY
 from homeassistant.core import HomeAssistant
 
 SET = "chatassistant/messenger/archived_chats/set"
@@ -41,9 +42,9 @@ def _store(hass: HomeAssistant) -> ArchivedChats:
     return store
 
 
-async def _archived(card: Card) -> dict[str, bool]:
-    result = (await card.cmd(CHATS))["result"]["chats"]
-    return {str(chat["id"]): chat["archived"] for chat in result}
+async def _archived(card: Card) -> list[tuple[str, str]]:
+    result = (await card.cmd(CHATS))["result"]
+    return [(chat["module"], chat["id"]) for chat in result["archived"]]
 
 
 async def test_archive_is_personal_and_live(
@@ -69,15 +70,15 @@ async def test_archive_is_personal_and_live(
         {"type": "chat_archived", "module": "fake", "chat_id": "7", "archived": True}
     ]
     assert not other.events
-    assert await _archived(phone) == {"a": False, "7": True}
-    assert await _archived(other) == {"a": False, "7": False}
+    assert await _archived(phone) == [("fake", "7")]
+    assert await _archived(other) == []
     assert not module.async_send_text.called
 
     await phone.cmd(SET, module="fake", chat_id="7", archived=False)
     await phone.cmd(SET, module="fake", chat_id="7", archived=False)
     await tablet.drain()
     assert [event["archived"] for event in tablet.events] == [True, False]
-    assert await _archived(phone) == {"a": False, "7": False}
+    assert await _archived(phone) == []
 
 
 async def test_unread_total_leaves_out_archived_chats(
@@ -109,9 +110,11 @@ async def test_old_chat_stays_in_the_archive(
     chats = (await card.cmd(CHATS))["result"]["chats"]
     assert [chat["id"] for chat in chats] == ["a", 7, "old"]
     assert chats[-1]["name"] == "Choir" and chats[-1]["kind"] == "group"
-    assert chats[-1]["archived"] is True and chats[-1]["unread"] == 0
+    assert chats[-1]["unread"] == 0
     module.async_list_chats.side_effect = MessengerError("offline")
     assert (await card.cmd(CHATS))["result"]["chats"] == []
+    # The card still knows them when a new message arrives before the list is back
+    assert await _archived(card) == [("fake", "old"), ("gone", "x")]
 
 
 async def test_kept_over_reload_and_removed_with_the_user(
@@ -120,18 +123,67 @@ async def test_kept_over_reload_and_removed_with_the_user(
     """A change right before a reload is saved; a deleted user leaves nothing."""
     entry = await _setup(hass)
     first = _store(hass)
-    first.archive("user-1", "signal", "u:1", "Alex")
-    first.archive("user-2", "signal", "u:2")
-    assert await hass.config_entries.async_reload(entry.entry_id)
+    user_1, user_2, user_3 = [
+        (await hass.auth.async_create_user(f"Test {number}")).id for number in range(3)
+    ]
+    first.archive(user_1, "signal", "u:1", "Alex")
+    first.archive(user_2, "signal", "u:2")
+    first.archive(user_3, "signal", "u:3")
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    # Deleted while nobody listens
+    third = await hass.auth.async_get_user(user_3)
+    assert third is not None
+    await hass.auth.async_remove_user(third)
+    assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     store = _store(hass)
     assert store is not first
-    assert store.is_archived("user-1", "signal", "u:1")
-    hass.bus.async_fire("user_removed", {"user_id": "user-1"})
+    assert store.is_archived(user_1, "signal", "u:1")
+    assert not store.is_archived(user_3, "signal", "u:3")
+    hass.bus.async_fire("user_removed", {"user_id": user_1})
     hass.bus.async_fire("user_removed", {"user_id": "unknown"})
     await hass.async_block_till_done()
     await store.async_flush()
-    assert list(hass_storage[ARCHIVED_CHATS_STORE_KEY]["data"]["users"]) == ["user-2"]
+    assert list(hass_storage[ARCHIVED_CHATS_STORE_KEY]["data"]["users"]) == [user_2]
+
+
+async def test_change_while_loading_keeps_the_saved_chats(
+    hass: HomeAssistant, hass_ws_client: Any, hass_admin_user: MockUser
+) -> None:
+    """Until the saved chats are there, a change is refused instead of replacing them."""
+    entry = await _setup(hass)
+    _store(hass).archive(hass_admin_user.id, "signal", "u:1", "Alex")
+    card = Card(await hass_ws_client(), "card")
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    loading, proceed = asyncio.Event(), asyncio.Event()
+    load = ArchivedChats.async_load
+
+    async def slow_load(self: ArchivedChats) -> None:
+        loading.set()
+        await proceed.wait()
+        await load(self)
+
+    with patch.object(ArchivedChats, "async_load", slow_load):
+        setup = hass.async_create_task(hass.config_entries.async_setup(entry.entry_id))
+        await loading.wait()
+        answer = await card.cmd(SET, module="signal", chat_id="u:2", archived=True)
+        proceed.set()
+        assert await setup
+    assert answer["error"]["code"] == "not_loaded"
+    assert _store(hass).is_archived(hass_admin_user.id, "signal", "u:1")
+
+
+async def test_no_change_after_losing_admin_rights(
+    hass: HomeAssistant, hass_ws_client: Any, hass_admin_user: MockUser
+) -> None:
+    """An open connection cannot archive any more."""
+    await _setup(hass)
+    card = Card(await hass_ws_client(), "card")
+    assert (await card.cmd(SET, module="signal", chat_id="1", archived=True))["success"]
+    await hass.auth.async_update_user(hass_admin_user, group_ids=[GROUP_ID_READ_ONLY])
+    answer = await card.cmd(SET, module="signal", chat_id="2", archived=True)
+    assert answer["error"]["code"] == "unauthorized"
+    assert not _store(hass).is_archived(hass_admin_user.id, "signal", "2")
 
 
 async def test_limit_and_damaged_storage(

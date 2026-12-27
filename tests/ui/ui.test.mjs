@@ -3803,7 +3803,7 @@ test('Archivierte Chats stehen hinter einer eigenen Zeile und kommen wieder zurÃ
       { module: 'signal', id: 'b', name: 'Bo', unread: 3, last_text: 'Bis morgen' },
       { module: 'signal', id: 'c', name: 'Chor', unread: 0, kind: 'group' },
     ];
-    const test = window.archiveTest = { sent: [], totals: [], fail: false, rows };
+    const test = window.archiveTest = { sent: [], totals: [], fail: false, archived: [] };
     element.onUnreadChange = (total) => test.totals.push(total);
     element.hass = {
       language: 'de',
@@ -3813,13 +3813,16 @@ test('Archivierte Chats stehen hinter einer eigenen Zeile und kommen wieder zurÃ
       }),
       async callWS(message) {
         if (message.type === 'chatassistant/messenger/modules') return [{ key: 'signal', name: 'Signal', status: 'connected' }];
-        if (message.type === 'chatassistant/messenger/chats') return { chats: structuredClone(rows) };
+        if (message.type === 'chatassistant/messenger/chats') {
+          return test.broken ? { chats: [], errors: { signal: 'offline' }, archived: test.archived }
+            : { chats: structuredClone(rows), archived: test.archived };
+        }
         if (message.type === 'chatassistant/messenger/messages') return { messages: [] };
         if (message.type === 'chatassistant/messenger/chat_info') return { name: 'Bo', kind: 'direct', counts: {} };
         if (message.type === 'chatassistant/messenger/archived_chats/set') {
           if (test.fail) throw new Error('offline');
           test.sent.push(message);
-          rows.find((chat) => chat.id === message.chat_id).archived = message.archived;
+          test.archived = message.archived ? [{ module: message.module, id: message.chat_id }] : [];
         }
         return {};
       },
@@ -3866,6 +3869,22 @@ test('Archivierte Chats stehen hinter einer eigenen Zeile und kommen wieder zurÃ
   assert.equal(await page.evaluate(() => window.archiveTest.totals.at(-1)), 2);
   assert.ok(await page.$eval(inside('.archived-row'), (el) => el.getBoundingClientRect().height) >= 44);
   if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/archiv-zeile.png` });
+
+  // Auch wenn die Chatliste des Messengers gerade fehlt
+  await page.evaluate(async () => {
+    const element = document.querySelector('main > chatassistant-messenger');
+    window.archiveTest.broken = true;
+    await element._loadChats();
+    window.archiveTest.emit({ type: 'message', module: 'signal', message: { id: 'n2', module: 'signal', chat_id: 'b', text: 'Neu' } });
+  });
+  assert.deepEqual(await names(), []);
+  assert.match(await row(), /^Archiviert \(1\) 1/);
+  assert.equal(await page.evaluate(() => window.archiveTest.totals.at(-1)), 0);
+  assert.equal(await page.evaluate(() => document.querySelector('main > chatassistant-messenger')._unreadToRead().length), 0);
+  await page.evaluate(async () => {
+    window.archiveTest.broken = false;
+    await document.querySelector('main > chatassistant-messenger')._loadChats();
+  });
 
   // Die Namenssuche findet ihn, die Filter zeigen ihn nicht
   const search = inside('.chat-filter-input');

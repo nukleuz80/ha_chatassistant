@@ -30,7 +30,7 @@ from . import (
     websocket_translation,
     websocket_xplora,
 )
-from .archived_chats import ArchivedChats, async_setup_archived_chats
+from .archived_chats import async_setup_archived_chats
 from .const import (
     CALL_TRANSCRIPTION_AUTO,
     CARD_URL_BASE,
@@ -177,6 +177,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     await manager.access.async_update(
         {**entry.data, **entry.options}.get(CONF_USER_AREAS)
     )
+    archived_chats = await async_setup_archived_chats(hass, entry)
     entry.runtime_data = ChatAssistantRuntimeData(
         session_manager=manager,
         stt_bridge=hass.data[DOMAIN]["stt_bridge"],
@@ -184,7 +185,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         scheduled=hass.data[DOMAIN]["scheduled"],
         transcriber=transcriber,
         card_url=hass.data[DOMAIN].get("card_url", ""),
-        archived_chats=(archived_chats := ArchivedChats(hass)),
+        archived_chats=archived_chats,
     )
     options = {**entry.data, **entry.options}
     if CONF_DOORBELL_PROFILES not in options:
@@ -221,7 +222,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
                 or 0
             ),
         )
-        await async_setup_archived_chats(hass, entry, archived_chats)
         await manager.async_setup_friends()
         alerts = entry.options.get("family_alerts", {})
         if alerts.get("send") or alerts.get("receive"):

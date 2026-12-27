@@ -29160,6 +29160,8 @@ class ChatAssistantMessenger extends HTMLElement {
     this._emojiCat = 'smileys';
     this._chatFilter = this._loadChatFilter();
     this._showArchived = false;
+    // Eigene Liste: Bleibt richtig, auch wenn ein Chat gerade nicht geladen ist
+    this._archivedChats = new Set();
     this._starredList = { items: [], total: 0, has_more: false, loading: false, loaded: false };
     this._scheduled = [];
     this._schedOpen = false;
@@ -29352,11 +29354,11 @@ class ChatAssistantMessenger extends HTMLElement {
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/chats', limit: 80 });
       this._chats = res.chats || [];
       this._errors = res.errors || {};
+      if (res.archived) this._archivedChats = new Set(res.archived.map((c) => this._archivedKey(c.module, c.id)));
       for (const chat of this._chats) {
         this._setTyping(chat.module, chat.id, chat.typing_remaining_ms);
         if (this._isOpen(chat.module, chat.id)) {
           this._open.presence = chat.presence;
-          this._open.archived = chat.archived;
           if (chat.upload_max_bytes && chat.upload_max_bytes !== this._open.upload_max_bytes) {
             this._open.upload_max_bytes = chat.upload_max_bytes;
             if (this._attach) this._setAttach(this._attach);
@@ -29375,7 +29377,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const byModule = {};
     let total = 0;
     for (const c of this._chats) {
-      const n = c.muted || c.archived ? 0 : (c.unread || 0);
+      const n = c.muted || this._isArchived(c) ? 0 : (c.unread || 0);
       byModule[c.module] = (byModule[c.module] || 0) + n;
       total += n;
     }
@@ -29707,7 +29709,7 @@ class ChatAssistantMessenger extends HTMLElement {
   _unreadToRead() {
     const mine = this._only ? this._chats.filter((c) => c.module === this._only) : this._chats;
     const skipMuted = !this._readInfo || this._readInfo.skip_muted !== false;
-    return mine.filter((c) => c.unread > 0 && !c.archived && !(skipMuted && c.muted) && !String(c.id || '').startsWith('import_'));
+    return mine.filter((c) => c.unread > 0 && !this._isArchived(c) && !(skipMuted && c.muted) && !String(c.id || '').startsWith('import_'));
   }
 
   async _readUnread(chats) {
@@ -31801,7 +31803,7 @@ class ChatAssistantMessenger extends HTMLElement {
             ? action('chat-auto', info.auto ? caT('Automatisch übersetzen: an') : caT('Automatisch übersetzen: aus')) : ''}
           ${imported ? '' : action('mute', (chat.muted || data?.muted) ? caT('Stummschaltung aufheben') : caT('Chat stummschalten'))}
           ${imported || this._hass?.user?.is_admin !== true ? ''
-            : action('archive-chat', chat.archived ? caT('Aus Archiv holen') : caT('Archivieren'))}
+            : action('archive-chat', this._isArchived(chat) ? caT('Aus Archiv holen') : caT('Archivieren'))}
           ${data?.chat_timer_options?.length ? action('chat-timer', data.chat_timer == null
             ? caT('Ablaufzeit einstellen') : caT('Ablaufzeit: {0}', this._timerLabel(data.chat_timer))) : ''}
           ${(chat.pinned || data?.pinned) ? `<span class="g-pin"><ha-icon class="ca-i" icon="mdi:pin" aria-hidden="true"></ha-icon> ${caT('Angeheftet')}</span>` : ''}
@@ -34265,7 +34267,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const list = root.querySelector('.chat-list');
     root.querySelector('.read-unread').hidden = !this._unreadToRead().length;
     const mine = this._only ? this._chats.filter((c) => c.module === this._only) : this._chats;
-    const archived = mine.filter((c) => c.archived);
+    const archived = mine.filter((c) => this._isArchived(c));
     if (!archived.length) this._showArchived = false;
     // A name search looks through all chats, so the line would only repeat hits
     this._renderArchivedRow(archived, !this._showArchived && (this._chatFilter === 'starred' || !!this._filter.trim()));
@@ -34278,7 +34280,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const copyBox = root.querySelector('.starred-copy');
     if (copyBox) copyBox.hidden = true;
     const chats = this._showArchived ? caFilterChats(archived, 'all', this._filter)
-      : caFilterChats(this._filter.trim() ? mine : mine.filter((c) => !c.archived), this._chatFilter, this._filter);
+      : caFilterChats(this._filter.trim() ? mine : mine.filter((c) => !this._isArchived(c)), this._chatFilter, this._filter);
     if (!chats.length) {
       list.innerHTML = this._shownModules().some((m) => m.status === 'connected')
         ? `<div class="hint">${this._filter || this._chatFilter !== 'all' ? caT('Kein Chat gefunden.') : archived.length ? caT('Alle Chats sind archiviert.') : caT('Noch keine Chats.')}</div>`
@@ -34305,7 +34307,7 @@ class ChatAssistantMessenger extends HTMLElement {
           ${this._chatAvatar(c, true)}
           <div class="chat-main" role="button" tabindex="0">
             <div class="row">
-              <span class="name">${c.pinned ? '<ha-icon class="ca-i" icon="mdi:pin"></ha-icon> ' : ''}${caEscape(c.name || caT('Unbekannt'))}${c.muted ? ' <ha-icon class="ca-i" icon="mdi:bell-off-outline"></ha-icon>' : ''}${c.archived && !this._showArchived ? ` <ha-icon class="ca-i" icon="mdi:archive-outline" title="${caT('Archiviert')}"></ha-icon>` : ''}</span>
+              <span class="name">${c.pinned ? '<ha-icon class="ca-i" icon="mdi:pin"></ha-icon> ' : ''}${caEscape(c.name || caT('Unbekannt'))}${c.muted ? ' <ha-icon class="ca-i" icon="mdi:bell-off-outline"></ha-icon>' : ''}${!this._showArchived && this._isArchived(c) ? ` <ha-icon class="ca-i" icon="mdi:archive-outline" title="${caT('Archiviert')}"></ha-icon>` : ''}</span>
               <span class="time ${unread && !c.muted ? 'unread' : ''}">${caEscape(caMsgTime(c.last_ts, true))}</span>
             </div>
             <div class="row">
@@ -34624,11 +34626,19 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
+  _archivedKey(module, id) {
+    return `${module}:${id}`;
+  }
+
+  _isArchived(chat) {
+    return this._archivedChats.has(this._archivedKey(chat.module, chat.id));
+  }
+
   async _toggleArchiveChat(button) {
     const info = this._chatInfo;
     const chat = info?.chat;
     if (!chat || !this._hass || info.busy) return;
-    const archived = !chat.archived;
+    const archived = !this._isArchived(chat);
     info.busy = true;
     try {
       const ok = !archived || await caDialog(this.shadowRoot, {
@@ -34641,7 +34651,6 @@ class ChatAssistantMessenger extends HTMLElement {
         type: 'chatassistant/messenger/archived_chats/set', module: chat.module, chat_id: String(chat.id), archived,
         name: String(chat.name || '').slice(0, 200), kind: chat.kind || 'user',
       });
-      chat.archived = archived;
       this._applyArchived(chat.module, chat.id, archived);
       this._toast(archived ? caT('Chat archiviert.') : caT('Chat ist wieder in der Liste.'), true);
     } catch (_err) {
@@ -34657,10 +34666,10 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _applyArchived(module, id, archived) {
-    const listed = this._findChat(module, id);
-    if (this._isOpen(module, id)) this._open.archived = archived;
-    if (listed) listed.archived = archived;
-    else if (archived) this._loadChats();
+    const key = this._archivedKey(module, id);
+    if (archived) this._archivedChats.add(key);
+    else this._archivedChats.delete(key);
+    if (archived && !this._findChat(module, id)) this._loadChats();
     this._renderList();
     this._emitUnread();
     this._renderChatInfo();

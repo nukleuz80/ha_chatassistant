@@ -506,7 +506,6 @@ async def ws_chats(
     uid = connection.user.id if connection.user is not None else None
     store = runtime_data.archived_chats if runtime_data is not None else None
     archived = store.list_for(uid) if store is not None and uid is not None else []
-    archived_keys = {(chat["module"], chat["id"]) for chat in archived}
     listed = {(str(c["module"]), str(c["id"])) for c in chats}
     loaded = {module.key for module in modules} - errors.keys()
     # An old chat may be missing in the newest ones but stays in the user's archive
@@ -518,7 +517,6 @@ async def ws_chats(
     enriched: list[dict[str, Any]] = []
     for chat in pinned + rest:
         item = dict(chat)
-        item["archived"] = (str(item["module"]), str(item["id"])) in archived_keys
         ca_muted = bool(
             manager
             and manager.user_mutes.is_muted(
@@ -538,6 +536,8 @@ async def ws_chats(
         {
             "chats": enriched,
             "errors": errors,
+            # Separate from the rows: also valid for chats that are not listed now
+            "archived": [{"module": c["module"], "id": c["id"]} for c in archived],
             "capabilities": {
                 module.key: sorted(getattr(module, "capabilities", ()))
                 for module in modules
