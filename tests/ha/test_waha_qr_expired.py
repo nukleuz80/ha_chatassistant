@@ -24,6 +24,7 @@ from custom_components.chatassistant.messenger.base import (
     STATUS_STARTING,
     MessengerError,
     MessengerModule,
+    error_summary,
 )
 from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
 from custom_components.chatassistant.runtime_data import ChatAssistantRuntimeData
@@ -137,7 +138,10 @@ async def test_base_module_cannot_restart_pairing() -> None:
 
 
 async def test_restart_pairing_websocket(
-    hass: HomeAssistant, hass_ws_client: Any, hass_read_only_access_token: str
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_access_token: str,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Admins only, and only while the code is expired."""
     assert await async_setup_component(hass, "websocket_api", {})
@@ -185,9 +189,11 @@ async def test_restart_pairing_websocket(
     await admin.send_json({**request, "id": 3})
     error = (await admin.receive_json())["error"]
     assert error["code"] == "messenger_error"
-    # The gateway's answer stays in the log
+    # Neither the answer nor the log carries the gateway's text
     assert "private" not in error["message"]
     assert "new pairing" in error["message"]
+    assert "WAHA error 502" in caplog.text
+    assert "private" not in caplog.text
 
 
 def test_strings_have_the_error() -> None:
@@ -503,3 +509,95 @@ async def test_status_is_read_after_the_handshake() -> None:
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+
+
+def test_error_summary_keeps_only_the_kind() -> None:
+    """Gateway pages and connection details never leave the module."""
+    assert error_summary(MessengerError("WAHA error 502: https://x.invalid/p")) == (
+        "WAHA error 502"
+    )
+    assert error_summary(MessengerError("WAHA not reachable: host:1")) == (
+        "WAHA not reachable"
+    )
+    assert error_summary(MessengerError("WhatsApp was stopped")) == (
+        "WhatsApp was stopped"
+    )
+    assert error_summary(MessengerError()) == "MessengerError"
+
+
+async def test_gateway_error_status_has_no_gateway_text() -> None:
+    """A failed session request shows only its kind in the status event."""
+    mod, hub = _module()
+    mod._client.request = AsyncMock(
+        side_effect=MessengerError("WAHA error 502: https://x.invalid/private")
+    )
+
+    async def stop(_delay: float) -> None:
+        mod._stopping = True
+
+    with (
+        patch(
+            "custom_components.chatassistant.messenger.whatsapp_waha.async_get_clientsession"
+        ),
+        patch(
+            "custom_components.chatassistant.messenger.whatsapp_waha.asyncio.sleep",
+            stop,
+        ),
+    ):
+        await mod._run()
+    assert (mod.status, mod.error) == (STATUS_ERROR, "WAHA error 502")
+    assert "private" not in str(hub.emit.call_args_list)
+
+
+@pytest.mark.parametrize("between", ["STOPPED", "STARTING", "PASSKEY_REQUIRED"])
+async def test_code_must_be_shown_right_before_failed(between: str) -> None:
+    """Another state between the code and FAILED: not an expired code."""
+    mod, _ = _module()
+    await _event(mod, "SCAN_QR_CODE")
+    await _event(mod, between)
+    await _event(mod, "FAILED")
+    assert mod.error == "failed"
+
+
+async def test_late_account_hides_the_button() -> None:
+    """An answer that names the account turns the expired code into a failure."""
+    mod, hub = _module()
+
+    async def request(_method: str, _path: str) -> dict[str, Any]:
+        # The code runs out while the restart request is still running
+        await _event(mod, "SCAN_QR_CODE")
+        await _event(mod, "FAILED")
+        return {"status": "WORKING", "me": {"id": "1@c.us"}}
+
+    await _event(mod, "SCAN_QR_CODE")
+    await _event(mod, "FAILED")
+    mod._client.request = AsyncMock(side_effect=request)
+    await mod.async_restart_pairing()
+    assert mod._paired
+    assert (mod.status, mod.error) == (STATUS_ERROR, "failed")
+    assert hub.emit.call_args.args[0]["error"] == "failed"
+    with pytest.raises(MessengerError):
+        await mod.async_restart_pairing()
+    assert mod._client.request.await_count == 1
+
+
+async def test_button_refused_once_the_account_is_known() -> None:
+    """A linked session never offers a new pairing, whatever its error says."""
+    mod = _expired()
+    mod._paired = True
+    mod._client.request = AsyncMock()
+    with pytest.raises(MessengerError):
+        await mod.async_restart_pairing()
+    mod._client.request.assert_not_awaited()
+
+
+async def test_stopped_module_keeps_quiet_about_the_account() -> None:
+    """A late account after the stop changes nothing the card sees."""
+    mod, hub = _module()
+    await _event(mod, "SCAN_QR_CODE")
+    await _event(mod, "FAILED")
+    hub.emit.reset_mock()
+    mod._stopping = True
+    mod._note_account({"id": "1@c.us"})
+    assert mod.error == QR_EXPIRED
+    hub.emit.assert_not_called()

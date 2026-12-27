@@ -31629,6 +31629,7 @@ class ChatAssistantMessenger extends HTMLElement {
     // Drop the old code and any answer still on its way
     delete this._qr[key];
     this._qrRequest = (this._qrRequest || 0) + 1;
+    this._qrBusy = null;
     this.shadowRoot.querySelector('.status').innerHTML = this._statusHtml();
     try {
       await this._hass.callWS({ type: 'chatassistant/messenger/restart_pairing', module: key });
@@ -31642,19 +31643,26 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   async _fetchQr() {
-    // Only the newest request may show its code: an answer of an older one
-    // (before a restart) would bring back a code that no longer works.
-    this._qrRequest = (this._qrRequest || 0) + 1;
-    const request = this._qrRequest;
-    for (const m of this._modules.filter((x) => x.status === 'pairing')) {
-      try {
-        const res = await this._hass.callWS({ type: 'chatassistant/messenger/qr', module: m.key });
-        if (request !== this._qrRequest) return;
-        const mod = this._modules.find((x) => x.key === m.key);
-        if (mod?.status === 'pairing' && res && res.qr && caSafeImageSrc(res.qr)) this._qr[m.key] = res.qr;
-      } catch (err) {
-        /* next try in 15 s */
+    // One request at a time: a slow gateway must not have every answer
+    // dropped by the next tick. Only a restart makes a running answer stale,
+    // because it would bring back a code that no longer works.
+    if (this._qrBusy) return;
+    const busy = {};
+    this._qrBusy = busy;
+    const request = this._qrRequest || 0;
+    try {
+      for (const m of this._modules.filter((x) => x.status === 'pairing')) {
+        try {
+          const res = await this._hass.callWS({ type: 'chatassistant/messenger/qr', module: m.key });
+          if (request !== (this._qrRequest || 0)) return;
+          const mod = this._modules.find((x) => x.key === m.key);
+          if (mod?.status === 'pairing' && res && res.qr && caSafeImageSrc(res.qr)) this._qr[m.key] = res.qr;
+        } catch (err) {
+          /* next try in 15 s */
+        }
       }
+    } finally {
+      if (this._qrBusy === busy) this._qrBusy = null;
     }
     this.shadowRoot.querySelector('.status').innerHTML = this._statusHtml();
   }

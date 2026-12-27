@@ -66,6 +66,7 @@ from .messenger.base import (
     classify_message_kind,
     contact_card,
     deletion_id,
+    error_summary,
     group_event_dict,
     media_kind_for_mime,
     messenger_action_error,
@@ -2179,8 +2180,10 @@ async def ws_restart_pairing(
     try:
         await asyncio.wait_for(module.async_restart_pairing(), 20)
     except MessengerError as err:
-        # The gateway's answer may hold addresses: log it, show a plain text
-        _LOGGER.warning("Restarting the %s pairing failed: %s", msg["module"], err)
+        # The gateway's answer may hold addresses: log only its kind
+        _LOGGER.warning(
+            "Restarting the %s pairing failed: %s", msg["module"], error_summary(err)
+        )
         raise HomeAssistantError(
             translation_domain=DOMAIN,
             translation_key="messenger_pairing_restart_failed",

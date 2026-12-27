@@ -268,6 +268,15 @@ class MessengerError(Exception):
     """Raised when a messenger action fails."""
 
 
+def error_summary(err: Exception) -> str:
+    """Return the kind of an error without the gateway's own text.
+
+    Gateway answers and connection errors may hold addresses or keys:
+    ``"WAHA error 502: <page>"`` becomes ``"WAHA error 502"``.
+    """
+    return str(err).split(":", 1)[0].strip() or type(err).__name__
+
+
 class ChatInfoUnsupportedError(MessengerError):
     """Raised when a messenger module does not support chat_info."""
 

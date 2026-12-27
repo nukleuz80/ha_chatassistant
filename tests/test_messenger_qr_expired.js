@@ -127,3 +127,27 @@ test('a late QR answer from before a restart is dropped', async () => {
   await old;
   assert.equal(messenger._qr.whatsapp, png('NEW'));
 });
+
+test('a slow QR answer is shown although the next tick comes first', async () => {
+  const pending = [];
+  const pairing = { key: 'whatsapp', name: 'WhatsApp', status: 'pairing' };
+  const { messenger, calls } = setup({
+    modules: [pairing],
+    callWS: (msg) => new Promise((resolve) => pending.push(resolve)),
+  });
+  const png = (text) => `data:image/png;base64,${Buffer.from(text).toString('base64')}`;
+  const first = messenger._fetchQr();
+  // The 15 s timer fires while the gateway still works on the first answer
+  const tick = messenger._fetchQr();
+  await tick;
+  assert.equal(calls.length, 1);
+  pending[0]({ qr: png('CODE') });
+  await first;
+  assert.equal(messenger._qr.whatsapp, png('CODE'));
+  // Afterwards the timer asks again
+  const next = messenger._fetchQr();
+  assert.equal(calls.length, 2);
+  pending[1]({ qr: png('NEXT') });
+  await next;
+  assert.equal(messenger._qr.whatsapp, png('NEXT'));
+});

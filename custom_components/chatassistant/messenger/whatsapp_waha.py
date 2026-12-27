@@ -43,6 +43,7 @@ from .base import (
     contact_from_vcards,
     contact_vcard,
     ephemeral_dict,
+    error_summary,
     group_event_dict,
     location_dict,
     mention_entry,
@@ -411,6 +412,9 @@ class WahaWhatsAppModule(MessengerModule):
         elif status == STATUS_CONNECTED:
             self._paired = True
             self._qr_shown = False
+        elif status != STATUS_ERROR:
+            # Only a code that was still shown right before FAILED ran out
+            self._qr_shown = False
         error = None
         if status == STATUS_ERROR:
             expired = self._qr_shown or self.error == QR_EXPIRED
@@ -434,13 +438,21 @@ class WahaWhatsAppModule(MessengerModule):
                 _reactor_id(jid) for key in ("id", "lid")
                 if isinstance(jid := me.get(key), str) and jid
             }
+            if self.error == QR_EXPIRED and not self._stopping:
+                # A linked account: the failure was not about the QR code
+                self.error = "failed"
+                self._hub.emit({"type": "status", **self.as_dict()})
 
     def _apply_info(self, info: Any, epoch: int) -> None:
-        """Take a session info unless a newer status arrived meanwhile."""
+        """Take a session info unless a newer status arrived meanwhile.
+
+        While a restart runs, its own answer decides the status.
+        """
         if not isinstance(info, dict):
             return
         self._note_account(info.get("me"))
-        if epoch == self._status_epoch and info.get("status"):
+        locked = self._restart_lock.locked()
+        if epoch == self._status_epoch and info.get("status") and not locked:
             self._set_status(info.get("status"), seen=False)
 
     async def _ensure_session(self) -> None:
@@ -458,20 +470,22 @@ class WahaWhatsAppModule(MessengerModule):
         if epoch != self._status_epoch:
             # A newer status (or the restart button) won meanwhile
             return
-        # An expired QR code waits for the button, never restarts by itself
+        # An expired QR code waits for the button, never restarts by itself,
+        # also when the code ran out while the event connection was down
+        expired = self.error == QR_EXPIRED or (self._qr_shown and not self._paired)
         if (
             status == "STOPPED"
-            or (
-                status == "FAILED"
-                and not self._restarted_failed
-                and self.error != QR_EXPIRED
-            )
+            or (status == "FAILED" and not self._restarted_failed and not expired)
         ) and not self._restart_lock.locked():
             action = "start" if status == "STOPPED" else "restart"
             self._restarted_failed = status == "FAILED"
             self._own_start = True
             async with self._restart_lock:
-                await self._client.request("POST", f"/api/sessions/{self._s}/{action}")
+                posted = await self._client.request(
+                    "POST", f"/api/sessions/{self._s}/{action}"
+                )
+                if isinstance(posted, dict):
+                    self._note_account(posted.get("me"))
                 info = await self._client.request("GET", f"/api/sessions/{self._s}")
         self._apply_info(info, epoch)
 
@@ -480,6 +494,7 @@ class WahaWhatsAppModule(MessengerModule):
         if (
             self.status != STATUS_ERROR
             or self.error != QR_EXPIRED
+            or self._paired
             or self._restart_lock.locked()
         ):
             raise MessengerError("WhatsApp is not waiting for a new QR code")
@@ -505,7 +520,8 @@ class WahaWhatsAppModule(MessengerModule):
                 raise
             finally:
                 self._restart_task = None
-            self._apply_info(info, epoch)
+        # Outside the lock, which keeps other session answers out meanwhile
+        self._apply_info(info, epoch)
 
     async def _run(self) -> None:
         backoff = 2
@@ -535,8 +551,12 @@ class WahaWhatsAppModule(MessengerModule):
                     self.error = "invalid_api_key"
                     self._hub.emit({"type": "status", **self.as_dict()})
                     break
+                if self.error == QR_EXPIRED:
+                    # The gateway outage must not turn the old code into a
+                    # reason to restart by itself once it is back
+                    self._qr_shown = True
                 self.status = STATUS_ERROR
-                self.error = str(err)
+                self.error = error_summary(err)
                 self._hub.emit({"type": "status", **self.as_dict()})
             except (aiohttp.ClientError, TimeoutError, ValueError) as err:
                 # Handshake exceptions include the socket URL with the API key.
