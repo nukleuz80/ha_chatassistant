@@ -743,3 +743,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Bug** | Room chat: mark photos and voice messages that could not be sent as failed (12/26) | – | Card | ✅ Done `v1.1.0-rc.15` |
 | **P3 – Bug** | Phone book: recognise numbers with "+49 (0)30" (12/26) | – | Integration | ✅ Done `v1.1.0-rc.15` |
 | **P3 – Chat** | Message info: show when a message was delivered, not only sent and read (12/26) | – | Card + Integration | 💡 Idea |
+| **P2 – Chat** | Polish of the messenger chats: attachment menu with round icons, message field with camera button, "Read more", any emoji as reaction, forward button, message info, bubbles with a point (Jan 12/26) | – | Card + Integration | ✅ Done `v1.1.0-rc.16` |

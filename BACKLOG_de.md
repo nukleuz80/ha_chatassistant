@@ -781,3 +781,4 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Fehler** | Raum-Chat: nicht gesendete Fotos und Sprachnachrichten als fehlgeschlagen markieren (26.12.) | – | Karte | ✅ Erledigt `v1.1.0-rc.15` |
 | **P3 – Fehler** | Telefonbuch: Nummern mit „+49 (0)30“ erkennen (26.12.) | – | Integration | ✅ Erledigt `v1.1.0-rc.15` |
 | **P3 – Chat** | Nachrichteninfo: anzeigen, wann eine Nachricht zugestellt wurde, nicht nur gesendet und gelesen (26.12.) | – | Karte + Integration | 💡 Idee |
+| **P2 – Chat** | Feinschliff der Messenger-Chats: Anhang-Menü mit runden Symbolen, Eingabeleiste mit Kamera-Knopf, „Mehr lesen“, alle Emojis als Reaktion, Weiterleiten-Knopf, Nachrichteninfo, Blasen mit Spitze (Jan 26.12.) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.16` |

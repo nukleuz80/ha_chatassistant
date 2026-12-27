@@ -5,6 +5,21 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.16] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Anhang-Menü:** Fotos, Dateien und alles Weitere wählst du jetzt über große runde Symbole. Angeboten wird nur, was der Messenger kann.
+- **Eingabeleiste:** Das Plus steht links, Emojis sind im Feld, und auf Handys und Tablets gibt es einen eigenen Kamera-Knopf. Auf schmalen Bildschirmen findest du **Später senden** und **Übersetzen** im Plus-Menü.
+- **Lange Nachrichten** sind eingeklappt und öffnen sich mit **Mehr lesen**, auch im direkten Chat.
+- **Reaktionen:** In WhatsApp, Signal, Matrix und Discord kannst du mit jedem Emoji reagieren. Telegram erlaubt nur eine feste Auswahl.
+- **Weiterleiten:** Neben Fotos und Links steht jetzt ein eigener Knopf.
+- **Info im Nachrichtenmenü:** Dort siehst du Absender, Zeitpunkt, ob die Nachricht bearbeitet wurde und ob sie gelesen ist.
+- **Sprechblasen** haben eine kleine Spitze, und **Neueste** ist ein runder Knopf.
+
+---
+
 ## [1.1.0-rc.15] - 2026-12-27
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer.
