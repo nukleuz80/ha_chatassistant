@@ -805,4 +805,5 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Fix** | WhatsApp koppeln: QR-Code bleibt leer (Jan 27.12., #725, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.21` |
 | **P1 – Fix** | Vorgeschlagene Adresse der WAHA- und Signal-App stimmt bei Installation über das Repository nicht (Jan 27.12., #724, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.21` |
 | **P2 – Fix** | WhatsApp: Knopf für einen neuen QR-Code, wenn der alte abgelaufen ist (Jan 27.12., #726, auch 1.0.x) | – | Integration, Karte | 🔎 Im PR |
-| **P2 – Design** | Einheitliche Icons für alle ChatAssistant-Apps (Jan 27.12.) | – | Apps | 🔵 In Arbeit |
+| **P2 – Design** | Einheitliche Icons für alle ChatAssistant-Apps (Jan 27.12., #727) | – | Apps | ✅ Erledigt `v1.1.0-rc.22` |
+| **P4 – Idee** | PlayStation-Party: Sprachchat aus ChatAssistant, als eigene App auf Basis von [chiaki-ng-core](https://github.com/chiaki-ng/chiaki-ng-core) (AGPL). Kann laut Quelltext Partys beitreten, Stimmen empfangen und das Mikrofon senden, ohne laufende Konsole; nicht selbst getestet. Zuerst kleiner Versuch mit Zweitkonto. Risiko: inoffizieller Zugang, Sperre möglich. Frühestens nach 1.3.0 (Jan 27.12.) | – | App, Integration | 💡 Idee |
