@@ -3732,60 +3732,6 @@ test('Xplora direct link keeps the start tab for a user without a share', async 
   }
 });
 
-for (const [module, title, photoChat, emptyChat] of [
-  ['matrix', 'Matrix', '!room:example.org', '!empty:example.org'],
-  ['whatsapp', 'WhatsApp', '15550000001@c.us', '120363000000000001@g.us'],
-]) test(`${title} shows chat photos and retains initials when an image fails`, async () => {
-  const page = await browser.newPage();
-  const messenger = (selector) => `main > chatassistant-messenger >>> ${selector}`;
-  const chat = `.chat[data-id="${photoChat}"]`;
-  try {
-    await page.setViewport(viewports.mobile);
-    await page.goto(`${origin}/matrix-avatar-test`);
-    await page.addScriptTag({ url: `${origin}/chatassistant_card/chatassistant-card.js` });
-    await page.evaluate(({ module, title, photoChat, emptyChat }) => {
-      const main = document.querySelector('main');
-      const element = document.createElement('chatassistant-messenger');
-      main.append(element);
-      element.hass = {
-        language: 'de',
-        connection: Object.assign(new EventTarget(), { subscribeMessage: async () => () => {} }),
-        async callWS(message) {
-          if (message.type === 'chatassistant/messenger/modules') {
-            return [{ key: module, name: title, status: 'connected' }];
-          }
-          if (message.type === 'chatassistant/messenger/chats') {
-            return { chats: [
-              { module, id: photoChat, name: 'Küche', avatar_id: 'avatar-0123456789abcdef01234567' },
-              { module, id: emptyChat, name: 'Ohne Bild', avatar_id: 'avatar-aaaaaaaaaaaaaaaaaaaaaaaa' },
-            ] };
-          }
-          if (message.type === 'auth/sign_path') {
-            return { path: decodeURIComponent(message.path).includes(photoChat) ? '/assets/camera-poster.png' : '/missing-avatar.png' };
-          }
-          return {};
-        },
-      };
-      element.module = module;
-    }, { module, title, photoChat, emptyChat });
-    const photo = await page.waitForSelector(messenger(`${chat} img.chat-avatar-photo`));
-    await photo.evaluate((img) => img.scrollIntoView({ block: 'center' }));
-    await page.waitForFunction((id) => {
-      const root = document.querySelector('main > chatassistant-messenger').shadowRoot;
-      return root.querySelector(`.chat[data-id="${id}"] img`)?.naturalWidth > 0;
-    }, {}, photoChat);
-    const empty = messenger(`.chat[data-id="${emptyChat}"] .avatar`);
-    const emptyRow = await page.waitForSelector(empty);
-    await emptyRow.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    await page.waitForSelector(`${empty} img`, { hidden: true });
-    assert.match(await page.$eval(empty, (el) => el.textContent), /OB/);
-    await page.click(messenger(`${chat} .chat-main`));
-    await page.waitForSelector(messenger('.chat-head img.chat-avatar-photo'), { visible: true });
-  } finally {
-    await page.close();
-  }
-});
-
 test('Profilbilder laden nur bei sichtbaren Chats, kommen nach einem Fehler wieder und folgen im Chatkopf', async (t) => {
   const page = await browser.newPage();
   t.after(() => page.close());
@@ -3864,6 +3810,60 @@ test('Profilbilder laden nur bei sichtbaren Chats, kommen nach einem Fehler wied
     await window.avatarTest.element._loadChats();
   });
   await page.waitForFunction((sel) => window.avatarTest.element.shadowRoot.querySelector(sel)?.naturalWidth > 0, {}, head);
+});
+
+for (const [module, title, photoChat, emptyChat] of [
+  ['matrix', 'Matrix', '!room:example.org', '!empty:example.org'],
+  ['whatsapp', 'WhatsApp', '15550000001@c.us', '120363000000000001@g.us'],
+]) test(`${title} shows chat photos and retains initials when an image fails`, async () => {
+  const page = await browser.newPage();
+  const messenger = (selector) => `main > chatassistant-messenger >>> ${selector}`;
+  const chat = `.chat[data-id="${photoChat}"]`;
+  try {
+    await page.setViewport(viewports.mobile);
+    await page.goto(`${origin}/matrix-avatar-test`);
+    await page.addScriptTag({ url: `${origin}/chatassistant_card/chatassistant-card.js` });
+    await page.evaluate(({ module, title, photoChat, emptyChat }) => {
+      const main = document.querySelector('main');
+      const element = document.createElement('chatassistant-messenger');
+      main.append(element);
+      element.hass = {
+        language: 'de',
+        connection: Object.assign(new EventTarget(), { subscribeMessage: async () => () => {} }),
+        async callWS(message) {
+          if (message.type === 'chatassistant/messenger/modules') {
+            return [{ key: module, name: title, status: 'connected' }];
+          }
+          if (message.type === 'chatassistant/messenger/chats') {
+            return { chats: [
+              { module, id: photoChat, name: 'Küche', avatar_id: 'avatar-0123456789abcdef01234567' },
+              { module, id: emptyChat, name: 'Ohne Bild', avatar_id: 'avatar-aaaaaaaaaaaaaaaaaaaaaaaa' },
+            ] };
+          }
+          if (message.type === 'auth/sign_path') {
+            return { path: decodeURIComponent(message.path).includes(photoChat) ? '/assets/camera-poster.png' : '/missing-avatar.png' };
+          }
+          return {};
+        },
+      };
+      element.module = module;
+    }, { module, title, photoChat, emptyChat });
+    const photo = await page.waitForSelector(messenger(`${chat} img.chat-avatar-photo`));
+    await photo.evaluate((img) => img.scrollIntoView({ block: 'center' }));
+    await page.waitForFunction((id) => {
+      const root = document.querySelector('main > chatassistant-messenger').shadowRoot;
+      return root.querySelector(`.chat[data-id="${id}"] img`)?.naturalWidth > 0;
+    }, {}, photoChat);
+    const empty = messenger(`.chat[data-id="${emptyChat}"] .avatar`);
+    const emptyRow = await page.waitForSelector(empty);
+    await emptyRow.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await page.waitForSelector(`${empty} img`, { hidden: true });
+    assert.match(await page.$eval(empty, (el) => el.textContent), /OB/);
+    await page.click(messenger(`${chat} .chat-main`));
+    await page.waitForSelector(messenger('.chat-head img.chat-avatar-photo'), { visible: true });
+  } finally {
+    await page.close();
+  }
 });
 
 test('Statistik zählt nach Rückfrage neu, bleibt nach dem Laden so und lässt sich zurücknehmen', async () => {
