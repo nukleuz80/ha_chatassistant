@@ -20,16 +20,21 @@ from .base import MessengerError
 AVATAR_PREFIX = "avatar-"
 AVATAR_MAX_BYTES = 2 * 1024 * 1024
 AVATAR_CACHE_BYTES = 16 * 1024 * 1024
+# Also the limit for the remembered addresses
 AVATAR_CACHE_ENTRIES = 500
 AVATAR_TIMEOUT = 10
 # One picture after the other, so a long chat list is no burst of requests
 AVATAR_GAP_SECONDS = 0.2
 # A picture that could not be loaded is not tried again for this long
 AVATAR_MISS_SECONDS = 60 * 60
-# After a network error every picture waits, so none blocks the card
+# After a network or server error every picture waits, so none blocks the card
 AVATAR_PAUSE_SECONDS = 60
 _HOST_RE = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)*\.whatsapp\.net")
 _EXPIRED = frozenset({403, 404, 410})
+
+
+class _UnavailableError(MessengerError):
+    """The picture server has a problem that has nothing to do with the picture."""
 
 
 class _ExpiredError(MessengerError):
@@ -43,18 +48,18 @@ def allowed_url(value: Any) -> URL | None:
     try:
         # encoded=True keeps the signed address exactly as WhatsApp issued it
         url = URL(value, encoded=True)
-        port = url.port
+        if (
+            url.scheme == "https"
+            and _HOST_RE.fullmatch(url.host or "")
+            and url.port == 443
+            and url.user is None
+            and url.password is None
+        ):
+            return url
     except ValueError:
-        return None
-    if (
-        url.scheme != "https"
-        or not _HOST_RE.fullmatch(url.host or "")
-        or port != 443
-        or url.user is not None
-        or url.password is not None
-    ):
-        return None
-    return url
+        # Also a host name that cannot be decoded: it costs only this picture
+        pass
+    return None
 
 
 def image_type(data: bytes) -> str:
@@ -83,7 +88,9 @@ class WhatsAppAvatars:
         """Initialize; renew asks the gateway for a fresh address of a chat."""
         self._hass = hass
         self._renew = renew
-        self._urls: dict[str, tuple[str, URL]] = {}
+        self._urls: OrderedDict[str, tuple[str, URL]] = OrderedDict()
+        # Changes with every clear, so nothing that started before may continue
+        self.generation = 0
         self._cache: OrderedDict[str, tuple[bytes, str]] = OrderedDict()
         self._cache_bytes = 0
         self._missing: dict[str, float] = {}
@@ -92,15 +99,18 @@ class WhatsAppAvatars:
         self._next_at = 0.0
 
     def clear(self) -> None:
-        """Forget all addresses and pictures."""
+        """Forget everything, also what is still being loaded."""
+        self.generation += 1
         self._urls.clear()
         self._cache.clear()
         self._cache_bytes = 0
         self._missing.clear()
         self._paused_until = 0.0
 
-    def remember(self, chat_id: str, url: Any) -> str:
+    def remember(self, chat_id: str, url: Any, generation: int) -> str:
         """Store the address from the chat list and return the picture id."""
+        if generation != self.generation:
+            return ""
         address = allowed_url(url)
         avatar_id = _avatar_id(chat_id, address) if address is not None else ""
         old_id = self._current(chat_id)
@@ -110,36 +120,47 @@ class WhatsAppAvatars:
             self._urls.pop(chat_id, None)
             return ""
         self._urls[chat_id] = (avatar_id, address)
+        self._urls.move_to_end(chat_id)
+        if len(self._urls) > AVATAR_CACHE_ENTRIES:
+            self._forget(self._urls.popitem(last=False)[1][0])
         return "" if self._is_missing(avatar_id) else avatar_id
 
     async def async_get(self, chat_id: str, avatar_id: str) -> tuple[bytes, str]:
         """Return the current picture of a chat."""
         if (found := self._cached(chat_id, avatar_id)) is not None:
             return found
+        generation = self.generation
         async with self._lock:
             # Another card may have loaded it, or the network failed meanwhile
             if (found := self._cached(chat_id, avatar_id)) is not None:
                 return found
             await asyncio.sleep(max(0.0, self._next_at - monotonic()))
+            self._check(chat_id, avatar_id, generation)
             try:
-                picture = await self._load(chat_id, avatar_id)
-            except (aiohttp.ClientError, TimeoutError) as err:
+                picture = await self._load(chat_id, avatar_id, generation)
+            except (aiohttp.ClientError, TimeoutError, _UnavailableError) as err:
+                self._check(chat_id, avatar_id, generation)
                 self._paused_until = monotonic() + AVATAR_PAUSE_SECONDS
                 raise MessengerError("Profile picture not reachable") from err
             except MessengerError:
+                self._check(chat_id, avatar_id, generation)
                 self._missing[avatar_id] = monotonic() + AVATAR_MISS_SECONDS
                 raise
             finally:
                 self._next_at = monotonic() + AVATAR_GAP_SECONDS
             # The picture may have been changed or removed while it was loading
-            if self._current(chat_id) != avatar_id:
-                raise MessengerError("No avatar")
+            self._check(chat_id, avatar_id, generation)
             self._store(avatar_id, picture)
         return picture
 
     def _current(self, chat_id: str) -> str:
         known = self._urls.get(chat_id)
         return known[0] if known else ""
+
+    def _check(self, chat_id: str, avatar_id: str, generation: int) -> None:
+        """Stop when the picture or the whole account is no longer current."""
+        if generation != self.generation or self._current(chat_id) != avatar_id:
+            raise MessengerError("No avatar")
 
     def _cached(self, chat_id: str, avatar_id: str) -> tuple[bytes, str] | None:
         if not avatar_id or self._current(chat_id) != avatar_id:
@@ -160,16 +181,19 @@ class WhatsAppAvatars:
         del self._missing[avatar_id]
         return False
 
-    async def _load(self, chat_id: str, avatar_id: str) -> tuple[bytes, str]:
+    async def _load(
+        self, chat_id: str, avatar_id: str, generation: int
+    ) -> tuple[bytes, str]:
         try:
             return await self._download(self._urls[chat_id][1])
         except _ExpiredError:
+            self._check(chat_id, avatar_id, generation)
             address = allowed_url(await self._renew(chat_id))
+            self._check(chat_id, avatar_id, generation)
             # A different picture gets its own id with the next chat list
             if address is None or _avatar_id(chat_id, address) != avatar_id:
                 raise
-            if self._current(chat_id) == avatar_id:
-                self._urls[chat_id] = (avatar_id, address)
+            self._urls[chat_id] = (avatar_id, address)
             return await self._download(address)
 
     async def _download(self, address: URL) -> tuple[bytes, str]:
@@ -180,6 +204,8 @@ class WhatsAppAvatars:
         ) as resp:
             if resp.status in _EXPIRED:
                 raise _ExpiredError("Profile picture expired")
+            if resp.status == 429 or resp.status >= 500:
+                raise _UnavailableError(f"Profile picture error {resp.status}")
             if resp.status != 200:
                 raise MessengerError(f"Profile picture error {resp.status}")
             data = bytearray()

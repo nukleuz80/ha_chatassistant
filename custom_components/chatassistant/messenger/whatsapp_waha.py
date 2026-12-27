@@ -354,6 +354,7 @@ class WahaWhatsAppModule(MessengerModule):
         self._presence_generation = 0
         self._names: dict[str, str] = {}
         self._own_jids: set[str] = set()
+        self._account = ""
         self._callers: dict[str, str] = {}
         self._reactions: OrderedDict[str, dict[str, _WahaReaction]] = OrderedDict()
         self._reaction_revision = 0
@@ -397,6 +398,9 @@ class WahaWhatsAppModule(MessengerModule):
 
     def _set_status(self, waha_status: str | None) -> None:
         status = _STATUS_MAP.get(str(waha_status or ""), STATUS_STARTING)
+        if status == STATUS_PAIRING:
+            # Another account may be linked next
+            self._avatars.clear()
         error = "failed" if status == STATUS_ERROR else None
         if status == self.status and error == self.error:
             return
@@ -408,6 +412,27 @@ class WahaWhatsAppModule(MessengerModule):
         else:
             self._presence_generation += 1
         self._hub.emit({"type": "status", **self.as_dict()})
+
+    def _set_account(self, me: Any) -> None:
+        """Remember the linked account; a different one starts without pictures."""
+        if not isinstance(me, dict):
+            return
+        jids = {
+            key: _reactor_id(jid)
+            for key in ("id", "lid")
+            if isinstance(jid := me.get(key), str) and jid
+        }
+        # Without the device number, which changes with every new link
+        user, _, server = jids.get("id", "").partition("@")
+        account = f"{user.split(':')[0]}@{server}" if user else ""
+        changed = bool(account and self._account and account != self._account)
+        if changed:
+            self._avatars.clear()
+        self._account = account or self._account
+        if changed:
+            self._own_jids = set(jids.values())
+        else:
+            self._own_jids |= set(jids.values())
 
     async def _ensure_session(self) -> None:
         try:
@@ -423,12 +448,7 @@ class WahaWhatsAppModule(MessengerModule):
             await self._client.request("POST", f"/api/sessions/{self._s}/{action}")
             info = await self._client.request("GET", f"/api/sessions/{self._s}")
             status = info.get("status") if isinstance(info, dict) else None
-        me = info.get("me") if isinstance(info, dict) else None
-        if isinstance(me, dict):
-            self._own_jids = {
-                _reactor_id(jid) for key in ("id", "lid")
-                if isinstance(jid := me.get(key), str) and jid
-            }
+        self._set_account(info.get("me") if isinstance(info, dict) else None)
         self._set_status(status)
 
     async def _run(self) -> None:
@@ -519,6 +539,7 @@ class WahaWhatsAppModule(MessengerModule):
         name = event.get("event")
         payload = event.get("payload") or {}
         if name == "session.status":
+            self._set_account(event.get("me"))
             self._set_status(payload.get("status"))
         elif name == "presence.update":
             if event.get("session", self._session) == self._session:
@@ -1239,6 +1260,7 @@ class WahaWhatsAppModule(MessengerModule):
     async def async_list_chats(self, limit: int) -> list[dict[str, Any]]:
         """Return the newest chats."""
         self._require_connected()
+        generation = self._avatars.generation
         items = await self._client.request(
             "GET", f"/api/{self._s}/chats/overview", params={"limit": limit, "offset": 0}
         )
@@ -1266,7 +1288,9 @@ class WahaWhatsAppModule(MessengerModule):
                     "pinned": bool(isinstance(raw, dict) and raw.get("pinned")),
                     "muted": bool(isinstance(raw, dict) and raw.get("isMuted")),
                     # The gateway already knows the address, no extra request
-                    "avatar_id": self._avatars.remember(chat_id, item.get("picture")),
+                    "avatar_id": self._avatars.remember(
+                        chat_id, item.get("picture"), generation
+                    ),
                 }
             )
         if self._subscribe_presence:

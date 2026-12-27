@@ -3786,6 +3786,86 @@ for (const [module, title, photoChat, emptyChat] of [
   }
 });
 
+test('Profilbilder laden nur bei sichtbaren Chats, kommen nach einem Fehler wieder und folgen im Chatkopf', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  const inside = (selector) => `main > chatassistant-messenger >>> ${selector}`;
+  await page.setViewport(viewports.mobile);
+  await page.goto(`${origin}/matrix-avatar-test`);
+  await page.addScriptTag({ url: `${origin}/chatassistant_card/chatassistant-card.js` });
+  await page.evaluate(() => {
+    document.head.insertAdjacentHTML('beforeend', '<meta name="viewport" content="width=device-width">');
+    const main = document.querySelector('main');
+    main.style.height = '80vh';
+    const element = document.createElement('chatassistant-messenger');
+    main.append(element);
+    const chats = Array.from({ length: 80 }, (_, n) => ({
+      module: 'whatsapp', id: `chat${n}`, name: `Chat ${n}`, avatar_id: `avatar-${String(n).padStart(24, '0')}`,
+    }));
+    window.avatarTest = { element, chats, signed: [], broken: true };
+    element.hass = {
+      language: 'de',
+      connection: Object.assign(new EventTarget(), { subscribeMessage: async () => () => {} }),
+      async callWS(message) {
+        if (message.type === 'chatassistant/messenger/modules') return [{ key: 'whatsapp', name: 'WhatsApp', status: 'connected' }];
+        if (message.type === 'chatassistant/messenger/chats') return { chats: structuredClone(chats) };
+        if (message.type === 'auth/sign_path') {
+          window.avatarTest.signed.push(message.path);
+          return { path: window.avatarTest.broken ? '/missing-avatar.png' : '/assets/camera-poster.png' };
+        }
+        return {};
+      },
+    };
+    element.module = 'whatsapp';
+  });
+  const photo = inside('.chat[data-id="chat0"] .chat-avatar-photo');
+  const loaded = () => page.waitForFunction(() => window.avatarTest.element.shadowRoot
+    .querySelector('.chat[data-id="chat0"] .chat-avatar-photo')?.naturalWidth > 0);
+  // Kaputt: nur Initialen, der Platz für das Bild bleibt für den nächsten Versuch
+  await page.waitForFunction(() => window.avatarTest.element.shadowRoot
+    .querySelector('.chat[data-id="chat0"] .chat-avatar-photo')?._caFails > 0);
+  assert.equal(await page.$eval(photo, (img) => getComputedStyle(img).display), 'none');
+  const rows = await page.evaluate(() => {
+    const list = window.avatarTest.element.shadowRoot.querySelector('.chat-list');
+    const { height } = list.querySelector('.chat').getBoundingClientRect();
+    return { limit: Math.ceil((list.clientHeight + 120) / height) + 1, signed: new Set(window.avatarTest.signed).size };
+  });
+  assert.ok(rows.signed > 0 && rows.signed <= rows.limit && rows.limit < 40, JSON.stringify(rows));
+
+  await page.evaluate(() => {
+    const { element } = window.avatarTest;
+    window.avatarTest.broken = false;
+    element.shadowRoot.querySelectorAll('.chat-avatar-photo').forEach((img) => {
+      if (!img._caFails) return;
+      clearTimeout(img._caRetry);
+      element._reloadAvatar(img);
+    });
+  });
+  await loaded();
+  assert.notEqual(await page.$eval(photo, (img) => getComputedStyle(img).display), 'none');
+
+  await page.evaluate(() => { const list = window.avatarTest.element.shadowRoot.querySelector('.chat-list'); list.scrollTop = list.scrollHeight; });
+  await page.waitForFunction(() => window.avatarTest.element.shadowRoot
+    .querySelector('.chat[data-id="chat79"] .chat-avatar-photo')?.naturalWidth > 0);
+  assert.ok(await page.evaluate(() => !window.avatarTest.signed.some((path) => path.includes('chat40'))));
+
+  await page.evaluate(() => window.avatarTest.element.shadowRoot.querySelector('.chat[data-id="chat0"] .chat-main').click());
+  const head = '.info-toggle .chat-avatar-photo';
+  await page.waitForFunction((sel) => window.avatarTest.element.shadowRoot.querySelector(sel)?.naturalWidth > 0, {}, head);
+  await page.evaluate(() => window.avatarTest.element._openChatInfo?.());
+  await page.evaluate(async () => {
+    window.avatarTest.chats[0].avatar_id = '';
+    await window.avatarTest.element._loadChats();
+  });
+  assert.equal(await page.$(inside('.chat-pane .chat-avatar-photo')), null);
+  assert.equal(await page.$(inside('.g-info .chat-avatar-photo')), null);
+  await page.evaluate(async () => {
+    window.avatarTest.chats[0].avatar_id = `avatar-${'a'.repeat(24)}`;
+    await window.avatarTest.element._loadChats();
+  });
+  await page.waitForFunction((sel) => window.avatarTest.element.shadowRoot.querySelector(sel)?.naturalWidth > 0, {}, head);
+});
+
 test('Statistik zählt nach Rückfrage neu, bleibt nach dem Laden so und lässt sich zurücknehmen', async () => {
   const context = await browser.createBrowserContext();
   let page;

@@ -83,6 +83,11 @@ def _make(renew: Any = None) -> tuple[WhatsAppAvatars, AsyncMock]:
     return WhatsAppAvatars(MagicMock(), renew_mock), renew_mock
 
 
+def _remember(avatars: WhatsAppAvatars, chat_id: str, url: Any) -> str:
+    """Store an address the way an up-to-date chat list does."""
+    return avatars.remember(chat_id, url, avatars.generation)
+
+
 @pytest.mark.parametrize(
     "url",
     [
@@ -98,13 +103,17 @@ def _make(renew: Any = None) -> tuple[WhatsAppAvatars, AsyncMock]:
         "https://examplewhatsapp.net/a.jpg",
         "https://example.org\\.whatsapp.net/a.jpg",
         "https://192.0.2.1/a.jpg",
+        "https://b\u00fccher\ud800.whatsapp.net/a.jpg",
+        "https://xn--\u00fc.whatsapp.net/a.jpg",
+        "https://xn--a\u0080.whatsapp.net/a.jpg",
+        "https://xn--99999999.whatsapp.net/a.jpg",
         "/a.jpg",
     ],
 )
 def test_only_https_pictures_of_whatsapp_are_allowed(url: Any) -> None:
     """Any other address leaves the initials and is never requested."""
     assert allowed_url(url) is None
-    assert _make()[0].remember(PERSON, url) == ""
+    assert _remember(_make()[0], PERSON, url) == ""
 
 
 def test_address_and_image_type() -> None:
@@ -120,13 +129,13 @@ def test_address_and_image_type() -> None:
 async def test_loaded_once_and_kept(web: MagicMock, clock: MagicMock) -> None:
     """A new signature keeps the id; the picture comes from the cache."""
     avatars, _ = _make()
-    avatar = avatars.remember(PERSON, PICTURE)
+    avatar = _remember(avatars, PERSON, PICTURE)
     assert avatar.startswith("avatar-") and len(avatar) == 31
     first, second = await asyncio.gather(
         avatars.async_get(PERSON, avatar), avatars.async_get(PERSON, avatar)
     )
     assert first == second == (JPEG, "image/jpeg")
-    assert avatars.remember(PERSON, PICTURE.replace("oe=1", "oe=2")) == avatar
+    assert _remember(avatars, PERSON, PICTURE.replace("oe=1", "oe=2")) == avatar
     await avatars.async_get(PERSON, avatar)
     web.get.assert_called_once()
     assert str(web.get.call_args.args[0]) == PICTURE
@@ -138,17 +147,17 @@ async def test_only_the_current_picture_of_the_chat(
 ) -> None:
     """Changed or removed pictures and ids of other chats are not served."""
     avatars, _ = _make()
-    old = avatars.remember(PERSON, PICTURE)
+    old = _remember(avatars, PERSON, PICTURE)
     await avatars.async_get(PERSON, old)
-    other = avatars.remember(GROUP, PICTURE)
+    other = _remember(avatars, GROUP, PICTURE)
     assert other != old
-    new = avatars.remember(PERSON, PICTURE.replace("one", "two"))
+    new = _remember(avatars, PERSON, PICTURE.replace("one", "two"))
     assert new != old
     assert avatars._cache_bytes == 0
     for chat, avatar in ((PERSON, old), (GROUP, new), ("unknown@c.us", old), (PERSON, "")):
         with pytest.raises(MessengerError):
             await avatars.async_get(chat, avatar)
-    assert avatars.remember(PERSON, None) == ""
+    assert _remember(avatars, PERSON, None) == ""
     with pytest.raises(MessengerError):
         await avatars.async_get(PERSON, new)
     web.get.assert_called_once()
@@ -157,7 +166,7 @@ async def test_only_the_current_picture_of_the_chat(
 async def test_removed_while_loading(web: MagicMock, clock: MagicMock) -> None:
     """A picture removed during the download is neither served nor kept."""
     avatars, _ = _make()
-    avatar = avatars.remember(PERSON, PICTURE)
+    avatar = _remember(avatars, PERSON, PICTURE)
 
     def get(*args: object, **kwargs: object) -> _Response:
         avatars.clear()
@@ -172,7 +181,7 @@ async def test_removed_while_loading(web: MagicMock, clock: MagicMock) -> None:
 @pytest.mark.parametrize(
     "response",
     [
-        _Response(status=500),
+        _Response(status=400),
         _Response(status=302),
         _Response(body=b"<html>"),
         _Response(body=JPEG + bytes(4 * AVATAR_MAX_BYTES)),
@@ -184,16 +193,16 @@ async def test_unusable_picture_is_remembered(
     """One attempt, then initials until the waiting time is over."""
     web.get.side_effect = lambda *args, **kwargs: response
     avatars, renew = _make()
-    avatar = avatars.remember(PERSON, PICTURE)
+    avatar = _remember(avatars, PERSON, PICTURE)
     for _ in range(2):
         with pytest.raises(MessengerError):
             await avatars.async_get(PERSON, avatar)
     web.get.assert_called_once()
     renew.assert_not_awaited()
     assert response.sent <= AVATAR_MAX_BYTES + 65536
-    assert avatars.remember(PERSON, PICTURE) == ""
+    assert _remember(avatars, PERSON, PICTURE) == ""
     clock.return_value += AVATAR_MISS_SECONDS
-    assert avatars.remember(PERSON, PICTURE) == avatar
+    assert _remember(avatars, PERSON, PICTURE) == avatar
 
 
 async def test_expired_address_is_renewed_once(web: MagicMock, clock: MagicMock) -> None:
@@ -201,7 +210,7 @@ async def test_expired_address_is_renewed_once(web: MagicMock, clock: MagicMock)
     fresh = PICTURE.replace("oe=1", "oe=9")
     web.get.side_effect = [_Response(status=403), _Response()]
     avatars, renew = _make(fresh)
-    avatar = avatars.remember(PERSON, PICTURE)
+    avatar = _remember(avatars, PERSON, PICTURE)
     assert await avatars.async_get(PERSON, avatar) == (JPEG, "image/jpeg")
     renew.assert_awaited_once_with(PERSON)
     assert str(web.get.call_args.args[0]) == fresh
@@ -214,7 +223,7 @@ async def test_no_fresh_address(web: MagicMock, clock: MagicMock, renewed: Any) 
     """No, a foreign or another picture: initials until the next chat list."""
     web.get.side_effect = lambda *args, **kwargs: _Response(status=410)
     avatars, _ = _make(renewed)
-    avatar = avatars.remember(PERSON, PICTURE)
+    avatar = _remember(avatars, PERSON, PICTURE)
     with pytest.raises(MessengerError):
         await avatars.async_get(PERSON, avatar)
     web.get.assert_called_once()
@@ -231,21 +240,29 @@ async def test_one_after_the_other(web: MagicMock, clock: MagicMock) -> None:
     web.get.side_effect = get
     avatars, _ = _make()
     chats = [(f"1555000000{n}@c.us", PICTURE.replace("one", str(n))) for n in range(4)]
-    ids = [(chat, avatars.remember(chat, url)) for chat, url in chats]
+    ids = [(chat, _remember(avatars, chat, url)) for chat, url in chats]
     await asyncio.gather(*(avatars.async_get(chat, avatar) for chat, avatar in ids))
     gaps = [b - a for a, b in pairwise(started)]
     assert len(gaps) == 3 and all(gap >= AVATAR_GAP_SECONDS * 0.99 for gap in gaps)
 
 
-@pytest.mark.parametrize("error", [aiohttp.ClientError("x"), TimeoutError()])
+@pytest.mark.parametrize(
+    "error",
+    [
+        aiohttp.ClientError("x"),
+        TimeoutError(),
+        [_Response(status=503)],
+        [_Response(status=429)],
+    ],
+)
 async def test_network_error_pauses_all(
-    web: MagicMock, clock: MagicMock, error: Exception
+    web: MagicMock, clock: MagicMock, error: Any
 ) -> None:
-    """Without a network the other pictures fail at once and return later."""
+    """Without a network or server the other pictures fail at once and return later."""
     web.get.side_effect = error
     avatars, _ = _make()
-    person = avatars.remember(PERSON, PICTURE)
-    group = avatars.remember(GROUP, PICTURE)
+    person = _remember(avatars, PERSON, PICTURE)
+    group = _remember(avatars, GROUP, PICTURE)
     for chat, avatar in ((PERSON, person), (GROUP, group)):
         with pytest.raises(MessengerError):
             await avatars.async_get(chat, avatar)
@@ -258,8 +275,8 @@ async def test_network_error_pauses_all(
 async def test_cache_is_limited(web: MagicMock, clock: MagicMock) -> None:
     """The oldest pictures leave when the cache is full."""
     avatars, _ = _make()
-    first = avatars.remember(PERSON, PICTURE)
-    second = avatars.remember(GROUP, PICTURE)
+    first = _remember(avatars, PERSON, PICTURE)
+    second = _remember(avatars, GROUP, PICTURE)
     with patch.object(avatars_module, "AVATAR_CACHE_BYTES", len(JPEG)):
         await avatars.async_get(PERSON, first)
         await avatars.async_get(GROUP, second)
@@ -300,3 +317,128 @@ async def test_module_serves_person_and_group(web: MagicMock, clock: MagicMock) 
         await module.async_logout()
         with pytest.raises(MessengerError):
             await module.async_get_media(GROUP, group["avatar_id"])
+
+
+async def test_addresses_are_limited() -> None:
+    """Chats that left the list do not pile up."""
+    avatars, _ = _make()
+    with patch.object(avatars_module, "AVATAR_CACHE_ENTRIES", 2):
+        for number in range(5):
+            _remember(avatars, f"1555000000{number}@c.us", PICTURE)
+    assert list(avatars._urls) == ["15550000003@c.us", "15550000004@c.us"]
+
+
+async def test_stopped_while_waiting(web: MagicMock, clock: MagicMock) -> None:
+    """Nothing is requested after a stop, not even for waiting pictures."""
+    avatars, _ = _make()
+    person = _remember(avatars, PERSON, PICTURE)
+    group = _remember(avatars, GROUP, PICTURE)
+    await avatars.async_get(PERSON, person)
+
+    async def sleep(seconds: float) -> None:
+        avatars.clear()
+
+    with (
+        patch.object(avatars_module.asyncio, "sleep", sleep),
+        pytest.raises(MessengerError),
+    ):
+        await avatars.async_get(GROUP, group)
+    web.get.assert_called_once()
+
+
+@pytest.mark.parametrize("status", [400, 403, 503])
+async def test_stopped_while_loading(
+    web: MagicMock, clock: MagicMock, status: int
+) -> None:
+    """An error that arrives after a stop starts nothing and leaves nothing."""
+    avatars, renew = _make(PICTURE)
+    avatar = _remember(avatars, PERSON, PICTURE)
+
+    def get(*args: object, **kwargs: object) -> _Response:
+        avatars.clear()
+        return _Response(status=status)
+
+    web.get.side_effect = get
+    with pytest.raises(MessengerError):
+        await avatars.async_get(PERSON, avatar)
+    web.get.assert_called_once()
+    renew.assert_not_awaited()
+    assert not avatars._missing
+    assert avatars._paused_until == 0.0
+
+
+async def test_stopped_while_renewing(web: MagicMock, clock: MagicMock) -> None:
+    """A fresh address that arrives after a stop is not used."""
+    avatars, renew = _make()
+    avatar = _remember(avatars, PERSON, PICTURE)
+
+    def answer(chat_id: str) -> str:
+        avatars.clear()
+        # The same picture is known again, but it belongs to a new session
+        _remember(avatars, chat_id, PICTURE)
+        return PICTURE
+
+    renew.side_effect = answer
+    web.get.side_effect = lambda *args, **kwargs: _Response(status=403)
+    with pytest.raises(MessengerError):
+        await avatars.async_get(PERSON, avatar)
+    web.get.assert_called_once()
+
+
+def _module() -> WahaWhatsAppModule:
+    module = WahaWhatsAppModule(
+        MagicMock(), MagicMock(), "http://127.0.0.1:3000", "key", "default"
+    )
+    module.status = STATUS_CONNECTED
+    return module
+
+
+async def test_bad_host_costs_only_its_picture() -> None:
+    """The other chats of the list are still shown."""
+    module = _module()
+    chats = [
+        {"id": PERSON, "name": "Alex", "picture": "https://xn--\u00fc.whatsapp.net/a"},
+        {"id": GROUP, "name": "Garden", "picture": PICTURE},
+    ]
+    with patch.object(module._client, "request", AsyncMock(return_value=chats)):
+        person, group = await module.async_list_chats(10)
+    assert person["avatar_id"] == ""
+    assert group["avatar_id"]
+
+
+async def test_late_chat_list_after_logout() -> None:
+    """A chat list that was already on its way brings no addresses back."""
+    module = _module()
+
+    async def request(method: str, path: str, **kwargs: object) -> list[dict[str, str]]:
+        module._avatars.clear()
+        return [{"id": PERSON, "name": "Alex", "picture": PICTURE}]
+
+    with patch.object(module._client, "request", request):
+        (chat,) = await module.async_list_chats(10)
+    assert chat["avatar_id"] == ""
+    assert not module._avatars._urls
+
+
+@pytest.mark.parametrize(
+    ("event", "kept"),
+    [
+        ({"payload": {"status": "SCAN_QR_CODE"}}, False),
+        ({"me": {"id": "15550000009@c.us"}, "payload": {"status": "WORKING"}}, False),
+        ({"me": {"id": "15550000001:7@s.whatsapp.net"}, "payload": {"status": "WORKING"}}, True),
+        ({"me": {"lid": "1@lid"}, "payload": {"status": "WORKING"}}, True),
+        ({"payload": {"status": "WORKING"}}, True),
+    ],
+)
+async def test_another_account_starts_without_pictures(
+    event: dict[str, Any], kept: bool
+) -> None:
+    """Pairing again or another account forgets all pictures."""
+    module = _module()
+    module._set_account({"id": "15550000001@c.us"})
+    _remember(module._avatars, GROUP, PICTURE)
+    await module._handle_event({"event": "session.status", **event})
+    assert bool(module._avatars._urls) is kept
+    assert ("15550000001@c.us" in module._own_jids) is (
+        event.get("me", {}).get("id") != "15550000009@c.us"
+    )
