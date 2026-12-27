@@ -1322,6 +1322,15 @@ class Babyphones:
             session.outage.cancel()
             session.outage = None
 
+    def _all_clear(self, source: str, session: Monitor) -> None:
+        """Lift a delivered outage warning once the sender was stopped on purpose."""
+        if not session.warned:
+            return
+        session.warned = False
+        self.manager.hass.async_create_task(
+            self._status_push(source, session, "stopped")
+        )
+
     def _revive(self, source: str, session: Monitor) -> None:
         """The verified sender came back after its deadline. Give it a new one."""
         del self._lapsed[source]
@@ -1406,6 +1415,10 @@ class Babyphones:
             session = current
         if delivered:
             session.warned = True
+            if current is None and not session.down:
+                # Stopped on purpose while the warning was on its way.
+                self._all_clear(source, session)
+                return
             account = session.sender_account(source)
             if session.down and (current is None or source in self._lapsed):
                 self._failed[source] = account
@@ -2129,9 +2142,12 @@ class Babyphones:
         if expired and self.manager.hass.is_stopping:
             return
         if source in self._lapsed:
+            ended = self._lapsed[source]
             self._forget_lapsed(source, failed=failed)
             if not failed:
                 self._failed.pop(source, None)
+                if not expired:
+                    self._all_clear(source, ended)
             self._checkpoint()
         if session := self.sessions.pop(source, None) or self._detached.pop(
             source, None
@@ -2178,6 +2194,7 @@ class Babyphones:
                 elif not detached:
                     session.down = False
                     self._failed.pop(source, None)
+                    self._all_clear(source, session)
                 self._checkpoint()
             for key in self._targets(session) | {source}:
                 if lapsed and key == source:
