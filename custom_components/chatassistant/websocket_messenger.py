@@ -298,8 +298,20 @@ async def _child_command(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Keep the limited text API separate from all administrator code paths."""
-    module, contacts = _child_access(hass, connection)
     command = msg["type"].rsplit("/", 1)[1]
+    try:
+        module, contacts = _child_access(hass, connection)
+    except Unauthorized:
+        # Every card asks these two: without contacts there is simply nothing,
+        # and Home Assistant would log each refusal as an error.
+        if command == "modules":
+            connection.send_result(msg["id"], [])
+            return
+        if command == "subscribe_unread":
+            connection.subscriptions[msg["id"]] = lambda: None
+            connection.send_result(msg["id"])
+            return
+        raise
     if msg.get("module", "telegram") != "telegram":
         raise Unauthorized
     if command == "modules":
