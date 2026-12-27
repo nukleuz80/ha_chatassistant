@@ -12525,6 +12525,7 @@ class CaBabyphone {
 
   cameraStatus(running, reason) {
     if (reason === 'microphone') return caT('🔴 Das Mikrofon liefert keinen Ton. Prüfe, ob es gesperrt ist oder eine andere App es benutzt.');
+    if (reason === 'muted') return caT('🔴 Das Mikrofon ist stumm geschaltet. Schalte es in den Einstellungen des Geräts oder mit der Mikrofontaste wieder ein.');
     if (reason === 'nosound') return caT('🔴 Es kommt kein Ton vom Mikrofon an. Tippe auf „Neu starten“.');
     if (reason === 'model') return caT('🔴 Geräuscherkennung ausgefallen. Stoppe das Babyphone und starte es neu.');
     if (reason === 'slow') return caT('🔴 Das Gerät ist zu langsam für die Geräuscherkennung. Schließe andere Apps. Sie läuft weiter, sobald es wieder schnell genug ist.');
@@ -12719,6 +12720,8 @@ class CaBabyphone {
       let model = 'loading';
       // Active means that a piece of sound was analysed, not only that nothing
       // failed: Home Assistant ends a reported outage with it.
+      // still: only exact zeros arrive. dead: they can only mean a muted microphone.
+      let still = false, dead = false;
       let proven = false, since = null, alive = 0, shown, lastPaused = true;
       const muted = () => stream.getAudioTracks()[0]?.muted;
       // Time without a window from the worklet. Silence is a window too, so
@@ -12731,6 +12734,7 @@ class CaBabyphone {
       const problem = () => {
         const running = ctx.state === 'running';
         if (session.silent || (!running && muted())) return 'microphone';
+        if (dead) return 'muted';
         // A pause from outside, like a phone call. Our own repair pause is none.
         if (!running && !held) return 'context';
         // Without the model only the baby has a volume alarm to fall back on.
@@ -12751,7 +12755,7 @@ class CaBabyphone {
         if (ctx.state === 'running') held = false;
         // A repair keeps the time since the last proof, so its own suspend
         // neither delays the warning nor hides it again.
-        const failed = session.silent || (ctx.state !== 'running' && !held) || session.cry?.slow
+        const failed = session.silent || dead || (ctx.state !== 'running' && !held) || session.cry?.slow
           || (model === 'off' && !detect.includes('baby'));
         if (failed) {
           proven = false;
@@ -12769,8 +12773,8 @@ class CaBabyphone {
         status.textContent = this.cameraStatus(!paused, reason);
         // The pill already says it. Screen readers still get the full sentence.
         (status.dataset ??= {}).state = paused ? 'paused' : 'ok';
-        pill.textContent = starting ? caT('Startet …') : paused ? caT('Pausiert') : caT('Aktiv');
-        (pill.dataset ??= {}).pill = starting ? '' : paused ? 'paused' : 'on';
+        pill.textContent = starting ? caT('Startet …') : paused ? caT('Pausiert') : still ? caT('Kein Ton') : caT('Aktiv');
+        (pill.dataset ??= {}).pill = starting ? '' : paused || still ? 'paused' : 'on';
         if (paused !== lastPaused) {
           lastPaused = paused;
           void this.reportDetection(session, paused);
@@ -12783,16 +12787,22 @@ class CaBabyphone {
         proven = true;
         updateStatus();
       };
-      // Some devices filter a quiet room down to exact silence. That is no
-      // failure, so it only shows a hint.
+      // A microphone muted in Windows or by a key still delivers sound, but only
+      // exact zeros. Some devices also filter a quiet room down to that, so it
+      // is a failure only where the browser reports that nothing is filtered.
+      const filtered = () => stream.getAudioTracks()[0]?.getSettings?.().noiseSuppression !== false;
       const quiet = d.querySelector('[data-quiet]');
       let zero = null;
       session.quiet = rms => {
         const now = performance.now();
         zero = rms === 0 ? zero ?? now : null;
-        const text = zero !== null && now - zero >= 60000
-          ? caT('Vom Mikrofon kommt seit einer Minute völlige Stille. Prüfe, ob es stumm geschaltet ist.') : '';
-        if ((quiet.textContent || '') !== text) quiet.textContent = text;
+        const silence = zero !== null && now - zero >= 30000;
+        if (silence === (still || dead)) return;
+        dead = silence && !filtered();
+        still = silence && !dead;
+        quiet.textContent = still
+          ? caT('Vom Mikrofon kommt nur völlige Stille. Prüfe, ob es stumm geschaltet ist.') : '';
+        updateStatus();
       };
       // iOS can leave a running context whose microphone source or worklet
       // delivers nothing, for example after it switched the audio mode for
@@ -33838,6 +33848,7 @@ function caEnTexts() {
     'Lautsprecher nicht verfügbar. Gerät, Medien-ID und Berechtigungen prüfen.': 'Speaker unavailable. Check the device, media ID and permissions.',
     'Startet …': 'Starting …',
     'Pausiert': 'Paused',
+    'Kein Ton': 'No sound',
     'Dunkel': 'Dark',
     'Vorschau aus': 'Preview off',
     'Technische Details': 'Technical details',
@@ -33974,7 +33985,8 @@ function caEnTexts() {
     '🟢 Kamera und Mikrofon aktiv': '🟢 Camera and microphone active',
     '🔴 Das Gerät ist zu langsam für die Geräuscherkennung. Schließe andere Apps. Sie läuft weiter, sobald es wieder schnell genug ist.': '🔴 The device is too slow for noise detection. Close other apps. It continues as soon as the device is fast enough again.',
     '🟡 Geräuscherkennung startet …': '🟡 Noise detection is starting …',
-    'Vom Mikrofon kommt seit einer Minute völlige Stille. Prüfe, ob es stumm geschaltet ist.': 'The microphone has delivered complete silence for a minute. Check whether it is muted.',
+    'Vom Mikrofon kommt nur völlige Stille. Prüfe, ob es stumm geschaltet ist.': 'The microphone delivers only complete silence. Check whether it is muted.',
+    '🔴 Das Mikrofon ist stumm geschaltet. Schalte es in den Einstellungen des Geräts oder mit der Mikrofontaste wieder ein.': '🔴 The microphone is muted. Switch it on again in the device settings or with the microphone key.',
     '🔴 Das Mikrofon liefert keinen Ton. Prüfe, ob es gesperrt ist oder eine andere App es benutzt.': '🔴 The microphone delivers no sound. Check whether it is blocked or another app is using it.',
     '🔴 Geräuscherkennung ausgefallen. Stoppe das Babyphone und starte es neu.': '🔴 Noise detection has failed. Stop the baby monitor and start it again.',
     '🔴 Es kommt kein Ton vom Mikrofon an. Tippe auf „Neu starten“.': '🔴 No sound is coming from the microphone. Tap “Restart”.',
