@@ -1541,20 +1541,38 @@ test('an interrupted audio clock does not count as loud', async () => {
   monitor.close();
 });
 
-test('complete digital silence only shows a hint', async () => {
+test('complete silence of a possibly filtered microphone warns only on the device itself', async () => {
   const { monitor, states, fields, pill, model, hear } = await sendingMonitor();
   const hint = () => fields['[data-quiet]'];
   model();
   for (let i = 0; i < 100; i++) hear(0.00001);
   assert.ok(!hint().textContent, 'a quiet room is no silence');
-  for (let i = 0; i < 50; i++) hear(0);
+  for (let i = 0; i < 25; i++) hear(0);
   assert.ok(!hint().textContent);
-  for (let i = 0; i < 15; i++) hear(0);
-  assert.match(hint().textContent, /völlige Stille/);
   assert.equal(pill(), 'Aktiv');
+  for (let i = 0; i < 10; i++) hear(0);
+  assert.match(hint().textContent, /völlige Stille/);
+  assert.equal(pill(), 'Kein Ton');
   assert.deepEqual(states, [true, false], 'no push');
   hear(0.00001);
   assert.equal(hint().textContent, '');
+  assert.equal(pill(), 'Aktiv');
+  monitor.close();
+});
+
+test('a microphone muted in the system is never called active', async () => {
+  const { monitor, mic, states, state, pill, model, hear } = await sendingMonitor();
+  mic.getSettings = () => ({ noiseSuppression: false, echoCancellation: true });
+  model();
+  for (let i = 0; i < 20; i++) hear(0.00001);
+  assert.equal(pill(), 'Aktiv');
+  for (let i = 0; i < 35; i++) hear(0);
+  assert.equal(pill(), 'Pausiert');
+  assert.match(state(), /stumm geschaltet/);
+  assert.deepEqual(states, [true, false, true], 'the parents are told');
+  for (let i = 0; i < 20; i++) hear(0.00001);
+  assert.equal(pill(), 'Aktiv');
+  assert.deepEqual(states, [true, false, true, false]);
   monitor.close();
 });
 
