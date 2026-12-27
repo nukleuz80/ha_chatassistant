@@ -470,6 +470,7 @@ async def test_matrix_client_discovery_login_session_and_run_loop() -> None:
                 {"m.homeserver": {"base_url": "https://api.example.org/"}},
                 {"versions": ["v1.13"]},
                 MatrixApiError(404, "M_NOT_FOUND", "no well-known"),
+                {"versions": ["v1.13"]},
             ]
         ),
     ):
@@ -1092,6 +1093,7 @@ async def test_matrix_log_out_only_owned_devices(
     assert await async_load_session(hass) is None
 
 
+@pytest.mark.parametrize("valid", [True, False])
 @pytest.mark.parametrize(
     "reply",
     [
@@ -1103,24 +1105,61 @@ async def test_matrix_log_out_only_owned_devices(
         _FakeMatrixResp(
             json_data={"m.homeserver": {"base_url": "https://example.org"}}
         ),
+        _FakeMatrixResp(403),
+        _FakeMatrixResp(404),
         _FakeMatrixResp(502),
+        TimeoutError(),
     ],
 )
-async def test_matrix_invalid_discovery(reply: _FakeMatrixResp) -> None:
+async def test_matrix_discovery_checks_input(
+    reply: _FakeMatrixResp | TimeoutError, valid: bool
+) -> None:
+    """Only a verified API can receive the token after discovery fails."""
+    base = "https://example.org"
     session = MagicMock()
-    session.request.side_effect = [reply, _FakeMatrixResp(json_data={"versions": []})]
-    with (
-        patch(
-            "custom_components.chatassistant.messenger.matrix.async_get_clientsession",
-            return_value=session,
-        ),
-        pytest.raises(MatrixDiscoveryError),
+    session.request.side_effect = [
+        reply,
+        _FakeMatrixResp(json_data={"versions": ["v1.13"] if valid else []}),
+        _FakeMatrixResp(json_data={"user_id": "@me:example.org"}),
+    ]
+    with patch(
+        "custom_components.chatassistant.messenger.matrix.async_get_clientsession",
+        return_value=session,
     ):
-        await async_login(MagicMock(), "example.org", "", "", "fixture")
-    for args, kwargs in session.request.call_args_list:
-        assert args[0] == "GET" and "Authorization" not in kwargs["headers"]
-    if session.request.call_count == 2:
-        assert args[1] == "https://example.org/_matrix/client/versions"
+        if valid:
+            login = await async_login(MagicMock(), base, "", "", "fixture")
+            assert login["homeserver"] == base
+        else:
+            with pytest.raises(MatrixDiscoveryError):
+                await async_login(MagicMock(), base, "", "", "fixture")
+    calls = session.request.call_args_list
+    assert len(calls) == (3 if valid else 2)
+    assert calls[0].args == ("GET", f"{base}/.well-known/matrix/client")
+    assert calls[1].args == ("GET", f"{base}/_matrix/client/versions")
+    assert all("Authorization" not in c.kwargs["headers"] for c in calls[:2])
+
+
+async def test_matrix_invalid_delegate_uses_verified_input() -> None:
+    """Keep the supplied path prefix when the delegated API is invalid."""
+    base = "https://example.org/chat"
+    session = MagicMock()
+    session.request.side_effect = [
+        _FakeMatrixResp(
+            json_data={"m.homeserver": {"base_url": "https://api.example.org"}}
+        ),
+        _FakeMatrixResp(json_data={"versions": []}),
+        _FakeMatrixResp(json_data={"versions": ["v1.13"]}),
+    ]
+    with patch(
+        "custom_components.chatassistant.messenger.matrix.async_get_clientsession",
+        return_value=session,
+    ):
+        assert await async_discover_homeserver(MagicMock(), base) == base
+    assert [c.args[1] for c in session.request.call_args_list] == [
+        "https://example.org/.well-known/matrix/client",
+        "https://api.example.org/_matrix/client/versions",
+        f"{base}/_matrix/client/versions",
+    ]
 
 
 @pytest.mark.parametrize("kind", ["invite", "direct", "group"])
@@ -1174,18 +1213,20 @@ async def test_matrix_waits_for_joined_state(kind: str, encrypted: bool) -> None
 @pytest.mark.parametrize(
     "responses",
     [
-        [MatrixApiError(404, "M_NOT_FOUND", "Missing"), {}],
+        [MatrixApiError(404, "M_NOT_FOUND", "Missing"), {"versions": ["v1.13"]}, {}],
         [
             MatrixApiError(404, "M_NOT_FOUND", "Missing"),
+            {"versions": ["v1.13"]},
             {"access_token": "fixture"},
             [],
         ],
         [
             {"m.homeserver": {"base_url": "https://api.example.org"}},
             MatrixApiError(503, "M_UNKNOWN", "Unavailable"),
+            MatrixApiError(503, "M_UNKNOWN", "Unavailable"),
         ],
-        [{"m.homeserver": {"base_url": "https://example.org:invalid"}}],
-        [{"m.homeserver": {}}],
+        [{"m.homeserver": {"base_url": "https://example.org:invalid"}}, {}],
+        [{"m.homeserver": {}}, {}],
     ],
 )
 async def test_matrix_unverified_login(responses: list[Any]) -> None:

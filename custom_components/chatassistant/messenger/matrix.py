@@ -396,12 +396,16 @@ def _server_url(value: Any, *, allow_http: bool = False) -> str:
     return value.rstrip("/")
 
 
-async def _validated_server(hass: HomeAssistant, base: str, data: Any) -> str:
-    """Check a delegated address before sending credentials to it."""
+def _delegated_url(base: str, data: Any) -> str:
+    """Extract the API address from a discovery or login response."""
     server = data.get("m.homeserver") if isinstance(data, dict) else None
     if not isinstance(server, dict):
         raise MatrixDiscoveryError
-    url = _server_url(server.get("base_url"), allow_http=base.startswith("http://"))
+    return _server_url(server.get("base_url"), allow_http=base.startswith("http://"))
+
+
+async def _validated_server(hass: HomeAssistant, url: str) -> str:
+    """Check the Matrix API before sending credentials to it."""
     try:
         response = await MatrixClient(hass, url).request(
             "GET", "/_matrix/client/versions", timeout=10
@@ -417,20 +421,19 @@ async def _validated_server(hass: HomeAssistant, base: str, data: Any) -> str:
 
 
 async def async_discover_homeserver(hass: HomeAssistant, value: str) -> str:
-    """Use the supplied server directly when it has no discovery document."""
+    """Prefer a verified delegation, falling back to the verified input."""
     base = _server_url(normalize_homeserver(value), allow_http=True)
     parsed = urlparse(base)
     try:
         data = await MatrixClient(hass, f"{parsed.scheme}://{parsed.netloc}").request(
             "GET", "/.well-known/matrix/client", timeout=10
         )
-    except MatrixApiError as err:
-        if err.status == 404:
-            return base
-        raise MatrixDiscoveryError from err
+        url = _delegated_url(base, data)
+        if url != base:
+            return await _validated_server(hass, url)
     except (MessengerError, ValueError) as err:
-        raise MatrixDiscoveryError from err
-    return await _validated_server(hass, base, data)
+        _LOGGER.debug("Checking supplied Matrix server after %s", type(err).__name__)
+    return await _validated_server(hass, base)
 
 
 async def async_login(
@@ -458,7 +461,7 @@ async def async_login(
         client.token = str(result["access_token"])
         if "well_known" in result:
             client.homeserver = await _validated_server(
-                hass, base, result["well_known"]
+                hass, _delegated_url(base, result["well_known"])
             )
     who = await client.request("GET", "/_matrix/client/v3/account/whoami")
     if not isinstance(who, dict) or not who.get("user_id"):
