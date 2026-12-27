@@ -31094,7 +31094,7 @@ class ChatAssistantMessenger extends HTMLElement {
       items = group.items;
     }
     grid.innerHTML = items.length
-      ? items.map((e) => `<button type="button" class="emoji-item" data-emoji="${e}" aria-label="${e}">${e}</button>`).join('')
+      ? items.map((e) => `<button type="button" class="emoji-item" data-emoji="${caEscape(e)}" aria-label="${caEscape(e)}">${caEscape(e)}</button>`).join('')
       : `<div class="hint small">${caT('Keine Emojis gefunden.')}</div>`;
   }
 
