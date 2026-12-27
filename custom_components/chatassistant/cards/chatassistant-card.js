@@ -10849,6 +10849,8 @@ function caEchoEnabled(track) {
 // microphone reconfigured the audio session: then nothing plays and every
 // stop scheduled on that clock never happens.
 const CA_AUDIO_CLOCK_MS = 1500;
+// As long as the server keeps a lapsed sender (LAPSED_KEEP), and how long one tab may send a stop.
+const CA_BABY_STOP_KEEP = 12 * 3600 * 1000, CA_BABY_STOP_CLAIM = 15000;
 
 class CaSleepMusic {
   constructor(session, settings, update) {
@@ -11746,6 +11748,9 @@ class CaBabyphone {
     this.night = caNightSettings(night);
     try { this.resumeToken = sessionStorage.getItem(this.storageKey); } catch { /* memory only */ }
     this.viewerKey = this.storageKey + '_viewer_' + card._hass?.user?.id;
+    // A stop must survive reload, close and tab handoff, or the server counts an outage.
+    this.stopKey = this.storageKey + '_stop_' + card._hass?.user?.id;
+    this.tabId = globalThis.crypto?.randomUUID?.() ?? String(Math.random());
     try {
       const saved = JSON.parse(localStorage.getItem(this.viewerKey));
       if (typeof saved?.source === 'string' && saved.source && saved.source !== card._stationId &&
@@ -11758,6 +11763,7 @@ class CaBabyphone {
     globalThis.document?.removeEventListener?.('visibilitychange', this.visible);
     window.removeEventListener('pageshow', this.show);
     window.removeEventListener('location-changed', this.navigate);
+    clearTimeout(this.stopRetry);
     clearTimeout(this.resumeRetry);
     this.close(!!this.session?.source, true);
     this.paused?.close();
@@ -11860,17 +11866,65 @@ class CaBabyphone {
 
   async stopSender(token, failed = false) {
     // A user can press Stop while the connection is still down.
-    const request = this.pendingStop = { token, ...(failed ? { failed } : {}) };
+    return this.sendStop({ token, ...(failed ? { failed } : {}), at: Date.now() });
+  }
+
+  saveStop(entry) {
+    this.pendingStop = entry;
     try {
-      await this.send('stop', request);
-      if (this.pendingStop === request) this.pendingStop = null;
-    } catch { /* Retry after registration. The server also has a deadline. */ }
+      if (entry) localStorage.setItem(this.stopKey, JSON.stringify(entry));
+      else localStorage.removeItem(this.stopKey);
+      this.stopStored = !!entry;
+    } catch { this.stopStored = false; }
+  }
+
+  // The open stop of this station and user, also from a reloaded or closed page.
+  loadStop() {
+    let entry;
+    try {
+      entry = JSON.parse(localStorage.getItem(this.stopKey));
+      // Another tab sent it, unless storage never had it.
+      if (!entry && !this.stopStored) entry = this.pendingStop;
+    } catch { entry = this.pendingStop; }
+    if (!entry) return (this.pendingStop = null);
+    if (typeof entry.token !== 'string' || !entry.token || !(Date.now() - entry.at < CA_BABY_STOP_KEEP)) {
+      // The server forgets a lapsed sender after the same time.
+      this.saveStop(null);
+      return null;
+    }
+    return (this.pendingStop = entry);
+  }
+
+  async sendStop(entry) {
+    const now = Date.now();
+    // Every tab of this station reads the entry; only one sends it.
+    if (entry.tab && entry.tab !== this.tabId && entry.until > now) {
+      // That tab may be the page before a reload: look again once its claim ran out.
+      clearTimeout(this.stopRetry);
+      this.stopRetry = setTimeout(() => {
+        const stop = this.destroyed ? null : this.loadStop();
+        if (stop) void this.sendStop(stop);
+      }, Math.min(entry.until - now, CA_BABY_STOP_CLAIM) + 100);
+      return;
+    }
+    const claimed = { ...entry, tab: this.tabId, until: now + CA_BABY_STOP_CLAIM };
+    this.saveStop(claimed);
+    try {
+      // An answer of false means the session is unknown: a new sender has a new token and stays.
+      await this.send('stop', { token: entry.token, ...(entry.failed ? { failed: true } : {}) });
+    } catch {
+      // Retry after the next registration, in any tab. The server also has a deadline.
+      if (this.loadStop()?.tab === this.tabId) this.saveStop({ ...entry, tab: undefined, until: undefined });
+      return;
+    }
+    if (this.loadStop()?.token === entry.token) this.saveStop(null);
   }
 
   async reconnect() {
     clearTimeout(this.resumeRetry);
     if (this.destroyed) return;
-    if (this.pendingStop) await this.stopSender(this.pendingStop.token, this.pendingStop.failed);
+    const stop = this.loadStop();
+    if (stop) await this.sendStop(stop);
     if (!this.resumeToken) {
       this.checkLate = !this.link();
       return this.resumeViewer();
@@ -13397,7 +13451,7 @@ class CaBabyphone {
   }
 
   async event(e) {
-    if (e.action === 'restore' && (this.resumeToken || this.pendingStop)) return this.reconnect();
+    if (e.action === 'restore' && (this.resumeToken || this.loadStop())) return this.reconnect();
     if (e.action === 'start') return this.start(e);
     if (e.action === 'invite') return this.joinLate(e.source, e.token);
     if (e.action === 'stop') {

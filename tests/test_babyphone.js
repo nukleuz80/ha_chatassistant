@@ -2246,7 +2246,7 @@ test('only an interrupted sender requests its own token after registration', asy
   assert.equal(values.size, 0);
 });
 
-function viewerFixture(audioSession) {
+function viewerFixture(audioSession, extra = {}) {
   const values = new Map(), commands = [];
   const document = new EventTarget();
   const window = new EventTarget();
@@ -2260,7 +2260,7 @@ function viewerFixture(audioSession) {
       removeItem: key => values.delete(key),
     },
     Option: class { constructor(text, value) { Object.assign(this, { text, value }); } },
-    setTimeout() {},
+    setTimeout: extra.setTimeout ?? (() => {}),
   });
   const create = (station = 'parent', id = 'owner') => {
     const monitor = new CaBabyphone({
@@ -2462,6 +2462,118 @@ test('standby, page cache, app restart and WS registration resume only the remem
   assert.equal(reopened.session, null);
   document.dispatchEvent(new Event('visibilitychange'));
   assert.equal(commands.length, 3);
+});
+
+test('a stop lost with the connection survives reload and tab handoff and is sent once after registration', async () => {
+  const { values, commands, create } = viewerFixture();
+  const stops = () => commands.filter(c => c.action === 'stop');
+  const sender = create('cam');
+  const send = sender.send;
+  sender.send = async () => { throw Error('offline'); };
+  await sender.stopSender('old', true);
+  assert.deepEqual(stops(), []);
+  const [key] = [...values.keys()].filter(k => k.includes('_stop_'));
+  assert.equal(key, 'chatassistant_babyphone_cam_stop_owner');
+  sender.send = send;
+  sender.destroy();
+  // Another user and another station do not see it.
+  for (const other of [create('cam', 'other'), create('room')]) await other.reconnect();
+  assert.deepEqual(stops(), []);
+  // The reloaded page sends it after the next babyphone_ready, with only that token.
+  const reloaded = create('cam');
+  await reloaded.reconnect();
+  assert.deepEqual(stops(), [{ action: 'stop', token: 'old', failed: true }]);
+  assert.equal(values.has(key), false);
+  await reloaded.reconnect();
+  await create('cam').reconnect();
+  assert.equal(stops().length, 1);
+});
+
+test('a kept stop is dropped when the server does not know the session or after twelve hours', async () => {
+  const { values, commands, create } = viewerFixture();
+  const stops = () => commands.filter(c => c.action === 'stop');
+  const key = 'chatassistant_babyphone_cam_stop_owner';
+  const sender = create('cam');
+  sender.send = async (action, data) => { commands.push({ action, ...data }); return false; };
+  values.set(key, JSON.stringify({ token: 'old', at: Date.now() }));
+  await sender.reconnect();
+  // A restarted monitor has a new token: the old stop cannot end it, and is not sent again.
+  assert.deepEqual(stops(), [{ action: 'stop', token: 'old' }]);
+  assert.equal(values.has(key), false);
+  await sender.reconnect();
+  assert.equal(stops().length, 1);
+  values.set(key, JSON.stringify({ token: 'stale', at: Date.now() - 12 * 3600 * 1000 - 1 }));
+  await create('cam').reconnect();
+  assert.equal(values.has(key), false);
+  for (const bad of ['{', JSON.stringify({ at: Date.now() })]) {
+    values.set(key, bad);
+    await create('cam').reconnect();
+  }
+  assert.equal(stops().length, 1);
+});
+
+test('two tabs of one station send a kept stop only once', async () => {
+  const { values, commands, create } = viewerFixture();
+  const key = 'chatassistant_babyphone_cam_stop_owner';
+  values.set(key, JSON.stringify({ token: 'old', at: Date.now() }));
+  const tabs = [create('cam'), create('cam')];
+  let answer;
+  const pending = new Promise(resolve => { answer = resolve; });
+  for (const tab of tabs) {
+    tab.send = async (action, data) => {
+      commands.push({ action, ...data });
+      return action === 'stop' ? pending : {};
+    };
+  }
+  const first = tabs[0].reconnect();
+  await tabs[1].reconnect();
+  answer(true);
+  await first;
+  await tabs[1].reconnect();
+  assert.deepEqual(commands.filter(c => c.action === 'stop'), [{ action: 'stop', token: 'old' }]);
+  assert.equal(values.has(key), false);
+  // A tab that failed to send leaves it to itself only until its claim runs out.
+  values.set(key, JSON.stringify({ token: 'next', at: Date.now(), tab: 'gone', until: Date.now() - 1 }));
+  await tabs[1].reconnect();
+  assert.equal(commands.filter(c => c.action === 'stop').length, 2);
+});
+
+test('a page reloaded right after Stop sends it once the claim of the old page ran out', async () => {
+  const timers = [];
+  const { values, commands, create } = viewerFixture(undefined, { setTimeout: (run, ms) => timers.push({ run, ms }) });
+  const stops = () => commands.filter(c => c.action === 'stop');
+  const key = 'chatassistant_babyphone_cam_stop_owner';
+  const left = create('cam');
+  // The page closes before the server or the connection answers.
+  left.send = () => new Promise(() => {});
+  void left.stopSender('old');
+  assert.equal(values.has(key), true);
+  const reloaded = create('cam');
+  await reloaded.reconnect();
+  assert.deepEqual(stops(), []);
+  const retry = timers.at(-1);
+  assert.ok(retry.ms > 14000 && retry.ms <= 15100);
+  values.set(key, JSON.stringify({ ...JSON.parse(values.get(key)), until: Date.now() - 1 }));
+  retry.run();
+  await new Promise(setImmediate);
+  assert.deepEqual(stops(), [{ action: 'stop', token: 'old' }]);
+  assert.equal(values.has(key), false);
+});
+
+test('a newer stop is kept when an older one is answered', async () => {
+  const { values, commands, create } = viewerFixture();
+  const sender = create('cam');
+  let answer;
+  sender.send = (action, data) => {
+    commands.push({ action, ...data });
+    return new Promise(resolve => { answer = resolve; });
+  };
+  const older = sender.stopSender('old');
+  sender.send = async () => { throw Error('offline'); };
+  await sender.stopSender('new');
+  answer(true);
+  await older;
+  assert.equal(JSON.parse(values.get('chatassistant_babyphone_cam_stop_owner')).token, 'new');
 });
 
 test('a sleeping sender or network error keeps the token, revocation and manual close clear it', async () => {
