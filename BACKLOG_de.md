@@ -706,3 +706,8 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Fix** | Babyphone übersteht einen HA-Neustart: Die Fristen laufen erst, wenn HA fertig gestartet ist, eine nicht zugestellte Ausfallwarnung wird wiederholt, und ein Kindergerät, das sich erst später zurückmeldet, überwacht weiter (Jan 25.12.) | Integration + Karte | ✅ Erledigt `v1.0.2` |
 | **P2 – Fix** | Babyphone: Warnungen zum Akku gelten schon vor dem Versand als gesendet. Scheitert der Versand, werden sie nicht wiederholt (26.12.) | Integration | ⏳ Offen |
 | **P1 – Fix** | Babyphone am Elterngerät: Das Feld „Alarm per Mobile-App für diesen Sender“ war leer, kein Handy wählbar; die Handyliste landete in der Motiv-Auswahl (Jan 26.12.) | Karte | ✅ Erledigt `v1.0.2` |
+| **P2 – Fehler** | Messenger-Chat: Eine Lesebestätigung entfernt Stern und „bearbeitet“ (26.12.) | Karte | ✅ Erledigt `v1.0.4` |
+| **P3 – Fehler** | Direkter Chat zeigt keine Zeilenumbrüche (26.12.) | Karte | ✅ Erledigt `v1.0.4` |
+| **P1 – Fehler** | Babyphone auf dem iPhone: direkt nach dem Start kein Ton, Meldung „Geräuscherkennung ausgefallen“ trotz laufendem Modell; repariert sich jetzt selbst (Jan 26.12.) | Karte | ✅ Erledigt `v1.0.4` |
+| **P3 – Fehler** | Raum-Chat: nicht gesendete Fotos und Sprachnachrichten als fehlgeschlagen markieren (26.12.) | Karte | ✅ Erledigt `v1.0.4` |
+| **P3 – Fehler** | Telefonbuch: Nummern mit „+49 (0)30“ erkennen (26.12.) | Integration | ✅ Erledigt `v1.0.4` |

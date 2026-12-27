@@ -5,6 +5,19 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.4] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery.
+
+### 🔧 Fixed
+- **Baby monitor without sound right after the start (mostly iPhone):** If no sound arrives from the microphone, the device in the nursery now tries to repair this itself. Picture, connection and sleep music keep running. If that does not help, the warning names the real reason and offers **Restart**.
+- **Messenger chats:** A read receipt no longer removes the star and the "edited" mark.
+- **Direct chat:** Line breaks are shown again.
+- **Room chat:** A photo or voice message that could not be sent is now marked as failed.
+- **Phone book:** Numbers written as "+49 (0)30 …" are recognised, so the name also appears for these calls.
+
+---
+
 ## [1.0.3] - 2026-12-26
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery. Check there that the baby monitor shows **Active** again.

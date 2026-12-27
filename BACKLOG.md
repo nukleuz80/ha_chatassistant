@@ -668,3 +668,8 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Fix** | The baby monitor survives a Home Assistant restart: deadlines start once HA is fully up, an undelivered outage warning is repeated, and a nursery device that reports back later keeps monitoring (Jan 12/25) | Integration + card | ✅ Done `v1.0.2` |
 | **P2 – Fix** | Baby monitor: battery warnings count as sent before delivery. If the push fails, they are not repeated (12/26) | Integration | ⏳ Open |
 | **P1 – Fix** | Baby monitor on the parent device: the "Mobile app alert for this sender" field was empty, no phone could be chosen; the phone list ended up in the scene selection (Jan 12/26) | Card | ✅ Done `v1.0.2` |
+| **P2 – Bug** | Messenger chat: a read receipt removes the star and "edited" (12/26) | Card | ✅ Done `v1.0.4` |
+| **P3 – Bug** | Direct chat shows no line breaks (12/26) | Card | ✅ Done `v1.0.4` |
+| **P1 – Bug** | Baby monitor on the iPhone: no sound right after the start, message "Noise detection failed" although the model runs; now repairs itself (Jan 12/26) | Card | ✅ Done `v1.0.4` |
+| **P3 – Bug** | Room chat: mark photos and voice messages that could not be sent as failed (12/26) | Card | ✅ Done `v1.0.4` |
+| **P3 – Bug** | Phone book: recognise numbers with "+49 (0)30" (12/26) | Integration | ✅ Done `v1.0.4` |
