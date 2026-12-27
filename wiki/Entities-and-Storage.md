@@ -81,6 +81,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 * `chatassistant.transcripts` – Cached messenger voice transcripts (max 3000 entries)
 * `chatassistant.message_stats` – Daily messenger counts (counts & chat names only)
 * `chatassistant.babyphone_stats` – Daily counts for the baby monitor and noise guard (counts, device ID & device name only)
+* `chatassistant.night_shift` – Night shift of the baby monitor (account on duty, start time, alerts still waiting)
 * `chatassistant.child_unread` – Unread counts of the child messenger (user, account and contact IDs, counts only)
 * `chatassistant.babyphone` – Learned sound features of the baby monitor, no audio
 * `chatassistant.babyphone_receivers` – Phones selected for baby monitor alerts

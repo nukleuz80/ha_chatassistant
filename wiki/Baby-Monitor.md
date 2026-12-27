@@ -94,6 +94,25 @@ If the device is not plugged in or its battery drops below 20%, the live view on
 
 So a missing notice does not mean that the device is charging. Check that the charger is plugged in before the night.
 
+### Night shift: only one person is woken first
+
+If you share the nights, one person can take the night shift. When the child cries, only their phone gets the push at first. If nobody taps **I’m going** within two minutes, everyone gets it. This is off by default, and then every cry wakes everyone.
+
+1. In the live view, choose your phone under **Mobile app alerts for this sender**.
+2. On your device, open **Baby monitor** and tap **I’ll take over**. There and in the live view you can see who is on night shift and since when.
+3. When the alert arrives, tap **I’m going**. The button is in the alert window and in the live view, which the push also opens.
+
+**Handing over:** the other person taps **I’ll take over** on their device. Until then you stay on duty. You and administrators can use **End night shift**. If an alert is still waiting at that moment, it goes to everyone at once.
+
+Good to know:
+
+- **When in doubt, everyone is woken at once:** if your phone does not take the alert, if none of your phones is selected for the sender, and if the saved status cannot be read after a restart. After 14 hours the night shift ends by itself.
+- Watching does not count as a confirmation. If you open the live view while on duty, the deadline is extended once by two minutes.
+- The night shift only affects the alert for **crying**, on phones, Echo, Xplora watch and in the open card.
+- **Card next to the bed:** if somebody who is not on night shift is signed in there, the alert first appears silently. If nobody goes, it rings there too. This requires the account to be assigned to exactly one **person** in Home Assistant. All other devices, for example a shared tablet, ring at once.
+- Warnings about outages, battery and room climate always go to everyone.
+- The card takes the name from the **people** in Home Assistant. If the account is not assigned there, it says **Another person**.
+
 ## Choose sounds
 
 By default, the baby monitor listens for a crying baby. In the start dialog you can also tap dog, cat, mouse, alarm or a custom sound, alone or together. Under **Fine-tuning**, each sound has its own threshold, minimum duration and alert interval, and its own target stations if you want.
