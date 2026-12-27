@@ -1149,7 +1149,7 @@
           "back": "↩ Back"
         },
         "data_description": {
-          "waha_url": "Local app: http://local-waha:3000",
+          "waha_url": "Proposed: {app_url}. Use the hostname shown on the info page of the WAHA app (for example local-waha for a local app; installed from a repository, it starts with the repository ID).",
           "waha_subscribe_presence": "Off by default. WAHA requests presence for recently displayed chats from WhatsApp. This can show your account as online."
         }
       },
@@ -1164,7 +1164,7 @@
           "back": "↩ Back"
         },
         "data_description": {
-          "signal_url": "Local app: http://local-signal:8080",
+          "signal_url": "Proposed: {app_url}. Use the hostname shown on the info page of the Signal app (for example local-signal for a local app; installed from a repository, it starts with the repository ID).",
           "signal_number": "Required for registration; leave empty when linking. If the app has only one account, ChatAssistant fills it in here."
         }
       },

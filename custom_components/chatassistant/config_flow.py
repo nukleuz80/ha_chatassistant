@@ -37,6 +37,7 @@ from homeassistant.helpers.selector import (
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util.network import is_host_valid, is_local
 
+from .app_address import APP_WAHA, async_app_url
 from .const import (
     CHILD_SEND_LIMITS,
     CONF_AI_SUMMARY_ENABLED,
@@ -101,7 +102,6 @@ from .const import (
     DEFAULT_PHONE_AMI_PORT,
     DEFAULT_PHONE_HOST,
     DEFAULT_PHONE_WS_PORT,
-    DEFAULT_WAHA_URL,
     DOMAIN,
     REMOTE_PROVIDER_CLOUDFLARE,
     REMOTE_PROVIDER_CUSTOM,
@@ -360,9 +360,10 @@ class ChatAssistantConfigFlow(
         errors: dict[str, str] = {}
         entry = self._get_reauth_entry()
         current = {**entry.data, **entry.options}
+        app_url = await async_app_url(self.hass, APP_WAHA, current.get(CONF_WAHA_URL))
         if user_input is not None:
             url = (
-                str(user_input.get(CONF_WAHA_URL) or DEFAULT_WAHA_URL)
+                str(user_input.get(CONF_WAHA_URL) or app_url)
                 .strip()
                 .rstrip("/")
             )
@@ -392,7 +393,7 @@ class ChatAssistantConfigFlow(
             {
                 vol.Required(
                     CONF_WAHA_URL,
-                    default=str(current.get(CONF_WAHA_URL, DEFAULT_WAHA_URL)),
+                    default=app_url,
                 ): str,
                 vol.Optional(
                     CONF_WAHA_API_KEY,

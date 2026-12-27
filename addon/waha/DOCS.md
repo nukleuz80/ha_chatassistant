@@ -15,7 +15,7 @@ trennen jederzeit unter WhatsApp → Einstellungen → Verknüpfte Geräte.
 
 ## Einrichtung
 1. In den App-Optionen einen zufälligen `api_key` (mindestens 16 Zeichen) setzen und die App starten.
-2. In Home Assistant: ChatAssistant → Konfigurieren → 💬 Messenger → 🟢 WhatsApp, Adresse `http://local-waha:3000` und denselben API-Key eintragen.
+2. In Home Assistant: ChatAssistant → Konfigurieren → 💬 Messenger → 🟢 WhatsApp, die vorgeschlagene Adresse prüfen (Hostname auf der Infoseite dieser App, z. B. `http://1a2b3c4d-waha:3000` aus einem Repository, `http://local-waha:3000` lokal) und denselben API-Key eintragen.
 3. Im Reiter **WhatsApp** erscheint ein QR-Code. Am Handy: WhatsApp → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen → QR-Code scannen.
 
 Der Port 3000 ist standardmäßig **nicht** freigegeben; ChatAssistant erreicht die
@@ -53,7 +53,7 @@ WhatsApp → Settings → Linked devices.
 
 ### Setup
 1. Set a random `api_key` (at least 16 characters) in the app options and start the app.
-2. In Home Assistant, go to ChatAssistant → Configure → 💬 Messengers → 🟢 WhatsApp and enter the address `http://local-waha:3000` and the same API key.
+2. In Home Assistant, go to ChatAssistant → Configure → 💬 Messengers → 🟢 WhatsApp check the proposed address (the hostname on this app's info page, for example `http://1a2b3c4d-waha:3000` from a repository, `http://local-waha:3000` for a local app) and enter the same API key.
 3. A QR code appears in the **WhatsApp** tab. On your phone, open WhatsApp → Settings → Linked devices → Link a device and scan the QR code.
 
 Port 3000 is **not** exposed by default. ChatAssistant reaches the app through the

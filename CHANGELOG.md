@@ -5,6 +5,17 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.21] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🐛 Fixed
+- **Linking WhatsApp:** The QR code appears again. With the current WAHA app the box stayed empty.
+- **Address of the WAHA and Signal apps:** ChatAssistant proposes the right address if you installed the app from our repository. A saved address stays as it is.
+- **Setting up WhatsApp:** After an error message the form keeps what you entered.
+
+---
+
 ## [1.1.0-rc.20] - 2026-12-27
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery.

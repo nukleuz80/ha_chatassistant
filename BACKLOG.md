@@ -764,3 +764,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Baby monitor** | The outage warning stays without an all-clear after Stop (Jan 12/27, #718, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.20` |
 | **P3 – Fix** | Discord tab without an icon (Jan 12/27, #719, also 1.0.x) | – | Card | ✅ Done `v1.1.0-rc.20` |
 | **P2 – Baby monitor** | After saving the options the sender restarts its capture. If the camera hangs or fails, it needs a time limit and new attempts instead of giving up (12/27) | – | Integration, card | ⏳ Open |
+| **P1 – Fix** | Linking WhatsApp: the QR code stays empty (Jan 12/27, #725, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.21` |
+| **P1 – Fix** | Proposed address of the WAHA and Signal apps is wrong when installed from the repository (Jan 12/27, #724, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.21` |
+| **P2 – Fix** | WhatsApp: button for a new QR code once the old one has expired (Jan 12/27, #726, also 1.0.x) | – | Integration, card | 🔎 In review |
+| **P2 – Design** | Uniform icons for all ChatAssistant apps (Jan 12/27) | – | Apps | 🔵 In progress |

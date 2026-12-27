@@ -1244,3 +1244,22 @@ async def test_waha_send_media_formats(
         },
         timeout=120,
     )
+
+
+async def test_waha_qr_code_is_requested_as_picture() -> None:
+    """WAHA wraps the QR code in JSON if the request asks for JSON."""
+    response = MagicMock(status=200, content_length=4, content_type="image/png")
+    response.read = AsyncMock(return_value=b"\x89PNG")
+    response.text = AsyncMock(return_value="")
+    session = MagicMock()
+    session.request.return_value.__aenter__ = AsyncMock(return_value=response)
+    session.request.return_value.__aexit__ = AsyncMock(return_value=None)
+    client = whatsapp_waha.WahaClient(MagicMock(), "http://waha:3000", "key")
+
+    with patch.object(whatsapp_waha, "async_get_clientsession", return_value=session):
+        picture = await client.request("GET", "/api/default/auth/qr", raw=True)
+        await client.request("GET", "/api/sessions")
+
+    assert picture == (b"\x89PNG", "image/png")
+    accepts = [c.kwargs["headers"]["Accept"] for c in session.request.call_args_list]
+    assert accepts == ["*/*", "application/json"]

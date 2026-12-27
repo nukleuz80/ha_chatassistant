@@ -802,3 +802,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Babyphone** | Nach dem Stopp bleibt die Ausfallwarnung ohne Entwarnung stehen (Jan 27.12., #718, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.20` |
 | **P3 – Fix** | Discord-Reiter ohne Symbol (Jan 27.12., #719, auch 1.0.x) | – | Karte | ✅ Erledigt `v1.1.0-rc.20` |
 | **P2 – Babyphone** | Nach dem Speichern der Optionen startet der Sender die Aufnahme neu. Hängt oder scheitert die Kamera dabei, braucht es ein Zeitlimit und neue Versuche statt eines Abbruchs (27.12.) | – | Integration, Karte | ⏳ Offen |
+| **P1 – Fix** | WhatsApp koppeln: QR-Code bleibt leer (Jan 27.12., #725, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.21` |
+| **P1 – Fix** | Vorgeschlagene Adresse der WAHA- und Signal-App stimmt bei Installation über das Repository nicht (Jan 27.12., #724, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.21` |
+| **P2 – Fix** | WhatsApp: Knopf für einen neuen QR-Code, wenn der alte abgelaufen ist (Jan 27.12., #726, auch 1.0.x) | – | Integration, Karte | 🔎 Im PR |
+| **P2 – Design** | Einheitliche Icons für alle ChatAssistant-Apps (Jan 27.12.) | – | Apps | 🔵 In Arbeit |

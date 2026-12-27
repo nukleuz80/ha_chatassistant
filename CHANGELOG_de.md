@@ -5,6 +5,17 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.21] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **WhatsApp koppeln:** Der QR-Code erscheint wieder. Bisher blieb das Feld mit der aktuellen WAHA-App leer.
+- **Adresse der WAHA- und Signal-App:** ChatAssistant schlägt die richtige Adresse vor, wenn du die App über unser Repository installiert hast. Eine gespeicherte Adresse bleibt unverändert.
+- **WhatsApp einrichten:** Nach einer Fehlermeldung bleiben deine Eingaben im Formular stehen.
+
+---
+
 ## [1.1.0-rc.20] - 2026-12-27
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer.
