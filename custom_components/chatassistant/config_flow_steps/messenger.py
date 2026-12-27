@@ -141,6 +141,7 @@ class MessengerOptionsMixin(_OptionsBase):
         errors: dict[str, str] = {}
         current = {**self.config_entry.data, **self.config_entry.options}
         app_url = await async_app_url(self.hass, APP_WAHA, current.get(CONF_WAHA_URL))
+        shown_url = app_url
 
         if user_input is not None:
             self._read_form(user_input)
@@ -158,6 +159,8 @@ class MessengerOptionsMixin(_OptionsBase):
                     CONF_WAHA_SUBSCRIBE_PRESENCE, False
                 ),
             }
+            current.update(changes)
+            shown_url = url
             if user_input.get("wa_logout"):
                 try:
                     await _cf.WahaClient(self.hass, url, key).request(
@@ -189,7 +192,7 @@ class MessengerOptionsMixin(_OptionsBase):
                     CONF_MSG_WHATSAPP_ENABLED,
                     default=current.get(CONF_MSG_WHATSAPP_ENABLED, False),
                 ): bool,
-                vol.Optional(CONF_WAHA_URL, default=app_url): str,
+                vol.Optional(CONF_WAHA_URL, default=shown_url): str,
                 vol.Optional(
                     CONF_WAHA_API_KEY, default=current.get(CONF_WAHA_API_KEY, "")
                 ): _PASSWORD_SELECTOR,
@@ -346,6 +349,7 @@ class MessengerOptionsMixin(_OptionsBase):
         app_url = await async_app_url(
             self.hass, APP_SIGNAL, current.get(CONF_SIGNAL_URL)
         )
+        shown_url = app_url
 
         if user_input is not None:
             self._read_form(user_input)
@@ -361,6 +365,8 @@ class MessengerOptionsMixin(_OptionsBase):
                 CONF_SIGNAL_URL: url,
                 CONF_SIGNAL_NUMBER: number,
             }
+            current.update(changes)
+            shown_url = url
             if not changes[CONF_MSG_SIGNAL_ENABLED]:
                 return self._save(changes)
             if not url.startswith(("http://", "https://")):
@@ -399,7 +405,7 @@ class MessengerOptionsMixin(_OptionsBase):
                     CONF_MSG_SIGNAL_ENABLED,
                     default=current.get(CONF_MSG_SIGNAL_ENABLED, False),
                 ): bool,
-                vol.Optional(CONF_SIGNAL_URL, default=app_url): str,
+                vol.Optional(CONF_SIGNAL_URL, default=shown_url): str,
                 vol.Optional(
                     CONF_SIGNAL_NUMBER, default=current.get(CONF_SIGNAL_NUMBER, "")
                 ): str,

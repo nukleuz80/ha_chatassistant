@@ -227,3 +227,21 @@ async def test_reauth_proposes_repository_app(hass: HomeAssistant) -> None:
         )
     assert form["step_id"] == "reauth_whatsapp"
     assert _default(form, c.CONF_WAHA_URL) == "http://1a2b3c4d-waha:3000"
+
+
+async def test_typed_address_stays_after_an_error(hass: HomeAssistant) -> None:
+    """The form keeps what the user typed when the app cannot be reached."""
+    entry = _entry(hass)
+    client = _supervisor(hass, _app("1a2b3c4d_waha"), _app("1a2b3c4d_signal"))
+    with patch(_HASSIO, return_value=True), patch(_CLIENT, return_value=client):
+        for step, enabled, key in (
+            ("whatsapp", c.CONF_MSG_WHATSAPP_ENABLED, c.CONF_WAHA_URL),
+            ("signal", c.CONF_MSG_SIGNAL_ENABLED, c.CONF_SIGNAL_URL),
+        ):
+            form = await _open(hass, entry, step)
+            form = await hass.config_entries.options.async_configure(
+                form["flow_id"], {enabled: True, key: "192.0.2.7:9"}
+            )
+            assert form["errors"] == {key: "waha_invalid_url"}
+            assert _default(form, key) == "192.0.2.7:9"
+            hass.config_entries.options.async_abort(form["flow_id"])
