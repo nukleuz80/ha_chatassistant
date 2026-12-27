@@ -167,6 +167,32 @@ def recipient_for(chat_id: str) -> str:
     raise MessengerError("Unknown chat")
 
 
+# Result types signal-cli reports for a recipient; anything else is replaced
+_SEND_FAILURES = frozenset(
+    {
+        "NETWORK_FAILURE",
+        "UNREGISTERED_FAILURE",
+        "IDENTITY_FAILURE",
+        "RATE_LIMIT_FAILURE",
+        "INVALID_PRE_KEY_FAILURE",
+    }
+)
+# Milliseconds since 1970; values outside cannot be a message id
+_STAMP_RANGE = range(1, 10**14)
+
+
+def _valid_stamp(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        stamp = value
+    elif isinstance(value, str) and value.isdigit():
+        stamp = int(value)
+    else:
+        return None
+    return stamp if stamp in _STAMP_RANGE else None
+
+
 def sent_timestamp(result: Any, *, group: bool) -> int:
     """Read the gateway's answer to /v2/send and return the message timestamp.
 
@@ -174,6 +200,9 @@ def sent_timestamp(result: Any, *, group: bool) -> int:
     older versions sent one object. A one-to-one message that reached no
     recipient raises, failed group members are only logged.
     """
+    if result is not None and not isinstance(result, (list, dict)):
+        # A proxy page or similar: no proof that Signal took the message
+        raise MessengerError("Signal gateway sent no valid answer")
     entries = result if isinstance(result, list) else [result]
     stamp: int | None = None
     reasons: list[str] = []
@@ -181,15 +210,12 @@ def sent_timestamp(result: Any, *, group: bool) -> int:
         if not isinstance(entry, dict):
             continue
         if stamp is None:
-            try:
-                stamp = int(entry["timestamp"])
-            except (KeyError, TypeError, ValueError):
-                pass
+            stamp = _valid_stamp(entry.get("timestamp"))
         errors = entry.get("errors")
         failed = errors.get("recipients") if isinstance(errors, dict) else None
         if isinstance(failed, list):
             reasons += [
-                str(item.get("reason") or "unknown")
+                reason if (reason := item.get("reason")) in _SEND_FAILURES else "UNKNOWN"
                 for item in failed
                 if isinstance(item, dict)
             ]
@@ -439,7 +465,17 @@ class SignalModule(MessengerModule):
         }
 
     def _save(self) -> None:
+        if self._stopping:
+            # A reloaded module owns the history now
+            return
         self._store.async_delay_save(self._data, 5)
+
+    def _sent_stamp(self, result: Any, chat_id: str) -> int:
+        """Check a send or edit answer before it changes any state."""
+        if self._stopping:
+            # Late answer after a reload: the new module must not be overwritten
+            raise MessengerError("Signal was stopped")
+        return sent_timestamp(result, group=chat_id.startswith("g:"))
 
     def _set_status(self, status: str, error: str | None = None) -> None:
         if status == self.status and error == self.error:
@@ -1289,7 +1325,7 @@ class SignalModule(MessengerModule):
         if attachment is not None:
             body["base64_attachments"] = [attachment[1]]
         result = await self._client.request("POST", "/v2/send", json_body=body, timeout=120)
-        ts = sent_timestamp(result, group=chat_id.startswith("g:"))
+        ts = self._sent_stamp(result, chat_id)
         attachments: list[dict[str, Any]] = []
         if attachment is not None:
             media = attachment[0]
@@ -1373,7 +1409,7 @@ class SignalModule(MessengerModule):
                     "message": text, "edit_timestamp": original["sort"], **quote_fields,
                 },
             )
-            stamp = sent_timestamp(result, group=chat_id.startswith("g:"))
+            stamp = self._sent_stamp(result, chat_id)
             self._apply_edit(original, text, stamp)
 
     def _receive_admin_delete(self, chat_id: str, deletion: Any) -> bool:
