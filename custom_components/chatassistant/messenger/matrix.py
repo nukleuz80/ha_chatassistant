@@ -494,7 +494,8 @@ class MatrixModule(MessengerModule):
     key = KEY
     name = "Matrix"
     capabilities = frozenset(
-        {"contact_send", "delete_for_all", "edit", "group_create", "location",
+        {"any_reaction", "contact_send",
+         "delete_for_all", "edit", "group_create", "location",
          "media_send", "mentions", "presence", "reactions", "read_receipts",
          "sticker_send", "typing", "voice_send"}
     )

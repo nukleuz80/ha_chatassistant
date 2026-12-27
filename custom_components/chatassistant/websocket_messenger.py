@@ -68,6 +68,7 @@ from .messenger.base import (
     contact_card,
     deletion_id,
     group_event_dict,
+    is_emoji,
     media_kind_for_mime,
     messenger_action_error,
     resolve_ha_zone,
@@ -868,7 +869,10 @@ async def ws_react(
 ) -> None:
     """Set or remove a reaction on the connected messenger account."""
     module = _reaction_module(hass, msg)
-    if not msg["remove"] and msg["emoji"] not in REACTION_EMOJIS:
+    allowed = msg["emoji"] in REACTION_EMOJIS or (
+        "any_reaction" in module.capabilities and is_emoji(msg["emoji"])
+    )
+    if not msg["remove"] and not allowed:
         raise HomeAssistantError(
             translation_domain=DOMAIN, translation_key="messenger_reaction_unsupported"
         )

@@ -5,6 +5,60 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.17] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Laufendes Babyphone auf der Startseite:** Läuft ein Babyphone oder Geräuschwächter, den du ansehen darfst, steht oben die Kachel **Babyphone läuft** mit dem Gerätenamen. Ein Tipp öffnet Bild und Ton. Reißt die Verbindung zum Sender ab, siehst du es ebenfalls dort. Auch die Liste der Stationen zeigt, welches Gerät sendet.
+
+### 🐛 Behoben
+- **Babyphone:** Unter „Gemerkte Geräte“ steht jetzt auch bei schlafenden Geräten der Name statt einer internen Kennung.
+
+---
+
+## [1.1.0-rc.16] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Anhang-Menü:** Fotos, Dateien und alles Weitere wählst du jetzt über große runde Symbole. Angeboten wird nur, was der Messenger kann.
+- **Eingabeleiste:** Das Plus steht links, Emojis sind im Feld, und auf Handys und Tablets gibt es einen eigenen Kamera-Knopf. Auf schmalen Bildschirmen findest du **Später senden** und **Übersetzen** im Plus-Menü.
+- **Lange Nachrichten** sind eingeklappt und öffnen sich mit **Mehr lesen**, auch im direkten Chat.
+- **Reaktionen:** In WhatsApp, Signal, Matrix und Discord kannst du mit jedem Emoji reagieren. Telegram erlaubt nur eine feste Auswahl.
+- **Weiterleiten:** Neben Fotos und Links steht jetzt ein eigener Knopf.
+- **Info im Nachrichtenmenü:** Dort siehst du Absender, Zeitpunkt, ob die Nachricht bearbeitet wurde und ob sie gelesen ist.
+- **Sprechblasen** haben eine kleine Spitze, und **Neueste** ist ein runder Knopf.
+
+---
+
+## [1.1.0-rc.15] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer.
+
+### 🐛 Behoben
+- **Babyphone ohne Ton direkt nach dem Start (vor allem iPhone):** Kommt vom Mikrofon kein Ton an, versucht das Gerät im Kinderzimmer jetzt selbst, das zu reparieren. Bild, Verbindung und Einschlafmusik laufen dabei weiter. Hilft das nicht, nennt die Warnung den wirklichen Grund und bietet **Neu starten** an.
+- **Messenger-Chats:** Eine Lesebestätigung entfernt den Stern und den Hinweis „bearbeitet“ nicht mehr.
+- **Direkter Chat:** Zeilenumbrüche werden wieder angezeigt.
+- **Raum-Chat:** Ein Foto oder eine Sprachnachricht, die nicht gesendet werden konnte, ist jetzt als fehlgeschlagen markiert.
+- **Telefonbuch:** Nummern in der Schreibweise „+49 (0)30 …“ werden erkannt, der Name erscheint also auch bei diesen Anrufen.
+- **Hinweis auf eine veraltete Seite:** Er vergleicht Vorabversionen jetzt richtig und zeigt wieder den Knopf zum Neuladen.
+
+---
+
+## [1.0.4] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer.
+
+### 🔧 Behoben
+- **Babyphone ohne Ton direkt nach dem Start (vor allem iPhone):** Kommt vom Mikrofon kein Ton an, versucht das Gerät im Kinderzimmer jetzt selbst, das zu reparieren. Bild, Verbindung und Einschlafmusik laufen dabei weiter. Hilft das nicht, nennt die Warnung den wirklichen Grund und bietet **Neu starten** an.
+- **Messenger-Chats:** Eine Lesebestätigung entfernt den Stern und den Hinweis „bearbeitet“ nicht mehr.
+- **Direkter Chat:** Zeilenumbrüche werden wieder angezeigt.
+- **Raum-Chat:** Ein Foto oder eine Sprachnachricht, die nicht gesendet werden konnte, ist jetzt als fehlgeschlagen markiert.
+- **Telefonbuch:** Nummern in der Schreibweise „+49 (0)30 …“ werden erkannt, der Name erscheint also auch bei diesen Anrufen.
+
+---
+
 ## [1.1.0-rc.14] - 2026-12-26
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer. Prüfe dort, ob das Babyphone wieder **Aktiv** zeigt.

@@ -956,23 +956,60 @@ test('sender keeps reporting noise under the screensaver with a receiver request
 });
 
 // A sender with a clock, timers, microphone and model that the test controls.
-async function sendingMonitor(settings, { muted = false, worklet = true } = {}) {
+async function sendingMonitor(settings, { muted = false, worklet = true, capture: open, stuck = false, still = false } = {}) {
   const context = sleepContext();
   if (!worklet) delete context.audioWorklet;
+  // Every context the sender creates, its own first. Repairs add more.
+  const calls = [], contexts = [], nodes = [], opened = [];
+  const prepare = c => Object.assign(c, {
+    sampleRate: 48000,
+    currentTime: 0,
+    suspend: async () => { calls.push('suspend'); c.state = 'suspended'; c.onstatechange?.(); },
+    resume: async () => { calls.push('resume'); c.state = 'running'; c.onstatechange?.(); },
+    audioWorklet: c.audioWorklet && { addModule: async () => { calls.push('module'); } },
+  });
+  prepare(context);
   const timers = new Map(), intervals = new Map(), states = [], fields = {}, noises = [];
-  let time = 1000, volume = 0.01, due = Infinity, worker;
+  let time = 1000, volume = 0.01, due = Infinity, worker, broken = 0;
   context.createAnalyser = () => ({
     fftSize: 4, connect(target) { return target; }, getFloatTimeDomainData(samples) { samples.fill(volume); },
   });
-  const mic = { kind: 'audio', muted, getSettings: () => ({}), stop() {} };
+  const mic = { kind: 'audio', muted, getSettings: () => ({}), getConstraints: () => ({}), stop() { this.stopped = true; } };
   const camera = { kind: 'video', muted: false, getSettings: () => ({}), stop() {} };
   const { CaBabyphone } = load({
-    caT: String, caEscape: String, console: { info() {} }, performance: { now: () => time },
+    caT: (text, ...args) => args.reduce((out, arg, i) => out.replace(`{${i}}`, arg), text),
+    caEscape: String, console: { info() {}, warn() {} }, performance: { now: () => time },
     setTimeout(fn, ms) { timers.set(fn, ms); return fn; }, clearTimeout(fn) { timers.delete(fn); },
     setInterval(fn, ms) { intervals.set(fn, ms); return fn; }, clearInterval(fn) { intervals.delete(fn); },
-    navigator: {}, AudioContext: class { constructor() { return context; } },
+    navigator: {
+      mediaDevices: {
+        getUserMedia: async constraints => {
+          calls.push('microphone');
+          if (open) return open(constraints);
+          const track = { kind: 'audio', muted: false, getSettings: () => ({}), getConstraints: () => ({}), stop() { this.stopped = true; } };
+          opened.push(track);
+          return { getTracks: () => [track], getAudioTracks: () => [track] };
+        },
+      },
+    },
+    AudioContext: class {
+      constructor() {
+        if (!contexts.length) return contexts[contexts.length] = context;
+        const fresh = prepare(Object.assign(sleepContext(), { createAnalyser: context.createAnalyser }));
+        // WebKit can leave a context made outside a tap suspended for good.
+        if (stuck) Object.assign(fresh, { state: 'suspended', resume: () => new Promise(() => {}) });
+        return contexts[contexts.length] = fresh;
+      }
+    },
     Worker: class { constructor() { worker = this; } postMessage() {} terminate() {} },
-    AudioWorkletNode: class { port = { close() {} }; connect() {} disconnect() {} },
+    AudioWorkletNode: class {
+      constructor(c) {
+        if (broken-- > 0) throw Error('node');
+        this.context = c;
+        nodes.push(this);
+      }
+      port = { close() {} }; connect() {} disconnect() {}
+    },
   });
   const monitor = new CaBabyphone({ _hass: { connection: new EventTarget() } });
   monitor.panel = () => ({
@@ -994,9 +1031,11 @@ async function sendingMonitor(settings, { muted = false, worklet = true } = {}) 
     },
   });
   await monitor.start({ ...options, ...settings, token: 'test' });
+  calls.length = 0; // only repairs from here on
   const { session } = monitor;
   return {
-    monitor, session, context, timers, states, fields, mic, camera, noises,
+    monitor, session, context, timers, states, fields, mic, camera, noises, calls, contexts, nodes, opened, tracks,
+    flush: async () => { for (let i = 0; i < 20; i++) await new Promise(setImmediate); },
     pill: () => fields['[data-pill]'].textContent,
     state: () => fields['[data-state]'].textContent,
     waiting: () => [...timers.values()].filter(ms => ms === 5000).length,
@@ -1006,6 +1045,7 @@ async function sendingMonitor(settings, { muted = false, worklet = true } = {}) 
       timers.delete(fn);
       fn();
     },
+    breakNodes(count) { broken = count; },
     set(track, value) { track.muted = value; track[value ? 'onmute' : 'onunmute'](); },
     model() { worker.onmessage({ data: { ready: true } }); },
     // One second of sound from the worklet. A loud one is answered by the model.
@@ -1033,6 +1073,8 @@ async function sendingMonitor(settings, { muted = false, worklet = true } = {}) 
       volume = loudness;
       for (const end = time + seconds * 1000; time < end;) {
         time += ms;
+        // The audio clock of a running context moves, unless it is stuck.
+        if (!still) for (const c of contexts) if (c.state === 'running') c.currentTime += ms / 1000;
         for (const [fn, every] of [...intervals]) if (every <= ms || !(Math.round(time) % every)) fn();
       }
     },
@@ -1258,25 +1300,192 @@ test('a single answer that takes very long only pauses the detection', async () 
 });
 
 test('missing sound windows end the active state, talking does not', async () => {
-  const { monitor, session, states, fields, pill, state, model, hear, pass } = await sendingMonitor();
+  const { monitor, session, states, fields, calls, pill, state, model, hear, pass } = await sendingMonitor();
   model();
   hear();
   pass(9, 1000);
   assert.equal(pill(), 'Aktiv');
+  assert.deepEqual(calls, []);
   pass(3, 1000);
   assert.equal(pill(), 'Startet …');
   assert.deepEqual(states, [true, false, true]);
   assert.ok(!fields['[data-saver]'].disabled);
+  // Ten seconds without a window start the repair, before any warning.
+  assert.deepEqual(calls, ['suspend']);
   pass(31, 1000);
   assert.equal(pill(), 'Pausiert');
-  assert.match(state(), /ausgefallen/);
+  // The warning comes as early as before, but names the real problem.
+  assert.match(state(), /kein Ton vom Mikrofon/);
+  assert.equal(fields['[data-restart]'].hidden, false);
   assert.equal(fields['[data-saver]'].disabled, true);
   hear();
   assert.equal(pill(), 'Aktiv');
+  assert.equal(fields['[data-restart]'].hidden, true);
   assert.equal(fields['[data-saver]'].disabled, false);
 
   session.talking = Infinity;
   for (let i = 0; i < 15; i++) { hear(); pass(1, 1000); }
+  assert.equal(pill(), 'Aktiv');
+  monitor.close();
+});
+
+test('a worklet that never delivers after the start is repaired within seconds', async () => {
+  const t = await sendingMonitor();
+  const { monitor, states, calls, fields, pill, state, model, hear, pass, flush } = t;
+  model();
+  pass(3, 1000);
+  assert.deepEqual(calls, [], 'the first window may take a moment');
+  pass(1, 1000);
+  assert.deepEqual(calls, ['suspend']);
+  await flush();
+  assert.deepEqual(calls, ['suspend', 'resume']);
+  assert.equal(pill(), 'Startet …', 'a repair is no proof of sound');
+  assert.doesNotMatch(state(), /kein Ton|ausgefallen/);
+  hear();
+  assert.equal(pill(), 'Aktiv');
+  assert.deepEqual(states, [true, false]);
+  // Technical details without any sound data.
+  pass(1, 1000);
+  assert.equal(fields['[data-audio]'].textContent, 'Audio: running · Audiouhr läuft · 48000 Hz · letztes Fenster vor 1 s');
+  monitor.close();
+});
+
+test('each repair stage is stronger and keeps the camera, then the sender pauses before the next round', async () => {
+  const t = await sendingMonitor();
+  const { monitor, session, context, contexts, nodes, calls, opened, tracks, mic, camera, fields, pill, state, model, hear, pass, flush } = t;
+  model();
+  pass(4, 1000);
+  await flush();
+  assert.deepEqual(calls, ['suspend', 'resume']);
+
+  // The same context gets a new microphone source and worklet node.
+  const input = session.input;
+  pass(4, 1000);
+  await flush();
+  assert.equal(nodes.length, 2);
+  assert.notEqual(session.input, input);
+  assert.equal(session.context, context);
+  assert.equal(nodes[1].context, context);
+
+  // A new context with the worklet module, the old one is closed.
+  pass(4, 1000);
+  await flush();
+  assert.equal(contexts.length, 2);
+  assert.equal(session.context, contexts[1]);
+  assert.equal(context.state, 'closed');
+  assert.equal(nodes[2].context, contexts[1]);
+  assert.deepEqual(calls.slice(2), ['module']);
+  assert.equal(context.onstatechange, null);
+  assert.equal(typeof contexts[1].onstatechange, 'function');
+
+  // Last, the microphone opens again. Only its track changes.
+  pass(4, 1000);
+  await flush();
+  assert.equal(calls.at(-1), 'microphone');
+  assert.equal(mic.stopped, true);
+  assert.deepEqual(tracks, [camera, opened[0]]);
+  assert.equal(camera.stopped, undefined);
+  assert.equal(nodes.length, 4);
+
+  // Then a pause, and the warning stays honest.
+  const before = calls.length;
+  pass(20, 1000);
+  assert.equal(calls.length, before);
+  assert.equal(pill(), 'Pausiert');
+  assert.match(state(), /kein Ton vom Mikrofon/);
+  assert.equal(fields['[data-restart]'].hidden, false);
+  assert.match(fields['[data-audio]'].textContent, /letztes Fenster noch keins/);
+  pass(41, 1000);
+  assert.equal(calls.at(-1), 'suspend', 'the next round starts after the pause');
+  // Its own suspend neither restarts the 30 s nor hides the warning.
+  assert.equal(pill(), 'Pausiert');
+  assert.match(state(), /kein Ton vom Mikrofon/);
+  assert.equal(fields['[data-restart]'].hidden, false);
+  assert.equal(fields['[data-resume]'].hidden, true);
+  await flush();
+  assert.equal(pill(), 'Pausiert');
+  assert.match(state(), /kein Ton vom Mikrofon/);
+
+  // Restart by hand: new context and microphone at once.
+  fields['[data-restart]'].onclick();
+  await flush();
+  assert.equal(contexts.length, 3);
+  assert.equal(session.context, contexts[2]);
+  assert.equal(calls.at(-1), 'microphone');
+  assert.equal(fields['[data-restart]'].disabled, false);
+  hear();
+  assert.equal(pill(), 'Aktiv');
+  assert.equal(fields['[data-restart]'].hidden, true);
+  monitor.close();
+  assert.equal(contexts[2].state, 'closed');
+});
+
+test('playing sleep music keeps its context during a repair', async () => {
+  const { monitor, session, contexts, calls, model, pass, flush } = await sendingMonitor();
+  model();
+  session.saver.music = { active: true, close() {} };
+  for (let i = 0; i < 3; i++) {
+    pass(4, 1000);
+    await flush();
+  }
+  // No suspend, no new context: only a new source and a new microphone.
+  assert.equal(contexts.length, 1);
+  assert.deepEqual(calls, ['microphone']);
+  // Music that is starting may swap the microphone itself: wait for it.
+  session.saver.music = { pending: true, close() {} };
+  pass(70, 1000);
+  await flush();
+  assert.deepEqual(calls, ['microphone']);
+  monitor.close();
+});
+
+test('silent windows, a muted microphone and a paused context start no repair', async () => {
+  const { monitor, context, mic, calls, model, hear, pass, set } = await sendingMonitor();
+  model();
+  // Quiet or cancelled sound, for example while the parents speak.
+  for (let i = 0; i < 20; i++) {
+    hear(0);
+    pass(1, 1000);
+  }
+  assert.deepEqual(calls, []);
+  set(mic, true);
+  pass(20, 1000);
+  assert.deepEqual(calls, []);
+  set(mic, false);
+  context.state = 'suspended';
+  context.onstatechange();
+  pass(20, 1000);
+  assert.deepEqual(calls, []);
+  monitor.close();
+});
+
+test('a repair that fails in every stage leaves the old audio and shows the warning', async () => {
+  const denied = Object.assign(Error('denied'), { name: 'NotAllowedError' });
+  const t = await sendingMonitor({}, { stuck: true, capture: () => Promise.reject(denied) });
+  const { monitor, session, context, contexts, mic, calls, fields, pill, state, model, hear, pass, flush, fire } = t;
+  context.suspend = async () => { calls.push('suspend'); throw Error('busy'); };
+  model();
+  for (let i = 0; i < 2; i++) {
+    pass(4, 1000);
+    await flush();
+  }
+  pass(4, 1000);
+  await flush();
+  // The new context never starts: it is closed after a while.
+  assert.equal(contexts.length, 2);
+  fire(3000);
+  await flush();
+  assert.equal(contexts[1].state, 'closed');
+  assert.equal(session.context, context);
+  pass(4, 1000);
+  await flush();
+  assert.equal(calls.at(-1), 'microphone');
+  assert.notEqual(mic.stopped, true);
+  pass(20, 1000);
+  assert.equal(pill(), 'Pausiert');
+  assert.match(state(), /kein Ton vom Mikrofon/);
+  assert.equal(fields['[data-restart]'].hidden, false);
+  hear();
   assert.equal(pill(), 'Aktiv');
   monitor.close();
 });
@@ -3498,6 +3707,39 @@ test('the start tile appears only with a remembered start and counts each receiv
   assert.equal(tile._babyStartTileHtml(), '');
 });
 
+test('the start page follows running baby monitors and opens them with one tap', async () => {
+  const { CaBabyphone } = load();
+  let renders = 0;
+  const monitor = new CaBabyphone({ _stationId: 'mum', _stations: [], _rt: { broadcastUi: () => { renders++; } } });
+  const answers = [];
+  monitor.send = () => new Promise(resolve => answers.push(resolve));
+  const shown = () => [...monitor.live].map(([id, { token, offline }]) => `${id}:${token}${offline ? ':offline' : ''}`).join();
+  const first = monitor.refreshLive();
+  // A monitor starts while the older list is still on its way.
+  await monitor.event({ action: 'online', source: 'dog', token: 'two' });
+  answers[0]({ baby: 'one' });
+  await new Promise(setImmediate);
+  answers[1]({ baby: 'one', dog: 'two' });
+  await first;
+  assert.equal(shown(), 'baby:one,dog:two');
+  await monitor.event({ action: 'offline', source: 'dog', token: 'two' });
+  assert.equal(shown(), 'baby:one,dog:two:offline');
+  const before = renders;
+  await monitor.event({ action: 'online', source: 'baby', token: 'one' });
+  await monitor.event({ action: 'stop', source: 'baby', token: 'old' });
+  await monitor.event({ action: 'online', source: 'mum', token: 'own' });
+  assert.equal(shown(), 'baby:one,dog:two:offline');
+  assert.equal(renders, before);
+  await monitor.event({ action: 'online', source: 'dog', token: 'two' });
+  await monitor.event({ action: 'stop', source: 'baby', token: 'one' });
+  assert.equal(shown(), 'dog:two');
+  const opened = [];
+  monitor.watch = (...args) => opened.push(args.join());
+  await monitor.watchLive('dog');
+  await monitor.watchLive('gone');
+  assert.deepEqual(opened, ['dog:two'.replace(':', ',')]);
+});
+
 function talkSetup({ capture, replies = {} } = {}) {
   const log = [];
   const button = { dataset: {}, querySelector: () => (button.label ??= {}), setPointerCapture() {} };
@@ -3797,4 +4039,116 @@ test('the sender repeats a failed share, but reports a refused one', async () =>
   monitor.session = null;
   await monitor.shareRoom(s);
   assert.equal(sent.length, 4);
+});
+
+test('a resume that never settles after the own suspend goes on to a new context', async () => {
+  const { monitor, session, context, contexts, calls, fields, pill, state, model, hear, pass, flush, fire } = await sendingMonitor();
+  model();
+  context.resume = () => { calls.push('resume'); return new Promise(() => {}); };
+  pass(4, 1000);
+  await flush();
+  assert.deepEqual(calls, ['suspend', 'resume']);
+  assert.equal(context.state, 'suspended');
+  // Our own pause is no outside pause: no "paused" text, no resume button.
+  assert.doesNotMatch(state(), /pausiert/i);
+  assert.equal(fields['[data-resume]'].hidden, true);
+  fire(3000);
+  await flush();
+  // The audio clock of the paused context stands: straight to a new context.
+  pass(4, 1000);
+  await flush();
+  assert.deepEqual(calls, ['suspend', 'resume', 'module']);
+  assert.equal(session.context, contexts[1]);
+  assert.equal(context.state, 'closed');
+  hear();
+  assert.equal(pill(), 'Aktiv');
+  monitor.close();
+});
+
+test('the warning comes 30 s after the last proof although the repair suspends the context', async () => {
+  const { monitor, context, fields, pill, state, model, hear, pass, flush } = await sendingMonitor();
+  model();
+  hear();
+  let resumed;
+  context.resume = () => new Promise(done => { resumed = done; });
+  // Windows stop. The proof ends after 10 s and the repair suspends at once.
+  pass(11, 1000);
+  await flush();
+  assert.equal(context.state, 'suspended');
+  assert.equal(pill(), 'Startet …');
+  // The resume takes a few seconds. That must not restart the 30 s.
+  pass(5, 1000);
+  context.state = 'running';
+  context.onstatechange();
+  resumed();
+  await flush();
+  pass(26, 1000);
+  assert.equal(pill(), 'Pausiert');
+  assert.match(state(), /kein Ton vom Mikrofon/);
+  assert.equal(fields['[data-restart]'].hidden, false);
+  monitor.close();
+});
+
+test('a standing audio clock skips the suspend and starts with a new context', async () => {
+  const { monitor, session, contexts, calls, model, pass, flush } = await sendingMonitor({}, { still: true });
+  model();
+  pass(4, 1000);
+  await flush();
+  assert.deepEqual(calls, ['module']);
+  assert.equal(session.context, contexts[1]);
+  monitor.close();
+});
+
+test('a repair that fails after the old worklet was removed goes on to the next stage', async () => {
+  const { monitor, session, calls, fields, pill, state, model, pass, flush, breakNodes } = await sendingMonitor();
+  model();
+  breakNodes(Infinity);
+  for (let i = 0; i < 4; i++) {
+    pass(4, 1000);
+    await flush();
+  }
+  assert.equal(session.cry.connected, false);
+  // Rebuild, new context and new microphone were all tried.
+  assert.deepEqual(calls, ['suspend', 'resume', 'module', 'microphone']);
+  pass(20, 1000);
+  assert.equal(pill(), 'Pausiert');
+  assert.match(state(), /kein Ton vom Mikrofon/);
+  assert.equal(fields['[data-restart]'].hidden, false);
+  monitor.close();
+});
+
+test('music that starts while a new context gets ready keeps its context', async () => {
+  const { monitor, session, context, contexts, calls, model, pass, flush } = await sendingMonitor();
+  model();
+  for (let i = 0; i < 2; i++) {
+    pass(4, 1000);
+    await flush();
+  }
+  // The new context waits for its worklet module, and music starts meanwhile.
+  const next = contexts.length;
+  session.saver.music = { active: false, close() {} };
+  pass(4, 1000);
+  assert.equal(contexts.length, next + 1);
+  session.saver.music.active = true;
+  await flush();
+  assert.equal(session.context, context);
+  assert.equal(contexts[next].state, 'closed');
+  assert.equal(calls.includes('module'), true);
+  monitor.close();
+});
+
+test('a remembered device keeps its name while it sleeps', () => {
+  const { CaBabyphone } = load({
+    caT: String, caEscape: String, document: { createElement: () => ({ querySelector: () => ({}) }) },
+  });
+  const card = { _stations: [{ station_id: 'phone', name: 'Handy' }] };
+  const monitor = new CaBabyphone(card);
+  assert.equal(monitor.name('phone'), 'Handy');
+  card._stations = [];
+  assert.equal(monitor.name('phone'), 'Handy');
+  const rows = [];
+  const list = { append: row => rows.push(row) };
+  monitor.session = { token: 'live', panel: { querySelector: () => list } };
+  void monitor.event({ action: 'viewers', token: 'live', viewers: [{ station: 'tablet', sleeping: true, name: 'Tablet' }] });
+  assert.equal(monitor.name('tablet'), 'Tablet');
 });

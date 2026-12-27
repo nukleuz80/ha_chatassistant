@@ -28,6 +28,9 @@ const files = new Map([
   ['/chatassistant_card/doorbell-setup.mjs', ['../../custom_components/chatassistant/cards/doorbell-setup.mjs', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/system-check.mjs', ['../../custom_components/chatassistant/cards/system-check.mjs', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/icon.svg', ['../../custom_components/chatassistant/cards/icon.svg', 'image/svg+xml']],
+  ['/chatassistant_card/babyphone/pcm.js', [
+    '../../custom_components/chatassistant/cards/babyphone/pcm.js', 'text/javascript; charset=utf-8',
+  ]],
 ]);
 const themes = ['light', 'dark'];
 const viewports = {
@@ -1476,6 +1479,54 @@ async function mockVoiceMessage(page) {
   });
 }
 
+async function checkImage(page, name) {
+  await page.$$eval(inCard('.ca-version'), (badges) => badges.forEach((badge) => { badge.textContent = 'v3.0.0-beta.3'; }));
+  const image = await capture(page);
+  if (update) screenshots.set(name, image);
+  else await compare(name, image);
+}
+
+/** A chat with short runs, a long text, a photo and a link; all names are invented. */
+async function openPolishedChat(t, { theme = 'light', viewport = viewports.mobile, capabilities = [] } = {}) {
+  const page = await openMessengerChat(t, 'telegram', theme, viewport, 'deletions');
+  await page.waitForSelector(inMessenger('.msg[data-id="own"]'));
+  await page.$eval(inMessenger('.msgs'), async (box, extra) => {
+    const chat = box.getRootNode().host;
+    chat._modules.find((mod) => mod.key === 'telegram').capabilities = ['media_send', 'voice_send', 'contact_send',
+      'sticker_send', 'polls', 'location', 'reactions', 'read_receipts', 'forward', ...extra];
+    chat._hass.states['zone.home'] = { entity_id: 'zone.home', attributes: { friendly_name: 'Zuhause', latitude: 1, longitude: 2 } };
+    chat._open.kind = 'group';
+    chat._supports = (name) => chat._modules.find((mod) => mod.key === 'telegram').capabilities.includes(name);
+    const base = { module: 'telegram', chat_id: chat._open.id };
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [320, 180];
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#6b9bb8'; ctx.fillRect(0, 0, 320, 110);
+    ctx.fillStyle = '#6f8f5a'; ctx.fillRect(0, 110, 320, 70);
+    const media = chat._mediaHtml.bind(chat);
+    chat._mediaHtml = (m) => m.media === 'photo' ? `<img class="photo" alt="Foto" src="${canvas.toDataURL()}">` : media(m);
+    const at = (minute) => new Date(Date.UTC(2026, 0, 15, 8, minute)).toISOString();
+    chat._messages = [
+      { ...base, id: 'long', sender: 'Mika', ts: at(1), text: `Packliste für das Wochenende:\n${'Schlafsack, Taschenlampe, Regenjacke und Brettspiele nicht vergessen. '.repeat(20)}\nMehr: https://example.org/liste` },
+      { ...base, id: 'a1', sender: 'Mika', ts: at(2), text: 'Wer bringt den Grill mit?' },
+      { ...base, id: 'a2', sender: 'Mika', ts: at(3), text: 'Ich habe Kohle.' },
+      { ...base, id: 'b1', sender: 'Kim', ts: at(4), text: 'Grill ist bei mir.' },
+      { ...base, id: 'b2', sender: 'Kim', ts: at(4), media: 'photo', text: '' },
+      { ...base, id: 'photo', out: true, ts: at(5), media: 'photo', text: 'So sah es letztes Jahr aus' },
+      { ...base, id: 'link', out: true, read: true, ts: at(6), text: 'Karte: https://example.org/see' },
+      { ...base, id: 'c1', out: true, ts: at(7), text: 'Bis Samstag!' },
+    ];
+    chat._renderMessages(true);
+    chat._renderComposer();
+    await Promise.all([...box.querySelectorAll('img.photo')].map((img) => img.decode()));
+  }, capabilities);
+  const toEnd = () => page.$eval(inMessenger('.msgs'), (box) => { box.scrollTop = box.scrollHeight; });
+  await toEnd(); // the preview loads once it is in view
+  await page.waitForSelector(inMessenger('.msg[data-id="link"] .link-preview'));
+  await toEnd();
+  return page;
+}
+
 async function openNewGroup(page, module) {
   await page.locator(inCard(`#tabChat_${module}`)).click();
   await page.waitForSelector(inMessenger(`.chat[data-module="${module}"]`), { visible: true });
@@ -1484,6 +1535,50 @@ async function openNewGroup(page, module) {
   await page.waitForSelector(`${dialog} .group-create-contact`, { visible: true });
   return dialog;
 }
+
+test('Lesebestätigung ändert nur die Häkchen und lässt Stern und „bearbeitet“ stehen', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'deletions');
+  await page.waitForSelector(inMessenger('.msg[data-id="own"]'));
+  const seen = await page.$eval(inMessenger('.msgs'), (box) => {
+    const chat = box.getRootNode().host;
+    chat._messages = [{
+      module: 'telegram', chat_id: chat._open.id, id: 7, out: true, text: 'Bis gleich', ts: '2026-01-15T09:00:00Z',
+      starred: true, edited_at: '2026-01-15T09:05:00Z',
+    }];
+    chat._renderMessages(true);
+    const meta = box.querySelector('.meta');
+    const extra = document.createElement('i');
+    extra.textContent = 'x';
+    meta.prepend(extra);
+    const before = meta.textContent;
+    chat._onEvent({ type: 'read', module: 'telegram', chat_id: chat._open.id, max_id: 7, outbox: true });
+    return { before, after: meta.textContent, star: !!meta.querySelector('.msg-star'), edited: !!meta.querySelector('.edited'),
+      read: meta.querySelector('.read')?.textContent };
+  });
+  assert.deepEqual([seen.star, seen.edited, seen.read], [true, true, '✓✓']);
+  assert.equal(seen.after, seen.before.replace('✓', '✓✓'), 'everything else in the line stays');
+});
+
+test('Direktchat zeigt Zeilenumbrüche ohne zusätzliche Leerzeilen', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile, 'chat');
+  await page.click(inCard(peerActions));
+  await page.click(inCard(`${peerChat}:enabled`));
+  await page.waitForSelector(inCard('#chatDrawer.open'), { visible: true });
+  const lines = await page.$eval(inCard('#chatDrawer .chat-list'), (list) => {
+    const el = list.getRootNode().host;
+    const chat = el._chat;
+    const base = { time: '09:00', reactions: {}, senderName: 'Mika', isMe: false };
+    chat._messages = ['Eins', 'Eins\nZwei\nDrei', 'Eins\n\nDrei'].map((text, key) => ({ ...base, key, text }))
+      .concat({ ...base, key: 9, text: null, deleted: true });
+    chat.renderMessages(list);
+    const heights = [...list.querySelectorAll('.chat-text')].map((text) => text.offsetHeight);
+    return heights.map((height) => Math.round(height / heights[0]));
+  });
+  assert.deepEqual(lines, [1, 3, 3, 1]);
+});
 
 test('Messenger legt eine Gruppe mit ausgewählten Kontakten an und öffnet sie', async (t) => {
   const context = await browser.createBrowserContext();
@@ -1643,8 +1738,8 @@ test('Messenger erstellt Umfragen, sendet Einzel- und Mehrfachstimmen und aktual
   const attach = inMessenger('.attach');
   await (await page.$(attach)).focus();
   await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Enter');
   const dialog = inMessenger('.rich-attachment[open]');
   await page.waitForSelector(`${dialog} [name="question"]`, { visible: true });
@@ -1680,6 +1775,192 @@ test('Messenger erstellt Umfragen, sendet Einzel- und Mehrfachstimmen und aktual
   assert.match(await page.$eval(`${poll} .poll-summary`, (el) => el.textContent), /Umfrage beendet/);
 });
 
+for (const [size, viewport] of Object.entries(viewports)) {
+  for (const theme of ['light', 'dark']) {
+    test(`Messenger-Feinschliff: Anhangmenü und Eingabeleiste / ${size} / ${theme}`, async (t) => {
+      const page = await openPolishedChat(t, { theme, viewport });
+      const shot = (name) => checkImage(page, `messenger-${name}-${size}-${theme}`);
+      await shot('verlauf');
+      const press = (selector) => (viewport.hasTouch ? page.tap(selector) : page.click(selector));
+      const attach = inMessenger('.attach');
+      const items = inMessenger('.attach-pop button');
+      const visible = () => page.$$eval(items, (buttons) => buttons.filter((b) => b.offsetParent).map((b) => b.dataset.loc));
+      await press(attach);
+      assert.equal(await page.$eval(attach, (el) => el.getAttribute('aria-expanded')), 'true');
+      assert.deepEqual(await visible(), ['photos', ...(viewport.hasTouch ? ['camera'] : []), 'file', 'gps', 'contact', 'poll', 'animation', 'zone']);
+      assert.ok(await page.$$eval(items, (buttons) => buttons.every((b) => b.offsetWidth >= 44 && b.offsetHeight >= 44)));
+      await shot('anhangmenue');
+      if (viewport.hasTouch) {
+        assert.ok(await page.$eval(inMessenger('.composer'), (el) =>
+          el.getBoundingClientRect().bottom <= el.getRootNode().querySelector('.attach-pop').getBoundingClientRect().top + 1),
+        'the message field stays visible above the menu');
+      }
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await page.$eval(attach, (el) => el.getRootNode().activeElement.dataset.loc), viewport.hasTouch ? 'camera' : 'file');
+      await page.keyboard.press('Escape');
+      assert.equal(await page.$eval(attach, (el) => el.getRootNode().activeElement === el), true);
+      assert.equal(await page.$eval(inMessenger('.camera'), (el) => el.hidden), !viewport.hasTouch);
+    });
+  }
+}
+
+test('Messenger-Eingabeleiste behält bei 320 px alle Funktionen', async (t) => {
+  const page = await openPolishedChat(t, { viewport: { ...viewports.mobile, width: 320 } });
+  await page.$eval(inMessenger('textarea'), (input) => {
+    const chat = input.getRootNode().host;
+    chat._tl = { enabled: true, language: 'de' };
+    chat._chatLang[chat._chatKey('telegram', chat._open.id)] = 'en';
+    input.value = 'Wir sind um sechs da';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const row = await page.$eval(inMessenger('.composer'), (el) => ({
+    fits: el.scrollWidth <= el.clientWidth,
+    field: el.querySelector('textarea').offsetWidth,
+    small: [...el.querySelectorAll('button')].filter((b) => b.offsetParent && (b.offsetWidth < 44 || b.offsetHeight < 44)).length,
+    shown: [...el.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.classList[1] || b.className),
+  }));
+  assert.deepEqual([row.fits, row.small, row.shown], [true, 0, ['attach', 'emoji-btn', 'send']]);
+  assert.ok(row.field >= 144, `field is ${row.field}px`);
+  await page.tap(inMessenger('.attach'));
+  assert.ok(await page.$eval(inMessenger('textarea'), (el) => el.scrollHeight <= el.clientHeight + 1), 'the field grows with the text');
+  assert.deepEqual((await page.$$eval(inMessenger('.attach-pop button'), (b) => b.map((x) => x.dataset.loc))).slice(0, 2), ['schedule', 'translate']);
+  assert.ok(await page.$$eval(inMessenger('.attach-pop .tile'), (tiles) => tiles.every((el) => el.offsetWidth === el.offsetHeight)), 'the circles stay round');
+  assert.ok(await page.$$eval(inMessenger('.attach-opt'), (all) => all.every((el) => el.scrollHeight <= el.clientHeight + 1)), 'no label is cut off');
+  await checkImage(page, 'messenger-eingabe-320-light');
+  await page.tap(inMessenger('[data-loc="schedule"]'));
+  await page.waitForSelector(inMessenger('.sched-pop'), { visible: true });
+  // A chat that can send neither files nor polls keeps both as well
+  await page.$eval(inMessenger('.attach'), (button) => {
+    const chat = button.getRootNode().host;
+    chat._modules.find((mod) => mod.key === 'telegram').capabilities = [];
+    chat._richAttachmentSupported = () => false;
+    chat._renderComposer();
+  });
+  assert.ok(await page.$eval(inMessenger('.attach'), (el) => el.offsetWidth > 0));
+  await page.$eval(inMessenger('textarea'), (input) => { input.value = ''; input.getRootNode().host._renderComposer(); });
+  assert.equal(await page.$eval(inMessenger('.attach'), (el) => el.hidden), true);
+});
+
+test('Messenger-Kameraknopf öffnet die Kamera, Fotos und Datei nicht', async (t) => {
+  const page = await openPolishedChat(t);
+  const pick = async (selector) => {
+    const [chooser] = await Promise.all([page.waitForFileChooser(), page.tap(inMessenger(selector))]);
+    await chooser.cancel();
+    return page.$eval(inMessenger('.file-input'), (el) => [el.accept, el.hasAttribute('capture')]);
+  };
+  assert.deepEqual(await pick('.camera'), ['image/*,video/*', true]);
+  await page.tap(inMessenger('.attach'));
+  assert.deepEqual(await pick('[data-loc="photos"]'), ['image/*,video/*', false]);
+  await page.tap(inMessenger('.attach'));
+  assert.deepEqual(await pick('[data-loc="file"]'), ['', false]);
+});
+
+test('Messenger-Blasen: Spitze am Ende einer Folge, lange Texte und Weiterleiten', async (t) => {
+  const page = await openPolishedChat(t);
+  const tails = () => page.$$eval(inMessenger('.msgs .msg.tail'), (rows) => rows.map((row) => row.dataset.id));
+  assert.deepEqual(await tails(), ['a2', 'b2', 'c1']);
+  await page.$eval(inMessenger('.msgs'), (box) => {
+    const chat = box.getRootNode().host;
+    window.forwarded = [];
+    chat._forwardMessage = (m) => { window.forwarded.push(m.id); };
+    const m = { module: 'telegram', chat_id: chat._open.id, id: 'c2', out: true, ts: '2026-01-15T08:08:00Z', text: 'Und bringt Kuchen mit.' };
+    chat._appendMessage(m);
+  });
+  assert.deepEqual(await tails(), ['a2', 'b2', 'c2'], 'the point moves to the new last bubble');
+
+  const text = inMessenger('.msg[data-id="long"] .msg-text');
+  const more = inMessenger('.msg[data-id="long"] .read-more');
+  const clipped = () => page.$eval(text, (el) => el.scrollHeight > el.clientHeight + 4);
+  assert.equal(await page.$$eval(inMessenger('.read-more'), (all) => all.length), 1);
+  assert.equal(await clipped(), true);
+  await page.$eval(more, (el) => { el.scrollIntoView({ block: 'center' }); el.click(); });
+  assert.deepEqual([await clipped(), await page.$eval(more, (el) => [el.textContent, el.getAttribute('aria-expanded')])],
+    [false, ['Weniger anzeigen', 'true']]);
+  await page.$eval(more, (el) => el.getRootNode().host._renderMessages(false));
+  assert.equal(await clipped(), false, 'stays open after a redraw');
+  await page.$eval(more, (el) => el.click());
+  assert.equal(await clipped(), true);
+  await page.$eval(`${text} a`, (el) => el.focus());
+  assert.equal(await clipped(), false, 'a focused link is never hidden');
+
+  assert.deepEqual(await page.$$eval(inMessenger('.msg-forward'), (all) => all.map((b) => b.closest('.msg').dataset.id)), ['long', 'b2', 'photo', 'link']);
+  for (const id of ['photo', 'link']) await page.$eval(inMessenger(`.msg[data-id="${id}"] .msg-forward`), (el) => el.click());
+  assert.deepEqual(await page.evaluate(() => window.forwarded), ['photo', 'link']);
+  assert.ok(await page.$eval(inMessenger('.msgs'), (box) => box.scrollWidth <= box.clientWidth), 'nothing sticks out sideways');
+});
+
+for (const [kind, text] of [['langer Absatz', 'Eine Zeile mit Text. '.repeat(60)], ['viele kurze Zeilen', 'Zeile\n'.repeat(20)]]) {
+  test(`Direktchat: Blasenspitze und „Mehr lesen“ / ${kind}`, async (t) => {
+    const context = await browser.createBrowserContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await openMock(page, 'dark', viewports.mobile, 'chat');
+    const seen = await page.$eval(card, (el, text) => {
+      const list = document.createElement('div');
+      list.className = 'chat-list';
+      el.shadowRoot.append(list);
+      const chat = new el._chat.constructor();
+      const base = { time: '09:00', reactions: {} };
+      chat._messages = [
+        { ...base, key: 1, isMe: false, senderName: 'Mika', text: 'Hallo' },
+        { ...base, key: 2, isMe: false, senderName: 'Mika', text },
+        { ...base, key: 3, isMe: true, senderName: 'Ich', text: 'Danke!' },
+      ];
+      chat.renderMessages(list);
+      const state = () => [list.querySelector('.long').scrollHeight > list.querySelector('.long').clientHeight + 4,
+        list.querySelector('.chat-more').getAttribute('aria-expanded')];
+      const out = [[...list.querySelectorAll('.tail')].map((row) => row.dataset.key), state()];
+      list.querySelector('.chat-more').click();
+      out.push(state());
+      chat.renderMessages(list);
+      out.push(state());
+      list.querySelector('.chat-more').click();
+      out.push(state());
+      return out;
+    }, text);
+    assert.deepEqual(seen, [['2', '3'], [true, 'false'], [false, 'true'], [false, 'true'], [true, 'false']]);
+  });
+}
+
+test('Messenger-Reaktion mit freiem Emoji nur, wo der Messenger es erlaubt', async (t) => {
+  const open = async (capabilities) => {
+    const page = await openPolishedChat(t, { capabilities });
+    await page.tap(inMessenger('.msg[data-id="c1"] .msg-actions'));
+    await page.waitForSelector(inMessenger('.msg-reaction-picker'), { visible: true });
+    return page;
+  };
+  const fixed = await open([]);
+  assert.equal(await fixed.$(inMessenger('[data-act="react-more"]')), null);
+  const page = await open(['any_reaction']);
+  await page.$eval(inMessenger('.msgs'), (box) => {
+    window.reacted = [];
+    box.getRootNode().host._setReaction = (m, emoji) => { window.reacted.push([m.id, emoji]); };
+  });
+  await page.tap(inMessenger('[data-act="react-more"]'));
+  await page.type(inMessenger('.emoji-search'), '🦊 bitte');
+  await page.tap(inMessenger('.emoji-item'));
+  assert.deepEqual(await page.evaluate(() => window.reacted), [['c1', '🦊']]);
+  assert.equal(await page.$eval(inMessenger('textarea'), (el) => el.value), '', 'nothing lands in the message field');
+  assert.equal(await page.$eval(inMessenger('.emoji-pop'), (el) => el.hidden), true);
+});
+
+test('Messenger-Info zeigt nur gemeldete Angaben', async (t) => {
+  const page = await openPolishedChat(t);
+  const info = async (id) => {
+    await page.$eval(inMessenger(`.msg[data-id="${id}"] .msg-actions`), (el) => el.click());
+    await page.$eval(inMessenger('.msg-menu [data-act="info"]'), (el) => el.click());
+    const list = await page.waitForSelector(inCard('.msg-info'), { visible: true }).catch(() => page.waitForSelector(inMessenger('.msg-info'), { visible: true }));
+    const rows = await list.$$eval('dt', (all) => all.map((dt) => [dt.textContent, dt.nextElementSibling.textContent]));
+    await list.evaluate((el) => el.parentElement.querySelector('[data-act="ok"]').click());
+    return Object.fromEntries(rows);
+  };
+  assert.deepEqual(Object.keys(await info('b1')), ['Von', 'Empfangen']);
+  assert.equal((await info('link')).Gelesen, 'Ja');
+  assert.equal((await info('c1')).Gelesen, 'Noch nicht gemeldet');
+  await page.$eval(inMessenger('.msgs'), (box) => { box.getRootNode().host._modules.find((m) => m.key === 'telegram').capabilities = []; });
+  assert.equal((await info('c1')).Gelesen, 'Meldet dieser Messenger nicht');
+});
+
 test('Messenger bietet passende Anhänge an und zeigt Discord-Umfragen ohne Stimmabgabe', async (t) => {
   const page = await openMessengerChat(t, 'discord', 'light', viewports.desktop, 'messenger-anhaenge-en');
   const poll = inMessenger('.msg[data-id="poll"] .msg-poll');
@@ -1689,7 +1970,7 @@ test('Messenger bietet passende Anhänge an und zeigt Discord-Umfragen ohne Stim
   await page.click(inMessenger('.attach'));
   const options = inMessenger('.attach-pop button');
   assert.deepEqual(await page.$$eval(options, (buttons) => buttons.map((b) => b.textContent.trim())), [
-    'Send photo, video or file', 'Share contact', 'Create poll', 'Send GIF',
+    'Photos', 'File', 'Contact', 'Poll', 'GIF',
   ]);
   await page.keyboard.press('Escape');
   assert.equal(await page.$eval(inMessenger('.attach'), (button) => button.getRootNode().activeElement === button), true);
@@ -2757,7 +3038,7 @@ test('Tastatur navigiert, aktiviert und verlässt das Reaktionsmenü', async (t)
   await page.keyboard.press('ArrowUp');
   assert.equal(await focus(), '❤️');
   await page.keyboard.press('End');
-  assert.equal(await focus(), 'copy');
+  assert.equal(await focus(), 'info');
   await page.keyboard.press('Home');
   assert.equal(await focus(), '👍');
   await page.keyboard.press('ArrowDown');
@@ -4270,7 +4551,7 @@ for (const [size, viewport] of Object.entries(viewports)) {
     assert.deepEqual(await ids(), ['2', '3', '4']);
     const buttons = await page.$$eval(inMessenger('.album button'), (nodes) =>
       nodes.map((el) => [el.offsetWidth, el.offsetHeight]));
-    assert.equal(buttons.length, 6);
+    assert.equal(buttons.length, 9, 'photo, menu and forward for each');
     assert.ok(buttons.every(([w, h]) => w >= 44 && h >= 44));
     const activate = async (selector) => {
       if (viewport.hasTouch) await page.tap(selector);
@@ -5004,3 +5285,128 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
     assert.equal((await commands())[0].status_id, '9');
   });
 }
+
+test('Babyphone auf dem Handy: ohne Ton vom Mikrofon heilt es selbst, warnt ehrlich und startet neu', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'dark', viewports.mobile, '');
+  await waitForStart(page);
+  page.setDefaultTimeout(20000);
+  const baby = selector => `body > div >>> dialog.baby-sender ${selector}`;
+  // A worklet that delivers nothing, like the stuck iOS graph. The clock runs
+  // eight times faster, so each stage and the warning come within seconds.
+  await page.evaluate(() => {
+    const now = performance.now.bind(performance);
+    performance.now = () => now() * 8;
+    window.uiDeliver = false;
+    window.uiCaptures = 0;
+    window.uiNodes = [];
+    window.AudioWorkletNode = function (ctx) {
+      const node = ctx.createGain();
+      let timer;
+      node.port = { postMessage() {}, close() { clearInterval(timer); }, onmessage: null };
+      timer = setInterval(() => {
+        if (window.uiDeliver) node.port.onmessage?.({ data: new Float32Array(16000) });
+      }, 125);
+      window.uiNodes.push(ctx);
+      return node;
+    };
+    window.Worker = class {
+      constructor() { setTimeout(() => this.onmessage?.({ data: { ready: true } }), 10); }
+      postMessage() {}
+      terminate() {}
+    };
+    const canvas = document.createElement('canvas');
+    window.uiVideo = canvas.captureStream(5).getVideoTracks()[0];
+    navigator.mediaDevices.getUserMedia = async constraints => {
+      window.uiCaptures++;
+      const audio = new AudioContext();
+      const tone = audio.createOscillator();
+      const out = audio.createMediaStreamDestination();
+      tone.connect(out);
+      tone.start();
+      return new MediaStream([...out.stream.getAudioTracks(), ...(constraints.video ? [window.uiVideo] : [])]);
+    };
+    const button = document.createElement('button');
+    button.id = 'uiBaby';
+    button.textContent = 'Babyphone';
+    document.body.prepend(button);
+  });
+  const start = await page.$(card);
+  await page.$eval('#uiBaby', (button, el) => {
+    button.onclick = () => el._babyphoneController().start(
+      { sensitivity: 60, duration: 1, cooldown: 5, detect: ['baby'] }, new AudioContext());
+  }, start);
+  await page.click('#uiBaby');
+  await page.waitForFunction(() => {
+    const host = [...document.body.children].find(el => el.shadowRoot?.querySelector('dialog.baby-sender'));
+    return host?.shadowRoot.querySelector('[data-state]')?.textContent.includes('kein Ton vom Mikrofon');
+  });
+  const panel = await page.evaluate(() => {
+    const root = [...document.body.children].find(el => el.shadowRoot?.querySelector('dialog.baby-sender')).shadowRoot;
+    const restart = root.querySelector('[data-restart]');
+    const box = restart.getBoundingClientRect();
+    return {
+      pill: root.querySelector('[data-pill]').textContent,
+      restart: !restart.hidden && restart.textContent, width: box.width, height: box.height, right: box.right,
+      audio: root.querySelector('[data-audio]').textContent,
+      contexts: new Set(window.uiNodes).size, nodes: window.uiNodes.length, captures: window.uiCaptures,
+      video: root.querySelector('[data-preview]').srcObject?.getVideoTracks()[0] === window.uiVideo,
+    };
+  });
+  assert.equal(panel.pill, 'Pausiert');
+  assert.equal(panel.restart, 'Neu starten');
+  assert.ok(panel.height >= 36 && panel.right <= viewports.mobile.width, JSON.stringify(panel));
+  assert.match(panel.audio, /^Audio: running · Audiouhr läuft · \d+ Hz · letztes Fenster noch keins$/);
+  // The repair reached a new context and a new microphone. A standing audio
+  // clock may skip the rebuild on the old context. The camera stayed.
+  assert.ok(panel.nodes >= 3 && panel.contexts >= 2 && panel.captures >= 2, JSON.stringify(panel));
+  assert.equal(panel.video, true);
+  await page.evaluate(() => { window.uiDeliver = true; });
+  await page.tap(baby('[data-restart]'));
+  await page.waitForFunction(() => {
+    const root = [...document.body.children].find(el => el.shadowRoot?.querySelector('dialog.baby-sender'))?.shadowRoot;
+    return root?.querySelector('[data-pill]').textContent === 'Aktiv' && root.querySelector('[data-restart]').hidden;
+  });
+  await page.waitForFunction(() => /letztes Fenster vor \d+ s$/.test([...document.body.children]
+    .find(el => el.shadowRoot?.querySelector('dialog.baby-sender')).shadowRoot.querySelector('[data-audio]').textContent));
+  await page.$eval(card, el => el._babyphoneController().close());
+});
+
+test('Startseite zeigt laufende Babyphones als Kachel und öffnet sie mit einem Tipp', async (t) => {
+  for (const theme of themes) {
+    for (const [view, viewport] of Object.entries(viewports)) {
+      const context = await browser.createBrowserContext();
+      t.after(() => context.close());
+      const page = await context.newPage();
+      await openMock(page, theme, viewport, 'startseite');
+      const event = (action) => page.$eval(card, (el, action) => el._babyphoneController()
+        .event({ action, source: 'ui_demo_workshop', token: 'demo' }), action);
+      const tile = inCard('[data-baby-live="ui_demo_workshop"]');
+      assert.equal(await page.$(tile), null);
+      await event('online');
+      await page.waitForSelector(tile, { visible: true });
+      const read = () => page.$eval(tile, (el) => {
+        const box = el.getBoundingClientRect(), outer = el.parentElement.getBoundingClientRect();
+        return { text: el.textContent.replace(/\s+/g, ' ').trim(), live: el.classList.contains('live'),
+          height: box.height, wide: box.width >= outer.width - 40, inside: box.right <= innerWidth };
+      });
+      let state = await read();
+      assert.match(state.text, /^Babyphone läuft · .+ Tippen zum Ansehen und Hören$/);
+      assert.ok(state.live && state.wide && state.inside && state.height >= 44, JSON.stringify(state));
+      assert.match(await page.$eval(inCard(`.ca-row:has(${peerActions})`), el => el.textContent), /· Babyphone läuft/);
+      if (process.env.CA_UI_TILE_DIR) await page.screenshot({ path: join(process.env.CA_UI_TILE_DIR, `${view}-${theme}.png`) });
+      await event('offline');
+      state = await read();
+      assert.match(state.text, /Verbindung unterbrochen$/);
+      assert.equal(state.live, false);
+      await event('online');
+      await page.$eval(card, (el) => { el._babyphoneController().watch = (...args) => { window.uiWatched = args; }; });
+      await page.click(tile);
+      assert.deepEqual(await page.evaluate(() => window.uiWatched), ['ui_demo_workshop', 'demo']);
+      await event('stop');
+      assert.equal(await page.$(tile), null);
+    }
+  }
+});

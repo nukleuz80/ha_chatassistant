@@ -56,6 +56,10 @@ Press and hold **Hold to talk** on the parent device and speak. Your voice comes
 - **The bar** on the parent device shows how loud the nursery is and, while you talk, how loud you are.
 - **No button?** Then the source is the baby monitor app, your browser does not allow the microphone (this needs HTTPS), or one of the devices still runs an older card. Reload the card on both.
 
+### Running baby monitors on the start page
+
+While a baby monitor you may watch is running, the start page shows a **Baby monitor running** tile with the name of the device at the top. Tap it to watch and listen. The list of stations shows it too. If the sender loses its connection, the tile says **Connection lost**.
+
 ### Next time: a single tap
 
 After the first successful start, this device shows a **Start baby monitor** tile next to **Baby monitor**. Tap it to start right away with the settings and receivers from last time. Receivers that are offline join later.

@@ -5,6 +5,60 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.17] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Running baby monitor on the start page:** While a baby monitor or sound monitor you may watch is running, a **Baby monitor running** tile with the device name appears at the top. Tap it to watch and listen. It also shows when the sender loses its connection. The list of stations shows which device is sending.
+
+### 🐛 Fixed
+- **Baby monitor:** Remembered devices now show their name while they sleep, not an internal ID.
+
+---
+
+## [1.1.0-rc.16] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Attachment menu:** You now choose photos, files and everything else with large round icons. Only what the messenger supports is offered.
+- **Message field:** The plus is on the left, emoji are inside the field, and phones and tablets have their own camera button. On narrow screens, **Send later** and **Translate** are in the plus menu.
+- **Long messages** are collapsed and open with **Read more**, also in the direct chat.
+- **Reactions:** In WhatsApp, Signal, Matrix and Discord you can react with any emoji. Telegram only allows a fixed set.
+- **Forward:** Photos and links now have their own button next to them.
+- **Info in the message menu:** It shows the sender, the time, whether the message was edited and whether it was read.
+- **Bubbles** have a small point, and **Newest** is a round button.
+
+---
+
+## [1.1.0-rc.15] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery.
+
+### 🐛 Fixed
+- **Baby monitor without sound right after the start (mostly iPhone):** If no sound arrives from the microphone, the device in the nursery now tries to repair this itself. Picture, connection and sleep music keep running. If that does not help, the warning names the real reason and offers **Restart**.
+- **Messenger chats:** A read receipt no longer removes the star and the "edited" mark.
+- **Direct chat:** Line breaks are shown again.
+- **Room chat:** A photo or voice message that could not be sent is now marked as failed.
+- **Phone book:** Numbers written as "+49 (0)30 …" are recognised, so the name also appears for these calls.
+- **Outdated page notice:** It now compares pre-release versions correctly and shows the reload button again.
+
+---
+
+## [1.0.4] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery.
+
+### 🔧 Fixed
+- **Baby monitor without sound right after the start (mostly iPhone):** If no sound arrives from the microphone, the device in the nursery now tries to repair this itself. Picture, connection and sleep music keep running. If that does not help, the warning names the real reason and offers **Restart**.
+- **Messenger chats:** A read receipt no longer removes the star and the "edited" mark.
+- **Direct chat:** Line breaks are shown again.
+- **Room chat:** A photo or voice message that could not be sent is now marked as failed.
+- **Phone book:** Numbers written as "+49 (0)30 …" are recognised, so the name also appears for these calls.
+
+---
+
 ## [1.1.0-rc.14] - 2026-12-26
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery. Check there that the baby monitor shows **Active** again.
