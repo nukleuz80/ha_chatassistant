@@ -5373,3 +5373,101 @@ test('Babyphone auf dem Handy: ohne Ton vom Mikrofon heilt es selbst, warnt ehrl
     .find(el => el.shadowRoot?.querySelector('dialog.baby-sender')).shadowRoot.querySelector('[data-audio]').textContent));
   await page.$eval(card, el => el._babyphoneController().close());
 });
+
+for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
+  test(`Haus als Chat-Partner: einrichten und speichern / ${theme} / ${view}`, async (t) => {
+    const context = await browser.createBrowserContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await openMock(page, theme, viewports[view], 'report-logs');
+    await page.click(inCard('#tabSettings'));
+    await page.click(inCard('[data-set-tab="device"]'));
+    await page.$eval(card, (el) => {
+      const callWS = el._hass.callWS.bind(el._hass);
+      window.saved = [];
+      el._hass.callWS = async (msg) => {
+        if (msg.type === 'chatassistant/house_chat/get') {
+          return {
+            setting: { enabled: false, word: 'Haus', agent: 'conversation.gone', devices: [
+              { entity_id: 'light.kids', control: true }, { entity_id: 'light.later', control: true }, { entity_id: 'light.ask', control: false },
+            ], chats: [
+              { module: 'telegram', chat_id: 'old', name: 'Großeltern', mode: 'word', people: [{ id: '7', name: 'Oma', control: false }] },
+            ] },
+            devices: [
+              { entity_id: 'lock.front', name: 'Haustür', area: 'Flur', blocked: 'kind' },
+              { entity_id: 'light.kids', name: '<i>Kinderlampe</i>', area: 'Kinderzimmer', blocked: null },
+              { entity_id: 'sensor.out', name: 'Außentemperatur', area: null, blocked: 'kind' },
+            ],
+            agents: [{ id: 'conversation.cloud', name: 'Beispiel-KI', cloud: true }],
+          };
+        }
+        if (msg.type === 'chatassistant/messenger/chats') {
+          return { chats: [
+            { module: 'whatsapp', id: 'family', name: 'Familie', kind: 'group' },
+            { module: 'signal', id: 'ben', name: 'Ben', kind: 'user' },
+            { module: 'telegram', id: 'news', name: 'Nachrichtenkanal', kind: 'channel' },
+          ] };
+        }
+        if (msg.type === 'chatassistant/house_chat/people') {
+          if (msg.chat_id === 'family') return { people: [{ id: 'anna-id', name: 'Anna' }, { id: 'ben-id', name: 'Ben' }] };
+          return { people: msg.direct ? [{ id: msg.chat_id, name: msg.name }] : [] };
+        }
+        if (msg.type !== 'chatassistant/house_chat/set') return callWS(msg);
+        window.saved.push(msg.setting);
+        if (window.saved.length === 1) throw Object.assign(new Error('x'), { code: 'invalid_format' });
+        return { setting: msg.setting };
+      };
+    });
+    await page.click(inCard('#btnHouseChat'));
+    await page.waitForSelector('>>> .ca-house [data-people] select');
+    // Chosen devices first, names as text, doors can only be asked about
+    assert.deepEqual(await page.$$eval('>>> .ca-house [data-device]', (all) => all.map((el) => [el.ariaLabel, el.value, el.options[2].disabled])), [
+      ['light.later', 'control', false], ['light.ask', 'ask', true], ['<i>Kinderlampe</i>', 'control', false], ['Haustür', '', true], ['Außentemperatur', '', true]]);
+    // A missing agent stays chosen and says so
+    assert.deepEqual(await page.$eval('>>> .ca-house [data-house="agent"]', (el) => [el.value, el.selectedOptions[0].textContent]),
+      ['conversation.gone', 'conversation.gone · nicht verfügbar, das Haus schweigt']);
+    await page.select('>>> .ca-house [aria-label="light.ask"]', '');
+    const add = async (name) => {
+      const value = await page.$$eval('>>> .ca-house [data-add] option', (all, n) => all.find((o) => o.textContent.startsWith(n))?.value, name);
+      await page.select('>>> .ca-house [data-add]', value);
+    };
+    assert.equal(await page.$$eval('>>> .ca-house [data-add] option', (all) => all.length), 3, 'ohne Kanäle');
+    await add('Familie');
+    await page.waitForSelector('>>> .ca-house [aria-label="Anna"]');
+    assert.equal(await page.$eval('>>> .ca-house [aria-label="Anna"]', (el) => el.value), '', 'in Gruppen niemand vorab');
+    await page.select('>>> .ca-house [aria-label="Anna"]', 'control');
+    await add('Ben');
+    await page.waitForSelector('>>> .ca-house fieldset:nth-of-type(3) [aria-label="Ben"]');
+    await page.$$eval('>>> .ca-house [data-remove]', (all) => all[0].click());
+    await page.$$eval('>>> .ca-house [data-mode]', (all) => { all[1].value = 'always'; all[1].dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.type('>>> .ca-house [data-find]', 'flur tür');
+    assert.deepEqual(await page.$$eval('>>> .ca-house [data-device]', (all) => all.filter((el) => el.offsetParent).map((el) => el.ariaLabel)), ['Haustür']);
+    await page.select('>>> .ca-house [aria-label="Haustür"]', 'ask');
+    await page.$eval('>>> .ca-house [data-find]', (el) => { el.value = ''; el.dispatchEvent(new Event('input')); });
+    assert.equal(await page.$('>>> .ca-house [data-cloud]:not([hidden])'), null);
+    await page.select('>>> .ca-house [data-house="agent"]', 'conversation.cloud');
+    await page.waitForSelector('>>> .ca-house [data-cloud]:not([hidden])');
+    await page.click('>>> .ca-house [data-house="enabled"]');
+    const sizes = await page.$$eval('>>> .ca-house :is(select, input:not([type="checkbox"]), button, .ca-house-line)', (all) =>
+      all.map((el) => el.getBoundingClientRect()).filter((r) => r.width).map((r) => r.height));
+    assert.ok(Math.min(...sizes) >= 44, JSON.stringify(sizes));
+    assert.equal(await page.$eval('>>> .ca-house', (el) => el.scrollWidth <= el.clientWidth), true);
+    await page.$eval('>>> .ca-house', (el) => { el.scrollTop = 0; });
+    await checkImage(page, `house-chat-${theme}-${view}`);
+    // A refused word keeps the dialog open
+    await page.click('>>> .ca-dialog [data-act="ok"]');
+    await page.waitForSelector('>>> .ca-toast');
+    assert.ok(await page.$('>>> .ca-house'));
+    await page.click('>>> .ca-dialog [data-act="ok"]');
+    await page.waitForFunction(() => window.saved.length === 2);
+    assert.deepEqual(await page.evaluate(() => window.saved[1]), {
+      enabled: true, word: 'Haus', agent: 'conversation.cloud',
+      chats: [
+        { module: 'whatsapp', chat_id: 'family', name: 'Familie', mode: 'word', people: [{ id: 'anna-id', name: 'Anna', control: true }] },
+        { module: 'signal', chat_id: 'ben', name: 'Ben', mode: 'always', people: [{ id: 'ben', name: 'Ben', control: false }] },
+      ],
+      devices: [{ entity_id: 'light.later', control: true }, { entity_id: 'lock.front', control: false }, { entity_id: 'light.kids', control: true }],
+    });
+    await page.waitForFunction((host) => !document.querySelector(host).shadowRoot.querySelector('.ca-house'), {}, card);
+  });
+}

@@ -623,6 +623,10 @@ class DiscordModule(MessengerModule):
             {
                 "type": "message",
                 "module": KEY,
+                # Bots and webhooks are nobody the house would answer
+                "author": ""
+                if (data.get("author") or {}).get("bot") or data.get("webhook_id")
+                else str((data.get("author") or {}).get("id") or ""),
                 "chat": self._chat_dict(cid, channel),
                 "message": message.to_dict(),
             }

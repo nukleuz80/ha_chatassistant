@@ -232,6 +232,51 @@ Turn it on under **Configure → 🔔 Notifications & announcements → 🔊 Rea
 
 > ⚠️ Anyone who can talk to an Assist device in the room can then hear and send messages. Typed commands are limited to administrators.
 
+## The house as a chat partner
+
+Someone writes “House, is the front door closed?” in the family chat, and your home answers in the same chat. The family needs no app and no access to Home Assistant. It works with WhatsApp, Signal, Telegram, Matrix and Discord. It is off by default.
+
+### Setting it up
+
+As an administrator, open **Settings → Device → The house as a chat partner** in the card.
+
+1. **Word to address it:** Every question starts with it, followed by a comma, colon or exclamation mark. `@House` works too. A sentence like “House is lovely” does nothing.
+2. **Who answers?** Assist understands fixed sentences and stays in your network. An AI agent understands free sentences as well.
+3. **Chats and people:** Choose a chat and, for each person, “Ask only” or “Also switch”. In groups it counts who is writing. If someone is missing from the list, let them write something once and open the dialog again.
+4. **Devices:** Choose what people may ask about and what can be switched. You can pick from everything exposed to Assist in Home Assistant. A chosen device that is missing for a while stays in the list until you choose “No”.
+
+For a chat that is only there for the house you can choose “Every message”. It then needs no word.
+
+### Examples
+
+| Message | Answer |
+|---|---|
+| House, is the front door locked? | Front door: Locked |
+| House, which windows are open? | all shared windows, grouped by state |
+| House, turn off the lights in the kids room | Done: Ceiling light |
+| House, close the blind | Done: Blind |
+
+### What can never be switched
+
+Locks, the alarm, garage doors and door openers can only be asked about. The same goes for scripts, scenes and switches that Home Assistant does not list as an outlet, because a door opener could be behind them. An AI agent cannot get around this: it only sees the selected devices, and every command to switch is checked again.
+
+If an automation depends on a shared light, it runs as it does whenever that light is switched.
+
+### Privacy
+
+- Question and answer are stored by the messenger provider. In a group, everyone can read whether the front door is open.
+- With an AI agent in the cloud, the question and the states of all selected devices go to its provider. The dialog points this out.
+- The agent only gets that one message, no chat history and no names or numbers. The Home Assistant log contains neither texts nor contacts.
+
+### When there is no answer
+
+- People who are not chosen get no answer, not even a refusal.
+- The house does not answer messages of the connected account itself. If your own phone is connected, you cannot ask from there.
+- Forwarded and edited messages, photos and voice messages do not count.
+- After 10 questions in five minutes per chat, or 60 in an hour, the house takes a break.
+- If the chosen AI agent is not available, the house stays silent. It does not switch to Assist by itself.
+- If Home Assistant no longer offers an interface it needs, the house stays silent and writes one line to the log.
+
 ## Local link previews
 
 **Fetch local link previews** is on by default under **Configure → 🔒 Privacy & statistics → Privacy & data retention**. As you type, the card previews the first web address below the input field. Select **✕** to hide the preview in the draft.

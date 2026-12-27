@@ -899,6 +899,9 @@ class SignalModule(MessengerModule):
             {
                 "type": "message",
                 "module": KEY,
+                "author": self._actor_id(str(message.get("author") or ""))
+                if chat_id.startswith("g:")
+                else chat_id,
                 "chat": self._chat_dict(chat_id),
                 "message": self._message(message).to_dict(),
             }

@@ -307,6 +307,9 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      test_house_chat.py prüft das Haus als Chat-Partner mit dem echten
+      Assist-Agenten: Absender, Auswahl der Geräte auch gegen einen KI-Agenten,
+      gesperrte Geräte, Schleifen, Grenzen, fehlende Schnittstellen und Rechte.
       Für #661 prüft test_phonebook_boundaries.py auch die Entfernung der
       letzten Quelle während eines laufenden Speichervorgangs. Die Tests
       in test_phone_connections.py entladen SIP-Tunnel beim Verbinden,
@@ -526,6 +529,7 @@ rules:
   exception-translations:
     status: done
     comment: >-
+      house_chat.py und house_agent.py werfen übersetzte Fehler (house_*).
       test_child_messenger.py prüft den WebSocket-Code rate_limited und
       die deutsche und englische Rückmeldung zu child_send_limit.
       search_user_required und search_index_failed sind in strings.json

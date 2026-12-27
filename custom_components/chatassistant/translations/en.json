@@ -311,6 +311,17 @@
     "log_audio": "🎵 Audio",
     "log_file": "📎 File",
     "log_media_home_only": "📎 Video or voice message (only available at home)",
+    "house_word": "House",
+    "house_target": "target {value}",
+    "house_unavailable": "not available right now",
+    "house_done": "Done: {names}",
+    "house_refused": "Not possible here: {names}",
+    "house_not_done": "Did not work: {names}",
+    "house_unknown_device": "I do not know that, or it is not shared here.",
+    "house_ambiguous": "There are several of these. Please add the room.",
+    "house_not_understood": "I did not understand that.",
+    "house_ask_only": "You may not switch anything here. You are welcome to ask.",
+    "house_failed": "That did not work just now.",
     "transcript_call": "Call {first} ↔ {second}",
     "transcript_phone": "Phone call with {name}",
     "transcript_room": "Room call with {name}",
@@ -1888,6 +1899,15 @@
     }
   },
   "exceptions": {
+    "house_agent_unsupported": {
+      "message": "This agent cannot be limited to the selected devices."
+    },
+    "house_agent_failed": {
+      "message": "The agent did not answer."
+    },
+    "house_device_refused": {
+      "message": "{device} cannot be shared like this. Reload the list."
+    },
     "announcement_phone": {
       "message": "Select distinct, registered Companion apps."
     },
