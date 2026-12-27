@@ -4072,7 +4072,7 @@ test('the sender shares only a valid choice of night light and sensors', () => {
   // Limits without their sensor mean nothing.
   assert.deepEqual(plain(caBabyRoom(caNightSettings({ temperatureMin: 0, humidityMin: 40 }))), {});
   assert.deepEqual(plain(caClimate({ temperature: 0, unit: '°C', humidity: null, issues: ['cold', 'constructor'] })),
-    { temperature: '0,0 °C', humidity: '– %', issue: 'Im Kinderzimmer ist es zu kalt.' });
+    { temperature: '0,0 °C', humidity: '– %', issue: 'Im Raum ist es zu kalt.' });
   assert.deepEqual(plain(caClimate(null)), { temperature: '', humidity: '', issue: '' });
 });
 

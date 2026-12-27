@@ -10824,7 +10824,7 @@ function caBabyRoom(night) {
 }
 
 const CA_CLIMATE_ISSUES = {
-  hot: 'Im Kinderzimmer ist es zu warm.', cold: 'Im Kinderzimmer ist es zu kalt.', dry: 'Die Luft im Kinderzimmer ist zu trocken.',
+  hot: 'Im Raum ist es zu warm.', cold: 'Im Raum ist es zu kalt.', dry: 'Die Luft im Raum ist zu trocken.',
 };
 
 // Without its modes, for example while it is unavailable, a lamp may be dimmable.
@@ -36382,9 +36382,9 @@ function caEnTexts() {
     'Sanftes Klavier': 'Soft piano',
     'Kalimba': 'Kalimba',
     'Lautstärke': 'Volume',
-    'Im Kinderzimmer ist es zu warm.': 'The nursery is too warm.',
-    'Im Kinderzimmer ist es zu kalt.': 'The nursery is too cold.',
-    'Die Luft im Kinderzimmer ist zu trocken.': 'The air in the nursery is too dry.',
+    'Im Raum ist es zu warm.': 'The room is too warm.',
+    'Im Raum ist es zu kalt.': 'The room is too cold.',
+    'Die Luft im Raum ist zu trocken.': 'The air in the room is too dry.',
     'Nachtlicht und Raumklima sind nicht verfügbar. Bitte Auswahl und Rechte dieses Benutzers prüfen.': 'Night light and room climate are not available. Please check the selection and the permissions of this user.',
     'Kinderzimmer': 'Nursery',
     'Nachtlicht': 'Night light',
