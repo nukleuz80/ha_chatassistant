@@ -52,7 +52,7 @@ ChatAssistant folgt den Prinzipien **Privacy by Design** und **Privacy by Defaul
 | **Anrufbuch & Statistik** | Teilnehmer, Richtung, Status, Start-/Endzeit, Gesprächsdauer | Übersicht über verpasste/geführte Anrufe im Haushalt | Art. 6 Abs. 1 lit. f / a |
 | **FRITZ!Box-Festnetz & Telefonbuch** | Rufnummern, Anrufrichtung, Telefonbuch-Kontaktnamen | Führen von Festnetzanrufen und Anzeige bekannter Anrufer | Art. 6 Abs. 1 lit. b / f |
 | **Messenger-Module** | Konto-/Bot-Sitzungsdaten, Chat-IDs, Nachrichten, Medien, optionale Zähler | Integration eigener Messenger-Konten im Admin-Dashboard | Art. 6 Abs. 1 lit. a (bewusste Aktivierung und Anmeldung) |
-| **Babyphone** | Live-Bild und -Ton, abstrakte Klangmerkmale nach einer Bewertung | Aufsicht über Kinder oder Haustiere im eigenen Haushalt | Art. 6 Abs. 1 lit. a / f. Keine Tonaufnahmen durch ChatAssistant. Eine Musiksuche über Music Assistant geht an die dort eingerichteten Musikdienste. |
+| **Babyphone** | Live-Bild und -Ton, abstrakte Klangmerkmale nach einer Bewertung | Aufsicht über Kinder oder Haustiere im eigenen Haushalt | Art. 6 Abs. 1 lit. a / f. Keine Tonaufnahmen durch ChatAssistant. Eine Musiksuche über Music Assistant geht an die dort eingerichteten Musikdienste. Meldungen per Push, Echo oder Xplora nennen das Kindergerät. |
 | **Familiengruppe** | Nachrichten, Medien und Anzeigenamen der verbundenen Chats | Gemeinsame Unterhaltung über mehrere Messenger | Art. 6 Abs. 1 lit. a (Zustimmung jedes Chats mit JA, Widerruf mit STOPP) |
 | **Kinder-Messenger** | HA-Benutzer des Kindes, freigegebene Kontakte, Textnachrichten, Zahl ungelesener Nachrichten pro Kontakt, Sendezähler im Arbeitsspeicher | Begrenzter Messenger-Zugang für Kinder | Art. 6 Abs. 1 lit. a / f (Einrichtung durch die Sorgeberechtigten) |
 | **Großeltern-Netz** | Art der Meldung (Hilfe oder Rauch), Haushaltsname, Empfangszeit | Benachrichtigung eines befreundeten Haushalts | Art. 6 Abs. 1 lit. a / d |
@@ -82,8 +82,8 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
    * Der autonome Türassistent sendet Sprache und Antworten an die gewählte Assist-Pipeline. Es gelten dieselben Regeln für lokale und Cloud-Dienste.
    * Der Telefon-Türsteher sendet das nach dem Ton Gesprochene an die gewählte Assist-Pipeline. Laufen nicht alle Teile nachweislich lokal, weist die Ansage auf den Online-Dienst hin.
 5. **Benachrichtigungen & Echo-Ansagen:**
-   * **Mobile Push:** Übermittlung von Benachrichtigungstexten (und ggf. signierten Snapshot-Pfaden) über die Home Assistant Companion App (Apple APNs / Google FCM).
-   * **Alexa Echo-Ansagen:** Über `alexa_media` werden Ansagetexte (inkl. konfigurierter Platzhalter wie Anrufername) an Amazon-Server gesendet.
+   * **Mobile Push:** Übermittlung von Benachrichtigungstexten (und ggf. signierten Snapshot-Pfaden) über die Home Assistant Companion App (Apple APNs / Google FCM). Babyphone-Meldungen tragen den Gerätenamen als Titel.
+   * **Alexa Echo-Ansagen:** Über `alexa_media` werden Ansagetexte (inkl. konfigurierter Platzhalter wie Anrufername) an Amazon-Server gesendet. Bei Babyphone-Meldungen steht der Gerätename vor dem Text, ebenso auf einer Xplora-Uhr.
 6. **Messenger-Module & Türklingel-Bridges:**
    * Telegram (MTProto / `telegram_bot`), WhatsApp (lokales WAHA-Gateway zu WhatsApp-Servern), Signal (lokaler `signal-cli`-Container zu Signal-Servern), Matrix (konfigurierter Homeserver) und Discord (Discord Gateway/API).
 

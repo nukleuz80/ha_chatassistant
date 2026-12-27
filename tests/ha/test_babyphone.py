@@ -1778,6 +1778,93 @@ async def test_alert_isolation_and_urgency(
     assert len(calls) == 7 and calls[-1].data["data"] == {}
 
 
+async def test_messages_name_the_room(
+    hass: HomeAssistant, hass_ws_client: Any, hass_admin_user: Any
+) -> None:
+    """Two monitors at once: every route tells which of them reports."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    monitors = manager.babyphones
+    viewer = await _card(hass_ws_client, "viewer", "Viewer")
+    rooms = {"cam_a": "Nursery", "cam_b": "Living room"}
+    cams = {key: await _card(hass_ws_client, key, name) for key, name in rooms.items()}
+    calls: list[ServiceCall] = []
+    for domain, service in (
+        ("notify", "mobile_app_test"),
+        ("notify", "alexa_media_test"),
+        ("xplora_watch", "send_message"),
+    ):
+        hass.services.async_register(domain, service, calls.append)
+    send = AsyncMock()
+    hass.data["mobile_app"] = {
+        "config_entries": {
+            "own": SimpleNamespace(
+                data={
+                    "device_name": "Own",
+                    "device_id": "own",
+                    "user_id": hass_admin_user.id,
+                }
+            )
+        },
+        "notify": SimpleNamespace(
+            registered_targets={"mobile_app_own": "own"}, async_send_message=send
+        ),
+    }
+    for source, cam in cams.items():
+        await hass.services.async_call(
+            "chatassistant",
+            "babyphone",
+            {
+                "station_id": source,
+                "active": True,
+                "targets": ["viewer"],
+                "phones": ["mobile_app_test"],
+                "echo": ["media_player.test"],
+                "watch": "sensor.watch",
+            },
+            blocking=True,
+        )
+        token = monitors.sessions[source].token
+        assert await command(cam, "ready", token=token)
+        args = {"source": source, "token": token, "video": False}
+        assert await command(viewer, "watch", **args)
+        assert await command(viewer, "watch", phone="mobile_app_own", **args)
+
+    def taken() -> tuple[list[Any], list[str], list[Any]]:
+        """Titles by service, texts without a title, titles by selected phone."""
+        titles = [
+            call.data.get("title")
+            for call in calls
+            if call.service == "mobile_app_test"
+        ]
+        spoken = [
+            call.data["message"] for call in calls if call.service != "mobile_app_test"
+        ]
+        picked = [call.kwargs.get("title") for call in send.await_args_list]
+        calls.clear()
+        send.reset_mock()
+        return titles, spoken, picked
+
+    for source, name in rooms.items():
+        await monitors.alert(source, monitors.sessions[source], "yamnet", "baby")
+        await hass.async_block_till_done()
+        titles, spoken, picked = taken()
+        assert titles == picked == [name]
+        assert len(spoken) == 2
+        assert all(text.startswith(f"{name}: ") for text in spoken)
+
+    # The outage of one room names only this one, even once its device is gone.
+    session = monitors.sessions["cam_b"]
+    manager.unregister_station("cam_b")
+    assert await monitors.async_status_push("cam_b", session, "down")
+    assert taken() == (["Living room"], [], ["Living room"])
+    # A name that was never known is no reason to show the internal ID.
+    session.usage.name = "cam_b"
+    assert await monitors.async_status_push("cam_b", session, "down")
+    assert taken() == ([None], [], [None])
+    assert monitors.sessions["cam_a"].ready and not monitors.sessions["cam_a"].down
+
+
 async def test_new_manager_restores_only_verified_sender(
     hass: HomeAssistant, hass_ws_client: Any, hass_admin_user: Any
 ) -> None:

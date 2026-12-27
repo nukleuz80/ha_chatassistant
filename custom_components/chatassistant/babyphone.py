@@ -2111,6 +2111,13 @@ class Babyphones:
         station = self.manager.get_station(source)
         return station.name if station else source
 
+    def _room_name(self, source: str, session: Monitor) -> str:
+        """The name for messages. A removed device keeps its last known one."""
+        if station := self.manager.get_station(source):
+            return station.name
+        name = session.usage.name
+        return "" if name == source else name
+
     def start(
         self, source: str, options: dict[str, Any], token: str | None = None
     ) -> None:
@@ -3186,22 +3193,29 @@ class Babyphones:
         data: dict[str, Any],
         actions: list[dict[str, str]] | None = None,
     ) -> bool:
-        """Isolate providers. True if at least one of them took the message."""
+        """Isolate providers. True if at least one of them took the message.
+
+        Every message names the room, or two monitors sound the same.
+        """
         hass = self.manager.hass
+        room = self._room_name(source, session)
+        # Echo and Xplora know no title.
+        spoken = f"{room}: {message}" if room else message
+        title = {"title": room} if room else {}
         phones = set(opts.get("phones", []))
 
         async def send(domain: str, service: str, **payload: Any) -> bool:
             try:
                 async with asyncio.timeout(10):
                     if domain == "echo":
-                        await async_announce(hass, opts["echo"], message)
+                        await async_announce(hass, opts["echo"], spoken)
                     elif domain == "mobile_app":
                         return await viewer_push(service)
                     else:
                         await hass.services.async_call(
                             domain,
                             service,
-                            {"message": message, **payload},
+                            payload,
                             blocking=True,
                         )
             except Exception as err:  # noqa: BLE001 - providers can echo private data
@@ -3234,16 +3248,21 @@ class Babyphones:
                     source, session, owner, key
                 ):
                     await hass.data["mobile_app"]["notify"].async_send_message(
-                        message, target=[key], data=data
+                        message, target=[key], data=data, **title
                     )
                     sent = True
             return sent
 
         # Only service targets can submit training feedback.
         payload = {**data, "actions": actions} if actions else data
-        routes = [send("notify", phone, data=payload) for phone in phones]
+        routes = [
+            send("notify", phone, message=message, data=payload, **title)
+            for phone in phones
+        ]
         if watch := opts.get("watch"):
-            routes.append(send("xplora_watch", "send_message", entity_id=[watch]))
+            routes.append(
+                send("xplora_watch", "send_message", message=spoken, entity_id=[watch])
+            )
         if opts.get("echo"):
             routes.append(send("echo", ""))
         owners = session.users | {session.owners.get(k, "") for k in recipients}
