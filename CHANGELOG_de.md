@@ -5,6 +5,22 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.19] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer.
+
+### ✨ Neu
+- **Fünf 3D-Bildschirmschoner fürs Babyphone:** Schwebende Trauminseln, Traumgläser, Steinzeitnacht, Nachtriff und eine Schneekugel. Geräte, die dafür zu langsam sind, zeigen stattdessen ein flaches Bild.
+- **Sprechlautstärke:** Unter dem Sprechknopf stellst du ein, wie laut deine Stimme im Raum ankommt. Dein Gerät merkt sich den Wert für jeden Raum.
+
+### 🐛 Behoben
+- **Türassistent:** Er gibt nicht mehr auf, wenn die Klingel länger braucht, bis ihr Livestream läuft. Kann er trotzdem nicht einspringen, zeigt die Klingelansicht das an.
+- **Babyphone, stummes Mikrofon:** Ist das Mikrofon in Windows oder mit der Mikrofontaste stumm geschaltet, steht dort nach 30 Sekunden nicht mehr **Aktiv**, sondern **Pausiert** oder **Kein Ton**. Ist die Stummschaltung eindeutig, werden auch die Elterngeräte gewarnt.
+- **Mikrofon in anderen Seiten:** Öffnet eine Seite innerhalb von Home Assistant das Mikrofon, gibt ChatAssistant dafür seine stille Tonausgabe frei. Klingeln und Warntöne laufen immer zu Ende.
+- **Raumklima:** Die Warnungen sprechen jetzt vom Raum statt vom Kinderzimmer.
+
+---
+
 ## [1.1.0-rc.18] - 2026-12-27
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

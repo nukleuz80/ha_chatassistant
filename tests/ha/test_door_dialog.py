@@ -402,9 +402,7 @@ async def test_dialog(
     assert {"K", "B", "E", "F", "ended"} <= {s["step"] for s in steps}
     if expected[-1] == "wait":
         assert [d["state"] for d in decisions] == ["requested", "yes"]
-    assert manager.save.await_count == int(
-        answers[0] in ("ja", "Yeah.", "Ja, gerne.")
-    )
+    assert manager.save.await_count == int(answers[0] in ("ja", "Yeah.", "Ja, gerne."))
     assert manager.visit is None
     await manager.unload()
 
@@ -1801,16 +1799,22 @@ async def test_unreadable_store(hass: HomeAssistant) -> None:
 async def test_busy_stream(hass: HomeAssistant, kind: str) -> None:
     ws = AsyncMock()
     ws.closed = False
-    ws.receive_json.return_value = {
-        "type": "result",
-        "messageId": "1",
-        "success": False,
-    }
+
+    async def receive() -> dict[str, Any]:
+        await asyncio.sleep(0.01)
+        return {"type": "result", "messageId": "1", "success": False}
+
+    ws.receive_json.side_effect = receive
     device = door_audio.Eufy(hass, ws, "test")
     with pytest.raises(door_audio.CommandRejected):
-        async with device.stream(kind):
+        async with device.stream(kind, start_s=0.2):
             pytest.fail("Busy stream acquired")
-    assert ws.send_json.await_count == 1
+    sent = [call.args[0]["command"] for call in ws.send_json.await_args_list]
+    assert sent[0] == f"device.start_{kind}"
+    # A busy livestream may belong to another client that is still starting
+    assert set(sent[1:]) == (
+        {"device.is_livestreaming"} if kind == "livestream" else set()
+    )
 
 
 @pytest.mark.parametrize(

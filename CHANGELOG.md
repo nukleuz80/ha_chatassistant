@@ -5,6 +5,22 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.19] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery.
+
+### ✨ New
+- **Five 3D screensavers for the baby monitor:** floating dream islands, dream jars, Stone Age night, night reef and a snow globe. Devices that are too slow for them show a flat picture instead.
+- **Volume of your voice:** The slider below the talk button sets how loud your voice is in the room. Your device remembers the value for each room.
+
+### 🐛 Fixed
+- **Door assistant:** It no longer gives up when the doorbell needs longer until its live stream runs. If it still cannot take over, the doorbell view says so.
+- **Baby monitor, muted microphone:** If the microphone is muted in Windows or with the microphone key, the device no longer shows **Active** after 30 seconds, but **Paused** or **No sound**. If it is clearly muted, the parent devices are warned too.
+- **Microphone in other pages:** When a page inside Home Assistant opens the microphone, ChatAssistant releases its idle audio output for it. Ringing and warning tones always play to the end.
+- **Room climate:** The warnings now speak of the room instead of the nursery.
+
+---
+
 ## [1.1.0-rc.18] - 2026-12-27
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.

@@ -788,6 +788,8 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Datenschutz** | Mitschreiben in der Konferenz ab drei Personen startet je Gerät erst nach der eigenen Zustimmung (27.12., #707, auch 1.0.x) | – | Karte | ✅ Erledigt `v1.1.0-rc.18` |
 | **P2 – Anrufe** | Klingelnde Karte nach kurzem Verbindungsabbruch: Hat der Anrufer inzwischen aufgelegt, klingelt sie weiter (27.12., #709, auch 1.0.x) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.18` |
 | **P2 – Babyphone** | Raumklima: in der Auswahl den aktuellen Wert zeigen und Sensoren ohne Wert kennzeichnen, damit man keinen toten Sensor wählt (27.12.) | – | Karte | 💡 Idee |
-| **P1 – Babyphone** | Im System stumm geschaltetes Mikrofon gilt nicht mehr als „Aktiv“, eindeutige Fälle melden sich bei den Eltern (Jan 27.12., #710, auch 1.0.x) | – | Karte | 🔎 Im PR |
-| **P1 – Ton** | Nach einem Popup geht das Mikrofon in AI Sessions nicht mehr: Karte gibt ihre stille Tonausgabe frei (Jan 27.12., #711, auch 1.0.x) | – | Karte | 🔎 Im PR |
-| **P3 – Babyphone** | Lautstärke der Elternstimme im Kinderzimmer einstellbar (Jan 27.12.) | – | Karte | 🔵 In Arbeit |
+| **P1 – Babyphone** | Im System stumm geschaltetes Mikrofon gilt nicht mehr als „Aktiv“, eindeutige Fälle melden sich bei den Eltern (Jan 27.12., #710, auch 1.0.x) | – | Karte | ✅ Erledigt `v1.1.0-rc.19` |
+| **P1 – Ton** | Nach einem Popup geht das Mikrofon in AI Sessions nicht mehr: Karte gibt ihre stille Tonausgabe frei (Jan 27.12., #711, auch 1.0.x) | – | Karte | ✅ Erledigt `v1.1.0-rc.19` |
+| **P3 – Babyphone** | Lautstärke der Elternstimme im Kinderzimmer einstellbar (Jan 27.12.) | – | Karte | ✅ Erledigt `v1.1.0-rc.19` |
+| **P2 – Tür** | Türassistent bricht ab, wenn die Klingel langsam streamt; Ausfall wird jetzt angezeigt (Jan 27.12., #715, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.19` |
+| **P2 – Babyphone** | Fünf 3D-Bildschirmschoner: Trauminseln, Traumgläser, Steinzeitnacht, Nachtriff, Schneekugel (Jan 26.12., vorgezogen 27.12., #660, #693) | – | Karte | ✅ Erledigt `v1.1.0-rc.19` |
