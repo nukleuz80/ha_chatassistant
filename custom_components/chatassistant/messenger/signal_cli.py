@@ -167,6 +167,43 @@ def recipient_for(chat_id: str) -> str:
     raise MessengerError("Unknown chat")
 
 
+def sent_timestamp(result: Any, *, group: bool) -> int:
+    """Read the gateway's answer to /v2/send and return the message timestamp.
+
+    The gateway answers with a list of results (one per recipient type);
+    older versions sent one object. A one-to-one message that reached no
+    recipient raises, failed group members are only logged.
+    """
+    entries = result if isinstance(result, list) else [result]
+    stamp: int | None = None
+    reasons: list[str] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        if stamp is None:
+            try:
+                stamp = int(entry["timestamp"])
+            except (KeyError, TypeError, ValueError):
+                pass
+        errors = entry.get("errors")
+        failed = errors.get("recipients") if isinstance(errors, dict) else None
+        if isinstance(failed, list):
+            reasons += [
+                str(item.get("reason") or "unknown")
+                for item in failed
+                if isinstance(item, dict)
+            ]
+    if reasons and not group:
+        raise MessengerError(f"Signal could not deliver the message ({reasons[0]})")
+    if reasons:
+        _LOGGER.warning(
+            "Signal could not deliver a group message to %d members (%s)",
+            len(reasons),
+            ", ".join(sorted(set(reasons))),
+        )
+    return stamp if stamp is not None else int(time.time() * 1000)
+
+
 def _message_id(chat_id: str, stamp: int, author: str | None, *, out: bool) -> str:
     if not out and chat_id.startswith("g:"):
         return f"{stamp}-{(author or '')[:8]}"
@@ -1252,11 +1289,7 @@ class SignalModule(MessengerModule):
         if attachment is not None:
             body["base64_attachments"] = [attachment[1]]
         result = await self._client.request("POST", "/v2/send", json_body=body, timeout=120)
-        try:
-            timestamp = (result or {}).get("timestamp")
-            ts = int(timestamp) if timestamp is not None else int(time.time() * 1000)
-        except (TypeError, ValueError, AttributeError):
-            ts = int(time.time() * 1000)
+        ts = sent_timestamp(result, group=chat_id.startswith("g:"))
         attachments: list[dict[str, Any]] = []
         if attachment is not None:
             media = attachment[0]
@@ -1340,7 +1373,7 @@ class SignalModule(MessengerModule):
                     "message": text, "edit_timestamp": original["sort"], **quote_fields,
                 },
             )
-            stamp = int((result or {}).get("timestamp") or time.time() * 1000)
+            stamp = sent_timestamp(result, group=chat_id.startswith("g:"))
             self._apply_edit(original, text, stamp)
 
     def _receive_admin_delete(self, chat_id: str, deletion: Any) -> bool:
