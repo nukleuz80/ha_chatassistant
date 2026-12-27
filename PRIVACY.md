@@ -94,6 +94,7 @@ Depending on configuration, the following external services may be involved:
 | **Messenger Sessions & History** | `.storage/chatassistant.telegram_session`, `.matrix_session`, `.discord_session`, `.signal_history`, `.scheduled` | Signal cache max. 500 messages / 300 chats | Home Assistant admins only |
 | **Weekly Review** | `.storage/chatassistant.weekly_review` | Latest review, including summary and open points | Administrators |
 | **Optional Messenger Archive** | `.storage/chatassistant_archive.sqlite3` | Off by default. Retention can be configured or the archive cleared. | Administrators |
+| **Archived Messenger Chats** | `.storage/chatassistant.archived_chats` | Up to 1,000 per user with chat ID and name, no messages. Removed with the user. | Associated Home Assistant user |
 | **Starred Messenger Messages** | `.storage/chatassistant.starred` | Backend support, up to 2,000 entries per user with text previews | Associated Home Assistant user |
 | **Messenger Drafts** | Browser storage, per Home Assistant user | Text per chat. Hidden after 30 days and pruned on the next save. | Current browser |
 | **Quiet Mode** | `.storage/chatassistant.quiet` | Inactive stations pruned after 30 days | Household |

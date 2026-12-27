@@ -1,0 +1,176 @@
+"""Archived messenger chats: per user, kept over restarts, only in ChatAssistant."""
+from __future__ import annotations
+
+from typing import Any
+from unittest.mock import AsyncMock
+
+from pytest_homeassistant_custom_component.common import MockUser
+from test_live_privacy_v3 import _setup
+from test_live_transcripts import DOMAIN, Card
+from test_messenger_unread import _flush, _subscribe
+
+from custom_components.chatassistant.archived_chats import (
+    ARCHIVED_CHATS_STORE_KEY,
+    MAX_ARCHIVED_PER_USER,
+    ArchivedChats,
+)
+from custom_components.chatassistant.messenger import MessengerHub
+from custom_components.chatassistant.messenger.base import MessengerError
+from custom_components.chatassistant.runtime_data import require_runtime_data
+from custom_components.chatassistant.websocket_messenger import ws_archived_chats_set
+from homeassistant.auth.const import GROUP_ID_ADMIN
+from homeassistant.core import HomeAssistant
+
+SET = "chatassistant/messenger/archived_chats/set"
+CHATS = "chatassistant/messenger/chats"
+
+
+def _module(hub: MessengerHub) -> AsyncMock:
+    module = AsyncMock(key="fake", capabilities=frozenset())
+    module.async_list_chats.return_value = [
+        {"module": "fake", "id": "a", "name": "Alex", "unread": 2},
+        {"module": "fake", "id": 7, "name": "Bo", "unread": 3},
+    ]
+    hub.modules["fake"] = module
+    return module
+
+
+def _store(hass: HomeAssistant) -> ArchivedChats:
+    store = require_runtime_data(hass).archived_chats
+    assert store is not None
+    return store
+
+
+async def _archived(card: Card) -> dict[str, bool]:
+    result = (await card.cmd(CHATS))["result"]["chats"]
+    return {str(chat["id"]): chat["archived"] for chat in result}
+
+
+async def test_archive_is_personal_and_live(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """All cards of the same user follow; other users and services do not notice."""
+    await _setup(hass)
+    module = _module(hass.data[DOMAIN]["messenger_hub"])
+    user = await hass.auth.async_create_user("Test", group_ids=[GROUP_ID_ADMIN])
+    refresh = await hass.auth.async_create_refresh_token(user, "https://example.test/")
+    token = hass.auth.async_create_access_token(refresh)
+    phone = Card(await hass_ws_client(), "phone")
+    tablet = Card(await hass_ws_client(), "tablet")
+    other = Card(await hass_ws_client(access_token=token), "other")
+    for card in (tablet, other):
+        assert (await card.cmd("chatassistant/messenger/subscribe"))["success"]
+
+    answer = await phone.cmd(SET, module="fake", chat_id=7, archived=True, name="Bo")
+    assert answer["result"] == {"archived": True}
+    await tablet.drain()
+    await other.drain()
+    assert tablet.events == [
+        {"type": "chat_archived", "module": "fake", "chat_id": "7", "archived": True}
+    ]
+    assert not other.events
+    assert await _archived(phone) == {"a": False, "7": True}
+    assert await _archived(other) == {"a": False, "7": False}
+    assert not module.async_send_text.called
+
+    await phone.cmd(SET, module="fake", chat_id="7", archived=False)
+    await phone.cmd(SET, module="fake", chat_id="7", archived=False)
+    await tablet.drain()
+    assert [event["archived"] for event in tablet.events] == [True, False]
+    assert await _archived(phone) == {"a": False, "7": False}
+
+
+async def test_unread_total_leaves_out_archived_chats(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """The sidebar number changes without asking the messenger again."""
+    await _setup(hass)
+    module = _module(hass.data[DOMAIN]["messenger_hub"])
+    card = Card(await hass_ws_client(), "card")
+    await _subscribe(card, 5)
+    await card.cmd(SET, module="fake", chat_id="7", archived=True)
+    await _flush(hass, card)
+    assert card.events[-1] == {"total": 2}
+    await card.cmd(SET, module="fake", chat_id="7", archived=False)
+    await _flush(hass, card)
+    assert card.events[-1] == {"total": 5}
+    module.async_list_chats.assert_awaited_once()
+
+
+async def test_old_chat_stays_in_the_archive(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """A chat that is too old for the list is still shown, unless its service fails."""
+    await _setup(hass)
+    module = _module(hass.data[DOMAIN]["messenger_hub"])
+    card = Card(await hass_ws_client(), "card")
+    await card.cmd(SET, module="fake", chat_id="old", archived=True, name="Choir", kind="group")
+    await card.cmd(SET, module="gone", chat_id="x", archived=True)
+    chats = (await card.cmd(CHATS))["result"]["chats"]
+    assert [chat["id"] for chat in chats] == ["a", 7, "old"]
+    assert chats[-1]["name"] == "Choir" and chats[-1]["kind"] == "group"
+    assert chats[-1]["archived"] is True and chats[-1]["unread"] == 0
+    module.async_list_chats.side_effect = MessengerError("offline")
+    assert (await card.cmd(CHATS))["result"]["chats"] == []
+
+
+async def test_kept_over_reload_and_removed_with_the_user(
+    hass: HomeAssistant, hass_storage: dict[str, Any], hass_admin_user: MockUser
+) -> None:
+    """A change right before a reload is saved; a deleted user leaves nothing."""
+    entry = await _setup(hass)
+    first = _store(hass)
+    first.archive("user-1", "signal", "u:1", "Alex")
+    first.archive("user-2", "signal", "u:2")
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    store = _store(hass)
+    assert store is not first
+    assert store.is_archived("user-1", "signal", "u:1")
+    hass.bus.async_fire("user_removed", {"user_id": "user-1"})
+    hass.bus.async_fire("user_removed", {"user_id": "unknown"})
+    await hass.async_block_till_done()
+    await store.async_flush()
+    assert list(hass_storage[ARCHIVED_CHATS_STORE_KEY]["data"]["users"]) == ["user-2"]
+
+
+async def test_limit_and_damaged_storage(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """The oldest chat returns to the list; unusable entries are skipped."""
+    good = {"module": "signal", "id": "u:1", "name": None}
+    hass_storage[ARCHIVED_CHATS_STORE_KEY] = {
+        "version": 1,
+        "data": {"users": {"a": [good, "x", {"module": "signal"}], "b": 5, "c": ["x"]}},
+    }
+    store = ArchivedChats(hass)
+    await store.async_load()
+    assert store.list_for("a") == [
+        {"module": "signal", "id": "u:1", "name": "", "kind": ""}
+    ]
+    assert not store.list_for("b") and not store.list_for("c")
+    for number in range(MAX_ARCHIVED_PER_USER):
+        store.archive("a", "matrix", str(number))
+    assert len(store.list_for("a")) == MAX_ARCHIVED_PER_USER
+    assert not store.is_archived("a", "signal", "u:1")
+    await store.async_flush()
+
+
+async def test_only_for_administrators(
+    hass: HomeAssistant, hass_ws_client: Any, hass_read_only_access_token: str
+) -> None:
+    """Accounts without the messenger tabs cannot use the archive."""
+    await _setup(hass)
+    client = await hass_ws_client(access_token=hass_read_only_access_token)
+    answer = await Card(client, "kid").cmd(SET, module="fake", chat_id="a", archived=True)
+    assert not answer["success"]
+
+
+async def test_not_loaded(hass: HomeAssistant, hass_admin_user: MockUser) -> None:
+    """Without the integration the command answers with an error."""
+    connection = AsyncMock(user=hass_admin_user)
+    connection.send_error = lambda *args: errors.append(args[1])
+    errors: list[str] = []
+    message = {"id": 1, "module": "x", "chat_id": "y", "archived": True, "name": "", "kind": ""}
+    ws_archived_chats_set(hass, connection, message)
+    assert errors == ["not_loaded"]

@@ -30,6 +30,7 @@ from . import (
     websocket_translation,
     websocket_xplora,
 )
+from .archived_chats import ArchivedChats, async_setup_archived_chats
 from .const import (
     CALL_TRANSCRIPTION_AUTO,
     CARD_URL_BASE,
@@ -183,6 +184,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         scheduled=hass.data[DOMAIN]["scheduled"],
         transcriber=transcriber,
         card_url=hass.data[DOMAIN].get("card_url", ""),
+        archived_chats=(archived_chats := ArchivedChats(hass)),
     )
     options = {**entry.data, **entry.options}
     if CONF_DOORBELL_PROFILES not in options:
@@ -219,6 +221,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
                 or 0
             ),
         )
+        await async_setup_archived_chats(hass, entry, archived_chats)
         await manager.async_setup_friends()
         alerts = entry.options.get("family_alerts", {})
         if alerts.get("send") or alerts.get("receive"):

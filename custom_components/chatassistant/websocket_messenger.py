@@ -35,6 +35,7 @@ from .const import (
     CONF_LINK_PREVIEW,
     DOMAIN,
     MESSENGER_UPLOAD_MAX_BYTES,
+    SIGNAL_ARCHIVED_CHATS,
     SIGNAL_MESSENGER_EVENT,
 )
 from .error_text import async_error_text
@@ -503,9 +504,21 @@ async def ws_chats(
         await hub.read_markers.async_load()
         hub.read_markers.apply(chats)
     uid = connection.user.id if connection.user is not None else None
+    store = runtime_data.archived_chats if runtime_data is not None else None
+    archived = store.list_for(uid) if store is not None and uid is not None else []
+    archived_keys = {(chat["module"], chat["id"]) for chat in archived}
+    listed = {(str(c["module"]), str(c["id"])) for c in chats}
+    loaded = {module.key for module in modules} - errors.keys()
+    # An old chat may be missing in the newest ones but stays in the user's archive
+    rest.extend(
+        {**chat, "unread": 0, "last_text": "", "last_ts": None}
+        for chat in archived
+        if chat["module"] in loaded and (chat["module"], chat["id"]) not in listed
+    )
     enriched: list[dict[str, Any]] = []
     for chat in pinned + rest:
         item = dict(chat)
+        item["archived"] = (str(item["module"]), str(item["id"])) in archived_keys
         ca_muted = bool(
             manager
             and manager.user_mutes.is_muted(
@@ -2368,10 +2381,51 @@ def ws_subscribe(
     def forward(event: dict[str, Any]) -> None:
         connection.send_message(event_message(msg["id"], event))
 
-    connection.subscriptions[msg["id"]] = async_dispatcher_connect(
-        hass, SIGNAL_MESSENGER_EVENT, forward
-    )
+    @callback
+    def forward_archived(user_id: str, event: dict[str, Any]) -> None:
+        if user_id == connection.user.id:
+            forward(event)
+
+    remove = [
+        async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, forward),
+        async_dispatcher_connect(hass, SIGNAL_ARCHIVED_CHATS, forward_archived),
+    ]
+
+    @callback
+    def unsubscribe() -> None:
+        for unsub in remove:
+            unsub()
+
+    connection.subscriptions[msg["id"]] = unsubscribe
     connection.send_result(msg["id"])
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/archived_chats/set",
+        vol.Required("module"): vol.All(str, vol.Length(min=1, max=50)),
+        vol.Required("chat_id"): vol.All(vol.Coerce(str), vol.Length(min=1, max=512)),
+        vol.Required("archived"): bool,
+        vol.Optional("name", default=""): vol.All(str, vol.Length(max=200)),
+        vol.Optional("kind", default="user"): vol.All(str, vol.Length(max=20)),
+    }
+)
+@ws_decorators.require_admin
+@callback
+def ws_archived_chats_set(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Move a chat into or out of this user's archive, only in ChatAssistant."""
+    runtime_data = get_runtime_data(hass)
+    if runtime_data is None or runtime_data.archived_chats is None:
+        connection.send_error(msg["id"], "not_loaded", "ChatAssistant is not loaded")
+        return
+    store, uid = runtime_data.archived_chats, connection.user.id
+    if msg["archived"]:
+        store.archive(uid, msg["module"], msg["chat_id"], msg["name"], msg["kind"])
+    else:
+        store.unarchive(uid, msg["module"], msg["chat_id"])
+    connection.send_result(msg["id"], {"archived": msg["archived"]})
 
 
 @ws_decorators.websocket_command(
@@ -2683,6 +2737,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_star,
         ws_unstar,
         ws_starred_list,
+        ws_archived_chats_set,
         ws_link_preview,
         ws_react,
         ws_edit,

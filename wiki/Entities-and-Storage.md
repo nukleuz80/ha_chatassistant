@@ -97,6 +97,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 * `chatassistant.presence` and `chatassistant.user_mutes` — hub/station presence and per-user muted contacts or chats.
 * `chatassistant_archive.sqlite3` — optional local messenger archive and imported WhatsApp history.
 * `chatassistant.weekly_review` — latest weekly review.
+* `chatassistant.archived_chats` — up to 1,000 archived messenger chats per Home Assistant user with service, chat ID, name and type. Removed when the user is deleted.
 * `chatassistant.starred` — up to 2,000 starred messenger messages per Home Assistant user, with short previews. Stars follow the message archive retention setting and are removed when the user is deleted. See [starred messages](Messenger-Modules#starred-messages) for the card controls.
 
 ## Registered HTTP Endpoints
