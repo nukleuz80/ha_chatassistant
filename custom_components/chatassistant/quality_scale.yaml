@@ -309,8 +309,9 @@ rules:
   test-coverage:
     status: done
     comment: >-
-      Für #728 prüft test_messenger_matrix.py die Servererkennung, die Herkunft
-      von Sitzungen und die Sendesperre bis zur Synchronisierung des Raumzustands.
+      Für #728 prüft test_messenger_matrix.py die Servererkennung einschließlich
+      Rückfall auf die geprüfte Eingabe, die Herkunft von Sitzungen und die
+      Abfrage des Verschlüsselungszustands vor dem Senden bei unvollständigem Sync.
       test_live_matrix.py prüft die Position von Einladungen über den WebSocket.
       test_messenger_telegram.py prüft Anmeldung, Abmeldung und Startwiederholungen.
       Für #661 prüft test_phonebook_boundaries.py auch die Entfernung der

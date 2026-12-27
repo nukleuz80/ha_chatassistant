@@ -1,6 +1,7 @@
 """Unit tests for the Matrix messenger module without network access."""
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Self
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -1173,16 +1174,21 @@ async def test_matrix_waits_for_joined_state(kind: str, encrypted: bool) -> None
     if kind == "invite":
         invite = {"invite_state": {"events": []}}
         mod._apply_sync({"rooms": {"invite": {room_id: invite}}}, emit=False)
+        await mod._ensure_joined(room_id)
     elif kind == "direct":
         await mod.async_open_chat("@peer:example.org")
     else:
         await mod.async_group_create("Group", ["@peer:example.org"])
 
+    request.reset_mock()
+    request.side_effect = MatrixApiError(503, "M_UNKNOWN", "Unavailable")
     with pytest.raises(HomeAssistantError) as pending:
         await mod.async_send_text(room_id, "test")
     assert pending.value.translation_key == "matrix_encryption_pending"
-    assert not any("/send/" in args[1] for args, _ in request.await_args_list)
-    request.reset_mock()
+    request.assert_awaited_once_with(
+        "GET", "/_matrix/client/v3/rooms/%21new%3Aexample.org/state/m.room.encryption"
+    )
+    request.reset_mock(side_effect=True)
     mod._apply_joined(room_id, {"timeline": {"events": []}}, False, set())
     with pytest.raises(PollUnsupportedError):
         await mod.async_create_poll(room_id, "Question", ["A", "B"])
@@ -1208,6 +1214,84 @@ async def test_matrix_waits_for_joined_state(kind: str, encrypted: bool) -> None
     else:
         request.return_value = {"event_id": "$sent"}
         assert (await mod.async_send_text(room_id, "test"))["id"] == "$sent"
+
+
+@pytest.mark.parametrize("encrypted", [False, True])
+async def test_matrix_partial_join_checks_encryption_once(encrypted: bool) -> None:
+    """Concurrent sends share the lookup when sync lacks the creation event."""
+    mod, _ = _make_module()
+    mod.status = STATUS_CONNECTED
+    room_id = "!new:example.org"
+    mod._apply_sync({"rooms": {"invite": {room_id: {}}}}, emit=False)
+    mod._client.request = AsyncMock(return_value={"room_id": room_id})
+    await mod._ensure_joined(room_id)
+    partial = {"timeline": {"limited": True, "events": []}}
+    mod._apply_sync({"rooms": {"join": {room_id: partial}}}, emit=False)
+
+    async def request(method: str, path: str, **kwargs: Any) -> dict[str, str]:
+        if method == "GET":
+            assert path == (
+                "/_matrix/client/v3/rooms/%21new%3Aexample.org/state/m.room.encryption"
+            )
+            await asyncio.sleep(0)
+            if encrypted:
+                return {"algorithm": "m.megolm.v1.aes-sha2"}
+            raise MatrixApiError(404, "M_NOT_FOUND", "State event not found")
+        assert method == "PUT" and "/send/m.room.message/" in path
+        return {"event_id": "$sent"}
+
+    client = mod._client.request = AsyncMock(side_effect=request)
+
+    async def send() -> None:
+        if encrypted:
+            with pytest.raises(MessengerError, match="encrypted"):
+                await mod.async_send_text(room_id, "test")
+        else:
+            assert (await mod.async_send_text(room_id, "test"))["id"] == "$sent"
+
+    await asyncio.gather(send(), send())
+    assert [c.args[0] for c in client.await_args_list] == (
+        ["GET"] if encrypted else ["GET", "PUT", "PUT"]
+    )
+
+
+async def test_matrix_encryption_sync_during_lookup() -> None:
+    """A late response must preserve encryption learned from sync."""
+    mod, _ = _make_module()
+    mod.status = STATUS_CONNECTED
+    room_id = "!new:example.org"
+    mod._room(room_id, pending=True)
+
+    async def lookup(method: str, path: str) -> None:
+        event = {"type": "m.room.encryption", "state_key": "", "content": {}}
+        mod._apply_joined(room_id, {"state": {"events": [event]}}, False, set())
+        raise MatrixApiError(404, "M_NOT_FOUND", "State event not found")
+
+    mod._client.request = AsyncMock(side_effect=lookup)
+    media = OutgoingMedia(b"data", "x", "image/png", "photo")
+    with pytest.raises(MessengerError, match="encrypted"):
+        await mod.async_send_media(room_id, media, "")
+    assert mod._client.request.await_count == 1
+
+
+async def test_matrix_unconfirmed_encryption_retries_on_send() -> None:
+    """A non-Matrix 404 leaves the room pending until a conclusive answer."""
+    mod, _ = _make_module()
+    mod.status = STATUS_CONNECTED
+    room_id = "!new:example.org"
+    mod._room(room_id, pending=True)
+    request = mod._client.request = AsyncMock(
+        side_effect=[
+            MatrixApiError(404, "", "HTTP 404"),
+            MatrixApiError(404, "M_NOT_FOUND", "State event not found"),
+            {"event_id": "$sent"},
+        ]
+    )
+    with pytest.raises(HomeAssistantError) as pending:
+        await mod.async_send_location(room_id, 0, 0)
+    assert pending.value.translation_key == "matrix_encryption_pending"
+    assert (await mod.async_send_location(room_id, 0, 0))["id"] == "$sent"
+    assert [c.args[0] for c in request.await_args_list] == ["GET", "GET", "PUT"]
 
 
 @pytest.mark.parametrize(

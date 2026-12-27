@@ -513,6 +513,7 @@ class _Room:
         "avatar",
         "direct",
         "encrypted",
+        "encryption_lock",
         "heroes",
         "invite",
         "inviter",
@@ -537,6 +538,7 @@ class _Room:
         self.joined = 0
         self.unread = 0
         self.encrypted: bool | None = False
+        self.encryption_lock = asyncio.Lock()
         self.direct = False
         self.invite = False
         self.inviter = ""
@@ -798,8 +800,7 @@ class MatrixModule(MessengerModule):
         self._apply_state(room, state)
         timeline = (info.get("timeline") or {}).get("events") or []
         self._apply_state(room, [e for e in timeline if isinstance(e, dict) and "state_key" in e])
-        # A newly joined room has full state, including its creation event.
-        # Neither stripped invite state nor a partial delta proves plaintext.
+        # A partial delta without the creation event leaves the check to send.
         if room.encrypted is None and any(
             isinstance(event, dict)
             and event.get("type") == "m.room.create"
@@ -1641,6 +1642,37 @@ class MatrixModule(MessengerModule):
     def _apply_members(self, room_id: str, events: list[Any]) -> None:
         self._apply_state(self._room(room_id, pending=True), events)
 
+    async def _prepare_send(self, chat_id: str) -> None:
+        """Resolve missing room state before sending or uploading content."""
+        self._require_connected()
+        await self._ensure_joined(chat_id)
+        room = self._rooms.get(chat_id)
+        if room is not None and room.encrypted is None:
+            async with room.encryption_lock:
+                if room.encrypted is None:
+                    await self._resolve_encryption(chat_id, room)
+        self._check_writable(chat_id)
+
+    async def _resolve_encryption(self, chat_id: str, room: _Room) -> None:
+        """Only a missing Matrix state event confirms an unencrypted room."""
+        try:
+            await self._client.request(
+                "GET",
+                f"/_matrix/client/v3/rooms/{self._r(chat_id)}/state/m.room.encryption",
+            )
+        except MessengerError as err:
+            if (
+                not isinstance(err, MatrixApiError)
+                or err.status != 404
+                or err.errcode != "M_NOT_FOUND"
+            ):
+                raise messenger_action_error("matrix_encryption_pending") from err
+            # A concurrent sync may already have confirmed encryption.
+            if room.encrypted is None:
+                room.encrypted = False
+        else:
+            room.encrypted = True
+
     def _check_writable(self, chat_id: str) -> _Room:
         room = self._rooms.get(chat_id)
         if room is None:
@@ -1690,9 +1722,7 @@ class MatrixModule(MessengerModule):
         mentions: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Send a text message."""
-        self._require_connected()
-        await self._ensure_joined(chat_id)
-        self._check_writable(chat_id)
+        await self._prepare_send(chat_id)
         content: dict[str, Any] = {"msgtype": "m.text", "body": text}
         if mentions:
             user_ids = [
@@ -1723,9 +1753,7 @@ class MatrixModule(MessengerModule):
         reply_to: str | None = None,
     ) -> dict[str, Any]:
         """Send an m.location message."""
-        self._require_connected()
-        await self._ensure_joined(chat_id)
-        self._check_writable(chat_id)
+        await self._prepare_send(chat_id)
         label = name or address or f"{lat:.5f}, {lon:.5f}"
         content = {
             "msgtype": "m.location",
@@ -1903,9 +1931,7 @@ class MatrixModule(MessengerModule):
         """Upload a file to the media repository and post it."""
         if media.view_once:
             raise messenger_action_error("messenger_view_once_unsupported")
-        self._require_connected()
-        await self._ensure_joined(chat_id)
-        self._check_writable(chat_id)
+        await self._prepare_send(chat_id)
         await self._refresh_upload_limit()
         if len(media.data) > self._upload_limit:
             raise messenger_action_error("messenger_upload_too_large")
