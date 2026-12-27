@@ -2145,7 +2145,10 @@ async def test_talk_is_one_turn_for_connected_viewers(
         ("talk_end", None),
     ]
     assert events[0]["seconds"] == 60 and events[1]["quiet"] == 2
-    assert await command(two, "talk", **args) is True
+    # An older card names no volume, the one in the room then decides.
+    assert "volume" not in events[0]
+    assert await command(two, "talk", volume=40, **args) is True
+    assert (await _seen(cam, "talk"))[-1]["volume"] == 40
     # The browser in the nursery refuses to play
     assert await command(cam, "talk_end", token=args["token"])
     assert (await _seen(two, "talk_end"))[-1]["reason"] == "blocked"

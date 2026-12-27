@@ -50,6 +50,7 @@ Press and hold **Hold to talk** on the parent device and speak. Your voice comes
 > ⚠️ **While someone is talking, the baby monitor does not trigger alerts.** Otherwise your own voice would trigger one. Sound detection continues no later than two seconds after you release. Talking ends by itself after 60 seconds, and you have to press again. An additional Frigate sensor still reports during that time.
 
 - **Who can talk.** Every device that may listen. Only one talks at a time.
+- **Volume of your voice.** The slider below the button sets how loud your voice is in the room. It cannot be fully muted. Your device remembers the value for each room. It applies from the next press. The device in the room sets the overall volume.
 - **Music.** Sleep music gets quieter and then returns to its previous volume.
 - **No echo.** While you talk, the sound from the nursery is muted on your device.
 - **Microphone.** It is only on while you hold the button.

@@ -2581,7 +2581,13 @@ class Babyphones:
                 self.send(session, source, "leave", peer=station, token=session.token)
                 self._viewer_status(source, session)
 
-    def _start_talk(self, session: Monitor, source: str, sender: str) -> bool | str:
+    def _start_talk(
+        self,
+        session: Monitor,
+        source: str,
+        sender: str,
+        volume: int | None = None,
+    ) -> bool | str:
         """Let one connected viewer speak. Only this pauses the detection."""
         viewer = session.viewers.get(sender)
         if not session.ready or not viewer or viewer.sleeping or not viewer.voice:
@@ -2601,6 +2607,7 @@ class Babyphones:
             token=session.token,
             seconds=TALK_SECONDS,
             quiet=TALK_QUIET,
+            **({"volume": volume} if volume else {}),
         )
         if speaker := self.speakers.get(source):
             self.manager.hass.async_create_task(speaker.adjust(None))
@@ -2823,7 +2830,7 @@ class Babyphones:
                 return False
             self._revive(source, session)
         if action == "talk":
-            return self._start_talk(session, source, sender)
+            return self._start_talk(session, source, sender, msg.get("volume"))
         if action == "talk_end":
             # The sender ends it if its browser refuses to play sound.
             if sender == source:
