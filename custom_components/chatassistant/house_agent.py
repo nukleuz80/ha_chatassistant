@@ -162,6 +162,14 @@ def _targets(
     if name == "HassGetState" and "device_class" in slots:
         # Assist takes windows for covers; contacts are binary sensors
         slots = {key: value for key, value in slots.items() if key != "domain"}
+        kinds = _values(slots["device_class"])
+        if kinds <= {"light", "lock"}:
+            # Older sentences take lights and locks for the sensors of that name
+            match = _targets(selection, "", slots)
+            if match is not None and match.is_match:
+                return match
+            del slots["device_class"]
+            return _targets(selection, "", {**slots, "domain": kinds})
     allowed = selection.states()
     constraints = intent.MatchTargetsConstraints(
         name=str(slots["name"]) if "name" in slots else None,

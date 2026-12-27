@@ -670,6 +670,32 @@ async def test_same_name_twice(hass: HomeAssistant) -> None:
     assert answer == "Davon gibt es mehrere. Bitte nenne auch den Raum."
 
 
+async def test_lights_taken_for_light_sensors(hass: HomeAssistant) -> None:
+    """Older sentences ask for sensors of the class light; lamps are meant."""
+    await _house(hass)
+    selection = house_devices.Selection(hass, {"light.kids": True}, False)
+    question = _recognized(
+        "HassGetState", domain="binary_sensor", device_class="light", state="on"
+    )
+
+    async def ask() -> str:
+        with patch.object(
+            house_agent, "_async_recognize", AsyncMock(return_value=[question])
+        ):
+            return await house_agent.async_ask_builtin(hass, "?", selection)
+
+    assert await ask() == "Kinderlampe: Ein, 50 %"
+    # A real light sensor comes first
+    hass.states.async_set(
+        "binary_sensor.dusk", "on", {"friendly_name": "Dämmerung", "device_class": "light"}
+    )
+    async_expose_entity(hass, "conversation", "binary_sensor.dusk", True)
+    selection = house_devices.Selection(
+        hass, {"light.kids": True, "binary_sensor.dusk": False}, False
+    )
+    assert (await ask()).startswith("Dämmerung: ")
+
+
 async def test_missing_value(hass: HomeAssistant) -> None:
     """A color is understood by Assist but not offered here."""
     await _house(hass)
