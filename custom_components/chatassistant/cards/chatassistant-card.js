@@ -5149,6 +5149,7 @@ class CaSttSegment {
   }
 
   _onEvent(ev) {
+    if (this.done) return;
     if (ev.type === 'ready') {
       this.handlerId = ev.handler_id;
       for (const chunk of this.pending) this._send(chunk);
@@ -5505,7 +5506,8 @@ class TranscriptionEngine {
       for (const seg of this._segments) if (seg.seq === this._nextOut) this._segments.delete(seg);
       this._nextOut += 1;
       if (text) {
-        this._commit(this._speaker, text);
+        // Hidden engines hand the text to their owner without a second history or translation.
+        if (!this._hideOutput) this._commit(this._speaker, text);
         this._onLocal(text, true);
       }
     }
@@ -5789,6 +5791,12 @@ class CaPhoneTranscriber {
     return this._active;
   }
 
+  get remoteError() {
+    if (!this._active) return '';
+    if (this._remote.status === 'idle') return caT('Untertitel nicht verfügbar');
+    return ['error', 'unavailable'].includes(this._remote.status) ? this._remote.statusText : '';
+  }
+
   get lines() {
     return this._entries.length;
   }
@@ -5938,10 +5946,14 @@ class CaSpokenReply {
       const late = new Promise((_resolve, reject) => { timer = setTimeout(() => reject(interrupted()), ms); });
       return Promise.race([promise, late]).finally(() => clearTimeout(timer));
     };
+    if (run !== this._run) throw interrupted();
     const engine = caReadEngine(hass);
     if (!engine) throw new Error(caT('Keine Sprachausgabe (TTS) in Home Assistant eingerichtet.'));
     const language = caReadLanguage(hass);
-    const spoken = await within(hass.callApi('POST', 'tts_get_url', { engine_id: engine, message: text, ...(language ? { language } : {}) }), 20000);
+    const spoken = await within(hass.callApi('POST', 'tts_get_url', {
+      engine_id: engine, message: text, cache: false, ...(language ? { language } : {}),
+    }), 20000);
+    if (run !== this._run) throw interrupted();
     const path = spoken.path || spoken.url;
     const response = await within(fetch(path.startsWith('/') && hass.hassUrl ? hass.hassUrl(path) : path), 20000);
     if (!response.ok) throw new Error(`TTS ${response.status}`);
@@ -22827,6 +22839,8 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _onPhoneCall(call, ended) {
+    // Even a brief interruption invalidates the announcement after resuming.
+    if (call?.held || call?.remoteHeld || call?.muted) this._spoken?.stop();
     if (call) this._initPhoneTranscriber();
     if (call && (call.state === 'ringing' || call.state === 'calling')
         && this._phoneTranscriber && !this._phoneTranscriber.active
@@ -22966,10 +22980,12 @@ class ChatAssistantCard extends HTMLElement {
   _phoneCaptionsHtml() {
     const transcriber = this._phoneTranscriber;
     const lines = transcriber?.recent(4) || [];
-    if (!lines.length) {
+    const error = transcriber?.remoteError;
+    if (!lines.length && !error) {
       return `<p class="me">${transcriber?.active ? caT('Hört zu …') : caT('Tippe auf „Mitlesen“, um die Gegenseite als Text zu sehen.')}</p>`;
     }
-    return lines.map((line) => `<p class="${line.sender === 'Ich' ? 'me' : ''}">${line.sender === 'Ich' ? `${caT('Ich')}: ` : ''}${caEscape(line.text)}</p>`).join('');
+    const status = error ? `<p class="me">${caEscape(error)}</p>` : '';
+    return status + lines.map((line) => `<p class="${line.sender === 'Ich' ? 'me' : ''}">${line.sender === 'Ich' ? `${caT('Ich')}: ` : ''}${caEscape(line.text)}</p>`).join('');
   }
 
   /** New text: with captions open only the text changes, not the typed answer. */
@@ -22990,7 +23006,8 @@ class ChatAssistantCard extends HTMLElement {
       this._renderPhoneOverlay();
       return;
     }
-    const current = () => this._phone?.call === call && call.state === 'active' && !transcriber.active;
+    const current = () => this._captionsOn() && this._phone?.call === call
+      && call.state === 'active' && !transcriber.active;
     transcriber.prime();
     const info = await transcriber.info();
     if (!current() || !this._phoneSttReady(info)) return;

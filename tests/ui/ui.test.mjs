@@ -4113,10 +4113,12 @@ async function mockSpeech(page) {
     const { fetch } = window;
     window.fetch = (url, ...rest) => (String(url).endsWith(path) ? Promise.resolve(new Response(bytes)) : fetch(url, ...rest));
     window.spokenTexts = [];
+    window.speechCache = [];
     el._hass.states['tts.demo'] = { state: 'idle', attributes: {} };
     el._hass.callApi = async (_method, command, body) => {
       if (command !== 'tts_get_url') return {};
       window.spokenTexts.push(body.message);
+      window.speechCache.push(body.cache);
       return { path };
     };
   });
@@ -4255,6 +4257,113 @@ test('Anrufe zum Mitlesen: langsames Lichtsignal nur solange es klingelt', async
   await ring();
   assert.deepEqual(await flash(), { duration: 0, clicks: 'none' });
   await page.$eval(card, (el) => el._audioSynth.stop());
+});
+
+test('Mitlesen: kurzes Halten unterbricht die Festnetzansage', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile);
+  await enableMockCaptions(page);
+  await mockSpeech(page);
+  await page.$eval(card, (el) => {
+    const { engine } = el._rt;
+    engine._phoneInit();
+    const phone = engine._phone;
+    phone.call = { state: 'active', direction: 'in', answered: Date.now(), held: false, muted: false };
+    const mic = { kind: 'audio', enabled: true };
+    const sender = {
+      track: mic,
+      async replaceTrack(track) {
+        this.track = track;
+        if (track === mic) return;
+        setTimeout(() => {
+          phone.toggleHold();
+          window.held = !track.enabled;
+          phone.toggleHold();
+          window.resumed = track.enabled;
+        }, 250);
+      },
+    };
+    phone._session = {
+      hold: () => false, unhold: () => false,
+      connection: { getSenders: () => [sender], getReceivers: () => [] },
+    };
+    phone.audioStreams = () => ({});
+    engine._onPhoneCall(phone.call);
+    engine._phoneTranscriber.info = async () => ({ available: true });
+  });
+  await page.click(inCard('#phRead'));
+  await page.waitForSelector(inCard('.ca-dialog-pre'), { visible: true });
+  await page.click(inCard('.ca-dialog [data-act="ok"]'));
+  await page.waitForFunction((host) => {
+    const el = document.querySelector(host);
+    return el._phoneTranscriber.active || el.shadowRoot.querySelector('.ca-dialog')?.textContent.includes('Ansage nicht möglich');
+  }, {}, card);
+  assert.deepEqual(await page.$eval(card, (el) => [window.held, window.resumed, el._phoneTranscriber.active]), [true, true, false]);
+});
+
+async function openPhoneCaptions(t) {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile);
+  await enableMockCaptions(page);
+  await page.$eval(card, async (el) => {
+    const { engine } = el._rt;
+    const call = { state: 'active', direction: 'in', answered: Date.now() };
+    engine._phone = { call, config: {}, audioStreams: () => ({}) };
+    engine._onPhoneCall(call);
+    const tx = engine._phoneTranscriber;
+    tx.info = async () => ({ available: true });
+    await tx.start(call, engine._phone, { captionsOnly: true });
+    await tx._remote.start(null, false, { speaker: 'Gegenstelle', hideOutput: true, requireHa: true });
+  });
+  return page;
+}
+
+test('Mitlesen: Festnetztext hinterlässt nach dem Auflegen keinen Verlauf', async (t) => {
+  const page = await openPhoneCaptions(t);
+  const result = await page.$eval(card, (el) => {
+    const { engine } = el._rt;
+    const tx = engine._phoneTranscriber;
+    tx._remote._segmentResult({ seq: 1 }, 'Hallo');
+    const before = tx.lines;
+    const ended = engine._phone.call;
+    engine._phone.call = null;
+    engine._onPhoneCall(null, ended);
+    return [before, tx.lines, tx._remote.log, tx._remote._lines];
+  });
+  assert.deepEqual(result, [1, 0, [], []]);
+});
+
+test('Mitlesen: Ausfall der Festnetz-Spracherkennung ist sichtbar', async (t) => {
+  const page = await openPhoneCaptions(t);
+  assert.match(await page.$eval(inCard('#phCaptions'), (el) => el.textContent), /Untertitel nicht verfügbar/);
+});
+
+test('Mitlesen: Antworten werden ohne TTS-Dateicache angefordert', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  await mockSpeech(page);
+  assert.deepEqual(await page.$eval(card, async (el) => {
+    await el._say('Test');
+    return window.speechCache;
+  }), [false]);
+});
+
+test('Mitlesen: Auflegen verwirft wartende Antworten vor der Sprachausgabe', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  await mockSpeech(page);
+  const sent = await page.$eval(card, async (el) => {
+    const jobs = [el._say('Eins'), el._say('Zwei')];
+    await Promise.resolve();
+    el._rt.engine._terminateCall();
+    await Promise.all(jobs);
+    return window.spokenTexts;
+  });
+  assert.deepEqual(sent, ['Eins']);
 });
 
 test('Festnetz mitlesen: erst Ansage, dann nur die Gegenseite, nichts wird gespeichert', async (t) => {
