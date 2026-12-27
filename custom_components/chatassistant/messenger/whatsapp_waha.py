@@ -430,8 +430,15 @@ class WahaWhatsAppModule(MessengerModule):
             raise MessengerError("WhatsApp is not waiting for a new QR code")
         self._qr_shown = False
         self._restarted_failed = True
-        await self._client.request("POST", f"/api/sessions/{self._s}/restart")
+        # Before the request: WAHA may report the new code while it still runs
         self._set_status("STARTING")
+        try:
+            await self._client.request("POST", f"/api/sessions/{self._s}/restart")
+        except BaseException:
+            # Keep the button: the code is still expired
+            self._qr_shown = True
+            self._set_status("FAILED")
+            raise
 
     async def _run(self) -> None:
         backoff = 2

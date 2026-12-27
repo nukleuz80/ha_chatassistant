@@ -13,6 +13,7 @@ from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import (
     QR_EXPIRED,
     STATUS_ERROR,
+    STATUS_PAIRING,
     STATUS_STARTING,
     MessengerError,
     MessengerModule,
@@ -90,6 +91,33 @@ async def test_restart_pairing() -> None:
     mod._set_status("SCAN_QR_CODE")
     mod._set_status("FAILED")
     assert mod.error == QR_EXPIRED
+
+
+async def test_new_code_during_restart_request_is_kept() -> None:
+    """WAHA can report the new code before the restart request returns."""
+    mod, _ = _module()
+    mod._set_status("SCAN_QR_CODE")
+    mod._set_status("FAILED")
+
+    async def restart(*_args: Any) -> dict[str, Any]:
+        mod._set_status("SCAN_QR_CODE")
+        return {}
+
+    mod._client.request = AsyncMock(side_effect=restart)
+    await mod.async_restart_pairing()
+    assert (mod.status, mod.error) == (STATUS_PAIRING, None)
+
+
+async def test_failed_restart_request_keeps_the_button() -> None:
+    """A refused restart leaves the expired state for another try."""
+    mod, hub = _module()
+    mod._set_status("SCAN_QR_CODE")
+    mod._set_status("FAILED")
+    mod._client.request = AsyncMock(side_effect=MessengerError("WAHA not reachable"))
+    with pytest.raises(MessengerError):
+        await mod.async_restart_pairing()
+    assert (mod.status, mod.error) == (STATUS_ERROR, QR_EXPIRED)
+    assert hub.emit.call_args.args[0]["error"] == QR_EXPIRED
 
 
 async def test_base_module_cannot_restart_pairing() -> None:
