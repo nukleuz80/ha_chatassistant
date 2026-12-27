@@ -102,3 +102,28 @@ test('a refused request is shown as a notice', async () => {
   assert.deepEqual(toasts, ['Neuer QR-Code konnte nicht angefordert werden: WAHA not reachable']);
   assert.match(status.innerHTML, /data-restart-pairing="whatsapp"(?! disabled)/);
 });
+
+test('a late QR answer from before a restart is dropped', async () => {
+  const pending = [];
+  const pairing = { key: 'whatsapp', name: 'WhatsApp', status: 'pairing' };
+  const { messenger } = setup({
+    modules: [pairing],
+    callWS: (msg) => (msg.type.endsWith('/qr')
+      ? new Promise((resolve) => pending.push(resolve))
+      : Promise.resolve(null)),
+  });
+  const png = (text) => `data:image/png;base64,${Buffer.from(text).toString('base64')}`;
+  const old = messenger._fetchQr();
+  // The code runs out, the admin asks for a new one, the new code arrives first
+  pairing.status = 'error';
+  pairing.error = 'qr_expired';
+  await messenger._restartPairing('whatsapp');
+  pairing.status = 'pairing';
+  delete pairing.error;
+  const fresh = messenger._fetchQr();
+  pending[1]({ qr: png('NEW') });
+  await fresh;
+  pending[0]({ qr: png('OLD') });
+  await old;
+  assert.equal(messenger._qr.whatsapp, png('NEW'));
+});

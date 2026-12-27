@@ -351,10 +351,17 @@ class WahaWhatsAppModule(MessengerModule):
         self._task: asyncio.Task[None] | None = None
         self._stopping = False
         self._restarted_failed = False
-        # A QR code was shown and the account was never linked: a failed
-        # session then means the code ran out, which only a restart fixes.
+        # WAHA marks a QR code that nobody scanned in time as FAILED without a
+        # reason. Only then, after a code this module saw by event and with no
+        # sign of a linked account, the card offers a new code (qr_expired).
         self._qr_shown = False
         self._paired = False
+        # This module created or (re)started the session: its history is known
+        self._own_start = False
+        # Bumped by every status change: answers of older requests are dropped
+        self._status_epoch = 0
+        self._restart_lock = asyncio.Lock()
+        self._restart_task: asyncio.Task[Any] | None = None
 
     @property
     def _s(self) -> str:
@@ -376,6 +383,8 @@ class WahaWhatsAppModule(MessengerModule):
         """Stop listening (the WhatsApp session in WAHA keeps running)."""
         self._stopping = True
         self.status = STATUS_STOPPED
+        if self._restart_task is not None:
+            self._restart_task.cancel()
         if self._task is not None:
             self._task.cancel()
             try:
@@ -384,16 +393,29 @@ class WahaWhatsAppModule(MessengerModule):
                 pass
             self._task = None
 
-    def _set_status(self, waha_status: str | None) -> None:
+    def _set_status(
+        self, waha_status: str | None, *, seen: bool = True, reason: bool = False
+    ) -> None:
+        """Apply a WAHA session status.
+
+        ``seen`` is False for answers of the session info, which tell nothing
+        about how the session got there, unless this module started it. ``reason`` marks a FAILED status that
+        names another cause than the QR code.
+        """
+        if self._stopping:
+            return
+        self._status_epoch += 1
         status = _STATUS_MAP.get(str(waha_status or ""), STATUS_STARTING)
-        if status == STATUS_PAIRING:
+        if status == STATUS_PAIRING and (seen or self._own_start):
             self._qr_shown = True
         elif status == STATUS_CONNECTED:
             self._paired = True
             self._qr_shown = False
         error = None
         if status == STATUS_ERROR:
-            error = QR_EXPIRED if self._qr_shown and not self._paired else "failed"
+            expired = self._qr_shown or self.error == QR_EXPIRED
+            error = QR_EXPIRED if expired and not (self._paired or reason) else "failed"
+            self._qr_shown = False
         if status == self.status and error == self.error:
             return
         self.status = status
@@ -405,44 +427,85 @@ class WahaWhatsAppModule(MessengerModule):
             self._presence_generation += 1
         self._hub.emit({"type": "status", **self.as_dict()})
 
-    async def _ensure_session(self) -> None:
-        try:
-            info = await self._client.request("GET", f"/api/sessions/{self._s}")
-        except WahaNotFoundError:
-            info = await self._client.request(
-                "POST", "/api/sessions", json_body={"name": self._session, "start": True}
-            )
-        status = info.get("status") if isinstance(info, dict) else None
-        if status == "STOPPED" or (status == "FAILED" and not self._restarted_failed):
-            action = "start" if status == "STOPPED" else "restart"
-            self._restarted_failed = status == "FAILED"
-            await self._client.request("POST", f"/api/sessions/{self._s}/{action}")
-            info = await self._client.request("GET", f"/api/sessions/{self._s}")
-            status = info.get("status") if isinstance(info, dict) else None
-        me = info.get("me") if isinstance(info, dict) else None
+    def _note_account(self, me: Any) -> None:
         if isinstance(me, dict):
             self._paired = True
             self._own_jids = {
                 _reactor_id(jid) for key in ("id", "lid")
                 if isinstance(jid := me.get(key), str) and jid
             }
-        self._set_status(status)
+
+    def _apply_info(self, info: Any, epoch: int) -> None:
+        """Take a session info unless a newer status arrived meanwhile."""
+        if not isinstance(info, dict):
+            return
+        self._note_account(info.get("me"))
+        if epoch == self._status_epoch and info.get("status"):
+            self._set_status(info.get("status"), seen=False)
+
+    async def _ensure_session(self) -> None:
+        epoch = self._status_epoch
+        try:
+            info = await self._client.request("GET", f"/api/sessions/{self._s}")
+        except WahaNotFoundError:
+            self._own_start = True
+            info = await self._client.request(
+                "POST", "/api/sessions", json_body={"name": self._session, "start": True}
+            )
+        status = info.get("status") if isinstance(info, dict) else None
+        if isinstance(info, dict):
+            self._note_account(info.get("me"))
+        if epoch != self._status_epoch:
+            # A newer status (or the restart button) won meanwhile
+            return
+        # An expired QR code waits for the button, never restarts by itself
+        if (
+            status == "STOPPED"
+            or (
+                status == "FAILED"
+                and not self._restarted_failed
+                and self.error != QR_EXPIRED
+            )
+        ) and not self._restart_lock.locked():
+            action = "start" if status == "STOPPED" else "restart"
+            self._restarted_failed = status == "FAILED"
+            self._own_start = True
+            async with self._restart_lock:
+                await self._client.request("POST", f"/api/sessions/{self._s}/{action}")
+                info = await self._client.request("GET", f"/api/sessions/{self._s}")
+        self._apply_info(info, epoch)
 
     async def async_restart_pairing(self) -> None:
         """Start the session again after its QR code ran out (admin button)."""
-        if self.status != STATUS_ERROR or self.error != QR_EXPIRED:
+        if (
+            self.status != STATUS_ERROR
+            or self.error != QR_EXPIRED
+            or self._restart_lock.locked()
+        ):
             raise MessengerError("WhatsApp is not waiting for a new QR code")
-        self._qr_shown = False
-        self._restarted_failed = True
-        # Before the request: WAHA may report the new code while it still runs
-        self._set_status("STARTING")
-        try:
-            await self._client.request("POST", f"/api/sessions/{self._s}/restart")
-        except BaseException:
-            # Keep the button: the code is still expired
-            self._qr_shown = True
-            self._set_status("FAILED")
-            raise
+        async with self._restart_lock:
+            self._restarted_failed = True
+            self._own_start = True
+            # Before the request: WAHA may report the new code while it runs
+            self._set_status("STARTING")
+            epoch = self._status_epoch
+            # async_stop() cancels a request still running
+            self._restart_task = asyncio.current_task()
+            try:
+                info = await self._client.request(
+                    "POST", f"/api/sessions/{self._s}/restart"
+                )
+            except BaseException as err:
+                if epoch == self._status_epoch:
+                    # Nothing newer arrived: the code is still expired
+                    self._qr_shown = True
+                    self._set_status("FAILED")
+                if self._stopping and isinstance(err, asyncio.CancelledError):
+                    raise MessengerError("WhatsApp was stopped") from err
+                raise
+            finally:
+                self._restart_task = None
+            self._apply_info(info, epoch)
 
     async def _run(self) -> None:
         backoff = 2
@@ -455,6 +518,12 @@ class WahaWhatsAppModule(MessengerModule):
                 await self._ensure_session()
                 async with session.ws_connect(ws_url, params=params, heartbeat=30) as ws:
                     backoff = 2
+                    # Changes during the handshake send no event: ask once
+                    epoch = self._status_epoch
+                    self._apply_info(
+                        await self._client.request("GET", f"/api/sessions/{self._s}"),
+                        epoch,
+                    )
                     await self._listen(ws)
                 if self.status == STATUS_CONNECTED:
                     self._set_status("STARTING")
@@ -532,7 +601,23 @@ class WahaWhatsAppModule(MessengerModule):
         name = event.get("event")
         payload = event.get("payload") or {}
         if name == "session.status":
-            self._set_status(payload.get("status"))
+            self._note_account(event.get("me"))
+            statuses = payload.get("statuses")
+            history = [
+                item.get("status")
+                for item in (statuses if isinstance(statuses, list) else [])
+                if isinstance(item, dict)
+            ]
+            if "WORKING" in history:
+                self._paired = True
+            elif history[-2:-1] == ["SCAN_QR_CODE"]:
+                # WAHA's own history: the code was on screen right before
+                self._qr_shown = True
+            data = payload.get("data")
+            self._set_status(
+                payload.get("status"),
+                reason=isinstance(data, dict) and bool(data.get("reason")),
+            )
         elif name == "presence.update":
             if event.get("session", self._session) == self._session:
                 self._handle_presence(payload)

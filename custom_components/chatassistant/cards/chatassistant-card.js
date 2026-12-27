@@ -31626,6 +31626,9 @@ class ChatAssistantMessenger extends HTMLElement {
     this._restartingPair ??= new Set();
     if (this._restartingPair.has(key)) return;
     this._restartingPair.add(key);
+    // Drop the old code and any answer still on its way
+    delete this._qr[key];
+    this._qrRequest = (this._qrRequest || 0) + 1;
     this.shadowRoot.querySelector('.status').innerHTML = this._statusHtml();
     try {
       await this._hass.callWS({ type: 'chatassistant/messenger/restart_pairing', module: key });
@@ -31639,10 +31642,16 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   async _fetchQr() {
+    // Only the newest request may show its code: an answer of an older one
+    // (before a restart) would bring back a code that no longer works.
+    this._qrRequest = (this._qrRequest || 0) + 1;
+    const request = this._qrRequest;
     for (const m of this._modules.filter((x) => x.status === 'pairing')) {
       try {
         const res = await this._hass.callWS({ type: 'chatassistant/messenger/qr', module: m.key });
-        if (res && res.qr && caSafeImageSrc(res.qr)) this._qr[m.key] = res.qr;
+        if (request !== this._qrRequest) return;
+        const mod = this._modules.find((x) => x.key === m.key);
+        if (mod?.status === 'pairing' && res && res.qr && caSafeImageSrc(res.qr)) this._qr[m.key] = res.qr;
       } catch (err) {
         /* next try in 15 s */
       }

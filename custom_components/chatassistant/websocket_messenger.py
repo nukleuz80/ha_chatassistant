@@ -2176,7 +2176,15 @@ async def ws_restart_pairing(
             translation_domain=DOMAIN,
             translation_key="messenger_pairing_not_expired",
         )
-    await asyncio.wait_for(module.async_restart_pairing(), 20)
+    try:
+        await asyncio.wait_for(module.async_restart_pairing(), 20)
+    except MessengerError as err:
+        # The gateway's answer may hold addresses: log it, show a plain text
+        _LOGGER.warning("Restarting the %s pairing failed: %s", msg["module"], err)
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="messenger_pairing_restart_failed",
+        ) from err
     connection.send_result(msg["id"])
 
 
