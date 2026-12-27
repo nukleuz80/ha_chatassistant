@@ -311,6 +311,17 @@
     "log_audio": "🎵 Audio",
     "log_file": "📎 Datei",
     "log_media_home_only": "📎 Video oder Sprachnachricht (nur im Haus abrufbar)",
+    "house_word": "Haus",
+    "house_target": "Ziel {value}",
+    "house_unavailable": "gerade nicht erreichbar",
+    "house_done": "Erledigt: {names}",
+    "house_refused": "Das geht hier nicht: {names}",
+    "house_not_done": "Hat nicht geklappt: {names}",
+    "house_unknown_device": "Das kenne ich nicht, oder es ist hier nicht freigegeben.",
+    "house_ambiguous": "Davon gibt es mehrere. Bitte nenne auch den Raum.",
+    "house_not_understood": "Das habe ich nicht verstanden.",
+    "house_ask_only": "Schalten ist für dich hier nicht freigegeben. Fragen kannst du mich gern.",
+    "house_failed": "Das hat gerade nicht geklappt.",
     "transcript_call": "Gespräch {first} ↔ {second}",
     "transcript_phone": "Telefonat mit {name}",
     "transcript_room": "Raum-Anruf mit {name}",
@@ -1888,6 +1899,15 @@
     }
   },
   "exceptions": {
+    "house_agent_unsupported": {
+      "message": "Dieser Agent lässt sich nicht auf die ausgewählten Geräte beschränken."
+    },
+    "house_agent_failed": {
+      "message": "Der Agent hat nicht geantwortet."
+    },
+    "house_device_refused": {
+      "message": "{device} lässt sich so nicht freigeben. Lade die Liste neu."
+    },
     "announcement_phone": {
       "message": "Wähle eindeutige, registrierte Companion-Apps aus."
     },

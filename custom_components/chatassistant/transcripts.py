@@ -61,9 +61,13 @@ def get_transcript_agent(hass: HomeAssistant, agent_id: str) -> object | None:
 
 @callback
 def transcript_agent_supported(
-    agent: object,
+    agent: object, *, own_tools: bool = False
 ) -> TypeGuard[conversation.ConversationEntity]:
-    """Check whether HA can run the provider with a private tool-free chat log."""
+    """Check whether HA can run the provider with a private tool-free chat log.
+
+    With own_tools the caller's chat log replaces the tools of the agent, so
+    an agent that may control Home Assistant is fine as well.
+    """
     if not isinstance(agent, conversation.ConversationEntity):
         return False
     handler = agent._async_handle_message
@@ -77,7 +81,7 @@ def transcript_agent_supported(
         and module[:2] == ["homeassistant", "components"]
         and module[2] in _ANALYSIS_PROVIDERS
         and module[3] == "conversation"
-        and not can_control_devices
+        and (own_tools or not can_control_devices)
     )
     if not supported:
         return False
@@ -91,6 +95,8 @@ def transcript_agent_supported(
         return isinstance(model, str) and "online" not in model.split(":")[1:]
     if tool_options := _PROVIDER_TOOL_OPTIONS.get(provider):
         return options is not None and not any(options.get(key) for key in tool_options)
+    if own_tools:
+        return True
     if provider == "ollama" and (entry := getattr(agent, "entry", None)):
         # Ollama also accepts the API setting at entry level, whereas
         # ConversationEntityFeature.CONTROL only reflects the subentry.

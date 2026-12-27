@@ -232,6 +232,50 @@ Schalte die Funktion unter **Konfigurieren → 🔔 Benachrichtigungen & Ansagen
 
 > ⚠️ Danach kann jeder, der mit einem Assist-Gerät im Raum spricht, Nachrichten hören und senden. Getippte Befehle sind Administratoren vorbehalten.
 
+## Das Haus als Chat-Partner
+
+Jemand schreibt im Familienchat „Haus, ist die Haustür zu?“, und dein Zuhause antwortet im selben Chat. Die Familie braucht dafür keine App und keinen Zugang zu Home Assistant. Das geht mit WhatsApp, Signal, Telegram, Matrix und Discord. Ab Werk ist es aus.
+
+### Einrichten
+
+Als Administrator öffnest du in der Karte **Einstellungen → Gerät → Das Haus als Chat-Partner**.
+
+1. **Anredewort:** Damit beginnt jede Frage, gefolgt von einem Komma, Doppelpunkt oder Ausrufezeichen. `@Haus` geht auch. Ein Satz wie „Haus ist schön“ löst nichts aus.
+2. **Wer antwortet?** Assist versteht feste Sätze und bleibt in deinem Netz. Ein KI-Agent versteht auch freie Sätze.
+3. **Chats und Personen:** Wähle einen Chat und für jede Person „Nur fragen“ oder „Auch schalten“. In Gruppen zählt, wer schreibt. Fehlt jemand in der Liste, lass die Person einmal etwas schreiben und öffne den Dialog neu.
+4. **Geräte:** Wähle aus, wonach man fragen darf und was sich schalten lässt. Zur Auswahl steht, was in Home Assistant für Assist freigegeben ist.
+
+In einem Chat, der nur fürs Haus da ist, kannst du „Auf jede Nachricht“ wählen. Dann braucht es kein Anredewort.
+
+### Beispiele
+
+| Nachricht | Antwort |
+|---|---|
+| Haus, ist die Haustür abgeschlossen? | Haustür: Verriegelt |
+| Haus, welche Fenster sind offen? | alle freigegebenen Fenster, nach Zustand sortiert |
+| Haus, Licht im Kinderzimmer aus | Erledigt: Deckenlampe |
+| Haus, Rollo runter | Erledigt: Rollo |
+
+### Was sich nie schalten lässt
+
+Schlösser, Alarmanlage, Garagentore und Türöffner lassen sich nur abfragen. Dasselbe gilt für Skripte, Szenen und Schalter, die Home Assistant nicht als Steckdose führt, denn dahinter könnte ein Türöffner stecken. Auch ein KI-Agent kommt daran nicht vorbei: Er sieht nur die ausgewählten Geräte, und jeder Schaltbefehl wird noch einmal geprüft.
+
+Hängt eine Automation an einer freigegebenen Lampe, läuft sie wie bei jedem anderen Schalten auch.
+
+### Datenschutz
+
+- Frage und Antwort liegen beim Anbieter des Messengers. In einer Gruppe lesen alle mit, ob die Haustür offen ist.
+- Bei einem KI-Agenten in der Cloud gehen die Frage und die Zustände aller ausgewählten Geräte an dessen Anbieter. Der Dialog weist darauf hin.
+- Der Agent bekommt nur die eine Nachricht, keinen Chatverlauf und keine Namen oder Nummern. Im Protokoll von Home Assistant stehen weder Texte noch Kontakte.
+
+### Wenn keine Antwort kommt
+
+- Wer nicht freigegeben ist, bekommt keine Antwort, auch keine Absage.
+- Nachrichten des verbundenen Kontos selbst beantwortet das Haus nicht. Ist dein eigenes Handy verbunden, kannst du es von dort aus nicht fragen.
+- Weitergeleitete und bearbeitete Nachrichten, Fotos und Sprachnachrichten zählen nicht.
+- Nach 10 Fragen in fünf Minuten je Chat oder 60 in einer Stunde macht das Haus Pause.
+- Bietet Home Assistant eine nötige Schnittstelle nicht mehr an, schweigt das Haus und schreibt eine Zeile ins Protokoll.
+
 ## Lokale Linkvorschau
 
 **Lokale Linkvorschau abrufen** ist unter **Konfigurieren → 🔒 Datenschutz & Statistik → Datenschutz & Speicherdauer** ab Werk an. Die Karte zeigt beim Schreiben unter dem Eingabefeld eine Vorschau zur ersten Webadresse. Mit **✕** blendest du sie im Entwurf aus.

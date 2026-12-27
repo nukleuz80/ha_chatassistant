@@ -565,6 +565,9 @@ class WahaWhatsAppModule(MessengerModule):
                 {
                     "type": "message",
                     "module": KEY,
+                    "author": chat_id
+                    if _chat_kind(chat_id) == "user"
+                    else str(payload.get("participant") or payload.get("author") or ""),
                     "chat": {
                         "module": KEY,
                         "id": chat_id,

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict, defaultdict, deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 import logging
 from math import ceil
@@ -144,6 +145,8 @@ class MessengerHub:
         # Reauth requests that arrived before the hub knew its config entry
         self._reauth_pending: set[str] = set()
         self._skip_reload = False
+        # Gets each new message with the id of its author (see house_chat.py)
+        self.on_incoming: Callable[[dict[str, Any], str], None] | None = None
 
     @property
     def child_user(self) -> str | None:
@@ -283,6 +286,10 @@ class MessengerHub:
         """Forward a module event to subscribed cards and archive if enabled."""
         if self._stopping:
             return
+        # Author ids stay in the backend and never reach the cards
+        author = str(event.get("author") or "")
+        if "author" in event:
+            event = {key: value for key, value in event.items() if key != "author"}
         if event.get("type") == "status":
             event = {**event, "send_typing": self.send_typing}
             mod = self.modules.get(str(event.get("key") or ""))
@@ -329,6 +336,8 @@ class MessengerHub:
         self.stats.observe(event)
         async_dispatcher_send(self.hass, SIGNAL_MESSENGER_EVENT, event)
         self._maybe_emit_group_changed(event)
+        if author and self.on_incoming is not None and event.get("type") == "message":
+            self.on_incoming(event, author)
 
     @callback
     def _maybe_emit_group_changed(self, event: dict[str, Any]) -> None:

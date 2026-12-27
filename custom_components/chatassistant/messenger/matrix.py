@@ -756,6 +756,7 @@ class MatrixModule(MessengerModule):
                     {
                         "type": "message",
                         "module": KEY,
+                        "author": str(event.get("sender") or ""),
                         "chat": self._chat_dict(room_id, room),
                         "message": message.to_dict(),
                     }

@@ -58,7 +58,7 @@ def _commands() -> dict[str, frozenset[str]]:
             " call_log/clear delete_snapshot door_flow door_settings door_visit"
             " door_sign/list door_sign/save door_sign/change"
             " doorbell_setup/options doorbell_setup/test doorbell_setup/save"
-            " error_report my_addresses phone/contacts_refresh"
+            " error_report house_chat/get house_chat/set house_chat/people my_addresses phone/contacts_refresh"
             " privacy/diagnostics read/info read/speak snapshots/clear"
             " tablet_wake/get tablet_wake/save transcript/delete transcripts/clear"
             " translate/message translate/chat_language translate/chat_auto"

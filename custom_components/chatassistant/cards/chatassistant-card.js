@@ -874,6 +874,23 @@ const CA_UI_CSS = `
   .ca-dialog-pre { margin: 0; max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-word;
     font-size: var(--ca-fs-sm); line-height: 1.45; font-family: inherit; padding: 12px; border-radius: var(--ca-r-sm);
     background: var(--ca-surface-1); border: 1px solid var(--ca-border); }
+  .ca-house { display: grid; gap: 8px; max-height: min(60vh, 640px); overflow: auto; margin: 0 0 12px; }
+  .ca-house > *, .ca-house fieldset { min-width: 0; }
+  .ca-house h4 { margin: 12px 0 0; }
+  .ca-house small { color: var(--secondary-text-color); overflow-wrap: anywhere; }
+  .ca-house .ca-house-warn { color: var(--warning-color, #f57c00); }
+  .ca-house [hidden] { display: none; }
+  .ca-house label:not(.ca-house-line) { display: grid; gap: 4px; }
+  .ca-dialog .ca-house :is(select, input:not([type="checkbox"])) { width: 100%; min-height: 44px; margin: 0; box-sizing: border-box; }
+  .ca-house-line { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+  .ca-house-line input { width: 20px; height: 20px; margin: 0; }
+  .ca-house fieldset { border: 1px solid var(--ca-border); border-radius: var(--ca-r-sm); margin: 0 0 8px; padding: 8px 10px; }
+  .ca-house-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+  .ca-house-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .ca-house-row small { display: block; }
+  .ca-dialog .ca-house .ca-house-row select { width: 150px; flex: none; }
+  .ca-house-list { max-height: 300px; overflow: auto; }
+  .ca-house [data-remove] { min-height: 44px; }
   .ca-dialog .ca-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
   .ca-dialog .ca-dialog-actions button { min-height: 40px; padding: 0 16px; border-radius: var(--ca-r-full);
     font-weight: 600; font-size: var(--ca-fs-sm); }
@@ -1422,7 +1439,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     back.addEventListener('click', (ev) => {
       if (ev.target === back) finish(false);
       const act = ev.target.closest('[data-act]');
-      if (act === confirm && onConfirm) onConfirm(field.value);
+      if (act === confirm && onConfirm) onConfirm(field?.value);
       else if (act) finish(act.dataset.act === 'ok');
     });
     const trapFocus = input?.multiline || input?.label || focusCancel || choices || wikiPage || content;
@@ -15504,6 +15521,55 @@ class ChatAssistantCard extends HTMLElement {
     this._presenceUntil = mine && mine.presence_until ? mine.presence_until * 1000 : null;
   }
 
+  // Answers questions of the family in messenger chats (administrators only)
+  async _openHouseChat() {
+    let data;
+    let chats = [];
+    try {
+      data = await this._hass.callWS({ type: 'chatassistant/house_chat/get' });
+    } catch (err) {
+      caToast(this.shadowRoot, caT('Einstellungen konnten nicht geladen werden.'), 'error');
+      return;
+    }
+    try {
+      const res = await this._hass.callWS({ type: 'chatassistant/messenger/chats', limit: 200 });
+      chats = res.chats.filter((c) => CA_MESSENGER_MODULES[c.module] && c.kind !== 'channel' && c.kind !== 'bot');
+    } catch (err) { /* saved chats can still be changed */ }
+    const model = caHouseModel(data);
+    const content = caHouseForm(model, {
+      agents: data.agents,
+      chats,
+      loadPeople: async (chat, direct) => {
+        try {
+          return (await this._hass.callWS({ type: 'chatassistant/house_chat/people', module: chat.module,
+            chat_id: chat.chat_id, name: chat.name, direct })).people;
+        } catch (err) { return []; }
+      },
+    });
+    caDialog(this.shadowRoot, {
+      title: caT('Das Haus als Chat-Partner'),
+      message: caT('Ausgewählte Personen fragen und schalten im Familienchat, ohne App und ohne Zugang zu Home Assistant.'),
+      content,
+      wikiPage: caIsGerman() ? 'Messenger-Module#das-haus-als-chat-partner' : 'Messenger-Modules#the-house-as-a-chat-partner',
+      confirmText: caT('Speichern'),
+      // Stays open on an error, so nothing typed is lost
+      onConfirm: async () => {
+        const root = content.getRootNode();
+        const setting = caHouseSetting(model);
+        try {
+          await this._hass.callWS({ type: 'chatassistant/house_chat/set', setting });
+        } catch (err) {
+          caToast(root, err?.code === 'invalid_format'
+            ? caT('Das Anredewort braucht 2 bis 30 Buchstaben oder Ziffern.')
+            : (err?.message || caT('Speichern fehlgeschlagen.')), 'error');
+          return;
+        }
+        content.closest('.ca-dialog-backdrop')?.remove();
+        caToast(root, setting.enabled ? caT('Das Haus antwortet im Chat.') : caT('Das Haus antwortet nicht.'), 'success');
+      },
+    });
+  }
+
   _presenceLabel(mode) {
     return ({
       online: caT('Online (erreichbar)'),
@@ -25796,6 +25862,12 @@ class ChatAssistantCard extends HTMLElement {
             <div class="ca-set-text"><div>${caT('Wandtablet aufwecken')}</div><small>${caT('Bildschirm an und ChatAssistant öffnen, wenn es klingelt (Browser Mod)')}</small></div>
             <button type="button" class="chip-btn" id="btnTabletWake" aria-haspopup="dialog">${caT('Einrichten')}</button>
           </div>` : ''}
+        ${this._hass?.user?.is_admin ? `
+          <div class="ca-set-row">
+            <ha-icon icon="mdi:home-account"></ha-icon>
+            <div class="ca-set-text"><div>${caT('Das Haus als Chat-Partner')}</div><small>${caT('Beantwortet Fragen der Familie in WhatsApp, Signal, Telegram, Matrix und Discord')}</small></div>
+            <button type="button" class="chip-btn" id="btnHouseChat" aria-haspopup="dialog">${caT('Einrichten')}</button>
+          </div>` : ''}
         <div class="ca-set-row">
           <ha-icon icon="mdi:tab"></ha-icon>
           <div class="ca-set-text"><div>${caT('Navigation anpassen')}</div><small id="navSummary">${this._navSummary()}</small></div>
@@ -26751,6 +26823,8 @@ class ChatAssistantCard extends HTMLElement {
     if (rename) rename.onclick = () => this._startRename();
     const tabletWake = this.shadowRoot.getElementById('btnTabletWake');
     if (tabletWake) tabletWake.onclick = () => this._openTabletWake();
+    const houseChat = this.shadowRoot.getElementById('btnHouseChat');
+    if (houseChat) houseChat.onclick = () => this._openHouseChat();
     const dnd = this.shadowRoot.getElementById('btnDndSettings');
     if (dnd) dnd.onclick = () => this._toggleDnd();
     const presenceBtn = this.shadowRoot.getElementById('btnPresenceSettings');
@@ -27987,6 +28061,145 @@ class ChatAssistantCard extends HTMLElement {
 /* ===================================================================
  * Messenger tab: Telegram (and later more modules) as a normal chat app
  * =================================================================== */
+// The house as a chat partner: settings form. The model is changed in place, the
+// backend checks everything again.
+const CA_HOUSE_RIGHTS = [['', caK('Nein')], ['ask', caK('Nur fragen')], ['control', caK('Auch schalten')]];
+
+function caHouseRightSelect(attr, label, right, blocked = false) {
+  return `<select ${attr} aria-label="${caEscape(label)}">${CA_HOUSE_RIGHTS.map(([value, text]) =>
+    `<option value="${value}"${value === right ? ' selected' : ''}${blocked && value === 'control' ? ' disabled' : ''}>${caT(text)}</option>`).join('')}</select>`;
+}
+
+// Setting <-> model with one right per person and device
+function caHouseModel({ setting, devices }) {
+  const chosen = new Map(setting.devices.map((d) => [d.entity_id, d.control ? 'control' : 'ask']));
+  return {
+    enabled: setting.enabled,
+    word: setting.word,
+    agent: setting.agent,
+    chats: setting.chats.map((c) => ({ ...c, people: c.people.map((p) => ({ id: p.id, name: p.name, right: p.control ? 'control' : 'ask' })) })),
+    devices: devices.map((d) => {
+      const right = chosen.get(d.entity_id) || '';
+      return { ...d, right: d.blocked && right === 'control' ? 'ask' : right };
+    }),
+  };
+}
+
+function caHouseSetting(model) {
+  return {
+    enabled: model.enabled,
+    word: model.word.trim(),
+    agent: model.agent,
+    chats: model.chats.map((c) => ({ module: c.module, chat_id: c.chat_id, name: c.name, mode: c.mode,
+      people: c.people.filter((p) => p.right).map((p) => ({ id: p.id, name: p.name, control: p.right === 'control' })) })),
+    devices: model.devices.filter((d) => d.right).map((d) => ({ entity_id: d.entity_id, control: d.right === 'control' })),
+  };
+}
+
+function caHouseForm(model, { agents, chats, loadPeople }) {
+  const box = document.createElement('div');
+  box.className = 'ca-house';
+  const label = (key) => (CA_MESSENGER_MODULES[key] || {}).label || key;
+  const cloud = agents.some((a) => a.cloud && a.id === model.agent);
+  box.innerHTML = `
+    <label class="ca-house-line"><input type="checkbox" data-house="enabled" ${model.enabled ? 'checked' : ''}> ${caT('Eingeschaltet')}</label>
+    <label>${caT('Anredewort')}<input type="text" data-house="word" maxlength="30" value="${caEscape(model.word)}"></label>
+    <small data-example></small>
+    <label>${caT('Wer antwortet?')}<select data-house="agent">
+      <option value="">${caT('Assist (feste Sätze, bleibt im Haus)')}</option>
+      ${agents.map((a) => `<option value="${caEscape(a.id)}"${a.id === model.agent ? ' selected' : ''}>${caEscape(a.name)} · ${a.cloud ? caT('KI in der Cloud') : caT('KI im eigenen Netz')}</option>`).join('')}
+    </select></label>
+    <small class="ca-house-warn" data-cloud ${cloud ? '' : 'hidden'}>${caT('Die Frage und die Zustände aller ausgewählten Geräte gehen an den Anbieter dieser KI.')}</small>
+    <h4>${caT('Chats und Personen')}</h4>
+    <small>${caT('Eigene Nachrichten des verbundenen Kontos beantwortet das Haus nicht.')}</small>
+    <div data-chats></div>
+    ${chats.length ? `<select data-add aria-label="${caT('Chat hinzufügen')}"></select>` : `<small>${caT('Keine Chats gefunden. Ist ein Messenger verbunden?')}</small>`}
+    <h4>${caT('Geräte')}</h4>
+    <small>${caT('Zur Auswahl steht, was für Assist freigegeben ist. Schlösser, Alarmanlage, Tore und Türöffner lassen sich nur abfragen.')}</small>
+    <input type="search" data-find aria-label="${caT('Geräte suchen')}" placeholder="${caT('Geräte suchen')}">
+    <div class="ca-house-list" data-devices role="group" aria-label="${caT('Geräte')}">${model.devices.map((d, i) => `
+      <div class="ca-house-row"><span>${caEscape(d.name)}<small>${caEscape(d.area || '')}</small></span>${caHouseRightSelect(`data-device="${i}"`, d.name, d.right, Boolean(d.blocked))}</div>`).join('')}</div>
+    <small>${caT('Antworten stehen im Chat. Der Anbieter des Messengers und alle in der Gruppe können sie lesen.')}</small>`;
+  const get = (name) => box.querySelector(`[data-house="${name}"]`);
+  const example = () => {
+    box.querySelector('[data-example]').textContent = caT('So schreibt ihr: „{0}, ist die Haustür zu?“', model.word.trim() || '…');
+  };
+  example();
+  get('enabled').onchange = (ev) => { model.enabled = ev.target.checked; };
+  get('word').oninput = (ev) => { model.word = ev.target.value; example(); };
+  get('agent').onchange = (ev) => {
+    model.agent = ev.target.value;
+    box.querySelector('[data-cloud]').hidden = !agents.some((a) => a.cloud && a.id === model.agent);
+  };
+  const rows = [...box.querySelectorAll('.ca-house-row')];
+  // Chosen devices first, so an existing choice is visible at once
+  rows.filter((_, i) => model.devices[i].right).reverse().forEach((row) => row.parentNode.prepend(row));
+  box.querySelector('[data-devices]').onchange = (ev) => { model.devices[ev.target.dataset.device].right = ev.target.value; };
+  box.querySelector('[data-find]').oninput = (ev) => {
+    const terms = ev.target.value.trim().toLocaleLowerCase().split(/\s+/);
+    rows.forEach((row, i) => {
+      const text = `${model.devices[i].name} ${model.devices[i].area || ''}`.toLocaleLowerCase();
+      row.hidden = !terms.every((term) => text.includes(term));
+    });
+  };
+
+  const list = box.querySelector('[data-chats]');
+  const add = box.querySelector('[data-add]');
+  const drawPeople = (chat, el) => {
+    el.innerHTML = chat.people.map((p, i) => `
+      <div class="ca-house-row"><span>${caEscape(p.name || p.id)}${p.name && p.name !== p.id ? `<small>${caEscape(p.id)}</small>` : ''}</span>${caHouseRightSelect(`data-person="${i}"`, p.name || p.id, p.right)}</div>`).join('')
+      || `<small>${caT('Noch niemand bekannt. Wer hier schreibt, erscheint beim nächsten Öffnen.')}</small>`;
+  };
+  const fill = async (chat, el, direct) => {
+    const found = await loadPeople(chat, direct);
+    for (const p of found) {
+      const known = chat.people.find((k) => k.id === p.id);
+      if (known) known.name = p.name;
+      // The only person of a single chat is meant when the chat is added
+      else chat.people.push({ ...p, right: direct && found.length === 1 ? 'ask' : '' });
+    }
+    if (!el.contains(el.getRootNode().activeElement)) drawPeople(chat, el);
+  };
+  const drawAdd = () => {
+    if (!add) return;
+    const used = new Set(model.chats.map((c) => `${c.module} ${c.chat_id}`));
+    add.innerHTML = `<option value="">${caT('Chat hinzufügen')} …</option>${chats.map((c, i) => (used.has(`${c.module} ${c.id}`) ? ''
+      : `<option value="${i}">${caEscape(c.name || c.id)} · ${label(c.module)}</option>`)).join('')}`;
+  };
+  const drawChat = (chat, direct = false) => {
+    const el = document.createElement('fieldset');
+    el.innerHTML = `<legend>${caEscape(chat.name || chat.chat_id)} · ${label(chat.module)}</legend>
+      <select data-mode aria-label="${caT('Wann antworten?')}">
+        <option value="word">${caT('Nur mit Anredewort')}</option>
+        <option value="always"${chat.mode === 'always' ? ' selected' : ''}>${caT('Auf jede Nachricht (eigener Chat fürs Haus)')}</option>
+      </select><div data-people></div>
+      <button type="button" class="ca-btn-text" data-remove>${caT('Chat entfernen')}</button>`;
+    const people = el.querySelector('[data-people]');
+    drawPeople(chat, people);
+    el.querySelector('[data-mode]').onchange = (ev) => { chat.mode = ev.target.value; };
+    people.onchange = (ev) => { chat.people[ev.target.dataset.person].right = ev.target.value; };
+    el.querySelector('[data-remove]').onclick = () => {
+      model.chats.splice(model.chats.indexOf(chat), 1);
+      el.remove();
+      drawAdd();
+      (add || get('word')).focus();
+    };
+    list.append(el);
+    fill(chat, people, direct);
+  };
+  model.chats.forEach((chat) => drawChat(chat));
+  drawAdd();
+  if (add) add.onchange = () => {
+    const picked = chats[add.value];
+    if (!picked) return;
+    const chat = { module: picked.module, chat_id: String(picked.id), name: picked.name || '', mode: 'word', people: [] };
+    model.chats.push(chat);
+    drawChat(chat, picked.kind !== 'group');
+    drawAdd();
+  };
+  return box;
+}
+
 const CA_MESSENGER_MODULES = caTable({
   telegram: { label: caK('Telegram'), icon: '✈️', color: '#2aabee' },
   whatsapp: { label: 'WhatsApp', icon: '🟢', color: '#25d366' },
@@ -37601,6 +37814,36 @@ function caEnTexts() {
     'Ausschalten': 'Turn off',
     'An {0} – Anrufe kommen ohne Ton an': 'On {0} – calls arrive without sound',
     'Aus – Anrufe klingeln, Echo sagt an, Push mit Ton': 'Off – calls ring, Echo announces, push with sound',
+    'Nur fragen': 'Ask only',
+    'Auch schalten': 'Also switch',
+    'Anredewort': 'Word to address it',
+    'Wer antwortet?': 'Who answers?',
+    'Eingeschaltet': 'On',
+    'Nein': 'No',
+    'Geräte suchen': 'Search devices',
+    'Assist (feste Sätze, bleibt im Haus)': 'Assist (fixed sentences, stays at home)',
+    'KI in der Cloud': 'AI in the cloud',
+    'KI im eigenen Netz': 'AI in your own network',
+    'Die Frage und die Zustände aller ausgewählten Geräte gehen an den Anbieter dieser KI.': 'The question and the states of all selected devices go to the provider of this AI.',
+    'Chats und Personen': 'Chats and people',
+    'Eigene Nachrichten des verbundenen Kontos beantwortet das Haus nicht.': 'The house does not answer messages of the connected account itself.',
+    'Chat hinzufügen': 'Add chat',
+    'Chat entfernen': 'Remove chat',
+    'Wann antworten?': 'When to answer?',
+    'Keine Chats gefunden. Ist ein Messenger verbunden?': 'No chats found. Is a messenger connected?',
+    'Zur Auswahl steht, was für Assist freigegeben ist. Schlösser, Alarmanlage, Tore und Türöffner lassen sich nur abfragen.': 'You can choose what is exposed to Assist. Locks, alarm, gates and door openers can only be asked about.',
+    'Antworten stehen im Chat. Der Anbieter des Messengers und alle in der Gruppe können sie lesen.': 'Answers appear in the chat. The messenger provider and everyone in the group can read them.',
+    'So schreibt ihr: „{0}, ist die Haustür zu?“': 'Write it like this: “{0}, is the front door closed?”',
+    'Noch niemand bekannt. Wer hier schreibt, erscheint beim nächsten Öffnen.': 'Nobody known yet. Whoever writes here appears the next time you open this.',
+    'Nur mit Anredewort': 'Only when addressed',
+    'Auf jede Nachricht (eigener Chat fürs Haus)': 'Every message (a chat just for the house)',
+    'Einstellungen konnten nicht geladen werden.': 'Could not load the settings.',
+    'Das Haus als Chat-Partner': 'The house as a chat partner',
+    'Ausgewählte Personen fragen und schalten im Familienchat, ohne App und ohne Zugang zu Home Assistant.': 'Chosen people ask and switch things in the family chat, without an app and without access to Home Assistant.',
+    'Das Anredewort braucht 2 bis 30 Buchstaben oder Ziffern.': 'The word needs 2 to 30 letters or digits.',
+    'Das Haus antwortet im Chat.': 'The house answers in the chat.',
+    'Das Haus antwortet nicht.': 'The house does not answer.',
+    'Beantwortet Fragen der Familie in WhatsApp, Signal, Telegram, Matrix und Discord': 'Answers questions of the family in WhatsApp, Signal, Telegram, Matrix and Discord',
     'Mikrofon & Ton': 'Microphone & sound',
     'Klingeltöne, Echo- und Rauschunterdrückung, Mikrofontest': 'Ringtones, echo and noise suppression, microphone test',
     'Öffnen': 'Open',

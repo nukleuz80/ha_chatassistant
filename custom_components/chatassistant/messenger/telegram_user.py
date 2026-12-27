@@ -1990,6 +1990,9 @@ class TelegramUserModule(MessengerModule):
             {
                 "type": "message",
                 "module": KEY,
+                "author": ""
+                if getattr(msg.sender, "bot", False)
+                else str(getattr(msg, "sender_id", None) or ""),
                 "chat": {
                     "module": KEY,
                     "id": chat_id,

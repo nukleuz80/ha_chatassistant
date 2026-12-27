@@ -48,7 +48,7 @@ Abfragen lassen sich alle ausgewählten Geräte, auch Schlösser und Tore.
 
 ## Was Assist wirklich erreicht, und wie die Auswahl hält
 
-Geprüft am Quelltext von Home Assistant 2026.10.4:
+Geprüft am Quelltext und mit Tests in Home Assistant 2026.10.4 und 2026.12.3:
 
 - Ein normaler Assist-Aufruf (`conversation.process`) kennt **eine** gemeinsame
   Freigabeliste für alle. Einen Filter pro Aufruf oder Person gibt es nicht.
@@ -75,6 +75,12 @@ nachweislich über diesen Weg laufen (dieselbe Prüfung wie bei der
 Protokoll-Auswertung), und nur ohne eingeschaltete Websuche oder
 Code-Ausführung. Andere Agenten erscheinen nicht in der Auswahl.
 
+**Wenn sich Home Assistant ändert.** Seit 2026.12 liefert die Satzerkennung eine
+Liste statt eines Ergebnisses und heißt anders. Beide Formen werden unterstützt.
+Fehlt die Schnittstelle, sieht sie anders aus oder holt ein KI-Agent seine Werkzeuge
+nicht mehr über den bekannten Weg, antwortet das Haus nicht und schreibt eine Zeile
+ins Protokoll. Auf den normalen Assist-Aufruf weicht es nie aus.
+
 Beide Wege enden in derselben Prüfung direkt vor dem Dienstaufruf. Ein
 missverstandener Satz, eine eingeschleuste Anweisung oder ein falsch antwortendes
 Modell kann damit höchstens ein ausgewähltes Gerät schalten, und nur für eine
@@ -99,6 +105,23 @@ wie bei jedem anderen Schalten auch.
   Nach einem Neustart wird nichts nachträglich geschaltet.
 - Höchstens 10 Fragen je Chat in fünf Minuten und 60 je Stunde im ganzen Haus.
   Danach schweigt es und schreibt eine Zeile ins Protokoll.
+
+## Ich selbst: das eigene Konto
+
+Bei WhatsApp und Signal ist das verbundene Konto oft das Handy desjenigen, der alles
+einrichtet. Ausgerechnet diese Person kann das Haus in Version 1 nicht fragen. Der
+Dialog sagt das.
+
+Der Grund: Für die Messenger sieht alles gleich aus, was das Konto sendet, ob am Handy
+getippt, in der Karte geschrieben, geplant, von einer Automation geschickt oder von der
+Familiengruppe aus einem anderen Messenger gespiegelt. Gespiegelte Texte stammen von
+anderen Personen. Würde einer davon als „Ich selbst“ gelten, hätte ein Fremder die Rechte
+des Besitzers. Sicher wird es erst, wenn jeder Sendeweg aller fünf Module eine
+Nachricht vor dem Senden vormerkt, damit auch ein Echo erkannt wird, das vor der
+Sendebestätigung eintrifft. Eine gemeinsame Stelle dafür gibt es heute nicht.
+
+Das wird ein eigener, zweiter Schritt: Vormerkung in allen Modulen, Freigabe „Ich
+selbst“ ab Werk aus, immer nur mit Anredewort.
 
 ## Datenschutz
 
@@ -131,6 +154,7 @@ kein Beleg, dass es keine gibt, und taugt nicht als Werbeaussage.
 
 ## Nicht in Version 1
 
+- Fragen vom verbundenen Konto selbst (siehe „Ich selbst“)
 - Schlösser, Alarm, Tore und Türöffner schalten, auch nicht mit Rückfrage oder PIN
 - Xplora-Uhr: eigener Nachrichtenweg außerhalb der Messenger-Module
 - Sprachnachrichten, Fotos und Rückfragen mit Gedächtnis („und im Bad?“)

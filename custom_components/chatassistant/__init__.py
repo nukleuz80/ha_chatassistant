@@ -25,6 +25,7 @@ from homeassistant.loader import async_get_integration
 from . import (
     websocket,
     websocket_bridge,
+    websocket_house_chat,
     websocket_messenger,
     websocket_stt,
     websocket_translation,
@@ -50,6 +51,7 @@ from .dashboard_setup import async_sync_panel
 from .door_view import DoorActionView, DoorPageView, DoorVoiceView
 from .doorbell import migrate_legacy_doorbell
 from .family_alerts import FamilyAlerts
+from .house_chat import HouseChat
 from .messenger import MessengerHub
 from .messenger.bridge import FamilyBridge
 from .runtime_data import ChatAssistantConfigEntry, ChatAssistantRuntimeData
@@ -106,6 +108,7 @@ def _ensure_data(hass: HomeAssistant) -> None:
     websocket_bridge.async_setup_bridge_websocket(hass)
     websocket_stt.async_setup_stt_websocket(hass)
     websocket_translation.async_setup_translation_websocket(hass)
+    websocket_house_chat.async_setup_house_chat_websocket(hass)
     websocket_xplora.async_setup_xplora_websocket(hass)
     hass.http.register_view(ChatAssistantRemoteSignalView(hass, manager))
     hass.http.register_view(DoorPageView(hass, manager))
@@ -251,6 +254,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         await bridge.async_load()
         bridge.async_start()
         entry.runtime_data.family_bridge = bridge
+        house_chat = HouseChat(hass, hub)
+        await house_chat.async_start()
+        entry.runtime_data.house_chat = house_chat
 
         # Forward entry setups to platforms
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -318,6 +324,9 @@ async def _async_cleanup_entry_runtime(
     if runtime.weekly_review is not None:
         runtime.weekly_review.async_stop()
         runtime.weekly_review = None
+    if runtime.house_chat is not None:
+        await runtime.house_chat.async_stop()
+        runtime.house_chat = None
     if runtime.family_bridge is not None:
         runtime.family_bridge.async_stop()
         runtime.family_bridge = None
