@@ -65,7 +65,7 @@ const setup = (options) => page.evaluate(async ({ oldSender, oldViewer }) => {
 }, options);
 
 // The parent device can be connected a moment before the nursery has applied the answer.
-const connected = () => page.waitForFunction(() => window.monitors[1].session?.connected && window.monitors[1].session.media.srcObject?.getAudioTracks().length
+const connected = () => page.waitForFunction(() => window.monitors[1].views.get('cam')?.connected && window.monitors[1].views.get('cam').media.srcObject?.getAudioTracks().length
   && window.monitors[0].peers.get('mum')?.getTransceivers().every((t) => t.currentDirection));
 // What really arrives in the nursery within 2.5 seconds, measured at the receiving end
 const arriving = () => page.evaluate(async () => {
@@ -86,23 +86,23 @@ test('Gedrückt halten überträgt die Stimme ins Kinderzimmer, Loslassen gibt d
   await setup({});
   await connected();
   assert.deepEqual(await arriving(), SILENCE, 'silent before');
-  const button = await page.evaluateHandle(() => window.monitors[1].session.talkButton);
+  const button = await page.evaluateHandle(() => window.monitors[1].views.get('cam').talkButton);
   const box = await button.boundingBox();
   assert.ok(box.height >= 44 && box.width > 200);
-  const mine = () => page.evaluate(() => { const s = window.monitors[1].session; return { muted: s.media.muted, state: s.talkButton.dataset.state, live: s.voice?.track?.readyState }; });
+  const mine = () => page.evaluate(() => { const s = window.monitors[1].views.get('cam'); return { muted: s.media.muted, state: s.talkButton.dataset.state, live: s.voice?.track?.readyState }; });
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.waitForFunction(() => window.monitors[1].session.talkButton.dataset.state === 'on');
+  await page.waitForFunction(() => window.monitors[1].views.get('cam').talkButton.dataset.state === 'on');
   assert.deepEqual(await mine(), { muted: true, state: 'on', live: 'live' });
   const voice = await arriving();
   assert.ok(voice.packets > 50 && voice.energy > 0.001, `the voice arrives: ${JSON.stringify(voice)}`);
   assert.equal(await page.evaluate(() => { const a = window.monitors[0].session.voiceOut; return a.paused; }), false);
   assert.ok(await page.evaluate(() => performance.now() < window.monitors[0].session.talking));
-  await page.waitForFunction(() => !window.monitors[1].session.hearing.hidden);
+  await page.waitForFunction(() => !window.monitors[1].views.get('cam').hearing.hidden);
   if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/baby-talk.png` });
-  await page.evaluate(() => { window.track = window.monitors[1].session.voice.track; });
+  await page.evaluate(() => { window.track = window.monitors[1].views.get('cam').voice.track; });
   await page.mouse.up();
-  await page.waitForFunction(() => window.monitors[1].session.talkButton.dataset.state === 'off');
+  await page.waitForFunction(() => window.monitors[1].views.get('cam').talkButton.dataset.state === 'off');
   assert.equal(await page.evaluate(() => window.track.readyState), 'ended');
   assert.equal((await mine()).muted, false);
   assert.equal(await page.evaluate(() => window.monitors[0].session.voiceOut), null);
@@ -122,7 +122,7 @@ for (const [name, options] of [['alte Karte im Kinderzimmer', { oldSender: true 
     await connected();
     const state = await page.evaluate(() => {
       const [cam, mum] = window.monitors;
-      return { hidden: mum.session.talkBox.hidden, way: cam.peers.get('mum').getTransceivers().map((t) => t.currentDirection) };
+      return { hidden: mum.views.get('cam').talkBox.hidden, way: cam.peers.get('mum').getTransceivers().map((t) => t.currentDirection) };
     });
     assert.deepEqual(state, { hidden: true, way: ['sendonly'] });
   });

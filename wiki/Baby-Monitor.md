@@ -56,6 +56,21 @@ Press and hold **Hold to talk** on the parent device and speak. Your voice comes
 - **The bar** on the parent device shows how loud the nursery is and, while you talk, how loud you are.
 - **No button?** Then the source is the baby monitor app, your browser does not allow the microphone (this needs HTTPS), or one of the devices still runs an older card. Reload the card on both.
 
+### Several rooms at once
+
+If several baby monitors or noise monitors are running, you can watch and listen to up to four of them in one window, for example the nursery and the living room.
+
+- **All at once.** On the parent device, tap **Baby monitor** and then **Watch and listen to all**. If more than four are running, choose them one by one.
+- **Add one later.** Tap **Add room** in the live view. The button appears when another baby monitor is running that this device may watch. If an alert comes from a room you have not opened, tap **Add to view** in the alert. The other rooms carry on.
+- **One row per room** shows its name, connection and sound level, with buttons for sound and picture. Tap the name to unfold the room: talking, music, night light, room climate and push as usual.
+- **Sound.** You hear all rooms at the same time and can mute each one. Alerts and outage warnings of a muted room still reach you.
+- **Talking** goes to one room at a time. While you hold the button, all rooms are muted on your device.
+- **Alert.** The room moves to the top and shows what it reported and when, until you tap it.
+- **Outage.** Each room has its own warning, which you silence separately. The others carry on.
+- **Stopping.** **Close room** ends one room, **End all** the whole view. If you close only one, the others stay connected.
+
+After a reload, the device reconnects to all open rooms. A device is either a baby monitor or a parent device, not both at once.
+
 ### Running baby monitors on the start page
 
 While a baby monitor you may watch is running, the start page shows a **Baby monitor running** tile with the name of the device at the top. Tap it to watch and listen. The list of stations shows it too. If the sender loses its connection, the tile says **Connection lost**.

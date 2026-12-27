@@ -53,7 +53,8 @@ before(async () => {
     };
     await cam.start({ token: 'live', targets: ['mum'], detect: ['baby'], sensitivity: 90, duration: 1, cooldown: 1, cry_sensitivity: 'medium', cry_prefilter: 'auto' });
     await mum.watch('cam', 'live');
-    const s = window.view = mum.session;
+    const s = window.view = mum.views.get('cam');
+    window.dialog = mum.shared.panel;
     s.picture.checked = true;
     await mum.connectViewer(s);
   });
@@ -70,7 +71,7 @@ const state = () => page.evaluate(() => {
   const box = { left: zoom.x + p.left * zoom.scale, top: zoom.y + p.top * zoom.scale, right: zoom.x + (p.left + p.w) * zoom.scale, bottom: zoom.y + (p.top + p.h) * zoom.scale };
   return { scale: zoom.scale, x: zoom.x, y: zoom.y, box, w: f.width, h: f.height, left: f.left, top: f.top, scroll: panel.scrollTop, playing: !media.paused, muted: media.muted };
 });
-const reset = () => page.evaluate(() => { window.view.zoom.reset(); window.view.zoom.tap = null; window.view.panel.scrollTop = 0; });
+const reset = () => page.evaluate(() => { window.view.zoom.reset(); window.view.zoom.tap = null; window.dialog.scrollTop = 0; });
 const covered = (s) => assert.ok(s.box.left <= 0.5 && s.box.top <= 0.5 && s.box.right >= s.w - 0.5 && s.box.bottom >= s.h - 0.5, JSON.stringify(s));
 const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
 const swipe = async (from, to) => {
@@ -99,13 +100,13 @@ test('Zwei Finger zoomen am Punkt zwischen den Fingern, nichts scrollt, der Ton 
 });
 
 test('Vergrößert verschiebt ein Finger das Bild nur bis zum Rand, sonst scrollt er den Dialog', async () => {
-  await page.evaluate(() => { window.view.panel.style.maxHeight = '380px'; });
+  await page.evaluate(() => { window.dialog.style.maxHeight = '380px'; });
   await reset();
   let s = await state();
   const [cx, cy] = [s.left + s.w / 2, s.top + s.h / 2];
-  assert.ok(await page.evaluate(() => window.view.panel.scrollHeight - window.view.panel.clientHeight) > 40, 'there is something to scroll: ' + JSON.stringify(await page.evaluate(() => [window.view.panel.scrollHeight, window.view.panel.clientHeight])));
+  assert.ok(await page.evaluate(() => window.dialog.scrollHeight - window.dialog.clientHeight) > 40, 'there is something to scroll: ' + JSON.stringify(await page.evaluate(() => [window.dialog.scrollHeight, window.dialog.clientHeight])));
   await swipe([[cx, cy + 40]], [[cx, cy - 60]]);
-  await page.waitForFunction(() => window.view.panel.scrollTop > 20);
+  await page.waitForFunction(() => window.dialog.scrollTop > 20);
   assert.equal((await state()).scale, 1);
   await reset();
   await page.evaluate(() => window.view.zoom.zoom(3, 0, 0));
@@ -116,7 +117,7 @@ test('Vergrößert verschiebt ein Finger das Bild nur bis zum Rand, sonst scroll
     assert.ok(Math.abs(dx < 0 ? s.box.right - s.w : s.box.left) < 1, 'the edge is reached');
     assert.equal(s.scroll, 0);
   }
-  await page.evaluate(() => { window.view.panel.style.maxHeight = ''; });
+  await page.evaluate(() => { window.dialog.style.maxHeight = ''; });
 });
 
 test('Doppeltipp vergrößert an der Stelle und setzt wieder zurück', async () => {
@@ -140,7 +141,7 @@ test('Knöpfe, Tastatur und Maus zoomen auch, der Fokus geht nie verloren', asyn
   await reset();
   const names = ['reset', 'out', 'in', 'photo'];
   const shown = () => page.evaluate((all) => all.filter((n) => !window.view.zoom.buttons[n].hidden), names);
-  const focused = () => page.evaluate(() => window.view.panel.getRootNode().activeElement?.dataset.zoom ?? 'frame');
+  const focused = () => page.evaluate(() => window.dialog.getRootNode().activeElement?.dataset.zoom ?? 'frame');
   assert.deepEqual(await shown(), ['in', 'photo']);
   await (await button('in')).click();
   assert.equal((await state()).scale, 1.5);
@@ -225,23 +226,23 @@ test('Das Foto zeigt den sichtbaren Ausschnitt in Kameraqualität und geht an ke
   // Sharing refused: hold the picture or download it
   await page.evaluate(() => { window.shareError = 'NotAllowedError'; });
   await photo.click();
-  await page.waitForFunction(() => window.view.panel.querySelector('.ca-dialog-img'));
+  await page.waitForFunction(() => window.dialog.querySelector('.ca-dialog-img'));
   if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/baby-photo.png` });
-  await page.evaluate(() => window.view.panel.querySelector('.ca-dialog [data-act=ok]').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await page.evaluate(() => window.dialog.querySelector('.ca-dialog [data-act=ok]').dispatchEvent(new MouseEvent('click', { bubbles: true })));
   await page.waitForFunction(() => window.saved.length === 1);
   assert.equal((await page.evaluate(() => window.saved))[0][1], 'blob:');
   // Escape closes only the photo, never the baby monitor
   await page.waitForFunction(() => !window.view.zoom.saving);
   await photo.click();
-  await page.waitForFunction(() => window.view.panel.querySelector('.ca-dialog-img'));
+  await page.waitForFunction(() => window.dialog.querySelector('.ca-dialog-img'));
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !window.view.panel.querySelector('.ca-dialog-img') && !window.view.zoom.saving);
-  assert.ok(await page.evaluate(() => window.view.panel.open && window.monitors[1].session === window.view));
+  await page.waitForFunction(() => !window.dialog.querySelector('.ca-dialog-img') && !window.view.zoom.saving);
+  assert.ok(await page.evaluate(() => window.monitors[1].shared.panel.open && window.monitors[1].views.get('cam') === window.view));
   // A picture that cannot be read is reported
   await page.evaluate(() => { window.view.zoom.capture = () => { throw new Error('x'); }; });
   await photo.click();
-  await page.waitForFunction(() => window.view.panel.querySelector('.ca-toast.error'));
-  await page.evaluate(() => { delete window.view.zoom.capture; window.view.panel.querySelector('.ca-toasts').remove(); });
+  await page.waitForFunction(() => window.dialog.querySelector('.ca-toast.error'));
+  await page.evaluate(() => { delete window.view.zoom.capture; window.dialog.querySelector('.ca-toasts').remove(); });
   page.off('request', seen);
   assert.deepEqual(requests, []);
   assert.deepEqual((await page.evaluate(() => window.sent)).filter((a) => !['battery', 'weights', 'state', 'heartbeat', 'noise'].includes(a)), []);
@@ -251,7 +252,7 @@ test('Ohne Bild gibt es keine Knöpfe, nach dem Neuverbinden bleibt der Ausschni
   await reset();
   await (await button('in')).click();
   await page.evaluate(() => { void window.monitors[1].connectViewer(window.view); });
-  assert.equal(await page.evaluate(() => getComputedStyle(window.view.panel.querySelector('.baby-zoom')).display), 'none');
+  assert.equal(await page.evaluate(() => getComputedStyle(window.dialog.querySelector('.baby-zoom')).display), 'none');
   await page.keyboard.press('+');
   assert.equal((await state()).scale, 1.5);
   await live();

@@ -60,7 +60,7 @@ test('Handy für den Alarm wählen, ohne Motiv, Nachtlicht und Lautstärke zu st
       window.answer = { phones: [{ service: 'mobile_app_one', name: 'Handy eins' }, { service: 'mobile_app_two', name: 'Handy zwei', selected: true }] };
       mum.send = async (action, data) => { window.sent.push({ action, ...data }); return action === 'list' ? {} : window.answer; };
       await mum.watch('cam', token);
-      window.panel = mum.session.panel;
+      window.panel = mum.views.get('cam').panel;
       await tell(mum, { action: 'room', room });
       await tell(mum, { action: 'music_state', state: { sound: 'songs', sources: ['songs', 'library'], playing: true, title: 'Lied', skip: true, volume: 50, volume_min: 10, volume_max: 80, minutes: 15, remaining: 100, error: '', scene: 'moon' } });
     }, source.slice(0, source.indexOf('class ChatAssistantCard extends')));

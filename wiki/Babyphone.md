@@ -56,6 +56,21 @@ Halte am Elterngerät **Zum Sprechen gedrückt halten** gedrückt und sprich. De
 - **Der Balken** zeigt am Elterngerät, wie laut es im Kinderzimmer ist, und beim Sprechen, wie laut du bist.
 - **Kein Knopf zu sehen?** Dann ist die Quelle die Babyphone-App, dein Browser gibt kein Mikrofon frei (dafür braucht es HTTPS), oder auf einem der Geräte läuft noch eine ältere Karte. Lade sie auf beiden neu.
 
+### Mehrere Räume gleichzeitig
+
+Laufen mehrere Babyphones oder Geräuschwächter, siehst und hörst du bis zu vier davon in einem Fenster, zum Beispiel Kinderzimmer und Wohnzimmer.
+
+- **Alle auf einmal.** Tippe am Elterngerät auf **Babyphone** und dann auf **Alle ansehen und hören**. Laufen mehr als vier, wähle sie einzeln.
+- **Später dazunehmen.** Tippe in der Live-Ansicht auf **Raum hinzufügen**. Der Knopf erscheint, wenn ein weiteres Babyphone läuft, das dieses Gerät sehen darf. Kommt ein Alarm aus einem Raum, den du nicht offen hast, tippe im Alarm auf **Dazunehmen**. Die anderen Räume laufen weiter.
+- **Eine Zeile je Raum** zeigt Name, Verbindung und Lautstärke, dazu Knöpfe für Ton und Bild. Tippe auf den Namen, um den Raum aufzuklappen: Sprechen, Musik, Nachtlicht, Raumklima und Push wie gewohnt.
+- **Ton.** Du hörst alle Räume zugleich und schaltest jeden einzeln stumm. Alarme und Ausfallwarnungen eines stummen Raums kommen trotzdem.
+- **Sprechen** geht immer nur in einen Raum. Solange du drückst, sind alle Räume an deinem Gerät stumm.
+- **Alarm.** Der Raum rückt nach oben und zeigt, was er wann gemeldet hat, bis du ihn antippst.
+- **Ausfall.** Jeder Raum warnt für sich und wird einzeln quittiert. Die anderen laufen weiter.
+- **Aufhören.** **Raum schließen** beendet einen Raum, **Alle beenden** die ganze Ansicht. Schließt du nur einen, bleiben die anderen verbunden.
+
+Nach einem Neuladen verbindet sich das Gerät wieder mit allen offenen Räumen. Ein Gerät ist entweder Babyphone oder Elterngerät, nicht beides zugleich.
+
 ### Laufende Babyphones auf der Startseite
 
 Läuft ein Babyphone, das du ansehen darfst, steht oben auf der Startseite die Kachel **Babyphone läuft** mit dem Namen des Geräts. Ein Tipp öffnet Bild und Ton. Auch in der Liste der Stationen steht der Hinweis. Reißt die Verbindung zum Sender ab, zeigt die Kachel **Verbindung unterbrochen**.
