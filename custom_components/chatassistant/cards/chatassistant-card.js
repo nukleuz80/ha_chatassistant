@@ -11917,9 +11917,15 @@ class CaBabyScreensaver {
   }
 
   // A connected parent device pressed something. This device keeps the limits.
-  control({ command, volume, sound, minutes, scene }) {
+  control({ command, volume, sound, minutes, scene, step }) {
     const { settings, session } = this;
     if (command === 'scene') return this.selectScene(scene);
+    if (command === 'quieter') {
+      // The level set right here counts, so this never gets louder.
+      if (!this.music.active || settings.volume <= settings.volumeMin) return;
+      volume = settings.volume - step;
+      command = 'volume';
+    }
     if (session.context.state !== 'running') void session.context.resume?.().catch(() => {});
     if (command === 'play' || command === 'stop') return this.toggleMusic(command === 'play');
     if (command === 'next' || command === 'previous') return this.skipMusic(command === 'next' ? 1 : -1);
@@ -14326,7 +14332,7 @@ class CaBabyphone {
 
   showCritical(s) {
     const { panel, critical } = s;
-    panel.querySelector('[data-critical]').hidden = !s.phone;
+    panel.querySelector('[data-critical]').hidden = !s.phone || critical === undefined;
     panel.querySelector('[data-critical-mode]').value = critical ? (critical.on ? 'on' : 'off') : '';
     panel.querySelector('[data-critical-row]').hidden = !critical?.on;
     panel.querySelector('[data-critical-volume]').value = Math.round((critical?.volume ?? 1) * 100);
@@ -14594,9 +14600,11 @@ class CaBabyphone {
       const select = s.panel.querySelector('[data-push] select');
       select.replaceChildren(new Option(caT('Aus'), ''));
       for (const phone of phones) select.add(new Option(phone.name, phone.service));
-      select.value = s.phone = phones.find(p => p.selected)?.service || '';
+      select.value = phones.find(p => p.selected)?.service || '';
     }
-    s.critical = result.critical || null;
+    s.phone = phones.find(p => p.selected)?.service || '';
+    // An older Home Assistant part does not know the choice.
+    s.critical = result.critical;
     this.showCritical(s);
   }
 

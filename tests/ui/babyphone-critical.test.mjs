@@ -21,6 +21,7 @@ test('Kritischer Weinalarm: eigene Wahl, Lautstärke nur bei An', async () => {
     await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.evaluate(async (text) => {
+      localStorage.setItem('selectedLanguage', '"de"');
       // A selector that fits several elements takes the first one, sooner or later the wrong one.
       window.ambiguous = [];
       for (const proto of [Element.prototype, DocumentFragment.prototype]) {
@@ -93,8 +94,22 @@ test('Kritischer Weinalarm: eigene Wahl, Lautstärke nur bei An', async () => {
     await page.evaluate(() => { window.answer = false; });
     await choose('[data-critical-mode]', 'off');
     assert.equal((await read()).mode, 'on');
+    // An older Home Assistant part neither knows the choice nor names it.
+    const reconnect = (answer) => page.evaluate(async (value) => {
+      window.answer = value;
+      await window.mum.connectViewer(window.mum.session);
+    }, answer);
+    const phones = [{ service: 'mobile_app_two', name: 'Handy zwei', selected: true }];
+    await reconnect({ phones });
+    assert.equal((await read()).shown, false);
+    await reconnect({ phones, critical: null });
+    assert.deepEqual(await read(), { shown: true, mode: '', level: false, hint: true });
+    // The phone was removed in the meantime.
+    await reconnect({ phones: [], critical: null });
+    assert.equal((await read()).shown, false);
+    await reconnect({ phones, critical: null });
     // Without an own phone the choice has nothing to act on.
-    await page.evaluate(() => { window.answer = {}; });
+    await page.evaluate(() => { window.answer = true; });
     await choose('[data-push] select', '');
     assert.equal((await read()).shown, false);
     assert.deepEqual(await page.evaluate(() => window.ambiguous), [], 'every selector finds exactly one element');

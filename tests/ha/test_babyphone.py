@@ -234,7 +234,10 @@ async def test_offline_receivers(hass: HomeAssistant, hass_ws_client: Any) -> No
         await b.drain()
         assert not b.of("babyphone")
     assert await command(b, "list", view="late") == {"cam": "second"}
-    assert await command(b, "watch", **args) == {"phones": []}
+    assert await command(b, "watch", **args) == {
+        "critical": None,
+        "phones": [],
+    }
     await a.drain()
     assert a.of("babyphone")[-1]["action"] == "watch"
     assert await command(a, "offer", token="second", peer="viewer", sdp="offer")
@@ -391,7 +394,10 @@ async def test_sleeping_viewer(hass: HomeAssistant, hass_ws_client: Any) -> None
     session = manager.babyphones.sessions["cam"]
     args = {"source": "cam", "token": "live", "video": False}
     assert not await command(b, "resume", **args)
-    assert await command(b, "watch", **args) == {"phones": []}
+    assert await command(b, "watch", **args) == {
+        "critical": None,
+        "phones": [],
+    }
     await a.drain()
     assert a.of("babyphone")[-1]["video"] is False
     manager.unregister_station("viewer")
@@ -504,7 +510,7 @@ async def test_viewer_push(hass: HomeAssistant, hass_ws_client: Any) -> None:
         "actions": [
             {"action": "URI", "title": "Watch", "uri": link},
             {
-                "action": f"CA_BABY_lullaby_{session.push_id}",
+                "action": f"CA_BABY_lullaby_{session.button.key}",
                 "title": "Play lullaby",
             },
         ],

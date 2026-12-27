@@ -72,6 +72,26 @@ function sender(night = {}, globals = {}) {
   return { saver, settings, reports, calls, fields, session, context, saved: () => saved };
 }
 
+test('quieter from a push steps down from the level set here and never raises it', async () => {
+  const { saver, settings, reports } = sender({ volumeMin: 5, volumeMax: 40 });
+  await settle();
+  const quieter = async () => {
+    await saver.control({ command: 'quieter', step: 15 });
+    await settle();
+    return settings.volume;
+  };
+  assert.equal(await quieter(), 25, 'nothing plays');
+  await saver.control({ command: 'play' });
+  await settle();
+  assert.equal(await quieter(), 10);
+  assert.equal(reports.at(-1).volume, 10);
+  assert.equal(await quieter(), 5);
+  assert.equal(await quieter(), 5);
+  // The slider moved here, but Home Assistant has not heard of it yet.
+  settings.volume = 3;
+  assert.equal(await quieter(), 3);
+});
+
 test('volume limits are ordered and always contain the volume', () => {
   const { caNightSettings, caNightHtml } = load();
   const limits = raw => { const n = caNightSettings(raw); return [n.volumeMin, n.volume, n.volumeMax]; };

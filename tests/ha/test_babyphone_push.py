@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -72,7 +73,7 @@ async def test_without_choice_nothing_changes(
 ) -> None:
     """No stored choice: the main switch decides, at full volume, as before."""
     home = await _home(hass, hass_ws_client)
-    assert "critical" not in await command(home.viewer, "watch", **ARGS)
+    assert (await command(home.viewer, "watch", **ARGS))["critical"] is None
     data = await _cry(hass, home)
     assert {k: data[k] for k in ("push", "channel", "priority", "ttl")} == (
         babyphone.critical_push_data()
@@ -157,14 +158,14 @@ async def test_buttons(hass: HomeAssistant, hass_ws_client: Any) -> None:
     await home.cam.drain()
     for user in (None, "someone_else"):
         await _press(hass, lullaby["action"], user)
-    await _press(hass, "CA_BABY_dance_" + home.session.push_id, home.owner)
+    await _press(hass, "CA_BABY_dance_" + home.session.button.key, home.owner)
     await home.cam.drain()
     assert not music_events(home.cam, "music_command")
     await _press(hass, lullaby["action"], home.owner)
     await home.cam.drain()
     assert music_events(home.cam, "music_command")[-1]["command"] == "play"
-    # Quieter with nothing playing does nothing.
-    await _press(hass, "CA_BABY_quieter_" + home.session.push_id, home.owner)
+    # Each button is good for one press.
+    await _press(hass, lullaby["action"], home.owner)
     await home.cam.drain()
     assert len(music_events(home.cam, "music_command")) == 1
 
@@ -174,34 +175,248 @@ async def test_buttons(hass: HomeAssistant, hass_ws_client: Any) -> None:
     assert quieter["title"] == "Quieter"
     # The older notification is dead now.
     await _press(hass, lullaby["action"], home.owner)
+    # It cannot be turned into another button.
+    await _press(hass, quieter["action"].replace("quieter", "lullaby"), home.owner)
     await _press(hass, quieter["action"], home.owner)
     await home.cam.drain()
     sent = music_events(home.cam, "music_command")
-    assert len(sent) == 2 and sent[-1]["command"] == "volume"
-    assert sent[-1]["volume"] == MUSIC_STATE["volume"] - babyphone.QUIETER_STEP
+    assert len(sent) == 2 and sent[-1]["command"] == "quieter"
+    # A step instead of a level: the sender may already be lower.
+    assert sent[-1]["step"] == babyphone.QUIETER_STEP and "volume" not in sent[-1]
     assert "secret" not in str(data["actions"])
 
     # The phone no longer selected, or the session gone: nothing.
+    quieter = (await _cry(hass, home))["actions"][1]
     assert await command(home.viewer, "watch", phone="", **ARGS)
     await _press(hass, quieter["action"], home.owner)
     assert await command(home.viewer, "watch", phone="mobile_app_mine", **ARGS)
     home.session.ready = False
     await _press(hass, quieter["action"], home.owner)
     home.session.ready = True
+    quieter = (await _cry(hass, home))["actions"][1]
+    # The music ended meanwhile.
+    playing = {**MUSIC_STATE, "playing": False}
+    assert await command(home.cam, "music_state", token="secret", state=playing)
+    await _press(hass, quieter["action"], home.owner)
+    quieter = (await _cry(hass, home))["actions"][1]
     home.monitors.stop("cam")
     await _press(hass, quieter["action"], home.owner)
     await home.cam.drain()
     assert len(music_events(home.cam, "music_command")) == 2
 
 
-async def test_quieter_keeps_the_floor(
+async def _two_accounts(
+    hass: HomeAssistant, hass_ws_client: Any, user: Any, token: str
+) -> Any:
+    """A sender, an administrator and a second account, each with a phone."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    cam, mum = [await _card(hass_ws_client, k, k) for k in ("cam", "mum")]
+    dad = await _card(hass_ws_client, "dad", "dad", access_token=token)
+    owners = {"one": manager.get_station("mum").user_id, "two": user.id}
+    send = AsyncMock()
+    hass.data["mobile_app"] = {
+        "config_entries": {
+            key: SimpleNamespace(
+                data={"device_name": key, "device_id": key, "user_id": owner}
+            )
+            for key, owner in owners.items()
+        },
+        "notify": SimpleNamespace(
+            registered_targets={f"mobile_app_{key}": key for key in owners},
+            async_send_message=send,
+        ),
+    }
+    return SimpleNamespace(
+        entry=entry,
+        manager=manager,
+        monitors=manager.babyphones,
+        cam=cam,
+        mum=mum,
+        dad=dad,
+        owners=owners,
+        send=send,
+    )
+
+
+def _sent(send: AsyncMock) -> dict[str, dict[str, Any]]:
+    return {
+        call.kwargs["target"][0]: call.kwargs["data"] for call in send.await_args_list
+    }
+
+
+async def test_buttons_only_for_recipients_of_this_alert(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_user: Any,
+    hass_read_only_access_token: str,
+) -> None:
+    """An account that only gets another sound cannot use the crying alert."""
+    home = await _two_accounts(
+        hass, hass_ws_client, hass_read_only_user, hass_read_only_access_token
+    )
+    assert await command(
+        home.cam,
+        "start",
+        token="secret",
+        targets=["mum"],
+        detect=["baby", "dog"],
+        profiles={"dog": {"targets": ["dad"]}},
+    )
+    assert await command(home.cam, "ready", token="secret")
+    for card, key in ((home.mum, "one"), (home.dad, "two")):
+        assert await command(card, "watch", **ARGS)
+        assert await command(card, "watch", phone=f"mobile_app_{key}", **ARGS)
+    home.session = home.monitors.sessions["cam"]
+    data = await _cry(hass, home)
+    assert _sent(home.send).keys() == {"one"}
+    action = data["actions"][1]["action"]
+    await _press(hass, action, home.owners["two"])
+    await home.cam.drain()
+    assert not music_events(home.cam, "music_command")
+    # The other account did not use it up either.
+    await _press(hass, action, home.owners["one"])
+    await home.cam.drain()
+    assert len(music_events(home.cam, "music_command")) == 1
+
+
+async def test_without_the_area_no_buttons_and_no_picture(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_user: Any,
+    hass_read_only_access_token: str,
+) -> None:
+    """The alert still arrives, but the area decides about everything else."""
+    home = await _two_accounts(
+        hass, hass_ws_client, hass_read_only_user, hass_read_only_access_token
+    )
+    assert await command(home.cam, "start", token="secret", targets=["mum", "dad"])
+    assert await command(home.cam, "ready", token="secret")
+    for card, key in ((home.mum, "one"), (home.dad, "two")):
+        assert await command(card, "watch", **ARGS)
+        assert await command(card, "watch", phone=f"mobile_app_{key}", **ARGS)
+    home.session = home.monitors.sessions["cam"]
+    data = await _cry(hass, home)
+    action = data["actions"][1]["action"]
+
+    def allows(user_id: str | None, *_areas: str) -> bool:
+        return user_id != home.owners["two"]
+
+    with patch.object(home.manager.access, "allows", side_effect=allows):
+        await _press(hass, action, home.owners["two"])
+        await home.cam.drain()
+        assert not music_events(home.cam, "music_command")
+        home.session.options["camera"] = "camera.nursery"
+        await _cry(hass, home)
+    sent = _sent(home.send)
+    # Nothing leaks from the message to the other account.
+    assert sent["one"]["image"] and sent["one"]["actions"]
+    data = sent["two"]
+    assert "actions" not in data and "image" not in data
+    assert data["push"]["interruption-level"] == "critical"
+
+
+async def test_picture_and_buttons_stay_on_the_own_phone(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """A service target gets neither, nor does the event bus."""
+    home = await _home(hass, hass_ws_client)
+    calls: list[Any] = []
+    hass.services.async_register("notify", "other", calls.append)
+    home.session.options.update(camera="camera.nursery", phones=["other"])
+    data = await _cry(hass, home)
+    assert data["image"] and data["actions"]
+    other = calls[0].data["data"]
+    assert "image" not in other
+    assert not any("CA_BABY" in str(a) or "uri" in a for a in other.get("actions", []))
+
+    # Neither an outage nor the all-clear carries the camera.
+    for state in ("down", "up"):
+        assert await home.monitors.async_status_push("cam", home.session, state)
+        assert "image" not in home.send.await_args.kwargs["data"]
+        assert "camera" not in str(calls[-1].data)
+    # An alert from another sensor while the sender is away.
+    home.session.ready = False
+    home.session.cooldowns.clear()
+    await home.monitors.alert("cam", home.session, "frigate", "baby")
+    assert "image" not in home.send.await_args.kwargs["data"]
+
+
+async def test_no_button_survives_an_outage(
     hass: HomeAssistant, hass_ws_client: Any
 ) -> None:
     home = await _home(hass, hass_ws_client)
-    state = {**MUSIC_STATE, "volume": 10}
-    assert await command(home.cam, "music_state", token="secret", state=state)
+    for expired in (True, False):
+        old = (await _cry(hass, home))["actions"][1]["action"]
+        if expired:
+            home.monitors.disconnect("cam")
+            home.monitors.stop("cam", expired=True)
+            await hass.async_block_till_done()
+            assert await command(home.cam, "resume", token="secret")
+            assert await command(home.cam, "ready", token="secret")
+        else:
+            home.session.warned = False
+            home.monitors._warn("cam", home.session)
+        await hass.async_block_till_done()
+        await _press(hass, old, home.owner)
+        await home.cam.drain()
+        assert not music_events(home.cam, "music_command")
+
+
+async def test_own_choice_counts_for_a_service_target_too(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """The same phone set up twice still follows its account."""
+    home = await _home(hass, hass_ws_client)
+    calls: list[Any] = []
+    for name in ("mobile_app_mine", "other"):
+        hass.services.async_register("notify", name, calls.append)
+    home.session.options["phones"] = ["mobile_app_mine", "other"]
+
+    async def levels() -> dict[str, str]:
+        calls.clear()
+        home.session.cooldowns.clear()
+        await _cry_quiet(hass, home)
+        return {
+            call.service: call.data["data"]["push"]["interruption-level"]
+            for call in calls
+        }
+
+    assert await levels() == {"mobile_app_mine": "critical", "other": "critical"}
+    assert await command(home.viewer, "watch", critical=False, **ARGS)
+    assert await levels() == {"mobile_app_mine": "time-sensitive", "other": "critical"}
+    home.send.assert_not_awaited()
+    # Choices that could not be read at the start are read before the alert.
+    home.monitors._loaded = False
+    home.monitors._critical = {}
+    assert (await levels())["mobile_app_mine"] == "time-sensitive"
+
+
+async def test_refused_choice_changes_nothing(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    home = await _home(hass, hass_ws_client)
+    with patch.object(
+        home.monitors.receivers, "async_save", side_effect=OSError("full")
+    ):
+        result = await home.viewer.cmd(
+            "chatassistant/babyphone",
+            station_id="viewer",
+            action="watch",
+            critical=False,
+            **ARGS,
+        )
+    assert not result["success"]
     data = await _cry(hass, home)
-    await home.cam.drain()
-    await _press(hass, data["actions"][1]["action"], home.owner)
-    await home.cam.drain()
-    assert music_events(home.cam, "music_command")[-1]["volume"] == 5
+    assert data["push"]["interruption-level"] == "critical"
+
+    # The session ends while the change waits for the storage.
+    async with home.monitors._receiver_lock:
+        change = asyncio.create_task(
+            command(home.viewer, "watch", critical=False, **ARGS)
+        )
+        while not home.monitors._receiver_lock._waiters:
+            await asyncio.sleep(0)
+        home.monitors.stop("cam")
+    assert not await change
+    assert home.monitors._critical == {}

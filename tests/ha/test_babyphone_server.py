@@ -84,7 +84,10 @@ async def test_server(
         assert not await command(viewer, "list")
     with patch.object(hass_admin_user.permissions, "check_entity", return_value=False):
         assert not await command(viewer, "watch", **invoke)
-    assert await command(viewer, "watch", video=True, **invoke) == {"phones": []}
+    assert await command(viewer, "watch", video=True, **invoke) == {
+        "critical": None,
+        "phones": [],
+    }
     await app.drain()
     assert app.events[-1]["action"] == "watch" and app.events[-1]["video"]
     assert await send(app, {"action": "offer", "peer": "viewer", "sdp": "offer"})
