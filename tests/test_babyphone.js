@@ -2246,7 +2246,7 @@ test('only an interrupted sender requests its own token after registration', asy
   assert.equal(values.size, 0);
 });
 
-function viewerFixture(audioSession) {
+function viewerFixture(audioSession, extra = {}) {
   const values = new Map(), commands = [];
   const document = new EventTarget();
   const window = new EventTarget();
