@@ -20,6 +20,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from ..const import MESSENGER_MEDIA_MAX_BYTES
 from .base import (
+    QR_EXPIRED,
     STATUS_CONNECTED,
     STATUS_ERROR,
     STATUS_PAIRING,
@@ -346,6 +347,10 @@ class WahaWhatsAppModule(MessengerModule):
         self._task: asyncio.Task[None] | None = None
         self._stopping = False
         self._restarted_failed = False
+        # A QR code was shown and the account was never linked: a failed
+        # session then means the code ran out, which only a restart fixes.
+        self._qr_shown = False
+        self._paired = False
 
     @property
     def _s(self) -> str:
@@ -377,7 +382,14 @@ class WahaWhatsAppModule(MessengerModule):
 
     def _set_status(self, waha_status: str | None) -> None:
         status = _STATUS_MAP.get(str(waha_status or ""), STATUS_STARTING)
-        error = "failed" if status == STATUS_ERROR else None
+        if status == STATUS_PAIRING:
+            self._qr_shown = True
+        elif status == STATUS_CONNECTED:
+            self._paired = True
+            self._qr_shown = False
+        error = None
+        if status == STATUS_ERROR:
+            error = QR_EXPIRED if self._qr_shown and not self._paired else "failed"
         if status == self.status and error == self.error:
             return
         self.status = status
@@ -405,11 +417,21 @@ class WahaWhatsAppModule(MessengerModule):
             status = info.get("status") if isinstance(info, dict) else None
         me = info.get("me") if isinstance(info, dict) else None
         if isinstance(me, dict):
+            self._paired = True
             self._own_jids = {
                 _reactor_id(jid) for key in ("id", "lid")
                 if isinstance(jid := me.get(key), str) and jid
             }
         self._set_status(status)
+
+    async def async_restart_pairing(self) -> None:
+        """Start the session again after its QR code ran out (admin button)."""
+        if self.status != STATUS_ERROR or self.error != QR_EXPIRED:
+            raise MessengerError("WhatsApp is not waiting for a new QR code")
+        self._qr_shown = False
+        self._restarted_failed = True
+        await self._client.request("POST", f"/api/sessions/{self._s}/restart")
+        self._set_status("STARTING")
 
     async def _run(self) -> None:
         backoff = 2

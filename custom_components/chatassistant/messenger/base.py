@@ -27,6 +27,8 @@ STATUS_CONNECTED = "connected"
 STATUS_UNAUTHORIZED = "unauthorized"
 STATUS_ERROR = "error"
 STATUS_STOPPED = "stopped"
+# Error of a module whose pairing QR code ran out before it was ever linked
+QR_EXPIRED = "qr_expired"
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -1104,6 +1106,10 @@ class MessengerModule(ABC):
     async def async_get_qr(self) -> str | None:
         """Return a pairing QR code as data URL while pairing (else None)."""
         return None
+
+    async def async_restart_pairing(self) -> None:
+        """Show a new pairing QR code after the last one ran out (optional)."""
+        raise MessengerError(f"{self.name} cannot restart pairing")
 
     async def async_open_chat(self, address: str) -> dict[str, Any]:
         """Start a chat with a phone number and return it (optional)."""

@@ -30597,6 +30597,13 @@ class ChatAssistantMessenger extends HTMLElement {
         const qr = this._qr[m.key];
         lines.push(`<div class="pair"><strong>${caT('{0} koppeln', name)}</strong><br>${caEscape(CA_MESSENGER_PAIR_HINT[m.key] || caT('Am Handy: {0} → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen, dann diesen Code scannen.', m.name || m.key))}${qr ? `<img class="qr" alt="${caT('QR-Code')}" src="${caEscape(qr)}">` : `<br>${caT('QR-Code wird geladen …')}`}</div>`);
       }
+      else if (m.status === 'error' && m.error === 'qr_expired') {
+        // The code ran out before the account was ever linked: only a new session helps
+        const action = this._hass?.user?.is_admin
+          ? `<br><button type="button" class="pair-restart" data-restart-pairing="${caEscape(m.key)}"${this._restartingPair?.has(m.key) ? ' disabled' : ''}>${caT('Neuen QR-Code anzeigen')}</button>`
+          : `<br>${caT('Ein Administrator kann einen neuen QR-Code anzeigen.')}`;
+        lines.push(`<div class="pair"><strong>${caT('{0}: Der QR-Code ist abgelaufen.', name)}</strong>${action}</div>`);
+      }
       else if (m.status === 'error') lines.push(caT('{0}: Verbindung fehlgeschlagen ({1}).', name, caEscape(m.error || '')));
     }
     for (const [key, err] of Object.entries(this._errors || {})) {
@@ -30606,6 +30613,8 @@ class ChatAssistantMessenger extends HTMLElement {
       }
       if (this._only && key !== this._only) continue;
       const mod = this._modules.find((m) => m.key === key);
+      // The expired QR code already explains why there are no chats
+      if (mod && mod.status === 'error' && mod.error === 'qr_expired') continue;
       const label = caEscape((mod && mod.name) || key);
       lines.push(caT('{0}: Chats konnten gerade nicht geladen werden ({1}).{2}', label, caEscape(err), modules.length > 1 ? caT(' Die anderen Messenger sind unten zu sehen.') : ''));
     }
@@ -30653,6 +30662,9 @@ class ChatAssistantMessenger extends HTMLElement {
         .new-group { min-width: 48px; min-height: 48px; }
         .status { padding: 0 12px; font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); }
         .status div { padding: 4px 0; }
+        .pair-restart { min-height: 48px; margin-top: 8px; padding: 0 16px; border: 0; border-radius: var(--ca-r-md);
+          background: var(--ca-primary-fill); color: var(--text-primary-color, #fff); font: inherit; cursor: pointer; }
+        .pair-restart:disabled { opacity: .6; cursor: default; }
         .pair { margin: 6px 0; padding: 12px; border-radius: var(--ca-r-md); background: rgba(127,127,127,.1); color: var(--primary-text-color); font-size: var(--ca-fs-sm); text-align: center; }
         .pair img.qr { display: block; margin: 10px auto 0; width: min(260px, 80%); background: #fff; padding: 8px; border-radius: var(--ca-r-sm); image-rendering: pixelated; }
         .chat-list { flex: 1; overflow-y: auto; }
@@ -31247,6 +31259,10 @@ class ChatAssistantMessenger extends HTMLElement {
       if (ev.key === 'Enter') { ev.preventDefault(); this._runArchiveSearch(); }
     });
     root.querySelector('.refresh').addEventListener('click', () => this._reload());
+    root.querySelector('.status').addEventListener('click', (ev) => {
+      const button = ev.target.closest('[data-restart-pairing]');
+      if (button && !button.disabled) this._restartPairing(button.dataset.restartPairing);
+    });
     root.querySelector('.new-chat').addEventListener('click', () => this._newChat());
     root.querySelector('.new-group').addEventListener('click', () => this._newGroup());
     root.querySelector('.new-bridge').addEventListener('click', () => this.onNewBridge?.());
@@ -31603,6 +31619,22 @@ class ChatAssistantMessenger extends HTMLElement {
       // WhatsApp renews the code about every 20 seconds
       this._qrTimer = setInterval(() => this._fetchQr(), 15000);
       this._fetchQr();
+    }
+  }
+
+  async _restartPairing(key) {
+    this._restartingPair ??= new Set();
+    if (this._restartingPair.has(key)) return;
+    this._restartingPair.add(key);
+    this.shadowRoot.querySelector('.status').innerHTML = this._statusHtml();
+    try {
+      await this._hass.callWS({ type: 'chatassistant/messenger/restart_pairing', module: key });
+    } catch (err) {
+      this._toast(caT('Neuer QR-Code konnte nicht angefordert werden: {0}', (err && err.message) || ''));
+    } finally {
+      this._restartingPair.delete(key);
+      const status = this.shadowRoot.querySelector('.status');
+      if (status) status.innerHTML = this._statusHtml();
     }
   }
 
@@ -35571,6 +35603,10 @@ function caEnTexts() {
     'Am Handy: {0} → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen, dann diesen Code scannen.': 'On the phone: {0} → Settings → Linked devices → Link a device, then scan this code.',
     'QR-Code wird geladen …': 'Loading QR code …',
     '{0}: Verbindung fehlgeschlagen ({1}).': '{0}: connection failed ({1}).',
+    '{0}: Der QR-Code ist abgelaufen.': '{0}: the QR code has expired.',
+    'Neuen QR-Code anzeigen': 'Show a new QR code',
+    'Ein Administrator kann einen neuen QR-Code anzeigen.': 'An administrator can show a new QR code.',
+    'Neuer QR-Code konnte nicht angefordert werden: {0}': 'Could not request a new QR code: {0}',
     'Chats konnten nicht geladen werden ({0}).': 'Chats could not be loaded ({0}).',
     ' Die anderen Messenger sind unten zu sehen.': ' The other messengers are shown below.',
     '{0}: Chats konnten gerade nicht geladen werden ({1}).{2}': '{0}: chats could not be loaded right now ({1}).{2}',
