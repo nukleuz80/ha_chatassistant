@@ -243,7 +243,7 @@ As an administrator, open **Settings → Device → The house as a chat partner*
 1. **Word to address it:** Every question starts with it, followed by a comma, colon or exclamation mark. `@House` works too. A sentence like “House is lovely” does nothing.
 2. **Who answers?** Assist understands fixed sentences and stays in your network. An AI agent understands free sentences as well.
 3. **Chats and people:** Choose a chat and, for each person, “Ask only” or “Also switch”. In groups it counts who is writing. If someone is missing from the list, let them write something once and open the dialog again.
-4. **Devices:** Choose what people may ask about and what can be switched. You can pick from everything exposed to Assist in Home Assistant.
+4. **Devices:** Choose what people may ask about and what can be switched. You can pick from everything exposed to Assist in Home Assistant. A chosen device that is missing for a while stays in the list until you choose “No”.
 
 For a chat that is only there for the house you can choose “Every message”. It then needs no word.
 
@@ -274,6 +274,7 @@ If an automation depends on a shared light, it runs as it does whenever that lig
 - The house does not answer messages of the connected account itself. If your own phone is connected, you cannot ask from there.
 - Forwarded and edited messages, photos and voice messages do not count.
 - After 10 questions in five minutes per chat, or 60 in an hour, the house takes a break.
+- If the chosen AI agent is not available, the house stays silent. It does not switch to Assist by itself.
 - If Home Assistant no longer offers an interface it needs, the house stays silent and writes one line to the log.
 
 ## Local link previews

@@ -351,7 +351,8 @@ class HouseChatLog(conversation.ChatLog):
 
         Its prompt is a template that may contain the state of any entity.
         """
-        assert self.selection is not None
+        if self.selection is None:
+            raise InterfaceMissing("chat log without a selection")
         api = HouseAPI(
             hass=self.hass, id=f"{DOMAIN}_house", name="House", selection=self.selection
         )

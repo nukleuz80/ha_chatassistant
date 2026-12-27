@@ -243,7 +243,7 @@ Als Administrator öffnest du in der Karte **Einstellungen → Gerät → Das Ha
 1. **Anredewort:** Damit beginnt jede Frage, gefolgt von einem Komma, Doppelpunkt oder Ausrufezeichen. `@Haus` geht auch. Ein Satz wie „Haus ist schön“ löst nichts aus.
 2. **Wer antwortet?** Assist versteht feste Sätze und bleibt in deinem Netz. Ein KI-Agent versteht auch freie Sätze.
 3. **Chats und Personen:** Wähle einen Chat und für jede Person „Nur fragen“ oder „Auch schalten“. In Gruppen zählt, wer schreibt. Fehlt jemand in der Liste, lass die Person einmal etwas schreiben und öffne den Dialog neu.
-4. **Geräte:** Wähle aus, wonach man fragen darf und was sich schalten lässt. Zur Auswahl steht, was in Home Assistant für Assist freigegeben ist.
+4. **Geräte:** Wähle aus, wonach man fragen darf und was sich schalten lässt. Zur Auswahl steht, was in Home Assistant für Assist freigegeben ist. Fehlt ein gewähltes Gerät vorübergehend, bleibt es in der Liste, bis du „Nein“ wählst.
 
 In einem Chat, der nur fürs Haus da ist, kannst du „Auf jede Nachricht“ wählen. Dann braucht es kein Anredewort.
 
@@ -274,6 +274,7 @@ Hängt eine Automation an einer freigegebenen Lampe, läuft sie wie bei jedem an
 - Nachrichten des verbundenen Kontos selbst beantwortet das Haus nicht. Ist dein eigenes Handy verbunden, kannst du es von dort aus nicht fragen.
 - Weitergeleitete und bearbeitete Nachrichten, Fotos und Sprachnachrichten zählen nicht.
 - Nach 10 Fragen in fünf Minuten je Chat oder 60 in einer Stunde macht das Haus Pause.
+- Ist der gewählte KI-Agent gerade nicht verfügbar, schweigt das Haus. Es wechselt nicht von selbst zu Assist.
 - Bietet Home Assistant eine nötige Schnittstelle nicht mehr an, schweigt das Haus und schreibt eine Zeile ins Protokoll.
 
 ## Lokale Linkvorschau

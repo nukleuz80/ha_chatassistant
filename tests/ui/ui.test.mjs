@@ -5388,7 +5388,9 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
       el._hass.callWS = async (msg) => {
         if (msg.type === 'chatassistant/house_chat/get') {
           return {
-            setting: { enabled: false, word: 'Haus', agent: '', devices: [{ entity_id: 'light.kids', control: true }], chats: [
+            setting: { enabled: false, word: 'Haus', agent: 'conversation.gone', devices: [
+              { entity_id: 'light.kids', control: true }, { entity_id: 'light.later', control: true }, { entity_id: 'light.ask', control: false },
+            ], chats: [
               { module: 'telegram', chat_id: 'old', name: 'Großeltern', mode: 'word', people: [{ id: '7', name: 'Oma', control: false }] },
             ] },
             devices: [
@@ -5420,7 +5422,11 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
     await page.waitForSelector('>>> .ca-house [data-people] select');
     // Chosen devices first, names as text, doors can only be asked about
     assert.deepEqual(await page.$$eval('>>> .ca-house [data-device]', (all) => all.map((el) => [el.ariaLabel, el.value, el.options[2].disabled])), [
-      ['<i>Kinderlampe</i>', 'control', false], ['Haustür', '', true], ['Außentemperatur', '', true]]);
+      ['light.later', 'control', false], ['light.ask', 'ask', true], ['<i>Kinderlampe</i>', 'control', false], ['Haustür', '', true], ['Außentemperatur', '', true]]);
+    // A missing agent stays chosen and says so
+    assert.deepEqual(await page.$eval('>>> .ca-house [data-house="agent"]', (el) => [el.value, el.selectedOptions[0].textContent]),
+      ['conversation.gone', 'conversation.gone · nicht verfügbar, das Haus schweigt']);
+    await page.select('>>> .ca-house [aria-label="light.ask"]', '');
     const add = async (name) => {
       const value = await page.$$eval('>>> .ca-house [data-add] option', (all, n) => all.find((o) => o.textContent.startsWith(n))?.value, name);
       await page.select('>>> .ca-house [data-add]', value);
@@ -5460,7 +5466,7 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
         { module: 'whatsapp', chat_id: 'family', name: 'Familie', mode: 'word', people: [{ id: 'anna-id', name: 'Anna', control: true }] },
         { module: 'signal', chat_id: 'ben', name: 'Ben', mode: 'always', people: [{ id: 'ben', name: 'Ben', control: false }] },
       ],
-      devices: [{ entity_id: 'lock.front', control: false }, { entity_id: 'light.kids', control: true }],
+      devices: [{ entity_id: 'light.later', control: true }, { entity_id: 'lock.front', control: false }, { entity_id: 'light.kids', control: true }],
     });
     await page.waitForFunction((host) => !document.querySelector(host).shadowRoot.querySelector('.ca-house'), {}, card);
   });

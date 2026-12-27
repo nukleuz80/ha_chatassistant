@@ -233,7 +233,9 @@ async def _say(
 async def test_answers_in_the_chat(hass: HomeAssistant) -> None:
     """A question is answered as a reply, with the real state."""
     _, module, _ = await _house(hass)
-    assert await _say(hass, module, "Haus, ist die Haustür abgeschlossen?") == "Haustür: Verriegelt"
+    # Home Assistant changed its German word for a locked door
+    locked = ("Haustür: Verriegelt", "Haustür: Abgeschlossen")
+    assert await _say(hass, module, "Haus, ist die Haustür abgeschlossen?") in locked
     chat_id, _, reply_to = module.sent[0]
     assert chat_id == GROUP
     assert reply_to is not None
@@ -242,7 +244,7 @@ async def test_answers_in_the_chat(hass: HomeAssistant) -> None:
     assert several is not None
     assert "Geöffnet: Küchenfenster" in several and "Geschlossen: Badfenster" in several
     # "zu" is no state of a lock, the answer is the state of the lock
-    assert await _say(hass, module, "Haus, ist die Haustür zu?") == "Haustür: Verriegelt"
+    assert await _say(hass, module, "Haus, ist die Haustür zu?") in locked
     lights = await _say(hass, module, "Haus, welche Lichter sind an?")
     assert lights is not None
     assert sorted(lights.split("\n")) == ["Aus: Badlampe", "Ein: Kinderlampe"]
@@ -681,6 +683,91 @@ async def test_missing_value(hass: HomeAssistant) -> None:
     assert answer == "Das habe ich nicht verstanden."
 
 
+# Rights withdrawn meanwhile
+
+
+def _without(change: str) -> dict[str, Any]:
+    """The setting after an administrator took something away."""
+    setting = _setting()
+    if change == "off":
+        setting["enabled"] = False
+    elif change == "chat":
+        setting["chats"] = []
+    elif change == "person":
+        setting["chats"][0]["people"].pop(0)
+    elif change == "control":
+        setting["chats"][0]["people"][0]["control"] = False
+    elif change == "devices":
+        setting["devices"] = []
+    return setting
+
+
+@pytest.mark.parametrize("change", ["off", "chat", "person", "control", "devices"])
+async def test_rights_withdrawn_while_waiting(hass: HomeAssistant, change: str) -> None:
+    """A question behind a slow one follows the setting of its own turn."""
+    house, module, _ = await _house(hass)
+    calls = async_mock_service(hass, "light", "turn_off")
+    hub = hass.data["chatassistant"]["messenger_hub"]
+    async with house._locks["telegram", GROUP]:
+        hub.emit(_event("Haus, schalte die Kinderlampe aus"))
+        await asyncio.sleep(0)
+        house.set(_without(change))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls == []
+    # Who may still ask is told why; everybody else hears nothing
+    assert len(module.sent) == (1 if change in ("control", "devices") else 0)
+
+
+@pytest.mark.parametrize("change", ["off", "chat", "person", "control", "devices"])
+async def test_rights_withdrawn_while_a_model_thinks(
+    hass: HomeAssistant, model: ModelAgent, change: str
+) -> None:
+    """The check before the service call uses the setting of that moment."""
+    house, module = await _with_model(hass, model)
+    calls = async_mock_service(hass, "light", "turn_off")
+    model.calls = [
+        ("control_devices", {"ids": ["light.kids"], "action": "off"}),
+        ("read_devices", {}),
+    ]
+    model.thinking = lambda: house.set({**_without(change), "agent": model.entity_id})
+    await _say(hass, module, "Haus, Licht aus")
+    assert calls == []
+    assert model.results[0]["done"] == []
+    if change != "control":
+        assert model.results[1] == {"devices": []}
+    assert len(module.sent) == (1 if change in ("control", "devices") else 0)
+
+
+async def test_chat_log_without_selection(hass: HomeAssistant) -> None:
+    """The log refuses to work without a selection."""
+    log = house_agent.HouseChatLog(hass, "x")
+    with pytest.raises(InterfaceMissing):
+        await log.async_provide_llm_data(MagicMock())
+
+
+async def test_missing_devices_and_agent_are_kept(hass: HomeAssistant) -> None:
+    """Saving keeps what is missing for a while, but never adds rights."""
+    house, module, _ = await _house(hass)
+    house.setting["agent"] = "conversation.gone"
+    hass.states.async_remove("light.kids")
+    hass.states.async_remove("lock.front")
+    house.set(_setting(agent="conversation.gone"))
+    kept = {d["entity_id"]: d["control"] for d in house.setting["devices"]}
+    assert kept["light.kids"] is True and kept["lock.front"] is False
+    assert await _say(hass, module, SECRET) is None
+    for wrong in (
+        {"agent": "conversation.other"},
+        {"devices": [{"entity_id": "lock.front", "control": True}]},
+        {"devices": [{"entity_id": "light.new", "control": False}]},
+    ):
+        with pytest.raises(HomeAssistantError):
+            house.set(_setting(**wrong))
+    # Lowering is fine, raising it again is not
+    house.set(_setting(devices=[{"entity_id": "light.kids", "control": False}]))
+    with pytest.raises(HomeAssistantError):
+        house.set(_setting(devices=[{"entity_id": "light.kids", "control": True}]))
+
+
 # Language models
 
 
@@ -698,6 +785,7 @@ class ModelAgent(conversation.ConversationEntity):
         self.answer = "Fertig."
         self.skip = False
         self.error: Exception | None = None
+        self.thinking: Callable[[], None] = lambda: None
 
     @property
     def supported_languages(self) -> str:
@@ -718,6 +806,7 @@ class ModelAgent(conversation.ConversationEntity):
             self.prompt = str(chat_log.content[0].content)
             assert chat_log.llm_api is not None
             self.tools = [tool.name for tool in chat_log.llm_api.tools]
+            self.thinking()
             for name, args in self.calls:
                 call = llm.ToolInput(tool_name=name, tool_args=args)
                 async for result in chat_log.async_add_assistant_content(

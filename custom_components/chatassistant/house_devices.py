@@ -8,7 +8,7 @@ misunderstood sentence nor a language model can reach another entity.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 import logging
 from typing import TYPE_CHECKING, Any
@@ -145,13 +145,19 @@ class Selection:
     hass: HomeAssistant
     devices: Mapping[str, bool]  # entity id -> may be switched
     may_control: bool
+    # Rights as they are now: they may be withdrawn while a model is thinking
+    current: Callable[[], tuple[Mapping[str, bool], bool]] | None = None
+
+    @callback
+    def _rights(self) -> tuple[Mapping[str, bool], bool]:
+        return self.current() if self.current else (self.devices, self.may_control)
 
     @callback
     def states(self) -> list[State]:
         """States of the devices that may be read right now."""
         return [
             state
-            for entity_id in self.devices
+            for entity_id in self._rights()[0]
             if readable(self.hass, entity_id)
             and (state := self.hass.states.get(entity_id)) is not None
         ]
@@ -159,9 +165,10 @@ class Selection:
     @callback
     def controllable(self, entity_id: str) -> bool:
         """The one check before every service call."""
+        devices, may_control = self._rights()
         return (
-            self.may_control
-            and self.devices.get(entity_id) is True
+            may_control
+            and devices.get(entity_id) is True
             and readable(self.hass, entity_id)
             and control_block(self.hass, entity_id) is None
         )
@@ -173,9 +180,10 @@ class Selection:
         outcome = Outcome()
         calls: list[tuple[str, str, dict[str, Any]]] = []
         names: list[str] = []
+        devices = self._rights()[0]
         for entity_id in list(dict.fromkeys(entity_ids))[:MAX_DEVICES]:
             state = self.hass.states.get(entity_id)
-            if state is None or entity_id not in self.devices:
+            if state is None or entity_id not in devices:
                 continue
             service = _service(state, action, value)
             if service is None or not self.controllable(entity_id):

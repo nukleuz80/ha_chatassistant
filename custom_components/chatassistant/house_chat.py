@@ -167,15 +167,25 @@ class HouseChat:
     def set(self, setting: dict[str, Any]) -> None:
         """Check and store the setting."""
         clean: dict[str, Any] = SETTING(setting)
-        if clean["agent"] and not agent_supported(self.hass, clean["agent"]):
+        agent = clean["agent"]
+        # An agent that is gone for now may stay, the house is silent until then
+        if agent not in ("", self.setting["agent"]) and not agent_supported(
+            self.hass, agent
+        ):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="house_agent_unsupported"
             )
+        stored = {d["entity_id"]: d["control"] for d in self.setting["devices"]}
         for device in clean["devices"]:
             entity_id = device["entity_id"]
-            if not readable(self.hass, entity_id) or (
-                device["control"] and control_block(self.hass, entity_id)
-            ):
+            if readable(self.hass, entity_id):
+                refused = device["control"] and control_block(self.hass, entity_id)
+            else:
+                # A stored device may be missing for a while, but gains no rights
+                refused = entity_id not in stored or (
+                    device["control"] and not stored[entity_id]
+                )
+            if refused:
                 raise HomeAssistantError(
                     translation_domain=DOMAIN,
                     translation_key="house_device_refused",
@@ -245,6 +255,25 @@ class HouseChat:
         return True
 
     @callback
+    def _allowed(
+        self, key: tuple[str, str], author: str, text: str
+    ) -> tuple[str, bool] | None:
+        """The question and the right to switch, as set right now."""
+        if not self.setting["enabled"]:
+            return None
+        for chat in self.setting["chats"]:
+            if (chat["module"], chat["chat_id"]) != key:
+                continue
+            for person in chat["people"]:
+                if person["id"] != author:
+                    continue
+                question = addressed(text, self.setting["word"])
+                if question is None and chat["mode"] == MODE_ALWAYS:
+                    question = text
+                return None if question is None else (question, bool(person["control"]))
+        return None
+
+    @callback
     def on_message(self, event: dict[str, Any], author: str) -> None:
         """Answer a new message if everything about it is allowed."""
         message = event.get("message") or {}
@@ -258,8 +287,7 @@ class HouseChat:
         self._remember(key, author, str(message.get("sender") or chat.get("name") or ""))
         text = str(message.get("text") or "").strip()
         if (
-            not self.setting["enabled"]
-            or not text
+            not text
             or len(text) > MAX_TEXT
             or text.startswith(MARKER)
             or message.get("media")
@@ -267,19 +295,10 @@ class HouseChat:
             or any(message.get(flag) for flag in _SKIPPED_FLAGS)
         ):
             return
-        chosen = next(
-            (c for c in self.setting["chats"] if (c["module"], c["chat_id"]) == key), None
-        )
-        person = next(
-            (p for p in (chosen or {}).get("people", []) if p["id"] == author), None
-        )
-        if chosen is None or person is None:
+        if self._allowed(key, author, text) is None:
             return
-        question = addressed(text, self.setting["word"])
-        if question is None and chosen["mode"] == MODE_ALWAYS:
-            question = text
         sent = dt_util.parse_datetime(str(message.get("ts") or ""))
-        if question is None or sent is None or sent.tzinfo is None:
+        if sent is None or sent.tzinfo is None:
             return
         if abs(self.now() - sent.timestamp()) > MAX_AGE:
             return
@@ -294,20 +313,29 @@ class HouseChat:
             return
         reply_to = str(message["id"]) if chat.get("kind") == "group" else None
         task = self.hass.async_create_background_task(
-            self._async_answer(key, question, bool(person["control"]), reply_to),
+            self._async_answer(key, author, text, reply_to),
             name="chatassistant_house_chat",
         )
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
     async def _async_answer(
-        self, key: tuple[str, str], question: str, may_control: bool, reply_to: str | None
+        self, key: tuple[str, str], author: str, text: str, reply_to: str | None
     ) -> None:
-        setting = self.setting
-        selection = Selection(
-            self.hass, {d["entity_id"]: d["control"] for d in setting["devices"]}, may_control
-        )
+        def rights() -> tuple[dict[str, bool], bool]:
+            allowed = self._allowed(key, author, text)
+            if allowed is None:
+                return {}, False
+            devices = {d["entity_id"]: d["control"] for d in self.setting["devices"]}
+            return devices, allowed[1]
+
         async with self._locks[key]:
+            # The setting may have changed while an earlier question was answered
+            if (allowed := self._allowed(key, author, text)) is None:
+                return
+            question = allowed[0]
+            setting = self.setting
+            selection = Selection(self.hass, *rights(), current=rights)
             try:
                 answer = await async_ask(self.hass, setting["agent"], question, selection)
             except InterfaceMissing as err:
@@ -321,6 +349,8 @@ class HouseChat:
             except Exception as err:  # noqa: BLE001 - errors may contain the message
                 _LOGGER.warning("House in the chat: no answer: %s", type(err).__name__)
                 answer = home_text(self.hass, "house_failed")
+            if self._allowed(key, author, text) is None:
+                return
             await self._async_send(key, f"{MARKER} {setting['word']}: {answer}", reply_to)
 
     async def _async_send(

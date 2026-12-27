@@ -28071,14 +28071,18 @@ function caHouseRightSelect(attr, label, right, blocked = false) {
 }
 
 // Setting <-> model with one right per person and device
+// Chosen devices that are missing right now stay in the list and in the setting.
 function caHouseModel({ setting, devices }) {
   const chosen = new Map(setting.devices.map((d) => [d.entity_id, d.control ? 'control' : 'ask']));
+  const present = new Set(devices.map((d) => d.entity_id));
+  const missing = setting.devices.filter((d) => !present.has(d.entity_id)).map((d) => ({
+    entity_id: d.entity_id, name: d.entity_id, area: caT('zurzeit nicht verfügbar oder nicht für Assist freigegeben'), blocked: d.control ? null : 'missing' }));
   return {
     enabled: setting.enabled,
     word: setting.word,
     agent: setting.agent,
     chats: setting.chats.map((c) => ({ ...c, people: c.people.map((p) => ({ id: p.id, name: p.name, right: p.control ? 'control' : 'ask' })) })),
-    devices: devices.map((d) => {
+    devices: [...missing, ...devices].map((d) => {
       const right = chosen.get(d.entity_id) || '';
       return { ...d, right: d.blocked && right === 'control' ? 'ask' : right };
     }),
@@ -28101,6 +28105,7 @@ function caHouseForm(model, { agents, chats, loadPeople }) {
   box.className = 'ca-house';
   const label = (key) => (CA_MESSENGER_MODULES[key] || {}).label || key;
   const cloud = agents.some((a) => a.cloud && a.id === model.agent);
+  const goneAgent = model.agent && !agents.some((a) => a.id === model.agent);
   box.innerHTML = `
     <label class="ca-house-line"><input type="checkbox" data-house="enabled" ${model.enabled ? 'checked' : ''}> ${caT('Eingeschaltet')}</label>
     <label>${caT('Anredewort')}<input type="text" data-house="word" maxlength="30" value="${caEscape(model.word)}"></label>
@@ -28108,6 +28113,7 @@ function caHouseForm(model, { agents, chats, loadPeople }) {
     <label>${caT('Wer antwortet?')}<select data-house="agent">
       <option value="">${caT('Assist (feste Sätze, bleibt im Haus)')}</option>
       ${agents.map((a) => `<option value="${caEscape(a.id)}"${a.id === model.agent ? ' selected' : ''}>${caEscape(a.name)} · ${a.cloud ? caT('KI in der Cloud') : caT('KI im eigenen Netz')}</option>`).join('')}
+      ${goneAgent ? `<option value="${caEscape(model.agent)}" selected>${caEscape(model.agent)} · ${caT('nicht verfügbar, das Haus schweigt')}</option>` : ''}
     </select></label>
     <small class="ca-house-warn" data-cloud ${cloud ? '' : 'hidden'}>${caT('Die Frage und die Zustände aller ausgewählten Geräte gehen an den Anbieter dieser KI.')}</small>
     <h4>${caT('Chats und Personen')}</h4>
@@ -37826,6 +37832,8 @@ function caEnTexts() {
     'KI im eigenen Netz': 'AI in your own network',
     'Die Frage und die Zustände aller ausgewählten Geräte gehen an den Anbieter dieser KI.': 'The question and the states of all selected devices go to the provider of this AI.',
     'Chats und Personen': 'Chats and people',
+    'zurzeit nicht verfügbar oder nicht für Assist freigegeben': 'not available right now or not exposed to Assist',
+    'nicht verfügbar, das Haus schweigt': 'not available, the house stays silent',
     'Eigene Nachrichten des verbundenen Kontos beantwortet das Haus nicht.': 'The house does not answer messages of the connected account itself.',
     'Chat hinzufügen': 'Add chat',
     'Chat entfernen': 'Remove chat',
