@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 1.1.0-rc.17
+ * Version: 1.1.0-rc.18
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '1.1.0-rc.17';
+const CA_VERSION = '1.1.0-rc.18';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -2474,7 +2474,7 @@ class SignalingClient {
       if (this._registeredOnce && this._hasActiveSession && this._hasActiveSession()) {
         // Back after a lost connection mid-call: the network probably
         // changed, so the media path is negotiated again (v2.59.0)
-        this._onEvent({ event_type: 'signaling_resumed' });
+        this._onEvent({ event_type: 'signaling_resumed', in_call: reg.in_call });
       }
       this._registeredOnce = true;
       if (!this._onReady) {
@@ -3992,6 +3992,7 @@ class WebRTCManager {
     this._localStream = null;
     this._rawVideoTrack = null;
     this._filteredVideoTrack = null;
+    this._mediaRun = 0;
     this._screenShare = null;
     this.screenSettings = { local: true, external: true, quality: 'sharp', audio: false };
     this.screenAudio = false;
@@ -4136,9 +4137,20 @@ class WebRTCManager {
     }
   }
 
+  // The call may end while the browser still asks for permission. A stream
+  // that arrives after close() is stopped at once and never used.
+  async _capture(constraints) {
+    const run = this._mediaRun;
+    const stream = await caCapture(constraints);
+    if (run === this._mediaRun) return stream;
+    stream.getTracks().forEach((t) => t.stop());
+    throw new DOMException('Call ended before media was ready', 'AbortError');
+  }
+
   async acquireLocalStream(callMode = 'video', dspConfig = {}) {
     if (this._localStream) return this._localStream;
 
+    const run = this._mediaRun;
     this._dspConfig = dspConfig;
     // Fixed for the whole call: the setting applies from the next one
     this._cameraSaver = safeGetStorage(CA_CAMERA_SAVER_KEY, '') === '1';
@@ -4179,8 +4191,9 @@ class WebRTCManager {
     }
     try {
       try {
-        this._localStream = await caCapture(constraints);
+        this._localStream = await this._capture(constraints);
       } catch (devErr) {
+        if (run !== this._mediaRun) throw devErr;
         const pinned = constraints.audio.deviceId || (constraints.video && constraints.video.deviceId);
         if (!pinned || (devErr && (devErr.name === 'NotAllowedError' || devErr.name === 'SecurityError'))) throw devErr;
         // Chosen device busy or gone: take the default one instead
@@ -4188,20 +4201,22 @@ class WebRTCManager {
         if (constraints.audio.deviceId) { delete constraints.audio.deviceId; this.deviceFallback.push(caT('Mikrofon')); }
         if (constraints.video && constraints.video.deviceId) { delete constraints.video.deviceId; this.deviceFallback.push(caT('Kamera')); }
         this.deviceFallback = [...new Set(this.deviceFallback)];
-        this._localStream = await caCapture(constraints);
+        this._localStream = await this._capture(constraints);
       }
       this.mediaIssue = null;
       this._rawVideoTrack = this._localStream ? (this._localStream.getVideoTracks()[0] || null) : null;
       return this._localStream;
     } catch (err) {
+      if (run !== this._mediaRun) return null;
       console.warn('[ChatAssistant] getUserMedia failed:', err);
       if (constraints.video && err && err.name !== 'NotAllowedError' && err.name !== 'SecurityError') {
         // No or busy camera: talk without picture
         try {
-          this._localStream = await caCapture({ audio: constraints.audio, video: false });
+          this._localStream = await this._capture({ audio: constraints.audio, video: false });
           this.mediaIssue = 'camera';
           return this._localStream;
         } catch (err2) {
+          if (run !== this._mediaRun) return null;
           console.warn('[ChatAssistant] Audio-only getUserMedia failed:', err2);
         }
       }
@@ -4353,7 +4368,9 @@ class WebRTCManager {
       this.closePeers();
     }
     this._localOnly = Boolean(localOnly);
+    const run = this._mediaRun;
     await this.acquireLocalStream(callMode, dspConfig);
+    if (run !== this._mediaRun) throw new DOMException('Call ended before media was ready', 'AbortError');
     this._createPeer(peerId, peerName, Boolean(localOnly));
     return this._localStream;
   }
@@ -4834,6 +4851,7 @@ class WebRTCManager {
   }
 
   close() {
+    this._mediaRun += 1;
     this._discardScreenShare();
     if (this._rawVideoTrack) {
       try { this._rawVideoTrack.stop(); } catch (_e) {}
@@ -16208,6 +16226,12 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'signaling_resumed':
+        // The other side hung up while this card was offline: stop ringing
+        if (event.in_call === false && this._call && !this._call.is_room
+          && (this._call.state === 'ringing' || (this._call.state === 'calling' && this._call.offered))) {
+          this._onCallEndedByPeer(event);
+          break;
+        }
         if (this._webrtc && (this._call || this._isConference)) this._webrtc.restartAll();
         break;
 
@@ -16389,6 +16413,9 @@ class ChatAssistantCard extends HTMLElement {
       state: 'calling',
       is_room: isRoom,
     };
+    const call = this._call;
+    // Hung up while the browser still asked for the camera: never send the offer
+    const dropped = () => this._call !== call;
     this._chat.activate(targetId);
     this._isChatOpen = false;
     if (isRoom) this._armRoomRingGuard('calling');
@@ -16402,9 +16429,11 @@ class ChatAssistantCard extends HTMLElement {
       };
       const isLocalPeer = !isRoom && !caExternalPeer(targetId);
       await this._webrtc.initialize(callMode, dspConfig, 'p2p_default', '', isLocalPeer);
+      if (dropped()) return;
       this._refreshMediaNotice();
       this._noteDeviceFallback();
       const offer = await this._webrtc.createOffer();
+      if (dropped()) return;
       if (isRoom) {
         if (!this._roomClient) throw new Error(caT('Raum-Verbindung nicht aktiv'));
         this._roomClient.sendSignal('OFFER', {
@@ -16413,9 +16442,11 @@ class ChatAssistantCard extends HTMLElement {
           caller_name: this._myLabel || this._stationName,
         });
       } else {
+        call.offered = true;
         await this._signaling.sendOffer(targetId, callMode, offer);
       }
     } catch (err) {
+      if (dropped()) return;
       caToast(this.shadowRoot, caT('Anruf konnte nicht aufgebaut werden: {0}', err.message), 'error');
       this._terminateCall();
     }
@@ -16478,8 +16509,9 @@ class ChatAssistantCard extends HTMLElement {
     }
 
     const acceptedMode = withVideo ? 'video' : 'audio';
-    this._call.mode = acceptedMode;
-    this._call.state = 'connected';
+    const call = this._call;
+    call.mode = acceptedMode;
+    call.state = 'connected';
     // The answering side also needs the start time, or its history shows 0 s
     this._callStartTime = Date.now();
     this._updateView();
@@ -16495,6 +16527,7 @@ class ChatAssistantCard extends HTMLElement {
       this._refreshMediaNotice();
       this._noteDeviceFallback();
       const answer = await this._webrtc.handleOfferAndCreateAnswer(this._pendingOffer, isLocalPeer);
+      if (this._call !== call) return;
       if (this._call.is_room && this._roomClient) {
         this._roomClient.sendSignal('ANSWER', {
           sdp: answer,
@@ -16507,6 +16540,7 @@ class ChatAssistantCard extends HTMLElement {
       this._resetTranscriptConsent();
       this._bindMediaElements();
     } catch (err) {
+      if (this._call !== call) return;
       console.error('[ChatAssistant] Accept error:', err);
       this._terminateCall();
     }
@@ -16552,6 +16586,9 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _handleCallRejected(event) {
+    // A late answer to a call that was already cancelled must not end the next one
+    if (!this._call || (event.callee_id && event.callee_id !== this._call.peerId
+      && event.callee_id === this._cancelledPeer)) return;
     this._audioSynth.playBusyTone();
     const reason = typeof event.reason === 'string' ? event.reason : '';
     if (this._call) {
@@ -16625,6 +16662,7 @@ class ChatAssistantCard extends HTMLElement {
       const duration = this._callStartTime ? Math.round((Date.now() - this._callStartTime) / 1000) : 0;
       const callStatus = this._call.state === 'connected' ? 'connected'
         : (this._call.state === 'calling' ? 'no_answer' : 'missed');
+      if (this._call.state === 'calling') this._cancelledPeer = this._call.peerId;
       if (callStatus === 'missed' && this._call.peerId) {
         this._noteMissedCall(this._call.peerId, this._call.mode === 'video' ? 'video' : 'audio');
       } else if (callStatus === 'connected' && this._call.peerId) {
@@ -16732,6 +16770,7 @@ class ChatAssistantCard extends HTMLElement {
       is_room: false,
       is_conference: true,
     };
+    const joined = this._call;
     this._updateView();
 
     try {
@@ -16741,6 +16780,7 @@ class ChatAssistantCard extends HTMLElement {
         autoGainControl: this._audioAutoGain,
       };
       await this._webrtc.acquireLocalStream('video', dspConfig);
+      if (this._call !== joined) return;
       this._noteDeviceFallback();
       this._refreshMediaNotice();
       this._resetTranscriptConsent();
@@ -16794,6 +16834,7 @@ class ChatAssistantCard extends HTMLElement {
       const peerName = event.caller_name || peerId;
       const isLocalPeer = !caExternalPeer(peerId);
       await this._webrtc.acquireLocalStream('video', dspConfig);
+      if (!this._isConference) return;
       this._noteDeviceFallback();
       this._refreshMediaNotice();
       const answer = await this._webrtc.handleOfferAndCreateAnswer(peerId, event.sdp, peerName, isLocalPeer);
@@ -18032,7 +18073,8 @@ class ChatAssistantCard extends HTMLElement {
         break;
       }
       case 'accept':
-        if (this._txState === 'requested' || (this._txState === 'asked' && !this._call.is_room)) {
+        // Someone else's yes never answers the question this person was asked.
+        if (this._txState === 'requested') {
           this._startOwnTranscription();
         }
         caToast(this.shadowRoot, caT('{0} ist einverstanden – es wird mitgeschrieben.', who), 'success');

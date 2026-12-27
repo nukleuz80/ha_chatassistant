@@ -5,6 +5,18 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.18] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **Mitschreiben in Konferenzen:** Sind drei oder mehr Personen im Gespräch, schreibt jedes Gerät erst mit, wenn die Person dort selbst zugestimmt hat. Bisher konnte die Zustimmung einer Person auch das Gerät einer anderen starten.
+- **Auflegen beim Verbindungsaufbau:** Legst du auf, während der Browser noch nach Kamera und Mikrofon fragt, wird nicht mehr angerufen, und die Kamera geht wieder aus.
+- **Abgelehnte Anrufe:** Eine verspätete Ablehnung beendet nicht mehr das nächste Gespräch.
+- **Klingeln nach Verbindungsabbruch:** Hat der Anrufer inzwischen aufgelegt, hört dein Gerät auf zu klingeln, sobald es wieder verbunden ist.
+
+---
+
 ## [1.1.0-rc.17] - 2026-12-27
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
@@ -43,6 +55,19 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 - **Raum-Chat:** Ein Foto oder eine Sprachnachricht, die nicht gesendet werden konnte, ist jetzt als fehlgeschlagen markiert.
 - **Telefonbuch:** Nummern in der Schreibweise „+49 (0)30 …“ werden erkannt, der Name erscheint also auch bei diesen Anrufen.
 - **Hinweis auf eine veraltete Seite:** Er vergleicht Vorabversionen jetzt richtig und zeigt wieder den Knopf zum Neuladen.
+
+---
+
+## [1.0.5] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🔧 Behoben
+- **Mitschreiben in Konferenzen:** Sind drei oder mehr Personen im Gespräch, schreibt jedes Gerät erst mit, wenn die Person dort selbst zugestimmt hat. Bisher konnte die Zustimmung einer Person auch das Gerät einer anderen starten.
+- **Auflegen beim Verbindungsaufbau:** Legst du auf, während der Browser noch nach Kamera und Mikrofon fragt, wird nicht mehr angerufen, und die Kamera geht wieder aus.
+- **Abgelehnte Anrufe:** Eine verspätete Ablehnung beendet nicht mehr das nächste Gespräch.
+- **Klingeln nach Verbindungsabbruch:** Hat der Anrufer inzwischen aufgelegt, hört dein Gerät auf zu klingeln, sobald es wieder verbunden ist.
+- **Babyphone:** Unter „Gemerkte Geräte“ steht jetzt auch bei schlafenden Geräten der Name statt einer internen Kennung.
 
 ---
 
