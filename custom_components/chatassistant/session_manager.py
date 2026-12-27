@@ -1266,7 +1266,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         )
         own_calls = [
             rec
-            for rec in self.call_log.records(None, user_id, is_admin=False)
+            for rec in self.call_log.records(
+                None, user_id, is_admin=False, areas=self.access.areas(user_id)
+            )
             if any(
                 not p.get("remote")
                 and (
