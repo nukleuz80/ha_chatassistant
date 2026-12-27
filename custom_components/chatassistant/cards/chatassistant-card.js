@@ -26134,7 +26134,7 @@ class ChatAssistantCard extends HTMLElement {
           </div>` : ''}
         ${contact(CA_COMMUNITY_LINKS.github, 'mdi:github', caT('Idee / Frage auf GitHub'), caT('Neues Issue in ChatAssistant'))}
         ${contact(CA_COMMUNITY_LINKS.matrix, 'mdi:matrix', caT('Matrix-Gruppe'), caT('Matrix-Raum beitreten'))}
-        ${contact(CA_COMMUNITY_LINKS.discord, 'mdi:discord', caT('Discord'), caT('Discord-Server beitreten'))}
+        ${contact(CA_COMMUNITY_LINKS.discord, 'mdi:controller', caT('Discord'), caT('Discord-Server beitreten'))}
       </div>`)}`;
   }
 
@@ -28237,7 +28237,7 @@ const CA_MESSENGER_TAB_ICONS = {
   whatsapp: 'mdi:whatsapp',
   signal: 'mdi:message-lock-outline',
   matrix: 'mdi:matrix',
-  discord: 'mdi:discord',
+  discord: 'mdi:controller',
 };
 
 const CA_MESSENGER_PAIR_HINT = caTable({
