@@ -26,6 +26,7 @@ function setup() {
     console: { warn() {}, error() {}, log() {}, debug() {} },
     DOMException, Date, clearTimeout, sessionStorage: { removeItem() {} },
     caT: (text) => text, caToast() {}, caExternalPeer: () => false, caRejectText: () => "",
+    CA_CAMERA_SAVER_KEY: "", safeGetStorage: () => "", caCameraVideo: () => ({}), caCameraBitrate() {},
     caResolveDevice: async () => ({ id: "", missing: false }),
     caCapture: (constraints) => new Promise((resolve, reject) => { asked.push({ constraints, resolve, reject }); }),
     RTCPeerConnection: class {
