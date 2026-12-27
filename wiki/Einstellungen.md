@@ -400,7 +400,7 @@ Das Modul zeigt Chats des eigenen Telegram-Kontos in der Karte. API-ID und API-H
 | **API-ID** (`tg_api_id`) | Leer | Identifiziert die Telegram-API-Anwendung. Beim Einschalten sind nur Ziffern zulässig. |
 | **API-Hash** (`tg_api_hash`) | Leer | Hinterlegt den API-Hash derselben Anwendung für die Telegram-Anmeldung. |
 | **Telefonnummer (mit Ländervorwahl, z. B. +49…)** (`tg_phone`) | Leer | Wählt das anzumeldende Konto. Die Nummer muss mit einem Pluszeichen und der Ländervorwahl beginnen. |
-| **Abmelden und Sitzung löschen** (`tg_logout`) | Aus | Entfernt die Telegram-Sitzung aus Home Assistant und schaltet das Modul aus. |
+| **Abmelden und Sitzung löschen** (`tg_logout`) | Aus | Beendet die Sitzung bei Telegram, löscht sie lokal und schaltet das Modul aus. Bei einem Verbindungsfehler bleibt die Sitzung für einen weiteren Versuch gespeichert. |
 
 ### Telegram-Login-Code (`telegram_code`)
 
@@ -460,9 +460,9 @@ Das Modul zeigt Räume des eigenen Kontos an, auch Räume von Bridges. Ende-zu-E
 | **Matrix-Modul eingeschaltet** (`messenger_matrix_enabled`) | Aus | Aktiviert das Modul mit einer vorhandenen Sitzung oder einer Anmeldung per Passwort oder Zugangstoken. |
 | **Homeserver** (`matrix_homeserver`) | Leer | Legt den Matrix-Server fest. Eine vollständige Matrix-ID kann den Server liefern, wenn das Feld leer ist. |
 | **Matrix-ID oder Benutzername** (`matrix_user`) | Leer | Identifiziert das Konto für die Anmeldung mit Passwort. Eine vollständige Matrix-ID enthält zusätzlich die Server-Domain. |
-| **Passwort (nur zum Anmelden)** (`matrix_password`) | Leer | Meldet dich zusammen mit der Matrix-ID oder dem Benutzernamen an. Das Passwort wird nicht gespeichert. Lässt du Passwort und Token leer, bleibt eine bestehende Sitzung erhalten. |
+| **Passwort (nur zum Anmelden)** (`matrix_password`) | Leer | Meldet dich zusammen mit der Matrix-ID oder dem Benutzernamen an. Das Passwort wird nicht gespeichert. Lässt du Passwort und Token leer, bleibt eine bestehende Sitzung erhalten. Bei einem Wechsel des Kontos oder Homeservers musst du dich erneut anmelden. |
 | **Zugangstoken (statt Passwort)** (`matrix_token`) | Leer | Meldet dich mit einem bestehenden Zugangstoken an, etwa bei Single Sign-on. Home Assistant speichert das Token im privaten Speicher. |
-| **Abmelden (dieses Gerät aus dem Konto entfernen)** (`mx_logout`) | Aus | Meldet dieses Gerät ab, entfernt die gespeicherte Sitzung und schaltet das Modul aus. |
+| **Matrix in ChatAssistant abmelden** (`mx_logout`) | Aus | Schaltet das Modul aus. ChatAssistant meldet eigene Passwortsitzungen beim Server ab. Importierte Tokens und ältere Tokens unbekannter Herkunft löscht es nur lokal. |
 
 ## 17. 🎮 Discord (eigener Bot) (`discord`)
 

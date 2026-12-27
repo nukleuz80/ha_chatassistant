@@ -462,9 +462,10 @@ async def ws_chats(
         except Exception as err:  # noqa: BLE001 - one module must not hide the others
             _LOGGER.warning("Chat list of %s failed: %s", module.key, err)
             errors[module.key] = type(err).__name__
-    pinned = [c for c in chats if c.get("pinned")]
+    invites = [c for c in chats if c.get("invite")]
+    pinned = [c for c in chats if c.get("pinned") and not c.get("invite")]
     rest = sorted(
-        (c for c in chats if not c.get("pinned")),
+        (c for c in chats if not c.get("pinned") and not c.get("invite")),
         key=lambda c: c.get("last_ts") or "",
         reverse=True,
     )
@@ -475,7 +476,7 @@ async def ws_chats(
         hub.read_markers.apply(chats)
     uid = connection.user.id if connection.user is not None else None
     enriched: list[dict[str, Any]] = []
-    for chat in pinned + rest:
+    for chat in invites + pinned + rest:
         item = dict(chat)
         ca_muted = bool(
             manager
