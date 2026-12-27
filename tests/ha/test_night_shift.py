@@ -127,15 +127,27 @@ async def tick(home: Home, seconds: float) -> None:
     await home.later(seconds)
 
 
-async def shift(home: Shift, action: str) -> dict[str, Any]:
+async def shift(home: Shift, action: str, **extra: Any) -> dict[str, Any]:
     client = await home.client()
     await client.send_json_auto_id(
-        {"type": "chatassistant/night_shift", "action": action}
+        {"type": "chatassistant/night_shift", "action": action, **extra}
     )
     response = await client.receive_json()
     assert response["success"], response
     result: dict[str, Any] = response["result"]
     return result
+
+
+def stored(hass_storage: dict[str, Any]) -> list[dict[str, Any]]:
+    """The saved alarms that still wait."""
+    return list(hass_storage[STORE_KEY]["data"]["pending"].values())
+
+
+async def go(home: Shift) -> dict[str, Any]:
+    """Confirm the first alarm this account may confirm, as the card does."""
+    alarms = (await shift(home, "status"))["alarms"]
+    alarm = alarms[0] if alarms else {"source": "cam", "id": "0" * 32}
+    return await shift(home, "go", source=alarm["source"], alarm=alarm["id"])
 
 
 async def test_without_duty_like_today(home: Shift) -> None:
@@ -171,26 +183,33 @@ async def test_duty_first_then_everybody(home: Shift) -> None:
 async def test_going_stops_the_alarm(home: Shift) -> None:
     await shift(home, "start")
     await home.cry()
-    assert (await shift(home, "go"))["waiting"] == 0
+    confirmed = await go(home)
+    assert confirmed["confirmed"] and confirmed["waiting"] == 0
     await tick(home, GRACE_S * 3)
     assert home.got() == [MOM]
     # Nothing waiting: going again changes nothing
-    assert (await shift(home, "go"))["waiting"] == 0
+    assert not (await go(home))["confirmed"]
+    # An older card sends no alarm: nothing is confirmed, in doubt loud
+    await home.cry()
+    assert not (await shift(home, "go"))["confirmed"]
+    assert (await shift(home, "status"))["waiting"] == 1
 
 
 async def test_live_view_extends_once(home: Shift) -> None:
     await shift(home, "start")
     await home.cry()
     night = home.monitors.night
+    bind = home.monitors._bind(home.monitors.sessions["cam"])
     await tick(home, 100)
-    night.viewed("dad-user", "cam")  # not on duty: no extension
-    night.viewed(home.mom, "cam")
-    night.viewed(home.mom, "cam")
+    night.viewed("dad-user", "cam", bind)  # not on duty: no extension
+    night.viewed(home.mom, "cam", "other")  # another session: no extension
+    night.viewed(home.mom, "cam", bind)
+    night.viewed(home.mom, "cam", bind)
     await tick(home, 30)
     assert home.got() == [MOM]
     await tick(home, GRACE_S)
     assert DAD in home.got()
-    night.viewed(home.mom, "cam")
+    night.viewed(home.mom, "cam", bind)
 
 
 async def test_watching_extends_through_the_card(home: Shift) -> None:
@@ -237,7 +256,7 @@ async def test_reload_keeps_the_deadline(
     await home.cry()
     await tick(home, 60)
     await home.restart()
-    assert hass_storage[STORE_KEY]["data"]["pending"]["cam"]
+    assert stored(hass_storage)[0]["source"] == "cam"
     await home.started()
     assert home.got() == [MOM]
     await tick(home, GRACE_S - 59)
@@ -359,21 +378,30 @@ async def test_warnings_reach_everybody_during_a_shift(home: Shift) -> None:
 async def test_escalation_without_monitor(
     home: Shift, caplog: pytest.LogCaptureFixture
 ) -> None:
+    """A failed escalation stays and is tried again; a stale one ends."""
     caplog.set_level(logging.WARNING)
-    assert not await home.monitors._escalate("gone", "yamnet")
+    assert not await home.monitors._escalate("0" * 32, "gone", "bind", "yamnet")
     assert "without its monitor" in caplog.text
+    calls: list[str] = []
 
-    async def failing(source: str, trigger: str) -> bool:
+    async def failing(alarm: str, source: str, bind: str, trigger: str) -> bool:
+        calls.append(trigger)
         raise RuntimeError("private")
 
     night = night_shift.NightShift(home.hass, failing)
+    await night.async_load()
     night.resume()
     night.start("someone")
-    night.hold("cam", "yamnet")
-    assert not night.drop("other")
+    night.hold("cam", "bind", "yamnet", {"someone"})
     night.end("someone", admin=False)
     await home.hass.async_block_till_done()
-    assert "RuntimeError" in caplog.text and not night.waiting("cam")
+    assert "RuntimeError" in caplog.text and "private" not in caplog.text
+    assert calls == ["yamnet"] and night.waiting("cam")
+    for pause in night_shift.RETRY_S:
+        await tick(home, pause + 10)  # the timers run on the real clock
+    assert len(calls) == 1 + len(night_shift.RETRY_S) and night.waiting("cam")
+    await tick(home, night_shift.DUTY_MAX_S)
+    assert not night.waiting("cam") and "given up" in caplog.text
 
 
 async def _dad_on_duty(home: Shift) -> None:
@@ -427,7 +455,7 @@ async def test_going_during_the_push_counts(home: Shift) -> None:
     )
     await home.waiting_push.wait()
     assert home.monitors.night.waiting("cam")
-    assert (await shift(home, "go"))["waiting"] == 0
+    assert (await go(home))["waiting"] == 0
     home.gate.set()
     await task
     await tick(home, GRACE_S * 3)
@@ -456,7 +484,7 @@ async def test_failed_push_after_going_wakes_nobody(home: Shift) -> None:
         home.monitors.alert("cam", session, "yamnet", "baby")
     )
     await home.waiting_push.wait()
-    await shift(home, "go")
+    assert (await go(home))["confirmed"]
     home.gate.set()
     await task
     await home.hass.async_block_till_done()
@@ -477,7 +505,7 @@ async def test_reload_during_the_push_keeps_the_deadline(
     home.gate.set()
     await home.restart()
     await task
-    assert hass_storage[STORE_KEY]["data"]["pending"]["cam"]["trigger"] == "yamnet"
+    assert stored(hass_storage)[0]["trigger"] == "yamnet"
     await home.started()
     await tick(home, GRACE_S + 5)
     assert sorted(home.got(alarms=True)[1:]) == sorted([MOM, DAD, "watch"])

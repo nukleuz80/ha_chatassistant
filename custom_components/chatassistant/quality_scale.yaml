@@ -204,11 +204,12 @@ rules:
       Für M1 schreibt starred.py ausstehende Markierungen beim Entladen; laut
       test_starred_reload.py bleiben Markieren und Entfernen kurz vor einem
       Neuladen erhalten.
-      night_shift.py schreibt Dienst und offene Weiterleitungen beim Entladen
-      und lässt die Fristen ruhen; test_night_shift.py prüft, dass eine
-      laufende Frist ein Neuladen übersteht und eine überfällige gleich nach
-      dem Einrichten an alle geht. Die Frist entsteht vor dem ersten Push,
-      sodass auch ein Neuladen während des Versands sie nicht verliert.
+      night_shift.py wartet beim Entladen kurz auf laufende Weiterleitungen,
+      schreibt Dienst und offene Alarme und lässt die Fristen ruhen;
+      test_night_shift.py und test_night_shift_safety.py prüfen, dass eine
+      laufende Frist Neuladen, Entladen mitten im Ablauf, einen Lesefehler
+      und den HA-Start ohne Verlust und ohne Doppelversand übersteht und
+      eine fehlgeschlagene Weiterleitung wiederholt wird.
       family_alerts.py bindet Sensor-Listener und Empfangsfreigabe an den
       Eintrag und entfernt beide beim Entladen (test_family_alerts.py).
       Die Listener für Frigate und Babyphone-Push-Aktionen sind an den
@@ -422,8 +423,9 @@ rules:
       Für H6 prüft test_live_reconnect.py, dass Klingel- und Wiederverbindungs-
       fristen ein Neuladen überstehen, beim Entladen ruhen und überfällige
       Fristen gleich nach dem Einrichten enden (session/deadline.py 97 %).
-      test_night_shift.py deckt night_shift.py zu 98 % und ws/night_shift.py
-      zu 100 % ab: ohne Dienst alles wie bisher, sonst zuerst die Person im
+      test_night_shift.py und test_night_shift_safety.py decken night_shift.py
+      zu 95 % und ws/night_shift.py zu 100 % ab: quittieren nur Empfänger
+      des konkreten Alarms; ohne Dienst alles wie bisher, sonst zuerst die Person im
       Dienst und ohne Bestätigung nach zwei Minuten alle; im Zweifel sofort
       alle (Handy nimmt nicht an, kein Handy, Dienst älter als 14 Stunden,
       unlesbarer Zustand), Warnungen zu Akku, Raumklima und Ausfall gehen
