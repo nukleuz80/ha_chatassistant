@@ -56,6 +56,10 @@ Halte am Elterngerät **Zum Sprechen gedrückt halten** gedrückt und sprich. De
 - **Der Balken** zeigt am Elterngerät, wie laut es im Kinderzimmer ist, und beim Sprechen, wie laut du bist.
 - **Kein Knopf zu sehen?** Dann ist die Quelle die Babyphone-App, dein Browser gibt kein Mikrofon frei (dafür braucht es HTTPS), oder auf einem der Geräte läuft noch eine ältere Karte. Lade sie auf beiden neu.
 
+### Laufende Babyphones auf der Startseite
+
+Läuft ein Babyphone, das du ansehen darfst, steht oben auf der Startseite die Kachel **Babyphone läuft** mit dem Namen des Geräts. Ein Tipp öffnet Bild und Ton. Auch in der Liste der Stationen steht der Hinweis. Reißt die Verbindung zum Sender ab, zeigt die Kachel **Verbindung unterbrochen**.
+
 ### Beim nächsten Mal: ein Tipp genügt
 
 Nach dem ersten erfolgreichen Start steht auf diesem Gerät neben **Babyphone** die Kachel **Babyphone starten**. Ein Tipp darauf startet sofort mit den Einstellungen und Empfängern vom letzten Mal. Empfänger, die gerade offline sind, kommen später dazu.

@@ -34,7 +34,7 @@ function card(context, areas, user = { id: 'kid' }) {
     _messengerAvailable: true, _messengerTabs: [{ key: 'telegram', name: 'Telegram' }], _roomId: 'room',
     _stations: ['a', 'b', 'c'].map((id) => ({ station_id: id, name: id, status: 'idle', online: true, public_key: {} })),
     _unseenTranscriptCount: () => 0, _phoneMissedCount: () => 0, _xploraUnreadCount: () => 0,
-    _phoneEnabled: () => true, _roomFriends: () => [], _babyStartTileHtml: () => '', _txItemHtml: () => 'PROTOCOL',
+    _phoneEnabled: () => true, _roomFriends: () => [], _babyStartTileHtml: () => '', _babyLive: () => new Map(), _babyLiveHtml: () => '', _txItemHtml: () => 'PROTOCOL',
     _selfVersionNote: () => '', _roomVersionCompat: () => null, _stationVersionCompat: () => null,
     _isContactMuted: () => false, _statsBackendOn: () => true,
   });

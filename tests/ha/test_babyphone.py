@@ -321,6 +321,14 @@ async def test_monitor_resume(
     b = await _card(hass_ws_client, "st_b", "B")
     assert await command(a, "start", token="live", targets=["st_b"], duration=4)
     assert await command(a, "ready", token="live")
+    # The receiver's start page learns about the monitor right away.
+    await b.drain()
+    event = b.of("babyphone")[-1]
+    assert (event["action"], event["source"], event["token"]) == (
+        "online",
+        "st_a",
+        "live",
+    )
     if register_again:
         manager.unregister_station("st_a")
     else:

@@ -12607,6 +12607,7 @@ class CaBabyphone {
     this.card = card;
     this.peers = new Map();
     this.alerts = new Map();
+    this.live = new Map(); // running baby monitors this device may watch
     this.disconnect = () => {
       const s = this.session;
       if (!s) return;
@@ -12717,6 +12718,39 @@ class CaBabyphone {
       const [item] = Object.entries(sources);
       if (item) return this.joinLate(...item);
     } catch { /* Retry after the next station registration. */ }
+  }
+
+  // Home Assistant reports every change, the list only fills in the start.
+  async refreshLive() {
+    const run = this.liveRun = (this.liveRun || 0) + 1;
+    let sources;
+    try { sources = await this.send('list'); } catch { return; }
+    if (this.destroyed) return;
+    // Something changed while the answer was on its way.
+    if (run !== this.liveRun) return this.refreshLive();
+    this.live = new Map(Object.entries(sources || {}).map(([id, token]) => [id, { token }]));
+    this.card._rt?.broadcastUi?.('_updateView');
+  }
+
+  trackLive({ action, source, token }) {
+    if (!source || !token || source === this.card._stationId) return;
+    const known = this.live.get(source);
+    if (action === 'online' || action === 'invite') {
+      if (known?.token === token && !known.offline) return;
+      this.live.set(source, { token });
+    } else if (known?.token !== token) return;
+    else if (action === 'offline') this.live.set(source, { token, offline: true });
+    else if (action === 'stop') this.live.delete(source);
+    else return;
+    this.liveRun = (this.liveRun || 0) + 1;
+    this.card._rt?.broadcastUi?.('_updateView');
+  }
+
+  async watchLive(source) {
+    const tabs = this.card._rt?.tabs;
+    if (tabs && !tabs.leader && !await tabs.take()) return this.error();
+    const item = this.live.get(source);
+    if (item) return this.watch(source, item.token);
   }
 
   joinLate(source, token) {
@@ -14636,6 +14670,7 @@ class CaBabyphone {
   }
 
   async event(e) {
+    this.trackLive(e);
     if (e.action === 'restore' && (this.resumeToken || this.pendingStop)) return this.reconnect();
     if (e.action === 'start') return this.start(e);
     if (e.action === 'invite') return this.joinLate(e.source, e.token);
@@ -15852,6 +15887,7 @@ class ChatAssistantCard extends HTMLElement {
       case 'babyphone_ready':
         if (!this._may('babyphone')) break;
         void this._babyphoneController().reconnect();
+        void this._babyphoneController().refreshLive();
         break;
       case 'babyphone':
         void this._babyphoneController().event(event);
@@ -22113,6 +22149,8 @@ class ChatAssistantCard extends HTMLElement {
             .card-box .ca-quick { gap: 8px; }
             .card-box .ca-quick-tile { grid-template-columns: 1fr; row-gap: 2px; padding: 10px 12px; align-items: start; align-content: start; }
             .card-box .ca-quick-icon { grid-row: auto; width: 32px; height: 32px; border-radius: 10px; margin-bottom: 4px; --mdc-icon-size: 20px; }
+            .card-box .baby-live { grid-template-columns: 32px 1fr; align-items: center; }
+            .card-box .baby-live .ca-quick-icon { grid-row: span 2; margin-bottom: 0; }
             #cardTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
             .ca-title-stack { flex-direction: column; align-items: flex-start; gap: 2px; }
             .ca-version { padding: 0; background: none; font-size: 0.68rem; }
@@ -22149,6 +22187,9 @@ class ChatAssistantCard extends HTMLElement {
           }
           .ca-quick-tile.conf .ca-quick-icon { background: color-mix(in srgb, var(--ca-green) 18%, transparent); color: var(--ca-green); }
           .ca-quick-tile.live { border-color: var(--ca-green); animation: pulse-green-border 2s infinite; }
+          .baby-live { width: 100%; margin-bottom: 10px; }
+          .baby-live.live .ca-quick-icon { background: color-mix(in srgb, var(--ca-green) 18%, transparent); color: var(--ca-green); }
+          .baby-live .ca-quick-title { white-space: normal; overflow-wrap: anywhere; }
           .ca-quick-title { font-size: 0.88rem; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
           .ca-quick-sub { font-size: 0.72rem; font-weight: 500; line-height: 1.3; color: var(--ca-subtext); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
           .ca-list { display: flex; flex-direction: column; gap: 8px; }
@@ -24864,6 +24905,20 @@ class ChatAssistantCard extends HTMLElement {
     return `<button class="ca-icon-btn ca-notify-btn${missed ? ' ca-btn-pulse' : ''}" ${attr} ${disabled ? 'disabled' : ''} title="${this._escape(title)}" aria-label="${this._escape(aria)}"><ha-icon icon="mdi:${isVideo ? 'video' : 'phone'}"></ha-icon>${missed ? `<span class="chat-badge" aria-hidden="true">${missed > 9 ? '9+' : missed}</span>` : ''}</button>`;
   }
 
+  _babyLive() {
+    return this._may('babyphone') && (this._rt?.engine || this)._babyphone?.live || new Map();
+  }
+
+  _babyLiveHtml() {
+    const baby = (this._rt?.engine || this)._babyphone;
+    return [...this._babyLive()].map(([id, { offline }]) => `
+      <button type="button" class="ca-quick-tile baby-live${offline ? '' : ' live'}" data-baby-live="${caEscape(id)}">
+        <span class="ca-quick-icon"><ha-icon icon="mdi:${offline ? 'video-off-outline' : 'video-outline'}" aria-hidden="true"></ha-icon></span>
+        <span class="ca-quick-title">${caT('Babyphone läuft')} · ${caEscape(baby.name(id))}</span>
+        <span class="ca-quick-sub">${offline ? caT('Verbindung unterbrochen') : caT('Tippen zum Ansehen und Hören')}</span>
+      </button>`).join('');
+  }
+
   _babyStartTileHtml() {
     const start = caBabyStart(this._rt?.engine || this);
     if (!start) return '';
@@ -24886,6 +24941,7 @@ class ChatAssistantCard extends HTMLElement {
     const roomCrit = Boolean(roomVer && roomVer.level === 'critical');
     const contacts = this._may('chat', 'calls');
     const calls = this._may('calls');
+    const live = this._babyLive();
     const roomPartner = calls && this._roomId && !roomSaved ? `
       <div class="ca-row room">
         <div class="indicator ${this._roomPartnerOnline ? '' : (this._roomRelayBroken ? 'busy' : 'offline')}"></div>
@@ -24919,6 +24975,7 @@ class ChatAssistantCard extends HTMLElement {
       ` : ''}
       ${this._selfVersionNote()}
       ${rejoinBanner}
+      ${this._babyLiveHtml()}
       <div class="ca-quick">
         ${this._may('babyphone') ? `<button type="button" class="ca-quick-tile" id="btnBabyphone">
           <span class="ca-quick-icon"><ha-icon icon="mdi:baby-face-outline"></ha-icon></span>
@@ -24955,7 +25012,7 @@ class ChatAssistantCard extends HTMLElement {
             <div class="indicator ${st.cls}"></div>
             <div class="ca-row-main">
               <div class="ca-row-name">${this._escape(s.name)}${muted ? ` <ha-icon class="ca-i" icon="mdi:bell-off-outline" title="${caT('Stummgeschaltet')}"></ha-icon>` : ''}${s.is_remote ? ' <span class="remote-pill"><ha-icon class="ca-i" icon="mdi:web"></ha-icon> Remote</span>' : ''}${caVersionChip(ver)}</div>
-              <div class="ca-row-sub">${st.text}</div>
+              <div class="ca-row-sub">${st.text}${live.has(s.station_id) ? ` · ${caT('Babyphone läuft')}` : ''}</div>
             </div>
             <div class="ca-row-actions${this._rowMoreCls(s.station_id)}">${this._rowMoreBtn(s.station_id, s.name)}
               <button class="ca-icon-btn" data-contact-mute="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" title="${muted ? caT('Stummschaltung bearbeiten') : caT('Kontakt stummschalten')}" aria-label="${caT('Stummschaltung für {0}', this._escape(s.name))}"><ha-icon icon="mdi:${muted ? 'bell-off-outline' : 'bell-outline'}"></ha-icon></button>
@@ -27141,6 +27198,9 @@ class ChatAssistantCard extends HTMLElement {
       if (babyphone) babyphone.onclick = () => this._babyphoneController().menu();
       const babyStart = this.shadowRoot.getElementById('btnBabyphoneStart');
       if (babyStart) babyStart.onclick = () => this._babyphoneController().quickStart();
+      for (const tile of this.shadowRoot.querySelectorAll('[data-baby-live]')) {
+        tile.onclick = () => this._babyphoneController().watchLive(tile.dataset.babyLive);
+      }
 
       const btnBc = this.shadowRoot.getElementById('btnBroadcastCall');
       if (btnBc) {
@@ -36259,6 +36319,8 @@ function caEnTexts() {
     '{0}: Kein Alarm, es war die eigene Musik.': '{0}: No alarm, it was the music from this device.',
     'Nur Babyphone-Lautstärkealarm aktiv.': 'Only baby monitor volume alerts are active.',
     'Babyphone und Geräuschwächter (experimentell)': 'Baby and sound monitor (experimental)',
+    'Babyphone läuft': 'Baby monitor running',
+    'Tippen zum Ansehen und Hören': 'Tap to watch and listen',
     'Senden oder zusehen': 'Broadcast or watch',
     'Wie zuletzt · 1 Empfänger': 'Same as last time · 1 receiver',
     'Wie zuletzt · {0} Empfänger': 'Same as last time · {0} receivers',
