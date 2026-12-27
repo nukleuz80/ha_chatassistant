@@ -283,6 +283,7 @@ async def test_options_menu_round_trip(hass: HomeAssistant) -> None:
     groups = {
         "house": [
             "card", "reachability", "screen_share", "babyphone", "family_alerts",
+            "share_entities",
             "cameras",
         ],
         "notifications": ["push", "announce", "read_aloud"],

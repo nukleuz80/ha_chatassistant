@@ -27,6 +27,7 @@ from .entity import ChatAssistantEntity
 from .friends import Friend
 from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
+from .shared_entity import SharedBinarySensor, async_setup_shared
 from .versioning import compat_level
 
 PARALLEL_UPDATES = 0
@@ -93,6 +94,9 @@ async def async_setup_entry(
     _sync_friends()
     entry.async_on_unload(
         async_dispatcher_connect(hass, SIGNAL_FRIENDS_UPDATED, _sync_friends)
+    )
+    async_setup_shared(
+        hass, entry, async_add_entities, "binary_sensor", SharedBinarySensor
     )
 
 

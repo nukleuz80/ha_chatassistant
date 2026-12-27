@@ -37,6 +37,7 @@ Stations- und Anrufsensoren direkt. Du musst die Seite dafür nicht neu laden.
 | `binary_sensor.chatassistant_hub_anruf_klingelt`<br>`binary_sensor.chatassistant_hub_call_ringing` | – | `on`, sobald mindestens eine Station klingelt. Attribut: `ringing_stations`. |
 | `binary_sensor.chatassistant_hub_festnetz_verbunden`<br>`binary_sensor.chatassistant_hub_landline_connected` | `connectivity` | `on`, wenn die Telefon-App verbunden und mindestens eine SIP-Leitung registriert ist (`unavailable`, wenn Festnetz deaktiviert). Attribute: `app_connected`, `registered`, `fritz_reachable`, `fritz_error`, `lines`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`. |
 | `binary_sensor.chatassistant_hub_<name>_online` | `connectivity` | Einer pro HA-Freund; Prüfung alle 5 Min. Attribute: `last_seen`, `last_talked`, `in_call`, `shared`. **Persönliche Freunde starten deaktiviert** und können unter *Einstellungen → Entitäten* aktiviert werden. Raum-Freunde haben keinen Online-Sensor. |
+| `binary_sensor.<freund>_<name>`<br>`sensor.<freund>_<name>` | wie im anderen Haus | [Geteilte Sensoren](Freunde-und-Remote-Verbindungen#sensoren-mit-einem-befreundeten-haus-teilen) eines Freundes, je Freund ein eigenes Gerät. `unavailable`, wenn 15 Minuten nichts ankommt. |
 | `binary_sensor.chatassistant_hub_babyphone_aktiv`<br>`binary_sensor.chatassistant_hub_baby_monitor_active` | `running` | Ab Werk deaktiviert. `on`, solange mindestens ein [Babyphone](Babyphone) zuhört. Mit der Babyphone-App als Quelle: `listening`, `stream_error`. |
 | `binary_sensor.chatassistant_hub_babyphone_hat_ein_gerausch_erkannt`<br>`binary_sensor.chatassistant_hub_baby_monitor_detected_noise` | `sound` | Ab Werk deaktiviert. `on` bei einem erkannten Geräusch. Attribut: `source`. |
 | `binary_sensor.chatassistant_hub_baby_erkannt`<br>`binary_sensor.chatassistant_hub_baby_detected` | `sound` | Weinen erkannt, danach etwa 5 Sekunden `on`. Attribute aller Geräusch-Sensoren: `source`, `score`, `duration`. [Geräusche wählen](Babyphone#geräusche-wählen) |
@@ -75,6 +76,7 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 ### Geschützte Speicherdateien unter `/config/.storage/`
 
 * `chatassistant.friends` – Freunde (inkl. 256-Bit-Geheimnissen) & gespeicherte Raum-Freunde
+* `chatassistant.shared_entities` – Namen und Art der Sensoren, die Freunde teilen, und das Enddatum, ohne Werte
 * `chatassistant.quiet` – Bekannte lokale Stationen & aktive Lautlos-Laufzeiten
 * `chatassistant.call_log` – Haushaltsweites Anrufbuch (max. 10.000 Einträge, Standard-Aufbewahrung 90 Tage)
 * `chatassistant.call_transcripts` – Index der gespeicherten Gesprächsprotokolle
