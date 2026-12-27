@@ -271,6 +271,46 @@ response_variable: antworten
 
 Die Rückgabe enthält `announcement_id`, `answered`, `total` und `counts` in der Reihenfolge der Knöpfe. Jede Antwort löst außerdem das Ereignis `chatassistant_announcement_progress` aus. Pro Handy zählt die erste Antwort.
 
+### `chatassistant.phone_call`
+
+Ruft eine Nummer über dein Festnetz an (FRITZ!Box- oder sipgate-Leitung der Telefon-App). Wer abnimmt, hört eine gesprochene Nachricht, wird zu einer Station durchgestellt oder beides. Nur für Administratoren. **Jeder Anruf kostet Geld und klingelt bei einem echten Menschen.**
+
+| Feld | Pflicht | Standard | Beschreibung |
+| :--- | :--- | :--- | :--- |
+| `number` | *(entweder `number` oder `name`)* | – | Deutsche Nummer mit Vorwahl, etwa `030 1234567` oder `+49 30 1234567` |
+| `name` | *(entweder `number` oder `name`)* | – | Genauer Name aus dem Telefonbuch mit genau einer Nummer |
+| `line` | Nein | erste angemeldete Leitung | `line1`, `line2` oder der Name, etwa `sipgate` |
+| `station_id` | Nein | – | Station, die klingelt, sobald abgenommen wurde, bei einer Nachricht danach |
+| `message` | Nein | – | Bis zu 300 Zeichen, gesprochen von der Sprachausgabe des Assistenten |
+| `repeat` | Nein | 1 | Wie oft die Nachricht gesprochen wird (1–5) |
+| `pipeline` | Nein | bevorzugter Assistent | Assistent, dessen Stimme die Nachricht spricht |
+
+Du brauchst `message`, `station_id` oder beides. Eine gesprochene Nachricht braucht die Telefon-App auf demselben Home Assistant und die Telefon-App ab Version 2026.12.11.
+
+```yaml
+action: chatassistant.phone_call
+data:
+  name: "Nachbarin"
+  message: "Der Wassermelder im Keller hat ausgelöst. Bitte sieh nach."
+  repeat: 2
+response_variable: anruf
+```
+
+Die Antwort enthält `call_id`, `status` (`answered`, `transferred`, `no_answer`, `busy`, `failed`), `number`, `name`, `line`, `line_label`, `station_id` und `duration` in Sekunden. Ohne `response_variable` kehrt die Aktion zurück, sobald gewählt wird, und das Ereignis `chatassistant_phone_call` meldet das Ergebnis.
+
+Schutz:
+
+- Gewählt werden nur deutsche Festnetz-, Mobil- (015, 016, 017) und 0800-Nummern. Alles andere wird abgelehnt: Notruf- und Servicenummern (110, 112, 116xxx, 118xx), Bezahl- und Sondernummern (0900, 0137, 018x), persönliche Nummern (0700) und Auslandsnummern.
+- Eine Nummer, die nicht eindeutig ist, wird abgelehnt statt geraten: `*` und `#`, eine Nummer ohne Vorwahl, `0049` mit einer weiteren 0. `+49 (0)30 …` wird als `030 …` gewählt.
+- Vorerst brauchen automatische Anrufe Deutschland als Land in Home Assistant.
+- Es werden nur angemeldete Leitungen genutzt.
+- Immer nur ein automatischer Anruf. Dieselbe Nummer höchstens dreimal in zehn Minuten, höchstens 20 Anrufe am Tag. Nach einem Neustart zählt es neu.
+- Die Stimme wird erzeugt, bevor es klingelt. Niemand nimmt ab und hört nur Stille.
+- Eine Station klingelt nur, wenn ihr Benutzer das Festnetz nutzen darf.
+- Automatische Anrufe stehen nur im Anrufbuch, wenn sie zu einer Station durchgestellt werden.
+- Neuladen beendet einen laufenden Anruf und eine Stimme, die noch erzeugt wird. Danach wird nichts mehr gewählt.
+- Tasten werden nicht gelesen: AudioSocket der Telefon-App beendet den Anruf, sobald die Nachricht vorbei ist.
+
 ### `chatassistant.search_transcripts`
 
 Durchsucht deine gespeicherten Gesprächsprotokolle lokal nach einem Text. Du findest nur Protokolle, die dein Konto auch in der Karte sehen darf.
@@ -438,6 +478,10 @@ Bei Anrufen können `line` und `line_label` enthalten sein. Weiterleitungsereign
 
 > [!NOTE]
 > Der Home-Assistant-Recorder speichert Events inklusive Rufnummer in der Datenbank. Schließe `chatassistant_phone_event` bei Bedarf in deiner `recorder:`-Konfiguration aus.
+
+### `chatassistant_phone_call`
+
+Kommt, wenn ein Anruf von `chatassistant.phone_call` endet, mit `call_id`, `status`, `line`, `station_id` und `duration`. Nummer und Name stehen nicht im Ereignis. Die Daten der Aktion samt Nachricht stehen im Home-Assistant-eigenen Ereignis `call_service`.
 
 ### `chatassistant_door_unlock_requested`
 

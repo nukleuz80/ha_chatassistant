@@ -413,7 +413,8 @@
     "dialog_face": "Camera recognizes",
     "dialog_and": "and",
     "dialog_welcome": "Hello {name}, I will let them know.",
-    "dialog_welcome_away": "Hello {name}."
+    "dialog_welcome_away": "Hello {name}.",
+    "phone_call_sender": "an automation"
   },
   "config": {
     "step": {
@@ -2250,6 +2251,57 @@
     },
     "babyphone_unavailable": {
       "message": "The baby monitor could not read its saved settings. Please try again shortly."
+    },
+    "phone_call_target": {
+      "message": "Enter either a number or a phone book name."
+    },
+    "phone_call_country": {
+      "message": "Automated calls only work with Germany as the country of Home Assistant for now."
+    },
+    "phone_call_number": {
+      "message": "The number is not clear. Use a German number with area code, such as 030 1234567 or +49 30 1234567, without * or #."
+    },
+    "phone_call_blocked": {
+      "message": "Only German landline, mobile and 0800 numbers can be called automatically. Emergency, service, premium-rate and foreign numbers are refused."
+    },
+    "phone_call_name_unknown": {
+      "message": "No phone book entry is named {name}."
+    },
+    "phone_call_name_ambiguous": {
+      "message": "Several numbers are saved for {name}. Use the number instead."
+    },
+    "phone_call_line": {
+      "message": "The line {line} is not set up or not registered."
+    },
+    "phone_call_station": {
+      "message": "Station {station_id} is not allowed to use the landline."
+    },
+    "phone_call_silent": {
+      "message": "Add a message or a station; otherwise the call would be silent."
+    },
+    "phone_call_message_local": {
+      "message": "A spoken message needs the phone app on this Home Assistant (host 127.0.0.1)."
+    },
+    "phone_call_offline": {
+      "message": "The phone app is not connected."
+    },
+    "phone_call_busy": {
+      "message": "Another automated call is still running."
+    },
+    "phone_call_limit": {
+      "message": "Too many automated calls: the same number at most 3 times in 10 minutes, at most 20 calls a day."
+    },
+    "phone_call_voice": {
+      "message": "The message could not be turned into speech. Check the text-to-speech of the assistant."
+    },
+    "phone_call_app_too_old": {
+      "message": "Update the phone app: this version doesn't allow automated calls."
+    },
+    "phone_call_failed": {
+      "message": "The call could not be started."
+    },
+    "phone_call_stopped": {
+      "message": "The call ended because ChatAssistant was reloaded."
     }
   },
   "services": {
@@ -2644,6 +2696,40 @@
         "push": {
           "name": "Send push",
           "description": "Also send the phone notification."
+        }
+      }
+    },
+    "phone_call": {
+      "name": "Phone call",
+      "description": "Administrators only, costs money. Rings a German number over the landline, speaks a message or rings a station afterwards. Fires chatassistant_phone_call and returns status and duration.",
+      "fields": {
+        "number": {
+          "name": "Number",
+          "description": "German landline, mobile or 0800 number with area code, such as 030 1234567 or +49 30 1234567. Emergency, service, premium-rate and foreign numbers are refused."
+        },
+        "name": {
+          "name": "Phone book name",
+          "description": "Instead of a number: an exact name from the phone book with exactly one number."
+        },
+        "line": {
+          "name": "Line",
+          "description": "line1, line2 or the label, such as FRITZ!Box or sipgate. Without it, the first registered line is used."
+        },
+        "station_id": {
+          "name": "Station",
+          "description": "Local station that rings once the call is answered, after the message if there is one."
+        },
+        "message": {
+          "name": "Message",
+          "description": "Up to 300 characters, spoken by the text-to-speech of the assistant. Needs the phone app on this Home Assistant."
+        },
+        "repeat": {
+          "name": "Repeats",
+          "description": "How often the message is spoken."
+        },
+        "pipeline": {
+          "name": "Assistant",
+          "description": "Voice assistant whose text-to-speech speaks the message. Defaults to the preferred one."
         }
       }
     }

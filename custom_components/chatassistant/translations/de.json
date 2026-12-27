@@ -413,7 +413,8 @@
     "dialog_face": "Kamera erkennt",
     "dialog_and": "und",
     "dialog_welcome": "Hallo {name}, ich sage Bescheid.",
-    "dialog_welcome_away": "Hallo {name}."
+    "dialog_welcome_away": "Hallo {name}.",
+    "phone_call_sender": "einer Automation"
   },
   "config": {
     "step": {
@@ -2250,6 +2251,57 @@
     },
     "babyphone_unavailable": {
       "message": "Das Babyphone konnte seine gespeicherten Einstellungen nicht lesen. Bitte gleich noch einmal versuchen."
+    },
+    "phone_call_target": {
+      "message": "Gib entweder eine Nummer oder einen Namen aus dem Telefonbuch an."
+    },
+    "phone_call_country": {
+      "message": "Automatische Anrufe gehen vorerst nur, wenn in Home Assistant Deutschland als Land eingestellt ist."
+    },
+    "phone_call_number": {
+      "message": "Die Nummer ist nicht eindeutig. Nutze eine deutsche Nummer mit Vorwahl, etwa 030 1234567 oder +49 30 1234567, ohne * oder #."
+    },
+    "phone_call_blocked": {
+      "message": "Automatisch angerufen werden nur deutsche Festnetz-, Mobil- und 0800-Nummern. Notruf-, Service-, Bezahl- und Auslandsnummern werden abgelehnt."
+    },
+    "phone_call_name_unknown": {
+      "message": "Im Telefonbuch heißt niemand {name}."
+    },
+    "phone_call_name_ambiguous": {
+      "message": "Für {name} sind mehrere Nummern gespeichert. Gib die Nummer an."
+    },
+    "phone_call_line": {
+      "message": "Die Leitung {line} ist nicht eingerichtet oder nicht angemeldet."
+    },
+    "phone_call_station": {
+      "message": "Die Station {station_id} darf das Festnetz nicht nutzen."
+    },
+    "phone_call_silent": {
+      "message": "Gib eine Nachricht oder eine Station an, sonst bliebe der Anruf stumm."
+    },
+    "phone_call_message_local": {
+      "message": "Eine gesprochene Nachricht braucht die Telefon-App auf diesem Home Assistant (Host 127.0.0.1)."
+    },
+    "phone_call_offline": {
+      "message": "Die Telefon-App ist nicht verbunden."
+    },
+    "phone_call_busy": {
+      "message": "Es läuft noch ein anderer automatischer Anruf."
+    },
+    "phone_call_limit": {
+      "message": "Zu viele automatische Anrufe: dieselbe Nummer höchstens 3-mal in 10 Minuten, höchstens 20 Anrufe am Tag."
+    },
+    "phone_call_voice": {
+      "message": "Die Nachricht konnte nicht in Sprache umgewandelt werden. Prüfe die Sprachausgabe des Assistenten."
+    },
+    "phone_call_app_too_old": {
+      "message": "Aktualisiere die Telefon-App: Diese Version erlaubt keine automatischen Anrufe."
+    },
+    "phone_call_failed": {
+      "message": "Der Anruf konnte nicht gestartet werden."
+    },
+    "phone_call_stopped": {
+      "message": "Der Anruf wurde beendet, weil ChatAssistant neu geladen wurde."
     }
   },
   "services": {
@@ -2644,6 +2696,40 @@
         "push": {
           "name": "Push senden",
           "description": "Auch die Handy-Benachrichtigung schicken."
+        }
+      }
+    },
+    "phone_call": {
+      "name": "Telefonanruf",
+      "description": "Nur für Administratoren, kostet Geld. Ruft eine deutsche Nummer über das Festnetz an, spricht eine Nachricht oder lässt danach eine Station klingeln. Löst chatassistant_phone_call aus und gibt Status und Dauer zurück.",
+      "fields": {
+        "number": {
+          "name": "Nummer",
+          "description": "Deutsche Festnetz-, Mobil- oder 0800-Nummer mit Vorwahl, etwa 030 1234567 oder +49 30 1234567. Notruf-, Service-, Bezahl- und Auslandsnummern werden abgelehnt."
+        },
+        "name": {
+          "name": "Name im Telefonbuch",
+          "description": "Statt einer Nummer: ein genauer Name aus dem Telefonbuch mit genau einer Nummer."
+        },
+        "line": {
+          "name": "Leitung",
+          "description": "line1, line2 oder der Name, etwa FRITZ!Box oder sipgate. Ohne Angabe die erste angemeldete Leitung."
+        },
+        "station_id": {
+          "name": "Station",
+          "description": "Lokale Station, die klingelt, sobald abgenommen wurde, bei einer Nachricht danach."
+        },
+        "message": {
+          "name": "Nachricht",
+          "description": "Bis zu 300 Zeichen, gesprochen von der Sprachausgabe des Assistenten. Braucht die Telefon-App auf diesem Home Assistant."
+        },
+        "repeat": {
+          "name": "Wiederholungen",
+          "description": "Wie oft die Nachricht gesprochen wird."
+        },
+        "pipeline": {
+          "name": "Assistent",
+          "description": "Sprachassistent, dessen Sprachausgabe die Nachricht spricht. Ohne Angabe der bevorzugte."
         }
       }
     }

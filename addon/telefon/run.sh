@@ -188,7 +188,10 @@ bindaddr = $BIND
 [chatassistant]
 secret = $SECRET
 read = $AMI_READ
-write = call,system
+; originate: chatassistant.phone_call. Asterisk cannot limit it to a context;
+; the integration only originates into ca-call, and only this user with its
+; random secret may send it. call and system were needed before.
+write = call,system,originate
 CONF
 if [ "$ASSIST" = true ]; then
   # Asterisk 20.11 AudioSocket only relays voice. Forward non-DTMF events
@@ -464,6 +467,21 @@ exten => _[0-9+*#].,1,Set(REQ_LINE=${PJSIP_HEADER(read,X-CA-Line)})
  same => n,ExecIf($["${REQ_LINE}" = "line1" || "${REQ_LINE}" = "fritzbox" || "${REQ_LINE}" = "siptrunk"]?Set(DIAL_TRUNK=__TRUNK1_TARGET__))
  same => n,UserEvent(CAOutgoing,Number: ${EXTEN},Line: ${DIAL_TRUNK})
  same => n,Dial(PJSIP/${EXTEN}@${DIAL_TRUNK},120)
+ same => n,Hangup()
+
+; Automated calls (chatassistant.phone_call): Asterisk dials, and once the
+; callee answers, the integration speaks over AudioSocket. AudioSocket always
+; ends with a hangup (app_audiosocket.c returns -1), so nothing runs after it.
+[ca-call]
+exten => up,1,Set(TIMEOUT(absolute)=300)
+ same => n,UserEvent(CACall)
+ same => n,Set(TRIES=0)
+ same => n(wait),Wait(0.1)
+ same => n,GotoIf($["${CA_MEDIA}" != ""]?ready)
+ same => n,Set(TRIES=$[${TRIES} + 1])
+ same => n,GotoIf($[${TRIES} < 100]?wait)
+ same => n,Hangup()
+ same => n(ready),AudioSocket(${CA_MEDIA})
  same => n,Hangup()
 CONF
 

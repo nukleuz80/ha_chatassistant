@@ -39,6 +39,7 @@ from .door_dialog import REPLIES
 from .door_flow import default_flow
 from .messenger.base import MessengerError
 from .models import StationInfo
+from .phone_call import MESSAGE_MAX, REPEAT_MAX
 from .privacy import redact_sensitive_text
 from .push import ACTION_EVENT
 from .quiet import DURATION_ALWAYS, DURATIONS
@@ -61,6 +62,7 @@ SERVICE_TRANSCRIBE = "transcribe"
 SERVICE_READ_UNREAD = "read_unread"
 SERVICE_TEST_DOORBELL = "test_doorbell"
 SERVICE_ANNOUNCE = "announce_with_replies"
+SERVICE_PHONE_CALL = "phone_call"
 EVENT_PROGRESS = "chatassistant_announcement_progress"
 
 ANNOUNCE_SCHEMA = vol.Schema(
@@ -87,6 +89,20 @@ ANNOUNCE_SCHEMA = vol.Schema(
         vol.Optional("timeout", default=30): vol.All(
             vol.Coerce(int), vol.Range(min=1, max=300)
         ),
+    }
+)
+
+PHONE_CALL_SCHEMA = vol.Schema(
+    {
+        vol.Optional("number"): vol.All(str, vol.Length(max=40)),
+        vol.Optional("name"): vol.All(str, vol.Length(max=80)),
+        vol.Optional("line"): vol.All(str, vol.Length(max=40)),
+        vol.Optional("station_id"): vol.All(str, vol.Length(max=80)),
+        vol.Optional("message"): vol.All(str, vol.Length(max=MESSAGE_MAX)),
+        vol.Optional("repeat", default=1): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=REPEAT_MAX)
+        ),
+        vol.Optional("pipeline"): vol.All(str, vol.Length(max=80)),
     }
 )
 
@@ -331,6 +347,26 @@ def async_setup_services(hass: HomeAssistant) -> None:
         SERVICE_ANNOUNCE,
         handle_announcement,
         ANNOUNCE_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+
+    async def handle_phone_call(call: ServiceCall) -> ServiceResponse:
+        """Ring a landline number from an automation (admins only, it costs money)."""
+        manager = _manager(hass)
+        # Both areas: a call is a landline call. Admins are never restricted,
+        # so this only guards a future non-admin path.
+        for area in (CALLS, PHONE):
+            manager.access.require(call.context.user_id, area)
+        caller = manager.phone.caller
+        request = caller.prepare(call.data)
+        return await caller.async_call(request, wait=call.return_response)
+
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_PHONE_CALL,
+        handle_phone_call,
+        PHONE_CALL_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
     )
 

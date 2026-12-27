@@ -460,3 +460,36 @@ announce_with_replies:
           step: 1
           unit_of_measurement: s
           mode: box
+
+phone_call:
+  fields:
+    number:
+      example: "0301234567"
+      selector:
+        text:
+          type: tel
+    name:
+      selector:
+        text:
+    line:
+      example: "line1"
+      selector:
+        text:
+    station_id:
+      selector:
+        text:
+    message:
+      selector:
+        text:
+          multiline: true
+    repeat:
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 5
+          step: 1
+          mode: box
+    pipeline:
+      selector:
+        assist_pipeline:

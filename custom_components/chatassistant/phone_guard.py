@@ -82,6 +82,29 @@ def get_pipeline(hass: HomeAssistant, pipeline_id: str) -> Pipeline | None:
     return pipeline
 
 
+async def telephone_audio(hass: HomeAssistant, data: bytes) -> bytes:
+    """Any audio format to 8 kHz mono."""
+    process = await asyncio.create_subprocess_exec(
+        _ffmpeg_binary(hass),
+        *("-v", "error", "-i", "pipe:0", "-ac", "1", "-ar", "8000"),
+        *("-f", "s16le", "pipe:1"),
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    try:
+        async with asyncio.timeout(15):
+            pcm, _ = await process.communicate(data)
+    finally:
+        if process.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                process.kill()
+            await process.wait()
+    if process.returncode or not pcm:
+        raise ValueError
+    return pcm
+
+
 @lru_cache
 def tone() -> bytes:
     """The short sound after which the caller speaks."""
@@ -519,22 +542,4 @@ class PhoneGuard:
 
     async def _telephone(self, data: bytes) -> bytes:
         """Any audio format to 8 kHz mono."""
-        process = await asyncio.create_subprocess_exec(
-            _ffmpeg_binary(self._hass),
-            *("-v", "error", "-i", "pipe:0", "-ac", "1", "-ar", "8000"),
-            *("-f", "s16le", "pipe:1"),
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-        try:
-            async with asyncio.timeout(15):
-                pcm, _ = await process.communicate(data)
-        finally:
-            if process.returncode is None:
-                with contextlib.suppress(ProcessLookupError):
-                    process.kill()
-                await process.wait()
-        if process.returncode or not pcm:
-            raise ValueError
-        return pcm
+        return await telephone_audio(self._hass, data)

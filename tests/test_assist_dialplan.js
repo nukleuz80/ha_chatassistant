@@ -65,3 +65,18 @@ test('The doorman is asked only when switched on and takes only unanswered calls
   // Refused or no reply: rings on, and only then answer
   assert.match(take, /"\$\{CA_MEDIA\}" = "-"\]\?from-fritz,ring,plain\)[\s\S]*TIMEOUT\(absolute\)=150[\s\S]*Answer\(\)[\s\S]*AudioSocket\(/);
 });
+
+test('Automated calls speak, then always end: nothing runs after AudioSocket', () => {
+  for (const options of [{}, {assist_enabled: true, assist_password: 'b'.repeat(24)}]) {
+    const [plan] = render(options);
+    const call = plan.split('[ca-call]')[1].split('\n\n')[0];
+    assert.match(call, /^exten => up,1,Set\(TIMEOUT\(absolute\)=300\)/m);
+    assert.match(call, /UserEvent\(CACall\)[\s\S]*GotoIf\(\$\[\$\{TRIES\} < 100\]\?wait\)\n same => n,Hangup\(\)/);
+    assert.match(call, /n\(ready\),AudioSocket\(\$\{CA_MEDIA\}\)\n same => n,Hangup\(\)\n?$/);
+    assert.doesNotMatch(call, /Read\(|CA_KEY/);
+    // Nothing here dials on or reaches another context
+    assert.doesNotMatch(call, /Dial\(|Goto\(|PJSIP_HEADER/);
+  }
+  const script = fs.readFileSync(path.join(__dirname, '../addon/telefon/run.sh'), 'utf8');
+  assert.match(script, /\nwrite = call,system,originate\n/);
+});

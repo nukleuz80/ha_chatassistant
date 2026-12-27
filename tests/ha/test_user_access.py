@@ -7,6 +7,7 @@ from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, MockUser
@@ -374,6 +375,7 @@ SERVICES: dict[str, tuple[str, dict[str, Any]]] = {
     "door_flow_set": (ADMIN, {"profile_id": "x", "flow": {}}),
     "door_talkback_test": (ADMIN, {"text": "x"}),
     "generate_summary": ("calls, phone or history", {"text": "x", "caller": "y"}),
+    "phone_call": (ADMIN, {"number": "0301234567", "message": "x"}),
     "read_unread": (ADMIN, {"target": "media_player.x"}),
     "search_transcripts": ("history", {"query": "x"}),
     "send_broadcast_message": (ADMIN, {"message": "x"}),
@@ -407,6 +409,25 @@ async def test_every_service_refuses_a_user_without_areas(
         else:
             expected = "own_station_only" if needs == OWN else "area_not_allowed"
             assert refused.value.translation_key == expected, service
+
+
+@pytest.mark.parametrize("areas", [set(), {"calls"}, {"phone"}])
+async def test_phone_call_needs_calls_and_landline(
+    hass: HomeAssistant, entry: MockConfigEntry, hass_admin_user: MockUser,
+    areas: set[str],
+) -> None:
+    """Defence in depth: even an admin with areas would need both."""
+    manager = hass.data[DOMAIN]["session_manager"]
+    manager.access._areas[hass_admin_user.id] = areas
+    dial = AsyncMock()
+    manager.phone.caller.async_call = dial
+    with pytest.raises(HomeAssistantError) as refused:
+        await hass.services.async_call(
+            DOMAIN, "phone_call", {"number": "0301234567", "message": "x"},
+            blocking=True, context=Context(user_id=hass_admin_user.id),
+        )
+    assert refused.value.translation_key == "area_not_allowed"
+    dial.assert_not_awaited()
 
 
 async def test_services_only_for_own_stations(
