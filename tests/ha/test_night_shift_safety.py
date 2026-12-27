@@ -1,0 +1,381 @@
+"""The night shift never leaves an alarm without anybody waking up."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import timedelta
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import patch
+
+import pytest
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from test_babyphone import command
+from test_night_shift import (
+    DAD,
+    GRACE_S,
+    MOM,
+    STORE_KEY,
+    Shift,
+    _dad_on_duty,
+    _home,
+    go,
+    shift,
+    stored,
+    tick,
+)
+
+from custom_components.chatassistant import babyphone, night_shift
+from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+
+
+@pytest.fixture
+async def home(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Shift:
+    return await _home(hass, hass_ws_client, hass_admin_user, monkeypatch)
+
+
+async def _down(*_args: Any) -> None:
+    raise HomeAssistantError("test")
+
+
+async def test_only_recipients_confirm(
+    home: Shift, hass_read_only_user: Any, hass_read_only_access_token: str
+) -> None:
+    """An account in the area but not among the recipients cannot confirm."""
+    await _dad_on_duty(home)
+    await home.manager.access.async_update({hass_read_only_user.id: ["babyphone"]})
+    await home.cry()
+    [alarm] = (await shift(home, "status"))["alarms"]
+    client = await home.client(access_token=hass_read_only_access_token)
+    for action, extra in (
+        ("status", {}),
+        ("go", {"source": alarm["source"], "alarm": alarm["id"]}),
+    ):
+        await client.send_json_auto_id(
+            {"type": "chatassistant/night_shift", "action": action, **extra}
+        )
+        result = (await client.receive_json())["result"]
+        assert result["waiting"] == 0 and result["alarms"] == []
+        assert not result.get("confirmed")
+    assert home.monitors.night.waiting("cam")
+    await tick(home, GRACE_S + 5)
+    assert MOM in home.got()
+
+
+async def test_confirming_clears_only_that_alarm(home: Shift) -> None:
+    from test_babyphone_server import HIT, REGISTER, UP, Card, send
+
+    await _dad_on_duty(home)
+    app = Card(await home.client(), "")
+    assert await send(app, {**REGISTER, "phones": [DAD, MOM]})
+    assert await send(app, UP)
+    await home.cry()
+    assert await send(app, HIT)
+    assert (await shift(home, "status"))["waiting"] == 2
+    assert (await go(home))["waiting"] == 1
+    await tick(home, GRACE_S + 5)
+    assert MOM in home.got()
+    await app.ws.close()
+
+
+async def test_alarm_kept_when_every_route_fails(home: Shift) -> None:
+    await _dad_on_duty(home)
+    home.manager.unregister_station("viewer")
+    home.refuse.update([MOM, DAD, "send_message"])
+    with patch.object(babyphone, "async_announce", _down):
+        await home.cry()
+    assert not home.calls and home.monitors.night.waiting("cam")
+    home.refuse.clear()
+    await tick(home, 30)
+    assert MOM in home.got() and not home.monitors.night.waiting("cam")
+
+
+async def test_failed_duty_push_escalates_and_stays(home: Shift) -> None:
+    """While the fallback is on its way, the alarm still waits."""
+    await _dad_on_duty(home)
+    home.refuse.add(DAD)
+    home.slow.add(MOM)
+    session = home.monitors.sessions["cam"]
+    task = home.hass.async_create_task(
+        home.monitors.alert("cam", session, "yamnet", "baby")
+    )
+    await asyncio.wait_for(home.waiting_push.wait(), 3)
+    assert home.monitors.night.waiting("cam")
+    home.gate.set()
+    await task
+    await home.hass.async_block_till_done()
+    assert MOM in home.got() and not home.monitors.night.waiting("cam")
+
+
+async def test_deadline_during_unload(home: Shift) -> None:
+    """The monitor is gone already, the alarm is not."""
+    await shift(home, "start")
+    await home.cry()
+    monitors = home.monitors
+    stopped, done = asyncio.Event(), asyncio.Event()
+
+    async def slow() -> None:
+        stopped.set()
+        await done.wait()
+
+    with patch.object(monitors, "stop_music", slow):
+        unload = asyncio.create_task(
+            home.hass.config_entries.async_unload(home.entry.entry_id)
+        )
+        await asyncio.wait_for(stopped.wait(), 2)
+        home.now += timedelta(seconds=GRACE_S + 5)
+        async_fire_time_changed(home.hass, home.now)
+        for _ in range(10):
+            await asyncio.sleep(0)
+        done.set()
+        assert await unload
+    assert monitors.night.waiting("cam")
+    assert await home.hass.config_entries.async_setup(home.entry.entry_id)
+    await tick(home, 1)
+    assert DAD in home.got(alarms=True)
+
+
+async def test_recovery_read_error_then_later_read(
+    home: Shift, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _dad_on_duty(home)
+    await home.cry()
+    await tick(home, GRACE_S - 5)
+    monitors = home.monitors
+    load = monitors.recovery.async_load
+
+    async def fail() -> None:
+        raise OSError("test")
+
+    monkeypatch.setattr(monitors.recovery, "async_load", fail)
+    assert await home.hass.config_entries.async_reload(home.entry.entry_id)
+    await home.hass.async_block_till_done()
+    await tick(home, 10)
+    assert monitors.night.waiting("cam")
+    monkeypatch.setattr(monitors.recovery, "async_load", load)
+    await monitors._read_again()
+    assert monitors._current("cam")
+    for pause in night_shift.RETRY_S[:2]:
+        await tick(home, pause + 10)
+    assert MOM in home.got(alarms=True)
+    assert not monitors.night.waiting("cam")
+
+
+async def test_nothing_sent_before_home_assistant_started(
+    home: Shift, hass_storage: dict[str, Any]
+) -> None:
+    await shift(home, "start")
+    await home.cry()
+    home.manager.unregister_station("viewer")
+    home.refuse.update([MOM, DAD, "send_message"])
+    with patch.object(babyphone, "async_announce", _down):
+        await home.restart()
+        await tick(home, GRACE_S + 5)
+        assert home.hass.state is CoreState.starting
+        assert home.monitors.night.waiting("cam") and not home.echoes
+    home.refuse.clear()
+    await home.started()
+    await tick(home, 1)
+    assert DAD in home.got(alarms=True) and not stored(hass_storage)
+
+
+async def test_interrupted_load_reads_again(
+    home: Shift, hass_storage: dict[str, Any]
+) -> None:
+    await shift(home, "start")
+    await home.cry()
+    hass = home.hass
+    assert await hass.config_entries.async_unload(home.entry.entry_id)
+    manager = hass.data["chatassistant"]["session_manager"]
+    manager.babyphones = monitors = babyphone.Babyphones(manager)
+    entered = asyncio.Event()
+
+    async def hanging() -> None:
+        entered.set()
+        await asyncio.Event().wait()
+
+    with patch.object(monitors.night._store, "async_load", hanging):
+        assert await hass.config_entries.async_setup(home.entry.entry_id)
+        await asyncio.wait_for(entered.wait(), 2)
+        assert await hass.config_entries.async_unload(home.entry.entry_id)
+    assert stored(hass_storage)
+    assert await hass.config_entries.async_setup(home.entry.entry_id)
+    await tick(home, GRACE_S + 5)
+    assert not monitors.night.lost
+    assert DAD in home.got(alarms=True) and not stored(hass_storage)
+
+
+async def test_read_failure_keeps_the_saved_alarm(
+    home: Shift, hass_storage: dict[str, Any]
+) -> None:
+    await shift(home, "start")
+    await home.cry()
+    hass = home.hass
+    assert await hass.config_entries.async_unload(home.entry.entry_id)
+    manager = hass.data["chatassistant"]["session_manager"]
+    manager.babyphones = monitors = babyphone.Babyphones(manager)
+    with patch.object(monitors.night._store, "async_load", side_effect=OSError("test")):
+        assert await hass.config_entries.async_setup(home.entry.entry_id)
+        await hass.async_block_till_done()
+        # A new shift while unread does not overwrite the saved alarm
+        monitors.night.start("dad-user")
+        await tick(home, 15)
+        assert stored(hass_storage)
+    await tick(home, night_shift.LOAD_RETRY_S + 5)
+    await tick(home, GRACE_S)
+    assert DAD in home.got(alarms=True) and not stored(hass_storage)
+
+
+async def test_restarted_station_keeps_its_recipients(home: Shift) -> None:
+    """An old alarm goes to the people of its own session."""
+    await shift(home, "start")
+    await home.cry()
+    assert await command(home.cam, "stop", token=home.token)
+    home.hass.services.async_register("notify", "mobile_app_other", home.phone)
+    await home.hass.services.async_call(
+        "chatassistant",
+        "babyphone",
+        {
+            "station_id": "cam",
+            "active": True,
+            "phones": ["mobile_app_other"],
+            "detect": ["dog"],
+        },
+        blocking=True,
+    )
+    session = home.monitors.sessions["cam"]
+    assert session.token != home.token
+    assert await command(home.cam, "ready", token=session.token)
+    await tick(home, GRACE_S + 5)
+    assert DAD in home.got(alarms=True)
+    assert "mobile_app_other" not in home.got()
+
+
+async def test_stronger_alarm_wins(home: Shift) -> None:
+    night = home.monitors.night
+    night.start("someone")
+    first = night.hold("cam", "b", "frigate", {"someone"})
+    assert night.hold("cam", "b", "yamnet", {"other"}) == first
+    assert night.hold("cam", "b", "frigate", {"someone"}) == first
+    entry = night._pending[first]
+    assert entry["trigger"] == "yamnet" and set(entry["users"]) == {
+        "someone",
+        "other",
+    }
+    night.end("someone", admin=True)
+
+
+async def test_automatic_resume_does_not_extend(home: Shift) -> None:
+    await shift(home, "start")
+    await home.cry()
+    assert await command(home.viewer, "resume", source="cam", token=home.token)
+    await tick(home, GRACE_S + 5)
+    assert DAD in home.got()
+
+
+async def test_new_alarm_during_escalation_waits_itself(home: Shift) -> None:
+    await _dad_on_duty(home)
+    await home.cry()
+    home.slow.add(MOM)
+    home.now += timedelta(seconds=GRACE_S + 5)
+    async_fire_time_changed(home.hass, home.now)
+    await asyncio.wait_for(home.waiting_push.wait(), 3)
+    session = home.monitors.sessions["cam"]
+    session.cooldowns.clear()
+    await home.monitors.alert("cam", session, "yamnet", "baby")
+    home.gate.set()
+    await home.hass.async_block_till_done()
+    assert home.monitors.night.waiting("cam")
+    home.slow.clear()
+    await tick(home, GRACE_S + 5)
+    assert home.got(alarms=True).count(MOM) == 2
+    assert not home.monitors.night.waiting("cam")
+
+
+async def test_ending_during_escalation_sends_once(home: Shift) -> None:
+    await _dad_on_duty(home)
+    await home.cry()
+    home.slow.add(MOM)
+    home.now += timedelta(seconds=GRACE_S + 5)
+    async_fire_time_changed(home.hass, home.now)
+    await asyncio.wait_for(home.waiting_push.wait(), 2)
+    assert home.monitors.night.end("dad-user", admin=False)
+    home.gate.set()
+    await home.hass.async_block_till_done()
+    assert home.got().count(MOM) == 1 and len(home.echoes) == 1
+
+
+async def test_unload_waits_for_escalation(home: Shift) -> None:
+    await shift(home, "start")
+    await home.cry()
+    home.slow.add(DAD)
+    home.now += timedelta(seconds=GRACE_S + 5)
+    async_fire_time_changed(home.hass, home.now)
+    await asyncio.wait_for(home.waiting_push.wait(), 2)
+    monitors = home.monitors
+    home.hass.loop.call_later(0.2, home.gate.set)
+    assert await home.hass.config_entries.async_unload(home.entry.entry_id)
+    assert home.got(alarms=True).count(DAD) == 1
+    assert not monitors.night.waiting("cam")
+    assert await home.hass.config_entries.async_setup(home.entry.entry_id)
+    await tick(home, GRACE_S + 5)
+    assert home.got(alarms=True).count(DAD) == 1
+
+
+async def test_shared_phone_name_is_not_the_duty_phone(home: Shift) -> None:
+    from custom_components.chatassistant.push import phone_targets
+
+    await _dad_on_duty(home)
+    entries = [
+        SimpleNamespace(data={"device_name": "mom", "user_id": user})
+        for user in (home.mom, "dad-user")
+    ]
+    original = home.hass.config_entries.async_entries
+
+    def entries_of(domain: str | None = None, *args: Any, **kwargs: Any) -> Any:
+        return entries if domain == "mobile_app" else original(domain, *args, **kwargs)
+
+    with (
+        patch.object(home.hass.config_entries, "async_entries", entries_of),
+        patch.object(babyphone, "phone_targets", phone_targets),
+    ):
+        await home.cry()
+    assert MOM in home.got() and not home.monitors.night.waiting("cam")
+
+
+async def test_detached_server_session_escalates(
+    home: Shift, hass_admin_user: Any
+) -> None:
+    from test_babyphone_server import HIT, REGISTER, SOURCE, UP, Card, send
+
+    await _dad_on_duty(home)
+    hass_admin_user.name = "Viewer Example"
+    app = Card(await home.client(), "")
+    assert await send(
+        app, {**REGISTER, "targets": [{"name": "Viewer Example"}], "phones": [DAD]}
+    )
+    assert await send(app, UP)
+    assert await send(app, HIT)
+    assert (await home.alerts())[-1]["held"]
+    await app.ws.close()
+    await home.hass.async_block_till_done()
+    assert SOURCE in home.monitors._detached
+    await tick(home, GRACE_S + 5)
+    assert len(await home.alerts()) == 2
+    assert not home.monitors.night.waiting(SOURCE)
+
+
+async def test_storage_is_keyed_by_alarm(
+    home: Shift, hass_storage: dict[str, Any]
+) -> None:
+    await shift(home, "start")
+    await home.cry()
+    await tick(home, 1)
+    [alarm] = hass_storage[STORE_KEY]["data"]["pending"]
+    assert len(alarm) == 32

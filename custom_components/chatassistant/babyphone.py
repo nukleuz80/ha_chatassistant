@@ -829,6 +829,8 @@ class Babyphones:
         self._choices_lost = False
         # Off until a parent takes the shift: then alarms go to them first.
         self.night = NightShift(manager.hass, self._escalate)
+        # Stopped with an alarm still waiting: its escalation still finds it.
+        self._parting: dict[str, Monitor] = {}
         self._at_started: Callable[[], None] | None = None
         # Given up, but the same tab and account may still continue them.
         self._lapsed: dict[str, Monitor] = {}
@@ -2524,6 +2526,13 @@ class Babyphones:
                     token=session.token,
                     failed=expired or failed,
                 )
+            if (
+                not unloading
+                and self._current(source) is not session
+                and self.night.bound(bind := self._bind(session))
+            ):
+                # The deadline goes on: nobody confirmed this alarm yet
+                self._parting[bind] = session
             if not self.sessions and self.noise:
                 self.noise.cancel()
                 self.noise = None
@@ -2695,8 +2704,10 @@ class Babyphones:
             session.late.discard(sender)
             viewer = session.viewers[sender] = Viewer(owner)
             self.checkpoint()
-        # Looking is not going: the deadline grows once, never for good
-        self.night.viewed(owner, source)
+        # Looking is not going: the deadline grows once, never for good,
+        # and an automatic reconnect does not count
+        if msg["action"] == "watch":
+            self.night.viewed(owner, source, self._bind(session))
         # A new connection always starts silent.
         self._end_talk(session, source, sender)
         viewer.sleeping = viewer.voice = False
@@ -3139,9 +3150,15 @@ class Babyphones:
             opts.get(k) for k in ("phones", "echo", "watch")
         )
         duty = self.night.on_duty() if profile == "baby" and pushing else None
+        night_id = None
         if duty is not None:
             # Before the first await: "go" counts from the first moment
-            self.night.hold(source, trigger)
+            night_id = self.night.hold(
+                source,
+                self._bind(session),
+                trigger,
+                self._alarm_users(session, recipients, opts),
+            )
         held = {key for key in recipients if duty and self._held(key, duty)}
         for key in recipients:
             self.send(
@@ -3155,6 +3172,7 @@ class Babyphones:
                 trigger=trigger,
                 live=session.ready,
                 held=key in held,
+                **({"night_id": night_id} if night_id else {}),
             )
         if not pushing:
             return
@@ -3175,15 +3193,14 @@ class Babyphones:
             if alert_id
             else []
         )
-        if duty is not None:
+        if night_id is not None and duty is not None:
             # The parent on duty first; the phone did not take it: everybody
-            if await self._deliver(
+            # at once, kept and tried again until a provider takes it
+            if not await self._deliver(
                 source, session, recipients, opts, message, data, actions, only=duty
-            ) or not self.night.waiting(source):
-                return
-            # Loud first, then nothing waits: the cards never go blank
-            self._wake(source, session, held, trigger)
-            self.night.drop(source)
+            ):
+                self.night.now(night_id)
+            return
         await self._deliver(source, session, recipients, opts, message, data, actions)
 
     def _held(self, key: str, duty: str) -> bool:
@@ -3201,8 +3218,32 @@ class Babyphones:
             sum(state.attributes.get("user_id") == user for state in people) == 1
         )
 
+    @staticmethod
+    def _bind(session: Monitor) -> str:
+        """Ties a held alarm to this session, across a restart, without its token."""
+        return sha256(session.token.encode()).hexdigest()[:32]
+
+    def _alarm_users(
+        self, session: Monitor, recipients: set[str], opts: dict[str, Any]
+    ) -> set[str]:
+        """The accounts an alarm goes to: only they may confirm it."""
+        phones = set(opts.get("phones", []))
+        users = session.users | {session.owners.get(key, "") for key in recipients}
+        users |= {
+            target.user_id
+            for target in phone_targets(self.manager.hass)
+            if target.service in phones and target.user_id
+        }
+        users.discard("")
+        return users
+
     def _wake(
-        self, source: str, session: Monitor, keys: set[str], trigger: str
+        self,
+        source: str,
+        session: Monitor,
+        keys: set[str],
+        trigger: str,
+        night_id: str | None = None,
     ) -> None:
         """The silent alarm on these cards becomes loud."""
         for key in keys:
@@ -3218,6 +3259,7 @@ class Babyphones:
                 live=session.ready,
                 held=False,
                 escalated=True,
+                **({"night_id": night_id} if night_id else {}),
             )
 
     async def _compose(
@@ -3254,18 +3296,33 @@ class Babyphones:
             data.update(url=link, clickAction=link)
         return message, data
 
-    async def _escalate(self, source: str, trigger: str) -> bool:
-        """Nobody confirmed the alarm in time: it goes to everybody, loud."""
-        if (session := self._current(source)) is None:
+    async def _escalate(
+        self, night_id: str, source: str, bind: str, trigger: str
+    ) -> bool:
+        """Nobody confirmed the alarm in time: it goes to everybody, loud.
+
+        Only the session the alarm came from, never a later one of the same
+        sender. False keeps the alarm: it is tried again.
+        """
+        self._parting = {
+            key: session
+            for key, session in self._parting.items()
+            if self.night.bound(key)
+        }
+        session = self._current(source)
+        if session is None or self._bind(session) != bind:
+            session = self._parting.get(bind)
+        if session is None:
             _LOGGER.warning("Night shift alarm without its monitor")
             return False
         opts = session.settings("baby")
+        # A sender of the app resolves its receivers by account, also while away
         recipients = (
             self._targets(session)
-            if session.server
+            if session.server_owner
             else session.targets.intersection(opts["targets"])
         )
-        self._wake(source, session, recipients, trigger)
+        self._wake(source, session, recipients, trigger, night_id)
         message, data = await self._compose(source, session, "baby", trigger)
         return await self._deliver(source, session, recipients, opts, message, data)
 
@@ -3287,11 +3344,12 @@ class Babyphones:
         hass = self.manager.hass
         phones = set(opts.get("phones", []))
         if only is not None:
-            phones = {
-                target.service
-                for target in phone_targets(hass)
-                if target.service in phones and target.user_id == only
-            }
+            # A service name shared by phones of several accounts is no
+            # phone of the one on duty: in doubt everybody
+            accounts: dict[str, set[str | None]] = {}
+            for target in phone_targets(hass):
+                accounts.setdefault(target.service, set()).add(target.user_id)
+            phones = {phone for phone in phones if accounts.get(phone) == {only}}
 
         async def send(domain: str, service: str, **payload: Any) -> bool:
             try:

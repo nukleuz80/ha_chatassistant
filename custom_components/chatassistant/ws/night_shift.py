@@ -21,6 +21,9 @@ from .common import _get_manager
     {
         vol.Required("type"): "chatassistant/night_shift",
         vol.Required("action"): vol.In(["status", "start", "end", "go"]),
+        # "go" confirms exactly this alarm; without both nothing is confirmed
+        vol.Optional("source"): vol.All(str, vol.Length(min=1, max=255)),
+        vol.Optional("alarm"): vol.Match(r"^[0-9a-f]{32}$"),
     }
 )
 @ws_decorators.async_response
@@ -36,9 +39,10 @@ async def ws_night_shift(
         night.start(user.id)
     elif action == "end" and not night.end(user.id, user.is_admin):
         raise Unauthorized
-    elif action == "go":
-        night.acknowledge(user.id)
-    connection.send_result(msg["id"], night.status(user.id))
+    confirmed = False
+    if action == "go" and "source" in msg and "alarm" in msg:
+        confirmed = night.acknowledge(user.id, msg["source"], msg["alarm"])
+    connection.send_result(msg["id"], {**night.status(user.id), "confirmed": confirmed})
 
 
 COMMANDS = (ws_night_shift,)
