@@ -2260,7 +2260,7 @@ function viewerFixture(audioSession) {
       removeItem: key => values.delete(key),
     },
     Option: class { constructor(text, value) { Object.assign(this, { text, value }); } },
-    setTimeout() {},
+    setTimeout: extra.setTimeout ?? (() => {}),
   });
   const create = (station = 'parent', id = 'owner') => {
     const monitor = new CaBabyphone({
@@ -2536,6 +2536,28 @@ test('two tabs of one station send a kept stop only once', async () => {
   values.set(key, JSON.stringify({ token: 'next', at: Date.now(), tab: 'gone', until: Date.now() - 1 }));
   await tabs[1].reconnect();
   assert.equal(commands.filter(c => c.action === 'stop').length, 2);
+});
+
+test('a page reloaded right after Stop sends it once the claim of the old page ran out', async () => {
+  const timers = [];
+  const { values, commands, create } = viewerFixture(undefined, { setTimeout: (run, ms) => timers.push({ run, ms }) });
+  const stops = () => commands.filter(c => c.action === 'stop');
+  const key = 'chatassistant_babyphone_cam_stop_owner';
+  const left = create('cam');
+  // The page closes before the server or the connection answers.
+  left.send = () => new Promise(() => {});
+  void left.stopSender('old');
+  assert.equal(values.has(key), true);
+  const reloaded = create('cam');
+  await reloaded.reconnect();
+  assert.deepEqual(stops(), []);
+  const retry = timers.at(-1);
+  assert.ok(retry.ms > 14000 && retry.ms <= 15100);
+  values.set(key, JSON.stringify({ ...JSON.parse(values.get(key)), until: Date.now() - 1 }));
+  retry.run();
+  await new Promise(setImmediate);
+  assert.deepEqual(stops(), [{ action: 'stop', token: 'old' }]);
+  assert.equal(values.has(key), false);
 });
 
 test('a newer stop is kept when an older one is answered', async () => {
