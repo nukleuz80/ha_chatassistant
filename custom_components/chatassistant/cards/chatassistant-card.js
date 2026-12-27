@@ -2084,6 +2084,8 @@ class AudioSynthesizer {
     this._ringToken = 0;
     this._toneCache = new Map();
     this.loadTone = null;
+    this._ringsUntil = 0;
+    this._disposed = new AbortController();
   }
 
   _getAudioContext() {
@@ -2097,7 +2099,7 @@ class AudioSynthesizer {
     return this._audioCtx;
   }
 
-  armUnlock() {
+  armUnlock(first = true) {
     if (!window.AudioContext && !window.webkitAudioContext) return;
     const listeners = new AbortController();
     this._unlockListeners = listeners;
@@ -2112,14 +2114,27 @@ class AudioSynthesizer {
       if (event.isTrusted && navigator.userActivation?.isActive !== false) unlock();
     };
     const options = { capture: true, passive: true, signal: listeners.signal };
+    // Another page inside Home Assistant is about to open the microphone.
+    if (first) window.addEventListener('chatassistant-release-audio', () => this.release(), { signal: this._disposed.signal });
     window.addEventListener('pointerdown', onGesture, options);
     // Touch enables user activation on release.
     window.addEventListener('pointerup', onGesture, options);
     window.addEventListener('keydown', onGesture, options);
-    if (navigator.userActivation?.isActive) unlock();
+    if (first && navigator.userActivation?.isActive) unlock();
+  }
+
+  // The clock keeps running after the first tap, also in silence. On an iPhone
+  // that can keep the microphone from a page in a frame. A tone resumes it, and
+  // so does the next tap in case the browser wants one again.
+  release() {
+    if (this._audioCtx?.state !== 'running' || this._resumeRing || performance.now() < this._ringsUntil) return;
+    this._audioCtx.suspend().catch(() => {});
+    this._unlockListeners?.abort();
+    this.armUnlock(false);
   }
 
   dispose() {
+    this._disposed.abort();
     this._unlockListeners?.abort();
     this.stop();
     if (this._audioCtx && this._audioCtx.state !== 'closed') this._audioCtx.close().catch(() => {});
@@ -2143,6 +2158,7 @@ class AudioSynthesizer {
       return;
     }
     const token = ++this._ringToken;
+    this._ringsUntil = once ? performance.now() + 7000 : Infinity;
     if (String(tone).startsWith('custom:')) {
       this._playCustom(ctx, tone.slice(7), token, once).catch((err) => {
         console.warn('[ChatAssistant] Eigener Klingelton nicht abspielbar:', err);
@@ -2211,6 +2227,7 @@ class AudioSynthesizer {
 
   stop() {
     this._ringToken++;
+    this._ringsUntil = 0;
     if (this._resumeRing) {
       this._audioCtx.removeEventListener('statechange', this._resumeRing);
       this._resumeRing = null;
