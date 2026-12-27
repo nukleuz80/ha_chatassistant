@@ -12110,6 +12110,17 @@ class CaBabyScreensaver {
   }
 }
 
+// How loud the voice of this parent device is in a room, never fully silent.
+const CA_VOICE_MIN = 10, CA_VOICE_LEVEL = 70;
+function caVoiceLevel(source, value) {
+  const key = 'chatassistant_babyphone_voice_' + source;
+  try {
+    if (value) localStorage.setItem(key, value);
+    const saved = Number(localStorage.getItem(key));
+    return saved >= CA_VOICE_MIN && saved <= 100 ? saved : CA_VOICE_LEVEL;
+  } catch { return value || CA_VOICE_LEVEL; }
+}
+
 function caBabyRemoteHtml() {
   const button = (attributes, icon, label) => `<button type="button" ${attributes} aria-label="${label}" title="${label}">
     <ha-icon icon="mdi:${icon}" aria-hidden="true"></ha-icon></button>`;
@@ -12976,12 +12987,12 @@ class CaBabyphone {
       .baby-remote .bar {display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;align-items:center;gap:8px}
       .baby-remote [data-title] {font-weight:500;line-height:1.25;overflow:hidden;overflow-wrap:anywhere;
         display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-      .baby-remote small,.baby-remote p {display:block;margin:0;color:var(--secondary-text-color);font-size:var(--ca-fs-sm)}
+      .baby-remote small,.baby-remote p,.baby-talk small {display:block;margin:0;color:var(--secondary-text-color);font-size:var(--ca-fs-sm)}
       .baby-remote [data-error]:not(:empty) {color:var(--error-color);margin-top:6px}
       .baby-remote [data-details] {border-top:1px solid var(--divider-color);margin-top:8px;padding-top:4px}
-      .baby-remote .vol {display:grid;grid-template-columns:24px minmax(0,1fr) 3.4em;align-items:center;gap:8px}
-      .baby-remote input {width:100%;min-height:44px;margin:0;accent-color:var(--primary-color)}
-      .baby-remote output {text-align:end;font-size:var(--ca-fs-sm);font-variant-numeric:tabular-nums}
+      :is(.baby-remote,.baby-talk) .vol {display:grid;grid-template-columns:24px minmax(0,1fr) 3.4em;align-items:center;gap:8px}
+      :is(.baby-remote,.baby-talk) input {width:100%;min-height:44px;margin:0;accent-color:var(--primary-color)}
+      :is(.baby-remote,.baby-talk) output {text-align:end;font-size:var(--ca-fs-sm);font-variant-numeric:tabular-nums}
       .baby-remote .limits {display:flex;justify-content:space-between;margin:-8px 3.9em 8px 32px}
       .baby-remote .chips {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:4px 0 10px}
       .baby-remote .chips button {border:1px solid var(--divider-color);font-size:var(--ca-fs-sm)}
@@ -13056,6 +13067,7 @@ class CaBabyphone {
       .baby-hearing progress::-moz-progress-bar {background:var(--ca-green);border-radius:var(--ca-r-full)}
       .baby-talk .doorbell-btn {width:100%;min-height:64px;display:flex;align-items:center;justify-content:center;gap:10px;
         touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+      .baby-talk small {margin-top:10px}
       .baby-talk .doorbell-btn > * {pointer-events:none}
       .baby-talk [data-state=on] {background:var(--ca-primary-fill);color:var(--ca-on-accent);border-color:transparent}
       .baby-chips {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0;font-size:var(--ca-fs-sm)}
@@ -14270,6 +14282,9 @@ class CaBabyphone {
       <div class="baby-body baby-talk" hidden data-talk-box>
         <button type="button" class="doorbell-btn" data-talk>
           <ha-icon icon="mdi:microphone" aria-hidden="true"></ha-icon><span>${caT('Zum Sprechen gedrückt halten')}</span></button>
+        <small>${caT('Sprechlautstärke im Raum')}</small>
+        <label class="vol"><ha-icon icon="mdi:account-voice" aria-hidden="true"></ha-icon>
+          <input data-voice-level type="range" min="${CA_VOICE_MIN}" max="100" step="5" aria-label="${caT('Sprechlautstärke im Raum')}"><output></output></label>
         <p data-talk-status role="status"></p>
       </div>
       <div class="baby-body baby-hearing" data-hearing hidden>
@@ -14403,6 +14418,16 @@ class CaBabyphone {
     s.talkBox = d.querySelector('[data-talk-box]');
     s.talkStatus = d.querySelector('[data-talk-status]');
     s.hearing = d.querySelector('[data-hearing]');
+    const level = d.querySelector('[data-voice-level]');
+    level.value = s.voiceLevel = caVoiceLevel(s.source);
+    const output = d.querySelector('[data-voice-level] + output');
+    const label = () => { output.textContent = s.voiceLevel + ' %'; };
+    label();
+    level.oninput = () => {
+      s.voiceLevel = Number(level.value);
+      label();
+      caVoiceLevel(s.source, s.voiceLevel);
+    };
     const button = s.talkButton = d.querySelector('[data-talk]');
     button.onpointerdown = event => {
       if (event.button) return;
@@ -14442,7 +14467,7 @@ class CaBabyphone {
     s.media.muted = true;
     this.talkState(s, 'wait');
     try {
-      const turn = await this.send('talk', { source: s.source, token: s.token });
+      const turn = await this.send('talk', { source: s.source, token: s.token, volume: s.voiceLevel });
       if (s.voice !== voice) return;
       if (turn !== true) {
         return this.stopTalk(s, turn === 'busy' ? caT('Gerade geht es nicht, versuche es gleich noch einmal.') : caT('Sprechen ist gerade nicht möglich.'));
@@ -14501,7 +14526,7 @@ class CaBabyphone {
   }
 
   // The sending device: play the one voice Home Assistant announced.
-  hearTalk(s, { peer, seconds, quiet }) {
+  hearTalk(s, { peer, seconds, quiet, volume = CA_VOICE_LEVEL }) {
     this.endHearTalk(s);
     const track = this.peers.get(peer)?.voiceTrack;
     s.talking = performance.now() + 1000 * (seconds + quiet);
@@ -14516,12 +14541,31 @@ class CaBabyphone {
       }
     };
     if (!track) return blocked();
-    audio.srcObject = new MediaStream([track]);
+    const stream = audio.srcObject = new MediaStream([track]);
+    this.voiceLevel(s, audio, stream, Math.max(CA_VOICE_MIN, volume) / 100);
     audio.play().catch(blocked);
+  }
+
+  // iPhone and iPad keep every element at full volume. There the voice takes
+  // the audio context of the detection, if it runs, or stays at full volume.
+  voiceLevel(s, audio, stream, level) {
+    audio.muted = false;
+    audio.volume = level;
+    const ctx = s.context;
+    if (Math.abs(audio.volume - level) < 0.01 || ctx?.state !== 'running') return;
+    try {
+      const input = ctx.createMediaStreamSource(stream), gain = ctx.createGain();
+      gain.gain.value = level;
+      input.connect(gain).connect(ctx.destination);
+      s.voiceNodes = [input, gain];
+      audio.muted = true;
+    } catch { /* full volume is better than no voice */ }
   }
 
   endHearTalk(s, quiet = 0) {
     clearTimeout(s.talkTimer);
+    for (const node of s.voiceNodes ?? []) node.disconnect();
+    s.voiceNodes = null;
     if (!s.voiceOut) return;
     s.voiceOut.pause();
     s.voiceOut.srcObject = null;
@@ -36427,6 +36471,7 @@ function caEnTexts() {
     'Stimmt': 'Correct',
     'Fehlalarm': 'False alarm',
     'Zum Sprechen gedrückt halten': 'Hold to talk',
+    'Sprechlautstärke im Raum': 'Volume of your voice in the room',
     'Du sprichst. Loslassen zum Beenden': 'You are talking. Release to stop',
     'Einen Moment …': 'One moment …',
     'Pegel im Kinderzimmer': 'Sound level in the nursery',

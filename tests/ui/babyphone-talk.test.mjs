@@ -56,7 +56,7 @@ const setup = (options) => page.evaluate(async ({ oldSender, oldViewer }) => {
       return {};
     }
     if (action === 'answer') void cam.event({ action, peer: 'mum', token: 'live', sdp: data.sdp });
-    if (action === 'talk') void cam.event({ action, peer: 'mum', token: 'live', seconds: 60, quiet: 2 });
+    if (action === 'talk') void cam.event({ action, peer: 'mum', token: 'live', seconds: 60, quiet: 2, volume: data.volume });
     if (action === 'talk_end') void cam.event({ action, token: 'live', quiet: 0.5 });
     return true;
   };
@@ -89,6 +89,16 @@ test('Gedrückt halten überträgt die Stimme ins Kinderzimmer, Loslassen gibt d
   const button = await page.evaluateHandle(() => window.monitors[1].session.talkButton);
   const box = await button.boundingBox();
   assert.ok(box.height >= 44 && box.width > 200);
+  // The slider for the own voice sits below the button.
+  const slider = await page.evaluate(() => {
+    const [input] = window.monitors[1].session.talkBox.querySelectorAll('[data-voice-level]');
+    const before = input.value;
+    input.value = '40';
+    input.dispatchEvent(new Event('input'));
+    const { width, height, right } = input.getBoundingClientRect();
+    return { before, text: input.nextElementSibling.textContent, height, wide: width > 150, fits: right <= innerWidth };
+  });
+  assert.deepEqual(slider, { before: '70', text: '40 %', height: 44, wide: true, fits: true });
   const mine = () => page.evaluate(() => { const s = window.monitors[1].session; return { muted: s.media.muted, state: s.talkButton.dataset.state, live: s.voice?.track?.readyState }; });
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
@@ -96,7 +106,7 @@ test('Gedrückt halten überträgt die Stimme ins Kinderzimmer, Loslassen gibt d
   assert.deepEqual(await mine(), { muted: true, state: 'on', live: 'live' });
   const voice = await arriving();
   assert.ok(voice.packets > 50 && voice.energy > 0.001, `the voice arrives: ${JSON.stringify(voice)}`);
-  assert.equal(await page.evaluate(() => { const a = window.monitors[0].session.voiceOut; return a.paused; }), false);
+  assert.deepEqual(await page.evaluate(() => { const a = window.monitors[0].session.voiceOut; return [a.paused, a.muted, a.volume]; }), [false, false, 0.4]);
   assert.ok(await page.evaluate(() => performance.now() < window.monitors[0].session.talking));
   await page.waitForFunction(() => !window.monitors[1].session.hearing.hidden);
   if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/baby-talk.png` });
@@ -114,6 +124,38 @@ test('Gedrückt halten überträgt die Stimme ins Kinderzimmer, Loslassen gibt d
   if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/baby-quiet.png` });
   // The monitor itself never reconnected for this
   assert.equal(await page.evaluate(() => window.log.filter((x) => x === 'cam offer').length), 1);
+});
+
+test('Auf iPhone und iPad regelt der Audiokontext, wie laut die Stimme ist', async () => {
+  await setup({});
+  await connected();
+  // Those browsers ignore the volume of an element and always report 1.
+  const out = await page.evaluate(async () => {
+    const [cam, mum] = window.monitors;
+    const audio = cam.session.panel.querySelector('[data-voice]');
+    Object.defineProperty(audio, 'volume', { get: () => 1, set() {} });
+    const peak = async (level) => {
+      mum.session.voiceLevel = level;
+      await mum.startTalk(mum.session);
+      const [, gain] = cam.session.voiceNodes;
+      const analyser = cam.session.context.createAnalyser();
+      gain.connect(analyser);
+      const data = new Float32Array(analyser.fftSize);
+      let max = 0;
+      for (let i = 0; i < 60; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        analyser.getFloatTimeDomainData(data);
+        max = Math.max(max, ...data.map(Math.abs));
+      }
+      const { muted } = audio;
+      mum.stopTalk(mum.session);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return { max, muted, nodes: cam.session.voiceNodes };
+    };
+    return [await peak(90), await peak(20)];
+  });
+  assert.ok(out.every((x) => x.muted && x.nodes === null), JSON.stringify(out));
+  assert.ok(out[0].max > 0.01 && out[1].max > 0 && out[1].max < out[0].max / 2, JSON.stringify(out));
 });
 
 for (const [name, options] of [['alte Karte im Kinderzimmer', { oldSender: true }], ['alte Karte am Elterngerät', { oldViewer: true }]]) {
