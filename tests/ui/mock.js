@@ -349,6 +349,9 @@ async function callWS(message) {
     }
   }
   switch (message.type) {
+    case 'chatassistant/away_reply/get':
+      if (!window.awayState) throw new Error('unknown_command');
+      return structuredClone(window.awayState);
     case 'chatassistant/privacy/overview':
       return { global_reachability: globalReachability };
     case 'frontend/get_user_data': {

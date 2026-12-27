@@ -4891,20 +4891,67 @@ test('Wandtablet-Zuordnung schlägt den eigenen Browser vor und speichert', asyn
   assert.deepEqual([saved.browser, saved.back, Boolean(saved.station_id)], ['wall-1', false, true]);
 });
 
+test('Automatische Antwort: der Kartenstart zeigt den geladenen Zustand', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.evaluateOnNewDocument(() => {
+    window.awayState = { chat: { enabled: true, mode: 'away', text: 'Weg.' }, revisions: { chat: 'initial' } };
+  });
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  assert.equal(await page.$eval(inCard('#btnAwayActive'), (el) => el.hidden), false);
+  assert.match(await page.$eval(inCard('#btnAwaySettings'), (el) => el.parentElement.innerText), /An: Eigener Chat/);
+});
+
+test('Automatische Antwort: keine Einrichtung mit altem Backend', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  assert.equal(await page.$(inCard('#btnAwaySettings')), null);
+});
+
+test('Automatische Antwort: nur neue Nachrichten erlauben eine Antwort', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.click(inCard(peerChat));
+  await page.waitForSelector(inCard('#chatDrawer.open'));
+  const flags = await page.$eval(card, async (el) => {
+    const target = el._chatTarget();
+    const flags = [];
+    const send = el._hass.connection.sendMessagePromise;
+    el._hass.connection.sendMessagePromise = async (msg) => {
+      if (msg.type === 'chatassistant/chat_message') flags.push(Boolean(msg.meta?.away_reply));
+      return send(msg);
+    };
+    for (const payload of [{ act: 'typing' }, { edit: { mid: '1', text: 'changed' } }, { text: 'Hello' }]) {
+      await el._deliverChatPayload(payload, target);
+    }
+    return flags;
+  });
+  assert.deepEqual(flags, [false, false, true]);
+});
+
 for (const view of ['desktop', 'mobile']) {
   test(`Automatische Antwort: einrichten, 🤖 in der Kopfzeile, per Tipp aus / ${view}`, async (t) => {
     const context = await browser.createBrowserContext();
     t.after(() => context.close());
     const page = await context.newPage();
+    await page.evaluateOnNewDocument(() => {
+      window.awayState = { revisions: { chat: 'initial' }, chat: null, people: [{ id: 'u2', name: 'Oma' }], active: [] };
+    });
     await openMock(page, 'light', viewports[view], '');
     await page.$eval(card, (el) => {
       const callWS = el._hass.callWS.bind(el._hass);
       const fields = ['enabled', 'text', 'mode', 'start', 'end', 'contacts', 'everyone', 'groups'];
       window.awaySaved = [];
-      window.awayState = { chat: null, people: [{ id: 'u2', name: 'Oma' }], active: [] };
       el._hass.callWS = async (msg) => {
-        if (msg.type === 'chatassistant/away_reply/get') return structuredClone(window.awayState);
         if (msg.type !== 'chatassistant/away_reply/set') return callWS(msg);
+        if (msg.revision !== window.awayState.revisions.chat) throw new Error('stale setting');
+        window.awayState.revisions.chat = 'changed';
         // Same rule as the backend: unknown keys are refused
         const extra = Object.keys(msg.setting).filter((k) => !fields.includes(k));
         if (extra.length) throw new Error(`extra keys not allowed: ${extra}`);
@@ -4913,7 +4960,6 @@ for (const view of ['desktop', 'mobile']) {
         window.awayState.active = msg.setting.enabled ? ['chat'] : [];
         return { setting: msg.setting };
       };
-      el._loadAwayReply();
     });
     assert.equal(await page.$eval(inCard('#btnAwayActive'), (el) => el.hidden), true);
     await page.click(inCard('#tabSettings'));
@@ -4944,24 +4990,28 @@ test('Automatische Antwort: fehlende und nicht geladene Kontakte bleiben gewähl
   const context = await browser.createBrowserContext();
   t.after(() => context.close());
   const page = await context.newPage();
-  await openMock(page, 'light', viewports.desktop, '');
-  await page.$eval(card, (el) => {
-    const callWS = el._hass.callWS.bind(el._hass);
+  await page.evaluateOnNewDocument(() => {
     const base = { enabled: true, text: 'Weg.', mode: 'away', everyone: false };
     window.awaySaved = [];
     window.awayState = {
+      revisions: { chat: 'initial', telegram: 'initial' },
       chat: { ...base, contacts: ['u2', 'gone'], groups: false },
       messengers: { telegram: { ...base, contacts: ['c1', 'g1'], groups: true } },
       modules: ['telegram'], people: [{ id: 'u2', name: 'Oma' }], active: ['chat', 'telegram'],
     };
+  });
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.$eval(card, (el) => {
+    const callWS = el._hass.callWS.bind(el._hass);
     el._hass.callWS = async (msg) => {
-      if (msg.type === 'chatassistant/away_reply/get') return structuredClone(window.awayState);
-      if (msg.type === 'chatassistant/messenger/chats') throw new Error('offline');
+      if (msg.type === 'chatassistant/messenger/chats') {
+        if (window.awayOffline) throw new Error('offline');
+        return { chats: [], errors: { telegram: 'offline' } };
+      }
       if (msg.type !== 'chatassistant/away_reply/set') return callWS(msg);
       window.awaySaved.push(msg);
       return { setting: msg.setting };
     };
-    el._loadAwayReply();
   });
   await page.click(inCard('#tabSettings'));
   await page.click(inCard('[data-set-tab="device"]'));
@@ -4979,15 +5029,24 @@ test('Automatische Antwort: fehlende und nicht geladene Kontakte bleiben gewähl
   await page.click('>>> [data-act="ok"]');
   await page.waitForFunction(() => window.awaySaved.length === 1);
   assert.deepEqual((await page.evaluate(() => window.awaySaved))[0].setting.contacts, ['u2', 'gone']);
+  await page.evaluate(() => {
+    window.awayState.messengers.telegram.enabled = false;
+    window.awayState.revisions.telegram = 'changed';
+  });
   // Messenger list fails: a notice, both saved contacts kept, also with groups off and on again
   await open('telegram');
+  assert.equal(await page.$eval('>>> [data-away="enabled"]', (el) => el.checked), false);
   assert.match(await page.$eval('>>> .ca-away-contacts', (el) => el.textContent), /nicht geladen/);
   await page.click('>>> [data-away="groups"]');
   await page.click('>>> [data-away="groups"]');
   await page.click('>>> [data-act="ok"]');
   await page.waitForFunction(() => window.awaySaved.length === 2);
   const [, saved] = await page.evaluate(() => window.awaySaved);
+  assert.equal(saved.revision, 'changed');
   assert.deepEqual([saved.target, saved.setting.contacts.sort(), saved.setting.groups], ['telegram', ['c1', 'g1'], true]);
+  await page.evaluate(() => { window.awayOffline = true; });
+  await open('telegram');
+  assert.match(await page.$eval('>>> .ca-away-contacts', (el) => el.textContent), /nicht geladen/);
 });
 
 for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {

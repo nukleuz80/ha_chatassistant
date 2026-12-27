@@ -360,6 +360,13 @@ class WahaWhatsAppModule(MessengerModule):
         self._restarted_failed = False
 
     @property
+    def reply_account(self) -> str | None:
+        """Local account identity for automatic reply permissions."""
+        if not self._own_jids:
+            return None
+        return "\0".join((self._client.url, self._session, *sorted(self._own_jids)))
+
+    @property
     def _s(self) -> str:
         return quote(self._session, safe="")
 
@@ -546,13 +553,13 @@ class WahaWhatsAppModule(MessengerModule):
         elif name in ("group.v2.participants", "group.v2.update"):
             self._handle_group_event(name, payload)
         elif name == "message.any":
+            if event.get("session", self._session) != self._session:
+                return
             if "editedMessageId" in payload:
-                if event.get("session", self._session) == self._session:
-                    self._handle_edit(payload)
+                self._handle_edit(payload)
                 return
             if "revokedMessageId" in payload:
-                if event.get("session", self._session) == self._session:
-                    self._handle_revoked({"after": payload, **payload})
+                self._handle_revoked({"after": payload, **payload})
                 return
             chat_id = str(payload.get("to") if payload.get("fromMe") else payload.get("from") or "")
             if _skip_chat(chat_id):

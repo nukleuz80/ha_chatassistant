@@ -784,6 +784,11 @@ class MessengerModule(ABC):
         )
 
     @property
+    def reply_account(self) -> str | None:
+        """Local account identity for automatic reply permissions."""
+        return None
+
+    @property
     def _unavailable_logged(self) -> bool:
         return self._availability._unavailable_logged
 

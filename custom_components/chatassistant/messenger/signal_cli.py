@@ -364,6 +364,13 @@ class SignalModule(MessengerModule):
             self.capabilities |= {"delete_for_all"}
 
     @property
+    def reply_account(self) -> str | None:
+        """Local account identity for automatic reply permissions."""
+        if not self.account:
+            return None
+        return self._by_number.get(self.account) or self.account
+
+    @property
     def can_new_chat(self) -> bool:
         """Signal chats can be started with a phone number."""
         return True

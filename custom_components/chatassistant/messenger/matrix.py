@@ -528,6 +528,11 @@ class MatrixModule(MessengerModule):
         self._stopping = False
 
     @property
+    def reply_account(self) -> str | None:
+        """Local account identity for automatic reply permissions."""
+        return f"{self._client.homeserver}\0{self.user_id}" if self.user_id else None
+
+    @property
     def can_new_chat(self) -> bool:
         """Chats can be started with a Matrix ID."""
         return True
@@ -1174,7 +1179,7 @@ class MatrixModule(MessengerModule):
         return room_id
 
     def _kind(self, room: _Room) -> str:
-        if room.direct or (room.joined and room.joined <= 2 and not room.name):
+        if room.joined <= 2 and (room.direct or (room.joined and not room.name)):
             return "user"
         return "group"
 

@@ -16,6 +16,7 @@ from homeassistant.exceptions import HomeAssistantError, Unauthorized
 
 from .access import async_register_command
 from .away_reply import CHAT, AwayReply
+from .const import DOMAIN
 from .error_text import async_error_text
 from .runtime_data import get_runtime_data
 
@@ -54,6 +55,7 @@ def ws_away_get(
     user_id = own.split(":", 1)[1]
     result: dict[str, Any] = {
         "chat": away.describe(own),
+        "revisions": {CHAT: away.revision(own)},
         # Contacts of the own chat: people whose stations this user sees anyway
         "people": away.people(user_id),
         "active": [own] if away.active(own) else [],
@@ -61,6 +63,7 @@ def ws_away_get(
     if connection.user is not None and connection.user.is_admin:
         modules = sorted(away.hub_modules())
         result["modules"] = modules
+        result["revisions"].update({key: away.revision(key) for key in modules})
         result["messengers"] = {key: away.describe(key) for key in modules}
         result["active"] += [key for key in modules if away.active(key)]
     connection.send_result(msg["id"], result)
@@ -70,6 +73,7 @@ def ws_away_get(
     {
         vol.Required("type"): "chatassistant/away_reply/set",
         vol.Required("target"): vol.All(str, vol.Length(min=1, max=64)),
+        vol.Optional("revision"): str,
         # None removes the setting
         vol.Required("setting"): vol.Any(None, dict),
     }
@@ -86,7 +90,16 @@ async def ws_away_set(
         connection.send_error(msg["id"], "unknown_target", "Unknown messenger")
         return
     try:
+        if msg.get("revision") != away.revision(target):
+            error = HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="away_reply_changed"
+            )
+            connection.send_error(
+                msg["id"], "stale_setting", await async_error_text(hass, error)
+            )
+            return
         away.set(target, msg["setting"])
+        await away.async_flush()
     except vol.Invalid as err:
         connection.send_error(msg["id"], "invalid_format", str(err))
         return

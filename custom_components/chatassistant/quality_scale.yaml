@@ -193,6 +193,8 @@ rules:
   config-entry-unloading:
     status: done
     comment: >-
+      AwayReply.async_stop entfernt alle Listener und wartet auf die
+      abgebrochenen Versandaufgaben (test_away_reply.py, #698).
       PhoneManager.async_stop beendet auch SIP-Tunnel im Aufbau und wartet
       auf die Freigabe beider WebSockets (test_phone_connections.py).
       test_phonebook_boundaries.py prüft den Erhalt der Kontakte beim Entladen
@@ -312,8 +314,11 @@ rules:
       Auswahl, Gruppen, Kanäle, eigene und alte Nachrichten, eine Antwort pro
       Kontakt auch nach dem Neuladen, die Grenze pro Stunde, fehlgeschlagenen
       Versand ohne Wiederholung und Nachrichtentext im Log, den Zeitraum, den
-      eigenen Chat zwischen zwei Karten und die Rechte der Befehle
-      (away_reply.py und websocket_away.py zu 98 % abgedeckt).
+      eigenen Chat zwischen zwei Karten und die Rechte der Befehle.
+      Weitere Tests prüfen Kontowechsel, Widerruf, gespeicherte Reservierungen,
+      Stationspräsenz beim Neustart und die Zuordnung eingehender Nachrichten
+      in den Messenger-Modulen. ui.test.mjs prüft den Kartenstart, ältere
+      Gegenstellen und Ladefehler.
       Für #661 prüft test_phonebook_boundaries.py auch die Entfernung der
       letzten Quelle während eines laufenden Speichervorgangs. Die Tests
       in test_phone_connections.py entladen SIP-Tunnel beim Verbinden,
@@ -533,9 +538,9 @@ rules:
   exception-translations:
     status: done
     comment: >-
-      away_reply_period und away_reply_failed stehen in strings.json und
-      beiden Übersetzungen; test_away_reply.py prüft die englische Meldung
-      beim ungültigen Zeitraum (#698).
+      away_reply_period, away_reply_failed, away_reply_changed und
+      away_reply_account stehen in strings.json und beiden Übersetzungen.
+      test_away_reply.py prüft ungültige Zeiträume und veraltete Dialoge (#698).
       test_child_messenger.py prüft den WebSocket-Code rate_limited und
       die deutsche und englische Rückmeldung zu child_send_limit.
       search_user_required und search_index_failed sind in strings.json

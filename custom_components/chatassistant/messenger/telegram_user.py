@@ -434,6 +434,11 @@ class TelegramUserModule(MessengerModule):
             await client.disconnect()
 
     @property
+    def reply_account(self) -> str | None:
+        """Local account identity for automatic reply permissions."""
+        return str(self._user_id) if self._user_id else None
+
+    @property
     def account_id(self) -> int | None:
         """Bind sharing to the connected Telegram account."""
         return self._user_id if self.status == STATUS_CONNECTED else None
@@ -1994,7 +1999,7 @@ class TelegramUserModule(MessengerModule):
                     "module": KEY,
                     "id": chat_id,
                     "name": _display_name(chat),
-                    "kind": _chat_kind(chat) if chat is not None else "user",
+                    "kind": _chat_kind(chat) if chat is not None else "unknown",
                     "last_text": _preview(msg),
                     "last_out": bool(msg.out),
                     "last_ts": _iso(msg.date),

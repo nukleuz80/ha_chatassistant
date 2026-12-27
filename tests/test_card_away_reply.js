@@ -85,7 +85,7 @@ test('every module offers its single chats and groups, never bots or channels', 
     assert.deepEqual([got.people.map((c) => c.id), got.groups.map((c) => c.id)], want[module], module);
   }
   assert.deepEqual(h.caAwayChats(undefined), { people: [], groups: [] });
-  assert.equal(h.caAwayChats([{ id: 5 }]).people[0].name, '5');
+  assert.deepEqual(h.caAwayChats([{ id: 5 }, { id: 6, kind: 'unknown' }]).people, []);
 });
 
 test('switching off sends back only stored fields', () => {

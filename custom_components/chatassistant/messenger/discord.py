@@ -274,7 +274,7 @@ class _Channel:
     """A text channel or a direct message the bot can see."""
 
     name: str
-    kind: str  # group or user
+    kind: str  # channel, group or user
     guild: str = ""
     last_id: int = 0
     unread: int = 0
@@ -313,6 +313,11 @@ class DiscordModule(MessengerModule):
         self._acked = True
         self._presence_intent = True
         self._presences: OrderedDict[str, dict[str, MessengerPresence]] = OrderedDict()
+
+    @property
+    def reply_account(self) -> str | None:
+        """Local account identity for automatic reply permissions."""
+        return self.bot_id or None
 
     @property
     def can_new_chat(self) -> bool:
@@ -566,7 +571,7 @@ class DiscordModule(MessengerModule):
         if ctype in TEXT_CHANNEL_TYPES:
             gid = str(channel.get("guild_id") or (existing.guild if existing else ""))
             name = f"#{channel.get('name') or 'kanal'}"
-            entry = existing or _Channel(name=name, kind="group", guild=gid)
+            entry = existing or _Channel(name=name, kind="channel", guild=gid)
             entry.name, entry.guild = name, gid
         elif ctype in DM_TYPES:
             recipients = [
@@ -623,7 +628,10 @@ class DiscordModule(MessengerModule):
                 "type": "message",
                 "module": KEY,
                 "chat": self._chat_dict(cid, channel),
-                "message": message.to_dict(),
+                "message": {
+                    **message.to_dict(),
+                    "sender_bot": bool((data.get("author") or {}).get("bot")),
+                },
             }
         )
 

@@ -1892,6 +1892,12 @@
     "away_reply_period": {
       "message": "Der Zeitraum braucht einen Beginn vor dem Ende."
     },
+    "away_reply_changed": {
+      "message": "Die Einstellung wurde geändert. Bitte öffne sie erneut."
+    },
+    "away_reply_account": {
+      "message": "Das Messenger-Konto ist noch nicht verfügbar."
+    },
     "away_reply_failed": {
       "message": "Die automatische Antwort konnte nicht gesendet werden."
     },

@@ -11,7 +11,9 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import datetime
+import hashlib
 import logging
+import secrets
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -30,6 +32,7 @@ from .const import (
     PRESENCE_AWAY,
     SIGNAL_MESSENGER_EVENT,
     SIGNAL_PRESENCE_UPDATED,
+    SIGNAL_STATION_UPDATED,
 )
 from .flush_store import FlushableStore
 from .texts import home_text
@@ -51,10 +54,7 @@ MODE_PERIOD = "period"
 MAX_PER_HOUR = 20
 # History loaded after a reconnect is never answered
 MAX_AGE = 600.0
-# Fields that start a new absence when they change
-_WHEN = ("mode", "start", "end")
 HOUR = 3600.0
-_SKIPPED_KINDS = frozenset({"channel", "bot"})
 
 
 def _timestamp(value: Any) -> str:
@@ -109,14 +109,18 @@ class AwayReply:
         self.hass = hass
         self._manager = manager
         self._hub = hub
-        self._store = FlushableStore(hass, STORE_VERSION, STORE_KEY, private=True)
+        self._store = FlushableStore(
+            hass, STORE_VERSION, STORE_KEY, private=True, atomic_writes=True
+        )
         self.settings: dict[str, dict[str, Any]] = {}
         # target -> {"since": float, "answered": [contact, ...]}
         self._absence: dict[str, dict[str, Any]] = {}
         self._sent: dict[str, list[float]] = {}
         self._capped: set[str] = set()
         self._unsubs: list[CALLBACK_TYPE] = []
-        self._tasks: set[asyncio.Task[None]] = set()
+        self._tasks: dict[asyncio.Task[None], str] = {}
+        self._accounts: dict[str, str] = {}
+        self._revisions: dict[str, tuple[str | None, str]] = {}
         self.now: Callable[[], float] = time.time
 
     async def async_start(self) -> None:
@@ -127,6 +131,7 @@ class AwayReply:
             for k, v in (data.get("settings") or {}).items()
             if isinstance(v, dict)
         }
+        self._accounts = data.get("accounts") or {}
         self._absence = {
             str(k): v
             for k, v in (data.get("absence") or {}).items()
@@ -140,6 +145,9 @@ class AwayReply:
         self._unsubs = [
             async_dispatcher_connect(self.hass, SIGNAL_MESSENGER_EVENT, self._on_event),
             async_dispatcher_connect(
+                self.hass, SIGNAL_STATION_UPDATED, self.sync_presence
+            ),
+            async_dispatcher_connect(
                 self.hass, SIGNAL_PRESENCE_UPDATED, self.sync_presence
             ),
         ]
@@ -150,38 +158,94 @@ class AwayReply:
         for unsub in self._unsubs:
             unsub()
         self._unsubs = []
-        for task in list(self._tasks):
+        tasks = list(self._tasks)
+        for task in tasks:
             task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         await self._store.async_save(self._data())
 
     def _data(self) -> dict[str, Any]:
-        return {"settings": self.settings, "absence": self._absence, "sent": self._sent}
+        return {
+            "settings": self.settings,
+            "accounts": self._accounts,
+            "absence": self._absence,
+            "sent": self._sent,
+        }
 
     def _save(self) -> None:
         self._store.async_delay_save(self._data, 1)
 
+    async def async_flush(self) -> None:
+        """Confirm settings changes only after writing them to storage."""
+        await self._store.async_flush()
+
     # Settings
+
+    def _account(self, target: str) -> str | None:
+        """Keep account identifiers out of the store and the card."""
+        if target.startswith(f"{CHAT}:"):
+            return None
+        module = self._hub.modules.get(target)
+        identity = module.reply_account if module else None
+        return hashlib.sha256(identity.encode()).hexdigest() if identity else None
+
+    def revision(self, target: str) -> str:
+        """Invalidate open forms on edits, account changes and reloads."""
+        account = self._account(target)
+        current = self._revisions.get(target)
+        if current is None or current[0] != account:
+            current = self._revisions[target] = (account, secrets.token_hex(16))
+        return current[1]
+
+    def _cancel(self, target: str) -> None:
+        for task, key in self._tasks.items():
+            if key == target:
+                task.cancel()
 
     @callback
     def set(self, target: str, setting: dict[str, Any] | None) -> None:
         """Store a checked setting, or remove it with None."""
-        old = self.settings.get(target)
+        old = self.describe(target)
         new = None if setting is None else check_setting(setting)
+        account = self._account(target)
+        if new and not target.startswith(f"{CHAT}:") and not account:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="away_reply_account"
+            )
+        self._cancel(target)
+        self._revisions.pop(target, None)
         if new is None:
             self.settings.pop(target, None)
+            self._accounts.pop(target, None)
         else:
             self.settings[target] = new
-        # A new text keeps who was answered: still once per absence
-        if old is None or new is None or any(old.get(k) != new.get(k) for k in _WHEN):
+            if account:
+                self._accounts[target] = account
+        # The same absence survives text edits, toggles and timezone changes.
+        if (
+            old is None
+            or new is None
+            or old["mode"] != new["mode"]
+            or (
+                new["mode"] == MODE_PERIOD
+                and any(_ts(old.get(k)) != _ts(new.get(k)) for k in ("start", "end"))
+            )
+        ):
             self._absence.pop(target, None)
         self._capped.discard(target)
         self.sync_presence()
         self._save()
 
     def describe(self, target: str) -> dict[str, Any] | None:
-        """The setting as set() takes it back."""
+        """Return settings only for the account that granted permission."""
         setting = self.settings.get(target)
-        return None if setting is None else dict(setting)
+        if setting is None:
+            return None
+        if not target.startswith(f"{CHAT}:"):
+            account = self._account(target)
+            if not account or account != self._accounts.get(target):
+                return None
+        return dict(setting)
 
     def active(self, target: str) -> bool:
         """Whether the target answers right now."""
@@ -200,7 +264,7 @@ class AwayReply:
                 or not item.get("accepts_chat")
             ):
                 continue
-            found.setdefault(station.user_id, station.user_name or station.label)
+            found.setdefault(station.user_id, item.get("user_name") or station.label)
         return [{"id": uid, "name": name} for uid, name in found.items()]
 
     def hub_modules(self) -> list[str]:
@@ -232,11 +296,20 @@ class AwayReply:
             if setting.get("mode") != MODE_AWAY:
                 continue
             running = target in self._absence
-            if setting.get("enabled") and self._away(target):
-                if not running:
+            if self._away(target):
+                if setting.get("enabled") and not running:
                     self._absence[target] = {"since": now, "answered": []}
                     changed = True
             elif running:
+                self._cancel(target)
+                # Station ownership becomes known only on registration.
+                presence = self._manager.presence
+                if target.startswith(f"{CHAT}:") and any(
+                    self._manager.get_station(sid) is None
+                    and presence.station(sid) == PRESENCE_AWAY
+                    for sid in presence.stations
+                ):
+                    continue
                 del self._absence[target]
                 changed = True
         if changed:
@@ -244,7 +317,7 @@ class AwayReply:
 
     def _since(self, target: str) -> float | None:
         """Start of the running absence, None if the target does not answer."""
-        setting = self.settings.get(target)
+        setting = self.describe(target)
         if not setting or not setting.get("enabled"):
             return None
         if setting.get("mode") == MODE_PERIOD:
@@ -291,14 +364,24 @@ class AwayReply:
         # Marked before sending: a failed send is never repeated
         record["answered"].append(contact)
         recent.append(now)
-        self._save()
         return True
 
-    def _send(self, label: str, job: Awaitable[None]) -> None:
+    def _send(self, target: str, job: Callable[[], Awaitable[None]]) -> None:
+        """Persist the reservation before any delivery, including local notices."""
+        label = target.split(":", 1)[0]
+
         async def run() -> None:
             try:
-                await job
-            except (HomeAssistantError, OSError, TimeoutError, ValueError) as err:
+                # Cancelling delivery must not interrupt a write in the executor.
+                save = self.hass.async_create_task(self._store.async_save(self._data()))
+                try:
+                    await asyncio.shield(save)
+                except asyncio.CancelledError:
+                    await save
+                    raise
+                if self.active(target):
+                    await job()
+            except Exception as err:  # noqa: BLE001 - never log provider details
                 _LOGGER.warning(
                     "Automatic reply via %s failed: %s", label, type(err).__name__
                 )
@@ -306,8 +389,8 @@ class AwayReply:
         task = self.hass.async_create_background_task(
             run(), name="chatassistant_away_reply"
         )
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        self._tasks[task] = target
+        task.add_done_callback(self._tasks.pop)
 
     @callback
     def _on_event(self, event: dict[str, Any]) -> None:
@@ -323,19 +406,28 @@ class AwayReply:
         chat_id = str(msg.get("chat_id") or chat.get("id") or "")
         if setting is None or not chat_id or msg.get("out"):
             return
-        if msg.get("group_event") or msg.get("deleted") or msg.get("auto"):
+        if (
+            msg.get("group_event")
+            or msg.get("deleted")
+            or msg.get("auto")
+            or msg.get("sender_bot")
+        ):
             return
         if str(msg.get("text") or "").lstrip().startswith(MARKER):
             return
         kind = chat.get("kind")
-        if kind in _SKIPPED_KINDS or (kind == "group" and not setting.get("groups")):
-            return
-        if not setting.get("everyone") and chat_id not in setting.get("contacts", []):
+        selected = chat_id in setting.get("contacts", [])
+        if kind == "group":
+            if not setting.get("groups") or not selected:
+                return
+        elif kind not in ("user", "direct") or not (
+            selected or setting.get("everyone")
+        ):
             return
         sent_at = _ts(msg.get("ts"))
         if sent_at is None or not self._take(module, chat_id, sent_at):
             return
-        self._send(module, self._async_send_messenger(module, chat_id))
+        self._send(module, lambda: self._async_send_messenger(module, chat_id))
 
     async def _async_send_messenger(self, module_key: str, chat_id: str) -> None:
         module = self._hub.modules.get(module_key)
@@ -354,7 +446,7 @@ class AwayReply:
             )
 
     @callback
-    def on_chat_message(self, sender_id: str, target_id: str) -> None:
+    def on_chat_message(self, sender_id: str, target_id: str, sent_at: float) -> None:
         """Answer a direct chat message between two stations of this home."""
         sender = self._manager.get_station(sender_id)
         target = self._manager.get_station(target_id)
@@ -369,19 +461,30 @@ class AwayReply:
             return
         if not setting.get("everyone") and contact not in setting.get("contacts", []):
             return
-        if not self._take(key, contact, self.now()):
+        if not self._take(key, contact, sent_at):
             return
-        # Only the station that wrote gets the notice
-        delivered = self._manager.send_to_station(
-            sender_id,
-            {
-                "event_type": "chat_auto_reply",
-                "sender_id": target_id,
-                "sender_name": target.label,
-                "text": self.reply_text(key),
-                "auto": True,
-                "timestamp": int(self.now() * 1000),
-            },
-        )
-        if not delivered:
-            _LOGGER.warning("Automatic reply via %s failed: %s", CHAT, "not delivered")
+
+        async def deliver() -> None:
+            if (
+                self._manager.get_station(sender_id) is not sender
+                or self._manager.get_station(target_id) is not target
+            ):
+                return
+            # Only the station that wrote gets the notice
+            delivered = self._manager.send_to_station(
+                sender_id,
+                {
+                    "event_type": "chat_auto_reply",
+                    "sender_id": target_id,
+                    "sender_name": target.label,
+                    "text": self.reply_text(key),
+                    "auto": True,
+                    "timestamp": int(self.now() * 1000),
+                },
+            )
+            if not delivered:
+                _LOGGER.warning(
+                    "Automatic reply via %s failed: %s", CHAT, "not delivered"
+                )
+
+        self._send(key, deliver)

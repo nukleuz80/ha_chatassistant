@@ -74,7 +74,7 @@ function caLocalIso(value) {
 function caAwayChats(chats) {
   const out = { people: [], groups: [] };
   for (const c of Array.isArray(chats) ? chats : []) {
-    if (!c || c.id == null || c.kind === 'channel' || c.kind === 'bot') continue;
+    if (!c || c.id == null || !['user', 'direct', 'group'].includes(c.kind)) continue;
     (c.kind === 'group' ? out.groups : out.people).push({ id: String(c.id), name: c.name || String(c.id) });
   }
   return out;
@@ -7012,7 +7012,7 @@ const CA_SHARED_PROPS = [
   '_myNabuUrl', '_myAddresses', '_knownDevices', '_remoteEnabled',
   '_remoteName', '_remoteProvider', '_autoSnapshotOnCall', '_icePrivacyMode',
   '_activeConferenceParticipants', '_presence', '_presenceUntil',
-  '_hubPresence', '_hubPresenceUntil', '_isDnd', '_dndUntil',
+  '_hubPresence', '_hubPresenceUntil', '_isDnd', '_dndUntil', '_away',
   '_quiet', '_quietUntil',
   '_roomId', '_roomName', '_roomPartnerName', '_roomPartnerOnline',
   '_roomRelayBroken', '_roomRingGuard',
@@ -15408,10 +15408,10 @@ class ChatAssistantCard extends HTMLElement {
   async _loadAwayReply() {
     if (!this._hass || !this._may('chat')) return;
     try {
-      this._away = await this._hass.callWS({ type: 'chatassistant/away_reply/get' });
+      const state = await this._hass.callWS({ type: 'chatassistant/away_reply/get' });
+      this._away = state?.revisions ? state : null;
     } catch (err) {
       this._away = null;
-      return;
     }
     this._renderHeaderBadges();
     this._updateView();
@@ -15432,12 +15432,13 @@ class ChatAssistantCard extends HTMLElement {
     return target === 'chat' ? caT('Eigener Chat') : ((CA_MESSENGER_MODULES[target] || {}).label || target);
   }
 
-  async _saveAwayReply(target, setting) {
+  async _saveAwayReply(target, setting, revision) {
     try {
-      await this._hass.callWS({ type: 'chatassistant/away_reply/set', target, setting });
+      await this._hass.callWS({ type: 'chatassistant/away_reply/set', target, setting, revision });
       await this._loadAwayReply();
       return true;
     } catch (err) {
+      if (err?.code === 'stale_setting') await this._loadAwayReply();
       caToast(this.shadowRoot, (err && err.message) || caT('Automatische Antwort konnte nicht gespeichert werden.'), 'error');
       return false;
     }
@@ -15453,7 +15454,8 @@ class ChatAssistantCard extends HTMLElement {
     });
     if (!ok) return;
     for (const target of targets) {
-      if (!await this._saveAwayReply(target, { ...caAwayPick(this._awaySetting(target)), enabled: false })) return;
+      const current = this._awaySetting(target);
+      if (current?.enabled && !await this._saveAwayReply(target, { ...caAwayPick(current), enabled: false }, this._away.revisions[target])) return;
     }
     caToast(this.shadowRoot, caT('Automatische Antwort ist aus.'), 'info');
   }
@@ -15464,14 +15466,14 @@ class ChatAssistantCard extends HTMLElement {
     }
     try {
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/chats', module: target, limit: 200 });
-      return caAwayChats(res.chats);
+      return { ...caAwayChats(res.chats), failed: Boolean(res.errors?.[target]) };
     } catch (err) {
       return { people: [], groups: [], failed: true };
     }
   }
 
   async _openAwayReply() {
-    if (!this._away) await this._loadAwayReply();
+    await this._loadAwayReply();
     if (!this._away) {
       caToast(this.shadowRoot, caT('Automatische Antwort konnte nicht geladen werden.'), 'error');
       return;
@@ -15488,6 +15490,7 @@ class ChatAssistantCard extends HTMLElement {
       if (!target) return;
     }
     const current = this._awaySetting(target) || {};
+    const revision = this._away.revisions[target];
     const contacts = await this._awayContacts(target);
     const content = caAwayForm(target, current, contacts);
     const ok = await caDialog(this.shadowRoot, {
@@ -15505,7 +15508,7 @@ class ChatAssistantCard extends HTMLElement {
       caToast(this.shadowRoot, caT('Bitte einen Text eingeben.'), 'error');
       return;
     }
-    if (await this._saveAwayReply(target, setting)) {
+    if (await this._saveAwayReply(target, setting, revision)) {
       caToast(this.shadowRoot, setting.enabled ? caT('Automatische Antwort ist an.') : caT('Automatische Antwort ist aus.'), 'info');
     }
   }
@@ -19451,13 +19454,16 @@ class ChatAssistantCard extends HTMLElement {
         });
         return;
       }
+      // Only a new message can accept a live reply. Keep encrypted controls private.
+      const canReply = target.direct && (payload.text || payload.image || payload.media);
       const sendRes = await this._signaling.sendChatMessage(
         target.id,
         null,
         null,
         mediaReference,
         Boolean(target.direct),
-        encrypted
+        encrypted,
+        canReply ? { away_reply: true } : null
       );
       if (target.direct && !target.room) {
         const extra = caCleanChatExtra(payload);
@@ -25803,7 +25809,7 @@ class ChatAssistantCard extends HTMLElement {
             <div class="ca-set-text"><div>${caT('Präsenzstatus nach außen (Hub)')}</div><small>${this._escape(this._presenceLabel(this._hubPresence))}${this._hubPresenceUntil ? ` ${caUntilLabel(this._hubPresenceUntil)}` : ''}</small></div>
             <button class="chip-btn" id="btnHubPresenceSettings">${caT('Ändern')}</button>
           </div>` : ''}
-        ${this._may('chat') ? `
+        ${this._may('chat') && this._away ? `
           <div class="ca-set-row">
             <ha-icon icon="mdi:robot-outline"></ha-icon>
             <div class="ca-set-text"><div>${caT('Automatische Antwort')}</div><small>${this._awayTargets().length ? caT('An: {0}', this._escape(this._awayTargets().map((t) => this._awayTargetLabel(t)).join(', '))) : caT('Aus – antwortet für dich, solange niemand da ist')}</small></div>
