@@ -32835,7 +32835,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _chatAvatar(chat, withBadge = false) {
     const id = chat.avatar_id;
-    const path = (chat.module === 'matrix' || chat.module === 'signal') && /^avatar-[a-f0-9]{24}$/.test(id || '')
+    const path = ['matrix', 'signal', 'whatsapp'].includes(chat.module) && /^avatar-[a-f0-9]{24}$/.test(id || '')
       ? this._mediaPath({ module: chat.module, chat_id: chat.id, id })
       : '';
     const photo = path ? `<img class="chat-avatar-photo" alt="" loading="lazy" data-media="${caEscape(path)}">` : '';

@@ -56,6 +56,7 @@ from .base import (
     text_matches,
 )
 from .media import async_convert_voice
+from .whatsapp_avatars import AVATAR_PREFIX, WhatsAppAvatars
 
 if TYPE_CHECKING:
     from . import MessengerHub
@@ -346,6 +347,7 @@ class WahaWhatsAppModule(MessengerModule):
         self._hub = hub
         self._client = WahaClient(hass, url, api_key)
         self._session = session
+        self._avatars = WhatsAppAvatars(hass, self._async_renew_avatar)
         self._subscribe_presence = subscribe_presence
         self._presence_chats: tuple[str, ...] = ()
         self._presence_wakeup = asyncio.Event()
@@ -384,6 +386,7 @@ class WahaWhatsAppModule(MessengerModule):
         """Stop listening (the WhatsApp session in WAHA keeps running)."""
         self._stopping = True
         self.status = STATUS_STOPPED
+        self._avatars.clear()
         if self._task is not None:
             self._task.cancel()
             try:
@@ -1262,6 +1265,8 @@ class WahaWhatsAppModule(MessengerModule):
                     "kind": _chat_kind(chat_id),
                     "pinned": bool(isinstance(raw, dict) and raw.get("pinned")),
                     "muted": bool(isinstance(raw, dict) and raw.get("isMuted")),
+                    # The gateway already knows the address, no extra request
+                    "avatar_id": self._avatars.remember(chat_id, item.get("picture")),
                 }
             )
         if self._subscribe_presence:
@@ -2069,8 +2074,10 @@ class WahaWhatsAppModule(MessengerModule):
         )
 
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
-        """Download the attachment of a message through the gateway."""
+        """Download the attachment of a message or the picture of a chat."""
         self._require_connected()
+        if message_id.startswith(AVATAR_PREFIX):
+            return await self._avatars.async_get(chat_id, message_id)
         if self._hub.is_deleted(KEY, chat_id, message_id):
             raise MessengerError
         msg = await self._client.request(
@@ -2099,6 +2106,15 @@ class WahaWhatsAppModule(MessengerModule):
             raise MessengerError("File too large")
         return data, mime.split(";")[0].strip() or content_type
 
+    async def _async_renew_avatar(self, chat_id: str) -> Any:
+        """Ask WhatsApp for a fresh picture address, the old one has expired."""
+        result = await self._client.request(
+            "GET",
+            f"/api/{self._s}/chats/{self._chat_path(chat_id)}/picture",
+            params={"refresh": "true"},
+        )
+        return result.get("url") if isinstance(result, dict) else None
+
     async def async_get_qr(self) -> str | None:
         """Return the pairing QR code as data URL."""
         if self.status != STATUS_PAIRING:
@@ -2111,4 +2127,5 @@ class WahaWhatsAppModule(MessengerModule):
 
     async def async_logout(self) -> None:
         """Unlink WhatsApp from the gateway."""
+        self._avatars.clear()
         await self._client.request("POST", f"/api/sessions/{self._s}/logout")
