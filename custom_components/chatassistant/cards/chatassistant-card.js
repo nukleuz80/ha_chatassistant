@@ -5628,7 +5628,7 @@ class TranscriptionEngine {
 
   /** A typed answer: shown here, and part of the call text once all agreed. */
   typed(text) {
-    if (this._running) {
+    if (this._running && this.mode !== 'off') {
       this._commit('Ich', text);
       this._onLocal(text, true);
     } else {
@@ -7945,8 +7945,9 @@ class ChatAssistantRuntime {
       this.state._transcripts = [];
       this.state._callLog = null;
     }
-    if (!caMay(hass, 'calls') && this.state._roomClient) {
-      this.state._roomClient.disconnect();
+    if (!caMay(hass, 'calls')) {
+      if (this.state._call) engine._terminateCall();
+      this.state._roomClient?.disconnect();
       this.state._roomClient = null;
     }
     this._xploraNextCheck = 0;
@@ -15872,6 +15873,10 @@ class ChatAssistantCard extends HTMLElement {
             this._call = null;
             this._pendingOffer = null;
             if (this._webrtc) this._webrtc._pendingCandidates = [];
+          } else if (this._call?.state === 'ringing' && !this._call.is_room
+              && mine?.status === 'idle' && mine.current_peer_id === null) {
+            // A call that ended while offline has no pending hang-up event.
+            this._terminateCall(true);
           }
           if (mine && mine.name) this._myLabel = mine.name;
           this._takeQuiet(mine);
@@ -17890,20 +17895,23 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   async _say(text) {
-    const phone = this._phone?.call?.state === 'active';
+    const phone = this._phone?.call?.state === 'active' ? this._phone.call : null;
     const call = this._call;
-    if (!phone && call?.state !== 'connected') return;
+    const current = () => this._captionsOn() && this._may(phone ? 'phone' : 'calls')
+      && (phone ? this._phone?.call === phone : this._call === call && call?.state === 'connected');
+    if (!current()) return;
     if (phone) this._phoneTranscriber?.typed(text);
     else this._transcription?.typed(text);
     try {
       await this._speakInCall(text);
     } catch (err) {
-      console.warn('[ChatAssistant] Typed answer not spoken:', err?.message);
+      if (!current()) return;
       const reason = err?.message || caT('Vorlesen ging nicht.');
-      if (!phone && this._call === call) {
+      // Conference chat is also filed in the transcript, even before consent.
+      if (!phone && !this._isConference && this._may('chat')) {
         this._sendChatMessage(text);
         caToast(this.shadowRoot, caT('{0} Deine Antwort steht jetzt im Chat.', reason), 'info', 7000);
-      } else if (phone && this._phone?.call?.state === 'active') {
+      } else {
         caToast(this.shadowRoot, caT('Deine Antwort wurde nicht vorgelesen: {0}', reason), 'error', 7000);
       }
     }
@@ -22735,6 +22743,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _phoneStop() {
+    if (this._phone?.call) this._stopCaptions();
     clearInterval(this._phoneTick);
     this._phoneTick = null;
     if (this._phone) this._phone.stop();

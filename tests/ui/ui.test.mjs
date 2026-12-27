@@ -4156,7 +4156,7 @@ for (const size of ['desktop', 'mobile']) {
     assert.equal(await page.$eval(card, (el) => el._txState), 'requested');
     await page.$eval(card, (el) => {
       const { engine } = el._rt;
-      engine._transcription.start = async function start() { this._running = true; };
+      engine._transcription.start = async function start() { this._running = true; this.mode = 'ha'; };
       engine._onTranscriptConsent({ action: 'accept', sender_name: 'Demo' });
       engine._transcription.addSubtitle('Demo-Werkstatt', 'Hallo, kannst du mich gut lesen?', true);
       engine._transcription.addSubtitle('Demo-Werkstatt', 'Ich bringe später noch das Werkzeug vorbei.', true);
@@ -4222,7 +4222,7 @@ test('Anrufe zum Mitlesen: Untertitel und Antwortfeld in der Konferenz', async (
     const { engine } = el._rt;
     engine._transcription.keepLong = true;
     engine._transcription._running = true;
-    engine._txState = 'active';
+    engine._txState = 'on';
     engine._transcription.addSubtitle('Demo-Werkstatt', 'Können mich alle lesen?', true);
     el._updateView();
   });
@@ -4258,6 +4258,85 @@ test('Anrufe zum Mitlesen: langsames Lichtsignal nur solange es klingelt', async
   assert.deepEqual(await flash(), { duration: 0, clicks: 'none' });
   await page.$eval(card, (el) => el._audioSynth.stop());
 });
+
+test('Mitlesen: erneute Anmeldung beendet ein verpasstes Klingeln', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile);
+  await enableMockCaptions(page);
+  const result = await page.$eval(card, async (el) => {
+    const { engine } = el._rt;
+    const caller = 'ui_demo_workshop';
+    engine._onSignalingEvent({ event_type: 'incoming_call', caller_id: caller, call_mode: 'audio', sdp: {} });
+    const connection = el._hass.connection;
+    const send = connection.sendMessagePromise.bind(connection);
+    const mine = { station_id: engine._stationId, status: 'ringing', current_peer_id: caller };
+    connection.sendMessagePromise = async (msg) => {
+      const result = await send(msg);
+      if (msg.type === 'chatassistant/register') result.stations = [mine];
+      return result;
+    };
+    const reconnect = async () => {
+      connection.dispatchEvent(new Event('ready'));
+      await engine._signaling.init();
+      return [engine._call?.state || null, !!engine._pendingOffer, !!document.querySelector('.ca-ring-flash')];
+    };
+    const ringing = await reconnect();
+    mine.status = 'idle';
+    mine.current_peer_id = null;
+    return [ringing, await reconnect()];
+  });
+  assert.deepEqual(result, [['ringing', true, true], [null, false, false]]);
+});
+
+test('Mitlesen: Rechteentzug beendet Raumgespräch und Sprachausgabe', async (t) => {
+  const page = await openMockCall(t, { variant: 'Raum' });
+  await enableMockCaptions(page);
+  await mockSpeech(page);
+  const result = await page.$eval(card, async (el) => {
+    const { engine } = el._rt;
+    engine._hass.user.is_admin = false;
+    el._rt.setAreas(['calls', 'chat']);
+    const visible = () => !!el.shadowRoot.querySelector('[data-say]');
+    const before = visible();
+    window.screenShareMock.replacements.length = 0;
+    const queued = el._say('Eins');
+    engine._onSignalingEvent({ event_type: 'access_updated', areas: ['chat'] });
+    await Promise.all([queued, el._say('Zwei')]);
+    return [before, engine._may('calls'), !!engine._call, visible(), window.spokenTexts, window.screenShareMock.replacements.length];
+  });
+  assert.deepEqual(result, [true, false, false, false, [], 0]);
+});
+
+for (const mode of ['ha', 'off']) {
+  test(`Mitlesen: kein zusätzlicher Protokolleintrag im Konferenzchat (${mode})`, async (t) => {
+    const page = await openMockCall(t, { variant: 'Hauskonferenz' });
+    await enableMockCaptions(page);
+    const result = await page.$eval(card, async (el, mode) => {
+      const { engine } = el._rt;
+      const sent = [];
+      const connection = el._hass.connection;
+      const send = connection.sendMessagePromise.bind(connection);
+      connection.sendMessagePromise = async (msg) => {
+        if (msg.type === 'chatassistant/stt/info') return { available: true, call_mode: mode };
+        if (['chatassistant/transcription', 'chatassistant/chat_message'].includes(msg.type)) {
+          sent.push([msg.type, msg.text]);
+          return {};
+        }
+        return send(msg);
+      };
+      for (const id of Object.keys(el._hass.states)) if (id.startsWith('tts.')) delete el._hass.states[id];
+      await el._say('Vorher');
+      engine._onTranscriptConsent({ action: 'request' });
+      el._answerTxRequest(true);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await el._say('Nachher');
+      return sent;
+    }, mode);
+    assert.deepEqual(result, mode === 'ha' ? [['chatassistant/transcription', 'Nachher']] : []);
+  });
+}
 
 test('Mitlesen: kurzes Halten unterbricht die Festnetzansage', async (t) => {
   const context = await browser.createBrowserContext();
