@@ -5,6 +5,19 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.20] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery.
+
+### 🐛 Fixed
+- **Baby monitor, Stop no longer gets lost:** If the connection is down when you press Stop, it is sent later, even if you reload the page or close it and open it again. Before, this counted as an outage.
+- **Baby monitor, all-clear after Stop:** If an outage warning was already sent and the baby monitor is stopped afterwards, a second message says that the warning no longer applies.
+- **Allowed areas, call log:** Only users with the **Landline** area see landline calls, and visits at the QR doorbell need **Cameras and doorbell**.
+- **Discord:** The tab has an icon again.
+- **Log:** Users without shared contacts in the children's messenger no longer cause an error when they open the card.
+
+---
+
 ## [1.1.0-rc.19] - 2026-12-27
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery.

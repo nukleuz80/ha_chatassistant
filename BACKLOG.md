@@ -757,6 +757,10 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Baby monitor** | Five 3D screensavers: dream islands, dream jars, Stone Age night, night reef, snow globe (Jan 12/26, brought forward 12/27, #660, #693) | – | Card | ✅ Done `v1.1.0-rc.19` |
 | **P3 – Security** | Per-user switch “Hide settings”, for example for children's accounts (Jan 12/27, target 1.2.0) | – | Integration, card | 💡 Idea |
 | **P3 – Security** | Allowed areas: nothing is ticked when restricting a user for the first time, and the Xplora watch can be shared in the same step (12/27) | – | Integration | 💡 Idea |
-| **P2 – Fix** | Users without the “Landline” area still see landline calls in the call log (Jan 12/27) | – | Integration | ⏳ Open |
-| **P3 – Fix** | The card queries the children's messenger for users without shared contacts and causes “Unauthorized” in the log (12/27) | – | Integration, card | ⏳ Open |
+| **P2 – Fix** | Users without the “Landline” area still see landline calls in the call log (Jan 12/27) | – | Integration | ✅ Done `v1.1.0-rc.20` |
+| **P3 – Fix** | The card queries the children's messenger for users without shared contacts and causes “Unauthorized” in the log (12/27) | – | Integration, card | ✅ Done `v1.1.0-rc.20` |
 | **P2 – Baby monitor** | A newly registered device of the same user does not see a running baby monitor and gets no hint why (Jan 12/27) | – | Integration, card | ⏳ Open |
+| **P2 – Baby monitor** | Stop without a connection gets lost and counts as an outage (Jan 12/27, #720, also 1.0.x) | – | Card | ✅ Done `v1.1.0-rc.20` |
+| **P2 – Baby monitor** | The outage warning stays without an all-clear after Stop (Jan 12/27, #718, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.20` |
+| **P3 – Fix** | Discord tab without an icon (Jan 12/27, #719, also 1.0.x) | – | Card | ✅ Done `v1.1.0-rc.20` |
+| **P2 – Baby monitor** | After saving the options the sender restarts its capture. If the camera hangs or fails, it needs a time limit and new attempts instead of giving up (12/27) | – | Integration, card | ⏳ Open |

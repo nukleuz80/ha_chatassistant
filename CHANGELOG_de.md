@@ -5,6 +5,19 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.20] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer.
+
+### 🐛 Behoben
+- **Babyphone, Stopp geht nicht mehr verloren:** Ist die Verbindung beim Stoppen gerade weg, wird der Stopp nachgeholt, auch wenn du die Seite danach neu lädst oder schließt und später wieder öffnest. Bisher zählte das als Ausfall.
+- **Babyphone, Entwarnung nach dem Stopp:** Kam schon eine Ausfallwarnung und wird das Babyphone danach gestoppt, sagt eine zweite Meldung, dass sich die Warnung erledigt hat.
+- **Erlaubte Bereiche, Anrufbuch:** Festnetzanrufe sieht nur noch, wer den Bereich **Festnetz** nutzen darf, Besuche an der QR-Klingel nur mit **Kameras und Türklingel**.
+- **Discord:** Der Reiter hat wieder ein Symbol.
+- **Log:** Benutzer ohne freigegebene Kontakte im Kinder-Messenger erzeugen beim Öffnen der Karte keine Fehlermeldung mehr.
+
+---
+
 ## [1.1.0-rc.19] - 2026-12-27
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer.
