@@ -755,3 +755,8 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Baby monitor** | Adjustable volume of the parent's voice in the nursery (Jan 12/27) | – | Card | ✅ Done `v1.1.0-rc.19` |
 | **P2 – Door** | Door assistant gives up when the doorbell streams slowly; the failure is now shown (Jan 12/27, #715, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.19` |
 | **P2 – Baby monitor** | Five 3D screensavers: dream islands, dream jars, Stone Age night, night reef, snow globe (Jan 12/26, brought forward 12/27, #660, #693) | – | Card | ✅ Done `v1.1.0-rc.19` |
+| **P3 – Security** | Per-user switch “Hide settings”, for example for children's accounts (Jan 12/27, target 1.2.0) | – | Integration, card | 💡 Idea |
+| **P3 – Security** | Allowed areas: nothing is ticked when restricting a user for the first time, and the Xplora watch can be shared in the same step (12/27) | – | Integration | 💡 Idea |
+| **P2 – Fix** | Users without the “Landline” area still see landline calls in the call log (Jan 12/27) | – | Integration | ⏳ Open |
+| **P3 – Fix** | The card queries the children's messenger for users without shared contacts and causes “Unauthorized” in the log (12/27) | – | Integration, card | ⏳ Open |
+| **P2 – Baby monitor** | A newly registered device of the same user does not see a running baby monitor and gets no hint why (Jan 12/27) | – | Integration, card | ⏳ Open |

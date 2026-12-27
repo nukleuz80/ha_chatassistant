@@ -793,3 +793,8 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Babyphone** | Lautstärke der Elternstimme im Kinderzimmer einstellbar (Jan 27.12.) | – | Karte | ✅ Erledigt `v1.1.0-rc.19` |
 | **P2 – Tür** | Türassistent bricht ab, wenn die Klingel langsam streamt; Ausfall wird jetzt angezeigt (Jan 27.12., #715, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.19` |
 | **P2 – Babyphone** | Fünf 3D-Bildschirmschoner: Trauminseln, Traumgläser, Steinzeitnacht, Nachtriff, Schneekugel (Jan 26.12., vorgezogen 27.12., #660, #693) | – | Karte | ✅ Erledigt `v1.1.0-rc.19` |
+| **P3 – Sicherheit** | Schalter „Einstellungen ausblenden“ je Benutzer, zum Beispiel für Kinderkonten (Jan 27.12., Ziel 1.2.0) | – | Integration, Karte | 💡 Idee |
+| **P3 – Sicherheit** | Erlaubte Bereiche: beim ersten Einschränken ist nichts angehakt, und die Freigabe der Xplora-Uhr lässt sich gleich im selben Schritt setzen (27.12.) | – | Integration | 💡 Idee |
+| **P2 – Fix** | Benutzer ohne Bereich „Festnetz“ sehen im Anrufbuch trotzdem Festnetzanrufe (Jan 27.12.) | – | Integration | ⏳ Offen |
+| **P3 – Fix** | Karte fragt für Benutzer ohne freigegebene Kontakte den Kinder-Messenger ab und erzeugt „Unauthorized“ im Log (27.12.) | – | Integration, Karte | ⏳ Offen |
+| **P2 – Babyphone** | Neu angemeldetes Gerät desselben Benutzers sieht ein laufendes Babyphone nicht und bekommt keinen Hinweis, warum (Jan 27.12.) | – | Integration, Karte | ⏳ Offen |
