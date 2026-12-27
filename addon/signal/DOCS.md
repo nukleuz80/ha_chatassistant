@@ -9,7 +9,9 @@ Grundlage ist [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest
 ## Einrichtung
 1. App installieren und starten (keine Optionen nötig).
 2. In Home Assistant: ChatAssistant → Konfigurieren → 💬 Messenger → 💬 Signal,
-   Adresse `http://local-signal:8080`, dann eine Aktion wählen:
+   die vorgeschlagene Adresse prüfen (Hostname auf der Infoseite dieser App, z. B.
+   `http://1a2b3c4d-signal:8080` aus einem Repository, `http://local-signal:8080` lokal),
+   dann eine Aktion wählen:
    - **Neue Nummer registrieren:** Nummer eintragen, Captcha auf
      signalcaptchas.org lösen, Link einfügen, Code aus SMS/Anruf eingeben.
      Die Nummer ist danach ein eigenes Signal-Konto von Home Assistant.
@@ -37,7 +39,9 @@ It is based on [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-res
 ### Setup
 1. Install and start the app (no options needed).
 2. In Home Assistant, go to ChatAssistant → Configure → 💬 Messengers → 💬 Signal,
-   enter the address `http://local-signal:8080`, then choose an action:
+   check the proposed address (the hostname on this app's info page, for example
+   `http://1a2b3c4d-signal:8080` from a repository, `http://local-signal:8080` for a local app),
+   then choose an action:
    - **Register a new number:** Enter the number, solve the captcha on
      signalcaptchas.org, paste the link and enter the code from the text message
      or call. The number then is a separate Signal account for Home Assistant.

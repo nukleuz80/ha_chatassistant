@@ -421,7 +421,7 @@ The local **WAHA WhatsApp (ChatAssistant)** app provides the connection. After s
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
 | **WhatsApp module enabled** (`messenger_whatsapp_enabled`) | Off | Enables the module. ChatAssistant checks its connection to the WAHA app when you enable it. |
-| **WAHA app address** (`waha_url`) | `http://local-waha:3000` | Sets the WAHA app's HTTP or HTTPS address reachable from Home Assistant. |
+| **WAHA app address** (`waha_url`) | detected app, otherwise `http://local-waha:3000` | Sets the WAHA app's HTTP or HTTPS address reachable from Home Assistant. With no saved address, the form proposes the installed app on HA OS (from a repository, for example `http://1a2b3c4d-waha:3000`). A saved address is never changed. |
 | **WAHA app API key** (`waha_api_key`) | Empty | Authenticates ChatAssistant with WAHA when WAHA is configured with an API key. |
 | **Subscribe to contact typing and presence** (`waha_subscribe_presence`) | Off | Subscribes to typing and presence updates. 🌍 This may cause your own account to appear online on WhatsApp. |
 | **Log out of WhatsApp (unlink)** (`wa_logout`) | Off | Unlinks the account through the reachable WAHA app and disables the module. |
@@ -433,7 +433,7 @@ The local **Signal (ChatAssistant)** app provides the connection. Registering a 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
 | **Signal module enabled** (`messenger_signal_enabled`) | Off | Enables the module. The Signal app must be reachable through its JSON-RPC interface. |
-| **Address of the Signal app** (`signal_url`) | `http://local-signal:8080` | Sets the Signal app's HTTP or HTTPS address reachable from Home Assistant. |
+| **Address of the Signal app** (`signal_url`) | detected app, otherwise `http://local-signal:8080` | Sets the Signal app's HTTP or HTTPS address reachable from Home Assistant. With no saved address, the form proposes the installed app on HA OS (from a repository, for example `http://1a2b3c4d-signal:8080`). A saved address is never changed. |
 | **Phone number (+49…)** (`signal_number`) | Empty | Identifies the number with country code. Required for registration. Leave empty when linking. |
 | **Action** (`signal_action`) | **Save only (number already registered)** | Saves the settings, registers a number by SMS or call, or starts linking by QR code. A new registration proceeds to the captcha. |
 

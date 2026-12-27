@@ -421,7 +421,7 @@ Die lokale App **WAHA WhatsApp (ChatAssistant)** stellt die Verbindung her. Nach
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
 | **WhatsApp-Modul aktiv** (`messenger_whatsapp_enabled`) | Aus | Aktiviert das Modul. Beim Einschalten prüft ChatAssistant die Verbindung zur WAHA-App. |
-| **Adresse der WAHA-App** (`waha_url`) | `http://local-waha:3000` | Legt die von Home Assistant erreichbare HTTP- oder HTTPS-Adresse der WAHA-App fest. |
+| **Adresse der WAHA-App** (`waha_url`) | erkannte App, sonst `http://local-waha:3000` | Legt die von Home Assistant erreichbare HTTP- oder HTTPS-Adresse der WAHA-App fest. Ist noch keine Adresse gespeichert, schlägt das Formular unter HA OS die installierte App vor (aus einem Repository z. B. `http://1a2b3c4d-waha:3000`). Gespeicherte Adressen bleiben unverändert. |
 | **API-Key der WAHA-App** (`waha_api_key`) | Leer | Authentifiziert ChatAssistant bei WAHA, wenn dort ein API-Schlüssel eingerichtet ist. |
 | **Tipp-Anzeige und Präsenz von Kontakten abonnieren** (`waha_subscribe_presence`) | Aus | Fragt Tippstatus und Präsenz an. 🌍 Dabei kann dein eigenes Konto in WhatsApp als online erscheinen. |
 | **WhatsApp abmelden (Kopplung aufheben)** (`wa_logout`) | Aus | Hebt die Kopplung über die erreichbare WAHA-App auf und schaltet das Modul aus. |
@@ -433,7 +433,7 @@ Die lokale App **Signal (ChatAssistant)** stellt die Verbindung her. Registriers
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
 | **Signal-Modul aktiv** (`messenger_signal_enabled`) | Aus | Aktiviert das Modul. Beim Einschalten muss die Signal-App über ihre JSON-RPC-Schnittstelle erreichbar sein. |
-| **Adresse der Signal-App** (`signal_url`) | `http://local-signal:8080` | Legt die von Home Assistant erreichbare HTTP- oder HTTPS-Adresse der Signal-App fest. |
+| **Adresse der Signal-App** (`signal_url`) | erkannte App, sonst `http://local-signal:8080` | Legt die von Home Assistant erreichbare HTTP- oder HTTPS-Adresse der Signal-App fest. Ist noch keine Adresse gespeichert, schlägt das Formular unter HA OS die installierte App vor (aus einem Repository z. B. `http://1a2b3c4d-signal:8080`). Gespeicherte Adressen bleiben unverändert. |
 | **Telefonnummer (+49…)** (`signal_number`) | Leer | Wählt die Nummer mit Ländervorwahl. Für eine neue Registrierung erforderlich, beim Koppeln leer lassen. |
 | **Aktion** (`signal_action`) | **Nur speichern (Nummer ist schon registriert)** | Übernimmt die Einstellungen, registriert eine Nummer per SMS oder Anruf oder startet die Kopplung per QR-Code. Eine neue Registrierung führt zum Captcha. |
 
