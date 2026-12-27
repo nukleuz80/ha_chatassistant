@@ -5,6 +5,20 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.15] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer.
+
+### 🐛 Behoben
+- **Babyphone ohne Ton direkt nach dem Start (vor allem iPhone):** Kommt vom Mikrofon kein Ton an, versucht das Gerät im Kinderzimmer jetzt selbst, das zu reparieren. Bild, Verbindung und Einschlafmusik laufen dabei weiter. Hilft das nicht, nennt die Warnung den wirklichen Grund und bietet **Neu starten** an.
+- **Messenger-Chats:** Eine Lesebestätigung entfernt den Stern und den Hinweis „bearbeitet“ nicht mehr.
+- **Direkter Chat:** Zeilenumbrüche werden wieder angezeigt.
+- **Raum-Chat:** Ein Foto oder eine Sprachnachricht, die nicht gesendet werden konnte, ist jetzt als fehlgeschlagen markiert.
+- **Telefonbuch:** Nummern in der Schreibweise „+49 (0)30 …“ werden erkannt, der Name erscheint also auch bei diesen Anrufen.
+- **Hinweis auf eine veraltete Seite:** Er vergleicht Vorabversionen jetzt richtig und zeigt wieder den Knopf zum Neuladen.
+
+---
+
 ## [1.1.0-rc.14] - 2026-12-26
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer. Prüfe dort, ob das Babyphone wieder **Aktiv** zeigt.
