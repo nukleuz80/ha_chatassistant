@@ -273,7 +273,11 @@ class WahaClient:
             async with session.request(
                 method,
                 f"{self.url}{path}",
-                headers={"X-Api-Key": self.api_key, "Accept": "application/json"},
+                headers={
+                    "X-Api-Key": self.api_key,
+                    # Asked for JSON, WAHA wraps pictures such as the QR code in it
+                    "Accept": "*/*" if raw else "application/json",
+                },
                 params=params,
                 json=json_body,
                 timeout=aiohttp.ClientTimeout(total=timeout),

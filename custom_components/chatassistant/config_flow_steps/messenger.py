@@ -21,6 +21,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
+from ..app_address import APP_SIGNAL, APP_WAHA, async_app_url
 from ..const import (
     CONF_MATRIX_HOMESERVER,
     CONF_MATRIX_USER,
@@ -37,9 +38,7 @@ from ..const import (
     CONF_WAHA_API_KEY,
     CONF_WAHA_SUBSCRIBE_PRESENCE,
     CONF_WAHA_URL,
-    DEFAULT_SIGNAL_URL,
     DEFAULT_WAHA_SESSION,
-    DEFAULT_WAHA_URL,
 )
 from ..messenger.base import MessengerError
 from .common import _signal_error, _telegram_error
@@ -141,11 +140,13 @@ class MessengerOptionsMixin(_OptionsBase):
         """WhatsApp module: linked device through the local WAHA gateway."""
         errors: dict[str, str] = {}
         current = {**self.config_entry.data, **self.config_entry.options}
+        app_url = await async_app_url(self.hass, APP_WAHA, current.get(CONF_WAHA_URL))
+        shown_url = app_url
 
         if user_input is not None:
             self._read_form(user_input)
             url = (
-                str(user_input.get(CONF_WAHA_URL) or DEFAULT_WAHA_URL)
+                str(user_input.get(CONF_WAHA_URL) or app_url)
                 .strip()
                 .rstrip("/")
             )
@@ -158,6 +159,8 @@ class MessengerOptionsMixin(_OptionsBase):
                     CONF_WAHA_SUBSCRIBE_PRESENCE, False
                 ),
             }
+            current.update(changes)
+            shown_url = url
             if user_input.get("wa_logout"):
                 try:
                     await _cf.WahaClient(self.hass, url, key).request(
@@ -189,9 +192,7 @@ class MessengerOptionsMixin(_OptionsBase):
                     CONF_MSG_WHATSAPP_ENABLED,
                     default=current.get(CONF_MSG_WHATSAPP_ENABLED, False),
                 ): bool,
-                vol.Optional(
-                    CONF_WAHA_URL, default=current.get(CONF_WAHA_URL, DEFAULT_WAHA_URL)
-                ): str,
+                vol.Optional(CONF_WAHA_URL, default=shown_url): str,
                 vol.Optional(
                     CONF_WAHA_API_KEY, default=current.get(CONF_WAHA_API_KEY, "")
                 ): _PASSWORD_SELECTOR,
@@ -203,7 +204,10 @@ class MessengerOptionsMixin(_OptionsBase):
             }
         )
         return self.async_show_form(
-            step_id="whatsapp", data_schema=schema, errors=errors
+            step_id="whatsapp",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"app_url": app_url},
         )
 
     async def async_step_matrix(
@@ -342,11 +346,15 @@ class MessengerOptionsMixin(_OptionsBase):
         """Signal module: register a new number or link to a phone."""
         errors: dict[str, str] = {}
         current = {**self.config_entry.data, **self.config_entry.options}
+        app_url = await async_app_url(
+            self.hass, APP_SIGNAL, current.get(CONF_SIGNAL_URL)
+        )
+        shown_url = app_url
 
         if user_input is not None:
             self._read_form(user_input)
             url = (
-                str(user_input.get(CONF_SIGNAL_URL) or DEFAULT_SIGNAL_URL)
+                str(user_input.get(CONF_SIGNAL_URL) or app_url)
                 .strip()
                 .rstrip("/")
             )
@@ -357,6 +365,8 @@ class MessengerOptionsMixin(_OptionsBase):
                 CONF_SIGNAL_URL: url,
                 CONF_SIGNAL_NUMBER: number,
             }
+            current.update(changes)
+            shown_url = url
             if not changes[CONF_MSG_SIGNAL_ENABLED]:
                 return self._save(changes)
             if not url.startswith(("http://", "https://")):
@@ -395,10 +405,7 @@ class MessengerOptionsMixin(_OptionsBase):
                     CONF_MSG_SIGNAL_ENABLED,
                     default=current.get(CONF_MSG_SIGNAL_ENABLED, False),
                 ): bool,
-                vol.Optional(
-                    CONF_SIGNAL_URL,
-                    default=current.get(CONF_SIGNAL_URL, DEFAULT_SIGNAL_URL),
-                ): str,
+                vol.Optional(CONF_SIGNAL_URL, default=shown_url): str,
                 vol.Optional(
                     CONF_SIGNAL_NUMBER, default=current.get(CONF_SIGNAL_NUMBER, "")
                 ): str,
@@ -411,7 +418,12 @@ class MessengerOptionsMixin(_OptionsBase):
                 ),
             }
         )
-        return self.async_show_form(step_id="signal", data_schema=schema, errors=errors)
+        return self.async_show_form(
+            step_id="signal",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"app_url": app_url},
+        )
 
     async def async_step_signal_captcha(
         self, user_input: dict[str, Any] | None = None
