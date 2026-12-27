@@ -2730,12 +2730,12 @@ class SignalingClient {
     return resp.json();
   }
 
-  async sendTranscriptConsent(action) {
+  async sendTranscriptConsent(action, analysisNotice = false) {
     return this._hass.connection.sendMessagePromise({
       type: 'chatassistant/transcript_consent',
       station_id: this._stationId,
       action,
-      analysis_notice: true,
+      analysis_notice: analysisNotice,
     });
   }
 
@@ -5303,7 +5303,7 @@ class TranscriptionEngine {
     const hasHa = !!(info && info.available) && !!stream && stream.getAudioTracks().length > 0
       && !!(window.AudioContext || window.webkitAudioContext);
     let mode = 'off';
-    if (this._requireHa) mode = hasHa ? 'ha' : 'off';
+    if (this._requireHa) mode = wanted !== 'off' && info?.call_mode !== 'off' && hasHa ? 'ha' : 'off';
     // 'ha' never falls back to the browser: Chrome sends the audio to Google (D8)
     else if (wanted === 'ha') mode = hasHa ? 'ha' : 'off';
     else if (wanted === 'browser') mode = hasBrowser ? 'browser' : (hasHa ? 'ha' : 'off');
@@ -7051,7 +7051,7 @@ const CA_SHARED_PROPS = [
   '_callStartTime', '_callClockTimer', '_activeCallHistoryId',
   '_currentCallSnapshot', '_currentCallSnapshotUrl',
   '_callHistory', '_callHistoryUser', '_callLog', '_babyStats', '_statsSince', '_callLogLoading', '_callLogTimer', '_missedCalls',
-  '_transcripts', '_transcriptsLoaded', '_txLoading', '_txReload', '_spoken', '_sayDraft', '_txState', '_txAskers', '_txLog',
+  '_transcripts', '_transcriptsLoaded', '_txLoading', '_txReload', '_spoken', '_sayDraft', '_captionsTimer', '_txAutomatic', '_txState', '_txAskers', '_txLog',
   '_isMuted', '_isVideoDisabled', '_isChatOpen', '_chatUnread', '_moreOpen',
   '_faceFx', '_faceEffect', '_isFaceFxOpen', '_faceFxLoading',
   '_muteWatch', '_callRec', '_videoChecks',
@@ -17761,7 +17761,7 @@ class ChatAssistantCard extends HTMLElement {
   _startTranscription() {
     if (!this._transcription) return;
     const stream = this._webrtc ? this._webrtc._localStream : null;
-    this._transcription.start(stream, this._isMuted).catch((err) =>
+    this._transcription.start(stream, this._isMuted, { requireHa: this._captionsOn() }).catch((err) =>
       console.warn('[ChatAssistant] Transcription start failed:', err));
   }
 
@@ -17780,6 +17780,7 @@ class ChatAssistantCard extends HTMLElement {
   // its user agreed (the asking side by pressing, the others by accepting).
   // States: off | requested (waiting) | asked (prompt shown) | on
   _resetTranscriptConsent() {
+    this._txAutomatic = false;
     this._txState = 'off';
     this._txAskers = new Set();
     if (this._transcription) {
@@ -17806,29 +17807,38 @@ class ChatAssistantCard extends HTMLElement {
     safeSetStorage(`chatassistant_captions_${this._hass?.user?.id}`, on ? '1' : '');
     if (this._transcription) this._transcription.keepLong = on;
     if (on) this._requestCaptions(0);
+    else {
+      this._stopCaptions();
+      if (this._call && this._txAutomatic && ['requested', 'on'].includes(this._txState)) void this._onTxButton();
+      if (this._phoneTranscriber?.captionsOnly) this._phoneTranscriber.reset();
+    }
     this._updateView();
   }
 
   /** Ask by itself; the setting carries the user's own consent. */
   _requestCaptions(wait = 1500) {
-    clearTimeout(this._captionsTimer);
+    this._cancelCaptionRequest();
     const call = this._call;
     if (!call || !this._captionsOn() || !this._txAvailable()) return;
     // The other side clears its consent state when the call starts, too.
-    this._captionsTimer = setTimeout(async () => {
-      if (this._call !== call || call.state !== 'connected' || this._txState !== 'off') return;
+    const timer = this._captionsTimer = setTimeout(async () => {
+      if (this._call !== call || call.state !== 'connected' || this._txState !== 'off'
+          || !this._captionsOn() || !this._txAvailable()) return;
       const alone = this._isConference && !this._remoteStreams.size;
-      if (alone || !await this._requestTranscript(this._isConference)) this._retryCaptions(call);
+      if (!alone && await this._requestTranscript(true)) return;
+      // Retry only while this same automatic request is still wanted.
+      if (this._captionsTimer === timer && this._isConference && this._call === call
+          && this._txState === 'off') this._requestCaptions(5000);
     }, wait);
   }
 
-  // Others may join a conference later; elsewhere nobody is coming.
-  _retryCaptions(call) {
-    if (this._isConference && this._call === call && this._txState === 'off') this._requestCaptions(5000);
+  _cancelCaptionRequest() {
+    clearTimeout(this._captionsTimer);
+    this._captionsTimer = null;
   }
 
   _stopCaptions() {
-    clearTimeout(this._captionsTimer);
+    this._cancelCaptionRequest();
     this._spoken?.stop();
     this._sayDraft = '';
   }
@@ -17910,7 +17920,9 @@ class ChatAssistantCard extends HTMLElement {
     }
     if (!this._signaling) return 0;
     try {
-      const res = await this._signaling.sendTranscriptConsent(action);
+      // Only a manual request or answer includes the analysis notice.
+      const informed = !this._txAutomatic && (action === 'request' || action === 'accept');
+      const res = await this._signaling.sendTranscriptConsent(action, informed);
       return (res && res.delivered) || 0;
     } catch (err) {
       console.warn('[ChatAssistant] Consent message failed:', err);
@@ -17927,6 +17939,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   async _onTxButton() {
+    this._cancelCaptionRequest();
     const st = this._txState || 'off';
     if ((st === 'off' || st === 'asked') && this._transcription) this._transcription.prime();
     if (st === 'on' || st === 'requested') {
@@ -17953,7 +17966,8 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   /** Ask the others; true when the question reached somebody. */
-  async _requestTranscript(quiet = false) {
+  async _requestTranscript(automatic = false) {
+    this._txAutomatic = automatic;
     const call = this._call;
     this._txState = 'requested';
     this._renderTxUi();
@@ -17962,7 +17976,7 @@ class ChatAssistantCard extends HTMLElement {
     if (!delivered) {
       if (this._txState === 'requested') this._txState = 'off';
       this._renderTxUi();
-      if (!quiet) caToast(this.shadowRoot, caT('Die Gegenseite ist nicht erreichbar und kann dem Mitschreiben nicht zustimmen. Es wird nichts transkribiert.'), 'info');
+      if (!(automatic && this._isConference)) caToast(this.shadowRoot, caT('Die Gegenseite ist nicht erreichbar und kann dem Mitschreiben nicht zustimmen. Es wird nichts transkribiert.'), 'info');
       return false;
     }
     caToast(this.shadowRoot, caT('Anfrage gesendet – mitgeschrieben wird erst nach Zustimmung.'), 'info');
@@ -17970,6 +17984,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _answerTxRequest(accept) {
+    this._cancelCaptionRequest();
     this._txAskers = new Set();
     if (accept) {
       if (this._transcription) this._transcription.prime();
@@ -17997,6 +18012,7 @@ class ChatAssistantCard extends HTMLElement {
           this._answerTxRequest(true);
           return;
         }
+        this._txAutomatic = false;
         if (!this._txAskers) this._txAskers = new Set();
         this._txAskers.add(who);
         this._txState = 'asked';
@@ -18004,9 +18020,9 @@ class ChatAssistantCard extends HTMLElement {
         break;
       }
       case 'accept':
-        if (this._txState === 'requested' || (this._txState === 'asked' && !this._call.is_room)) {
-          this._startOwnTranscription();
-        }
+        // Conference answers are broadcast, including to stations still deciding.
+        if (this._txState !== 'requested') return;
+        this._startOwnTranscription();
         caToast(this.shadowRoot, caT('{0} ist einverstanden – es wird mitgeschrieben.', who), 'success');
         break;
       case 'decline':
@@ -18020,6 +18036,7 @@ class ChatAssistantCard extends HTMLElement {
         caToast(this.shadowRoot, caT('{0} möchte nicht, dass mitgeschrieben wird.', who), 'info');
         break;
       case 'stop':
+        this._cancelCaptionRequest();
         if (this._txAskers) this._txAskers.delete(who);
         if (this._txState !== 'off') {
           this._txState = 'off';

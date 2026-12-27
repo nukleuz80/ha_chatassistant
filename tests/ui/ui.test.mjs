@@ -4003,6 +4003,102 @@ test('Eigene Stichworte gehen vom Gespräch ins Protokoll und nur in die eigene 
   }
 });
 
+test('Mitlesen: Zustimmung Dritter ersetzt die eigene in der Konferenz nicht', async (t) => {
+  const page = await openMockCall(t, { variant: 'Hauskonferenz' });
+  const result = await page.$eval(card, (el) => {
+    const { engine } = el._rt;
+    const signal = (sender, action) => engine._onSignalingEvent({
+      event_type: 'transcript_consent', is_conference: true, sender_id: sender, sender_name: sender, action,
+    });
+    signal('A', 'request');
+    signal('B', 'accept');
+    return [el._txState, el._transcription._running, !!el.shadowRoot.querySelector('#btnTxYes')];
+  });
+  assert.deepEqual(result, ['asked', false, true]);
+});
+
+async function enableMockCaptions(page) {
+  await page.$eval(card, (el) => {
+    localStorage.setItem(`chatassistant_captions_${el._hass.user.id}`, '1');
+    window.requests = [];
+    const connection = el._hass.connection;
+    const send = connection.sendMessagePromise.bind(connection);
+    connection.sendMessagePromise = async (msg) => {
+      if (msg.type === 'chatassistant/transcript_consent') {
+        window.requests.push([msg.action, msg.analysis_notice]);
+        return { delivered: 1 };
+      }
+      if (msg.type === 'chatassistant/stt/info') throw new Error('offline');
+      return send(msg);
+    };
+  });
+}
+
+test('Mitlesen: automatische Anfragen und Zusagen geben keine KI-Auswertung frei', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  await page.$eval(card, (el) => el._rt.engine._requestCaptions(0));
+  await page.waitForFunction(() => window.requests.length);
+  const requests = await page.$eval(card, (el) => {
+    const { engine } = el._rt;
+    engine._onTranscriptConsent({ action: 'request' });
+    engine._onTranscriptConsent({ action: 'request' });
+    engine._onTranscriptConsent({ action: 'stop' });
+    engine._onTranscriptConsent({ action: 'request' });
+    el._answerTxRequest(true);
+    return window.requests;
+  });
+  assert.deepEqual(requests, [['request', false], ['accept', false], ['accept', false], ['accept', true]]);
+});
+
+test('Mitlesen: Ausschalten und Ablehnen verhindern die vorgemerkte Anfrage', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  const result = await page.$eval(card, async (el) => {
+    const { engine } = el._rt;
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 30));
+    engine._requestCaptions(0);
+    await el._toggleCaptions();
+    await tick();
+    engine._onTranscriptConsent({ action: 'accept' });
+    const running = engine._transcription._running;
+    localStorage.setItem(`chatassistant_captions_${el._hass.user.id}`, '1');
+    engine._resetTranscriptConsent();
+    engine._requestCaptions(0);
+    engine._onTranscriptConsent({ action: 'request' });
+    el._answerTxRequest(false);
+    await tick();
+    return [running, engine._txState, window.requests.map(([action]) => action)];
+  });
+  assert.deepEqual(result, [false, 'off', ['decline']]);
+});
+
+test('Mitlesen: Ausschalten zieht eine laufende automatische Anfrage zurück', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  await page.$eval(card, (el) => el._rt.engine._requestCaptions(0));
+  await page.waitForFunction(() => window.requests.length);
+  assert.deepEqual(await page.$eval(card, async (el) => {
+    await el._toggleCaptions();
+    el._rt.engine._onTranscriptConsent({ action: 'accept' });
+    return [el._txState, el._transcription._running, window.requests.map(([action]) => action)];
+  }), ['off', false, ['request', 'stop']]);
+});
+
+test('Mitlesen: bei HA-Ausfall bleibt die Browser-Spracherkennung aus', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  await page.$eval(card, (el) => {
+    window.browserStarts = 0;
+    window.SpeechRecognition = class { start() { window.browserStarts++; } abort() {} };
+    el._rt.engine._requestCaptions(0);
+  });
+  await page.waitForFunction(() => window.requests.length);
+  await page.$eval(card, (el) => el._rt.engine._onTranscriptConsent({ action: 'accept' }));
+  await page.waitForFunction((host) => document.querySelector(host)._transcription.status !== 'idle', {}, card);
+  assert.deepEqual(await page.$eval(card, (el) => [el._transcription.status, window.browserStarts]), ['unavailable', 0]);
+});
+
 // Half a second of silence as speech output of Home Assistant.
 async function mockSpeech(page) {
   await page.$eval(card, (el) => {
