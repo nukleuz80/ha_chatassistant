@@ -750,3 +750,6 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Privacy** | Writing along in a conference of three or more people starts on each device only after its own consent (12/27, #707, also 1.0.x) | – | Card | ✅ Done `v1.1.0-rc.18` |
 | **P2 – Calls** | Ringing card after a short connection loss: if the caller has hung up meanwhile, it keeps ringing (12/27, #709, also 1.0.x) | – | Card + Integration | ✅ Done `v1.1.0-rc.18` |
 | **P2 – Baby monitor** | Room climate: show the current value in the selection and mark sensors without a value, so nobody picks a dead one (12/27) | – | Card | 💡 Idea |
+| **P1 – Baby monitor** | A microphone muted in the system no longer counts as "Active", clear cases are reported to the parents (Jan 12/27, #710, also 1.0.x) | – | Card | 🔎 In review |
+| **P1 – Sound** | After a popup the microphone in AI Sessions no longer works: the card releases its idle audio output (Jan 12/27, #711, also 1.0.x) | – | Card | 🔎 In review |
+| **P3 – Baby monitor** | Adjustable volume of the parent's voice in the nursery (Jan 12/27) | – | Card | 🔵 In progress |
