@@ -797,7 +797,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Sicherheit** | Erlaubte Bereiche: beim ersten Einschränken ist nichts angehakt, und die Freigabe der Xplora-Uhr lässt sich gleich im selben Schritt setzen (27.12.) | – | Integration | 💡 Idee |
 | **P2 – Fix** | Benutzer ohne Bereich „Festnetz“ sehen im Anrufbuch trotzdem Festnetzanrufe (Jan 27.12.) | – | Integration | ✅ Erledigt `v1.1.0-rc.20` |
 | **P3 – Fix** | Karte fragt für Benutzer ohne freigegebene Kontakte den Kinder-Messenger ab und erzeugt „Unauthorized“ im Log (27.12.) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.20` |
-| **P2 – Babyphone** | Neu angemeldetes Gerät desselben Benutzers sieht ein laufendes Babyphone nicht und bekommt keinen Hinweis, warum (Jan 27.12.) | – | Integration, Karte | ⏳ Offen |
+| **P2 – Babyphone** | Neu angemeldetes Gerät desselben Benutzers sieht ein laufendes Babyphone nicht und bekommt keinen Hinweis, warum (Jan 27.12.) | – | Integration, Karte | ❌ Verworfen (Jan 28.12.: nur ausgewählte Geräte) |
 | **P2 – Babyphone** | Stopp bei fehlender Verbindung geht verloren und zählt als Ausfall (Jan 27.12., #720, auch 1.0.x) | – | Karte | ✅ Erledigt `v1.1.0-rc.20` |
 | **P2 – Babyphone** | Nach dem Stopp bleibt die Ausfallwarnung ohne Entwarnung stehen (Jan 27.12., #718, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.20` |
 | **P3 – Fix** | Discord-Reiter ohne Symbol (Jan 27.12., #719, auch 1.0.x) | – | Karte | ✅ Erledigt `v1.1.0-rc.20` |

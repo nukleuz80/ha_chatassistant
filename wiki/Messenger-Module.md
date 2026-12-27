@@ -27,6 +27,10 @@ ChatAssistant bringt fünf Messenger als **eigene Reiter** in die Karte (**Teleg
 4. Gib im folgenden Dialog den **Login-Code** ein (kommt als Nachricht von *Telegram* in die App) sowie ggf. dein **Telegram-Cloud-Passwort**.
 5. Der Reiter **Telegram** erscheint in der Karte. Die Sitzung liegt geschützt in `.storage/chatassistant.telegram_session` und erscheint in Telegram unter *Einstellungen → Geräte* als *Home Assistant*.
 
+Wenn Telegram beim Start von Home Assistant nicht erreichbar ist, versucht ChatAssistant es automatisch erneut. Der Abstand wächst von fünf Sekunden auf höchstens fünf Minuten. Bei einer abgelaufenen Sitzung fordert Home Assistant dich zur erneuten Anmeldung auf.
+
+**Erweitert → Abmelden und Sitzung löschen** beendet die Sitzung bei Telegram und entfernt sie aus Home Assistant. Wenn Telegram die Abmeldung nicht bestätigt, bleibt die Sitzung für einen weiteren Versuch gespeichert. Du kannst sie auch in Telegram unter **Einstellungen → Geräte** beenden. Das Ausschalten des Moduls allein behält die Sitzung.
+
 ---
 
 Gemeinsam gesendete Telegram-Fotos erscheinen im Chat als Album.
@@ -85,8 +89,10 @@ Matrix ist mit unverschlüsselten Räumen getestet.
 3. Melde dich mit **Passwort** an (wird nicht gespeichert) oder – bei SSO-Servern – mit einem **Zugangstoken** (in Element unter *Einstellungen → Hilfe & Info → Zugriffstoken*). Das Token liegt in `.storage/chatassistant.matrix_session`.
 4. Einladungen stehen oben in der Chatliste und werden beim Öffnen angenommen. Über **✏️** startest du neue Direktchats.
 
+Wenn du das Konto oder den Homeserver wechselst, melde dich erneut an. Beim Abmelden oder Ersetzen einer Sitzung entfernt ChatAssistant importierte Tokens und ältere Tokens unbekannter Herkunft nur lokal. Bei einer Anmeldung per Passwort erstellt ChatAssistant eine eigene Sitzung und meldet sie beim Server ab.
+
 > [!NOTE]
-> **Verschlüsselte Räume (E2EE):** Für verschlüsselte Matrix-Räume brauchst du deinen Matrix-Client. Die Chatliste zeigt in unverschlüsselten Räumen das Raumbild bzw. im Direktchat das Profilbild. Über **Neue Gruppe** erstellst du einen unverschlüsselten Gruppenraum. Verschlüsselte Räume tragen ein Schloss-Symbol, zeigen „Verschlüsselte Nachricht“ und das Senden ist gesperrt. Da Element neue Direktchats standardmäßig verschlüsselt, empfiehlt es sich, neue Chats aus ChatAssistant heraus zu starten. Räume von Matrix-Bridges (Discord, Slack, IRC …) funktionieren unverschlüsselt wie normale Chats.
+> **Verschlüsselte Räume (E2EE)** tragen ein Schloss. Lies und sende Nachrichten dort mit deinem Matrix-Client. Der Homeserver kann die Verschlüsselung auch für neue Direktchats und Gruppen einschalten. Nach einem Beitritt oder dem Erstellen eines Raums kannst du erst senden, wenn Matrix den Raumzustand bestätigt hat und der Raum unverschlüsselt ist. Das gilt auch für Bridge-Räume.
 
 ---
 
@@ -95,11 +101,11 @@ Matrix ist mit unverschlüsselten Räumen getestet.
 Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierung von Benutzerkonten).
 
 1. Im [Discord Developer Portal](https://discord.com/developers/applications) eine **Application** anlegen → **Bot** → **Reset Token** und Token kopieren.
-2. Unter **Bot → Privileged Gateway Intents** zwingend **Message Content Intent** einschalten (sonst kommen Nachrichten ohne Text an).
+2. Aktiviere unter **Bot → Privileged Gateway Intents** den Schalter **Message Content Intent** und speichere die Änderung. Ohne diese Freigabe lehnt Discord die Verbindung ab.
 3. Unter **OAuth2 → URL Generator**: Scope `bot`, Rechte *View Channels*, *Send Messages*, *Read Message History*, *Attach Files*, *Add Reactions*. Bot über den Link auf deinen Server einladen.
 4. Unter **ChatAssistant → Konfigurieren → 💬 Messenger → 🎮 Discord**: Modul einschalten und Bot-Token speichern (liegt in `.storage/chatassistant.discord_session`).
 
-* Kanäle erscheinen als `#kanal · Server`. Über **✏️** öffnest du eine Direktnachricht anhand der Discord-Benutzer-ID (Entwicklermodus in Discord → Rechtsklick → *ID kopieren*).
+* Kanäle erscheinen als `#kanal · Server`. Über **✏️** öffnest du eine Direktnachricht anhand der Discord-Benutzer-ID (Entwicklermodus in Discord → Rechtsklick → *ID kopieren*). ChatAssistant speichert für jeden Bot die bekannten Direktchats mit Kanal-ID, Nutzer-ID, Anzeigename und letzter Nachrichten-ID lokal, damit sie nach einem Neustart wieder erscheinen.
 * Texte über **2000 Zeichen** werden aufgeteilt; Dateien bis **10 MB** gesendet. `@everyone` und Rollen-Pings sind blockiert. Discord führt für Bots keinen Lesestatus; die Suche scannt die letzten 1.000 Nachrichten. Der Bot sendet Sprachaufnahmen als Audioanhang.
 
 ---
@@ -262,7 +268,7 @@ Beim Lesen lädt die Karte die Vorschau, sobald die Nachricht sichtbar wird. Tip
 
 - **Zugang abgelaufen.** Folge in Home Assistant der Aufforderung zur erneuten Anmeldung für das betroffene Modul.
 - **Anmeldung oder QR-Code fehlt.** Prüfe zuerst, ob das Modul aktiviert ist. Bei Signal und WhatsApp prüfe, ob die App läuft und ChatAssistant sie unter der eingetragenen Adresse erreicht. Bei WhatsApp muss der API-Schlüssel übereinstimmen.
-- **Discord-Nachrichten sind leer.** Aktiviere den **Message Content Intent** für den Bot. Prüfe bei fehlenden Kanälen oder Reaktionen seine Kanalrechte.
+- **Discord verbindet sich nicht.** Prüfe in deiner Anwendung im Discord Developer Portal unter **Bot → Privileged Gateway Intents** den Schalter **Message Content Intent**. Speichere die Änderung und lade den ChatAssistant-Eintrag unter **Einstellungen → Geräte & Dienste** neu. Prüfe bei fehlenden Kanälen oder Reaktionen die Kanalrechte des Bots.
 - **Matrix zeigt ein Schloss.** Öffne verschlüsselte Räume zum Lesen im Matrix-Client. ChatAssistant unterstützt die Nachrichten in unverschlüsselten Räumen.
 - **Standorte, Erwähnungen oder Sterne fehlen.** Prüfe, ob der Chat Standorte und Erwähnungen unterstützt. Deine Sterne findest du im jeweiligen Messenger unter **Markiert**.
 - **Du möchtest mit einer Uhr chatten?** Siehe [Xplora-Uhr](Xplora-Uhr).

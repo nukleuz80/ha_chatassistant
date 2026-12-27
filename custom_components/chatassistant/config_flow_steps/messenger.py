@@ -42,9 +42,13 @@ from ..const import (
 )
 from ..messenger.base import MessengerError
 from ..messenger.discord import DiscordApiError
-from ..messenger.matrix import MatrixApiError
+from ..messenger.matrix import MatrixApiError, MatrixDiscoveryError
 from ..messenger.signal_cli import valid_phone
-from ..messenger.telegram_user import async_load_session
+from ..messenger.telegram_user import (
+    TelegramUserModule,
+    async_load_session,
+    async_revoke_session,
+)
 from .common import SIGNAL_ACTIONS, _signal_error, _telegram_error, signal_number_field
 
 _LOGGER = logging.getLogger(__name__)
@@ -72,8 +76,28 @@ class MessengerOptionsMixin(_OptionsBase):
         if user_input is not None:
             self._read_form(user_input)
             if user_input.get("tg_logout"):
-                await _cf.async_remove_session(self.hass)
-                return self._save({CONF_MSG_TELEGRAM_ENABLED: False})
+                runtime = self._runtime_data()
+                module = (
+                    runtime.messenger_hub.modules.get("telegram") if runtime else None
+                )
+                try:
+                    if isinstance(module, TelegramUserModule):
+                        await module.async_logout()
+                    elif session := await async_load_session(self.hass):
+                        await async_revoke_session(
+                            self.hass,
+                            session,
+                            int(current[CONF_TG_API_ID]),
+                            current[CONF_TG_API_HASH],
+                        )
+                except Exception as err:  # noqa: BLE001 - Telethon RPC errors vary
+                    _LOGGER.debug("Telegram logout failed (%s)", type(err).__name__)
+                    errors["base"] = "telegram_logout_failed"
+                else:
+                    await _cf.async_remove_session(self.hass)
+                    return self._save({CONF_MSG_TELEGRAM_ENABLED: False})
+
+        if user_input is not None and not errors:
             enabled = user_input[CONF_MSG_TELEGRAM_ENABLED]
             changes = {
                 CONF_MSG_TELEGRAM_ENABLED: enabled,
@@ -208,6 +232,14 @@ class MessengerOptionsMixin(_OptionsBase):
             description_placeholders={"app_url": app_url},
         )
 
+    def _save_login(self, changes: dict[str, Any]) -> ConfigFlowResult:
+        """A private session write alone does not trigger the update listener."""
+        entry = self.config_entry
+        options = {**_cf._flat_options(entry.options), **changes}
+        if options == entry.options or not entry.update_listeners:
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return self._save(changes)
+
     async def async_step_matrix(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -229,13 +261,20 @@ class MessengerOptionsMixin(_OptionsBase):
             if user_input.get("mx_logout"):
                 await _cf.async_remove_matrix_session(self.hass)
                 return self._save({**changes, CONF_MSG_MATRIX_ENABLED: False})
-            if not changes[CONF_MSG_MATRIX_ENABLED]:
-                return self._save(changes)
             session = await _cf.async_load_matrix_session(self.hass)
-            if session and not password and not token:
-                # Already logged in: keep the stored token
+            changed = any(
+                changes[key] != current.get(key, "")
+                for key in (CONF_MATRIX_HOMESERVER, CONF_MATRIX_USER)
+            )
+            if session and changed and not (password or token):
+                errors["base"] = "matrix_identity_changed"
+            elif not changes[CONF_MSG_MATRIX_ENABLED]:
+                if session:
+                    return self._save({CONF_MSG_MATRIX_ENABLED: False})
                 return self._save(changes)
-            if not (homeserver or user.startswith("@")):
+            elif session and not password and not token:
+                return self._save(changes)
+            elif not (homeserver or user.startswith("@")):
                 errors[CONF_MATRIX_HOMESERVER] = "matrix_no_server"
             elif not token and not (user and password):
                 errors["base"] = "matrix_missing_login"
@@ -244,6 +283,8 @@ class MessengerOptionsMixin(_OptionsBase):
                     new_session = await _cf.async_matrix_login(
                         self.hass, homeserver, user, password, token
                     )
+                except MatrixDiscoveryError:
+                    errors["base"] = "matrix_discovery_failed"
                 except MatrixApiError as err:
                     errors["base"] = (
                         "matrix_invalid_login"
@@ -257,11 +298,10 @@ class MessengerOptionsMixin(_OptionsBase):
                         session
                         and session.get("access_token") != new_session["access_token"]
                     ):
-                        # The new login replaces the old device on the server
                         await _cf.async_remove_matrix_session(self.hass)
                     await _cf.async_save_matrix_session(self.hass, new_session)
                     changes[CONF_MATRIX_USER] = new_session["user_id"] or user
-                    return self._save(changes)
+                    return self._save_login(changes)
 
         schema = vol.Schema(
             {
@@ -317,7 +357,7 @@ class MessengerOptionsMixin(_OptionsBase):
                     errors["base"] = "discord_cannot_connect"
                 else:
                     await _cf.async_save_discord_session(self.hass, new_session)
-                    return self._save({CONF_MSG_DISCORD_ENABLED: True})
+                    return self._save_login({CONF_MSG_DISCORD_ENABLED: True})
 
         schema = vol.Schema(
             {
