@@ -16577,7 +16577,8 @@ class ChatAssistantCard extends HTMLElement {
         break;
       }
       case 'accept':
-        if (this._txState === 'requested' || (this._txState === 'asked' && !this._call.is_room)) {
+        // Someone else's yes never answers the question this person was asked.
+        if (this._txState === 'requested') {
           this._startOwnTranscription();
         }
         caToast(this.shadowRoot, caT('{0} ist einverstanden – es wird mitgeschrieben.', who), 'success');
