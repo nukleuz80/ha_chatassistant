@@ -379,3 +379,18 @@ async def test_storage_is_keyed_by_alarm(
     await tick(home, 1)
     [alarm] = hass_storage[STORE_KEY]["data"]["pending"]
     assert len(alarm) == 32
+
+
+async def test_status_tells_confirmed_from_sent(home: Shift) -> None:
+    """A silent card closes only for an alarm that somebody confirmed."""
+    await _dad_on_duty(home)
+    await home.cry()
+    [alarm] = (await shift(home, "status"))["alarms"]
+    assert (await go(home))["settled"] == [alarm["id"]]
+    await home.cry()
+    [other] = (await shift(home, "status"))["alarms"]
+    await tick(home, GRACE_S + 5)
+    status = await shift(home, "status")
+    assert status["settled"] == [alarm["id"]] and other["id"] not in status["settled"]
+    await tick(home, night_shift.SETTLED_S + 5)
+    assert (await shift(home, "status"))["settled"] == []

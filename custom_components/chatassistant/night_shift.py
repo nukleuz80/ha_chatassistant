@@ -51,6 +51,8 @@ RETRY_S = (15, 30, 60, 120, 300)
 LOAD_RETRY_S = 30
 # Unload waits this long for an escalation that is being sent.
 STOP_WAIT_S = 15
+# A silent card learns for this long that its alarm was confirmed
+SETTLED_S = 3600
 # A stronger alarm replaces a weaker one that still waits, never the reverse.
 STRENGTH = {"level": 0, "frigate": 1, "yamnet": 2}
 ALARM_ID = re.compile(r"^[0-9a-f]{32}$")
@@ -110,6 +112,9 @@ class NightShift:
         # Escalations being sent: never started twice
         self._sending: dict[str, asyncio.Task[None]] = {}
         self._tries: dict[str, int] = {}
+        # Recently confirmed alarms and their recipients: a silent card closes
+        # only for these, any other alarm that vanished it rings for.
+        self._settled: dict[str, tuple[float, frozenset[str]]] = {}
         self._running = False
         self._starting: CALLBACK_TYPE | None = None
         self._reread: CALLBACK_TYPE | None = None
@@ -226,12 +231,19 @@ class NightShift:
             for alarm, entry in self._pending.items()
             if user_id in entry["users"]
         ]
+        cutoff = _now() - SETTLED_S
+        self._settled = {
+            alarm: seen for alarm, seen in self._settled.items() if seen[0] > cutoff
+        }
         return {
             "on_duty": duty,
             "mine": duty is not None and duty == user_id,
             "since": dt_util.utc_from_timestamp(since).isoformat() if since else None,
             "waiting": len(alarms),
             "alarms": alarms,
+            "settled": [
+                alarm for alarm, (_, users) in self._settled.items() if user_id in users
+            ],
             # Saved state unreadable: every alarm goes to everybody
             "lost": self.lost,
             "grace": GRACE_S,
@@ -315,6 +327,7 @@ class NightShift:
         entry = self._pending.get(alarm)
         if entry is None or entry["source"] != source or user_id not in entry["users"]:
             return False
+        self._settled[alarm] = (_now(), frozenset(entry["users"]))
         self._forget(alarm)
         _LOGGER.debug("Night shift alarm confirmed")
         self._save()
