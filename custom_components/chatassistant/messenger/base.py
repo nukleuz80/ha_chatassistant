@@ -266,6 +266,14 @@ class MessengerError(Exception):
     """Raised when a messenger action fails."""
 
 
+class MessengerSendUnconfirmedError(MessengerError):
+    """The gateway took a message, but its answer confirms no clean delivery.
+
+    The message may have reached the chat, so callers must not send the same
+    content again in another form.
+    """
+
+
 class ChatInfoUnsupportedError(MessengerError):
     """Raised when a messenger module does not support chat_info."""
 

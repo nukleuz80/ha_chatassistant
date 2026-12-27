@@ -46,6 +46,7 @@ from .base import (
     MessengerError,
     MessengerMessage,
     MessengerModule,
+    MessengerSendUnconfirmedError,
     OutgoingMedia,
     ReactionState,
     animation_kind,
@@ -177,6 +178,8 @@ _SEND_FAILURES = frozenset(
         "INVALID_PRE_KEY_FAILURE",
     }
 )
+# Seconds a stop waits for a confirmed send to reach the history
+SETTLE_TIMEOUT = 10
 # Milliseconds since 1970; values outside cannot be a message id
 _STAMP_RANGE = range(1, 10**14)
 
@@ -202,7 +205,7 @@ def sent_timestamp(result: Any, *, group: bool) -> int:
     """
     if result is not None and not isinstance(result, (list, dict)):
         # A proxy page or similar: no proof that Signal took the message
-        raise MessengerError("Signal gateway sent no valid answer")
+        raise MessengerSendUnconfirmedError("Signal gateway sent no valid answer")
     entries = result if isinstance(result, list) else [result]
     stamp: int | None = None
     reasons: list[str] = []
@@ -220,7 +223,9 @@ def sent_timestamp(result: Any, *, group: bool) -> int:
                 if isinstance(item, dict)
             ]
     if reasons and not group:
-        raise MessengerError(f"Signal could not deliver the message ({reasons[0]})")
+        raise MessengerSendUnconfirmedError(
+            f"Signal could not deliver the message ({reasons[0]})"
+        )
     if reasons:
         _LOGGER.warning(
             "Signal could not deliver a group message to %d members (%s)",
@@ -396,6 +401,9 @@ class SignalModule(MessengerModule):
         self._edit_lock = asyncio.Lock()
         self._attachment_cleanup: set[str] = set()
         self._attachment_task: asyncio.Task[None] | None = None
+        # Sends the gateway confirmed whose history entry is still being written
+        self._settling: set[asyncio.Future[None]] = set()
+        self._loaded = False
 
     async def _refresh_edit_capability(self) -> None:
         # Older gateways can silently drop edit_timestamp and send a new message.
@@ -424,6 +432,7 @@ class SignalModule(MessengerModule):
         self._chats = data.get("chats") or {}
         self._names = data.get("names") or {}
         self._attachment_cleanup = set(data.get("attachment_cleanup") or [])
+        self._loaded = True
         self._prune_expired()
         for chat_id, chat in self._chats.items():
             for message in chat.get("messages", []):
@@ -456,6 +465,12 @@ class SignalModule(MessengerModule):
                 await self._attachment_task
             except asyncio.CancelledError:
                 pass
+        if self._settling:
+            # A send Signal already took gets its attachment and history entry
+            await asyncio.wait(set(self._settling), timeout=SETTLE_TIMEOUT)
+        if not self._loaded:
+            # Stopped while loading: saving now would wipe the stored history
+            return
         await self._store.async_save(self._data())
 
     def _data(self) -> dict[str, Any]:
@@ -474,7 +489,7 @@ class SignalModule(MessengerModule):
         """Check a send or edit answer before it changes any state."""
         if self._stopping:
             # Late answer after a reload: the new module must not be overwritten
-            raise MessengerError("Signal was stopped")
+            raise MessengerSendUnconfirmedError("Signal was stopped")
         return sent_timestamp(result, group=chat_id.startswith("g:"))
 
     def _set_status(self, status: str, error: str | None = None) -> None:
@@ -1326,36 +1341,42 @@ class SignalModule(MessengerModule):
             body["base64_attachments"] = [attachment[1]]
         result = await self._client.request("POST", "/v2/send", json_body=body, timeout=120)
         ts = self._sent_stamp(result, chat_id)
-        attachments: list[dict[str, Any]] = []
-        if attachment is not None:
-            media = attachment[0]
-            await self.hass.async_add_executor_job(self._write_sent, ts, media.data)
-            if self._hub.is_deleted(KEY, chat_id, ts):
-                await self.hass.async_add_executor_job(self._remove_sent, str(ts))
-            attachments = [
-                {
-                    "id": f"local:{ts}",
-                    "contentType": media.mime,
-                    "filename": media.filename,
-                    "size": len(media.data),
-                }
-            ]
-        message = self._add_message(
-            chat_id,
-            "group" if chat_id.startswith("g:") else "user",
-            ts=ts,
-            text=text,
-            out=True,
-            author=None,
-            sender="",
-            attachments=attachments,
-            quote_info=quote_info,
-        )
-        if message is None:
-            return MessengerMessage(
-                module=KEY, chat_id=chat_id, id=None, text=text, out=True
-            ).to_dict()
-        return self._message(message).to_dict()
+        settled: asyncio.Future[None] = self.hass.loop.create_future()
+        self._settling.add(settled)
+        try:
+            attachments: list[dict[str, Any]] = []
+            if attachment is not None:
+                media = attachment[0]
+                await self.hass.async_add_executor_job(self._write_sent, ts, media.data)
+                if self._hub.is_deleted(KEY, chat_id, ts):
+                    await self.hass.async_add_executor_job(self._remove_sent, str(ts))
+                attachments = [
+                    {
+                        "id": f"local:{ts}",
+                        "contentType": media.mime,
+                        "filename": media.filename,
+                        "size": len(media.data),
+                    }
+                ]
+            message = self._add_message(
+                chat_id,
+                "group" if chat_id.startswith("g:") else "user",
+                ts=ts,
+                text=text,
+                out=True,
+                author=None,
+                sender="",
+                attachments=attachments,
+                quote_info=quote_info,
+            )
+            if message is None:
+                return MessengerMessage(
+                    module=KEY, chat_id=chat_id, id=None, text=text, out=True
+                ).to_dict()
+            return self._message(message).to_dict()
+        finally:
+            self._settling.discard(settled)
+            settled.set_result(None)
 
     async def async_send_text(
         self,

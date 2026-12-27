@@ -16,6 +16,7 @@ from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
     MessengerError,
     MessengerModule,
+    MessengerSendUnconfirmedError,
     OutgoingMedia,
 )
 from custom_components.chatassistant.messenger.bridge import mirror_text
@@ -251,6 +252,24 @@ async def test_media_and_fallback_label(hass: HomeAssistant) -> None:
     _incoming(hass, "telegram", "-100", "5", "Schau", media="photo")
     await _settle(hass)
     assert mods["whatsapp"].media == [("fam@g.us", "photo", "Oma: Schau")]
+    assert mods["signal"].texts == [("oma", "Oma: Schau [Foto]")]
+
+
+async def test_unconfirmed_media_is_not_sent_again_as_text(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The media may have arrived, so no text copy follows it."""
+    hass.config.language = "de"
+    fb, mods = await _setup(hass)
+    await _bridge(fb)
+
+    async def unconfirmed(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise MessengerSendUnconfirmedError("Signal gateway sent no valid answer")
+
+    monkeypatch.setattr(mods["whatsapp"], "async_send_media", unconfirmed)
+    _incoming(hass, "telegram", "-100", "5", "Schau", media="photo")
+    await _settle(hass)
+    assert mods["whatsapp"].texts == []
     assert mods["signal"].texts == [("oma", "Oma: Schau [Foto]")]
 
 
