@@ -60,13 +60,21 @@ def _app(state: dict[str, Any], push: asyncio.Queue[dict[str, Any]], token: str)
             return ws
         await ws.send_json({"op": 0, "s": 1, "t": "READY", "d": {
             "session_id": "sess", "resume_gateway_url": f"ws://127.0.0.1:{request.url.port}/gw",
-            "user": {"id": BOT, "username": "Hausbot"},
-            "private_channels": [{"id": DM, "type": 1, "recipients": [{"id": OMA, "username": "oma", "global_name": "Oma"}]}]}})
+            "v": 10, "user": {"id": BOT, "username": "Hausbot", "bot": True},
+            "guilds": [{"id": GUILD, "unavailable": True}],
+            "application": {"id": BOT, "flags": 0}}})
         await ws.send_json({"op": 0, "s": 2, "t": "GUILD_CREATE", "d": {
             "id": GUILD, "name": "Familie",
             "channels": [{"id": CHANNEL, "type": 0, "name": "küche", "last_message_id": MSG1},
                          {"id": VOICE, "type": 2, "name": "Sprache"}]}})
         seq = 3
+        if not state.get("delivered"):
+            await ws.send_json({
+                "op": 0, "s": seq, "t": "MESSAGE_CREATE",
+                "d": _msg(MSG1, DM, "private fixture"),
+            })
+            state["delivered"] = True
+            seq += 1
         while not ws.closed:
             try:
                 event = await asyncio.wait_for(push.get(), 0.2)
@@ -229,6 +237,13 @@ async def test_discord(hass: HomeAssistant, hass_ws_client: Any, hass_storage: d
                 else:
                     raise AssertionError("bad chat id accepted")
 
+            # A second bot READY carries no private channels or message backlog.
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            assert await _status(ws, "connected", 300) == "connected"
+            await ws.send_json({"id": 401, "type": "chatassistant/messenger/chats"})
+            chats = (await _result(ws))["result"]["chats"]
+            restored = next(chat for chat in chats if chat["id"] == DM)
+            assert restored["name"] == "Oma" and not restored["last_text"]
             assert await hass.config_entries.async_unload(entry.entry_id)
             await hass.async_block_till_done()
     finally:

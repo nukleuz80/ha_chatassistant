@@ -23,6 +23,7 @@ from ..texts import home_text
 from .base import (
     CALL_RING_SECONDS,
     STATUS_CONNECTED,
+    STATUS_ERROR,
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
@@ -102,6 +103,26 @@ async def async_remove_session(hass: HomeAssistant) -> None:
     await _store(hass).async_remove()
 
 
+async def async_revoke_session(
+    hass: HomeAssistant, session: str, api_id: int, api_hash: str
+) -> None:
+    """Sign out a saved session while the module is disabled or offline."""
+    await async_import_telethon(hass)
+    from telethon.errors import UnauthorizedError
+
+    client = _new_client(session, api_id, api_hash)
+    try:
+        await client.connect()
+        if await client.get_me() is not None and not await client.log_out():
+            raise MessengerError
+    except UnauthorizedError:
+        # The server has already invalidated this session.
+        return
+    finally:
+        if client.is_connected():
+            await client.disconnect()
+
+
 async def async_import_telethon(hass: HomeAssistant) -> None:
     """Import Telethon in the executor (first import reads many files)."""
 
@@ -124,6 +145,7 @@ def _new_client(session: str, api_id: int, api_hash: str) -> Any:
         system_version=APP_NAME,
         app_version=APP_NAME,
         receive_updates=True,
+        raise_last_call_error=True,
     )
 
 
@@ -283,21 +305,28 @@ class TelegramLogin:
 
     async def async_sign_in_code(self, code: str) -> bool:
         """Sign in with the code; False if a 2FA password is needed."""
-        from telethon.errors import SessionPasswordNeededError
+        from telethon.errors import PhoneCodeEmptyError, SessionPasswordNeededError
 
+        code = "".join(code.split())
+        if not code:
+            raise PhoneCodeEmptyError(None)
         try:
             await self._client.sign_in(
                 phone=self._phone,
-                code=code.replace(" ", ""),
+                code=code,
                 phone_code_hash=self._phone_code_hash,
             )
         except SessionPasswordNeededError:
             return False
+        if not await self._client.is_user_authorized():
+            raise PhoneCodeEmptyError(None)
         return True
 
     async def async_sign_in_password(self, password: str) -> None:
         """Finish the login with the 2FA password."""
         await self._client.sign_in(password=password)
+        if not await self._client.is_user_authorized():
+            raise MessengerError
 
     def session_string(self) -> str:
         """Return the authorized session."""
@@ -351,6 +380,7 @@ class TelegramUserModule(MessengerModule):
         self._api_id = api_id
         self._api_hash = api_hash
         self._session = session
+        self._connect_lock = asyncio.Lock()
         self._client: Any = None
         self._read_outbox: dict[str, int] = {}
         self._calls: dict[str, Any] = {}
@@ -369,16 +399,49 @@ class TelegramUserModule(MessengerModule):
             self.error = "not_logged_in"
             return
         await async_import_telethon(self.hass)
+        from telethon.errors import (
+            AuthKeyError,
+            ServerError,
+            TimedOutError,
+            UnauthorizedError,
+        )
+
+        # The hub owns and cancels this startup task on unload.
+        delay = 5
+        while True:
+            async with self._connect_lock:
+                if self.status == STATUS_STOPPED:
+                    return
+                try:
+                    await self._connect()
+                except (UnauthorizedError, AuthKeyError):
+                    self.status = STATUS_UNAUTHORIZED
+                    self.error = "session_expired"
+                except (OSError, ServerError, TimedOutError) as err:
+                    if self.status != STATUS_ERROR:
+                        self.status = STATUS_ERROR
+                        self.error = type(err).__name__
+                        self._hub.emit({"type": "status", **self.as_dict()})
+                finally:
+                    if self.status != STATUS_CONNECTED:
+                        await self._disconnect()
+                if self.status != STATUS_ERROR:
+                    return
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 300)
+
+    async def _connect(self) -> None:
+        """Make one connection attempt with a fresh Telethon client."""
         from telethon import events
         from telethon.tl import functions, types
 
         self._client = _new_client(self._session, self._api_id, self._api_hash)
         await self._client.connect()
-        if not await self._client.is_user_authorized():
+        # get_me distinguishes an expired login from a temporary RPC failure.
+        me = await self._client.get_me()
+        if me is None:
             self.status = STATUS_UNAUTHORIZED
             self.error = "session_expired"
-            await self._client.disconnect()
-            self._client = None
             return
 
         self._client.add_event_handler(self._on_new_message, events.NewMessage())
@@ -395,7 +458,7 @@ class TelegramUserModule(MessengerModule):
         self._client.add_event_handler(
             self._on_phone_call, events.Raw(types=types.UpdatePhoneCall)
         )
-        self._user_id = (await self._client.get_me()).id
+        self._user_id = me.id
         try:
             config = await asyncio.wait_for(
                 self._client(functions.help.GetConfigRequest()), 10
@@ -425,13 +488,34 @@ class TelegramUserModule(MessengerModule):
             self._session = session
             await async_save_session(self.hass, session)
         self.status = STATUS_CONNECTED
+        self.error = None
 
-    async def async_stop(self) -> None:
-        """Disconnect."""
-        self.status = STATUS_STOPPED
+    async def _disconnect(self) -> None:
         if self._client is not None:
             client, self._client = self._client, None
-            await client.disconnect()
+            try:
+                await client.disconnect()
+            except OSError as err:
+                _LOGGER.debug("Telegram disconnect failed (%s)", type(err).__name__)
+
+    async def async_logout(self) -> None:
+        """Revoke this session without racing a connection attempt."""
+        async with self._connect_lock:
+            if self._client is not None:
+                if not await self._client.log_out():
+                    raise MessengerError
+                self._client = None
+            elif self._session and self.status != STATUS_UNAUTHORIZED:
+                await async_revoke_session(
+                    self.hass, self._session, self._api_id, self._api_hash
+                )
+            self._session = ""
+            self.status = STATUS_STOPPED
+
+    async def async_stop(self) -> None:
+        """Disconnect without signing out."""
+        self.status = STATUS_STOPPED
+        await self._disconnect()
 
     @property
     def account_id(self) -> int | None:

@@ -27,6 +27,10 @@ ChatAssistant brings five messenger clients as **dedicated tabs** inside the car
 4. Enter the **login code** sent to your Telegram app (and your 2FA cloud password if enabled).
 5. The **Telegram** tab appears in the card. Your session is stored in `.storage/chatassistant.telegram_session` and shows up in Telegram under *Settings → Devices* as *Home Assistant*.
 
+If Telegram is unreachable when Home Assistant starts, ChatAssistant retries automatically. The delay grows from five seconds to a maximum of five minutes. Home Assistant asks you to sign in again if the session has expired.
+
+**Advanced → Log out and delete the session** ends the session on Telegram and removes it from Home Assistant. If Telegram cannot confirm sign-out, the session stays saved so you can retry. You can also end it in Telegram under **Settings → Devices**. Switching off the module alone keeps the session.
+
 ---
 
 Telegram photos sent together appear as an album in the chat.
@@ -85,8 +89,10 @@ Matrix has been tested with unencrypted rooms.
 3. Enter your **password** (not stored) or — for SSO servers — an **access token** (Element: *Settings → Help & About → Access token*). The token is saved in `.storage/chatassistant.matrix_session`.
 4. Room invitations appear at the top of the chat list (opening one accepts it). Use **✏️** to start a new direct chat.
 
+Sign in again when changing accounts or homeservers. When you sign out or replace a session, ChatAssistant only removes imported tokens and older tokens of unknown origin locally. A password login creates a separate session that ChatAssistant signs out on the server.
+
 > [!NOTE]
-> **Encrypted rooms (E2EE):** Read end-to-end encrypted rooms in your Matrix client. The chat list shows the room picture or the other person’s avatar in a direct chat. Use **New group** to create an unencrypted group room. Encrypted rooms show a lock icon, display "Encrypted message", and block sending. Because Element encrypts new direct chats by default, start direct chats from ChatAssistant. Unencrypted bridge rooms (Discord, Slack, IRC, …) work like normal chats.
+> **Encrypted rooms (E2EE)** show a lock. Read and send messages there with your Matrix client. The homeserver can enable encryption for new direct chats and groups. After joining or creating a room, you can send only once Matrix has confirmed that the room is unencrypted. This also applies to bridged rooms.
 
 ---
 
@@ -95,11 +101,11 @@ Matrix has been tested with unencrypted rooms.
 Discord runs through a **bot of your own** (Discord forbids automating user accounts).
 
 1. In the [Discord Developer Portal](https://discord.com/developers/applications), create an **Application** → **Bot** → **Reset Token** and copy the token.
-2. Under **Bot → Privileged Gateway Intents**, enable **Message Content Intent** (otherwise messages arrive without text).
+2. Under **Bot → Privileged Gateway Intents**, turn on **Message Content Intent** and save changes. Without this permission Discord rejects the connection.
 3. Under **OAuth2 → URL Generator**, select scope `bot` and permissions *View Channels*, *Send Messages*, *Read Message History*, *Attach Files*, *Add Reactions*. Invite the bot to your server using the generated URL.
 4. Under **ChatAssistant → Configure → 💬 Messengers → 🎮 Discord**, enable the module and paste the bot token (stored in `.storage/chatassistant.discord_session`).
 
-* Channels appear as `#channel · Server`. Use **✏️** to open a DM by Discord **user ID** (Discord *Developer Mode* → right-click user → *Copy ID*).
+* Channels appear as `#channel · Server`. Use **✏️** to open a DM by Discord **user ID** (Discord *Developer Mode* → right-click user → *Copy ID*). ChatAssistant stores the channel ID, user ID, display name and latest message ID of known DMs locally for each bot so they reappear after a restart.
 * Messages over **2000 characters** are split automatically; files up to **10 MB** can be sent. `@everyone` and role pings are blocked. Discord does not track read state for bots; search scans the latest 1,000 messages. The bot sends voice recordings as audio attachments.
 
 ---
@@ -261,7 +267,7 @@ When you read a chat, the card loads previews as messages come into view. Select
 
 - **Session expired.** Follow the Home Assistant prompt to sign in again for the affected module.
 - **Sign-in or QR code missing.** Check that the module is enabled. For Signal and WhatsApp, check that the app is running and ChatAssistant can reach its configured address. The WAHA API key must also match.
-- **Discord messages arrive empty.** Enable **Message Content Intent** for the bot. If channels or reactions are missing, check its channel permissions.
+- **Discord cannot connect.** In your application in the Discord Developer Portal, check **Bot → Privileged Gateway Intents → Message Content Intent**. Save changes and reload the ChatAssistant entry under **Settings → Devices & services**. If channels or reactions are missing, check the bot’s channel permissions.
 - **Matrix shows a lock.** Read encrypted rooms in your Matrix client. ChatAssistant supports messages in unencrypted rooms.
 - **Locations, mentions or stars missing.** Check whether the chat supports locations and mentions. Look for your stars under **Starred** in the relevant messenger.
 - **Want to chat with a watch?** See [Xplora watch](Xplora-Watch).

@@ -37,6 +37,8 @@ rules:
   config-flow-test-coverage:
     status: done
     comment: >-
+      Für #728 prüft test_config_flow_coverage.py den Matrix-Kontowechsel
+      und das einmalige Neuladen nach Tokenwechsel bei Matrix und Discord.
       test_setup_checks.py prüft für #661 ungültige Partner- und TURN-Adressen,
       lokale HTTP-Ziele und unveränderte bestehende Partneradressen.
       Für #530 prüft test_live_dashboard_setup.py das Beibehalten der Seite
@@ -193,6 +195,9 @@ rules:
   config-entry-unloading:
     status: done
     comment: >-
+      Für #728 prüft test_messenger_telegram.py den Abbruch beim Warten auf
+      einen neuen Verbindungsversuch. test_live_discord.py prüft, dass bekannte
+      Direktchats nach dem Neuladen wieder erscheinen.
       PhoneManager.async_stop beendet auch SIP-Tunnel im Aufbau und wartet
       auf die Freigabe beider WebSockets (test_phone_connections.py).
       test_phonebook_boundaries.py prüft den Erhalt der Kontakte beim Entladen
@@ -307,6 +312,11 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      Für #728 prüft test_messenger_matrix.py die Servererkennung einschließlich
+      Rückfall auf die geprüfte Eingabe, die Herkunft von Sitzungen und die
+      Abfrage des Verschlüsselungszustands vor dem Senden bei unvollständigem Sync.
+      test_live_matrix.py prüft die Position von Einladungen über den WebSocket.
+      test_messenger_telegram.py prüft Anmeldung, Abmeldung und Startwiederholungen.
       Für #661 prüft test_phonebook_boundaries.py auch die Entfernung der
       letzten Quelle während eines laufenden Speichervorgangs. Die Tests
       in test_phone_connections.py entladen SIP-Tunnel beim Verbinden,
@@ -526,6 +536,9 @@ rules:
   exception-translations:
     status: done
     comment: >-
+      Für #728 prüft test_messenger_discord.py den Hinweis zum Message Content
+      Intent auf Deutsch und Englisch. test_i18n.py prüft die Sprachdateien
+      einschließlich matrix_encryption_pending.
       test_child_messenger.py prüft den WebSocket-Code rate_limited und
       die deutsche und englische Rückmeldung zu child_send_limit.
       search_user_required und search_index_failed sind in strings.json

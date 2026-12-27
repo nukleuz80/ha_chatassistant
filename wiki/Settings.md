@@ -440,7 +440,7 @@ This module shows chats from your own Telegram account in the card. Get the API 
 | **API ID** (`tg_api_id`) | Empty | Identifies the Telegram API application. Use digits only when enabling the module. |
 | **API hash** (`tg_api_hash`) | Empty | Supplies the same application's API hash for Telegram login. |
 | **Phone number (with country code, e.g. +49…)** (`tg_phone`) | Empty | Identifies the account to sign in to. The number must begin with a plus sign and country code. |
-| **Log out and delete the session** (`tg_logout`) | Off | Removes the Telegram session from Home Assistant and disables the module. |
+| **Log out and delete the session** (`tg_logout`) | Off | Ends this session on Telegram, deletes it locally and disables the module. If the connection fails, the session stays saved so you can retry. |
 
 ### Telegram login code (`telegram_code`)
 
@@ -500,9 +500,9 @@ This module shows rooms from your own account, including bridged rooms. The card
 | **Matrix module enabled** (`messenger_matrix_enabled`) | Off | Enables the module using an existing session, a password login or an access token. |
 | **Homeserver** (`matrix_homeserver`) | Empty | Sets the Matrix server. A full Matrix ID can supply the server when this field is empty. |
 | **Matrix ID or user name** (`matrix_user`) | Empty | Identifies the account for password login. A full Matrix ID also contains the server domain. |
-| **Password (only for logging in)** (`matrix_password`) | Empty | Signs in using the Matrix ID or username. The password is not stored. Leave both password and token empty to keep an existing session. |
+| **Password (only for logging in)** (`matrix_password`) | Empty | Signs in using the Matrix ID or username. The password is not stored. Leave both password and token empty to keep an existing session. Sign in again if you change accounts or homeservers. |
 | **Access token (instead of a password)** (`matrix_token`) | Empty | Signs in with an existing access token, for example with single sign-on. Home Assistant keeps the token in private storage. |
-| **Log out (remove this device from the account)** (`mx_logout`) | Off | Logs out this device, removes the stored session and disables the module. |
+| **Sign out of Matrix in ChatAssistant** (`mx_logout`) | Off | Disables the module. ChatAssistant signs out its own password sessions on the server. It removes imported tokens and older tokens of unknown origin only from local storage. |
 
 ## 17. 🎮 Discord (your own bot) (`discord`)
 
