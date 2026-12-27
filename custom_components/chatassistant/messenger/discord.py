@@ -31,6 +31,7 @@ from ..const import (
     DISCORD_SESSION_STORE_VERSION,
     MESSENGER_MEDIA_MAX_BYTES,
 )
+from ..error_text import async_error_text
 from .base import (
     STATUS_CONNECTED,
     STATUS_ERROR,
@@ -302,6 +303,7 @@ class DiscordModule(MessengerModule):
         self.bot_id = str(session.get("bot_id") or "")
         self._channels: dict[str, _Channel] = {}
         self._dm_channels: dict[str, str] = {}
+        self._dm_store: Store[list[dict[str, Any]]] | None = None
         self._guilds: dict[str, str] = {}
         self._messages: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self._task: asyncio.Task[None] | None = None
@@ -337,6 +339,43 @@ class DiscordModule(MessengerModule):
             except asyncio.CancelledError:
                 pass
             self._task = None
+        if self._dm_store is not None:
+            await self._dm_store.async_save(self._dm_snapshot())
+            self._dm_store = None
+
+    def _dm_snapshot(self) -> list[dict[str, Any]]:
+        """Keep just enough metadata for the list, never message bodies."""
+        return [
+            {
+                "id": cid,
+                "type": 1,
+                "name": channel.name,
+                "recipients": [{"id": channel.peer_id, "username": channel.name}],
+                "last_message_id": str(channel.last_id),
+            }
+            for cid, channel in self._channels.items()
+            if channel.kind == "user" and SNOWFLAKE_RE.fullmatch(cid)
+        ]
+
+    async def _restore_dms(self, bot_id: str) -> None:
+        """Bot READY does not include DMs. Scope saved channels to its user ID."""
+        if self._dm_store is not None or not SNOWFLAKE_RE.fullmatch(bot_id):
+            return
+        store = Store[list[dict[str, Any]]](
+            self.hass, 1, f"chatassistant.discord_dms.{bot_id}", private=True
+        )
+        for channel in await store.async_load() or []:
+            if (
+                isinstance(channel, dict)
+                and channel.get("type") == 1
+                and SNOWFLAKE_RE.fullmatch(str(channel.get("id")))
+            ):
+                self._add_channel(channel)
+        self._dm_store = store
+
+    def _save_dms(self) -> None:
+        if self._dm_store is not None:
+            self._dm_store.async_delay_save(self._dm_snapshot, 5)
 
     def _set_status(self, status: str, error: str | None = None) -> None:
         if status == self.status and error == self.error:
@@ -359,7 +398,14 @@ class DiscordModule(MessengerModule):
                 ) as ws:
                     fatal = await self._session(ws)
                 if fatal:
-                    self._set_status(STATUS_UNAUTHORIZED if fatal == "token_invalid" else STATUS_ERROR, fatal)
+                    if fatal == "intents_disallowed":
+                        fatal = await async_error_text(
+                            self.hass, messenger_action_error("discord_message_content")
+                        )
+                    if fatal == "token_invalid":
+                        self._set_status(STATUS_UNAUTHORIZED, fatal)
+                    else:
+                        self._set_status(STATUS_ERROR, fatal)
                     return
                 backoff = 2
             except asyncio.CancelledError:
@@ -415,7 +461,11 @@ class DiscordModule(MessengerModule):
                     await asyncio.sleep(1 + random.random() * 4)
                     break
                 elif op == 0:
-                    self._dispatch(str(payload.get("t") or ""), payload.get("d") or {})
+                    kind = str(payload.get("t") or "")
+                    data = payload.get("d") or {}
+                    if kind == "READY":
+                        await self._restore_dms(str((data.get("user") or {}).get("id")))
+                    self._dispatch(kind, data)
         finally:
             if heartbeat is not None:
                 heartbeat.cancel()
@@ -467,8 +517,6 @@ class DiscordModule(MessengerModule):
             self._resume_url = str(resume).rstrip("/") if resume else None
             user = data.get("user") or {}
             self.bot_id = str(user.get("id") or self.bot_id)
-            for channel in data.get("private_channels") or []:
-                self._add_channel(channel)
             self._set_status(STATUS_CONNECTED)
         elif kind == "RESUMED":
             self._set_status(STATUS_CONNECTED)
@@ -495,8 +543,9 @@ class DiscordModule(MessengerModule):
             self._add_channel(data)
         elif kind == "CHANNEL_DELETE":
             channel = self._channels.pop(str(data.get("id") or ""), None)
-            if channel and channel.peer_id:
+            if channel and channel.kind == "user":
                 self._dm_channels.pop(channel.peer_id, None)
+                self._save_dms()
         elif kind == "MESSAGE_CREATE":
             self._on_message(data)
         elif kind == "MESSAGE_UPDATE":
@@ -591,6 +640,8 @@ class DiscordModule(MessengerModule):
         if last and SNOWFLAKE_RE.match(str(last)):
             entry.last_id = max(entry.last_id, int(last))
         self._channels[cid] = entry
+        if entry.kind == "user":
+            self._save_dms()
         return entry
 
     def _on_message(self, data: dict[str, Any]) -> None:
@@ -615,6 +666,8 @@ class DiscordModule(MessengerModule):
         message = self._message(data, cid)
         channel.last_id = max(channel.last_id, message.sort)
         channel.last = data
+        if channel.kind == "user":
+            self._save_dms()
         if not message.out:
             channel.unread += 1
         self._hub.emit(

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 import sys
 from types import ModuleType, SimpleNamespace
@@ -9,7 +10,11 @@ from unittest.mock import AsyncMock, MagicMock, Mock, call
 import pytest
 import telethon as telethon_lib
 from telethon import TelegramClient, events
-from telethon.errors import SessionPasswordNeededError
+from telethon.errors import (
+    AuthKeyUnregisteredError,
+    PhoneCodeEmptyError,
+    SessionPasswordNeededError,
+)
 from telethon.sessions import StringSession
 from telethon.tl import functions, types
 
@@ -355,6 +360,7 @@ async def test_login_session_and_disconnect(
     needs_password: bool,
 ) -> None:
     login = TelegramLogin(hass, 1, "test-hash")
+    telegram_client.is_user_authorized.return_value = True
     telegram_client.send_code_request.return_value = SimpleNamespace(
         phone_code_hash="code-hash"
     )
@@ -397,7 +403,6 @@ async def test_start_registers_events_and_updates_session(
     module = TelegramUserModule(
         hass, MessengerHub(hass), 1, "test-hash", await async_load_session(hass)
     )
-    telegram_client.is_user_authorized.return_value = True
     if config_unavailable:
         telegram_client.side_effect = TimeoutError
     else:
@@ -459,7 +464,7 @@ async def test_start_without_authorization(
     error: str,
 ) -> None:
     module = TelegramUserModule(hass, MessengerHub(hass), 1, "test-hash", session)
-    telegram_client.is_user_authorized.return_value = False
+    telegram_client.get_me.return_value = None
 
     await module.async_start()
 
@@ -477,7 +482,6 @@ async def test_hub_reports_telegram_start_error_and_survives_stop_error(
     hass: HomeAssistant,
     telegram_client: AsyncMock,
     telegram_factory: Mock,
-    caplog: pytest.LogCaptureFixture,
 ) -> None:
     from custom_components.chatassistant.const import (
         CONF_MSG_TELEGRAM_ENABLED,
@@ -485,8 +489,14 @@ async def test_hub_reports_telegram_start_error_and_survives_stop_error(
         CONF_TG_API_ID,
     )
 
+    disconnected = asyncio.Event()
+
+    async def disconnect() -> None:
+        disconnected.set()
+        raise OSError("disconnect failed")
+
     telegram_client.connect.side_effect = OSError("connection failed")
-    telegram_client.disconnect.side_effect = OSError("disconnect failed")
+    telegram_client.disconnect.side_effect = disconnect
     await async_save_session(hass, "stored-session")
     hub = MessengerHub(hass)
     await hub.async_start(
@@ -496,15 +506,15 @@ async def test_hub_reports_telegram_start_error_and_survives_stop_error(
             CONF_TG_API_HASH: "test-hash",
         }
     )
-    await hass.async_block_till_done(wait_background_tasks=True)
-
+    await asyncio.wait_for(disconnected.wait(), timeout=5)
     telegram_factory.assert_called_once()
     assert hub.get("telegram").as_dict()["status"] == STATUS_ERROR
-    assert hub.get("telegram").as_dict()["error"] == "connection failed"
+    assert hub.get("telegram").as_dict()["error"] == "OSError"
+    (startup,) = hub._start_tasks
     await hub.async_start({})
+    assert startup.done()
     assert hub.modules == {}
     telegram_client.disconnect.assert_awaited_once()
-    assert "Messenger telegram did not stop cleanly" in caplog.text
 
 
 async def test_resolve_telegram_peer_retries_after_cache_refresh(
@@ -1224,3 +1234,142 @@ async def test_telegram_rejects_unsupported_attachment_options_before_upload(
         )
     assert view_once.value.translation_key == "messenger_view_once_unsupported"
     telegram_client.send_file.assert_not_awaited()
+
+
+async def test_telegram_login_checks_authorization(
+    hass: HomeAssistant, telegram_client: AsyncMock, telegram_factory: Mock
+) -> None:
+    login = TelegramLogin(hass, 1, "test-hash")
+    telegram_client.send_code_request.return_value = SimpleNamespace(
+        phone_code_hash="h"
+    )
+    await login.async_send_code("+12025550101")
+    with pytest.raises(PhoneCodeEmptyError):
+        await login.async_sign_in_code("   \t  ")
+    telegram_client.sign_in.assert_not_awaited()
+    telegram_client.is_user_authorized.return_value = False
+    with pytest.raises(PhoneCodeEmptyError):
+        await login.async_sign_in_code("00000")
+    with pytest.raises(MessengerError):
+        await login.async_sign_in_password("test")
+    telegram_client.session.save.assert_not_called()
+    await login.async_close()
+
+
+async def test_telegram_retries_until_connected(
+    hass: HomeAssistant,
+    telegram_client: AsyncMock,
+    telegram_factory: Mock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleeper = AsyncMock()
+    monkeypatch.setattr(telegram_user, "asyncio", Mock(wraps=asyncio, sleep=sleeper))
+    telegram_client.connect.side_effect = [OSError] * 8 + [None]
+    module = TelegramUserModule(hass, MagicMock(), 1, "hash", "stored")
+    await module.async_start()
+    assert module.status == STATUS_CONNECTED and module.error is None
+    assert sleeper.await_args_list == [
+        call(n) for n in (5, 10, 20, 40, 80, 160, 300, 300)
+    ]
+    assert telegram_client.disconnect.await_count == 8
+    assert telegram_client.add_event_handler.call_count == 8
+    await module.async_stop()
+    telegram_client.log_out.assert_not_called()
+
+
+async def test_telegram_revoked_session_needs_reauth(
+    hass: HomeAssistant, telegram_client: AsyncMock, telegram_factory: Mock
+) -> None:
+    telegram_client.connect.side_effect = AuthKeyUnregisteredError(None)
+    module = TelegramUserModule(hass, MagicMock(), 1, "hash", "stored")
+    await module.async_start()
+    assert (module.status, module.error) == (STATUS_UNAUTHORIZED, "session_expired")
+    telegram_client.disconnect.assert_awaited_once()
+
+
+@pytest.mark.parametrize("connected", [True, False])
+async def test_telegram_logout_retries_without_losing_session(
+    hass: HomeAssistant,
+    telegram_client: AsyncMock,
+    telegram_factory: Mock,
+    telegram_module: TelegramUserModule,
+    connected: bool,
+) -> None:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from custom_components.chatassistant.const import (
+        CONF_MSG_TELEGRAM_ENABLED,
+        CONF_TG_API_HASH,
+        CONF_TG_API_ID,
+        DOMAIN,
+    )
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        options={
+            CONF_MSG_TELEGRAM_ENABLED: connected,
+            CONF_TG_API_ID: "1",
+            CONF_TG_API_HASH: "test-hash",
+        },
+    )
+    entry.add_to_hass(hass)
+    await async_save_session(hass, "stored-session")
+    if connected:
+        hub = MessengerHub(hass)
+        hub.modules["telegram"] = telegram_module
+        entry.runtime_data = SimpleNamespace(messenger_hub=hub)
+    telegram_client.log_out.side_effect = [False, True]
+    telegram_client.is_connected.return_value = True
+    api = hass.config_entries.options
+    form = await api.async_init(entry.entry_id)
+    for step in ("messengers", "telegram"):
+        form = await api.async_configure(form["flow_id"], {"next_step_id": step})
+
+    async def logout() -> dict[str, Any]:
+        return await api.async_configure(
+            form["flow_id"], {"advanced": {"tg_logout": True}}
+        )
+
+    assert (await logout())["errors"] == {"base": "telegram_logout_failed"}
+    assert await async_load_session(hass) == "stored-session"
+    assert entry.options[CONF_MSG_TELEGRAM_ENABLED] is connected
+    await logout()
+    assert await async_load_session(hass) == ""
+    assert entry.options[CONF_MSG_TELEGRAM_ENABLED] is False
+    assert telegram_client.log_out.await_count == 2
+    assert telegram_factory.call_count == (0 if connected else 2)
+
+
+async def test_telegram_logout_while_reconnecting(
+    telegram_module: TelegramUserModule,
+    telegram_client: AsyncMock,
+    telegram_factory: Mock,
+) -> None:
+    telegram_module._client = None
+    telegram_module.status = STATUS_ERROR
+    telegram_client.connect.side_effect = AuthKeyUnregisteredError(None)
+    await telegram_module.async_logout()
+    assert telegram_module.status == STATUS_STOPPED
+    telegram_client.log_out.assert_not_called()
+
+
+async def test_telegram_stopped_during_retry(
+    hass: HomeAssistant,
+    telegram_client: AsyncMock,
+    telegram_factory: Mock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A stopped module must not create another client when the delay expires."""
+    module = TelegramUserModule(hass, MagicMock(), 1, "hash", "stored")
+    telegram_client.connect.side_effect = ConnectionError
+
+    async def stop_during_delay(delay: int) -> None:
+        assert delay == 5
+        await module.async_stop()
+
+    monkeypatch.setattr(
+        telegram_user, "asyncio", Mock(wraps=asyncio, sleep=stop_during_delay)
+    )
+    await module.async_start()
+    assert module.status == STATUS_STOPPED
+    telegram_factory.assert_called_once()

@@ -39,6 +39,7 @@ from custom_components.chatassistant.messenger.discord import (
     snowflake_time,
     split_text,
 )
+from homeassistant.core import HomeAssistant
 
 
 def _make_module() -> tuple[DiscordModule, MagicMock]:
@@ -97,14 +98,9 @@ def test_discord_dispatch_messages_edits_deletes_reactions_and_presence() -> Non
     chan_cid = "700000000000000001"
     peer_id = "600000000000000001"
 
-    mod._dispatch(
-        "READY",
-        {
-            "user": {"id": "900000000000000001"},
-            "private_channels": [
-                {"id": dm_cid, "type": 1, "recipients": [{"id": peer_id, "username": "alice"}]}
-            ],
-        },
+    mod._dispatch("READY", {"user": {"id": "900000000000000001"}})
+    mod._add_channel(
+        {"id": dm_cid, "type": 1, "recipients": [{"id": peer_id, "username": "alice"}]}
     )
     mod._dispatch(
         "GUILD_CREATE",
@@ -456,7 +452,7 @@ def test_discord_dispatch_presence_channels_and_cache_eviction() -> None:
 
     # Populate presences before READY to cover READY presence reset
     mod._presences[peer] = {gid: MagicMock()}
-    mod._dispatch("READY", {"user": {"id": "900000000000000001"}, "private_channels": []})
+    mod._dispatch("READY", {"user": {"id": "900000000000000001"}})
     assert not mod._presences
 
     mod._dispatch("RESUMED", {})
@@ -699,3 +695,56 @@ async def test_discord_actions_media_search_polls_and_errors() -> None:
             await mod.async_get_media(cid, "1300000000000000083")
         data, mime = await mod.async_get_media(cid, "1300000000000000083")
         assert (data, mime) == (b"PNG", "image/png")
+
+
+async def test_discord_private_store_is_scoped_to_bot(hass: HomeAssistant) -> None:
+    session = {"bot_id": "900000000000000001", "token": "test"}
+    mod = DiscordModule(hass, MagicMock(), session)
+    await mod._restore_dms(mod.bot_id)
+    cid = "700000000000000003"
+    peer = "600000000000000001"
+    mod._client.request = AsyncMock(
+        return_value={
+            "id": cid,
+            "type": 1,
+            "recipients": [{"id": peer, "username": "test"}],
+        }
+    )
+    mod.status = STATUS_CONNECTED
+    await mod.async_open_chat(peer)
+    await mod._restore_dms(mod.bot_id)
+    await mod.async_stop()
+    other = DiscordModule(hass, MagicMock(), {"token": "other"})
+    await other._restore_dms("900000000000000002")
+    assert not other._channels
+    await other.async_stop()
+    restored = DiscordModule(hass, MagicMock(), session)
+    await restored._restore_dms(restored.bot_id)
+    assert restored._dm_channels[peer] == cid
+    restored._dispatch("CHANNEL_DELETE", {"type": 1, "id": cid})
+    await restored.async_stop()
+    await restored._restore_dms(restored.bot_id)
+    assert not restored._channels
+    await restored.async_stop()
+
+
+@pytest.mark.parametrize(
+    ("language", "instruction"), [("de", "aktiviere"), ("en", "enable")]
+)
+async def test_discord_message_content_error(
+    hass: HomeAssistant, language: str, instruction: str
+) -> None:
+    hass.config.language = language
+    module = DiscordModule(hass, MagicMock(), {"token": "test"})
+    module._client.request = AsyncMock(return_value={"url": "wss://example.org"})
+    module._presence_intent = False
+    session = MagicMock()
+    session.ws_connect.return_value = _FakeWS([], close_code=4014)
+    with patch(
+        "custom_components.chatassistant.messenger.discord.async_get_clientsession",
+        return_value=session,
+    ):
+        await module._run()
+    assert module.status == STATUS_ERROR
+    assert instruction in module.error and "Message Content Intent" in module.error
+    assert "Privileged Gateway Intents" in module.error

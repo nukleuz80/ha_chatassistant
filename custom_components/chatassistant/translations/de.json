@@ -328,6 +328,7 @@
       "matrix_no_server": "Homeserver-URL oder vollständige Matrix-ID wie @name:server eingeben.",
       "matrix_missing_login": "Passwort oder Zugriffstoken eingeben.",
       "matrix_invalid_login": "Matrix-Benutzername, Passwort oder Token wurde abgelehnt.",
+      "matrix_discovery_failed": "Der Matrix-Homeserver ließ sich nicht bestätigen. Prüfe die Serveradresse und die Einstellungen für die automatische Erkennung.",
       "matrix_cannot_connect": "Matrix-Homeserver nicht erreichbar.",
       "discord_missing_token": "Bitte das Bot-Token eingeben.",
       "discord_invalid_token": "Discord hat das Bot-Token abgelehnt.",
@@ -883,7 +884,7 @@
               "tg_logout": "Abmelden und Sitzung löschen"
             },
             "data_description": {
-              "tg_logout": "Entfernt die Anmeldung von diesem Home Assistant und schaltet das Modul aus. In Telegram unter Einstellungen → Geräte siehst du die Sitzung als „Home Assistant“."
+              "tg_logout": "Beendet diese Sitzung bei Telegram, löscht sie lokal und schaltet das Modul aus."
             }
           }
         }
@@ -965,12 +966,13 @@
           "matrix_user": "Matrix-ID oder Benutzername",
           "matrix_password": "Passwort (nur zum Anmelden)",
           "matrix_token": "Zugangstoken (statt Passwort)",
-          "mx_logout": "Abmelden (dieses Gerät aus dem Konto entfernen)",
+          "mx_logout": "Matrix in ChatAssistant abmelden",
           "back": "↩ Zurück"
         },
         "data_description": {
           "matrix_homeserver": "z. B. matrix.org – kann leer bleiben, wenn du eine volle Matrix-ID wie @name:matrix.org einträgst",
-          "matrix_password": "Leer lassen, um die bestehende Anmeldung zu behalten."
+          "matrix_password": "Bei gleichem Konto und Homeserver leer lassen, um die Anmeldung zu behalten.",
+          "mx_logout": "Nur Sitzungen, die ChatAssistant per Passwort erstellt hat, werden auch beim Server abgemeldet. Importierte und ältere Tokens werden nur lokal gelöscht."
         }
       },
       "announce": {
@@ -1280,7 +1282,10 @@
       "matrix_no_server": "Homeserver oder volle Matrix-ID (@name:server) eintragen.",
       "matrix_missing_login": "Benutzername und Passwort oder ein Zugangstoken eintragen.",
       "matrix_invalid_login": "Der Server hat die Anmeldung abgelehnt.",
+      "matrix_discovery_failed": "Der Matrix-Homeserver ließ sich nicht bestätigen. Prüfe die Serveradresse und die Einstellungen für die automatische Erkennung.",
       "matrix_cannot_connect": "Der Matrix-Server ist nicht erreichbar.",
+      "telegram_logout_failed": "Telegram konnte die Abmeldung nicht bestätigen. Die Sitzung bleibt gespeichert. Versuche es erneut oder beende sie in Telegram unter Einstellungen → Geräte.",
+      "matrix_identity_changed": "Melde dich mit Passwort oder Zugangstoken neu an, um das Matrix-Konto oder den Homeserver zu wechseln.",
       "discord_missing_token": "Bitte das Bot-Token eingeben.",
       "discord_invalid_token": "Discord hat das Token abgelehnt (ist es ein Bot-Token?).",
       "discord_cannot_connect": "Discord ist nicht erreichbar.",
@@ -1809,6 +1814,12 @@
     },
     "messenger_sticker_format": {
       "message": "Wähle einen WebP- oder TGS-Sticker, den dieser Messenger unterstützt."
+    },
+    "matrix_encryption_pending": {
+      "message": "Matrix hat die Verschlüsselung des Raums noch nicht bestätigt. Versuche es gleich noch einmal."
+    },
+    "discord_message_content": {
+      "message": "Öffne im Discord Developer Portal deine Anwendung und aktiviere unter Bot → Privileged Gateway Intents den Schalter Message Content Intent. Speichere die Änderungen und lade ChatAssistant in Home Assistant neu"
     },
     "messenger_upload_too_large": {
       "message": "Die Datei überschreitet das Upload-Limit des Servers."

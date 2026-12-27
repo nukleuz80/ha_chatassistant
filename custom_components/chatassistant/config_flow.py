@@ -121,6 +121,7 @@ from .messenger.discord import (
 )
 from .messenger.matrix import (
     MatrixApiError,
+    MatrixDiscoveryError,
     async_load_session as async_load_matrix_session,
     async_login as async_matrix_login,
     async_remove_session as async_remove_matrix_session,
@@ -522,6 +523,8 @@ class ChatAssistantConfigFlow(
                     new_session = await async_matrix_login(
                         self.hass, homeserver, user, password, token
                     )
+                except MatrixDiscoveryError:
+                    errors["base"] = "matrix_discovery_failed"
                 except MatrixApiError as err:
                     errors["base"] = (
                         "matrix_invalid_login"
