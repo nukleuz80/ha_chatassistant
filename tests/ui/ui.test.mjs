@@ -5363,7 +5363,10 @@ test('Babyphone auf dem Handy: ohne Ton vom Mikrofon heilt es selbst, warnt ehrl
   // clock may skip the rebuild on the old context. The camera stayed.
   assert.ok(panel.nodes >= 3 && panel.contexts >= 2 && panel.captures >= 2, JSON.stringify(panel));
   assert.equal(panel.video, true);
-  await page.evaluate(() => { window.uiDeliver = true; });
+  // Sound comes back with the tap, not before it: the card would then notice
+  // by itself and take the button away.
+  await page.$eval(baby('[data-restart]'), button =>
+    button.addEventListener('click', () => { window.uiDeliver = true; }, { capture: true, once: true }));
   await page.tap(baby('[data-restart]'));
   await page.waitForFunction(() => {
     const root = [...document.body.children].find(el => el.shadowRoot?.querySelector('dialog.baby-sender'))?.shadowRoot;
