@@ -42,16 +42,31 @@ async function open(t, { lang = 'de', dark = false, admin = false, width = 390 }
     window.calls = [];
     window.asked = [];
     window.confirm = (question) => { window.asked.push(question); return window.answer ?? true; };
-    window.night = { on_duty: null, mine: false, since: null, waiting: 0, lost: false, grace: 120 };
-    const backend = async ({ type, action }) => {
+    window.night = { on_duty: null, mine: false, since: null, alarms: [], settled: [], lost: false, grace: 120 };
+    window.gone = [];
+    // An alarm Home Assistant holds back for this account
+    window.raise = (id, source = 'cam') => window.night.alarms.push({ id, source, trigger: 'yamnet' });
+    // Sent to everybody without a confirmation
+    window.lapse = (id) => { window.night.alarms = window.night.alarms.filter((a) => a.id !== id); };
+    const backend = async ({ type, action, source, alarm }) => {
       if (type !== 'chatassistant/night_shift') return {};
       window.calls.push(action);
+      if (action === 'go') window.gone.push(alarm ? source + '/' + alarm : '-');
       if (window.broken) throw new Error('unknown_command');
       const since = '2026-01-01T21:10:00+00:00';
       if (action === 'start') Object.assign(window.night, { on_duty: 'me', mine: true, since, lost: false });
-      if (action === 'end') Object.assign(window.night, { on_duty: null, mine: false, since: null, waiting: 0 });
-      if (action === 'go') window.night.waiting = 0;
-      return { ...window.night };
+      if (action === 'end') Object.assign(window.night, { on_duty: null, mine: false, since: null, alarms: [] });
+      let confirmed = false;
+      if (action === 'go') {
+        const entry = window.night.alarms.find((a) => a.id === alarm && a.source === source);
+        if (entry) {
+          window.lapse(alarm);
+          window.night.settled.push(alarm);
+          confirmed = true;
+        }
+      }
+      const state = { ...window.night, alarms: [...window.night.alarms], waiting: window.night.alarms.length };
+      return action === 'go' ? { ...state, confirmed } : state;
     };
     window.baby = new window.Monitor({
       _stationId: 'mum', _stations: [{ station_id: 'cam', name: 'Kinderzimmer' }], _initialIceServers: [],
@@ -61,7 +76,7 @@ async function open(t, { lang = 'de', dark = false, admin = false, width = 390 }
       },
     });
     window.shift = () => [...document.body.children].map((el) => el.shadowRoot?.querySelector('[data-shift]')).filter(Boolean).at(-1);
-    window.tap = (action) => window.shift().querySelector(`[data-shift-do="${action}"]`).click();
+    window.tap = (action, box = window.shift()) => box.querySelector(`[data-shift-do="${action}"]`).click();
     window.other = () => Object.assign(window.night, { on_duty: 'other', mine: false, since: '2026-01-01T21:10:00+00:00' });
   }, source, lang, dark, admin);
   return page;
@@ -69,6 +84,8 @@ async function open(t, { lang = 'de', dark = false, admin = false, width = 390 }
 
 const says = (page, text) => page.waitForFunction((part) => window.shift()?.textContent.includes(part), { timeout: 15000 }, text);
 const actions = (page) => page.evaluate(() => [...window.shift().querySelectorAll('[data-shift-do]')].map((el) => el.dataset.shiftDo));
+const A = 'a'.repeat(32);
+const B = 'b'.repeat(32);
 const calls = (page) => page.evaluate(() => window.calls.filter((action) => action !== 'status'));
 
 async function shot(page, name) {
@@ -128,7 +145,8 @@ test('Administrator darf die Nachtschicht einer anderen Person beenden', async (
 test('Live-Ansicht: „Ich gehe“ mit einem Tipp, dann ist kein Alarm mehr offen', async (t) => {
   const page = await open(t);
   await page.evaluate(() => {
-    Object.assign(window.night, { on_duty: 'me', mine: true, since: '2026-01-01T21:10:00+00:00', waiting: 1 });
+    Object.assign(window.night, { on_duty: 'me', mine: true, since: '2026-01-01T21:10:00+00:00' });
+    window.raise('a'.repeat(32));
     window.baby.connectViewer = () => {};
     window.baby.listen = () => { window.baby.connection = new EventTarget(); };
     window.baby.watch('cam', 'token');
@@ -139,32 +157,49 @@ test('Live-Ansicht: „Ich gehe“ mit einem Tipp, dann ist kein Alarm mehr offe
   await page.evaluate(() => window.tap('go'));
   await says(page, 'Gemeldet: Du gehst.');
   assert.deepEqual(await calls(page), ['go']);
+  assert.deepEqual(await page.evaluate(() => window.gone), ['cam/' + A], 'exactly this alarm');
   assert.deepEqual(await actions(page), ['end']);
 });
 
-test('Alarmfenster: ein früher Tipp wartet, bis Home Assistant den Alarm kennt', async (t) => {
+test('Alarmfenster bestätigt nur den eigenen Alarm, auch nach dem Schließen nie einen späteren', async (t) => {
   const page = await open(t, { lang: 'en' });
-  await page.evaluate(() => {
+  await page.evaluate((id) => {
     window.other();
-    return window.baby.event({ action: 'alert', source: 'cam', token: 'token', trigger: 'yamnet' });
-  });
+    window.raise(id);
+    return window.baby.event({ action: 'alert', source: 'cam', token: 'token', trigger: 'yamnet', night_id: id });
+  }, A);
   await says(page, 'I’m going');
   assert.deepEqual(await actions(page), ['go']);
   await page.evaluate(() => window.tap('go'));
-  await says(page, 'Reporting …');
-  await shot(page, 'night-shift-alert-en');
-  assert.deepEqual(await calls(page), [], 'nothing to confirm yet');
-  await page.evaluate(() => { window.night.waiting = 1; });
   await says(page, 'Reported: you’re going.');
-  assert.deepEqual(await calls(page), ['go']);
+  await shot(page, 'night-shift-alert-en');
+  assert.deepEqual(await page.evaluate(() => window.gone), ['cam/' + A]);
   assert.deepEqual(await actions(page), []);
+  // Closed; a second alarm follows: only its own window may confirm it
+  await page.evaluate((id) => {
+    [...document.body.children].map((el) => el.shadowRoot).filter(Boolean).at(-1).querySelector('dialog').close();
+    window.raise(id);
+  }, B);
+  await new Promise((resolve) => setTimeout(resolve, 3500));
+  assert.deepEqual(await page.evaluate(() => window.gone), ['cam/' + A]);
+  assert.equal(await page.evaluate(() => window.night.alarms.length), 1, 'the new alarm still waits');
+});
+
+test('Alter Server ohne Alarm-Kennung: kein „Ich gehe“, es klingelt', async (t) => {
+  const page = await open(t);
+  await page.evaluate(() => { window.other(); window.raise('a'.repeat(32)); });
+  await alarm(page, { held: true });
+  assert.deepEqual(await alarms(page), { rings: 1, open: 1, silent: false });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.equal(await page.evaluate(() => window.shift().hidden), true);
+  assert.deepEqual(await calls(page), []);
 });
 
 test('Ohne wartenden Alarm steht nie „Gemeldet“, ein Fehler wird genannt', async (t) => {
   const page = await open(t);
   await page.evaluate(() => {
     window.other();
-    window.night.waiting = 1;
+    window.raise('a'.repeat(32));
     window.baby.connectViewer = () => {};
     window.baby.listen = () => { window.baby.connection = new EventTarget(); };
     window.baby.watch('cam', 'token');
@@ -173,7 +208,7 @@ test('Ohne wartenden Alarm steht nie „Gemeldet“, ein Fehler wird genannt', a
   await page.evaluate(() => { window.broken = true; window.tap('go'); });
   await says(page, 'Das wurde nicht gemeldet. Bitte noch einmal tippen.');
   assert.equal((await actions(page))[0], 'go');
-  await page.evaluate(() => { window.broken = false; window.night.waiting = 0; window.tap('go'); });
+  await page.evaluate(() => { window.broken = false; window.lapse('a'.repeat(32)); window.tap('go'); });
   await says(page, 'Es wartet kein Alarm mehr.');
   assert.deepEqual(await page.evaluate(() => window.shift().textContent.includes('Gemeldet: Du gehst')), false);
 });
@@ -211,12 +246,13 @@ async function alarm(page, data) {
 
 test('Ohne Dienst bleibt die Karte stumm, bis alle geweckt werden', async (t) => {
   const page = await open(t);
-  await page.evaluate(() => { window.other(); window.night.waiting = 1; });
-  await alarm(page, { held: true, alert_id: 'a1' });
+  await page.evaluate(() => { window.other(); window.raise('a'.repeat(32)); });
+  await alarm(page, { held: true, alert_id: 'a1', night_id: A });
   await says(page, 'Ich gehe');
   assert.deepEqual(await alarms(page), { rings: 0, open: 1, silent: true });
   await shot(page, 'night-shift-held');
-  await alarm(page, { held: false, escalated: true, alert_id: null });
+  await page.evaluate(() => window.lapse('a'.repeat(32)));
+  await alarm(page, { held: false, escalated: true, alert_id: null, night_id: A });
   assert.deepEqual(await alarms(page), { rings: 1, open: 1, silent: false });
   const rated = await page.evaluate(async () => {
     const sent = [];
@@ -228,21 +264,34 @@ test('Ohne Dienst bleibt die Karte stumm, bis alle geweckt werden', async (t) =>
   assert.deepEqual(rated, [['feedback', 'a1']], 'the alarm can still be rated');
 });
 
-test('Stummes Fenster verschwindet, wenn jemand geht, und kommt beim Wecken wieder', async (t) => {
+test('Stummes Fenster schließt nur, wenn jemand geht, und klingelt bei verpasster Eskalation', async (t) => {
   const page = await open(t);
-  await page.evaluate(() => { window.other(); });
-  await alarm(page, { held: true });
+  await page.evaluate(() => { window.other(); window.raise('a'.repeat(32)); });
+  await alarm(page, { held: true, night_id: A });
   await says(page, 'Ich gehe');
-  // The first answer may come before the alarm waits
-  await new Promise((resolve) => setTimeout(resolve, 3500));
-  assert.equal((await alarms(page)).open, 1);
-  await page.evaluate(() => { window.night.waiting = 1; });
-  await says(page, 'Weinen gemeldet');
-  await page.evaluate(() => { window.night.waiting = 0; });
+  // Somebody else confirms: the silent window closes without a sound
+  await page.evaluate(() => { window.lapse('a'.repeat(32)); window.night.settled.push('a'.repeat(32)); });
   await page.waitForFunction(() => !window.shift(), { timeout: 6000 });
   assert.equal((await alarms(page)).rings, 0);
-  await alarm(page, { held: false, escalated: true });
+  // The next alarm goes to everybody, but that message is lost: it rings anyway
+  await page.evaluate(() => window.raise('b'.repeat(32)));
+  await alarm(page, { held: true, night_id: B });
+  await says(page, 'Ich gehe');
+  await shot(page, 'night-shift-held');
+  await page.evaluate(() => window.lapse('b'.repeat(32)));
+  await page.waitForFunction(() => window.rings === 1, { timeout: 6000 });
   assert.deepEqual(await alarms(page), { rings: 1, open: 1, silent: false });
+  assert.equal(await page.evaluate(() => window.shift().closest('dialog').querySelector('[role=alert]') !== null), true);
+});
+
+test('Ein neuer stiller Alarm macht ein klingelndes Fenster nicht stumm', async (t) => {
+  const page = await open(t);
+  await page.evaluate(() => { window.other(); window.raise('a'.repeat(32)); });
+  await alarm(page, { held: false, escalated: true, night_id: A });
+  assert.deepEqual(await alarms(page), { rings: 1, open: 1, silent: false });
+  await page.evaluate(() => window.raise('b'.repeat(32)));
+  await alarm(page, { held: true, night_id: B });
+  assert.deepEqual(await alarms(page), { rings: 2, open: 1, silent: false });
 });
 
 test('Im Dienst, am gemeinsamen Gerät und ohne das Feld klingelt es sofort', async (t) => {
@@ -255,7 +304,7 @@ test('Im Dienst, am gemeinsamen Gerät und ohne das Feld klingelt es sofort', as
 
 test('Geschlossene Fenster fragen nicht weiter', async (t) => {
   const page = await open(t);
-  await page.evaluate(() => { window.other(); return window.baby.event({ action: 'alert', source: 'cam', token: 'token', trigger: 'yamnet' }); });
+  await page.evaluate((id) => { window.other(); window.raise(id); return window.baby.event({ action: 'alert', source: 'cam', token: 'token', trigger: 'yamnet', night_id: id }); }, A);
   await says(page, 'Ich gehe');
   const count = await page.evaluate(() => {
     [...document.body.children].map((el) => el.shadowRoot).filter(Boolean).at(-1).querySelector('dialog').close();

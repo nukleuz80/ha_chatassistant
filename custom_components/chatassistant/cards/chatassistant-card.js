@@ -12541,6 +12541,11 @@ class CaBabyZoom {
   }
 }
 
+/** An alarm ID from Home Assistant; older versions send none. */
+function caNightId(id) {
+  return typeof id === 'string' && /^[0-9a-f]{32}$/.test(id);
+}
+
 function caNightShiftHtml() {
   return `<section class="baby-shift" data-shift aria-label="${caT('Nachtschicht')}" hidden></section>`;
 }
@@ -12548,15 +12553,18 @@ function caNightShiftHtml() {
 /**
  * Who is on duty tonight, on a parent device: take or hand over the shift and
  * confirm an alarm. Home Assistant decides, this only shows its answer.
+ * With an alarm (`{ id, source }`) it is the part of that alarm's window:
+ * it confirms only this alarm and tells a confirmed one from a missed one.
  */
 class CaNightShift {
-  constructor(hass, box, { alarmOnly = false, onSettled = null } = {}) {
-    // Called once when the alarm no longer waits for anybody
-    this.onSettled = onSettled;
-    this.opened = performance.now();
+  constructor(hass, box, { alarm = null, name = id => id, onSettled = null, onMissed = null } = {}) {
     this.hass = hass;
     this.box = box;
-    this.alarmOnly = alarmOnly;
+    this.alarm = alarm;
+    this.name = name;
+    // Called once: somebody confirmed the alarm, or it went to everybody unconfirmed
+    this.onSettled = onSettled;
+    this.onMissed = onMissed;
     this.note = '';
     void this.poll();
   }
@@ -12566,13 +12574,13 @@ class CaNightShift {
     return !this.box.isConnected;
   }
 
-  call(action) {
-    return this.hass().callWS({ type: 'chatassistant/night_shift', action });
+  call(action, extra = {}) {
+    return this.hass().callWS({ type: 'chatassistant/night_shift', action, ...extra });
   }
 
   async poll() {
     clearTimeout(this.timer);
-    if (this.closed) return;
+    if (this.closed || this.over) return;
     if (!this.busy && !globalThis.document?.hidden) {
       try {
         const state = await this.call('status');
@@ -12584,7 +12592,7 @@ class CaNightShift {
       }
     }
     clearTimeout(this.timer);
-    if (!this.closed) this.timer = setTimeout(() => this.poll(), this.alarmOnly ? 3000 : 10000);
+    if (!this.closed && !this.over) this.timer = setTimeout(() => this.poll(), this.alarm ? 3000 : 10000);
   }
 
   person(id) {
@@ -12593,15 +12601,24 @@ class CaNightShift {
     return match?.[1].attributes.friendly_name || caT('Eine andere Person');
   }
 
+  /** The alarms this device may still confirm. */
+  open() {
+    const alarms = this.state?.alarms || [];
+    return this.alarm ? alarms.filter(a => a.id === this.alarm.id) : alarms;
+  }
+
   show(state) {
     const before = this.state;
     this.state = state || before;
     this.unknown = !state;
     if (state?.waiting && !before?.waiting) this.note = '';
-    this.seen ||= Boolean(state?.waiting);
-    // Without having seen it wait: the alarm may only just be on its way.
-    if (this.onSettled && state && !state.waiting && !this.done && (this.seen || performance.now() - this.opened > 15000)) {
-      return this.onSettled();
+    if (this.alarm && state && !this.done && !this.over && !this.open().length) {
+      // Gone from the list: confirmed by somebody, or sent to everybody. Only
+      // a confirmation keeps a silent window silent; in doubt it rings.
+      this.over = true;
+      const settled = (state.settled || []).includes(this.alarm.id);
+      const next = settled ? this.onSettled : this.onMissed;
+      if (next) return next();
     }
     this.render();
   }
@@ -12618,38 +12635,44 @@ class CaNightShift {
 
   render() {
     if (!this.state) return;
-    const { on_duty: duty, mine, waiting, grace } = this.state;
-    const button = (action, label, look = '') =>
-      `<button type="button" data-shift-do="${action}" class="${look}"${this.busy ? ' disabled' : ''}>${label}</button>`;
+    const { on_duty: duty, mine, grace } = this.state;
+    const open = this.open();
+    const button = (action, label, look = '', id = '') =>
+      `<button type="button" data-shift-do="${action}" data-shift-id="${caEscape(id)}" class="${look}"${this.busy ? ' disabled' : ''}>${label}</button>`;
     const buttons = [];
-    // Right after an alarm Home Assistant may not know yet that it waits.
-    if (waiting || this.alarmOnly && duty && !this.done) buttons.push(button('go', caT('Ich gehe'), 'go'));
-    if (!this.alarmOnly) {
+    // One button per alarm: one tap confirms exactly one child
+    for (const alarm of this.done ? [] : open) {
+      buttons.push(button('go', open.length > 1
+        ? caT('Ich gehe') + ' · ' + caEscape(this.name(alarm.source)) : caT('Ich gehe'), 'go', alarm.id));
+    }
+    if (!this.alarm) {
       if (!mine) buttons.push(button('start', caT('Ich übernehme')));
       if (mine || duty && this.hass().user?.is_admin) buttons.push(button('end', caT('Nachtschicht beenden')));
     }
     const minutes = Math.max(1, Math.round((grace || 120) / 60));
-    const open = this.box.querySelector('details')?.open;
+    const details = this.box.querySelector('details')?.open;
     const html = `
       <p class="baby-shift-text"><ha-icon icon="mdi:weather-night" aria-hidden="true"></ha-icon><span>${this.text()}</span></p>
-      ${waiting ? `<p class="baby-shift-alarm">${caT('Weinen gemeldet. Geht niemand, werden gleich alle geweckt.')}</p>` : ''}
+      ${open.length ? `<p class="baby-shift-alarm">${caT('Weinen gemeldet. Geht niemand, werden gleich alle geweckt.')}</p>` : ''}
       <p role="status">${this.note}</p>
       ${buttons.length ? `<div class="baby-shift-buttons">${buttons.join('')}</div>` : ''}
-      ${mine && !this.alarmOnly ? `<details${open ? ' open' : ''}><summary>${caT('Nachtschicht übergeben')}</summary>
+      ${mine && !this.alarm ? `<details${details ? ' open' : ''}><summary>${caT('Nachtschicht übergeben')}</summary>
         <p>${caT('Die andere Person tippt auf ihrem Gerät auf „Ich übernehme“. Bis dahin bleibst du zuständig.')}</p>
         <p>${caT('Weint das Kind, meldet sich zuerst dein Handy. Tippst du nicht innerhalb von {0} Minuten auf „Ich gehe“, werden alle geweckt. Ist für diesen Sender kein Handy von dir ausgewählt, werden sofort alle geweckt.', minutes)}</p>
       </details>` : ''}`;
-    this.box.hidden = this.alarmOnly && !buttons.length && !this.note;
+    this.box.hidden = Boolean(this.alarm) && !buttons.length && !this.note;
     // Redrawing the same content would take the focus from the button in use.
     if (html === this.html) return;
     this.html = html;
     const focus = this.box.getRootNode().activeElement?.dataset?.shiftDo;
     this.box.innerHTML = html;
-    for (const el of this.box.querySelectorAll('[data-shift-do]')) el.onclick = () => this.tap(el.dataset.shiftDo);
+    for (const el of this.box.querySelectorAll('[data-shift-do]')) {
+      el.onclick = () => this.tap(el.dataset.shiftDo, el.dataset.shiftId);
+    }
     if (focus) this.box.querySelector(`[data-shift-do="${focus}"]`)?.focus();
   }
 
-  async tap(action) {
+  async tap(action, id = '') {
     if (this.busy) return;
     const { on_duty: duty, mine, waiting } = this.state;
     if (action === 'start' && duty && !window.confirm(caT('Nachtschicht von {0} übernehmen?', this.person(duty)))) return;
@@ -12657,14 +12680,19 @@ class CaNightShift {
       ? caT('Es wartet noch ein Alarm. Beim Beenden werden sofort alle geweckt. Trotzdem beenden?')
       : mine ? caT('Nachtschicht beenden? Danach weckt Weinen wieder alle.')
         : caT('Nachtschicht von {0} beenden? Danach weckt Weinen wieder alle.', this.person(duty)))) return;
+    const alarm = action === 'go' ? this.open().find(a => a.id === id) : null;
+    if (action === 'go' && !alarm) return;
     this.busy = true;
     this.note = action === 'go' ? caT('Wird gemeldet …') : '';
     this.render();
     let state = null;
     try {
-      if (action === 'go') {
-        [state, this.note] = await this.go();
-        this.done = true;
+      if (alarm) {
+        // Exactly this alarm, never one that arrives later
+        state = await this.call('go', { source: alarm.source, alarm: alarm.id });
+        this.note = state.confirmed ? caT('Gemeldet: Du gehst.')
+          : caT('Es wartet kein Alarm mehr. Er wurde schon bestätigt oder an alle geschickt.');
+        if (this.alarm) this.done = true;
       }
       else state = await this.call(action);
     } catch {
@@ -12674,19 +12702,6 @@ class CaNightShift {
     if (this.closed) return;
     if (state) this.show(state);
     else this.render();
-  }
-
-  /** Only an alarm that Home Assistant still holds back can be confirmed. */
-  async go() {
-    let state;
-    // The alarm waits only after the phone took it, which can last ten seconds.
-    for (let i = 0; i < 13; i += 1) {
-      state = await this.call('status');
-      if (state.waiting) return [await this.call('go'), caT('Gemeldet: Du gehst.')];
-      if (!this.alarmOnly || !state.on_duty) break;
-      await new Promise(resolve => setTimeout(resolve, 1000));
-    }
-    return [state, caT('Es wartet kein Alarm mehr. Er wurde schon bestätigt oder an alle geschickt.')];
   }
 }
 
@@ -12890,7 +12905,8 @@ class CaBabyphone {
   }
 
   nightShift(panel, options) {
-    return new CaNightShift(() => this.card._hass, panel.querySelector('[data-shift]'), options);
+    return new CaNightShift(() => this.card._hass, panel.querySelector('[data-shift]'),
+      { name: id => this.name(id), ...options });
   }
 
   panel(html, onClose = () => {}, { title, stop = false, menu = false, sender = false } = {}) {
@@ -14595,10 +14611,12 @@ class CaBabyphone {
     }
     if (e.action === 'alert') {
       const key = e.token + '/' + (e.profile ?? 'baby');
-      // Somebody else is on night shift: only shown here, until everybody is woken.
-      const held = e.held === true;
-      if (!held) this.card._audioSynth?.playRingChime(caRingtonePref('call'), true);
       const open = this.alerts.get(key);
+      // Somebody else is on night shift: only shown here, until everybody is woken.
+      // Silent only for an alarm this window can follow (an older Home Assistant
+      // part sends no ID), and never in place of a window that already rang.
+      const held = e.held === true && caNightId(e.night_id) && !(open && !open.held);
+      if (!held) this.card._audioSynth?.playRingChime(caRingtonePref('call'), true);
       // The same alarm again, now for everybody: it can still be rated.
       const alertId = e.alert_id || (e.escalated && open?.token === e.token ? open.alertId : null);
       open?.dialog.close();
@@ -14608,7 +14626,7 @@ class CaBabyphone {
         : e.trigger === 'yamnet' ? caT('Weinen erkannt (YAMNet)') : caT('Geräusch erkannt (Lautstärke)');
       const baby = !e.profile || e.profile === 'baby';
       const d = this.panel(`<p class="baby-body" role="${held ? 'status' : 'alert'}">${reason}</p>
-        ${held ? `<p class="baby-body">${caT('Hier bleibt es still. Geht niemand, klingelt es auch hier.')}</p>` : ''}
+        ${held ? `<p class="baby-body" data-held>${caT('Hier bleibt es still. Geht niemand, klingelt es auch hier.')}</p>` : ''}
         ${baby ? caNightShiftHtml() : ''}
         ${alertId ? this.ratings() : ''}
         ${this.session || e.live === false ? '' : `<div class="baby-body">
@@ -14616,8 +14634,23 @@ class CaBabyphone {
         </div>`}`, () => {
         if (this.alerts.get(key)?.dialog === d) this.alerts.delete(key);
       }, { title: this.name(e.source) });
-      this.alerts.set(key, { token: e.token, dialog: d, alertId });
-      if (baby) this.nightShift(d, { alarmOnly: true, onSettled: held ? () => d.close() : null });
+      this.alerts.set(key, { token: e.token, dialog: d, alertId, held });
+      // Gone without a confirmation: it rings here too, even if the message
+      // for everybody does not arrive.
+      const missed = () => {
+        const alert = this.alerts.get(key);
+        if (alert?.dialog !== d || !alert.held) return;
+        alert.held = false;
+        d.querySelector('[data-held]')?.remove();
+        d.querySelector('[role=status].baby-body')?.setAttribute('role', 'alert');
+        this.card._audioSynth?.playRingChime(caRingtonePref('call'), true);
+      };
+      // Without an ID nothing can be confirmed here: it rings for everybody anyway.
+      if (baby && caNightId(e.night_id)) this.nightShift(d, {
+        alarm: { id: e.night_id, source: e.source },
+        onSettled: held ? () => d.close() : null,
+        onMissed: held ? missed : null,
+      });
       if (alertId) this.bindRatings(d, { ...e, alert_id: alertId }, () => d.close());
       const watch = d.querySelector('[data-watch]');
       if (watch) watch.onclick = () => {
