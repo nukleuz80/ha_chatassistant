@@ -3740,12 +3740,12 @@ test('the start page follows running baby monitors and opens them with one tap',
   assert.deepEqual(opened, ['dog:two'.replace(':', ',')]);
 });
 
-function talkSetup({ capture, replies = {} } = {}) {
+function talkSetup({ capture, replies = {}, localStorage } = {}) {
   const log = [];
   const button = { dataset: {}, querySelector: () => (button.label ??= {}), setPointerCapture() {} };
   const { CaBabyphone } = load({
     caT: (text, ...args) => args.reduce((out, arg, i) => out.replace(`{${i}}`, arg), text), caEscape: String,
-    console: { info() {} }, setTimeout: () => 1,
+    console: { info() {} }, setTimeout: () => 1, ...(localStorage && { localStorage }),
     navigator: { mediaDevices: { getUserMedia: capture ?? (async () => ({ getAudioTracks: () => [{ stop() { log.push('mic off'); } }] })) } },
     RTCPeerConnection: class {
       constructor() {
@@ -3850,6 +3850,57 @@ test('hold to talk mutes the nursery, opens the microphone after the turn and fr
   await settle();
   assert.deepEqual(log, ['mic off', 'silent', 'talk_end', 'play']);
   assert.equal(media.muted, false);
+});
+
+test('the parent device remembers per room how loud its voice is there', async () => {
+  const saved = new Map(), sent = [];
+  const localStorage = { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, String(value)) };
+  const setup = () => talkSetup({ localStorage, replies: { talk: ({ volume }) => sent.push(volume) > 0 } });
+  let t = setup();
+  await t.connect({ talk: true });
+  const slider = t.elements['[data-voice-level]'];
+  await t.press();
+  t.button.onpointerup();
+  slider.value = '40';
+  slider.oninput();
+  assert.equal(t.elements['[data-voice-level] + output'].textContent, '40 %');
+  await t.press();
+  t = setup();
+  await t.connect({ talk: true });
+  assert.equal(t.elements['[data-voice-level]'].value, 40);
+  saved.set([...saved.keys()].find(key => key.endsWith('voice_cam')), '3');
+  t = setup();
+  await t.connect({ talk: true });
+  await t.press();
+  assert.deepEqual(sent, [70, 40, 70]);
+});
+
+test('the room plays the voice at the chosen level, on iPhone and iPad through the audio context', async () => {
+  const { CaBabyphone } = load({ caT: String, MediaStream: class {}, setTimeout: () => 1, clearTimeout() {} });
+  const monitor = new CaBabyphone({ _stations: [] });
+  const nodes = [];
+  const node = () => { const n = { gain: {}, connect: to => { n.to = to; return to; }, disconnect() { n.off = true; } }; nodes.push(n); return n; };
+  const hear = async ({ fixed = false, state = 'running', volume, broken = false }) => {
+    nodes.length = 0;
+    const audio = { play: async () => {}, pause() {}, muted: false };
+    if (fixed) Object.defineProperty(audio, 'volume', { get: () => 1, set() {} });
+    const context = { state, destination: 'speaker', createGain: node,
+      createMediaStreamSource: () => { if (broken) throw Error(); return node(); } };
+    monitor.session = { token: 'live', context, panel: { querySelector: key => key === '[data-voice]' ? audio : {} } };
+    monitor.peers.set('mum', { voiceTrack: {} });
+    await monitor.event({ action: 'talk', token: 'live', peer: 'mum', seconds: 60, quiet: 2, volume });
+    const result = [audio.volume, audio.muted, nodes[1]?.gain.value];
+    await monitor.event({ action: 'talk_end', token: 'live', quiet: 2 });
+    assert.ok(nodes.every(n => n.off));
+    return result;
+  };
+  assert.deepEqual(await hear({ volume: 40 }), [0.4, false, undefined]);
+  assert.deepEqual(await hear({}), [0.7, false, undefined], 'an older card on the parent device');
+  assert.deepEqual(await hear({ volume: 1 }), [0.1, false, undefined], 'never silent');
+  assert.deepEqual(await hear({ fixed: true, volume: 40 }), [1, true, 0.4]);
+  // Better too loud than not at all.
+  assert.deepEqual(await hear({ fixed: true, volume: 40, state: 'suspended' }), [1, false, undefined]);
+  assert.deepEqual(await hear({ fixed: true, volume: 40, broken: true }), [1, false, undefined]);
 });
 
 test('every way out frees the microphone, even while the browser is still asking', async () => {
