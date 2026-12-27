@@ -240,6 +240,7 @@ async def ws_register_station(
             "success": True,
             "station_id": station_id,
             "my_label": registered.label,
+            "in_call": bool(registered.current_peer_id or registered.conference_id),
             "manual_name": manager.quiet.manual_name(station_id),
             "stations": manager.list_stations(user.id if user is not None else None),
             "my_nabu_url": manager.get_my_nabu_url()
