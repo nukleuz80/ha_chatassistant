@@ -350,7 +350,10 @@ class MatrixClient:
                     if len(body) > max_bytes:
                         raise MessengerError("File too large")
                     return body, resp.content_type
-                return await resp.json(content_type=None)
+                try:
+                    return await resp.json(content_type=None)
+                except ValueError as err:
+                    raise MatrixDiscoveryError from err
         except (aiohttp.ClientError, TimeoutError) as err:
             raise MessengerError(
                 f"Matrix server not reachable: {err or type(err).__name__}"
@@ -367,25 +370,74 @@ class MatrixApiError(MessengerError):
         self.errcode = errcode
 
 
+class MatrixDiscoveryError(MessengerError):
+    """The supplied server did not resolve to a valid Matrix API."""
+
+
+def _server_url(value: Any, *, allow_http: bool = False) -> str:
+    """Accept an absolute API base, including an optional path prefix."""
+    if not isinstance(value, str) or any(c.isspace() for c in value):
+        raise MatrixDiscoveryError
+    try:
+        url = urlparse(value)
+        if (
+            url.scheme not in (("https", "http") if allow_http else ("https",))
+            or not url.hostname
+            or url.port == 0
+            or url.username is not None
+            or url.query
+            or url.fragment
+            or "\\" in value
+        ):
+            raise MatrixDiscoveryError
+    except ValueError as err:
+        raise MatrixDiscoveryError from err
+    return value.rstrip("/")
+
+
+def _delegated_url(base: str, data: Any) -> str:
+    """Extract the API address from a discovery or login response."""
+    server = data.get("m.homeserver") if isinstance(data, dict) else None
+    if not isinstance(server, dict):
+        raise MatrixDiscoveryError
+    return _server_url(server.get("base_url"), allow_http=base.startswith("http://"))
+
+
+async def _validated_server(hass: HomeAssistant, url: str) -> str:
+    """Check the Matrix API before sending credentials to it."""
+    try:
+        response = await MatrixClient(hass, url).request(
+            "GET", "/_matrix/client/versions", timeout=10
+        )
+    except (MessengerError, ValueError) as err:
+        raise MatrixDiscoveryError from err
+    versions = response.get("versions") if isinstance(response, dict) else None
+    if not isinstance(versions, list) or not any(
+        isinstance(v, str) and v.strip() for v in versions
+    ):
+        raise MatrixDiscoveryError
+    return url
+
+
 async def async_discover_homeserver(hass: HomeAssistant, value: str) -> str:
-    """Resolve the client API base URL (.well-known), fall back to the input."""
-    base = normalize_homeserver(value)
+    """Prefer a verified delegation, falling back to the verified input."""
+    base = _server_url(normalize_homeserver(value), allow_http=True)
     parsed = urlparse(base)
     try:
         data = await MatrixClient(hass, f"{parsed.scheme}://{parsed.netloc}").request(
             "GET", "/.well-known/matrix/client", timeout=10
         )
-        url = (data.get("m.homeserver") or {}).get("base_url") if isinstance(data, dict) else None
-        if isinstance(url, str) and url.startswith(("http://", "https://")):
-            return url.rstrip("/")
-    except MessengerError:
-        pass
-    return base
+        url = _delegated_url(base, data)
+        if url != base:
+            return await _validated_server(hass, url)
+    except (MessengerError, ValueError) as err:
+        _LOGGER.debug("Checking supplied Matrix server after %s", type(err).__name__)
+    return await _validated_server(hass, base)
 
 
 async def async_login(
     hass: HomeAssistant, homeserver: str, user: str, password: str, token: str
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """Log in with password or check an access token; return the session."""
     base = await async_discover_homeserver(hass, homeserver or user)
     client = MatrixClient(hass, base)
@@ -403,11 +455,18 @@ async def async_login(
                 "initial_device_display_name": DEVICE_NAME,
             },
         )
-        client.token = str(result.get("access_token") or "")
-        if result.get("well_known", {}).get("m.homeserver", {}).get("base_url"):
-            client.homeserver = str(result["well_known"]["m.homeserver"]["base_url"]).rstrip("/")
+        if not isinstance(result, dict) or not result.get("access_token"):
+            raise MatrixDiscoveryError
+        client.token = str(result["access_token"])
+        if "well_known" in result:
+            client.homeserver = await _validated_server(
+                hass, _delegated_url(base, result["well_known"])
+            )
     who = await client.request("GET", "/_matrix/client/v3/account/whoami")
+    if not isinstance(who, dict) or not who.get("user_id"):
+        raise MatrixDiscoveryError
     return {
+        "owns_session": not token,
         "homeserver": client.homeserver,
         "user_id": str(who.get("user_id") or ""),
         "device_id": str(who.get("device_id") or ""),
@@ -427,21 +486,21 @@ async def async_load_session(hass: HomeAssistant) -> dict[str, Any] | None:
     return None
 
 
-async def async_save_session(hass: HomeAssistant, session: dict[str, str]) -> None:
+async def async_save_session(hass: HomeAssistant, session: dict[str, Any]) -> None:
     """Store the login (access token) outside the config entry."""
     await _store(hass).async_save(session)
 
 
 async def async_remove_session(hass: HomeAssistant, logout: bool = True) -> None:
-    """Log the device out on the server and forget the token."""
+    """Only revoke devices created here. Legacy tokens have unknown origin."""
     session = await async_load_session(hass)
-    if session and logout:
+    if session and logout and session.get("owns_session") is True:
         try:
             await MatrixClient(hass, session["homeserver"], session["access_token"]).request(
                 "POST", "/_matrix/client/v3/logout", json_body={}, timeout=10
             )
         except MessengerError as err:
-            _LOGGER.debug("Matrix logout failed: %s", err)
+            _LOGGER.debug("Matrix logout failed (%s)", type(err).__name__)
     await _store(hass).async_remove()
 
 
@@ -453,6 +512,7 @@ class _Room:
         "avatar",
         "direct",
         "encrypted",
+        "encryption_lock",
         "heroes",
         "invite",
         "inviter",
@@ -476,7 +536,8 @@ class _Room:
         self.heroes: list[str] = []
         self.joined = 0
         self.unread = 0
-        self.encrypted = False
+        self.encrypted: bool | None = False
+        self.encryption_lock = asyncio.Lock()
         self.direct = False
         self.invite = False
         self.inviter = ""
@@ -607,10 +668,12 @@ class MatrixModule(MessengerModule):
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 60)
 
-    def _room(self, room_id: str) -> _Room:
+    def _room(self, room_id: str, *, pending: bool = False) -> _Room:
         room = self._rooms.get(room_id)
         if room is None:
             room = self._rooms[room_id] = _Room()
+            if pending:
+                room.encrypted = None
         return room
 
     def _apply_state(self, room: _Room, events: list[Any]) -> None:
@@ -661,6 +724,8 @@ class MatrixModule(MessengerModule):
         for room_id, info in (rooms.get("invite") or {}).items():
             room = self._room(room_id)
             room.invite = True
+            if not room.encrypted:
+                room.encrypted = None
             self._apply_state(room, (info.get("invite_state") or {}).get("events") or [])
             self._clear_changed_presence(room_id, room)
             if emit:
@@ -731,9 +796,18 @@ class MatrixModule(MessengerModule):
             room.heroes = [str(h) for h in summary.get("m.heroes") or []]
         if "m.joined_member_count" in summary:
             room.joined = int(summary.get("m.joined_member_count") or 0)
-        self._apply_state(room, (info.get("state") or {}).get("events") or [])
+        state = (info.get("state") or {}).get("events") or []
+        self._apply_state(room, state)
         timeline = (info.get("timeline") or {}).get("events") or []
         self._apply_state(room, [e for e in timeline if isinstance(e, dict) and "state_key" in e])
+        # A partial delta without the creation event leaves the check to send.
+        if room.encrypted is None and any(
+            isinstance(event, dict)
+            and event.get("type") == "m.room.create"
+            and event.get("state_key") == ""
+            for event in (*state, *timeline)
+        ):
+            room.encrypted = False
         self._clear_changed_presence(room_id, room)
         notifications = info.get("unread_notifications") or {}
         if "notification_count" in notifications:
@@ -1225,6 +1299,7 @@ class MatrixModule(MessengerModule):
             "id": room_id,
             "upload_max_bytes": self._upload_limit,
             "name": name,
+            "invite": room.invite,
             "unread": 1 if room.invite else room.unread,
             "last_text": home_text(self.hass, "matrix_invite") if room.invite else self._preview(last),
             "last_out": bool(last and last.get("sender") == self.user_id),
@@ -1357,7 +1432,8 @@ class MatrixModule(MessengerModule):
             delete_allowed=self._can_delete(event, room),
             deleted=self._hub.is_deleted(KEY, room_id, event_id) or None,
             edit_allowed=bool(
-                out and self.user_id and room and not room.encrypted and not room.invite
+                out and self.user_id and room
+                and room.encrypted is False and not room.invite
                 and event.get("type") == "m.room.message"
                 and not _is_edit_or_redacted(event)
                 and content.get("msgtype") == "m.text"
@@ -1377,7 +1453,8 @@ class MatrixModule(MessengerModule):
             kind=animation_kind(kind, mime),
             reaction_allowed=(
                 False
-                if (room and room.encrypted) or event.get("type") == "m.room.encrypted"
+                if (room and room.encrypted is not False)
+                or event.get("type") == "m.room.encrypted"
                 else None
             ),
             group_event=group_event,
@@ -1417,15 +1494,19 @@ class MatrixModule(MessengerModule):
         self._require_connected()
         await self._refresh_upload_limit()
         chats = [self._chat_dict(room_id, room) for room_id, room in self._rooms.items()]
-        invite = home_text(self.hass, "matrix_invite")
-        chats.sort(key=lambda c: (c["last_text"] == invite, c["last_ts"] or ""), reverse=True)
+        chats.sort(key=lambda c: (c["invite"], c["last_ts"] or ""), reverse=True)
         return chats[:limit]
 
     async def _ensure_joined(self, room_id: str) -> None:
         room = self._rooms.get(room_id)
         if room is None or not room.invite:
             return
-        await self._client.request("POST", f"/_matrix/client/v3/join/{self._r(room_id)}", json_body={})
+        # Mark pending before awaiting the join so a concurrent sync wins.
+        if not room.encrypted:
+            room.encrypted = None
+        await self._client.request(
+            "POST", f"/_matrix/client/v3/join/{self._r(room_id)}", json_body={}
+        )
         room.invite = False
         if room.direct and room.inviter:
             await self._add_direct(room.inviter, room_id)
@@ -1559,12 +1640,45 @@ class MatrixModule(MessengerModule):
         return [message.to_dict() for message in messages]
 
     def _apply_members(self, room_id: str, events: list[Any]) -> None:
-        self._apply_state(self._room(room_id), events)
+        self._apply_state(self._room(room_id, pending=True), events)
+
+    async def _prepare_send(self, chat_id: str) -> None:
+        """Resolve missing room state before sending or uploading content."""
+        self._require_connected()
+        await self._ensure_joined(chat_id)
+        room = self._rooms.get(chat_id)
+        if room is not None and room.encrypted is None:
+            async with room.encryption_lock:
+                if room.encrypted is None:
+                    await self._resolve_encryption(chat_id, room)
+        self._check_writable(chat_id)
+
+    async def _resolve_encryption(self, chat_id: str, room: _Room) -> None:
+        """Only a missing Matrix state event confirms an unencrypted room."""
+        try:
+            await self._client.request(
+                "GET",
+                f"/_matrix/client/v3/rooms/{self._r(chat_id)}/state/m.room.encryption",
+            )
+        except MessengerError as err:
+            if (
+                not isinstance(err, MatrixApiError)
+                or err.status != 404
+                or err.errcode != "M_NOT_FOUND"
+            ):
+                raise messenger_action_error("matrix_encryption_pending") from err
+            # A concurrent sync may already have confirmed encryption.
+            if room.encrypted is None:
+                room.encrypted = False
+        else:
+            room.encrypted = True
 
     def _check_writable(self, chat_id: str) -> _Room:
         room = self._rooms.get(chat_id)
         if room is None:
             raise MessengerError("Unknown room")
+        if room.encrypted is None:
+            raise messenger_action_error("matrix_encryption_pending")
         if room.encrypted:
             raise MessengerError(
                 "This room is end-to-end encrypted; ChatAssistant cannot send there"
@@ -1585,6 +1699,7 @@ class MatrixModule(MessengerModule):
         self, chat_id: str, content: dict[str, Any], *,
         event_type: str = "m.room.message",
     ) -> dict[str, Any]:
+        self._check_writable(chat_id)
         txn = uuid.uuid4().hex
         result = await self._client.request(
             "PUT",
@@ -1607,9 +1722,7 @@ class MatrixModule(MessengerModule):
         mentions: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Send a text message."""
-        self._require_connected()
-        await self._ensure_joined(chat_id)
-        self._check_writable(chat_id)
+        await self._prepare_send(chat_id)
         content: dict[str, Any] = {"msgtype": "m.text", "body": text}
         if mentions:
             user_ids = [
@@ -1640,9 +1753,7 @@ class MatrixModule(MessengerModule):
         reply_to: str | None = None,
     ) -> dict[str, Any]:
         """Send an m.location message."""
-        self._require_connected()
-        await self._ensure_joined(chat_id)
-        self._check_writable(chat_id)
+        await self._prepare_send(chat_id)
         label = name or address or f"{lat:.5f}, {lon:.5f}"
         content = {
             "msgtype": "m.location",
@@ -1739,7 +1850,7 @@ class MatrixModule(MessengerModule):
         """Renew typing in an already joined Matrix room."""
         self._require_connected()
         room = self._rooms.get(chat_id)
-        if room is None or room.invite or room.encrypted:
+        if room is None or room.invite or room.encrypted is not False:
             raise MessengerError
         user = quote(self.user_id, safe="")
         await self._client.request(
@@ -1820,9 +1931,7 @@ class MatrixModule(MessengerModule):
         """Upload a file to the media repository and post it."""
         if media.view_once:
             raise messenger_action_error("messenger_view_once_unsupported")
-        self._require_connected()
-        await self._ensure_joined(chat_id)
-        self._check_writable(chat_id)
+        await self._prepare_send(chat_id)
         await self._refresh_upload_limit()
         if len(media.data) > self._upload_limit:
             raise messenger_action_error("messenger_upload_too_large")
@@ -2055,7 +2164,7 @@ class MatrixModule(MessengerModule):
         room_id = str(result.get("room_id") or "")
         if not room_id:
             raise MessengerError("The server did not create the room")
-        room = self._room(room_id)
+        room = self._room(room_id, pending=True)
         room.direct = True
         room.heroes = [user_id]
         room.joined = 1
@@ -2082,7 +2191,7 @@ class MatrixModule(MessengerModule):
             "muted": False,
             "pinned": False,
             "is_admin": is_admin,
-            "can_manage": not room.direct and not room.encrypted and is_admin,
+            "can_manage": not room.direct and room.encrypted is False and is_admin,
             "members": [
                 {
                     "id": uid,
@@ -2115,7 +2224,7 @@ class MatrixModule(MessengerModule):
         room = self._rooms.get(chat_id)
         if room is None:
             raise MessengerError("Unknown Matrix room")
-        if room.encrypted or room.direct:
+        if room.encrypted is not False or room.direct:
             raise GroupManagementUnsupportedError(
                 "Group management requires an unencrypted Matrix group room"
             )
@@ -2232,7 +2341,7 @@ class MatrixModule(MessengerModule):
         )
         room_id = str((res or {}).get("room_id") or "")
         if room_id:
-            room = self._room(room_id)
+            room = self._room(room_id, pending=True)
             room.name = name
             room.topic = description or ""
             room.direct = False
@@ -2255,7 +2364,7 @@ class MatrixModule(MessengerModule):
         room = self._rooms.get(chat_id)
         if room is None:
             raise MessengerError("Unknown Matrix room")
-        if room.encrypted:
+        if room.encrypted is not False:
             raise PollUnsupportedError("Polls require an unencrypted Matrix room")
         room_q = quote(chat_id, safe="")
         txn = uuid.uuid4().hex
@@ -2299,7 +2408,7 @@ class MatrixModule(MessengerModule):
         room = self._rooms.get(chat_id)
         if room is None:
             raise MessengerError("Unknown Matrix room")
-        if room.encrypted:
+        if room.encrypted is not False:
             raise PollUnsupportedError("Polls require an unencrypted Matrix room")
         room_q = quote(chat_id, safe="")
         txn = uuid.uuid4().hex
