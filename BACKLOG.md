@@ -744,3 +744,6 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Bug** | Phone book: recognise numbers with "+49 (0)30" (12/26) | – | Integration | ✅ Done `v1.1.0-rc.15` |
 | **P3 – Chat** | Message info: show when a message was delivered, not only sent and read (12/26) | – | Card + Integration | 💡 Idea |
 | **P2 – Chat** | Polish of the messenger chats: attachment menu with round icons, message field with camera button, "Read more", any emoji as reaction, forward button, message info, bubbles with a point (Jan 12/26) | – | Card + Integration | ✅ Done `v1.1.0-rc.16` |
+| **P2 – Baby monitor** | Running baby monitor as a tile on the start page, one tap opens picture and sound (Jan 12/27, #704) | – | Card + Integration | ✅ Done `v1.1.0-rc.17` |
+| **P2 – Baby monitor** | Remembered devices show their name while they sleep, not the internal ID (Jan 12/27) | – | Card + Integration | ✅ Done `v1.1.0-rc.17` |
+| **P2 – Baby monitor** | Watch several baby monitors and sound monitors at once: shared view for up to four rooms, room name in push and announcement (Jan 12/27, planned for 1.2.0) | – | Card + Integration | 🔵 In progress |

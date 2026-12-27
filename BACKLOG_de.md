@@ -782,3 +782,6 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Fehler** | Telefonbuch: Nummern mit „+49 (0)30“ erkennen (26.12.) | – | Integration | ✅ Erledigt `v1.1.0-rc.15` |
 | **P3 – Chat** | Nachrichteninfo: anzeigen, wann eine Nachricht zugestellt wurde, nicht nur gesendet und gelesen (26.12.) | – | Karte + Integration | 💡 Idee |
 | **P2 – Chat** | Feinschliff der Messenger-Chats: Anhang-Menü mit runden Symbolen, Eingabeleiste mit Kamera-Knopf, „Mehr lesen“, alle Emojis als Reaktion, Weiterleiten-Knopf, Nachrichteninfo, Blasen mit Spitze (Jan 26.12.) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.16` |
+| **P2 – Babyphone** | Laufendes Babyphone als Kachel auf der Startseite, ein Tipp öffnet Bild und Ton (Jan 27.12., #704) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.17` |
+| **P2 – Babyphone** | Gemerkte Geräte zeigen beim Schlafen ihren Namen statt der internen Kennung (Jan 27.12.) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.17` |
+| **P2 – Babyphone** | Mehrere Babyphones und Geräuschwächter gleichzeitig überwachen: gemeinsame Ansicht für bis zu vier Räume, Raumname in Push und Ansage (Jan 27.12., geplant für 1.2.0) | – | Karte + Integration | 🔵 In Arbeit |

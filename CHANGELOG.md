@@ -5,6 +5,18 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.17] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Running baby monitor on the start page:** While a baby monitor or sound monitor you may watch is running, a **Baby monitor running** tile with the device name appears at the top. Tap it to watch and listen. It also shows when the sender loses its connection. The list of stations shows which device is sending.
+
+### 🐛 Fixed
+- **Baby monitor:** Remembered devices now show their name while they sleep, not an internal ID.
+
+---
+
 ## [1.1.0-rc.16] - 2026-12-27
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.

@@ -4136,3 +4136,19 @@ test('music that starts while a new context gets ready keeps its context', async
   assert.equal(calls.includes('module'), true);
   monitor.close();
 });
+
+test('a remembered device keeps its name while it sleeps', () => {
+  const { CaBabyphone } = load({
+    caT: String, caEscape: String, document: { createElement: () => ({ querySelector: () => ({}) }) },
+  });
+  const card = { _stations: [{ station_id: 'phone', name: 'Handy' }] };
+  const monitor = new CaBabyphone(card);
+  assert.equal(monitor.name('phone'), 'Handy');
+  card._stations = [];
+  assert.equal(monitor.name('phone'), 'Handy');
+  const rows = [];
+  const list = { append: row => rows.push(row) };
+  monitor.session = { token: 'live', panel: { querySelector: () => list } };
+  void monitor.event({ action: 'viewers', token: 'live', viewers: [{ station: 'tablet', sleeping: true, name: 'Tablet' }] });
+  assert.equal(monitor.name('tablet'), 'Tablet');
+});

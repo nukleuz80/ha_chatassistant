@@ -5,6 +5,18 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.17] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Laufendes Babyphone auf der Startseite:** Läuft ein Babyphone oder Geräuschwächter, den du ansehen darfst, steht oben die Kachel **Babyphone läuft** mit dem Gerätenamen. Ein Tipp öffnet Bild und Ton. Reißt die Verbindung zum Sender ab, siehst du es ebenfalls dort. Auch die Liste der Stationen zeigt, welches Gerät sendet.
+
+### 🐛 Behoben
+- **Babyphone:** Unter „Gemerkte Geräte“ steht jetzt auch bei schlafenden Geräten der Name statt einer internen Kennung.
+
+---
+
 ## [1.1.0-rc.16] - 2026-12-27
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

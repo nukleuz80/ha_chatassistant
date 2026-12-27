@@ -383,7 +383,8 @@ async def test_sleeping_viewer(hass: HomeAssistant, hass_ws_client: Any) -> None
     entry = await _setup(hass)
     manager = entry.runtime_data.session_manager
     a, b, c = [
-        await _card(hass_ws_client, key, key) for key in ("cam", "viewer", "other")
+        await _card(hass_ws_client, key, name)
+        for key, name in (("cam", "cam"), ("viewer", "Phone"), ("other", "other"))
     ]
     assert await command(a, "start", token="live", targets=["viewer", "other"])
     assert await command(a, "ready", token="live")
@@ -395,6 +396,11 @@ async def test_sleeping_viewer(hass: HomeAssistant, hass_ws_client: Any) -> None
     assert a.of("babyphone")[-1]["video"] is False
     manager.unregister_station("viewer")
     assert session.viewers["viewer"].sleeping and session.pending is None
+    # The sender still shows the device by its name, not by its ID.
+    await a.drain()
+    event = [e for e in a.of("babyphone") if e["action"] == "viewers"][-1]
+    assert event["viewers"][0]["sleeping"]
+    assert event["viewers"][0]["name"].startswith("Phone")
     assert not await command(a, "offer", peer="viewer", token="live", sdp="old")
     assert not await command(c, "resume", **args)
     assert await command(c, "list", link=session.link) == {}
