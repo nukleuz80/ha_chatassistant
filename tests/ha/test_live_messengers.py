@@ -1665,6 +1665,7 @@ async def test_waha_typing_and_presence(hass: HomeAssistant) -> None:
     module = WahaWhatsAppModule(hass, hub, "http://example.org", "", "default")
     module.status = STATUS_CONNECTED
     chat = "contact@lid"
+    module._listed.add(chat)
     payload = {
         "id": chat,
         "presences": [{"participant": chat, "lastKnownPresence": "online"}],

@@ -89,6 +89,10 @@ EVENTS = (
     "group.v2.participants",
     "group.v2.update",
 )
+# An internal ID must not hold up the messages after it for long.
+PHONE_LOOKUP_SECONDS = 3
+PHONE_RETRY_SECONDS = 300
+PHONE_PAUSE_SECONDS = 30
 REACTION_CACHE = 2000
 EDIT_WINDOW = 15 * 60
 DELETE_WINDOW = 2 * 24 * 60 * 60
@@ -257,6 +261,45 @@ def _reactor_id(jid: str) -> str:
     return f"{number}@c.us" if server == "s.whatsapp.net" else jid
 
 
+def _event_chat(payload: dict[str, Any]) -> str:
+    """Return the chat of a message event.
+
+    GOWS has no recipient for own private messages, and names the own account
+    as the recipient in groups. The message ID always contains the chat.
+    """
+    recipient = payload.get("to") if payload.get("fromMe") else None
+    named = str(recipient or payload.get("from") or "")
+    chat_id = _id_chat(str(payload.get("id") or ""))
+    if not chat_id or (chat_id.endswith("@lid") and named.endswith("@c.us")):
+        return named
+    return chat_id
+
+
+def _id_chat(message_id: str) -> str:
+    """Return the chat inside a WAHA message ID."""
+    parts = message_id.split("_", 2)
+    return parts[1] if len(parts) == 3 and "@" in parts[1] else ""
+
+
+def _alternative_id(payload: dict[str, Any], lid: str) -> str:
+    """Return the phone number an engine names next to an internal ID."""
+    raw = payload.get("_data")
+    if not isinstance(raw, dict):
+        return ""
+    info, key = raw.get("Info"), raw.get("key")
+    found: Any = None
+    if isinstance(info, dict) and info.get("Chat") == lid:
+        found = info.get("RecipientAlt" if info.get("IsFromMe") else "SenderAlt")
+    elif isinstance(key, dict) and key.get("remoteJid") == lid:
+        found = key.get("remoteJidAlt")
+    return _phone_id(found)
+
+
+def _phone_id(jid: Any) -> str:
+    phone = re.sub(r":\d+(?=@)", "", _reactor_id(str(jid or "")))
+    return phone if phone.endswith("@c.us") else ""
+
+
 @dataclass(frozen=True, slots=True)
 class _WahaReaction:
     emoji: str = ""
@@ -396,6 +439,11 @@ class WahaWhatsAppModule(MessengerModule):
         self._presence_wakeup = asyncio.Event()
         self._presence_generation = 0
         self._names: dict[str, str] = {}
+        # Chats as WAHA lists them, and phone numbers of internal IDs
+        self._listed: set[str] = set()
+        self._phones: dict[str, str] = {}
+        self._phone_retry: dict[str, float] = {}
+        self._phone_pause = 0.0
         self._own_jids: set[str] = set()
         self._callers: dict[str, str] = {}
         self._reactions: OrderedDict[str, dict[str, _WahaReaction]] = OrderedDict()
@@ -742,6 +790,77 @@ class WahaWhatsAppModule(MessengerModule):
                     if len(subscribed) > PRESENCE_CACHE:
                         subscribed.popitem(last=False)
 
+    async def _known_chat(
+        self, chat_id: str, payload: dict[str, Any] | None = None, *, ask: bool = False
+    ) -> str:
+        """Return the listed chat for an internal WhatsApp ID.
+
+        Events may name a person by "@lid" while the chat list uses the phone
+        number. Without this, one conversation shows up as two chats.
+        """
+        if not chat_id.endswith("@lid"):
+            return chat_id
+        if phone := _alternative_id(payload or {}, chat_id):
+            self._phones[chat_id] = phone
+        elif chat_id not in self._phones and (ask or chat_id not in self._listed):
+            await self._async_find_phone(chat_id, ask)
+        phone = self._phones.get(chat_id, "")
+        if not phone or (chat_id in self._listed and phone not in self._listed):
+            return chat_id
+        return phone
+
+    async def _async_find_phone(self, lid: str, ask: bool) -> None:
+        """Ask WAHA once; a gateway that does not answer gets a break."""
+        now = time()
+        if not ask and now < max(self._phone_pause, self._phone_retry.get(lid, 0)):
+            return
+        self._phone_retry[lid] = now + PHONE_RETRY_SECONDS
+        try:
+            async with asyncio.timeout(PHONE_LOOKUP_SECONDS):
+                answer = await self._client.request(
+                    "GET", f"/api/{self._s}/lids/{self._chat_path(lid)}"
+                )
+        except (MessengerError, TimeoutError, ValueError) as err:
+            self._phone_pause = time() + PHONE_PAUSE_SECONDS
+            _LOGGER.debug("No number for a WhatsApp ID: %s", type(err).__name__)
+            return
+        if isinstance(answer, dict) and (phone := _phone_id(answer.get("pn"))):
+            self._phones[lid] = phone
+
+    def _same_chat(self, chat_id: str) -> tuple[str, ...]:
+        """Return all IDs of a chat, the given one first."""
+        phone = self._phones.get(chat_id, chat_id)
+        return tuple(dict.fromkeys(
+            (chat_id, phone, *(lid for lid, pn in self._phones.items() if pn == phone))
+        ))
+
+    def _belongs(self, chat_id: str, message_id: str) -> bool:
+        return _id_chat(message_id) in self._same_chat(chat_id)
+
+    def _known_id(self, chat_id: str, message_id: str) -> str:
+        """Return the ID under which this message is already known."""
+        parts = message_id.split("_", 3)
+        if len(parts) < 3:
+            return message_id
+        return self._message_ids.get((chat_id, parts[0], parts[2]), message_id)
+
+    def _variants(self, chat_id: str, message_id: str) -> list[tuple[str, str]]:
+        """Return a message under every ID of its chat, the given one first."""
+        chats = self._same_chat(chat_id)
+        parts = message_id.split("_", 2)
+        ids = [message_id]
+        if len(parts) == 3 and parts[1] in chats:
+            ids += [
+                f"{parts[0]}_{chat}_{parts[2]}" for chat in chats if chat != parts[1]
+            ]
+        return [(chat, item) for chat in chats for item in ids]
+
+    def _is_deleted(self, chat_id: str, message_id: str) -> bool:
+        return any(
+            self._hub.is_deleted(KEY, chat, item)
+            for chat, item in self._variants(chat_id, message_id)
+        )
+
     async def _handle_event(self, event: dict[str, Any]) -> None:
         name = event.get("event")
         payload = event.get("payload") or {}
@@ -765,13 +884,14 @@ class WahaWhatsAppModule(MessengerModule):
             )
         elif name == "presence.update":
             if event.get("session", self._session) == self._session:
-                self._handle_presence(payload)
+                chat_id = await self._known_chat(str(payload.get("id") or ""))
+                self._handle_presence({**payload, "id": chat_id})
         elif name == "message.edited":
             if event.get("session", self._session) == self._session:
-                self._handle_edit(payload)
+                await self._handle_edit(payload)
         elif name == "message.revoked":
             if event.get("session", self._session) == self._session:
-                self._handle_revoked(payload)
+                await self._handle_revoked(payload)
         elif name == "message.reaction":
             reaction = payload.get("reaction") or {}
             message_id = str(reaction.get("messageId") or "")
@@ -783,6 +903,8 @@ class WahaWhatsAppModule(MessengerModule):
             actor = _reactor_id(
                 str(payload.get("participant") or payload.get("from") or "")
             )
+            chat_id = await self._known_chat(chat_id, payload)
+            message_id = self._known_id(chat_id, message_id)
             if chat_id and not _skip_chat(chat_id) and (own or actor):
                 self._apply_reaction(
                     chat_id, message_id, "" if own else actor,
@@ -799,15 +921,16 @@ class WahaWhatsAppModule(MessengerModule):
         elif name == "message.any":
             if "editedMessageId" in payload:
                 if event.get("session", self._session) == self._session:
-                    self._handle_edit(payload)
+                    await self._handle_edit(payload)
                 return
             if "revokedMessageId" in payload:
                 if event.get("session", self._session) == self._session:
-                    self._handle_revoked({"after": payload, **payload})
+                    await self._handle_revoked({"after": payload, **payload})
                 return
-            chat_id = str(payload.get("to") if payload.get("fromMe") else payload.get("from") or "")
+            chat_id = _event_chat(payload)
             if _skip_chat(chat_id):
                 return
+            chat_id = await self._known_chat(chat_id, payload)
             message = self._message(payload, chat_id)
             if not payload.get("fromMe") and _chat_kind(chat_id) == "user" and chat_id not in self._names:
                 self._names[chat_id] = message.sender or chat_id.split("@")[0]
@@ -833,12 +956,13 @@ class WahaWhatsAppModule(MessengerModule):
             and payload.get("fromMe")
             and int(payload.get("ack") or 0) >= ACK_READ
         ):
+            chat_id = await self._known_chat(_event_chat(payload), payload)
             self._hub.emit(
                 {
                     "type": "read",
                     "module": KEY,
-                    "chat_id": str(payload.get("to") or payload.get("from") or ""),
-                    "ids": [str(payload.get("id"))],
+                    "chat_id": chat_id,
+                    "ids": [self._known_id(chat_id, str(payload.get("id")))],
                     "outbox": True,
                 }
             )
@@ -1020,7 +1144,7 @@ class WahaWhatsAppModule(MessengerModule):
         if actors:
             self._hub.emit_typing(KEY, chat_id, actors)
 
-    def _handle_revoked(self, payload: dict[str, Any]) -> None:
+    async def _handle_revoked(self, payload: dict[str, Any]) -> None:
         before, after = payload.get("before") or {}, payload.get("after") or {}
         target = payload.get("revokedMessageId")
         original = str(before.get("id") or "")
@@ -1030,10 +1154,10 @@ class WahaWhatsAppModule(MessengerModule):
             or not target
         ):
             return
-        chat_id = parts[1]
+        chat_id = await self._known_chat(parts[1], after or before, ask=True)
         if original and parts[2] == target:
             snapshot = self._message(before, chat_id).to_dict()
-            self._mark_deleted(chat_id, original, snapshot)
+            self._mark_deleted(chat_id, self._known_id(chat_id, original), snapshot)
             return
         # NOWEB exposes the original key from the action sender's perspective.
         protocol = ((payload.get("_data") or {}).get("message") or {}).get(
@@ -1046,10 +1170,10 @@ class WahaWhatsAppModule(MessengerModule):
         if isinstance(from_me, bool):
             direction = str(from_me).lower()
             message_id = self._message_ids.get((chat_id, direction, target))
-            self._mark_deleted(chat_id, message_id or f"{direction}_{chat_id}_{target}")
+            self._mark_deleted(chat_id, message_id or f"{direction}_{parts[1]}_{target}")
         else:
             # after.id belongs to the revocation and can have the opposite direction.
-            self._mark_deleted(chat_id, f"_{chat_id}_{target}")
+            self._mark_deleted(chat_id, f"_{parts[1]}_{target}")
 
     def _mark_deleted(
         self, chat_id: str, message_id: str, snapshot: dict[str, Any] | None = None
@@ -1059,9 +1183,11 @@ class WahaWhatsAppModule(MessengerModule):
             key = chat_id, direction, parts[2]
             self._edits.pop(key, None)
             self._reactions.pop(self._message_ids.get(key, message_id), None)
-        self._hub.emit_deleted(KEY, chat_id, message_id, snapshot)
+        for chat, item in self._variants(chat_id, message_id):
+            self._hub.emit_deleted(KEY, chat, item, snapshot)
+            snapshot = None
 
-    def _handle_edit(self, payload: dict[str, Any]) -> None:
+    async def _handle_edit(self, payload: dict[str, Any]) -> None:
         parts = str(payload.get("id") or "").split("_", 3)
         target = payload.get("editedMessageId")
         text = payload.get("body")
@@ -1070,7 +1196,7 @@ class WahaWhatsAppModule(MessengerModule):
             or not isinstance(target, str) or not target or not isinstance(text, str)
         ):
             return
-        key = (parts[1], parts[0], target)
+        key = (await self._known_chat(parts[1], payload), parts[0], target)
         message_id = self._message_ids.get(key) or "_".join(
             [*parts[:2], target, *parts[3:]]
         )
@@ -1092,7 +1218,7 @@ class WahaWhatsAppModule(MessengerModule):
         self, key: tuple[str, str, str], message_id: str, text: str, stamp: float
     ) -> None:
         edited_at = _iso(stamp)
-        if edited_at is None or self._hub.is_deleted(KEY, key[0], message_id):
+        if edited_at is None or self._is_deleted(key[0], message_id):
             return
         previous = self._edits.get(key)
         if previous is not None and (stamp < previous[0] or (stamp, text) == previous):
@@ -1121,7 +1247,11 @@ class WahaWhatsAppModule(MessengerModule):
         text = str(payload.get("body") or "")
         edited_stamp = self._edit_timestamp(payload, raw)
         revoked = payload.get("type") == "revoked"
-        deleted = revoked or self._hub.is_deleted(KEY, chat_id, message_id)
+        id_chat = _id_chat(message_id)
+        if id_chat.endswith("@lid") and chat_id.endswith("@c.us"):
+            # WAHA keeps the message under the internal ID of this chat
+            self._phones[id_chat] = chat_id
+        deleted = revoked or self._is_deleted(chat_id, message_id)
         if len(parts) >= 3:
             key = (chat_id, parts[0], parts[2])
             self._message_ids[key] = message_id
@@ -1289,7 +1419,8 @@ class WahaWhatsAppModule(MessengerModule):
             ),
             edit_until=(timestamp + EDIT_WINDOW) * 1000,
             delete_allowed=bool(
-                out and timestamp and len(parts) >= 3 and parts[:2] == ["true", chat_id]
+                out and timestamp and len(parts) >= 3 and parts[0] == "true"
+                and self._belongs(chat_id, message_id)
             ),
             delete_until=(timestamp + DELETE_WINDOW) * 1000,
             deleted=deleted or None,
@@ -1390,7 +1521,7 @@ class WahaWhatsAppModule(MessengerModule):
             (target,) if target.startswith(("true_", "false_")) else
             (f"true_{chat_id}_{target}", f"false_{chat_id}_{target}")
         )
-        if any(self._hub.is_deleted(KEY, chat_id, candidate) for candidate in ids):
+        if any(self._is_deleted(chat_id, candidate) for candidate in ids):
             reply.update(text="", deleted=True)
         return reply
 
@@ -1495,6 +1626,7 @@ class WahaWhatsAppModule(MessengerModule):
             last = item.get("lastMessage") or None
             name = str(item.get("name") or chat_id.split("@")[0])
             self._names[chat_id] = name
+            self._listed.add(chat_id)
             unread = raw.get("unreadCount", raw.get("unread_count", 0)) if isinstance(raw, dict) else 0
             chats.append(
                 {
@@ -1954,6 +2086,8 @@ class WahaWhatsAppModule(MessengerModule):
             chat_id = parts[1] if len(parts) == 3 else ""
         if not chat_id or _skip_chat(chat_id):
             return
+        chat_id = await self._known_chat(chat_id)
+        poll_id = self._known_id(chat_id, poll_id)
         existing = await self._lookup_poll(chat_id, poll_id)
         if existing is None:
             return
@@ -2080,7 +2214,10 @@ class WahaWhatsAppModule(MessengerModule):
         """Edit a verified outgoing WAHA message within WhatsApp's window."""
         self._require_connected()
         parts = message_id.split("_", 3)
-        if len(parts) < 3 or parts[:2] != ["true", chat_id] or _skip_chat(chat_id):
+        if (
+            len(parts) < 3 or parts[0] != "true" or _skip_chat(chat_id)
+            or not self._belongs(chat_id, message_id)
+        ):
             raise MessageEditNotAllowed
         path = f"/api/{self._s}/chats/{quote(chat_id, safe='')}/messages"
         path += f"/{quote(message_id, safe='')}"
@@ -2124,7 +2261,10 @@ class WahaWhatsAppModule(MessengerModule):
         """Revoke a verified outgoing message within WhatsApp's window."""
         self._require_connected()
         parts = message_id.split("_", 3)
-        if len(parts) < 3 or parts[:2] != ["true", chat_id] or _skip_chat(chat_id):
+        if (
+            len(parts) < 3 or parts[0] != "true" or _skip_chat(chat_id)
+            or not self._belongs(chat_id, message_id)
+        ):
             raise MessageDeleteNotAllowed
         path = f"/api/{self._s}/chats/{quote(chat_id, safe='')}/messages"
         path += f"/{quote(message_id, safe='')}"
@@ -2147,8 +2287,9 @@ class WahaWhatsAppModule(MessengerModule):
         self._require_connected()
         if (
             _skip_chat(chat_id)
-            or not message_id.startswith((f"true_{chat_id}_", f"false_{chat_id}_"))
-            or self._hub.is_deleted(KEY, chat_id, message_id)
+            or not message_id.startswith(("true_", "false_"))
+            or not self._belongs(chat_id, message_id)
+            or self._is_deleted(chat_id, message_id)
         ):
             raise MessageForwardNotAllowed
 
@@ -2329,7 +2470,7 @@ class WahaWhatsAppModule(MessengerModule):
         self._require_connected()
         if message_id.startswith(AVATAR_PREFIX):
             return await self._avatars.async_get(chat_id, message_id)
-        if self._hub.is_deleted(KEY, chat_id, message_id):
+        if self._is_deleted(chat_id, message_id):
             raise MessengerError
         msg = await self._client.request(
             "GET",
@@ -2337,8 +2478,8 @@ class WahaWhatsAppModule(MessengerModule):
             params={"downloadMedia": "true"},
             timeout=60,
         )
-        if not isinstance(msg, dict) or not str(msg.get("id", "")).startswith(
-            (f"true_{chat_id}_", f"false_{chat_id}_")
+        if not isinstance(msg, dict) or not self._belongs(
+            chat_id, str(msg.get("id", ""))
         ):
             raise MessengerError
         if (msg or {}).get("type") == "revoked":
