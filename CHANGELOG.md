@@ -5,6 +5,26 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.22] - 2026-12-28
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Archived chats:** Put a chat aside with **Archive** in the chat info. It then sits above the list under **Archived** and stays there, even when new messages arrive. This works for all messengers, only in ChatAssistant and separately for each user. Nothing changes on your phone.
+- **WhatsApp profile pictures:** The chat list and the chat show the pictures of your contacts and groups. Home Assistant loads them directly from WhatsApp.
+- **New icons:** The ChatAssistant apps share one look.
+
+### 🐛 Fixed
+- **Linking WhatsApp:** If the QR code has expired, **Show a new QR code** gets you a fresh one.
+- **Sending with Signal:** ChatAssistant now notices when Signal could not deliver a message and assigns edits to the right message. If the connection drops while a photo is being forwarded, its caption no longer arrives twice.
+- **Signing out of Matrix:** If you signed in with an access token from another app, that app stays signed in when you sign out in ChatAssistant.
+- **Sending with Matrix:** While it is unclear whether a room is encrypted, ChatAssistant asks the server before sending instead of accidentally sending without encryption.
+- **Setting up Matrix:** If the server does not answer like a Matrix server, the form says so. Changing the account or server requires a new sign-in.
+- **Discord:** Direct messages stay in the list after a restart. If a required switch in the Discord developer portal is off, the message names it.
+- **Telegram:** After a failed start ChatAssistant reconnects on its own. **Log out** also ends the session at Telegram.
+
+---
+
 ## [1.1.0-rc.21] - 2026-12-27
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.

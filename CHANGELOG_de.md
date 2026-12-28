@@ -5,6 +5,26 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.22] - 2026-12-28
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Archivierte Chats:** In der Chat-Info legst du einen Chat mit **Archivieren** beiseite. Er steht dann über der Liste unter **Archiviert** und bleibt dort, auch wenn neue Nachrichten kommen. Das gilt für alle Messenger, nur in ChatAssistant und für jeden Benutzer getrennt. Am Handy ändert sich nichts.
+- **WhatsApp-Profilbilder:** Chatliste und Chat zeigen die Profilbilder deiner Kontakte und Gruppen. Home Assistant lädt sie direkt bei WhatsApp.
+- **Neue Symbole:** Die ChatAssistant-Apps haben ein einheitliches Aussehen.
+
+### 🐛 Behoben
+- **WhatsApp koppeln:** Ist der QR-Code abgelaufen, holst du mit **Neuen QR-Code anzeigen** einen frischen.
+- **Signal senden:** ChatAssistant erkennt jetzt, wenn Signal eine Nachricht nicht zustellen konnte, und ordnet Bearbeitungen der richtigen Nachricht zu. Bricht beim Weiterleiten eines Fotos die Verbindung ab, kommt die Bildunterschrift nicht mehr doppelt an.
+- **Matrix abmelden:** Hast du dich mit einem Zugangstoken aus einer anderen App angemeldet, bleibt diese App beim Abmelden in ChatAssistant angemeldet.
+- **Matrix senden:** Ist noch unklar, ob ein Raum verschlüsselt ist, fragt ChatAssistant vor dem Senden nach, statt Nachrichten versehentlich unverschlüsselt zu schicken.
+- **Matrix einrichten:** Antwortet der Server nicht wie ein Matrix-Server, sagt das Formular das. Konto oder Server wechselst du nur mit neuer Anmeldung.
+- **Discord:** Direktnachrichten bleiben nach einem Neustart in der Liste. Fehlt der nötige Schalter im Discord-Entwicklerportal, nennt die Meldung ihn.
+- **Telegram:** Nach einem fehlgeschlagenen Start verbindet sich ChatAssistant von selbst wieder. **Abmelden** beendet die Sitzung auch bei Telegram.
+
+---
+
 ## [1.1.0-rc.21] - 2026-12-27
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

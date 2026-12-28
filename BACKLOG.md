@@ -766,6 +766,19 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Baby monitor** | After saving the options the sender restarts its capture. If the camera hangs or fails, it needs a time limit and new attempts instead of giving up (12/27) | – | Integration, card | ⏳ Open |
 | **P1 – Fix** | Linking WhatsApp: the QR code stays empty (Jan 12/27, #725, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.21` |
 | **P1 – Fix** | Proposed address of the WAHA and Signal apps is wrong when installed from the repository (Jan 12/27, #724, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.21` |
-| **P2 – Fix** | WhatsApp: button for a new QR code once the old one has expired (Jan 12/27, #726, also 1.0.x) | – | Integration, card | 🔎 In review |
+| **P2 – Fix** | WhatsApp: button for a new QR code once the old one has expired (Jan 12/27, #726, also 1.0.x) | – | Integration, card | ✅ Done `v1.1.0-rc.22` |
 | **P2 – Design** | Uniform icons for all ChatAssistant apps (Jan 12/27, #727) | – | Apps | ✅ Done `v1.1.0-rc.22` |
 | **P4 – Idea** | PlayStation party: voice chat from ChatAssistant, as a separate app based on [chiaki-ng-core](https://github.com/chiaki-ng/chiaki-ng-core) (AGPL). According to its source it can join parties, receive voices and send the microphone without a running console; not tested by us. First a small trial with a second account. Risk: unofficial access, a ban is possible. After 1.3.0 at the earliest (Jan 12/27) | – | App, integration | 💡 Idea |
+| **P2 – Chat** | Archived chats: archive and unarchive, own row above the list, per user (Jan 12/28, #732) | – | Integration, card | ✅ Done `v1.1.0-rc.22` |
+| **P2 – Chat** | WhatsApp profile pictures in the chat list and chat (Jan 12/27, #730) | – | Integration, card | ✅ Done `v1.1.0-rc.22` |
+| **P1 – Fix** | Matrix, Discord and Telegram: eleven setup and sign-in bugs (#731, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.22` |
+| **P1 – Fix** | Signal: read the send answer correctly (#729, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.22` |
+| **P2 – Fix** | Scheduled messages: do not send again when the result is unknown (#735, also 1.0.x) | – | Integration | 🔎 In review |
+| **P3 – Fix** | Scheduled messages: the card should say “unclear whether it arrived” instead of “Not sent” (#736, follow-up to #735) | – | Card | 🔎 In review |
+| **P1 – Fix** | Signal: the history belongs to the linked account, nothing mixes after an account change (#737, also 1.0.x) | – | Integration | 🔎 In review |
+| **P2 – Fix** | Signal: linking errors, cleanup on removal, remaining send cases (#738, also 1.0.x) | – | Integration | 🔎 In review |
+| **P2 – Fix** | Signal: errors in registration, name and PIN (#739, guide #740, also 1.0.x) | – | Integration, docs | 🔎 In review |
+| **P1 – Fix** | Baby monitor: if the camera does not answer, the sender gives up after 15 seconds and warns the parent devices (#741, also 1.0.x) | – | Card | 🔎 In review |
+| **P3 – Fix** | Messenger: if the first chat list fails to load, a chat that just received a message is missing until the next load (left over from #732) | – | Card | ⏳ Open |
+| **P2 – Fix** | Signal app: messages wait at the server while Home Assistant is not listening (#734, also 1.0.x) | – | App | 🔎 In review |
+| **P2 – Fix** | Discord: large attachments arrive truncated (#733, also 1.0.x) | – | Integration | 🔎 In review |

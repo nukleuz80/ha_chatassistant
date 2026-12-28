@@ -804,6 +804,19 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Babyphone** | Nach dem Speichern der Optionen startet der Sender die Aufnahme neu. Hängt oder scheitert die Kamera dabei, braucht es ein Zeitlimit und neue Versuche statt eines Abbruchs (27.12.) | – | Integration, Karte | ⏳ Offen |
 | **P1 – Fix** | WhatsApp koppeln: QR-Code bleibt leer (Jan 27.12., #725, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.21` |
 | **P1 – Fix** | Vorgeschlagene Adresse der WAHA- und Signal-App stimmt bei Installation über das Repository nicht (Jan 27.12., #724, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.21` |
-| **P2 – Fix** | WhatsApp: Knopf für einen neuen QR-Code, wenn der alte abgelaufen ist (Jan 27.12., #726, auch 1.0.x) | – | Integration, Karte | 🔎 Im PR |
+| **P2 – Fix** | WhatsApp: Knopf für einen neuen QR-Code, wenn der alte abgelaufen ist (Jan 27.12., #726, auch 1.0.x) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.22` |
 | **P2 – Design** | Einheitliche Icons für alle ChatAssistant-Apps (Jan 27.12., #727) | – | Apps | ✅ Erledigt `v1.1.0-rc.22` |
 | **P4 – Idee** | PlayStation-Party: Sprachchat aus ChatAssistant, als eigene App auf Basis von [chiaki-ng-core](https://github.com/chiaki-ng/chiaki-ng-core) (AGPL). Kann laut Quelltext Partys beitreten, Stimmen empfangen und das Mikrofon senden, ohne laufende Konsole; nicht selbst getestet. Zuerst kleiner Versuch mit Zweitkonto. Risiko: inoffizieller Zugang, Sperre möglich. Frühestens nach 1.3.0 (Jan 27.12.) | – | App, Integration | 💡 Idee |
+| **P2 – Chat** | Archivierte Chats: archivieren und zurückholen, eigene Zeile über der Liste, je Benutzer (Jan 28.12., #732) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.22` |
+| **P2 – Chat** | WhatsApp-Profilbilder in Chatliste und Chat (Jan 27.12., #730) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.22` |
+| **P1 – Fix** | Matrix, Discord und Telegram: elf Fehler bei Einrichtung und Anmeldung (#731, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.22` |
+| **P1 – Fix** | Signal: Antwort beim Senden richtig auswerten (#729, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.22` |
+| **P2 – Fix** | Geplante Nachrichten: bei unklarem Ergebnis nicht erneut senden (#735, auch 1.0.x) | – | Integration | 🔎 Im PR |
+| **P3 – Fix** | Geplante Nachrichten: Karte zeigt „unklar, ob angekommen“ statt „Nicht gesendet“ (#736, Folge #735) | – | Karte | 🔎 Im PR |
+| **P1 – Fix** | Signal: Verlauf gehört zum angemeldeten Konto, beim Kontowechsel wird nichts vermischt (#737, auch 1.0.x) | – | Integration | 🔎 Im PR |
+| **P2 – Fix** | Signal: Fehler beim Koppeln und Aufräumen beim Entfernen, Restfälle beim Senden (#738, auch 1.0.x) | – | Integration | 🔎 Im PR |
+| **P2 – Fix** | Signal: Fehler bei der Registrierung, Name und PIN (#739, Anleitung #740, auch 1.0.x) | – | Integration, Doku | 🔎 Im PR |
+| **P1 – Fix** | Babyphone: Antwortet die Kamera nicht, gibt der Sender nach 15 Sekunden auf und warnt die Elterngeräte (#741, auch 1.0.x) | – | Karte | 🔎 Im PR |
+| **P3 – Fix** | Messenger: Scheitert das erste Laden der Chatliste, fehlt ein gerade eingegangener Chat bis zum nächsten Laden (Rest aus #732) | – | Karte | ⏳ Offen |
+| **P2 – Fix** | Signal-App: Nachrichten warten beim Server, solange Home Assistant nicht zuhört (#734, auch 1.0.x) | – | App | 🔎 Im PR |
+| **P2 – Fix** | Discord: große Anhänge kommen abgeschnitten an (#733, auch 1.0.x) | – | Integration | 🔎 Im PR |
