@@ -791,3 +791,10 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Baby monitor** | Bark detection learns from the ratings (request 12/28, #755) | – | Card + integration | ✅ Done `v1.1.0-rc.26` |
 | **P2 – Baby monitor** | Noise filter for listening, switchable in the live view (request 12/28, #753) | – | Card | ✅ Done `v1.1.0-rc.26` |
 | **P1 – Fix** | WhatsApp: one conversation shows up as several chats, one called "None" (#756, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.26` |
+| **P2 – Baby monitor** | Dream jar post: spoken greeting in a golden jar (#688), device test pending | – | Card + integration | ✅ Done `v1.1.0-rc.27` |
+| **P2 – Doorbell** | Live translation at the door, e.g. for couriers (request 12/28, #759), test at the doorbell pending | – | Card + integration | ✅ Done `v1.1.0-rc.27` |
+| **P2 – Chat** | One-time text for all messengers (request 12/28, #757) | – | Card + integration | 🔎 In review |
+| **P2 – Chat** | "Invite to video call" button: invitation link to the chat partner (12/28, for 1.2.0) | – | Card + integration | ⏳ Open |
+| **P3 – Fix** | WhatsApp, rare case: a message deleted right after a restart stays readable in the archive (found in #756) | – | Integration | ⏳ Open |
+| **P3 – Friends** | Neighbourhood network: report a smoke alarm or parcel to chosen neighbours | – | Integration | 💡 Idea |
+| **P3 – Phone** | Phone screening: take over a running call in the card | – | Card + integration | 💡 Idea |

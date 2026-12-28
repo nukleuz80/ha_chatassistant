@@ -829,3 +829,10 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Babyphone** | Hundegebell lernt aus den Bewertungen (Wunsch 28.12., #755) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.26` |
 | **P2 – Babyphone** | Rauschfilter beim Zuhören, in der Live-Ansicht schaltbar (Wunsch 28.12., #753) | – | Karte | ✅ Erledigt `v1.1.0-rc.26` |
 | **P1 – Fix** | WhatsApp: eine Unterhaltung erscheint als mehrere Chats, einer heißt „None“ (#756, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.26` |
+| **P2 – Babyphone** | Traumglas-Post: gesprochener Gruß im goldenen Glas (#688), Test am Gerät offen | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.27` |
+| **P2 – Türklingel** | An der Tür live übersetzen, z. B. für Paketboten (Wunsch 28.12., #759), Test an der Klingel offen | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.27` |
+| **P2 – Chat** | Einmal-Text für alle Messenger (Wunsch 28.12., #757) | – | Karte + Integration | 🔎 Im PR |
+| **P2 – Chat** | Knopf „Videoanruf einladen“: Einladungslink an den Chatpartner (28.12., für 1.2.0) | – | Karte + Integration | ⏳ Offen |
+| **P3 – Fix** | WhatsApp, seltener Fall: direkt nach einem Neustart gelöschte Nachricht bleibt im Archiv lesbar (Fund aus #756) | – | Integration | ⏳ Offen |
+| **P3 – Freunde** | Nachbarschaftsnetz: Rauchalarm oder Paket gezielt an Nachbarn melden | – | Integration | 💡 Idee |
+| **P3 – Telefon** | Telefon-Türsteher: laufendes Gespräch in der Karte übernehmen | – | Karte + Integration | 💡 Idee |

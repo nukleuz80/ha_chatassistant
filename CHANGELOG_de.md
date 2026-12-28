@@ -5,6 +5,16 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.27] - 2026-12-28
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Traumglas-Post:** Oma, Opa oder ein Elternteil auf Reisen spricht einen Gruß in ein Traumglas. Im Bildschirmschoner **Traumgläser (3D)** leuchtet dann ein goldenes Glas. Tippt dein Kind es an, kommen Stimme und Traum heraus. Ein Administrator schaltet die Funktion unter **Babyphone → Traumglas-Post** ein und gibt Aufnahmen anderer Benutzer vorher frei.
+- **An der Tür übersetzen (experimentell):** Spricht ein Paketbote kein Deutsch, liest du seine Worte auf Deutsch und antwortest auf Deutsch. Er hört die Antwort in seiner Sprache. Fertige Sätze gibt es in sieben Sprachen, sie brauchen keine KI. Nur für Eufy-Klingeln und Administratoren, einzuschalten im Klingelprofil. 🌍 Cloud-Dienste erhalten dabei Sprache und Text.
+
+---
+
 ## [1.1.0-rc.26] - 2026-12-28
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

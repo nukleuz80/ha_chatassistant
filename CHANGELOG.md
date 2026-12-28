@@ -5,6 +5,16 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.27] - 2026-12-28
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Dream jar post:** A grandparent or a parent on a trip speaks a greeting into a dream jar. A golden jar then glows in the screensaver **Dream jars (3D)**. When your child taps it, the voice and the dream come out. An administrator switches it on under **Baby monitor → Dream jar post** and releases recordings by other users first.
+- **Translate at the door (experimental):** If a courier does not speak your language, you read their words in yours and answer in it too. They hear the answer in their language. Ready-made sentences come in seven languages and need no AI. Only for Eufy doorbells and administrators, switched on in the doorbell profile. 🌍 Cloud services receive speech and text.
+
+---
+
 ## [1.1.0-rc.26] - 2026-12-28
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
