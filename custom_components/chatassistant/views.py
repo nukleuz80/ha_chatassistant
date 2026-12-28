@@ -282,6 +282,7 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
         from .error_text import async_error_text
         from .messenger.base import (
             MessengerError,
+            MessengerSendUnconfirmedError,
             OutgoingMedia,
             media_kind_for_mime,
             messenger_action_error,
@@ -387,6 +388,14 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
         except HomeAssistantError as err:
             return reject(
                 await async_error_text(self.hass, err), status_code=400
+            )
+        except MessengerSendUnconfirmedError as err:
+            # Maybe sent after all: the text says so instead of the gateway's
+            return reject(
+                await async_error_text(
+                    self.hass, messenger_action_error(err.translation_key)
+                ),
+                status_code=400,
             )
         except MessengerError as err:
             return reject(redact_sensitive_text(str(err)), status_code=400)

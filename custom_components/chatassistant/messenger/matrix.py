@@ -49,6 +49,7 @@ from .base import (
     MessengerMessage,
     MessengerModule,
     MessengerPresence,
+    MessengerSendUnconfirmedError,
     OutgoingMedia,
     PollUnsupportedError,
     ReactionState,
@@ -310,8 +311,13 @@ class MatrixClient:
         timeout: float = 30,
         raw: bool = False,
         max_bytes: int = MESSENGER_MEDIA_MAX_BYTES,
+        send: bool = False,
     ) -> Any:
-        """Call the homeserver and return JSON (or bytes and content type)."""
+        """Call the homeserver and return JSON (or bytes and content type).
+
+        With ``send``, an answer lost or unreadable after the request went
+        out raises MessengerSendUnconfirmedError: the event may exist.
+        """
         headers = {"Accept": "application/json"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
@@ -328,6 +334,9 @@ class MatrixClient:
                 data=data,
                 timeout=aiohttp.ClientTimeout(total=timeout),
             ) as resp:
+                if send and resp.status in (502, 504):
+                    # A proxy lost the answer: the event may exist
+                    raise MessengerSendUnconfirmedError(f"Matrix error {resp.status}")
                 if resp.status >= 400:
                     try:
                         err = await resp.json(content_type=None)
@@ -354,8 +363,18 @@ class MatrixClient:
                 try:
                     return await resp.json(content_type=None)
                 except ValueError as err:
+                    if send:
+                        raise MessengerSendUnconfirmedError(
+                            "Matrix answer unreadable"
+                        ) from err
                     raise MatrixDiscoveryError from err
         except (aiohttp.ClientError, TimeoutError) as err:
+            if send and not isinstance(
+                err, aiohttp.ClientConnectorError | aiohttp.ConnectionTimeoutError
+            ):
+                raise MessengerSendUnconfirmedError(
+                    f"Matrix answer lost: {type(err).__name__}"
+                ) from err
             raise MessengerError(
                 f"Matrix server not reachable: {err or type(err).__name__}"
             ) from err
@@ -1702,11 +1721,21 @@ class MatrixModule(MessengerModule):
     ) -> dict[str, Any]:
         self._check_writable(chat_id)
         txn = uuid.uuid4().hex
-        result = await self._client.request(
-            "PUT",
-            f"/_matrix/client/v3/rooms/{self._r(chat_id)}/send/{event_type}/{txn}",
-            json_body=content,
-        )
+        path = f"/_matrix/client/v3/rooms/{self._r(chat_id)}/send/{event_type}/{txn}"
+        try:
+            result = await self._client.request(
+                "PUT", path, json_body=content, send=True
+            )
+        except MessengerSendUnconfirmedError:
+            # Same transaction ID: the homeserver keeps at most one event
+            try:
+                result = await self._client.request(
+                    "PUT", path, json_body=content, send=True
+                )
+            except MessengerError as err:
+                raise MessengerSendUnconfirmedError(str(err)) from err
+        if not isinstance(result, dict):
+            raise MessengerSendUnconfirmedError("Matrix confirmed no event")
         return {
             "type": event_type,
             "event_id": str(result.get("event_id") or ""),

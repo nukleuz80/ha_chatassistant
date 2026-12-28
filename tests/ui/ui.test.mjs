@@ -1249,6 +1249,65 @@ async function openMessengerChat(t, module, theme = 'light', viewport = viewport
   return page;
 }
 
+test('Geplante Nachricht mit unklarem Ergebnis warnt vor einer doppelten Nachricht', async (t) => {
+  for (const theme of ['light', 'dark']) {
+    const page = await openMessengerChat(t, 'telegram', theme, viewports.mobile);
+    const texts = (selector) => page.$$eval(inMessenger(selector), (els) => els.map((el) => el.textContent.replace(/\s+/g, ' ').trim()));
+    await page.waitForSelector(inMessenger('.chat-head .name'));
+    await page.evaluate((host) => {
+      const chat = document.querySelector(host).shadowRoot.querySelector('chatassistant-messenger');
+      const item = (id, status, error) => ({ id, module: chat._open.module, chat_id: chat._open.id, due: 1798441200, text: `Text ${id}`, status, error });
+      const test = window.schedTest = { sent: [], answer: { status: 'failed', error: 'unclear' }, show: (items) => {
+        chat._schedOpen = true;
+        chat._onEvent({ type: 'scheduled', items });
+      }, item };
+      const callWS = chat._hass.callWS.bind(chat._hass);
+      chat._hass = { ...chat._hass, callWS: async (message) => {
+        if (message.type !== 'chatassistant/messenger/schedule_update') return callWS(message);
+        test.sent.push(`${message.action} ${message.schedule_id}`);
+        return { item: test.answer };
+      } };
+      // Was ein älteres Backend meldet, bleibt wie bisher
+      test.show([item('a', 'failed', 'offline'), item('b', 'failed', 'missed'), item('c', 'pending', 'unclear')]);
+    }, card);
+    assert.match((await texts('.sched-head'))[0], /^3 geplante Nachrichten · 2 nicht gesendet$/);
+    const old = await texts('.sched-when');
+    assert.match(old[0], /^Nicht gesendet · /);
+    assert.match(old[1], /^Nicht gesendet \(HA war aus\) · /);
+    assert.doesNotMatch(old[2], /gesendet|Unklar/);
+    assert.equal(await page.$(inMessenger('.sched-item.unclear')), null);
+    const now = (id) => page.$eval(inMessenger(`[data-act="sched-now"][data-id="${id}"]`), (el) => el.click());
+    const sent = () => page.evaluate(() => window.schedTest.sent);
+    const answered = (count) => page.waitForFunction((n) => window.schedTest.sent.length === n, {}, count);
+    await now('a');
+    await answered(1);
+
+    await page.evaluate(() => window.schedTest.show([window.schedTest.item('a', 'failed', 'offline'), window.schedTest.item('u', 'failed', 'unclear')]));
+    assert.match((await texts('.sched-head'))[0], /· 1 nicht gesendet · 1 unklar$/);
+    assert.match((await texts('.sched-item.unclear .sched-when'))[0], /^Unklar, ob angekommen · /);
+    if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/unklar-${theme}.png` });
+    // Der Dialog liegt über der ganzen Karte
+    const button = (act) => page.waitForSelector(inCard(`.ca-dialog [data-act="${act}"]`), { visible: true });
+    await now('u');
+    const cancel = await button('cancel');
+    assert.match(await page.$eval(inCard('.ca-dialog'), (el) => el.textContent), /doppelt im Chat/);
+    // Gedrückt gehaltenes Enter darf nicht bestätigen: Der Fokus steht auf Abbrechen
+    await page.waitForFunction((el) => el.getRootNode().activeElement === el, {}, cancel);
+    if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/unklar-${theme}-frage.png` });
+    await cancel.click();
+    await page.waitForSelector(inCard('.ca-dialog'), { hidden: true });
+    assert.deepEqual(await sent(), ['send_now a']);
+    await now('u');
+    await (await button('ok')).click();
+    await answered(2);
+    assert.equal((await sent())[1], 'send_now u');
+    await page.waitForFunction((host) => {
+      const deep = (root) => root.textContent + [...root.querySelectorAll('*')].map((el) => (el.shadowRoot ? deep(el.shadowRoot) : '')).join('');
+      return deep(document.querySelector(host).shadowRoot).includes('Unklar, ob die Nachricht angekommen ist.');
+    }, {}, card);
+  }
+});
+
 async function mockVoiceMessage(page) {
   const own = await page.waitForSelector(inMessenger('.msg[data-id="own"]'));
   await own.evaluate((row) => {

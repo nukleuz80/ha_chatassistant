@@ -115,6 +115,7 @@ Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierun
   * Übersteht Home-Assistant-Neustarts (`.storage/chatassistant.scheduled`).
   * War HA zur Sendezeit aus, wird bis zu **12 Stunden** später nachgeholt (danach Status *„Nicht gesendet“*).
   * Bei Verbindungsfehler versucht HA es **10 Minuten** lang jede Minute erneut und informiert danach per Benachrichtigung.
+  * Bricht die Verbindung mitten im Senden ab, steht dort *„Unklar, ob angekommen“*. Sieh dann am besten im Chat nach. HA sendet nicht von selbst noch einmal, *Jetzt senden* fragt vorher nach.
 * **🔍 Suche:** Im Chat-Kopf; Telegram durchsucht den gesamten Serververlauf, Matrix durchsucht unverschlüsselte Räume auf dem Server. WhatsApp und Discord durchsuchen bis zu 1.000 aktuelle Nachrichten, Signal den lokalen Verlauf.
 
 ---

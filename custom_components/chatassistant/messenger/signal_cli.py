@@ -226,6 +226,9 @@ def sent_timestamp(result: Any, *, group: bool, required: bool = False) -> int:
             continue
         if stamp is None:
             stamp = _valid_stamp(entry.get("timestamp"))
+        if entry.get("error") and _valid_stamp(entry.get("timestamp")) is None:
+            # An error report instead of a send result
+            raise MessengerSendUnconfirmedError("Signal gateway reported an error")
         errors = entry.get("errors")
         failed = errors.get("recipients") if isinstance(errors, dict) else None
         if isinstance(failed, list):
@@ -239,7 +242,8 @@ def sent_timestamp(result: Any, *, group: bool, required: bool = False) -> int:
             ]
     if reasons and not group:
         raise MessengerSendUnconfirmedError(
-            f"Signal could not deliver the message ({reasons[0]})"
+            f"Signal could not deliver the message ({reasons[0]})",
+            translation_key="messenger_send_not_delivered",
         )
     if reasons:
         _LOGGER.warning(

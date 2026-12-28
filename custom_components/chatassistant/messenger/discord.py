@@ -46,6 +46,7 @@ from .base import (
     MessengerMessage,
     MessengerModule,
     MessengerPresence,
+    MessengerSendUnconfirmedError,
     OutgoingMedia,
     PollVoteNotAllowedError,
     ReactionState,
@@ -1045,7 +1046,13 @@ class DiscordModule(MessengerModule):
                     "replied_user": True,
                 }
             body["content"] = part
-            result = await self._post(chat_id, body)
+            try:
+                result = await self._post(chat_id, body)
+            except MessengerError as err:
+                if not index or isinstance(err, MessengerSendUnconfirmedError):
+                    raise
+                # Earlier parts arrived: sending all again would repeat them
+                raise MessengerSendUnconfirmedError(str(err)) from err
         return result
 
     async def async_list_participants(self, chat_id: str) -> list[dict[str, Any]]:
@@ -1264,11 +1271,14 @@ class DiscordModule(MessengerModule):
                     raise MessengerError(f"Download failed: HTTP {resp.status}")
                 if (resp.content_length or 0) > MESSENGER_MEDIA_MAX_BYTES:
                     raise MessengerError("File too large")
-                body = await resp.content.read(MESSENGER_MEDIA_MAX_BYTES + 1)
-                if len(body) > MESSENGER_MEDIA_MAX_BYTES:
-                    raise MessengerError("File too large")
+                body = bytearray()
+                # read(n) would stop after the data that has arrived so far
+                async for chunk in resp.content.iter_chunked(64 * 1024):
+                    body += chunk
+                    if len(body) > MESSENGER_MEDIA_MAX_BYTES:
+                        raise MessengerError("File too large")
                 mime = str(attachments[0].get("content_type") or resp.content_type or "application/octet-stream")
-                return body, mime.split(";")[0].strip()
+                return bytes(body), mime.split(";")[0].strip()
         except (aiohttp.ClientError, TimeoutError) as err:
             raise MessengerError(f"Download failed: {err or type(err).__name__}") from err
 

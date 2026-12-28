@@ -28853,22 +28853,32 @@ class ChatAssistantMessenger extends HTMLElement {
     return this._scheduled.filter((i) => i.module === this._open.module && String(i.chat_id) === String(this._open.id));
   }
 
+  // Taken by the messenger without an answer: it may have arrived
+  _schedUnclear(item) {
+    return item?.status === 'failed' && item.error === 'unclear';
+  }
+
   _renderSched() {
     const bar = this.shadowRoot.querySelector('.sched-bar');
     if (!bar) return;
     const items = this._schedForOpen();
     bar.hidden = !items.length;
     if (!items.length) { bar.innerHTML = ''; return; }
-    const failed = items.filter((i) => i.status === 'failed').length;
+    const unclear = items.filter((i) => this._schedUnclear(i)).length;
+    const failed = items.filter((i) => i.status === 'failed').length - unclear;
+    const problems = [
+      failed ? `<b class="sched-fail">${caT('{0} nicht gesendet', failed)}</b>` : '',
+      unclear ? `<b>${caT('{0} unklar', unclear)}</b>` : '',
+    ].filter(Boolean).map((text) => ` · ${text}`).join('');
     const head = `<button type="button" class="sched-head" data-act="sched-toggle" aria-expanded="${this._schedOpen}">
         <ha-icon icon="mdi:clock-outline"></ha-icon>
-        <span>${items.length === 1 ? caT('1 geplante Nachricht') : caT('{0} geplante Nachrichten', items.length)}${failed ? ` · <b class="sched-fail">${caT('{0} nicht gesendet', failed)}</b>` : caT(' · nächste {0}', caSchedLabel(items[0].due * 1000))}</span>
+        <span>${items.length === 1 ? caT('1 geplante Nachricht') : caT('{0} geplante Nachrichten', items.length)}${problems || caT(' · nächste {0}', caSchedLabel(items[0].due * 1000))}</span>
         <ha-icon icon="mdi:chevron-${this._schedOpen ? 'up' : 'down'}"></ha-icon>
       </button>`;
     const list = this._schedOpen ? `<div class="sched-list">${items.map((i) => `
-        <div class="sched-item ${i.status === 'failed' ? 'failed' : ''}">
+        <div class="sched-item ${this._schedUnclear(i) ? 'unclear' : i.status === 'failed' ? 'failed' : ''}">
           <div class="sched-main">
-            <div class="sched-when">${i.status === 'failed' ? caT('Nicht gesendet{0} · ', i.error === 'missed' ? caT(' (HA war aus)') : '') : ''}${caSchedLabel(i.due * 1000)}</div>
+            <div class="sched-when">${this._schedUnclear(i) ? `<b>${caT('Unklar, ob angekommen')}</b> · ` : i.status === 'failed' ? caT('Nicht gesendet{0} · ', i.error === 'missed' ? caT(' (HA war aus)') : '') : ''}${caSchedLabel(i.due * 1000)}</div>
             <div class="sched-text">${caEscape(i.text)}</div>
           </div>
           <button type="button" class="icon-btn" data-act="sched-now" data-id="${caEscape(i.id)}" title="${caT('Jetzt senden')}" aria-label="${caT('Jetzt senden')}"><ha-icon icon="mdi:send"></ha-icon></button>
@@ -29470,9 +29480,18 @@ class ChatAssistantMessenger extends HTMLElement {
       return;
     }
     const action = name === 'sched-now' ? 'send_now' : 'cancel';
+    if (action === 'send_now' && this._schedUnclear(this._scheduled.find((i) => String(i.id) === el.dataset.id))) {
+      const ok = await caDialog(this.shadowRoot, {
+        title: caT('Noch einmal senden?'),
+        message: caT('Die Nachricht ist vielleicht schon angekommen. Sie kann dann doppelt im Chat stehen.'),
+        confirmText: caT('Jetzt senden'),
+        focusCancel: true, // a held Enter key must not confirm
+      });
+      if (!ok) return;
+    }
     try {
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/schedule_update', schedule_id: el.dataset.id, action });
-      if (action === 'send_now' && res && res.item && res.item.status === 'failed') this._toast(caT('Senden fehlgeschlagen: {0}', res.item.error || ''));
+      if (action === 'send_now' && res && res.item && res.item.status === 'failed') this._toast(this._schedUnclear(res.item) ? caT('Unklar, ob die Nachricht angekommen ist.') : caT('Senden fehlgeschlagen: {0}', res.item.error || ''));
     } catch (err) {
       this._toast(caT('Das hat nicht geklappt: {0}', (err && err.message) || ''));
     }
@@ -31027,6 +31046,8 @@ class ChatAssistantMessenger extends HTMLElement {
         .sched-list { display: flex; flex-direction: column; gap: 4px; padding: 0 10px 8px; max-height: 180px; overflow-y: auto; }
         .sched-item { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 10px; background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
         .sched-item.failed { background: color-mix(in srgb, var(--error-color, #db4437) 10%, transparent); }
+        .sched-item.unclear { background: color-mix(in srgb, var(--warning-color, #ff9800) 16%, transparent); }
+        .sched-item.unclear .sched-when { color: var(--primary-text-color); }
         .sched-main { flex: 1; min-width: 0; }
         .sched-when { font-size: .74rem; color: var(--ca-sub, var(--secondary-text-color)); }
         .sched-item.failed .sched-when { color: var(--error-color, #db4437); }
@@ -35675,6 +35696,11 @@ function caEnTexts() {
     '{0} nicht gesendet': '{0} not sent',
     ' · nächste {0}': ' · next {0}',
     'Nicht gesendet{0} · ': 'Not sent{0} · ',
+    '{0} unklar': '{0} unclear',
+    'Unklar, ob angekommen': 'Not sure if delivered',
+    'Noch einmal senden?': 'Send again?',
+    'Die Nachricht ist vielleicht schon angekommen. Sie kann dann doppelt im Chat stehen.': 'The message may already have arrived. It could then appear twice in the chat.',
+    'Unklar, ob die Nachricht angekommen ist.': 'Not sure if the message was delivered.',
     'Jetzt senden': 'Send now',
     'Geplante Nachricht löschen': 'Delete scheduled message',
     'In 1 Std.': 'In 1 hr',

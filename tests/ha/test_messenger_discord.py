@@ -193,6 +193,22 @@ async def test_discord_mocked_send_and_errors() -> None:
     mod._client.request.assert_awaited_once()
 
 
+def _arriving(body: bytes) -> aiohttp.StreamReader:
+    """Return a real aiohttp stream that receives the body piece by piece."""
+    loop = asyncio.get_running_loop()
+    stream = aiohttp.StreamReader(MagicMock(), 2**16, loop=loop)
+
+    def feed(start: int = 0) -> None:
+        if start >= len(body):
+            stream.feed_eof()
+            return
+        stream.feed_data(body[start : start + 65536])
+        loop.call_soon(feed, start + 65536)
+
+    feed()
+    return stream
+
+
 class _FakeResp:
     def __init__(
         self,
@@ -209,8 +225,7 @@ class _FakeResp:
         self._json_error = json_error
         self.content_type = content_type
         self.content_length = content_length
-        self.content = MagicMock()
-        self.content.read = AsyncMock(return_value=body)
+        self.content = _arriving(body)
 
     async def __aenter__(self) -> Self:
         return self
@@ -695,6 +710,11 @@ async def test_discord_actions_media_search_polls_and_errors() -> None:
             await mod.async_get_media(cid, "1300000000000000083")
         data, mime = await mod.async_get_media(cid, "1300000000000000083")
         assert (data, mime) == (b"PNG", "image/png")
+
+        # A photo is larger than one network packet and must arrive complete
+        photo = bytes(range(256)) * 2000
+        cdn_session.get.side_effect = [_FakeResp(200, body=photo)]
+        assert (await mod.async_get_media(cid, "1300000000000000083"))[0] == photo
 
 
 async def test_discord_private_store_is_scoped_to_bot(hass: HomeAssistant) -> None:
