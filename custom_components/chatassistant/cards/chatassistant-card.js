@@ -10398,6 +10398,7 @@ class CaCryMonitor {
     this.profiles = new CaSoundProfiles(options);
     this.detect = new CaCryDetector(options);
     this.useBaby = (options.detect ?? ['baby']).includes('baby');
+    this.rated = this.useBaby || options.detect.includes('dog'); // sounds with ratings
     this.buffer = new CaCryBuffer();
     this.alarms = new Map(); // when each sound was heard last
     this.session = session;
@@ -10479,7 +10480,7 @@ class CaCryMonitor {
         if (late) return this.profiles.reset();
         this.session.heard?.(this.sentAt - 1000);
         if (this.probe) this.buffer.expire(this.sentAt);
-        else if (this.useBaby) this.buffer.add(data.embedding, this.sentAt);
+        else if (this.rated) this.buffer.add(data.embedding, this.sentAt);
         if (this.probe) {
           this.listen({});
           this.profiles.classify({}, now);

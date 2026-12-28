@@ -503,6 +503,26 @@ test('reset needs admin UI and confirmation, clears pending features and restore
   assert.equal(cry.buffer.take('alert', 500).length, 0);
 });
 
+test('features for ratings are kept for crying and dogs only', async () => {
+  let worker, time = 1000;
+  const { CaCryMonitor } = load({
+    performance: { now: () => time },
+    Worker: class { constructor() { worker = this; } postMessage() {} terminate() {} },
+    AudioWorkletNode: class { constructor() { this.port = { close() {} }; } connect() {} disconnect() {} },
+  });
+  for (const [detect, kept] of [[['dog'], 1], [['cat'], 0], [undefined, 1]]) {
+    const session = { context: { state: 'running', audioWorklet: { addModule() {} } }, input: { connect() {}, disconnect() {} } };
+    const monitor = new CaCryMonitor(session, { ...options, detect }, () => {}, () => {});
+    await monitor.start();
+    worker.onmessage({ data: { ready: true } });
+    monitor.window(Float32Array.of(0.1));
+    time += 100;
+    worker.onmessage({ data: { score: 0, scores: {}, embedding: new Float32Array(1024) } });
+    assert.equal(monitor.buffer.frames.length, kept, String(detect));
+    monitor.close();
+  }
+});
+
 test('overlapping feedback cannot submit the same feature twice', () => {
   const { CaCryBuffer } = load();
   const buffer = new CaCryBuffer();
