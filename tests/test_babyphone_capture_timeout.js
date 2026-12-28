@@ -182,26 +182,70 @@ test('a constraint error in time still falls back to the defaults', async () => 
   assert.equal(f.requests[1].constraints.audio, true);
 });
 
-test('a chosen camera that answers too late neither opens another one nor changes the note', async () => {
-  const saved = { ca_dev_monitor: 'crib' };
-  const list = async () => [{ kind: 'videoinput', deviceId: 'crib', label: 'Crib' }];
+const crib = {
+  saved: { ca_dev_monitor: 'crib', ca_dev_mic: 'desk' },
+  list: async () => [{ kind: 'videoinput', deviceId: 'crib', label: 'Crib' }, { kind: 'audioinput', deviceId: 'desk', label: 'Desk' }],
+};
+// Camera and microphone each request asked for; undefined is the browser's choice
+const asked = f => f.requests.map(({ constraints: { video, audio } }) => [video.deviceId?.exact, audio.deviceId?.exact]);
+
+test('a chosen camera that hangs gives way to the default one, and its late answer changes nothing', async () => {
   for (const late of ['error', 'stream']) {
     const first = later();
     const good = stream(track());
-    const f = fixture({ saved, list, media: [() => first.promise, async () => good] });
+    const saved = { ...crib.saved };
+    const f = fixture({ ...crib, saved, media: [() => first.promise, async () => good] });
     const opened = f.open();
     await f.advance(17000);
     assert.equal(opened.stream, good);
-    assert.deepEqual(f.requests.map(({ constraints }) => constraints.video.deviceId.exact), ['crib', 'crib']);
-    opened.session.defaults = 'second attempt';
+    assert.deepEqual(asked(f), [['crib', 'desk'], [undefined, 'desk']]);
+    f.monitor.showDefaults(opened.session);
+    assert.equal(f.fields['[data-default]'].hidden, false);
+    assert.equal(f.fields['[data-default]'].textContent, '{0} nicht verfügbar. Ein anderes Gerät wird benutzt.');
+    assert.equal(f.fields['[data-camera-back]'].hidden, true);
+    assert.deepEqual(saved, crib.saved);
     const old = track();
     if (late === 'error') first.reject(failure('NotReadableError'));
     else first.resolve(stream(old));
     await flush();
     assert.equal(f.requests.length, 2);
-    assert.equal(opened.session.defaults, 'second attempt');
+    assert.equal(opened.session.defaults.camera, true);
+    assert.equal(opened.session.defaults.microphone, false);
     assert.equal(old.stopped, late === 'stream');
+    assert.equal(good.getTracks()[0].stopped, false);
   }
+});
+
+test('if the default camera hangs too, the start ends in time with the note', async () => {
+  const f = fixture({ ...crib, permission: 'prompt', media: [hang, hang] });
+  const started = f.monitor.start(options);
+  await f.advance(60000);
+  await started;
+  assert.deepEqual(asked(f), [['crib', 'desk'], [undefined, 'desk']]);
+  const [action, , at] = f.commands.at(-1);
+  assert.equal(action, 'stop');
+  assert.ok(at < 60000 - 5000, `stopped after ${at} ms`);
+  assert.match(f.panels.at(-1), /Kamera oder Mikrofon antwortet nicht/);
+});
+
+test('without a chosen camera a hanging one leaves no note about another device', async () => {
+  const good = stream(track());
+  const f = fixture({ media: [hang, async () => good] });
+  const opened = f.open();
+  await f.advance(17000);
+  assert.equal(opened.stream, good);
+  assert.deepEqual(asked(f), [[undefined, undefined], [undefined, undefined]]);
+  f.monitor.showDefaults(opened.session);
+  assert.equal(f.fields['[data-default]'].hidden, true);
+});
+
+test('a refused chosen camera is not replaced by another one', async () => {
+  const denied = failure('NotAllowedError');
+  const f = fixture({ ...crib, media: [() => Promise.reject(denied)] });
+  const opened = f.open();
+  await f.advance(20000);
+  assert.equal(opened.error, denied);
+  assert.equal(f.requests.length, 1);
 });
 
 test('a device list that never comes has the same time limit', async () => {
@@ -216,6 +260,70 @@ test('a device list that never comes has the same time limit', async () => {
   first.resolve(devices);
   await flush();
   assert.equal(f.requests.length, 1);
+});
+
+for (const [when, calls] of [['before', 1], ['after', 4]]) {
+  test(`a device list that hangs ${when} opening keeps the chosen camera`, async () => {
+    // Each look at the devices asks for the list once per chosen device
+    let lists = 0;
+    const list = () => (++lists === calls ? hang() : crib.list());
+    const good = stream(track());
+    const f = fixture({ ...crib, list, media: Array(3).fill(async () => good) });
+    const opened = f.open();
+    await f.advance(17000);
+    assert.equal(opened.stream, good);
+    assert.ok(lists > calls);
+    assert.deepEqual(asked(f), Array(when === 'after' ? 2 : 1).fill(['crib', 'desk']));
+    f.monitor.showDefaults(opened.session);
+    assert.equal(f.fields['[data-default]'].hidden, true);
+  });
+}
+
+test('a camera that opened before the device list hung is off before the second try', async () => {
+  let lists = 0;
+  const list = () => (++lists === 4 ? hang() : crib.list());
+  const [old, sound, fresh] = [track(), track(), track()];
+  let freed;
+  const good = stream(fresh);
+  const f = fixture({ ...crib, list, media: [async () => stream(old, sound), async () => { freed = old.stopped && sound.stopped; return good; }] });
+  const opened = f.open();
+  await f.advance(14000);
+  assert.equal(old.stopped, false);
+  await f.advance(3000);
+  assert.equal(freed, true);
+  assert.equal(opened.stream, good);
+  assert.equal(fresh.stopped, false);
+});
+
+test('a default camera that hangs does not cost the chosen one its second try', async () => {
+  const busy = () => Promise.reject(failure('NotReadableError'));
+  const good = stream(track());
+  const f = fixture({ ...crib, media: [busy, hang, async () => good] });
+  const opened = f.open();
+  await f.advance(17000);
+  assert.equal(opened.stream, good);
+  assert.deepEqual(asked(f), [['crib', 'desk'], [undefined, 'desk'], ['crib', 'desk']]);
+});
+
+test('the note names only a device that is really another one', async () => {
+  const real = (kind, deviceId) => ({ ...track(), kind, getSettings: () => ({ deviceId }) });
+  for (const [camera, hidden] of [['crib', true], ['door', false], [undefined, false]]) {
+    const good = stream(real('video', camera), real('audio', 'desk'));
+    const f = fixture({ ...crib, media: [hang, async () => good] });
+    const opened = f.open();
+    await f.advance(17000);
+    assert.deepEqual(asked(f), [['crib', 'desk'], [undefined, 'desk']]);
+    f.monitor.showDefaults(opened.session);
+    assert.equal(f.fields['[data-default]'].hidden, hidden, String(camera));
+  }
+  const refused = () => Promise.reject(failure('OverconstrainedError'));
+  const good = stream(real('video', 'crib'), real('audio', 'other'));
+  const f = fixture({ ...crib, media: [refused, refused, refused, refused, async () => good] });
+  const opened = f.open();
+  await flush();
+  assert.equal(opened.stream, good);
+  assert.equal(opened.session.defaults.camera, false);
+  assert.equal(opened.session.defaults.microphone, true);
 });
 
 test('a refusal during the pause is respected', async () => {
