@@ -12908,6 +12908,7 @@ class CaBabyphone {
     if (this.destroyed) return;
     const stop = this.loadStop();
     if (stop) await this.sendStop(stop);
+    if (this.left) await this.leave(this.left);
     if (!this.resumeToken) {
       this.checkLate = !this.link();
       return this.resumeViewer();
@@ -12928,6 +12929,16 @@ class CaBabyphone {
       if (this.resumeToken !== token || this.session || this.destroyed) return;
       this.resumeRetry = setTimeout(() => this.reconnect(), 5000);
       this.pauseSender();
+    }
+  }
+
+  // Home Assistant warns about a viewer that is lost, not about one that was closed.
+  async leave(viewer, failed = false) {
+    this.left = null;
+    try {
+      await this.send('leave', failed ? { ...viewer, failed } : viewer);
+    } catch {
+      if (!failed) this.left = viewer; // said again after the reconnect
     }
   }
 
@@ -13023,6 +13034,9 @@ class CaBabyphone {
       .baby-body [data-picture],.baby-body [data-awake],.baby-body [data-toggle] {order:1}
       .baby-body [data-push] select {min-width:44px;max-width:50%}
       .baby-body .doorbell-btn,.baby-body .ring-reply {margin:4px 0;max-width:100%}
+      .baby-push-hint {font-size:var(--ca-fs-sm);color:var(--secondary-text-color)}
+      .baby-push-hint p {margin:0 0 4px}
+      .baby-push-hint div {display:flex;flex-wrap:wrap;gap:0 8px}
       [data-confirmations] {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:8px}
       [data-confirmations] fieldset {min-width:0;margin:0;border:1px solid var(--divider-color);border-radius:var(--ca-r-sm)}
       .ca-camera-actions {padding:8px}
@@ -13413,6 +13427,7 @@ class CaBabyphone {
           <label data-baby>${caT('Empfindlichkeit bei Lautstärkealarm')}<input type="range" name="sensitivity" min="1" max="100" value="${last?.sensitivity ?? 60}"></label>
           <label>${caT('Mindestdauer (s)')}<input required type="number" name="duration" min="1" max="30" value="${last?.duration ?? 2}"></label>
           <label>${caT('Alarmpause (s)')}<input required type="number" name="cooldown" min="5" max="3600" value="${last?.cooldown ?? 60}"></label>
+          <label>${caT('Warnen, wenn niemand mehr zuhört')}<input type="checkbox" role="switch" name="listener_warning"${last?.listener_warning === false ? '' : ' checked'}></label>
           ${this.card._hass.user?.is_admin ? `<button type="button" data-reset>${caT('Gelerntes zurücksetzen')}</button>` : ''}
         </details>
         <footer>
@@ -13540,6 +13555,7 @@ class CaBabyphone {
         targets: f.getAll('targets'), sensitivity: Number(f.get('sensitivity')),
         cry_sensitivity: f.get('cry_sensitivity'), cry_prefilter: f.has('auto') ? 'auto' : Number(f.get('cry_prefilter')),
         duration: Number(f.get('duration')), cooldown: Number(f.get('cooldown')), dark: f.has('dark'),
+        listener_warning: f.has('listener_warning'),
       });
     };
   }
@@ -13925,6 +13941,7 @@ class CaBabyphone {
         <p data-music-status role="status"></p>
         <p data-climate role="status"></p>
         <div data-confirmations aria-live="polite"></div>
+        <p data-alone role="status" hidden>${caT('Gerade hört kein Gerät zu.')}</p>
         <div class="baby-devices" data-viewers></div>
         <details><summary>${caT('Technische Details')}</summary><p data-engine></p>
           <p data-mic></p><p data-audio></p></details>
@@ -14438,6 +14455,10 @@ class CaBabyphone {
         <label><input data-picture type="checkbox" role="switch">${caT('Bild einschalten')}</label>
         <label data-awake-row hidden><input data-awake type="checkbox" role="switch">${caT('Bildschirm anlassen')}</label>
         <label data-push hidden>${caT('Alarm per Mobile-App für diesen Sender')}<select></select></label>
+        <div class="baby-push-hint" data-push-hint hidden>
+          <p>${caT('Ohne Auswahl bekommt dieses Handy keine Alarme und keine Warnung, wenn die Ansicht zugeht.')}</p>
+          <div data-push-choices></div>
+        </div>
       </div>`);
     s.remote = new CaBabyRemote(d, data => this.send('music_command', { source, token, ...data }));
     s.room = new CaBabyRoom(d, data => this.send('lamp', { source, token, ...data }));
@@ -14479,12 +14500,14 @@ class CaBabyphone {
       caPlaybackSession(false);
       this.playbackState(s, true);
     };
+    s.pushHint = d.querySelector('[data-push-hint]');
     const phone = d.querySelector('[data-push] select');
     phone.onchange = async () => {
       phone.disabled = true;
       try {
         if (!await this.send('watch', { source, token, phone: phone.value })) throw Error();
         s.phone = phone.value;
+        s.pushHint.hidden = true;
       } catch {
         phone.value = s.phone;
         if (this.session === s) this.error();
@@ -14738,7 +14761,11 @@ class CaBabyphone {
   async connectViewer(s) {
     if (this.session !== s || s.ended) return;
     this.resetViewer(s);
-    if (globalThis.document?.hidden) return; // visibilitychange resumes immediately.
+    if (globalThis.document?.hidden) { // visibilitychange resumes immediately.
+      if (s.remembered) void this.leave({ token: s.token, source: s.source }, true);
+      return;
+    }
+    this.left = null;
     this.listen();
     const attempt = s.attempt = {};
     const video = !!s.picture.checked;
@@ -14787,6 +14814,33 @@ class CaBabyphone {
       for (const phone of phones) select.add(new Option(phone.name, phone.service));
       select.value = s.phone = phones.find(p => p.selected)?.service || '';
     }
+    this.showPushHint(s, phones, result.alarms);
+  }
+
+  // Push is off until someone chooses a phone. Say what that means, once per device.
+  showPushHint(s, phones, alarms) {
+    const key = this.storageKey + '_push_hint';
+    s.pushHint.hidden = !phones.length || !!s.phone || !!alarms || safeGetStorage(key, '') === 'off';
+    if (s.pushHint.hidden) return;
+    const select = s.panel.querySelector('[data-push] select');
+    const button = (text, action) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'ring-reply';
+      item.textContent = text;
+      item.onclick = action;
+      return item;
+    };
+    s.panel.querySelector('[data-push-choices]').replaceChildren(
+      ...phones.map(({ name, service }) => button(caT('{0} auswählen', name), () => {
+        if (select.disabled) return;
+        select.value = service;
+        void select.onchange();
+      })),
+      button(caT('Nicht mehr anzeigen'), () => {
+        safeSetStorage(key, 'off');
+        s.pushHint.hidden = true;
+      }));
   }
 
   retry(s) {
@@ -14963,6 +15017,7 @@ class CaBabyphone {
     if (e.action === 'music_command' && !session.source) return session.saver?.control(e);
     if (e.action === 'viewers' && !session.source) {
       void session.saver?.report();
+      session.panel.querySelector('[data-alone]').hidden = !e.alone;
       const list = session.panel.querySelector('[data-viewers]');
       list.innerHTML = e.viewers.length ? `<strong>${caT('Gemerkte Geräte')}</strong>` : '';
       for (const { station, sleeping, name: label } of e.viewers) {
@@ -15151,8 +15206,7 @@ class CaBabyphone {
     s.panel.close();
     if (!notify) return;
     if (!s.source) void this.stopSender(s.token, failed);
-    else this.send('leave', { token: s.token, source: s.source })
-      .catch(() => { /* Station disconnect also suspends the viewer. */ });
+    else void this.leave({ token: s.token, source: s.source }, preserve);
   }
 }
 
@@ -36895,6 +36949,10 @@ function caEnTexts() {
     'Bild einschalten': 'Enable video',
     'Bildschirm anlassen': 'Keep screen on',
     'Alarm per Mobile-App für diesen Sender': 'Mobile app alerts for this sender',
+    'Ohne Auswahl bekommt dieses Handy keine Alarme und keine Warnung, wenn die Ansicht zugeht.': 'Without a choice this phone gets no alerts and no warning when the view closes.',
+    'Warnen, wenn niemand mehr zuhört': 'Warn when nobody listens any more',
+    'Gerade hört kein Gerät zu.': 'No device is listening right now.',
+    'Nicht mehr anzeigen': 'Do not show again',
     'Gemerkte Geräte': 'Remembered devices',
     'Schläft': 'Sleeping',
     'Verbunden': 'Connected',

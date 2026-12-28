@@ -661,7 +661,7 @@ test('the start menu submits only the selected profiles and overrides and reveal
     ...night, delay: '45', brightness: '35', music: 'baby', volume: '18', minutes: '60', duck: 'on',
     detect: ['dog', 'mouse', 'custom'], classes: '70, 78', min_score_dog: '0.55',
     override_dog: 'on', targets_dog: ['viewer'], duration_mouse: '3', cooldown_custom: '10',
-    duration: '2', cooldown: '60', targets: [], auto: 'on', sensitivity: '60', cry_sensitivity: 'medium',
+    duration: '2', cooldown: '60', targets: [], auto: 'on', listener_warning: 'on', sensitivity: '60', cry_sensitivity: 'medium',
   };
   const { CaBabyphone } = load({
     caT: String, caEscape: String,
@@ -721,7 +721,7 @@ test('the start menu submits only the selected profiles and overrides and reveal
     ...defaults, scene: 'stars', delay: 30, brightness: 40, music: false, musicSaver: false, sound: 'box', volume: 25, minutes: 30, duck: false,
   });
   assert.deepEqual(JSON.parse(JSON.stringify(options)), {
-    detect: ['dog', 'mouse', 'custom'], targets: [], priority: [], dark: false,
+    detect: ['dog', 'mouse', 'custom'], targets: [], priority: [], dark: false, listener_warning: true,
     sensitivity: 60, cry_sensitivity: 'medium', cry_prefilter: 'auto', duration: 2, cooldown: 60,
     profiles: {
       dog: { min_score: 0.55, targets: ['viewer'] }, mouse: { duration: 3 },
@@ -1979,6 +1979,7 @@ function viewerFields() {
   const icon = { setAttribute(key, value) { this[key] = value; } };
   return {
     '[data-push] select': { replaceChildren() {}, add() {} },
+    '[data-push-choices]': { replaceChildren() {} },
     '[data-remote]': { querySelector: () => ({}) },
     '.doorbell-media': { dataset: {} },
     '[data-missed]': { hidden: true },
@@ -2404,8 +2405,8 @@ test('only an interrupted sender requests its own token after registration', asy
 
 function viewerFixture(audioSession, extra = {}) {
   const values = new Map(), commands = [];
-  const document = new EventTarget();
-  const window = new EventTarget();
+  const document = Object.assign(new EventTarget(), { createElement: () => ({}) });
+  const window = Object.assign(new EventTarget(), { localStorage: { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) } });
   window.location = new URL('https://example.invalid/card?keep=yes');
   const { CaBabyphone } = load({
     window, document, URL, URLSearchParams, caT: String, caEscape: String,
@@ -2753,6 +2754,81 @@ test('a sleeping sender or network error keeps the token, revocation and manual 
   document.dispatchEvent(new Event('visibilitychange'));
   assert.equal(values.size, 0);
   assert.equal(monitor.session, null);
+});
+
+test('only a closed view says goodbye, a lost one is reported as lost', async () => {
+  const { create, commands, document, window } = viewerFixture();
+  const leaves = () => commands.splice(0).filter(c => c.action === 'leave');
+  const viewer = { action: 'leave', source: 'cam', token: 'live' };
+  const lost = { ...viewer, failed: true };
+  const monitor = create();
+  await monitor.watch('cam', 'live');
+  window.dispatchEvent(new Event('pagehide'));
+  assert.deepEqual(leaves(), [lost]);
+  window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+  await new Promise(resolve => setImmediate(resolve));
+  // The connection breaks in the background: Home Assistant still counts it as connected.
+  document.hidden = true;
+  await monitor.connectViewer(monitor.session);
+  assert.deepEqual(leaves(), [lost]);
+  document.hidden = false;
+  await monitor.connectViewer(monitor.session);
+  // Closed by hand while offline: said once more after the reconnect, not after a new visit.
+  const send = monitor.send;
+  monitor.send = async () => { throw Error('offline'); };
+  monitor.close();
+  await new Promise(resolve => setImmediate(resolve));
+  monitor.send = send;
+  await monitor.reconnect();
+  await monitor.reconnect();
+  assert.deepEqual(leaves(), [viewer]);
+  monitor.send = async () => { throw Error('offline'); };
+  await monitor.watch('cam', 'live');
+  monitor.close();
+  await new Promise(resolve => setImmediate(resolve));
+  monitor.send = send;
+  await monitor.watch('cam', 'live');
+  await monitor.reconnect();
+  assert.deepEqual(leaves(), []);
+  monitor.close();
+  assert.deepEqual(leaves(), [viewer]);
+});
+
+test('a phone without a choice is told what it misses and can choose with one tap', async () => {
+  const { create, commands } = viewerFixture();
+  const monitor = create();
+  const open = async answer => {
+    const send = monitor.send;
+    if (answer) monitor.send = async () => answer;
+    await monitor.watch('cam', 'live');
+    monitor.send = send;
+    return monitor.session.pushHint;
+  };
+  let buttons;
+  const panel = monitor.panel;
+  monitor.panel = (...args) => {
+    const d = panel(...args);
+    d.querySelector('[data-push-choices]').replaceChildren = (...items) => { buttons = items; };
+    return d;
+  };
+  const phones = [{ service: 'mobile_app_test', name: 'Test' }];
+  for (const answer of [{ phones: [] }, { phones, alarms: true }, { phones: [{ ...phones[0], selected: true }] }]) {
+    assert.equal((await open(answer)).hidden, true);
+    monitor.close();
+  }
+  let hint = await open();
+  assert.equal(hint.hidden, false);
+  await buttons[0].onclick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(commands.at(-1), { action: 'watch', source: 'cam', token: 'live', phone: 'mobile_app_test' });
+  assert.equal(hint.hidden, true);
+  monitor.close();
+  hint = await open();
+  assert.equal(hint.hidden, false);
+  buttons.at(-1).onclick();
+  assert.equal(hint.hidden, true);
+  monitor.close();
+  assert.equal((await open()).hidden, true);
 });
 
 test('push is opt-in and its link opens the authorized monitor after explicit close', async () => {

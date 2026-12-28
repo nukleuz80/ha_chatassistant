@@ -85,6 +85,18 @@ Gib deinen Geräten [einen Namen](Schnellstart#3-gerät-benennen--audio-prüfen)
 - Kurze Unterbrechungen und **Stoppen** in der Karte lösen keinen Ausfall-Push aus. Auch beim direkten Abschalten im Supervisor bleibt der Push aus, wenn die Server-App ihr Stoppsignal an Home Assistant übermitteln kann.
 - Bei aktivem Push sind erkanntes **Babyweinen** und **Ausfall** standardmäßig dringend. Erlaube kritische Mitteilungen unter iOS und prüfe unter Android den Kanal `alarm_stream`. Als Administrator kannst du unter **Babyphone → Feineinstellungen → Dringender Push bei Weinen und Ausfall für alle Babyphones** die Dringlichkeit für alle Sender und die App abschalten. Dann kommt der Ausfall als normale Mitteilung. Weinen wird wie die anderen Geräusche und der Lautstärkealarm als zeitkritisch gemeldet.
 
+### Wenn niemand mehr zuhört
+
+Schließt sich die Live-Ansicht am letzten Elterngerät ungewollt, zum Beispiel weil die Verbindung abreißt oder das Handy die App im Hintergrund beendet, meldet Home Assistant das nach etwa einer Minute. Der Push nennt das Gerät und das Babyphone, ein Tipp darauf öffnet die Ansicht wieder.
+
+- **Wer die Meldung bekommt.** Das Handy, das für dein Konto unter **Alarm per Mobile-App für diesen Sender** gewählt ist, oder dein Handy aus den `phones` der Aktion oder der Server-App. Alarme kommen dort weiter als Push. Ist kein Handy gewählt, steht am Gerät im Kinderzimmer **Gerade hört kein Gerät zu.** In der Live-Ansicht erinnert dich dann ein Hinweis daran, eines zu wählen.
+- **Wann keine kommt.** Du hast die Ansicht selbst geschlossen, das Babyphone wurde gestoppt, ein anderes Gerät hört noch zu oder dein Gerät ist rechtzeitig zurück. Fällt der Sender selbst aus, gilt die Ausfallmeldung. Kommt er wieder und dein Gerät nicht, beginnt die Wartezeit neu. Nach einem Neustart von Home Assistant sind es zwei Minuten.
+- **Einmal je Ausfall.** Hört das Gerät wieder mit oder endet das Babyphone, verschwindet die Meldung vom Handy.
+- **Dringlichkeit.** Die Meldung ist zeitkritisch, aber kein kritischer Alarm. Ein stumm geschaltetes Handy weckt dich damit nicht unbedingt.
+- **Abschalten.** Sperrst du dein Handy abends absichtlich und verlässt dich auf die Alarme, schalte im Startdialog unter **Feineinstellungen** **Warnen, wenn niemand mehr zuhört** aus. Das gilt für alle Elterngeräte dieses Babyphones.
+
+### Nach einem Neustart
+
 Home Assistant hält die laufende Sitzung im privaten Speicher fest. Nach einem Neustart oder Neuladen prüft es die Konten und Freigaben erneut. Lass den Sendertab geöffnet. Halte ihn möglichst im Vordergrund, denn einen verdeckten Tab verbindet Home Assistant erst wieder, wenn er sichtbar ist. Sobald Home Assistant fertig gestartet ist, wartet es auf den Sender. Fehlt er nach 90 Sekunden noch, bekommen die Handys die Ausfallmeldung, nach fünf Minuten bricht die Sitzung ab. Scheitert das Senden, wiederholt Home Assistant sie etwa eine halbe Stunde lang. Meldet sich derselbe Tab später zurück, überwacht er von selbst weiter und schaltet Kamera und Mikrofon wieder ein. Das geht bis zu 12 Stunden lang. **Stoppen** beendet die Sitzung endgültig. Kommt der Sender nicht zurück, prüfe die Browserfreigaben und starte das Babyphone neu. Solange Home Assistant selbst nicht läuft, kann es keinen Push versenden.
 
 ### Wenn das Gerät im Kinderzimmer auf Akku läuft

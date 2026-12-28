@@ -409,6 +409,10 @@ babyphone:
       default: false
       selector:
         boolean:
+    listener_warning:
+      default: true
+      selector:
+        boolean:
     phones:
       selector:
         text:

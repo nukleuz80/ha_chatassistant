@@ -97,6 +97,51 @@ test('Handy für den Alarm wählen, ohne Motiv, Nachtlicht und Lautstärke zu st
     await page.evaluate(() => { window.answer = false; });
     await choose('[data-push] select', 'mobile_app_two');
     assert.equal((await read()).chosen, 'mobile_app_one');
+
+    // Nothing chosen: the panel says what that means and offers each phone with one tap.
+    const hint = () => page.evaluate(() => {
+      const [box] = window.panel.querySelectorAll('[data-push-hint]');
+      return !box.checkVisibility() ? null : {
+        text: box.querySelector('p').textContent,
+        buttons: [...box.querySelectorAll('button')].map((b) => b.textContent),
+        touch: [...box.querySelectorAll('button')].every((b) => b.getBoundingClientRect().height >= 44),
+        fits: box.getBoundingClientRect().right <= innerWidth,
+      };
+    });
+    const reopen = () => page.evaluate(async () => {
+      const { token } = window.mum.session;
+      window.mum.close(false);
+      window.answer = { phones: [{ service: 'mobile_app_one', name: 'Handy eins' }, { service: 'mobile_app_two', name: 'Handy zwei' }] };
+      await window.mum.watch('cam', token);
+      window.panel = window.mum.session.panel;
+    });
+    const tap = (text) => page.evaluate(async (label) => {
+      window.sent = [];
+      [...window.panel.querySelectorAll('[data-push-hint] button')].find((b) => b.textContent === label).click();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return window.sent.map(({ token, ...rest }) => rest);
+    }, text);
+    assert.equal(await hint(), null);
+    await reopen();
+    assert.deepEqual(await hint(), {
+      text: 'Ohne Auswahl bekommt dieses Handy keine Alarme und keine Warnung, wenn die Ansicht zugeht.',
+      buttons: ['Handy eins auswählen', 'Handy zwei auswählen', 'Nicht mehr anzeigen'], touch: true, fits: true,
+    });
+    assert.deepEqual(await tap('Handy zwei auswählen'), [{ action: 'watch', source: 'cam', phone: 'mobile_app_two' }]);
+    assert.equal(await hint(), null);
+    assert.equal((await read()).chosen, 'mobile_app_two');
+    await reopen();
+    await tap('Nicht mehr anzeigen');
+    await reopen();
+    assert.equal(await hint(), null);
+
+    const alone = (extra) => page.evaluate(async (data) => {
+      await window.tell(window.cam, { action: 'viewers', viewers: [{ station: 'mum', sleeping: true }], ...data });
+      const [note] = window.cam.session.panel.querySelectorAll('[data-alone]');
+      return note.hidden ? null : note.textContent;
+    }, extra);
+    assert.equal(await alone({ alone: true }), 'Gerade hört kein Gerät zu.');
+    assert.equal(await alone({}), null);
     assert.deepEqual(await page.evaluate(() => window.ambiguous), [], 'every selector finds exactly one element');
     await page.evaluate(() => { window.mum.close(false); window.cam.close(false); });
   } finally { await browser.close(); server.close(); }

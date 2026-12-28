@@ -55,6 +55,7 @@ data:
 | `priority` | No | `[]` | Priority for simultaneous hits, e.g. `[baby, cat]` |
 | `targets` | No | `[]` | Connected local stations for video, audio and ringing |
 | `dark` | No | `false` | Dim the display except for status and controls |
+| `listener_warning` | No | `true` | Report when the live view on the last parent device breaks off |
 | `sensitivity` | No | 60 | 1–100, volume alert sensitivity if YAMNet fails |
 | `cry_prefilter` | No | `auto` | 1–100, higher values pass quieter sounds to YAMNet |
 | `cry_sensitivity` | No | `medium` | Cry detection with `low` (0.30), `medium` (0.20) or `high` (0.15) |
