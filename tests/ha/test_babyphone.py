@@ -1378,6 +1378,8 @@ async def test_music_validation(hass: HomeAssistant, hass_ws_client: Any) -> Non
         {"command": "volume"},
         {"command": "source"},
         {"command": "play", "volume": 20},
+        {"command": "filter"},
+        {"command": "play", "on": True},
     ):
         assert not await command(viewer, "music_command", **WATCH, **data)
     state = {
@@ -1390,6 +1392,15 @@ async def test_music_validation(hass: HomeAssistant, hass_ws_client: Any) -> Non
     assert [e["state"] for e in music_events(viewer, "music_state")] == [
         {**MUSIC_STATE, "title": ""}
     ]
+    # The parent device switches the noise filter of the sender.
+    assert await command(viewer, "music_command", **WATCH, command="filter", on=False)
+    await cam.drain()
+    sent = music_events(cam, "music_command")[-1]
+    assert (sent["command"], sent["on"]) == ("filter", False)
+    state = {**MUSIC_STATE, "filter": False}
+    assert await command(cam, "music_state", token="live", state=state)
+    await viewer.drain()
+    assert music_events(viewer, "music_state")[-1]["state"]["filter"] is False
     assert await command(cam, "stop", token="live")
 
 

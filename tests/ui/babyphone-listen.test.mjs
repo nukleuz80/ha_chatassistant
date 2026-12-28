@@ -28,7 +28,7 @@ before(async () => {
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await page.evaluate((text) => {
     const script = document.createElement('script');
-    script.textContent = `(() => { ${text}\n window.Filter = CaListeningFilter; })()`;
+    script.textContent = `(() => { ${text}\n window.Filter = CaListeningFilter; window.Monitor = CaBabyphone; })()`;
     document.head.append(script);
   }, source.slice(0, source.indexOf('class ChatAssistantCard extends')));
 });
@@ -76,4 +76,67 @@ test('noise gets quieter, and a stopped filter hands back the microphone', async
   assert.deepEqual(result.changes, [true, false, true, false]);
   assert.equal(result.live, 'live');
   assert.equal(result.state, 'closed');
+});
+
+test('a parent device switches the filter while the connection stays', async () => {
+  const result = await page.evaluate(async () => {
+    const until = async (check) => { while (!check()) await new Promise((resolve) => { setTimeout(resolve, 50); }); };
+    const ctx = new AudioContext();
+    const tone = ctx.createOscillator();
+    const room = ctx.createMediaStreamDestination();
+    tone.connect(room);
+    tone.start();
+    const mic = room.stream.getAudioTracks()[0];
+    const monitor = Object.create(window.Monitor.prototype);
+    const sender = { track: mic, replaceTrack: async (track) => { sender.track = track; } };
+    const states = [];
+    const session = {
+      token: 'live', stream: room.stream, saver: { changed: () => states.push(session.filterOn) },
+      panel: { querySelector: () => ({}) },
+    };
+    Object.assign(monitor, {
+      session, nightKey: 'night', night: { denoise: 'strong' }, trackLive() {},
+      peers: new Map([['mum', { getSenders: () => [sender] }]]),
+    });
+    const press = (on) => monitor.event({ action: 'music_command', token: 'live', command: 'filter', on });
+    monitor.filterSound(session);
+    await until(() => sender.track !== mic);
+    await press(false);
+    const off = [sender.track === mic, monitor.night.denoise, session.filter];
+    await press(false);
+    await press(true);
+    await until(() => sender.track !== mic);
+    const on = [session.filter.level, JSON.parse(localStorage.getItem('night')).denoise];
+    session.filter.close();
+    return { off, on, states, back: sender.track === mic, live: mic.readyState };
+  });
+  assert.deepEqual(result, { off: [true, 'off', null], on: ['strong', 'strong'], states: [false, true], back: true, live: 'live' });
+});
+
+test('the live view shows the switch only when the sender can filter', async () => {
+  const result = await page.evaluate(async () => {
+    const sent = [];
+    let ok = true;
+    const monitor = Object.create(window.Monitor.prototype);
+    const root = document.createElement('div');
+    root.innerHTML = '<label data-filter-row hidden><input data-filter type="checkbox"></label>';
+    const row = root.firstChild;
+    const box = row.firstChild;
+    const session = { token: 'live', source: 'cam', remote: { show() {} }, filterRow: row };
+    Object.assign(monitor, { session, trackLive() {}, error: () => sent.push('error'), send: async (action, data) => { sent.push(data); return ok; } });
+    monitor.bindFilter(session, root);
+    const state = (filter) => monitor.event({ action: 'music_state', token: 'live', source: 'cam', state: { filter } });
+    await state(undefined);
+    const old = row.hidden;
+    await state(true);
+    const shown = [row.hidden, box.checked];
+    box.checked = false;
+    await box.onchange();
+    ok = false;
+    box.checked = true;
+    await box.onchange();
+    return { old, shown, sent, checked: box.checked };
+  });
+  const data = { source: 'cam', token: 'live', command: 'filter' };
+  assert.deepEqual(result, { old: true, shown: [false, true], sent: [{ ...data, on: false }, { ...data, on: true }, 'error'], checked: false });
 });

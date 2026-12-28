@@ -33,7 +33,7 @@ Bild und Ton laufen direkt zwischen den Geräten. Nach Standby oder Neuladen ver
 
 ### Rauschen verringern
 
-Je lauter du dein Elterngerät stellst, desto mehr hörst du das Grundrauschen von Mikrofon und Raum. Das Gerät im Kinderzimmer senkt es deshalb ab, bevor es den Ton verschickt. Unter **Babyphone → Feineinstellungen → Rauschen am Elterngerät verringern** wählst du **Aus**, **Leicht** oder **Stark**. Ab Werk steht es auf **Leicht**, die Wahl gilt für dieses Gerät ab dem nächsten Start.
+Je lauter du dein Elterngerät stellst, desto mehr hörst du das Grundrauschen von Mikrofon und Raum. Das Gerät im Kinderzimmer senkt es deshalb ab, bevor es den Ton verschickt. Unter **Babyphone → Feineinstellungen → Rauschen am Elterngerät verringern** wählst du **Aus**, **Leicht** oder **Stark**. Ab Werk steht es auf **Leicht**, die Wahl gilt für dieses Gerät ab dem nächsten Start. Während du zuhörst, schaltest du den **Rauschfilter** in der Live-Ansicht sofort an oder aus. Das gilt für alle, die gerade zuhören, und bleibt gespeichert.
 
 - **Die Erkennung bleibt gleich.** Sie hört weiter den unveränderten Mikrofonton.
 - **Ganz still wird es nie.** Leise Geräusche bleiben hörbar, bei **Stark** werden sehr leise wie Atmen leiser. Gleichmäßige Geräusche wie ein Lüfter werden ebenfalls leiser, auch leises Rauschen aus der Einschlafmusik.

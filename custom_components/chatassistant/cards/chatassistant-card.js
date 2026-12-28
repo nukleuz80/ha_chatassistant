@@ -12091,6 +12091,7 @@ class CaBabyScreensaver {
       volume_min: settings.volumeMin, volume_max: settings.volumeMax, error: this.message.slice(0, 200),
       minutes: settings.minutes, sources: this.sources(), skip: !!music.skips, scene: settings.scene,
       ...(settings.imageId && { own_scene: true }),
+      ...(this.session.filterOn !== undefined && { filter: this.session.filterOn }),
     };
     this.sound.value = state.sound;
     this.motif.value = settings.scene;
@@ -13924,7 +13925,11 @@ class CaBabyphone {
   // Parents hear the filtered sound as soon as it flows, and the microphone
   // itself when it stops. The connections stay.
   filterSound(s) {
-    if (this.night.denoise === 'off' || !CaListeningFilter.supported()) return;
+    if (!CaListeningFilter.supported()) return;
+    // Parent devices show a switch once this is known.
+    s.filterOn = this.night.denoise !== 'off';
+    if (!s.filterOn) return;
+    s.filterLevel = this.night.denoise;
     let filtered;
     const filter = s.filter = new CaListeningFilter(this.night.denoise, () => {
       if (this.session !== s) return;
@@ -13934,6 +13939,35 @@ class CaBabyphone {
       s.panel.querySelector('[data-mic]').textContent = this.microphoneStatus(s);
     });
     void filter.start(s.stream.getAudioTracks()[0]);
+  }
+
+  // A listening parent device compares with and without, or wants every detail.
+  switchFilter(s, on) {
+    if (s.filterOn === undefined || s.filterOn === on) return;
+    this.night.denoise = on ? s.filterLevel ?? 'light' : 'off';
+    this.saveNight();
+    if (on) this.filterSound(s);
+    else {
+      s.filterOn = false;
+      s.filter?.close();
+      s.filter = null;
+    }
+    s.panel.querySelector('[data-mic]').textContent = this.microphoneStatus(s);
+    s.saver?.changed();
+  }
+
+  bindFilter(s, d) {
+    const { source, token } = s;
+    s.filterRow = d.querySelector('[data-filter-row]');
+    const filter = d.querySelector('[data-filter]');
+    filter.onchange = async () => {
+      try {
+        if (!await this.send('music_command', { source, token, command: 'filter', on: filter.checked })) throw Error();
+      } catch {
+        filter.checked = !filter.checked;
+        this.error();
+      }
+    };
   }
 
   cameraStatus(running, reason) {
@@ -14590,6 +14624,7 @@ class CaBabyphone {
       ${caBabyRemoteHtml()}
       <div class="baby-body">
         <label><input data-picture type="checkbox" role="switch">${caT('Bild einschalten')}</label>
+        <label data-filter-row hidden><input data-filter type="checkbox" role="switch">${caT('Rauschfilter')}</label>
         <label data-awake-row hidden><input data-awake type="checkbox" role="switch">${caT('Bildschirm anlassen')}</label>
         <label data-push hidden>${caT('Alarm per Mobile-App für diesen Sender')}<select></select></label>
         <div class="baby-push-hint" data-push-hint hidden>
@@ -14598,6 +14633,7 @@ class CaBabyphone {
         </div>
       </div>`);
     s.remote = new CaBabyRemote(d, data => this.send('music_command', { source, token, ...data }));
+    this.bindFilter(s, d);
     s.room = new CaBabyRoom(d, data => this.send('lamp', { source, token, ...data }));
     s.zoom = new CaBabyZoom(d, () => { if (this.session === s) void this.play(s); });
     this.bindTalk(s, d);
@@ -15154,7 +15190,9 @@ class CaBabyphone {
     }
     if (e.action === 'music_stopped') return session.saver?.music.stopped?.(e.success);
     if (e.action === 'room' && !session.source) return this.showRoom(session, e.room);
-    if (e.action === 'music_command' && !session.source) return session.saver?.control(e);
+    if (e.action === 'music_command' && !session.source) {
+      return e.command === 'filter' ? this.switchFilter(session, e.on) : session.saver?.control(e);
+    }
     if (e.action === 'viewers' && !session.source) {
       void session.saver?.report();
       session.panel.querySelector('[data-alone]').hidden = !e.alone;
@@ -15221,7 +15259,12 @@ class CaBabyphone {
         return;
       }
       if (e.action === 'battery') return this.showBattery(session, e.battery);
-      if (e.action === 'music_state') return session.remote.show(e.state);
+      if (e.action === 'music_state') {
+        // Hidden while the sender cannot filter or runs an older version.
+        session.filterRow.hidden = typeof e.state.filter !== 'boolean';
+        session.filterRow.querySelector('input').checked = !!e.state.filter;
+        return session.remote.show(e.state);
+      }
       if (e.action === 'room') return session.room.show(e.room);
       if (e.action === 'offline') {
         session.offline = true;

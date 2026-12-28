@@ -33,7 +33,7 @@ Audio and video go directly between the devices. The parent device tries to reco
 
 ### Reduce noise
 
-The louder you set your parent device, the more you hear the background noise of the microphone and the room. The nursery device therefore lowers it before sending the sound. Under **Baby monitor → Fine-tuning → Reduce noise on the parent device** you choose **Off**, **Light** or **Strong**. The default is **Light**. The choice applies to this device from the next start.
+The louder you set your parent device, the more you hear the background noise of the microphone and the room. The nursery device therefore lowers it before sending the sound. Under **Baby monitor → Fine-tuning → Reduce noise on the parent device** you choose **Off**, **Light** or **Strong**. The default is **Light**. The choice applies to this device from the next start. While you listen, you turn the **noise filter** on or off instantly in the live view. This applies to everyone who is listening and is saved.
 
 - **Detection stays the same.** It keeps listening to the unchanged microphone sound.
 - **It never goes silent.** Quiet sounds stay audible, **Strong** makes very quiet ones such as breathing quieter. Steady sounds such as a fan also get quieter, including soft noise from the sleep music.
