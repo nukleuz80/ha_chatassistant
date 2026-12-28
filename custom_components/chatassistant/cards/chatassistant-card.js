@@ -13608,7 +13608,7 @@ class CaBabyphone {
   async openMedia(session, resumed) {
     const blocked = err => ['NotAllowedError', 'SecurityError'].includes(err?.name);
     const granted = (await this.permissions()).every(state => state === 'granted');
-    let error, denied;
+    let error, denied, hung = false;
     // The first attempt is longer while the browser may still ask.
     for (const limit of [granted ? 15000 : resumed ? 60000 : 35000, 15000]) {
       if (error) {
@@ -13620,11 +13620,12 @@ class CaBabyphone {
         error = denied;
         break;
       }
-      const attempt = session.attempt = {};
+      const attempt = session.attempt = { hung };
       try {
         return await new Promise((resolve, reject) => {
           const timer = setTimeout(() => {
             session.attempt = null;
+            hung = true;
             reject(Object.assign(Error('timeout'), { name: 'TimeoutError' }));
           }, limit);
           this.capture(session).then(stream => {
@@ -13670,7 +13671,9 @@ class CaBabyphone {
     // Chrome ignores an "ideal" deviceId. Each device falls back on its own,
     // and the last try always takes the defaults: better those than no monitor.
     const pin = id => id && { deviceId: { exact: id } };
-    const tries = new Map([[microphone, camera], [microphone, ''], ['', camera], ['', '']].map(pair => [pair.join('\n'), pair]));
+    // A chosen camera that hung is not asked again: the browser picks one.
+    const chosen = attempt?.hung ? '' : camera;
+    const tries = new Map([[microphone, chosen], [microphone, ''], ['', chosen], ['', '']].map(pair => [pair.join('\n'), pair]));
     let stream, error;
     for (const [mic, cam] of tries.values()) {
       if (over()) throw error ?? Error('stopped');
