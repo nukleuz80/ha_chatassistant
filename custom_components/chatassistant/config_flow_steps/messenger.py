@@ -190,7 +190,7 @@ class MessengerOptionsMixin(_OptionsBase):
                     await _cf.WahaClient(self.hass, url, key).request(
                         "POST", f"/api/sessions/{DEFAULT_WAHA_SESSION}/logout"
                     )
-                except MessengerError:
+                except (MessengerError, TimeoutError):
                     errors["base"] = "waha_cannot_connect"
                 else:
                     return self._save({**changes, CONF_MSG_WHATSAPP_ENABLED: False})

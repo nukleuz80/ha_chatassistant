@@ -30598,11 +30598,13 @@ class ChatAssistantMessenger extends HTMLElement {
     for (const m of modules) {
       const name = caEscape(m.name || m.key);
       if (m.status === 'starting') lines.push(caT('{0} verbindet …', name));
+      else if (m.status === 'unauthorized' && m.error === 'passkey_required') lines.push(caT('{0}: Zum Koppeln verlangt WhatsApp zusätzlich einen Passkey. Bitte die Kopplung im WAHA-Dashboard abschließen.', name));
+      else if (m.status === 'unauthorized' && m.error === 'passkey_confirmation') lines.push(caT('{0}: Bitte im WAHA-Dashboard prüfen, ob der Code mit dem am Handy übereinstimmt, und die Kopplung dort bestätigen.', name));
       else if (m.status === 'unauthorized' && m.error === 'not_registered') lines.push(caT('{0}: Die Nummer ist noch nicht registriert – bitte in den ChatAssistant-Optionen registrieren oder koppeln.', name));
       else if (m.status === 'unauthorized') lines.push(caT('{0}: bitte in den ChatAssistant-Optionen anmelden.', name));
       else if (m.status === 'pairing') {
         const qr = this._qr[m.key];
-        lines.push(`<div class="pair"><strong>${caT('{0} koppeln', name)}</strong><br>${caEscape(CA_MESSENGER_PAIR_HINT[m.key] || caT('Am Handy: {0} → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen, dann diesen Code scannen.', m.name || m.key))}${qr ? `<img class="qr" alt="${caT('QR-Code')}" src="${caEscape(qr)}">` : `<br>${caT('QR-Code wird geladen …')}`}</div>`);
+        lines.push(`<div class="pair"><strong>${caT('{0} koppeln', name)}</strong><br>${caEscape(CA_MESSENGER_PAIR_HINT[m.key] || caT('Am Handy: {0} → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen, dann diesen Code scannen.', m.name || m.key))}${qr ? `<img class="qr" alt="${caT('QR-Code')}" src="${caEscape(qr)}">` : this._qrFailed?.has(m.key) ? `<br>${caT('Der QR-Code konnte nicht geladen werden.')}<br><button type="button" class="pair-retry" data-retry-qr="${caEscape(m.key)}">${caT('Erneut versuchen')}</button>` : `<br>${caT('QR-Code wird geladen …')}`}</div>`);
       }
       else if (m.status === 'error' && m.error === 'qr_expired') {
         // The code ran out before the account was ever linked: only a new session helps
@@ -30669,7 +30671,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .new-group { min-width: 48px; min-height: 48px; }
         .status { padding: 0 12px; font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); }
         .status div { padding: 4px 0; }
-        .pair-restart { min-height: 48px; margin-top: 8px; padding: 0 16px; border: 0; border-radius: var(--ca-r-md);
+        .pair-restart, .pair-retry { min-height: 48px; margin-top: 8px; padding: 0 16px; border: 0; border-radius: var(--ca-r-md);
           background: var(--ca-primary-fill); color: var(--text-primary-color, #fff); font: inherit; cursor: pointer; }
         .pair-restart:disabled { opacity: .6; cursor: default; }
         .pair { margin: 6px 0; padding: 12px; border-radius: var(--ca-r-md); background: rgba(127,127,127,.1); color: var(--primary-text-color); font-size: var(--ca-fs-sm); text-align: center; }
@@ -31269,6 +31271,12 @@ class ChatAssistantMessenger extends HTMLElement {
     root.querySelector('.status').addEventListener('click', (ev) => {
       const button = ev.target.closest('[data-restart-pairing]');
       if (button && !button.disabled) this._restartPairing(button.dataset.restartPairing);
+      const retry = ev.target.closest('[data-retry-qr]');
+      if (retry) {
+        this._qrFailed?.delete(retry.dataset.retryQr);
+        this.shadowRoot.querySelector('.status').innerHTML = this._statusHtml();
+        this._fetchQr();
+      }
     });
     root.querySelector('.new-chat').addEventListener('click', () => this._newChat());
     root.querySelector('.new-group').addEventListener('click', () => this._newGroup());
@@ -31663,9 +31671,15 @@ class ChatAssistantMessenger extends HTMLElement {
           const res = await this._hass.callWS({ type: 'chatassistant/messenger/qr', module: m.key });
           if (request !== (this._qrRequest || 0)) return;
           const mod = this._modules.find((x) => x.key === m.key);
-          if (mod?.status === 'pairing' && res && res.qr && caSafeImageSrc(res.qr)) this._qr[m.key] = res.qr;
+          if (mod?.status === 'pairing' && res && res.qr && caSafeImageSrc(res.qr)) {
+            this._qr[m.key] = res.qr;
+            this._qrFailed?.delete(m.key);
+          }
         } catch (err) {
-          /* next try in 15 s */
+          // An old code no longer works: show the failure, next try in 15 s
+          if (request !== (this._qrRequest || 0)) return;
+          delete this._qr[m.key];
+          (this._qrFailed ||= new Set()).add(m.key);
         }
       }
     } finally {
@@ -35626,6 +35640,10 @@ function caEnTexts() {
     '{0} koppeln': 'Link {0}',
     'Am Handy: {0} → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen, dann diesen Code scannen.': 'On the phone: {0} → Settings → Linked devices → Link a device, then scan this code.',
     'QR-Code wird geladen …': 'Loading QR code …',
+    'Der QR-Code konnte nicht geladen werden.': 'The QR code could not be loaded.',
+    'Erneut versuchen': 'Try again',
+    '{0}: Zum Koppeln verlangt WhatsApp zusätzlich einen Passkey. Bitte die Kopplung im WAHA-Dashboard abschließen.': '{0}: WhatsApp also asks for a passkey to link. Please finish linking in the WAHA dashboard.',
+    '{0}: Bitte im WAHA-Dashboard prüfen, ob der Code mit dem am Handy übereinstimmt, und die Kopplung dort bestätigen.': '{0}: Please check in the WAHA dashboard that the code matches the one on your phone, and confirm linking there.',
     '{0}: Verbindung fehlgeschlagen ({1}).': '{0}: connection failed ({1}).',
     '{0}: Der QR-Code ist abgelaufen.': '{0}: the QR code has expired.',
     'Neuen QR-Code anzeigen': 'Show a new QR code',

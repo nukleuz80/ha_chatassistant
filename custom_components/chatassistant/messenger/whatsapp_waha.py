@@ -93,6 +93,13 @@ _STATUS_MAP = {
     "STARTING": STATUS_STARTING,
     "STOPPED": STATUS_STOPPED,
     "FAILED": STATUS_ERROR,
+    # WhatsApp asks for more than the QR code: finished in the WAHA dashboard
+    "PASSKEY_REQUIRED": STATUS_UNAUTHORIZED,
+    "PASSKEY_CONFIRMATION_REQUIRED": STATUS_UNAUTHORIZED,
+}
+_PASSKEY_ERRORS = {
+    "PASSKEY_REQUIRED": "passkey_required",
+    "PASSKEY_CONFIRMATION_REQUIRED": "passkey_confirmation",
 }
 _MEDIA_LABELS = {
     "photo": "📷",
@@ -303,9 +310,16 @@ class WahaClient:
 
 async def async_test_connection(hass: HomeAssistant, url: str, api_key: str) -> None:
     """Raise MessengerError if the gateway cannot be used."""
-    await WahaClient(hass, url, api_key).request(
-        "GET", "/api/sessions", params={"all": "true"}, timeout=10
-    )
+    try:
+        sessions = await WahaClient(hass, url, api_key).request(
+            "GET", "/api/sessions", params={"all": "true"}, timeout=10
+        )
+    except (TimeoutError, ValueError) as err:
+        # ValueError: an answer that claims JSON but cannot be decoded
+        raise MessengerError(f"WAHA not reachable: {type(err).__name__}") from err
+    if not isinstance(sessions, list):
+        # Any other web page answering 200 is not the gateway
+        raise MessengerError("No WAHA gateway at this address")
 
 
 class WahaWhatsAppModule(MessengerModule):
@@ -418,7 +432,7 @@ class WahaWhatsAppModule(MessengerModule):
         elif status != STATUS_ERROR:
             # Only a code that was still shown right before FAILED ran out
             self._qr_shown = False
-        error = None
+        error = _PASSKEY_ERRORS.get(str(waha_status or ""))
         if status == STATUS_ERROR:
             expired = self._qr_shown or self.error == QR_EXPIRED
             error = QR_EXPIRED if expired and not (self._paired or reason) else "failed"
