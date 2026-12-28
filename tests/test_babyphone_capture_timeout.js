@@ -9,21 +9,25 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname,
   '../custom_components/chatassistant/cards/chatassistant-card.js'), 'utf8');
-const code = source.slice(source.indexOf('function caCameraStatusHtml'), source.indexOf('function caCameraTalkHtml')) +
+const code = source.slice(source.indexOf('function caPlaybackSession'), source.indexOf('async function caMonitorDescription')) +
+  source.slice(source.indexOf('function caCameraStatusHtml'), source.indexOf('function caCameraTalkHtml')) +
   source.slice(source.indexOf('class CaNoiseDetector'), source.indexOf('class ChatAssistantCard extends'));
 
 const flush = async () => { for (let i = 0; i < 20; i++) await new Promise(setImmediate); };
 
-function fixture({ permission = 'granted', captures }) {
+// Only the browser is replaced: `media` answers getUserMedia, `query` the permission request.
+function fixture({ permission = 'granted', query = async () => ({ state: permission }), media }) {
+  let now = 0;
   const timers = [];
+  const requests = [];
   const ctx = {
     clearInterval, CA_VERSION: 'test', window: new EventTarget(), crypto: globalThis.crypto,
     caT: String, console: { info() {}, warn() {} },
-    setTimeout(fn, ms) { const t = { fn, ms }; timers.push(t); return t; },
+    setTimeout(fn, ms, ...args) { const t = { fn: () => fn(...args), at: now + ms }; timers.push(t); return t; },
     clearTimeout(t) { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
     navigator: {
-      permissions: { query: async () => ({ state: permission }) },
-      mediaDevices: { getUserMedia: () => new Promise(() => {}) },
+      permissions: { query },
+      mediaDevices: { getUserMedia: constraints => { requests.push({ now, constraints }); return media[requests.length - 1](); } },
     },
     AudioContext: class { constructor() { this.state = 'running'; } close() {} },
   };
@@ -36,87 +40,184 @@ function fixture({ permission = 'granted', captures }) {
     return { querySelector: key => (fields[key] ??= {}), classList: { toggle() {} }, close() {} };
   };
   const commands = [];
-  monitor.send = async (action, data) => { commands.push([action, data]); return true; };
-  let tries = 0;
-  monitor.capture = () => captures[tries++]();
-  // Fire the oldest timer with this delay.
-  const fire = async ms => {
+  monitor.send = async (action, data) => { commands.push([action, data, now]); return true; };
+  // Let time pass, firing the timers in order.
+  const advance = async ms => {
+    const end = now + ms;
     await flush();
-    const t = timers.find(timer => timer.ms === ms);
-    assert.ok(t, `no timer of ${ms} ms (have ${timers.map(x => x.ms)})`);
-    timers.splice(timers.indexOf(t), 1);
-    t.fn();
-    await flush();
+    for (;;) {
+      const next = timers.filter(t => t.at <= end).sort((x, y) => x.at - y.at)[0];
+      if (!next) break;
+      timers.splice(timers.indexOf(next), 1);
+      now = next.at;
+      next.fn();
+      await flush();
+    }
+    now = end;
   };
-  return { monitor, panels, fields, commands, fire, timers, tries: () => tries };
+  const open = resumed => {
+    const session = monitor.session = { token: 't', panel: monitor.panel('') };
+    const result = { session };
+    result.promise = monitor.openMedia(session, resumed);
+    result.promise.then(value => { result.stream = value; }, error => { result.error = error; });
+    return result;
+  };
+  return { monitor, panels, fields, commands, advance, open, requests, times: () => requests.map(item => item.now) };
 }
 
+const later = () => {
+  const result = {};
+  result.promise = new Promise((resolve, reject) => Object.assign(result, { resolve, reject }));
+  return result;
+};
+const failure = name => Object.assign(Error(name), { name });
+const options = { duration: 1, cooldown: 5, sensitivity: 60 };
 const hang = () => new Promise(() => {});
 const track = () => ({ stopped: false, stop() { this.stopped = true; } });
 const stream = (...tracks) => ({ getTracks: () => tracks });
 
 test('a hanging camera gets a second try and a late answer is switched off', async () => {
-  let late;
-  const first = new Promise(resolve => { late = resolve; });
+  const first = later();
   const good = stream(track());
-  const f = fixture({ captures: [() => first, async () => good] });
-  const session = { token: 't', panel: f.monitor.panel('') };
-  f.monitor.session = session;
-  const opened = f.monitor.openMedia(session);
-  await f.fire(15000);
+  const f = fixture({ media: [() => first.promise, async () => good] });
+  const opened = f.open();
+  await f.advance(15000);
   assert.equal(f.fields['[data-state]'].textContent, 'Kamera antwortet nicht. Neuer Versuch …');
-  await f.fire(2000);
-  assert.equal(await opened, good);
-  assert.equal(f.tries(), 2);
+  await f.advance(2000);
+  assert.equal(opened.stream, good);
+  assert.deepEqual(f.times(), [0, 17000]);
   const old = track();
-  late(stream(old));
+  first.resolve(stream(old));
   await flush();
   assert.equal(old.stopped, true);
+  assert.equal(good.getTracks()[0].stopped, false);
 });
 
-test('the browser may still ask: a longer limit while permission is open', async () => {
-  const f = fixture({ permission: 'prompt', captures: [hang, hang] });
-  const session = { token: 't', panel: f.monitor.panel('') };
-  f.monitor.session = session;
-  const opened = f.monitor.openMedia(session);
-  opened.catch(() => {}); // checked below
+for (const permission of ['prompt', 'unsupported']) {
+  test(`a new sender explains itself before Home Assistant gives up after 60 s (${permission})`, { timeout: 10000 }, async () => {
+    const query = permission === 'prompt' ? undefined : async () => { throw TypeError(); };
+    const f = fixture({ permission, query, media: [hang, hang] });
+    const started = f.monitor.start(options);
+    await f.advance(34000);
+    assert.equal(f.requests.length, 1, 'enough time to answer the browser');
+    await f.advance(20000);
+    await started;
+    assert.deepEqual(f.times(), [0, 37000]);
+    const [action, data, at] = f.commands.at(-1);
+    assert.equal(action, 'stop');
+    assert.equal(data.failed, true);
+    assert.ok(at < 60000 - 5000, `stopped after ${at} ms`);
+    assert.match(f.panels.at(-1), /Kamera oder Mikrofon antwortet nicht/);
+  });
+}
+
+test('a start by Home Assistant has the short time, a returning sender the longer one', { timeout: 10000 }, async () => {
+  for (const [token, second] of [['remote', 37000], ['own', 62000]]) {
+    const f = fixture({ permission: 'prompt', media: [hang, hang] });
+    f.monitor.resumeToken = 'own';
+    const started = f.monitor.start({ ...options, token });
+    await f.advance(90000);
+    await started;
+    assert.deepEqual(f.times(), [0, second]);
+    assert.ok(f.commands.at(-1)[2] < 120000 - 30000);
+  }
+});
+
+test('a stop or a new start during the permission request asks for no camera', async () => {
+  const answers = [];
+  const f = fixture({
+    query: () => { const answer = later(); answers.push(answer); return answer.promise; },
+    media: [async () => stream(track())],
+  });
+  const old = f.open();
   await flush();
-  assert.deepEqual(f.timers.map(t => t.ms), [60000]);
-  await f.fire(60000);
-  await f.fire(2000);
-  await f.fire(60000);
-  await assert.rejects(opened, { name: 'TimeoutError' });
+  const current = f.open();
+  await flush();
+  for (const answer of answers) answer.resolve({ state: 'granted' });
+  await flush();
+  assert.match(old.error.message, /stopped/);
+  assert.ok(current.stream);
+  assert.equal(f.requests.length, 1);
+
+  const g = fixture({ query: () => answers[0].promise, media: [] });
+  const stopped = g.open();
+  g.monitor.session = null;
+  await flush();
+  assert.match(stopped.error.message, /stopped/);
+  assert.equal(g.requests.length, 0);
+});
+
+test('a permission request that never ends does not hold up the camera', async () => {
+  const good = stream(track());
+  const f = fixture({ query: hang, media: [async () => good] });
+  const opened = f.open();
+  await f.advance(1000);
+  assert.equal(opened.stream, good);
+  assert.deepEqual(f.times(), [1000]);
+  // The quick start asks the same question first
+  const blocked = f.monitor.blocked();
+  await f.advance(1000);
+  assert.equal(await blocked, false);
+});
+
+test('a late constraint error does not open the camera again', async () => {
+  const first = later();
+  const good = stream(track());
+  const f = fixture({ media: [() => first.promise, async () => good] });
+  const opened = f.open();
+  await f.advance(17000);
+  first.reject(failure('OverconstrainedError'));
+  await flush();
+  assert.equal(opened.stream, good);
+  assert.equal(f.requests.length, 2);
+});
+
+test('a constraint error in time still falls back to the defaults', async () => {
+  const good = stream(track());
+  const f = fixture({ media: [() => Promise.reject(failure('OverconstrainedError')), async () => good] });
+  const opened = f.open();
+  await flush();
+  assert.equal(opened.stream, good);
+  assert.equal(f.requests[1].constraints.audio, true);
+});
+
+test('a refusal during the pause is respected', async () => {
+  const first = later();
+  const denied = failure('NotAllowedError');
+  const f = fixture({ media: [() => first.promise, hang] });
+  const opened = f.open();
+  await f.advance(16000);
+  first.reject(denied);
+  await f.advance(2000);
+  assert.equal(opened.error, denied);
+  assert.equal(opened.session.captureError, denied);
+  assert.equal(f.requests.length, 1);
 });
 
 test('a blocked camera is not tried again', async () => {
-  const denied = Object.assign(Error('denied'), { name: 'NotAllowedError' });
-  const f = fixture({ captures: [() => Promise.reject(denied)] });
-  const session = { token: 't', panel: f.monitor.panel('') };
-  f.monitor.session = session;
-  await assert.rejects(f.monitor.openMedia(session), denied);
-  assert.equal(f.tries(), 1);
-  assert.equal(session.captureError, denied);
+  const denied = failure('NotAllowedError');
+  const f = fixture({ media: [() => Promise.reject(denied)] });
+  const opened = f.open();
+  await f.advance(5000);
+  assert.equal(opened.error, denied);
+  assert.equal(opened.session.captureError, denied);
+  assert.equal(f.requests.length, 1);
 });
 
 test('stopping during the pause ends the start without another try', async () => {
-  const f = fixture({ captures: [hang, hang] });
-  const session = { token: 't', panel: f.monitor.panel('') };
-  f.monitor.session = session;
-  const opened = f.monitor.openMedia(session);
-  opened.catch(() => {}); // checked below
-  await f.fire(15000);
+  const f = fixture({ media: [hang, hang] });
+  const opened = f.open();
+  await f.advance(15000);
   f.monitor.session = null;
-  await f.fire(2000);
-  await assert.rejects(opened, /stopped/);
-  assert.equal(f.tries(), 1);
+  await f.advance(2000);
+  assert.match(opened.error.message, /stopped/);
+  assert.equal(f.requests.length, 1);
 });
 
 test('a camera that never answers ends the start: receivers are warned, the sender explains', async () => {
-  const f = fixture({ captures: [hang, hang] });
-  const started = f.monitor.start({ duration: 1, cooldown: 5, sensitivity: 60 });
-  await f.fire(15000);
-  await f.fire(2000);
-  await f.fire(15000);
+  const f = fixture({ media: [hang, hang] });
+  const started = f.monitor.start(options);
+  await f.advance(32000);
   await started;
   assert.equal(f.monitor.session, null);
   assert.deepEqual(f.commands.map(([action]) => action), ['start', 'stop']);
@@ -126,16 +227,15 @@ test('a camera that never answers ends the start: receivers are warned, the send
 });
 
 test('a blocked camera at start says so', async () => {
-  const denied = Object.assign(Error('denied'), { name: 'NotAllowedError' });
-  const f = fixture({ captures: [() => Promise.reject(denied)] });
-  await f.monitor.start({ duration: 1, cooldown: 5, sensitivity: 60 });
+  const f = fixture({ media: [() => Promise.reject(failure('NotAllowedError'))] });
+  await f.monitor.start(options);
   assert.deepEqual(f.commands.map(([action]) => action), ['start', 'stop']);
   assert.match(f.panels.at(-1), /Kamera oder Mikrofon ist gesperrt\. Bitte im Browser erlauben\./);
 });
 
 test('other failures keep the general note', async () => {
-  const f = fixture({ captures: [] });
+  const f = fixture({ media: [] });
   f.monitor.send = async () => false;
-  await f.monitor.start({ duration: 1, cooldown: 5, sensitivity: 60 });
+  await f.monitor.start(options);
   assert.match(f.panels.at(-1), /Babyphone nicht verfügbar/);
 });
