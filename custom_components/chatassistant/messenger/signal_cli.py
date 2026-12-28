@@ -333,7 +333,7 @@ def _history_files(folder: Path) -> list[str]:
     )
 
 
-def _identity(value: Any) -> dict[str, str]:
+def _identity(value: object) -> dict[str, str]:
     """The account fields of an index entry or history file."""
     if not isinstance(value, dict):
         return {}
@@ -843,7 +843,10 @@ class SignalModule(MessengerModule):
                 account for account, aci in accounts.items()
                 if account not in self._link_known and aci not in self._link_known
             ]
-            if not new:
+            if len(new) > 1:
+                # Nothing tells which of them the phone just linked: ask
+                self._choose_account = True
+            if len(new) != 1:
                 return None
             # The phone scanned the code: keep this account from now on,
             # unless the link was ended or replaced meanwhile
@@ -1725,6 +1728,7 @@ class SignalModule(MessengerModule):
             "POST", "/v2/send", json_body=body, timeout=120, send=True
         )
         ts = self._sent_stamp(result, chat_id, late=True)
+        late = self._stopping
         # Signal took the message: its history entry must survive a caller
         # that is cancelled meanwhile, e.g. the family bridge on unload.
         task = self.hass.async_create_task(
@@ -1735,9 +1739,9 @@ class SignalModule(MessengerModule):
         self._settling.add(task)
         task.add_done_callback(self._settling.discard)
         sent = await asyncio.shield(task)
-        if self._stopping:
-            # Kept in this account's history, but no event: the card may
-            # show another account by now
+        if late:
+            # Answered after the stop: kept in this account's history, but
+            # not reported, the card may show another account by now
             raise MessengerSendUnconfirmedError("Signal was stopped")
         return sent
 

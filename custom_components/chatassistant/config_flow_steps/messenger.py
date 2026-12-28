@@ -451,6 +451,12 @@ class MessengerOptionsMixin(_OptionsBase):
                     elif number:
                         # A chosen account ends a link that was not finished
                         return self._save({**changes, CONF_SIGNAL_LINK_KNOWN: None})
+                    elif url != str(
+                        self.config_entry.options.get(CONF_SIGNAL_URL) or ""
+                    ).rstrip("/"):
+                        # Accounts of another app are not new because of an
+                        # old link: a changed address ends it
+                        return self._save({**changes, CONF_SIGNAL_LINK_KNOWN: None})
                     else:
                         return self._save(changes)
 

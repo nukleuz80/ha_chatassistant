@@ -413,7 +413,12 @@ async def test_signal_client_http_and_run_loop() -> None:
     mod.hass.async_create_background_task = lambda coro, name=None: asyncio.create_task(coro)
     # The index names the last used history; its file is the mock store
     mod._index_store = MagicMock(
-        async_load=AsyncMock(return_value={"entries": [], "current": "history"})
+        async_load=AsyncMock(
+            return_value={
+                "entries": [{"key": signal_cli.SIGNAL_HISTORY_STORE_KEY}],
+                "current": signal_cli.SIGNAL_HISTORY_STORE_KEY,
+            }
+        )
     )
     with (
         patch.object(mod, "_run", AsyncMock()),

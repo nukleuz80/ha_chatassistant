@@ -549,3 +549,41 @@ async def test_link_during_setup_keeps_receiving(hass: HomeAssistant) -> None:
         assert mod._task is not None and not mod._task.done()
         assert await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
+
+
+async def test_two_new_accounts_during_a_link_ask_for_a_choice(
+    hass: HomeAssistant,
+) -> None:
+    """Nothing tells which one the phone linked: store neither."""
+    mod = _module(hass, known=[])
+    mod._client.account_identities = AsyncMock(
+        return_value={NUM_A: ACI_A, NUM_B: None}
+    )
+    assert await mod._find_account() is None
+    assert mod._choose_account and mod._number == ""
+    mod._hub.signal_linked.assert_not_called()
+
+
+async def test_another_app_address_ends_a_link(hass: HomeAssistant) -> None:
+    """Accounts of another Signal app are not new just because of an old link."""
+    entry = _entry(hass, **{c.CONF_SIGNAL_NUMBER: "", c.CONF_SIGNAL_LINK_KNOWN: [NUM_A]})
+    with (
+        patch.object(hass.config_entries, "async_reload", AsyncMock(return_value=True)),
+        patch(TEST_SIGNAL, AsyncMock(return_value=[NUM_A, NUM_B])),
+    ):
+        same = await _signal_step(hass, entry, signal_action="keep")
+        assert same["type"] is FlowResultType.CREATE_ENTRY
+        # Still waiting for the phone at the same app
+        assert entry.options[c.CONF_SIGNAL_LINK_KNOWN] == [NUM_A]
+        step = await _open_step(hass, entry.entry_id, "signal")
+        other = await hass.config_entries.options.async_configure(
+            step["flow_id"],
+            {
+                c.CONF_MSG_SIGNAL_ENABLED: True,
+                c.CONF_SIGNAL_URL: "http://other.invalid:8080",
+                "signal_action": "keep",
+            },
+        )
+    assert other["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[c.CONF_SIGNAL_URL] == "http://other.invalid:8080"
+    assert entry.options[c.CONF_SIGNAL_LINK_KNOWN] is None

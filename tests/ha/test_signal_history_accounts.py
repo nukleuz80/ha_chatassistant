@@ -368,8 +368,10 @@ async def test_receive_loop_ends_for_another_account(
     assert _entries(hass_storage) == [{"key": KEY, "number": NUM_A, "aci": ACI_A}]
 
 
-async def test_late_send_answer_after_a_switch(hass: HomeAssistant) -> None:
-    """A send answered after the swap is unclear and lands in no history."""
+async def _late_send(
+    hass: HomeAssistant, hass_storage: dict[str, Any], *, reopened: bool
+) -> tuple[signal_cli.SignalModule, signal_cli.SignalModule]:
+    """Send on A, swap to B, then let Signal confirm the send."""
     mod = await _connect(hass, {NUM_A: ACI_A})
     mod.account = NUM_A
     mod.status = signal_cli.STATUS_CONNECTED
@@ -383,11 +385,44 @@ async def test_late_send_answer_after_a_switch(hass: HomeAssistant) -> None:
         send = asyncio.create_task(mod.async_send_text("n:15550000009", "hello"))
         await asyncio.sleep(0)
         new = await _bind(mod, {NUM_B: ACI_B})
+        if reopened:
+            # A newer instance of account A has opened its file meanwhile
+            again = _module(hass)
+            assert mod._history_key is not None
+            await again._async_open_history(mod._history_key)
+        hub = mod._hub
+        assert isinstance(hub, MagicMock)
+        hub.emit.reset_mock()
         gate.set()
         with pytest.raises(MessengerSendUnconfirmedError):
             await send
+    # No event: the card shows account B by now
+    assert not any(
+        call.args[0].get("chat_id") == "n:15550000009"
+        for call in hub.emit.call_args_list
+    )
     assert new._chats == {}
-    assert "n:15550000009" not in mod._chats
+    return mod, new
+
+
+async def test_late_send_answer_after_a_switch(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """A send confirmed after the swap is kept in the history of its account."""
+    mod, _new = await _late_send(hass, hass_storage, reopened=False)
+    assert mod._history_key is not None
+    chats = _stored(hass_storage, mod._history_key)["chats"]
+    assert [m["text"] for m in chats["n:15550000009"]["messages"]] == ["hello"]
+
+
+async def test_late_send_does_not_overwrite_a_newer_instance(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Once a newer instance opened the file, the old one writes nothing."""
+    mod, _new = await _late_send(hass, hass_storage, reopened=True)
+    assert mod._history_key is not None
+    stored = hass_storage.get(mod._history_key, {}).get("data", {})
+    assert "n:15550000009" not in stored.get("chats", {})
 
 
 async def test_send_keeps_the_account_it_started_with(hass: HomeAssistant) -> None:
@@ -707,3 +742,15 @@ async def test_phone_account_is_bound_after_a_swap(
     swapped = await _bind(mod, {ACI_B: ACI_B, NUM_B: None})
     assert swapped is not mod and swapped.account_ids == ("", NUM_B)
     await swapped.async_stop()
+
+
+async def test_index_never_opens_a_file_it_does_not_list(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """A "current" pointer without an entry is dropped, not opened."""
+    _put(hass_storage, KEY, {"chats": CHAT_A})
+    _put(hass_storage, INDEX, {"entries": [], "current": KEY})
+    mod = await _start(hass)
+    assert "current" not in mod._index
+    assert mod._history_key is None and mod._chats == {}
+    await mod.async_stop()
