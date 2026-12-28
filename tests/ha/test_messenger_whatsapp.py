@@ -362,6 +362,8 @@ async def test_waha_client_session_run_and_presence_loop() -> None:
     # _run + _listen: working WS (TEXT + CLOSED) -> ClientError -> MessengerError(non-key) -> MessengerError(API key) break
     mod._stopping = False
     mod._subscribe_presence = False
+    # Status read after the handshake
+    mod._client.request = AsyncMock(return_value={"status": "WORKING"})
     ws_conn = _FakeWahaWS(
         [
             MagicMock(type=aiohttp.WSMsgType.TEXT, data=json.dumps({"event": "session.status", "payload": {"status": "WORKING"}})),
@@ -772,7 +774,6 @@ async def test_waha_socket_error_reconnects_until_stopped() -> None:
         "status",
         "status",
         "message",
-        "status",
     ]
     assert hub.emit.call_args_list[1].args[0]["status"] == "starting"
 

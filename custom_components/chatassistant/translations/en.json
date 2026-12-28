@@ -2062,6 +2062,12 @@
     "messenger_module_unavailable": {
       "message": "This messenger module is not enabled."
     },
+    "messenger_pairing_restart_failed": {
+      "message": "The gateway could not start a new pairing. Check the WhatsApp gateway and try again."
+    },
+    "messenger_pairing_not_expired": {
+      "message": "No expired QR code to renew for this messenger."
+    },
     "messenger_group_unsupported": {
       "message": "Group management is not supported for this chat or messenger."
     },

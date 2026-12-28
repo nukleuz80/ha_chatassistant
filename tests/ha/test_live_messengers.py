@@ -491,7 +491,7 @@ async def test_signal_message_edit(hass: HomeAssistant) -> None:
         with pytest.raises(MessageEditNotAllowed):
             await module.async_edit_message(chat_id, str(now_ms), "Text")
         gateway.assert_not_awaited()
-        gateway.return_value = {"timestamp": now_ms + 1000}
+        gateway.return_value = [{"timestamp": str(now_ms + 1000)}]
         await module.async_edit_message(chat_id, str(sent_ms), "Erste Fassung")
         assert gateway.await_args.kwargs["json_body"]["edit_timestamp"] == sent_ms
         assert original["edit_count"] == 1
@@ -559,7 +559,7 @@ async def test_signal_edits_reply_when_quoted_source_is_missing(
             module._client,
             "request",
             AsyncMock(
-                return_value={"timestamp": stamp + 1000},
+                return_value=[{"timestamp": str(stamp + 1000)}],
             ),
         ) as gateway,
         patch("custom_components.chatassistant.messenger.base.time", return_value=NOW),
@@ -2132,7 +2132,7 @@ def _signal_app(log: list[Any], sockets: list[web.WebSocketResponse]) -> web.App
     async def send(request: web.Request) -> web.Response:
         body = await request.json()
         log.append(("send", body))
-        return web.json_response({"timestamp": str(NOW * 1000 + 30)})
+        return web.json_response([{"timestamp": str(NOW * 1000 + 30)}], status=201)
 
     async def receive(request: web.Request) -> web.WebSocketResponse:
         sock = web.WebSocketResponse()
@@ -2521,7 +2521,7 @@ async def test_messenger_forward_copy(
     with (
         patch.object(
             signal._client, "request",
-            AsyncMock(return_value={"timestamp": NOW * 1000 + 1}),
+            AsyncMock(return_value=[{"timestamp": str(NOW * 1000 + 1)}]),
         ) as sent,
         patch.object(matrix._client, "request", AsyncMock(return_value=event)),
         patch.object(
@@ -2547,7 +2547,9 @@ async def test_messenger_forward_copy(
             ]
         else:
             download.assert_not_awaited()
-        sent.assert_awaited_once_with("POST", "/v2/send", json_body=body, timeout=120)
+        sent.assert_awaited_once_with(
+            "POST", "/v2/send", json_body=body, timeout=120, send=True
+        )
         [copy] = await signal.async_get_messages(target_chat, 1, None)
         assert not copy.get("forwarded")
     await signal.async_stop()

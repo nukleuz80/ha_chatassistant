@@ -44,6 +44,7 @@ from .messenger import MessengerHub
 from .messenger.base import (
     DISAPPEARING_TIMER_SECONDS,
     MEDIA_KINDS,
+    QR_EXPIRED,
     REACTION_EMOJIS,
     SEARCH_ALL_KINDS,
     STATUS_CONNECTED,
@@ -68,6 +69,7 @@ from .messenger.base import (
     classify_message_kind,
     contact_card,
     deletion_id,
+    error_summary,
     group_event_dict,
     is_emoji,
     media_kind_for_mime,
@@ -2325,6 +2327,39 @@ async def ws_qr(
 
 @ws_decorators.websocket_command(
     {
+        vol.Required("type"): "chatassistant/messenger/restart_pairing",
+        vol.Required("module"): str,
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_messenger_errors
+async def ws_restart_pairing(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Start pairing again after the QR code ran out (never automatically)."""
+    module = _hub(hass).get(msg["module"])
+    if module.error != QR_EXPIRED:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="messenger_pairing_not_expired",
+        )
+    try:
+        await asyncio.wait_for(module.async_restart_pairing(), 20)
+    except MessengerError as err:
+        # The gateway's answer may hold addresses: log only its kind
+        _LOGGER.warning(
+            "Restarting the %s pairing failed: %s", msg["module"], error_summary(err)
+        )
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="messenger_pairing_restart_failed",
+        ) from err
+    connection.send_result(msg["id"])
+
+
+@ws_decorators.websocket_command(
+    {
         vol.Required("type"): "chatassistant/messenger/contacts",
         vol.Required("module"): str,
     }
@@ -2774,6 +2809,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_media,
         ws_mark_read,
         ws_qr,
+        ws_restart_pairing,
         ws_new_chat,
         ws_contacts,
         ws_subscribe,
