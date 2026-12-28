@@ -17,16 +17,23 @@ from custom_components.chatassistant.const import (
 from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
+    STATUS_ERROR,
     STATUS_STARTING,
 )
 from custom_components.chatassistant.messenger.discord import DiscordModule
 from custom_components.chatassistant.messenger.matrix import MatrixModule
-from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
+from custom_components.chatassistant.messenger.signal_cli import SignalModule
+from custom_components.chatassistant.messenger.whatsapp_waha import (
+    QR_EXPIRED,
+    WahaWhatsAppModule,
+)
 from custom_components.chatassistant.privacy import PRIVACY_KEY_STORE, UrlCipher
 from homeassistant.core import HomeAssistant, is_callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
+from homeassistant.util.file import WriteError
 
+SIGNAL = "custom_components.chatassistant.messenger.signal_cli"
 PHONE_A = "15550000001@c.us"
 PHONE_B = "15550000002@c.us"
 
@@ -71,6 +78,52 @@ async def test_card_gets_marks_that_survive_a_restart(
     assert again.describe(module)["account"] == other["account"]
 
 
+async def test_signal_reports_its_account_and_a_change(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """ACI and number keep their positions, also without a new status."""
+    await _setup(hass)
+    hub: MessengerHub = hass.data[DOMAIN]["messenger_hub"]
+    module = hub.modules["signal"] = SignalModule(hass, hub, "http://127.0.0.1:8080", "")
+    card = Card(await hass_ws_client(), "card")
+    assert (await card.cmd("chatassistant/messenger/subscribe"))["success"]
+    rounds: list[dict[str, str | None]] = [
+        {"+15550000001": None},
+        {"+15550000001": "aci-a"},
+        {"+15550000001": "aci-a"},
+        {"+15550000002": "aci-b"},
+    ]
+
+    async def identities() -> dict[str, str | None]:
+        account = rounds.pop(0)
+        module._stopping = not rounds
+        return account
+
+    # The gateway closes the connection each time: the status stays connected
+    socket = MagicMock()
+    socket.__aenter__ = AsyncMock(return_value=socket)
+    socket.__aexit__ = AsyncMock(return_value=False)
+    socket.__aiter__.return_value = []
+    with (
+        patch.object(module._client, "account_identities", identities),
+        patch.object(module, "_refresh_edit_capability", AsyncMock()),
+        patch.object(module, "_refresh_directory", AsyncMock()),
+        patch(f"{SIGNAL}.async_get_clientsession") as session,
+        patch(f"{SIGNAL}.asyncio.sleep", AsyncMock()),
+    ):
+        session.return_value.ws_connect.return_value = socket
+        await module._run()
+    await card.drain()
+    number_only, both, other = [event["account"] for event in card.events]
+    assert {event["status"] for event in card.events} == {STATUS_CONNECTED}
+    assert number_only == ["", both[1]] and all(both)
+    assert all(other) and not set(other) & set(both)
+    (listed,) = (await card.cmd("chatassistant/messenger/modules"))["result"]
+    assert listed["account"] == other
+    sent = json.dumps([card.events, listed])
+    assert "1555" not in sent and "aci-" not in sent
+
+
 async def test_marks_differ_between_messengers_and_installations(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
@@ -107,6 +160,20 @@ async def test_first_key_is_shared_by_all_instances(
     assert {c.decrypt(stored) for c in [*ciphers, after_restart]} == {"https://example.org"}
     assert len({c.fingerprint("a") for c in [*ciphers, after_restart]}) == 1
     assert PRIVACY_KEY_STORE in hass_storage
+
+
+async def test_no_marks_from_a_key_that_was_not_saved(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """After a restart they would look like another account."""
+    with patch.object(Store, "_async_write_data", side_effect=WriteError("full")):
+        unsaved = UrlCipher(hass)
+        await unsaved.async_load()
+    assert unsaved.ready and unsaved.fingerprint("a") == ""
+    saved, after_restart = UrlCipher(hass), UrlCipher(hass)
+    await saved.async_load()
+    await after_restart.async_load()
+    assert saved.fingerprint("a") == after_restart.fingerprint("a") != ""
 
 
 @pytest.mark.parametrize("error", [HomeAssistantError("x"), OSError("x")])
@@ -156,6 +223,48 @@ def test_whatsapp_reports_a_change_while_connected(
     module._note_account(me)
     assert module.account_ids == ids
     assert hub.emit.call_count == emitted
+
+
+@pytest.mark.parametrize("late", ["GET", "POST"])
+async def test_whatsapp_ignores_the_account_of_an_outdated_answer(late: str) -> None:
+    """A status that arrived during the request already named the account."""
+    module = _whatsapp(MagicMock(), MagicMock())
+    account_a = {"id": PHONE_A, "lid": "1@lid"}
+
+    async def request(method: str, _path: str) -> dict[str, Any]:
+        if method == late:
+            await module._handle_event({
+                "event": "session.status", "me": account_a,
+                "payload": {"status": "WORKING"},
+            })
+            return {"status": "WORKING", "me": {"id": PHONE_B, "lid": "2@lid"}}
+        if module.account_ids:
+            return {"status": "WORKING"}
+        return {"status": "STOPPED"}
+
+    with patch.object(module._client, "request", request):
+        await module._ensure_session()
+    assert module.account_ids == (PHONE_A, "1@lid")
+    assert module._own_jids == {PHONE_A, "1@lid"}
+    assert module.status == STATUS_CONNECTED
+
+
+async def test_whatsapp_ignores_the_account_of_an_outdated_restart_answer() -> None:
+    """The same for the answer to the button for a new code."""
+    module = _whatsapp(MagicMock(), MagicMock())
+    module.status, module.error = STATUS_ERROR, QR_EXPIRED
+
+    async def request(_method: str, _path: str) -> dict[str, Any]:
+        await module._handle_event({
+            "event": "session.status", "me": {"id": PHONE_A},
+            "payload": {"status": "WORKING"},
+        })
+        return {"status": "WORKING", "me": {"id": PHONE_B}}
+
+    with patch.object(module._client, "request", request):
+        await module.async_restart_pairing()
+    assert module.account_ids == (PHONE_A, "")
+    assert module.status == STATUS_CONNECTED
 
 
 def test_matrix_and_discord_know_their_account() -> None:

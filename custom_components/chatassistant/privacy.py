@@ -198,8 +198,12 @@ class UrlCipher:
                 pass
         key = Fernet.generate_key()
         self._fernet = Fernet(key)
-        self._key = key
-        await self._store.async_save({"key": key.decode("ascii")})
+        data = {"key": key.decode("ascii")}
+        await self._store.async_save(data)
+        # The store only logs a failed write. Marks of a key that is gone after a
+        # restart would look like other values, so there are none without it.
+        if await self._store.async_load() == data:
+            self._key = key
 
     @property
     def ready(self) -> bool:

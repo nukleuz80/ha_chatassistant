@@ -544,6 +544,16 @@ class SignalModule(MessengerModule):
             self._by_number[number] = aci
         return number
 
+    def _note_account(self, number: str) -> None:
+        """Keep the ACI and the number, each in its own position."""
+        ids = (self._by_number.get(number, ""), number)
+        if ids == self.account_ids:
+            return
+        self.account_ids = ids
+        if self.status == STATUS_CONNECTED:
+            # The status itself may stay the same
+            self._hub.emit({"type": "status", **self.as_dict()})
+
     async def _run(self) -> None:
         backoff = 2
         session = async_get_clientsession(self.hass)
@@ -560,6 +570,7 @@ class SignalModule(MessengerModule):
                         await asyncio.sleep(5)
                     continue
                 self.account = account
+                self._note_account(account)
                 self._qr = None
                 await self._refresh_edit_capability()
                 await self._refresh_directory()

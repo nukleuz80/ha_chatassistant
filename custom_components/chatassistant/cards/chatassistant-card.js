@@ -27509,14 +27509,16 @@ class ChatAssistantMessenger extends HTMLElement {
     if (this._open) await this._loadMessages(true);
   }
 
-  // Another account: the open chat must not send through it. A lost connection
-  // keeps the account, and older backends do not report one.
+  // Another account: the open chat must not send through it. Each position holds
+  // one kind of ID, the most reliable first. The first one known on both sides
+  // decides; without any, the account is not known to be another one. A lost
+  // connection keeps the account, and older backends do not report one.
   _checkAccount({ key, account }) {
     if (!Array.isArray(account)) return;
-    const known = this._accounts[key] || account;
+    const known = this._accounts[key] || [];
     const index = account.findIndex((mark, i) => mark && known[i]);
-    const same = index >= 0 && account[index] === known[index];
-    this._accounts[key] = same ? account.map((mark, i) => mark || known[i]) : account;
+    const same = index < 0 || account[index] === known[index];
+    this._accounts[key] = same ? account.map((mark, i) => mark || known[i] || '') : account;
     if (same) return;
     this._accountSwitches += 1;
     this._chats = this._chats.filter((chat) => chat.module !== key);
