@@ -53,6 +53,7 @@ from .doorbell import migrate_legacy_doorbell
 from .family_alerts import FamilyAlerts
 from .messenger import MessengerHub
 from .messenger.bridge import FamilyBridge
+from .once_text import OnceTexts
 from .runtime_data import ChatAssistantConfigEntry, ChatAssistantRuntimeData
 from .scheduled import ScheduledMessages
 from .services import async_setup_services
@@ -95,6 +96,7 @@ def _ensure_data(hass: HomeAssistant) -> None:
         return
     manager = SessionManager(hass)
     hub = MessengerHub(hass)
+    OnceTexts(hass, hub)
     hass.data[DOMAIN] = {
         "session_manager": manager,
         "stt_bridge": STTBridge(hass),
@@ -243,6 +245,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         await manager.async_setup_presence()
         await manager.async_setup_user_mutes()
         await hass.data[DOMAIN]["scheduled"].async_start()
+        if hub.once_texts is not None:
+            await hub.once_texts.async_start()
     except (HomeAssistantError, OSError, ValueError) as err:
         await _async_cleanup_entry_runtime(hass, entry)
         raise ConfigEntryNotReady(
@@ -342,6 +346,8 @@ async def _async_cleanup_entry_runtime(
         runtime.translator.async_stop()
         runtime.translator = None
     runtime.scheduled.async_stop()
+    if runtime.messenger_hub.once_texts is not None:
+        runtime.messenger_hub.once_texts.async_stop()
     await runtime.messenger_hub.async_stop()
     await runtime.session_manager.async_unload()
     await async_sync_panel(hass, False, "")

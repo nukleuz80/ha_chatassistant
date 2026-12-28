@@ -90,6 +90,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 * `chatassistant.bridges` – Family groups with members and approvals
 * `chatassistant.translations` – Live translation cache
 * `chatassistant.scheduled` – Scheduled messenger messages (persists across restarts)
+* `chatassistant.once_texts` – One-time texts still to be deleted (message IDs only, no text)
 * `chatassistant.phonebook` – Cached FRITZ!Box phone book
 * `chatassistant.ringtones` – Metadata & owners of uploaded custom ringtones
 * `chatassistant.telegram_session`, `chatassistant.signal_history`, `chatassistant.matrix_session`, `chatassistant.discord_session` – Messenger sessions and local Signal history

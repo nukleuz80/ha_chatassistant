@@ -31488,10 +31488,15 @@ class ChatAssistantMessenger extends HTMLElement {
       || this._hass?.user?.is_admin === false) return false;
     const mod = this._modules.find(({ key }) => key === chat.module);
     if (mod?.status !== 'connected') return false;
-    if (kind === 'once-text') return this._viewOnceOffered() && this._supports('media_send');
+    if (kind === 'once-text') return this._onceTextAsPhoto() || !!mod.capabilities?.includes('delete_for_all');
     if (kind === 'poll') return mod.capabilities?.includes('polls') || CA_MSG_POLL_MODULES.includes(mod.key);
     const capability = { contact: 'contact_send', sticker: 'sticker_send', gif: 'media_send' }[kind];
     return !!mod.capabilities?.includes(capability);
+  }
+
+  /** Otherwise the text is deleted for everyone after a while. */
+  _onceTextAsPhoto() {
+    return this._viewOnceOffered() && this._supports('media_send');
   }
 
   _canSendLocation() {
@@ -31504,7 +31509,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _hasAttachmentMenu() {
-    return this._supports('media_send') || this._canSendLocation() || this._viewOnceOffered() || ['contact', 'poll', 'sticker', 'gif'].some((kind) => this._richAttachmentSupported(kind));
+    return this._supports('media_send') || this._canSendLocation() || this._viewOnceOffered() || ['once-text', 'contact', 'poll', 'sticker', 'gif'].some((kind) => this._richAttachmentSupported(kind));
   }
 
   _openAttachPop(last = false) {
@@ -31603,7 +31608,10 @@ class ChatAssistantMessenger extends HTMLElement {
       'once-text': `
         <label>${caT('Text')}<textarea name="text" rows="4" maxlength="${CA_ONCE_TEXT_MAX}" required autofocus
           autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></label>
-        <p class="rich-hint">${caT('Der Text wird als Bild gesendet, das der Empfänger nur einmal öffnen kann. Abfotografieren lässt sich nicht verhindern.')}</p>`,
+        ${this._onceTextAsPhoto()
+          ? `<p class="rich-hint">${caT('Der Text wird als Bild gesendet, das der Empfänger nur einmal öffnen kann. Abfotografieren lässt sich nicht verhindern.')}</p>`
+          : `<label>${caT('Für alle löschen nach')}<select name="minutes">${[1, 5, 15, 60].map((n) => `<option value="${n}"${n === 5 ? ' selected' : ''}>${n === 1 ? caT('1 Minute') : caT('{0} Minuten', n)}</option>`).join('')}</select></label>
+        <p class="rich-hint">${caT('In diesem Chat gibt es kein einmaliges Ansehen. Der Text geht als normale Nachricht raus und wird nach dieser Zeit für alle gelöscht. Bis dahin kann ihn der Empfänger kopieren, und er kann in Mitteilungen stehen.')}</p>`}`,
       animation: `<label>${caT('Datei auswählen')} (${accept})<input name="file" type="file" accept="${accept}" required autofocus></label>`,
     };
     dialog.innerHTML = `
@@ -31732,7 +31740,18 @@ class ChatAssistantMessenger extends HTMLElement {
         return;
       }
       fields = { question, options, multiple_answers: values.has('multiple_answers') };
+    } else if (kind === 'once-text' && form.elements.minutes) {
+      command = 'send_once_text';
+      fields = { text: values.get('text').trim(), minutes: Number(values.get('minutes')) };
+      if (!fields.text) {
+        reportError(caT('Gib einen Text ein.'));
+        return;
+      }
     } else if (kind === 'once-text') {
+      if (!this._onceTextAsPhoto()) {
+        reportError(caT('Dieser Anhang wird in diesem Chat nicht unterstützt.'));
+        return;
+      }
       try {
         photo = values.get('text').trim() ? await caTextPhoto(values.get('text')) : undefined;
       } catch (err) {
@@ -37825,6 +37844,10 @@ function caEnTexts() {
     'Einmal-Text senden': 'Send one-time text',
     'Der Text wird als Bild gesendet, das der Empfänger nur einmal öffnen kann. Abfotografieren lässt sich nicht verhindern.': 'The text is sent as a picture that the recipient can open only once. It can still be photographed.',
     'Aus dem Text lässt sich hier kein Bild erstellen.': 'This browser cannot turn the text into a picture.',
+    'Für alle löschen nach': 'Delete for everyone after',
+    '1 Minute': '1 minute',
+    '{0} Minuten': '{0} minutes',
+    'In diesem Chat gibt es kein einmaliges Ansehen. Der Text geht als normale Nachricht raus und wird nach dieser Zeit für alle gelöscht. Bis dahin kann ihn der Empfänger kopieren, und er kann in Mitteilungen stehen.': 'This chat has no view-once function. The text is sent as a normal message and deleted for everyone after this time. Until then the recipient can copy it, and it may appear in notifications.',
     'Der Text hat zu viele Zeilen.': 'The text has too many lines.',
     'Gib einen Text ein.': 'Enter a text.',
     'Ablaufzeit einstellen': 'Set message timer',

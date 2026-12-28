@@ -163,7 +163,9 @@ Die Karte zeigt an, wie viele Nachrichten gelöscht oder weitergeleitet wurden. 
 
 **Einmal ansehen.** Tippe auf das Plus und wähle **Einmal ansehen**. Hast du schon ein Foto ausgewählt, tippe vor dem Senden auf **Einmal ansehen** neben dem Dateinamen. Empfangene Einmal-Fotos öffnest du am Handy, die Karte zeigt nur einen Hinweis.
 
-**Einmal-Text.** Für Passwörter und andere kurze Geheimnisse: Tippe auf das Plus, wähle **Einmal-Text** und gib bis zu 500 Zeichen ein. Die Karte sendet den Text als Bild zum einmaligen Ansehen, weil Signal und Telegram das nur für Fotos und Videos anbieten. ChatAssistant speichert den Text nicht. Der Empfänger kann ihn aber abfotografieren. Den Eintrag gibt es dort, wo auch **Einmal ansehen** angeboten wird.
+**Einmal-Text.** Für Passwörter und andere kurze Geheimnisse: Tippe auf das Plus, wähle **Einmal-Text** und gib bis zu 500 Zeichen ein. Die Karte sendet den Text als Bild zum einmaligen Ansehen, weil Signal und Telegram das nur für Fotos und Videos anbieten. ChatAssistant speichert den Text nicht. Der Empfänger kann ihn aber abfotografieren.
+
+In WhatsApp, Matrix, Discord und Telegram-Gruppen gibt es kein einmaliges Ansehen. Dort geht der Text als normale Nachricht raus und ChatAssistant löscht ihn nach 1, 5, 15 oder 60 Minuten für alle, auch nach einem Neustart von Home Assistant. Bis dahin kann der Empfänger ihn kopieren und er kann in Mitteilungen stehen. Archiv und Familiengruppe lassen ihn aus. Klappt das Löschen nicht, meldet Home Assistant das.
 
 **Status und Stories.** Der Kreis-Knopf über der Chatliste zeigt die Status der letzten 24 Stunden, ohne eine Lesebestätigung zu senden. Über **Neuer Status** veröffentlichst du ein Foto, bei WhatsApp auch reinen Text. Deine Kontakte beim gewählten Dienst können ihn sehen. Eigene Status löschst du über den Papierkorb. Kanäle, denen du in der App folgst, stehen in der Chatliste unter **Kanäle**.
 

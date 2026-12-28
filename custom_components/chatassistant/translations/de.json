@@ -308,6 +308,7 @@
     "note_from_call": "Aus dem Gespräch: „{quote}“",
     "scheduled_unclear": "Unklar, ob eine geplante {module}-Nachricht angekommen ist. Bitte erst im Chat nachsehen, bevor du sie aus den geplanten Nachrichten noch einmal sendest.",
     "scheduled_failed": "Eine geplante {module}-Nachricht konnte nicht gesendet werden. Den Grund zeigen die geplanten Nachrichten im Chat.",
+    "once_text_failed": "Ein Einmal-Text in {module} ließ sich nicht löschen. Bitte lösche ihn dort selbst.",
     "dashboard_overview": "Übersicht",
     "automation_note": "Von ChatAssistant vorbereitet. Bedingungen und Aktionen im Home-Assistant-Automation-Editor ergänzen.",
     "log_voice": "🎤 Sprachnachricht",
@@ -2133,6 +2134,12 @@
     },
     "messenger_disappearing_invalid": {
       "message": "Bitte eine unterstützte Ablaufzeit wählen (Aus, 24 Std., 7 Tage, 90 Tage)."
+    },
+    "messenger_once_text_backtick": {
+      "message": "Einmal-Texte mit dem Zeichen ` gehen bei diesem Messenger nicht."
+    },
+    "messenger_once_text_unconfirmed": {
+      "message": "Der Text wurde gesendet, aber die Bestätigung fehlt. Bitte sieh im Chat nach und lösche ihn notfalls selbst."
     },
     "messenger_view_once_unsupported": {
       "message": "Einmal-Ansicht für Medien wird für diesen Messenger nicht unterstützt."

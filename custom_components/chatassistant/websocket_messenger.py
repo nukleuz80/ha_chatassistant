@@ -685,6 +685,36 @@ async def ws_send(
 
 @ws_decorators.websocket_command(
     {
+        vol.Required("type"): "chatassistant/messenger/send_once_text",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("text"): vol.All(str, vol.Strip, vol.Length(min=1, max=500)),
+        vol.Required("minutes"): vol.All(int, vol.Range(min=1, max=60)),
+        vol.Optional("reply_to"): vol.All(vol.Coerce(str), vol.Length(min=1, max=200)),
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_messenger_errors
+async def ws_send_once_text(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send a text that is deleted for everyone after a few minutes."""
+    hub = _hub(hass)
+    module, chat_id = msg["module"], msg["chat_id"]
+    if hub.once_texts is None:
+        raise messenger_action_error("messenger_delete_unavailable")
+    sent = await hub.once_texts.async_send(
+        module, chat_id, msg["text"], msg["minutes"], msg.get("reply_to")
+    )
+    if sent.get("id") is not None:
+        hub.emit({"type": "sent", "module": module, "message": sent})
+        sent = hub.visible_message({"module": module, "chat_id": chat_id, **sent})
+    connection.send_result(msg["id"], {"message": sent})
+
+
+@ws_decorators.websocket_command(
+    {
         vol.Required("type"): "chatassistant/messenger/participants",
         vol.Required("module"): str,
         vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
@@ -2825,6 +2855,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_typing,
         ws_schedule,
         ws_scheduled,
+        ws_send_once_text,
         ws_schedule_update,
         ws_archive_stats,
         ws_archive_chats,

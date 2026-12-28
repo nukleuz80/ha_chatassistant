@@ -6000,6 +6000,28 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
       { type: 'image/png', name: 'text.png', width: 1080, height: 540, dark: true, once: true });
     assert.equal(await page.evaluate((value) => JSON.stringify({ ...localStorage, ...sessionStorage }).includes(value), secret), false);
 
+    // Without view once: a normal message that is deleted for everyone later
+    const abilities = await messenger.evaluate((el) => {
+      const module = el._modules.find(({ key }) => key === 'telegram');
+      const before = module.capabilities;
+      module.capabilities = ['delete_for_all'];
+      return before;
+    });
+    await page.locator(inMessenger('.attach')).click();
+    await page.locator(inMessenger('[data-loc="once-text"]')).click();
+    const minutes = `${textDialog} [name="minutes"]`;
+    assert.deepEqual(await page.$eval(minutes, (el) => [el.value, ...[...el.options].map((o) => o.textContent)]),
+      ['5', '1 Minute', '5 Minuten', '15 Minuten', '60 Minuten']);
+    await page.type(`${textDialog} textarea`, secret);
+    await page.select(minutes, '15');
+    await snap('einmal-text-loeschen');
+    await page.click(`${textDialog} [type="submit"]`);
+    await page.waitForFunction(() => window.uiMock.parityCommands.length);
+    assert.deepEqual(await commands(), [{ type: 'chatassistant/messenger/send_once_text', module: 'telegram',
+      chat_id: 'demo-chat', text: secret, minutes: 15 }]);
+    await page.waitForFunction((el) => !el.open && !el.childElementCount, {}, await page.$(textDialog));
+    await messenger.evaluate((el, before) => { el._modules.find(({ key }) => key === 'telegram').capabilities = before; }, abilities);
+
     // Straight from the paperclip menu
     const pick = async (name) => {
       await page.locator(inMessenger('.attach')).click();

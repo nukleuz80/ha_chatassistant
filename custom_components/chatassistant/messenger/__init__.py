@@ -18,6 +18,8 @@ from homeassistant.helpers.translation import async_get_translations
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
 
+    from ..once_text import OnceTexts
+
 from ..archive import MessageArchive, message_timestamp
 from ..const import (
     CHILD_SEND_LIMITS,
@@ -119,6 +121,7 @@ class MessengerHub:
         self.modules: dict[str, MessengerModule] = {}
         self.stats = MessageStats(hass)
         self.archive = MessageArchive(hass)
+        self.once_texts: OnceTexts | None = None
         self.read_markers = ReadMarkers(hass)
         self.unread = UnreadCounter(self)
         self.child_unread = ChildUnread(self)

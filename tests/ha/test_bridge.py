@@ -245,6 +245,19 @@ async def test_disappearing_and_view_once_not_mirrored(hass: HomeAssistant) -> N
     assert mods["whatsapp"].texts == [] and mods["whatsapp"].media == []
 
 
+async def test_once_text_not_mirrored(hass: HomeAssistant) -> None:
+    """A copy in another messenger would never be deleted."""
+    fb, mods = await _setup(hass)
+    await _bridge(fb)
+    mods["telegram"].capabilities = frozenset({"delete_for_all"})
+    await fb.hub.once_texts.async_send("telegram", "-100", "geheim", 5)
+    mid = fb.hub.once_texts._items[0]["message_id"]
+    _incoming(hass, "telegram", "-100", mid, "geheim", out=True)
+    _incoming(hass, "telegram", "-100", "78", "normal", out=True)
+    await _settle(hass)
+    assert [text for _, text in mods["whatsapp"].texts] == ["normal"]
+
+
 async def test_media_and_fallback_label(hass: HomeAssistant) -> None:
     hass.config.language = "de"
     fb, mods = await _setup(hass)
