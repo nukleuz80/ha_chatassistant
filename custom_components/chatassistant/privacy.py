@@ -1,6 +1,7 @@
 """Privacy helpers: URL masking, log redaction and at-rest URL encryption."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import ipaddress
@@ -14,9 +15,11 @@ import idna
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
+from homeassistant.util.hass_dict import HassKey
 
 PRIVACY_KEY_STORE = "chatassistant.privacy_key"
 PRIVACY_KEY_VERSION = 1
+_KEY_LOCK: HassKey[asyncio.Lock] = HassKey(f"{PRIVACY_KEY_STORE}_lock")
 ENC_PREFIX = "enc:v1:"
 
 _TAILNET = ipaddress.ip_network("100.64.0.0/10")
@@ -177,6 +180,11 @@ class UrlCipher:
 
     async def async_load(self) -> None:
         """Load or generate the local encryption key."""
+        # Without a key, a second instance has to wait for the first one's
+        async with self._hass.data.setdefault(_KEY_LOCK, asyncio.Lock()):
+            await self._async_load()
+
+    async def _async_load(self) -> None:
         if self._fernet is not None:
             return
         data = await self._store.async_load()

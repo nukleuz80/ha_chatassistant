@@ -1,14 +1,19 @@
 """Another account in a messenger: the card has to notice, without seeing its IDs."""
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from test_live_privacy_v3 import _setup
 from test_live_transcripts import DOMAIN, Card
 
+from custom_components.chatassistant.const import (
+    CONF_MSG_WHATSAPP_ENABLED,
+    CONF_WAHA_URL,
+)
 from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
@@ -17,8 +22,10 @@ from custom_components.chatassistant.messenger.base import (
 from custom_components.chatassistant.messenger.discord import DiscordModule
 from custom_components.chatassistant.messenger.matrix import MatrixModule
 from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
-from custom_components.chatassistant.privacy import UrlCipher
-from homeassistant.core import HomeAssistant
+from custom_components.chatassistant.privacy import PRIVACY_KEY_STORE, UrlCipher
+from homeassistant.core import HomeAssistant, is_callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.storage import Store
 
 PHONE_A = "15550000001@c.us"
 PHONE_B = "15550000002@c.us"
@@ -78,6 +85,54 @@ async def test_marks_differ_between_messengers_and_installations(
     foreign = UrlCipher(hass)
     await foreign.async_load()
     assert foreign.fingerprint("a") != mark
+
+
+async def test_first_key_is_shared_by_all_instances(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Loaded at once on a new installation, all use the key that is stored."""
+    load = Store.async_load
+
+    async def slow_load(self: Store[Any]) -> Any:
+        data = await load(self)
+        await asyncio.sleep(0)
+        return data
+
+    ciphers = [UrlCipher(hass) for _ in range(3)]
+    with patch.object(Store, "async_load", slow_load):
+        await asyncio.gather(*(cipher.async_load() for cipher in ciphers))
+    stored = ciphers[0].encrypt("https://example.org")
+    after_restart = UrlCipher(hass)
+    await after_restart.async_load()
+    assert {c.decrypt(stored) for c in [*ciphers, after_restart]} == {"https://example.org"}
+    assert len({c.fingerprint("a") for c in [*ciphers, after_restart]}) == 1
+    assert PRIVACY_KEY_STORE in hass_storage
+
+
+@pytest.mark.parametrize("error", [HomeAssistantError("x"), OSError("x")])
+async def test_messengers_start_without_the_key(
+    hass: HomeAssistant, error: Exception
+) -> None:
+    """A storage error costs only the notice of another account."""
+    hub = MessengerHub(hass)
+    with (
+        patch.object(UrlCipher, "async_load", side_effect=error),
+        patch.object(WahaWhatsAppModule, "async_start", AsyncMock()) as start,
+        patch.object(WahaWhatsAppModule, "async_stop", AsyncMock()),
+    ):
+        await hub.async_start(
+            {CONF_MSG_WHATSAPP_ENABLED: True, CONF_WAHA_URL: "http://127.0.0.1:3000"}
+        )
+        await hass.async_block_till_done(wait_background_tasks=True)
+        start.assert_awaited_once()
+        hub.modules["whatsapp"].account_ids = (PHONE_A,)
+        assert "account" not in hub.describe(hub.modules["whatsapp"])
+        await hub.async_stop()
+
+
+def test_events_stay_in_the_event_loop() -> None:
+    """Modules emit through the dispatcher, which needs a callback."""
+    assert is_callback(MessengerHub.emit)
 
 
 @pytest.mark.parametrize(
