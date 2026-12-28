@@ -459,6 +459,7 @@ class TelegramUserModule(MessengerModule):
             self._on_phone_call, events.Raw(types=types.UpdatePhoneCall)
         )
         self._user_id = me.id
+        self.account_ids = (str(me.id),)
         try:
             config = await asyncio.wait_for(
                 self._client(functions.help.GetConfigRequest()), 10

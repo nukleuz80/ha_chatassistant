@@ -495,10 +495,11 @@
       },
       "reauth_signal": {
         "title": "Signal neu anmelden",
-        "description": "Die hinterlegte Signal-Nummer gibt es in der Signal-App nicht mehr, oder die App hat mehrere Konten. Wähle das Konto für ChatAssistant aus. ChatAssistant wechselt nie von selbst auf ein anderes. Prüfe sonst die Adresse oder verknüpfe das Gerät per QR-Code in der ChatAssistant-Karte.",
+        "description": "Das hinterlegte Signal-Konto gibt es in der Signal-App nicht mehr, oder die App hat mehrere Konten. Prüfe die Adresse und wähle das Konto für ChatAssistant aus. ChatAssistant wechselt nie von selbst auf ein anderes. Oder wähle „Erneut mit Handy koppeln“: Die ChatAssistant-Karte zeigt dann einen neuen QR-Code, und das Konto, das das Handy koppelt, wird verwendet.",
         "data": {
           "signal_url": "Adresse der Signal-App",
-          "signal_number": "Telefonnummer (+49…)"
+          "signal_number": "Telefonnummer (+49…)",
+          "signal_relink": "Erneut mit Handy koppeln (neuer QR-Code in der Karte)"
         }
       },
       "reauth_phone": {
@@ -543,7 +544,7 @@
       "waha_cannot_connect": "WAHA nicht erreichbar – läuft die App und stimmt die Adresse?",
       "signal_wrong_mode": "Die Signal-App muss im Modus json-rpc laufen.",
       "signal_cannot_connect": "Signal-App nicht erreichbar – läuft sie und stimmt die Adresse?",
-      "signal_choose_account": "Die Signal-App hat mehrere Konten. Wähle das Konto für ChatAssistant aus.",
+      "signal_choose_account": "Die Signal-App hat mehrere Konten oder nur eines ohne Telefonnummer. Wähle das Konto für ChatAssistant aus.",
       "signal_not_registered": "Diese Nummer ist in der Signal-App nicht registriert.",
       "phone_secret_short": "Das Secret muss mindestens 16 Zeichen lang sein.",
       "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht.",
@@ -1193,6 +1194,18 @@
           "pin": "Schützt die Nummer davor, dass jemand anderes sie neu registriert. Gut aufbewahren."
         }
       },
+      "signal_finish": {
+        "title": "Signal: Name und PIN",
+        "description": "**{number}** ist registriert. Etwas ließ sich nicht setzen – erneut versuchen oder das Feld leer lassen, um es zu überspringen.",
+        "data": {
+          "profile_name": "Profilname (für deine Kontakte sichtbar)",
+          "pin": "Signal-PIN (optional, 4–20 Zeichen)",
+          "back": "↩ Zurück"
+        },
+        "data_description": {
+          "pin": "Schützt die Nummer davor, dass andere sie neu registrieren. Ohne PIN kann jeder die Nummer übernehmen, der eine SMS für sie empfängt."
+        }
+      },
       "matrix": {
         "title": "Matrix-Modul",
         "description": "Dein Matrix-Konto (matrix.org oder eigener Homeserver). Räume von Bridges (Discord, Slack, IRC …) erscheinen als normale Chats.\n\nAnmeldung mit Benutzername und Passwort oder mit einem Zugangstoken (Element: Einstellungen → Hilfe & Info → Zugriffstoken), falls dein Server nur Single Sign-on erlaubt. Das Token liegt im privaten Speicher von Home Assistant, das Passwort wird nicht gespeichert.\n\n🔒 Ende-zu-Ende-verschlüsselte Räume können hier nicht gelesen oder beschrieben werden; sie sind mit einem Schloss markiert.",
@@ -1545,12 +1558,19 @@
       "signal_cannot_connect": "Signal-App nicht erreichbar – läuft sie, stimmt die Adresse?",
       "signal_wrong_mode": "Das Signal-Gateway muss im json-rpc-Modus laufen.",
       "signal_number_required": "Für die Registrierung wird eine Telefonnummer benötigt.",
-      "signal_choose_account": "Die Signal-App hat mehrere Konten. Wähle das Konto für ChatAssistant aus.",
+      "signal_choose_account": "Die Signal-App hat mehrere Konten oder nur eines ohne Telefonnummer. Wähle das Konto für ChatAssistant aus.",
       "signal_not_registered": "Diese Nummer ist in der Signal-App nicht registriert – „Neue Nummer registrieren“ oder „Mit Handy koppeln“ wählen.",
       "signal_captcha": "Captcha fehlt oder ist abgelaufen – bitte neu lösen und den signalcaptcha://-Link einfügen.",
       "signal_rate_limit": "Zu viele Versuche – Signal sperrt kurz. Bitte später erneut.",
       "signal_invalid_code": "Der Code ist falsch oder abgelaufen.",
       "signal_pin_required": "Die Nummer ist mit einer Signal-PIN geschützt – bitte eingeben.",
+      "signal_pin_wrong": "Die Signal-PIN ist falsch. Signal erlaubt nur wenige Versuche, dann ist die Nummer für Tage gesperrt.",
+      "signal_pin_reset": "Die Nummer ist mit einer Signal-PIN gesperrt, aber Signal hat die PIN-Sicherung nicht mehr. Neu registrieren geht erst, wenn die Sperre abgelaufen ist.",
+      "signal_sms_unavailable": "Signal kann an diese Nummer keine SMS schicken. Eine Minute warten, dann „Neue Nummer registrieren (Code per Anruf)“ wählen.",
+      "signal_voice_needs_sms": "Ein Anruf geht erst, nachdem eine SMS angefordert wurde. Erst die SMS anfordern, eine Minute warten, dann den Anruf wählen.",
+      "signal_profile_failed": "Der Profilname ließ sich nicht setzen. Erneut versuchen oder das Feld leer lassen.",
+      "signal_pin_not_set": "Die Signal-PIN ließ sich nicht setzen, die Nummer ist also noch nicht geschützt. Erneut versuchen oder das Feld leer lassen.",
+      "signal_pin_unclear": "Home Assistant hat keine Antwort erhalten, ob die Signal-PIN gesetzt wurde – sie schützt die Nummer vielleicht schon. Dieselbe PIN erneut setzen oder das Feld leer lassen und es in einer Signal-App prüfen.",
       "signal_pin_length": "Die PIN braucht 4 bis 20 Zeichen.",
       "signal_failed": "Signal hat die Anfrage abgelehnt – Details im Log.",
       "matrix_no_server": "Homeserver oder volle Matrix-ID (@name:server) eintragen.",
@@ -2157,6 +2177,12 @@
     },
     "messenger_poll_vote_not_allowed": {
       "message": "Dieses Messenger-Konto darf bei Umfragen nicht abstimmen."
+    },
+    "messenger_send_unconfirmed": {
+      "message": "Der Messenger hat das Senden nicht bestätigt. Die Nachricht kann trotzdem angekommen sein: bitte erst im Chat nachsehen, bevor du sie noch einmal sendest."
+    },
+    "messenger_send_not_delivered": {
+      "message": "Der Messenger konnte die Nachricht an diesen Empfänger nicht zustellen."
     },
     "storage_not_ready": {
       "message": "Der lokale ChatAssistant-Speicher konnte noch nicht geladen werden."

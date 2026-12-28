@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 import json
 import logging
+import re
 from time import time
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlparse
@@ -396,7 +397,6 @@ class WahaWhatsAppModule(MessengerModule):
         self._presence_generation = 0
         self._names: dict[str, str] = {}
         self._own_jids: set[str] = set()
-        self._account: dict[str, str] = {}
         self._callers: dict[str, str] = {}
         self._reactions: OrderedDict[str, dict[str, _WahaReaction]] = OrderedDict()
         self._reaction_revision = 0
@@ -467,7 +467,7 @@ class WahaWhatsAppModule(MessengerModule):
         if status == STATUS_PAIRING:
             # Another account may be linked next
             self._avatars.clear()
-            self._account = {}
+            self.account_ids = ()
             self._own_jids = set()
             # A session info does not prove a new code, but does not
             # disprove one already known either
@@ -495,42 +495,62 @@ class WahaWhatsAppModule(MessengerModule):
             self._presence_generation += 1
         self._hub.emit({"type": "status", **self.as_dict()})
 
-    def _set_account(self, me: Any) -> None:
-        """Remember the linked account; a different one starts without pictures."""
-        if not isinstance(me, dict):
-            return
-        jids = {
-            key: _reactor_id(jid)
-            for key in ("id", "lid")
-            if isinstance(jid := me.get(key), str) and jid
-        }
-        # Without the device number, which changes with every new link
-        account = {
-            key: f"{user.split(':')[0]}@{server}"
-            for key, (user, _, server) in ((k, j.partition("@")) for k, j in jids.items())
-            if user
-        }
-        # Without a common id nothing proves that it is still the same account
-        same = next(
-            (account[key] == self._account[key] for key in account if key in self._account),
-            False,
-        )
-        if account and self._account and not same:
-            self._avatars.clear()
-            self._account = {}
-            self._own_jids = set()
-        self._account |= account
-        self._own_jids |= set(jids.values())
-
-    def _note_account(self, me: Any) -> None:
-        """Remember the linked account: the session needs no QR code."""
+    def _note_account(self, me: Any, *, current: bool = True) -> None:
+        """Take the linked account; an outdated answer only adds to a known one."""
         if isinstance(me, dict):
             self._paired = True
-            self._set_account(me)
             if self.error == QR_EXPIRED and not self._stopping:
                 # A linked account: the failure was not about the QR code
                 self.error = "failed"
                 self._hub.emit({"type": "status", **self.as_dict()})
+            # Without the device number, which changes with every new link
+            ids = tuple(
+                re.sub(r":\d+(?=@)", "", _reactor_id(str(me.get(key) or "")))
+                for key in ("id", "lid")
+            )
+            jids = [
+                _reactor_id(jid) if isinstance(jid := me.get(key), str) else ""
+                for key in ("id", "lid")
+            ]
+            known_ids = (*self.account_ids, "", "")[:2]
+            if current:
+                # Without a common id nothing proves that it is still the same account
+                same = next(
+                    (
+                        known == new
+                        for known, new in zip(known_ids, ids, strict=True)
+                        if known and new
+                    ),
+                    False,
+                )
+                if same:
+                    ids = tuple(
+                        new or known for known, new in zip(known_ids, ids, strict=True)
+                    )
+                elif any(ids) and any(known_ids):
+                    self._avatars.clear()
+                    self._own_jids = set()
+                self._own_jids |= {jid for jid in jids if jid}
+            else:
+                if any(
+                    known and known != new
+                    for known, new in zip(known_ids, ids, strict=True)
+                ):
+                    return
+                # Keep what a newer status gave (with its device number) and
+                # only add what is still missing
+                self._own_jids |= {
+                    jid for known, jid in zip(known_ids, jids, strict=True)
+                    if jid and not known
+                }
+                ids = tuple(
+                    known or new for known, new in zip(known_ids, ids, strict=True)
+                )
+            if any(ids) and ids != self.account_ids:
+                self.account_ids = ids
+                if self.status == STATUS_CONNECTED and not self._stopping:
+                    # The status itself may stay the same
+                    self._hub.emit({"type": "status", **self.as_dict()})
 
     def _apply_info(self, info: Any, epoch: int) -> None:
         """Take a session info unless a newer status arrived meanwhile.
@@ -539,7 +559,7 @@ class WahaWhatsAppModule(MessengerModule):
         """
         if not isinstance(info, dict):
             return
-        self._note_account(info.get("me"))
+        self._note_account(info.get("me"), current=epoch == self._status_epoch)
         status = info.get("status")
         # A new code during a restart is newer than the restart's own answer
         locked = self._restart_lock.locked() and status != "SCAN_QR_CODE"
@@ -557,7 +577,7 @@ class WahaWhatsAppModule(MessengerModule):
             )
         status = info.get("status") if isinstance(info, dict) else None
         if isinstance(info, dict):
-            self._note_account(info.get("me"))
+            self._note_account(info.get("me"), current=epoch == self._status_epoch)
         if epoch != self._status_epoch:
             # A newer status (or the restart button) won meanwhile
             return
@@ -576,7 +596,9 @@ class WahaWhatsAppModule(MessengerModule):
                     "POST", f"/api/sessions/{self._s}/{action}"
                 )
                 if isinstance(posted, dict):
-                    self._note_account(posted.get("me"))
+                    self._note_account(
+                        posted.get("me"), current=epoch == self._status_epoch
+                    )
                     if posted.get("status") == "WORKING":
                         self._paired = True
                 info = await self._client.request("GET", f"/api/sessions/{self._s}")
