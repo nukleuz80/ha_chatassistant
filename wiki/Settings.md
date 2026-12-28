@@ -451,6 +451,17 @@ The local **Signal (ChatAssistant)** app provides the connection. Registering a 
 | **Profile name (visible to your contacts)** (`profile_name`) | Home Assistant | Sets the registered account's profile name visible to contacts. |
 | **Signal PIN (optional, 4–20 characters)** (`pin`) | Empty | Optionally sets a 4–20 character Signal PIN to help protect the number from being registered again by someone else. |
 
+After the code, ChatAssistant sets the profile name and the PIN separately. If both work, you are done. Otherwise the next step appears.
+
+### Signal: name and PIN (`signal_finish`)
+
+This step appears only if the profile name or the PIN could not be set. The number is already registered and saved at this point, even if you close the window. The field shows what did not work.
+
+| Field | Default | Effect and prerequisites |
+| --- | --- | --- |
+| **Profile name (visible to your contacts)** (`profile_name`) | Suggested: the name that could not be set | Tries again. If you clear the field, the name is skipped. |
+| **Signal PIN (optional, 4–20 characters)** (`pin`) | Empty | Enter the PIN again. An empty field skips it. Without a PIN, anyone who receives an SMS for this number can take it over. If the Signal app gave no answer, it is unclear whether the PIN is set already, and the field says so. Set the same PIN again or check it in a Signal app. |
+
 ## 16. 🟩 Matrix (any homeserver, also bridges) (`matrix`)
 
 This module shows rooms from your own account, including bridged rooms. The card cannot read or send messages in end-to-end encrypted rooms.

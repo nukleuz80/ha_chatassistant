@@ -451,6 +451,17 @@ Die lokale App **Signal (ChatAssistant)** stellt die Verbindung her. Registriers
 | **Profilname (für deine Kontakte sichtbar)** (`profile_name`) | Home Assistant | Legt den Profilnamen des registrierten Kontos fest, den Kontakte sehen. |
 | **Signal-PIN (optional, 4–20 Zeichen)** (`pin`) | Leer | Hinterlegt optional eine Signal-PIN mit 4–20 Zeichen, um die Nummer vor einer erneuten Registrierung durch Dritte zu schützen. |
 
+Nach dem Code setzt ChatAssistant Profilname und PIN getrennt. Klappt beides, bist du fertig. Sonst folgt der nächste Schritt.
+
+### Signal: Name und PIN (`signal_finish`)
+
+Dieser Schritt erscheint nur, wenn sich Profilname oder PIN nicht setzen ließ. Die Nummer ist da schon registriert und gespeichert, auch wenn du das Fenster schließt. Am Feld steht, was nicht geklappt hat.
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Profilname (für deine Kontakte sichtbar)** (`profile_name`) | Vorschlag: der Name, der sich nicht setzen ließ | Versucht es erneut. Leerst du das Feld, wird der Name übersprungen. |
+| **Signal-PIN (optional, 4–20 Zeichen)** (`pin`) | Leer | Gib die PIN erneut ein. Ein leeres Feld überspringt sie. Ohne PIN kann jeder die Nummer übernehmen, der eine SMS für sie empfängt. Kam von der Signal-App keine Antwort, ist unklar, ob die PIN schon gesetzt ist. Das Feld sagt es dann so. Setze dieselbe PIN erneut oder prüfe es in einer Signal-App. |
+
 ## 16. 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`)
 
 Das Modul zeigt Räume des eigenen Kontos an, auch Räume von Bridges. Ende-zu-Ende-verschlüsselte Räume lassen sich in der Karte weder lesen noch beschreiben.
