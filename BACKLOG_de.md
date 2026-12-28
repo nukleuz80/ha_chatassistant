@@ -825,3 +825,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Bedienung** | Messenger: Fehlermeldung verdeckt am PC bis zu 4 Sekunden die Büroklammer (Fund aus #744) | – | Karte | ⏳ Offen |
 | **P1 – Fix** | Babyphone: Kehrt ein Handy unter neuer Kennung zurück, führt der Tipp auf den Push trotzdem in die Live-Ansicht, danach erscheint auch die Kachel (28.12.) | – | Integration | ✅ Erledigt `v1.1.0-rc.24` |
 | **P1 – Babyphone** | Laufendes Babyphone auf allen Geräten der Empfänger-Konten zeigen, Alarme nur auf den angehakten; umschaltbar in den Feineinstellungen (28.12.) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.25` |
+| **P2 – Babyphone** | Alarme nachträglich bewerten: Liste auf der Startseite (Wunsch 28.12., #754) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.26` |
+| **P2 – Babyphone** | Hundegebell lernt aus den Bewertungen (Wunsch 28.12., #755) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.26` |
+| **P2 – Babyphone** | Rauschfilter beim Zuhören, in der Live-Ansicht schaltbar (Wunsch 28.12., #753) | – | Karte | ✅ Erledigt `v1.1.0-rc.26` |
+| **P1 – Fix** | WhatsApp: eine Unterhaltung erscheint als mehrere Chats, einer heißt „None“ (#756, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.26` |

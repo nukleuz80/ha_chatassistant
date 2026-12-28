@@ -787,3 +787,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Usability** | Messenger: on a PC an error message covers the paperclip for up to 4 seconds (found in #744) | – | Card | ⏳ Open |
 | **P1 – Fix** | Baby monitor: if a phone returns under a new ID, tapping the push still opens the live view, and the tile appears again (12/28) | – | Integration | ✅ Done `v1.1.0-rc.24` |
 | **P1 – Baby monitor** | Show a running baby monitor on all devices of the receiver accounts, alarms only on the selected ones; can be changed under Fine-tuning (12/28) | – | Integration, Card | ✅ Done `v1.1.0-rc.25` |
+| **P2 – Baby monitor** | Rate alarms later: list on the start page (request 12/28, #754) | – | Card + integration | ✅ Done `v1.1.0-rc.26` |
+| **P2 – Baby monitor** | Bark detection learns from the ratings (request 12/28, #755) | – | Card + integration | ✅ Done `v1.1.0-rc.26` |
+| **P2 – Baby monitor** | Noise filter for listening, switchable in the live view (request 12/28, #753) | – | Card | ✅ Done `v1.1.0-rc.26` |
+| **P1 – Fix** | WhatsApp: one conversation shows up as several chats, one called "None" (#756, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.26` |

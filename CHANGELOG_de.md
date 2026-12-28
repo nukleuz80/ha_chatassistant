@@ -5,6 +5,20 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.26] - 2026-12-28
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Babyphone-Alarme bewerten:** Offene Alarme sammeln sich auf der Startseite unter **Alarme bewerten**. Dort sagst du in Ruhe, ob es wirklich Weinen oder Bellen war, einzeln oder mit **Alle stimmen**. Mehrere Alarme kurz hintereinander zählen als einer. Sie bleiben dort bis zum nächsten Neustart von Home Assistant.
+- **Hundegebell lernt mit:** Aus deinen Bewertungen lernt jetzt auch die Bellerkennung. Sie passt sich an, sobald genug richtige und falsche Alarme bewertet sind und das Ergebnis nachweislich besser ist. Weinen und Bellen lassen sich getrennt zurücksetzen.
+- **Rauschfilter beim Zuhören:** Gegen das Grundrauschen am Elterngerät gibt es einen Filter mit den Stufen **Leicht** und **Stark**. Du schaltest ihn in der Live-Ansicht jederzeit an und aus. Die Geräuscherkennung bleibt davon unberührt.
+
+### 🐛 Behoben
+- **WhatsApp:** Eine Unterhaltung erscheint nicht mehr als mehrere Chats. Am Handy geschriebene Nachrichten landeten in einem Chat namens „None“, manche Antworten in einem zweiten Chat mit dem Profilnamen. Bei solchen Nachrichten klappen jetzt auch Bilder, Bearbeiten, Löschen und Weiterleiten.
+
+---
+
 ## [1.1.0-rc.25] - 2026-12-28
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

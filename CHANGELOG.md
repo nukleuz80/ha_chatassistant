@@ -5,6 +5,20 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.26] - 2026-12-28
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Rate baby monitor alarms:** Open alarms are collected on the start page under **Rate alarms**. There you say in your own time whether it really was crying or barking, one by one or with **All correct**. Several alarms in quick succession count as one. They stay there until Home Assistant restarts.
+- **Dog barking learns too:** Your ratings now also improve bark detection. It adapts once enough right and wrong alarms are rated and the result is measurably better. Crying and barking can be reset separately.
+- **Noise filter for listening:** A filter with the levels **Light** and **Strong** reduces background noise on the parent device. Turn it on or off in the live view at any time. Sound detection is not affected.
+
+### 🐛 Fixed
+- **WhatsApp:** One conversation no longer shows up as several chats. Messages written on the phone went to a chat called "None", and some replies to a second chat with the profile name. Pictures, editing, deleting and forwarding now work for such messages too.
+
+---
+
 ## [1.1.0-rc.25] - 2026-12-28
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
