@@ -86,6 +86,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
    * **Alexa Echo-Ansagen:** Über `alexa_media` werden Ansagetexte (inkl. konfigurierter Platzhalter wie Anrufername) an Amazon-Server gesendet.
 6. **Messenger-Module & Türklingel-Bridges:**
    * Telegram (MTProto / `telegram_bot`), WhatsApp (lokales WAHA-Gateway zu WhatsApp-Servern), Signal (lokaler `signal-cli`-Container zu Signal-Servern), Matrix (konfigurierter Homeserver) und Discord (Discord Gateway/API).
+   * WhatsApp-Profilbilder lädt Home Assistant direkt von den WhatsApp-Servern, sobald ein Chat in der Karte sichtbar wird, und behält sie nur im Arbeitsspeicher. Dein Browser fragt dafür nicht bei WhatsApp an.
 
 7. **Xplora-Uhr:** Die separate Xplora-Integration liefert Uhrendaten und übermittelt Nachrichten, Medien und synchronisierte Änderungen an Xplora.
 8. **Brainstorm-Vorschläge und Wochenrückblick:** Wenn du diese Funktionen einschaltest, erhält der gewählte Assistent Protokolltext und für Vorschläge den relevanten Kontext, etwa Namen und Kategorien. Bei einem Cloud-Assistenten gehen diese Daten an seinen Anbieter. Bestätigte Vorschläge werden an Brainstorm übergeben.

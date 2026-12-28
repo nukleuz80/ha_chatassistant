@@ -873,6 +873,8 @@ async def test_waha_chat_overview_and_direct_chat_info(
         "kind": "user",
         "pinned": True,
         "muted": True,
+        # Not on WhatsApp's own servers: initials instead of a picture
+        "avatar_id": "",
     }
     assert newsletter["kind"] == "channel"
     assert mod._presence_chats == (WAHA_CONTACT,)

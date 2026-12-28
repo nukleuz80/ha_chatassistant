@@ -29103,6 +29103,9 @@ class CaReader {
   }
 }
 
+// A bit longer than the pause of the server after an error
+const CA_AVATAR_RETRY_MS = 65000;
+
 class ChatAssistantMessenger extends HTMLElement {
   constructor() {
     super();
@@ -29288,6 +29291,8 @@ class ChatAssistantMessenger extends HTMLElement {
     this._setAttach(null);
     this._clearDraftLink();
     this._linkPreviewObserver?.disconnect();
+    this._avatarObserver?.disconnect();
+    this._avatarObserver = null;
     for (const entry of this._linkPreviewQueue.splice(0)) entry.resolve(null);
     this._linkPreviewCache.clear();
     if (this._resizeObserver) this._resizeObserver.disconnect();
@@ -29305,6 +29310,8 @@ class ChatAssistantMessenger extends HTMLElement {
       { type: 'chatassistant/messenger/subscribe' }
     );
     this._unsub.catch(() => {});
+    // Rows that are still there from before the view was closed
+    this.shadowRoot.querySelectorAll('.chat-avatar-photo:not([src])').forEach((img) => this._reloadAvatar(img));
     this._reactionPollTimer = setInterval(
       () => this._pollTelegramReactions(), CA_TELEGRAM_REACTION_POLL_MS
     );
@@ -29360,11 +29367,23 @@ class ChatAssistantMessenger extends HTMLElement {
         this._setTyping(chat.module, chat.id, chat.typing_remaining_ms);
         if (this._isOpen(chat.module, chat.id)) {
           this._open.presence = chat.presence;
+          if ((this._open.avatar_id || '') !== (chat.avatar_id || '')) {
+            this._open.avatar_id = chat.avatar_id;
+            this._renderHeader();
+            this._renderChatInfo();
+          }
           if (chat.upload_max_bytes && chat.upload_max_bytes !== this._open.upload_max_bytes) {
             this._open.upload_max_bytes = chat.upload_max_bytes;
             if (this._attach) this._setAttach(this._attach);
           }
         }
+      }
+      // Not in the new list: the picture may belong to the account linked before
+      const open = this._open;
+      if (open?.module === 'whatsapp' && open.avatar_id && !this._errors.whatsapp && !this._findChat(open.module, open.id)) {
+        open.avatar_id = '';
+        this._renderHeader();
+        this._renderChatInfo();
       }
     } catch (err) {
       this._errors = { all: (err && err.message) || caT('Fehler') };
@@ -29488,6 +29507,11 @@ class ChatAssistantMessenger extends HTMLElement {
         this._renderActivityHeader();
       }
       if (mod.status === 'pairing' && this._qrTimer) this._fetchQr();
+      if (mod.key === 'whatsapp' && mod.status === 'pairing' && this._open?.module === mod.key && this._open.avatar_id) {
+        // Another account may be linked next, even if its first chat list fails
+        this._open.avatar_id = '';
+        this._renderHeader();
+      }
       if (this._open?.module === mod.key) {
         if (this._selection) this._syncSelection();
         this._renderComposer();
@@ -31494,6 +31518,12 @@ class ChatAssistantMessenger extends HTMLElement {
   // players would still ask for the old URL and get a new one.
   _renewMedia(ready) {
     for (const el of this.shadowRoot.querySelectorAll('img, audio, video')) {
+      if (el._caFails) {
+        clearTimeout(el._caRetry);
+        el._caFails = 0;
+        this._reloadAvatar(el);
+        continue;
+      }
       if (!el._caPath || !el.getAttribute('src')) continue;
       if (el.tagName === 'IMG') {
         if (el.complete && el.naturalWidth) continue;
@@ -32825,6 +32855,7 @@ class ChatAssistantMessenger extends HTMLElement {
     el._caPath = path; // the chat list drops data-media
     // Pictures arrive after the first scroll; stay at the end if we were there
     const avatar = el.classList.contains('chat-avatar-photo');
+    if (el._caRetry) clearTimeout(el._caRetry);
     if (!avatar) {
       el.addEventListener(el.tagName === 'VIDEO' ? 'loadedmetadata' : 'load', () => {
         if (this._stick && !this._jumped) this._scrollEnd();
@@ -32832,7 +32863,7 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     el.onerror = () => {
       this._mediaUrls.delete(path);
-      if (avatar) { el.remove(); return; }
+      if (avatar) { this._retryAvatar(el); return; }
       const note = document.createElement('div');
       note.className = 'media';
       note.textContent = el.classList.contains('msg-gif') ? caT('GIF nicht verfügbar')
@@ -32841,10 +32872,42 @@ class ChatAssistantMessenger extends HTMLElement {
     };
     try {
       const url = await this._signedMedia(path);
-      if (this.shadowRoot.contains(el)) el.src = url;
+      if (this.shadowRoot.contains(el)) {
+        if (avatar) el.hidden = false;
+        el.src = url;
+      }
     } catch (err) {
       el.onerror();
     }
+  }
+
+  // Only rows near the visible part of the list ask for their picture
+  _watchAvatar(img) {
+    if (!('IntersectionObserver' in window)) { this._loadMedia(img); return; }
+    this._avatarObserver ??= new IntersectionObserver((entries, observer) => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting) continue;
+        observer.unobserve(target);
+        const photo = target.querySelector('.chat-avatar-photo');
+        if (photo) this._loadMedia(photo);
+      }
+    }, { root: this.shadowRoot.querySelector('.chat-list'), rootMargin: '120px 0px' });
+    this._avatarObserver.observe(img.parentElement);
+  }
+
+  // Initials for now; the server or the network may be back later
+  _retryAvatar(img) {
+    img.hidden = true;
+    img.removeAttribute('src');
+    img._caFails = (img._caFails || 0) + 1;
+    const delay = Math.min(CA_AVATAR_RETRY_MS * 2 ** (img._caFails - 1), 3600000);
+    img._caRetry = setTimeout(() => this._reloadAvatar(img), delay);
+  }
+
+  _reloadAvatar(img) {
+    if (!this._started || !this.shadowRoot.contains(img)) return;
+    if (img.closest('.chat-list')) this._watchAvatar(img);
+    else this._loadMedia(img);
   }
 
   _moduleBadge(module) {
@@ -32854,7 +32917,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _chatAvatar(chat, withBadge = false) {
     const id = chat.avatar_id;
-    const path = (chat.module === 'matrix' || chat.module === 'signal') && /^avatar-[a-f0-9]{24}$/.test(id || '')
+    const path = ['matrix', 'signal', 'whatsapp'].includes(chat.module) && /^avatar-[a-f0-9]{24}$/.test(id || '')
       ? this._mediaPath({ module: chat.module, chat_id: chat.id, id })
       : '';
     const photo = path ? `<img class="chat-avatar-photo" alt="" loading="lazy" data-media="${caEscape(path)}">` : '';
@@ -34344,8 +34407,9 @@ class ChatAssistantMessenger extends HTMLElement {
       if (this._typing.size) this._renderTypingPreview(el, el.dataset.module, el.dataset.id);
       const avatar = el.querySelector('.chat-avatar-photo[data-media]');
       if (avatar) {
-        this._loadMedia(avatar);
+        avatar._caPath = avatar.dataset.media;
         avatar.removeAttribute('data-media');
+        this._watchAvatar(avatar);
       }
     }
     while (cur) {

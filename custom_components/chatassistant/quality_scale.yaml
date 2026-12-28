@@ -596,7 +596,10 @@ rules:
       detach). test_link_preview.py prüft die Bindung an validierte IPs,
       Weiterleitungen und Sitzungsfreigabe. Die Abhängigkeiten nutzen kein
       HTTP: Telethon spricht MTProto über eigene TCP-Verbindungen, Segno
-      arbeitet lokal.
+      arbeitet lokal. whatsapp_avatars.py lädt Profilbilder in der HA-Sitzung,
+      nur von den Bildservern von WhatsApp und ohne Weiterleitungen; Abmelden,
+      Kontowechsel und Entladen entwerten laufende Abrufe
+      (test_whatsapp_avatars.py).
   strict-typing:
     status: done
     comment: >-
