@@ -46,6 +46,7 @@ from .base import (
     MessengerError,
     MessengerMessage,
     MessengerModule,
+    MessengerSendUnconfirmedError,
     OutgoingMedia,
     ReactionState,
     animation_kind,
@@ -167,6 +168,90 @@ def recipient_for(chat_id: str) -> str:
     raise MessengerError("Unknown chat")
 
 
+# Result types signal-cli reports for a recipient; anything else is replaced
+_SEND_FAILURES = frozenset(
+    {
+        "NETWORK_FAILURE",
+        "UNREGISTERED_FAILURE",
+        "IDENTITY_FAILURE",
+        "RATE_LIMIT_FAILURE",
+        "INVALID_PRE_KEY_FAILURE",
+    }
+)
+# Seconds a stop waits for a confirmed send to reach the history
+SETTLE_TIMEOUT = 10
+# Milliseconds since 1970; values outside cannot be a message id
+_STAMP_RANGE = range(1, 10**14)
+
+
+def _valid_stamp(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        stamp = value
+    elif isinstance(value, str) and value.isascii() and value.isdigit():
+        stamp = int(value)
+    else:
+        return None
+    return stamp if stamp in _STAMP_RANGE else None
+
+
+# Last local stamp handed out when the gateway confirmed none
+_last_fallback = [0]
+
+
+def _fallback_stamp() -> int:
+    """Local time, but never twice: a stamp also names a sent file."""
+    _last_fallback[0] = max(int(time.time() * 1000), _last_fallback[0] + 1)
+    return _last_fallback[0]
+
+
+def sent_timestamp(result: Any, *, group: bool, required: bool = False) -> int:
+    """Read the gateway's answer to /v2/send and return the message timestamp.
+
+    The gateway answers with a list of results (one per recipient type);
+    older versions sent one object. Every successful answer carries the
+    timestamp; without one, a send falls back to the local time and an edit
+    (``required``) counts as unconfirmed. A one-to-one message that reached
+    no recipient raises, failed group members are only logged.
+    """
+    if result is not None and not isinstance(result, (list, dict)):
+        # A proxy page or similar: no proof that Signal took the message
+        raise MessengerSendUnconfirmedError("Signal gateway sent no valid answer")
+    entries = result if isinstance(result, list) else [result]
+    stamp: int | None = None
+    reasons: list[str] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        if stamp is None:
+            stamp = _valid_stamp(entry.get("timestamp"))
+        errors = entry.get("errors")
+        failed = errors.get("recipients") if isinstance(errors, dict) else None
+        if isinstance(failed, list):
+            reasons += [
+                reason
+                if isinstance(reason := item.get("reason"), str)
+                and reason in _SEND_FAILURES
+                else "UNKNOWN"
+                for item in failed
+                if isinstance(item, dict)
+            ]
+    if reasons and not group:
+        raise MessengerSendUnconfirmedError(
+            f"Signal could not deliver the message ({reasons[0]})"
+        )
+    if reasons:
+        _LOGGER.warning(
+            "Signal could not deliver a group message to %d members (%s)",
+            len(reasons),
+            ", ".join(sorted(set(reasons))),
+        )
+    if stamp is None and required:
+        raise MessengerSendUnconfirmedError("Signal gateway confirmed no timestamp")
+    return stamp if stamp is not None else _fallback_stamp()
+
+
 def _message_id(chat_id: str, stamp: int, author: str | None, *, out: bool) -> str:
     if not out and chat_id.startswith("g:"):
         return f"{stamp}-{(author or '')[:8]}"
@@ -191,8 +276,13 @@ class SignalClient:
         timeout: float = 20,
         raw: bool = False,
         missing_ok: bool = False,
+        send: bool = False,
     ) -> Any:
-        """Call the gateway and return JSON (or bytes and content type)."""
+        """Call the gateway and return JSON (or bytes and content type).
+
+        With ``send``, a connection lost after the request went out raises
+        MessengerSendUnconfirmedError: Signal may have taken the message.
+        """
         session = async_get_clientsession(self.hass)
         try:
             async with session.request(
@@ -224,9 +314,19 @@ class SignalClient:
                     return json.loads(text)
                 except ValueError:
                     return text
+        except (aiohttp.ClientConnectorError, aiohttp.ConnectionTimeoutError) as err:
+            raise MessengerError(f"Signal gateway not reachable: {err}") from err
         except aiohttp.ClientError as err:
+            if send:
+                raise MessengerSendUnconfirmedError(
+                    f"Signal gateway connection lost: {err}"
+                ) from err
             raise MessengerError(f"Signal gateway not reachable: {err}") from err
         except TimeoutError as err:
+            if send:
+                raise MessengerSendUnconfirmedError(
+                    "Signal gateway did not answer"
+                ) from err
             raise MessengerError("Signal gateway did not answer") from err
 
     @staticmethod
@@ -333,6 +433,9 @@ class SignalModule(MessengerModule):
         self._edit_lock = asyncio.Lock()
         self._attachment_cleanup: set[str] = set()
         self._attachment_task: asyncio.Task[None] | None = None
+        # Sends the gateway confirmed whose history entry is still being written
+        self._settling: set[asyncio.Task[dict[str, Any]]] = set()
+        self._loaded = False
 
     async def _refresh_edit_capability(self) -> None:
         # Older gateways can silently drop edit_timestamp and send a new message.
@@ -361,6 +464,7 @@ class SignalModule(MessengerModule):
         self._chats = data.get("chats") or {}
         self._names = data.get("names") or {}
         self._attachment_cleanup = set(data.get("attachment_cleanup") or [])
+        self._loaded = True
         self._prune_expired()
         for chat_id, chat in self._chats.items():
             for message in chat.get("messages", []):
@@ -393,6 +497,12 @@ class SignalModule(MessengerModule):
                 await self._attachment_task
             except asyncio.CancelledError:
                 pass
+        if self._settling:
+            # A send Signal already took gets its attachment and history entry
+            await asyncio.wait(set(self._settling), timeout=SETTLE_TIMEOUT)
+        if not self._loaded:
+            # Stopped while loading: saving now would wipe the stored history
+            return
         await self._store.async_save(self._data())
 
     def _data(self) -> dict[str, Any]:
@@ -402,7 +512,17 @@ class SignalModule(MessengerModule):
         }
 
     def _save(self) -> None:
+        if self._stopping:
+            # A reloaded module owns the history now
+            return
         self._store.async_delay_save(self._data, 5)
+
+    def _sent_stamp(self, result: Any, chat_id: str, *, required: bool = False) -> int:
+        """Check a send or edit answer before it changes any state."""
+        if self._stopping:
+            # Late answer after a reload: the new module must not be overwritten
+            raise MessengerSendUnconfirmedError("Signal was stopped")
+        return sent_timestamp(result, group=chat_id.startswith("g:"), required=required)
 
     def _set_status(self, status: str, error: str | None = None) -> None:
         if status == self.status and error == self.error:
@@ -1251,26 +1371,49 @@ class SignalModule(MessengerModule):
                 body["mentions"] = sig_mentions
         if attachment is not None:
             body["base64_attachments"] = [attachment[1]]
-        result = await self._client.request("POST", "/v2/send", json_body=body, timeout=120)
-        try:
-            timestamp = (result or {}).get("timestamp")
-            ts = int(timestamp) if timestamp is not None else int(time.time() * 1000)
-        except (TypeError, ValueError, AttributeError):
-            ts = int(time.time() * 1000)
+        result = await self._client.request(
+            "POST", "/v2/send", json_body=body, timeout=120, send=True
+        )
+        ts = self._sent_stamp(result, chat_id)
+        # Signal took the message: its history entry must survive a caller
+        # that is cancelled meanwhile, e.g. the family bridge on unload.
+        task = self.hass.async_create_task(
+            self._settle_sent(chat_id, ts, text, attachment, quote_info),
+            "chatassistant signal sent message",
+            eager_start=True,
+        )
+        self._settling.add(task)
+        task.add_done_callback(self._settling.discard)
+        return await asyncio.shield(task)
+
+    async def _settle_sent(
+        self,
+        chat_id: str,
+        ts: int,
+        text: str,
+        attachment: tuple[OutgoingMedia, str] | None,
+        quote_info: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        """Keep a confirmed send: its file and its history entry."""
         attachments: list[dict[str, Any]] = []
         if attachment is not None:
             media = attachment[0]
-            await self.hass.async_add_executor_job(self._write_sent, ts, media.data)
-            if self._hub.is_deleted(KEY, chat_id, ts):
-                await self.hass.async_add_executor_job(self._remove_sent, str(ts))
-            attachments = [
-                {
-                    "id": f"local:{ts}",
-                    "contentType": media.mime,
-                    "filename": media.filename,
-                    "size": len(media.data),
-                }
-            ]
+            try:
+                await self.hass.async_add_executor_job(self._write_sent, ts, media.data)
+                if self._hub.is_deleted(KEY, chat_id, ts):
+                    await self.hass.async_add_executor_job(self._remove_sent, str(ts))
+            except OSError as err:
+                # Sent anyway: a local copy is missing, not the message
+                _LOGGER.warning("Could not keep the sent Signal file: %s", err)
+            else:
+                attachments = [
+                    {
+                        "id": f"local:{ts}",
+                        "contentType": media.mime,
+                        "filename": media.filename,
+                        "size": len(media.data),
+                    }
+                ]
         message = self._add_message(
             chat_id,
             "group" if chat_id.startswith("g:") else "user",
@@ -1340,7 +1483,7 @@ class SignalModule(MessengerModule):
                     "message": text, "edit_timestamp": original["sort"], **quote_fields,
                 },
             )
-            stamp = int((result or {}).get("timestamp") or time.time() * 1000)
+            stamp = self._sent_stamp(result, chat_id, required=True)
             self._apply_edit(original, text, stamp)
 
     def _receive_admin_delete(self, chat_id: str, deletion: Any) -> bool:
