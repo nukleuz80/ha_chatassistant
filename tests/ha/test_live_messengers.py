@@ -2508,7 +2508,9 @@ async def test_messenger_forward_copy(
             ]
         else:
             download.assert_not_awaited()
-        sent.assert_awaited_once_with("POST", "/v2/send", json_body=body, timeout=120)
+        sent.assert_awaited_once_with(
+            "POST", "/v2/send", json_body=body, timeout=120, send=True
+        )
         [copy] = await signal.async_get_messages(target_chat, 1, None)
         assert not copy.get("forwarded")
     await signal.async_stop()
