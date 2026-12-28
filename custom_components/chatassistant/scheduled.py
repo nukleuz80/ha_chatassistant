@@ -4,7 +4,10 @@ A text is written now and sent at a chosen time through the same module and
 chat. Pending messages live in .storage/chatassistant.scheduled and survive a
 restart. A message that is due while Home Assistant is down is sent after the
 start if it is at most MAX_LATE late; otherwise it is marked as missed. When
-the module is not connected yet, sending is retried for a while.
+the module is not connected yet, sending is retried for a while. When the
+result of a send is unknown (time-out, connection lost after the request,
+gateway answer without proof, unload during the send), the message is not
+sent again by itself but marked as unclear, because it may have arrived.
 """
 from __future__ import annotations
 
@@ -15,6 +18,8 @@ import time
 from typing import TYPE_CHECKING, Any
 import uuid
 
+import aiohttp
+
 from homeassistant.components import persistent_notification
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_point_in_utc_time
@@ -23,7 +28,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import SCHEDULED_STORE_KEY
 from .flush_store import FlushableStore
-from .messenger.base import MessengerError
+from .messenger.base import MessengerError, MessengerSendUnconfirmedError
 from .privacy import redact_sensitive_text
 
 if TYPE_CHECKING:
@@ -38,6 +43,24 @@ MAX_TRIES = 10
 KEEP_DONE = 7 * 86400  # failed messages stay visible this long
 MAX_PENDING = 500
 SEND_TIMEOUT = 30
+# Error code of a message that may or may not have arrived
+UNCLEAR = "unclear"
+
+
+def _unclear(err: BaseException) -> bool:
+    """Whether a send error leaves open if the message arrived."""
+    if isinstance(
+        err,
+        aiohttp.ClientConnectorError
+        | aiohttp.ConnectionTimeoutError
+        | ConnectionRefusedError,
+    ):
+        # No connection was made, so nothing was sent
+        return False
+    if isinstance(err, MessengerSendUnconfirmedError | TimeoutError):
+        return True
+    # A connection that broke after the request went out
+    return isinstance(err, aiohttp.ClientError | OSError)
 
 
 class ScheduledMessages:
@@ -73,7 +96,13 @@ class ScheduledMessages:
         now = time.time()
         changed = False
         for item in self._items:
-            if item["status"] == "pending" and item["due"] < now - MAX_LATE:
+            if item["status"] != "pending" or item["id"] in self._sending:
+                continue
+            if item.get("attempt") is not None:
+                # Home Assistant stopped during this send
+                self._mark_unclear(item)
+                changed = True
+            elif item["due"] < now - MAX_LATE:
                 item["status"] = "failed"
                 item["error"] = "missed"
                 changed = True
@@ -172,6 +201,7 @@ class ScheduledMessages:
         if text is not None:
             item["text"] = text
         item.pop("retry_at", None)
+        item.pop("attempt", None)
         item.update(status="pending", tries=0, error=None, finished=None)
         self._save()
         self._arm()
@@ -231,13 +261,27 @@ class ScheduledMessages:
         if item["id"] in self._sending:
             return
         self._sending.add(item["id"])
+        # Stored before the send: after a crash it is unknown whether it arrived
+        item["attempt"] = time.time()
+        self._save()
         try:
             module = self._hub.get(item["module"])
             sent = await asyncio.wait_for(
                 module.async_send_text(item["chat_id"], item["text"], None), SEND_TIMEOUT
             )
-        except (MessengerError, TimeoutError, OSError) as err:
+        except asyncio.CancelledError:
+            # Unloaded during the send; a reload must not send it again
+            self._mark_unclear(item)
+            self._save()
+            raise
+        except (MessengerError, TimeoutError, OSError, aiohttp.ClientError) as err:
+            item.pop("attempt", None)
             item["tries"] = int(item.get("tries") or 0) + 1
+            if _unclear(err):
+                _LOGGER.debug("Scheduled message unclear (%s)", type(err).__name__)
+                self._mark_unclear(item)
+                self._save()
+                return
             item["error"] = redact_sensitive_text(err) or type(err).__name__
             if final or item["tries"] >= MAX_TRIES:
                 item.pop("retry_at", None)
@@ -249,20 +293,40 @@ class ScheduledMessages:
             return
         finally:
             self._sending.discard(item["id"])
+        item.pop("attempt", None)
         self._items = [i for i in self._items if i["id"] != item["id"]]
         item["status"] = "sent"
         if isinstance(sent, dict) and sent.get("id") is not None:
             self._hub.emit({"type": "sent", "module": item["module"], "message": sent})
         self._save()
 
+    def _mark_unclear(self, item: dict[str, Any]) -> None:
+        item.pop("attempt", None)
+        item.pop("retry_at", None)
+        item["error"] = UNCLEAR
+        self._failed(item)
+
     def _failed(self, item: dict[str, Any]) -> None:
         item["status"] = "failed"
         item["finished"] = time.time()
-        _LOGGER.warning("Scheduled %s message could not be sent", item["module"])
+        if item["error"] == UNCLEAR:
+            _LOGGER.warning(
+                "Scheduled %s message may not have been sent", item["module"]
+            )
+            message = (
+                f"Unklar, ob die geplante Nachricht an **{item['chat_name']}** "
+                f"({item['module']}) angekommen ist. Bitte im Chat nachsehen; "
+                "„Jetzt senden“ schickt sie noch einmal."
+            )
+        else:
+            _LOGGER.warning("Scheduled %s message could not be sent", item["module"])
+            message = (
+                f"Die geplante Nachricht an **{item['chat_name']}** ({item['module']}) "
+                f"konnte nicht gesendet werden: {item['error']}"
+            )
         persistent_notification.async_create(
             self._hass,
-            f"Die geplante Nachricht an **{item['chat_name']}** ({item['module']}) "
-            f"konnte nicht gesendet werden: {item['error']}",
+            message,
             title="ChatAssistant",
             notification_id=f"chatassistant_scheduled_{item['id']}",
         )
