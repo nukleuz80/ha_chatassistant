@@ -34,6 +34,7 @@ from . import door_audio, door_dialog
 from .access import CALLS, HISTORY, PHONE
 from .announce import async_announce
 from .babyphone import SERVICE_SCHEMA as BABYPHONE_SCHEMA
+from .babyphone_review import RATED
 from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO, PRESENCE_MODES
 from .door_dialog import REPLIES
 from .door_flow import default_flow
@@ -334,11 +335,20 @@ def async_setup_services(hass: HomeAssistant) -> None:
         supports_response=SupportsResponse.OPTIONAL,
     )
 
-    async def handle_learning(call: ServiceCall) -> None:
-        await _manager(hass).babyphones.learn(reset=call.service == "babyphone_reset")
+    async def handle_retrain(call: ServiceCall) -> None:
+        await _manager(hass).babyphones.learn()
 
-    for action in ("babyphone_retrain", "babyphone_reset"):
-        async_register_admin_service(hass, DOMAIN, action, handle_learning)
+    async def handle_reset(call: ServiceCall) -> None:
+        await _manager(hass).babyphones.learn(reset=call.data["sound"])
+
+    async_register_admin_service(hass, DOMAIN, "babyphone_retrain", handle_retrain)
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        "babyphone_reset",
+        handle_reset,
+        vol.Schema({vol.Optional("sound", default="all"): vol.In(["all", *RATED])}),
+    )
 
     async def handle_babyphone(call: ServiceCall) -> None:
         monitors = _manager(hass).babyphones

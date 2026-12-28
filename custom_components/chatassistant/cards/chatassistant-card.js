@@ -10283,8 +10283,11 @@ class CaSoundProfiles {
     for (const { detector } of this.entries) detector.reset();
   }
 
-  value({ profile, classes }, { score, scores }) {
-    return profile === 'baby' ? score : Math.max(...classes.map(i => scores?.[i] ?? 0));
+  value({ profile, classes }, { score, scores, dog }) {
+    if (profile === 'baby') return score;
+    const best = Math.max(...classes.map(i => scores?.[i] ?? 0));
+    // The learned part moves the odds. No evidence at all stays none.
+    return profile === 'dog' && dog ? best / (best + (1 - best) * Math.exp(-dog)) : best;
   }
 
   classify(data, now) {
@@ -10464,7 +10467,7 @@ class CaCryMonitor {
         if (data.ready) {
           try {
             if (this.profiles.classes.length) worker.postMessage({ classes: this.profiles.classes });
-            if (this.weights) worker.postMessage({ weights: this.weights });
+            if (this.weights || this.dog) worker.postMessage({ weights: this.weights, dog: this.dog });
             this.attach();
             this.status('yamnet');
           } catch { fallback(); }
@@ -10526,10 +10529,11 @@ class CaCryMonitor {
     return this.buffer.snapshot(id, this.alarms.get(profile), required);
   }
 
-  update(weights, reset) {
+  update({ weights, dog }, reset) {
     this.weights = weights;
+    this.dog = dog;
     if (reset) this.buffer = new CaCryBuffer();
-    if (this.connected) this.worker.postMessage({ weights });
+    if (this.connected) this.worker.postMessage({ weights, dog });
   }
 
   // Every window covers the second before it arrived.
@@ -13549,7 +13553,8 @@ class CaBabyphone {
           <label>${caT('Mindestdauer (s)')}<input required type="number" name="duration" min="1" max="30" value="${last?.duration ?? 2}"></label>
           <label>${caT('Alarmpause (s)')}<input required type="number" name="cooldown" min="5" max="3600" value="${last?.cooldown ?? 60}"></label>
           <label>${caT('Warnen, wenn niemand mehr zuhört')}<input type="checkbox" role="switch" name="listener_warning"${last?.listener_warning === false ? '' : ' checked'}></label>
-          ${this.card._hass.user?.is_admin ? `<button type="button" data-reset>${caT('Gelerntes zurücksetzen')}</button>` : ''}
+          ${this.card._hass.user?.is_admin ? `<button type="button" data-reset="baby">${caT('Gelerntes zu Weinen zurücksetzen')}</button>
+            <button type="button" data-reset="dog">${caT('Gelerntes zum Hund zurücksetzen')}</button>` : ''}
         </details>
         <footer>
           <label>${caT('Bildschirm abdunkeln')}<input type="checkbox" role="switch" name="dark"${last?.dark ? ' checked' : ''}></label>
@@ -13577,11 +13582,10 @@ class CaBabyphone {
         } finally { toggle.disabled = false; }
       };
     }
-    const reset = d.querySelector('[data-reset]');
-    if (reset) reset.onclick = async () => {
-      if (!window.confirm(caT('Alle Beispiele und persönlichen Gewichte löschen?'))) return;
+    for (const reset of d.querySelectorAll('[data-reset]')) reset.onclick = async () => {
+      if (!window.confirm(caT('Alle Bewertungen zu diesem Geräusch und das daraus Gelernte löschen?'))) return;
       try {
-        await this.card._hass.callService('chatassistant', 'babyphone_reset', {});
+        await this.card._hass.callService('chatassistant', 'babyphone_reset', { sound: reset.dataset.reset });
         d.close();
       } catch { this.error(); }
     };
@@ -14427,10 +14431,10 @@ class CaBabyphone {
       session.saver = new CaBabyScreensaver(session, this.night, () => this.saveNight(),
         state => this.send('music_state', { token, state }));
       session.lamp = new CaNightLamp(d, data => this.send('lamp', { token, ...data }));
-      if (detect.includes('baby')) this.send('weights', { token }).then(result => {
+      if (session.cry.rated) this.send('weights', { token }).then(result => {
         if (!result || this.session !== session) return;
-        session.cry.update(result.weights);
-        this.missed(session);
+        session.cry.update(result);
+        if (detect.includes('baby')) this.missed(session);
       }).catch(() => { /* Keep the bundled head on older backends. */ });
       this.wake(session);
       if (globalThis.navigator?.getBattery || this.night.batterySensor) {
@@ -15178,7 +15182,7 @@ class CaBabyphone {
     if (e.action === 'learning') return this.missed(session);
     const cry = session.cry;
     if (cry && e.action === 'weights') {
-      cry.update(e.weights, e.reset);
+      cry.update(e, e.reset);
       session.training.textContent = e.result === 'rejected'
         ? caT('Prüfung schlechter. Bisherige Gewichte bleiben aktiv.')
         : e.result === 'unavailable' ? caT('Training nicht verfügbar. NumPy fehlt.')
@@ -37151,8 +37155,9 @@ function caEnTexts() {
     'Die Zeit ist um. Zum Weitersprechen neu drücken.': 'Time is up. Press again to keep talking.',
     'Das Gerät im Kinderzimmer kann gerade keinen Ton abspielen.': 'The device in the nursery cannot play sound right now.',
     'Weinen wurde übersehen': 'Crying was missed',
-    'Gelerntes zurücksetzen': 'Reset learning',
-    'Alle Beispiele und persönlichen Gewichte löschen?': 'Delete all examples and personal weights?',
+    'Gelerntes zu Weinen zurücksetzen': 'Reset what it learned about crying',
+    'Gelerntes zum Hund zurücksetzen': 'Reset what it learned about dogs',
+    'Alle Bewertungen zu diesem Geräusch und das daraus Gelernte löschen?': 'Delete all ratings of this sound and what was learned from them?',
     'Prüfung schlechter. Bisherige Gewichte bleiben aktiv.': 'Validation was worse. Previous weights remain active.',
     'Training nicht verfügbar. NumPy fehlt.': 'Training unavailable. NumPy is missing.',
     'Weitere Rückmeldungen für die Prüfung nötig.': 'More feedback is needed for validation.',

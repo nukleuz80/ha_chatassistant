@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import numpy as np
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -17,7 +18,7 @@ from test_live_call_log import _setup
 from test_live_transcripts import Card, _card
 import voluptuous as vol
 
-from custom_components.chatassistant import babyphone
+from custom_components.chatassistant import babyphone, babyphone_review
 from custom_components.chatassistant.binary_sensor import BabyphoneSensor
 from custom_components.chatassistant.diagnostics import (
     async_get_config_entry_diagnostics,
@@ -869,7 +870,7 @@ async def test_learning(
     session = monitors.sessions["cam"]
     token = session.token
     assert await command(a, "ready", token=token)
-    assert await command(a, "weights", token=token) == {"weights": None}
+    assert await command(a, "weights", token=token) == {"weights": None, "dog": None}
     viewer = {"source": "cam", "token": token}
     assert not await command(b, "weights", **viewer)
     with patch.object(monitors.manager.get_station("other"), "user_id", "other"):
@@ -952,7 +953,15 @@ async def test_learning(
     diag = (await async_get_config_entry_diagnostics(hass, entry))["babyphone"]
     assert diag["cry"] == 2 and diag["false_alarm"] == 1
     assert diag["last_training"] and diag["result"] == "accepted"
-    assert set(diag) == {"cry", "false_alarm", "last_training", "result", "stats"}
+    assert diag["dog"]["barking"] == 0
+    assert set(diag) == {
+        "cry",
+        "dog",
+        "false_alarm",
+        "last_training",
+        "result",
+        "stats",
+    }
     weights = (await command(a, "weights", token=token))["weights"]
     assert len(weights["kernel"]) == 1024
     assert await command(a, "missed", token=token)
@@ -1098,6 +1107,101 @@ async def test_self_started_monitor_cannot_grant_learning(
     assert await command(card, "stop", token="self")
 
 
+def dog_ratings(labels: list[bool], start: int = 0) -> list[dict[str, Any]]:
+    """Barks and a sound of the house that YAMNet takes for a dog."""
+    kernel = np.frombuffer(
+        babyphone_review.YAMNET.read_bytes(), np.int8, 521 * 1024, 3652
+    ).reshape(521, 1024)[list(babyphone_review.DOG_CLASSES)]
+    bark = np.zeros(1024)
+    bark[np.argsort(-kernel[0].astype(int))[:40]] = 0.5
+    house = bark.copy()
+    # Something YAMNet hears but does not use to tell dogs apart.
+    house[np.argsort(np.abs(kernel.astype(int)).sum(axis=0))[:3]] = 1.5
+    return [
+        {
+            "room": "cam",
+            "timestamp": start + i,
+            "label": label,
+            "embedding": (bark if label else house).tolist(),
+        }
+        for i, label in enumerate(labels)
+        for _ in range(3)
+    ]
+
+
+async def test_dog_learning(hass: HomeAssistant) -> None:
+    """Both kinds of ratings are needed, and the result only moves so far."""
+    fit = babyphone_review.fit_dog
+    both = dog_ratings([True, False] * 6)
+    bark, house = np.array(both[0]["embedding"]), np.array(both[3]["embedding"])
+    assert fit(dog_ratings([True] * 30), None) == ("insufficient", None)
+    assert fit(dog_ratings([True, True, False] * 2), None) == ("insufficient", None)
+    result, head = await hass.async_add_executor_job(fit, both, None)
+    assert result == "accepted" and head
+    assert head["limit"] == 0.7 and len(head["kernel"]) == 1024
+
+    def shift(x: Any) -> float:
+        return float(x @ np.array(head["kernel"]) + head["bias"])
+
+    assert shift(house) < min(-0.5, shift(bark) - 0.5)
+    # Contradicting newer ratings do not replace a head that fits better.
+    mixed = [
+        {**row, "label": row["label"] is (row["timestamp"] in (0, 1, 10, 11))}
+        for row in both
+    ]
+    assert fit(mixed, head) == ("rejected", head)
+    with patch.object(babyphone_review, "import_module", side_effect=ImportError):
+        assert fit(both, head) == ("unavailable", head)
+
+
+async def test_dog_learning_is_separate(
+    hass: HomeAssistant, hass_ws_client: Any, hass_storage: dict[str, Any]
+) -> None:
+    """Dogs train on their own ratings, reach the card and reset on their own."""
+    entry = await _setup(hass)
+    monitors = entry.runtime_data.session_manager.babyphones
+    cam = await _card(hass_ws_client, "cam", "cam")
+    assert await command(cam, "start", token="live", detect=["dog"])
+    assert not await command(cam, "weights", token="live")
+    assert await command(cam, "ready", token="live")
+    assert await command(cam, "weights", token="live") == {"weights": None, "dog": None}
+
+    def learned() -> list[dict[str, Any]]:
+        return [e for e in cam.of("babyphone") if e["action"] == "weights"]
+
+    async def service(name: str, **data: Any) -> None:
+        await hass.services.async_call("chatassistant", name, data, blocking=True)
+        await cam.drain()
+
+    # Too few of one kind: every further rating tries again.
+    await monitors.learn(dog=dog_ratings([True] * 14))
+    await monitors.learn(dog=dog_ratings([False], 20))
+    await cam.drain()
+    assert [e["result"] for e in learned()] == ["insufficient"] * 2
+    await monitors.learn(dog=dog_ratings([False] * 5, 30))
+    await cam.drain()
+    assert learned()[-1]["result"] == "accepted" and learned()[-1]["dog"]
+    assert learned()[-1]["weights"] is None
+    head = (await command(cam, "weights", token="live"))["dog"]
+    assert head == learned()[-1]["dog"]
+    count = len(learned())
+    await monitors.learn(dog=dog_ratings([False], 40))
+    await cam.drain()
+    assert len(learned()) == count
+    diagnostics = (await async_get_config_entry_diagnostics(hass, entry))["babyphone"]
+    assert diagnostics["cry"] == 0 and diagnostics["dog"]["barking"] == 42
+    assert diagnostics["dog"]["false_alarm"] == 21
+    await service("babyphone_retrain")
+    assert learned()[-1]["dog"]
+    await service("babyphone_reset", sound="baby")
+    assert learned()[-1]["reset"] and learned()[-1]["dog"]
+    assert set(hass_storage["chatassistant.babyphone"]["data"]) == {"sounds"}
+    await service("babyphone_reset", sound="dog")
+    assert learned()[-1]["dog"] is None
+    assert hass_storage["chatassistant.babyphone"]["data"] == {}
+    assert await command(cam, "stop", token="live")
+
+
 async def test_validation(hass: HomeAssistant) -> None:
     """A positive update which harms the negative holdout must be discarded."""
     rows = [
@@ -1181,7 +1285,7 @@ async def test_sound_profiles(hass: HomeAssistant, hass_ws_client: Any) -> None:
     dog = entity("dog")
     for profile in babyphone.PROFILES:
         assert hass.states.is_state(entity(profile), "off")
-    assert not await command(a, "weights", token=token)
+    assert await command(a, "weights", token=token) == {"weights": None, "dog": None}
     assert not await command(a, "noise", token=token, profile="dog")
     hit = {"token": token, "trigger": "yamnet", "seconds": 1, "score": 0.6}
     assert not await command(a, "noise", profile="baby", **hit)

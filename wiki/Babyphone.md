@@ -263,11 +263,13 @@ Bewerte einen Alarm mit **Stimmt** oder **Fehlalarm**. Du musst das nicht sofort
 - **Bewerte nur, was du sicher weißt.** Falsche Antworten lernt die Erkennung mit. Mit **Weiß ich nicht** oder **Liste leeren** entfernst du Einträge, ohne dass sie zählen.
 - **Bewerte beides.** Wer nur Fehlalarme meldet, macht die Erkennung vorsichtiger.
 - **Die Liste bleibt** nach dem Stoppen stehen, bis dasselbe Gerät neu startet oder Home Assistant neu startet. Sie fasst 50 Einträge. Einen Ton zum Nachhören gibt es nicht, weil das Babyphone keinen speichert.
-- **Hundebellen** kannst du ebenfalls bewerten. Home Assistant sammelt diese Bewertungen, die Erkennung lernt daraus noch nicht.
+- **Hundebellen** bewertest du genauso. Der Hund lernt getrennt vom Weinen und beginnt mit dem, was das Modell schon über Hunde weiß. Es braucht mindestens drei bestätigte Alarme und drei Fehlalarme. Vor allem Fehlalarme werden dadurch seltener.
+
+Bellt dein Hund nur einmal kurz und es kommt kein Alarm? Dann stelle unter **Einstellungen · Hund** die **Mindestdauer** auf 1 Sekunde. Dann genügt ein einzelnes Bellen. Es kann dafür etwas öfter Fehlalarme geben, die du über die Bewertung wieder verringerst.
 
 Hat das Babyphone nichts gemeldet, tippe am Elterngerät auf **Weinen wurde übersehen** oder am Babyphone auf **Weinen übersehen**. Damit markierst du die letzten zehn Sekunden. Nach 40 neuen Beispielen trainiert Home Assistant die Erkennung neu. Ist das Ergebnis schlechter, bleibt die bisherige Erkennung aktiv. Das Lernen funktioniert nur, wenn ein Administrator das Babyphone gestartet hat.
 
-Mit **Gelerntes zurücksetzen** löschst du alles Gelernte. Training und Zurücksetzen gibt es auch als [Dienste](Dienste-und-Ereignisse#chatassistantbabyphone_retrain).
+Mit **Gelerntes zu Weinen zurücksetzen** und **Gelerntes zum Hund zurücksetzen** löschst du das Gelernte getrennt. Training und Zurücksetzen gibt es auch als [Dienste](Dienste-und-Ereignisse#chatassistantbabyphone_retrain).
 
 ## Ohne Tablet: die Babyphone-App
 
