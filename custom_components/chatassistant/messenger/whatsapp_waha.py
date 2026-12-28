@@ -407,8 +407,11 @@ class WahaWhatsAppModule(MessengerModule):
             return
         self._status_epoch += 1
         status = _STATUS_MAP.get(str(waha_status or ""), STATUS_STARTING)
-        if status == STATUS_PAIRING and (seen or self._own_start):
-            self._qr_shown = True
+        if status == STATUS_PAIRING:
+            # A session info does not prove a new code, but does not
+            # disprove one already known either
+            if seen or self._own_start:
+                self._qr_shown = True
         elif status == STATUS_CONNECTED:
             self._paired = True
             self._qr_shown = False
@@ -451,9 +454,11 @@ class WahaWhatsAppModule(MessengerModule):
         if not isinstance(info, dict):
             return
         self._note_account(info.get("me"))
-        locked = self._restart_lock.locked()
-        if epoch == self._status_epoch and info.get("status") and not locked:
-            self._set_status(info.get("status"), seen=False)
+        status = info.get("status")
+        # A new code during a restart is newer than the restart's own answer
+        locked = self._restart_lock.locked() and status != "SCAN_QR_CODE"
+        if epoch == self._status_epoch and status and not locked:
+            self._set_status(status, seen=False)
 
     async def _ensure_session(self) -> None:
         epoch = self._status_epoch
@@ -486,6 +491,8 @@ class WahaWhatsAppModule(MessengerModule):
                 )
                 if isinstance(posted, dict):
                     self._note_account(posted.get("me"))
+                    if posted.get("status") == "WORKING":
+                        self._paired = True
                 info = await self._client.request("GET", f"/api/sessions/{self._s}")
         self._apply_info(info, epoch)
 
@@ -536,10 +543,17 @@ class WahaWhatsAppModule(MessengerModule):
                     backoff = 2
                     # Changes during the handshake send no event: ask once
                     epoch = self._status_epoch
-                    self._apply_info(
-                        await self._client.request("GET", f"/api/sessions/{self._s}"),
-                        epoch,
-                    )
+                    try:
+                        info = await self._client.request(
+                            "GET", f"/api/sessions/{self._s}"
+                        )
+                    except (MessengerError, aiohttp.ClientError, TimeoutError) as err:
+                        # The events still arrive; the next one brings the status
+                        _LOGGER.debug(
+                            "WAHA session status unavailable: %s", type(err).__name__
+                        )
+                    else:
+                        self._apply_info(info, epoch)
                     await self._listen(ws)
                 if self.status == STATUS_CONNECTED:
                     self._set_status("STARTING")
@@ -630,9 +644,9 @@ class WahaWhatsAppModule(MessengerModule):
             ]
             if "WORKING" in history:
                 self._paired = True
-            elif history[-2:-1] == ["SCAN_QR_CODE"]:
-                # WAHA's own history: the code was on screen right before
-                self._qr_shown = True
+            elif len(history) > 1:
+                # WAHA's own history: was the code on screen right before?
+                self._qr_shown = history[-2] == "SCAN_QR_CODE"
             data = payload.get("data")
             self._set_status(
                 payload.get("status"),

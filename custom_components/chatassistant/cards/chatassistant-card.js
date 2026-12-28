@@ -27574,6 +27574,13 @@ class ChatAssistantMessenger extends HTMLElement {
         capabilities: event.capabilities ?? this._modules[idx]?.capabilities,
         send_typing: event.send_typing ?? this._modules[idx]?.send_typing,
       };
+      if (this._modules[idx]?.status === 'pairing' && mod.status !== 'pairing') {
+        // The code ran out or the session restarts, also from another tab:
+        // neither the shown code nor an answer still on its way is valid
+        delete this._qr[mod.key];
+        this._qrRequest = (this._qrRequest || 0) + 1;
+        this._qrBusy = null;
+      }
       if (idx >= 0) this._modules[idx] = mod; else this._modules.push(mod);
       if (mod.status !== 'connected') {
         for (const chat of [...this._chats, this._open].filter((c) => c?.module === mod.key)) {

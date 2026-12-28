@@ -151,3 +151,34 @@ test('a slow QR answer is shown although the next tick comes first', async () =>
   await next;
   assert.equal(messenger._qr.whatsapp, png('NEXT'));
 });
+
+test('a restart from another tab drops the old QR answer', async () => {
+  const pending = [];
+  const pairing = { key: 'whatsapp', name: 'WhatsApp', status: 'pairing' };
+  const { messenger } = setup({
+    modules: [pairing],
+    callWS: (msg) => (msg.type.endsWith('/qr')
+      ? new Promise((resolve) => pending.push(resolve))
+      : Promise.resolve(null)),
+  });
+  Object.assign(messenger, {
+    _chats: [], _open: null, _chatInfo: null, _qrTimer: 1,
+    _renderActivityHeader() {}, _loadChats() {},
+  });
+  const png = (text) => `data:image/png;base64,${Buffer.from(text).toString('base64')}`;
+  messenger._qr.whatsapp = png('SHOWN');
+  const old = messenger._fetchQr();
+  // The code runs out and somebody else restarts the session: no click here
+  const status = (s, error) => messenger._onEvent({ type: 'status', key: 'whatsapp', name: 'WhatsApp', status: s, error });
+  status('error', 'qr_expired');
+  assert.equal(messenger._qr.whatsapp, undefined);
+  status('starting');
+  status('pairing');
+  // The new state asks at once, not only after the old answer
+  assert.equal(pending.length, 2);
+  pending[1]({ qr: png('NEW') });
+  pending[0]({ qr: png('OLD') });
+  await old;
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(messenger._qr.whatsapp, png('NEW'));
+});
