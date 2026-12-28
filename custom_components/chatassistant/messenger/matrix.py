@@ -334,6 +334,9 @@ class MatrixClient:
                 data=data,
                 timeout=aiohttp.ClientTimeout(total=timeout),
             ) as resp:
+                if send and resp.status in (502, 504):
+                    # A proxy lost the answer: the event may exist
+                    raise MessengerSendUnconfirmedError(f"Matrix error {resp.status}")
                 if resp.status >= 400:
                     try:
                         err = await resp.json(content_type=None)
@@ -1730,6 +1733,8 @@ class MatrixModule(MessengerModule):
                 )
             except MessengerError as err:
                 raise MessengerSendUnconfirmedError(str(err)) from err
+        if not isinstance(result, dict):
+            raise MessengerSendUnconfirmedError("Matrix confirmed no event")
         return {
             "type": event_type,
             "event_id": str(result.get("event_id") or ""),

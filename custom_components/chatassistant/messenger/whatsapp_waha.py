@@ -293,6 +293,9 @@ class WahaClient:
                     raise MessengerError("WAHA rejected the API key")
                 if resp.status == 404:
                     raise WahaNotFoundError(f"Not found: {path}")
+                if send and resp.status in (502, 504):
+                    # A proxy lost the answer: WAHA may have sent the message
+                    raise MessengerSendUnconfirmedError(f"WAHA error {resp.status}")
                 if resp.status >= 400:
                     text = (await resp.text())[:200]
                     raise MessengerError(f"WAHA error {resp.status}: {text}")

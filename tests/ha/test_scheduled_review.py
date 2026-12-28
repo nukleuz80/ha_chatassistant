@@ -117,6 +117,23 @@ async def test_whatsapp_client_send_switch(err: Exception) -> None:
     assert not isinstance(info.value, MessengerSendUnconfirmedError)
 
 
+@pytest.mark.parametrize(("status", "unclear"), [(502, True), (504, True), (500, False)])
+async def test_whatsapp_proxy_error(status: int, unclear: bool) -> None:
+    """A proxy that lost the answer proves nothing; WAHA's own error does."""
+    client = WahaClient(MagicMock(), "http://127.0.0.1:3000", "key")
+    page = {"text_data": "<p>gateway</p>", "content_type": "text/html"}
+    with patch.object(
+        whatsapp_waha, "async_get_clientsession",
+        return_value=_session(_FakeWahaResp(status, **page), _FakeWahaResp(status, **page)),
+    ):
+        with pytest.raises(MessengerError) as info:
+            await client.request("POST", "/api/sendText", send=True)
+        assert isinstance(info.value, MessengerSendUnconfirmedError) is unclear
+        with pytest.raises(MessengerError) as info:
+            await client.request("GET", "/api/chats")
+        assert not isinstance(info.value, MessengerSendUnconfirmedError)
+
+
 async def test_whatsapp_no_connection_is_not_unconfirmed() -> None:
     """A gateway that was never reached got nothing: a retry is safe."""
     client = WahaClient(MagicMock(), "http://127.0.0.1:3000", "key")
@@ -131,12 +148,13 @@ async def test_whatsapp_no_connection_is_not_unconfirmed() -> None:
     assert not isinstance(info.value, MessengerSendUnconfirmedError)
 
 
-async def test_matrix_retries_with_the_same_transaction() -> None:
+@pytest.mark.parametrize(
+    "lost", [_FakeMatrixResp(json_error=LOST), _FakeMatrixResp(502), _FakeMatrixResp(504)]
+)
+async def test_matrix_retries_with_the_same_transaction(lost: Any) -> None:
     """A lost answer is asked again with the same ID, which the server dedupes."""
     mod, _ = _matrix_module()
-    session = _session(
-        _FakeMatrixResp(json_error=LOST), _FakeMatrixResp(json_data={"event_id": "$e1"})
-    )
+    session = _session(lost, _FakeMatrixResp(json_data={"event_id": "$e1"}))
     with (
         patch.object(mod, "_check_writable"),
         patch(
@@ -156,6 +174,8 @@ async def test_matrix_retries_with_the_same_transaction() -> None:
         _FakeMatrixResp(json_error=LOST),
         _FakeMatrixResp(json_error=ValueError("bad json")),
         _FakeMatrixResp(503, json_data={"errcode": "M_UNKNOWN"}),
+        _FakeMatrixResp(504),
+        _FakeMatrixResp(json_data=None),
     ],
 )
 async def test_matrix_unconfirmed_after_the_retry(retry: Any) -> None:
