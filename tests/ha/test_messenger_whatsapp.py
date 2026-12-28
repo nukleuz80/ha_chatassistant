@@ -5,6 +5,8 @@ import asyncio
 from collections.abc import AsyncIterator, Coroutine
 import json
 import logging
+from pathlib import Path
+import sqlite3
 from time import time
 from typing import Any, Self
 from unittest.mock import AsyncMock, MagicMock, call, patch
@@ -13,7 +15,7 @@ import aiohttp
 import pytest
 
 from custom_components.chatassistant.const import MESSENGER_MEDIA_MAX_BYTES
-from custom_components.chatassistant.messenger import whatsapp_waha
+from custom_components.chatassistant.messenger import MessengerHub, whatsapp_waha
 from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
     STATUS_PAIRING,
@@ -48,6 +50,7 @@ from custom_components.chatassistant.messenger.whatsapp_waha import (
     _skip_chat,
     async_test_connection,
 )
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
 
@@ -1337,7 +1340,7 @@ async def test_one_chat_per_person() -> None:
         {"event": "message.revoked", "payload": {
             "after": {"id": f"false_{lid}_E"}, "revokedMessageId": "C"}}
     )
-    assert hub.emit_deleted.call_args.args[1:3] == (phone, f"_{lid}_C")
+    assert hub.emit_deleted.call_args_list[0].args[1:3] == (phone, f"_{lid}_C")
     # WAHA knows the number, asked once.
     for key in ("F", "G"):
         got = await chat(_gows("888000@lid", key, own=False))
@@ -1346,7 +1349,163 @@ async def test_one_chat_per_person() -> None:
     for unknown in ("555000@lid", "444000@lid"):
         for key in ("H", "I"):
             assert (await chat(_gows(unknown, key, own=False)))["chat"]["id"] == unknown
+    # Without an answer, other unknown IDs do not wait for the gateway either.
+    assert (await chat(_gows("333000@lid", "K", own=False)))["chat"]["id"] == "333000@lid"
     assert lookups == ["888000", "555000", "444000"]
     # A chat that WAHA lists under its internal ID stays there.
     got = await chat(_gows("666000@lid", "J", own=False, SenderAlt="15550000004@s.whatsapp.net"))
     assert got["chat"]["id"] == "666000@lid"
+
+
+PERSON, HIDDEN = "15550000002@c.us", "777000@lid"
+
+
+def _live(chat: str, key: str = "A", *, own: bool = False, known: bool = True) -> dict[str, Any]:
+    alt = {"RecipientAlt" if own else "SenderAlt": "15550000002@s.whatsapp.net"}
+    event = _gows(chat, key, own=own, **(alt if known else {}))
+    event["payload"]["timestamp"] = int(time())
+    return event
+
+
+def _revoke(chat: str) -> dict[str, Any]:
+    return {"event": "message.revoked", "payload": {
+        "after": _live(chat, "X", known=False)["payload"], "revokedMessageId": "A"}}
+
+
+@pytest.mark.parametrize("case", ["outage", "race", "other_id", "history", "late"])
+async def test_revoked_under_any_id(
+    hass: HomeAssistant, tmp_path: Path, case: str
+) -> None:
+    """A deleted message stays deleted, whichever ID the events use."""
+    hub = MessengerHub(hass)
+    hub.archive._path = tmp_path / "archive.sqlite"
+    hub.archive.configure(True)
+    mod = WahaWhatsAppModule(hass, hub, "http://example.org", "", "default")
+    mod.status = STATUS_CONNECTED
+    hub.modules["whatsapp"] = mod
+    listed, answer = [{"id": PERSON}], {"pn": PERSON}
+    mod._client.request = gateway = AsyncMock(return_value=listed)
+    await mod.async_list_chats(5)
+    if case == "outage":
+        gateway.side_effect = MessengerError("down")
+        await mod._handle_event(_live(HIDDEN, known=False))
+        await mod._handle_event(_live(HIDDEN, "B"))
+        await mod._handle_event(_revoke(HIDDEN))
+    elif case == "race":
+        started, go = asyncio.Event(), asyncio.Event()
+
+        async def slow(_method: str, path: str, **_kwargs: Any) -> Any:
+            if "/lids/" not in path:
+                return [{"id": HIDDEN}]
+            started.set()
+            await go.wait()
+            return answer
+
+        gateway.side_effect = slow
+        pending = asyncio.create_task(mod._handle_event(_live(HIDDEN, known=False)))
+        await started.wait()
+        await mod.async_list_chats(5)
+        go.set()
+        await pending
+        await mod._handle_event(_revoke(HIDDEN))
+    elif case == "other_id":
+        gateway.return_value = answer
+        await mod._handle_event(_live(PERSON))
+        await mod._handle_event(_revoke(HIDDEN))
+    elif case == "history":
+        gateway.return_value = [_live(HIDDEN)["payload"]]
+        for message in await mod.async_get_messages(PERSON, 5, None):
+            hub.emit({"type": "message", "module": "whatsapp", "chat": {"id": PERSON},
+                      "message": message})
+        gateway.side_effect = MessengerError("down")
+        await mod._handle_event(_revoke(HIDDEN))
+    else:
+        gateway.side_effect = MessengerError("down")
+        await mod._handle_event(_revoke(HIDDEN))
+        await mod._handle_event(_live(HIDDEN))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    with sqlite3.connect(hub.archive._path) as db:
+        rows = db.execute("SELECT text, deleted FROM messages WHERE msg_id LIKE '%_A'").fetchall()
+    assert all(row == ("", 1) for row in rows)
+    assert rows or case == "late"
+    # Neither the chat nor a quote brings the text back.
+    late = hub.visible_message(mod._message(_live(HIDDEN)["payload"], PERSON).to_dict())
+    assert late["deleted"] and not late["text"]
+    quote = {**_live(PERSON, "Q")["payload"], "replyTo": {"id": "A", "body": "Hi"}}
+    reply = hub.visible_message(mod._message(quote, PERSON).to_dict())["reply"]
+    assert reply["deleted"] and not reply["text"]
+
+
+@pytest.mark.asyncio
+async def test_actions_for_a_message_under_the_internal_id() -> None:
+    """Edit, delete, forward and download work with the ID that WAHA keeps."""
+    mod, hub = _make_module()
+    mod.status = STATUS_CONNECTED
+    hub.is_deleted.return_value = False
+    mod._client.request = gateway = AsyncMock(return_value=[{"id": PERSON}])
+    await mod.async_list_chats(5)
+    own = _live(HIDDEN, own=True)
+    message_id = f"true_{HIDDEN}_A"
+    # Before WAHA links the two IDs, the message belongs to someone else.
+    with pytest.raises(MessageDeleteNotAllowed):
+        await mod.async_delete_message(PERSON, message_id)
+    await mod._handle_event(own)
+    message = hub.emit.call_args.args[0]["message"]
+    assert (message["chat_id"], message["id"]) == (PERSON, message_id)
+    assert message["edit_allowed"] and message["delete_allowed"]
+    original = own["payload"]
+    gateway.side_effect = [original, {**original, "body": "New"}]
+    await mod.async_edit_message(PERSON, message_id, "New")
+    assert hub.emit_edit.call_args.args[1:4] == (PERSON, message_id, "New")
+    gateway.side_effect = [{"sent": True}]
+    await mod.async_forward_message(PERSON, message_id, "15550000003@c.us")
+    gateway.side_effect = [
+        {"id": message_id, "media": {"url": "/file", "mimetype": "image/png"}},
+        (b"x", "image/png"),
+    ]
+    assert await mod.async_get_media(PERSON, message_id) == (b"x", "image/png")
+    # Later events may use the phone number for the same message.
+    ack = {"id": f"true_{PERSON}_A", "to": PERSON, "fromMe": True, "ack": ACK_READ}
+    await mod._handle_event({"event": "message.ack", "payload": ack})
+    assert hub.emit.call_args.args[0]["ids"] == [message_id]
+    react = {"from": PERSON, "reaction": {"messageId": f"true_{PERSON}_A", "text": "👍"}}
+    await mod._handle_event({"event": "message.reaction", "payload": react})
+    assert hub.emit_reactions.call_args.args[1:3] == (PERSON, message_id)
+    gateway.side_effect = [original, {}]
+    await mod.async_delete_message(PERSON, message_id)
+    marks = {call.args[1:3] for call in hub.emit_deleted.call_args_list}
+    assert marks == {(c, f"true_{i}_A") for c in (PERSON, HIDDEN) for i in (PERSON, HIDDEN)}
+    for other in ("15550000009@c.us", "123@g.us"):
+        with pytest.raises(MessageForwardNotAllowed):
+            await mod.async_forward_message(other, message_id, PERSON)
+
+
+@pytest.mark.asyncio
+async def test_internal_id_of_a_chat_changes() -> None:
+    """The chat list decides, a newer number wins, broken answers are harmless."""
+    mod, hub = _make_module()
+    mod.status = STATUS_CONNECTED
+    mod._client.request = gateway = AsyncMock(return_value=[{"id": HIDDEN}])
+
+    async def chat(event: dict[str, Any]) -> str:
+        await mod._handle_event(event)
+        return hub.emit.call_args.args[0]["chat"]["id"]
+
+    await mod.async_list_chats(5)
+    assert await chat(_live(HIDDEN)) == HIDDEN
+    gateway.return_value = [{"id": PERSON}]
+    await mod.async_list_chats(5)
+    assert await chat(_live(HIDDEN, known=False)) == PERSON
+    moved = _gows(HIDDEN, "M", own=False, SenderAlt="15550000003@s.whatsapp.net")
+    mod._listed.clear()
+    assert await chat(moved) == "15550000003@c.us"
+    # NOWEB names the number in the key, WEBJS as the recipient.
+    noweb = _gows("1@lid", "N", own=False)
+    noweb["payload"]["_data"] = {"key": {
+        "remoteJid": "1@lid", "remoteJidAlt": "15550000004@s.whatsapp.net"}}
+    assert await chat(noweb) == "15550000004@c.us"
+    webjs = _gows("2@lid", "W", own=True)
+    webjs["payload"]["to"] = PERSON
+    assert await chat(webjs) == PERSON
+    gateway.side_effect = ValueError("no JSON")
+    assert await chat(_gows("3@lid", "J", own=False)) == "3@lid"
