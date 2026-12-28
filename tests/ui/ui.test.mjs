@@ -3822,6 +3822,22 @@ test('Profilbilder laden nur bei sichtbaren Chats, kommen nach einem Fehler wied
   await reload({});
   assert.equal(await page.$(inside('.chat-pane .chat-avatar-photo')), null);
   assert.equal(await page.$(inside('.g-info .chat-avatar-photo')), null);
+
+  // Die Kopplung selbst entfernt das Bild, auch wenn die erste Liste danach scheitert.
+  // Andere Messenger behalten es, wenn der offene Chat nicht mehr unter den neuesten ist
+  const after = await page.evaluate(async () => {
+    const { element } = window.avatarTest;
+    window.avatarTest.errors = { whatsapp: 'offline' };
+    element._open.avatar_id = 'pic-old';
+    element._onEvent({ type: 'status', key: 'whatsapp', name: 'WhatsApp', status: 'pairing' });
+    const paired = element._open.avatar_id;
+    await element._loadChats();
+    element._open = { ...element._open, module: 'matrix', avatar_id: 'pic-matrix' };
+    window.avatarTest.errors = {};
+    await element._loadChats();
+    return { paired, matrix: element._open.avatar_id };
+  });
+  assert.deepEqual(after, { paired: '', matrix: 'pic-matrix' });
 });
 
 for (const [module, title, photoChat, emptyChat] of [

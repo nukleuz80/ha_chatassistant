@@ -29374,7 +29374,7 @@ class ChatAssistantMessenger extends HTMLElement {
       }
       // Not in the new list: the picture may belong to the account linked before
       const open = this._open;
-      if (open?.avatar_id && !this._errors[open.module] && !this._findChat(open.module, open.id)) {
+      if (open?.module === 'whatsapp' && open.avatar_id && !this._errors.whatsapp && !this._findChat(open.module, open.id)) {
         open.avatar_id = '';
         this._renderHeader();
         this._renderChatInfo();
@@ -29497,6 +29497,11 @@ class ChatAssistantMessenger extends HTMLElement {
         this._renderActivityHeader();
       }
       if (mod.status === 'pairing' && this._qrTimer) this._fetchQr();
+      if (mod.key === 'whatsapp' && mod.status === 'pairing' && this._open?.module === mod.key && this._open.avatar_id) {
+        // Another account may be linked next, even if its first chat list fails
+        this._open.avatar_id = '';
+        this._renderHeader();
+      }
       if (this._open?.module === mod.key) {
         if (this._selection) this._syncSelection();
         this._renderComposer();
