@@ -29,7 +29,7 @@ from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.recorder import DATA_INSTANCE, session_scope
 
-from .. import door_audio, door_dialog
+from .. import door_audio, door_dialog, door_translate
 from ..access import CALLS, get_access
 from ..addresses import async_my_addresses
 from ..call_media import CALL_MEDIA_KINDS, MEDIA_ID_RE, find_media
@@ -43,7 +43,13 @@ from ..const import (
     STATUS_CONNECTED,
 )
 from ..door_flow import vocabulary
-from ..doorbell import ADAPTER_EUFY, EVENT_DOORBELL, DoorbellProfile, DoorVisit
+from ..doorbell import (
+    ADAPTER_EUFY,
+    EVENT_DOORBELL,
+    DoorbellManager,
+    DoorbellProfile,
+    DoorVisit,
+)
 from ..friend_conference import GUEST_CONF_PREFIX, is_virtual
 from ..privacy import redact_sensitive_text
 from ..session_manager import SessionManager
@@ -438,6 +444,20 @@ class _EufyVisit(DoorVisit):
             self.stop()
 
 
+def _take_over(
+    doors: DoorbellManager, profile: DoorbellProfile
+) -> tuple[bool, asyncio.Task[None] | None]:
+    """End the assistant at this door. Its task still has to release the device."""
+    active = doors.visit
+    if active is None:
+        return True, None
+    if active.profile is not profile or active.phase not in ("autonomous", "ready"):
+        return False, None
+    previous = active.task
+    active.stop("accepted")
+    return True, previous
+
+
 async def _prepare_talkback(
     manager: SessionManager,
     connection: ActiveConnection,
@@ -462,13 +482,10 @@ async def _prepare_talkback(
         reply = replies[index]
 
     doors = manager.doorbells
-    previous = None
-    if active := doors.visit:
-        if active.profile is not profile or active.phase not in ("autonomous", "ready"):
-            connection.send_error(msg["id"], "invalid_visit", "Invalid visit")
-            return
-        previous = active.task
-        active.stop("accepted")
+    free, previous = _take_over(doors, profile)
+    if not free:
+        connection.send_error(msg["id"], "invalid_visit", "Invalid visit")
+        return
 
     visit = doors.visit = _EufyVisit(doors, profile, uuid.uuid4().hex)
     visit.auto.cancel()
@@ -539,6 +556,11 @@ async def ws_cameras(
                     "talkback": True,
                     "listen": True,
                     "quick": await _replies(hass, profile),
+                    **(
+                        {"translate": translate}
+                        if (translate := door_translate.offer(hass, profile))
+                        else {}
+                    ),
                 }
                 if connection.user.is_admin and _talkback(profile)
                 else {"can_talk": True}
@@ -642,6 +664,91 @@ async def ws_camera_prepare(
         profile, context=connection.context(msg)
     )
     connection.send_result(msg["id"], {"prepared": prepared})
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/door_translate",
+        vol.Required("station_id"): str,
+        vol.Required("action"): vol.In(
+            ("start", "phrase", "text", "audio", "language", "listen")
+        ),
+        vol.Optional("profile_id"): str,
+        vol.Optional("event_id"): str,
+        vol.Optional("value", default=""): vol.All(
+            str, vol.Length(max=door_translate.MAX_PCM * 4 // 3 + 4)
+        ),
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_require_station("station_id")
+async def ws_door_translate(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Interpret at the door. Ending the subscription ends the conversation."""
+    manager = _get_manager(hass)
+    doors = manager.doorbells
+    action, value = msg["action"], msg["value"]
+    if action == "start":
+        profile = next(
+            (
+                p
+                for p in _camera_profiles(manager, connection, msg["station_id"])
+                if p.id == msg.get("profile_id")
+            ),
+            None,
+        )
+        if profile is None or value not in {
+            item["code"] for item in door_translate.languages(hass, profile)
+        }:
+            connection.send_error(msg["id"], "unavailable", "Translation unavailable")
+            return
+        free, previous = _take_over(doors, profile)
+        if not free:
+            connection.send_error(msg["id"], "busy", "Somebody already talks here")
+            return
+        visit = door_translate.Interpreter(doors, profile, uuid.uuid4().hex, value)
+        doors.visit = visit
+        visit.watchers[(connection, msg["station_id"])] = (
+            lambda data: connection.send_message(event_message(msg["id"], data))
+        )
+        connection.subscriptions[msg["id"]] = visit.stop
+        connection.send_result(msg["id"])
+        visit.publish()
+        visit.task = hass.async_create_background_task(
+            visit.converse(previous), "Door translation", eager_start=False
+        )
+        doors.dialog_tasks.add(visit.task)
+        visit.task.add_done_callback(doors.dialog_tasks.discard)
+        return
+    active = doors.visit
+    accepted = False
+    if (
+        isinstance(active, door_translate.Interpreter)
+        and active.event_id == msg.get("event_id")
+        and (connection, msg["station_id"]) in active.watchers
+    ):
+        content: str | bytes = value.strip()
+        if action == "audio":
+            try:
+                content = base64.b64decode(value, validate=True)
+            except ValueError:
+                content = b""
+            accepted = 0 < len(content) <= door_translate.MAX_PCM and (
+                len(content) % 2 == 0
+            )
+        elif action == "text":
+            accepted = 0 < len(content) <= door_translate.MAX_TEXT
+        else:
+            accepted = True
+        accepted = accepted and active.order(action, content)
+    if accepted:
+        connection.send_result(msg["id"])
+    else:
+        connection.send_error(msg["id"], "rejected", "Not possible right now")
 
 
 @_camera_profile_command("chatassistant/camera_unlock")

@@ -64,6 +64,8 @@ rules:
       für Schritte und verschachtelte Schlüsselwortregeln.
       test_door_dialog.py prüft die autonome Konfiguration im Klingelprofil
       einschließlich der zweisprachigen Schnellantworten und der Vier-Zeilen-Grenze.
+      test_door_translate.py prüft den Schalter zum Übersetzen an der Tür, den
+      Wechsel beider Seiten, Rechte, Ausfälle und die Freigabe des Audiokanals.
   config-flow:
     status: done
     comment: >-

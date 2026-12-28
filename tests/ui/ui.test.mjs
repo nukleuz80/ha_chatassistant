@@ -25,6 +25,7 @@ const files = new Map([
   ]],
   ['/chatassistant_card/jsqr.min.js', ['../../custom_components/chatassistant/cards/jsqr.min.js', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/door-sign.mjs', ['../../custom_components/chatassistant/cards/door-sign.mjs', 'text/javascript; charset=utf-8']],
+  ['/chatassistant_card/door-translate.mjs', ['../../custom_components/chatassistant/cards/door-translate.mjs', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/doorbell-setup.mjs', ['../../custom_components/chatassistant/cards/doorbell-setup.mjs', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/system-check.mjs', ['../../custom_components/chatassistant/cards/system-check.mjs', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/icon.svg', ['../../custom_components/chatassistant/cards/icon.svg', 'image/svg+xml']],
@@ -138,7 +139,7 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
   const sceneQuery = {
     'report-logs': '&cameras&phone',
     bereiche: '&cameras&phone&messengers&xplora&xplora_viewer&xplora_shared&areas=chat,xplora',
-    kameras: '&cameras', 'klingel-einrichten': '&cameras', 'tuerklingel-dock': '&doorbell',
+    kameras: '&cameras', 'klingel-einrichten': '&cameras', 'tuerklingel-dock': '&doorbell', uebersetzen: '&cameras&doorbell&translate',
     messenger: '&messengers', reactions: '&messengers&reactions',
     'reaction-poll': '&messengers&reaction_poll', activity: '&messengers&activity',
     edits: '&messengers&edits',
@@ -6167,4 +6168,34 @@ test('Startseite zeigt laufende Babyphones als Kachel und öffnet sie mit einem 
       assert.equal(await page.$(tile), null);
     }
   }
+});
+
+test('Übersetzen an der Tür in Kameraansicht und Klingelfenster', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile, 'uebersetzen');
+  const talking = () => page.evaluate(() => window.uiMock.subscribed('chatassistant/door_translate'));
+  const run = async (at) => {
+    await page.waitForSelector(at('#cameraTranslateOpen'), { visible: true });
+    await page.$eval(at('#cameraTranslateOpen'), (el) => el.click());
+    await page.waitForSelector(at('#cameraTranslate [data-language=pl]'), { visible: true });
+    await page.$eval(at('#cameraTranslate [data-language=pl]'), (el) => el.click());
+    await page.waitForFunction(() => window.uiMock.subscribed('chatassistant/door_translate'));
+    assert.match(await page.$eval(at('.ca-translate-log'), (el) => el.innerText), /Ich habe ein Paket/);
+    assert.ok(await page.$eval(at('#cameraQuick button'), (el) => el.disabled), 'Kurzantworten warten so lange');
+  };
+  await page.locator(inCard('[id="cam:demo_front"]')).click();
+  await run(inCard);
+  await page.click(inCard('#tabStations'));
+  await page.waitForFunction(() => !window.uiMock.subscribed('chatassistant/door_translate'));
+
+  await page.evaluate(() => { window.uiMock.leaveCard(); window.uiMock.ringDoorbell(); });
+  await run(inDock);
+  // A second ring keeps the conversation, closing the window ends it.
+  await page.evaluate(() => window.uiMock.ringDoorbell());
+  assert.ok(await talking());
+  assert.match(await page.$eval(inDock('.ca-translate-log'), (el) => el.innerText), /Ich habe ein Paket/);
+  await page.$eval(inDock('#doorbellClose'), (el) => el.click());
+  await page.waitForFunction(() => !window.uiMock.subscribed('chatassistant/door_translate'));
 });

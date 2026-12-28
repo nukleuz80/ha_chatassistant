@@ -54,7 +54,7 @@ _STOPWORDS: dict[str, frozenset[str]] = {
     ),
 }
 
-_NAMES = {
+NAMES = {
     "de": "German", "en": "English", "fr": "French", "es": "Spanish",
     "it": "Italian", "nl": "Dutch", "pl": "Polish", "pt": "Portuguese",
     "tr": "Turkish", "ru": "Russian", "uk": "Ukrainian", "cs": "Czech",
@@ -95,7 +95,7 @@ def normalize_language(value: Any) -> str:
 
 def language_name(code: str) -> str:
     """English name of a language code for the instructions."""
-    return _NAMES.get(code, code)
+    return NAMES.get(code, code)
 
 
 def looks_like(text: str, language: str) -> bool:
@@ -185,8 +185,13 @@ class Translator:
 
     # ---- translation -------------------------------------------------------
 
-    async def async_translate(self, text: str, target: str | None = None) -> dict[str, str]:
-        """Translate a text; returns language, text and target."""
+    async def async_translate(
+        self, text: str, target: str | None = None, *, keep: bool = True
+    ) -> dict[str, str]:
+        """Translate a text; returns language, text and target.
+
+        With ``keep`` off nothing of it stays in memory afterwards.
+        """
         if not self.enabled:
             raise TranslationError("not_configured")
         text = (text or "").strip()
@@ -216,6 +221,8 @@ class Translator:
             future.set_result(result)
         finally:
             self._pending.pop(key, None)
+        if not keep:
+            return dict(result)
         self._memory[key] = result
         while len(self._memory) > MEMORY_CACHE_MAX:
             self._memory.popitem(last=False)

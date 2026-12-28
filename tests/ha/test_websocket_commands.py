@@ -56,6 +56,7 @@ EXPECTED_WEBSOCKET_COMMANDS = [
     "chatassistant/door_sign/list",
     "chatassistant/door_sign/messages",
     "chatassistant/door_sign/save",
+    "chatassistant/door_translate",
     "chatassistant/door_visit",
     "chatassistant/doorbell_setup/options",
     "chatassistant/doorbell_setup/save",

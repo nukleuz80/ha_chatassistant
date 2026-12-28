@@ -91,7 +91,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 7. **Xplora-Uhr:** Die separate Xplora-Integration liefert Uhrendaten und übermittelt Nachrichten, Medien und synchronisierte Änderungen an Xplora.
 8. **Brainstorm-Vorschläge und Wochenrückblick:** Wenn du diese Funktionen einschaltest, erhält der gewählte Assistent Protokolltext und für Vorschläge den relevanten Kontext, etwa Namen und Kategorien. Bei einem Cloud-Assistenten gehen diese Daten an seinen Anbieter. Bestätigte Vorschläge werden an Brainstorm übergeben.
 9. **Messenger-Standorte:** Der gewählte Messenger erhält Koordinaten und bei einer Home-Assistant-Zone deren Namen. Beim Öffnen einer Standortkarte in einem neuen Tab erhält OpenStreetMap die Koordinaten.
-10. **Live-Übersetzung:** Die gewählte KI-Aufgabe erhält Nachrichten, Antworten und Untertitel. Bei einer Cloud-KI gehen die Texte an deren Anbieter. Ohne KI-Aufgabe ist die Funktion aus.
+10. **Live-Übersetzung:** Die gewählte KI-Aufgabe erhält Nachrichten, Antworten und Untertitel. Bei einer Cloud-KI gehen die Texte an deren Anbieter. Ohne KI-Aufgabe ist die Funktion aus. **An der Tür übersetzen** (ab Werk aus) sendet zusätzlich das Gesagte von Besuch und Bewohner an die Spracherkennung und die Antworten an die Sprachausgabe der gewählten Assist-Pipeline. Der Besuch hört vorher einen Hinweis. ChatAssistant speichert davon weder Ton noch Text.
 11. **Familiengruppe:** Jeder beteiligte Messenger-Dienst erhält die weitergeleiteten Nachrichten und Medien.
 
 ---

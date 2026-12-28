@@ -8238,6 +8238,7 @@ function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false
         ${talk}`, doorbell ? `<div class="ca-set-row ca-listen-option">${caT('Halb-Duplex')}
           <ha-switch id="cameraHalfDuplex" aria-label="${caT('Halb-Duplex')}"></ha-switch></div>` : '')}
     </section>
+    ${doorbell ? '<section id="cameraTranslate"></section>' : ''}
     ${quick ? `<section>
       <div class="ca-section-title">${caT('Kurzantworten')}</div>
       <div class="ca-set-group ca-camera-quick" id="cameraQuick" role="group" aria-label="${caT('Kurztexte')}"></div>
@@ -9167,6 +9168,8 @@ class ChatAssistantDock extends HTMLElement {
     const profileId = event.profile_id || event.event_id;
     const previous = this._doorbellEvents.get(profileId);
     if (previous && previous.event_id === event.event_id) return;
+    // Ringing again at the same door must not cut off the translated conversation.
+    if (this._ringAudio?.translating && this._doorbell?.profile_id === profileId) return;
     this._doorbellEvents.set(profileId, { ...event });
     this._rt?.broadcastUi?.('_refreshTabBar');
     if (this._doorbell && this._doorbell.profile_id !== profileId
@@ -9195,7 +9198,7 @@ class ChatAssistantDock extends HTMLElement {
       void this._ringTalkback(this.shadowRoot.querySelector('#ringTalkback'), event.profile_id);
     }
     const timeout = Math.max(10, Number(event.timeout_seconds) || 45);
-    this._doorbellTimer = setTimeout(() => this.closeDoorbell(), timeout * 1000);
+    this._closeDoorbellIn(timeout * 1000);
     performance.mark?.(`chatassistant-doorbell-overlay-${event.event_id}`);
     if (this._rt) this._rt.state._doorbell = this._doorbell;
   }
@@ -9243,6 +9246,65 @@ class ChatAssistantDock extends HTMLElement {
     });
   }
 
+  /** Offer to interpret at the door. The view stays open while it runs. */
+  _bindTranslate(view, host) {
+    if (!host || !view.camera.translate) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'cameraTranslateOpen';
+    button.className = 'ca-ring';
+    button.innerHTML = `<ha-icon icon="mdi:translate"></ha-icon><span>${caT('Übersetzen')}</span>`;
+    const title = document.createElement('div');
+    title.className = 'ca-section-title';
+    title.innerHTML = `${caT('Übersetzen')} <small>${caT('Experimentell')}</small>`;
+    const pane = document.createElement('div');
+    host.replaceChildren(title, button, pane);
+    const others = () => [...host.parentElement.querySelectorAll('#cameraTalk, #cameraQuick button')];
+    const mute = active => {
+      if (!view.player) return;
+      view.player.speaking = active;
+      view.player._syncSound();
+    };
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        const { openTranslate } = await import(`/chatassistant_card/door-translate.mjs?v=${encodeURIComponent(CA_VERSION)}`);
+        if (!host.isConnected || view.translate) return;
+        button.hidden = true;
+        view.translate = openTranslate(pane, {
+          hass: () => this._rt.state._hass, stationId: this._rt.state._stationId,
+          camera: view.camera, lang: caIsGerman() ? 'de' : 'en', capture: caCapture, base64: caBytesToBase64,
+          toast: (text, kind) => caToast(this.shadowRoot, text, kind),
+          onMute: mute,
+          onActive: active => {
+            if (active) view.live?.dispose();
+            view.translating = active;
+            others().forEach(btn => { btn.disabled = active; });
+          },
+        });
+      } catch {
+        caToast(this.shadowRoot, caT('Die Übersetzung konnte nicht geladen werden.'), 'error');
+      } finally {
+        button.disabled = false;
+      }
+    };
+    view.closeTranslate = () => {
+      const open = view.translate;
+      view.translate = null;
+      open?.dispose();
+      button.hidden = false;
+    };
+  }
+
+  /** Close the pop-up later, but never in the middle of a translated conversation. */
+  _closeDoorbellIn(ms) {
+    clearTimeout(this._doorbellTimer);
+    this._doorbellTimer = setTimeout(() => {
+      if (this._ringAudio?.translating) this._closeDoorbellIn(45000);
+      else this.closeDoorbell();
+    }, ms);
+  }
+
   async _ringTalkback(host, profileId) {
     if (!this._rt.state._hass?.user?.is_admin) return;
     if (!this._rt.cameras?.some(camera => camera.id === profileId)) {
@@ -9257,6 +9319,7 @@ class ChatAssistantDock extends HTMLElement {
     const talk = host.querySelector('#cameraTalk');
     if (talk) talk.hidden = !camera.can_talk;
     this._bindTalkback(view, talk, host.querySelector('#cameraQuick'));
+    this._bindTranslate(view, host.querySelector('#cameraTranslate'));
   }
 
   async _watchVisit(host, live = null) {
@@ -9413,8 +9476,8 @@ class ChatAssistantDock extends HTMLElement {
         if (['ended', 'accepted', 'failed'].includes(phase)) {
           if (phase === 'failed') fail();
           else dispose();
-          if (phase === 'ended') this.closeDoorbell();
-          else this._doorbellTimer = setTimeout(() => this.closeDoorbell(), 45000);
+          if (phase === 'ended' && !this._ringAudio?.translating) this.closeDoorbell();
+          else this._closeDoorbellIn(45000);
           return;
         }
         if (phase !== 'ready') {
@@ -9643,6 +9706,7 @@ class ChatAssistantDock extends HTMLElement {
 
   _stopDoorbellPlayer() {
     this._ringAudio?.live?.dispose();
+    this._ringAudio?.closeTranslate?.();
     this._ringAudio = null;
     this._disposeVisit?.();
     this._disposeVisit = null;
@@ -24337,6 +24401,7 @@ class ChatAssistantCard extends HTMLElement {
     const talk = root.querySelector('#cameraTalk');
     const quick = root.querySelector('#cameraQuick');
     if (talk || quick) this._rt.dock._bindTalkback(view, talk, quick);
+    if (quick) this._rt.dock._bindTranslate(view, root.querySelector('#cameraTranslate'));
     const ring = root.querySelector('#cameraRing');
     if (ring) ring.onclick = () => this._ringCamera(view, ring);
     const unlock = root.querySelector('#cameraUnlock');
@@ -24370,7 +24435,11 @@ class ChatAssistantCard extends HTMLElement {
       console.debug('[ChatAssistant] Camera prepare unavailable:', err?.code);
     });
     view.player.start();
-    view.stopTimer = setTimeout(() => this._pauseCameraView(), CA_CAMERA_VIEW_MS);
+    const pause = () => {
+      if (view.translating) view.stopTimer = setTimeout(pause, CA_CAMERA_VIEW_MS);
+      else this._pauseCameraView();
+    };
+    view.stopTimer = setTimeout(pause, CA_CAMERA_VIEW_MS);
   }
 
   _pauseCameraView() {
@@ -24394,6 +24463,7 @@ class ChatAssistantCard extends HTMLElement {
     sound.setAttribute('aria-pressed', 'false');
     sound.querySelector('ha-icon').setAttribute('icon', 'mdi:volume-off');
     view.live?.dispose();
+    view.closeTranslate?.();
     const talk = view.root.querySelector('#cameraTalk');
     if (talk) talk.disabled = true;
     view.root.querySelectorAll('#cameraQuick button').forEach(btn => { btn.disabled = true; });
@@ -38163,6 +38233,7 @@ function caEnTexts() {
     'Wähle, wer gerade spricht, und sprich oder tippe. Gespeichert landet es unter „Protokolle“ und lässt sich dort auswerten.': 'Choose who is speaking, then speak or type. Once saved it appears under “Transcripts” and can be analysed there.',
     'Personen': 'People',
     'Sprechen': 'Speak',
+    'Die Übersetzung konnte nicht geladen werden.': 'The translation could not be loaded.',
     'Oder hier tippen und Enter': 'Or type here and press Enter',
     'Leeren': 'Clear',
     'Als Protokoll speichern': 'Save as transcript',

@@ -89,6 +89,31 @@ Where your voice comes out depends on the doorbell. **Speak** only appears for a
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_camera_desktop.png" alt="Doorbell camera tab and recent rings on desktop" width="640">
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_camera_mobile.png" alt="Doorbell camera and its controls on a phone" width="300">
 
+## Translate at the door
+
+**🧪 Experimental** · Off by default, only for Eufy doorbells and administrators. If a courier does not speak your language, you read in your language what they say and answer in it too. They hear the answer in theirs.
+
+**Turn it on:** Tick **Translate at the door** in the doorbell profile. The provider profile Eufy, the **Eufy WS URL**, the serial number and an Assist pipeline must be set.
+
+**Use it:** Tap **Translate** in the doorbell window or the camera view and choose the language.
+
+1. The door tells the visitor in their language that the conversation is translated automatically. Only then does it listen.
+2. What they say appears large in your language, with the original below.
+3. Answer with a ready-made sentence, type an answer, or tap **Speak English** (your language is shown) and then **Done, translate**. A recording is at most 15 seconds long.
+
+Only one side speaks at a time. The door does not listen while it speaks. If the visitor says nothing for about a minute, listening pauses until you tap **Keep listening**. The conversation ends after five minutes. Only one device can translate at a time.
+
+| What you need | Ready-made sentences | Free answers | Understand the visitor |
+|---|---|---|---|
+| Voice of the Assist pipeline in this language | yes | yes | yes |
+| AI under **Translation** | no | yes | yes |
+| Speech recognition of the pipeline in this language | no | no | yes |
+
+Ready-made sentences are included in German, English, Polish, Turkish, Romanian, Ukrainian and Russian. With an AI, more languages are available. **(announcements only)** next to a language means the door can speak it but not understand it. The language is not detected automatically.
+
+> [!NOTE]
+> 🌍 With cloud services, sound and text leave your home: speech recognition and voice come from the Assist pipeline, the translation from the selected AI. ChatAssistant stores none of it. Automatic translations can be wrong. The visitor cannot trigger anything this way, only you open the door.
+
 ## Push to phones (Companion app)
 
 A profile can notify phones with the Home Assistant app. The push arrives even when the app is closed or no Home Assistant page is open, which is exactly when the overlay cannot appear.
