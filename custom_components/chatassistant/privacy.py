@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import ipaddress
 import re
 from typing import Any
@@ -172,6 +173,7 @@ class UrlCipher:
             hass, PRIVACY_KEY_VERSION, PRIVACY_KEY_STORE, private=True
         )
         self._fernet: Fernet | None = None
+        self._key = b""
 
     async def async_load(self) -> None:
         """Load or generate the local encryption key."""
@@ -182,17 +184,25 @@ class UrlCipher:
         if isinstance(raw_key, str) and raw_key:
             try:
                 self._fernet = Fernet(raw_key.encode("ascii"))
+                self._key = raw_key.encode("ascii")
                 return
             except (ValueError, TypeError):
                 pass
         key = Fernet.generate_key()
         self._fernet = Fernet(key)
+        self._key = key
         await self._store.async_save({"key": key.decode("ascii")})
 
     @property
     def ready(self) -> bool:
         """True once the encryption key has been loaded."""
         return self._fernet is not None
+
+    def fingerprint(self, value: str) -> str:
+        """Return a short mark to compare values that nobody can turn back."""
+        if not value or not self._key:
+            return ""
+        return hmac.new(self._key, value.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
 
     def encrypt(self, url: str) -> str:
         """Encrypt a plaintext URL for storage, or keep empty strings empty."""

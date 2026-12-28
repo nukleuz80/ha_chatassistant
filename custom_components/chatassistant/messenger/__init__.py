@@ -42,6 +42,7 @@ from ..const import (
 )
 from ..message_stats import MessageStats
 from ..notify_channels import xplora_phone_registrations
+from ..privacy import UrlCipher
 from .base import (
     STATUS_CONNECTED,
     STATUS_ERROR,
@@ -117,6 +118,7 @@ class MessengerHub:
         self.read_markers = ReadMarkers(hass)
         self.unread = UnreadCounter(self)
         self.child_unread = ChildUnread(self)
+        self._cipher = UrlCipher(hass)
         self.send_typing = False
         self._typing: OrderedDict[tuple[str, str], _TypingActivity] = OrderedDict()
         self._presence: OrderedDict[tuple[str, str], _PresenceActivity] = OrderedDict()
@@ -252,6 +254,22 @@ class MessengerHub:
         self._entry.async_start_reauth(self.hass, context={"module": module_key})
 
     @callback
+    def describe(self, module: MessengerModule) -> dict[str, Any]:
+        """Describe a module for the card."""
+        return {
+            **module.as_dict(),
+            "send_typing": self.send_typing,
+            **self._account_marks(module),
+        }
+
+    def _account_marks(self, module: MessengerModule) -> dict[str, list[str]]:
+        """Let the card notice another account without telling it the IDs."""
+        marks = [
+            self._cipher.fingerprint(f"{module.key}:{identity}") if identity else ""
+            for identity in module.account_ids
+        ]
+        return {"account": marks} if any(marks) else {}
+
     def emit(self, event: dict[str, Any]) -> None:
         """Forward a module event to subscribed cards and archive if enabled."""
         if self._stopping:
@@ -259,6 +277,8 @@ class MessengerHub:
         if event.get("type") == "status":
             event = {**event, "send_typing": self.send_typing}
             mod = self.modules.get(str(event.get("key") or ""))
+            if mod is not None:
+                event.update(self._account_marks(mod))
             status = event.get("status")
             if mod is not None:
                 if status == STATUS_CONNECTED:
@@ -844,6 +864,7 @@ class MessengerHub:
             for module_key in sorted(pending):
                 self.trigger_reauth(module_key)
         await self.async_load_deletions()
+        await self._cipher.async_load()
         if self._start_tasks or self.modules:
             await self.async_stop()
         self._stopping = False

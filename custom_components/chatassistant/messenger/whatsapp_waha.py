@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 import json
 import logging
+import re
 from time import time
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlparse
@@ -459,6 +460,16 @@ class WahaWhatsAppModule(MessengerModule):
                 # A linked account: the failure was not about the QR code
                 self.error = "failed"
                 self._hub.emit({"type": "status", **self.as_dict()})
+            # Without the device number, which changes with every new link
+            ids = tuple(
+                re.sub(r":\d+(?=@)", "", _reactor_id(str(me.get(key) or "")))
+                for key in ("id", "lid")
+            )
+            if any(ids) and ids != self.account_ids:
+                self.account_ids = ids
+                if self.status == STATUS_CONNECTED and not self._stopping:
+                    # The status itself may stay the same
+                    self._hub.emit({"type": "status", **self.as_dict()})
 
     def _apply_info(self, info: Any, epoch: int) -> None:
         """Take a session info unless a newer status arrived meanwhile.

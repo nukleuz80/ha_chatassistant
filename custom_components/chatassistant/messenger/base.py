@@ -785,6 +785,10 @@ class MessengerModule(ABC):
         """Initialize the module state."""
         self.status = STATUS_STOPPED
         self.error: str | None = None
+        # IDs of the linked account in a fixed order, the most reliable first and
+        # "" for an unknown one. Only the hub's marks of them leave the server. If
+        # they change without a new status, the module has to emit its status.
+        self.account_ids: tuple[str, ...] = ()
         self._availability = AvailabilityLogger(
             _LOGGER, f"Messenger {getattr(self, 'key', type(self).__name__)}"
         )

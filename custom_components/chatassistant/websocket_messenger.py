@@ -414,7 +414,7 @@ def ws_modules(
     hub = runtime_data.messenger_hub
     connection.send_result(
         msg["id"],
-        [{**m.as_dict(), "send_typing": hub.send_typing} for m in hub.modules.values()],
+        [hub.describe(module) for module in hub.modules.values()],
     )
 
 
