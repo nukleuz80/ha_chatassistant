@@ -5962,6 +5962,44 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
     assert.equal(await page.$eval(once, (el) => el.getAttribute('aria-pressed')), 'false', 'nicht für das nächste Foto merken');
     await messenger.evaluate((el) => el._setAttach(null));
 
+    // One-time text: drawn as a photo, sent as view once, kept nowhere
+    await page.locator(inMessenger('.attach')).click();
+    await page.locator(inMessenger('[data-loc="once-text"]')).click();
+    const textDialog = inMessenger('.rich-attachment');
+    const secret = 'Il1O0-Demo &<b> pass';
+    await page.type(`${textDialog} textarea`, '   ');
+    await page.click(`${textDialog} [type="submit"]`);
+    const textError = `${textDialog} .rich-attachment-error`;
+    await page.waitForFunction((el) => el.textContent === 'Gib einen Text ein.', {}, await page.$(textError));
+    await page.$eval(`${textDialog} textarea`, (el) => { el.value = 'a\n'.repeat(40); });
+    await page.click(`${textDialog} [type="submit"]`);
+    await page.waitForFunction((el) => el.textContent === 'Der Text hat zu viele Zeilen.', {}, await page.$(textError));
+    assert.equal((await commands()).length, 0, 'nothing sent yet');
+    await page.$eval(`${textDialog} textarea`, (el, value) => { el.value = value; }, secret);
+    await snap('einmal-text');
+    await messenger.evaluate((el) => {
+      el.testUpload = el._upload;
+      el._upload = async (file, options) => {
+        const picture = await createImageBitmap(file);
+        const canvas = Object.assign(document.createElement('canvas'), { width: picture.width, height: picture.height });
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(picture, 0, 0);
+        const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        let dark = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i] < 128) dark += 1;
+        el.testPhoto = { type: file.type, name: file.name, width: picture.width, height: picture.height, dark: dark > 2000,
+          once: options.once, caption: options.caption };
+        return el.testUpload(file, options);
+      };
+    });
+    await page.click(`${textDialog} [type="submit"]`);
+    await page.waitForFunction(() => window.uiMock.parityCommands.length);
+    assert.ok((await commands())[0].fields.includes('view_once'));
+    await page.waitForFunction((el) => !el.open && !el.childElementCount, {}, await page.$(textDialog));
+    assert.deepEqual(await messenger.evaluate((el) => { el._upload = el.testUpload; return el.testPhoto; }),
+      { type: 'image/png', name: 'text.png', width: 1080, height: 540, dark: true, once: true });
+    assert.equal(await page.evaluate((value) => JSON.stringify({ ...localStorage, ...sessionStorage }).includes(value), secret), false);
+
     // Straight from the paperclip menu
     const pick = async (name) => {
       await page.locator(inMessenger('.attach')).click();

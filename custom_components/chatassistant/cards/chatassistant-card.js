@@ -695,6 +695,64 @@ async function caSmallPhoto(file) {
   return photo;
 }
 
+// Lines that fit: broken at spaces, longer words between two characters
+function caWrapText(text, fits) {
+  const letters = (word) => (typeof Intl !== 'undefined' && Intl.Segmenter
+    ? Array.from(new Intl.Segmenter().segment(word), (part) => part.segment) : Array.from(word));
+  const lines = [];
+  for (const paragraph of text.split('\n')) {
+    let line = '';
+    for (const word of paragraph.split(/(?<= )/)) {
+      if (fits((line + word).trimEnd())) { line += word; continue; }
+      if (line) lines.push(line.trimEnd());
+      line = '';
+      for (const letter of letters(word)) {
+        if (line && !fits(line + letter)) { lines.push(line); line = ''; }
+        line += letter;
+      }
+    }
+    lines.push(line.trimEnd());
+  }
+  return lines;
+}
+
+const CA_ONCE_TEXT_MAX = 500;
+const CA_ONCE_TEXT_LINES = 30;
+
+/** Text as a photo: messengers show only photos and videos once. Null if it has too many lines. */
+async function caTextPhoto(text) {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('no canvas');
+  const width = 1080;
+  const margin = 72;
+  const lines = text.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').trim().split('\n');
+  // Monospace tells l, I and 1 apart; a password stays in one line if possible
+  const font = (size) => `600 ${size}px ui-monospace, Menlo, Consolas, "Roboto Mono", "DejaVu Sans Mono", monospace`;
+  const fits = (line) => ctx.measureText(line).width <= width - 2 * margin;
+  let size = 72;
+  ctx.font = font(size);
+  while (size > 36 && !lines.every(fits)) {
+    size -= 4;
+    ctx.font = font(size);
+  }
+  const wrapped = caWrapText(lines.join('\n'), fits);
+  if (wrapped.length > CA_ONCE_TEXT_LINES) return null;
+  const step = Math.round(size * 1.45);
+  canvas.width = width;
+  canvas.height = Math.max(540, wrapped.length * step + 2 * margin);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#111';
+  ctx.font = font(size); // resizing resets it
+  ctx.textBaseline = 'middle';
+  const top = (canvas.height - (wrapped.length - 1) * step) / 2;
+  wrapped.forEach((line, i) => ctx.fillText(line, margin, top + i * step));
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('no png');
+  return new File([blob], 'text.png', { type: 'image/png' });
+}
+
 // Safe storage utilities
 // ---- Shared UI: design tokens, toasts and dialogs (v2.10.0) ----------------
 // Replaces alert/confirm/prompt: those block the whole page, look different
@@ -31430,6 +31488,7 @@ class ChatAssistantMessenger extends HTMLElement {
       || this._hass?.user?.is_admin === false) return false;
     const mod = this._modules.find(({ key }) => key === chat.module);
     if (mod?.status !== 'connected') return false;
+    if (kind === 'once-text') return this._viewOnceOffered() && this._supports('media_send');
     if (kind === 'poll') return mod.capabilities?.includes('polls') || CA_MSG_POLL_MODULES.includes(mod.key);
     const capability = { contact: 'contact_send', sticker: 'sticker_send', gif: 'media_send' }[kind];
     return !!mod.capabilities?.includes(capability);
@@ -31475,6 +31534,8 @@ class ChatAssistantMessenger extends HTMLElement {
       ${media ? option('file', 'file-document', '--indigo-color, #3f51b5', caT('Datei')) : ''}
       ${media && this._viewOnceOffered() ? option('once', 'numeric-1-circle-outline', '--teal-color, #009688', caT('Einmal ansehen'),
         { name: `${caT('Einmal ansehen')}: ${caT('Foto oder Video zum einmaligen Ansehen')}` }) : ''}
+      ${this._richAttachmentSupported('once-text') ? option('once-text', 'form-textbox-password', '--teal-color, #009688', caT('Einmal-Text'),
+        { name: `${caT('Einmal-Text')}: ${caT('Text zum einmaligen Ansehen, z. B. ein Passwort')}` }) : ''}
       ${canLoc ? option('gps', 'map-marker', '--green-color, #4caf50', caT('Standort'), { name: `${caT('Standort')}: ${caT('Meinen Standort senden')}` }) : ''}
       ${this._richAttachmentSupported('contact') ? option('contact', 'account-circle', '--cyan-color, #00bcd4', caT('Kontakt')) : ''}
       ${this._richAttachmentSupported('poll') ? option('poll', 'poll', '--amber-color, #ffc107', caT('Umfrage')) : ''}
@@ -31524,7 +31585,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const sticker = this._richAttachmentSupported('sticker');
     const gif = this._richAttachmentSupported('gif');
     const accept = [sticker && '.webp', sticker && chat?.module === 'telegram' && '.tgs', gif && '.gif'].filter(Boolean).join(',');
-    const title = { contact: caT('Kontakt teilen'), poll: caT('Umfrage erstellen'), animation: this._animationTitle(sticker, gif) }[kind];
+    const title = { contact: caT('Kontakt teilen'), poll: caT('Umfrage erstellen'), 'once-text': caT('Einmal-Text senden'), animation: this._animationTitle(sticker, gif) }[kind];
     const fields = {
       contact: `
         <label class="contact-book" hidden>${caT('Telefonbuch')}
@@ -31539,6 +31600,10 @@ class ChatAssistantMessenger extends HTMLElement {
         <div class="poll-fields"></div>
         <button type="button" class="ca-btn-text add-poll-option">${caT('Antwort hinzufügen')}</button>
         <label class="rich-check"><input name="multiple_answers" type="checkbox">${caT('Mehrfachauswahl erlauben')}</label>`,
+      'once-text': `
+        <label>${caT('Text')}<textarea name="text" rows="4" maxlength="${CA_ONCE_TEXT_MAX}" required autofocus
+          autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></label>
+        <p class="rich-hint">${caT('Der Text wird als Bild gesendet, das der Empfänger nur einmal öffnen kann. Abfotografieren lässt sich nicht verhindern.')}</p>`,
       animation: `<label>${caT('Datei auswählen')} (${accept})<input name="file" type="file" accept="${accept}" required autofocus></label>`,
     };
     dialog.innerHTML = `
@@ -31644,6 +31709,7 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     let command;
     let fields;
+    let photo;
     if (kind === 'contact') {
       command = 'send_contact';
       const contact_id = values.get('contact_id');
@@ -31666,6 +31732,18 @@ class ChatAssistantMessenger extends HTMLElement {
         return;
       }
       fields = { question, options, multiple_answers: values.has('multiple_answers') };
+    } else if (kind === 'once-text') {
+      try {
+        photo = values.get('text').trim() ? await caTextPhoto(values.get('text')) : undefined;
+      } catch (err) {
+        reportError(caT('Aus dem Text lässt sich hier kein Bild erstellen.'));
+        return;
+      }
+      if (!photo) {
+        reportError(photo === null ? caT('Der Text hat zu viele Zeilen.') : caT('Gib einen Text ein.'));
+        return;
+      }
+      if (this._open !== chat || this._sending || form.dataset.sending || !form.isConnected) return;
     } else {
       if (!file?.size || !form.elements.file.accept.split(',').some((ext) => file.name.toLowerCase().endsWith(ext))) {
         reportError(caT('Wähle eine Datei in einem der angegebenen Formate.'));
@@ -31686,6 +31764,8 @@ class ChatAssistantMessenger extends HTMLElement {
       if (isGif) {
         const gif = file.type === 'image/gif' ? file : new File([file], file.name, { type: 'image/gif' });
         if (!await this._upload(gif, { reportError })) return;
+      } else if (photo) {
+        if (!await this._upload(photo, { once: true, reportError })) return;
       } else {
         this._sending = true;
         this._renderComposer();
@@ -31710,7 +31790,7 @@ class ChatAssistantMessenger extends HTMLElement {
     } catch (err) {
       reportError(caT('Senden fehlgeschlagen: {0}', err?.message || ''));
     } finally {
-      if (!isGif) {
+      if (!isGif && !photo) {
         this._sending = false;
         this._renderComposer();
       }
@@ -33919,6 +33999,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .messenger-dialog button:disabled { opacity: .6; }
         .rich-attachment input[type="file"] { padding-block: 0; }
         .rich-attachment ::file-selector-button { min-height: 48px; font: inherit; }
+        .rich-attachment .rich-hint { margin: 0; font-size: var(--ca-fs-sm); color: var(--secondary-text-color); }
         .rich-attachment .add-poll-option { justify-self: start; }
         .rich-attachment .rich-check { display: flex; align-items: center; gap: 10px; width: fit-content; cursor: pointer; }
         .rich-attachment .rich-check input { width: 20px; min-height: auto; accent-color: var(--primary-color); }
@@ -37739,6 +37820,13 @@ function caEnTexts() {
     'Einmal ansehen geht nur mit Fotos und Videos.': 'View once only works with photos and videos.',
     'Der Empfänger kann das nur einmal ansehen.': 'The recipient can view this only once.',
     'Einmal ansehen (nur am Handy)': 'View once (on the phone only)',
+    'Einmal-Text': 'One-time text',
+    'Text zum einmaligen Ansehen, z. B. ein Passwort': 'Text to view once, such as a password',
+    'Einmal-Text senden': 'Send one-time text',
+    'Der Text wird als Bild gesendet, das der Empfänger nur einmal öffnen kann. Abfotografieren lässt sich nicht verhindern.': 'The text is sent as a picture that the recipient can open only once. It can still be photographed.',
+    'Aus dem Text lässt sich hier kein Bild erstellen.': 'This browser cannot turn the text into a picture.',
+    'Der Text hat zu viele Zeilen.': 'The text has too many lines.',
+    'Gib einen Text ein.': 'Enter a text.',
     'Ablaufzeit einstellen': 'Set message timer',
     'Ablaufzeit': 'Message timer',
     'Ablaufzeit: {0}': 'Message timer: {0}',

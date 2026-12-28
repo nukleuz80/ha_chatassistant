@@ -163,6 +163,8 @@ The card shows how many messages were deleted or forwarded. If the action failed
 
 **View once.** Tap the plus and choose **View once**. If you have already picked a photo, tap **View once** next to the file name before sending. Open view-once photos you receive on your phone. The card only shows a note.
 
+**One-time text.** For passwords and other short secrets: tap the plus, choose **One-time text** and enter up to 500 characters. The card sends the text as a view-once picture, because Signal and Telegram offer this only for photos and videos. ChatAssistant does not store the text. The recipient can still photograph it. The entry appears wherever **View once** is offered.
+
 **Status and stories.** The circle button above the chat list shows status updates from the last 24 hours without sending a read receipt. Use **New status** to publish a photo or, for WhatsApp, plain text. Your contacts on the selected service can see it. Delete your own status with the bin button. Channels you follow in the app are listed under **Channels**.
 
 **Calls.** A ringing messenger call appears above the chat list, and as a notification if you enabled messages on all pages. You can decline WhatsApp and Telegram calls there. Answering works only on your phone, because none of the services passes the conversation to Home Assistant. Automations can use the [`chatassistant_messenger_call`](Services-and-Events#chatassistant_messenger_call) event.

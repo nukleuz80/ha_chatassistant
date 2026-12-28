@@ -163,6 +163,8 @@ Die Karte zeigt an, wie viele Nachrichten gelöscht oder weitergeleitet wurden. 
 
 **Einmal ansehen.** Tippe auf das Plus und wähle **Einmal ansehen**. Hast du schon ein Foto ausgewählt, tippe vor dem Senden auf **Einmal ansehen** neben dem Dateinamen. Empfangene Einmal-Fotos öffnest du am Handy, die Karte zeigt nur einen Hinweis.
 
+**Einmal-Text.** Für Passwörter und andere kurze Geheimnisse: Tippe auf das Plus, wähle **Einmal-Text** und gib bis zu 500 Zeichen ein. Die Karte sendet den Text als Bild zum einmaligen Ansehen, weil Signal und Telegram das nur für Fotos und Videos anbieten. ChatAssistant speichert den Text nicht. Der Empfänger kann ihn aber abfotografieren. Den Eintrag gibt es dort, wo auch **Einmal ansehen** angeboten wird.
+
 **Status und Stories.** Der Kreis-Knopf über der Chatliste zeigt die Status der letzten 24 Stunden, ohne eine Lesebestätigung zu senden. Über **Neuer Status** veröffentlichst du ein Foto, bei WhatsApp auch reinen Text. Deine Kontakte beim gewählten Dienst können ihn sehen. Eigene Status löschst du über den Papierkorb. Kanäle, denen du in der App folgst, stehen in der Chatliste unter **Kanäle**.
 
 **Anrufe.** Klingelt ein Messenger-Anruf, erscheint er über der Chatliste und als Meldung, sofern du Nachrichten auf allen Seiten eingeschaltet hast. Bei WhatsApp und Telegram kannst du ihn dort ablehnen. Annehmen geht nur am Handy, weil keiner der Dienste das Gespräch an Home Assistant weitergibt. Für Automationen gibt es das Ereignis [`chatassistant_messenger_call`](Dienste-und-Ereignisse#chatassistant_messenger_call).
