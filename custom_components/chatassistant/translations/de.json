@@ -1761,6 +1761,12 @@
     "messenger_module_unavailable": {
       "message": "Dieses Messenger-Modul ist nicht aktiviert."
     },
+    "messenger_pairing_restart_failed": {
+      "message": "Das Gateway konnte keine neue Kopplung starten. Bitte das WhatsApp-Gateway prüfen und es erneut versuchen."
+    },
+    "messenger_pairing_not_expired": {
+      "message": "Für diesen Messenger gibt es keinen abgelaufenen QR-Code zu erneuern."
+    },
     "messenger_group_unsupported": {
       "message": "Gruppenverwaltung wird für diesen Chat oder Messenger nicht unterstützt."
     },
