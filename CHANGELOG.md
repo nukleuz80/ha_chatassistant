@@ -5,6 +5,16 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.25] - 2026-12-28
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Running baby monitor on all your devices:** The **Baby monitor running** tile now appears on every device signed in with one of the receiver accounts, including a new phone. Tap it to watch and listen. Alarms still go to the selected devices only, and other accounts see nothing.
+- **Your choice:** To show the tile on the selected devices only, an administrator turns off **Show running baby monitors on all devices of the receiver accounts** under **Baby monitor → Fine-tuning**. This applies at once, also to running baby monitors.
+
+---
+
 ## [1.1.0-rc.24] - 2026-12-28
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.

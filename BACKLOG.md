@@ -786,3 +786,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Fix** | Messenger: the message archive does not separate accounts after an account change (found in #737) | – | Integration | ⏳ Open |
 | **P3 – Usability** | Messenger: on a PC an error message covers the paperclip for up to 4 seconds (found in #744) | – | Card | ⏳ Open |
 | **P1 – Fix** | Baby monitor: if a phone returns under a new ID, tapping the push still opens the live view, and the tile appears again (12/28) | – | Integration | ✅ Done `v1.1.0-rc.24` |
+| **P1 – Baby monitor** | Show a running baby monitor on all devices of the receiver accounts, alarms only on the selected ones; can be changed under Fine-tuning (12/28) | – | Integration, Card | ✅ Done `v1.1.0-rc.25` |

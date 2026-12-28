@@ -5,6 +5,16 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.25] - 2026-12-28
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Laufendes Babyphone auf allen eigenen Geräten:** Die Kachel **Babyphone läuft** erscheint jetzt auf jedem Gerät, das mit einem der Empfänger-Konten angemeldet ist, auch auf einem neuen Handy. Von dort öffnest du Bild und Ton. Alarme kommen weiter nur auf die angehakten Geräte, andere Konten sehen nichts.
+- **Umschaltbar:** Soll die Kachel nur auf den angehakten Geräten stehen, schaltest du als Administrator unter **Babyphone → Feineinstellungen** den Schalter **Laufende Babyphones auf allen Geräten der Empfänger-Konten zeigen** aus. Das gilt sofort, auch für laufende Babyphones.
+
+---
+
 ## [1.1.0-rc.24] - 2026-12-28
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
