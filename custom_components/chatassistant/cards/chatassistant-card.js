@@ -12533,6 +12533,52 @@ class CaBabyphone {
     };
   }
 
+  /** How long camera and microphone may take: longer while the browser may still ask. */
+  async captureLimit() {
+    const states = await Promise.all(['camera', 'microphone'].map(async name => {
+      try { return (await navigator.permissions.query({ name })).state; } catch { return 'unknown'; }
+    }));
+    return states.every(state => state === 'granted') ? 15000 : 60000;
+  }
+
+  // A busy or hanging camera can leave getUserMedia open for good, for example
+  // when the sender starts again after its options were saved. Each attempt has
+  // a time limit; a second one follows, then the start fails with a clear note.
+  async openMedia(session) {
+    let error;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt) {
+        session.panel.querySelector('[data-state]').textContent = caT('Kamera antwortet nicht. Neuer Versuch …');
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      }
+      if (this.session !== session) throw Error('stopped');
+      const limit = await this.captureLimit();
+      try {
+        return await new Promise((resolve, reject) => {
+          let over = false;
+          const timer = setTimeout(() => {
+            over = true;
+            reject(Object.assign(Error('timeout'), { name: 'TimeoutError' }));
+          }, limit);
+          this.capture(session).then(stream => {
+            clearTimeout(timer);
+            // A camera that answers too late must not stay switched on.
+            if (over) stream.getTracks().forEach(track => track.stop());
+            else resolve(stream);
+          }, err => {
+            clearTimeout(timer);
+            if (!over) reject(err);
+          });
+        });
+      } catch (err) {
+        error = err;
+        if (['NotAllowedError', 'SecurityError'].includes(err?.name)) break;
+      }
+    }
+    session.captureError = error;
+    throw error;
+  }
+
   async capture(session) {
     try {
       // 'all' also removes sound from other apps. Older browsers read it as true.
@@ -12744,7 +12790,7 @@ class CaBabyphone {
       }
       if (!options.token && !await this.send('start', { ...options, token })) throw Error();
       if (this.session !== session) return;
-      const stream = await this.capture(session);
+      const stream = await this.openMedia(session);
       if (this.session !== session) {
         stream.getTracks().forEach(t => t.stop());
         return;
@@ -13621,8 +13667,14 @@ class CaBabyphone {
 
   fail(session) {
     if (this.session !== session) return;
+    // Home Assistant warns the receivers about a sender that failed.
     this.close(true, false, true);
-    this.error();
+    const error = session.captureError;
+    if (!error) return this.error();
+    const blocked = ['NotAllowedError', 'SecurityError'].includes(error.name);
+    this.panel(`<p class="baby-body" role="alert">${blocked
+      ? caT('Kamera oder Mikrofon ist gesperrt. Bitte im Browser erlauben.')
+      : caT('Kamera oder Mikrofon antwortet nicht. Andere Apps mit Kamera schließen und das Babyphone neu starten.')}</p>`);
   }
 
   drop(peer) {
@@ -34050,6 +34102,8 @@ function caEnTexts() {
     'Abspielen': 'Play',
     'Neu verbinden': 'Reconnect',
     'Babyphone nicht verfügbar. Verbindung und Browserfreigaben prüfen.': 'Baby monitor unavailable. Check your connection and browser permissions.',
+    'Kamera antwortet nicht. Neuer Versuch …': 'Camera is not responding. Trying again …',
+    'Kamera oder Mikrofon antwortet nicht. Andere Apps mit Kamera schließen und das Babyphone neu starten.': 'Camera or microphone is not responding. Close other apps that use the camera and start the baby monitor again.',
     'Kamera und Mikrofon werden angefordert …': 'Requesting camera and microphone …',
     'Geräuscherkennung aktivieren': 'Enable noise detection',
     'Geräuscherkennung pausiert': 'Noise detection paused',
