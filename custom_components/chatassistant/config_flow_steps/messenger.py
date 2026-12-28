@@ -518,25 +518,72 @@ class MessengerOptionsMixin(_OptionsBase):
                 except MessengerError as err:
                     errors["base"] = _signal_error(err)
                 else:
-                    try:
-                        await client.set_profile_name(
-                            number,
-                            str(user_input.get("profile_name") or "Home Assistant"),
-                        )
-                        if pin:
-                            await client.set_pin(number, pin)
-                    except MessengerError as err:  # registered anyway; not fatal
-                        _LOGGER.warning("Signal profile/PIN could not be set: %s", err)
-                    changes = {
-                        k: v for k, v in self._signal_input.items() if k != "use_voice"
-                    }
-                    return self._save(changes)
+                    # Registered: name and PIN are set on their own from here on
+                    return await self.async_step_signal_finish(
+                        {
+                            "profile_name": user_input.get("profile_name")
+                            or "Home Assistant",
+                            "pin": pin,
+                        }
+                    )
         return self.async_show_form(
             step_id="signal_verify",
             data_schema=vol.Schema(
                 {
                     vol.Required("code"): str,
                     vol.Required("profile_name", default="Home Assistant"): str,
+                    vol.Optional("pin", default=""): _PASSWORD_SELECTOR,
+                }
+            ),
+            errors=errors,
+            description_placeholders={
+                "number": self._signal_input.get(CONF_SIGNAL_NUMBER, "")
+            },
+        )
+
+    async def async_step_signal_finish(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Set profile name and PIN of a registered number; retry what failed."""
+        errors: dict[str, str] = {}
+        name = ""
+        if user_input is not None:
+            self._read_form(user_input)
+            number = self._signal_input[CONF_SIGNAL_NUMBER]
+            name = str(user_input.get("profile_name") or "").strip()
+            pin = str(user_input.get("pin") or "").strip()
+            client = _cf.SignalClient(self.hass, self._signal_input[CONF_SIGNAL_URL])
+            if pin and (len(pin) < 4 or len(pin) > 20):
+                errors["pin"] = "signal_pin_length"
+            else:
+                if name:
+                    try:
+                        await client.set_profile_name(number, name)
+                    except MessengerError as err:
+                        _LOGGER.warning("Signal profile name not set: %s", err)
+                        errors["profile_name"] = "signal_profile_failed"
+                    else:
+                        name = ""
+                if pin:
+                    try:
+                        await client.set_pin(number, pin)
+                    except MessengerError as err:
+                        _LOGGER.warning("Signal PIN not set: %s", err)
+                        errors["pin"] = "signal_pin_not_set"
+                changes = {
+                    k: v for k, v in self._signal_input.items() if k != "use_voice"
+                }
+                if not errors:
+                    return self._save(changes)
+                # The number is registered: keep it even if the form is closed
+                self.hass.config_entries.async_update_entry(
+                    self.config_entry, options={**self.config_entry.options, **changes}
+                )
+        return self.async_show_form(
+            step_id="signal_finish",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional("profile_name", default=name): str,
                     vol.Optional("pin", default=""): _PASSWORD_SELECTOR,
                 }
             ),

@@ -458,7 +458,9 @@ async def test_options_messengers_and_remote(hass: HomeAssistant) -> None:
         assert v_bad["errors"] == {"code": "signal_invalid_code"}
         v_pin = await hass.config_entries.options.async_configure(v_bad["flow_id"], {"code": "123456", "profile_name": "HA", "pin": "12"})
         assert v_pin["errors"] == {"pin": "signal_pin_length"}
-        assert (await hass.config_entries.options.async_configure(v_pin["flow_id"], {"code": "123-456", "profile_name": "HA", "pin": ""}))["type"] is FlowResultType.CREATE_ENTRY
+        v_name = await hass.config_entries.options.async_configure(v_pin["flow_id"], {"code": "123-456", "profile_name": "HA", "pin": ""})
+        assert v_name["errors"] == {"profile_name": "signal_profile_failed"}
+        assert (await hass.config_entries.options.async_configure(v_name["flow_id"], {"profile_name": "", "pin": ""}))["type"] is FlowResultType.CREATE_ENTRY
 
     for ext_url, expected in (
         ("https://my.trycloudflare.com", c.REMOTE_PROVIDER_CLOUDFLARE),

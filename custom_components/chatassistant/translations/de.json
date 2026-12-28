@@ -957,6 +957,18 @@
           "pin": "Schützt die Nummer davor, dass jemand anderes sie neu registriert. Gut aufbewahren."
         }
       },
+      "signal_finish": {
+        "title": "Signal: Name und PIN",
+        "description": "**{number}** ist registriert. Etwas ließ sich nicht setzen – erneut versuchen oder das Feld leer lassen, um es zu überspringen.",
+        "data": {
+          "profile_name": "Profilname (für deine Kontakte sichtbar)",
+          "pin": "Signal-PIN (optional, 4–20 Zeichen)",
+          "back": "↩ Zurück"
+        },
+        "data_description": {
+          "pin": "Schützt die Nummer davor, dass andere sie neu registrieren. Ohne PIN kann jeder die Nummer übernehmen, der eine SMS für sie empfängt."
+        }
+      },
       "matrix": {
         "title": "Matrix-Modul",
         "description": "Dein Matrix-Konto (matrix.org oder eigener Homeserver). Räume von Bridges (Discord, Slack, IRC …) erscheinen als normale Chats.\n\nAnmeldung mit Benutzername und Passwort oder mit einem Zugangstoken (Element: Einstellungen → Hilfe & Info → Zugriffstoken), falls dein Server nur Single Sign-on erlaubt. Das Token liegt im privaten Speicher von Home Assistant, das Passwort wird nicht gespeichert.\n\n🔒 Ende-zu-Ende-verschlüsselte Räume können hier nicht gelesen oder beschrieben werden; sie sind mit einem Schloss markiert.",
@@ -1277,6 +1289,12 @@
       "signal_rate_limit": "Zu viele Versuche – Signal sperrt kurz. Bitte später erneut.",
       "signal_invalid_code": "Der Code ist falsch oder abgelaufen.",
       "signal_pin_required": "Die Nummer ist mit einer Signal-PIN geschützt – bitte eingeben.",
+      "signal_pin_wrong": "Die Signal-PIN ist falsch. Signal erlaubt nur wenige Versuche, dann ist die Nummer für Tage gesperrt.",
+      "signal_pin_reset": "Die Nummer ist mit einer Signal-PIN gesperrt, aber Signal hat die PIN-Sicherung nicht mehr. Neu registrieren geht erst, wenn die Sperre abgelaufen ist.",
+      "signal_sms_unavailable": "Signal kann an diese Nummer keine SMS schicken. Eine Minute warten, dann „Neue Nummer registrieren (Code per Anruf)“ wählen.",
+      "signal_voice_needs_sms": "Ein Anruf geht erst, nachdem eine SMS angefordert wurde. Erst die SMS anfordern, eine Minute warten, dann den Anruf wählen.",
+      "signal_profile_failed": "Der Profilname ließ sich nicht setzen. Erneut versuchen oder das Feld leer lassen.",
+      "signal_pin_not_set": "Die Signal-PIN ließ sich nicht setzen, die Nummer ist also noch nicht geschützt. Erneut versuchen oder das Feld leer lassen.",
       "signal_pin_length": "Die PIN braucht 4 bis 20 Zeichen.",
       "signal_failed": "Signal hat die Anfrage abgelehnt – Details im Log.",
       "matrix_no_server": "Homeserver oder volle Matrix-ID (@name:server) eintragen.",

@@ -97,10 +97,21 @@ def _signal_error(err: Exception) -> str:
         return "signal_captcha"
     if "rate" in text or "429" in text or "limit" in text:
         return "signal_rate_limit"
-    if "verif" in text or "code" in text:
-        return "signal_invalid_code"
+    # signal-cli 0.14 words PIN errors as "Verification failed! ... pin ..."
+    # and mentions "PIN_CODE", so the PIN checks come before the code check.
+    if "invalid pin" in text:
+        return "signal_pin_wrong"
+    if "pin data has been deleted" in text:
+        return "signal_pin_reset"
     if "pin" in text or "lock" in text:
         return "signal_pin_required"
+    # The gateway cannot send an SMS to this number; a call may still work.
+    if "couldn't use sms" in text or "could not use sms" in text:
+        return "signal_sms_unavailable"
+    if "before requesting voice" in text or "invalid verification method" in text:
+        return "signal_voice_needs_sms"
+    if "verif" in text or "code" in text:
+        return "signal_invalid_code"
     return "signal_failed"
 
 
