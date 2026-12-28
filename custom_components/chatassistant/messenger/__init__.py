@@ -28,6 +28,7 @@ from ..const import (
     CONF_MSG_SIGNAL_ENABLED,
     CONF_MSG_TELEGRAM_ENABLED,
     CONF_MSG_WHATSAPP_ENABLED,
+    CONF_SIGNAL_LINK_KNOWN,
     CONF_SIGNAL_NUMBER,
     CONF_SIGNAL_URL,
     CONF_TG_API_HASH,
@@ -136,6 +137,14 @@ class MessengerHub:
         self._reauth_started: set[str] = set()
         # Reauth requests that arrived before the hub knew its config entry
         self._reauth_pending: set[str] = set()
+
+    def signal_linked(self, account: str) -> None:
+        """Store the account a phone was just linked to (reloads the entry)."""
+        if self._entry is None or self._stopping:
+            return
+        options = {**self._entry.options, CONF_SIGNAL_NUMBER: account}
+        options.pop(CONF_SIGNAL_LINK_KNOWN, None)
+        self.hass.config_entries.async_update_entry(self._entry, options=options)
 
     @property
     def child_user(self) -> str | None:
@@ -886,6 +895,7 @@ class MessengerHub:
                 self,
                 str(options[CONF_SIGNAL_URL]),
                 str(options.get(CONF_SIGNAL_NUMBER) or ""),
+                options.get(CONF_SIGNAL_LINK_KNOWN),
             )
 
         if options.get(CONF_MSG_MATRIX_ENABLED):

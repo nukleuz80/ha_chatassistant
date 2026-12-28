@@ -292,10 +292,11 @@
       },
       "reauth_signal": {
         "title": "Signal neu anmelden",
-        "description": "Die hinterlegte Signal-Nummer ist im Gateway nicht registriert. Prüfe Adresse und Nummer oder verknüpfe das Gerät per QR-Code in der ChatAssistant-Karte.",
+        "description": "Das hinterlegte Signal-Konto ist im Gateway nicht registriert. Prüfe die Adresse und die Nummer eines vorhandenen Kontos oder wähle „Erneut mit Handy koppeln“: Die ChatAssistant-Karte zeigt dann einen neuen QR-Code, und das Konto, das das Handy koppelt, wird verwendet.",
         "data": {
           "signal_url": "Adresse der Signal-App",
-          "signal_number": "Telefonnummer (+49…)"
+          "signal_number": "Telefonnummer (+49…)",
+          "signal_relink": "Erneut mit Handy koppeln (neuer QR-Code in der Karte)"
         }
       },
       "reauth_phone": {

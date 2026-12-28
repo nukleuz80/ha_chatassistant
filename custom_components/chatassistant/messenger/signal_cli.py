@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+from collections.abc import Iterable
 from dataclasses import replace
 from datetime import UTC, datetime
 import hashlib
@@ -23,7 +24,7 @@ import aiohttp
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.storage import Store
+from homeassistant.helpers.storage import STORAGE_DIR, Store
 
 from ..const import (
     MESSENGER_MEDIA_MAX_BYTES,
@@ -72,6 +73,9 @@ _LOGGER = logging.getLogger(__name__)
 KEY = "signal"
 DEVICE_NAME = "Home Assistant"
 PHONE_RE = re.compile(r"^\+[1-9][0-9]{6,14}$")
+ACI_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE
+)
 QR_CACHE_SECONDS = 90
 RECEIPT_BATCH = 30
 # Signal keeps no copy of what we send, so sent files are kept here to show
@@ -99,6 +103,11 @@ _MEDIA_LABELS = {
 def valid_phone(number: str) -> bool:
     """Return True for an E.164 phone number such as +4917012345678."""
     return bool(PHONE_RE.match(number))
+
+
+def valid_account(account: str) -> bool:
+    """Return True for a phone number or the ACI of an account without one."""
+    return valid_phone(account) or bool(ACI_RE.match(account))
 
 
 def _iso(ms: int) -> str | None:
@@ -262,6 +271,32 @@ def _message_id(chat_id: str, stamp: int, author: str | None, *, out: bool) -> s
     return str(stamp)
 
 
+async def async_remove_history(hass: HomeAssistant) -> None:
+    """Delete the Signal chat histories and their index (integration removed)."""
+    folder = Path(hass.config.path(STORAGE_DIR))
+
+    def remove() -> int:
+        removed = 0
+        for path in folder.glob(f"{SIGNAL_HISTORY_STORE_KEY}*"):
+            name = path.name
+            # Also the per-account files of newer versions and their index
+            if name in (
+                SIGNAL_HISTORY_STORE_KEY,
+                f"{SIGNAL_HISTORY_STORE_KEY}_accounts",
+            ) or name.startswith(f"{SIGNAL_HISTORY_STORE_KEY}."):
+                path.unlink(missing_ok=True)
+                removed += 1
+        return removed
+
+    try:
+        removed = await hass.async_add_executor_job(remove)
+    except OSError as err:
+        _LOGGER.warning("Could not delete the Signal chat history: %s", err)
+        return
+    if removed:
+        _LOGGER.debug("Deleted %s Signal chat history files", removed)
+
+
 class SignalClient:
     """Small REST client for signal-cli-rest-api."""
 
@@ -344,11 +379,11 @@ class SignalClient:
         return result if isinstance(result, dict) else {}
 
     async def accounts(self) -> list[str]:
-        """Return the registered or linked phone numbers."""
+        """Return the registered or linked accounts (number, else ACI)."""
         return list(await self.account_identities())
 
     async def account_identities(self) -> dict[str, str | None]:
-        """Return each phone number and the linked account identifier (ACI)."""
+        """Return each account (phone number, else ACI) and its ACI."""
         result = await self.request("GET", "/v1/accounts", timeout=10)
         accounts: dict[str, str | None] = {}
         for item in result or []:
@@ -358,8 +393,12 @@ class SignalClient:
             elif isinstance(item, dict):
                 number = item.get("number")
                 aci = item.get("aci")
+                aci = aci if isinstance(aci, str) and aci else None
                 if isinstance(number, str) and number:
-                    accounts[number] = aci if isinstance(aci, str) and aci else None
+                    accounts[number] = aci
+                elif aci is not None:
+                    # Gateway 0.102 lists accounts that only have an ACI
+                    accounts[aci] = aci
         return accounts
 
     async def register(self, number: str, captcha: str, use_voice: bool) -> None:
@@ -413,13 +452,25 @@ class SignalModule(MessengerModule):
          "typing", "voice_send"}
     )
 
-    def __init__(self, hass: HomeAssistant, hub: MessengerHub, url: str, number: str) -> None:
-        """Initialize the module."""
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        hub: MessengerHub,
+        url: str,
+        number: str,
+        link_known: Iterable[str] | None = None,
+    ) -> None:
+        """Initialize the module.
+
+        ``link_known`` is set while the user links a new phone: the accounts
+        listed there already existed and are never picked.
+        """
         super().__init__()
         self.hass = hass
         self._hub = hub
         self._client = SignalClient(hass, url)
         self._number = number
+        self._link_known = None if link_known is None else frozenset(link_known)
         self.account: str | None = None
         self._store: Store[dict[str, Any]] = Store(
             hass, SIGNAL_HISTORY_STORE_VERSION, SIGNAL_HISTORY_STORE_KEY
@@ -537,6 +588,17 @@ class SignalModule(MessengerModule):
 
     async def _find_account(self) -> str | None:
         accounts = await self._client.account_identities()
+        if self._link_known is not None and not self._number:
+            new = [
+                account for account, aci in accounts.items()
+                if account not in self._link_known and aci not in self._link_known
+            ]
+            if not new:
+                return None
+            # The phone scanned the code: keep this account from now on
+            self._number = new[0]
+            self._link_known = None
+            self._hub.signal_linked(new[0])
         number = self._number or next(iter(accounts), None)
         if number is None or number not in accounts:
             return None

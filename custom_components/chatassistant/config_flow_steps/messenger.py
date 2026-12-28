@@ -32,6 +32,7 @@ from ..const import (
     CONF_MSG_SIGNAL_ENABLED,
     CONF_MSG_TELEGRAM_ENABLED,
     CONF_MSG_WHATSAPP_ENABLED,
+    CONF_SIGNAL_LINK_KNOWN,
     CONF_SIGNAL_NUMBER,
     CONF_SIGNAL_URL,
     CONF_TG_API_HASH,
@@ -45,7 +46,7 @@ from ..const import (
 from ..messenger.base import MessengerError
 from ..messenger.discord import DiscordApiError
 from ..messenger.matrix import MatrixApiError, MatrixDiscoveryError
-from ..messenger.signal_cli import valid_phone
+from ..messenger.signal_cli import valid_account, valid_phone
 from ..messenger.telegram_user import (
     TelegramUserModule,
     async_load_session,
@@ -411,10 +412,13 @@ class MessengerOptionsMixin(_OptionsBase):
                 return self._save(changes)
             if not url.startswith(("http://", "https://")):
                 errors[CONF_SIGNAL_URL] = "waha_invalid_url"
-            elif number and not valid_phone(number):
+            elif number and not valid_account(number):
                 errors[CONF_SIGNAL_NUMBER] = "telegram_invalid_phone"
             elif action in ("register", "register_voice") and not number:
                 errors[CONF_SIGNAL_NUMBER] = "signal_number_required"
+            elif action in ("register", "register_voice") and not valid_phone(number):
+                # An account without a phone number cannot be registered again
+                errors[CONF_SIGNAL_NUMBER] = "telegram_invalid_phone"
             else:
                 try:
                     accounts = await _cf.async_test_signal(self.hass, url)
@@ -426,16 +430,27 @@ class MessengerOptionsMixin(_OptionsBase):
                     )
                 else:
                     if action == "link":
-                        # The module shows the QR code in the Chats tab
-                        return self._save({**changes, CONF_SIGNAL_NUMBER: ""})
+                        # The module shows the QR code in the Chats tab and
+                        # waits for an account that is not there yet
+                        return self._save(
+                            {
+                                **changes,
+                                CONF_SIGNAL_NUMBER: "",
+                                CONF_SIGNAL_LINK_KNOWN: sorted(accounts),
+                            }
+                        )
                     if action in ("register", "register_voice"):
                         self._signal_input = {
                             **changes,
+                            CONF_SIGNAL_LINK_KNOWN: None,
                             "use_voice": action == "register_voice",
                         }
                         return await self.async_step_signal_captcha()
                     if number and number not in accounts:
                         errors[CONF_SIGNAL_NUMBER] = "signal_not_registered"
+                    elif number:
+                        # A chosen account ends a link that was not finished
+                        return self._save({**changes, CONF_SIGNAL_LINK_KNOWN: None})
                     else:
                         return self._save(changes)
 

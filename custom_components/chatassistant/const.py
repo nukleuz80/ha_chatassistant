@@ -156,6 +156,8 @@ MESSENGER_SIGNAL = "signal"
 CONF_MSG_SIGNAL_ENABLED = "messenger_signal_enabled"
 CONF_SIGNAL_URL = "signal_url"
 CONF_SIGNAL_NUMBER = "signal_number"
+# Accounts that existed when "link to phone" was chosen; set while linking
+CONF_SIGNAL_LINK_KNOWN = "signal_link_known"
 DEFAULT_SIGNAL_URL = "http://local-signal:8080"
 SIGNAL_HISTORY_STORE_KEY = f"{DOMAIN}.signal_history"
 SIGNAL_HISTORY_STORE_VERSION = 1

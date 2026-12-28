@@ -292,10 +292,11 @@
       },
       "reauth_signal": {
         "title": "Reauthenticate Signal",
-        "description": "The configured Signal number is not registered in the Signal gateway. Verify the gateway address and registered phone number, or link the device via QR code in the ChatAssistant card.",
+        "description": "The configured Signal account is not registered in the Signal gateway. Verify the gateway address and the phone number of an existing account, or choose to link a phone again: the ChatAssistant card then shows a new QR code, and the account the phone links is used.",
         "data": {
           "signal_url": "Address of the Signal app",
-          "signal_number": "Phone number (+49…)"
+          "signal_number": "Phone number (+49…)",
+          "signal_relink": "Link a phone again (new QR code in the card)"
         }
       },
       "reauth_phone": {

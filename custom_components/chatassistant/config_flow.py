@@ -77,6 +77,7 @@ from .const import (
     CONF_SHARED_SECRET,
     CONF_SIDEBAR_PANEL,
     CONF_SIGNAL_ENABLED,
+    CONF_SIGNAL_LINK_KNOWN,
     CONF_SIGNAL_NOTIFY_SERVICE,
     CONF_SIGNAL_NUMBER,
     CONF_SIGNAL_RECIPIENT,
@@ -424,6 +425,18 @@ class ChatAssistantConfigFlow(
                         else "signal_cannot_connect"
                     )
                 else:
+                    if user_input.get("signal_relink"):
+                        # The card shows a new QR code; the account the phone
+                        # links is stored once it appears in the gateway.
+                        return self._reauth_done(
+                            entry,
+                            {
+                                **entry.options,
+                                CONF_SIGNAL_URL: url,
+                                CONF_SIGNAL_NUMBER: "",
+                                CONF_SIGNAL_LINK_KNOWN: sorted(accounts),
+                            },
+                        )
                     if not number or number not in accounts:
                         errors[CONF_SIGNAL_NUMBER] = "signal_not_registered"
                     else:
@@ -433,6 +446,7 @@ class ChatAssistantConfigFlow(
                                 **entry.options,
                                 CONF_SIGNAL_URL: url,
                                 CONF_SIGNAL_NUMBER: number,
+                                CONF_SIGNAL_LINK_KNOWN: None,
                             },
                         )
 
@@ -441,10 +455,11 @@ class ChatAssistantConfigFlow(
                 vol.Required(
                     CONF_SIGNAL_URL, default=str(current.get(CONF_SIGNAL_URL, ""))
                 ): str,
-                vol.Required(
+                vol.Optional(
                     CONF_SIGNAL_NUMBER,
                     default=str(current.get(CONF_SIGNAL_NUMBER, "")),
                 ): str,
+                vol.Optional("signal_relink", default=False): bool,
             }
         )
         return self.async_show_form(

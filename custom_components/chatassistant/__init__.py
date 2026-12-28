@@ -319,6 +319,13 @@ async def async_reload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntr
     await hass.config_entries.async_reload(entry.entry_id)
 
 
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Delete stored message histories when the integration is removed."""
+    from .messenger.signal_cli import async_remove_history
+
+    await async_remove_history(hass)
+
+
 async def async_unload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> bool:
     """Unload ChatAssistant config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
