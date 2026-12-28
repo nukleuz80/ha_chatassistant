@@ -59,6 +59,7 @@ from ..door_flow import (
     vocabulary,
 )
 from ..doorbell import (
+    ADAPTER_EUFY,
     ADAPTER_GENERIC,
     ADAPTERS,
     LOCK_OPEN,
@@ -1034,6 +1035,18 @@ class CallsOptionsMixin(_OptionsBase):
                 and not valid_assistant(assistant, [p["value"] for p in pipelines])
             ):
                 errors["base"] = "dialog_invalid"
+            assistant.pop("translate", None)
+            if user_input.get("dialog_translate"):
+                assistant["translate"] = True
+                if (
+                    updated["enabled"]
+                    and not user_input.get("delete")
+                    and not (
+                        updated["adapter"] == ADAPTER_EUFY
+                        and valid_assistant(assistant, [p["value"] for p in pipelines])
+                    )
+                ):
+                    errors["dialog_translate"] = "dialog_translate_invalid"
             replies = {}
             for language in ("de", "en"):
                 field = f"dialog_replies_{language}"
@@ -1191,6 +1204,9 @@ class CallsOptionsMixin(_OptionsBase):
                 vol.Optional("dialog_delivery", default=delivery): _door_choices(
                     {"": labels["none"], **sensors}, delivery
                 ),
+                vol.Optional(
+                    "dialog_translate", default=settings.get("translate", False)
+                ): bool,
                 vol.Optional(
                     "dialog_transcript", default=settings.get("transcript", False)
                 ): bool,

@@ -73,7 +73,7 @@ Depending on configuration, the following external services may be involved:
 7. **Xplora watch:** The external Xplora integration supplies watch data and sends messages, media and synced changes to Xplora.
 8. **Brainstorm suggestions and weekly review:** If enabled, ChatAssistant sends transcript text and, for suggestions, relevant context such as names and categories to the selected assistant. A cloud assistant sends this data to its provider. Confirmed suggestions are handed to Brainstorm.
 9. **Messenger locations:** The selected messenger receives coordinates and, for a Home Assistant zone, its name. Opening a location card in a new tab passes the coordinates to OpenStreetMap.
-10. **Live translation:** The selected AI task receives messages, replies and captions. With a cloud AI, the texts are sent to its provider. Without an AI task, the feature is off.
+10. **Live translation:** The selected AI task receives messages, replies and captions. With a cloud AI, the texts are sent to its provider. Without an AI task, the feature is off. **Translate at the door** (off by default) also sends what visitor and resident say to the speech recognition, and the answers to the speech synthesis, of the selected Assist pipeline. The visitor hears a notice first. ChatAssistant stores neither sound nor text of it.
 11. **Family group:** Every messenger service involved receives the forwarded messages and media.
 
 ---

@@ -230,6 +230,13 @@ const stations = [
 const doorbell = {
   id: 'demo_front', kind: 'doorbell', name: 'Haustür', camera_entity: 'camera.demo_front',
   image_entity: 'image.demo_ring', stream: 'demo_front', has_unlock: true, can_talk: true,
+  ...(params.has('translate') ? {
+    adapter: 'eufy', talkback: true, listen: true, quick: ['Komme gleich'],
+    translate: {
+      home: 'de', text: true, voice: true, languages: [{ code: 'pl', hear: true }, { code: 'en', hear: true }],
+      phrases: [{ key: 'leave', text: 'Bitte legen Sie das Paket vor die Tür.' }],
+    },
+  } : {}),
 };
 const yard = { id: 'demo_yard', kind: 'camera', name: 'Hof', camera_entity: 'camera.demo_yard' };
 let cameras = params.has('cameras') ? [doorbell, yard] : [];
@@ -728,6 +735,11 @@ const hass = {
         window.uiLiveProfile = message.profile_id;
         callback({ phase: 'intercom', event_id: 'demo', speaking: true });
       }
+      if (message.type === 'chatassistant/door_translate') {
+        callback({ phase: 'listening', event_id: 'talk', language: message.value, lines: [
+          { who: 'guest', text: 'Ich habe ein Paket.', other: 'Mam paczkę.', state: 'done' },
+        ] });
+      }
       subscriptions.set(message.type, callback);
       return async () => subscriptions.delete(message.type);
     },
@@ -879,6 +891,7 @@ window.uiMock = {
     if (reconnect) hass.connection.dispatchEvent(new Event('ready'));
     else emit({ event_type: 'cameras_updated' });
   },
+  subscribed: (type) => subscriptions.has(type),
   ringDoorbell() {
     emit({
       ...doorbell,

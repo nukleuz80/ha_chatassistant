@@ -91,6 +91,31 @@ Wo deine Stimme herauskommt, hängt von der Klingel ab. **Sprechen** erscheint n
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_camera_desktop.png" alt="Türklingel-Reiter mit Kamera und letzten Klingelereignissen am Desktop" width="640">
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_camera_mobile.png" alt="Türklingelkamera und Bedienelemente auf einem Handy" width="300">
 
+## An der Tür übersetzen
+
+**🧪 Experimentell** · Ab Werk aus, nur für Eufy-Klingeln und Administratoren. Spricht zum Beispiel ein Paketbote kein Deutsch, liest du auf Deutsch, was er sagt, und antwortest auf Deutsch. Er hört die Antwort in seiner Sprache.
+
+**Einschalten:** Setze im Klingelprofil den Haken bei **An der Tür übersetzen**. Herstellerprofil Eufy, **Eufy-WS-URL**, Seriennummer und eine Assist-Pipeline müssen eingetragen sein.
+
+**Benutzen:** Tippe im Klingelfenster oder in der Kameraansicht auf **Übersetzen** und wähle die Sprache.
+
+1. Die Tür sagt dem Besuch in seiner Sprache, dass automatisch übersetzt wird. Erst danach hört sie zu.
+2. Was er sagt, steht groß auf Deutsch da, das Original klein darunter.
+3. Antworte mit einem fertigen Satz, tippe eine Antwort oder tippe auf **Deutsch sprechen** und danach auf **Fertig, übersetzen**. Eine Aufnahme ist höchstens 15 Sekunden lang.
+
+Es spricht immer nur eine Seite. Während die Tür spricht, hört sie nicht zu. Sagt der Besuch etwa eine Minute nichts, pausiert das Zuhören, bis du auf **Weiter zuhören** tippst. Nach fünf Minuten endet das Gespräch. Übersetzen kann immer nur ein Gerät.
+
+| Was du brauchst | Fertige Sätze | Frei antworten | Besuch verstehen |
+|---|---|---|---|
+| Stimme der Assist-Pipeline in dieser Sprache | ja | ja | ja |
+| KI unter **Übersetzung** | nein | ja | ja |
+| Spracherkennung der Pipeline in dieser Sprache | nein | nein | ja |
+
+Fertige Sätze liegen auf Deutsch, Englisch, Polnisch, Türkisch, Rumänisch, Ukrainisch und Russisch bei. Mit einer KI kommen weitere Sprachen dazu. Steht **(nur Ansagen)** neben einer Sprache, kann die Tür sie sprechen, aber nicht verstehen. Die Sprache wird nicht automatisch erkannt.
+
+> [!NOTE]
+> 🌍 Bei Cloud-Diensten verlassen Ton und Text das Haus: Spracherkennung und Stimme kommen aus der Assist-Pipeline, die Übersetzung von der gewählten KI. ChatAssistant speichert davon nichts. Automatische Übersetzungen können falsch sein. Der Besuch kann damit nichts auslösen, die Tür öffnest nur du.
+
 ## Push aufs Handy (Companion-App)
 
 Ein Profil kann Handys mit der Home-Assistant-App benachrichtigen. Die Push kommt auch an, wenn die App geschlossen oder keine Home-Assistant-Seite offen ist, also genau dann, wenn kein Overlay erscheinen kann.
