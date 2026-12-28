@@ -16,6 +16,7 @@ from homeassistant.config_entries import SOURCE_REAUTH
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.storage import STORAGE_DIR
+from homeassistant.setup import async_setup_component
 
 URL = "http://sig.invalid:8080"
 NUM_A = "+15550000001"
@@ -247,7 +248,7 @@ async def test_removal_deletes_only_signal_histories(hass: HomeAssistant) -> Non
     folder = Path(hass.config.path(STORAGE_DIR))
     folder.mkdir(parents=True, exist_ok=True)
     key = c.SIGNAL_HISTORY_STORE_KEY
-    gone = [key, f"{key}.0123456789abcdef", f"{key}.unassigned_1"]
+    gone = [key, f"{key}.0123456789abcdef", f"{key}_accounts"]
     kept = [f"{key}_other", f"{c.DOMAIN}.scheduled", "core.config_entries"]
     for name in gone + kept:
         (folder / name).write_text("{}")
@@ -268,3 +269,38 @@ async def test_removal_survives_a_file_error(
     with patch.object(Path, "unlink", side_effect=PermissionError("denied")):
         await signal_cli.async_remove_history(hass)
     assert "Could not delete the Signal chat history" in caplog.text
+
+
+async def test_only_removal_deletes_histories(hass: HomeAssistant) -> None:
+    """Turning Signal off, reloading or unloading keeps every history."""
+    assert await async_setup_component(hass, "http", {})
+    folder = Path(hass.config.path(STORAGE_DIR))
+    folder.mkdir(parents=True, exist_ok=True)
+    key = c.SIGNAL_HISTORY_STORE_KEY
+    files = [key, f"{key}.0123456789abcdef", f"{key}_accounts"]
+    for name in files:
+        (folder / name).write_text("{}")
+
+    def present() -> list[str]:
+        return sorted(p.name for p in folder.iterdir() if p.name in files)
+
+    entry = _entry(hass, **{c.CONF_SIGNAL_NUMBER: NUM_A})
+    with (
+        patch.object(signal_cli.SignalModule, "async_start", AsyncMock()),
+        patch.object(signal_cli.SignalModule, "async_stop", AsyncMock()),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, c.CONF_MSG_SIGNAL_ENABLED: False}
+        )
+        await hass.async_block_till_done()
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert present() == sorted(files)
+
+        await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+    assert present() == []
