@@ -328,6 +328,7 @@
       "matrix_no_server": "Enter a homeserver URL or a full Matrix ID like @name:server.",
       "matrix_missing_login": "Enter password or access token.",
       "matrix_invalid_login": "Matrix username, password or token was rejected.",
+      "matrix_discovery_failed": "Could not verify the Matrix homeserver. Check the server address and its discovery settings.",
       "matrix_cannot_connect": "Could not reach the Matrix homeserver.",
       "discord_missing_token": "Enter the bot token.",
       "discord_invalid_token": "Discord rejected the bot token.",
@@ -883,7 +884,7 @@
               "tg_logout": "Log out and delete the session"
             },
             "data_description": {
-              "tg_logout": "Removes the login from this Home Assistant and switches the module off. In Telegram under Settings → Devices the session is shown as \"Home Assistant\"."
+              "tg_logout": "Ends this session on Telegram, deletes it locally and disables the module."
             }
           }
         }
@@ -965,12 +966,13 @@
           "matrix_user": "Matrix ID or user name",
           "matrix_password": "Password (only for logging in)",
           "matrix_token": "Access token (instead of a password)",
-          "mx_logout": "Log out (remove this device from the account)",
+          "mx_logout": "Sign out of Matrix in ChatAssistant",
           "back": "↩ Back"
         },
         "data_description": {
           "matrix_homeserver": "e.g. matrix.org – can stay empty if you enter a full Matrix ID like @name:matrix.org",
-          "matrix_password": "Leave empty to keep the current login."
+          "matrix_password": "Leave empty to keep the current login for the same account and homeserver.",
+          "mx_logout": "Only sessions created by ChatAssistant with a password are signed out on the server. Imported and legacy tokens are only removed locally."
         }
       },
       "announce": {
@@ -1280,7 +1282,10 @@
       "matrix_no_server": "Enter the homeserver or a full Matrix ID (@name:server).",
       "matrix_missing_login": "Enter user name and password, or an access token.",
       "matrix_invalid_login": "The server rejected the login.",
+      "matrix_discovery_failed": "Could not verify the Matrix homeserver. Check the server address and its discovery settings.",
       "matrix_cannot_connect": "The Matrix server cannot be reached.",
+      "telegram_logout_failed": "Telegram could not confirm sign-out. The session is still saved. Try again or end it in Telegram under Settings → Devices.",
+      "matrix_identity_changed": "Sign in again with a password or access token to change the Matrix account or homeserver.",
       "discord_missing_token": "Enter the bot token.",
       "discord_invalid_token": "Discord rejected the token (is it a bot token?).",
       "discord_cannot_connect": "Discord cannot be reached.",
@@ -1815,6 +1820,12 @@
     },
     "messenger_sticker_format": {
       "message": "Choose a WebP or TGS sticker supported by this messenger."
+    },
+    "matrix_encryption_pending": {
+      "message": "Waiting for Matrix to confirm the room’s encryption settings. Try sending again in a moment."
+    },
+    "discord_message_content": {
+      "message": "In the Discord Developer Portal, select your application and enable Bot → Privileged Gateway Intents → Message Content Intent. Save changes, then reload ChatAssistant in Home Assistant"
     },
     "messenger_upload_too_large": {
       "message": "The file exceeds the server upload limit."

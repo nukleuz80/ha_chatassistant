@@ -547,7 +547,10 @@ class WahaWhatsAppModule(MessengerModule):
                         info = await self._client.request(
                             "GET", f"/api/sessions/{self._s}"
                         )
-                    except (MessengerError, aiohttp.ClientError, TimeoutError) as err:
+                    except (
+                        MessengerError, aiohttp.ClientError, TimeoutError, ValueError
+                    ) as err:
+                        # ValueError: an answer that cannot be decoded.
                         # The events still arrive; the next one brings the status
                         _LOGGER.debug(
                             "WAHA session status unavailable: %s", type(err).__name__

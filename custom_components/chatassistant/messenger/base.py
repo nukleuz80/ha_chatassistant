@@ -268,6 +268,14 @@ class MessengerError(Exception):
     """Raised when a messenger action fails."""
 
 
+class MessengerSendUnconfirmedError(MessengerError):
+    """The gateway took a message, but its answer confirms no clean delivery.
+
+    The message may have reached the chat, so callers must not send the same
+    content again in another form.
+    """
+
+
 def error_summary(err: Exception) -> str:
     """Return the kind of an error without the gateway's own text.
 

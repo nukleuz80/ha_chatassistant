@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -22,7 +23,15 @@ def _calls(mod: WahaWhatsAppModule) -> list[str]:
     return [f"{c.args[0]} {c.args[1]}" for c in request.await_args_list]
 
 
-@pytest.mark.parametrize("error", [TimeoutError(), MessengerError("WAHA error 502")])
+@pytest.mark.parametrize(
+    "error",
+    [
+        TimeoutError(),
+        MessengerError("WAHA error 502"),
+        json.JSONDecodeError("Expecting value", "{", 1),
+        UnicodeDecodeError("utf-8", b"\xf6", 0, 1, "invalid start byte"),
+    ],
+)
 async def test_failed_status_read_keeps_the_connection(error: Exception) -> None:
     """The events still arrive when the status read after the handshake fails."""
     mod, _ = _module()
