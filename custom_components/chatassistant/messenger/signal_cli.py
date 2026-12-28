@@ -16,6 +16,7 @@ import json
 import logging
 from pathlib import Path
 import re
+import secrets
 import time
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
@@ -23,6 +24,7 @@ from urllib.parse import quote
 import aiohttp
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import STORAGE_DIR, Store
 
@@ -313,6 +315,46 @@ async def async_remove_history(hass: HomeAssistant) -> None:
         _LOGGER.debug("Deleted %s Signal chat history files", removed)
 
 
+_INDEX_KEY = f"{SIGNAL_HISTORY_STORE_KEY}_accounts"
+# The file before the split per account, or one per account
+_HISTORY_KEY_RE = re.compile(rf"{re.escape(SIGNAL_HISTORY_STORE_KEY)}(?:\.[0-9a-f]{{16}})?")
+
+
+def _history_files(folder: Path) -> list[str]:
+    """The Signal history files in the storage folder (blocking)."""
+    return sorted(
+        f.name for f in folder.glob(f"{SIGNAL_HISTORY_STORE_KEY}*")
+        if _HISTORY_KEY_RE.fullmatch(f.name)
+    )
+
+
+def _identity(value: Any) -> dict[str, str]:
+    """The account fields of an index entry or history file."""
+    if not isinstance(value, dict):
+        return {}
+    return {
+        k: v for k, v in value.items() if k in ("aci", "number") and isinstance(v, str) and v
+    }
+
+
+def _find_entry(
+    entries: list[dict[str, str]], number: str, aci: str | None
+) -> dict[str, str] | None:
+    """The history of an account: by ACI, else by number alone.
+
+    An entry with another ACI under the same number is another account (the
+    number was registered again); a missing ACI never hides a known one.
+    """
+    if aci:
+        for entry in entries:
+            if entry.get("aci") == aci:
+                return entry
+    for entry in reversed(entries):
+        if entry.get("number") == number and not (aci and entry.get("aci")):
+            return entry
+    return None
+
+
 class SignalClient:
     """Small REST client for signal-cli-rest-api."""
 
@@ -481,11 +523,17 @@ class SignalModule(MessengerModule):
         url: str,
         number: str,
         link_known: Iterable[str] | None = None,
+        *,
+        show_last: bool = True,
     ) -> None:
         """Initialize the module.
 
         ``link_known`` is set while the user links a new phone: the accounts
         listed there already existed and are never picked.
+
+        One instance serves one account. When the gateway switches to another
+        account, the hub swaps in a new instance (show_last=False, so it waits
+        for the gateway instead of showing the previous account's history).
         """
         super().__init__()
         self.hass = hass
@@ -495,10 +543,29 @@ class SignalModule(MessengerModule):
         self._link_known = None if link_known is None else frozenset(link_known)
         # Several accounts without a phone number and none stored: never guess
         self._choose_account = False
+        # A link was just stored: the entry reloads and replaces this instance
+        self._link_stored = False
         self.account: str | None = None
-        self._store: Store[dict[str, Any]] = Store(
-            hass, SIGNAL_HISTORY_STORE_VERSION, SIGNAL_HISTORY_STORE_KEY
+        # One history file per account. A file is only loaded when its
+        # account is used, never copied, overwritten by another account or
+        # removed; the index maps accounts to files. An instance opens one
+        # file at most and keeps it, so a pending save always writes the
+        # data of its own file.
+        # Not loaded until _history_key is set; never written before that
+        self._store: Store[dict[str, Any]] = self._history_store(SIGNAL_HISTORY_STORE_KEY)
+        self._history_key: str | None = None
+        self._show_last = show_last
+        # The account written into the history file, to rebuild a lost index
+        self._identity: dict[str, str] = {}
+        self._index_loaded = False
+        self._index_store: Store[dict[str, Any]] = Store(
+            hass, SIGNAL_HISTORY_STORE_VERSION, _INDEX_KEY, private=True
         )
+        self._index: dict[str, Any] = {}
+        # Own identifiers, most telling first; "" where unknown
+        self.account_ids: tuple[str, ...] = ()
+        self._account_aci: str | None = None
+        self._account_count = 0
         self._chats: dict[str, dict[str, Any]] = {}
         self._names: dict[str, str] = {}
         self._contacts: dict[str, str] = {}
@@ -514,7 +581,6 @@ class SignalModule(MessengerModule):
         self._attachment_task: asyncio.Task[None] | None = None
         # Sends the gateway confirmed whose history entry is still being written
         self._settling: set[asyncio.Task[dict[str, Any]]] = set()
-        self._loaded = False
 
     async def _refresh_edit_capability(self) -> None:
         # Older gateways can silently drop edit_timestamp and send a new message.
@@ -538,21 +604,15 @@ class SignalModule(MessengerModule):
     # ---- lifecycle -------------------------------------------------------
 
     async def async_start(self) -> None:
-        """Load the local history and start the receive loop."""
-        data = await self._store.async_load() or {}
-        self._chats = data.get("chats") or {}
-        self._names = data.get("names") or {}
-        self._attachment_cleanup = set(data.get("attachment_cleanup") or [])
-        self._loaded = True
-        self._prune_expired()
-        for chat_id, chat in self._chats.items():
-            for message in chat.get("messages", []):
-                if not message.get("deleted") and self._hub.is_deleted(
-                    KEY, chat_id, message["id"]
-                ):
-                    self._mark_deleted(chat_id, message["id"], message)
-                elif self._scrub_quote(message):
-                    self._save()
+        """Show the last used history and start the receive loop."""
+        try:
+            await self._async_load_index()
+            current = self._index.get("current")
+            if self._show_last and isinstance(current, str):
+                await self._async_open_history(current)
+        except (HomeAssistantError, OSError) as err:
+            # The receive loop reads it again once the gateway answers
+            _LOGGER.warning("Could not read the Signal history: %s", type(err).__name__)
         self.status = STATUS_STARTING
         self._stopping = False
         self._task = self.hass.async_create_background_task(
@@ -579,20 +639,164 @@ class SignalModule(MessengerModule):
         if self._settling:
             # A send Signal already took gets its attachment and history entry
             await asyncio.wait(set(self._settling), timeout=SETTLE_TIMEOUT)
-        if not self._loaded:
-            # Stopped while loading: saving now would wipe the stored history
+        if self._history_key is None:
+            # No history was loaded: saving now would wipe a stored one
             return
         await self._store.async_save(self._data())
 
+    def _history_store(self, key: str) -> Store[dict[str, Any]]:
+        return Store(self.hass, SIGNAL_HISTORY_STORE_VERSION, key, private=True)
+
+    async def _async_load_index(self) -> None:
+        """Read which history file belongs to which account."""
+        if self._index_loaded:
+            return
+        data = await self._index_store.async_load()
+        if not isinstance(data, dict):
+            # Missing, or corrupt (Home Assistant moved it aside)
+            data = await self._async_rebuild_index()
+        entries = [
+            {**_identity(entry), "key": entry["key"]}
+            for entry in data.get("entries") or []
+            if isinstance(entry, dict)
+            and isinstance(entry.get("key"), str)
+            and _HISTORY_KEY_RE.fullmatch(entry["key"])
+        ]
+        self._index = {**data, "entries": entries}
+        self._index_loaded = True
+
+    async def _async_rebuild_index(self) -> dict[str, Any]:
+        """Find the history files again from the account each one names."""
+        names = await self.hass.async_add_executor_job(
+            _history_files, Path(self.hass.config.path(".storage"))
+        )
+        if not names:
+            return {}
+        entries: list[dict[str, str]] = []
+        legacy_adopted = False
+        for key in names:
+            ids = _identity((await self._history_store(key).async_load() or {}).get("account"))
+            if not ids:
+                # Never written by an account: stays where it is, unused
+                continue
+            entries.append({**ids, "key": key})
+            legacy_adopted |= key == SIGNAL_HISTORY_STORE_KEY
+        _LOGGER.warning("Signal history index rebuilt from %d files", len(entries))
+        index: dict[str, Any] = {"entries": entries}
+        if legacy_adopted:
+            index["legacy"] = "adopted"
+        elif entries:
+            index["legacy"] = "set_aside"
+        return index
+
+    async def _async_save_index(self, index: dict[str, Any]) -> None:
+        """Write the index and read it back: Store only logs a failed write."""
+        await self._index_store.async_save(index)
+        if await self._index_store.async_load() != index:
+            raise HomeAssistantError("Signal history index not written")
+        self._index = index
+
+    async def _bind_account(self, number: str) -> bool:
+        """Load the history of the account the gateway uses.
+
+        Each account has its own file. Files are only ever loaded and written
+        by their own account: never copied, merged or removed. The history of
+        the time before this split goes to an account only when it is the one
+        account of the gateway; otherwise it stays untouched and hidden.
+
+        Returns False when this instance already shows another account's
+        history: it stops receiving and the hub swaps in a new instance.
+        """
+        await self._async_load_index()
+        aci = self._account_aci
+        # Changed on a copy: only a verified write makes it the index
+        index = {**self._index, "entries": [dict(e) for e in self._index["entries"]]}
+        entries: list[dict[str, str]] = index["entries"]
+        entry = _find_entry(entries, number, aci)
+        if self._history_key is not None and (
+            entry is None or entry["key"] != self._history_key
+        ):
+            self._hub.replace_module(self, self._replacement())
+            return False
+        if entry is None:
+            key = f"{SIGNAL_HISTORY_STORE_KEY}.{secrets.token_hex(8)}"
+            if "legacy" not in index:
+                adopt = self._account_count == 1 and not entries
+                index["legacy"] = "adopted" if adopt else "set_aside"
+                if adopt:
+                    key = SIGNAL_HISTORY_STORE_KEY
+            entry = {"key": key, "number": number}
+            entries.append(entry)
+        if aci:
+            entry["aci"] = aci
+        entry["number"] = number
+        index["current"] = entry["key"]
+        if index != self._index:
+            # Written before the history: a file always has its account
+            await self._async_save_index(index)
+        await self._async_open_history(entry["key"])
+        if (ids := _identity(entry)) != self._identity:
+            self._identity = ids
+            self._save()
+        if entry.get("aci"):
+            self._by_number[number] = entry["aci"]
+        # ACI first, then the number, each in its own position
+        account_ids = (entry.get("aci", ""), number)
+        if account_ids != self.account_ids:
+            self.account_ids = account_ids
+            if self.status == STATUS_CONNECTED:
+                # A changed number without a status change still has to reach the card
+                self._hub.emit({"type": "status", **self.as_dict()})
+        return True
+
+    def _replacement(self) -> SignalModule:
+        """A fresh instance for the account the gateway uses now."""
+        return SignalModule(
+            self.hass,
+            self._hub,
+            self._client.url,
+            self._number,
+            self._link_known,
+            show_last=False,
+        )
+
+    async def _async_open_history(self, key: str) -> None:
+        """Make the history file *key* the shown one (once per instance)."""
+        if self._history_key is not None:
+            return
+        store = self._history_store(key)
+        data = await store.async_load() or {}
+        self._store = store
+        self._history_key = key
+        self._identity = _identity(data.get("account"))
+        self._chats = data.get("chats") or {}
+        self._names = data.get("names") or {}
+        self._attachment_cleanup = set(data.get("attachment_cleanup") or [])
+        self._tidy_history()
+
+    def _tidy_history(self) -> None:
+        self._prune_expired()
+        for chat_id, chat in self._chats.items():
+            for message in chat.get("messages", []):
+                if not message.get("deleted") and self._hub.is_deleted(
+                    KEY, chat_id, message["id"]
+                ):
+                    self._mark_deleted(chat_id, message["id"], message)
+                elif self._scrub_quote(message):
+                    self._save()
+
     def _data(self) -> dict[str, Any]:
-        return {
+        data: dict[str, Any] = {
             "chats": self._chats, "names": self._names,
             "attachment_cleanup": sorted(self._attachment_cleanup),
         }
+        if self._identity:
+            data["account"] = dict(self._identity)
+        return data
 
     def _save(self) -> None:
-        if self._stopping:
-            # A reloaded module owns the history now
+        if self._stopping or self._history_key is None:
+            # A reloaded module owns the history now, or none is loaded yet
             return
         self._store.async_delay_save(self._data, 5)
 
@@ -613,6 +817,7 @@ class SignalModule(MessengerModule):
     async def _find_account(self) -> str | None:
         accounts = await self._client.account_identities()
         self._choose_account = False
+        self._account_count = len(accounts)
         if self._link_known is not None and not self._number:
             new = [
                 account for account, aci in accounts.items()
@@ -626,6 +831,8 @@ class SignalModule(MessengerModule):
                 return None
             self._number = new[0]
             self._link_known = None
+            # Storing it reloads the entry: no swap of this instance as well
+            self._link_stored = True
         if self._number:
             number: str | None = self._number
         else:
@@ -641,17 +848,8 @@ class SignalModule(MessengerModule):
             return None
         if aci := accounts[number]:
             self._by_number[number] = aci
+        self._account_aci = aci
         return number
-
-    def _note_account(self, number: str) -> None:
-        """Keep the ACI and the number, each in its own position."""
-        ids = (self._by_number.get(number, ""), number)
-        if ids == self.account_ids:
-            return
-        self.account_ids = ids
-        if self.status == STATUS_CONNECTED:
-            # The status itself may stay the same
-            self._hub.emit({"type": "status", **self.as_dict()})
 
     async def _run(self) -> None:
         backoff = 2
@@ -670,8 +868,15 @@ class SignalModule(MessengerModule):
                         self._set_status(STATUS_PAIRING)
                         await asyncio.sleep(5)
                     continue
+                if self._link_stored:
+                    # The reload for the linked account builds a new instance
+                    self._set_status(STATUS_STARTING)
+                    return
+                if not await self._bind_account(account):
+                    # Another account: a new instance takes over
+                    self._set_status(STATUS_STARTING)
+                    return
                 self.account = account
-                self._note_account(account)
                 self._qr = None
                 await self._refresh_edit_capability()
                 await self._refresh_directory()
@@ -697,6 +902,10 @@ class SignalModule(MessengerModule):
                 _LOGGER.debug("Signal receive connection lost: %s", err)
                 if self.status == STATUS_CONNECTED:
                     self._set_status(STATUS_STARTING)
+            except (HomeAssistantError, OSError) as err:
+                # History file not readable or writable: try again later
+                _LOGGER.warning("Could not open the Signal history: %s", type(err).__name__)
+                self._set_status(STATUS_ERROR, "history_unavailable")
             if self._stopping:
                 break
             await asyncio.sleep(backoff)
@@ -1465,8 +1674,13 @@ class SignalModule(MessengerModule):
         reply_to: str | None,
         attachment: tuple[OutgoingMedia, str] | None = None,
         mentions: list[dict[str, Any]] | None = None,
+        account: str | None = None,
     ) -> dict[str, Any]:
-        account = self._require_connected()
+        # The account the caller started with; this instance never changes it
+        connected = self._require_connected()
+        if account is not None and account != connected:
+            raise MessengerError("Signal is not connected")
+        account = connected
         fields, quote_info = self._quote_fields(chat_id, reply_to)
         body: dict[str, Any] = {
             "number": account,
@@ -1811,7 +2025,7 @@ class SignalModule(MessengerModule):
         """Send a photo, video, voice message or file."""
         if media.view_once:
             raise messenger_action_error("messenger_view_once_unsupported")
-        self._require_connected()
+        account = self._require_connected()
         if media.kind == "voice":
             converted = await async_convert_voice(self.hass, media, "aac")
             media = converted or replace(media, kind="audio")
@@ -1820,7 +2034,9 @@ class SignalModule(MessengerModule):
             f"data:{media.mime};filename={name};base64,"
             + base64.b64encode(media.data).decode()
         )
-        return await self._async_send(chat_id, caption, reply_to, (media, data_url))
+        return await self._async_send(
+            chat_id, caption, reply_to, (media, data_url), account=account
+        )
 
     async def async_search(
         self, chat_id: str, query: str, limit: int
