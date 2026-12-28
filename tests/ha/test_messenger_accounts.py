@@ -36,6 +36,8 @@ from homeassistant.util.file import WriteError
 SIGNAL = "custom_components.chatassistant.messenger.signal_cli"
 PHONE_A = "15550000001@c.us"
 PHONE_B = "15550000002@c.us"
+# PHONE_A as one linked device reports it
+DEVICE_A = "15550000001:7@c.us"
 
 
 def _whatsapp(hass: Any, hub: Any) -> WahaWhatsAppModule:
@@ -251,19 +253,34 @@ async def test_whatsapp_ignores_the_account_of_an_outdated_answer(late: str) -> 
 
 
 @pytest.mark.parametrize(
-    ("event_me", "answer_me", "ids"),
+    ("event_me", "answer_me", "ids", "own"),
     [
         # Known: never replaced, also not by parts of another account
-        ({"id": PHONE_A}, {"id": PHONE_B}, (PHONE_A, "")),
-        ({"id": PHONE_A}, {"id": PHONE_B, "lid": "2@lid"}, (PHONE_A, "")),
-        ({"id": PHONE_A}, {"lid": "2@lid"}, (PHONE_A, "")),
+        ({"id": PHONE_A}, {"id": PHONE_B}, (PHONE_A, ""), {PHONE_A}),
+        ({"id": PHONE_A}, {"id": PHONE_B, "lid": "2@lid"}, (PHONE_A, ""), {PHONE_A}),
+        ({"id": PHONE_A}, {"lid": "2@lid"}, (PHONE_A, ""), {PHONE_A}),
+        # The same number with a device number keeps the newer own ID
+        ({"id": PHONE_A}, {"id": DEVICE_A}, (PHONE_A, ""), {PHONE_A}),
+        ({"id": DEVICE_A}, {"id": PHONE_A}, (PHONE_A, ""), {DEVICE_A}),
+        (
+            {"id": PHONE_A},
+            {"id": DEVICE_A, "lid": "1@lid"},
+            (PHONE_A, "1@lid"),
+            {PHONE_A, "1@lid"},
+        ),
+        (
+            {"id": PHONE_A, "lid": "1@lid"},
+            {"id": DEVICE_A, "lid": "1@lid"},
+            (PHONE_A, "1@lid"),
+            {PHONE_A, "1@lid"},
+        ),
         # Still unknown: better the outdated answer than none
-        (None, {"id": PHONE_A, "lid": "1@lid"}, (PHONE_A, "1@lid")),
-        ({"id": PHONE_A}, {"id": PHONE_A, "lid": "1@lid"}, (PHONE_A, "1@lid")),
+        (None, {"id": PHONE_A, "lid": "1@lid"}, (PHONE_A, "1@lid"), {PHONE_A, "1@lid"}),
+        ({"id": PHONE_A}, {"id": PHONE_A, "lid": "1@lid"}, (PHONE_A, "1@lid"), {PHONE_A, "1@lid"}),
     ],
 )
 async def test_whatsapp_outdated_restart_answer_only_adds_to_the_account(
-    event_me: Any, answer_me: Any, ids: tuple[str, str]
+    event_me: Any, answer_me: Any, ids: tuple[str, str], own: set[str]
 ) -> None:
     """The answer to the button for a new code comes after a newer status."""
     module = _whatsapp(MagicMock(), MagicMock())
@@ -279,7 +296,7 @@ async def test_whatsapp_outdated_restart_answer_only_adds_to_the_account(
     with patch.object(module._client, "request", request):
         await module.async_restart_pairing()
     assert module.account_ids == ids
-    assert module._own_jids == {jid for jid in ids if jid}
+    assert module._own_jids == own
     assert module.status == STATUS_CONNECTED
 
 

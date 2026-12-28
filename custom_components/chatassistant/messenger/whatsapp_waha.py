@@ -479,15 +479,28 @@ class WahaWhatsAppModule(MessengerModule):
                 re.sub(r":\d+(?=@)", "", _reactor_id(str(me.get(key) or "")))
                 for key in ("id", "lid")
             )
-            if not current and any(
-                known and known != new
-                for known, new in zip(self.account_ids, ids, strict=False)
-            ):
-                return
-            self._own_jids = {
-                _reactor_id(jid) for key in ("id", "lid")
-                if isinstance(jid := me.get(key), str) and jid
-            }
+            jids = [
+                _reactor_id(jid) if isinstance(jid := me.get(key), str) else ""
+                for key in ("id", "lid")
+            ]
+            if current:
+                self._own_jids = {jid for jid in jids if jid}
+            else:
+                known_ids = (*self.account_ids, "", "")[:2]
+                if any(
+                    known and known != new
+                    for known, new in zip(known_ids, ids, strict=True)
+                ):
+                    return
+                # Keep what a newer status gave (with its device number) and
+                # only add what is still missing
+                self._own_jids |= {
+                    jid for known, jid in zip(known_ids, jids, strict=True)
+                    if jid and not known
+                }
+                ids = tuple(
+                    known or new for known, new in zip(known_ids, ids, strict=True)
+                )
             if any(ids) and ids != self.account_ids:
                 self.account_ids = ids
                 if self.status == STATUS_CONNECTED and not self._stopping:
