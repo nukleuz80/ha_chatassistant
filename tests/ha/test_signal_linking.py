@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -23,6 +24,7 @@ NUM_A = "+15550000001"
 NUM_B = "+15550000002"
 ACI_A = "aaaaaaaa-0000-4000-8000-000000000001"
 ACI_C = "cccccccc-0000-4000-8000-000000000003"
+ACI_D = "dddddddd-0000-4000-8000-000000000004"
 TEST_SIGNAL = "custom_components.chatassistant.config_flow.async_test_signal"
 
 
@@ -41,6 +43,7 @@ def _module(
     hass: HomeAssistant, number: str = "", known: list[str] | None = None
 ) -> signal_cli.SignalModule:
     hub = MagicMock()
+    hub.signal_linked.return_value = True
     return signal_cli.SignalModule(hass, hub, URL, number, known)
 
 
@@ -52,12 +55,32 @@ async def test_accounts_without_number_are_listed(hass: HomeAssistant) -> None:
         {"number": "", "aci": ACI_C},
         {"number": None, "aci": ""},
         "+15550000009",
+        "<",
         5,
     ]
     with patch.object(client, "request", AsyncMock(return_value=answer)):
         assert await client.account_identities() == {
             NUM_A: ACI_A, ACI_C: ACI_C, "+15550000009": None,
         }
+
+
+@pytest.mark.parametrize("answer", ["<html>login</html>", {"error": "x"}, None])
+async def test_no_account_list_decides_nothing(hass: HomeAssistant, answer: Any) -> None:
+    """A proxy page with HTTP 200 is no account list: nothing is picked."""
+    client = signal_cli.SignalClient(hass, URL)
+    with (
+        patch.object(client, "request", AsyncMock(return_value=answer)),
+        pytest.raises(signal_cli.MessengerError),
+    ):
+        await client.account_identities()
+    mod = _module(hass, known=[NUM_A])
+    with (
+        patch.object(mod._client, "request", AsyncMock(return_value=answer)),
+        pytest.raises(signal_cli.MessengerError),
+    ):
+        await mod._find_account()
+    mod._hub.signal_linked.assert_not_called()
+    assert mod._number == ""
 
 
 def test_valid_account() -> None:
@@ -79,7 +102,7 @@ async def test_link_waits_for_a_new_account(hass: HomeAssistant) -> None:
         return_value={NUM_A: ACI_A, NUM_B: None}
     )
     assert await mod._find_account() == NUM_B
-    mod._hub.signal_linked.assert_called_once_with(NUM_B)
+    mod._hub.signal_linked.assert_called_once_with(NUM_B, URL, frozenset({NUM_A}))
     # Afterwards it behaves like a configured number
     assert mod._number == NUM_B and mod._link_known is None
     assert await mod._find_account() == NUM_B
@@ -93,27 +116,134 @@ async def test_link_knows_accounts_by_aci(hass: HomeAssistant) -> None:
     assert await mod._find_account() is None
 
 
-async def test_without_link_the_first_account_is_used(hass: HomeAssistant) -> None:
-    """No link in progress: behaviour unchanged."""
+async def test_late_link_is_not_taken(hass: HomeAssistant) -> None:
+    """The hub refused the link (ended meanwhile): the module opens nothing."""
+    mod = _module(hass, known=[NUM_A])
+    mod._hub.signal_linked.return_value = False
+    mod._client.account_identities = AsyncMock(return_value={NUM_A: ACI_A, NUM_B: None})
+    assert await mod._find_account() is None
+    assert mod._number == "" and mod._link_known == frozenset({NUM_A})
+
+
+async def test_only_account_without_number_is_used(hass: HomeAssistant) -> None:
+    """No link, no stored number, a single ACI-only account: it is used."""
     mod = _module(hass)
     mod._client.account_identities = AsyncMock(return_value={ACI_C: ACI_C})
     assert await mod._find_account() == ACI_C
+
+
+@pytest.mark.parametrize(
+    "accounts",
+    [
+        {ACI_C: ACI_C, NUM_A: ACI_A},
+        {NUM_A: ACI_A, ACI_C: ACI_C},
+        {ACI_C: ACI_C, NUM_A: ACI_A, NUM_B: None},
+    ],
+)
+async def test_without_choice_the_first_phone_account_stays(
+    hass: HomeAssistant, accounts: dict[str, str | None]
+) -> None:
+    """An older setup without a stored number keeps sending as before.
+
+    Gateway 0.102 also lists accounts without a number, possibly first.
+    """
+    mod = _module(hass)
+    mod._client.account_identities = AsyncMock(return_value=accounts)
+    assert await mod._find_account() == NUM_A
+    assert not mod._choose_account
+
+
+async def test_several_accounts_without_number_ask_for_a_choice(
+    hass: HomeAssistant,
+) -> None:
+    """Never guess between accounts without a number: ask in the options."""
+    mod = _module(hass)
+    mod._client.account_identities = AsyncMock(
+        return_value={ACI_C: ACI_C, ACI_D: ACI_D}
+    )
+    assert await mod._find_account() is None
+    assert mod._choose_account
+    statuses: list[tuple[str, str | None]] = []
+    with (
+        patch.object(
+            mod,
+            "_set_status",
+            lambda status, error=None: statuses.append((status, error)),
+        ),
+        patch.object(signal_cli.asyncio, "sleep", AsyncMock(side_effect=asyncio.CancelledError)),
+        pytest.raises(asyncio.CancelledError),
+    ):
+        await mod._run()
+    assert statuses == [(signal_cli.STATUS_UNAUTHORIZED, "not_registered")]
+    # No account at all: waiting for a link, as before
+    mod._client.account_identities = AsyncMock(return_value={})
+    assert await mod._find_account() is None
+    assert not mod._choose_account
 
 
 async def test_hub_stores_the_linked_account(hass: HomeAssistant) -> None:
     """The new account replaces the empty number and ends the link."""
     entry = _entry(hass, **{c.CONF_SIGNAL_NUMBER: "", c.CONF_SIGNAL_LINK_KNOWN: [NUM_A]})
     hub = MessengerHub(hass)
-    hub.signal_linked(NUM_B)  # no entry yet: nothing happens
+    known = frozenset({NUM_A})
+    # no entry yet: nothing happens
+    assert not hub.signal_linked(NUM_B, URL, known)
     hub._entry = entry
-    hub.signal_linked(NUM_B)
+    assert hub.signal_linked(NUM_B, URL, known)
     assert entry.options[c.CONF_SIGNAL_NUMBER] == NUM_B
     assert c.CONF_SIGNAL_LINK_KNOWN not in entry.options
     assert entry.options[c.CONF_SIGNAL_URL] == URL
 
     hub._stopping = True
-    hub.signal_linked(NUM_A)
+    assert not hub.signal_linked(NUM_A, URL, known)
     assert entry.options[c.CONF_SIGNAL_NUMBER] == NUM_B
+
+
+@pytest.mark.parametrize(
+    ("options", "url", "known"),
+    [
+        # The user chose an account and ended the link meanwhile
+        ({c.CONF_SIGNAL_NUMBER: NUM_A, c.CONF_SIGNAL_LINK_KNOWN: None}, URL, [NUM_A]),
+        # A number is stored although the link marker is still there
+        ({c.CONF_SIGNAL_NUMBER: NUM_A, c.CONF_SIGNAL_LINK_KNOWN: [NUM_A]}, URL, [NUM_A]),
+        # A newer link with other known accounts
+        ({c.CONF_SIGNAL_NUMBER: "", c.CONF_SIGNAL_LINK_KNOWN: [NUM_A, NUM_B]}, URL, [NUM_A]),
+        # A link for another gateway
+        ({c.CONF_SIGNAL_NUMBER: "", c.CONF_SIGNAL_LINK_KNOWN: [NUM_A]}, "http://other.invalid:8080", [NUM_A]),
+    ],
+)
+async def test_hub_ignores_a_link_that_is_no_longer_active(
+    hass: HomeAssistant, options: dict[str, Any], url: str, known: list[str]
+) -> None:
+    """A late answer of an ended link never overwrites the chosen account."""
+    entry = _entry(hass, **options)
+    before = dict(entry.options)
+    hub = MessengerHub(hass)
+    hub._entry = entry
+    assert not hub.signal_linked(ACI_C, url, frozenset(known))
+    assert dict(entry.options) == before
+
+
+async def test_late_link_after_a_manual_choice_keeps_the_choice(
+    hass: HomeAssistant,
+) -> None:
+    """The account query of a link answers after the user chose an account."""
+    entry = _entry(hass, **{c.CONF_SIGNAL_NUMBER: "", c.CONF_SIGNAL_LINK_KNOWN: [NUM_A]})
+    hub = MessengerHub(hass)
+    hub._entry = entry
+    with patch.object(signal_cli.SignalModule, "async_start", AsyncMock()):
+        await hub.async_start(dict(entry.options))
+    mod = hub.modules["signal"]
+    assert isinstance(mod, signal_cli.SignalModule)
+    # Meanwhile the options flow stored account A and ended the link
+    hass.config_entries.async_update_entry(
+        entry,
+        options={**entry.options, c.CONF_SIGNAL_NUMBER: NUM_A, c.CONF_SIGNAL_LINK_KNOWN: None},
+    )
+    mod._client.account_identities = AsyncMock(return_value={NUM_A: ACI_A, NUM_B: None})
+    assert await mod._find_account() is None
+    assert entry.options[c.CONF_SIGNAL_NUMBER] == NUM_A
+    await hub.async_stop()
 
 
 async def test_hub_passes_the_link_to_the_module(hass: HomeAssistant) -> None:
@@ -249,7 +379,14 @@ async def test_removal_deletes_only_signal_histories(hass: HomeAssistant) -> Non
     folder.mkdir(parents=True, exist_ok=True)
     key = c.SIGNAL_HISTORY_STORE_KEY
     gone = [key, f"{key}.0123456789abcdef", f"{key}_accounts"]
-    kept = [f"{key}_other", f"{c.DOMAIN}.scheduled", "core.config_entries"]
+    kept = [
+        f"{key}_other",
+        f"{key}.manual-backup",
+        f"{key}.0123456789ABCDEF",
+        f"{key}_accounts.bak",
+        f"{c.DOMAIN}.scheduled",
+        "core.config_entries",
+    ]
     for name in gone + kept:
         (folder / name).write_text("{}")
     entry = _entry(hass)
@@ -265,10 +402,25 @@ async def test_removal_survives_a_file_error(
     """A file that cannot be deleted does not break the removal."""
     folder = Path(hass.config.path(STORAGE_DIR))
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / c.SIGNAL_HISTORY_STORE_KEY).write_text("{}")
-    with patch.object(Path, "unlink", side_effect=PermissionError("denied")):
+    key = c.SIGNAL_HISTORY_STORE_KEY
+    names = [key, f"{key}.0123456789abcdef", f"{key}_accounts"]
+    for name in names:
+        (folder / name).write_text("{}")
+    unlink = Path.unlink
+
+    def fail_first(path: Path, missing_ok: bool = False) -> None:
+        if path.name == key:
+            raise PermissionError("denied")
+        unlink(path, missing_ok=missing_ok)
+
+    with patch.object(Path, "unlink", fail_first):
         await signal_cli.async_remove_history(hass)
     assert "Could not delete the Signal chat history" in caplog.text
+    # The other files are still deleted
+    assert sorted(p.name for p in folder.iterdir() if p.name in names) == [key]
+    # An error listing the folder is logged as well
+    with patch.object(Path, "glob", side_effect=PermissionError("denied")):
+        await signal_cli.async_remove_history(hass)
 
 
 async def test_only_removal_deletes_histories(hass: HomeAssistant) -> None:

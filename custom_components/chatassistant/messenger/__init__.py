@@ -138,13 +138,27 @@ class MessengerHub:
         # Reauth requests that arrived before the hub knew its config entry
         self._reauth_pending: set[str] = set()
 
-    def signal_linked(self, account: str) -> None:
-        """Store the account a phone was just linked to (reloads the entry)."""
+    def signal_linked(self, account: str, url: str, known: frozenset[str]) -> bool:
+        """Store the account a phone was just linked to (reloads the entry).
+
+        Only while this link is still the one in the options: a late answer
+        must not replace an account the user chose meanwhile.
+        """
         if self._entry is None or self._stopping:
-            return
-        options = {**self._entry.options, CONF_SIGNAL_NUMBER: account}
+            return False
+        current = self._entry.options
+        stored_known = current.get(CONF_SIGNAL_LINK_KNOWN)
+        if (
+            current.get(CONF_SIGNAL_NUMBER)
+            or not isinstance(stored_known, list)
+            or frozenset(stored_known) != known
+            or str(current.get(CONF_SIGNAL_URL) or "").rstrip("/") != url
+        ):
+            return False
+        options = {**current, CONF_SIGNAL_NUMBER: account}
         options.pop(CONF_SIGNAL_LINK_KNOWN, None)
         self.hass.config_entries.async_update_entry(self._entry, options=options)
+        return True
 
     @property
     def child_user(self) -> str | None:

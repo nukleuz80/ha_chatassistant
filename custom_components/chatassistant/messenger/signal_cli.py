@@ -276,20 +276,31 @@ def _message_id(chat_id: str, stamp: int, author: str | None, *, out: bool) -> s
     return str(stamp)
 
 
+# Only the names ChatAssistant writes: the history, the per-account files
+# of newer versions (random 16 hex digits) and their index
+_HISTORY_FILE_RE = re.compile(
+    rf"{re.escape(SIGNAL_HISTORY_STORE_KEY)}(?:\.[0-9a-f]{{16}}|_accounts)?"
+)
+
+
 async def async_remove_history(hass: HomeAssistant) -> None:
     """Delete the Signal chat histories and their index (integration removed)."""
     folder = Path(hass.config.path(STORAGE_DIR))
 
     def remove() -> int:
         removed = 0
-        for path in folder.glob(f"{SIGNAL_HISTORY_STORE_KEY}*"):
-            name = path.name
-            # Also the per-account files of newer versions and their index
-            if name in (
-                SIGNAL_HISTORY_STORE_KEY,
-                f"{SIGNAL_HISTORY_STORE_KEY}_accounts",
-            ) or name.startswith(f"{SIGNAL_HISTORY_STORE_KEY}."):
+        for path in sorted(folder.glob(f"{SIGNAL_HISTORY_STORE_KEY}*")):
+            if not _HISTORY_FILE_RE.fullmatch(path.name):
+                # e.g. a backup the user made: not ours to delete
+                continue
+            try:
                 path.unlink(missing_ok=True)
+            except OSError as err:
+                # One file that cannot go must not keep the others
+                _LOGGER.warning(
+                    "Could not delete the Signal chat history %s: %s", path.name, err
+                )
+            else:
                 removed += 1
         return removed
 
@@ -338,8 +349,8 @@ class SignalClient:
             ) as resp:
                 if missing_ok and resp.status == 404:
                     return None
-                if send and resp.status == 504:
-                    # A proxy gave up waiting: the gateway may still send
+                if send and resp.status in (502, 504):
+                    # A proxy lost or gave up on the gateway: it may still send
                     raise MessengerSendUnconfirmedError("Signal gateway did not answer")
                 if resp.status >= 400:
                     text = await resp.text()
@@ -393,9 +404,12 @@ class SignalClient:
     async def account_identities(self) -> dict[str, str | None]:
         """Return each account (phone number, else ACI) and its ACI."""
         result = await self.request("GET", "/v1/accounts", timeout=10)
+        if not isinstance(result, list):
+            # e.g. a login page of a proxy: no account list, decide nothing
+            raise MessengerError("Signal gateway sent no account list")
         accounts: dict[str, str | None] = {}
-        for item in result or []:
-            if isinstance(item, str):
+        for item in result:
+            if isinstance(item, str) and valid_phone(item):
                 # Older gateways returned only the phone number.
                 accounts[item] = None
             elif isinstance(item, dict):
@@ -479,6 +493,8 @@ class SignalModule(MessengerModule):
         self._client = SignalClient(hass, url)
         self._number = number
         self._link_known = None if link_known is None else frozenset(link_known)
+        # Several accounts without a phone number and none stored: never guess
+        self._choose_account = False
         self.account: str | None = None
         self._store: Store[dict[str, Any]] = Store(
             hass, SIGNAL_HISTORY_STORE_VERSION, SIGNAL_HISTORY_STORE_KEY
@@ -596,6 +612,7 @@ class SignalModule(MessengerModule):
 
     async def _find_account(self) -> str | None:
         accounts = await self._client.account_identities()
+        self._choose_account = False
         if self._link_known is not None and not self._number:
             new = [
                 account for account, aci in accounts.items()
@@ -603,11 +620,25 @@ class SignalModule(MessengerModule):
             ]
             if not new:
                 return None
-            # The phone scanned the code: keep this account from now on
+            # The phone scanned the code: keep this account from now on,
+            # unless the link was ended or replaced meanwhile
+            if not self._hub.signal_linked(new[0], self._client.url, self._link_known):
+                return None
             self._number = new[0]
             self._link_known = None
-            self._hub.signal_linked(new[0])
-        number = self._number or next(iter(accounts), None)
+        if self._number:
+            number: str | None = self._number
+        else:
+            # Without a stored choice keep the previous one: the first phone
+            # number. An account without a number only if it is the only one.
+            phones = [account for account in accounts if valid_phone(account)]
+            if phones:
+                number = phones[0]
+            elif len(accounts) == 1:
+                number = next(iter(accounts))
+            else:
+                self._choose_account = len(accounts) > 1
+                return None
         if number is None or number not in accounts:
             return None
         if aci := accounts[number]:
@@ -621,8 +652,10 @@ class SignalModule(MessengerModule):
             try:
                 account = await self._find_account()
                 if account is None:
-                    if self._number:
-                        # A number was set but is not registered in the gateway
+                    if self._number or self._choose_account:
+                        # A number was set but is not registered in the
+                        # gateway, or there is no number to pick an account
+                        # by: both ask for it in the options (reauth)
                         self._set_status(STATUS_UNAUTHORIZED, "not_registered")
                         await asyncio.sleep(30)
                     else:

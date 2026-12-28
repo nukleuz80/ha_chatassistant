@@ -35,13 +35,14 @@ def _proxy(seen: list[str], status: int) -> TestServer:
     return TestServer(app)
 
 
+@pytest.mark.parametrize("status", [502, 504])
 async def test_proxy_timeout_sends_the_caption_once(
-    hass: HomeAssistant, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    hass: HomeAssistant, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: int
 ) -> None:
-    """HTTP 504 from a proxy: the gateway may have taken the photo."""
+    """HTTP 502/504 from a proxy: the gateway may have taken the photo."""
     mod = await _started(hass, tmp_path, monkeypatch)
     seen: list[str] = []
-    async with _proxy(seen, 504) as server:
+    async with _proxy(seen, status) as server:
         mod._client.url = str(server.make_url("/")).rstrip("/")
         _bridge, job = _mirror(mod, monkeypatch)
         await job
@@ -51,7 +52,9 @@ async def test_proxy_timeout_sends_the_caption_once(
     await mod.async_stop()
 
 
-@pytest.mark.parametrize(("status", "send"), [(504, False), (502, True)])
+@pytest.mark.parametrize(
+    ("status", "send"), [(504, False), (502, False), (500, True), (503, True)]
+)
 async def test_other_errors_stay_plain(
     hass: HomeAssistant,
     tmp_path: Path,
@@ -59,7 +62,7 @@ async def test_other_errors_stay_plain(
     status: int,
     send: bool,
 ) -> None:
-    """Only a send that timed out behind a proxy is unconfirmed."""
+    """Only a send that a proxy lost or gave up on is unconfirmed."""
     mod = await _started(hass, tmp_path, monkeypatch)
     async with _proxy([], status) as server:
         mod._client.url = str(server.make_url("/")).rstrip("/")
