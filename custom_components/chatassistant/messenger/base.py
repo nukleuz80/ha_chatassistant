@@ -285,8 +285,18 @@ class MessengerSendUnconfirmedError(MessengerError):
     """The gateway took a message, but its answer confirms no clean delivery.
 
     The message may have reached the chat, so callers must not send the same
-    content again in another form.
+    content again in another form. ``translation_key`` names the text shown
+    to the user instead of the gateway's own English message.
     """
+
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        translation_key: str = "messenger_send_unconfirmed",
+    ) -> None:
+        super().__init__(message)
+        self.translation_key = translation_key
 
 
 def error_summary(err: Exception) -> str:
@@ -806,6 +816,11 @@ class MessengerModule(ABC):
         """Initialize the module state."""
         self.status = STATUS_STOPPED
         self.error: str | None = None
+        # IDs of the linked account. Each position holds one kind of ID, the most
+        # reliable first and "" for an unknown one: the card compares by position.
+        # Only the hub's marks of them leave the server. If they change without a
+        # new status, the module has to emit its status.
+        self.account_ids: tuple[str, ...] = ()
         self._availability = AvailabilityLogger(
             _LOGGER, f"Messenger {getattr(self, 'key', type(self).__name__)}"
         )

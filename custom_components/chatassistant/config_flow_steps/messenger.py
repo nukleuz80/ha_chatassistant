@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+import aiohttp
+
 if TYPE_CHECKING:
     import probatio as vol
 else:
@@ -30,6 +32,7 @@ from ..const import (
     CONF_MSG_SIGNAL_ENABLED,
     CONF_MSG_TELEGRAM_ENABLED,
     CONF_MSG_WHATSAPP_ENABLED,
+    CONF_SIGNAL_LINK_KNOWN,
     CONF_SIGNAL_NUMBER,
     CONF_SIGNAL_URL,
     CONF_TG_API_HASH,
@@ -43,7 +46,7 @@ from ..const import (
 from ..messenger.base import MessengerError
 from ..messenger.discord import DiscordApiError
 from ..messenger.matrix import MatrixApiError, MatrixDiscoveryError
-from ..messenger.signal_cli import valid_phone
+from ..messenger.signal_cli import valid_account, valid_phone
 from ..messenger.telegram_user import (
     TelegramUserModule,
     async_load_session,
@@ -410,10 +413,13 @@ class MessengerOptionsMixin(_OptionsBase):
                 return self._save(changes)
             if not url.startswith(("http://", "https://")):
                 errors[CONF_SIGNAL_URL] = "waha_invalid_url"
-            elif number and not valid_phone(number):
+            elif number and not valid_account(number):
                 errors[CONF_SIGNAL_NUMBER] = "telegram_invalid_phone"
             elif action in ("register", "register_voice") and not number:
                 errors[CONF_SIGNAL_NUMBER] = "signal_number_required"
+            elif action in ("register", "register_voice") and not valid_phone(number):
+                # An account without a phone number cannot be registered again
+                errors[CONF_SIGNAL_NUMBER] = "telegram_invalid_phone"
             else:
                 try:
                     accounts = await _cf.async_test_signal(self.hass, url)
@@ -425,21 +431,35 @@ class MessengerOptionsMixin(_OptionsBase):
                     )
                 else:
                     if action == "link":
-                        # The module shows the QR code in the Chats tab
-                        return self._save({**changes, CONF_SIGNAL_NUMBER: ""})
+                        # The module shows the QR code in the Chats tab and
+                        # waits for an account that is not there yet
+                        return self._save(
+                            {
+                                **changes,
+                                CONF_SIGNAL_NUMBER: "",
+                                CONF_SIGNAL_LINK_KNOWN: sorted(accounts),
+                            }
+                        )
                     if action in ("register", "register_voice"):
                         self._signal_input = {
                             **changes,
+                            CONF_SIGNAL_LINK_KNOWN: None,
                             "use_voice": action == "register_voice",
                         }
                         return await self.async_step_signal_captcha()
                     if number and number not in accounts:
                         errors[CONF_SIGNAL_NUMBER] = "signal_not_registered"
-                    elif not number and len(accounts) > 1:
+                    elif number:
+                        # A chosen account ends a link that was not finished
+                        return self._save({**changes, CONF_SIGNAL_LINK_KNOWN: None})
+                    elif isinstance(current.get(CONF_SIGNAL_LINK_KNOWN), list):
+                        # Still waiting for the phone: keep the link as it is
+                        return self._save(changes)
+                    elif len(accounts) > 1 or not all(map(valid_phone, accounts)):
                         errors[CONF_SIGNAL_NUMBER] = "signal_choose_account"
                     else:
                         return self._save(
-                            {**changes, CONF_SIGNAL_NUMBER: number or "".join(accounts)}
+                            {**changes, CONF_SIGNAL_NUMBER: "".join(accounts)}
                         )
 
         schema = vol.Schema(
@@ -521,25 +541,85 @@ class MessengerOptionsMixin(_OptionsBase):
                 except MessengerError as err:
                     errors["base"] = _signal_error(err)
                 else:
-                    try:
-                        await client.set_profile_name(
-                            number,
-                            str(user_input.get("profile_name") or "Home Assistant"),
-                        )
-                        if pin:
-                            await client.set_pin(number, pin)
-                    except MessengerError as err:  # registered anyway; not fatal
-                        _LOGGER.warning("Signal profile/PIN could not be set: %s", err)
-                    changes = {
-                        k: v for k, v in self._signal_input.items() if k != "use_voice"
-                    }
-                    return self._save(changes)
+                    # Registered: name and PIN are set on their own from here on
+                    return await self.async_step_signal_finish(
+                        {
+                            "profile_name": user_input.get("profile_name")
+                            or "Home Assistant",
+                            "pin": pin,
+                        }
+                    )
         return self.async_show_form(
             step_id="signal_verify",
             data_schema=vol.Schema(
                 {
                     vol.Required("code"): str,
                     vol.Required("profile_name", default="Home Assistant"): str,
+                    vol.Optional("pin", default=""): _PASSWORD_SELECTOR,
+                }
+            ),
+            errors=errors,
+            description_placeholders={
+                "number": self._signal_input.get(CONF_SIGNAL_NUMBER, "")
+            },
+        )
+
+    async def async_step_signal_finish(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Set profile name and PIN of a registered number; retry what failed."""
+        errors: dict[str, str] = {}
+        name = ""
+        if user_input is not None:
+            self._read_form(user_input)
+            number = self._signal_input[CONF_SIGNAL_NUMBER]
+            name = str(user_input.get("profile_name") or "").strip()
+            pin = str(user_input.get("pin") or "").strip()
+            client = _cf.SignalClient(self.hass, self._signal_input[CONF_SIGNAL_URL])
+            if pin and (len(pin) < 4 or len(pin) > 20):
+                errors["pin"] = "signal_pin_length"
+            else:
+                if name:
+                    try:
+                        await client.set_profile_name(number, name)
+                    except MessengerError:
+                        # Never log the gateway text: it may repeat the input
+                        _LOGGER.warning("Signal profile name not set")
+                        errors["profile_name"] = "signal_profile_failed"
+                    else:
+                        name = ""
+                if pin:
+                    try:
+                        await client.set_pin(number, pin)
+                    except MessengerError as err:
+                        # Without an answer the PIN may be set already
+                        unclear = err.__cause__ is not None and not isinstance(
+                            err.__cause__, aiohttp.ClientConnectorError
+                        )
+                        _LOGGER.warning(
+                            "Signal PIN %s",
+                            "result unknown" if unclear else "not set",
+                        )
+                        errors["pin"] = (
+                            "signal_pin_unclear" if unclear else "signal_pin_not_set"
+                        )
+                changes = {
+                    k: v for k, v in self._signal_input.items() if k != "use_voice"
+                }
+                if not errors:
+                    return self._save(changes)
+                # The number is registered: keep it even if the form is closed
+                self.hass.config_entries.async_update_entry(
+                    self.config_entry, options={**self.config_entry.options, **changes}
+                )
+        return self.async_show_form(
+            step_id="signal_finish",
+            data_schema=vol.Schema(
+                {
+                    # A suggestion, not a default: an emptied field skips the name
+                    vol.Optional(
+                        "profile_name", description={"suggested_value": name}
+                    ): str,
                     vol.Optional("pin", default=""): _PASSWORD_SELECTOR,
                 }
             ),

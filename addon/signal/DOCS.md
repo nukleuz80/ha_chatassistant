@@ -29,6 +29,9 @@ Grundlage ist [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest
   HA-Backups enthalten. Backups daher sicher aufbewahren.
 - Signal speichert keinen Verlauf auf dem Server; ChatAssistant speichert die
   Chats ab der Einrichtung lokal.
+- Die Log-Stufe `debug` schreibt vollständige Anfragen ins Protokoll der App,
+  auch vertrauliche Eingaben wie Bestätigungscodes und die Signal-PIN. Nur kurz
+  zur Fehlersuche einschalten.
 
 ## English
 
@@ -60,3 +63,6 @@ It is based on [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-res
   HA backups. Keep backups safe.
 - Signal keeps no history on the server. ChatAssistant stores the chats locally
   from the time of setup.
+- The log level `debug` writes full requests to the app log, including
+  confidential input such as verification codes and the Signal PIN. Turn it on
+  only briefly for troubleshooting.

@@ -454,7 +454,7 @@ async def test_another_account_starts_without_pictures(
 ) -> None:
     """Pairing again or another account forgets all pictures."""
     module = _module()
-    module._set_account({"id": "15550000001@c.us", "lid": "1@lid"})
+    module._note_account({"id": "15550000001@c.us", "lid": "1@lid"})
     _remember(module._avatars, GROUP, PICTURE)
     await module._handle_event({"event": "session.status", **event})
     assert bool(module._avatars._urls) is kept
@@ -464,9 +464,9 @@ async def test_another_account_starts_without_pictures(
 async def test_no_old_ids_after_linking_again() -> None:
     """The members of the account linked before are no longer the user."""
     module = _module()
-    module._set_account({"id": "15550000001@c.us", "lid": "1@lid"})
+    module._note_account({"id": "15550000001@c.us", "lid": "1@lid"})
     module._set_status("SCAN_QR_CODE")
-    module._set_account({"lid": "2@lid"})
+    module._note_account({"lid": "2@lid"})
     module._set_status("WORKING")
     assert module._own_jids == {"2@lid"}
 
@@ -474,9 +474,9 @@ async def test_no_old_ids_after_linking_again() -> None:
 async def test_id_without_a_common_key_is_another_account() -> None:
     """Pictures and ids are only kept if the account is known to be the same."""
     module = _module()
-    module._set_account({"id": "15550000001@c.us"})
+    module._note_account({"id": "15550000001@c.us"})
     _remember(module._avatars, GROUP, PICTURE)
-    module._set_account({"lid": "2@lid"})
+    module._note_account({"lid": "2@lid"})
     assert not module._avatars._urls
     assert module._own_jids == {"2@lid"}
 

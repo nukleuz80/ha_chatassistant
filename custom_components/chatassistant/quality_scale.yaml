@@ -310,6 +310,10 @@ rules:
       den bestehenden Eintrag neu. tests/ha/test_s_a4_reauth_telegram.py,
       tests/ha/test_s_a5_reauth_matrix_discord.py und
       tests/ha/test_s_a6_reauth_waha_signal_fritz.py prüfen alle sechs Wege.
+      Für Signal prüft tests/ha/test_signal_linking.py zusätzlich die neue
+      Kopplung aus der Neuanmeldung, das Ende einer Kopplung durch eine
+      gewählte Nummer, die Rückfrage bei mehreren Konten ohne Nummer und dass
+      eine verspätete Kopplung keine gespeicherte Wahl überschreibt.
   test-coverage:
     status: done
     comment: >-

@@ -304,6 +304,7 @@ class DiscordModule(MessengerModule):
         self._hub = hub
         self._client = DiscordClient(hass, str(session["token"]))
         self.bot_id = str(session.get("bot_id") or "")
+        self.account_ids = (self.bot_id,)
         self._channels: dict[str, _Channel] = {}
         self._dm_channels: dict[str, str] = {}
         self._dm_store: Store[list[dict[str, Any]]] | None = None
@@ -520,6 +521,7 @@ class DiscordModule(MessengerModule):
             self._resume_url = str(resume).rstrip("/") if resume else None
             user = data.get("user") or {}
             self.bot_id = str(user.get("id") or self.bot_id)
+            self.account_ids = (self.bot_id,)
             self._set_status(STATUS_CONNECTED)
         elif kind == "RESUMED":
             self._set_status(STATUS_CONNECTED)

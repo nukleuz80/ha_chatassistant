@@ -161,10 +161,10 @@ async def test_bridge_unload_keeps_the_sent_photo_in_the_history(
     writing, release = asyncio.Event(), threading.Event()
     real_write = mod._write_sent
 
-    def write(ts: int, data: bytes) -> None:
+    def write(ts: int, data: bytes) -> str:
         hass.loop.call_soon_threadsafe(writing.set)
         assert release.wait(20)
-        real_write(ts, data)
+        return real_write(ts, data)
 
     monkeypatch.setattr(mod, "_write_sent", write)
     bridge, job = _mirror(mod, monkeypatch)
