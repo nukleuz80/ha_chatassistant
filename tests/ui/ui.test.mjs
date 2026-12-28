@@ -4224,29 +4224,60 @@ const chatListPage = async (t) => {
   return page;
 };
 
-test('Während eine Chatliste lädt, fragt die Karte nicht parallel, sondern genau einmal danach', async (t) => {
+test('Eine hängende Chatliste hält keine neue Abfrage auf', async (t) => {
   const page = await chatListPage(t);
   const result = await page.evaluate(async () => {
     const { element, lists, pause, until } = kit;
-    // Statusereignisse und eine Nachricht nach einem Ausfall, alle während der ersten Abfrage
+    // The first request never answers; the module reconnects
+    kit.status('disconnected');
     kit.status('connected');
-    kit.status('connected');
-    element._loadChats();
-    const during = lists.length;
-    lists[0].reject(new Error('offline'));
     await until(() => lists.length === 2);
-    await pause(50);
-    const queued = lists.length;
-    kit.emit({ type: 'message', module: 'signal', message: { id: 'n-a', module: 'signal', chat_id: 'a', text: 'Neu' } });
     lists[1].resolve(kit.chats('a'));
-    await until(() => lists.length === 3);
-    lists[2].resolve(kit.chats('a', 'b'));
-    await until(() => kit.rows().length === 2);
-    // Nach dem Erfolg wartet kein Timer mehr auf einen neuen Versuch
+    await until(() => kit.rows().length === 1);
+    // The hanging one answers in the end: too old to count
+    lists[0].resolve(kit.chats('old'));
     await pause(350);
-    return { during, queued, total: lists.length, rows: kit.rows(), timer: element._chatsRetry ?? null };
+    return { rows: kit.rows(), total: lists.length, timer: element._chatsRetry ?? null };
   });
-  assert.deepEqual(result, { during: 1, queued: 2, total: 3, rows: ['a', 'b'], timer: null });
+  assert.deepEqual(result, { rows: ['a'], total: 2, timer: null });
+});
+
+test('Nur die neueste Chatliste zählt, eingegangene Chats bleiben', async (t) => {
+  const page = await chatListPage(t);
+  const result = await page.evaluate(async () => {
+    const { element, lists, pause, until } = kit;
+    const message = (id) => kit.emit({ type: 'message', module: 'signal', message: { id: `n-${id}`, module: 'signal', chat_id: id, text: 'Neu' } });
+    lists[0].reject(new Error('offline'));
+    await until(() => lists.length === 2); // the retry
+    // A message after the failure asks at once, besides the retry
+    message('a');
+    await until(() => lists.length === 3);
+    message('b');
+    // The retry answers last, with a list from before both messages
+    lists[2].resolve({ chats: [
+      { module: 'signal', id: 'b', name: 'B', unread: 1 }, { module: 'signal', id: 'a', name: 'A', unread: 0 },
+    ], archived: [] });
+    await until(() => kit.rows().length === 2);
+    lists[1].resolve(kit.chats('a'));
+    await pause(350);
+    return { rows: kit.rows(), unread: element._chats.reduce((n, c) => n + (c.unread || 0), 0), total: lists.length };
+  });
+  assert.deepEqual(result, { rows: ['b', 'a'], unread: 1, total: 3 });
+});
+
+test('Nach dem Schließen startet keine Chatliste mehr und keine späte Antwort zählt', async (t) => {
+  const page = await chatListPage(t);
+  const result = await page.evaluate(async () => {
+    const { element, lists, pause, until } = kit;
+    kit.status('connected');
+    await until(() => lists.length === 2);
+    element.destroy();
+    lists[0].reject(new Error('offline'));
+    lists[1].resolve(kit.chats('a'));
+    await pause(350);
+    return { rows: element._chats.length, total: lists.length, timer: element._chatsRetry ?? null };
+  });
+  assert.deepEqual(result, { rows: 0, total: 2, timer: null });
 });
 
 test('Eine verspätete alte Chatliste überschreibt die neuere nicht', async (t) => {

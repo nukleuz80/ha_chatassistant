@@ -29288,6 +29288,8 @@ class ChatAssistantMessenger extends HTMLElement {
     this._qrTimer = null;
     clearInterval(this._reactionPollTimer);
     clearTimeout(this._chatsRetry);
+    this._chatsRetry = null;
+    this._chatsSeq = (this._chatsSeq || 0) + 1; // an answer still on its way is dropped
     this._reactionPollTimer = null;
     for (const timer of this._typing.values()) clearTimeout(timer);
     this._typing.clear();
@@ -29357,40 +29359,33 @@ class ChatAssistantMessenger extends HTMLElement {
     if (this._open) await this._loadMessages(true);
   }
 
-  // One list request at a time: a call during one waits for it and asks once more afterwards
+  // Every call asks at once; only the answer of the latest request counts,
+  // its error as well, so an older answer never replaces a newer list.
+  // An overtaken call waits for the latest one: its caller wants the list.
   _loadChats() {
     clearTimeout(this._chatsRetry);
     this._chatsRetry = null;
+    const seq = this._chatsSeq = (this._chatsSeq || 0) + 1;
     if (!this._modules.some((m) => m.status === 'connected')) {
-      this._chatsSeq = (this._chatsSeq || 0) + 1; // an answer still on its way is outdated
       this._chats = [];
       this._renderList();
-      return this._chatsLoading || Promise.resolve();
+      return Promise.resolve();
     }
-    if (this._chatsLoading) {
-      this._chatsAgain = true;
-      return this._chatsLoading;
-    }
-    this._chatsLoading = (async () => {
-      try {
-        do {
-          this._chatsAgain = false;
-          await this._fetchChats();
-        } while (this._chatsAgain && this._modules.some((m) => m.status === 'connected'));
-      } finally {
-        this._chatsLoading = null;
-      }
-    })();
-    return this._chatsLoading;
+    const run = this._fetchChats(seq);
+    this._chatsLatest = { seq, run };
+    return run;
   }
 
-  async _fetchChats() {
-    const seq = this._chatsSeq = (this._chatsSeq || 0) + 1;
+  // The latest request, unless none runs any more (disconnected, destroyed)
+  _chatsNewer(seq) {
+    const latest = this._chatsLatest;
+    return latest && latest.seq === this._chatsSeq && latest.seq !== seq ? latest.run : undefined;
+  }
+
+  async _fetchChats(seq) {
     try {
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/chats', limit: 80 });
-      if (seq !== this._chatsSeq) return;
-      clearTimeout(this._chatsRetry);
-      this._chatsRetry = null;
+      if (seq !== this._chatsSeq) return this._chatsNewer(seq);
       this._chats = res.chats || [];
       this._errors = res.errors || {};
       if (res.archived || !this._archivedChats) this._archivedChats = new Set((res.archived || []).map((c) => this._archivedKey(c.module, c.id)));
@@ -29417,12 +29412,11 @@ class ChatAssistantMessenger extends HTMLElement {
         this._renderChatInfo();
       }
     } catch (err) {
-      if (seq !== this._chatsSeq) return;
+      if (seq !== this._chatsSeq) return this._chatsNewer(seq);
       this._errors = { all: (err && err.message) || caT('Fehler') };
       // Without a first list, chats with new messages stay hidden (see _onEvent).
       // A refusal stays one: a new permission brings the list with its status event.
-      if (this._started && this._archivedChats === null && !this._chatsAgain && caChatsRetryable(err)) {
-        clearTimeout(this._chatsRetry);
+      if (this._started && this._archivedChats === null && caChatsRetryable(err)) {
         this._chatsRetry = setTimeout(() => this._loadChats(), CA_CHATS_RETRY_MS);
       }
     }
