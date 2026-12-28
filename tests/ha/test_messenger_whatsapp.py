@@ -519,13 +519,13 @@ async def test_waha_events_polls_group_events_and_caches() -> None:
 
     # _handle_edit deleted/duplicate + cache eviction for _edits, _message_ids, _reactions, _polls
     hub.is_deleted.return_value = True
-    mod._handle_edit({"id": f"false_{cid}_D1", "editedMessageId": "D0", "body": "x", "editedAt": 100})
+    await mod._handle_edit({"id": f"false_{cid}_D1", "editedMessageId": "D0", "body": "x", "editedAt": 100})
     hub.is_deleted.return_value = False
-    mod._handle_edit({"id": f"false_{cid}_D2", "editedMessageId": "D2", "body": "x", "editedAt": 200})
-    mod._handle_edit({"id": f"false_{cid}_D2", "editedMessageId": "D2", "body": "x", "editedAt": 200})
+    await mod._handle_edit({"id": f"false_{cid}_D2", "editedMessageId": "D2", "body": "x", "editedAt": 200})
+    await mod._handle_edit({"id": f"false_{cid}_D2", "editedMessageId": "D2", "body": "x", "editedAt": 200})
 
     for idx in range(REACTION_CACHE + 2):
-        mod._handle_edit({"id": f"false_{cid}_ED{idx}", "editedMessageId": f"M{idx}", "body": "e", "editedAt": 1000 + idx})
+        await mod._handle_edit({"id": f"false_{cid}_ED{idx}", "editedMessageId": f"M{idx}", "body": "e", "editedAt": 1000 + idx})
         mod._message({"id": f"false_{cid}_MSG{idx}", "timestamp": 1000 + idx, "body": "hi"}, cid)
         mod._apply_reaction(cid, f"false_{cid}_RX{idx}", "1555@c.us", "👍", "A")
         mod._remember_poll(cid, f"P{idx}", {"id": f"P{idx}", "question": "q", "options": []})
@@ -1262,3 +1262,91 @@ async def test_waha_qr_code_is_requested_as_picture() -> None:
     assert picture == (b"\x89PNG", "image/png")
     accepts = [c.kwargs["headers"]["Accept"] for c in session.request.call_args_list]
     assert accepts == ["*/*", "application/json"]
+
+
+def _gows(chat: str, key: str, *, own: bool, group: bool = False, **info: Any) -> dict[str, Any]:
+    """A message as the GOWS engine sends it: no recipient in private chats."""
+    sender = "15550000001@c.us" if own else chat
+    return {
+        "event": "message.any",
+        "session": "default",
+        "payload": {
+            "id": f"{str(own).lower()}_{chat}_{key}" + (f"_{sender}" if group else ""),
+            "from": chat,
+            "to": sender if group else None,
+            "fromMe": own,
+            "timestamp": 1700000000,
+            "body": "Hi",
+            "_data": {"Info": {"Chat": chat, "IsFromMe": own, "PushName": "S", **info}},
+        },
+    }
+
+
+@pytest.mark.asyncio
+async def test_one_chat_per_person() -> None:
+    """Own messages and internal IDs end up in the listed chat."""
+    mod, hub = _make_module()
+    mod.status = STATUS_CONNECTED
+    phone, lid, group = "15550000002@c.us", "777000@lid", "999@g.us"
+    lookups: list[str] = []
+    answers: dict[str, Any] = {"888000@lid": {"lid": "888000@lid", "pn": "15550000003@c.us"}}
+
+    async def request(method: str, path: str, **_kwargs: Any) -> Any:
+        if "/lids/" in path:
+            wanted = next((k for k in ("888000", "555000", "444000") if k in path), "")
+            lookups.append(wanted)
+            if wanted == "444000":
+                raise MessengerError("down")
+            return answers.get(f"{wanted}@lid", {"pn": None})
+        return [{"id": phone, "name": "Sam Example"}, {"id": "666000@lid", "name": "Only ID"}]
+
+    mod._client.request = AsyncMock(side_effect=request)
+    await mod.async_list_chats(20)
+
+    async def chat(event: dict[str, Any]) -> dict[str, Any]:
+        hub.emit.reset_mock()
+        await mod._handle_event(event)
+        return hub.emit.call_args.args[0]
+
+    # Written on the phone: there is no recipient, only the chat.
+    sent = (await chat(_gows(phone, "A", own=True)))["chat"]
+    assert (sent["id"], sent["name"]) == (phone, "Sam Example")
+    sent = await chat(_gows(group, "B", own=True, group=True))
+    assert sent["chat"]["id"] == sent["message"]["chat_id"] == group
+    # The same person under the internal ID, in both directions.
+    for own, field in ((True, "RecipientAlt"), (False, "SenderAlt")):
+        mod._phones.clear()
+        event = _gows(lid, "C", own=own, **{field: "15550000002:7@s.whatsapp.net"})
+        got = await chat(event)
+        assert (got["chat"]["id"], got["chat"]["name"]) == (phone, "Sam Example")
+        assert got["message"]["chat_id"] == phone
+    assert not lookups
+    # Later events only carry the ID.
+    ack = {"id": f"true_{lid}_C", "from": lid, "fromMe": True, "ack": ACK_READ}
+    assert (await chat({"event": "message.ack", "payload": ack}))["chat_id"] == phone
+    await mod._handle_event(
+        {"event": "presence.update", "payload": {"id": lid, "presences": [
+            {"participant": lid, "lastKnownPresence": "typing"}]}}
+    )
+    assert hub.emit_typing.call_args.args[1] == phone
+    edit = {"id": f"false_{lid}_D", "editedMessageId": "C", "body": "New", "timestamp": 1700000009}
+    hub.is_deleted.return_value = False
+    await mod._handle_event({"event": "message.edited", "payload": edit})
+    assert hub.emit_edit.call_args.args[1:3] == (phone, f"false_{lid}_C")
+    await mod._handle_event(
+        {"event": "message.revoked", "payload": {
+            "after": {"id": f"false_{lid}_E"}, "revokedMessageId": "C"}}
+    )
+    assert hub.emit_deleted.call_args.args[1:3] == (phone, f"_{lid}_C")
+    # WAHA knows the number, asked once.
+    for key in ("F", "G"):
+        got = await chat(_gows("888000@lid", key, own=False))
+        assert got["chat"]["id"] == "15550000003@c.us"
+    # Unknown numbers and a failing gateway keep the ID and do not ask again.
+    for unknown in ("555000@lid", "444000@lid"):
+        for key in ("H", "I"):
+            assert (await chat(_gows(unknown, key, own=False)))["chat"]["id"] == unknown
+    assert lookups == ["888000", "555000", "444000"]
+    # A chat that WAHA lists under its internal ID stays there.
+    got = await chat(_gows("666000@lid", "J", own=False, SenderAlt="15550000004@s.whatsapp.net"))
+    assert got["chat"]["id"] == "666000@lid"
