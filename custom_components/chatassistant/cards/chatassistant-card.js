@@ -29393,6 +29393,7 @@ class ChatAssistantMessenger extends HTMLElement {
         title: caT('Noch einmal senden?'),
         message: caT('Die Nachricht ist vielleicht schon angekommen. Sie kann dann doppelt im Chat stehen.'),
         confirmText: caT('Jetzt senden'),
+        focusCancel: true, // a held Enter key must not confirm
       });
       if (!ok) return;
     }

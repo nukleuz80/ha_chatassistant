@@ -1291,6 +1291,8 @@ test('Geplante Nachricht mit unklarem Ergebnis warnt vor einer doppelten Nachric
     await now('u');
     const cancel = await button('cancel');
     assert.match(await page.$eval(inCard('.ca-dialog'), (el) => el.textContent), /doppelt im Chat/);
+    // Gedrückt gehaltenes Enter darf nicht bestätigen: Der Fokus steht auf Abbrechen
+    await page.waitForFunction((el) => el.getRootNode().activeElement === el, {}, cancel);
     if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/unklar-${theme}-frage.png` });
     await cancel.click();
     await page.waitForSelector(inCard('.ca-dialog'), { hidden: true });
