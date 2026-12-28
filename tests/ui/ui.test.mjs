@@ -3783,6 +3783,216 @@ test('Matrix shows chat photos and retains initials when an image fails', async 
   }
 });
 
+test('Archivierte Chats stehen hinter einer eigenen Zeile und kommen wieder zurück', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  const inside = (selector) => `main > chatassistant-messenger >>> ${selector}`;
+  const names = () => page.$$eval(inside('.chat-list .name'), (els) => els.map((el) => el.textContent.trim()));
+  const row = () => page.$eval(inside('.archived-row'), (el) => (el.hidden ? null : el.textContent.replace(/\s+/g, ' ').trim()));
+  await page.setViewport(viewports.mobile);
+  await page.goto(`${origin}/matrix-avatar-test`);
+  await page.addScriptTag({ url: `${origin}/chatassistant_card/chatassistant-card.js` });
+  await page.evaluate(() => {
+    // Ohne diese Angabe rechnet das Handy mit einer 980 px breiten Seite
+    document.head.insertAdjacentHTML('beforeend', '<meta name="viewport" content="width=device-width">');
+    document.querySelector('main').style.height = '90vh';
+    const element = document.createElement('chatassistant-messenger');
+    document.querySelector('main').append(element);
+    const rows = [
+      { module: 'signal', id: 'a', name: 'Alex', unread: 2, last_text: 'Hallo' },
+      { module: 'signal', id: 'b', name: 'Bo', unread: 3, last_text: 'Bis morgen' },
+      { module: 'signal', id: 'c', name: 'Chor', unread: 0, kind: 'group' },
+    ];
+    const test = window.archiveTest = { sent: [], totals: [], fail: false, archived: [] };
+    element.onUnreadChange = (total) => test.totals.push(total);
+    element.hass = {
+      language: 'de',
+      user: { id: 'demo', is_admin: true },
+      connection: Object.assign(new EventTarget(), {
+        subscribeMessage: async (listener) => { test.emit = listener; return () => {}; },
+      }),
+      async callWS(message) {
+        if (message.type === 'chatassistant/messenger/modules') return [{ key: 'signal', name: 'Signal', status: 'connected' }];
+        if (message.type === 'chatassistant/messenger/chats') {
+          return test.broken ? { chats: [], errors: { signal: 'offline' }, archived: test.archived }
+            : { chats: structuredClone(rows), archived: test.archived };
+        }
+        if (message.type === 'chatassistant/messenger/messages') return { messages: [] };
+        if (message.type === 'chatassistant/messenger/chat_info') return { name: 'Bo', kind: 'direct', counts: {} };
+        if (message.type === 'chatassistant/messenger/archived_chats/set') {
+          if (test.fail) throw new Error('offline');
+          test.sent.push(message);
+          test.archived = message.archived ? [{ module: message.module, id: message.chat_id }] : [];
+        }
+        return {};
+      },
+    };
+    element.module = 'signal';
+  });
+  await page.waitForSelector(inside('.chat[data-id="b"]'));
+  assert.equal(await row(), null, 'ohne archivierte Chats keine Zeile');
+
+  // Bo öffnen und archivieren; der erste Versuch scheitert
+  await page.click(inside('.chat[data-id="b"] .chat-main'));
+  await page.waitForSelector(inside('.info-toggle'), { visible: true });
+  await page.evaluate(() => { window.archiveTest.fail = true; });
+  const action = inside('[data-g="archive-chat"]');
+  const archive = async () => {
+    await page.click(action);
+    await page.waitForSelector(inside('.ca-dialog [data-act="ok"]'), { visible: true });
+    assert.match(await page.$eval(inside('.ca-dialog'), (el) => el.textContent), /Gilt nur in ChatAssistant, am Handy ändert sich nichts\./);
+    await page.click(inside('.ca-dialog [data-act="ok"]'));
+  };
+  await page.click(inside('.info-toggle'));
+  await page.waitForSelector(action, { visible: true });
+  await archive();
+  await page.waitForFunction(() => document.querySelector('main > chatassistant-messenger').shadowRoot
+    .textContent.includes('Der Chat konnte nicht archiviert werden.'));
+  assert.equal(await row(), null);
+  await page.evaluate(() => { window.archiveTest.fail = false; });
+  await archive();
+  await page.waitForFunction(() => window.archiveTest.sent.length === 1);
+  await page.waitForFunction((selector) => document.querySelector('main > chatassistant-messenger').shadowRoot
+    .querySelector(selector).textContent === 'Aus Archiv holen', {}, '[data-g="archive-chat"]');
+  assert.deepEqual(await page.evaluate(() => window.archiveTest.sent[0]), {
+    type: 'chatassistant/messenger/archived_chats/set', module: 'signal', chat_id: 'b', archived: true, name: 'Bo', kind: 'user',
+  });
+  await page.click(inside('[data-g="close"]'));
+  await page.click(inside('.chat-head .back'));
+
+  // Bleibt bei neuen Nachrichten archiviert und zählt nur an der Zeile
+  await page.evaluate(() => {
+    window.archiveTest.emit({ type: 'message', module: 'signal', message: { id: 'n1', module: 'signal', chat_id: 'b', text: 'Neu' } });
+  });
+  assert.deepEqual(await names(), ['Alex', 'Chor']);
+  assert.match(await row(), /^Archiviert \(1\) [1-9]/);
+  assert.equal(await page.evaluate(() => window.archiveTest.totals.at(-1)), 2);
+  assert.ok(await page.$eval(inside('.archived-row'), (el) => el.getBoundingClientRect().height) >= 44);
+  if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/archiv-zeile.png` });
+
+  // Auch wenn die Chatliste des Messengers gerade fehlt
+  await page.evaluate(async () => {
+    const element = document.querySelector('main > chatassistant-messenger');
+    window.archiveTest.broken = true;
+    await element._loadChats();
+    window.archiveTest.emit({ type: 'message', module: 'signal', message: { id: 'n2', module: 'signal', chat_id: 'b', text: 'Neu' } });
+  });
+  assert.deepEqual(await names(), []);
+  assert.match(await row(), /^Archiviert \(1\) 1/);
+  assert.equal(await page.evaluate(() => window.archiveTest.totals.at(-1)), 0);
+  assert.equal(await page.evaluate(() => document.querySelector('main > chatassistant-messenger')._unreadToRead().length), 0);
+  await page.evaluate(async () => {
+    window.archiveTest.broken = false;
+    await document.querySelector('main > chatassistant-messenger')._loadChats();
+  });
+
+  // Die Namenssuche findet ihn, die Filter zeigen ihn nicht
+  const search = inside('.chat-filter-input');
+  await page.type(search, 'bo');
+  assert.deepEqual(await names(), ['Bo']);
+  assert.equal(await row(), null);
+  await page.$eval(search, (el) => { el.value = ''; el.dispatchEvent(new Event('input')); });
+  await page.click(inside('.chat-filter[data-cfilter="unread"]'));
+  assert.deepEqual(await names(), ['Alex']);
+
+  // Archiv öffnen und mit der Zurück-Zeile verlassen
+  await page.click(inside('.archived-row'));
+  assert.deepEqual(await names(), ['Bo']);
+  assert.equal(await row(), 'Zurück zu allen Chats');
+  assert.equal(await page.$eval(inside('.chat-filters'), (el) => getComputedStyle(el).display), 'none');
+  if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/archiv-offen.png` });
+  await page.click(inside('.archived-row'));
+  await page.click(inside('.chat-filter[data-cfilter="all"]'));
+  assert.deepEqual(await names(), ['Alex', 'Chor']);
+
+  // Eine Änderung von einem anderen Gerät, danach hier zurückholen
+  await page.evaluate(() => window.archiveTest.emit({ type: 'chat_archived', module: 'signal', chat_id: 'a', archived: true }));
+  assert.deepEqual(await names(), ['Chor']);
+  assert.match(await row(), /^Archiviert \(2\)/);
+  await page.evaluate(() => window.archiveTest.emit({ type: 'chat_archived', module: 'signal', chat_id: 'a', archived: false }));
+  await page.click(inside('.archived-row'));
+  await page.click(inside('.chat[data-id="b"] .chat-main'));
+  await page.click(inside('.info-toggle'));
+  await page.waitForSelector(action, { visible: true });
+  await page.click(action);
+  await page.waitForFunction(() => window.archiveTest.sent.length === 2);
+  await page.click(inside('[data-g="close"]'));
+  await page.click(inside('.chat-head .back'));
+  assert.equal(await row(), null, 'das leere Archiv schließt sich');
+  assert.deepEqual((await names()).sort(), ['Alex', 'Bo', 'Chor']);
+  assert.equal(await page.evaluate(() => window.archiveTest.sent[1].archived), false);
+});
+
+test('Ein archivierter Chat blitzt beim ersten Verbinden nicht auf', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(`${origin}/matrix-avatar-test`);
+  await page.addScriptTag({ url: `${origin}/chatassistant_card/chatassistant-card.js` });
+  const result = await page.evaluate(async () => {
+    const element = document.createElement('chatassistant-messenger');
+    document.querySelector('main').append(element);
+    const totals = [];
+    const waiting = [];
+    let emit;
+    let incoming = 0;
+    element.onUnreadChange = (total) => totals.push(total);
+    element.onIncomingMessage = () => { incoming += 1; };
+    const until = async (check) => {
+      const end = Date.now() + 5000;
+      while (!check()) {
+        if (Date.now() > end) throw new Error(`timeout: ${check}`);
+        await new Promise((done) => { setTimeout(done, 10); });
+      }
+    };
+    element.hass = {
+      language: 'de',
+      connection: Object.assign(new EventTarget(), {
+        subscribeMessage: async (listener) => { emit = listener; return () => {}; },
+      }),
+      async callWS(message) {
+        if (message.type === 'chatassistant/messenger/modules') return [{ key: 'signal', name: 'Signal', status: 'starting' }];
+        if (message.type === 'chatassistant/messenger/chats') {
+          return new Promise((resolve, reject) => { waiting.push({ resolve, reject }); });
+        }
+        return {};
+      },
+    };
+    element.module = 'signal';
+    await until(() => emit && element._modules.length);
+    const message = (id, chat) => emit({
+      type: 'message', module: 'signal', message: { id, module: 'signal', chat_id: chat, text: 'Neu' },
+    });
+    const seen = () => ({
+      rows: [...element.shadowRoot.querySelectorAll('.chat-list .chat')].map((row) => row.dataset.id),
+      total: totals.at(-1) ?? 0, read: element._unreadToRead().length,
+    });
+    emit({ type: 'status', key: 'signal', name: 'Signal', status: 'connected' });
+    await until(() => waiting.length === 1);
+    message('n1', 'b');
+    const before = seen();
+    // Scheitert die erste Liste, holt die nächste Nachricht sie noch einmal
+    waiting[0].reject(new Error('offline'));
+    await until(() => element._errors.all);
+    message('n2', 'b');
+    message('n3', 'b');
+    await until(() => waiting.length === 2);
+    const failed = seen();
+    waiting[1].resolve({
+      chats: [{ module: 'signal', id: 'a', name: 'Alex', unread: 1 }, { module: 'signal', id: 'b', name: 'Bo', unread: 3 }],
+      archived: [{ module: 'signal', id: 'b' }],
+    });
+    await until(() => element._chats.length === 2);
+    const after = seen();
+    message('n4', 'c');
+    return { before, failed, after, later: seen(), incoming, requests: waiting.length };
+  });
+  const nothing = { rows: [], total: 0, read: 0 };
+  assert.deepEqual(result, {
+    before: nothing, failed: nothing, after: { rows: ['a'], total: 1, read: 1 },
+    later: { rows: ['c', 'a'], total: 2, read: 2 }, incoming: 4, requests: 2,
+  });
+});
+
 test('Statistik zählt nach Rückfrage neu, bleibt nach dem Laden so und lässt sich zurücknehmen', async () => {
   const context = await browser.createBrowserContext();
   let page;

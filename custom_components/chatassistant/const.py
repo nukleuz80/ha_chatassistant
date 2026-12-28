@@ -137,6 +137,8 @@ SNAPSHOT_FILENAME_RE = r"^snap_[0-9]+_[0-9a-f]{16}\.jpg$"
 
 # Messenger modules (each one can be switched on and off in the options)
 SIGNAL_MESSENGER_EVENT = f"{DOMAIN}_messenger_event"
+# Sent with the user id and the event for that user's cards
+SIGNAL_ARCHIVED_CHATS = f"{DOMAIN}_archived_chats"
 EVENT_MESSENGER_CALL = f"{DOMAIN}_messenger_call"
 MESSENGER_TELEGRAM = "telegram"
 CONF_MSG_TELEGRAM_ENABLED = "messenger_telegram_enabled"

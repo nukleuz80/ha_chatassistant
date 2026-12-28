@@ -148,7 +148,7 @@ def _commands() -> dict[str, frozenset[str]]:
             " messenger/schedule messenger/scheduled messenger/schedule_update"
             " messenger/archive/stats messenger/archive/chats"
             " messenger/archive/search messenger/archive/import_whatsapp"
-            " messenger/archive/clear"),
+            " messenger/archive/clear messenger/archived_chats/set"),
         ),
         (
             frozenset({XPLORA}),

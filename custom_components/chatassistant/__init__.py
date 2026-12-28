@@ -12,7 +12,7 @@ from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig  # type: ignore[attr-defined]
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import (
@@ -30,6 +30,7 @@ from . import (
     websocket_translation,
     websocket_xplora,
 )
+from .archived_chats import async_setup_archived_chats
 from .const import (
     CALL_TRANSCRIPTION_AUTO,
     CARD_URL_BASE,
@@ -176,6 +177,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     await manager.access.async_update(
         {**entry.data, **entry.options}.get(CONF_USER_AREAS)
     )
+    try:
+        archived_chats = await async_setup_archived_chats(hass, entry)
+    except (HomeAssistantError, OSError, ValueError) as err:
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN, translation_key="storage_not_ready"
+        ) from err
     entry.runtime_data = ChatAssistantRuntimeData(
         session_manager=manager,
         stt_bridge=hass.data[DOMAIN]["stt_bridge"],
@@ -183,7 +190,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         scheduled=hass.data[DOMAIN]["scheduled"],
         transcriber=transcriber,
         card_url=hass.data[DOMAIN].get("card_url", ""),
+        archived_chats=archived_chats,
     )
+
+    @callback
+    def release_archived_chats() -> None:
+        # A failed setup keeps its runtime data until the next attempt has loaded
+        entry.runtime_data.archived_chats = None
+
+    # Runs before the store is flushed: the last one registered comes first
+    entry.async_on_unload(release_archived_chats)
     options = {**entry.data, **entry.options}
     if CONF_DOORBELL_PROFILES not in options:
         migrated = migrate_legacy_doorbell(options, home_text(hass, "doorbell_name"))
