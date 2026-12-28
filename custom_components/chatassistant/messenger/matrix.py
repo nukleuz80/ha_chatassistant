@@ -587,6 +587,7 @@ class MatrixModule(MessengerModule):
         self._hub = hub
         self._client = MatrixClient(hass, session["homeserver"], session["access_token"])
         self.user_id = str(session.get("user_id") or "")
+        self.account_ids = (self.user_id,)
         self._upload_limit = MESSENGER_UPLOAD_MAX_BYTES
         self._limit_expires = 0.0
         self._limit_lock = asyncio.Lock()

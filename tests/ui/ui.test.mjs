@@ -1970,6 +1970,136 @@ for (const [mode, label] of [['error', 'bei Fehler'], ['disabled', 'bei abgescha
   });
 }
 
+// Fester Platz je Angabe, wie vom Backend: Signal meldet ACI und Nummer, WhatsApp Nummer und LID
+const accountMarks = {
+  a1: '0a1f5c3e9b7d2468', a2: '1b2e6d4fac8e3579', b1: '2c3d7e50bd9f468a',
+  c1: '3d4c8f61cea0579b', c2: '4e5b9072dfb168ac', d1: '5f6aa183e0c279bd',
+};
+for (const { key, label, partial, away } of [
+  {
+    key: 'signal', label: 'Signal', away: ['', accountMarks.c2],
+    partial: [['', accountMarks.a2], [accountMarks.a1, accountMarks.a2], ['', accountMarks.a2]],
+  },
+  {
+    key: 'whatsapp', label: 'WhatsApp', away: [accountMarks.c1, ''],
+    partial: [[accountMarks.a1, ''], ['', accountMarks.a2], [accountMarks.a1, accountMarks.a2]],
+  },
+]) {
+  test(`Ein anderes Konto schließt den offenen Chat, eine Unterbrechung nicht / ${label}`, async (t) => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    await page.goto(`${origin}/matrix-avatar-test`);
+    await page.addScriptTag({ url: `${origin}/chatassistant_card/chatassistant-card.js` });
+    const result = await page.evaluate(async ({ key, label, partial, away, marks }) => {
+      const element = document.createElement('chatassistant-messenger');
+      document.querySelector('main').append(element);
+      const connection = Object.assign(new EventTarget(), {
+        subscribeMessage: async (listener) => { emit = listener; return () => {}; },
+      });
+      const sent = [];
+      let emit;
+      let owner = 'A';
+      let hold = null;
+      let account = partial[0];
+      const mod = (extra = {}) => ({ key, name: label, status: 'connected', error: null, new_chat: true, capabilities: [], send_typing: false, ...extra });
+      const until = async (check) => {
+        const end = Date.now() + 5000;
+        while (!check()) {
+          if (Date.now() > end) throw new Error(`timeout: ${check}`);
+          await new Promise((done) => { setTimeout(done, 10); });
+        }
+      };
+      element.hass = {
+        language: 'de',
+        user: { id: 'demo', is_admin: true },
+        connection,
+        async callWS(message) {
+          if (message.type === 'chatassistant/messenger/modules') return [mod(account ? { account } : {}), mod({ key: 'matrix', name: 'Matrix' })];
+          if (message.type === 'chatassistant/messenger/chats') {
+            const chats = [{ module: key, id: 'x', name: owner }, { module: 'matrix', id: 'm', name: 'Matrix' }];
+            if (hold) await hold;
+            return { chats };
+          }
+          if (message.type === 'chatassistant/messenger/messages') {
+            return { messages: [{ id: '1', module: message.module, chat_id: message.chat_id, text: `Verlauf ${owner}` }] };
+          }
+          if (message.type === 'chatassistant/messenger/send') sent.push(message);
+          return {};
+        },
+      };
+      const root = element.shadowRoot;
+      const input = () => root.querySelector('textarea');
+      const names = () => [...root.querySelectorAll('.chat-list .name')].map((row) => row.textContent.trim());
+      const status = (extra) => emit({ type: 'status', ...mod(extra) });
+      const open = async (module, id) => {
+        await until(() => element._findChat(module, id));
+        await element._openChat(module, id);
+        input().value = 'Halb fertig';
+        input().dispatchEvent(new Event('input'));
+      };
+      const seen = () => ({
+        open: element._open?.id ?? null, text: input().value,
+        history: root.querySelector('.msgs').textContent.includes('Verlauf A'),
+        draft: element._getDraft(key, 'x'), mode: root.querySelector('.wrap').dataset.mode,
+      });
+      const steps = {};
+      await until(() => emit && element._chats.length);
+      await open(key, 'x');
+
+      // Verbindung weg und wieder da, dabei sind nicht immer beide Angaben bekannt
+      status({ status: 'starting', account: partial[0] });
+      status({ status: 'error', error: 'failed' });
+      steps.partial = partial.slice(1).map((next) => {
+        account = next;
+        status({ account: next });
+        return element._open?.id === 'x' && element._getDraft(key, 'x');
+      });
+      connection.dispatchEvent(new Event('ready'));
+      await until(() => element._chats.length);
+      steps.interrupted = seen();
+
+      // Eine Chatliste des alten Kontos ist noch unterwegs, dann meldet sich ein anderes
+      let release;
+      hold = new Promise((done) => { release = done; });
+      status({ account: [marks.a1, marks.a2] });
+      await new Promise((done) => { setTimeout(done, 20); });
+      hold = null;
+      owner = 'B';
+      status({ account: [marks.b1, marks.a2] });
+      steps.gone = names();
+      await until(() => names().includes('B'));
+      release();
+      await new Promise((done) => { setTimeout(done, 50); });
+      steps.list = names();
+      steps.switched = seen();
+      steps.notice = document.body.textContent.includes(`${label} ist jetzt mit einem anderen Konto verbunden`)
+        || root.textContent.includes(`${label} ist jetzt mit einem anderen Konto verbunden`);
+      await element._send();
+      steps.sent = sent.length;
+
+      // Wechsel, während die Seite getrennt war
+      await open(key, 'x');
+      account = away;
+      connection.dispatchEvent(new Event('ready'));
+      await until(() => !element._open);
+      steps.reconnected = seen();
+
+      // Ein offener Chat eines anderen Messengers bleibt
+      await open('matrix', 'm');
+      status({ account: [marks.d1, ''] });
+      steps.other = { open: element._open?.id, text: input().value };
+      return steps;
+    }, { key, label, partial, away, marks: accountMarks });
+    const closed = { open: null, text: '', history: false, draft: '', mode: 'list' };
+    assert.deepEqual(result, {
+      partial: partial.slice(1).map(() => 'Halb fertig'),
+      interrupted: { open: 'x', text: 'Halb fertig', history: true, draft: 'Halb fertig', mode: 'chat' },
+      gone: ['Matrix'], list: ['B', 'Matrix'], switched: closed, notice: true, sent: 0,
+      reconnected: closed, other: { open: 'm', text: 'Halb fertig' },
+    });
+  });
+}
+
 test('Messenger-Linkvorschau im Entwurf ist entprellt und per Tastatur ausblendbar', async (t) => {
   const page = await openMessengerChat(t, 'telegram', 'dark', viewports.mobile, 'link-preview');
   await page.waitForSelector(inMessenger('.msg .link-preview'), { visible: true });
