@@ -4104,6 +4104,82 @@ test('Ein archivierter Chat blitzt beim ersten Verbinden nicht auf', async (t) =
   });
 });
 
+test('Scheitert die erste Chatliste, holt die Karte sie ohne weitere Nachricht nach', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(`${origin}/matrix-avatar-test`);
+  await page.addScriptTag({ url: `${origin}/chatassistant_card/chatassistant-card.js` });
+  const result = await page.evaluate(async () => {
+    // Nur die Wartezeit bis zum neuen Versuch verkürzen
+    const later = window.setTimeout.bind(window);
+    window.setTimeout = (fn, ms, ...args) => later(fn, ms === 10000 ? 100 : ms, ...args);
+    const element = document.createElement('chatassistant-messenger');
+    document.querySelector('main').append(element);
+    const totals = [];
+    const waiting = [];
+    let emit;
+    element.onUnreadChange = (total) => totals.push(total);
+    const pause = (ms) => new Promise((done) => { later(done, ms); });
+    const until = async (check) => {
+      const end = Date.now() + 5000;
+      while (!check()) {
+        if (Date.now() > end) throw new Error(`timeout: ${check}`);
+        await pause(10);
+      }
+    };
+    element.hass = {
+      language: 'de',
+      connection: Object.assign(new EventTarget(), {
+        subscribeMessage: async (listener) => { emit = listener; return () => {}; },
+      }),
+      async callWS(message) {
+        if (message.type === 'chatassistant/messenger/modules') return [{ key: 'signal', name: 'Signal', status: 'connected' }];
+        if (message.type === 'chatassistant/messenger/chats') {
+          return new Promise((resolve, reject) => { waiting.push({ resolve, reject }); });
+        }
+        return {};
+      },
+    };
+    element.module = 'signal';
+    await until(() => emit && waiting.length === 1);
+    for (const id of ['a', 'b']) {
+      emit({ type: 'message', module: 'signal', message: { id: `n-${id}`, module: 'signal', chat_id: id, text: 'Neu' } });
+    }
+    const seen = () => ({
+      rows: [...element.shadowRoot.querySelectorAll('.chat-list .chat')].map((row) => row.dataset.id),
+      total: totals.at(-1) ?? 0, read: element._unreadToRead().length,
+    });
+    // Zwei Ausfälle hintereinander, dann ist Home Assistant wieder da
+    waiting[0].reject(new Error('offline'));
+    await until(() => waiting.length === 2);
+    waiting[1].reject(new Error('offline'));
+    await until(() => waiting.length === 3);
+    const failed = seen();
+    waiting[2].resolve({
+      chats: [{ module: 'signal', id: 'a', name: 'Alex', unread: 1 }, { module: 'signal', id: 'b', name: 'Bo', unread: 1 }],
+      archived: [{ module: 'signal', id: 'b' }],
+    });
+    await until(() => element._chats.length === 2);
+    const after = seen();
+    // Danach kein Nachladen mehr, auch nicht nach einem späteren Fehler
+    element._loadChats();
+    waiting[3].reject(new Error('offline'));
+    await pause(300);
+    const quiet = waiting.length;
+    // Eine geschlossene Ansicht fragt nicht weiter
+    element._archivedChats = null;
+    element._loadChats();
+    waiting[4].reject(new Error('offline'));
+    await pause(0);
+    element.destroy();
+    await pause(300);
+    return { failed, after, quiet, closed: waiting.length };
+  });
+  assert.deepEqual(result, {
+    failed: { rows: [], total: 0, read: 0 }, after: { rows: ['a'], total: 1, read: 1 }, quiet: 4, closed: 5,
+  });
+});
+
 test('Statistik zählt nach Rückfrage neu, bleibt nach dem Laden so und lässt sich zurücknehmen', async () => {
   const context = await browser.createBrowserContext();
   let page;

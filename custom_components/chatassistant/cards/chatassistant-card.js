@@ -29103,6 +29103,7 @@ class CaReader {
   }
 }
 
+const CA_CHATS_RETRY_MS = 10000;
 // A bit longer than the pause of the server after an error
 const CA_AVATAR_RETRY_MS = 65000;
 
@@ -29283,6 +29284,7 @@ class ChatAssistantMessenger extends HTMLElement {
     clearInterval(this._qrTimer);
     this._qrTimer = null;
     clearInterval(this._reactionPollTimer);
+    clearTimeout(this._chatsRetry);
     this._reactionPollTimer = null;
     for (const timer of this._typing.values()) clearTimeout(timer);
     this._typing.clear();
@@ -29353,6 +29355,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   async _loadChats() {
+    clearTimeout(this._chatsRetry);
     if (!this._modules.some((m) => m.status === 'connected')) {
       this._chats = [];
       this._renderList();
@@ -29387,6 +29390,11 @@ class ChatAssistantMessenger extends HTMLElement {
       }
     } catch (err) {
       this._errors = { all: (err && err.message) || caT('Fehler') };
+      // Without a first list, chats with new messages stay hidden (see _onEvent)
+      if (this._started && this._archivedChats === null) {
+        clearTimeout(this._chatsRetry);
+        this._chatsRetry = setTimeout(() => this._loadChats(), CA_CHATS_RETRY_MS);
+      }
     }
     this._renderList();
     this._renderActivityHeader();
