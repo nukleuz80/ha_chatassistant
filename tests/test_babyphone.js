@@ -38,10 +38,12 @@ test('noise requires continuous RMS above threshold and observes the cooldown', 
 test('a late permission grant after stop releases camera and mic without going live', async () => {
   let resolveMedia;
   const media = new Promise(resolve => { resolveMedia = resolve; });
+  let asked;
+  const requested = new Promise(resolve => { asked = resolve; });
   let stopped = 0;
   let closed = 0;
   const { CaBabyphone } = load({
-    navigator: { mediaDevices: { getUserMedia: () => media } },
+    navigator: { mediaDevices: { getUserMedia: () => { asked(); return media; } } },
     AudioContext: class { close() { closed++; } },
     caT: String,
   });
@@ -55,7 +57,7 @@ test('a late permission grant after stop releases camera and mic without going l
   };
   monitor.send = async action => { commands.push(action); return true; };
   const pending = monitor.start({ ...options, token: 'test' });
-  await new Promise(resolve => setImmediate(resolve));
+  await requested;
   monitor.close();
   resolveMedia({ getTracks: () => ['audio', 'video'].map(() => ({ stop() { stopped++; } })) });
   await pending;

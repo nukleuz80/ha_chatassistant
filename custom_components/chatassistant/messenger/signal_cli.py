@@ -234,6 +234,9 @@ def sent_timestamp(result: Any, *, group: bool, required: bool = False) -> int:
             continue
         if stamp is None:
             stamp = _valid_stamp(entry.get("timestamp"))
+        if entry.get("error") and _valid_stamp(entry.get("timestamp")) is None:
+            # An error report instead of a send result
+            raise MessengerSendUnconfirmedError("Signal gateway reported an error")
         errors = entry.get("errors")
         failed = errors.get("recipients") if isinstance(errors, dict) else None
         if isinstance(failed, list):

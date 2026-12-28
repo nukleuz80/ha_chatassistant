@@ -122,6 +122,7 @@ Discord runs through a **bot of your own** (Discord forbids automating user acco
   * Survives restarts (`.storage/chatassistant.scheduled`).
   * If Home Assistant was offline at the scheduled time, it sends the message after startup if it is no more than **12 hours** late (otherwise marked *Not sent*).
   * On temporary send failures, Home Assistant retries every minute for **10 minutes**, then raises a notification.
+  * If the connection breaks while sending, the message is marked *Not sure if delivered*. Check the chat first. Home Assistant does not send it again on its own, and *Send now* asks before it does.
 * **🔍 Search:** In the chat header; Telegram searches server history, Matrix searches unencrypted rooms on the server, WhatsApp and Discord scan up to 1,000 recent messages, and Signal searches its local history.
 
 ---
