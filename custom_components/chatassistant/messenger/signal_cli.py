@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+from collections.abc import Iterable
 from dataclasses import replace
 from datetime import UTC, datetime
 import hashlib
@@ -23,7 +24,7 @@ import aiohttp
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.storage import Store
+from homeassistant.helpers.storage import STORAGE_DIR, Store
 
 from ..const import (
     MESSENGER_MEDIA_MAX_BYTES,
@@ -72,6 +73,9 @@ _LOGGER = logging.getLogger(__name__)
 KEY = "signal"
 DEVICE_NAME = "Home Assistant"
 PHONE_RE = re.compile(r"^\+[1-9][0-9]{6,14}$")
+ACI_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE
+)
 QR_CACHE_SECONDS = 90
 RECEIPT_BATCH = 30
 # Signal keeps no copy of what we send, so sent files are kept here to show
@@ -99,6 +103,11 @@ _MEDIA_LABELS = {
 def valid_phone(number: str) -> bool:
     """Return True for an E.164 phone number such as +4917012345678."""
     return bool(PHONE_RE.match(number))
+
+
+def valid_account(account: str) -> bool:
+    """Return True for a phone number or the ACI of an account without one."""
+    return valid_phone(account) or bool(ACI_RE.match(account))
 
 
 def _iso(ms: int) -> str | None:
@@ -189,7 +198,12 @@ def _valid_stamp(value: Any) -> int | None:
         return None
     if isinstance(value, int):
         stamp = value
-    elif isinstance(value, str) and value.isascii() and value.isdigit():
+    elif (
+        isinstance(value, str)
+        and len(value) <= 16
+        and value.isascii()
+        and value.isdigit()
+    ):
         stamp = int(value)
     else:
         return None
@@ -262,6 +276,43 @@ def _message_id(chat_id: str, stamp: int, author: str | None, *, out: bool) -> s
     return str(stamp)
 
 
+# Only the names ChatAssistant writes: the history, the per-account files
+# of newer versions (random 16 hex digits) and their index
+_HISTORY_FILE_RE = re.compile(
+    rf"{re.escape(SIGNAL_HISTORY_STORE_KEY)}(?:\.[0-9a-f]{{16}}|_accounts)?"
+)
+
+
+async def async_remove_history(hass: HomeAssistant) -> None:
+    """Delete the Signal chat histories and their index (integration removed)."""
+    folder = Path(hass.config.path(STORAGE_DIR))
+
+    def remove() -> int:
+        removed = 0
+        for path in sorted(folder.glob(f"{SIGNAL_HISTORY_STORE_KEY}*")):
+            if not _HISTORY_FILE_RE.fullmatch(path.name):
+                # e.g. a backup the user made: not ours to delete
+                continue
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as err:
+                # One file that cannot go must not keep the others
+                _LOGGER.warning(
+                    "Could not delete the Signal chat history %s: %s", path.name, err
+                )
+            else:
+                removed += 1
+        return removed
+
+    try:
+        removed = await hass.async_add_executor_job(remove)
+    except OSError as err:
+        _LOGGER.warning("Could not delete the Signal chat history: %s", err)
+        return
+    if removed:
+        _LOGGER.debug("Deleted %s Signal chat history files", removed)
+
+
 class SignalClient:
     """Small REST client for signal-cli-rest-api."""
 
@@ -298,6 +349,9 @@ class SignalClient:
             ) as resp:
                 if missing_ok and resp.status == 404:
                     return None
+                if send and resp.status in (502, 504):
+                    # A proxy lost or gave up on the gateway: it may still send
+                    raise MessengerSendUnconfirmedError("Signal gateway did not answer")
                 if resp.status >= 400:
                     text = await resp.text()
                     try:
@@ -344,22 +398,29 @@ class SignalClient:
         return result if isinstance(result, dict) else {}
 
     async def accounts(self) -> list[str]:
-        """Return the registered or linked phone numbers."""
+        """Return the registered or linked accounts (number, else ACI)."""
         return list(await self.account_identities())
 
     async def account_identities(self) -> dict[str, str | None]:
-        """Return each phone number and the linked account identifier (ACI)."""
+        """Return each account (phone number, else ACI) and its ACI."""
         result = await self.request("GET", "/v1/accounts", timeout=10)
+        if not isinstance(result, list):
+            # e.g. a login page of a proxy: no account list, decide nothing
+            raise MessengerError("Signal gateway sent no account list")
         accounts: dict[str, str | None] = {}
-        for item in result or []:
-            if isinstance(item, str):
+        for item in result:
+            if isinstance(item, str) and valid_phone(item):
                 # Older gateways returned only the phone number.
                 accounts[item] = None
             elif isinstance(item, dict):
                 number = item.get("number")
                 aci = item.get("aci")
+                aci = aci if isinstance(aci, str) and ACI_RE.match(aci) else None
                 if isinstance(number, str) and number:
-                    accounts[number] = aci if isinstance(aci, str) and aci else None
+                    accounts[number] = aci
+                elif aci is not None:
+                    # Gateway 0.102 lists accounts that only have an ACI
+                    accounts[aci] = aci
         return accounts
 
     async def register(self, number: str, captcha: str, use_voice: bool) -> None:
@@ -413,13 +474,27 @@ class SignalModule(MessengerModule):
          "typing", "voice_send"}
     )
 
-    def __init__(self, hass: HomeAssistant, hub: MessengerHub, url: str, number: str) -> None:
-        """Initialize the module."""
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        hub: MessengerHub,
+        url: str,
+        number: str,
+        link_known: Iterable[str] | None = None,
+    ) -> None:
+        """Initialize the module.
+
+        ``link_known`` is set while the user links a new phone: the accounts
+        listed there already existed and are never picked.
+        """
         super().__init__()
         self.hass = hass
         self._hub = hub
         self._client = SignalClient(hass, url)
         self._number = number
+        self._link_known = None if link_known is None else frozenset(link_known)
+        # Several accounts without a phone number and none stored: never guess
+        self._choose_account = False
         self.account: str | None = None
         self._store: Store[dict[str, Any]] = Store(
             hass, SIGNAL_HISTORY_STORE_VERSION, SIGNAL_HISTORY_STORE_KEY
@@ -537,7 +612,31 @@ class SignalModule(MessengerModule):
 
     async def _find_account(self) -> str | None:
         accounts = await self._client.account_identities()
-        number = self._number or next(iter(accounts), None)
+        self._choose_account = False
+        if self._link_known is not None and not self._number:
+            new = [
+                account for account, aci in accounts.items()
+                if account not in self._link_known and aci not in self._link_known
+            ]
+            if not new:
+                return None
+            # The phone scanned the code: keep this account from now on,
+            # unless the link was ended or replaced meanwhile
+            if not self._hub.signal_linked(new[0], self._client.url, self._link_known):
+                return None
+            self._number = new[0]
+            self._link_known = None
+        if self._number:
+            number: str | None = self._number
+        else:
+            # Without a stored choice keep the previous one: the first phone
+            # number. An account without a number is never taken on its own
+            # (it may be someone else's): only a link or a choice stores it.
+            phones = [account for account in accounts if valid_phone(account)]
+            if not phones:
+                self._choose_account = bool(accounts)
+                return None
+            number = phones[0]
         if number is None or number not in accounts:
             return None
         if aci := accounts[number]:
@@ -561,8 +660,10 @@ class SignalModule(MessengerModule):
             try:
                 account = await self._find_account()
                 if account is None:
-                    if self._number:
-                        # A number was set but is not registered in the gateway
+                    if self._number or self._choose_account:
+                        # A number was set but is not registered in the
+                        # gateway, or there is no number to pick an account
+                        # by: both ask for it in the options (reauth)
                         self._set_status(STATUS_UNAUTHORIZED, "not_registered")
                         await asyncio.sleep(30)
                     else:
@@ -717,6 +818,7 @@ class SignalModule(MessengerModule):
         contact: ContactCard | None = None,
         sticker: bool = False,
         view_once: bool = False,
+        media_lost: bool = False,
     ) -> dict[str, Any] | None:
         chat = self._chat(chat_id, kind)
         msg_id = _message_id(chat_id, ts, author, out=out)
@@ -764,6 +866,9 @@ class SignalModule(MessengerModule):
             message["edit_quote"] = quote
         if view_once:
             message["view_once"] = True
+        if media_lost:
+            # Sent with a file whose copy is missing: still no text message
+            message["media_lost"] = True
         if expires_in > 0:
             # Disappearing messages are removed here as well
             exp_at = time.time() + expires_in
@@ -841,7 +946,7 @@ class SignalModule(MessengerModule):
     def _editability(self, message: dict[str, Any]) -> tuple[bool, int | None]:
         if (
             "edit" not in self.capabilities or not message["out"]
-            or not message["text"] or message.get("att")
+            or not message["text"] or message.get("att") or message.get("media_lost")
             # Contact cards can't be edited, the card hides it already (v2.76.0-beta.7)
             or message.get("contact")
             or message.get("expires", float("inf")) <= time.time()
@@ -1411,19 +1516,23 @@ class SignalModule(MessengerModule):
     ) -> dict[str, Any]:
         """Keep a confirmed send: its file and its history entry."""
         attachments: list[dict[str, Any]] = []
+        media_lost = False
         if attachment is not None:
             media = attachment[0]
             try:
-                await self.hass.async_add_executor_job(self._write_sent, ts, media.data)
+                name = await self.hass.async_add_executor_job(
+                    self._write_sent, ts, media.data
+                )
                 if self._hub.is_deleted(KEY, chat_id, ts):
-                    await self.hass.async_add_executor_job(self._remove_sent, str(ts))
+                    await self.hass.async_add_executor_job(self._remove_sent, name)
             except OSError as err:
                 # Sent anyway: a local copy is missing, not the message
                 _LOGGER.warning("Could not keep the sent Signal file: %s", err)
+                media_lost = True
             else:
                 attachments = [
                     {
-                        "id": f"local:{ts}",
+                        "id": f"local:{name}",
                         "contentType": media.mime,
                         "filename": media.filename,
                         "size": len(media.data),
@@ -1439,6 +1548,7 @@ class SignalModule(MessengerModule):
             sender="",
             attachments=attachments,
             quote_info=quote_info,
+            media_lost=media_lost,
         )
         if message is None:
             return MessengerMessage(
@@ -1732,13 +1842,27 @@ class SignalModule(MessengerModule):
     def _media_dir(self) -> Path:
         return Path(self.hass.config.path(*SENT_MEDIA_DIR))
 
-    def _write_sent(self, ts: int, data: bytes) -> None:
+    def _write_sent(self, ts: int, data: bytes) -> str:
+        """Keep a sent file and return its name.
+
+        A stamp from the gateway and a local fallback stamp can be equal:
+        the second file then gets a longer name, which no stamp can have.
+        """
         folder = self._media_dir()
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / str(ts)).write_bytes(data)
+        for name in (str(ts), *(f"{ts}{index:02d}" for index in range(1, 100))):
+            try:
+                with (folder / name).open("xb") as file:
+                    file.write(data)
+            except FileExistsError:
+                continue
+            break
+        else:
+            raise OSError("No free name for the sent Signal file")
         files = sorted(folder.iterdir(), key=lambda f: f.stat().st_mtime)
         for old in files[:-SENT_MEDIA_KEEP]:
             old.unlink(missing_ok=True)
+        return name
 
     def _read_sent(self, ts: str) -> bytes | None:
         path = self._media_dir() / ts
