@@ -4,7 +4,10 @@ A text is written now and sent at a chosen time through the same module and
 chat. Pending messages live in .storage/chatassistant.scheduled and survive a
 restart. A message that is due while Home Assistant is down is sent after the
 start if it is at most MAX_LATE late; otherwise it is marked as missed. When
-the module is not connected yet, sending is retried for a while.
+the module is not connected yet, sending is retried for a while. When the
+result of a send is unknown (time-out, connection lost after the request,
+gateway answer without proof, unload during the send), the message is not
+sent again by itself but marked as unclear, because it may have arrived.
 """
 from __future__ import annotations
 
@@ -15,15 +18,18 @@ import time
 from typing import TYPE_CHECKING, Any
 import uuid
 
+import aiohttp
+
 from homeassistant.components import persistent_notification
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
-from .const import SCHEDULED_STORE_KEY
+from .const import DOMAIN, SCHEDULED_STORE_KEY
 from .flush_store import FlushableStore
-from .messenger.base import MessengerError
+from .messenger.base import MessengerError, MessengerSendUnconfirmedError
 from .privacy import redact_sensitive_text
 
 if TYPE_CHECKING:
@@ -38,6 +44,32 @@ MAX_TRIES = 10
 KEEP_DONE = 7 * 86400  # failed messages stay visible this long
 MAX_PENDING = 500
 SEND_TIMEOUT = 30
+# Error code of a message that may or may not have arrived
+UNCLEAR = "unclear"
+_TEXT = f"component.{DOMAIN}.common.scheduled_"
+_FALLBACK = {
+    "unclear": "It is unclear whether a scheduled {module} message arrived. "
+    "Please check the chat before sending it again from the scheduled messages.",
+    "failed": "A scheduled {module} message could not be sent. "
+    "The scheduled messages in the chat show why.",
+}
+
+
+def _unclear(err: BaseException) -> bool:
+    """Whether a send error leaves open if the message arrived."""
+    if isinstance(
+        err,
+        aiohttp.ClientConnectorError
+        | aiohttp.ConnectionTimeoutError
+        | ConnectionRefusedError,
+    ):
+        # No connection was made, so nothing was sent
+        return False
+    if isinstance(err, MessengerSendUnconfirmedError | TimeoutError | ValueError):
+        # ValueError: the answer could not be read
+        return True
+    # A connection that broke after the request went out
+    return isinstance(err, aiohttp.ClientError | OSError)
 
 
 class ScheduledMessages:
@@ -56,10 +88,14 @@ class ScheduledMessages:
         self._running = False
         self._sending: set[str] = set()
         self._tasks: set[asyncio.Task[Any]] = set()
+        self._texts: dict[str, str] = {}
 
     # ---------------------------------------------------------------- setup
     async def async_start(self) -> None:
         """Load the stored messages and arm the timer."""
+        self._texts = await async_get_translations(
+            self._hass, self._hass.config.language, "common", [DOMAIN]
+        )
         if not self._loaded:
             data = await self._store.async_load() or {}
             raw_items = data.get("items") if isinstance(data, dict) else None
@@ -73,7 +109,13 @@ class ScheduledMessages:
         now = time.time()
         changed = False
         for item in self._items:
-            if item["status"] == "pending" and item["due"] < now - MAX_LATE:
+            if item["status"] != "pending" or item["id"] in self._sending:
+                continue
+            if item.get("attempt") is not None:
+                # Home Assistant stopped during this send
+                self._mark_unclear(item)
+                changed = True
+            elif item["due"] < now - MAX_LATE:
                 item["status"] = "failed"
                 item["error"] = "missed"
                 changed = True
@@ -106,6 +148,11 @@ class ScheduledMessages:
         ]
         self._store.async_delay_save(lambda: {"items": self._items}, 1)
         self._hub.emit({"type": "scheduled", "items": self.items()})
+
+    async def _async_save_now(self) -> None:
+        """Write at once: the attempt marker must be on disk before a send."""
+        self._save()
+        await self._store.async_save({"items": self._items})
 
     # --------------------------------------------------------------- public
     def items(self, module: str | None = None, chat_id: str | None = None) -> list[dict[str, Any]]:
@@ -172,6 +219,7 @@ class ScheduledMessages:
         if text is not None:
             item["text"] = text
         item.pop("retry_at", None)
+        item.pop("attempt", None)
         item.update(status="pending", tries=0, error=None, finished=None)
         self._save()
         self._arm()
@@ -231,13 +279,29 @@ class ScheduledMessages:
         if item["id"] in self._sending:
             return
         self._sending.add(item["id"])
+        # Stored before the send: after a crash it is unknown whether it arrived
+        item["attempt"] = time.time()
         try:
+            await self._async_save_now()
             module = self._hub.get(item["module"])
             sent = await asyncio.wait_for(
                 module.async_send_text(item["chat_id"], item["text"], None), SEND_TIMEOUT
             )
-        except (MessengerError, TimeoutError, OSError) as err:
+        except asyncio.CancelledError:
+            # Unloaded during the send; a reload must not send it again
+            self._mark_unclear(item)
+            self._save()
+            raise
+        except (
+            MessengerError, TimeoutError, OSError, ValueError, aiohttp.ClientError
+        ) as err:
+            item.pop("attempt", None)
             item["tries"] = int(item.get("tries") or 0) + 1
+            if _unclear(err):
+                _LOGGER.debug("Scheduled message unclear (%s)", type(err).__name__)
+                self._mark_unclear(item)
+                self._save()
+                return
             item["error"] = redact_sensitive_text(err) or type(err).__name__
             if final or item["tries"] >= MAX_TRIES:
                 item.pop("retry_at", None)
@@ -249,20 +313,38 @@ class ScheduledMessages:
             return
         finally:
             self._sending.discard(item["id"])
+        item.pop("attempt", None)
         self._items = [i for i in self._items if i["id"] != item["id"]]
         item["status"] = "sent"
         if isinstance(sent, dict) and sent.get("id") is not None:
             self._hub.emit({"type": "sent", "module": item["module"], "message": sent})
         self._save()
 
+    def _mark_unclear(self, item: dict[str, Any]) -> None:
+        item.pop("attempt", None)
+        item.pop("retry_at", None)
+        item["error"] = UNCLEAR
+        self._failed(item)
+
     def _failed(self, item: dict[str, Any]) -> None:
         item["status"] = "failed"
         item["finished"] = time.time()
-        _LOGGER.warning("Scheduled %s message could not be sent", item["module"])
+        # Every signed-in user can read notifications: no chat name, chat ID
+        # or gateway text, only the module; the card shows the details.
+        if item["error"] == UNCLEAR:
+            _LOGGER.warning(
+                "Scheduled %s message may not have been sent", item["module"]
+            )
+            kind = "unclear"
+        else:
+            _LOGGER.warning("Scheduled %s message could not be sent", item["module"])
+            kind = "failed"
+        message = self._texts.get(_TEXT + kind, _FALLBACK[kind]).format(
+            module=item["module"]
+        )
         persistent_notification.async_create(
             self._hass,
-            f"Die geplante Nachricht an **{item['chat_name']}** ({item['module']}) "
-            f"konnte nicht gesendet werden: {item['error']}",
+            message,
             title="ChatAssistant",
             notification_id=f"chatassistant_scheduled_{item['id']}",
         )
