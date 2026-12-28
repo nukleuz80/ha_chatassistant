@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from test_messenger_signal import UUID_BOB, _make_module, _signal_sync_sent
 
+from custom_components.chatassistant.messenger import signal_cli
 from custom_components.chatassistant.messenger.base import MessengerError
 from custom_components.chatassistant.messenger.signal_cli import sent_timestamp
 
@@ -43,7 +44,7 @@ def test_old_object_answer_still_works() -> None:
 )
 def test_missing_timestamp_falls_back_to_now(answer: object) -> None:
     """Without a usable timestamp the local time is used, as before."""
-    with patch(
+    with patch.object(signal_cli, "_last_fallback", [0]), patch(
         "custom_components.chatassistant.messenger.signal_cli.time.time",
         return_value=1700000000.5,
     ):

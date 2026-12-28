@@ -59,6 +59,10 @@ GROUP_B64 = base64.b64encode(b"family-group-01").decode()
 
 def _make_module() -> tuple[SignalModule, MagicMock]:
     hass = MagicMock()
+    # A confirmed send keeps its history entry in a task of its own
+    hass.async_create_task.side_effect = (
+        lambda coro, *_args, **_kwargs: asyncio.get_running_loop().create_task(coro)
+    )
     hub = MagicMock()
     hub.is_deleted.return_value = False
     mod = SignalModule(hass, hub, "http://127.0.0.1:8080", PHONE_ALICE)
