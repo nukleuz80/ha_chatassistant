@@ -1167,7 +1167,8 @@ class Babyphones:
                 data = await self.store.async_load() or {}
                 rows = data.setdefault("examples", [])
                 if dog:
-                    sounds = data.setdefault("sounds", {}).setdefault("dog", [])
+                    store = data.setdefault("sounds", {}).setdefault("dog", {})
+                    sounds = store.setdefault("examples", [])
                     sounds.extend(dog)
                     del sounds[:-MAX_EXAMPLES]
                     if not examples:

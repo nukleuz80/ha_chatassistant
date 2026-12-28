@@ -1048,7 +1048,7 @@ async def test_alarms_wait_for_a_rating(
     assert await command(phone, "review", ids=[baby, dog], label=False, **rate)
     assert not await command(cam, "review", ids=[baby], label=True, **rate)
     stored = hass_storage["chatassistant.babyphone"]["data"]
-    assert len(stored["examples"]) == 3 == len(stored["sounds"]["dog"])
+    assert len(stored["examples"]) == 3 == len(stored["sounds"]["dog"]["examples"])
     assert not any(row["label"] for row in stored["examples"])
     assert len({row["timestamp"] for row in stored["examples"]}) == 1
     assert await command(phone, "review", ids=[third], **rate)
