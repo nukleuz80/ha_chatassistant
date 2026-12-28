@@ -377,10 +377,45 @@ async def test_options_never_take_an_aci_account_unasked(hass: HomeAssistant) ->
         with patch(TEST_SIGNAL, AsyncMock(return_value=[ACI_C])):
             asked = await _signal_step(hass, entry, **keep)
         assert asked["errors"] == {c.CONF_SIGNAL_NUMBER: "signal_choose_account"}
+        # The account can be picked from a list, nobody knows its ID by heart
+        field = asked["data_schema"].schema[c.CONF_SIGNAL_NUMBER]
+        assert field.config["options"] == [ACI_C]
         with patch(TEST_SIGNAL, AsyncMock(return_value=[NUM_A])):
             saved = await _signal_step(hass, entry, **keep)
         assert saved["type"] is FlowResultType.CREATE_ENTRY
         assert entry.options[c.CONF_SIGNAL_NUMBER] == NUM_A
+
+
+async def test_two_new_accounts_during_a_link_ask_for_a_choice(
+    hass: HomeAssistant,
+) -> None:
+    """Nothing tells which one the phone linked: store neither."""
+    mod = _module(hass, known=[])
+    mod._client.account_identities = AsyncMock(return_value={NUM_A: ACI_A, NUM_B: None})
+    assert await mod._find_account() is None
+    assert mod._choose_account and mod._number == ""
+    mod._hub.signal_linked.assert_not_called()
+
+
+async def test_another_app_address_ends_a_link(hass: HomeAssistant) -> None:
+    """Accounts of another Signal app are not new just because of an old link."""
+    entry = _entry(
+        hass, **{c.CONF_SIGNAL_NUMBER: "", c.CONF_SIGNAL_LINK_KNOWN: [NUM_A]}
+    )
+    other = {
+        c.CONF_SIGNAL_NUMBER: "",
+        c.CONF_SIGNAL_URL: "http://other.invalid:8080",
+        "signal_action": "keep",
+    }
+    with patch.object(hass.config_entries, "async_reload", AsyncMock(return_value=True)):
+        with patch(TEST_SIGNAL, AsyncMock(return_value=[NUM_A, NUM_B])):
+            asked = await _signal_step(hass, entry, **other)
+        assert asked["errors"] == {c.CONF_SIGNAL_NUMBER: "signal_choose_account"}
+        with patch(TEST_SIGNAL, AsyncMock(return_value=[NUM_B])):
+            saved = await _signal_step(hass, entry, **other)
+        assert saved["type"] is FlowResultType.CREATE_ENTRY
+        assert entry.options[c.CONF_SIGNAL_NUMBER] == NUM_B
+        assert entry.options[c.CONF_SIGNAL_LINK_KNOWN] is None
 
 
 async def test_reauth_can_link_again(hass: HomeAssistant) -> None:

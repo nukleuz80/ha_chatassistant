@@ -452,14 +452,22 @@ class MessengerOptionsMixin(_OptionsBase):
                     elif number:
                         # A chosen account ends a link that was not finished
                         return self._save({**changes, CONF_SIGNAL_LINK_KNOWN: None})
-                    elif isinstance(current.get(CONF_SIGNAL_LINK_KNOWN), list):
-                        # Still waiting for the phone: keep the link as it is
+                    elif isinstance(
+                        current.get(CONF_SIGNAL_LINK_KNOWN), list
+                    ) and url == str(
+                        self.config_entry.options.get(CONF_SIGNAL_URL) or ""
+                    ).rstrip("/"):
+                        # Still waiting for the phone at the same app
                         return self._save(changes)
                     elif len(accounts) > 1 or not all(map(valid_phone, accounts)):
                         errors[CONF_SIGNAL_NUMBER] = "signal_choose_account"
                     else:
                         return self._save(
-                            {**changes, CONF_SIGNAL_NUMBER: "".join(accounts)}
+                            {
+                                **changes,
+                                CONF_SIGNAL_NUMBER: "".join(accounts),
+                                CONF_SIGNAL_LINK_KNOWN: None,
+                            }
                         )
 
         schema = vol.Schema(

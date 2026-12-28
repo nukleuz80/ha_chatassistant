@@ -634,7 +634,10 @@ class SignalModule(MessengerModule):
                 account for account, aci in accounts.items()
                 if account not in self._link_known and aci not in self._link_known
             ]
-            if not new:
+            if len(new) > 1:
+                # Nothing tells which of them the phone just linked
+                self._choose_account = True
+            if len(new) != 1:
                 return None
             # The phone scanned the code: keep this account from now on,
             # unless the link was ended or replaced meanwhile

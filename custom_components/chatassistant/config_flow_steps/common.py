@@ -24,6 +24,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
+from ..messenger.signal_cli import valid_phone
 from ..transcripts import get_transcript_agent, transcript_agent_supported
 
 _LOGGER = logging.getLogger(__name__)
@@ -38,8 +39,8 @@ from .. import config_flow as _cf
 
 
 def signal_number_field(accounts: list[str]) -> Any:
-    """Offer the accounts of the Signal app if there is more than one."""
-    if len(accounts) < 2:
+    """Offer the accounts of the Signal app if one has to be chosen."""
+    if len(accounts) < 2 and all(map(valid_phone, accounts)):
         return str
     return SelectSelector(
         SelectSelectorConfig(
