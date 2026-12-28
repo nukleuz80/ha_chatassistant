@@ -64,6 +64,8 @@ async def test_monitor(hass: HomeAssistant, hass_ws_client: Any) -> None:
             blocking=True,
         )
 
+    # Only the picked devices may see it.
+    assert await command(a, "list", view="settings", own_devices=False)
     with pytest.raises(ServiceValidationError):
         await control(True, targets=["absent"])
     with pytest.raises(ServiceValidationError):
@@ -468,8 +470,10 @@ async def test_push_link_admits_a_new_station(
         detect=["baby", "dog"],
         profiles={"dog": {"targets": ["gone"]}},
     )
-    assert await command(cam, "ready", token="live")
+    # The link also works if only picked devices show the monitor.
     monitors = manager.babyphones
+    assert await command(cam, "list", view="settings", own_devices=False)
+    assert await command(cam, "ready", token="live")
     session = monitors.sessions["cam"]
     args = {"source": "cam", "token": "live", "video": False}
     new = await _card(hass_ws_client, "new", "phone")
@@ -509,6 +513,73 @@ async def test_push_link_admits_a_new_station(
         assert await command(cam, "leave", token="live", peer=peer)
     last = await _card(hass_ws_client, "last", "phone")
     assert await command(last, "list", link=session.link) == {}
+
+
+async def test_running_monitor_on_own_devices(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """Devices of a receiver account may look in, alarms stay with the picked ones."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    monitors = manager.babyphones
+    cam, picked, own = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "picked", "own")
+    ]
+    args = {"source": "cam", "token": "live", "video": False}
+    assert (await command(cam, "list", view="menu"))["own_devices"] is True
+    assert await command(cam, "start", token="live", targets=["picked"])
+    # Nothing is shown before the camera runs.
+    assert await command(own, "list") == {}
+    foreign = await _card(hass_ws_client, "foreign", "foreign")
+    manager.get_station("foreign").user_id = "other"
+    assert await command(cam, "ready", token="live")
+    session = monitors.sessions["cam"]
+    await own.drain()
+    assert own.of("babyphone")[-1]["action"] == "online"
+    assert await command(own, "list") == {"cam": "live"}
+    assert await command(own, "watch", **args)
+    assert await command(foreign, "list") == {}
+    assert not await command(foreign, "watch", **args)
+    # A device that comes later finds it as well.
+    later = await _card(hass_ws_client, "later", "later")
+    assert await command(later, "list") == {"cam": "live"}
+    assert session.targets == {"picked", "own", "later"}
+    assert session.options["targets"] == ["picked"]
+    assert monitors._choices["cam"]["targets"] == ["picked"]
+    assert await command(cam, "noise", token="live")
+    await hass.async_block_till_done()
+    for card, alerts in ((picked, 1), (own, 0), (later, 0)):
+        await card.drain()
+        events = [e for e in card.of("babyphone") if e["action"] == "alert"]
+        assert len(events) == alerts
+    # The sender can still send a device away.
+    assert await command(later, "watch", **args)
+    assert await command(cam, "leave", token="live", peer="later")
+    assert await command(later, "list") == {}
+
+    # Switched off, it ends at once for everyone who was not picked.
+    assert await command(picked, "watch", **args)
+    assert await command(cam, "list", view="settings", own_devices=False)
+    await own.drain()
+    assert own.of("babyphone")[-1]["action"] == "stop"
+    assert await command(own, "list") == {}
+    assert not await command(own, "watch", **args)
+    assert await command(picked, "list") == {"cam": "live"}
+    assert set(session.viewers) == {"picked"}
+    assert monitors._saved[0]["cam"]["targets"] == ["picked"]
+    assert (await command(cam, "list", view="menu"))["own_devices"] is False
+    # And back on, without a restart of the monitor.
+    assert await command(cam, "list", view="settings", own_devices=True)
+    await own.drain()
+    assert own.of("babyphone")[-1]["action"] == "online"
+    assert await command(own, "watch", **args)
+    assert await command(later, "list") == {}
+    assert not await command(cam, "list", view="settings")
+    # The setting survives a restart.
+    assert await command(cam, "list", view="settings", own_devices=False)
+    fresh = babyphone.Babyphones(manager)
+    await fresh._load_choices()
+    assert fresh.own_devices is False
 
 
 async def test_viewer_push(hass: HomeAssistant, hass_ws_client: Any) -> None:
@@ -814,7 +885,7 @@ async def test_learning(
     assert await command(c, "start", token="pending")
     await service("retrain")
     await c.drain()
-    assert not c.of("babyphone")
+    assert {e["action"] for e in c.of("babyphone")} == {"online"}
     assert await command(c, "stop", token="pending")
     assert (await monitors.diagnostics())["result"] == "insufficient"
     assert await command(

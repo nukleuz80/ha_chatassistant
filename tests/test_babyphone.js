@@ -3565,6 +3565,38 @@ test('entry reload pauses the sender and requests capture again unless Stop was 
   assert.equal(monitor.resumeToken, null);
 });
 
+test('the admin chooses where running monitors show up', async () => {
+  const { CaBabyphone } = load({ caT: String });
+  const open = async (admin, menu, answer = true) => {
+    const monitor = new CaBabyphone({ _stations: [], _hass: { user: { is_admin: admin } } });
+    const seen = { commands: [], errors: 0, toggle: {} };
+    monitor.error = () => { seen.errors += 1; };
+    monitor.send = async (action, data) => {
+      seen.commands.push({ action, ...data });
+      return data.view === 'settings' ? answer : menu;
+    };
+    monitor.panel = html => {
+      seen.html = html;
+      return { querySelectorAll: () => [], querySelector: key => key === '[data-own-devices]' ? seen.toggle : {} };
+    };
+    await monitor.menu();
+    return seen;
+  };
+  assert.doesNotMatch((await open(false, { own_devices: true })).html, /data-own-devices/);
+  // An older Home Assistant part does not know the setting.
+  assert.doesNotMatch((await open(true, {})).html, /data-own-devices/);
+  const seen = await open(true, { own_devices: true });
+  assert.match(seen.html, /data-own-devices checked/);
+  seen.toggle.checked = false;
+  await seen.toggle.onchange();
+  assert.deepEqual(seen.commands.at(-1), { action: 'list', view: 'settings', own_devices: false });
+  const failed = await open(true, { own_devices: true }, false);
+  failed.toggle.checked = false;
+  await failed.toggle.onchange();
+  assert.equal(failed.toggle.checked, true);
+  assert.equal(failed.errors, 1);
+});
+
 test('the admin can disable urgent push without starting capture', async () => {
   const { CaBabyphone } = load({ caT: String });
   const monitor = new CaBabyphone({ _stations: [], _hass: { user: { is_admin: true } } });
