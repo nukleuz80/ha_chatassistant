@@ -10,10 +10,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from test_babyphone import command
 from test_babyphone_restart import Home
 from test_babyphone_server import REGISTER, SOURCE, UP, send
@@ -395,44 +392,134 @@ async def test_paused_detection(night: Night) -> None:
     assert "still arrive" not in message and "paused" in message
 
 
-async def test_phones_of_the_action(night: Night) -> None:
-    """Only the own phone gets it, and neither a speaker nor a watch."""
+async def test_phones_of_the_action_are_not_used(night: Night) -> None:
+    """Their service names do not prove an account, so only a choice counts."""
     hass = night.hass
     night.entry = await _setup(hass)
     await night.connect()
-    for key in ("mum", "dad"):
-        hass.services.async_register("notify", f"mobile_app_{key}", night.push)
-        MockConfigEntry(
-            domain="mobile_app",
-            data={
-                "device_name": key,
-                "user_id": night.manager.get_station(key).user_id,
-            },
-        ).add_to_hass(hass)
+    hass.services.async_register("notify", "mobile_app_mum", night.push)
     await hass.services.async_call(
         "chatassistant",
         "babyphone",
         {
             "station_id": "cam",
             "active": True,
-            "targets": ["mum", "dad"],
-            "phones": ["mobile_app_mum", "mobile_app_dad"],
+            "targets": ["mum"],
+            "phones": ["mobile_app_mum"],
             "echo": ["media_player.kitchen"],
         },
         blocking=True,
     )
-    night.token = ARGS["token"] = night.monitors.sessions["cam"].token
-    try:
-        assert await command(night.cam, "ready", token=night.token)
-        assert (await night.watch("mum"))["alarms"] is True
+    args = {**ARGS, "token": night.monitors.sessions["cam"].token}
+    assert await command(night.cam, "ready", token=args["token"])
+    assert await command(night.cards["mum"], "watch", **args)
+    night.lose("mum")
+    with patch.object(babyphone, "async_announce") as announce:
+        await night.passed(62)
+    announce.assert_not_called()
+    assert not night.pushes and not night.sent and await night.alone()
+
+
+@pytest.mark.parametrize("cut", ["connection", "media"])
+async def test_reconnect_without_sound_is_not_listening(
+    night: Night, cut: str
+) -> None:
+    """Home Assistant is reachable, but the live view never comes up again."""
+    await night.begin("mum")
+    if cut == "connection":
         night.lose("mum")
-        with patch.object(babyphone, "async_announce") as announce:
-            await night.passed(62)
-        announce.assert_not_called()
-    finally:
-        ARGS["token"] = "live"
-    assert [call.service for call in night.pushes] == ["mobile_app_mum"]
+        await night.join("mum")
+    mum = night.cards["mum"]
+    for _ in range(5):
+        assert await command(mum, "resume", **ARGS, probe=True)
+    await night.passed(58)
+    assert not night.sent
+    assert await command(mum, "resume", **ARGS, probe=True)
+    await night.passed(62)
+    assert night.told == ["mum"]
+    assert await command(mum, "resume", **ARGS, probe=True)
+    await night.passed(200)
+    assert night.told == ["mum"] and not night.cleared
+    # The browser reports the connection, now it really listens again.
+    assert await command(mum, "ready", source="cam", token="live")
+    await night.hass.async_block_till_done()
+    assert night.cleared == ["mum"]
+
+
+async def test_reconnect_with_sound_in_time(night: Night) -> None:
+    await night.begin("mum")
+    mum = night.cards["mum"]
+    assert await command(mum, "resume", **ARGS, probe=True)
+    assert await command(mum, "ready", source="cam", token="live")
+    await night.passed(200)
+    assert not night.sent
+
+
+@pytest.mark.parametrize("change", ["stopped", "rights"])
+async def test_ended_while_the_link_is_read(night: Night, change: str) -> None:
+    await night.begin("mum")
+    owner = night.manager.get_station("mum").user_id
+    night.lose("mum")
+    allows = night.manager.access.allows
+
+    async def path(_hass: HomeAssistant) -> str:
+        if change == "stopped":
+            night.monitors.stop("cam")
+        else:
+            night.manager.access.allows = lambda user, *areas: (
+                user != owner and allows(user, *areas)
+            )
+        return "/test"
+
+    with patch.object(babyphone, "async_card_path", path):
+        await night.passed(62)
+    assert not night.sent
+
+
+async def test_settled_loss_does_not_return(night: Night) -> None:
+    await night.begin("mum", "dad")
+    night.lose("mum")
+    await night.passed(62)
+    # Dad was still there when it counted, and ends the night on purpose.
+    assert await night.leave("dad")
+    await night.restart()
+    await night.passed(200)
     assert not night.sent and not await night.alone()
+
+
+@pytest.mark.parametrize("before", [True, False])
+async def test_link_after_a_restart(night: Night, before: bool) -> None:
+    await night.begin("mum")
+    night.lose("mum")
+    if before:
+        await night.passed(62)
+    await night.restart()
+    await night.passed(122)
+    ((_, _, data),) = night.sent
+    link = data["url"].partition("=")[2]
+    await night.join("mum")
+    assert await command(night.cards["mum"], "list", link=link) == {"cam": "live"}
+
+
+async def test_removed_device_loses_its_message(night: Night) -> None:
+    await night.begin("dad")
+    night.lose("dad")
+    await night.passed(62)
+    assert await command(night.cam, "leave", token="live", peer="dad")
+    await night.hass.async_block_till_done()
+    assert night.told == ["dad"] and night.cleared == ["dad"]
+
+
+async def test_message_that_cannot_be_removed(
+    night: Night, caplog: pytest.LogCaptureFixture
+) -> None:
+    await night.begin("mum")
+    night.lose("mum")
+    await night.passed(62)
+    night.broken = True
+    assert await command(night.cam, "stop", token="live")
+    await night.hass.async_block_till_done()
+    assert "message not removed (HomeAssistantError)" in caplog.text
 
 
 @pytest.mark.parametrize("meanwhile", ["back", "stopped", "reload"])
@@ -478,15 +565,10 @@ async def test_server_app(night: Night) -> None:
     """The time only runs while the app hears the room, also after it reconnects."""
     night.entry = await _setup(night.hass)
     await night.connect()
-    night.hass.services.async_register("notify", "mobile_app_mum", night.push)
     owner = night.manager.get_station("mum").user_id
-    MockConfigEntry(
-        domain="mobile_app", data={"device_name": "mum", "user_id": owner}
-    ).add_to_hass(night.hass)
     config = {
         **REGISTER,
         "targets": [{"station_id": "mum", "user_id": owner}],
-        "phones": ["mobile_app_mum"],
     }
     app = Card(await night.client(), "")
     assert await send(app, config)
@@ -494,6 +576,8 @@ async def test_server_app(night: Night) -> None:
     token = night.monitors.sessions[SOURCE].token
     args = {"source": SOURCE, "token": token}
     assert await command(night.cards["mum"], "watch", **args)
+    phone = "mobile_app_mum"
+    assert await command(night.cards["mum"], "watch", phone=phone, **args)
     night.lose("mum")
     await app.ws.close()
     await night.hass.async_block_till_done()
@@ -503,15 +587,21 @@ async def test_server_app(night: Night) -> None:
     await night.passed(20)
     assert await send(app, UP)
     await night.passed(58)
-    assert not night.pushes
+    assert not night.told
     await night.passed(62)
-    assert ["longer" in call.data["message"] for call in night.pushes] == [True]
+    assert night.told == ["mum"]
     assert await send(app, {**UP, "ready": False})
     await night.join("mum")
     assert await command(night.cards["mum"], "resume", **args) == "offline"
     assert await send(app, UP)
     assert await command(night.cards["mum"], "resume", **args)
     await night.hass.async_block_till_done()
-    assert night.pushes[-1].data["message"] == CLEAR
+    assert night.cleared == ["mum"]
+    # Lost while the app itself has no sound: the time starts with its return.
+    assert await send(app, {**UP, "ready": False})
+    assert not await command(night.cards["mum"], "leave", failed=True, **args)
+    assert await send(app, UP)
+    await night.passed(62)
+    assert night.told == ["mum", "mum"]
     assert await send(app, {"action": "stop"})
     await app.ws.close()

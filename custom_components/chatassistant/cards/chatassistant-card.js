@@ -12942,6 +12942,17 @@ class CaBabyphone {
     }
   }
 
+  async begin(options) {
+    try {
+      return await this.send('start', options);
+    } catch (error) {
+      // An older Home Assistant part does not know the field. The monitor comes first.
+      if (error?.code !== 'invalid_format') throw error;
+      const { listener_warning: _, ...known } = options;
+      return this.send('start', known);
+    }
+  }
+
   send(action, data = {}) {
     return this.card._hass.callWS({
       type: 'chatassistant/babyphone', station_id: this.card._stationId, action, ...data,
@@ -13958,7 +13969,7 @@ class CaBabyphone {
       if (ctx.state === 'suspended') {
         void ctx.resume().catch(() => { /* offer manual activation below */ });
       }
-      if (!options.token && !await this.send('start', { ...options, token })) throw Error();
+      if (!options.token && !await this.begin({ ...options, token })) throw Error();
       if (this.session !== session) return;
       const stream = await this.openMedia(session, Boolean(options.token) && options.token === this.resumeToken);
       if (this.session !== session) {
@@ -14456,7 +14467,7 @@ class CaBabyphone {
         <label data-awake-row hidden><input data-awake type="checkbox" role="switch">${caT('Bildschirm anlassen')}</label>
         <label data-push hidden>${caT('Alarm per Mobile-App für diesen Sender')}<select></select></label>
         <div class="baby-push-hint" data-push-hint hidden>
-          <p>${caT('Ohne Auswahl bekommt dieses Handy keine Alarme und keine Warnung, wenn die Ansicht zugeht.')}</p>
+          <p>${caT('Ohne Auswahl wird dieses Handy nicht gewarnt, wenn die Ansicht zugeht. Alarme bekommt es dann nur, wenn ein Admin es eingetragen hat.')}</p>
           <div data-push-choices></div>
         </div>
       </div>`);
@@ -14780,7 +14791,8 @@ class CaBabyphone {
     let result;
     try {
       const action = s.remembered ? 'resume' : 'watch';
-      const request = { source: s.source, token: s.token, video };
+      // `probe`: Home Assistant waits for the `ready` of a real connection.
+      const request = { source: s.source, token: s.token, video, probe: true };
       const talk = this.canTalk();
       try {
         result = await this.send(action, talk ? { ...request, talk } : request);
@@ -14814,13 +14826,13 @@ class CaBabyphone {
       for (const phone of phones) select.add(new Option(phone.name, phone.service));
       select.value = s.phone = phones.find(p => p.selected)?.service || '';
     }
-    this.showPushHint(s, phones, result.alarms);
+    this.showPushHint(s, phones);
   }
 
   // Push is off until someone chooses a phone. Say what that means, once per device.
-  showPushHint(s, phones, alarms) {
+  showPushHint(s, phones) {
     const key = this.storageKey + '_push_hint';
-    s.pushHint.hidden = !phones.length || !!s.phone || !!alarms || safeGetStorage(key, '') === 'off';
+    s.pushHint.hidden = !phones.length || !!s.phone || safeGetStorage(key, '') === 'off';
     if (s.pushHint.hidden) return;
     const select = s.panel.querySelector('[data-push] select');
     const button = (text, action) => {
@@ -14891,6 +14903,8 @@ class CaBabyphone {
       void this.logCandidate(pc);
       if (!s.source || s.connected) return;
       s.connected = true;
+      void this.send('ready', { source: s.source, token: s.token })
+        .catch(() => { /* The next connection says it again. */ });
       this.clearWarning(s);
       s.delay = 1000;
       clearTimeout(s.timeout);
@@ -36976,7 +36990,7 @@ function caEnTexts() {
     'Bild einschalten': 'Enable video',
     'Bildschirm anlassen': 'Keep screen on',
     'Alarm per Mobile-App für diesen Sender': 'Mobile app alerts for this sender',
-    'Ohne Auswahl bekommt dieses Handy keine Alarme und keine Warnung, wenn die Ansicht zugeht.': 'Without a choice this phone gets no alerts and no warning when the view closes.',
+    'Ohne Auswahl wird dieses Handy nicht gewarnt, wenn die Ansicht zugeht. Alarme bekommt es dann nur, wenn ein Admin es eingetragen hat.': 'Without a choice this phone is not warned when the view closes. It then only gets alerts if an admin has set it up.',
     'Warnen, wenn niemand mehr zuhört': 'Warn when nobody listens any more',
     'Gerade hört kein Gerät zu.': 'No device is listening right now.',
     'Nicht mehr anzeigen': 'Do not show again',

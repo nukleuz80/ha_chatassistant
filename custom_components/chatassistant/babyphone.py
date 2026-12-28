@@ -238,6 +238,8 @@ RECOVERY_SESSION = vol.Schema(
         vol.Optional("climate_warned", default=list): [vol.In(["hot", "cold", "dry"])],
         vol.Optional("listening", default=list): [str],
         vol.Optional("unheard", default=list): [str],
+        # A push that is still on the phone opens the monitor after a restart too.
+        vol.Optional("link"): vol.Match(r"^[0-9a-f]{32}\Z"),
     }
 )
 
@@ -351,7 +353,14 @@ class Viewer:
     music_times: deque[float] = field(default_factory=lambda: deque(maxlen=12))
     # It wants to listen: only its own goodbye ends this, not a lost connection.
     listening: bool = False
+    # Sound can arrive. Older cards never confirm it, for them the grant counts.
+    media: bool = True
     missing: asyncio.TimerHandle | None = None
+
+    @property
+    def hears(self) -> bool:
+        """A reconnect that only reaches Home Assistant is not enough."""
+        return self.media and not self.sleeping
 
     def cancel(self) -> None:
         """It is back, or nothing is there to listen to."""
@@ -1268,6 +1277,7 @@ class Babyphones:
                 "climate_warned": list(session.climate_warned),
                 "listening": [k for k, v in session.viewers.items() if v.listening],
                 "unheard": list(session.unheard),
+                "link": session.link,
                 **({"expires": session.expires} if session.expires else {}),
             }
             for source, session in (
@@ -1434,6 +1444,7 @@ class Babyphones:
                         for k, v in data["viewers"].items()
                     },
                     unheard=set(data["unheard"]),
+                    link=data.get("link") or uuid4().hex,
                     restored=True,
                     server_source=source if server else "",
                     server_owner=server,
@@ -1753,15 +1764,36 @@ class Babyphones:
         delay = RESTART_LISTEN_GRACE if session.restored else LISTEN_GRACE
         for key in keys or session.viewers:
             viewer = session.viewers[key]
-            if viewer.listening and viewer.sleeping and not viewer.missing:
+            if viewer.listening and not viewer.hears and not viewer.missing:
                 viewer.missing = self.manager.hass.loop.call_later(
                     delay, self._unheard, source, session, key
                 )
         session.restored = False
 
+    def _listening(self, source: str, session: Monitor, viewer: Viewer) -> None:
+        viewer.cancel()
+        session.alone = False
+        if not viewer.listening or viewer.owner in session.unheard:
+            viewer.listening = True
+            self._heard(source, session, viewer.owner)
+            self.checkpoint()
+
     @staticmethod
     def _listens(session: Monitor) -> bool:
-        return any(not viewer.sleeping for viewer in session.viewers.values())
+        return any(viewer.hears for viewer in session.viewers.values())
+
+    def _goodbye(self, source: str, session: Monitor, viewer: Viewer) -> None:
+        """Nobody waits for this device, nor for losses settled while it listened."""
+        viewer.listening = False
+        viewer.cancel()
+        self._heard(source, session, viewer.owner)
+        others = [v for v in session.viewers.values() if v is not viewer]
+        if session.ready and not any(v.hears for v in others):
+            for other in others:
+                if not other.missing and (
+                    other.owner not in session.unheard | session.informing
+                ):
+                    other.listening = False
 
     def _is_unheard(self, source: str, session: Monitor, key: str) -> bool:
         """Only a viewer that did not leave, a running sender and no other listener."""
@@ -1803,18 +1835,29 @@ class Babyphones:
                 if not self._is_unheard(source, session, key):
                     delivered = None
                     return
+                with suppress(HomeAssistantError):
+                    await self._load_choices()
+                if viewer.owner not in self._phone_choices.get(source, {}):
+                    # Unread choices are no proof that nobody selected a phone.
+                    delivered = None if self._loaded else False
+                    return
                 strings = await async_get_translations(
                     self.manager.hass,
                     self.manager.hass.config.language,
                     "common",
                     [DOMAIN],
                 )
-                state = "unheard_paused" if session.paused else "unheard"
                 link = await self._link(session)
-                delivered = await self._listener_push(
+                # It may be back, stopped or no longer allowed by now.
+                if not self._is_unheard(source, session, key):
+                    delivered = None
+                    return
+                state = "unheard_paused" if session.paused else "unheard"
+                delivered = await self._deliver(
                     source,
                     session,
-                    viewer.owner,
+                    {k for k, v in session.viewers.items() if v.owner == viewer.owner},
+                    {},
                     strings[f"component.{DOMAIN}.common.babyphone_{state}"].format(
                         device=self._label(key) or "ChatAssistant",
                         source=self._source_name(source),
@@ -1825,7 +1868,9 @@ class Babyphones:
                         "push": {"interruption-level": "time-sensitive"},
                         "priority": "high",
                         "ttl": 0,
+                        "tag": self._listener_tag(session),
                     },
+                    accounts={viewer.owner},
                 )
         finally:
             session.informing.discard(viewer.owner)
@@ -1855,7 +1900,7 @@ class Babyphones:
             told.unheard.add(viewer.owner)
             told.alone = False
             now = told.viewers.get(key)
-            if current is None or not (now and now.sleeping and now.listening):
+            if current is None or not (now and not now.hears and now.listening):
                 self._heard(source, told, viewer.owner)
             self.checkpoint()
         elif self._is_unheard(source, session, key):
@@ -1871,62 +1916,42 @@ class Babyphones:
         """Remove the message from the phones of these accounts."""
         for owner in session.unheard.intersection(owners):
             session.unheard.discard(owner)
-            self.manager.hass.async_create_task(
-                self._withdraw(source, session, owner)
-            )
-
-    async def _withdraw(self, source: str, session: Monitor, owner: str) -> None:
-        async with session.notifications:
-            if owner not in session.unheard:
-                await self._listener_push(
-                    source, session, owner, "clear_notification", {}
+            # Resolved now: a removed device loses its rights right after this.
+            phones = [
+                key
+                for _, key in self._phones(owner).values()
+                if self._selected(source, session, owner, key)
+            ]
+            if phones:
+                self.manager.hass.async_create_task(
+                    self._withdraw(session, owner, phones)
                 )
 
-    async def _listener_push(
-        self,
-        source: str,
-        session: Monitor,
-        owner: str,
-        message: str,
-        data: dict[str, Any],
-    ) -> bool | None:
-        """Use only phones that also get the alarms, and only those of this account.
+    async def _withdraw(
+        self, session: Monitor, owner: str, phones: list[str]
+    ) -> None:
+        async with session.notifications:
+            if owner in session.unheard:
+                return
+            try:
+                async with asyncio.timeout(10):
+                    await self.manager.hass.data["mobile_app"][
+                        "notify"
+                    ].async_send_message(
+                        "clear_notification",
+                        target=phones,
+                        data={"tag": self._listener_tag(session)},
+                    )
+            except Exception as err:  # noqa: BLE001 - providers can echo private data
+                _LOGGER.warning(
+                    "Baby monitor message not removed (%s)", type(err).__name__
+                )
 
-        True once one got it, False if all failed, None without any.
-        """
-        with suppress(HomeAssistantError):
-            await self._load_choices()
-        phones = self._alarm_phones(session, owner)
-        if not phones and not any(
-            self._selected(source, session, owner, key)
-            for _, key in self._phones(owner).values()
-        ):
-            # Unread choices are no proof that nobody selected a phone.
-            return None if self._loaded else False
+    @staticmethod
+    def _listener_tag(session: Monitor) -> str:
         # The token itself must not reach the push service.
         tag = sha256(session.token.encode()).hexdigest()[:16]
-        return await self._deliver(
-            source,
-            session,
-            {key for key, viewer in session.viewers.items() if viewer.owner == owner},
-            {"phones": phones},
-            message,
-            {**data, "tag": f"chatassistant_babyphone_{tag}"},
-            accounts={owner},
-        )
-
-    def _alarm_phones(self, session: Monitor, owner: str) -> list[str]:
-        """Phones of this account that an administrator set for the alarms."""
-        services = {
-            phone
-            for profile in session.options["detect"]
-            for phone in session.settings(profile).get("phones", [])
-        }
-        return [
-            phone.service
-            for phone in phone_targets(self.manager.hass)
-            if phone.service in services and phone.user_id == owner
-        ]
+        return f"chatassistant_babyphone_{tag}"
 
     def _battery(
         self, source: str, session: Monitor, state: dict[str, Any] | None
@@ -2270,6 +2295,7 @@ class Babyphones:
                 }
                 registered.sleeping = True
                 registered.unheard = previous.unheard
+                registered.link = previous.link
                 registered.restored = previous.restored
                 registered.warned = previous.warned
                 registered.warning = previous.warning
@@ -2949,14 +2975,15 @@ class Babyphones:
             viewer = session.viewers[sender] = Viewer(owner)
         # A new connection always starts silent.
         self._end_talk(session, source, sender)
+        heard = viewer.hears
         viewer.sleeping = viewer.voice = False
         viewer.talk = not session.server and msg.get("talk", False)
-        viewer.cancel()
-        session.alone = False
-        if not viewer.listening or owner in session.unheard:
-            viewer.listening = True
-            self._heard(source, session, owner)
-            self.checkpoint()
+        # The card says when sound can arrive. Until then its time keeps running.
+        viewer.media = not msg.get("probe", False)
+        if viewer.media:
+            self._listening(source, session, viewer)
+        elif heard:
+            self._await_listeners(source, session, sender)
         self._viewer_status(source, session)
         self._send_music_state(session, source, sender)
         if session.room:
@@ -2977,8 +3004,6 @@ class Babyphones:
         return {
             **({"paused": True} if session.paused else {}),
             **({"battery": issue} if (issue := session.battery_issue()) else {}),
-            # Set by an administrator, so there is nothing left to choose.
-            **({"alarms": True} if self._alarm_phones(session, owner) else {}),
             "phones": [
                 {
                     "service": service,
@@ -3163,8 +3188,7 @@ class Babyphones:
                 self._end_talk(session, source, peer)
                 self.send(session, peer, "stop", source=source, token=token)
                 removed = session.viewers[peer]
-                removed.cancel()
-                self._heard(source, session, removed.owner)
+                self._goodbye(source, session, removed)
                 del session.viewers[peer]
                 session.targets.remove(peer)
                 del session.owners[peer]
@@ -3298,17 +3322,22 @@ class Babyphones:
         else:  # Viewer commands are bound to the current account.
             peer = source
             viewer = session.viewers.get(sender)
-            lost = msg.get("failed", False)
-            if action == "leave" and viewer and viewer.listening and not lost:
-                # Also while the sender is away: nobody waits for this device.
-                viewer.listening = False
-                viewer.cancel()
-                self._heard(source, session, viewer.owner)
-                self.checkpoint()
+            if action == "leave" and viewer:
+                # Also while the sender is away.
+                if viewer.listening and not msg.get("failed", False):
+                    self._goodbye(source, session, viewer)
+                    self.checkpoint()
+                if not session.ready:
+                    viewer.sleeping = True
             if not session.ready:
                 return False
             if not viewer or viewer.sleeping:
                 return False
+            if action == "ready":
+                viewer.media = True
+                self._listening(source, session, viewer)
+                self._viewer_status(source, session)
+                return True
             if action == "lamp" and "on" in msg:
                 return await self.nursery.lamp(
                     source, session, sender, msg["on"], msg.get("minutes", 0)

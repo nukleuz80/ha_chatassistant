@@ -87,9 +87,9 @@ Give your devices [a name](Quick-Start#3-name-your-station--test-audio) to recog
 
 ### When nobody listens any more
 
-If the live view on the last parent device closes unintentionally, for example because the connection drops or the phone ends the app in the background, Home Assistant reports it after about a minute. The push names the device and the baby monitor, and a tap opens the view again.
+If the live view on the last parent device closes unintentionally, for example because the connection drops and does not come back or the phone ends the app in the background, Home Assistant reports it after about a minute. The push names the device and the baby monitor, and a tap opens the view again.
 
-- **Who gets the message.** The phone chosen for your account under **Mobile app alerts for this sender**, or your phone from the `phones` of the action or server app. Alerts still arrive there as push notifications. If no phone is chosen, the device in the nursery shows **No device is listening right now.** A hint in the live view then reminds you to choose one.
+- **Who gets the message.** The phone chosen for your account under **Mobile app alerts for this sender**. Phones from the `phones` of the action or server app only get alerts, not this message. If no phone is chosen, the device in the nursery shows **No device is listening right now.** A hint in the live view then reminds you to choose one.
 - **When there is none.** You closed the view yourself, the baby monitor was stopped, another device is still listening or your device came back in time. If the sender itself fails, the outage notification applies. If it returns and your device does not, the waiting time starts again. After a restart of Home Assistant it is two minutes.
 - **Once per outage.** When the device listens again or the baby monitor ends, the message disappears from the phone.
 - **Urgency.** The message is time-sensitive, but not a critical alert. A muted phone does not necessarily wake you.

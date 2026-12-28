@@ -124,7 +124,7 @@ test('Handy für den Alarm wählen, ohne Motiv, Nachtlicht und Lautstärke zu st
     assert.equal(await hint(), null);
     await reopen();
     assert.deepEqual(await hint(), {
-      text: 'Ohne Auswahl bekommt dieses Handy keine Alarme und keine Warnung, wenn die Ansicht zugeht.',
+      text: 'Ohne Auswahl wird dieses Handy nicht gewarnt, wenn die Ansicht zugeht. Alarme bekommt es dann nur, wenn ein Admin es eingetragen hat.',
       buttons: ['Handy eins auswählen', 'Handy zwei auswählen', 'Nicht mehr anzeigen'], touch: true, fits: true,
     });
     assert.deepEqual(await tap('Handy zwei auswählen'), [{ action: 'watch', source: 'cam', phone: 'mobile_app_two' }]);

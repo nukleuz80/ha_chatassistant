@@ -87,9 +87,9 @@ Gib deinen Geräten [einen Namen](Schnellstart#3-gerät-benennen--audio-prüfen)
 
 ### Wenn niemand mehr zuhört
 
-Schließt sich die Live-Ansicht am letzten Elterngerät ungewollt, zum Beispiel weil die Verbindung abreißt oder das Handy die App im Hintergrund beendet, meldet Home Assistant das nach etwa einer Minute. Der Push nennt das Gerät und das Babyphone, ein Tipp darauf öffnet die Ansicht wieder.
+Schließt sich die Live-Ansicht am letzten Elterngerät ungewollt, zum Beispiel weil die Verbindung abreißt und nicht wieder zustande kommt oder das Handy die App im Hintergrund beendet, meldet Home Assistant das nach etwa einer Minute. Der Push nennt das Gerät und das Babyphone, ein Tipp darauf öffnet die Ansicht wieder.
 
-- **Wer die Meldung bekommt.** Das Handy, das für dein Konto unter **Alarm per Mobile-App für diesen Sender** gewählt ist, oder dein Handy aus den `phones` der Aktion oder der Server-App. Alarme kommen dort weiter als Push. Ist kein Handy gewählt, steht am Gerät im Kinderzimmer **Gerade hört kein Gerät zu.** In der Live-Ansicht erinnert dich dann ein Hinweis daran, eines zu wählen.
+- **Wer die Meldung bekommt.** Das Handy, das für dein Konto unter **Alarm per Mobile-App für diesen Sender** gewählt ist. Handys aus den `phones` der Aktion oder der Server-App bekommen nur Alarme, nicht diese Meldung. Ist kein Handy gewählt, steht am Gerät im Kinderzimmer **Gerade hört kein Gerät zu.** In der Live-Ansicht erinnert dich dann ein Hinweis daran, eines zu wählen.
 - **Wann keine kommt.** Du hast die Ansicht selbst geschlossen, das Babyphone wurde gestoppt, ein anderes Gerät hört noch zu oder dein Gerät ist rechtzeitig zurück. Fällt der Sender selbst aus, gilt die Ausfallmeldung. Kommt er wieder und dein Gerät nicht, beginnt die Wartezeit neu. Nach einem Neustart von Home Assistant sind es zwei Minuten.
 - **Einmal je Ausfall.** Hört das Gerät wieder mit oder endet das Babyphone, verschwindet die Meldung vom Handy.
 - **Dringlichkeit.** Die Meldung ist zeitkritisch, aber kein kritischer Alarm. Ein stumm geschaltetes Handy weckt dich damit nicht unbedingt.
