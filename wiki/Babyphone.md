@@ -258,7 +258,14 @@ Liefert ein Sensor keinen Wert, steht dort ein Strich, und es kommt keine Meldun
 
 ## Erkennung an dein Kind anpassen
 
-Bewerte einen Alarm mit **Stimmt** oder **Fehlalarm**. Hat das Babyphone nichts gemeldet, tippe am Elterngerät auf **Weinen wurde übersehen** oder am Babyphone auf **Weinen übersehen**. Damit markierst du die letzten zehn Sekunden. Nach 40 neuen Beispielen trainiert Home Assistant die Erkennung neu. Ist das Ergebnis schlechter, bleibt die bisherige Erkennung aktiv. Das Lernen funktioniert nur, wenn ein Administrator das Babyphone gestartet hat.
+Bewerte einen Alarm mit **Stimmt** oder **Fehlalarm**. Du musst das nicht sofort tun: Offene Alarme sammeln sich unter **Alarme bewerten**, auf der Startseite, am Babyphone und in der Live-Ansicht. Jeder Eintrag zeigt Geräusch, Beginn und ungefähre Dauer. Schreit dein Kind länger, ist das ein Eintrag, erst nach zwei Minuten Ruhe beginnt ein neuer. Was du auf einem Gerät bewertest, verschwindet auf allen.
+
+- **Bewerte nur, was du sicher weißt.** Falsche Antworten lernt die Erkennung mit. Mit **Weiß ich nicht** oder **Liste leeren** entfernst du Einträge, ohne dass sie zählen.
+- **Bewerte beides.** Wer nur Fehlalarme meldet, macht die Erkennung vorsichtiger.
+- **Die Liste bleibt** nach dem Stoppen stehen, bis dasselbe Gerät neu startet oder Home Assistant neu startet. Sie fasst 50 Einträge. Einen Ton zum Nachhören gibt es nicht, weil das Babyphone keinen speichert.
+- **Hundebellen** kannst du ebenfalls bewerten. Home Assistant sammelt diese Bewertungen, die Erkennung lernt daraus noch nicht.
+
+Hat das Babyphone nichts gemeldet, tippe am Elterngerät auf **Weinen wurde übersehen** oder am Babyphone auf **Weinen übersehen**. Damit markierst du die letzten zehn Sekunden. Nach 40 neuen Beispielen trainiert Home Assistant die Erkennung neu. Ist das Ergebnis schlechter, bleibt die bisherige Erkennung aktiv. Das Lernen funktioniert nur, wenn ein Administrator das Babyphone gestartet hat.
 
 Mit **Gelerntes zurücksetzen** löschst du alles Gelernte. Training und Zurücksetzen gibt es auch als [Dienste](Dienste-und-Ereignisse#chatassistantbabyphone_retrain).
 
@@ -288,7 +295,7 @@ Alle Optionen: [Anleitung der App](https://github.com/nukleuz80/ha_chatassistant
 
 ## Was wird gespeichert?
 
-Tonaufnahmen speichert ChatAssistant nicht. Die Erkennung läuft im Browser des Kindergeräts oder in der App, ohne Cloud. Wenn du einen Alarm bewertest, speichert Home Assistant dazu abstrakte Klangmerkmale, höchstens 2.000 Beispiele. Push, Echo-Ansagen und Meldungen an eine Xplora-Uhr sind ab Werk aus und laufen über externe Dienste.
+Tonaufnahmen speichert ChatAssistant nicht. Die Erkennung läuft im Browser des Kindergeräts oder in der App, ohne Cloud. Zu offenen Alarmen hält Home Assistant abstrakte Klangmerkmale nur im Arbeitsspeicher. Erst wenn du einen Alarm bewertest, speichert es sie, höchstens 2.000 Beispiele für Weinen und 2.000 für Hunde. Push, Echo-Ansagen und Meldungen an eine Xplora-Uhr sind ab Werk aus und laufen über externe Dienste.
 
 ## Wenn etwas nicht klappt
 

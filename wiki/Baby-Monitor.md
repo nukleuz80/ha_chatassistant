@@ -258,7 +258,14 @@ If a sensor has no value, you see a dash and get no notification, so do not rely
 
 ## Adapt detection to your child
 
-Rate an alert with **Correct** or **False alarm**. If the baby monitor missed something, tap **Crying was missed** on the parent device or **Crying missed** on the baby monitor to mark the last ten seconds. After 40 new examples, Home Assistant retrains the detection. If the result is worse, the previous detection stays active. Learning only works when an administrator started the baby monitor.
+Rate an alert with **Correct** or **False alarm**. There is no rush: open alerts collect under **Rate alarms**, on the start page, on the baby monitor and in the live view. Each entry shows the sound, when it began and roughly how long it lasted. Longer crying is one entry, and a new one only begins after two quiet minutes. What you rate on one device disappears on all of them.
+
+- **Only rate what you know for sure.** The detection learns wrong answers too. **I do not know** and **Clear list** remove entries without counting them.
+- **Rate both kinds.** Reporting only false alarms makes the detection more cautious.
+- **The list stays** after you stop, until the same device starts again or Home Assistant restarts. It holds 50 entries. There is no sound to play back, because the baby monitor does not store any.
+- **Barking dogs** can be rated as well. Home Assistant collects these ratings, but the detection does not learn from them yet.
+
+If the baby monitor missed something, tap **Crying was missed** on the parent device or **Crying missed** on the baby monitor to mark the last ten seconds. After 40 new examples, Home Assistant retrains the detection. If the result is worse, the previous detection stays active. Learning only works when an administrator started the baby monitor.
 
 **Reset learning** deletes everything it has learned. Training and reset are also available as [actions](Services-and-Events#chatassistantbabyphone_retrain).
 
@@ -288,7 +295,7 @@ All options: [app guide](https://github.com/nukleuz80/ha_chatassistant/blob/main
 
 ## What is stored?
 
-ChatAssistant does not store audio recordings. Detection runs in the browser of the nursery device or in the app, without a cloud. When you rate an alert, Home Assistant stores abstract sound features for it, up to 2,000 examples. Push, Echo announcements and messages to an Xplora watch are off by default and use external services.
+ChatAssistant does not store audio recordings. Detection runs in the browser of the nursery device or in the app, without a cloud. For open alerts, Home Assistant keeps abstract sound features in memory only. It stores them once you rate an alert, up to 2,000 examples for crying and 2,000 for dogs. Push, Echo announcements and messages to an Xplora watch are off by default and use external services.
 
 ## If something does not work
 

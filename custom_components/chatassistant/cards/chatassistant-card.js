@@ -10238,6 +10238,7 @@ class CaCryBuffer {
 
   snapshot(id, now, duration) {
     this.pending = { id, frames: this.recent(now, Math.min(10, Math.max(2, duration) + 1)) };
+    return this.pending.frames;
   }
 
   take(id, now) {
@@ -10397,8 +10398,9 @@ class CaCryMonitor {
     this.profiles = new CaSoundProfiles(options);
     this.detect = new CaCryDetector(options);
     this.useBaby = (options.detect ?? ['baby']).includes('baby');
+    this.rated = this.useBaby || options.detect.includes('dog'); // sounds with ratings
     this.buffer = new CaCryBuffer();
-    this.duration = options.profiles?.baby?.duration ?? options.duration;
+    this.alarms = new Map(); // when each sound was heard last
     this.session = session;
     this.report = report;
     this.status = status;
@@ -10478,7 +10480,7 @@ class CaCryMonitor {
         if (late) return this.profiles.reset();
         this.session.heard?.(this.sentAt - 1000);
         if (this.probe) this.buffer.expire(this.sentAt);
-        else if (this.useBaby) this.buffer.add(data.embedding, this.sentAt);
+        else if (this.rated) this.buffer.add(data.embedding, this.sentAt);
         if (this.probe) {
           this.listen({});
           this.profiles.classify({}, now);
@@ -10487,7 +10489,7 @@ class CaCryMonitor {
         const reports = this.profiles.classify(data, now);
         if (this.skipped) this.profiles.classify({}, now);
         for (const evidence of reports) {
-          if (!evidence.profile) this.alarmAt = this.sentAt;
+          this.alarms.set(evidence.profile ?? 'baby', this.sentAt);
           const entry = this.profiles.entries.find(e => e.profile === (evidence.profile ?? 'baby'));
           this.report(evidence, evidence.score, () => { entry.detector.next = entry.refresh = 0; });
         }
@@ -10516,6 +10518,12 @@ class CaCryMonitor {
       if (this.session.context.state === 'running') this.fallback();
       else this.waitForModel();
     }, 60000);
+  }
+
+  // The sound that caused an alarm, for a rating that comes later.
+  snapshot(id, profile) {
+    const required = this.profiles.entries.find(e => e.profile === profile)?.detector.required ?? 2;
+    return this.buffer.snapshot(id, this.alarms.get(profile), required);
   }
 
   update(weights, reset) {
@@ -12662,6 +12670,7 @@ class CaBabyphone {
     this.names = new Map();
     this.alerts = new Map();
     this.live = new Map(); // running baby monitors this device may watch
+    this.reviews = new Map(); // alarms to rate, per baby monitor
     this.disconnect = () => {
       const s = this.session;
       if (!s) return;
@@ -12788,6 +12797,95 @@ class CaBabyphone {
     if (run !== this.liveRun) return this.refreshLive();
     this.live = new Map(Object.entries(sources || {}).map(([id, token]) => [id, { token }]));
     this.card._rt?.broadcastUi?.('_updateView');
+  }
+
+  // Alarms wait here until someone rates them, on every device that may.
+  async refreshReviews() {
+    let sources;
+    try { sources = await this.send('alarms'); } catch { return; }
+    if (this.destroyed || !sources) return;
+    this.reviews = new Map(Object.entries(sources));
+    this.showReviews();
+  }
+
+  trackReviews({ source, token, alarms }) {
+    const known = new Set(alarms.map(alarm => alarm.id));
+    for (const alert of [...this.alerts.values()]) {
+      if (alert.token === token && alert.id && !known.has(alert.id)) alert.dialog.close();
+    }
+    if (alarms.length) this.reviews.set(source, { token, alarms });
+    else if (this.reviews.get(source)?.token === token || this.live.has(source) || source === this.card._stationId) this.reviews.delete(source);
+    this.showReviews();
+  }
+
+  reviewLabel(count) {
+    return count === 1 ? caT('1 Alarm bewerten') : caT('{0} Alarme bewerten', count);
+  }
+
+  showReviews() {
+    this.reviewButton();
+    this.reviewing?.draw();
+    this.card._rt?.broadcastUi?.('_updateView');
+  }
+
+  reviewButton() {
+    const s = this.session;
+    const box = s?.panel?.querySelector('[data-reviews]');
+    if (box) {
+      const source = s.source || this.card._stationId;
+      const count = this.reviews.get(source)?.alarms.length;
+      box.innerHTML = count ? `<button type="button" class="doorbell-btn"><ha-icon icon="mdi:format-list-checks" aria-hidden="true"></ha-icon>${this.reviewLabel(count)}</button>` : '';
+      if (count) box.querySelector('button').onclick = () => this.review(source);
+    }
+  }
+
+  reviewRow({ id, profile, started, seconds, open }) {
+    const at = new Date(started * 1000);
+    const day = at.toDateString() === new Date().toDateString() ? {} : { weekday: 'short' };
+    const time = caFmt({ ...day, hour: '2-digit', minute: '2-digit' }).format(at);
+    const name = profile === 'baby' ? caT('Weinen') : caT(caSoundNames[profile] ?? profile);
+    const label = `${name}, ${time}`;
+    return `<li><ha-icon icon="mdi:${profile === 'dog' ? 'dog-side' : 'baby-face-outline'}" aria-hidden="true"></ha-icon>
+      <div class="review-what"><strong>${caEscape(name)}</strong><span>${caEscape(time)} · ${open ? caT('läuft noch') : caDuration(seconds)}</span></div>
+      <div class="review-do">
+        <button type="button" class="doorbell-btn" data-rate="${caEscape(id)}" data-value="1" aria-label="${caEscape(label)}: ${caT('Stimmt')}">${caT('Stimmt')}</button>
+        <button type="button" class="doorbell-btn" data-rate="${caEscape(id)}" aria-label="${caEscape(label)}: ${caT('Fehlalarm')}">${caT('Fehlalarm')}</button>
+      </div></li>`;
+  }
+
+  review(source) {
+    this.reviewing?.dialog.close();
+    const dialog = this.panel('<div class="baby-body baby-review" data-review></div>', () => {
+      if (this.reviewing?.dialog === dialog) this.reviewing = null;
+    }, { title: caT('Alarme bewerten') });
+    const root = dialog.querySelector('[data-review]');
+    const rate = async (ids, label) => {
+      const { token } = this.reviews.get(source) ?? {};
+      root.querySelectorAll('button').forEach(button => { button.disabled = true; });
+      try {
+        await this.send('review', { source, token, ids, ...(label === undefined ? {} : { label }) });
+      } catch { this.error(); }
+      // Another device may have been faster: show what is really open.
+      await this.refreshReviews();
+      if (this.reviewing) draw();
+    };
+    const draw = () => {
+      const alarms = this.reviews.get(source)?.alarms ?? [];
+      if (!alarms.length) return dialog.close();
+      const ids = alarms.map(alarm => alarm.id);
+      root.innerHTML = `<p>${caT('{0}: Waren diese Alarme richtig? Bewerte nur, was du sicher weißt.', caEscape(this.name(source)))}</p>
+        <ul>${alarms.map(alarm => this.reviewRow(alarm)).join('')}</ul>
+        ${alarms.length > 1 ? `<div class="review-all"><button type="button" class="doorbell-btn" data-all>${caT('Alle stimmen')}</button>
+          <button type="button" class="doorbell-btn" data-none>${caT('Liste leeren')}</button></div>` : `<button type="button" class="doorbell-btn" data-none>${caT('Weiß ich nicht')}</button>`}`;
+      root.querySelectorAll('[data-rate]').forEach(button => {
+        button.onclick = () => rate([button.dataset.rate], !!button.dataset.value);
+      });
+      const all = root.querySelector('[data-all]');
+      if (all) all.onclick = () => window.confirm(caT('Wirklich alle {0} Alarme als richtig bewerten?', ids.length)) && rate(ids, true);
+      root.querySelector('[data-none]').onclick = () => rate(ids);
+    };
+    this.reviewing = { dialog, draw };
+    draw();
   }
 
   trackLive({ action, source, token }) {
@@ -13157,6 +13255,14 @@ class CaBabyphone {
       .baby-chips {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0;font-size:var(--ca-fs-sm)}
       .baby-chips span {padding:4px 12px;border-radius:var(--ca-r-full);
         background:color-mix(in srgb,var(--primary-color) 14%,transparent)}
+      .baby-review ul {list-style:none;margin:12px 0;padding:0;display:grid;gap:8px}
+      .baby-review li {display:grid;grid-template-columns:24px 1fr;align-items:center;gap:8px 12px;padding:10px 12px;
+        border-radius:var(--ca-r-md);background:color-mix(in srgb,var(--primary-text-color) 6%,transparent)}
+      .review-what {display:flex;flex-wrap:wrap;gap:2px 10px;min-width:0}
+      .review-what span {color:var(--secondary-text-color);font-size:var(--ca-fs-sm)}
+      .review-do {grid-column:1 / -1}
+      .review-do,.review-all {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+      [data-reviews]:empty {display:none}
       .baby-devices {display:grid;gap:8px}
       .baby-devices:not(:empty) {margin:12px 0}
       .baby-devices strong {font-weight:500;font-size:var(--ca-fs-sm);color:var(--secondary-text-color)}
@@ -13955,7 +14061,7 @@ class CaBabyphone {
         <p data-talking role="status"></p>
         <audio data-voice></audio>
         <p data-training role="status"></p>
-        <div data-rating></div>
+        <div data-reviews></div>
         <p data-music-status role="status"></p>
         <p data-climate role="status"></p>
         <div data-confirmations aria-live="polite"></div>
@@ -14316,7 +14422,7 @@ class CaBabyphone {
         }, 100);
       });
       session.training = d.querySelector('[data-training]');
-      session.rating = d.querySelector('[data-rating]');
+      this.reviewButton();
       void session.cry.start();
       session.saver = new CaBabyScreensaver(session, this.night, () => this.saveNight(),
         state => this.send('music_state', { token, state }));
@@ -14467,6 +14573,7 @@ class CaBabyphone {
       ${this.actions(this.tile('data-sound aria-pressed="false" disabled', 'volume-off', caT('Ton')) +
         this.tile('data-retry', 'refresh', caT('Neu verbinden')) +
         this.tile('data-missed hidden', 'baby-face-outline', caT('Weinen wurde übersehen')))}
+      <div class="baby-body" data-reviews></div>
       ${caBabyRoomHtml()}
       ${caBabyRemoteHtml()}
       <div class="baby-body">
@@ -14509,6 +14616,7 @@ class CaBabyphone {
     this.wake(s);
     s.play = d.querySelector('.doorbell-play');
     s.media = d.querySelector('audio');
+    this.reviewButton();
     s.play.onclick = () => this.play(s);
     s.sound = d.querySelector('[data-sound]');
     s.sound.onclick = () => {
@@ -14977,6 +15085,7 @@ class CaBabyphone {
 
   async event(e) {
     this.trackLive(e);
+    if (e.action === 'alarms') return this.trackReviews(e);
     if (e.action === 'restore' && (this.resumeToken || this.loadStop())) return this.reconnect();
     if (e.action === 'start') return this.start(e);
     if (e.action === 'invite') return this.joinLate(e.source, e.token);
@@ -15001,7 +15110,7 @@ class CaBabyphone {
         </div>`}`, () => {
         if (this.alerts.get(key)?.dialog === d) this.alerts.delete(key);
       }, { title: this.name(e.source) });
-      this.alerts.set(key, { token: e.token, dialog: d });
+      this.alerts.set(key, { token: e.token, id: e.alert_id, dialog: d });
       if (e.alert_id) this.bindRatings(d, e, () => d.close());
       const watch = d.querySelector('[data-watch]');
       if (watch) watch.onclick = () => {
@@ -15070,7 +15179,6 @@ class CaBabyphone {
     const cry = session.cry;
     if (cry && e.action === 'weights') {
       cry.update(e.weights, e.reset);
-      if (e.reset) session.rating.replaceChildren();
       session.training.textContent = e.result === 'rejected'
         ? caT('Prüfung schlechter. Bisherige Gewichte bleiben aktiv.')
         : e.result === 'unavailable' ? caT('Training nicht verfügbar. NumPy fehlt.')
@@ -15078,14 +15186,12 @@ class CaBabyphone {
       return;
     }
     if (cry && e.action === 'snapshot') {
-      cry.buffer.snapshot(e.alert_id, cry.alarmAt, cry.duration);
-      session.rating.innerHTML = `<p role="alert">${caT('Weinen erkannt (YAMNet)')}</p>${this.ratings()}`;
-      this.bindRatings(session.rating, { ...e, source: this.card._stationId },
-        () => session.rating.replaceChildren());
+      const frames = cry.snapshot(e.alert_id, e.profile ?? 'baby').map(f => Array.from(f));
+      // Home Assistant keeps them until the rating, so this page may reload or close.
+      if (frames.length) this.send('examples', { token: e.token, alert_id: e.alert_id, frames }).catch(() => { /* asked again by the rating */ });
       return;
     }
     if (cry && e.action === 'collect') {
-      if (e.alert_id) session.rating.replaceChildren();
       const frames = cry.buffer.take(e.alert_id, performance.now()).map(f => Array.from(f));
       if (!frames.length) {
         session.training.textContent = caT('Keine auswertbaren Fenster vorhanden.');
@@ -16201,6 +16307,7 @@ class ChatAssistantCard extends HTMLElement {
         if (!this._may('babyphone')) break;
         void this._babyphoneController().reconnect();
         void this._babyphoneController().refreshLive();
+        void this._babyphoneController().refreshReviews();
         break;
       case 'babyphone':
         void this._babyphoneController().event(event);
@@ -25246,6 +25353,17 @@ class ChatAssistantCard extends HTMLElement {
     return this._may('babyphone') && (this._rt?.engine || this)._babyphone?.live || new Map();
   }
 
+  _babyReviewsHtml() {
+    const baby = (this._rt?.engine || this)._babyphone;
+    if (!baby || !this._may('babyphone')) return '';
+    return [...baby.reviews].map(([id, { alarms }]) => `
+      <button type="button" class="ca-quick-tile baby-live" data-baby-review="${caEscape(id)}">
+        <span class="ca-quick-icon"><ha-icon icon="mdi:format-list-checks" aria-hidden="true"></ha-icon></span>
+        <span class="ca-quick-title">${baby.reviewLabel(alarms.length)}</span>
+        <span class="ca-quick-sub">${caEscape(baby.name(id))}</span>
+      </button>`).join('');
+  }
+
   _babyLiveHtml() {
     const baby = (this._rt?.engine || this)._babyphone;
     return [...this._babyLive()].map(([id, { offline }]) => `
@@ -25313,6 +25431,7 @@ class ChatAssistantCard extends HTMLElement {
       ${this._selfVersionNote()}
       ${rejoinBanner}
       ${this._babyLiveHtml()}
+      ${this._babyReviewsHtml()}
       <div class="ca-quick">
         ${this._may('babyphone') ? `<button type="button" class="ca-quick-tile" id="btnBabyphone">
           <span class="ca-quick-icon"><ha-icon icon="mdi:baby-face-outline"></ha-icon></span>
@@ -27535,6 +27654,9 @@ class ChatAssistantCard extends HTMLElement {
       if (babyphone) babyphone.onclick = () => this._babyphoneController().menu();
       const babyStart = this.shadowRoot.getElementById('btnBabyphoneStart');
       if (babyStart) babyStart.onclick = () => this._babyphoneController().quickStart();
+      for (const tile of this.shadowRoot.querySelectorAll('[data-baby-review]')) {
+        tile.onclick = () => this._babyphoneController().review(tile.dataset.babyReview);
+      }
       for (const tile of this.shadowRoot.querySelectorAll('[data-baby-live]')) {
         tile.onclick = () => this._babyphoneController().watchLive(tile.dataset.babyLive);
       }
@@ -36978,6 +37100,16 @@ function caEnTexts() {
     'Senden oder zusehen': 'Broadcast or watch',
     'Laufende Babyphones auf allen Geräten der Empfänger-Konten zeigen': 'Show running baby monitors on all devices of the receiver accounts',
     'Aus: nur auf den angehakten Geräten. Alarme kommen immer nur auf die angehakten Geräte.': 'Off: only on the selected devices. Alarms always go to the selected devices only.',
+    'Weinen': 'Crying',
+    '1 Alarm bewerten': 'Rate 1 alarm',
+    '{0} Alarme bewerten': 'Rate {0} alarms',
+    'Alarme bewerten': 'Rate alarms',
+    'läuft noch': 'still going on',
+    '{0}: Waren diese Alarme richtig? Bewerte nur, was du sicher weißt.': '{0}: Were these alarms right? Only rate what you know for sure.',
+    'Alle stimmen': 'All correct',
+    'Liste leeren': 'Clear list',
+    'Weiß ich nicht': 'I do not know',
+    'Wirklich alle {0} Alarme als richtig bewerten?': 'Really rate all {0} alarms as correct?',
     'Wie zuletzt · 1 Empfänger': 'Same as last time · 1 receiver',
     'Wie zuletzt · {0} Empfänger': 'Same as last time · {0} receivers',
     'Wie zuletzt · ohne Empfänger': 'Same as last time · no receivers',

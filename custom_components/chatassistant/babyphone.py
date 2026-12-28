@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from array import array
 import asyncio
 from collections import Counter, deque
 from collections.abc import Callable, Coroutine
@@ -52,6 +53,7 @@ from homeassistant.util import dt as dt_util, slugify
 
 from .access import BABYPHONE
 from .announce import async_announce
+from .babyphone_review import INCIDENT_GAP, MAX_INCIDENTS, RATED, Incident, valid_frames
 from .const import CARD_DASHBOARD_PATH, DOMAIN
 from .dashboard_setup import async_card_path
 from .family_alerts import critical_push_data
@@ -190,6 +192,9 @@ OPTIONS = {
     vol.Optional("probe"): bool,
     vol.Optional("urgent"): bool,
     vol.Optional("own_devices"): bool,
+    vol.Optional("ids"): vol.All(
+        [vol.Match(r"^[0-9a-f]{32}\Z")], vol.Length(min=1, max=MAX_INCIDENTS)
+    ),
     vol.Optional("view"): vol.In(["menu", "late", "settings"]),
     vol.Optional("video"): cv.boolean,
     vol.Optional("phone"): vol.Match(r"^(?:mobile_app_[a-z0-9_]+)?$"),
@@ -449,7 +454,9 @@ class Monitor:
     sleeping: bool = False
     resuming: bool = False
     learning: bool = False
-    alert_id: str | None = None
+    # Alarms without a rating, and per sound the one that still goes on.
+    incidents: dict[str, Incident] = field(default_factory=dict, repr=False)
+    ongoing: dict[str, Incident] = field(default_factory=dict, repr=False)
     ticket: str | None = None
     label: bool = False
     cooldowns: dict[str, float] = field(default_factory=dict)
@@ -504,9 +511,13 @@ class Monitor:
             for key in self.settings(profile)["targets"]
         )
 
-    def can_train(self, station: str) -> bool:
-        """A viewer granted access only for pets cannot label baby audio."""
-        return station in self.targets and station in self.settings("baby")["targets"]
+    def can_train(self, station: str, profile: str = "baby") -> bool:
+        """An account that only gets alarms for pets cannot label baby audio."""
+        if profile not in self.options["detect"] or station not in self.targets:
+            return False
+        picked = self.targets.intersection(self.settings(profile)["targets"])
+        owner = self.owners.get(station)
+        return station in picked or any(self.owners.get(k) == owner for k in picked)
 
 
 def music_assistant_entry(hass: HomeAssistant, entity_id: str) -> str | None:
@@ -874,6 +885,8 @@ class Babyphones:
         self._at_started: Callable[[], None] | None = None
         # Given up, but the same tab and account may still continue them.
         self._lapsed: dict[str, Monitor] = {}
+        # Ended with alarms to rate, until the same device starts again.
+        self._reviews: dict[str, Monitor] = {}
         # A lost app socket can re-register under its original administrator.
         self._detached: dict[str, Monitor] = {}
         self._failed: dict[str, str] = {}
@@ -1137,18 +1150,30 @@ class Babyphones:
             }
 
     async def learn(
-        self, *, reset: bool = False, examples: list[dict[str, Any]] | None = None
+        self,
+        *,
+        reset: bool = False,
+        examples: list[dict[str, Any]] | None = None,
+        dog: list[dict[str, Any]] | None = None,
     ) -> None:
         """Serialize service and station writes, including the executor round trip."""
         async with self.lock:
             if reset:
                 for session in self.sessions.values():
-                    session.alert_id = session.ticket = None
+                    session.ticket = None
                 data: dict[str, Any] = {}
                 await self.store.async_save(data)
             else:
                 data = await self.store.async_load() or {}
                 rows = data.setdefault("examples", [])
+                if dog:
+                    store = data.setdefault("sounds", {}).setdefault("dog", {})
+                    sounds = store.setdefault("examples", [])
+                    sounds.extend(dog)
+                    del sounds[:-MAX_EXAMPLES]
+                    if not examples:
+                        await self.store.async_save(data)
+                        return
                 if examples:
                     rows.extend(examples)
                     del rows[:-MAX_EXAMPLES]
@@ -1180,13 +1205,9 @@ class Babyphones:
                     )
 
     def feedback(
-        self, source: str, session: Monitor, label: bool, alert_id: str | None
+        self, source: str, session: Monitor, label: bool, alert_id: str | None = None
     ) -> bool:
         """Request one upload from the camera, never from a viewer or phone."""
-        if alert_id is not None and session.alert_id != alert_id:
-            return False
-        if alert_id:
-            session.alert_id = None
         session.ticket = uuid4().hex
         session.label = label
         self.send(
@@ -1199,21 +1220,127 @@ class Babyphones:
         )
         return True
 
+    def _may_rate(
+        self, source: str, session: Monitor, station: str, profile: str
+    ) -> bool:
+        return bool(
+            session.learning
+            and self._owner(session, station)
+            and (station == source or session.can_train(station, profile))
+        )
+
+    def _alarms(
+        self, source: str, session: Monitor, station: str
+    ) -> list[dict[str, Any]]:
+        """Newest first, only the sounds this device may judge."""
+        allowed = {p for p in RATED if self._may_rate(source, session, station, p)}
+        return [
+            incident.payload()
+            for incident in reversed(session.incidents.values())
+            if incident.profile in allowed
+        ]
+
+    def _send_alarms(self, source: str, session: Monitor) -> None:
+        """Every device that may rate shows the same list."""
+        for key in session.targets | {source}:
+            if any(self._may_rate(source, session, key, p) for p in RATED):
+                self.send(
+                    session,
+                    key,
+                    "alarms",
+                    source=source,
+                    token=session.token,
+                    alarms=self._alarms(source, session, key),
+                )
+
+    def _heard_again(self, source: str, session: Monitor, profile: str) -> None:
+        """The sound goes on, also while no new alarm is due."""
+        if not (incident := session.ongoing.get(profile)):
+            return
+        incident.close()
+        incident.last = monotonic()
+
+        def over() -> None:
+            incident.timer = None
+            session.ongoing.pop(profile, None)
+            if incident.id in session.incidents:
+                self._send_alarms(source, session)
+
+        incident.timer = self.manager.hass.loop.call_later(INCIDENT_GAP, over)
+
+    def _incident(
+        self, source: str, session: Monitor, profile: str, seconds: int
+    ) -> str | None:
+        """The rating an alarm belongs to. None if it already has one."""
+        if incident := session.ongoing.get(profile):
+            if incident.id not in session.incidents:
+                return None
+            self._send_alarms(source, session)
+            return incident.id
+        now = monotonic()
+        incident = Incident(profile, time() - seconds, now - seconds, now)
+        session.ongoing[profile] = session.incidents[incident.id] = incident
+        while len(session.incidents) > MAX_INCIDENTS:
+            del session.incidents[next(iter(session.incidents))]
+        self._heard_again(source, session, profile)
+        self.send(
+            session,
+            source,
+            "snapshot",
+            token=session.token,
+            alert_id=incident.id,
+            profile=profile,
+        )
+        self._send_alarms(source, session)
+        return incident.id
+
+    async def _rate(
+        self,
+        source: str,
+        session: Monitor,
+        incidents: list[Incident],
+        label: bool | None,
+    ) -> bool:
+        """Settle alarms on all devices. Without a label they are only discarded."""
+        if not incidents:
+            return False
+        for incident in incidents:
+            del session.incidents[incident.id]
+        self._send_alarms(source, session)
+        if label is None:
+            return True
+        rows: dict[str, list[dict[str, Any]]] = {p: [] for p in RATED}
+        for incident in incidents:
+            rows[incident.profile] += incident.rows(source, label)
+            if not incident.frames and incident.profile == "baby" and session.ready:
+                # An older card only hands them over when asked.
+                self.feedback(source, session, label, incident.id)
+        if any(rows.values()):
+            await self.learn(examples=rows["baby"], dog=rows["dog"])
+        return True
+
+    def _reviewed(self, source: str, token: str | None) -> Monitor | None:
+        """A running monitor, or the last one of a device that has ended."""
+        session = self.sessions.get(source) or self._reviews.get(source)
+        return session if session and session.token == token else None
+
     async def push_action(self, event: Event) -> None:
         """Accept only a current, single-use action from a configured phone."""
         action = str(event.data.get("action", ""))
         if not action.startswith(PUSH_PREFIX):
             return
         choice, _, key = action[len(PUSH_PREFIX) :].partition("_")
-        for source, session in self.sessions.items():
-            if session.ready and session.alert_id == key and choice in ("yes", "no"):
+        for source, session in (self._reviews | self.sessions).items():
+            incident = session.incidents.get(key)
+            if incident and choice in ("yes", "no"):
+                phones = session.settings(incident.profile).get("phones", [])
                 if any(
                     p.user_id
                     and p.user_id == event.context.user_id
-                    and p.service in session.settings("baby").get("phones", [])
+                    and p.service in phones
                     for p in phone_targets(self.manager.hass)
                 ):
-                    self.feedback(source, session, choice == "yes", key)
+                    await self._rate(source, session, [incident], choice == "yes")
                 return
 
     def hold(self) -> None:
@@ -1272,6 +1399,7 @@ class Babyphones:
                 session.outage.cancel()
         self._detached.clear()
         self._lapsed.clear()
+        self._reviews.clear()
         self.nursery.unload()
 
     def checkpoint(self) -> None:
@@ -1557,6 +1685,7 @@ class Babyphones:
     def _revive(self, source: str, session: Monitor) -> None:
         """The verified sender came back after its deadline. Give it a new one."""
         del self._lapsed[source]
+        self._reviews.pop(source, None)
         self.sessions[source] = session
         session.pending = self.manager.hass.loop.call_later(
             RECONNECT_GRACE, self.stop, source, True
@@ -2544,6 +2673,9 @@ class Babyphones:
                 translation_placeholders={"station_id": source},
             )
         self._forget_lapsed(source)
+        if old := self._reviews.pop(source, None):
+            old.incidents.clear()
+            self._send_alarms(source, old)
         # Only an administrator can grant use of the shared household model.
         session = Monitor(
             token or uuid4().hex,
@@ -2556,7 +2688,7 @@ class Babyphones:
             remember_receivers=bool(token),
             warned=self._failed.get(source) == owners[source],
             late=late,
-            learning="baby" in options["detect"]
+            learning=not set(RATED).isdisjoint(options["detect"])
             and (not token or options.get("learning", False)),
         )
         self._track_sensors(source, session)
@@ -2848,6 +2980,9 @@ class Babyphones:
                 timer.cancel()
             session.timers.clear()
             session.hits.clear()
+            for incident in session.ongoing.values():
+                incident.close()
+            session.ongoing.clear()
             if session.pending:
                 session.pending.cancel()
                 session.pending = None
@@ -2861,6 +2996,9 @@ class Babyphones:
             # It worked before and nobody stopped it, so the sender may return.
             lapsed = expired and session.sleeping and not unloading
             if not unloading:
+                if session.incidents:
+                    self._reviews[source] = session
+                    self._send_alarms(source, session)
                 if expired or failed:
                     if session.expires is None:
                         self.stats.record(
@@ -3192,9 +3330,33 @@ class Babyphones:
                 )
             }
             return self._menu(sender, sources) if view == "menu" else sources
+        if action == "alarms":
+            return {
+                key: {"token": monitor.token, "alarms": alarms}
+                for key, monitor in (self._reviews | self.sessions).items()
+                if (alarms := self._alarms(key, monitor, sender))
+            }
         token = msg.get("token")
         if not token:
             return False
+        if action in ("review", "feedback"):
+            source = msg.get("source", sender)
+            if not (reviewed := self._reviewed(source, token)):
+                return False
+            ids = msg.get("ids") or [msg.get("alert_id")]
+            if action == "feedback" and "label" not in msg:
+                return False
+            return await self._rate(
+                source,
+                reviewed,
+                [
+                    incident
+                    for key in dict.fromkeys(ids)
+                    if (incident := reviewed.incidents.get(key))
+                    and self._may_rate(source, reviewed, sender, incident.profile)
+                ],
+                msg.get("label"),
+            )
         if action == "start":
             if "source" in msg:
                 return False
@@ -3244,15 +3406,19 @@ class Babyphones:
             return True
         if action in ("music_command", "music_state"):
             return self._music_signal(session, source, sender, msg)
+        if sender == source and action == "examples" and msg.get("alert_id"):
+            incident = session.incidents.get(msg["alert_id"])
+            if not incident or incident.frames or not valid_frames(msg.get("frames")):
+                return False
+            incident.frames = [array("f", frame) for frame in msg["frames"]]
+            return True
         if (
             session.ready
-            and session.learning
-            and (sender == source or session.can_train(sender))
+            and "baby" in session.options["detect"]
+            and self._may_rate(source, session, sender, "baby")
         ):
             if action == "missed":
-                return self.feedback(source, session, True, None)
-            if action == "feedback" and msg.get("alert_id") and "label" in msg:
-                return self.feedback(source, session, msg["label"], msg["alert_id"])
+                return self.feedback(source, session, True)
             if sender == source and action == "weights":
                 async with self.lock:
                     return {
@@ -3266,12 +3432,7 @@ class Babyphones:
             ):
                 session.ticket = None
                 frames = msg.get("frames", [])
-                if not 1 <= len(frames) <= 20 or not all(
-                    isinstance(frame, list)
-                    and len(frame) == 1024
-                    and all(type(v) in (float, int) and 0 <= v <= 5.7 for v in frame)
-                    for frame in frames
-                ):
+                if not valid_frames(frames):
                     return False
                 stamp = time()
                 await self.learn(
@@ -3344,7 +3505,7 @@ class Babyphones:
                     return False
                 session.learning = (
                     admin
-                    and "baby" in session.options["detect"]
+                    and not set(RATED).isdisjoint(session.options["detect"])
                     and session.options.get("learning", True)
                 )
                 session.resuming = True
@@ -3522,6 +3683,7 @@ class Babyphones:
             session.timers[profile] = hass.loop.call_later(
                 5, self._expire, session, profile
             )
+            self._heard_again(source, session, profile)
         if now < session.cooldowns.get(profile, 0):
             if trigger != "level":
                 async_dispatcher_send(hass, SIGNAL_MONITOR)
@@ -3537,19 +3699,12 @@ class Babyphones:
         async_dispatcher_send(hass, SIGNAL_MONITOR)
         alert_id = None
         if (
-            profile == "baby"
+            profile in RATED
             and session.learning
             and session.ready
             and trigger == "yamnet"
         ):
-            session.alert_id = alert_id = uuid4().hex
-            self.send(
-                session,
-                source,
-                "snapshot",
-                token=session.token,
-                alert_id=session.alert_id,
-            )
+            alert_id = self._incident(source, session, profile, seconds or 1)
         recipients = (
             self._targets(session)
             if session.server
