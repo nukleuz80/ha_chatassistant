@@ -304,7 +304,8 @@
     "note_from_chat": "From the chat with {name}",
     "note_message": "Message",
     "note_from_call": "From the conversation: “{quote}”",
-    "scheduled_failed": "The scheduled message to **{name}** ({module}) could not be sent: {error}",
+    "scheduled_unclear": "It is unclear whether a scheduled {module} message arrived. Please check the chat before sending it again from the scheduled messages.",
+    "scheduled_failed": "A scheduled {module} message could not be sent. The scheduled messages in the chat show why.",
     "dashboard_overview": "Overview",
     "automation_note": "Prepared by ChatAssistant. Add conditions and actions in the Home Assistant automation editor.",
     "log_voice": "🎤 Voice message",
@@ -492,10 +493,11 @@
       },
       "reauth_signal": {
         "title": "Reauthenticate Signal",
-        "description": "The configured Signal number no longer exists in the Signal app, or the app has several accounts. Choose the account for ChatAssistant. ChatAssistant never switches to another one by itself. Otherwise check the address, or link the device via QR code in the ChatAssistant card.",
+        "description": "The configured Signal account no longer exists in the Signal app, or the app has several accounts. Check the address and choose the account for ChatAssistant. ChatAssistant never switches to another one by itself. Or choose to link a phone again: the ChatAssistant card then shows a new QR code, and the account the phone links is used.",
         "data": {
           "signal_url": "Address of the Signal app",
-          "signal_number": "Phone number (+49…)"
+          "signal_number": "Phone number (+49…)",
+          "signal_relink": "Link a phone again (new QR code in the card)"
         }
       },
       "reauth_phone": {
@@ -540,7 +542,7 @@
       "waha_cannot_connect": "WAHA is not reachable – is the app running and the address correct?",
       "signal_wrong_mode": "The Signal gateway must run in json-rpc mode.",
       "signal_cannot_connect": "Signal app not reachable – is it running and is the address correct?",
-      "signal_choose_account": "The Signal app has several accounts. Choose the account for ChatAssistant.",
+      "signal_choose_account": "The Signal app has several accounts, or only one without a phone number. Choose the account for ChatAssistant.",
       "signal_not_registered": "This number is not registered in the Signal app.",
       "phone_secret_short": "The secret needs at least 16 characters.",
       "phone_cannot_connect": "The app does not answer at this address and port. Is it running?",
@@ -1190,6 +1192,18 @@
           "pin": "Protects the number against re-registration by others. Keep it safe."
         }
       },
+      "signal_finish": {
+        "title": "Signal: name and PIN",
+        "description": "**{number}** is registered. Something could not be set – try again, or leave a field empty to skip it.",
+        "data": {
+          "profile_name": "Profile name (visible to your contacts)",
+          "pin": "Signal PIN (optional, 4–20 characters)",
+          "back": "↩ Back"
+        },
+        "data_description": {
+          "pin": "Protects the number against re-registration by others. Without it, anyone who receives an SMS for this number can take it over."
+        }
+      },
       "matrix": {
         "title": "Matrix module",
         "description": "Your Matrix account (matrix.org or your own homeserver). Rooms of bridges (Discord, Slack, IRC …) show up as normal chats.\n\nLog in with user name and password, or paste an access token (Element: Settings → Help & About → Access token) if your server only allows single sign-on. The token is stored in Home Assistant's private storage, the password is not stored.\n\n🔒 End-to-end encrypted rooms cannot be read or written here; they are marked with a lock.",
@@ -1542,12 +1556,19 @@
       "signal_cannot_connect": "Signal app not reachable – is it running and is the address correct?",
       "signal_wrong_mode": "The Signal gateway must run in json-rpc mode.",
       "signal_number_required": "A phone number is required for registration.",
-      "signal_choose_account": "The Signal app has several accounts. Choose the account for ChatAssistant.",
+      "signal_choose_account": "The Signal app has several accounts, or only one without a phone number. Choose the account for ChatAssistant.",
       "signal_not_registered": "This number is not registered in the Signal app – choose “Register new number” or “Link to phone”.",
       "signal_captcha": "Captcha missing or expired – please solve it again and paste the signalcaptcha:// link.",
       "signal_rate_limit": "Too many attempts – Signal blocks for a while. Please try again later.",
       "signal_invalid_code": "The code is wrong or expired.",
       "signal_pin_required": "This number is protected by a Signal PIN – please enter it.",
+      "signal_pin_wrong": "The Signal PIN is wrong. Signal only allows a few tries before the number is locked for days.",
+      "signal_pin_reset": "This number is locked with a Signal PIN, but Signal no longer has the PIN backup. The number can only be registered again once the lock expires.",
+      "signal_sms_unavailable": "Signal cannot send an SMS to this number. Wait one minute, then choose “Register new number (code by call)”.",
+      "signal_voice_needs_sms": "A call is only possible after an SMS was requested. Request the SMS first, wait one minute, then choose the call.",
+      "signal_profile_failed": "The profile name could not be set. Try again or leave the field empty.",
+      "signal_pin_not_set": "The Signal PIN could not be set, so the number is not protected yet. Try again or leave the field empty.",
+      "signal_pin_unclear": "Home Assistant got no answer whether the Signal PIN was set, so it may already protect the number. Set the same PIN again, or leave the field empty and check it in a Signal app.",
       "signal_pin_length": "The PIN needs 4 to 20 characters.",
       "signal_failed": "Signal rejected the request – see the log for details.",
       "matrix_no_server": "Enter the homeserver or a full Matrix ID (@name:server).",
@@ -2154,6 +2175,12 @@
     },
     "messenger_poll_vote_not_allowed": {
       "message": "This messenger account cannot vote in polls."
+    },
+    "messenger_send_unconfirmed": {
+      "message": "The messenger did not confirm sending. The message may have arrived anyway: check the chat before sending it again."
+    },
+    "messenger_send_not_delivered": {
+      "message": "The messenger could not deliver the message to this recipient."
     },
     "storage_not_ready": {
       "message": "ChatAssistant local storage could not be loaded yet."

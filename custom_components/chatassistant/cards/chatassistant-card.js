@@ -13200,11 +13200,17 @@ class CaBabyphone {
 
   async blocked() {
     if (!navigator.mediaDevices?.getUserMedia) return true;
-    const denied = await Promise.all(['camera', 'microphone'].map(async name => {
-      // Not every browser can tell. The start itself then asks for permission.
-      try { return (await navigator.permissions.query({ name })).state === 'denied'; } catch { return false; }
-    }));
-    return denied.includes(true);
+    // Not every browser can tell. The start itself then asks for permission.
+    return (await this.permissions()).includes('denied');
+  }
+
+  /** Camera and microphone permission; 'unknown' if the browser cannot tell within a second. */
+  permissions() {
+    return Promise.all(['camera', 'microphone'].map(name => new Promise(resolve => {
+      const timer = setTimeout(resolve, 1000, 'unknown');
+      const done = state => { clearTimeout(timer); resolve(state); };
+      (async () => done((await navigator.permissions.query({ name })).state))().catch(() => done('unknown'));
+    })));
   }
 
   async quickStart() {
@@ -13594,6 +13600,56 @@ class CaBabyphone {
     };
   }
 
+  // A busy or hanging camera can leave getUserMedia open for good, for example
+  // when the sender starts again after its options were saved. Each attempt has
+  // a time limit; a second one follows, then the start fails with a clear note.
+  // Home Assistant ends a new sender that is not ready after 60 seconds, so
+  // everything here has to fit. A returning sender has up to 120 seconds.
+  async openMedia(session, resumed) {
+    const blocked = err => ['NotAllowedError', 'SecurityError'].includes(err?.name);
+    const granted = (await this.permissions()).every(state => state === 'granted');
+    let error, denied, hung = false;
+    // The first attempt is longer while the browser may still ask.
+    for (const limit of [granted ? 15000 : resumed ? 60000 : 35000, 15000]) {
+      if (error) {
+        session.panel.querySelector('[data-state]').textContent = caT('Kamera antwortet nicht. Neuer Versuch …');
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      }
+      if (this.session !== session) throw Error('stopped');
+      if (denied) {
+        error = denied;
+        break;
+      }
+      const attempt = session.attempt = { hung };
+      try {
+        return await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => {
+            session.attempt = null;
+            hung = Boolean(attempt.pinned);
+            // Already open, but something after it hung: free it for the next try.
+            attempt.stream?.getTracks().forEach(track => track.stop());
+            reject(Object.assign(Error('timeout'), { name: 'TimeoutError' }));
+          }, limit);
+          this.capture(session).then(stream => {
+            clearTimeout(timer);
+            // A camera that answers too late must not stay switched on.
+            if (session.attempt === attempt) resolve(stream);
+            else stream.getTracks().forEach(track => track.stop());
+          }, err => {
+            clearTimeout(timer);
+            if (session.attempt === attempt) reject(err);
+            else if (blocked(err)) denied = err;
+          });
+        });
+      } catch (err) {
+        error = err;
+        if (blocked(err)) break;
+      }
+    }
+    session.captureError = error;
+    throw error;
+  }
+
   /** The chosen devices. This page's own camera goes before the one for calls. */
   async devices() {
     const own = await caResolveDevice('videoinput', 'monitor');
@@ -13606,35 +13662,58 @@ class CaBabyphone {
   }
 
   async capture(session, again = true) {
+    // An attempt that ran out of time must not open or note anything any more.
+    const { attempt } = session;
+    const over = () => this.session !== session || session.attempt !== attempt;
     const { camera, microphone, noCamera, noMicrophone, noOwn } = await this.devices();
+    if (over()) throw Error('stopped');
     session.lostCamera = noOwn;
     // 'all' also removes sound from other apps. Older browsers read it as true.
     const audio = { echoCancellation: (this.night.music || this.night.musicSaver) && 'all', noiseSuppression: false, autoGainControl: false, channelCount: 1 };
     // Chrome ignores an "ideal" deviceId. Each device falls back on its own,
     // and the last try always takes the defaults: better those than no monitor.
     const pin = id => id && { deviceId: { exact: id } };
-    const tries = new Map([[microphone, camera], [microphone, ''], ['', camera], ['', '']].map(pair => [pair.join('\n'), pair]));
+    // A chosen camera whose own request hung is not asked again: the browser picks one.
+    const chosen = attempt?.hung ? '' : camera;
+    const tries = new Map([[microphone, chosen], [microphone, ''], ['', chosen], ['', '']].map(pair => [pair.join('\n'), pair]));
     let stream, error;
+    // The default device can be the chosen one, as far as the browser tells.
+    const other = (kind, id) => stream.getTracks().find(track => track.kind === kind)?.getSettings?.().deviceId !== id;
     for (const [mic, cam] of tries.values()) {
-      if (this.session !== session) throw error ?? Error('stopped');
+      if (over()) throw error ?? Error('stopped');
+      if (attempt) attempt.pinned = cam;
       try {
         stream = await caCapture({ audio: { ...audio, ...pin(mic) }, video: pin(cam) || true });
-        session.defaults = { camera: noCamera || cam !== camera, microphone: noMicrophone || mic !== microphone };
+        if (over()) return stream; // openMedia() switches it off
+        if (attempt) attempt.stream = stream;
+        session.defaults = {
+          camera: noCamera || (cam !== camera && other('video', camera)),
+          microphone: noMicrophone || (mic !== microphone && other('audio', microphone)),
+        };
         break;
       } catch (err) {
         error = err;
         if (['NotAllowedError', 'SecurityError'].includes(err.name)) throw err;
+      } finally {
+        if (attempt) attempt.pinned = '';
       }
     }
     if (!stream) {
-      if (error.name !== 'OverconstrainedError' || this.session !== session) throw error;
+      if (error.name !== 'OverconstrainedError' || over()) throw error;
       session.fallback = error.name;
-      session.defaults = { camera: noCamera || camera, microphone: noMicrophone || microphone };
-      return caCapture({ audio: true, video: true });
+      stream = await caCapture({ audio: true, video: true });
+      if (!over()) {
+        session.defaults = {
+          camera: noCamera || (camera && other('video', camera)),
+          microphone: noMicrophone || (microphone && other('audio', microphone)),
+        };
+      }
+      return stream;
     }
-    if (!again || this.session !== session) return stream;
+    if (!again || over()) return stream;
     // The browser may show the names only now, and with them a device whose id changed.
     const now = await this.devices();
+    if (over()) return stream;
     session.lostCamera = now.noOwn;
     if ((!now.camera || now.camera === camera) && (!now.microphone || now.microphone === microphone)) return stream;
     stream.getTracks().forEach(track => track.stop());
@@ -13864,7 +13943,7 @@ class CaBabyphone {
       }
       if (!options.token && !await this.send('start', { ...options, token })) throw Error();
       if (this.session !== session) return;
-      const stream = await this.capture(session);
+      const stream = await this.openMedia(session, Boolean(options.token) && options.token === this.resumeToken);
       if (this.session !== session) {
         stream.getTracks().forEach(t => t.stop());
         return;
@@ -15013,8 +15092,14 @@ class CaBabyphone {
 
   fail(session) {
     if (this.session !== session) return;
+    // Home Assistant warns the receivers about a sender that failed.
     this.close(true, false, true);
-    this.error();
+    const error = session.captureError;
+    if (!error) return this.error();
+    const blocked = ['NotAllowedError', 'SecurityError'].includes(error.name);
+    this.panel(`<p class="baby-body" role="alert">${blocked
+      ? caT('Kamera oder Mikrofon ist gesperrt. Bitte im Browser erlauben.')
+      : caT('Kamera oder Mikrofon antwortet nicht. Andere Apps mit Kamera schließen und das Babyphone neu starten.')}</p>`);
   }
 
   drop(peer) {
@@ -29116,6 +29201,9 @@ class ChatAssistantMessenger extends HTMLElement {
     this.attachShadow({ mode: 'open' });
     caKeyActivate(this.shadowRoot);
     this._modules = [];
+    // Marks of the account each messenger was last linked to
+    this._accounts = {};
+    this._accountSwitches = 0;
     this._only = '';
     this._chats = [];
     this._errors = {};
@@ -29328,6 +29416,7 @@ class ChatAssistantMessenger extends HTMLElement {
   async _reload() {
     try {
       this._modules = await this._hass.callWS({ type: 'chatassistant/messenger/modules' });
+      this._modules.forEach((mod) => this._checkAccount(mod));
     } catch (err) {
       this._modules = [];
       this._notice = err && err.code === 'unauthorized' ? caT('Chats sind nur für Administratoren sichtbar.') : caT('Messenger nicht erreichbar.');
@@ -29359,6 +29448,26 @@ class ChatAssistantMessenger extends HTMLElement {
     if (this._open) await this._loadMessages(true);
   }
 
+  // Another account: the open chat must not send through it. Each position holds
+  // one kind of ID, the most reliable first. The first one known on both sides
+  // decides; without any, the account is not known to be another one. A lost
+  // connection keeps the account, and older backends do not report one.
+  _checkAccount({ key, account }) {
+    if (!Array.isArray(account)) return;
+    const known = this._accounts[key] || [];
+    const index = account.findIndex((mark, i) => mark && known[i]);
+    const same = index < 0 || account[index] === known[index];
+    this._accounts[key] = same ? account.map((mark, i) => mark || known[i] || '') : account;
+    if (same) return;
+    this._accountSwitches += 1;
+    this._chats = this._chats.filter((chat) => chat.module !== key);
+    this._participantsCache.clear();
+    if (this._open?.module !== key) return;
+    this._saveDraft(this._open, '');
+    this._closeChat();
+    this._toast(caT('{0} ist jetzt mit einem anderen Konto verbunden. Der offene Chat wurde geschlossen.', CA_MESSENGER_MODULES[key]?.label || key), true);
+  }
+
   // Every call asks at once; only the answer of the latest request counts,
   // its error as well, so an older answer never replaces a newer list.
   // An overtaken call waits for the latest one: its caller wants the list.
@@ -29384,8 +29493,10 @@ class ChatAssistantMessenger extends HTMLElement {
 
   async _fetchChats(seq) {
     try {
+      const switches = this._accountSwitches;
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/chats', limit: 80 });
       if (seq !== this._chatsSeq) return this._chatsNewer(seq);
+      if (switches !== this._accountSwitches) return; // the switch loads its own list
       this._chats = res.chats || [];
       this._errors = res.errors || {};
       if (res.archived || !this._archivedChats) this._archivedChats = new Set((res.archived || []).map((c) => this._archivedKey(c.module, c.id)));
@@ -29538,6 +29649,7 @@ class ChatAssistantMessenger extends HTMLElement {
         this._qrBusy = null;
       }
       if (idx >= 0) this._modules[idx] = mod; else this._modules.push(mod);
+      this._checkAccount(event);
       if (mod.status !== 'connected') {
         for (const chat of [...this._chats, this._open].filter((c) => c?.module === mod.key)) {
           delete chat.presence;
@@ -30797,22 +30909,32 @@ class ChatAssistantMessenger extends HTMLElement {
     return this._scheduled.filter((i) => i.module === this._open.module && String(i.chat_id) === String(this._open.id));
   }
 
+  // Taken by the messenger without an answer: it may have arrived
+  _schedUnclear(item) {
+    return item?.status === 'failed' && item.error === 'unclear';
+  }
+
   _renderSched() {
     const bar = this.shadowRoot.querySelector('.sched-bar');
     if (!bar) return;
     const items = this._schedForOpen();
     bar.hidden = !items.length;
     if (!items.length) { bar.innerHTML = ''; return; }
-    const failed = items.filter((i) => i.status === 'failed').length;
+    const unclear = items.filter((i) => this._schedUnclear(i)).length;
+    const failed = items.filter((i) => i.status === 'failed').length - unclear;
+    const problems = [
+      failed ? `<b class="sched-fail">${caT('{0} nicht gesendet', failed)}</b>` : '',
+      unclear ? `<b>${caT('{0} unklar', unclear)}</b>` : '',
+    ].filter(Boolean).map((text) => ` · ${text}`).join('');
     const head = `<button type="button" class="sched-head" data-act="sched-toggle" aria-expanded="${this._schedOpen}">
         <ha-icon icon="mdi:clock-outline"></ha-icon>
-        <span>${items.length === 1 ? caT('1 geplante Nachricht') : caT('{0} geplante Nachrichten', items.length)}${failed ? ` · <b class="sched-fail">${caT('{0} nicht gesendet', failed)}</b>` : caT(' · nächste {0}', caSchedLabel(items[0].due * 1000))}</span>
+        <span>${items.length === 1 ? caT('1 geplante Nachricht') : caT('{0} geplante Nachrichten', items.length)}${problems || caT(' · nächste {0}', caSchedLabel(items[0].due * 1000))}</span>
         <ha-icon icon="mdi:chevron-${this._schedOpen ? 'up' : 'down'}"></ha-icon>
       </button>`;
     const list = this._schedOpen ? `<div class="sched-list">${items.map((i) => `
-        <div class="sched-item ${i.status === 'failed' ? 'failed' : ''}">
+        <div class="sched-item ${this._schedUnclear(i) ? 'unclear' : i.status === 'failed' ? 'failed' : ''}">
           <div class="sched-main">
-            <div class="sched-when">${i.status === 'failed' ? caT('Nicht gesendet{0} · ', i.error === 'missed' ? caT(' (HA war aus)') : '') : ''}${caSchedLabel(i.due * 1000)}</div>
+            <div class="sched-when">${this._schedUnclear(i) ? `<b>${caT('Unklar, ob angekommen')}</b> · ` : i.status === 'failed' ? caT('Nicht gesendet{0} · ', i.error === 'missed' ? caT(' (HA war aus)') : '') : ''}${caSchedLabel(i.due * 1000)}</div>
             <div class="sched-text">${caEscape(i.text)}</div>
           </div>
           <button type="button" class="icon-btn" data-act="sched-now" data-id="${caEscape(i.id)}" title="${caT('Jetzt senden')}" aria-label="${caT('Jetzt senden')}"><ha-icon icon="mdi:send"></ha-icon></button>
@@ -31469,9 +31591,18 @@ class ChatAssistantMessenger extends HTMLElement {
       return;
     }
     const action = name === 'sched-now' ? 'send_now' : 'cancel';
+    if (action === 'send_now' && this._schedUnclear(this._scheduled.find((i) => String(i.id) === el.dataset.id))) {
+      const ok = await caDialog(this.shadowRoot, {
+        title: caT('Noch einmal senden?'),
+        message: caT('Die Nachricht ist vielleicht schon angekommen. Sie kann dann doppelt im Chat stehen.'),
+        confirmText: caT('Jetzt senden'),
+        focusCancel: true, // a held Enter key must not confirm
+      });
+      if (!ok) return;
+    }
     try {
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/schedule_update', schedule_id: el.dataset.id, action });
-      if (action === 'send_now' && res && res.item && res.item.status === 'failed') this._toast(caT('Senden fehlgeschlagen: {0}', res.item.error || ''));
+      if (action === 'send_now' && res && res.item && res.item.status === 'failed') this._toast(this._schedUnclear(res.item) ? caT('Unklar, ob die Nachricht angekommen ist.') : caT('Senden fehlgeschlagen: {0}', res.item.error || ''));
     } catch (err) {
       this._toast(caT('Das hat nicht geklappt: {0}', (err && err.message) || ''));
     }
@@ -32974,11 +33105,13 @@ class ChatAssistantMessenger extends HTMLElement {
       const name = caEscape(m.name || m.key);
       if (m.status === 'starting') lines.push(caT('{0} verbindet …', name));
       else if (m.status === 'unauthorized' && m.error === 'choose_account') lines.push(caT('{0}: Die Signal-App hat mehrere Konten. Wähle eines aus unter Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Signal.', name));
+      else if (m.status === 'unauthorized' && m.error === 'passkey_required') lines.push(caT('{0}: Zum Koppeln verlangt WhatsApp zusätzlich einen Passkey. Bitte die Kopplung im WAHA-Dashboard abschließen.', name));
+      else if (m.status === 'unauthorized' && m.error === 'passkey_confirmation') lines.push(caT('{0}: Bitte im WAHA-Dashboard prüfen, ob der Code mit dem am Handy übereinstimmt, und die Kopplung dort bestätigen.', name));
       else if (m.status === 'unauthorized' && m.error === 'not_registered') lines.push(caT('{0}: Die Nummer ist noch nicht registriert – bitte in den ChatAssistant-Optionen registrieren oder koppeln.', name));
       else if (m.status === 'unauthorized') lines.push(caT('{0}: bitte in den ChatAssistant-Optionen anmelden.', name));
       else if (m.status === 'pairing') {
         const qr = this._qr[m.key];
-        lines.push(`<div class="pair"><strong>${caT('{0} koppeln', name)}</strong><br>${caEscape(CA_MESSENGER_PAIR_HINT[m.key] || caT('Am Handy: {0} → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen, dann diesen Code scannen.', m.name || m.key))}${qr ? `<img class="qr" alt="${caT('QR-Code')}" src="${caEscape(qr)}">` : `<br>${caT('QR-Code wird geladen …')}`}</div>`);
+        lines.push(`<div class="pair"><strong>${caT('{0} koppeln', name)}</strong><br>${caEscape(CA_MESSENGER_PAIR_HINT[m.key] || caT('Am Handy: {0} → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen, dann diesen Code scannen.', m.name || m.key))}${qr ? `<img class="qr" alt="${caT('QR-Code')}" src="${caEscape(qr)}">` : this._qrFailed?.has(m.key) ? `<br>${caT('Der QR-Code konnte nicht geladen werden.')}<br><button type="button" class="pair-retry" data-retry-qr="${caEscape(m.key)}">${caT('Erneut versuchen')}</button>` : `<br>${caT('QR-Code wird geladen …')}`}</div>`);
       }
       else if (m.status === 'error' && m.error === 'qr_expired') {
         // The code ran out before the account was ever linked: only a new session helps
@@ -33045,7 +33178,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .new-group { min-width: 48px; min-height: 48px; }
         .status { padding: 0 12px; font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); }
         .status div { padding: 4px 0; }
-        .pair-restart { min-height: 48px; margin-top: 8px; padding: 0 16px; border: 0; border-radius: var(--ca-r-md);
+        .pair-restart, .pair-retry { min-height: 48px; margin-top: 8px; padding: 0 16px; border: 0; border-radius: var(--ca-r-md);
           background: var(--ca-primary-fill); color: var(--text-primary-color, #fff); font: inherit; cursor: pointer; }
         .pair-restart:disabled { opacity: .6; cursor: default; }
         .pair { margin: 6px 0; padding: 12px; border-radius: var(--ca-r-md); background: rgba(127,127,127,.1); color: var(--primary-text-color); font-size: var(--ca-fs-sm); text-align: center; }
@@ -33374,6 +33507,8 @@ class ChatAssistantMessenger extends HTMLElement {
         .sched-list { display: flex; flex-direction: column; gap: 4px; padding: 0 10px 8px; max-height: 180px; overflow-y: auto; }
         .sched-item { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 10px; background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
         .sched-item.failed { background: color-mix(in srgb, var(--error-color, #db4437) 10%, transparent); }
+        .sched-item.unclear { background: color-mix(in srgb, var(--warning-color, #ff9800) 16%, transparent); }
+        .sched-item.unclear .sched-when { color: var(--primary-text-color); }
         .sched-main { flex: 1; min-width: 0; }
         .sched-when { font-size: .74rem; color: var(--ca-sub, var(--secondary-text-color)); }
         .sched-item.failed .sched-when { color: var(--error-color, #db4437); }
@@ -33745,6 +33880,12 @@ class ChatAssistantMessenger extends HTMLElement {
     root.querySelector('.status').addEventListener('click', (ev) => {
       const button = ev.target.closest('[data-restart-pairing]');
       if (button && !button.disabled) this._restartPairing(button.dataset.restartPairing);
+      const retry = ev.target.closest('[data-retry-qr]');
+      if (retry) {
+        this._qrFailed?.delete(retry.dataset.retryQr);
+        this.shadowRoot.querySelector('.status').innerHTML = this._statusHtml();
+        this._fetchQr();
+      }
     });
     root.querySelector('.new-chat').addEventListener('click', () => this._newChat());
     root.querySelector('.new-group').addEventListener('click', () => this._newGroup());
@@ -34196,9 +34337,15 @@ class ChatAssistantMessenger extends HTMLElement {
           const res = await this._hass.callWS({ type: 'chatassistant/messenger/qr', module: m.key });
           if (request !== (this._qrRequest || 0)) return;
           const mod = this._modules.find((x) => x.key === m.key);
-          if (mod?.status === 'pairing' && res && res.qr && caSafeImageSrc(res.qr)) this._qr[m.key] = res.qr;
+          if (mod?.status === 'pairing' && res && res.qr && caSafeImageSrc(res.qr)) {
+            this._qr[m.key] = res.qr;
+            this._qrFailed?.delete(m.key);
+          }
         } catch (err) {
-          /* next try in 15 s */
+          // An old code no longer works: show the failure, next try in 15 s
+          if (request !== (this._qrRequest || 0)) return;
+          delete this._qr[m.key];
+          (this._qrFailed ||= new Set()).add(m.key);
         }
       }
     } finally {
@@ -36825,6 +36972,8 @@ function caEnTexts() {
     'Abspielen': 'Play',
     'Neu verbinden': 'Reconnect',
     'Babyphone nicht verfügbar. Verbindung und Browserfreigaben prüfen.': 'Baby monitor unavailable. Check your connection and browser permissions.',
+    'Kamera antwortet nicht. Neuer Versuch …': 'Camera is not responding. Trying again …',
+    'Kamera oder Mikrofon antwortet nicht. Andere Apps mit Kamera schließen und das Babyphone neu starten.': 'Camera or microphone is not responding. Close other apps that use the camera and start the baby monitor again.',
     'Kamera und Mikrofon werden angefordert …': 'Requesting camera and microphone …',
     'Kamera aus den Einstellungen verwenden': 'Use the camera from the settings',
     'Geräuscherkennung aktivieren': 'Enable noise detection',
@@ -38366,6 +38515,7 @@ function caEnTexts() {
     'Vorlesen auf {0} ging nicht: {1}': 'Reading aloud on {0} did not work: {1}',
     'Vorlesen ging nicht: {0}': 'Reading aloud did not work: {0}',
     'Pause': 'Pause',
+    '{0} ist jetzt mit einem anderen Konto verbunden. Der offene Chat wurde geschlossen.': '{0} is now linked to another account. The open chat was closed.',
     'Nachrichten konnten nicht geladen werden: {0}': 'Messages could not be loaded: {0}',
     'Die Bildunterschrift ist zu lang: {0} von höchstens {1} Zeichen.': 'The caption is too long: {0} of at most {1} characters.',
     'Die Nachricht ist zu lang: {0} von höchstens {1} Zeichen. Teile sie bitte auf.': 'The message is too long: {0} of at most {1} characters. Please split it up.',
@@ -38387,6 +38537,11 @@ function caEnTexts() {
     '{0} nicht gesendet': '{0} not sent',
     ' · nächste {0}': ' · next {0}',
     'Nicht gesendet{0} · ': 'Not sent{0} · ',
+    '{0} unklar': '{0} unclear',
+    'Unklar, ob angekommen': 'Not sure if delivered',
+    'Noch einmal senden?': 'Send again?',
+    'Die Nachricht ist vielleicht schon angekommen. Sie kann dann doppelt im Chat stehen.': 'The message may already have arrived. It could then appear twice in the chat.',
+    'Unklar, ob die Nachricht angekommen ist.': 'Not sure if the message was delivered.',
     'Jetzt senden': 'Send now',
     'Geplante Nachricht löschen': 'Delete scheduled message',
     'In 1 Std.': 'In 1 hr',
@@ -38441,6 +38596,10 @@ function caEnTexts() {
     '{0} koppeln': 'Link {0}',
     'Am Handy: {0} → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen, dann diesen Code scannen.': 'On the phone: {0} → Settings → Linked devices → Link a device, then scan this code.',
     'QR-Code wird geladen …': 'Loading QR code …',
+    'Der QR-Code konnte nicht geladen werden.': 'The QR code could not be loaded.',
+    'Erneut versuchen': 'Try again',
+    '{0}: Zum Koppeln verlangt WhatsApp zusätzlich einen Passkey. Bitte die Kopplung im WAHA-Dashboard abschließen.': '{0}: WhatsApp also asks for a passkey to link. Please finish linking in the WAHA dashboard.',
+    '{0}: Bitte im WAHA-Dashboard prüfen, ob der Code mit dem am Handy übereinstimmt, und die Kopplung dort bestätigen.': '{0}: Please check in the WAHA dashboard that the code matches the one on your phone, and confirm linking there.',
     '{0}: Verbindung fehlgeschlagen ({1}).': '{0}: connection failed ({1}).',
     '{0}: Der QR-Code ist abgelaufen.': '{0}: the QR code has expired.',
     'Neuen QR-Code anzeigen': 'Show a new QR code',

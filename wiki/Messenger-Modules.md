@@ -62,7 +62,7 @@ The Signal app uses the open-source `signal-cli` client.
 
 1. From the same App repository (`https://github.com/nukleuz80/ha_chatassistant`), install **Signal (ChatAssistant)** and start it (no options needed; port 8080 stays closed).
 2. Under **ChatAssistant → Configure → 💬 Messengers → 💬 Signal**, enable the module, check the address (`http://local-signal:8080` for a local app, for example `http://1a2b3c4d-signal:8080` from a repository; on HA OS the installed app is proposed), and choose an action:
-   * **Register new number (SMS or voice call):** Enter the phone number with country code, solve the captcha at [signalcaptchas.org](https://signalcaptchas.org/registration/generate.html), copy/paste the `signalcaptcha://…` link from *Open Signal*, enter the verification code, and set a profile name and recommended **Signal PIN** (4–20 characters).
+   * **Register new number (SMS or voice call):** Enter the phone number with country code, solve the captcha at [signalcaptchas.org](https://signalcaptchas.org/registration/generate.html), copy/paste the `signalcaptcha://…` link from *Open Signal*, enter the verification code, and set a profile name and recommended **Signal PIN** (4–20 characters). If the name or PIN cannot be set, a separate step asks for it again. An empty field skips it.
    * **Link to phone:** The **Signal** tab displays a QR code — scan it via *Signal → Settings → Linked devices → ➕*.
 3. Use **✏️** in the chat list to start a conversation with any phone number on Signal.
 
@@ -122,6 +122,7 @@ Discord runs through a **bot of your own** (Discord forbids automating user acco
   * Survives restarts (`.storage/chatassistant.scheduled`).
   * If Home Assistant was offline at the scheduled time, it sends the message after startup if it is no more than **12 hours** late (otherwise marked *Not sent*).
   * On temporary send failures, Home Assistant retries every minute for **10 minutes**, then raises a notification.
+  * If the connection breaks while sending, the message is marked *Not sure if delivered*. Check the chat first. Home Assistant does not send it again on its own, and *Send now* asks before it does.
 * **🔍 Search:** In the chat header; Telegram searches server history, Matrix searches unencrypted rooms on the server, WhatsApp and Discord scan up to 1,000 recent messages, and Signal searches its local history.
 
 ---
@@ -130,7 +131,7 @@ Discord runs through a **bot of your own** (Discord forbids automating user acco
 
 Use **Search all messengers** to find messages across chats. **Search chats** filters the chat list. In Signal, **New chat** lets you search Signal contacts from the linked phone.
 
-- **Drafts.** The card remembers unsent text for each chat in the current browser and shows **Draft** in the chat list. When you reopen the chat, the text is restored. When opened, the card shows drafts from the last 30 days for the signed-in user. The next save removes older drafts from browser storage. Only the text is saved.
+- **Drafts.** The card remembers unsent text for each chat in the current browser and shows **Draft** in the chat list. When you reopen the chat, the text is restored. When opened, the card shows drafts from the last 30 days for the signed-in user. The next save removes older drafts from browser storage. Only the text is saved. If you link the messenger to another account, the card closes the open chat and discards its draft, so nothing goes out through the wrong account. If only the connection drops, both stay.
 - **WhatsApp profile pictures.** The chat list and chat header show the pictures of people and groups. After a restart they appear one by one. If someone has no picture or does not share it with you, you see their initials. A changed picture can take up to a day to appear.
 - **Chat filters.** Use **All**, **Unread**, **Groups** or **Pinned**, and narrow the results by chat name. **Pinned** shows pinned Telegram and WhatsApp chats when the service supplies pin status.
 - **Archive chats.** Tap the name in the chat and choose **Archive**. The chat leaves the list and moves to **Archived** above it, even when new messages arrive. The number on that line shows unread messages; they are not part of the total. Notifications keep coming, use **Mute chat** for those. **Unarchive** brings the chat back. This applies to your Home Assistant user on all devices, but only in ChatAssistant: nothing changes on your phone. The **message archive** is something else, it stores messages.

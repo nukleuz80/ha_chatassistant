@@ -47,6 +47,7 @@ from .base import (
     MessengerMessage,
     MessengerModule,
     MessengerPresence,
+    MessengerSendUnconfirmedError,
     OutgoingMedia,
     PollVoteNotAllowedError,
     ReactionState,
@@ -303,6 +304,7 @@ class DiscordModule(MessengerModule):
         self._hub = hub
         self._client = DiscordClient(hass, str(session["token"]))
         self.bot_id = str(session.get("bot_id") or "")
+        self.account_ids = (self.bot_id,)
         self._channels: dict[str, _Channel] = {}
         self._dm_channels: dict[str, str] = {}
         self._dm_store: Store[list[dict[str, Any]]] | None = None
@@ -519,6 +521,7 @@ class DiscordModule(MessengerModule):
             self._resume_url = str(resume).rstrip("/") if resume else None
             user = data.get("user") or {}
             self.bot_id = str(user.get("id") or self.bot_id)
+            self.account_ids = (self.bot_id,)
             self._set_status(STATUS_CONNECTED)
         elif kind == "RESUMED":
             self._set_status(STATUS_CONNECTED)
@@ -1045,7 +1048,13 @@ class DiscordModule(MessengerModule):
                     "replied_user": True,
                 }
             body["content"] = part
-            result = await self._post(chat_id, body)
+            try:
+                result = await self._post(chat_id, body)
+            except MessengerError as err:
+                if not index or isinstance(err, MessengerSendUnconfirmedError):
+                    raise
+                # Earlier parts arrived: sending all again would repeat them
+                raise MessengerSendUnconfirmedError(str(err)) from err
         return result
 
     async def async_list_participants(self, chat_id: str) -> list[dict[str, Any]]:
@@ -1267,11 +1276,14 @@ class DiscordModule(MessengerModule):
                     raise MessengerError(f"Download failed: HTTP {resp.status}")
                 if (resp.content_length or 0) > MESSENGER_MEDIA_MAX_BYTES:
                     raise MessengerError("File too large")
-                body = await resp.content.read(MESSENGER_MEDIA_MAX_BYTES + 1)
-                if len(body) > MESSENGER_MEDIA_MAX_BYTES:
-                    raise MessengerError("File too large")
+                body = bytearray()
+                # read(n) would stop after the data that has arrived so far
+                async for chunk in resp.content.iter_chunked(64 * 1024):
+                    body += chunk
+                    if len(body) > MESSENGER_MEDIA_MAX_BYTES:
+                        raise MessengerError("File too large")
                 mime = str(attachments[0].get("content_type") or resp.content_type or "application/octet-stream")
-                return body, mime.split(";")[0].strip()
+                return bytes(body), mime.split(";")[0].strip()
         except (aiohttp.ClientError, TimeoutError) as err:
             raise MessengerError(f"Download failed: {err or type(err).__name__}") from err
 
