@@ -4293,6 +4293,246 @@ test('Ein archivierter Chat blitzt beim ersten Verbinden nicht auf', async (t) =
   });
 });
 
+test('Scheitert die erste Chatliste, holt die Karte sie ohne weitere Nachricht nach', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(`${origin}/matrix-avatar-test`);
+  await page.addScriptTag({ url: `${origin}/chatassistant_card/chatassistant-card.js` });
+  const result = await page.evaluate(async () => {
+    // Nur die Wartezeit bis zum neuen Versuch verkürzen
+    const later = window.setTimeout.bind(window);
+    window.setTimeout = (fn, ms, ...args) => later(fn, ms === 10000 ? 100 : ms, ...args);
+    const element = document.createElement('chatassistant-messenger');
+    document.querySelector('main').append(element);
+    const totals = [];
+    const waiting = [];
+    let emit;
+    element.onUnreadChange = (total) => totals.push(total);
+    const pause = (ms) => new Promise((done) => { later(done, ms); });
+    const until = async (check) => {
+      const end = Date.now() + 5000;
+      while (!check()) {
+        if (Date.now() > end) throw new Error(`timeout: ${check}`);
+        await pause(10);
+      }
+    };
+    element.hass = {
+      language: 'de',
+      connection: Object.assign(new EventTarget(), {
+        subscribeMessage: async (listener) => { emit = listener; return () => {}; },
+      }),
+      async callWS(message) {
+        if (message.type === 'chatassistant/messenger/modules') return [{ key: 'signal', name: 'Signal', status: 'connected' }];
+        if (message.type === 'chatassistant/messenger/chats') {
+          return new Promise((resolve, reject) => { waiting.push({ resolve, reject }); });
+        }
+        return {};
+      },
+    };
+    element.module = 'signal';
+    await until(() => emit && waiting.length === 1);
+    for (const id of ['a', 'b']) {
+      emit({ type: 'message', module: 'signal', message: { id: `n-${id}`, module: 'signal', chat_id: id, text: 'Neu' } });
+    }
+    const seen = () => ({
+      rows: [...element.shadowRoot.querySelectorAll('.chat-list .chat')].map((row) => row.dataset.id),
+      total: totals.at(-1) ?? 0, read: element._unreadToRead().length,
+    });
+    // Zwei Ausfälle hintereinander, dann ist Home Assistant wieder da
+    waiting[0].reject(new Error('offline'));
+    await until(() => waiting.length === 2);
+    waiting[1].reject(new Error('offline'));
+    await until(() => waiting.length === 3);
+    const failed = seen();
+    waiting[2].resolve({
+      chats: [{ module: 'signal', id: 'a', name: 'Alex', unread: 1 }, { module: 'signal', id: 'b', name: 'Bo', unread: 1 }],
+      archived: [{ module: 'signal', id: 'b' }],
+    });
+    await until(() => element._chats.length === 2);
+    const after = seen();
+    // Danach kein Nachladen mehr, auch nicht nach einem späteren Fehler
+    element._loadChats();
+    waiting[3].reject(new Error('offline'));
+    await pause(300);
+    const quiet = waiting.length;
+    // Eine geschlossene Ansicht fragt nicht weiter
+    element._archivedChats = null;
+    element._loadChats();
+    waiting[4].reject(new Error('offline'));
+    await pause(0);
+    element.destroy();
+    await pause(300);
+    return { failed, after, quiet, closed: waiting.length };
+  });
+  assert.deepEqual(result, {
+    failed: { rows: [], total: 0, read: 0 }, after: { rows: ['a'], total: 1, read: 1 }, quiet: 4, closed: 5,
+  });
+});
+
+// Shared set-up: chat lists wait until the test answers them
+const chatListPage = async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(`${origin}/matrix-avatar-test`);
+  await page.addScriptTag({ url: `${origin}/chatassistant_card/chatassistant-card.js` });
+  await page.evaluate(() => {
+    const later = window.setTimeout.bind(window);
+    // Nur die Wartezeit bis zum neuen Versuch verkürzen
+    window.setTimeout = (fn, ms, ...args) => later(fn, ms === 10000 ? 100 : ms, ...args);
+    const element = document.createElement('chatassistant-messenger');
+    document.querySelector('main').append(element);
+    const lists = [];
+    const kit = window.kit = { element, lists, emit: null };
+    kit.pause = (ms) => new Promise((done) => { later(done, ms); });
+    kit.until = async (check) => {
+      const end = Date.now() + 5000;
+      while (!check()) {
+        if (Date.now() > end) throw new Error(`timeout: ${check}`);
+        await kit.pause(10);
+      }
+    };
+    kit.rows = () => [...element.shadowRoot.querySelectorAll('.chat-list .chat')].map((row) => row.dataset.id);
+    kit.status = (status) => kit.emit({ type: 'status', key: 'signal', name: 'Signal', status });
+    kit.chats = (...ids) => ({ chats: ids.map((id) => ({ module: 'signal', id, name: id.toUpperCase(), unread: 0 })), archived: [] });
+    element.hass = {
+      language: 'de',
+      connection: Object.assign(new EventTarget(), {
+        subscribeMessage: async (listener) => { kit.emit = listener; return () => {}; },
+      }),
+      async callWS(message) {
+        if (message.type === 'chatassistant/messenger/modules') return [{ key: 'signal', name: 'Signal', status: 'connected' }];
+        if (message.type === 'chatassistant/messenger/chats') {
+          return new Promise((resolve, reject) => { lists.push({ resolve, reject }); });
+        }
+        return {};
+      },
+    };
+    element.module = 'signal';
+  });
+  await page.evaluate(() => kit.until(() => kit.emit && kit.lists.length === 1));
+  return page;
+};
+
+test('Eine hängende Chatliste hält keine neue Abfrage auf', async (t) => {
+  const page = await chatListPage(t);
+  const result = await page.evaluate(async () => {
+    const { element, lists, pause, until } = kit;
+    // The first request never answers; the module reconnects
+    kit.status('disconnected');
+    kit.status('connected');
+    await until(() => lists.length === 2);
+    lists[1].resolve(kit.chats('a'));
+    await until(() => kit.rows().length === 1);
+    // The hanging one answers in the end: too old to count
+    lists[0].resolve(kit.chats('old'));
+    await pause(350);
+    return { rows: kit.rows(), total: lists.length, timer: element._chatsRetry ?? null };
+  });
+  assert.deepEqual(result, { rows: ['a'], total: 2, timer: null });
+});
+
+test('Nur die neueste Chatliste zählt, eingegangene Chats bleiben', async (t) => {
+  const page = await chatListPage(t);
+  const result = await page.evaluate(async () => {
+    const { element, lists, pause, until } = kit;
+    const message = (id) => kit.emit({ type: 'message', module: 'signal', message: { id: `n-${id}`, module: 'signal', chat_id: id, text: 'Neu' } });
+    lists[0].reject(new Error('offline'));
+    await until(() => lists.length === 2); // the retry
+    // A message after the failure asks at once, besides the retry
+    message('a');
+    await until(() => lists.length === 3);
+    message('b');
+    // The retry answers last, with a list from before both messages
+    lists[2].resolve({ chats: [
+      { module: 'signal', id: 'b', name: 'B', unread: 1 }, { module: 'signal', id: 'a', name: 'A', unread: 0 },
+    ], archived: [] });
+    await until(() => kit.rows().length === 2);
+    lists[1].resolve(kit.chats('a'));
+    await pause(350);
+    return { rows: kit.rows(), unread: element._chats.reduce((n, c) => n + (c.unread || 0), 0), total: lists.length };
+  });
+  assert.deepEqual(result, { rows: ['b', 'a'], unread: 1, total: 3 });
+});
+
+test('Nach dem Schließen startet keine Chatliste mehr und keine späte Antwort zählt', async (t) => {
+  const page = await chatListPage(t);
+  const result = await page.evaluate(async () => {
+    const { element, lists, pause, until } = kit;
+    kit.status('connected');
+    await until(() => lists.length === 2);
+    element.destroy();
+    lists[0].reject(new Error('offline'));
+    lists[1].resolve(kit.chats('a'));
+    await pause(350);
+    return { rows: element._chats.length, total: lists.length, timer: element._chatsRetry ?? null };
+  });
+  assert.deepEqual(result, { rows: 0, total: 2, timer: null });
+});
+
+test('Eine verspätete alte Chatliste überschreibt die neuere nicht', async (t) => {
+  const page = await chatListPage(t);
+  const result = await page.evaluate(async () => {
+    const { lists, pause, until } = kit;
+    lists[0].resolve(kit.chats('a'));
+    await until(() => kit.rows().length === 1);
+    // Abfrage läuft, dann trennt sich das Modul: die Liste ist leer
+    kit.status('connected');
+    await until(() => lists.length === 2);
+    kit.status('disconnected');
+    const cleared = kit.rows();
+    lists[1].resolve(kit.chats('a', 'old'));
+    await pause(50);
+    const late = kit.rows();
+    // Wieder verbunden: eine neue Abfrage, deren Fehler die gültige Liste nicht anfasst
+    kit.status('connected');
+    await until(() => lists.length === 3);
+    kit.status('disconnected');
+    kit.status('connected');
+    lists[2].reject(new Error('offline'));
+    await until(() => lists.length === 4);
+    lists[3].resolve(kit.chats('b'));
+    await until(() => kit.rows().length === 1);
+    await pause(350);
+    return { cleared, late, rows: kit.rows(), total: lists.length, error: kit.element._errors.all ?? null };
+  });
+  assert.deepEqual(result, { cleared: [], late: [], rows: ['b'], total: 4, error: null });
+});
+
+test('Ohne Rechte wiederholt die Karte die erste Chatliste nicht, eine neue Freigabe lädt sie', async (t) => {
+  const page = await chatListPage(t);
+  const result = await page.evaluate(async () => {
+    const { lists, pause, until } = kit;
+    lists[0].reject({ code: 'unauthorized', message: 'Unauthorized' });
+    // Drei Timerintervalle ohne neue Abfrage
+    await pause(350);
+    const refused = lists.length;
+    const other = await (async () => {
+      kit.status('connected');
+      await until(() => lists.length === 2);
+      lists[1].reject({ code: 'messenger_error', message: 'Boom' });
+      await pause(350);
+      return lists.length;
+    })();
+    // Zeitfehler des Servers und verlorene Verbindung lohnen einen neuen Versuch
+    kit.status('connected');
+    await until(() => lists.length === 3);
+    lists[2].reject({ code: 'timeout', message: 'Timeout' });
+    await until(() => lists.length === 4);
+    lists[3].reject({ code: 3, message: 'Connection lost' });
+    await until(() => lists.length === 5);
+    lists[4].reject({ code: 'unauthorized', message: 'Unauthorized' });
+    await pause(350);
+    const stopped = lists.length;
+    // Freigabe erteilt: das Statusereignis lädt die Liste wie bisher
+    kit.status('connected');
+    await until(() => lists.length === 6);
+    lists[5].resolve(kit.chats('a'));
+    await until(() => kit.rows().length === 1);
+    return { refused, other, stopped, rows: kit.rows(), total: lists.length };
+  });
+  assert.deepEqual(result, { refused: 1, other: 2, stopped: 5, rows: ['a'], total: 6 });
+});
+
 test('Statistik zählt nach Rückfrage neu, bleibt nach dem Laden so und lässt sich zurücknehmen', async () => {
   const context = await browser.createBrowserContext();
   let page;
@@ -5732,6 +5972,11 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
     };
     await pick('package.json');
     assert.equal(await messenger.evaluate((el) => el._attach), null, 'never as a permanent file');
+    // The notice sits above the field and may cover the paperclip: close it first
+    const notice = await page.waitForSelector(inMessenger('.ca-toast.error'), { visible: true });
+    assert.equal(await notice.$eval('span', (el) => el.textContent), 'Einmal ansehen geht nur mit Fotos und Videos.');
+    await page.click(inMessenger('.ca-toast.error button'));
+    await page.waitForSelector(inMessenger('.ca-toast.error'), { hidden: true });
     await pick('friend-qr.png');
     await page.waitForSelector(once);
     assert.equal(await page.$eval(once, (el) => el.getAttribute('aria-pressed')), 'true');

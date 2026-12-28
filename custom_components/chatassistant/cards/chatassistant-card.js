@@ -29188,6 +29188,10 @@ class CaReader {
   }
 }
 
+const CA_CHATS_RETRY_MS = 10000;
+// Without a code (offline, own time limit), lost connection or a time limit
+// of the server: worth asking again. Anything else stays as it is.
+const caChatsRetryable = (err) => !err?.code || err.code === 1 || err.code === 3 || err.code === 'timeout';
 // A bit longer than the pause of the server after an error
 const CA_AVATAR_RETRY_MS = 65000;
 
@@ -29371,6 +29375,9 @@ class ChatAssistantMessenger extends HTMLElement {
     clearInterval(this._qrTimer);
     this._qrTimer = null;
     clearInterval(this._reactionPollTimer);
+    clearTimeout(this._chatsRetry);
+    this._chatsRetry = null;
+    this._chatsSeq = (this._chatsSeq || 0) + 1; // an answer still on its way is dropped
     this._reactionPollTimer = null;
     for (const timer of this._typing.values()) clearTimeout(timer);
     this._typing.clear();
@@ -29461,15 +29468,34 @@ class ChatAssistantMessenger extends HTMLElement {
     this._toast(caT('{0} ist jetzt mit einem anderen Konto verbunden. Der offene Chat wurde geschlossen.', CA_MESSENGER_MODULES[key]?.label || key), true);
   }
 
-  async _loadChats() {
+  // Every call asks at once; only the answer of the latest request counts,
+  // its error as well, so an older answer never replaces a newer list.
+  // An overtaken call waits for the latest one: its caller wants the list.
+  _loadChats() {
+    clearTimeout(this._chatsRetry);
+    this._chatsRetry = null;
+    const seq = this._chatsSeq = (this._chatsSeq || 0) + 1;
     if (!this._modules.some((m) => m.status === 'connected')) {
       this._chats = [];
       this._renderList();
-      return;
+      return Promise.resolve();
     }
+    const run = this._fetchChats(seq);
+    this._chatsLatest = { seq, run };
+    return run;
+  }
+
+  // The latest request, unless none runs any more (disconnected, destroyed)
+  _chatsNewer(seq) {
+    const latest = this._chatsLatest;
+    return latest && latest.seq === this._chatsSeq && latest.seq !== seq ? latest.run : undefined;
+  }
+
+  async _fetchChats(seq) {
     try {
       const switches = this._accountSwitches;
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/chats', limit: 80 });
+      if (seq !== this._chatsSeq) return this._chatsNewer(seq);
       if (switches !== this._accountSwitches) return; // the switch loads its own list
       this._chats = res.chats || [];
       this._errors = res.errors || {};
@@ -29497,7 +29523,13 @@ class ChatAssistantMessenger extends HTMLElement {
         this._renderChatInfo();
       }
     } catch (err) {
+      if (seq !== this._chatsSeq) return this._chatsNewer(seq);
       this._errors = { all: (err && err.message) || caT('Fehler') };
+      // Without a first list, chats with new messages stay hidden (see _onEvent).
+      // A refusal stays one: a new permission brings the list with its status event.
+      if (this._started && this._archivedChats === null && caChatsRetryable(err)) {
+        this._chatsRetry = setTimeout(() => this._loadChats(), CA_CHATS_RETRY_MS);
+      }
     }
     this._renderList();
     this._renderActivityHeader();
