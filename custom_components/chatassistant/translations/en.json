@@ -1295,6 +1295,7 @@
       "signal_voice_needs_sms": "A call is only possible after an SMS was requested. Request the SMS first, wait one minute, then choose the call.",
       "signal_profile_failed": "The profile name could not be set. Try again or leave the field empty.",
       "signal_pin_not_set": "The Signal PIN could not be set, so the number is not protected yet. Try again or leave the field empty.",
+      "signal_pin_unclear": "Home Assistant got no answer whether the Signal PIN was set, so it may already protect the number. Set the same PIN again, or leave the field empty and check it in a Signal app.",
       "signal_pin_length": "The PIN needs 4 to 20 characters.",
       "signal_failed": "Signal rejected the request – see the log for details.",
       "matrix_no_server": "Enter the homeserver or a full Matrix ID (@name:server).",

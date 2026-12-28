@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+import aiohttp
+
 if TYPE_CHECKING:
     import probatio as vol
 else:
@@ -41,9 +43,6 @@ from ..const import (
     DEFAULT_WAHA_SESSION,
 )
 from ..messenger.base import MessengerError
-from .common import _signal_error, _telegram_error
-
-SIGNAL_ACTIONS = ["keep", "link", "register", "unregister"]
 from ..messenger.discord import DiscordApiError
 from ..messenger.matrix import MatrixApiError, MatrixDiscoveryError
 from ..messenger.signal_cli import valid_phone
@@ -52,6 +51,7 @@ from ..messenger.telegram_user import (
     async_load_session,
     async_revoke_session,
 )
+from .common import SIGNAL_ACTIONS, _signal_error, _telegram_error
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -559,8 +559,9 @@ class MessengerOptionsMixin(_OptionsBase):
                 if name:
                     try:
                         await client.set_profile_name(number, name)
-                    except MessengerError as err:
-                        _LOGGER.warning("Signal profile name not set: %s", err)
+                    except MessengerError:
+                        # Never log the gateway text: it may repeat the input
+                        _LOGGER.warning("Signal profile name not set")
                         errors["profile_name"] = "signal_profile_failed"
                     else:
                         name = ""
@@ -568,8 +569,17 @@ class MessengerOptionsMixin(_OptionsBase):
                     try:
                         await client.set_pin(number, pin)
                     except MessengerError as err:
-                        _LOGGER.warning("Signal PIN not set: %s", err)
-                        errors["pin"] = "signal_pin_not_set"
+                        # Without an answer the PIN may be set already
+                        unclear = err.__cause__ is not None and not isinstance(
+                            err.__cause__, aiohttp.ClientConnectorError
+                        )
+                        _LOGGER.warning(
+                            "Signal PIN %s",
+                            "result unknown" if unclear else "not set",
+                        )
+                        errors["pin"] = (
+                            "signal_pin_unclear" if unclear else "signal_pin_not_set"
+                        )
                 changes = {
                     k: v for k, v in self._signal_input.items() if k != "use_voice"
                 }
@@ -583,7 +593,10 @@ class MessengerOptionsMixin(_OptionsBase):
             step_id="signal_finish",
             data_schema=vol.Schema(
                 {
-                    vol.Optional("profile_name", default=name): str,
+                    # A suggestion, not a default: an emptied field skips the name
+                    vol.Optional(
+                        "profile_name", description={"suggested_value": name}
+                    ): str,
                     vol.Optional("pin", default=""): _PASSWORD_SELECTOR,
                 }
             ),

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import aiohttp
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_config_flow_coverage import _open_step
@@ -201,3 +202,108 @@ async def test_all_set_finishes_at_once(hass: HomeAssistant) -> None:
     client.verify.assert_awaited_once_with(NUM, "123456", None)
     client.set_profile_name.assert_awaited_once_with(NUM, "Home Assistant")
     client.set_pin.assert_not_awaited()
+
+
+async def _to_finish(hass: HomeAssistant, client: MagicMock) -> Any:
+    """Register, enter the code and land on the finish step."""
+    entry = _entry(hass)
+    with patch(CLIENT, return_value=client):
+        ver = await _to_verify(hass, entry)
+        return await hass.config_entries.options.async_configure(
+            ver["flow_id"], {"code": "123456", "profile_name": "Secret", "pin": "4321"}
+        )
+
+
+@pytest.mark.usefixtures("no_reload")
+async def test_gateway_text_stays_out_of_the_log(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Failed name and PIN log fixed lines, never what the gateway echoed."""
+    echo = MessengerError("rejected pin 4321 code 987654 for name Secret")
+    client = _client(
+        set_profile_name=AsyncMock(side_effect=echo),
+        set_pin=AsyncMock(side_effect=echo),
+    )
+    finish = await _to_finish(hass, client)
+    assert finish["errors"] == {
+        "profile_name": "signal_profile_failed",
+        "pin": "signal_pin_not_set",
+    }
+    assert "Signal profile name not set" in caplog.text
+    assert "Signal PIN not set" in caplog.text
+    for secret in ("4321", "987654", "Secret", "rejected"):
+        assert secret not in caplog.text
+
+
+@pytest.mark.usefixtures("no_reload")
+async def test_call_can_follow_a_failed_sms(hass: HomeAssistant) -> None:
+    """The call the SMS error suggests is offered and registers by voice."""
+    entry = _entry(hass)
+    step = await _open_step(hass, entry.entry_id, "signal")
+    options = step["data_schema"].schema["signal_action"].config["options"]
+    assert "register_voice" in options
+    assert "unregister" not in options
+
+    no_sms = MessengerError("Couldn't use SMS verification to register the number.")
+    client = _client(register=AsyncMock(side_effect=[no_sms, None]))
+    with patch(CLIENT, return_value=client):
+        failed = await _to_verify(hass, entry)
+        assert failed["errors"] == {"base": "signal_sms_unavailable"}
+
+        again = await _open_step(hass, entry.entry_id, "signal")
+        captcha = await hass.config_entries.options.async_configure(
+            again["flow_id"],
+            {
+                c.CONF_MSG_SIGNAL_ENABLED: True,
+                c.CONF_SIGNAL_URL: URL,
+                c.CONF_SIGNAL_NUMBER: NUM,
+                "signal_action": "register_voice",
+            },
+        )
+        verify = await hass.config_entries.options.async_configure(
+            captcha["flow_id"], {"captcha": "signalcaptcha://token"}
+        )
+    assert verify["step_id"] == "signal_verify"
+    assert client.register.await_args_list[0].args[2] is False
+    assert client.register.await_args_list[1].args[2] is True
+
+
+@pytest.mark.usefixtures("no_reload")
+async def test_emptied_name_is_skipped(hass: HomeAssistant) -> None:
+    """The frontend drops an emptied field; that skips the name."""
+    client = _client(set_profile_name=AsyncMock(side_effect=MessengerError("down")))
+    finish = await _to_finish(hass, client)
+    assert finish["errors"] == {"profile_name": "signal_profile_failed"}
+    key = next(k for k in finish["data_schema"].schema if k == "profile_name")
+    assert key.description == {"suggested_value": "Secret"}
+
+    with patch(CLIENT, return_value=client):
+        done = await hass.config_entries.options.async_configure(
+            finish["flow_id"], {}
+        )
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    assert client.set_profile_name.await_count == 1
+
+
+@pytest.mark.parametrize(
+    ("cause", "expected"),
+    [
+        (TimeoutError(), "signal_pin_unclear"),
+        (aiohttp.ServerDisconnectedError(), "signal_pin_unclear"),
+        (
+            aiohttp.ClientConnectorError(MagicMock(), OSError("refused")),
+            "signal_pin_not_set",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("no_reload")
+async def test_pin_without_answer_is_unclear(
+    hass: HomeAssistant, cause: Exception, expected: str
+) -> None:
+    """No answer may still mean a set PIN; it is named so and not repeated."""
+    err = MessengerError("Signal gateway did not answer")
+    err.__cause__ = cause
+    client = _client(set_pin=AsyncMock(side_effect=err))
+    finish = await _to_finish(hass, client)
+    assert finish["errors"] == {"pin": expected}
+    client.set_pin.assert_awaited_once_with(NUM, "4321")
