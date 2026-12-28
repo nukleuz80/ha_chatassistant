@@ -5,6 +5,15 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.24] - 2026-12-28
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **Babyphone-Push:** Ein Tipp auf den Alarm führt auch dann direkt in die Live-Ansicht, wenn sich dein Handy inzwischen unter einer neuen Kennung meldet, zum Beispiel nach dem Leeren des Browserspeichers. Danach zeigt die Startseite auch wieder die Kachel **Babyphone läuft**. Das gilt nur für Konten, die für das Babyphone freigegeben sind und ein Handy für den Alarm gewählt haben. Am Sender getrennte Geräte bleiben draußen.
+
+---
+
 ## [1.1.0-rc.23] - 2026-12-28
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

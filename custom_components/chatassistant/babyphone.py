@@ -238,6 +238,7 @@ RECOVERY_SESSION = vol.Schema(
         vol.Optional("climate_warned", default=list): [vol.In(["hot", "cold", "dry"])],
         vol.Optional("listening", default=list): [str],
         vol.Optional("unheard", default=list): [str],
+        vol.Optional("removed", default=list): [str],
         # A push that is still on the phone opens the monitor after a restart too.
         vol.Optional("link"): vol.Match(r"^[0-9a-f]{32}\Z"),
     }
@@ -405,6 +406,8 @@ class Monitor:
     usage: MonitorUsage
     remember_receivers: bool = False
     late: set[str] = field(default_factory=set)
+    # Disconnected by the sender: a link in a push does not bring them back.
+    removed: set[str] = field(default_factory=set)
     confirmations: dict[str, tuple[str, str]] = field(default_factory=dict)
     viewers: dict[str, Viewer] = field(default_factory=dict)
     music_state: dict[str, Any] | None = field(default=None, repr=False)
@@ -1278,6 +1281,7 @@ class Babyphones:
                 "listening": [k for k, v in session.viewers.items() if v.listening],
                 "unheard": list(session.unheard),
                 "link": session.link,
+                **({"removed": list(session.removed)} if session.removed else {}),
                 **({"expires": session.expires} if session.expires else {}),
             }
             for source, session in (
@@ -1444,6 +1448,7 @@ class Babyphones:
                         for k, v in data["viewers"].items()
                     },
                     unheard=set(data["unheard"]),
+                    removed=set(data["removed"]),
                     link=data.get("link") or uuid4().hex,
                     restored=True,
                     server_source=source if server else "",
@@ -2213,6 +2218,36 @@ class Babyphones:
             self._selected(source, session, owner, key)
             for _, key in self._phones(owner).values()
         )
+
+    def _admit(self, source: str, session: Monitor, sender: str) -> bool:
+        """Let a phone in that opened its push under a new station ID.
+
+        The account must already receive this monitor and have chosen a phone
+        for its alarms. A device the sender disconnected stays out.
+        """
+        station = self.manager.get_station(sender)
+        if (
+            session.server_source
+            or sender == source
+            or sender in session.targets | session.removed
+            or not station
+            or station.is_remote
+            or not (owner := station.user_id)
+            or not self._owner(session, source)
+            or not self._can_open_link(source, session, sender, owner)
+        ):
+            return False
+        granted = {k for k in session.targets if session.owners.get(k) == owner}
+        if not granted:
+            return False
+        session.targets.add(sender)
+        session.owners[sender] = owner
+        # The same alarms as the devices this account already uses here.
+        for config in (session.options, *session.options["profiles"].values()):
+            if granted.intersection(config.get("targets", [])):
+                config["targets"] = [*config["targets"], sender]
+        self.checkpoint()
+        return True
 
     def _label(self, key: str) -> str:
         """Name a device that is offline as well, never by its internal ID."""
@@ -3058,6 +3093,14 @@ class Babyphones:
                     ):
                         self._invite(key, monitor, sender)
             link = msg.get("link")
+            if link:
+                for key, monitor in list(self.sessions.items()):
+                    if (
+                        monitor.link == link
+                        and self._admit(key, monitor, sender)
+                        and monitor.remember_receivers
+                    ):
+                        await self._remember(key, monitor)
             sources = {
                 key: s.token
                 for key, s in self.sessions.items()
@@ -3192,6 +3235,7 @@ class Babyphones:
                 del session.viewers[peer]
                 session.targets.remove(peer)
                 del session.owners[peer]
+                session.removed.add(peer)
                 self.checkpoint()
                 self._viewer_status(source, session)
                 if session.remember_receivers:

@@ -785,3 +785,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Baby monitor** | Push “No longer listening” when the live view ends unintentionally and no other device is listening (#751) | – | Card, integration | ✅ Done `v1.1.0-rc.23` |
 | **P1 – Fix** | Messenger: the message archive does not separate accounts after an account change (found in #737) | – | Integration | ⏳ Open |
 | **P3 – Usability** | Messenger: on a PC an error message covers the paperclip for up to 4 seconds (found in #744) | – | Card | ⏳ Open |
+| **P1 – Fix** | Baby monitor: if a phone returns under a new ID, tapping the push still opens the live view, and the tile appears again (12/28) | – | Integration | ✅ Done `v1.1.0-rc.24` |

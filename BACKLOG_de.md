@@ -823,3 +823,4 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Babyphone** | Push „Hört nicht mehr mit“, wenn die Live-Ansicht ungewollt endet und kein anderes Gerät zuhört (#751) | – | Karte, Integration | ✅ Erledigt `v1.1.0-rc.23` |
 | **P1 – Fix** | Messenger: Nachrichtenarchiv trennt nach einem Kontowechsel nicht zwischen den Konten (Fund aus #737) | – | Integration | ⏳ Offen |
 | **P3 – Bedienung** | Messenger: Fehlermeldung verdeckt am PC bis zu 4 Sekunden die Büroklammer (Fund aus #744) | – | Karte | ⏳ Offen |
+| **P1 – Fix** | Babyphone: Kehrt ein Handy unter neuer Kennung zurück, führt der Tipp auf den Push trotzdem in die Live-Ansicht, danach erscheint auch die Kachel (28.12.) | – | Integration | ✅ Erledigt `v1.1.0-rc.24` |

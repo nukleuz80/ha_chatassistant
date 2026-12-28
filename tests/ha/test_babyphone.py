@@ -439,6 +439,78 @@ async def test_sleeping_viewer(hass: HomeAssistant, hass_ws_client: Any) -> None
     assert await command(new, "list", link=session.link) == {}
 
 
+async def test_push_link_admits_a_new_station(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """A phone that returns under a new ID joins through its own push."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    cam, phone, gone = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "phone", "gone")
+    ]
+    owner = manager.get_station("phone").user_id
+    hass.data["mobile_app"] = {
+        "config_entries": {
+            "mine": SimpleNamespace(
+                data={"device_name": "mine", "device_id": "mine", "user_id": owner}
+            )
+        },
+        "notify": SimpleNamespace(
+            registered_targets={"mobile_app_mine": "mine"},
+            async_send_message=AsyncMock(),
+        ),
+    }
+    assert await command(
+        cam,
+        "start",
+        token="live",
+        targets=["phone", "gone"],
+        detect=["baby", "dog"],
+        profiles={"dog": {"targets": ["gone"]}},
+    )
+    assert await command(cam, "ready", token="live")
+    monitors = manager.babyphones
+    session = monitors.sessions["cam"]
+    args = {"source": "cam", "token": "live", "video": False}
+    new = await _card(hass_ws_client, "new", "phone")
+    # The account has not chosen a phone for the alarms yet.
+    assert await command(new, "list", link=session.link) == {}
+    assert await command(phone, "watch", **args)
+    assert await command(phone, "watch", phone="mobile_app_mine", **args)
+    # Only the link of this monitor opens it, for the same account.
+    assert await command(new, "list") == {}
+    assert await command(new, "list", link="0" * 32) == {}
+    assert not await command(new, "watch", **args)
+    with patch.object(manager.get_station("new"), "user_id", "other"):
+        assert await command(new, "list", link=session.link) == {}
+    with patch.object(manager.get_station("cam"), "user_id", "other"):
+        assert await command(new, "list", link=session.link) == {}
+    assert session.targets == {"phone", "gone"}
+    # A device the sender disconnected stays out, also after a restart.
+    assert await command(gone, "watch", **args)
+    assert await command(cam, "leave", token="live", peer="gone")
+    assert await command(gone, "list", link=session.link) == {}
+    assert monitors._saved[0]["cam"]["removed"] == ["gone"]
+    restored = babyphone.RECOVERY_SESSION(monitors._saved[0]["cam"])
+    assert restored["removed"] == ["gone"]
+
+    assert await command(new, "list", link=session.link) == {"cam": "live"}
+    assert await command(new, "watch", **args)
+    # The start page and the next start know the phone from now on.
+    assert await command(new, "list") == {"cam": "live"}
+    assert session.options["targets"] == ["phone", "new"]
+    assert session.options["profiles"]["dog"]["targets"] == []
+    assert monitors._choices["cam"]["targets"] == ["phone", "new"]
+    assert set(monitors._saved[0]["cam"]["targets"]) == {"phone", "new"}
+    # Without a granted device left, the account gets no push and no way in.
+    for peer in ("phone", "new"):
+        if peer == "phone":
+            assert await command(phone, "watch", **args)
+        assert await command(cam, "leave", token="live", peer=peer)
+    last = await _card(hass_ws_client, "last", "phone")
+    assert await command(last, "list", link=session.link) == {}
+
+
 async def test_viewer_push(hass: HomeAssistant, hass_ws_client: Any) -> None:
     """Opt in to one owned phone. A tap still needs the original station."""
     entry = await _setup(hass)

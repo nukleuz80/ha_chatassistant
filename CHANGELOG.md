@@ -5,6 +5,15 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.24] - 2026-12-28
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🐛 Fixed
+- **Baby monitor push:** Tapping an alert also opens the live view directly if your phone now reports under a new ID, for example after the browser storage was cleared. The start page then shows the **Baby monitor running** tile again. This only applies to accounts that are allowed for the baby monitor and have chosen a phone for its alarms. Devices disconnected at the sender stay out.
+
+---
+
 ## [1.1.0-rc.23] - 2026-12-28
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
