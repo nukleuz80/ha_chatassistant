@@ -408,7 +408,14 @@ class MessengerOptionsMixin(_OptionsBase):
             }
             current.update(changes)
             shown_url = url
+            # Accounts of another app are not new because of an old link:
+            # a changed address ends it, also when Signal is turned off
+            moved = url != str(
+                self.config_entry.options.get(CONF_SIGNAL_URL) or ""
+            ).rstrip("/")
             if not changes[CONF_MSG_SIGNAL_ENABLED]:
+                if moved:
+                    changes[CONF_SIGNAL_LINK_KNOWN] = None
                 return self._save(changes)
             if not url.startswith(("http://", "https://")):
                 errors[CONF_SIGNAL_URL] = "waha_invalid_url"
@@ -451,11 +458,7 @@ class MessengerOptionsMixin(_OptionsBase):
                     elif number:
                         # A chosen account ends a link that was not finished
                         return self._save({**changes, CONF_SIGNAL_LINK_KNOWN: None})
-                    elif url != str(
-                        self.config_entry.options.get(CONF_SIGNAL_URL) or ""
-                    ).rstrip("/"):
-                        # Accounts of another app are not new because of an
-                        # old link: a changed address ends it
+                    elif moved:
                         return self._save({**changes, CONF_SIGNAL_LINK_KNOWN: None})
                     else:
                         return self._save(changes)

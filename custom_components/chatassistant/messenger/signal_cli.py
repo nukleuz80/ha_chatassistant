@@ -288,6 +288,9 @@ _HISTORY_FILE_RE = re.compile(
 
 async def async_remove_history(hass: HomeAssistant) -> None:
     """Delete the Signal chat histories and their index (integration removed)."""
+    # No stopped instance owns a file any more: a send confirmed late must
+    # not write a deleted history back
+    hass.data.pop(_HISTORY_OWNERS, None)
     folder = Path(hass.config.path(STORAGE_DIR))
 
     def remove() -> int:
@@ -343,19 +346,31 @@ def _identity(value: object) -> dict[str, str]:
 
 
 def _find_entry(
-    entries: list[dict[str, str]], number: str, aci: str | None
+    entries: list[dict[str, str]],
+    number: str,
+    aci: str | None,
+    current: object = None,
 ) -> dict[str, str] | None:
     """The history of an account: by ACI, else by number alone.
 
     An entry with another ACI under the same number is another account (the
     number was registered again); a missing ACI never hides a known one.
+    When the number fits several entries, none is guessed: only an entry
+    without ACI that was the last one used (made for this very case) counts.
     """
     if aci:
         for entry in entries:
             if entry.get("aci") == aci:
                 return entry
-    for entry in reversed(entries):
-        if entry.get("number") == number and not (aci and entry.get("aci")):
+    found = [
+        entry
+        for entry in entries
+        if entry.get("number") == number and not (aci and entry.get("aci"))
+    ]
+    if len(found) == 1:
+        return found[0]
+    for entry in found:
+        if entry["key"] == current and not entry.get("aci"):
             return entry
     return None
 
@@ -658,15 +673,19 @@ class SignalModule(MessengerModule):
         if not isinstance(data, dict):
             # Missing, or corrupt (Home Assistant moved it aside)
             data = await self._async_rebuild_index()
+        listed = data.get("entries")
         entries = [
             {**_identity(entry), "key": entry["key"]}
-            for entry in data.get("entries") or []
+            for entry in (listed if isinstance(listed, list) else [])
             if isinstance(entry, dict)
             and isinstance(entry.get("key"), str)
             and _HISTORY_KEY_RE.fullmatch(entry["key"])
         ]
         self._index = {**data, "entries": entries}
-        if self._index.get("current") not in {entry["key"] for entry in entries}:
+        current = self._index.get("current")
+        if not isinstance(current, str) or current not in {
+            entry["key"] for entry in entries
+        }:
             # Never a file the entries do not name, whatever it says
             self._index.pop("current", None)
         self._index_loaded = True
@@ -699,7 +718,7 @@ class SignalModule(MessengerModule):
         """Write the index and read it back: Store only logs a failed write."""
         await self._index_store.async_save(index)
         if await self._index_store.async_load() != index:
-            raise HomeAssistantError("Signal history index not written")
+            raise OSError("Signal history index not written")
         self._index = index
 
     async def _bind_account(self, number: str) -> bool:
@@ -718,7 +737,7 @@ class SignalModule(MessengerModule):
         # Changed on a copy: only a verified write makes it the index
         index = {**self._index, "entries": [dict(e) for e in self._index["entries"]]}
         entries: list[dict[str, str]] = index["entries"]
-        entry = _find_entry(entries, number, aci)
+        entry = _find_entry(entries, number, aci, index.get("current"))
         if self._history_key is not None and (
             entry is None or entry["key"] != self._history_key
         ):

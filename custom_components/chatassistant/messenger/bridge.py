@@ -359,10 +359,19 @@ class FamilyBridge:
             group=bridge["name"],
             members=members,
         )
+        targets = self._hold_targets(pending)
         for member in pending:
             if self.bridges.get(bridge["id"]) is not bridge:
                 break
-            if not await self._async_send_text(member, text, invitation=True):
+            target = targets.get(member["module"])
+            # A module swapped since the start (another account) sends nothing
+            if (
+                target is None
+                or not self._unchanged(member, target)
+                or not await self._async_send_text(
+                    member, text, invitation=True, target=target
+                )
+            ):
                 member["state"] = "expired"
         await self._async_save()
 
@@ -385,10 +394,18 @@ class FamilyBridge:
         if not text:
             return 0
         sent = 0
-        for member in bridge["members"]:
+        members = list(bridge["members"])
+        targets = self._hold_targets(members)
+        for member in members:
             if self.bridges.get(bridge_id) is not bridge:
                 break
-            if _active(member) and await self._async_send_text(member, text):
+            target = targets.get(member["module"])
+            if (
+                target is not None
+                and _active(member)
+                and self._unchanged(member, target)
+                and await self._async_send_text(member, text, target=target)
+            ):
                 sent += 1
         return sent
 
@@ -553,9 +570,16 @@ class FamilyBridge:
         text = labels["joined" if state == "active" else "left"].format(
             name=member["title"] or MODULE_NAMES.get(member["module"], member["module"])
         )
+        targets = self._hold_targets(others)
         for other in others:
-            if self.bridges.get(bridge["id"]) is bridge and _active(other):
-                await self._async_send_text(other, text)
+            target = targets.get(other["module"])
+            if (
+                self.bridges.get(bridge["id"]) is bridge
+                and _active(other)
+                and target is not None
+                and self._unchanged(other, target)
+            ):
+                await self._async_send_text(other, text, target=target)
 
     async def _async_mirror(
         self,
@@ -620,6 +644,17 @@ class FamilyBridge:
                     await self._async_send_text(member, fallback, target=target)
             else:
                 await self._async_send_text(member, text, target=target)
+
+    def _hold_targets(
+        self, members: list[dict[str, Any]]
+    ) -> dict[str, MessengerModule]:
+        """The modules of *members* now, before the first send can swap one."""
+        targets: dict[str, MessengerModule] = {}
+        for member in members:
+            module = self.hub.modules.get(member["module"])
+            if module is not None:
+                targets[member["module"]] = module
+        return targets
 
     def _unchanged(self, member: dict[str, Any], target: MessengerModule) -> bool:
         """Whether *target* is still the module of *member* (not swapped)."""

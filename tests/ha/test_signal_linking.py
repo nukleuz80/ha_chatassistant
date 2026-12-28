@@ -587,3 +587,24 @@ async def test_another_app_address_ends_a_link(hass: HomeAssistant) -> None:
     assert other["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[c.CONF_SIGNAL_URL] == "http://other.invalid:8080"
     assert entry.options[c.CONF_SIGNAL_LINK_KNOWN] is None
+
+
+async def test_turning_off_with_another_address_ends_a_link(
+    hass: HomeAssistant,
+) -> None:
+    """Switching Signal off and the app address at once also ends the link."""
+    entry = _entry(hass, **{c.CONF_SIGNAL_NUMBER: "", c.CONF_SIGNAL_LINK_KNOWN: [NUM_A]})
+    with patch.object(
+        hass.config_entries, "async_reload", AsyncMock(return_value=True)
+    ):
+        step = await _open_step(hass, entry.entry_id, "signal")
+        off = await hass.config_entries.options.async_configure(
+            step["flow_id"],
+            {
+                c.CONF_MSG_SIGNAL_ENABLED: False,
+                c.CONF_SIGNAL_URL: "http://other.invalid:8080",
+                "signal_action": "keep",
+            },
+        )
+    assert off["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[c.CONF_SIGNAL_LINK_KNOWN] is None

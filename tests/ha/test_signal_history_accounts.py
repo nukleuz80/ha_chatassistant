@@ -189,7 +189,7 @@ async def test_lost_index_write_is_noticed_and_retried(
     mod = await _start(hass)
     with (
         patch.object(mod._index_store, "async_save", AsyncMock()),
-        pytest.raises(HomeAssistantError),
+        pytest.raises(OSError),
     ):
         await _bind(mod, {NUM_A: ACI_A})
     assert mod._history_key is None and mod._chats == {}
@@ -369,7 +369,7 @@ async def test_receive_loop_ends_for_another_account(
 
 
 async def _late_send(
-    hass: HomeAssistant, hass_storage: dict[str, Any], *, reopened: bool
+    hass: HomeAssistant, hass_storage: dict[str, Any], *, meanwhile: str = ""
 ) -> tuple[signal_cli.SignalModule, signal_cli.SignalModule]:
     """Send on A, swap to B, then let Signal confirm the send."""
     mod = await _connect(hass, {NUM_A: ACI_A})
@@ -385,11 +385,14 @@ async def _late_send(
         send = asyncio.create_task(mod.async_send_text("n:15550000009", "hello"))
         await asyncio.sleep(0)
         new = await _bind(mod, {NUM_B: ACI_B})
-        if reopened:
+        if meanwhile == "reopened":
             # A newer instance of account A has opened its file meanwhile
             again = _module(hass)
             assert mod._history_key is not None
             await again._async_open_history(mod._history_key)
+        elif meanwhile == "removed":
+            # The integration was removed while Signal had not answered
+            await signal_cli.async_remove_history(hass)
         hub = mod._hub
         assert isinstance(hub, MagicMock)
         hub.emit.reset_mock()
@@ -409,7 +412,7 @@ async def test_late_send_answer_after_a_switch(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
     """A send confirmed after the swap is kept in the history of its account."""
-    mod, _new = await _late_send(hass, hass_storage, reopened=False)
+    mod, _new = await _late_send(hass, hass_storage)
     assert mod._history_key is not None
     chats = _stored(hass_storage, mod._history_key)["chats"]
     assert [m["text"] for m in chats["n:15550000009"]["messages"]] == ["hello"]
@@ -419,7 +422,17 @@ async def test_late_send_does_not_overwrite_a_newer_instance(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
     """Once a newer instance opened the file, the old one writes nothing."""
-    mod, _new = await _late_send(hass, hass_storage, reopened=True)
+    mod, _new = await _late_send(hass, hass_storage, meanwhile="reopened")
+    assert mod._history_key is not None
+    stored = hass_storage.get(mod._history_key, {}).get("data", {})
+    assert "n:15550000009" not in stored.get("chats", {})
+
+
+async def test_late_send_after_removal_writes_nothing(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """A removed integration's history is not written back by a late send."""
+    mod, _new = await _late_send(hass, hass_storage, meanwhile="removed")
     assert mod._history_key is not None
     stored = hass_storage.get(mod._history_key, {}).get("data", {})
     assert "n:15550000009" not in stored.get("chats", {})
@@ -754,3 +767,30 @@ async def test_index_never_opens_a_file_it_does_not_list(
     assert "current" not in mod._index
     assert mod._history_key is None and mod._chats == {}
     await mod.async_stop()
+
+
+@pytest.mark.parametrize("current", [["k"], {"k": 1}, 5])
+async def test_index_current_of_another_type_is_dropped(
+    hass: HomeAssistant, hass_storage: dict[str, Any], current: object
+) -> None:
+    """A "current" that is not a text is invalid, not a crash."""
+    _put(hass_storage, KEY, {"chats": CHAT_A})
+    _put(hass_storage, INDEX, {"entries": [{"key": KEY}], "current": current})
+    mod = await _start(hass)
+    assert "current" not in mod._index
+    assert mod._history_key is None and mod._chats == {}
+    await mod.async_stop()
+
+
+def test_a_number_of_several_accounts_is_not_guessed() -> None:
+    """Without ACI, a number of two accounts gets a history of its own."""
+    entries = [
+        {"key": "k1", "number": NUM_A, "aci": ACI_A},
+        {"key": "k2", "number": NUM_A, "aci": ACI_B},
+    ]
+    assert signal_cli._find_entry(entries, NUM_A, None) is None
+    assert signal_cli._find_entry(entries, NUM_A, None, "k2") is None
+    # The history made for this case is found again on the next start
+    entries.append({"key": "k3", "number": NUM_A})
+    assert signal_cli._find_entry(entries, NUM_A, None, "k3") is entries[2]
+    assert signal_cli._find_entry(entries, NUM_A, None) is None
