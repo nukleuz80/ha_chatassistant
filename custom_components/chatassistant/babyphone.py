@@ -3333,7 +3333,8 @@ class Babyphones:
                 return False
             if not viewer or viewer.sleeping:
                 return False
-            if action == "ready":
+            # Only the sender reports its detection.
+            if action == "ready" and "paused" not in msg:
                 viewer.media = True
                 self._listening(source, session, viewer)
                 self._viewer_status(source, session)
