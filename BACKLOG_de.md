@@ -413,7 +413,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Bug** | Asymmetrischer Modus im CGNAT-Fall: erreichbare Seite puffert nur nach gescheitertem Versand, ohne `remote_url` keine Partner-Station; HTTP-Fehler (502/530) werden nicht gepuffert | `session_manager.py` (`async_send_to_remote`, `sync_remote_station`) | ✅ Erledigt (v2.7.0) |
 | **P2 – Sicherheit** | TURN-Zugangsdaten statisch und an jeden angemeldeten Nutzer; besser zeitlich begrenzte Credentials (coturn `use-auth-secret`) | `websocket.py:91`, `session_manager.py` (`get_ice_servers`) | ✅ Erledigt (v2.7.0) |
 | **P2 – Sicherheit** | **Sicherheitsnummer vergleichen** | Schlüssel-Fingerabdruck (Direktchat-ECDH + DTLS-Fingerprint im Anruf) als Ziffern/QR auf beiden Geräten anzeigen und abgleichen; Warnung, wenn sich der Schlüssel eines Kontakts ändert. Schützt gegen Schlüsseltausch über den HA-Server | – | 🆕 Neu (13.12.) |
-| **P2 – Sicherheit** | **Backup-Plattform (`backup.py`)** | `async_pre_backup`: Archiv-SQLite (WAL) per Checkpoint abschließen und Schreiben kurz anhalten, Stores speichern; `async_post_backup` gibt frei. Sonst kann ein HA-Backup eine halbe Archivdatei enthalten. Test: Backup während laufendem Import | – | 🆕 Neu (13.12.) |
+| **P2 – Sicherheit** | **Backup-Plattform (`backup.py`)** | `async_pre_backup`: Archiv-SQLite (WAL) per Checkpoint abschließen und Schreiben kurz anhalten, Stores speichern; `async_post_backup` gibt frei. Sonst kann ein HA-Backup eine halbe Archivdatei enthalten. Test: Backup während laufendem Import | – | ✅ Erledigt (13.12.) |
 | **P2 – Sicherheit** | **Geräteschlüssel sichern/übertragen** | Privater Chat-Schlüssel liegt nur im Browser; bei strengem E2EE sind die Verläufe nach Browser-Reset/neuem Handy unlesbar, auch mit HA-Backup. Export als Datei, mit Passwort verschlüsselt (wie HA-Notfallkit), Import auf neuem Gerät; Hinweis beim Einschalten von strengem E2EE | – | 🆕 Neu (13.12.) |
 | **P3 – Standard** | `remote_provider` vom Partner ungeprüft übernommen; ungenutzte Importe; `cards/` landet im Deploy; Commits unter `root` statt Repo-Identität | `session_manager.py`, `config_flow.py`, `sync_to_ha.sh` | ✅ Erledigt (v2.7.0; `cards/` war schon ausgenommen) |
 | **P2 – Funktion** | Xplora: Uhr-Aktionen, Nachrichten löschen, Emojis/Videos, Zonen/XCoins, Zeitplan-Sammelaktionen, Automations-Auslöser (live in HA gebaut, gesichert in PR #74) | `websocket_xplora.py`, `xplora-chat.js`, `automation_context.py` | ✅ Erledigt `v2.66.0` |
@@ -811,12 +811,15 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Chat** | WhatsApp-Profilbilder in Chatliste und Chat (Jan 27.12., #730) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.22` |
 | **P1 – Fix** | Matrix, Discord und Telegram: elf Fehler bei Einrichtung und Anmeldung (#731, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.22` |
 | **P1 – Fix** | Signal: Antwort beim Senden richtig auswerten (#729, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.22` |
-| **P2 – Fix** | Geplante Nachrichten: bei unklarem Ergebnis nicht erneut senden (#735, auch 1.0.x) | – | Integration | 🔎 Im PR |
-| **P3 – Fix** | Geplante Nachrichten: Karte zeigt „unklar, ob angekommen“ statt „Nicht gesendet“ (#736, Folge #735) | – | Karte | 🔎 Im PR |
 | **P1 – Fix** | Signal: Verlauf gehört zum angemeldeten Konto, beim Kontowechsel wird nichts vermischt (#737, auch 1.0.x) | – | Integration | 🔎 Im PR |
-| **P2 – Fix** | Signal: Fehler beim Koppeln und Aufräumen beim Entfernen, Restfälle beim Senden (#738, auch 1.0.x) | – | Integration | 🔎 Im PR |
-| **P2 – Fix** | Signal: Fehler bei der Registrierung, Name und PIN (#739, Anleitung #740, auch 1.0.x) | – | Integration, Doku | 🔎 Im PR |
-| **P1 – Fix** | Babyphone: Antwortet die Kamera nicht, gibt der Sender nach 15 Sekunden auf und warnt die Elterngeräte (#741, auch 1.0.x) | – | Karte | 🔎 Im PR |
-| **P3 – Fix** | Messenger: Scheitert das erste Laden der Chatliste, fehlt ein gerade eingegangener Chat bis zum nächsten Laden (Rest aus #732) | – | Karte | ⏳ Offen |
 | **P2 – Fix** | Signal-App: Nachrichten warten beim Server, solange Home Assistant nicht zuhört (#734, auch 1.0.x) | – | App | 🔎 Im PR |
-| **P2 – Fix** | Discord: große Anhänge kommen abgeschnitten an (#733, auch 1.0.x) | – | Integration | 🔎 Im PR |
+| **P2 – Fix** | Geplante Nachrichten: unklares Ergebnis wird nicht erneut gesendet, Karte zeigt es an (#735, #736, auch 1.0.x) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.23` |
+| **P2 – Fix** | Signal: Koppeln, mehrere Konten, PIN- und SMS-Fehler (#738, #739, #740, #750, auch 1.0.x) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.23` |
+| **P1 – Fix** | Babyphone: Zeitlimit, neue Versuche und andere Kamera, wenn die Kamera hängt (#741, #748) | – | Karte | ✅ Erledigt `v1.1.0-rc.23` |
+| **P2 – Fix** | WhatsApp: Einrichtung nennt Passkey, falsche Adresse und QR-Ladefehler (#742, #749, auch 1.0.x) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.23` |
+| **P2 – Fix** | Discord: große Anhänge kommen vollständig an (#733, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.23` |
+| **P3 – Fix** | Messenger: Sendefehler übersetzt (#743), erste Chatliste wird erneut geladen (#744) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.23` |
+| **P1 – Fix** | Messenger: offener Chat schließt sich bei einem Kontowechsel (#745, auch 1.0.x) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.23` |
+| **P2 – Babyphone** | Push „Hört nicht mehr mit“, wenn die Live-Ansicht ungewollt endet und kein anderes Gerät zuhört (#751) | – | Karte, Integration | ✅ Erledigt `v1.1.0-rc.23` |
+| **P1 – Fix** | Messenger: Nachrichtenarchiv trennt nach einem Kontowechsel nicht zwischen den Konten (Fund aus #737) | – | Integration | ⏳ Offen |
+| **P3 – Bedienung** | Messenger: Fehlermeldung verdeckt am PC bis zu 4 Sekunden die Büroklammer (Fund aus #744) | – | Karte | ⏳ Offen |

@@ -5,6 +5,25 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.23] - 2026-12-28
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Baby monitor “No longer listening”:** If the live view on the parent device drops and no other device is listening, you get a notification after about a minute on the phone you chose under **Alarm via mobile app**. One tap opens the view again. If no phone is chosen, the note appears on the device in the nursery. Nothing is sent when you close the view yourself. You can turn this off in the start dialog.
+
+### 🐛 Fixed
+- **Baby monitor camera:** If the camera hangs at the start, the device gives up after 15 seconds, tries again and otherwise uses another camera instead of getting stuck without a message.
+- **Changing accounts:** When you sign in to a messenger with another account, the open chat closes, so no message goes out through the wrong account by accident.
+- **Scheduled messages:** If it is unclear whether a message arrived, ChatAssistant does not send it again. The card says so and asks before sending once more.
+- **Chat list:** If the first load fails, the card tries again on its own.
+- **Setting up WhatsApp:** The setup explains the passkey step, notices a wrong address and says why a QR code does not appear.
+- **Setting up Signal:** If the Signal app has several accounts, ChatAssistant asks instead of guessing. You link a new phone on purpose. PIN and SMS errors are explained clearly.
+- **Discord:** Large attachments arrive complete.
+- **Send errors:** Messages about unclear sends appear in your language.
+
+---
+
 ## [1.1.0-rc.22] - 2026-12-28
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.

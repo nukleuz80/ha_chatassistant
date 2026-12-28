@@ -407,7 +407,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Bug** | Asymmetric mode in the CGNAT case: reachable side only buffers after a failed send, no partner station without `remote_url`; HTTP errors (502/530) are not buffered | `session_manager.py` (`async_send_to_remote`, `sync_remote_station`) | ✅ Done (v2.7.0) |
 | **P2 – Security** | TURN credentials are static and go to every logged-in user; prefer time-limited credentials (coturn `use-auth-secret`) | `websocket.py:91`, `session_manager.py` (`get_ice_servers`) | ✅ Done (v2.7.0) |
 | **P2 – Security** | **Compare safety numbers** | Show the key fingerprint (direct-chat ECDH + call DTLS fingerprint) as digits/QR on both devices to compare; warn when a contact's key changes. Protects against key swapping via the HA server | – | 🆕 New (13.12.) |
-| **P2 – Security** | **Backup platform (`backup.py`)** | `async_pre_backup`: checkpoint the archive SQLite (WAL) and pause writes briefly, save stores; `async_post_backup` resumes. Otherwise an HA backup can contain a half-written archive. Test: backup during a running import | – | 🆕 New (13.12.) |
+| **P2 – Security** | **Backup platform (`backup.py`)** | `async_pre_backup`: checkpoint the archive SQLite (WAL) and pause writes briefly, save stores; `async_post_backup` resumes. Otherwise an HA backup can contain a half-written archive. Test: backup during a running import | – | ✅ Done (12/13) |
 | **P2 – Security** | **Back up/transfer device key** | The private chat key lives only in the browser; with strict E2EE the history is unreadable after a browser reset/new phone, even with an HA backup. Export as a password-encrypted file (like the HA emergency kit), import on a new device; hint when enabling strict E2EE | – | 🆕 New (13.12.) |
 | **P3 – Standards** | Partner `remote_provider` accepted unvalidated; unused imports; `cards/` ends up in the deployment; commits as `root` instead of repo identity | `session_manager.py`, `config_flow.py`, `sync_to_ha.sh` | ✅ Done (v2.7.0; `cards/` was already excluded) |
 | **P2 – Feature** | Xplora: watch actions, delete messages, emoticons/videos, zones/XCoins, schedule bulk actions, automation triggers (built live in HA, saved in PR #74) | `websocket_xplora.py`, `xplora-chat.js`, `automation_context.py` | ✅ Done `v2.66.0` |
@@ -773,12 +773,15 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Chat** | WhatsApp profile pictures in the chat list and chat (Jan 12/27, #730) | – | Integration, card | ✅ Done `v1.1.0-rc.22` |
 | **P1 – Fix** | Matrix, Discord and Telegram: eleven setup and sign-in bugs (#731, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.22` |
 | **P1 – Fix** | Signal: read the send answer correctly (#729, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.22` |
-| **P2 – Fix** | Scheduled messages: do not send again when the result is unknown (#735, also 1.0.x) | – | Integration | 🔎 In review |
-| **P3 – Fix** | Scheduled messages: the card should say “unclear whether it arrived” instead of “Not sent” (#736, follow-up to #735) | – | Card | 🔎 In review |
 | **P1 – Fix** | Signal: the history belongs to the linked account, nothing mixes after an account change (#737, also 1.0.x) | – | Integration | 🔎 In review |
-| **P2 – Fix** | Signal: linking errors, cleanup on removal, remaining send cases (#738, also 1.0.x) | – | Integration | 🔎 In review |
-| **P2 – Fix** | Signal: errors in registration, name and PIN (#739, guide #740, also 1.0.x) | – | Integration, docs | 🔎 In review |
-| **P1 – Fix** | Baby monitor: if the camera does not answer, the sender gives up after 15 seconds and warns the parent devices (#741, also 1.0.x) | – | Card | 🔎 In review |
-| **P3 – Fix** | Messenger: if the first chat list fails to load, a chat that just received a message is missing until the next load (left over from #732) | – | Card | ⏳ Open |
 | **P2 – Fix** | Signal app: messages wait at the server while Home Assistant is not listening (#734, also 1.0.x) | – | App | 🔎 In review |
-| **P2 – Fix** | Discord: large attachments arrive truncated (#733, also 1.0.x) | – | Integration | 🔎 In review |
+| **P2 – Fix** | Scheduled messages: an unknown result is not sent again, the card shows it (#735, #736, also 1.0.x) | – | Integration, card | ✅ Done `v1.1.0-rc.23` |
+| **P2 – Fix** | Signal: linking, several accounts, PIN and SMS errors (#738, #739, #740, #750, also 1.0.x) | – | Integration, card | ✅ Done `v1.1.0-rc.23` |
+| **P1 – Fix** | Baby monitor: time limit, retries and another camera when the camera hangs (#741, #748) | – | Card | ✅ Done `v1.1.0-rc.23` |
+| **P2 – Fix** | WhatsApp: setup names passkey, wrong address and QR loading errors (#742, #749, also 1.0.x) | – | Integration, card | ✅ Done `v1.1.0-rc.23` |
+| **P2 – Fix** | Discord: large attachments arrive complete (#733, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.23` |
+| **P3 – Fix** | Messenger: send errors translated (#743), the first chat list is loaded again (#744) | – | Integration, card | ✅ Done `v1.1.0-rc.23` |
+| **P1 – Fix** | Messenger: the open chat closes when the account changes (#745, also 1.0.x) | – | Integration, card | ✅ Done `v1.1.0-rc.23` |
+| **P2 – Baby monitor** | Push “No longer listening” when the live view ends unintentionally and no other device is listening (#751) | – | Card, integration | ✅ Done `v1.1.0-rc.23` |
+| **P1 – Fix** | Messenger: the message archive does not separate accounts after an account change (found in #737) | – | Integration | ⏳ Open |
+| **P3 – Usability** | Messenger: on a PC an error message covers the paperclip for up to 4 seconds (found in #744) | – | Card | ⏳ Open |

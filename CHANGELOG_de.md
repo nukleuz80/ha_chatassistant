@@ -5,6 +5,25 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.23] - 2026-12-28
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Babyphone „Hört nicht mehr mit“:** Reißt die Live-Ansicht am Elterngerät ab und hört kein anderes Gerät mehr zu, bekommst du nach etwa einer Minute eine Mitteilung auf das Handy, das du unter **Alarm per Mobile-App** gewählt hast. Ein Tipp öffnet die Ansicht wieder. Ist kein Handy gewählt, steht der Hinweis am Gerät im Kinderzimmer. Beendest du die Ansicht selbst, kommt nichts. Abschalten kannst du das im Startdialog.
+
+### 🐛 Behoben
+- **Babyphone-Kamera:** Hängt die Kamera beim Start, gibt das Gerät nach 15 Sekunden auf, versucht es erneut und nimmt sonst eine andere Kamera, statt ohne Meldung stehen zu bleiben.
+- **Kontowechsel:** Meldest du einen Messenger mit einem anderen Konto an, schließt sich der offene Chat. So geht keine Nachricht versehentlich über das falsche Konto hinaus.
+- **Geplante Nachrichten:** Ist unklar, ob eine Nachricht angekommen ist, sendet ChatAssistant sie nicht noch einmal. Die Karte zeigt das an und fragt vor dem erneuten Senden nach.
+- **Chatliste:** Scheitert das erste Laden, versucht es die Karte von selbst erneut.
+- **WhatsApp einrichten:** Die Einrichtung erklärt den Schritt mit dem Passkey, erkennt eine falsche Adresse und sagt, warum ein QR-Code nicht erscheint.
+- **Signal einrichten:** Hat die Signal-App mehrere Konten, fragt ChatAssistant nach, statt eines zu raten. Ein neues Handy koppelst du bewusst neu. Fehler bei PIN und SMS werden verständlich benannt.
+- **Discord:** Große Anhänge kommen vollständig an.
+- **Sendefehler:** Meldungen zu unklaren Sendungen erscheinen in deiner Sprache.
+
+---
+
 ## [1.1.0-rc.22] - 2026-12-28
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
