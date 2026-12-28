@@ -440,7 +440,7 @@ This module shows chats from your own Telegram account in the card. Get the API 
 | **API ID** (`tg_api_id`) | Empty | Identifies the Telegram API application. Use digits only when enabling the module. |
 | **API hash** (`tg_api_hash`) | Empty | Supplies the same application's API hash for Telegram login. |
 | **Phone number (with country code, e.g. +49…)** (`tg_phone`) | Empty | Identifies the account to sign in to. The number must begin with a plus sign and country code. |
-| **Log out and delete the session** (`tg_logout`) | Off | Removes the Telegram session from Home Assistant and disables the module. |
+| **Log out and delete the session** (`tg_logout`) | Off | Ends this session on Telegram, deletes it locally and disables the module. If the connection fails, the session stays saved so you can retry. |
 
 ### Telegram login code (`telegram_code`)
 
@@ -461,7 +461,7 @@ The local **WAHA WhatsApp (ChatAssistant)** app provides the connection. After s
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
 | **WhatsApp module enabled** (`messenger_whatsapp_enabled`) | Off | Enables the module. ChatAssistant checks its connection to the WAHA app when you enable it. |
-| **WAHA app address** (`waha_url`) | `http://local-waha:3000` | Sets the WAHA app's HTTP or HTTPS address reachable from Home Assistant. |
+| **WAHA app address** (`waha_url`) | detected app, otherwise `http://local-waha:3000` | Sets the WAHA app's HTTP or HTTPS address reachable from Home Assistant. With no saved address, the form proposes the installed app on HA OS (from a repository, for example `http://1a2b3c4d-waha:3000`). A saved address is never changed. |
 | **WAHA app API key** (`waha_api_key`) | Empty | Authenticates ChatAssistant with WAHA when WAHA is configured with an API key. |
 | **Subscribe to contact typing and presence** (`waha_subscribe_presence`) | Off | Subscribes to typing and presence updates. 🌍 This may cause your own account to appear online on WhatsApp. |
 | **Log out of WhatsApp (unlink)** (`wa_logout`) | Off | Unlinks the account through the reachable WAHA app and disables the module. |
@@ -473,7 +473,7 @@ The local **Signal (ChatAssistant)** app provides the connection. Registering a 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
 | **Signal module enabled** (`messenger_signal_enabled`) | Off | Enables the module. The Signal app must be reachable through its JSON-RPC interface. |
-| **Address of the Signal app** (`signal_url`) | `http://local-signal:8080` | Sets the Signal app's HTTP or HTTPS address reachable from Home Assistant. |
+| **Address of the Signal app** (`signal_url`) | detected app, otherwise `http://local-signal:8080` | Sets the Signal app's HTTP or HTTPS address reachable from Home Assistant. With no saved address, the form proposes the installed app on HA OS (from a repository, for example `http://1a2b3c4d-signal:8080`). A saved address is never changed. |
 | **Phone number (+49…)** (`signal_number`) | Empty | Identifies the number with country code. Required for registration. Leave empty when linking. |
 | **Action** (`signal_action`) | **Save only (number already registered)** | Saves the settings, registers a number by SMS or call, or starts linking by QR code. A new registration proceeds to the captcha. |
 
@@ -491,6 +491,17 @@ The local **Signal (ChatAssistant)** app provides the connection. Registering a 
 | **Profile name (visible to your contacts)** (`profile_name`) | Home Assistant | Sets the registered account's profile name visible to contacts. |
 | **Signal PIN (optional, 4–20 characters)** (`pin`) | Empty | Optionally sets a 4–20 character Signal PIN to help protect the number from being registered again by someone else. |
 
+After the code, ChatAssistant sets the profile name and the PIN separately. If both work, you are done. Otherwise the next step appears.
+
+### Signal: name and PIN (`signal_finish`)
+
+This step appears only if the profile name or the PIN could not be set. The number is already registered and saved at this point, even if you close the window. The field shows what did not work.
+
+| Field | Default | Effect and prerequisites |
+| --- | --- | --- |
+| **Profile name (visible to your contacts)** (`profile_name`) | Suggested: the name that could not be set | Tries again. If you clear the field, the name is skipped. |
+| **Signal PIN (optional, 4–20 characters)** (`pin`) | Empty | Enter the PIN again. An empty field skips it. Without a PIN, anyone who receives an SMS for this number can take it over. If the Signal app gave no answer, it is unclear whether the PIN is set already, and the field says so. Set the same PIN again or check it in a Signal app. |
+
 ## 16. 🟩 Matrix (any homeserver, also bridges) (`matrix`)
 
 This module shows rooms from your own account, including bridged rooms. The card cannot read or send messages in end-to-end encrypted rooms.
@@ -500,9 +511,9 @@ This module shows rooms from your own account, including bridged rooms. The card
 | **Matrix module enabled** (`messenger_matrix_enabled`) | Off | Enables the module using an existing session, a password login or an access token. |
 | **Homeserver** (`matrix_homeserver`) | Empty | Sets the Matrix server. A full Matrix ID can supply the server when this field is empty. |
 | **Matrix ID or user name** (`matrix_user`) | Empty | Identifies the account for password login. A full Matrix ID also contains the server domain. |
-| **Password (only for logging in)** (`matrix_password`) | Empty | Signs in using the Matrix ID or username. The password is not stored. Leave both password and token empty to keep an existing session. |
+| **Password (only for logging in)** (`matrix_password`) | Empty | Signs in using the Matrix ID or username. The password is not stored. Leave both password and token empty to keep an existing session. Sign in again if you change accounts or homeservers. |
 | **Access token (instead of a password)** (`matrix_token`) | Empty | Signs in with an existing access token, for example with single sign-on. Home Assistant keeps the token in private storage. |
-| **Log out (remove this device from the account)** (`mx_logout`) | Off | Logs out this device, removes the stored session and disables the module. |
+| **Sign out of Matrix in ChatAssistant** (`mx_logout`) | Off | Disables the module. ChatAssistant signs out its own password sessions on the server. It removes imported tokens and older tokens of unknown origin only from local storage. |
 
 ## 17. 🎮 Discord (your own bot) (`discord`)
 
@@ -558,7 +569,7 @@ The **Telefon (ChatAssistant)** app registers with the FRITZ!Box as an IP phone.
 | **FRITZ!Box address (✏️ only)** (`phonebook_host`) | Empty | Address of the FRITZ!Box when configuring it manually via **✏️ …**. |
 | **FRITZ!Box user (✏️ only)** (`phonebook_user`) | Empty | User for the manual FRITZ!Box phone book. In the FRITZ!Box, the user needs permission for settings or for voice messages, faxes, FRITZ!App Fon and the call list. |
 | **FRITZ!Box password (✏️ only)** (`phonebook_password`) | Empty | Password for manual FRITZ!Box access. Empty retains the saved password. |
-| **CardDAV URL (without FRITZ!Box)** (`carddav_url`) | Empty | Sets the URL of a CardDAV address book for contact search, including when no FRITZ!Box phone book is configured. |
+| **CardDAV URL (without FRITZ!Box)** (`carddav_url`) | Empty | Sets the URL of a CardDAV address book for contact search, including when no FRITZ!Box phone book is configured. Use an address with `https://`; with `http://` the user and password cross the network unencrypted. ChatAssistant only sends them to this server (with iCloud also to other iCloud servers). If the address redirects elsewhere, even just from `http://` to `https://`, enter the target address instead. |
 | **CardDAV user / email** (`carddav_user`) | Empty | Username or email address for the CardDAV account. |
 | **CardDAV password / app password** (`carddav_password`) | Empty | Password or app-specific password required by the CardDAV provider. Empty retains the saved password. |
 
@@ -582,7 +593,7 @@ For fixed partner connections, fixed room codes and your own TURN server. You ca
 | **Turn on fixed partner connection** (`remote_enabled`) | Off | Enables a fixed connection to another Home Assistant instance without an invitation code. |
 | **Connection type** (`remote_provider`) | Nabu Casa or detected from your own external URL | Sets how to reach the partner. Available options are Nabu Casa, Cloudflare Tunnel, Tailscale and a custom URL. |
 | **Partner name** (`remote_name`) | `Buddy (remote)` | Names the fixed partner in the station list. |
-| **Partner address** (`remote_url`) | Empty | Address of the reachable partner Home Assistant instance, starting with `http://` or `https://`. |
+| **Partner address** (`remote_url`) | Empty | Address where the partner's Home Assistant can be reached, with `https://`. For a new address, `http://` only works with an IP address from the home network or Tailscale, not with a name. An `http://` address that is already saved keeps working. |
 | **Shared key** (`shared_secret`) | Empty | Authenticates the fixed connection. Both sides enter the same key. |
 
 ### Own addresses

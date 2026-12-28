@@ -86,6 +86,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
    * **Alexa Echo-Ansagen:** Über `alexa_media` werden Ansagetexte (inkl. konfigurierter Platzhalter wie Anrufername) an Amazon-Server gesendet.
 6. **Messenger-Module & Türklingel-Bridges:**
    * Telegram (MTProto / `telegram_bot`), WhatsApp (lokales WAHA-Gateway zu WhatsApp-Servern), Signal (lokaler `signal-cli`-Container zu Signal-Servern), Matrix (konfigurierter Homeserver) und Discord (Discord Gateway/API).
+   * WhatsApp-Profilbilder lädt Home Assistant direkt von den WhatsApp-Servern, sobald ein Chat in der Karte sichtbar wird, und behält sie nur im Arbeitsspeicher. Dein Browser fragt dafür nicht bei WhatsApp an.
 
 7. **Xplora-Uhr:** Die separate Xplora-Integration liefert Uhrendaten und übermittelt Nachrichten, Medien und synchronisierte Änderungen an Xplora.
 8. **Brainstorm-Vorschläge und Wochenrückblick:** Wenn du diese Funktionen einschaltest, erhält der gewählte Assistent Protokolltext und für Vorschläge den relevanten Kontext, etwa Namen und Kategorien. Bei einem Cloud-Assistenten gehen diese Daten an seinen Anbieter. Bestätigte Vorschläge werden an Brainstorm übergeben.
@@ -111,10 +112,11 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 | **Messenger-Verlauf / Sessions** | `.storage/chatassistant.telegram_session`, `.matrix_session`, `.discord_session`, `.signal_history`, `.scheduled` | Signal-Cache max. 500 Nachrichten / 300 Chats | Ausschließlich Home-Assistant-Administratoren |
 | **Wochenrückblick** | `.storage/chatassistant.weekly_review` | Letzter Rückblick mit Zusammenfassung und offenen Punkten | Administratoren |
 | **Optionales Messenger-Archiv** | `.storage/chatassistant_archive.sqlite3` | Ab Werk aus. Speicherdauer einstellbar. Archiv kann geleert werden. | Administratoren |
+| **Archivierte Messenger-Chats** | `.storage/chatassistant.archived_chats` | Bis zu 1.000 je Benutzer mit Chat-ID und Name, keine Nachrichten. Entfernt mit dem Benutzer. | Zugeordneter Home-Assistant-Benutzer |
 | **Messenger-Sternmarkierungen** | `.storage/chatassistant.starred` | Backend-Funktion, bis zu 2.000 Einträge je Benutzer mit Textvorschauen | Zugeordneter Home-Assistant-Benutzer |
 | **Messenger-Entwürfe** | Browser-Speicher je Home-Assistant-Benutzer | Text je Chat. Nach 30 Tagen ausgeblendet und beim nächsten Speichern bereinigt. | Aktueller Browser |
 | **Lautlos-Status** | `.storage/chatassistant.quiet` | Stationen ohne Aktivität > 30 Tage werden vergessen | Haushalt |
-| **Babyphone-Training** | `.storage/chatassistant.babyphone` | Max. 2.000 bewertete Beispiele als Klangmerkmale und persönliche Gewichte, kein Ton. Jederzeit zurücksetzbar. | Wird nicht angezeigt; Zurücksetzen durch Administratoren |
+| **Babyphone-Training** | `.storage/chatassistant.babyphone` | Max. 2.000 bewertete Beispiele je Geräusch (Weinen, Hund) als Klangmerkmale und persönliche Gewichte, kein Ton. Jederzeit zurücksetzbar. | Wird nicht angezeigt; Zurücksetzen durch Administratoren |
 | **Familiengruppen** | `.storage/chatassistant.bridges` | Namen, Mitglieder und Zustimmungen. Einladungen verfallen nach 7 Tagen. | Administratoren |
 | **Türassistent** | `.storage/chatassistant.door`, `.storage/chatassistant.door_flows`, hinterlassene Nachrichten unter `/config/chatassistant/call_media/` | Einstellungen und Gesprächsabläufe bis zur Änderung. Ton der Nachrichten **24 Stunden** abrufbar, danach löscht die nächste Bereinigung die Datei (alle 6 Stunden und beim Start) | Einstellungen für Administratoren; Nachrichten für die gewählten Handys |
 | **QR-Klingel** | `.storage/chatassistant.door_signs`, Tonnachrichten unter `/config/chatassistant/door_messages/` | Schilder bis zum Löschen. Max. 50 Nachrichten, Frist wie beim Anrufbuch. | Schilder und Codes nur Administratoren; Nachrichten Haushaltsbenutzer, Löschung durch Administratoren |

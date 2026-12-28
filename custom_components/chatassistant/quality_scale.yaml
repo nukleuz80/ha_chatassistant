@@ -37,6 +37,8 @@ rules:
   config-flow-test-coverage:
     status: done
     comment: >-
+      Für #728 prüft test_config_flow_coverage.py den Matrix-Kontowechsel
+      und das einmalige Neuladen nach Tokenwechsel bei Matrix und Discord.
       test_setup_checks.py prüft für #661 ungültige Partner- und TURN-Adressen,
       lokale HTTP-Ziele und unveränderte bestehende Partneradressen.
       Für #530 prüft test_live_dashboard_setup.py das Beibehalten der Seite
@@ -193,6 +195,9 @@ rules:
   config-entry-unloading:
     status: done
     comment: >-
+      Für #728 prüft test_messenger_telegram.py den Abbruch beim Warten auf
+      einen neuen Verbindungsversuch. test_live_discord.py prüft, dass bekannte
+      Direktchats nach dem Neuladen wieder erscheinen.
       PhoneManager.async_stop beendet auch SIP-Tunnel im Aufbau und wartet
       auf die Freigabe beider WebSockets (test_phone_connections.py).
       test_phonebook_boundaries.py prüft den Erhalt der Kontakte beim Entladen
@@ -203,7 +208,8 @@ rules:
       gemeinsame Timer für geplante Nachrichten und Wiederholungen abgemeldet wird.
       Für M1 schreibt starred.py ausstehende Markierungen beim Entladen; laut
       test_starred_reload.py bleiben Markieren und Entfernen kurz vor einem
-      Neuladen erhalten.
+      Neuladen erhalten. archived_chats.py macht es für archivierte Chats
+      genauso (test_archived_chats.py).
       dream_post.py schreibt Gläser und Einstellungen beim Entladen;
       test_dream_post.py prüft, dass freigegebene Gläser samt Aufnahme ein
       Neuladen überstehen.
@@ -212,6 +218,8 @@ rules:
       Die Listener für Frigate und Babyphone-Push-Aktionen sind an den
       Eintrag gebunden (__init__.py, test_babyphone.py). Zusätzliche
       Frigate-Listener und Profil-Timer enden mit der Sitzung (babyphone.py).
+      Auch die Wartezeiten der Elterngeräte enden mit der Sitzung und beim
+      Entladen (test_babyphone_listener.py).
       Für #539 prüfen test_outage_and_reload und test_server_reload_and_explicit_stop
       die Wiederaufnahme nach dem Laden, die erneute Rechteprüfung und den
       Abbau der Ausfalltimer auch bei getrennter Server-App.
@@ -307,9 +315,18 @@ rules:
       den bestehenden Eintrag neu. tests/ha/test_s_a4_reauth_telegram.py,
       tests/ha/test_s_a5_reauth_matrix_discord.py und
       tests/ha/test_s_a6_reauth_waha_signal_fritz.py prüfen alle sechs Wege.
+      Für Signal prüft tests/ha/test_signal_linking.py zusätzlich die neue
+      Kopplung aus der Neuanmeldung, das Ende einer Kopplung durch eine
+      gewählte Nummer, die Rückfrage bei mehreren Konten ohne Nummer und dass
+      eine verspätete Kopplung keine gespeicherte Wahl überschreibt.
   test-coverage:
     status: done
     comment: >-
+      Für #728 prüft test_messenger_matrix.py die Servererkennung einschließlich
+      Rückfall auf die geprüfte Eingabe, die Herkunft von Sitzungen und die
+      Abfrage des Verschlüsselungszustands vor dem Senden bei unvollständigem Sync.
+      test_live_matrix.py prüft die Position von Einladungen über den WebSocket.
+      test_messenger_telegram.py prüft Anmeldung, Abmeldung und Startwiederholungen.
       Für #661 prüft test_phonebook_boundaries.py auch die Entfernung der
       letzten Quelle während eines laufenden Speichervorgangs. Die Tests
       in test_phone_connections.py entladen SIP-Tunnel beim Verbinden,
@@ -414,6 +431,9 @@ rules:
       Empfänger, Sensorwechsel, unlesbaren Speicher mit selbständigem
       Neulesen, Neuladen während Lesen und Senden sowie die Stationsbindung.
       Coverage.py erfasst dabei 99 % von babyphone.py und 100 % von nursery.py.
+      Für die Meldung ohne Zuhörer prüft test_babyphone_listener.py Wartezeit,
+      bestätigte Medienverbindung, zwei Elterngeräte, Kontobindung, Rechteentzug,
+      Wiederholung, Neustart, Entladen während des Sendens und die Server-App.
       Die Babyphone-Tests prüfen außerdem Profilauswahl, Zielgrenzen, Vorrang,
       Schwellen und Frigate bei getrennter Kamera sowie Rückmeldungen,
       Speichergrenze, Rechte, Prüfung und Zurücksetzen.
@@ -535,6 +555,9 @@ rules:
   exception-translations:
     status: done
     comment: >-
+      Für #728 prüft test_messenger_discord.py den Hinweis zum Message Content
+      Intent auf Deutsch und Englisch. test_i18n.py prüft die Sprachdateien
+      einschließlich matrix_encryption_pending.
       test_child_messenger.py prüft den WebSocket-Code rate_limited und
       die deutsche und englische Rückmeldung zu child_send_limit.
       search_user_required und search_index_failed sind in strings.json
@@ -591,7 +614,10 @@ rules:
       detach). test_link_preview.py prüft die Bindung an validierte IPs,
       Weiterleitungen und Sitzungsfreigabe. Die Abhängigkeiten nutzen kein
       HTTP: Telethon spricht MTProto über eigene TCP-Verbindungen, Segno
-      arbeitet lokal.
+      arbeitet lokal. whatsapp_avatars.py lädt Profilbilder in der HA-Sitzung,
+      nur von den Bildservern von WhatsApp und ohne Weiterleitungen; Abmelden,
+      Kontowechsel und Entladen entwerten laufende Abrufe
+      (test_whatsapp_avatars.py).
   strict-typing:
     status: done
     comment: >-

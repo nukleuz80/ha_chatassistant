@@ -28,11 +28,14 @@
     "babyphone_no": "Fehlalarm",
     "babyphone_down": "Babyphone ausgefallen. Bitte sofort nachsehen.",
     "babyphone_up": "Das Babyphone ist wieder verbunden.",
+    "babyphone_stopped": "Das Babyphone wurde beendet. Die Ausfallwarnung ist damit erledigt.",
+    "babyphone_unheard": "{device} hört beim Babyphone „{source}“ nicht mehr mit. Alarme kommen weiter als Push. Tippe hier, um wieder zuzuhören.",
+    "babyphone_unheard_paused": "{device} hört beim Babyphone „{source}“ nicht mehr mit. Die Geräuscherkennung ist pausiert, deshalb kommen gerade auch keine Alarme. Tippe hier, um wieder zuzuhören.",
     "babyphone_unplugged": "Babyphone läuft auf Akku ({level} %). Bitte ans Ladegerät anschließen.",
     "babyphone_low": "Akku des Babyphones unter 20 % ({level} %). Bitte das Ladegerät prüfen.",
-    "babyphone_hot": "Im Kinderzimmer ist es zu warm ({value}).",
-    "babyphone_cold": "Im Kinderzimmer ist es zu kalt ({value}).",
-    "babyphone_dry": "Die Luft im Kinderzimmer ist zu trocken ({value}).",
+    "babyphone_hot": "Im Raum ist es zu warm ({value}).",
+    "babyphone_cold": "Im Raum ist es zu kalt ({value}).",
+    "babyphone_dry": "Die Luft im Raum ist zu trocken ({value}).",
     "babyphone_level": "Babyphone meldet ein Geräusch (Lautstärke)",
     "babyphone_yamnet": "Babyphone meldet Weinen (YAMNet)",
     "babyphone_frigate": "Babyphone meldet einen Audioalarm (Frigate)",
@@ -303,7 +306,8 @@
     "note_from_chat": "Aus dem Chat mit {name}",
     "note_message": "Nachricht",
     "note_from_call": "Aus dem Gespräch: „{quote}“",
-    "scheduled_failed": "Die geplante Nachricht an **{name}** ({module}) konnte nicht gesendet werden: {error}",
+    "scheduled_unclear": "Unklar, ob eine geplante {module}-Nachricht angekommen ist. Bitte erst im Chat nachsehen, bevor du sie aus den geplanten Nachrichten noch einmal sendest.",
+    "scheduled_failed": "Eine geplante {module}-Nachricht konnte nicht gesendet werden. Den Grund zeigen die geplanten Nachrichten im Chat.",
     "dashboard_overview": "Übersicht",
     "automation_note": "Von ChatAssistant vorbereitet. Bedingungen und Aktionen im Home-Assistant-Automation-Editor ergänzen.",
     "log_voice": "🎤 Sprachnachricht",
@@ -491,10 +495,11 @@
       },
       "reauth_signal": {
         "title": "Signal neu anmelden",
-        "description": "Die hinterlegte Signal-Nummer gibt es in der Signal-App nicht mehr, oder die App hat mehrere Konten. Wähle das Konto für ChatAssistant aus. ChatAssistant wechselt nie von selbst auf ein anderes. Prüfe sonst die Adresse oder verknüpfe das Gerät per QR-Code in der ChatAssistant-Karte.",
+        "description": "Das hinterlegte Signal-Konto gibt es in der Signal-App nicht mehr, oder die App hat mehrere Konten. Prüfe die Adresse und wähle das Konto für ChatAssistant aus. ChatAssistant wechselt nie von selbst auf ein anderes. Oder wähle „Erneut mit Handy koppeln“: Die ChatAssistant-Karte zeigt dann einen neuen QR-Code, und das Konto, das das Handy koppelt, wird verwendet.",
         "data": {
           "signal_url": "Adresse der Signal-App",
-          "signal_number": "Telefonnummer (+49…)"
+          "signal_number": "Telefonnummer (+49…)",
+          "signal_relink": "Erneut mit Handy koppeln (neuer QR-Code in der Karte)"
         }
       },
       "reauth_phone": {
@@ -529,6 +534,7 @@
       "matrix_no_server": "Homeserver-URL oder vollständige Matrix-ID wie @name:server eingeben.",
       "matrix_missing_login": "Passwort oder Zugriffstoken eingeben.",
       "matrix_invalid_login": "Matrix-Benutzername, Passwort oder Token wurde abgelehnt.",
+      "matrix_discovery_failed": "Der Matrix-Homeserver ließ sich nicht bestätigen. Prüfe die Serveradresse und die Einstellungen für die automatische Erkennung.",
       "matrix_cannot_connect": "Matrix-Homeserver nicht erreichbar.",
       "discord_missing_token": "Bitte das Bot-Token eingeben.",
       "discord_invalid_token": "Discord hat das Bot-Token abgelehnt.",
@@ -538,7 +544,7 @@
       "waha_cannot_connect": "WAHA nicht erreichbar – läuft die App und stimmt die Adresse?",
       "signal_wrong_mode": "Die Signal-App muss im Modus json-rpc laufen.",
       "signal_cannot_connect": "Signal-App nicht erreichbar – läuft sie und stimmt die Adresse?",
-      "signal_choose_account": "Die Signal-App hat mehrere Konten. Wähle das Konto für ChatAssistant aus.",
+      "signal_choose_account": "Die Signal-App hat mehrere Konten oder nur eines ohne Telefonnummer. Wähle das Konto für ChatAssistant aus.",
       "signal_not_registered": "Diese Nummer ist in der Signal-App nicht registriert.",
       "phone_secret_short": "Das Secret muss mindestens 16 Zeichen lang sein.",
       "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht.",
@@ -1115,7 +1121,7 @@
               "tg_logout": "Abmelden und Sitzung löschen"
             },
             "data_description": {
-              "tg_logout": "Entfernt die Anmeldung von diesem Home Assistant und schaltet das Modul aus. In Telegram unter Einstellungen → Geräte siehst du die Sitzung als „Home Assistant“."
+              "tg_logout": "Beendet diese Sitzung bei Telegram, löscht sie lokal und schaltet das Modul aus."
             }
           }
         }
@@ -1148,7 +1154,7 @@
           "back": "↩ Zurück"
         },
         "data_description": {
-          "waha_url": "Lokale App: http://local-waha:3000",
+          "waha_url": "Vorschlag: {app_url}. Maßgeblich ist der Hostname auf der Infoseite der WAHA-App (bei einer lokalen App local-waha; aus einem Repository installiert beginnt er mit dessen Kennung).",
           "waha_subscribe_presence": "Ab Werk aus. WAHA fragt die Präsenz der zuletzt angezeigten Chats bei WhatsApp an. Dabei kann dein Konto als online angezeigt werden."
         }
       },
@@ -1163,7 +1169,7 @@
           "back": "↩ Zurück"
         },
         "data_description": {
-          "signal_url": "Lokale App: http://local-signal:8080",
+          "signal_url": "Vorschlag: {app_url}. Maßgeblich ist der Hostname auf der Infoseite der Signal-App (bei einer lokalen App local-signal; aus einem Repository installiert beginnt er mit dessen Kennung).",
           "signal_number": "Für die Registrierung nötig; beim Koppeln leer lassen. Hat die App nur ein Konto, trägt ChatAssistant es hier ein."
         }
       },
@@ -1188,6 +1194,18 @@
           "pin": "Schützt die Nummer davor, dass jemand anderes sie neu registriert. Gut aufbewahren."
         }
       },
+      "signal_finish": {
+        "title": "Signal: Name und PIN",
+        "description": "**{number}** ist registriert. Etwas ließ sich nicht setzen – erneut versuchen oder das Feld leer lassen, um es zu überspringen.",
+        "data": {
+          "profile_name": "Profilname (für deine Kontakte sichtbar)",
+          "pin": "Signal-PIN (optional, 4–20 Zeichen)",
+          "back": "↩ Zurück"
+        },
+        "data_description": {
+          "pin": "Schützt die Nummer davor, dass andere sie neu registrieren. Ohne PIN kann jeder die Nummer übernehmen, der eine SMS für sie empfängt."
+        }
+      },
       "matrix": {
         "title": "Matrix-Modul",
         "description": "Dein Matrix-Konto (matrix.org oder eigener Homeserver). Räume von Bridges (Discord, Slack, IRC …) erscheinen als normale Chats.\n\nAnmeldung mit Benutzername und Passwort oder mit einem Zugangstoken (Element: Einstellungen → Hilfe & Info → Zugriffstoken), falls dein Server nur Single Sign-on erlaubt. Das Token liegt im privaten Speicher von Home Assistant, das Passwort wird nicht gespeichert.\n\n🔒 Ende-zu-Ende-verschlüsselte Räume können hier nicht gelesen oder beschrieben werden; sie sind mit einem Schloss markiert.",
@@ -1197,12 +1215,13 @@
           "matrix_user": "Matrix-ID oder Benutzername",
           "matrix_password": "Passwort (nur zum Anmelden)",
           "matrix_token": "Zugangstoken (statt Passwort)",
-          "mx_logout": "Abmelden (dieses Gerät aus dem Konto entfernen)",
+          "mx_logout": "Matrix in ChatAssistant abmelden",
           "back": "↩ Zurück"
         },
         "data_description": {
           "matrix_homeserver": "z. B. matrix.org – kann leer bleiben, wenn du eine volle Matrix-ID wie @name:matrix.org einträgst",
-          "matrix_password": "Leer lassen, um die bestehende Anmeldung zu behalten."
+          "matrix_password": "Bei gleichem Konto und Homeserver leer lassen, um die Anmeldung zu behalten.",
+          "mx_logout": "Nur Sitzungen, die ChatAssistant per Passwort erstellt hat, werden auch beim Server abgemeldet. Importierte und ältere Tokens werden nur lokal gelöscht."
         }
       },
       "announce": {
@@ -1539,18 +1558,28 @@
       "signal_cannot_connect": "Signal-App nicht erreichbar – läuft sie, stimmt die Adresse?",
       "signal_wrong_mode": "Das Signal-Gateway muss im json-rpc-Modus laufen.",
       "signal_number_required": "Für die Registrierung wird eine Telefonnummer benötigt.",
-      "signal_choose_account": "Die Signal-App hat mehrere Konten. Wähle das Konto für ChatAssistant aus.",
+      "signal_choose_account": "Die Signal-App hat mehrere Konten oder nur eines ohne Telefonnummer. Wähle das Konto für ChatAssistant aus.",
       "signal_not_registered": "Diese Nummer ist in der Signal-App nicht registriert – „Neue Nummer registrieren“ oder „Mit Handy koppeln“ wählen.",
       "signal_captcha": "Captcha fehlt oder ist abgelaufen – bitte neu lösen und den signalcaptcha://-Link einfügen.",
       "signal_rate_limit": "Zu viele Versuche – Signal sperrt kurz. Bitte später erneut.",
       "signal_invalid_code": "Der Code ist falsch oder abgelaufen.",
       "signal_pin_required": "Die Nummer ist mit einer Signal-PIN geschützt – bitte eingeben.",
+      "signal_pin_wrong": "Die Signal-PIN ist falsch. Signal erlaubt nur wenige Versuche, dann ist die Nummer für Tage gesperrt.",
+      "signal_pin_reset": "Die Nummer ist mit einer Signal-PIN gesperrt, aber Signal hat die PIN-Sicherung nicht mehr. Neu registrieren geht erst, wenn die Sperre abgelaufen ist.",
+      "signal_sms_unavailable": "Signal kann an diese Nummer keine SMS schicken. Eine Minute warten, dann „Neue Nummer registrieren (Code per Anruf)“ wählen.",
+      "signal_voice_needs_sms": "Ein Anruf geht erst, nachdem eine SMS angefordert wurde. Erst die SMS anfordern, eine Minute warten, dann den Anruf wählen.",
+      "signal_profile_failed": "Der Profilname ließ sich nicht setzen. Erneut versuchen oder das Feld leer lassen.",
+      "signal_pin_not_set": "Die Signal-PIN ließ sich nicht setzen, die Nummer ist also noch nicht geschützt. Erneut versuchen oder das Feld leer lassen.",
+      "signal_pin_unclear": "Home Assistant hat keine Antwort erhalten, ob die Signal-PIN gesetzt wurde – sie schützt die Nummer vielleicht schon. Dieselbe PIN erneut setzen oder das Feld leer lassen und es in einer Signal-App prüfen.",
       "signal_pin_length": "Die PIN braucht 4 bis 20 Zeichen.",
       "signal_failed": "Signal hat die Anfrage abgelehnt – Details im Log.",
       "matrix_no_server": "Homeserver oder volle Matrix-ID (@name:server) eintragen.",
       "matrix_missing_login": "Benutzername und Passwort oder ein Zugangstoken eintragen.",
       "matrix_invalid_login": "Der Server hat die Anmeldung abgelehnt.",
+      "matrix_discovery_failed": "Der Matrix-Homeserver ließ sich nicht bestätigen. Prüfe die Serveradresse und die Einstellungen für die automatische Erkennung.",
       "matrix_cannot_connect": "Der Matrix-Server ist nicht erreichbar.",
+      "telegram_logout_failed": "Telegram konnte die Abmeldung nicht bestätigen. Die Sitzung bleibt gespeichert. Versuche es erneut oder beende sie in Telegram unter Einstellungen → Geräte.",
+      "matrix_identity_changed": "Melde dich mit Passwort oder Zugangstoken neu an, um das Matrix-Konto oder den Homeserver zu wechseln.",
       "discord_missing_token": "Bitte das Bot-Token eingeben.",
       "discord_invalid_token": "Discord hat das Token abgelehnt (ist es ein Bot-Token?).",
       "discord_cannot_connect": "Discord ist nicht erreichbar.",
@@ -1695,6 +1724,13 @@
     }
   },
   "selector": {
+    "babyphone_learned": {
+      "options": {
+        "all": "Alles",
+        "baby": "Weinen",
+        "dog": "Hund"
+      }
+    },
     "door_reply": {
       "options": {
         "coming": "Komme gleich",
@@ -2056,6 +2092,12 @@
     "messenger_module_unavailable": {
       "message": "Dieses Messenger-Modul ist nicht aktiviert."
     },
+    "messenger_pairing_restart_failed": {
+      "message": "Das Gateway konnte keine neue Kopplung starten. Bitte das WhatsApp-Gateway prüfen und es erneut versuchen."
+    },
+    "messenger_pairing_not_expired": {
+      "message": "Für diesen Messenger gibt es keinen abgelaufenen QR-Code zu erneuern."
+    },
     "messenger_group_unsupported": {
       "message": "Gruppenverwaltung wird für diesen Chat oder Messenger nicht unterstützt."
     },
@@ -2122,6 +2164,12 @@
     "messenger_sticker_format": {
       "message": "Wähle einen WebP- oder TGS-Sticker, den dieser Messenger unterstützt."
     },
+    "matrix_encryption_pending": {
+      "message": "Matrix hat die Verschlüsselung des Raums noch nicht bestätigt. Versuche es gleich noch einmal."
+    },
+    "discord_message_content": {
+      "message": "Öffne im Discord Developer Portal deine Anwendung und aktiviere unter Bot → Privileged Gateway Intents den Schalter Message Content Intent. Speichere die Änderungen und lade ChatAssistant in Home Assistant neu"
+    },
     "messenger_upload_too_large": {
       "message": "Die Datei überschreitet das Upload-Limit des Servers."
     },
@@ -2136,6 +2184,12 @@
     },
     "messenger_poll_vote_not_allowed": {
       "message": "Dieses Messenger-Konto darf bei Umfragen nicht abstimmen."
+    },
+    "messenger_send_unconfirmed": {
+      "message": "Der Messenger hat das Senden nicht bestätigt. Die Nachricht kann trotzdem angekommen sein: bitte erst im Chat nachsehen, bevor du sie noch einmal sendest."
+    },
+    "messenger_send_not_delivered": {
+      "message": "Der Messenger konnte die Nachricht an diesen Empfänger nicht zustellen."
     },
     "storage_not_ready": {
       "message": "Der lokale ChatAssistant-Speicher konnte noch nicht geladen werden."
@@ -2311,12 +2365,18 @@
       }
     },
     "babyphone_retrain": {
-      "name": "Weinerkennung nachtrainieren",
-      "description": "Trainiert und prüft das Modell mit lokalen Rückmeldungen. Nur für Administratoren."
+      "name": "Geräuscherkennung nachtrainieren",
+      "description": "Trainiert und prüft die Erkennung von Weinen und Hunden mit lokalen Bewertungen. Nur für Administratoren."
     },
     "babyphone_reset": {
       "name": "Gelerntes zurücksetzen",
-      "description": "Löscht alle Babyphone-Beispiele und persönlichen Gewichte. Nur für Administratoren."
+      "description": "Löscht Babyphone-Beispiele und persönliche Gewichte. Nur für Administratoren.",
+      "fields": {
+        "sound": {
+          "name": "Geräusch",
+          "description": "Nur das Gelernte zu diesem Geräusch vergessen."
+        }
+      }
     },
     "babyphone": {
       "name": "Babyphone (experimentell)",
@@ -2361,6 +2421,10 @@
         "dark": {
           "name": "Dunkler Bildschirm",
           "description": "Status und Stopptaste bleiben auf schwarzem Grund sichtbar."
+        },
+        "listener_warning": {
+          "name": "Warnen, wenn niemand mehr zuhört",
+          "description": "Reißt die Live-Ansicht am letzten Elterngerät ab, meldet Home Assistant das nach etwa einer Minute auf dem Handy, das dort für den Alarm gewählt ist, sonst am Sender."
         },
         "phones": {
           "name": "Push-Dienste (mobile_app_… ohne notify.)",

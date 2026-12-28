@@ -300,3 +300,37 @@ async def test_deadlines_paused_while_unloaded(
     await hass.async_block_till_done()
     assert mgr.get_station("st_a") is None
     assert not mgr._disconnect_timers
+
+
+async def test_register_tells_whether_the_call_still_exists(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """A card that was offline learns that the caller hung up meanwhile."""
+    await _setup(hass)
+    caller = await _card(hass_ws_client, "st_a", "Handy")
+    callee = await _card(hass_ws_client, "st_b", "Kueche")
+    register = {"station_id": "st_b", "name": "Kueche", "resume": True}
+
+    async def ring() -> None:
+        res = await caller.cmd(
+            "chatassistant/call_offer",
+            caller_id="st_a",
+            target_id="st_b",
+            call_mode="audio",
+            sdp={"type": "offer", "sdp": "v=0"},
+        )
+        assert res["success"], res
+
+    await ring()
+    await callee.ws.close()
+    await hass.async_block_till_done()
+    callee = Card(await hass_ws_client(hass), "st_b")
+    res = await callee.cmd("chatassistant/register", **register)
+    assert res["result"]["in_call"] is True
+
+    await callee.ws.close()
+    await hass.async_block_till_done()
+    await caller.cmd("chatassistant/call_end", sender_id="st_a", target_id="st_b")
+    callee = Card(await hass_ws_client(hass), "st_b")
+    res = await callee.cmd("chatassistant/register", **register)
+    assert res["result"]["in_call"] is False

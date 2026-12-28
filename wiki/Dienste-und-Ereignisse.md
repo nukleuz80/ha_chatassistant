@@ -55,6 +55,7 @@ data:
 | `priority` | Nein | `[]` | Vorrang bei gleichzeitigen Treffern, z. B. `[baby, cat]` |
 | `targets` | Nein | `[]` | Verbundene lokale Stationen für Bild, Ton und Klingeln |
 | `dark` | Nein | `false` | Anzeige bis auf Status und Bedienelemente abdunkeln |
+| `listener_warning` | Nein | `true` | Melden, wenn die Live-Ansicht am letzten Elterngerät abreißt |
 | `sensitivity` | Nein | 60 | 1–100, Empfindlichkeit des Lautstärkealarms bei Ausfall von YAMNet |
 | `cry_prefilter` | Nein | `auto` | 1–100, höhere Werte lassen leisere Geräusche zu YAMNet durch |
 | `cry_sensitivity` | Nein | `medium` | Weinerkennung mit `low` (0,30), `medium` (0,20) oder `high` (0,15) |
@@ -132,20 +133,22 @@ actions:
 
 ### `chatassistant.babyphone_retrain`
 
-Nur für Administratoren, ohne Felder. Home Assistant trainiert die gemeinsame Weinerkennung lokal nach jeweils 40 neuen Fenstern oder auf Abruf. Mindestens zwei Rückmeldungen sind nötig. Die neueste und jede fünfte frühere Rückmeldung dienen der Prüfung. Ausgangspunkt und Anker sind die ausgelieferten Gewichte. Bei höherem Prüfverlust bleiben die bisherigen Gewichte aktiv. Die Babyphone-Ansicht an der Kamera zeigt die Ablehnung an.
+Nur für Administratoren, ohne Felder. Home Assistant trainiert Weinen und Hund getrennt und lokal, nach jeweils 40 neuen Fenstern oder auf Abruf. Für den Hund sind drei bestätigte Alarme und drei Fehlalarme nötig, gelernt wird eine kleine Korrektur zu den Hundeklassen von YAMNet. Für Weinen gilt: Mindestens zwei Rückmeldungen sind nötig. Die neueste und jede fünfte frühere Rückmeldung dienen der Prüfung. Ausgangspunkt und Anker sind die ausgelieferten Gewichte. Bei höherem Prüfverlust bleiben die bisherigen Gewichte aktiv. Die Babyphone-Ansicht an der Kamera zeigt die Ablehnung an.
 
 ```yaml
 action: chatassistant.babyphone_retrain
 ```
 
-Die erste Bewertung eines YAMNet-Alarms zählt. Sie gilt nur bis zum nächsten Alarm oder Sitzungsende. Die Kamera sendet ausschließlich bewertete Merkmalsvektoren (1.024 Zahlen pro Fenster) über den angemeldeten WebSocket. Home Assistant speichert sie lokal in `.storage` und entfernt die ältesten ab 2.000 Beispielen. Kein Ton wird gespeichert. Die Merkmale gehen weder an eine KI noch an Dritte. Die Diagnose enthält nur die Anzahl je Bewertung, den letzten Trainingszeitpunkt und das Prüfergebnis (`accepted`, `rejected` oder `insufficient`). Fehlt NumPy, meldet die Diagnose `unavailable`. Die Erkennung läuft mit den bisherigen Gewichten weiter.
+Die erste Bewertung eines YAMNet-Alarms zählt. Offene Alarme bleiben bis zum nächsten Start desselben Geräts bewertbar. Die Kamera sendet zu jedem Alarm Merkmalsvektoren (1.024 Zahlen pro Fenster) über den angemeldeten WebSocket. Home Assistant hält sie im Arbeitsspeicher, speichert nur bewertete lokal in `.storage` und entfernt die ältesten ab 2.000 Beispielen je Geräusch. Kein Ton wird gespeichert. Die Merkmale gehen weder an eine KI noch an Dritte. Die Diagnose enthält nur die Anzahl je Bewertung, den letzten Trainingszeitpunkt und das Prüfergebnis (`accepted`, `rejected` oder `insufficient`). Fehlt NumPy, meldet die Diagnose `unavailable`. Die Erkennung läuft mit den bisherigen Gewichten weiter.
 
 ### `chatassistant.babyphone_reset`
 
-Nur für Administratoren, ohne Felder. Löscht für alle Räume Beispiele, Prüfergebnis und persönliche Gewichte. Die Kameras verwenden wieder die mitgelieferten Gewichte. Dieselbe Aktion gibt es im Babyphone-Menü unter **Gelerntes zurücksetzen**.
+Nur für Administratoren. Löscht für alle Räume Beispiele, Prüfergebnis und persönliche Gewichte. Mit `sound: baby` oder `sound: dog` betrifft das nur Weinen oder nur den Hund, ohne Angabe beides. Die Kameras verwenden wieder die mitgelieferten Gewichte. Dieselbe Aktion gibt es in den Feineinstellungen des Babyphones.
 
 ```yaml
 action: chatassistant.babyphone_reset
+data:
+  sound: dog
 ```
 
 ---

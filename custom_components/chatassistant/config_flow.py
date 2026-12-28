@@ -37,6 +37,7 @@ from homeassistant.helpers.selector import (
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util.network import is_host_valid, is_local
 
+from .app_address import APP_WAHA, async_app_url
 from .const import (
     CHILD_SEND_LIMITS,
     CONF_AI_SUMMARY_ENABLED,
@@ -77,6 +78,7 @@ from .const import (
     CONF_SHARED_SECRET,
     CONF_SIDEBAR_PANEL,
     CONF_SIGNAL_ENABLED,
+    CONF_SIGNAL_LINK_KNOWN,
     CONF_SIGNAL_NOTIFY_SERVICE,
     CONF_SIGNAL_NUMBER,
     CONF_SIGNAL_RECIPIENT,
@@ -101,7 +103,6 @@ from .const import (
     DEFAULT_PHONE_AMI_PORT,
     DEFAULT_PHONE_HOST,
     DEFAULT_PHONE_WS_PORT,
-    DEFAULT_WAHA_URL,
     DOMAIN,
     REMOTE_PROVIDER_CLOUDFLARE,
     REMOTE_PROVIDER_CUSTOM,
@@ -121,6 +122,7 @@ from .messenger.discord import (
 )
 from .messenger.matrix import (
     MatrixApiError,
+    MatrixDiscoveryError,
     async_load_session as async_load_matrix_session,
     async_login as async_matrix_login,
     async_remove_session as async_remove_matrix_session,
@@ -360,9 +362,10 @@ class ChatAssistantConfigFlow(
         errors: dict[str, str] = {}
         entry = self._get_reauth_entry()
         current = {**entry.data, **entry.options}
+        app_url = await async_app_url(self.hass, APP_WAHA, current.get(CONF_WAHA_URL))
         if user_input is not None:
             url = (
-                str(user_input.get(CONF_WAHA_URL) or DEFAULT_WAHA_URL)
+                str(user_input.get(CONF_WAHA_URL) or app_url)
                 .strip()
                 .rstrip("/")
             )
@@ -392,7 +395,7 @@ class ChatAssistantConfigFlow(
             {
                 vol.Required(
                     CONF_WAHA_URL,
-                    default=str(current.get(CONF_WAHA_URL, DEFAULT_WAHA_URL)),
+                    default=app_url,
                 ): str,
                 vol.Optional(
                     CONF_WAHA_API_KEY,
@@ -434,6 +437,18 @@ class ChatAssistantConfigFlow(
                         else "signal_cannot_connect"
                     )
                 else:
+                    if user_input.get("signal_relink"):
+                        # The card shows a new QR code; the account the phone
+                        # links is stored once it appears in the gateway.
+                        return self._reauth_done(
+                            entry,
+                            {
+                                **entry.options,
+                                CONF_SIGNAL_URL: url,
+                                CONF_SIGNAL_NUMBER: "",
+                                CONF_SIGNAL_LINK_KNOWN: sorted(accounts),
+                            },
+                        )
                     if not number and len(accounts) > 1:
                         errors[CONF_SIGNAL_NUMBER] = "signal_choose_account"
                     elif number not in accounts:
@@ -445,6 +460,7 @@ class ChatAssistantConfigFlow(
                                 **entry.options,
                                 CONF_SIGNAL_URL: url,
                                 CONF_SIGNAL_NUMBER: number,
+                                CONF_SIGNAL_LINK_KNOWN: None,
                             },
                         )
 
@@ -453,10 +469,11 @@ class ChatAssistantConfigFlow(
                 vol.Required(
                     CONF_SIGNAL_URL, default=str(current.get(CONF_SIGNAL_URL, ""))
                 ): str,
-                vol.Required(
+                vol.Optional(
                     CONF_SIGNAL_NUMBER,
                     default=str(current.get(CONF_SIGNAL_NUMBER, "")),
                 ): signal_number_field(accounts),
+                vol.Optional("signal_relink", default=False): bool,
             }
         )
         return self.async_show_form(
@@ -535,6 +552,8 @@ class ChatAssistantConfigFlow(
                     new_session = await async_matrix_login(
                         self.hass, homeserver, user, password, token
                     )
+                except MatrixDiscoveryError:
+                    errors["base"] = "matrix_discovery_failed"
                 except MatrixApiError as err:
                     errors["base"] = (
                         "matrix_invalid_login"

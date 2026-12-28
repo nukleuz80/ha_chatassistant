@@ -27,6 +27,10 @@ ChatAssistant brings five messenger clients as **dedicated tabs** inside the car
 4. Enter the **login code** sent to your Telegram app (and your 2FA cloud password if enabled).
 5. The **Telegram** tab appears in the card. Your session is stored in `.storage/chatassistant.telegram_session` and shows up in Telegram under *Settings → Devices* as *Home Assistant*.
 
+If Telegram is unreachable when Home Assistant starts, ChatAssistant retries automatically. The delay grows from five seconds to a maximum of five minutes. Home Assistant asks you to sign in again if the session has expired.
+
+**Advanced → Log out and delete the session** ends the session on Telegram and removes it from Home Assistant. If Telegram cannot confirm sign-out, the session stays saved so you can retry. You can also end it in Telegram under **Settings → Devices**. Switching off the module alone keeps the session.
+
 ---
 
 Telegram photos sent together appear as an album in the chat.
@@ -43,7 +47,7 @@ Telegram photos sent together appear as an album in the chat.
 
 1. Add the Home Assistant App repository `https://github.com/nukleuz80/ha_chatassistant` ([open directly](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant)) and install **WAHA WhatsApp (ChatAssistant)**.
 2. Set a random `api_key` (at least 16 characters) in the add-on options and start it. Port 3000 stays closed.
-3. Under **ChatAssistant → Configure → 💬 Messengers → 🟢 WhatsApp**, enable the module and enter `http://local-waha:3000` and the same API key.
+3. Under **ChatAssistant → Configure → 💬 Messengers → 🟢 WhatsApp**, enable the module, check the proposed address and enter the same API key. The hostname on the app's info page counts: `http://local-waha:3000` for a local app; installed from a repository, it starts with the repository ID, for example `http://1a2b3c4d-waha:3000`. On HA OS, ChatAssistant proposes the installed app itself.
 4. A **QR code** appears in the **WhatsApp** tab — scan it from *WhatsApp → Settings → Linked devices → Link a device*.
 
 ### WAHA Engines (Recommendation)
@@ -57,8 +61,8 @@ The `addon/waha` app defaults to the **GOWS** engine (`WHATSAPP_DEFAULT_ENGINE=G
 The Signal app uses the open-source `signal-cli` client.
 
 1. From the same App repository (`https://github.com/nukleuz80/ha_chatassistant`), install **Signal (ChatAssistant)** and start it (no options needed; port 8080 stays closed).
-2. Under **ChatAssistant → Configure → 💬 Messengers → 💬 Signal**, enable the module, enter `http://local-signal:8080`, and choose an action:
-   * **Register new number (SMS or voice call):** Enter the phone number with country code, solve the captcha at [signalcaptchas.org](https://signalcaptchas.org/registration/generate.html), copy/paste the `signalcaptcha://…` link from *Open Signal*, enter the verification code, and set a profile name and recommended **Signal PIN** (4–20 characters).
+2. Under **ChatAssistant → Configure → 💬 Messengers → 💬 Signal**, enable the module, check the address (`http://local-signal:8080` for a local app, for example `http://1a2b3c4d-signal:8080` from a repository; on HA OS the installed app is proposed), and choose an action:
+   * **Register new number (SMS or voice call):** Enter the phone number with country code, solve the captcha at [signalcaptchas.org](https://signalcaptchas.org/registration/generate.html), copy/paste the `signalcaptcha://…` link from *Open Signal*, enter the verification code, and set a profile name and recommended **Signal PIN** (4–20 characters). If the name or PIN cannot be set, a separate step asks for it again. An empty field skips it.
    * **Link to phone:** The **Signal** tab displays a QR code — scan it via *Signal → Settings → Linked devices → ➕*.
 3. Use **✏️** in the chat list to start a conversation with any phone number on Signal.
 
@@ -85,8 +89,10 @@ Matrix has been tested with unencrypted rooms.
 3. Enter your **password** (not stored) or — for SSO servers — an **access token** (Element: *Settings → Help & About → Access token*). The token is saved in `.storage/chatassistant.matrix_session`.
 4. Room invitations appear at the top of the chat list (opening one accepts it). Use **✏️** to start a new direct chat.
 
+Sign in again when changing accounts or homeservers. When you sign out or replace a session, ChatAssistant only removes imported tokens and older tokens of unknown origin locally. A password login creates a separate session that ChatAssistant signs out on the server.
+
 > [!NOTE]
-> **Encrypted rooms (E2EE):** Read end-to-end encrypted rooms in your Matrix client. The chat list shows the room picture or the other person’s avatar in a direct chat. Use **New group** to create an unencrypted group room. Encrypted rooms show a lock icon, display "Encrypted message", and block sending. Because Element encrypts new direct chats by default, start direct chats from ChatAssistant. Unencrypted bridge rooms (Discord, Slack, IRC, …) work like normal chats.
+> **Encrypted rooms (E2EE)** show a lock. Read and send messages there with your Matrix client. The homeserver can enable encryption for new direct chats and groups. After joining or creating a room, you can send only once Matrix has confirmed that the room is unencrypted. This also applies to bridged rooms.
 
 ---
 
@@ -95,18 +101,19 @@ Matrix has been tested with unencrypted rooms.
 Discord runs through a **bot of your own** (Discord forbids automating user accounts).
 
 1. In the [Discord Developer Portal](https://discord.com/developers/applications), create an **Application** → **Bot** → **Reset Token** and copy the token.
-2. Under **Bot → Privileged Gateway Intents**, enable **Message Content Intent** (otherwise messages arrive without text).
+2. Under **Bot → Privileged Gateway Intents**, turn on **Message Content Intent** and save changes. Without this permission Discord rejects the connection.
 3. Under **OAuth2 → URL Generator**, select scope `bot` and permissions *View Channels*, *Send Messages*, *Read Message History*, *Attach Files*, *Add Reactions*. Invite the bot to your server using the generated URL.
 4. Under **ChatAssistant → Configure → 💬 Messengers → 🎮 Discord**, enable the module and paste the bot token (stored in `.storage/chatassistant.discord_session`).
 
-* Channels appear as `#channel · Server`. Use **✏️** to open a DM by Discord **user ID** (Discord *Developer Mode* → right-click user → *Copy ID*).
+* Channels appear as `#channel · Server`. Use **✏️** to open a DM by Discord **user ID** (Discord *Developer Mode* → right-click user → *Copy ID*). ChatAssistant stores the channel ID, user ID, display name and latest message ID of known DMs locally for each bot so they reappear after a restart.
 * Messages over **2000 characters** are split automatically; files up to **10 MB** can be sent. `@everyone` and role pings are blocked. Discord does not track read state for bots; search scans the latest 1,000 messages. The bot sends voice recordings as audio attachments.
 
 ---
 
 ## Chat Features Across All Messengers
 
-* **📎 Attachments:** Pick photos, videos, or files up to **15 MB** (Discord **10 MB**), or paste images with **Ctrl+V** (input text becomes the caption). Executable file types are offered as downloads only.
+* **➕ Attachments:** Tap the plus next to the message field. It offers everything the service supports, such as photos, file, location, contact and poll. On a phone, the camera button opens the camera directly. On narrow screens, **Send later** and **Translate** are in the plus menu too, once you have typed some text.
+* **📎 Files:** Pick photos, videos, or files up to **15 MB** (Discord **10 MB**), or paste images with **Ctrl+V** (input text becomes the caption). Executable file types are offered as downloads only.
 * **🎤 Voice messages:** When the input field is empty, the send button turns into a microphone. Tap to record, **➤** to send, or **🗑️** to discard (max **5 minutes**, requires HTTPS or the Companion app). `ffmpeg` converts audio to Opus (Telegram/WhatsApp) or AAC (Signal). Choose **⋯ → Show transcript** to display the text in the bubble. Automatic transcription of incoming messages remains optional.
 * **Message menu** – Tap **⋯** next to a message, long-press the bubble or right-click. Depending on the message, you can reply, read aloud, forward, select multiple messages or delete. Press **Shift+F10** to open the menu, use the arrow keys to navigate and press **Esc** to close it. Double-click to reply directly.
 * **⋯ → Copy** copies the entire message, including line breaks. For voice messages, it copies the transcript if available, even when collapsed. For media, it copies the caption or link. **Copied** briefly confirms success.
@@ -115,6 +122,7 @@ Discord runs through a **bot of your own** (Discord forbids automating user acco
   * Survives restarts (`.storage/chatassistant.scheduled`).
   * If Home Assistant was offline at the scheduled time, it sends the message after startup if it is no more than **12 hours** late (otherwise marked *Not sent*).
   * On temporary send failures, Home Assistant retries every minute for **10 minutes**, then raises a notification.
+  * If the connection breaks while sending, the message is marked *Not sure if delivered*. Check the chat first. Home Assistant does not send it again on its own, and *Send now* asks before it does.
 * **🔍 Search:** In the chat header; Telegram searches server history, Matrix searches unencrypted rooms on the server, WhatsApp and Discord scan up to 1,000 recent messages, and Signal searches its local history.
 
 ---
@@ -123,17 +131,24 @@ Discord runs through a **bot of your own** (Discord forbids automating user acco
 
 Use **Search all messengers** to find messages across chats. **Search chats** filters the chat list. In Signal, **New chat** lets you search Signal contacts from the linked phone.
 
-- **Drafts.** The card remembers unsent text for each chat in the current browser and shows **Draft** in the chat list. When you reopen the chat, the text is restored. When opened, the card shows drafts from the last 30 days for the signed-in user. The next save removes older drafts from browser storage. Only the text is saved.
+- **Drafts.** The card remembers unsent text for each chat in the current browser and shows **Draft** in the chat list. When you reopen the chat, the text is restored. When opened, the card shows drafts from the last 30 days for the signed-in user. The next save removes older drafts from browser storage. Only the text is saved. If you link the messenger to another account, the card closes the open chat and discards its draft, so nothing goes out through the wrong account. If only the connection drops, both stay.
+- **WhatsApp profile pictures.** The chat list and chat header show the pictures of people and groups. After a restart they appear one by one. If someone has no picture or does not share it with you, you see their initials. A changed picture can take up to a day to appear.
 - **Chat filters.** Use **All**, **Unread**, **Groups** or **Pinned**, and narrow the results by chat name. **Pinned** shows pinned Telegram and WhatsApp chats when the service supplies pin status.
+- **Archive chats.** Tap the name in the chat and choose **Archive**. The chat leaves the list and moves to **Archived** above it, even when new messages arrive. The number on that line shows unread messages; they are not part of the total. Notifications keep coming, use **Mute chat** for those. **Unarchive** brings the chat back. This applies to your Home Assistant user on all devices, but only in ChatAssistant: nothing changes on your phone. The **message archive** is something else, it stores messages.
 - **Emoji.** Use the smiley next to the text field, choose a category or open your recently used emojis. Selecting an emoji inserts it where you are typing.
 - **Mentions.** In a supported group chat, type `@` at the start of the field or after a space, then type part of a name. Select a suggestion by tapping or with the arrow keys and Enter or Tab. Suggestions depend on which participants the linked account can see. The card highlights mentioned names and messages that mention you. An `@` appears next to the chat in the list.
-- **Location.** Received locations appear as a card with coordinates and any available name, Home Assistant zone or address. Selecting the card opens OpenStreetMap in a new tab. To send a location as an administrator in Telegram, WhatsApp or an unencrypted Matrix chat, open the paperclip menu. Choose **Send my location**, confirm and allow location access in the browser, or select a Home Assistant zone. This sends a single location.
+- **Location.** Received locations appear as a card with coordinates and any available name, Home Assistant zone or address. Selecting the card opens OpenStreetMap in a new tab. To send a location as an administrator in Telegram, WhatsApp or an unencrypted Matrix chat, tap the plus. Choose **Location**, confirm and allow location access in the browser, or select a Home Assistant zone. This sends a single location.
 
 ## Message actions
 
 Long-press a message or open its menu with a right-click or **Shift+F10**. Available actions depend on the service, conversation and message. Select a reaction below a message to see its details when the service provides them.
 
-Tap the chat name to open **Chat info**. Depending on your permissions, you can manage members and edit the group description there. Find **New group** in the chat list. Use the attachment menu to share phone book contacts, send stickers or GIFs and create polls. Tap an answer in the chat to vote.
+- **Other emoji.** In WhatsApp, Signal, Matrix and Discord, the plus next to the reactions opens a larger selection. If your emoji is missing, enter it in the search field with your keyboard. Telegram only allows certain emoji, so the plus is missing there.
+- **Info.** Shows when a message was sent, received or edited, and whether your own message was reported as read. **Not reported yet** does not mean it is unread: the other person may have turned off read receipts.
+- **Forward.** Photos and links have their own button for this.
+- **Long messages** are collapsed. **Read more** shows the whole text.
+
+Tap the chat name to open **Chat info**. Depending on your permissions, you can manage members and edit the group description there. Find **New group** in the chat list. Use the plus next to the message field to share phone book contacts, send stickers or GIFs and create polls. Tap an answer in the chat to vote.
 
 **Select multiple messages.** As a Home Assistant admin, choose **Select messages** from the message menu. Tap other messages or focus a message and press Space. You can select up to 50 messages in one chat. Choose **Cancel** or press **Esc** to exit selection mode.
 
@@ -146,7 +161,7 @@ The card shows how many messages were deleted or forwarded. If the action failed
 
 **Disappearing messages.** Tap **Message timer** in **Chat info** and choose 24 hours, 7 days or 90 days. The timer applies to new messages and to everyone in the chat. For Signal, you can only turn it off in the Signal app.
 
-**View once.** Tap the paperclip and choose **Photo or video to view once**. If you have already picked a photo, tap **View once** next to the file name before sending. Open view-once photos you receive on your phone. The card only shows a note.
+**View once.** Tap the plus and choose **View once**. If you have already picked a photo, tap **View once** next to the file name before sending. Open view-once photos you receive on your phone. The card only shows a note.
 
 **Status and stories.** The circle button above the chat list shows status updates from the last 24 hours without sending a read receipt. Use **New status** to publish a photo or, for WhatsApp, plain text. Your contacts on the selected service can see it. Delete your own status with the bin button. Channels you follow in the app are listed under **Channels**.
 
@@ -255,7 +270,7 @@ When you read a chat, the card loads previews as messages come into view. Select
 
 - **Session expired.** Follow the Home Assistant prompt to sign in again for the affected module.
 - **Sign-in or QR code missing.** Check that the module is enabled. For Signal and WhatsApp, check that the app is running and ChatAssistant can reach its configured address. The WAHA API key must also match.
-- **Discord messages arrive empty.** Enable **Message Content Intent** for the bot. If channels or reactions are missing, check its channel permissions.
+- **Discord cannot connect.** In your application in the Discord Developer Portal, check **Bot → Privileged Gateway Intents → Message Content Intent**. Save changes and reload the ChatAssistant entry under **Settings → Devices & services**. If channels or reactions are missing, check the bot’s channel permissions.
 - **Matrix shows a lock.** Read encrypted rooms in your Matrix client. ChatAssistant supports messages in unencrypted rooms.
 - **Locations, mentions or stars missing.** Check whether the chat supports locations and mentions. Look for your stars under **Starred** in the relevant messenger.
 - **Want to chat with a watch?** See [Xplora watch](Xplora-Watch).

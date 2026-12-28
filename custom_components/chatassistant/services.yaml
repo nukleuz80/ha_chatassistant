@@ -352,7 +352,18 @@ door_decision:
             - takeover
 
 babyphone_retrain: {}
-babyphone_reset: {}
+babyphone_reset:
+  fields:
+    sound:
+      required: false
+      default: all
+      selector:
+        select:
+          translation_key: babyphone_learned
+          options:
+            - all
+            - baby
+            - dog
 
 babyphone:
   fields:
@@ -407,6 +418,10 @@ babyphone:
           unit_of_measurement: s
     dark:
       default: false
+      selector:
+        boolean:
+    listener_warning:
+      default: true
       selector:
         boolean:
     phones:

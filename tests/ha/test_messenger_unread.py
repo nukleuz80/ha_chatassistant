@@ -48,7 +48,7 @@ async def test_personal_mutes_and_lifetime(
     hass_read_only_access_token: str,
     freezer: Any,
 ) -> None:
-    """Only admins subscribe, sharing one list but receiving personal totals."""
+    """Only admins receive totals, sharing one list but with personal mutes."""
     await _setup(hass)
     hub = hass.data[DOMAIN]["messenger_hub"]
     mutes = hass.data[DOMAIN]["session_manager"].user_mutes
@@ -58,8 +58,11 @@ async def test_personal_mutes_and_lifetime(
         [{"id": "b", "unread": 4, "muted": True}, {"id": "import_c", "unread": 5}]
     )
     reader = Card(await hass_ws_client(access_token=hass_read_only_access_token), "r")
-    denied = await reader.cmd(SUBSCRIBE)
-    assert denied["error"]["code"] == "unauthorized"
+    # Without shared contacts the subscription is accepted but stays silent.
+    assert (await reader.cmd(SUBSCRIBE))["success"]
+    hub.emit({"type": "status", "key": "fake", "status": "connected"})
+    await _flush(hass, reader)
+    assert not reader.events
     module.async_list_chats.assert_not_awaited()
 
     user = await hass.auth.async_create_user("Test", group_ids=[GROUP_ID_ADMIN])

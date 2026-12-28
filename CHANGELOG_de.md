@@ -5,6 +5,197 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.26] - 2026-12-28
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Babyphone-Alarme bewerten:** Offene Alarme sammeln sich auf der Startseite unter **Alarme bewerten**. Dort sagst du in Ruhe, ob es wirklich Weinen oder Bellen war, einzeln oder mit **Alle stimmen**. Mehrere Alarme kurz hintereinander zählen als einer. Sie bleiben dort bis zum nächsten Neustart von Home Assistant.
+- **Hundegebell lernt mit:** Aus deinen Bewertungen lernt jetzt auch die Bellerkennung. Sie passt sich an, sobald genug richtige und falsche Alarme bewertet sind und das Ergebnis nachweislich besser ist. Weinen und Bellen lassen sich getrennt zurücksetzen.
+- **Rauschfilter beim Zuhören:** Gegen das Grundrauschen am Elterngerät gibt es einen Filter mit den Stufen **Leicht** und **Stark**. Du schaltest ihn in der Live-Ansicht jederzeit an und aus. Die Geräuscherkennung bleibt davon unberührt.
+
+### 🐛 Behoben
+- **WhatsApp:** Eine Unterhaltung erscheint nicht mehr als mehrere Chats. Am Handy geschriebene Nachrichten landeten in einem Chat namens „None“, manche Antworten in einem zweiten Chat mit dem Profilnamen. Bei solchen Nachrichten klappen jetzt auch Bilder, Bearbeiten, Löschen und Weiterleiten.
+
+---
+
+## [1.1.0-rc.25] - 2026-12-28
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Laufendes Babyphone auf allen eigenen Geräten:** Die Kachel **Babyphone läuft** erscheint jetzt auf jedem Gerät, das mit einem der Empfänger-Konten angemeldet ist, auch auf einem neuen Handy. Von dort öffnest du Bild und Ton. Alarme kommen weiter nur auf die angehakten Geräte, andere Konten sehen nichts.
+- **Umschaltbar:** Soll die Kachel nur auf den angehakten Geräten stehen, schaltest du als Administrator unter **Babyphone → Feineinstellungen** den Schalter **Laufende Babyphones auf allen Geräten der Empfänger-Konten zeigen** aus. Das gilt sofort, auch für laufende Babyphones.
+
+---
+
+## [1.1.0-rc.24] - 2026-12-28
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **Babyphone-Push:** Ein Tipp auf den Alarm führt auch dann direkt in die Live-Ansicht, wenn sich dein Handy inzwischen unter einer neuen Kennung meldet, zum Beispiel nach dem Leeren des Browserspeichers. Danach zeigt die Startseite auch wieder die Kachel **Babyphone läuft**. Das gilt nur für Konten, die für das Babyphone freigegeben sind und ein Handy für den Alarm gewählt haben. Am Sender getrennte Geräte bleiben draußen.
+
+---
+
+## [1.1.0-rc.23] - 2026-12-28
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Babyphone „Hört nicht mehr mit“:** Reißt die Live-Ansicht am Elterngerät ab und hört kein anderes Gerät mehr zu, bekommst du nach etwa einer Minute eine Mitteilung auf das Handy, das du unter **Alarm per Mobile-App** gewählt hast. Ein Tipp öffnet die Ansicht wieder. Ist kein Handy gewählt, steht der Hinweis am Gerät im Kinderzimmer. Beendest du die Ansicht selbst, kommt nichts. Abschalten kannst du das im Startdialog.
+
+### 🐛 Behoben
+- **Babyphone-Kamera:** Hängt die Kamera beim Start, gibt das Gerät nach 15 Sekunden auf, versucht es erneut und nimmt sonst eine andere Kamera, statt ohne Meldung stehen zu bleiben.
+- **Kontowechsel:** Meldest du einen Messenger mit einem anderen Konto an, schließt sich der offene Chat. So geht keine Nachricht versehentlich über das falsche Konto hinaus.
+- **Geplante Nachrichten:** Ist unklar, ob eine Nachricht angekommen ist, sendet ChatAssistant sie nicht noch einmal. Die Karte zeigt das an und fragt vor dem erneuten Senden nach.
+- **Chatliste:** Scheitert das erste Laden, versucht es die Karte von selbst erneut.
+- **WhatsApp einrichten:** Die Einrichtung erklärt den Schritt mit dem Passkey, erkennt eine falsche Adresse und sagt, warum ein QR-Code nicht erscheint.
+- **Signal einrichten:** Hat die Signal-App mehrere Konten, fragt ChatAssistant nach, statt eines zu raten. Ein neues Handy koppelst du bewusst neu. Fehler bei PIN und SMS werden verständlich benannt.
+- **Discord:** Große Anhänge kommen vollständig an.
+- **Sendefehler:** Meldungen zu unklaren Sendungen erscheinen in deiner Sprache.
+
+---
+
+## [1.1.0-rc.22] - 2026-12-28
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Archivierte Chats:** In der Chat-Info legst du einen Chat mit **Archivieren** beiseite. Er steht dann über der Liste unter **Archiviert** und bleibt dort, auch wenn neue Nachrichten kommen. Das gilt für alle Messenger, nur in ChatAssistant und für jeden Benutzer getrennt. Am Handy ändert sich nichts.
+- **WhatsApp-Profilbilder:** Chatliste und Chat zeigen die Profilbilder deiner Kontakte und Gruppen. Home Assistant lädt sie direkt bei WhatsApp.
+- **Neue Symbole:** Die ChatAssistant-Apps haben ein einheitliches Aussehen.
+
+### 🐛 Behoben
+- **WhatsApp koppeln:** Ist der QR-Code abgelaufen, holst du mit **Neuen QR-Code anzeigen** einen frischen.
+- **Signal senden:** ChatAssistant erkennt jetzt, wenn Signal eine Nachricht nicht zustellen konnte, und ordnet Bearbeitungen der richtigen Nachricht zu. Bricht beim Weiterleiten eines Fotos die Verbindung ab, kommt die Bildunterschrift nicht mehr doppelt an.
+- **Matrix abmelden:** Hast du dich mit einem Zugangstoken aus einer anderen App angemeldet, bleibt diese App beim Abmelden in ChatAssistant angemeldet.
+- **Matrix senden:** Ist noch unklar, ob ein Raum verschlüsselt ist, fragt ChatAssistant vor dem Senden nach, statt Nachrichten versehentlich unverschlüsselt zu schicken.
+- **Matrix einrichten:** Antwortet der Server nicht wie ein Matrix-Server, sagt das Formular das. Konto oder Server wechselst du nur mit neuer Anmeldung.
+- **Discord:** Direktnachrichten bleiben nach einem Neustart in der Liste. Fehlt der nötige Schalter im Discord-Entwicklerportal, nennt die Meldung ihn.
+- **Telegram:** Nach einem fehlgeschlagenen Start verbindet sich ChatAssistant von selbst wieder. **Abmelden** beendet die Sitzung auch bei Telegram.
+
+---
+
+## [1.1.0-rc.21] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **WhatsApp koppeln:** Der QR-Code erscheint wieder. Bisher blieb das Feld mit der aktuellen WAHA-App leer.
+- **Adresse der WAHA- und Signal-App:** ChatAssistant schlägt die richtige Adresse vor, wenn du die App über unser Repository installiert hast. Eine gespeicherte Adresse bleibt unverändert.
+- **WhatsApp einrichten:** Nach einer Fehlermeldung bleiben deine Eingaben im Formular stehen.
+
+---
+
+## [1.1.0-rc.20] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer.
+
+### 🐛 Behoben
+- **Babyphone, Stopp geht nicht mehr verloren:** Ist die Verbindung beim Stoppen gerade weg, wird der Stopp nachgeholt, auch wenn du die Seite danach neu lädst oder schließt und später wieder öffnest. Bisher zählte das als Ausfall.
+- **Babyphone, Entwarnung nach dem Stopp:** Kam schon eine Ausfallwarnung und wird das Babyphone danach gestoppt, sagt eine zweite Meldung, dass sich die Warnung erledigt hat.
+- **Erlaubte Bereiche, Anrufbuch:** Festnetzanrufe sieht nur noch, wer den Bereich **Festnetz** nutzen darf, Besuche an der QR-Klingel nur mit **Kameras und Türklingel**.
+- **Discord:** Der Reiter hat wieder ein Symbol.
+- **Log:** Benutzer ohne freigegebene Kontakte im Kinder-Messenger erzeugen beim Öffnen der Karte keine Fehlermeldung mehr.
+
+---
+
+## [1.1.0-rc.19] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer.
+
+### ✨ Neu
+- **Fünf 3D-Bildschirmschoner fürs Babyphone:** Schwebende Trauminseln, Traumgläser, Steinzeitnacht, Nachtriff und eine Schneekugel. Geräte, die dafür zu langsam sind, zeigen stattdessen ein flaches Bild.
+- **Sprechlautstärke:** Unter dem Sprechknopf stellst du ein, wie laut deine Stimme im Raum ankommt. Dein Gerät merkt sich den Wert für jeden Raum.
+
+### 🐛 Behoben
+- **Türassistent:** Er gibt nicht mehr auf, wenn die Klingel länger braucht, bis ihr Livestream läuft. Kann er trotzdem nicht einspringen, zeigt die Klingelansicht das an.
+- **Babyphone, stummes Mikrofon:** Ist das Mikrofon in Windows oder mit der Mikrofontaste stumm geschaltet, steht dort nach 30 Sekunden nicht mehr **Aktiv**, sondern **Pausiert** oder **Kein Ton**. Ist die Stummschaltung eindeutig, werden auch die Elterngeräte gewarnt.
+- **Mikrofon in anderen Seiten:** Öffnet eine Seite innerhalb von Home Assistant das Mikrofon, gibt ChatAssistant dafür seine stille Tonausgabe frei. Klingeln und Warntöne laufen immer zu Ende.
+- **Raumklima:** Die Warnungen sprechen jetzt vom Raum statt vom Kinderzimmer.
+
+---
+
+## [1.1.0-rc.18] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **Mitschreiben in Konferenzen:** Sind drei oder mehr Personen im Gespräch, schreibt jedes Gerät erst mit, wenn die Person dort selbst zugestimmt hat. Bisher konnte die Zustimmung einer Person auch das Gerät einer anderen starten.
+- **Auflegen beim Verbindungsaufbau:** Legst du auf, während der Browser noch nach Kamera und Mikrofon fragt, wird nicht mehr angerufen, und die Kamera geht wieder aus.
+- **Abgelehnte Anrufe:** Eine verspätete Ablehnung beendet nicht mehr das nächste Gespräch.
+- **Klingeln nach Verbindungsabbruch:** Hat der Anrufer inzwischen aufgelegt, hört dein Gerät auf zu klingeln, sobald es wieder verbunden ist.
+
+---
+
+## [1.1.0-rc.17] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Laufendes Babyphone auf der Startseite:** Läuft ein Babyphone oder Geräuschwächter, den du ansehen darfst, steht oben die Kachel **Babyphone läuft** mit dem Gerätenamen. Ein Tipp öffnet Bild und Ton. Reißt die Verbindung zum Sender ab, siehst du es ebenfalls dort. Auch die Liste der Stationen zeigt, welches Gerät sendet.
+
+### 🐛 Behoben
+- **Babyphone:** Unter „Gemerkte Geräte“ steht jetzt auch bei schlafenden Geräten der Name statt einer internen Kennung.
+
+---
+
+## [1.1.0-rc.16] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Anhang-Menü:** Fotos, Dateien und alles Weitere wählst du jetzt über große runde Symbole. Angeboten wird nur, was der Messenger kann.
+- **Eingabeleiste:** Das Plus steht links, Emojis sind im Feld, und auf Handys und Tablets gibt es einen eigenen Kamera-Knopf. Auf schmalen Bildschirmen findest du **Später senden** und **Übersetzen** im Plus-Menü.
+- **Lange Nachrichten** sind eingeklappt und öffnen sich mit **Mehr lesen**, auch im direkten Chat.
+- **Reaktionen:** In WhatsApp, Signal, Matrix und Discord kannst du mit jedem Emoji reagieren. Telegram erlaubt nur eine feste Auswahl.
+- **Weiterleiten:** Neben Fotos und Links steht jetzt ein eigener Knopf.
+- **Info im Nachrichtenmenü:** Dort siehst du Absender, Zeitpunkt, ob die Nachricht bearbeitet wurde und ob sie gelesen ist.
+- **Sprechblasen** haben eine kleine Spitze, und **Neueste** ist ein runder Knopf.
+
+---
+
+## [1.1.0-rc.15] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer.
+
+### 🐛 Behoben
+- **Babyphone ohne Ton direkt nach dem Start (vor allem iPhone):** Kommt vom Mikrofon kein Ton an, versucht das Gerät im Kinderzimmer jetzt selbst, das zu reparieren. Bild, Verbindung und Einschlafmusik laufen dabei weiter. Hilft das nicht, nennt die Warnung den wirklichen Grund und bietet **Neu starten** an.
+- **Messenger-Chats:** Eine Lesebestätigung entfernt den Stern und den Hinweis „bearbeitet“ nicht mehr.
+- **Direkter Chat:** Zeilenumbrüche werden wieder angezeigt.
+- **Raum-Chat:** Ein Foto oder eine Sprachnachricht, die nicht gesendet werden konnte, ist jetzt als fehlgeschlagen markiert.
+- **Telefonbuch:** Nummern in der Schreibweise „+49 (0)30 …“ werden erkannt, der Name erscheint also auch bei diesen Anrufen.
+- **Hinweis auf eine veraltete Seite:** Er vergleicht Vorabversionen jetzt richtig und zeigt wieder den Knopf zum Neuladen.
+
+---
+
+## [1.0.5] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🔧 Behoben
+- **Mitschreiben in Konferenzen:** Sind drei oder mehr Personen im Gespräch, schreibt jedes Gerät erst mit, wenn die Person dort selbst zugestimmt hat. Bisher konnte die Zustimmung einer Person auch das Gerät einer anderen starten.
+- **Auflegen beim Verbindungsaufbau:** Legst du auf, während der Browser noch nach Kamera und Mikrofon fragt, wird nicht mehr angerufen, und die Kamera geht wieder aus.
+- **Abgelehnte Anrufe:** Eine verspätete Ablehnung beendet nicht mehr das nächste Gespräch.
+- **Klingeln nach Verbindungsabbruch:** Hat der Anrufer inzwischen aufgelegt, hört dein Gerät auf zu klingeln, sobald es wieder verbunden ist.
+- **Babyphone:** Unter „Gemerkte Geräte“ steht jetzt auch bei schlafenden Geräten der Name statt einer internen Kennung.
+
+---
+
+## [1.0.4] - 2026-12-27
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer.
+
+### 🔧 Behoben
+- **Babyphone ohne Ton direkt nach dem Start (vor allem iPhone):** Kommt vom Mikrofon kein Ton an, versucht das Gerät im Kinderzimmer jetzt selbst, das zu reparieren. Bild, Verbindung und Einschlafmusik laufen dabei weiter. Hilft das nicht, nennt die Warnung den wirklichen Grund und bietet **Neu starten** an.
+- **Messenger-Chats:** Eine Lesebestätigung entfernt den Stern und den Hinweis „bearbeitet“ nicht mehr.
+- **Direkter Chat:** Zeilenumbrüche werden wieder angezeigt.
+- **Raum-Chat:** Ein Foto oder eine Sprachnachricht, die nicht gesendet werden konnte, ist jetzt als fehlgeschlagen markiert.
+- **Telefonbuch:** Nummern in der Schreibweise „+49 (0)30 …“ werden erkannt, der Name erscheint also auch bei diesen Anrufen.
+
+---
+
 ## [1.1.0-rc.14] - 2026-12-26
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer. Prüfe dort, ob das Babyphone wieder **Aktiv** zeigt.
@@ -281,6 +472,23 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 - **Lange Gespräche ganz auswerten:** Bisher fehlte bei langen Gesprächen die Mitte. Jetzt wertet der KI-Assistent sie in Abschnitten aus und führt die Ergebnisse zusammen. Fehlt trotzdem etwas, steht es über dem Ergebnis. Das dauert länger und braucht mehr KI-Anfragen. Bei einem Cloud-Assistenten geht der ganze Text an dessen Anbieter.
 - **Texte in der Sprache von Home Assistant:** Vorgaben für Push-Antworten und Ansagen, Telegram-Knöpfe und Fehlermeldungen erscheinen auf Englisch, wenn Home Assistant nicht auf Deutsch steht. Eigene Texte bleiben unverändert.
 - **Nur bei anderen Sprachen als Deutsch:** Auf Android-Handys entstehen neue Benachrichtigungskanäle, stelle Ton und Wichtigkeit dort einmal neu ein. KI-Zusammenfassungen erscheinen auf Englisch. Hast du die Sprache gewechselt, lade die Integration neu.
+
+---
+
+## [1.0.3] - 2026-12-26
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer. Prüfe dort, ob das Babyphone wieder **Aktiv** zeigt.
+
+### 🔧 Behoben
+- **Babyphone zeigt „Aktiv“ nur noch, wenn es wirklich hört:** Ist das Mikrofon stumm, das Erkennungsmodell ausgefallen oder das Gerät zu langsam, steht dort jetzt **Pausiert** mit dem Grund. Die Elterngeräte bekommen eine Ausfallwarnung. Ist das Gerät wieder schnell genug, geht es von selbst weiter. Beim Start zeigen die Elterngeräte deshalb kurz „Pausiert“.
+- **Babyphone, Ausfallwarnung:** Sie geht nicht mehr verloren, wenn die Integration gerade neu lädt oder der Speicher kurz nicht lesbar ist.
+- **Anrufverlauf:** Nutzen mehrere Personen denselben Browser, sieht jede nur noch ihre eigenen Anrufe. Die lokale Liste im Browser beginnt dadurch einmal leer. Der Verlauf in Home Assistant bleibt erhalten.
+- **Telefonbuch:** ChatAssistant schickt die Zugangsdaten für CardDAV nur noch an die eingetragene Adresse. Leitet eine Adresse mit `http://` auf `https://` um, trage bitte die `https://`-Adresse ein. Entfernst du das letzte Telefonbuch, werden auch die gespeicherten Kontakte gelöscht.
+- **Verbundene Häuser:** Neue Adressen außerhalb des Heimnetzes brauchen `https://`. Bestehende Adressen und Tailscale funktionieren weiter.
+- **Festnetz:** Antwortet die Telefon-App nicht, bleibt die Anmeldung nicht mehr hängen. Ausfall und Rückkehr stehen je einmal im Protokoll.
+- **Neu laden der Integration:** Klingelnde Anrufe enden danach pünktlich, **Nicht stören** und die Ruhezeit laufen zur richtigen Zeit ab, und gerade markierte Nachrichten bleiben markiert.
+- **Geplante Nachrichten:** Eine Nachricht, die gerade verschickt wird, lässt sich nicht mehr scheinbar ändern oder ein zweites Mal senden.
+- **Konferenz mit Freunden:** Eine verspätete Einladung gilt nicht mehr für die nächste Konferenz im selben Raum.
 
 ---
 

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components import persistent_notification
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.translation import async_get_translations
 
@@ -28,6 +28,7 @@ from ..const import (
     CONF_MSG_SIGNAL_ENABLED,
     CONF_MSG_TELEGRAM_ENABLED,
     CONF_MSG_WHATSAPP_ENABLED,
+    CONF_SIGNAL_LINK_KNOWN,
     CONF_SIGNAL_NUMBER,
     CONF_SIGNAL_URL,
     CONF_TG_API_HASH,
@@ -43,6 +44,7 @@ from ..const import (
 )
 from ..message_stats import MessageStats
 from ..notify_channels import xplora_phone_registrations
+from ..privacy import UrlCipher
 from .base import (
     CALL_RING_SECONDS,
     STATUS_CONNECTED,
@@ -120,6 +122,7 @@ class MessengerHub:
         self.read_markers = ReadMarkers(hass)
         self.unread = UnreadCounter(self)
         self.child_unread = ChildUnread(self)
+        self._cipher = UrlCipher(hass)
         self.send_typing = False
         self._typing: OrderedDict[tuple[str, str], _TypingActivity] = OrderedDict()
         self._presence: OrderedDict[tuple[str, str], _PresenceActivity] = OrderedDict()
@@ -144,6 +147,29 @@ class MessengerHub:
         # Reauth requests that arrived before the hub knew its config entry
         self._reauth_pending: set[str] = set()
         self._skip_reload = False
+
+    def signal_linked(self, account: str, url: str, known: frozenset[str]) -> bool:
+        """Store the account a phone was just linked to (reloads the entry).
+
+        Only while this link is still the one in the options: a late answer
+        must not replace an account the user chose meanwhile.
+        """
+        if self._entry is None or self._stopping:
+            return False
+        current = self._entry.options
+        stored_known = current.get(CONF_SIGNAL_LINK_KNOWN)
+        if (
+            not current.get(CONF_MSG_SIGNAL_ENABLED)
+            or current.get(CONF_SIGNAL_NUMBER)
+            or not isinstance(stored_known, list)
+            or frozenset(stored_known) != known
+            or str(current.get(CONF_SIGNAL_URL) or "").rstrip("/") != url
+        ):
+            return False
+        options = {**current, CONF_SIGNAL_NUMBER: account}
+        options.pop(CONF_SIGNAL_LINK_KNOWN, None)
+        self.hass.config_entries.async_update_entry(self._entry, options=options)
+        return True
 
     @property
     def child_user(self) -> str | None:
@@ -278,6 +304,22 @@ class MessengerHub:
         self._reauth_started.add(module_key)
         self._entry.async_start_reauth(self.hass, context={"module": module_key})
 
+    def describe(self, module: MessengerModule) -> dict[str, Any]:
+        """Describe a module for the card."""
+        return {
+            **module.as_dict(),
+            "send_typing": self.send_typing,
+            **self._account_marks(module),
+        }
+
+    def _account_marks(self, module: MessengerModule) -> dict[str, list[str]]:
+        """Let the card notice another account without telling it the IDs."""
+        marks = [
+            self._cipher.fingerprint(f"{module.key}:{identity}") if identity else ""
+            for identity in module.account_ids
+        ]
+        return {"account": marks} if any(marks) else {}
+
     @callback
     def emit(self, event: dict[str, Any]) -> None:
         """Forward a module event to subscribed cards and archive if enabled."""
@@ -286,6 +328,8 @@ class MessengerHub:
         if event.get("type") == "status":
             event = {**event, "send_typing": self.send_typing}
             mod = self.modules.get(str(event.get("key") or ""))
+            if mod is not None:
+                event.update(self._account_marks(mod))
             status = event.get("status")
             if mod is not None:
                 if status == STATUS_CONNECTED:
@@ -945,6 +989,11 @@ class MessengerHub:
             for module_key in sorted(pending):
                 self.trigger_reauth(module_key)
         await self.async_load_deletions()
+        try:
+            await self._cipher.async_load()
+        except (HomeAssistantError, OSError) as err:
+            # Only the card's notice of another account needs the key
+            _LOGGER.warning("Could not read the local key: %s", type(err).__name__)
         if self._start_tasks or self.modules:
             await self.async_stop()
         self._stopping = False
@@ -987,6 +1036,7 @@ class MessengerHub:
                 self,
                 str(options[CONF_SIGNAL_URL]),
                 str(options.get(CONF_SIGNAL_NUMBER) or ""),
+                options.get(CONF_SIGNAL_LINK_KNOWN),
             )
 
         if options.get(CONF_MSG_MATRIX_ENABLED):

@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 import json
 import logging
+import re
 from time import time
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlparse
@@ -22,6 +23,7 @@ from ..const import MESSENGER_MEDIA_MAX_BYTES
 from ..texts import home_text
 from .base import (
     CALL_RING_SECONDS,
+    QR_EXPIRED,
     STATUS_CONNECTED,
     STATUS_ERROR,
     STATUS_PAIRING,
@@ -39,12 +41,14 @@ from .base import (
     MessengerMessage,
     MessengerModule,
     MessengerPresence,
+    MessengerSendUnconfirmedError,
     OutgoingMedia,
     ReactionState,
     animation_kind,
     contact_from_vcards,
     contact_vcard,
     ephemeral_dict,
+    error_summary,
     group_event_dict,
     location_dict,
     mention_entry,
@@ -56,6 +60,7 @@ from .base import (
     text_matches,
 )
 from .media import async_convert_voice
+from .whatsapp_avatars import AVATAR_PREFIX, AvatarUnavailableError, WhatsAppAvatars
 
 if TYPE_CHECKING:
     from . import MessengerHub
@@ -84,6 +89,10 @@ EVENTS = (
     "group.v2.participants",
     "group.v2.update",
 )
+# An internal ID must not hold up the messages after it for long.
+PHONE_LOOKUP_SECONDS = 3
+PHONE_RETRY_SECONDS = 300
+PHONE_PAUSE_SECONDS = 30
 REACTION_CACHE = 2000
 EDIT_WINDOW = 15 * 60
 DELETE_WINDOW = 2 * 24 * 60 * 60
@@ -102,6 +111,13 @@ _STATUS_MAP = {
     "STARTING": STATUS_STARTING,
     "STOPPED": STATUS_STOPPED,
     "FAILED": STATUS_ERROR,
+    # WhatsApp asks for more than the QR code: finished in the WAHA dashboard
+    "PASSKEY_REQUIRED": STATUS_UNAUTHORIZED,
+    "PASSKEY_CONFIRMATION_REQUIRED": STATUS_UNAUTHORIZED,
+}
+_PASSKEY_ERRORS = {
+    "PASSKEY_REQUIRED": "passkey_required",
+    "PASSKEY_CONFIRMATION_REQUIRED": "passkey_confirmation",
 }
 _MEDIA_LABELS = {
     "photo": "📷",
@@ -116,6 +132,10 @@ _MEDIA_LABELS = {
 
 class WahaNotFoundError(MessengerError):
     """The gateway answered 404."""
+
+
+class WahaUnavailableError(MessengerError):
+    """The gateway cannot be reached or has a problem of its own."""
 
 
 def _iso(timestamp: Any) -> str | None:
@@ -241,6 +261,45 @@ def _reactor_id(jid: str) -> str:
     return f"{number}@c.us" if server == "s.whatsapp.net" else jid
 
 
+def _event_chat(payload: dict[str, Any]) -> str:
+    """Return the chat of a message event.
+
+    GOWS has no recipient for own private messages, and names the own account
+    as the recipient in groups. The message ID always contains the chat.
+    """
+    recipient = payload.get("to") if payload.get("fromMe") else None
+    named = str(recipient or payload.get("from") or "")
+    chat_id = _id_chat(str(payload.get("id") or ""))
+    if not chat_id or (chat_id.endswith("@lid") and named.endswith("@c.us")):
+        return named
+    return chat_id
+
+
+def _id_chat(message_id: str) -> str:
+    """Return the chat inside a WAHA message ID."""
+    parts = message_id.split("_", 2)
+    return parts[1] if len(parts) == 3 and "@" in parts[1] else ""
+
+
+def _alternative_id(payload: dict[str, Any], lid: str) -> str:
+    """Return the phone number an engine names next to an internal ID."""
+    raw = payload.get("_data")
+    if not isinstance(raw, dict):
+        return ""
+    info, key = raw.get("Info"), raw.get("key")
+    found: Any = None
+    if isinstance(info, dict) and info.get("Chat") == lid:
+        found = info.get("RecipientAlt" if info.get("IsFromMe") else "SenderAlt")
+    elif isinstance(key, dict) and key.get("remoteJid") == lid:
+        found = key.get("remoteJidAlt")
+    return _phone_id(found)
+
+
+def _phone_id(jid: Any) -> str:
+    phone = re.sub(r":\d+(?=@)", "", _reactor_id(str(jid or "")))
+    return phone if phone.endswith("@c.us") else ""
+
+
 @dataclass(frozen=True, slots=True)
 class _WahaReaction:
     emoji: str = ""
@@ -276,14 +335,23 @@ class WahaClient:
         json_body: Any = None,
         timeout: float = 20,
         raw: bool = False,
+        send: bool = False,
     ) -> Any:
-        """Call the gateway and return JSON (or bytes and content type)."""
+        """Call the gateway and return JSON (or bytes and content type).
+
+        With ``send``, an answer lost or unreadable after the request went
+        out raises MessengerSendUnconfirmedError: WhatsApp may have the message.
+        """
         session = async_get_clientsession(self.hass)
         try:
             async with session.request(
                 method,
                 f"{self.url}{path}",
-                headers={"X-Api-Key": self.api_key, "Accept": "application/json"},
+                headers={
+                    "X-Api-Key": self.api_key,
+                    # Asked for JSON, WAHA wraps pictures such as the QR code in it
+                    "Accept": "*/*" if raw else "application/json",
+                },
                 params=params,
                 json=json_body,
                 timeout=aiohttp.ClientTimeout(total=timeout),
@@ -292,9 +360,17 @@ class WahaClient:
                     raise MessengerError("WAHA rejected the API key")
                 if resp.status == 404:
                     raise WahaNotFoundError(f"Not found: {path}")
+                if send and resp.status in (502, 504):
+                    # A proxy lost the answer: WAHA may have sent the message
+                    raise MessengerSendUnconfirmedError(f"WAHA error {resp.status}")
                 if resp.status >= 400:
                     text = (await resp.text())[:200]
-                    raise MessengerError(f"WAHA error {resp.status}: {text}")
+                    error = (
+                        WahaUnavailableError
+                        if resp.status == 429 or resp.status >= 500
+                        else MessengerError
+                    )
+                    raise error(f"WAHA error {resp.status}: {text}")
                 if raw:
                     if (resp.content_length or 0) > MESSENGER_MEDIA_MAX_BYTES:
                         raise MessengerError("File too large")
@@ -302,15 +378,30 @@ class WahaClient:
                 if resp.content_type == "application/json":
                     return await resp.json()
                 return await resp.text()
-        except aiohttp.ClientError as err:
-            raise MessengerError(f"WAHA not reachable: {err}") from err
+        except (aiohttp.ClientConnectorError, aiohttp.ConnectionTimeoutError) as err:
+            raise WahaUnavailableError(f"WAHA not reachable: {err}") from err
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            if send:
+                raise MessengerSendUnconfirmedError(
+                    f"WAHA answer lost: {type(err).__name__}"
+                ) from err
+            if isinstance(err, aiohttp.ClientError):
+                raise WahaUnavailableError(f"WAHA not reachable: {err}") from err
+            raise
 
 
 async def async_test_connection(hass: HomeAssistant, url: str, api_key: str) -> None:
     """Raise MessengerError if the gateway cannot be used."""
-    await WahaClient(hass, url, api_key).request(
-        "GET", "/api/sessions", params={"all": "true"}, timeout=10
-    )
+    try:
+        sessions = await WahaClient(hass, url, api_key).request(
+            "GET", "/api/sessions", params={"all": "true"}, timeout=10
+        )
+    except (TimeoutError, ValueError) as err:
+        # ValueError: an answer that claims JSON but cannot be decoded
+        raise MessengerError(f"WAHA not reachable: {type(err).__name__}") from err
+    if not isinstance(sessions, list):
+        # Any other web page answering 200 is not the gateway
+        raise MessengerError("No WAHA gateway at this address")
 
 
 class WahaWhatsAppModule(MessengerModule):
@@ -319,7 +410,8 @@ class WahaWhatsAppModule(MessengerModule):
     key = KEY
     name = "WhatsApp"
     capabilities = frozenset(
-        {"contact_send", "delete_for_all", "edit", "forward",
+        {"any_reaction", "contact_send",
+         "delete_for_all", "edit", "forward",
          "group_create", "location", "media_send", "member_tags", "mentions",
          "presence", "reactions", "read_receipts", "status", "status_photo",
          "status_text", "sticker_send", "typing", "voice_send"}
@@ -341,11 +433,17 @@ class WahaWhatsAppModule(MessengerModule):
         self._hub = hub
         self._client = WahaClient(hass, url, api_key)
         self._session = session
+        self._avatars = WhatsAppAvatars(hass, self._async_renew_avatar)
         self._subscribe_presence = subscribe_presence
         self._presence_chats: tuple[str, ...] = ()
         self._presence_wakeup = asyncio.Event()
         self._presence_generation = 0
         self._names: dict[str, str] = {}
+        # Chats as WAHA lists them, and phone numbers of internal IDs
+        self._listed: set[str] = set()
+        self._phones: dict[str, str] = {}
+        self._phone_retry: dict[str, float] = {}
+        self._phone_pause = 0.0
         self._own_jids: set[str] = set()
         self._callers: dict[str, str] = {}
         self._reactions: OrderedDict[str, dict[str, _WahaReaction]] = OrderedDict()
@@ -358,6 +456,17 @@ class WahaWhatsAppModule(MessengerModule):
         self._task: asyncio.Task[None] | None = None
         self._stopping = False
         self._restarted_failed = False
+        # WAHA marks a QR code that nobody scanned in time as FAILED without a
+        # reason. Only then, after a code this module saw by event and with no
+        # sign of a linked account, the card offers a new code (qr_expired).
+        self._qr_shown = False
+        self._paired = False
+        # This module created or (re)started the session: its history is known
+        self._own_start = False
+        # Bumped by every status change: answers of older requests are dropped
+        self._status_epoch = 0
+        self._restart_lock = asyncio.Lock()
+        self._restart_task: asyncio.Task[Any] | None = None
 
     @property
     def _s(self) -> str:
@@ -379,6 +488,9 @@ class WahaWhatsAppModule(MessengerModule):
         """Stop listening (the WhatsApp session in WAHA keeps running)."""
         self._stopping = True
         self.status = STATUS_STOPPED
+        self._avatars.clear()
+        if self._restart_task is not None:
+            self._restart_task.cancel()
         if self._task is not None:
             self._task.cancel()
             try:
@@ -387,9 +499,39 @@ class WahaWhatsAppModule(MessengerModule):
                 pass
             self._task = None
 
-    def _set_status(self, waha_status: str | None) -> None:
+    def _set_status(
+        self, waha_status: str | None, *, seen: bool = True, reason: bool = False
+    ) -> None:
+        """Apply a WAHA session status.
+
+        ``seen`` is False for answers of the session info, which tell nothing
+        about how the session got there, unless this module started it.
+        ``reason`` marks a FAILED status that names another cause than the QR code.
+        """
+        if self._stopping:
+            return
+        self._status_epoch += 1
         status = _STATUS_MAP.get(str(waha_status or ""), STATUS_STARTING)
-        error = "failed" if status == STATUS_ERROR else None
+        if status == STATUS_PAIRING:
+            # Another account may be linked next
+            self._avatars.clear()
+            self.account_ids = ()
+            self._own_jids = set()
+            # A session info does not prove a new code, but does not
+            # disprove one already known either
+            if seen or self._own_start:
+                self._qr_shown = True
+        elif status == STATUS_CONNECTED:
+            self._paired = True
+            self._qr_shown = False
+        elif status != STATUS_ERROR:
+            # Only a code that was still shown right before FAILED ran out
+            self._qr_shown = False
+        error = _PASSKEY_ERRORS.get(str(waha_status or ""))
+        if status == STATUS_ERROR:
+            expired = self._qr_shown or self.error == QR_EXPIRED
+            error = QR_EXPIRED if expired and not (self._paired or reason) else "failed"
+            self._qr_shown = False
         if status == self.status and error == self.error:
             return
         self.status = status
@@ -401,27 +543,148 @@ class WahaWhatsAppModule(MessengerModule):
             self._presence_generation += 1
         self._hub.emit({"type": "status", **self.as_dict()})
 
+    def _note_account(self, me: Any, *, current: bool = True) -> None:
+        """Take the linked account; an outdated answer only adds to a known one."""
+        if isinstance(me, dict):
+            self._paired = True
+            if self.error == QR_EXPIRED and not self._stopping:
+                # A linked account: the failure was not about the QR code
+                self.error = "failed"
+                self._hub.emit({"type": "status", **self.as_dict()})
+            # Without the device number, which changes with every new link
+            ids = tuple(
+                re.sub(r":\d+(?=@)", "", _reactor_id(str(me.get(key) or "")))
+                for key in ("id", "lid")
+            )
+            jids = [
+                _reactor_id(jid) if isinstance(jid := me.get(key), str) else ""
+                for key in ("id", "lid")
+            ]
+            known_ids = (*self.account_ids, "", "")[:2]
+            if current:
+                # Without a common id nothing proves that it is still the same account
+                same = next(
+                    (
+                        known == new
+                        for known, new in zip(known_ids, ids, strict=True)
+                        if known and new
+                    ),
+                    False,
+                )
+                if same:
+                    ids = tuple(
+                        new or known for known, new in zip(known_ids, ids, strict=True)
+                    )
+                elif any(ids) and any(known_ids):
+                    self._avatars.clear()
+                    self._own_jids = set()
+                self._own_jids |= {jid for jid in jids if jid}
+            else:
+                if any(
+                    known and known != new
+                    for known, new in zip(known_ids, ids, strict=True)
+                ):
+                    return
+                # Keep what a newer status gave (with its device number) and
+                # only add what is still missing
+                self._own_jids |= {
+                    jid for known, jid in zip(known_ids, jids, strict=True)
+                    if jid and not known
+                }
+                ids = tuple(
+                    known or new for known, new in zip(known_ids, ids, strict=True)
+                )
+            if any(ids) and ids != self.account_ids:
+                self.account_ids = ids
+                if self.status == STATUS_CONNECTED and not self._stopping:
+                    # The status itself may stay the same
+                    self._hub.emit({"type": "status", **self.as_dict()})
+
+    def _apply_info(self, info: Any, epoch: int) -> None:
+        """Take a session info unless a newer status arrived meanwhile.
+
+        While a restart runs, its own answer decides the status.
+        """
+        if not isinstance(info, dict):
+            return
+        self._note_account(info.get("me"), current=epoch == self._status_epoch)
+        status = info.get("status")
+        # A new code during a restart is newer than the restart's own answer
+        locked = self._restart_lock.locked() and status != "SCAN_QR_CODE"
+        if epoch == self._status_epoch and status and not locked:
+            self._set_status(status, seen=False)
+
     async def _ensure_session(self) -> None:
+        epoch = self._status_epoch
         try:
             info = await self._client.request("GET", f"/api/sessions/{self._s}")
         except WahaNotFoundError:
+            self._own_start = True
             info = await self._client.request(
                 "POST", "/api/sessions", json_body={"name": self._session, "start": True}
             )
         status = info.get("status") if isinstance(info, dict) else None
-        if status == "STOPPED" or (status == "FAILED" and not self._restarted_failed):
+        if isinstance(info, dict):
+            self._note_account(info.get("me"), current=epoch == self._status_epoch)
+        if epoch != self._status_epoch:
+            # A newer status (or the restart button) won meanwhile
+            return
+        # An expired QR code waits for the button, never restarts by itself,
+        # also when the code ran out while the event connection was down
+        expired = self.error == QR_EXPIRED or (self._qr_shown and not self._paired)
+        if (
+            status == "STOPPED"
+            or (status == "FAILED" and not self._restarted_failed and not expired)
+        ) and not self._restart_lock.locked():
             action = "start" if status == "STOPPED" else "restart"
             self._restarted_failed = status == "FAILED"
-            await self._client.request("POST", f"/api/sessions/{self._s}/{action}")
-            info = await self._client.request("GET", f"/api/sessions/{self._s}")
-            status = info.get("status") if isinstance(info, dict) else None
-        me = info.get("me") if isinstance(info, dict) else None
-        if isinstance(me, dict):
-            self._own_jids = {
-                _reactor_id(jid) for key in ("id", "lid")
-                if isinstance(jid := me.get(key), str) and jid
-            }
-        self._set_status(status)
+            self._own_start = True
+            async with self._restart_lock:
+                posted = await self._client.request(
+                    "POST", f"/api/sessions/{self._s}/{action}"
+                )
+                if isinstance(posted, dict):
+                    self._note_account(
+                        posted.get("me"), current=epoch == self._status_epoch
+                    )
+                    if posted.get("status") == "WORKING":
+                        self._paired = True
+                info = await self._client.request("GET", f"/api/sessions/{self._s}")
+        self._apply_info(info, epoch)
+
+    async def async_restart_pairing(self) -> None:
+        """Start the session again after its QR code ran out (admin button)."""
+        if (
+            self.status != STATUS_ERROR
+            or self.error != QR_EXPIRED
+            or self._paired
+            or self._restart_lock.locked()
+        ):
+            raise MessengerError("WhatsApp is not waiting for a new QR code")
+        async with self._restart_lock:
+            self._restarted_failed = True
+            self._own_start = True
+            # Before the request: WAHA may report the new code while it runs
+            self._set_status("STARTING")
+            epoch = self._status_epoch
+            # async_stop() cancels a request still running
+            self._restart_task = asyncio.current_task()
+            try:
+                info = await self._client.request(
+                    "POST", f"/api/sessions/{self._s}/restart"
+                )
+            except BaseException as err:
+                if epoch == self._status_epoch:
+                    # Nothing newer arrived: the code is still expired
+                    self._qr_shown = True
+                    self._set_status("FAILED")
+                if self._stopping and isinstance(err, asyncio.CancelledError):
+                    raise MessengerError("WhatsApp was stopped") from err
+                raise
+            finally:
+                self._restart_task = None
+        # Outside the lock, which keeps other session answers out meanwhile
+        self._apply_info(info, epoch)
 
     async def _run(self) -> None:
         backoff = 2
@@ -434,6 +697,22 @@ class WahaWhatsAppModule(MessengerModule):
                 await self._ensure_session()
                 async with session.ws_connect(ws_url, params=params, heartbeat=30) as ws:
                     backoff = 2
+                    # Changes during the handshake send no event: ask once
+                    epoch = self._status_epoch
+                    try:
+                        info = await self._client.request(
+                            "GET", f"/api/sessions/{self._s}"
+                        )
+                    except (
+                        MessengerError, aiohttp.ClientError, TimeoutError, ValueError
+                    ) as err:
+                        # ValueError: an answer that cannot be decoded.
+                        # The events still arrive; the next one brings the status
+                        _LOGGER.debug(
+                            "WAHA session status unavailable: %s", type(err).__name__
+                        )
+                    else:
+                        self._apply_info(info, epoch)
                     await self._listen(ws)
                 if self.status == STATUS_CONNECTED:
                     self._set_status("STARTING")
@@ -445,8 +724,12 @@ class WahaWhatsAppModule(MessengerModule):
                     self.error = "invalid_api_key"
                     self._hub.emit({"type": "status", **self.as_dict()})
                     break
+                if self.error == QR_EXPIRED:
+                    # The gateway outage must not turn the old code into a
+                    # reason to restart by itself once it is back
+                    self._qr_shown = True
                 self.status = STATUS_ERROR
-                self.error = str(err)
+                self.error = error_summary(err)
                 self._hub.emit({"type": "status", **self.as_dict()})
             except (aiohttp.ClientError, TimeoutError, ValueError) as err:
                 # Handshake exceptions include the socket URL with the API key.
@@ -507,20 +790,108 @@ class WahaWhatsAppModule(MessengerModule):
                     if len(subscribed) > PRESENCE_CACHE:
                         subscribed.popitem(last=False)
 
+    async def _known_chat(
+        self, chat_id: str, payload: dict[str, Any] | None = None, *, ask: bool = False
+    ) -> str:
+        """Return the listed chat for an internal WhatsApp ID.
+
+        Events may name a person by "@lid" while the chat list uses the phone
+        number. Without this, one conversation shows up as two chats.
+        """
+        if not chat_id.endswith("@lid"):
+            return chat_id
+        if phone := _alternative_id(payload or {}, chat_id):
+            self._phones[chat_id] = phone
+        elif chat_id not in self._phones and (ask or chat_id not in self._listed):
+            await self._async_find_phone(chat_id, ask)
+        phone = self._phones.get(chat_id, "")
+        if not phone or (chat_id in self._listed and phone not in self._listed):
+            return chat_id
+        return phone
+
+    async def _async_find_phone(self, lid: str, ask: bool) -> None:
+        """Ask WAHA once; a gateway that does not answer gets a break."""
+        now = time()
+        if not ask and now < max(self._phone_pause, self._phone_retry.get(lid, 0)):
+            return
+        self._phone_retry[lid] = now + PHONE_RETRY_SECONDS
+        try:
+            async with asyncio.timeout(PHONE_LOOKUP_SECONDS):
+                answer = await self._client.request(
+                    "GET", f"/api/{self._s}/lids/{self._chat_path(lid)}"
+                )
+        except (MessengerError, TimeoutError, ValueError) as err:
+            self._phone_pause = time() + PHONE_PAUSE_SECONDS
+            _LOGGER.debug("No number for a WhatsApp ID: %s", type(err).__name__)
+            return
+        if isinstance(answer, dict) and (phone := _phone_id(answer.get("pn"))):
+            self._phones[lid] = phone
+
+    def _same_chat(self, chat_id: str) -> tuple[str, ...]:
+        """Return all IDs of a chat, the given one first."""
+        phone = self._phones.get(chat_id, chat_id)
+        return tuple(dict.fromkeys(
+            (chat_id, phone, *(lid for lid, pn in self._phones.items() if pn == phone))
+        ))
+
+    def _belongs(self, chat_id: str, message_id: str) -> bool:
+        return _id_chat(message_id) in self._same_chat(chat_id)
+
+    def _known_id(self, chat_id: str, message_id: str) -> str:
+        """Return the ID under which this message is already known."""
+        parts = message_id.split("_", 3)
+        if len(parts) < 3:
+            return message_id
+        return self._message_ids.get((chat_id, parts[0], parts[2]), message_id)
+
+    def _variants(self, chat_id: str, message_id: str) -> list[tuple[str, str]]:
+        """Return a message under every ID of its chat, the given one first."""
+        chats = self._same_chat(chat_id)
+        parts = message_id.split("_", 2)
+        ids = [message_id]
+        if len(parts) == 3 and parts[1] in chats:
+            ids += [
+                f"{parts[0]}_{chat}_{parts[2]}" for chat in chats if chat != parts[1]
+            ]
+        return [(chat, item) for chat in chats for item in ids]
+
+    def _is_deleted(self, chat_id: str, message_id: str) -> bool:
+        return any(
+            self._hub.is_deleted(KEY, chat, item)
+            for chat, item in self._variants(chat_id, message_id)
+        )
+
     async def _handle_event(self, event: dict[str, Any]) -> None:
         name = event.get("event")
         payload = event.get("payload") or {}
         if name == "session.status":
-            self._set_status(payload.get("status"))
+            self._note_account(event.get("me"))
+            statuses = payload.get("statuses")
+            history = [
+                item.get("status")
+                for item in (statuses if isinstance(statuses, list) else [])
+                if isinstance(item, dict)
+            ]
+            if "WORKING" in history:
+                self._paired = True
+            elif len(history) > 1:
+                # WAHA's own history: was the code on screen right before?
+                self._qr_shown = history[-2] == "SCAN_QR_CODE"
+            data = payload.get("data")
+            self._set_status(
+                payload.get("status"),
+                reason=isinstance(data, dict) and bool(data.get("reason")),
+            )
         elif name == "presence.update":
             if event.get("session", self._session) == self._session:
-                self._handle_presence(payload)
+                chat_id = await self._known_chat(str(payload.get("id") or ""))
+                self._handle_presence({**payload, "id": chat_id})
         elif name == "message.edited":
             if event.get("session", self._session) == self._session:
-                self._handle_edit(payload)
+                await self._handle_edit(payload)
         elif name == "message.revoked":
             if event.get("session", self._session) == self._session:
-                self._handle_revoked(payload)
+                await self._handle_revoked(payload)
         elif name == "message.reaction":
             reaction = payload.get("reaction") or {}
             message_id = str(reaction.get("messageId") or "")
@@ -532,6 +903,8 @@ class WahaWhatsAppModule(MessengerModule):
             actor = _reactor_id(
                 str(payload.get("participant") or payload.get("from") or "")
             )
+            chat_id = await self._known_chat(chat_id, payload)
+            message_id = self._known_id(chat_id, message_id)
             if chat_id and not _skip_chat(chat_id) and (own or actor):
                 self._apply_reaction(
                     chat_id, message_id, "" if own else actor,
@@ -548,15 +921,16 @@ class WahaWhatsAppModule(MessengerModule):
         elif name == "message.any":
             if "editedMessageId" in payload:
                 if event.get("session", self._session) == self._session:
-                    self._handle_edit(payload)
+                    await self._handle_edit(payload)
                 return
             if "revokedMessageId" in payload:
                 if event.get("session", self._session) == self._session:
-                    self._handle_revoked({"after": payload, **payload})
+                    await self._handle_revoked({"after": payload, **payload})
                 return
-            chat_id = str(payload.get("to") if payload.get("fromMe") else payload.get("from") or "")
+            chat_id = _event_chat(payload)
             if _skip_chat(chat_id):
                 return
+            chat_id = await self._known_chat(chat_id, payload)
             message = self._message(payload, chat_id)
             if not payload.get("fromMe") and _chat_kind(chat_id) == "user" and chat_id not in self._names:
                 self._names[chat_id] = message.sender or chat_id.split("@")[0]
@@ -582,12 +956,13 @@ class WahaWhatsAppModule(MessengerModule):
             and payload.get("fromMe")
             and int(payload.get("ack") or 0) >= ACK_READ
         ):
+            chat_id = await self._known_chat(_event_chat(payload), payload)
             self._hub.emit(
                 {
                     "type": "read",
                     "module": KEY,
-                    "chat_id": str(payload.get("to") or payload.get("from") or ""),
-                    "ids": [str(payload.get("id"))],
+                    "chat_id": chat_id,
+                    "ids": [self._known_id(chat_id, str(payload.get("id")))],
                     "outbox": True,
                 }
             )
@@ -769,7 +1144,7 @@ class WahaWhatsAppModule(MessengerModule):
         if actors:
             self._hub.emit_typing(KEY, chat_id, actors)
 
-    def _handle_revoked(self, payload: dict[str, Any]) -> None:
+    async def _handle_revoked(self, payload: dict[str, Any]) -> None:
         before, after = payload.get("before") or {}, payload.get("after") or {}
         target = payload.get("revokedMessageId")
         original = str(before.get("id") or "")
@@ -779,10 +1154,10 @@ class WahaWhatsAppModule(MessengerModule):
             or not target
         ):
             return
-        chat_id = parts[1]
+        chat_id = await self._known_chat(parts[1], after or before, ask=True)
         if original and parts[2] == target:
             snapshot = self._message(before, chat_id).to_dict()
-            self._mark_deleted(chat_id, original, snapshot)
+            self._mark_deleted(chat_id, self._known_id(chat_id, original), snapshot)
             return
         # NOWEB exposes the original key from the action sender's perspective.
         protocol = ((payload.get("_data") or {}).get("message") or {}).get(
@@ -795,10 +1170,10 @@ class WahaWhatsAppModule(MessengerModule):
         if isinstance(from_me, bool):
             direction = str(from_me).lower()
             message_id = self._message_ids.get((chat_id, direction, target))
-            self._mark_deleted(chat_id, message_id or f"{direction}_{chat_id}_{target}")
+            self._mark_deleted(chat_id, message_id or f"{direction}_{parts[1]}_{target}")
         else:
             # after.id belongs to the revocation and can have the opposite direction.
-            self._mark_deleted(chat_id, f"_{chat_id}_{target}")
+            self._mark_deleted(chat_id, f"_{parts[1]}_{target}")
 
     def _mark_deleted(
         self, chat_id: str, message_id: str, snapshot: dict[str, Any] | None = None
@@ -808,9 +1183,11 @@ class WahaWhatsAppModule(MessengerModule):
             key = chat_id, direction, parts[2]
             self._edits.pop(key, None)
             self._reactions.pop(self._message_ids.get(key, message_id), None)
-        self._hub.emit_deleted(KEY, chat_id, message_id, snapshot)
+        for chat, item in self._variants(chat_id, message_id):
+            self._hub.emit_deleted(KEY, chat, item, snapshot)
+            snapshot = None
 
-    def _handle_edit(self, payload: dict[str, Any]) -> None:
+    async def _handle_edit(self, payload: dict[str, Any]) -> None:
         parts = str(payload.get("id") or "").split("_", 3)
         target = payload.get("editedMessageId")
         text = payload.get("body")
@@ -819,7 +1196,7 @@ class WahaWhatsAppModule(MessengerModule):
             or not isinstance(target, str) or not target or not isinstance(text, str)
         ):
             return
-        key = (parts[1], parts[0], target)
+        key = (await self._known_chat(parts[1], payload), parts[0], target)
         message_id = self._message_ids.get(key) or "_".join(
             [*parts[:2], target, *parts[3:]]
         )
@@ -841,7 +1218,7 @@ class WahaWhatsAppModule(MessengerModule):
         self, key: tuple[str, str, str], message_id: str, text: str, stamp: float
     ) -> None:
         edited_at = _iso(stamp)
-        if edited_at is None or self._hub.is_deleted(KEY, key[0], message_id):
+        if edited_at is None or self._is_deleted(key[0], message_id):
             return
         previous = self._edits.get(key)
         if previous is not None and (stamp < previous[0] or (stamp, text) == previous):
@@ -870,7 +1247,11 @@ class WahaWhatsAppModule(MessengerModule):
         text = str(payload.get("body") or "")
         edited_stamp = self._edit_timestamp(payload, raw)
         revoked = payload.get("type") == "revoked"
-        deleted = revoked or self._hub.is_deleted(KEY, chat_id, message_id)
+        id_chat = _id_chat(message_id)
+        if id_chat.endswith("@lid") and chat_id.endswith("@c.us"):
+            # WAHA keeps the message under the internal ID of this chat
+            self._phones[id_chat] = chat_id
+        deleted = revoked or self._is_deleted(chat_id, message_id)
         if len(parts) >= 3:
             key = (chat_id, parts[0], parts[2])
             self._message_ids[key] = message_id
@@ -1038,7 +1419,8 @@ class WahaWhatsAppModule(MessengerModule):
             ),
             edit_until=(timestamp + EDIT_WINDOW) * 1000,
             delete_allowed=bool(
-                out and timestamp and len(parts) >= 3 and parts[:2] == ["true", chat_id]
+                out and timestamp and len(parts) >= 3 and parts[0] == "true"
+                and self._belongs(chat_id, message_id)
             ),
             delete_until=(timestamp + DELETE_WINDOW) * 1000,
             deleted=deleted or None,
@@ -1139,7 +1521,7 @@ class WahaWhatsAppModule(MessengerModule):
             (target,) if target.startswith(("true_", "false_")) else
             (f"true_{chat_id}_{target}", f"false_{chat_id}_{target}")
         )
-        if any(self._hub.is_deleted(KEY, chat_id, candidate) for candidate in ids):
+        if any(self._is_deleted(chat_id, candidate) for candidate in ids):
             reply.update(text="", deleted=True)
         return reply
 
@@ -1231,6 +1613,7 @@ class WahaWhatsAppModule(MessengerModule):
     async def async_list_chats(self, limit: int) -> list[dict[str, Any]]:
         """Return the newest chats."""
         self._require_connected()
+        number = self._avatars.start_list()
         items = await self._client.request(
             "GET", f"/api/{self._s}/chats/overview", params={"limit": limit, "offset": 0}
         )
@@ -1243,6 +1626,7 @@ class WahaWhatsAppModule(MessengerModule):
             last = item.get("lastMessage") or None
             name = str(item.get("name") or chat_id.split("@")[0])
             self._names[chat_id] = name
+            self._listed.add(chat_id)
             unread = raw.get("unreadCount", raw.get("unread_count", 0)) if isinstance(raw, dict) else 0
             chats.append(
                 {
@@ -1257,6 +1641,10 @@ class WahaWhatsAppModule(MessengerModule):
                     "kind": _chat_kind(chat_id),
                     "pinned": bool(isinstance(raw, dict) and raw.get("pinned")),
                     "muted": bool(isinstance(raw, dict) and raw.get("isMuted")),
+                    # The gateway already knows the address, no extra request
+                    "avatar_id": self._avatars.remember(
+                        chat_id, item.get("picture"), number
+                    ),
                 }
             )
         if self._subscribe_presence:
@@ -1314,7 +1702,12 @@ class WahaWhatsAppModule(MessengerModule):
             jids = [str(m["id"]) for m in mentions if isinstance(m, dict) and m.get("id")]
             if jids:
                 body["mentions"] = list(dict.fromkeys(jids))
-        result = await self._client.request("POST", "/api/sendText", json_body=body)
+        result = await self._client.request(
+            "POST", "/api/sendText", json_body=body, send=True
+        )
+        if not isinstance(result, dict):
+            # A login or proxy page: no proof that WhatsApp took the message
+            raise MessengerSendUnconfirmedError("WAHA confirmed no message")
         return self._sent(result, chat_id, text, reply_to)
 
     async def async_list_participants(self, chat_id: str) -> list[dict[str, Any]]:
@@ -1693,6 +2086,8 @@ class WahaWhatsAppModule(MessengerModule):
             chat_id = parts[1] if len(parts) == 3 else ""
         if not chat_id or _skip_chat(chat_id):
             return
+        chat_id = await self._known_chat(chat_id)
+        poll_id = self._known_id(chat_id, poll_id)
         existing = await self._lookup_poll(chat_id, poll_id)
         if existing is None:
             return
@@ -1819,7 +2214,10 @@ class WahaWhatsAppModule(MessengerModule):
         """Edit a verified outgoing WAHA message within WhatsApp's window."""
         self._require_connected()
         parts = message_id.split("_", 3)
-        if len(parts) < 3 or parts[:2] != ["true", chat_id] or _skip_chat(chat_id):
+        if (
+            len(parts) < 3 or parts[0] != "true" or _skip_chat(chat_id)
+            or not self._belongs(chat_id, message_id)
+        ):
             raise MessageEditNotAllowed
         path = f"/api/{self._s}/chats/{quote(chat_id, safe='')}/messages"
         path += f"/{quote(message_id, safe='')}"
@@ -1863,7 +2261,10 @@ class WahaWhatsAppModule(MessengerModule):
         """Revoke a verified outgoing message within WhatsApp's window."""
         self._require_connected()
         parts = message_id.split("_", 3)
-        if len(parts) < 3 or parts[:2] != ["true", chat_id] or _skip_chat(chat_id):
+        if (
+            len(parts) < 3 or parts[0] != "true" or _skip_chat(chat_id)
+            or not self._belongs(chat_id, message_id)
+        ):
             raise MessageDeleteNotAllowed
         path = f"/api/{self._s}/chats/{quote(chat_id, safe='')}/messages"
         path += f"/{quote(message_id, safe='')}"
@@ -1886,8 +2287,9 @@ class WahaWhatsAppModule(MessengerModule):
         self._require_connected()
         if (
             _skip_chat(chat_id)
-            or not message_id.startswith((f"true_{chat_id}_", f"false_{chat_id}_"))
-            or self._hub.is_deleted(KEY, chat_id, message_id)
+            or not message_id.startswith(("true_", "false_"))
+            or not self._belongs(chat_id, message_id)
+            or self._is_deleted(chat_id, message_id)
         ):
             raise MessageForwardNotAllowed
 
@@ -2064,9 +2466,11 @@ class WahaWhatsAppModule(MessengerModule):
         )
 
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
-        """Download the attachment of a message through the gateway."""
+        """Download the attachment of a message or the picture of a chat."""
         self._require_connected()
-        if self._hub.is_deleted(KEY, chat_id, message_id):
+        if message_id.startswith(AVATAR_PREFIX):
+            return await self._avatars.async_get(chat_id, message_id)
+        if self._is_deleted(chat_id, message_id):
             raise MessengerError
         msg = await self._client.request(
             "GET",
@@ -2074,8 +2478,8 @@ class WahaWhatsAppModule(MessengerModule):
             params={"downloadMedia": "true"},
             timeout=60,
         )
-        if not isinstance(msg, dict) or not str(msg.get("id", "")).startswith(
-            (f"true_{chat_id}_", f"false_{chat_id}_")
+        if not isinstance(msg, dict) or not self._belongs(
+            chat_id, str(msg.get("id", ""))
         ):
             raise MessengerError
         if (msg or {}).get("type") == "revoked":
@@ -2094,6 +2498,18 @@ class WahaWhatsAppModule(MessengerModule):
             raise MessengerError("File too large")
         return data, mime.split(";")[0].strip() or content_type
 
+    async def _async_renew_avatar(self, chat_id: str) -> Any:
+        """Ask WhatsApp for a fresh picture address, the old one has expired."""
+        try:
+            result = await self._client.request(
+                "GET",
+                f"/api/{self._s}/chats/{self._chat_path(chat_id)}/picture",
+                params={"refresh": "true"},
+            )
+        except WahaUnavailableError as err:
+            raise AvatarUnavailableError(str(err)) from err
+        return result.get("url") if isinstance(result, dict) else None
+
     async def async_get_qr(self) -> str | None:
         """Return the pairing QR code as data URL."""
         if self.status != STATUS_PAIRING:
@@ -2106,4 +2522,5 @@ class WahaWhatsAppModule(MessengerModule):
 
     async def async_logout(self) -> None:
         """Unlink WhatsApp from the gateway."""
+        self._avatars.clear()
         await self._client.request("POST", f"/api/sessions/{self._s}/logout")

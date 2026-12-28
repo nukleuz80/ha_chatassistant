@@ -137,6 +137,8 @@ SNAPSHOT_FILENAME_RE = r"^snap_[0-9]+_[0-9a-f]{16}\.jpg$"
 
 # Messenger modules (each one can be switched on and off in the options)
 SIGNAL_MESSENGER_EVENT = f"{DOMAIN}_messenger_event"
+# Sent with the user id and the event for that user's cards
+SIGNAL_ARCHIVED_CHATS = f"{DOMAIN}_archived_chats"
 EVENT_MESSENGER_CALL = f"{DOMAIN}_messenger_call"
 MESSENGER_TELEGRAM = "telegram"
 CONF_MSG_TELEGRAM_ENABLED = "messenger_telegram_enabled"
@@ -155,6 +157,8 @@ MESSENGER_SIGNAL = "signal"
 CONF_MSG_SIGNAL_ENABLED = "messenger_signal_enabled"
 CONF_SIGNAL_URL = "signal_url"
 CONF_SIGNAL_NUMBER = "signal_number"
+# Accounts that existed when "link to phone" was chosen; set while linking
+CONF_SIGNAL_LINK_KNOWN = "signal_link_known"
 DEFAULT_SIGNAL_URL = "http://local-signal:8080"
 SIGNAL_HISTORY_STORE_KEY = f"{DOMAIN}.signal_history"
 SIGNAL_HISTORY_STORE_VERSION = 1
