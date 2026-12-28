@@ -62,7 +62,7 @@ Die Signal-App nutzt den Open-Source-Client `signal-cli`.
 
 1. Installiere über dasselbe App-Repository (`https://github.com/nukleuz80/ha_chatassistant`) die App **Signal (ChatAssistant)** und starte sie (keine Optionen nötig, Port 8080 bleibt geschlossen).
 2. Unter **ChatAssistant → Konfigurieren → 💬 Messenger → 💬 Signal**: Modul aktivieren, Adresse prüfen (lokal abgelegt `http://local-signal:8080`, aus einem Repository z. B. `http://1a2b3c4d-signal:8080`; unter HA OS wird die installierte App vorgeschlagen), Aktion wählen:
-   * **Neue Nummer registrieren (SMS oder Anruf):** Nummer mit Ländervorwahl eingeben, Captcha auf [signalcaptchas.org](https://signalcaptchas.org/registration/generate.html) lösen, `signalcaptcha://…`-Link von *Open Signal* kopieren/einfügen, Bestätigungscode eingeben, Profilnamen und empfohlene **Signal-PIN** (4–20 Zeichen) setzen.
+   * **Neue Nummer registrieren (SMS oder Anruf):** Nummer mit Ländervorwahl eingeben, Captcha auf [signalcaptchas.org](https://signalcaptchas.org/registration/generate.html) lösen, `signalcaptcha://…`-Link von *Open Signal* kopieren/einfügen, Bestätigungscode eingeben, Profilnamen und empfohlene **Signal-PIN** (4–20 Zeichen) setzen. Klappt der Name oder die PIN nicht, fragt ein eigener Schritt noch einmal danach. Was du leer lässt, wird übersprungen.
    * **Mit Handy koppeln:** Im Reiter **Signal** erscheint ein QR-Code – am Handy unter *Signal → Einstellungen → Gekoppelte Geräte → ➕* scannen.
 3. Über **✏️** in der Chatliste startest du neue Chats mit jeder Signal-Nummer.
 
