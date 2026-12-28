@@ -54,9 +54,13 @@ class DreamPostUploadView(HomeAssistantView):
             return self.json_message("Invalid upload", status_code=400)
         try:
             post = get_dream_post(self.hass)
+            user = request["hass_user"]
             jar = await post.async_add(
-                request["hass_user"].id, data, mime, fields.get("dream", ""), seconds
+                user.id, data, mime, fields.get("dream", ""), seconds
             )
+            # A parent releases the own jar right away
+            if not user.is_admin:
+                await post.async_announce()
         except HomeAssistantError as err:
             return self.json_message(
                 str(err),

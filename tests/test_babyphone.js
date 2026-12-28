@@ -3116,6 +3116,7 @@ test('sleep browser selects audio folders or player media and saves only device 
   const card = { _stationId: 'test', _stations: [], _hass: {
     states: { [speakerId]: { attributes: { friendly_name: 'Speaker' } }, 'sensor.test': {} },
     async callWS(request) {
+      if (request.type === 'chatassistant/dream_post') throw Error('older Home Assistant part');
       requests.push(structuredClone(request));
       if (request.entity_id) return { children: [playlist] };
       return { children: request.media_content_id ? contents : [folder] };
@@ -4437,7 +4438,11 @@ test('a Music Assistant speaker is searched by name and keeps title, order and s
   const card = { _stationId: 'test', _stations: [], _hass: {
     states: { 'media_player.nursery': { state: 'idle', attributes: {} }, 'media_player.tv': { attributes: {} } },
     entities: { 'media_player.nursery': { platform: 'music_assistant' }, 'media_player.tv': { platform: 'cast' } },
-    async callWS(request) { requests.push(structuredClone(request)); return request.type.endsWith('search') ? answer : true; },
+    async callWS(request) {
+      if (request.type === 'chatassistant/dream_post') throw Error('older Home Assistant part');
+      requests.push(structuredClone(request));
+      return request.type.endsWith('search') ? answer : true;
+    },
   } };
   const monitor = new CaBabyphone(card);
   monitor.send = async () => ({});

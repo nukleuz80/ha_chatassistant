@@ -23,6 +23,8 @@
     "family_push_help": "{household} · Help requested at {time}",
     "family_push_smoke": "{household} · Smoke alarm at {time}",
     "family_anonymous": "Linked household",
+    "dream_post_title": "Dream jar post",
+    "dream_post_waiting": "A new dream jar is waiting. Listen to it and release it in ChatAssistant under Baby monitor → Dream jar post.",
     "family_failed": "Delivery was not confirmed. Please contact the household directly.",
     "babyphone_yes": "Correct",
     "babyphone_no": "False alarm",

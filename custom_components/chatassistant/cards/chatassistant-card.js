@@ -10329,8 +10329,8 @@ class CaMusicCheck {
 
   // Older hits can still contain music for a moment after it ended.
   playing(now = performance.now()) {
-    const music = this.session.saver?.music;
-    if (music?.active && music.hush) this.until = now + 3000;
+    const { music, jars } = this.session.saver ?? {};
+    if ((music?.active && music.hush) || jars?.active) this.until = now + 3000;
     return now < this.until;
   }
 
@@ -10350,7 +10350,8 @@ class CaMusicCheck {
     this.items ??= new Map();
     this.items.set(key, { evidence, strength, rearm, windows: 0, hits: 0 });
     if (this.timer) return;
-    this.session.saver.music.hush();
+    this.session.saver.music.hush?.();
+    this.session.saver.jars?.hush();
     this.quietAt = now + CA_HUSH_SETTLE_MS;
     this.timer = setTimeout(() => this.finish(), CA_HUSH_MS);
   }
@@ -10371,6 +10372,7 @@ class CaMusicCheck {
     clearTimeout(this.timer);
     this.items = this.timer = null;
     this.session.saver?.music.release?.();
+    this.session.saver?.jars?.release();
     const now = performance.now();
     for (const [key, item] of items) {
       if (key === heard || (!heard && !item.windows)) {
@@ -10865,6 +10867,11 @@ function caNightScenes() {
 
 function caSleepSongs() {
   return import(`/chatassistant_card/babyphone/songs.mjs?v=${encodeURIComponent(CA_VERSION)}`);
+}
+
+// Greetings of the family in the scene "Dream jars".
+function caDreamPost() {
+  return import(`/chatassistant_card/babyphone/dream-post.mjs?v=${encodeURIComponent(CA_VERSION)}`);
 }
 
 // Sender preferences stay on this device, outside the station protocol.
@@ -11680,6 +11687,9 @@ class CaSleepMusic {
     this.release();
   }
 
+  // The same for the voice from a dream jar.
+  soften(on) { this.talk(on); }
+
   duck() {
     if (!this.source || !this.settings.duck || this.talking) return;
     const now = this.session.context.currentTime;
@@ -11777,6 +11787,15 @@ class CaSleepSpeaker {
     this.call('duck').catch(() => this.error());
   }
 
+  // Home Assistant restores the volume by itself, also if this device disappears.
+  soften(on) {
+    clearInterval(this.softer);
+    const ask = () => { if (this.active && !this.stopping) this.call('duck').catch(() => this.error()); };
+    if (!on) return;
+    ask();
+    this.softer = setInterval(ask, 8000);
+  }
+
   stopped(success) {
     this.active = false;
     if (!success) this.error();
@@ -11795,6 +11814,7 @@ class CaSleepSpeaker {
 
   close(preserve) {
     this.closed = true;
+    clearInterval(this.softer);
     this.preserve = preserve;
     if (!preserve) void this.stop();
   }
@@ -11850,6 +11870,10 @@ function caNightHtml(settings) {
     .sky .ca-lamp-bar {width:clamp(110px,28vmin,240px)}
     @media (prefers-reduced-motion:reduce) {.ca-lamp-bar b {transition:none}}
     @media (prefers-reduced-motion:reduce) {.sky [data-room] {animation:none}}
+    .night [data-jar] {position:absolute;transform:translate(-50%,-50%);aspect-ratio:1;min-height:72px;padding:0;
+      border:0;border-radius:50%;background:none;cursor:pointer}
+    .night [data-jar][hidden] {display:none}
+    .night [data-jar]:focus-visible {outline:3px solid #ffd98a}
     .night [data-controls]:not([hidden]) {position:absolute;inset:auto 0 0;max-height:100%;box-sizing:border-box;
       display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;
       padding:12px max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
@@ -11883,6 +11907,7 @@ function caNightHtml(settings) {
         </span>
       </span>
     </button>
+    <button type="button" data-jar hidden></button>
     <div data-controls hidden>
       <button type="button" data-back>${caT('Zurück')}</button>
       <button type="button" data-music>${caT('Musik starten')}</button>
@@ -11902,6 +11927,7 @@ function caNightHtml(settings) {
       <button type="button" data-stop>${caT('Babyphone stoppen')}</button>
       <span role="status"></span>
       <span data-night-error role="alert"></span>
+      <span data-jar-error role="alert"></span>
     </div>
   </div>`;
 }
@@ -11936,6 +11962,11 @@ class CaBabyScreensaver {
     };
     d.querySelector('[data-back]').onclick = () => this.hide();
     d.querySelector('[data-stop]').onclick = () => d.close();
+    this.jar = d.querySelector('[data-jar]');
+    this.jar.onclick = () => {
+      this.wakeAudio();
+      void this.jars?.tap();
+    };
     const brightness = this.controls.querySelector('[data-brightness]');
     brightness.oninput = () => {
       settings.brightness = Number(brightness.value);
@@ -11956,6 +11987,7 @@ class CaBabyScreensaver {
       settings.volume = Number(volume.value);
       // Send just the committed slider value over the network.
       if (settings.source !== 'speaker') this.music.setVolume();
+      this.jars?.setVolume();
     };
     volume.onchange = () => {
       if (settings.source === 'speaker') void this.music.setVolume();
@@ -11985,6 +12017,8 @@ class CaBabyScreensaver {
     this.message = '';
     const music = new Music(session, settings, (active, message = '') => {
       if (this.musicKey !== own) return; // still fading out after a change
+      if (active && !this.playing) this.musicStarted();
+      this.playing = active;
       this.played ||= active;
       this.message = message;
       panel.querySelector('[data-music]').textContent = active ? caT('Musik stoppen') : caT('Musik starten');
@@ -11994,6 +12028,8 @@ class CaBabyScreensaver {
     });
     music.changed = () => { if (this.musicKey === own) this.changed(); };
     this.music = music;
+    this.playing = false;
+    if (this.jars?.active) music.soften(true);
     clearInterval(this.titles);
     // Players report the next song through their entity only.
     if (settings.source === 'speaker') this.titles = setInterval(music.changed, 5000);
@@ -12002,6 +12038,53 @@ class CaBabyScreensaver {
   // Load early, so the scene is there even if the connection drops later.
   loadScenes() {
     if (CA_NIGHT_SCENES[this.settings.scene]) this.scenes ??= caNightScenes().catch(() => this.scenes = null);
+    if (this.settings.scene === 'jars') this.post ??= this.loadJars().catch(() => this.post = null);
+  }
+
+  async loadJars() {
+    const { JarPlayer } = await caDreamPost();
+    if (this.closed) return;
+    const { session, settings } = this;
+    this.jars = new JarPlayer({
+      hass: () => session.card._hass, session, german: caIsGerman(),
+      volume: () => settings.volume / 100,
+      // The voice reaches the detection only through the microphone, so echo cancellation comes first.
+      echo: async () => {
+        const ready = () => caEchoEnabled(session.stream.getAudioTracks()[0]);
+        if (!ready()) await session.enableEcho();
+        return ready();
+      },
+      quiet: on => this.music.soften(on),
+      music: () => !!this.music.active,
+      changed: () => this.placeJar(this.spot),
+      failed: text => { this.controls.querySelector('[data-jar-error]').textContent = text; },
+    });
+    if (this.playing) this.jars.musicStarted();
+    this.showJars();
+  }
+
+  showJars() {
+    if (!this.jars) return;
+    if (this.showing && this.settings.scene === 'jars') return void this.jars.show();
+    this.jars.hide();
+    this.placeJar(null);
+  }
+
+  musicStarted() { void this.jars?.musicStarted(); }
+
+  // The scene says where the golden jar stands. An invisible button follows it.
+  placeJar(spot) {
+    this.spot = spot;
+    const { jar, jars } = this;
+    jar.hidden = !spot || !jars?.view();
+    if (jar.hidden) return;
+    const place = spot.map(v => (100 * v).toFixed(1));
+    if (String(place) !== this.place) {
+      this.place = String(place);
+      Object.assign(jar.style, { left: place[0] + '%', top: place[1] + '%', height: 2 * place[2] + '%' });
+    }
+    const label = jars.busy ? jars.t.shut : jars.t.open;
+    if (jar.getAttribute('aria-label') !== label) jar.setAttribute('aria-label', label);
   }
 
   selectScene(id) {
@@ -12014,6 +12097,7 @@ class CaBabyScreensaver {
     panel.querySelector('[data-scene]').hidden = true;
     panel.querySelector('.sky svg').toggleAttribute('hidden', id !== 'moon');
     this.loadScenes();
+    this.showJars();
     this.changed();
     if (this.showing) return this.draw();
   }
@@ -12076,6 +12160,7 @@ class CaBabyScreensaver {
       settings.volume = Math.min(settings.volumeMax, Math.max(settings.volumeMin, volume));
       this.controls.querySelector('[data-volume]').value = settings.volume;
       void this.music.setVolume();
+      this.jars?.setVolume();
     } else return;
     this.save();
     this.changed();
@@ -12178,6 +12263,7 @@ class CaBabyScreensaver {
     this.panel.classList.add('sleeping');
     this.toolbar(false);
     void this.draw();
+    this.showJars();
     // By itself, the screensaver starts the music once. After the timer or a stop
     // by hand, it stays quiet until somebody starts the screensaver.
     const { music, musicSaver } = this.settings;
@@ -12197,11 +12283,13 @@ class CaBabyScreensaver {
     // The scene draws the song itself and keeps it below the room climate.
     const room = this.panel.querySelector('[data-room]');
     this.endScene = scenes.play(this.panel.querySelector('[data-scene]'), this.settings.scene, () => this.song || '',
-      () => room.offsetHeight ? room.offsetTop + room.offsetHeight + 12 : 0);
+      () => room.offsetHeight ? room.offsetTop + room.offsetHeight + 12 : 0,
+      () => this.settings.scene === 'jars' && this.jars?.view() || null, spot => this.placeJar(spot));
   }
 
   hide() {
     this.showing = false;
+    this.showJars();
     this.endScene?.();
     this.endScene = null;
     this.panel.classList.remove('sleeping');
@@ -12215,6 +12303,7 @@ class CaBabyScreensaver {
     clearTimeout(this.interrupted);
     clearInterval(this.titles);
     this.showing = false;
+    this.jars?.end();
     this.endScene?.();
     this.panel.onpointerdown = this.panel.onpointermove = this.panel.onkeydown = this.panel.oninput = this.panel.oncancel = null;
     this.music.close(preserve);
@@ -13192,7 +13281,7 @@ class CaBabyphone {
       .baby-menu button {font:inherit;cursor:pointer;min-width:44px;min-height:44px}
       .baby-menu [data-close],.baby-menu [data-reset] {border:0;background:none;color:var(--secondary-text-color)}
       .baby-menu [data-close] {font-size:1.25rem}
-      .baby-menu [data-watch] {display:flex;align-items:center;text-align:start;gap:8px;width:100%;
+      .baby-menu :is([data-watch],[data-dream-post]) {display:flex;align-items:center;text-align:start;gap:8px;width:100%;
         border:0;border-bottom:1px solid var(--divider-color);background:none;color:var(--ca-primary-text)}
       .baby-body label:has([role=switch]) {cursor:pointer}
       .baby-body [role=switch] {appearance:none;flex:none;width:38px;height:22px;border-radius:var(--ca-r-full);
@@ -13520,6 +13609,9 @@ class CaBabyphone {
       ${Object.keys(sources).map(id => `<button type="button" data-watch="${caEscape(id)}">
         <ha-icon icon="mdi:video-outline" aria-hidden="true"></ha-icon>
         ${caT('Ansehen und hören')} · ${caEscape(this.name(id))}</button>`).join('')}
+      <button type="button" data-dream-post ${this.card._hass.user?.is_admin ? '' : 'hidden'}>
+        <ha-icon icon="mdi:creation" aria-hidden="true"></ha-icon>
+        <span>${caT('Traumglas-Post')}<small data-dream-waiting hidden></small></span></button>
       <form>
         ${note ? `<p role="alert">${note}</p>` : ''}
         <p>${caT('Wer darf zusehen, mithören und Alarme erhalten?')}</p>
@@ -13718,6 +13810,7 @@ class CaBabyphone {
     for (const section of d.querySelectorAll('details')) {
       section.addEventListener('invalid', () => { section.open = true; }, true);
     }
+    this.bindDreamPost(d);
     for (const b of d.querySelectorAll('[data-watch]')) b.onclick = () => {
       d.close();
       this.watch(b.dataset.watch, sources[b.dataset.watch]);
@@ -13784,6 +13877,33 @@ class CaBabyphone {
         listener_warning: f.has('listener_warning'),
       });
     };
+  }
+
+  // Others see the entry only once an administrator has switched the dream jar post on.
+  bindDreamPost(d) {
+    const button = d.querySelector('[data-dream-post]');
+    button.onclick = async () => {
+      d.close();
+      try {
+        const { openPost } = await caDreamPost();
+        void openPost({
+          hass: () => this.card._hass, german: caIsGerman(), capture: () => caCapture({ audio: true }),
+          recorder: stream => caVoiceRecorder(stream, this.card._hass),
+        });
+      } catch { this.error(); }
+    };
+    void this.dreamPostState(button);
+  }
+
+  async dreamPostState(button) {
+    try {
+      const { settings, jars } = await this.card._hass.callWS({ type: 'chatassistant/dream_post', action: 'list' });
+      if (settings.enabled) button.hidden = false;
+      const waiting = jars.filter(jar => !jar.released).length;
+      const line = button.querySelector('[data-dream-waiting]');
+      line.hidden = !waiting;
+      line.textContent = caT('Warten auf Freigabe: {0}', waiting);
+    } catch { button.hidden = true; /* an older Home Assistant part */ }
   }
 
   listen() {
@@ -14379,8 +14499,8 @@ class CaBabyphone {
       // held: the context is suspended by a repair, not from outside.
       // tried: a repair ran and no window came since.
       let healing = false, held = false, tried = false, healedAt = 0, stage = 0, rounds = 0, pauseUntil = 0;
-      // Sleep music lives in this context, also while it starts.
-      const music = () => Boolean(session.saver?.music?.active || session.saver?.music?.pending);
+      // Sleep music and dream jars live in this context, also while they start.
+      const music = () => Boolean(session.saver?.music?.active || session.saver?.music?.pending || session.saver?.jars?.busy);
       // WebKit may never settle resume() or getUserMedia() outside a tap.
       // A late result is cleaned up instead of being used.
       const within = (promise, ms, late = () => {}) => new Promise((resolve, reject) => {
@@ -14976,6 +15096,7 @@ class CaBabyphone {
     this.endHearTalk(s);
     const track = this.peers.get(peer)?.voiceTrack;
     s.talking = performance.now() + 1000 * (seconds + quiet);
+    s.saver?.jars?.stop();
     s.saver?.music.talk?.(true);
     // Only a safety net. Home Assistant says when the turn is over.
     s.talkTimer = setTimeout(() => this.endHearTalk(s), 1000 * (seconds + quiet));
@@ -37111,6 +37232,8 @@ function caEnTexts() {
     'Einhorn auf der Wolke': 'Unicorn on a cloud',
     'Schwebende Trauminseln (3D)': 'Floating dream islands (3D)',
     'Traumgläser (3D)': 'Dream jars (3D)',
+    'Traumglas-Post': 'Dream jar post',
+    'Warten auf Freigabe: {0}': 'Waiting for release: {0}',
     'Steinzeitnacht (3D)': 'Stone Age night (3D)',
     'Nachtriff mit Schildkröten (3D)': 'Night reef with turtles (3D)',
     'Schneekugel-Spieluhr (3D)': 'Snow globe music box (3D)',

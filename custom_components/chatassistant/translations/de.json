@@ -23,6 +23,8 @@
     "family_push_help": "{household} · Hilferuf um {time} Uhr",
     "family_push_smoke": "{household} · Rauchalarm um {time} Uhr",
     "family_anonymous": "Verbundener Haushalt",
+    "dream_post_title": "Traumglas-Post",
+    "dream_post_waiting": "Ein neues Traumglas wartet. Höre es an und gib es frei: in ChatAssistant unter Babyphone → Traumglas-Post.",
     "family_failed": "Der Empfang der Meldung wurde nicht bestätigt. Bitte kontaktiere den Haushalt direkt.",
     "babyphone_yes": "Stimmt",
     "babyphone_no": "Fehlalarm",

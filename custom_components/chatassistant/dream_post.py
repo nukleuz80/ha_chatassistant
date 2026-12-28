@@ -17,10 +17,12 @@ import re
 import secrets
 from typing import Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from .call_media import normalize_mime
@@ -40,6 +42,7 @@ DEFAULT_NIGHT = (21, 6)
 JAR_ID_RE = re.compile(r"^[A-Za-z0-9_-]{22}$")
 DREAM_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
 OPEN_TRIGGERS = ("tap", "music")
+NOTIFICATION_ID = f"{DOMAIN}_dream_post"
 _EXT_FOR_MIME = {
     "audio/ogg": "ogg",
     "audio/webm": "weba",
@@ -249,6 +252,24 @@ class DreamPost:
             "sender": jar.sender if is_admin or jar.sender == user_id else None,
         }
 
+    async def async_announce(self) -> None:
+        """Tell the parents that a jar waits, without naming anybody."""
+        texts = await async_get_translations(
+            self._hass, self._hass.config.language, "common", [DOMAIN]
+        )
+        prefix = f"component.{DOMAIN}.common.dream_post_"
+        persistent_notification.async_create(
+            self._hass,
+            texts[f"{prefix}waiting"],
+            title=texts[f"{prefix}title"],
+            notification_id=NOTIFICATION_ID,
+        )
+
+    def _settled(self) -> None:
+        """Take the notification away once no jar waits any more."""
+        if all(jar.released_by for jar in self._jars.values()):
+            persistent_notification.async_dismiss(self._hass, NOTIFICATION_ID)
+
     async def async_add(
         self, user_id: str, data: bytes, mime: str, dream: str, seconds: float
     ) -> dict[str, Any]:
@@ -296,6 +317,7 @@ class DreamPost:
         jar = self._require(jar_id, user_id, True)
         jar.released_by = user_id
         self._save()
+        self._settled()
         return self._public(jar, user_id, True)
 
     def keep(self, jar_id: str, user_id: str, keep: bool) -> dict[str, Any]:
@@ -333,6 +355,7 @@ class DreamPost:
         for jar in jars:
             self._jars.pop(jar.jar_id, None)
         self._save()
+        self._settled()
         await self._hass.async_add_executor_job(
             _unlink_all, [folder / jar.file_name for jar in jars]
         )

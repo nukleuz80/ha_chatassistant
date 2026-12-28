@@ -16,10 +16,14 @@ from custom_components.chatassistant.access import get_access
 from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.dream_post import (
     DROP_AFTER_S,
+    NOTIFICATION_ID,
     STORE_KEY,
     DreamPost,
     get_dream_post,
     in_window,
+)
+from homeassistant.components.persistent_notification import (
+    _async_get_or_create_notifications,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -173,6 +177,25 @@ async def test_child_sees_nothing_before_release(
     assert response.headers["Content-Type"] == "audio/ogg"
     assert response.headers["Cache-Control"] == "private, no-store"
     assert (dream_post.jar_dir(hass) / f"{jar_id}.ogg").read_bytes() == OGG
+
+
+async def test_parents_hear_about_a_waiting_jar(
+    hass: HomeAssistant, home: dict[str, Person]
+) -> None:
+    """One notification without names, gone once every jar is released or deleted."""
+    waiting = _async_get_or_create_notifications(hass)
+    await _on(home)
+    own = await _jar(home, "parent")
+    assert NOTIFICATION_ID not in waiting
+    first, second = await _jar(home), await _jar(home)
+    note = waiting[NOTIFICATION_ID]
+    assert note["title"] == "Dream jar post"
+    assert "Grandma" not in note["message"]
+    await home["parent"].ok("release", jar_id=own)
+    await home["parent"].ok("release", jar_id=first)
+    assert NOTIFICATION_ID in waiting
+    await home["grandma"].ok("delete", jar_id=second)
+    assert NOTIFICATION_ID not in waiting
 
 
 async def test_only_parents_release_keep_and_configure(home: dict[str, Person]) -> None:

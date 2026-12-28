@@ -83,6 +83,7 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 * `chatassistant.babyphone_stats` – Tageszähler für Babyphone und Geräuschwächter (nur Zahlen, Gerätekennung & Gerätename)
 * `chatassistant.child_unread` – Ungelesen-Zähler des Kinder-Messengers (Benutzer-, Konto- und Kontaktkennung, nur Zahlen)
 * `chatassistant.babyphone` – gelernte Klangmerkmale des Babyphones, kein Ton
+* `chatassistant.dream_post` – Liste der [Traumglas-Post](Babyphone#traumglas-post-eine-stimme-im-goldenen-glas), die Aufnahmen liegen in `/config/chatassistant/dream_post`
 * `chatassistant.babyphone_receivers` – gewählte Handys für Babyphone-Alarme
 * `chatassistant.door` – Einstellungen und öffentliche Texte des klassischen Türassistenten
 * `chatassistant.door_flows` – eigene Gesprächsabläufe des autonomen Türassistenten
