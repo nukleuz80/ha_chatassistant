@@ -29104,6 +29104,9 @@ class CaReader {
 }
 
 const CA_CHATS_RETRY_MS = 10000;
+// Without a code (offline, own time limit), lost connection or a time limit
+// of the server: worth asking again. Anything else stays as it is.
+const caChatsRetryable = (err) => !err?.code || err.code === 1 || err.code === 3 || err.code === 'timeout';
 // A bit longer than the pause of the server after an error
 const CA_AVATAR_RETRY_MS = 65000;
 
@@ -29354,15 +29357,40 @@ class ChatAssistantMessenger extends HTMLElement {
     if (this._open) await this._loadMessages(true);
   }
 
-  async _loadChats() {
+  // One list request at a time: a call during one waits for it and asks once more afterwards
+  _loadChats() {
     clearTimeout(this._chatsRetry);
+    this._chatsRetry = null;
     if (!this._modules.some((m) => m.status === 'connected')) {
+      this._chatsSeq = (this._chatsSeq || 0) + 1; // an answer still on its way is outdated
       this._chats = [];
       this._renderList();
-      return;
+      return this._chatsLoading || Promise.resolve();
     }
+    if (this._chatsLoading) {
+      this._chatsAgain = true;
+      return this._chatsLoading;
+    }
+    this._chatsLoading = (async () => {
+      try {
+        do {
+          this._chatsAgain = false;
+          await this._fetchChats();
+        } while (this._chatsAgain && this._modules.some((m) => m.status === 'connected'));
+      } finally {
+        this._chatsLoading = null;
+      }
+    })();
+    return this._chatsLoading;
+  }
+
+  async _fetchChats() {
+    const seq = this._chatsSeq = (this._chatsSeq || 0) + 1;
     try {
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/chats', limit: 80 });
+      if (seq !== this._chatsSeq) return;
+      clearTimeout(this._chatsRetry);
+      this._chatsRetry = null;
       this._chats = res.chats || [];
       this._errors = res.errors || {};
       if (res.archived || !this._archivedChats) this._archivedChats = new Set((res.archived || []).map((c) => this._archivedKey(c.module, c.id)));
@@ -29389,9 +29417,11 @@ class ChatAssistantMessenger extends HTMLElement {
         this._renderChatInfo();
       }
     } catch (err) {
+      if (seq !== this._chatsSeq) return;
       this._errors = { all: (err && err.message) || caT('Fehler') };
-      // Without a first list, chats with new messages stay hidden (see _onEvent)
-      if (this._started && this._archivedChats === null) {
+      // Without a first list, chats with new messages stay hidden (see _onEvent).
+      // A refusal stays one: a new permission brings the list with its status event.
+      if (this._started && this._archivedChats === null && !this._chatsAgain && caChatsRetryable(err)) {
         clearTimeout(this._chatsRetry);
         this._chatsRetry = setTimeout(() => this._loadChats(), CA_CHATS_RETRY_MS);
       }

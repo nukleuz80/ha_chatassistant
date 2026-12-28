@@ -4180,6 +4180,139 @@ test('Scheitert die erste Chatliste, holt die Karte sie ohne weitere Nachricht n
   });
 });
 
+// Shared set-up: chat lists wait until the test answers them
+const chatListPage = async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(`${origin}/matrix-avatar-test`);
+  await page.addScriptTag({ url: `${origin}/chatassistant_card/chatassistant-card.js` });
+  await page.evaluate(() => {
+    const later = window.setTimeout.bind(window);
+    // Nur die Wartezeit bis zum neuen Versuch verkürzen
+    window.setTimeout = (fn, ms, ...args) => later(fn, ms === 10000 ? 100 : ms, ...args);
+    const element = document.createElement('chatassistant-messenger');
+    document.querySelector('main').append(element);
+    const lists = [];
+    const kit = window.kit = { element, lists, emit: null };
+    kit.pause = (ms) => new Promise((done) => { later(done, ms); });
+    kit.until = async (check) => {
+      const end = Date.now() + 5000;
+      while (!check()) {
+        if (Date.now() > end) throw new Error(`timeout: ${check}`);
+        await kit.pause(10);
+      }
+    };
+    kit.rows = () => [...element.shadowRoot.querySelectorAll('.chat-list .chat')].map((row) => row.dataset.id);
+    kit.status = (status) => kit.emit({ type: 'status', key: 'signal', name: 'Signal', status });
+    kit.chats = (...ids) => ({ chats: ids.map((id) => ({ module: 'signal', id, name: id.toUpperCase(), unread: 0 })), archived: [] });
+    element.hass = {
+      language: 'de',
+      connection: Object.assign(new EventTarget(), {
+        subscribeMessage: async (listener) => { kit.emit = listener; return () => {}; },
+      }),
+      async callWS(message) {
+        if (message.type === 'chatassistant/messenger/modules') return [{ key: 'signal', name: 'Signal', status: 'connected' }];
+        if (message.type === 'chatassistant/messenger/chats') {
+          return new Promise((resolve, reject) => { lists.push({ resolve, reject }); });
+        }
+        return {};
+      },
+    };
+    element.module = 'signal';
+  });
+  await page.evaluate(() => kit.until(() => kit.emit && kit.lists.length === 1));
+  return page;
+};
+
+test('Während eine Chatliste lädt, fragt die Karte nicht parallel, sondern genau einmal danach', async (t) => {
+  const page = await chatListPage(t);
+  const result = await page.evaluate(async () => {
+    const { element, lists, pause, until } = kit;
+    // Statusereignisse und eine Nachricht nach einem Ausfall, alle während der ersten Abfrage
+    kit.status('connected');
+    kit.status('connected');
+    element._loadChats();
+    const during = lists.length;
+    lists[0].reject(new Error('offline'));
+    await until(() => lists.length === 2);
+    await pause(50);
+    const queued = lists.length;
+    kit.emit({ type: 'message', module: 'signal', message: { id: 'n-a', module: 'signal', chat_id: 'a', text: 'Neu' } });
+    lists[1].resolve(kit.chats('a'));
+    await until(() => lists.length === 3);
+    lists[2].resolve(kit.chats('a', 'b'));
+    await until(() => kit.rows().length === 2);
+    // Nach dem Erfolg wartet kein Timer mehr auf einen neuen Versuch
+    await pause(350);
+    return { during, queued, total: lists.length, rows: kit.rows(), timer: element._chatsRetry ?? null };
+  });
+  assert.deepEqual(result, { during: 1, queued: 2, total: 3, rows: ['a', 'b'], timer: null });
+});
+
+test('Eine verspätete alte Chatliste überschreibt die neuere nicht', async (t) => {
+  const page = await chatListPage(t);
+  const result = await page.evaluate(async () => {
+    const { lists, pause, until } = kit;
+    lists[0].resolve(kit.chats('a'));
+    await until(() => kit.rows().length === 1);
+    // Abfrage läuft, dann trennt sich das Modul: die Liste ist leer
+    kit.status('connected');
+    await until(() => lists.length === 2);
+    kit.status('disconnected');
+    const cleared = kit.rows();
+    lists[1].resolve(kit.chats('a', 'old'));
+    await pause(50);
+    const late = kit.rows();
+    // Wieder verbunden: eine neue Abfrage, deren Fehler die gültige Liste nicht anfasst
+    kit.status('connected');
+    await until(() => lists.length === 3);
+    kit.status('disconnected');
+    kit.status('connected');
+    lists[2].reject(new Error('offline'));
+    await until(() => lists.length === 4);
+    lists[3].resolve(kit.chats('b'));
+    await until(() => kit.rows().length === 1);
+    await pause(350);
+    return { cleared, late, rows: kit.rows(), total: lists.length, error: kit.element._errors.all ?? null };
+  });
+  assert.deepEqual(result, { cleared: [], late: [], rows: ['b'], total: 4, error: null });
+});
+
+test('Ohne Rechte wiederholt die Karte die erste Chatliste nicht, eine neue Freigabe lädt sie', async (t) => {
+  const page = await chatListPage(t);
+  const result = await page.evaluate(async () => {
+    const { lists, pause, until } = kit;
+    lists[0].reject({ code: 'unauthorized', message: 'Unauthorized' });
+    // Drei Timerintervalle ohne neue Abfrage
+    await pause(350);
+    const refused = lists.length;
+    const other = await (async () => {
+      kit.status('connected');
+      await until(() => lists.length === 2);
+      lists[1].reject({ code: 'messenger_error', message: 'Boom' });
+      await pause(350);
+      return lists.length;
+    })();
+    // Zeitfehler des Servers und verlorene Verbindung lohnen einen neuen Versuch
+    kit.status('connected');
+    await until(() => lists.length === 3);
+    lists[2].reject({ code: 'timeout', message: 'Timeout' });
+    await until(() => lists.length === 4);
+    lists[3].reject({ code: 3, message: 'Connection lost' });
+    await until(() => lists.length === 5);
+    lists[4].reject({ code: 'unauthorized', message: 'Unauthorized' });
+    await pause(350);
+    const stopped = lists.length;
+    // Freigabe erteilt: das Statusereignis lädt die Liste wie bisher
+    kit.status('connected');
+    await until(() => lists.length === 6);
+    lists[5].resolve(kit.chats('a'));
+    await until(() => kit.rows().length === 1);
+    return { refused, other, stopped, rows: kit.rows(), total: lists.length };
+  });
+  assert.deepEqual(result, { refused: 1, other: 2, stopped: 5, rows: ['a'], total: 6 });
+});
+
 test('Statistik zählt nach Rückfrage neu, bleibt nach dem Laden so und lässt sich zurücknehmen', async () => {
   const context = await browser.createBrowserContext();
   let page;
