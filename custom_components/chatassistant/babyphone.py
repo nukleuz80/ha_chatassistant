@@ -174,6 +174,7 @@ MUSIC_STATE = {
     vol.Optional("skip"): bool,
     vol.Optional("scene"): MUSIC_SCENE,
     vol.Optional("own_scene"): bool,
+    vol.Optional("filter"): bool,
     vol.Optional("sources"): vol.All([MUSIC_SOUND], vol.Length(max=32), vol.Unique()),
 }
 BATTERY = {
@@ -184,7 +185,17 @@ BATTERY = {
 OPTIONS = {
     **START_OPTIONS,
     vol.Optional("command"): vol.In(
-        ["play", "stop", "next", "previous", "volume", "source", "timer", "scene"]
+        [
+            "play",
+            "stop",
+            "next",
+            "previous",
+            "volume",
+            "source",
+            "timer",
+            "scene",
+            "filter",
+        ]
     ),
     vol.Optional("volume"): MUSIC_VOLUME,
     vol.Optional("sound"): MUSIC_SOUND,
@@ -2845,6 +2856,7 @@ class Babyphones:
             or ("sound" in msg) != (command == "source")
             or ("minutes" in msg) != (command == "timer")
             or ("scene" in msg) != (command == "scene")
+            or ("on" in msg) != (command == "filter")
         ):
             return False
         # Allow short slider bursts without queueing stale controls for later.
@@ -2866,6 +2878,8 @@ class Babyphones:
             data["minutes"] = msg["minutes"]
         elif command == "scene":
             data["scene"] = msg["scene"]
+        elif command == "filter":
+            data["on"] = msg["on"]
         self.send(
             session, source, "music_command", peer=sender, token=session.token, **data
         )

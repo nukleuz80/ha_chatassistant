@@ -31,6 +31,16 @@ Bild und Ton laufen direkt zwischen den Geräten. Nach Standby oder Neuladen ver
 - **Mehrere Kameras.** Wähle die Kamera im Auswahlfeld im Bild. Das Babyphone merkt sie sich für dieses Gerät, Anrufe behalten ihre eigene. Ohne eigene Auswahl nimmt es die Kamera aus **⚙️ Einstellungen → Anrufe & Ton → Mikrofon & Ton**, das Mikrofon kommt immer von dort. Ist ein Gerät nicht angeschlossen oder von einem anderen Programm belegt, oder antwortet die gewählte Kamera nicht, nimmt es dafür das Standardgerät des Browsers und zeigt einen Hinweis an. Fehlt die gewählte Kamera dauerhaft, tippe auf **Kamera aus den Einstellungen verwenden**. Das Babyphone vergisst dann seine eigene Auswahl.
 - **Technische Details** zeigt mit einem farbigen Punkt, ob das Erkennungsmodell läuft: Grün läuft, Gelb lädt oder pausiert, Rot ist nicht verfügbar. Darunter stehen die Mikrofoneinstellungen, soweit der Browser sie verrät.
 
+### Rauschen verringern
+
+Je lauter du dein Elterngerät stellst, desto mehr hörst du das Grundrauschen von Mikrofon und Raum. Das Gerät im Kinderzimmer senkt es deshalb ab, bevor es den Ton verschickt. Unter **Babyphone → Feineinstellungen → Rauschen am Elterngerät verringern** wählst du **Aus**, **Leicht** oder **Stark**. Ab Werk steht es auf **Leicht**, die Wahl gilt für dieses Gerät ab dem nächsten Start. Während du zuhörst, schaltest du den **Rauschfilter** in der Live-Ansicht sofort an oder aus. Das gilt für alle, die gerade zuhören, und bleibt gespeichert.
+
+- **Die Erkennung bleibt gleich.** Sie hört weiter den unveränderten Mikrofonton.
+- **Ganz still wird es nie.** Leise Geräusche bleiben hörbar, bei **Stark** werden sehr leise wie Atmen leiser. Gleichmäßige Geräusche wie ein Lüfter werden ebenfalls leiser, auch leises Rauschen aus der Einschlafmusik.
+- **Fällt der Filter aus,** hörst du sofort wieder den unveränderten Ton. Ob er läuft, steht am Gerät im Kinderzimmer unter **Technische Details**.
+
+Näher am Bett und weg von Lüfter oder Heizung rauscht es von vornherein weniger. Die Babyphone-App ohne Tablet nutzt diesen Filter nicht.
+
 ### Bild vergrößern und Foto speichern
 
 Schalte am Elterngerät **Bild einschalten** ein. Sobald das Livebild läuft, kannst du genauer hinsehen:

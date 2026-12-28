@@ -251,6 +251,121 @@ test('the PCM worklet preserves partial audio blocks across one-second boundarie
   assert.deepEqual(chunks, [[0, 1, 2, 3, 4, 5], [3, 4, 5, 6, 7, 8], [6, 7, 8, 9, 10, 11]]);
 });
 
+test('the listening filter lowers steady noise and leaves crying as it is', () => {
+  const script = fs.readFileSync(path.join(__dirname,
+    '../custom_components/chatassistant/cards/babyphone/listen.js'), 'utf8');
+  const rate = 48000, length = rate * 6;
+  let seed = 1;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  // The microphone is silent for a moment before it delivers the room.
+  const noise = Float32Array.from({ length }, (_, i) => i < rate / 5 ? 0 : 0.01 * (random() + random() + random() - 1.5));
+  const cry = gain => Float32Array.from({ length }, (_, i) => {
+    const t = i / rate;
+    return t > 3 && t % 1.3 < 0.9 ? gain * (Math.sin(2 * Math.PI * 450 * t) + 0.4 * Math.sin(2 * Math.PI * 1350 * t)) : 0;
+  });
+  const run = (sound, strong) => {
+    const beats = [];
+    let Processor;
+    // A plain function keeps the numbers fast, a VM context would not.
+    new Function('sampleRate', 'AudioWorkletProcessor', 'registerProcessor', script)(rate,
+      class { constructor() { this.port = { postMessage: beat => beats.push(beat) }; } },
+      (name, type) => { assert.equal(name, 'babyphone-listen'); Processor = type; });
+    const processor = new Processor({ processorOptions: { strong } });
+    const out = new Float32Array(length);
+    for (let i = 0; i < length; i += 128) {
+      const block = new Float32Array(128);
+      assert.equal(processor.process([[sound.subarray(i, i + 128)]], [[block]]), true);
+      out.set(block, i);
+    }
+    assert.equal(processor.process([[]], [[new Float32Array(128)]]), true);
+    return { out, beats };
+  };
+  const level = (sound, from, to) => {
+    let sum = 0;
+    for (let i = from * rate; i < to * rate; i++) sum += sound[i] ** 2;
+    return 10 * Math.log10(sum / ((to - from) * rate));
+  };
+  const mixed = gain => cry(gain).map((v, i) => v + noise[i]);
+  for (const [strong, least, most] of [[false, 8, 13], [true, 13, 21]]) {
+    const quieter = level(noise, 2, 6) - level(run(noise, strong).out, 2, 6);
+    assert.ok(quieter > least && quieter < most, String(quieter));
+    assert.ok(Math.abs(level(cry(0.1), 4, 6) - level(run(mixed(0.1), strong).out, 4, 6)) < 0.5);
+    // Whimpering near the noise stays as loud as it is.
+    assert.ok(Math.abs(level(cry(0.01), 4, 6) - level(run(mixed(0.01), strong).out, 4, 6)) < 1.5);
+  }
+  // Without noise the sound only arrives a moment later, from the first pause on.
+  const clean = cry(0.1);
+  const { out, beats } = run(clean, false);
+  for (let i = 260000; i < 265000; i++) assert.ok(Math.abs(out[i] - clean[i - 512]) < 1e-5);
+  assert.ok(beats.includes(true) && beats[0] === false);
+});
+
+test('parents get the filtered sound while it flows and the microphone otherwise', async () => {
+  let node, now = 0, tick, loads = true, heard;
+  const closed = [];
+  const link = { connect: next => next, disconnect() {} };
+  const filtered = { kind: 'audio', id: 'filtered', stop() { closed.push('track'); } };
+  class AudioContext {
+    state = 'running';
+    audioWorklet = { addModule: async url => { assert.match(url, /listen\.js/); if (!loads) throw Error(); } };
+    createMediaStreamDestination() { return { ...link, stream: { getAudioTracks: () => [filtered], getTracks: () => [filtered] } }; }
+    createMediaStreamSource(stream) { heard = stream.tracks[0]; return link; }
+    createBiquadFilter() { return { ...link, frequency: {} }; }
+    async close() { closed.push('context'); }
+  }
+  const { CaBabyphone } = load({
+    AudioContext, caT: String, console: { warn() {} },
+    AudioWorkletNode: class { port = {}; constructor() { node = this; } connect(next) { return next; } },
+    MediaStream: class { constructor(tracks) { this.tracks = tracks; } },
+    performance: { now: () => now }, setInterval: fn => { tick = fn; return 1; },
+  });
+  const monitor = new CaBabyphone({ _hass: {} });
+  const mic = { kind: 'audio', id: 'mic', stop() {} };
+  const sender = { track: mic, async replaceTrack(track) { this.track = track; } };
+  monitor.peers.set('mum', { getSenders: () => [sender] });
+  const open = async () => {
+    const tracks = [mic];
+    const session = monitor.session = {
+      panel: { querySelector: () => ({}) },
+      stream: { getAudioTracks: () => tracks, removeTrack: track => tracks.splice(tracks.indexOf(track), 1), addTrack: track => tracks.push(track) },
+    };
+    monitor.filterSound(session);
+    await new Promise(setImmediate);
+    return session;
+  };
+  const beat = (...sounds) => { for (const sound of sounds) node.port.onmessage({ data: sound }); };
+  const session = await open();
+  // Not before sound really came through.
+  beat(true, true, true, false, true, true, true);
+  assert.equal(sender.track, mic);
+  beat(true);
+  assert.equal(sender.track, filtered);
+  // A repair opens the microphone again: the parents keep the filtered track.
+  const next = { kind: 'audio', id: 'next', stop() {} };
+  monitor.observeLocalTrack = () => {};
+  monitor.replaceLocalTrack(session, mic, next);
+  assert.equal(sender.track, filtered);
+  assert.equal(heard, next);
+  now = 1900;
+  tick();
+  assert.equal(sender.track, filtered);
+  now = 2100;
+  tick();
+  assert.equal(sender.track, next);
+  beat(true, true, true, true);
+  assert.equal(sender.track, filtered);
+  node.onprocessorerror();
+  assert.equal(sender.track, next);
+  assert.deepEqual(closed, ['track', 'context']);
+  // Neither a missing file nor the switch costs the sound.
+  loads = false;
+  sender.track = mic;
+  assert.equal((await open()).filter.track, null);
+  assert.equal(sender.track, mic);
+  monitor.night = { denoise: 'off' };
+  assert.equal((await open()).filter, undefined);
+});
+
 test('the worker exposes pooled features, applies private weights and falls back on load errors', async () => {
   const dir = path.join(__dirname, '../custom_components/chatassistant/cards/babyphone');
   const script = fs.readFileSync(path.join(dir, 'classifier.js'), 'utf8');
@@ -745,7 +860,7 @@ test('the start menu submits only the selected profiles and overrides and reveal
   const submit = () => form.onsubmit({ preventDefault() {}, target: form });
   submit();
   const defaults = {
-    source: 'sound', tone: 'box', libraryId: '', libraryTitle: '', folder: false, shuffle: false, repeat: false,
+    denoise: 'light', source: 'sound', tone: 'box', libraryId: '', libraryTitle: '', folder: false, shuffle: false, repeat: false,
     player: '', mediaId: '', mediaType: '', mediaTitle: '', similar: false, volumeMin: 1, volumeMax: 100, imageId: '', imageTitle: '', imageFolder: false, batterySensor: '',
     light: '', lightLevel: 10, lightFade: true, temperature: '', temperatureMin: null, temperatureMax: null, humidity: '', humidityMin: null,
   };
