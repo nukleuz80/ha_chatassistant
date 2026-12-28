@@ -29161,7 +29161,8 @@ class ChatAssistantMessenger extends HTMLElement {
     this._chatFilter = this._loadChatFilter();
     this._showArchived = false;
     // Eigene Liste: Bleibt richtig, auch wenn ein Chat gerade nicht geladen ist
-    this._archivedChats = new Set();
+    // null until the first chat list is here
+    this._archivedChats = null;
     this._starredList = { items: [], total: 0, has_more: false, loading: false, loaded: false };
     this._scheduled = [];
     this._schedOpen = false;
@@ -29354,7 +29355,7 @@ class ChatAssistantMessenger extends HTMLElement {
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/chats', limit: 80 });
       this._chats = res.chats || [];
       this._errors = res.errors || {};
-      if (res.archived) this._archivedChats = new Set(res.archived.map((c) => this._archivedKey(c.module, c.id)));
+      if (res.archived || !this._archivedChats) this._archivedChats = new Set((res.archived || []).map((c) => this._archivedKey(c.module, c.id)));
       for (const chat of this._chats) {
         this._setTyping(chat.module, chat.id, chat.typing_remaining_ms);
         if (this._isOpen(chat.module, chat.id)) {
@@ -29540,10 +29541,16 @@ class ChatAssistantMessenger extends HTMLElement {
         this._messageDeletions.add(this._deletionKey(module, msg.chat_id, msg.id));
         this._clearDeletedMessage(msg);
       }
+      // Before the first list nobody knows whether the chat is archived; the list brings it
+      const listed = this._archivedChats !== null;
+      if (!listed && this._errors.all) {
+        this._errors = {};
+        this._loadChats();
+      }
       let chat = this._findChat(module, msg.chat_id);
       if (!chat) {
         chat = Object.assign({ module, id: msg.chat_id, name: '', unread: 0, kind: 'user' }, event.chat || {});
-        this._chats.unshift(chat);
+        if (listed) this._chats.unshift(chat);
       } else if (event.chat && event.chat.name && !chat.name) {
         chat.name = event.chat.name;
       }
@@ -29568,7 +29575,7 @@ class ChatAssistantMessenger extends HTMLElement {
       if (event.type === 'message' && !msg.out && !msg.deleted) {
         this.onIncomingMessage?.(msg, chat);
       }
-      if (!chat.pinned) {
+      if (!chat.pinned && listed) {
         this._chats = this._chats.filter((c) => c !== chat);
         const firstUnpinned = this._chats.findIndex((c) => !c.pinned);
         this._chats.splice(firstUnpinned < 0 ? this._chats.length : firstUnpinned, 0, chat);
@@ -34631,7 +34638,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _isArchived(chat) {
-    return this._archivedChats.has(this._archivedKey(chat.module, chat.id));
+    return !!this._archivedChats?.has(this._archivedKey(chat.module, chat.id));
   }
 
   async _toggleArchiveChat(button) {
@@ -34667,8 +34674,8 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _applyArchived(module, id, archived) {
     const key = this._archivedKey(module, id);
-    if (archived) this._archivedChats.add(key);
-    else this._archivedChats.delete(key);
+    if (archived) this._archivedChats?.add(key);
+    else this._archivedChats?.delete(key);
     if (archived && !this._findChat(module, id)) this._loadChats();
     this._renderList();
     this._emitUnread();

@@ -21,6 +21,7 @@ from aiohttp.test_utils import TestServer
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.chatassistant.archived_chats import ArchivedChats
 from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
@@ -3403,7 +3404,7 @@ async def test_copy_many_reports_missing_and_formats_media_placeholder(
 
 
 async def test_chats_websocket_keeps_working_module_when_others_fail(
-    telegram_websocket: tuple[MessengerHub, Mock, Any],
+    hass: HomeAssistant, telegram_websocket: tuple[MessengerHub, Mock, Any],
 ) -> None:
     hub, telegram, client = telegram_websocket
     telegram.async_list_chats.return_value = [{"module": "telegram", "id": "200"}]
@@ -3413,8 +3414,13 @@ async def test_chats_websocket_keeps_working_module_when_others_fail(
     broken.async_list_chats.side_effect = OSError("test failure")
     hub.modules.update(whatsapp=timed_out, signal=broken)
 
-    await client.send_json({"id": 1, "type": "chatassistant/messenger/chats"})
-    result = (await client.receive_json())["result"]
+    runtime = SimpleNamespace(session_manager=None, archived_chats=ArchivedChats(hass))
+    with patch(
+        "custom_components.chatassistant.websocket_messenger.get_runtime_data",
+        return_value=runtime,
+    ):
+        await client.send_json({"id": 1, "type": "chatassistant/messenger/chats"})
+        result = (await client.receive_json())["result"]
     assert [chat["id"] for chat in result["chats"]] == ["200"]
     assert result["errors"] == {"whatsapp": "TimeoutError", "signal": "OSError"}
 

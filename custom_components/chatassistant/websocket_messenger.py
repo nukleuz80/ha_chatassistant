@@ -506,7 +506,11 @@ async def ws_chats(
         hub.read_markers.apply(chats)
     uid = connection.user.id if connection.user is not None else None
     store = runtime_data.archived_chats if runtime_data is not None else None
-    archived = store.list_for(uid) if store is not None and uid is not None else []
+    if store is None:
+        # Unloaded meanwhile: an empty archive would bring archived chats back
+        connection.send_error(msg["id"], "not_loaded", "ChatAssistant is not loaded")
+        return
+    archived = store.list_for(uid) if uid is not None else []
     listed = {(str(c["module"]), str(c["id"])) for c in chats}
     loaded = {module.key for module in modules} - errors.keys()
     # An old chat may be missing in the newest ones but stays in the user's archive

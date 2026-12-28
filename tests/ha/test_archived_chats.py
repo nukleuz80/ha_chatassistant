@@ -15,12 +15,15 @@ from custom_components.chatassistant.archived_chats import (
     MAX_ARCHIVED_PER_USER,
     ArchivedChats,
 )
+from custom_components.chatassistant.call_log import CallLog
 from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import MessengerError
 from custom_components.chatassistant.runtime_data import require_runtime_data
 from custom_components.chatassistant.websocket_messenger import ws_archived_chats_set
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_READ_ONLY
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 
 SET = "chatassistant/messenger/archived_chats/set"
 CHATS = "chatassistant/messenger/chats"
@@ -171,6 +174,66 @@ async def test_change_while_loading_keeps_the_saved_chats(
         assert await setup
     assert answer["error"]["code"] == "not_loaded"
     assert _store(hass).is_archived(hass_admin_user.id, "signal", "u:1")
+
+
+async def test_change_after_a_failed_setup_is_not_lost(
+    hass: HomeAssistant, hass_ws_client: Any, hass_admin_user: MockUser
+) -> None:
+    """The archive of a failed setup takes no changes while the next one loads."""
+    entry = await _setup(hass)
+    uid = hass_admin_user.id
+    _store(hass).archive(uid, "signal", "u:1", "Alex")
+    card = Card(await hass_ws_client(), "card")
+    with patch.object(CallLog, "async_load", side_effect=OSError("disk")):
+        assert not await hass.config_entries.async_reload(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert not (await card.cmd(CHATS))["success"]
+    loading, proceed = asyncio.Event(), asyncio.Event()
+    load = ArchivedChats.async_load
+
+    async def slow_load(self: ArchivedChats) -> None:
+        await load(self)
+        loading.set()
+        await proceed.wait()
+
+    with patch.object(ArchivedChats, "async_load", slow_load):
+        setup = hass.async_create_task(hass.config_entries.async_reload(entry.entry_id))
+        await loading.wait()
+        answer = await card.cmd(SET, module="signal", chat_id="u:2", archived=True)
+        proceed.set()
+        assert await setup
+    assert answer["error"]["code"] == "not_loaded"
+    assert (await card.cmd(SET, module="signal", chat_id="u:3", archived=True))["success"]
+    assert await _archived(card) == [("signal", "u:1"), ("signal", "u:3")]
+
+
+async def test_storage_error_is_tried_again(hass: HomeAssistant) -> None:
+    """A read error of the archive must not switch the integration off for good."""
+    entry = await _setup(hass)
+    with patch.object(
+        ArchivedChats, "async_load", side_effect=HomeAssistantError("disk")
+    ):
+        assert not await hass.config_entries.async_reload(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def test_chat_list_after_unloading_is_no_empty_archive(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """A slow list that ends after the unload fails instead of forgetting the archive."""
+    entry = await _setup(hass)
+    module = _module(hass.data[DOMAIN]["messenger_hub"])
+    card = Card(await hass_ws_client(), "card")
+    await card.cmd(SET, module="fake", chat_id="a", archived=True)
+
+    async def slow_list(limit: int) -> list[dict[str, Any]]:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        return [{"module": "fake", "id": "a", "name": "Alex", "unread": 2}]
+
+    module.async_list_chats.side_effect = slow_list
+    answer = await card.cmd(CHATS)
+    assert answer["error"]["code"] == "not_loaded"
 
 
 async def test_no_change_after_losing_admin_rights(

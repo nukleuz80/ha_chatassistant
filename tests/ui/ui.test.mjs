@@ -3923,6 +3923,76 @@ test('Archivierte Chats stehen hinter einer eigenen Zeile und kommen wieder zur�
   assert.equal(await page.evaluate(() => window.archiveTest.sent[1].archived), false);
 });
 
+test('Ein archivierter Chat blitzt beim ersten Verbinden nicht auf', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(`${origin}/matrix-avatar-test`);
+  await page.addScriptTag({ url: `${origin}/chatassistant_card/chatassistant-card.js` });
+  const result = await page.evaluate(async () => {
+    const element = document.createElement('chatassistant-messenger');
+    document.querySelector('main').append(element);
+    const totals = [];
+    const waiting = [];
+    let emit;
+    let incoming = 0;
+    element.onUnreadChange = (total) => totals.push(total);
+    element.onIncomingMessage = () => { incoming += 1; };
+    const until = async (check) => {
+      const end = Date.now() + 5000;
+      while (!check()) {
+        if (Date.now() > end) throw new Error(`timeout: ${check}`);
+        await new Promise((done) => { setTimeout(done, 10); });
+      }
+    };
+    element.hass = {
+      language: 'de',
+      connection: Object.assign(new EventTarget(), {
+        subscribeMessage: async (listener) => { emit = listener; return () => {}; },
+      }),
+      async callWS(message) {
+        if (message.type === 'chatassistant/messenger/modules') return [{ key: 'signal', name: 'Signal', status: 'starting' }];
+        if (message.type === 'chatassistant/messenger/chats') {
+          return new Promise((resolve, reject) => { waiting.push({ resolve, reject }); });
+        }
+        return {};
+      },
+    };
+    element.module = 'signal';
+    await until(() => emit && element._modules.length);
+    const message = (id, chat) => emit({
+      type: 'message', module: 'signal', message: { id, module: 'signal', chat_id: chat, text: 'Neu' },
+    });
+    const seen = () => ({
+      rows: [...element.shadowRoot.querySelectorAll('.chat-list .chat')].map((row) => row.dataset.id),
+      total: totals.at(-1) ?? 0, read: element._unreadToRead().length,
+    });
+    emit({ type: 'status', key: 'signal', name: 'Signal', status: 'connected' });
+    await until(() => waiting.length === 1);
+    message('n1', 'b');
+    const before = seen();
+    // Scheitert die erste Liste, holt die n채chste Nachricht sie noch einmal
+    waiting[0].reject(new Error('offline'));
+    await until(() => element._errors.all);
+    message('n2', 'b');
+    message('n3', 'b');
+    await until(() => waiting.length === 2);
+    const failed = seen();
+    waiting[1].resolve({
+      chats: [{ module: 'signal', id: 'a', name: 'Alex', unread: 1 }, { module: 'signal', id: 'b', name: 'Bo', unread: 3 }],
+      archived: [{ module: 'signal', id: 'b' }],
+    });
+    await until(() => element._chats.length === 2);
+    const after = seen();
+    message('n4', 'c');
+    return { before, failed, after, later: seen(), incoming, requests: waiting.length };
+  });
+  const nothing = { rows: [], total: 0, read: 0 };
+  assert.deepEqual(result, {
+    before: nothing, failed: nothing, after: { rows: ['a'], total: 1, read: 1 },
+    later: { rows: ['c', 'a'], total: 2, read: 2 }, incoming: 4, requests: 2,
+  });
+});
+
 test('Statistik z채hlt nach R체ckfrage neu, bleibt nach dem Laden so und l채sst sich zur체cknehmen', async () => {
   const context = await browser.createBrowserContext();
   let page;
