@@ -459,8 +459,8 @@ This step appears only if the profile name or the PIN could not be set. The numb
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
-| **Profile name (visible to your contacts)** (`profile_name`) | The name that could not be set, otherwise empty | Tries again. An empty field skips the name. |
-| **Signal PIN (optional, 4–20 characters)** (`pin`) | Empty | Enter the PIN again. An empty field skips it. Without a PIN, anyone who receives an SMS for this number can take it over. |
+| **Profile name (visible to your contacts)** (`profile_name`) | Suggested: the name that could not be set | Tries again. If you clear the field, the name is skipped. |
+| **Signal PIN (optional, 4–20 characters)** (`pin`) | Empty | Enter the PIN again. An empty field skips it. Without a PIN, anyone who receives an SMS for this number can take it over. If the Signal app gave no answer, it is unclear whether the PIN is set already, and the field says so. Set the same PIN again or check it in a Signal app. |
 
 ## 16. 🟩 Matrix (any homeserver, also bridges) (`matrix`)
 

@@ -459,8 +459,8 @@ Dieser Schritt erscheint nur, wenn sich Profilname oder PIN nicht setzen ließ. 
 
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
-| **Profilname (für deine Kontakte sichtbar)** (`profile_name`) | Der Name, der sich nicht setzen ließ, sonst leer | Versucht es erneut. Ein leeres Feld überspringt den Namen. |
-| **Signal-PIN (optional, 4–20 Zeichen)** (`pin`) | Leer | Gib die PIN erneut ein. Ein leeres Feld überspringt sie. Ohne PIN kann jeder die Nummer übernehmen, der eine SMS für sie empfängt. |
+| **Profilname (für deine Kontakte sichtbar)** (`profile_name`) | Vorschlag: der Name, der sich nicht setzen ließ | Versucht es erneut. Leerst du das Feld, wird der Name übersprungen. |
+| **Signal-PIN (optional, 4–20 Zeichen)** (`pin`) | Leer | Gib die PIN erneut ein. Ein leeres Feld überspringt sie. Ohne PIN kann jeder die Nummer übernehmen, der eine SMS für sie empfängt. Kam von der Signal-App keine Antwort, ist unklar, ob die PIN schon gesetzt ist. Das Feld sagt es dann so. Setze dieselbe PIN erneut oder prüfe es in einer Signal-App. |
 
 ## 16. 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`)
 
