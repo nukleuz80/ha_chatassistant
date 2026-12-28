@@ -13625,7 +13625,7 @@ class CaBabyphone {
         return await new Promise((resolve, reject) => {
           const timer = setTimeout(() => {
             session.attempt = null;
-            hung = true;
+            hung = Boolean(attempt.pinned);
             reject(Object.assign(Error('timeout'), { name: 'TimeoutError' }));
           }, limit);
           this.capture(session).then(stream => {
@@ -13671,27 +13671,41 @@ class CaBabyphone {
     // Chrome ignores an "ideal" deviceId. Each device falls back on its own,
     // and the last try always takes the defaults: better those than no monitor.
     const pin = id => id && { deviceId: { exact: id } };
-    // A chosen camera that hung is not asked again: the browser picks one.
+    // A chosen camera whose own request hung is not asked again: the browser picks one.
     const chosen = attempt?.hung ? '' : camera;
     const tries = new Map([[microphone, chosen], [microphone, ''], ['', chosen], ['', '']].map(pair => [pair.join('\n'), pair]));
     let stream, error;
+    // The default device can be the chosen one, as far as the browser tells.
+    const other = (kind, id) => stream.getTracks().find(track => track.kind === kind)?.getSettings?.().deviceId !== id;
     for (const [mic, cam] of tries.values()) {
       if (over()) throw error ?? Error('stopped');
+      if (attempt) attempt.pinned = cam;
       try {
         stream = await caCapture({ audio: { ...audio, ...pin(mic) }, video: pin(cam) || true });
         if (over()) return stream; // openMedia() switches it off
-        session.defaults = { camera: noCamera || cam !== camera, microphone: noMicrophone || mic !== microphone };
+        session.defaults = {
+          camera: noCamera || (cam !== camera && other('video', camera)),
+          microphone: noMicrophone || (mic !== microphone && other('audio', microphone)),
+        };
         break;
       } catch (err) {
         error = err;
         if (['NotAllowedError', 'SecurityError'].includes(err.name)) throw err;
+      } finally {
+        if (attempt) attempt.pinned = '';
       }
     }
     if (!stream) {
       if (error.name !== 'OverconstrainedError' || over()) throw error;
       session.fallback = error.name;
-      session.defaults = { camera: noCamera || camera, microphone: noMicrophone || microphone };
-      return caCapture({ audio: true, video: true });
+      stream = await caCapture({ audio: true, video: true });
+      if (!over()) {
+        session.defaults = {
+          camera: noCamera || (camera && other('video', camera)),
+          microphone: noMicrophone || (microphone && other('audio', microphone)),
+        };
+      }
+      return stream;
     }
     if (!again || over()) return stream;
     // The browser may show the names only now, and with them a device whose id changed.
