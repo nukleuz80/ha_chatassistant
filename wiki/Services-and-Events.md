@@ -133,20 +133,22 @@ actions:
 
 ### `chatassistant.babyphone_retrain`
 
-Administrators only, no fields. Home Assistant retrains the shared cry detector locally after every 40 new windows or on demand. It needs at least two reports. The latest report and every fifth earlier report are reserved for validation. Training starts from and stays anchored to the bundled weights. If validation loss increases, the camera keeps the previous weights and displays a notice.
+Administrators only, no fields. Home Assistant trains crying and dogs separately and locally, after every 40 new windows or on demand. Dogs need three confirmed alerts and three false alarms, and learn a small correction to the dog classes of YAMNet. For crying: It needs at least two reports. The latest report and every fifth earlier report are reserved for validation. Training starts from and stays anchored to the bundled weights. If validation loss increases, the camera keeps the previous weights and displays a notice.
 
 ```yaml
 action: chatassistant.babyphone_retrain
 ```
 
-The first rating counts. A YAMNet alert can be rated until the next alert or the end of the session. The camera sends only rated feature vectors (1,024 numbers per window) over the authenticated WebSocket. Home Assistant stores them locally in `.storage`, dropping the oldest beyond 2,000 examples. No audio is saved. Features never go to AI services or third parties. Diagnostics include only counts by label, the last training time and validation result (`accepted`, `rejected` or `insufficient`). If NumPy is missing, diagnostics report `unavailable` and detection continues with the previous weights.
+The first rating counts. Open alerts can be rated until the same device starts again. For each alert, the camera sends feature vectors (1,024 numbers per window) over the authenticated WebSocket. Home Assistant keeps them in memory, stores only rated ones locally in `.storage` and drops the oldest beyond 2,000 examples per sound. No audio is saved. Features never go to AI services or third parties. Diagnostics include only counts by label, the last training time and validation result (`accepted`, `rejected` or `insufficient`). If NumPy is missing, diagnostics report `unavailable` and detection continues with the previous weights.
 
 ### `chatassistant.babyphone_reset`
 
-Administrators only, no fields. Deletes examples, validation results and personal weights for all rooms. Cameras resume using the bundled weights. The same action is available under **Reset learning** in the baby monitor menu.
+Administrators only. Deletes examples, validation results and personal weights for all rooms. `sound: baby` or `sound: dog` limits this to crying or dogs, without it both are deleted. Cameras resume using the bundled weights. The same action is available in the fine-tuning of the baby monitor.
 
 ```yaml
 action: chatassistant.babyphone_reset
+data:
+  sound: dog
 ```
 
 ---

@@ -263,11 +263,13 @@ Rate an alert with **Correct** or **False alarm**. There is no rush: open alerts
 - **Only rate what you know for sure.** The detection learns wrong answers too. **I do not know** and **Clear list** remove entries without counting them.
 - **Rate both kinds.** Reporting only false alarms makes the detection more cautious.
 - **The list stays** after you stop, until the same device starts again or Home Assistant restarts. It holds 50 entries. There is no sound to play back, because the baby monitor does not store any.
-- **Barking dogs** can be rated as well. Home Assistant collects these ratings, but the detection does not learn from them yet.
+- **Barking dogs** are rated the same way. Dogs learn separately from crying and start with what the model already knows about dogs. It needs at least three confirmed alerts and three false alarms. It mainly makes false alarms rarer.
+
+Your dog barks just once and there is no alert? Set the **minimum duration** under **Settings · Dog** to 1 second. A single bark is then enough. False alarms may become a little more frequent, and rating them reduces them again.
 
 If the baby monitor missed something, tap **Crying was missed** on the parent device or **Crying missed** on the baby monitor to mark the last ten seconds. After 40 new examples, Home Assistant retrains the detection. If the result is worse, the previous detection stays active. Learning only works when an administrator started the baby monitor.
 
-**Reset learning** deletes everything it has learned. Training and reset are also available as [actions](Services-and-Events#chatassistantbabyphone_retrain).
+**Reset what it learned about crying** and **Reset what it learned about dogs** delete what it learned separately. Training and reset are also available as [actions](Services-and-Events#chatassistantbabyphone_retrain).
 
 ## Without a tablet: the baby monitor app
 

@@ -1724,6 +1724,13 @@
     }
   },
   "selector": {
+    "babyphone_learned": {
+      "options": {
+        "all": "Alles",
+        "baby": "Weinen",
+        "dog": "Hund"
+      }
+    },
     "door_reply": {
       "options": {
         "coming": "Komme gleich",
@@ -2331,12 +2338,18 @@
       }
     },
     "babyphone_retrain": {
-      "name": "Weinerkennung nachtrainieren",
-      "description": "Trainiert und prüft das Modell mit lokalen Rückmeldungen. Nur für Administratoren."
+      "name": "Geräuscherkennung nachtrainieren",
+      "description": "Trainiert und prüft die Erkennung von Weinen und Hunden mit lokalen Bewertungen. Nur für Administratoren."
     },
     "babyphone_reset": {
       "name": "Gelerntes zurücksetzen",
-      "description": "Löscht alle Babyphone-Beispiele und persönlichen Gewichte. Nur für Administratoren."
+      "description": "Löscht Babyphone-Beispiele und persönliche Gewichte. Nur für Administratoren.",
+      "fields": {
+        "sound": {
+          "name": "Geräusch",
+          "description": "Nur das Gelernte zu diesem Geräusch vergessen."
+        }
+      }
     },
     "babyphone": {
       "name": "Babyphone (experimentell)",

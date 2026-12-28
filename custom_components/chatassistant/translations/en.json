@@ -1724,6 +1724,13 @@
     }
   },
   "selector": {
+    "babyphone_learned": {
+      "options": {
+        "all": "Everything",
+        "baby": "Crying",
+        "dog": "Dog"
+      }
+    },
     "door_reply": {
       "options": {
         "coming": "I’ll be right there",
@@ -2331,12 +2338,18 @@
       }
     },
     "babyphone_retrain": {
-      "name": "Retrain cry detection",
-      "description": "Train and validate the model with local feedback. Administrators only."
+      "name": "Retrain sound detection",
+      "description": "Train and validate the detection of crying and dogs with local ratings. Administrators only."
     },
     "babyphone_reset": {
-      "name": "Reset cry detection learning",
-      "description": "Delete all baby monitor examples and personal weights. Administrators only."
+      "name": "Reset sound detection learning",
+      "description": "Delete baby monitor examples and personal weights. Administrators only.",
+      "fields": {
+        "sound": {
+          "name": "Sound",
+          "description": "Forget what was learned about this sound only."
+        }
+      }
     },
     "babyphone": {
       "name": "Baby monitor (experimental)",

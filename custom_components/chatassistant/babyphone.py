@@ -53,7 +53,14 @@ from homeassistant.util import dt as dt_util, slugify
 
 from .access import BABYPHONE
 from .announce import async_announce
-from .babyphone_review import INCIDENT_GAP, MAX_INCIDENTS, RATED, Incident, valid_frames
+from .babyphone_review import (
+    INCIDENT_GAP,
+    MAX_INCIDENTS,
+    RATED,
+    Incident,
+    fit_dog,
+    valid_frames,
+)
 from .const import CARD_DASHBOARD_PATH, DOMAIN
 from .dashboard_setup import async_card_path
 from .family_alerts import critical_push_data
@@ -1138,71 +1145,103 @@ class Babyphones:
         """Only anonymous counters and validation status leave the store."""
         async with self.lock:
             data = await self.store.async_load() or {}
-            rows = data.get("examples", [])
-            positives = sum(row["label"] for row in rows)
             self._checkpoint_stats()
+
+            def counts(key: str, sound: dict[str, Any]) -> dict[str, Any]:
+                rows = sound.get("examples", [])
+                positives = sum(row["label"] for row in rows)
+                return {
+                    key: positives,
+                    "false_alarm": len(rows) - positives,
+                    "last_training": sound.get("last_training"),
+                    "result": sound.get("result"),
+                }
+
             return {
                 "stats": self.stats.totals(),
-                "cry": positives,
-                "false_alarm": len(rows) - positives,
-                "last_training": data.get("last_training"),
-                "result": data.get("result"),
+                **counts("cry", data),
+                "dog": counts("barking", data.get("sounds", {}).get("dog", {})),
             }
 
     async def learn(
         self,
         *,
-        reset: bool = False,
+        reset: str | None = None,
         examples: list[dict[str, Any]] | None = None,
         dog: list[dict[str, Any]] | None = None,
     ) -> None:
-        """Serialize service and station writes, including the executor round trip."""
+        """Serialize service and station writes, including the executor round trip.
+
+        Without examples it trains again. A reset names one sound or "all".
+        """
         async with self.lock:
+            data = await self.store.async_load() or {}
+            sounds = data.get("sounds", {})
+            result, trained = None, False
             if reset:
                 for session in self.sessions.values():
                     session.ticket = None
-                data: dict[str, Any] = {}
-                await self.store.async_save(data)
+                if reset == "dog":
+                    data.pop("sounds", None)
+                else:
+                    data = {"sounds": sounds} if reset == "baby" and sounds else {}
             else:
-                data = await self.store.async_load() or {}
-                rows = data.setdefault("examples", [])
-                if dog:
+                retrain = not examples and not dog
+                if dog or (retrain and sounds):
                     store = data.setdefault("sounds", {}).setdefault("dog", {})
-                    sounds = store.setdefault("examples", [])
-                    sounds.extend(dog)
-                    del sounds[:-MAX_EXAMPLES]
-                    if not examples:
-                        await self.store.async_save(data)
-                        return
-                if examples:
-                    rows.extend(examples)
-                    del rows[:-MAX_EXAMPLES]
-                    data["new"] = data.get("new", 0) + len(examples)
-                    if data["new"] < AUTO_TRAIN:
-                        await self.store.async_save(data)
-                        return
-                (
-                    data["result"],
-                    data["weights"],
-                ) = await self.manager.hass.async_add_executor_job(
-                    _fit, rows, data.get("weights")
-                )
-                data["last_training"] = time()
-                data["new"] = 0
-                await self.store.async_save(data)
+                    trained = await self._train(store, dog, fit_dog)
+                    result = store.get("result") if trained else None
+                if (examples or retrain) and await self._train(data, examples, _fit):
+                    trained, result = True, data["result"]
+            await self.store.async_save(data)
+            if not reset and not trained:
+                return
+            heads = self._heads(data)
             for source, session in self.sessions.items():
                 if session.server:
-                    self.send(session, source, "weights", weights=data.get("weights"))
+                    self.send(session, source, "weights", weights=heads["weights"])
                 elif session.learning and session.ready:
                     self.send(
                         session,
                         source,
                         "weights",
                         token=session.token,
-                        weights=data.get("weights"),
-                        reset=reset,
-                        result=data.get("result"),
+                        **heads,
+                        reset=bool(reset),
+                        result=result,
                     )
+
+    @staticmethod
+    def _heads(data: dict[str, Any]) -> dict[str, Any]:
+        """What was learned about each sound."""
+        dog = data.get("sounds", {}).get("dog", {})
+        return {"weights": data.get("weights"), "dog": dog.get("weights")}
+
+    async def _train(
+        self,
+        data: dict[str, Any],
+        examples: list[dict[str, Any]] | None,
+        fit: Callable[..., tuple[str, dict[str, Any] | None]],
+    ) -> bool:
+        """Collect ratings of one sound and train when enough are new."""
+        rows = data.setdefault("examples", [])
+        if examples:
+            rows.extend(examples)
+            del rows[:-MAX_EXAMPLES]
+            data["new"] = data.get("new", 0) + len(examples)
+            if data["new"] < AUTO_TRAIN:
+                return False
+        (
+            data["result"],
+            data["weights"],
+        ) = await self.manager.hass.async_add_executor_job(
+            fit, rows, data.get("weights")
+        )
+        data["last_training"] = time()
+        # With too few ratings, the next one tries again.
+        if data["result"] != "insufficient":
+            data["new"] = 0
+        return True
 
     def feedback(
         self, source: str, session: Monitor, label: bool, alert_id: str | None = None
@@ -3406,6 +3445,11 @@ class Babyphones:
             return True
         if action in ("music_command", "music_state"):
             return self._music_signal(session, source, sender, msg)
+        if action == "weights":
+            if sender != source or not (session.learning and session.ready):
+                return False
+            async with self.lock:
+                return self._heads(await self.store.async_load() or {})
         if sender == source and action == "examples" and msg.get("alert_id"):
             incident = session.incidents.get(msg["alert_id"])
             if not incident or incident.frames or not valid_frames(msg.get("frames")):
@@ -3419,11 +3463,6 @@ class Babyphones:
         ):
             if action == "missed":
                 return self.feedback(source, session, True)
-            if sender == source and action == "weights":
-                async with self.lock:
-                    return {
-                        "weights": (await self.store.async_load() or {}).get("weights")
-                    }
             if (
                 sender == source
                 and action == "examples"

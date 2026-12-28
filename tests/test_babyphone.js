@@ -325,6 +325,15 @@ test('the worker exposes pooled features, applies private weights and falls back
     ctx.self.onmessage({ data: { weights: null } });
     ctx.self.onmessage({ data: new Float32Array(16000) });
     assert.equal(messages[3].score, messages[1].score);
+    // What ratings taught about dogs, never beyond its limit.
+    const dog = { model: head.model, bias: 0.25, kernel: Array(1024).fill(0), limit: 0.7 };
+    dog.kernel[0] = -1.25;
+    for (const [learned, shift] of [[dog, -1], [{ ...dog, bias: 9 }, 0.7], [{ ...dog, model: 'other' }, 0], [{ ...dog, kernel: [1] }, 0], [null, 0]]) {
+      ctx.self.onmessage({ data: { weights: null, dog: learned } });
+      ctx.self.onmessage({ data: new Float32Array(16000) });
+      assert.equal(messages.at(-1).dog, shift);
+      assert.equal(messages.at(-1).score, messages[1].score);
+    }
   }
 });
 
@@ -471,10 +480,10 @@ test('reset needs admin UI and confirmation, clears pending features and restore
     callService: (...args) => calls.push(args) } };
   const monitor = new CaBabyphone(card);
   monitor.send = async () => ({});
-  const reset = {};
+  const reset = { dataset: { reset: 'dog' } };
   monitor.panel = html => {
-    assert.equal(html.includes('Gelerntes zurücksetzen'), card._hass.user.is_admin);
-    return { querySelectorAll: () => [], querySelector: key => key === '[data-reset]' ? reset : {}, close() {} };
+    assert.equal(html.includes('Gelerntes zum Hund zurücksetzen'), card._hass.user.is_admin);
+    return { querySelectorAll: key => key === '[data-reset]' ? [reset] : [], querySelector: () => ({}), close() {} };
   };
   await monitor.menu();
   card._hass.user.is_admin = true;
@@ -483,7 +492,7 @@ test('reset needs admin UI and confirmation, clears pending features and restore
   assert.equal(calls.length, 0);
   confirmed = true;
   await reset.onclick();
-  assert.deepEqual(calls[0].slice(0, 2), ['chatassistant', 'babyphone_reset']);
+  assert.deepEqual(calls.map(call => [call[1], call[2].sound]), [['babyphone_reset', 'dog']]);
 
   const cry = new CaCryMonitor({}, options);
   cry.connected = true;
@@ -501,6 +510,18 @@ test('reset needs admin UI and confirmation, clears pending features and restore
   assert.deepEqual(sent, [weights, null]);
   assert.equal(cry.buffer.frames.length, 0);
   assert.equal(cry.buffer.take('alert', 500).length, 0);
+});
+
+test('learned dog evidence moves only the dog profile', () => {
+  const { CaSoundProfiles } = load();
+  const profiles = new CaSoundProfiles({ ...options, detect: ['baby', 'dog', 'custom'], profiles: { custom: { classes: [70] } } });
+  const values = data => profiles.entries.map(entry => Math.round(1000 * profiles.value(entry, data)));
+  const heard = { score: 0.4, scores: { 70: 0.2, 75: 0.1 } };
+  assert.deepEqual(values(heard), [400, 200, 200]);
+  assert.deepEqual(values({ ...heard, dog: Math.log(4) }), [400, 500, 200]);
+  assert.deepEqual(values({ ...heard, dog: -Math.log(4) }), [400, 59, 200]);
+  assert.deepEqual(values({ score: 0, scores: { 70: 1 }, dog: -2 }), [0, 1000, 1000]);
+  assert.deepEqual(values({ score: 0, scores: {}, dog: 0.7 }), [0, 0, 0]);
 });
 
 test('features for ratings are kept for crying and dogs only', async () => {
