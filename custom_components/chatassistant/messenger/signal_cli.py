@@ -239,7 +239,8 @@ def sent_timestamp(result: Any, *, group: bool, required: bool = False) -> int:
             ]
     if reasons and not group:
         raise MessengerSendUnconfirmedError(
-            f"Signal could not deliver the message ({reasons[0]})"
+            f"Signal could not deliver the message ({reasons[0]})",
+            translation_key="messenger_send_not_delivered",
         )
     if reasons:
         _LOGGER.warning(

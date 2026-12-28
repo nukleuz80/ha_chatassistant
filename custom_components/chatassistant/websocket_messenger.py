@@ -59,6 +59,7 @@ from .messenger.base import (
     MessengerError,
     MessengerMessage,
     MessengerModule,
+    MessengerSendUnconfirmedError,
     OutgoingMedia,
     PollUnsupportedError,
     PollVoteNotAllowedError,
@@ -168,6 +169,13 @@ def _messenger_errors(
             ha_err = HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="messenger_poll_vote_not_allowed",
+            )
+            connection.send_error(
+                msg["id"], "messenger_error", await async_error_text(hass, ha_err)
+            )
+        except MessengerSendUnconfirmedError as err:
+            ha_err = HomeAssistantError(
+                translation_domain=DOMAIN, translation_key=err.translation_key
             )
             connection.send_error(
                 msg["id"], "messenger_error", await async_error_text(hass, ha_err)

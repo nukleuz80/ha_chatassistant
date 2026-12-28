@@ -1842,6 +1842,12 @@
     "messenger_poll_vote_not_allowed": {
       "message": "Dieses Messenger-Konto darf bei Umfragen nicht abstimmen."
     },
+    "messenger_send_unconfirmed": {
+      "message": "Der Messenger hat das Senden nicht bestätigt. Die Nachricht kann trotzdem angekommen sein: bitte erst im Chat nachsehen, bevor du sie noch einmal sendest."
+    },
+    "messenger_send_not_delivered": {
+      "message": "Der Messenger konnte die Nachricht an diesen Empfänger nicht zustellen."
+    },
     "storage_not_ready": {
       "message": "Der lokale ChatAssistant-Speicher konnte noch nicht geladen werden."
     },
