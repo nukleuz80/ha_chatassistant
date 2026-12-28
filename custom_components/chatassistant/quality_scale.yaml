@@ -215,6 +215,8 @@ rules:
       Die Listener für Frigate und Babyphone-Push-Aktionen sind an den
       Eintrag gebunden (__init__.py, test_babyphone.py). Zusätzliche
       Frigate-Listener und Profil-Timer enden mit der Sitzung (babyphone.py).
+      Auch die Wartezeiten der Elterngeräte enden mit der Sitzung und beim
+      Entladen (test_babyphone_listener.py).
       Für #539 prüfen test_outage_and_reload und test_server_reload_and_explicit_stop
       die Wiederaufnahme nach dem Laden, die erneute Rechteprüfung und den
       Abbau der Ausfalltimer auch bei getrennter Server-App.
@@ -426,6 +428,9 @@ rules:
       Empfänger, Sensorwechsel, unlesbaren Speicher mit selbständigem
       Neulesen, Neuladen während Lesen und Senden sowie die Stationsbindung.
       Coverage.py erfasst dabei 99 % von babyphone.py und 100 % von nursery.py.
+      Für die Meldung ohne Zuhörer prüft test_babyphone_listener.py Wartezeit,
+      bestätigte Medienverbindung, zwei Elterngeräte, Kontobindung, Rechteentzug,
+      Wiederholung, Neustart, Entladen während des Sendens und die Server-App.
       Die Babyphone-Tests prüfen außerdem Profilauswahl, Zielgrenzen, Vorrang,
       Schwellen und Frigate bei getrennter Kamera sowie Rückmeldungen,
       Speichergrenze, Rechte, Prüfung und Zurücksetzen.

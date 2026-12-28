@@ -29,6 +29,8 @@
     "babyphone_down": "Babyphone ausgefallen. Bitte sofort nachsehen.",
     "babyphone_up": "Das Babyphone ist wieder verbunden.",
     "babyphone_stopped": "Das Babyphone wurde beendet. Die Ausfallwarnung ist damit erledigt.",
+    "babyphone_unheard": "{device} hört beim Babyphone „{source}“ nicht mehr mit. Alarme kommen weiter als Push. Tippe hier, um wieder zuzuhören.",
+    "babyphone_unheard_paused": "{device} hört beim Babyphone „{source}“ nicht mehr mit. Die Geräuscherkennung ist pausiert, deshalb kommen gerade auch keine Alarme. Tippe hier, um wieder zuzuhören.",
     "babyphone_unplugged": "Babyphone läuft auf Akku ({level} %). Bitte ans Ladegerät anschließen.",
     "babyphone_low": "Akku des Babyphones unter 20 % ({level} %). Bitte das Ladegerät prüfen.",
     "babyphone_hot": "Im Raum ist es zu warm ({value}).",
@@ -2379,6 +2381,10 @@
         "dark": {
           "name": "Dunkler Bildschirm",
           "description": "Status und Stopptaste bleiben auf schwarzem Grund sichtbar."
+        },
+        "listener_warning": {
+          "name": "Warnen, wenn niemand mehr zuhört",
+          "description": "Reißt die Live-Ansicht am letzten Elterngerät ab, meldet Home Assistant das nach etwa einer Minute auf dem Handy, das dort für den Alarm gewählt ist, sonst am Sender."
         },
         "phones": {
           "name": "Push-Dienste (mobile_app_… ohne notify.)",

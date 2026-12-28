@@ -85,6 +85,18 @@ Give your devices [a name](Quick-Start#3-name-your-station--test-audio) to recog
 - Brief interruptions and tapping **Stop** in the card do not trigger outage notifications. Shutting down the server app directly in Supervisor also avoids a notification if the app can deliver its stop signal to Home Assistant.
 - With push enabled, **crying** and **outage** alerts are urgent by default. Allow critical alerts on iOS and check the `alarm_stream` channel on Android. An administrator can turn off urgency for all senders and the app under **Baby monitor → Fine-tuning → Urgent push for crying and outages on all baby monitors**. Outages then use ordinary notifications. Crying uses the same time-sensitive delivery as other sounds and volume alerts.
 
+### When nobody listens any more
+
+If the live view on the last parent device closes unintentionally, for example because the connection drops and does not come back or the phone ends the app in the background, Home Assistant reports it after about a minute. The push names the device and the baby monitor, and a tap opens the view again.
+
+- **Who gets the message.** The phone chosen for your account under **Mobile app alerts for this sender**. Phones from the `phones` of the action or server app only get alerts, not this message. If no phone is chosen, the device in the nursery shows **No device is listening right now.** A hint in the live view then reminds you to choose one.
+- **When there is none.** You closed the view yourself, the baby monitor was stopped, another device is still listening or your device came back in time. If the sender itself fails, the outage notification applies. If it returns and your device does not, the waiting time starts again. After a restart of Home Assistant it is two minutes.
+- **Once per outage.** When the device listens again or the baby monitor ends, the message disappears from the phone.
+- **Urgency.** The message is time-sensitive, but not a critical alert. A muted phone does not necessarily wake you.
+- **Turning it off.** If you lock your phone on purpose in the evening and rely on the alerts, turn off **Warn when nobody listens any more** under **Fine-tuning** in the start dialog. This applies to all parent devices of this baby monitor.
+
+### After a restart
+
 Home Assistant saves the active session in private storage and checks accounts and permissions again after a restart or reload. Leave the sender tab open. Keep it in the foreground if you can, because Home Assistant only reconnects a hidden tab once it is visible. As soon as Home Assistant has finished starting, it waits for the sender. If the sender is still missing after 90 seconds, the phones receive the outage notification, and after five minutes the session ends. If sending fails, Home Assistant repeats it for about half an hour. If the same tab reports back later, it continues monitoring by itself and turns the camera and microphone back on. This works for up to 12 hours. **Stop** ends the session for good. If the sender does not return, check browser permissions and restart the monitor. Home Assistant cannot send push notifications while it is down.
 
 ### When the device in the nursery runs on battery

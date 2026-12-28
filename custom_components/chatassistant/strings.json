@@ -29,6 +29,8 @@
     "babyphone_down": "Baby monitor offline. Please check immediately.",
     "babyphone_up": "Baby monitor reconnected.",
     "babyphone_stopped": "Baby monitor was stopped. The outage warning no longer applies.",
+    "babyphone_unheard": "{device} is no longer listening to the baby monitor “{source}”. Alerts still arrive as push notifications. Tap here to listen again.",
+    "babyphone_unheard_paused": "{device} is no longer listening to the baby monitor “{source}”. Noise detection is paused, so alerts do not arrive right now either. Tap here to listen again.",
     "babyphone_unplugged": "Baby monitor is running on battery ({level}%). Please connect the charger.",
     "babyphone_low": "Baby monitor battery is below 20% ({level}%). Please check the charger.",
     "babyphone_hot": "The room is too warm ({value}).",
@@ -2379,6 +2381,10 @@
         "dark": {
           "name": "Dark screen",
           "description": "Keep the status and stop button visible on a black screen."
+        },
+        "listener_warning": {
+          "name": "Warn when nobody listens any more",
+          "description": "If the live view on the last parent device breaks off, Home Assistant reports it after about a minute on the phone selected there for alerts, otherwise on the sender."
         },
         "phones": {
           "name": "Push services (mobile_app_… without notify.)",
