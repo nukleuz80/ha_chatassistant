@@ -467,24 +467,40 @@ class WahaWhatsAppModule(MessengerModule):
         self._hub.emit({"type": "status", **self.as_dict()})
 
     def _note_account(self, me: Any, *, current: bool = True) -> None:
-        """Take the linked account; an outdated answer only proves the pairing."""
+        """Take the linked account; an outdated answer only adds to a known one."""
         if isinstance(me, dict):
             self._paired = True
             if self.error == QR_EXPIRED and not self._stopping:
                 # A linked account: the failure was not about the QR code
                 self.error = "failed"
                 self._hub.emit({"type": "status", **self.as_dict()})
-            if not current:
-                return
-            self._own_jids = {
-                _reactor_id(jid) for key in ("id", "lid")
-                if isinstance(jid := me.get(key), str) and jid
-            }
             # Without the device number, which changes with every new link
             ids = tuple(
                 re.sub(r":\d+(?=@)", "", _reactor_id(str(me.get(key) or "")))
                 for key in ("id", "lid")
             )
+            jids = [
+                _reactor_id(jid) if isinstance(jid := me.get(key), str) else ""
+                for key in ("id", "lid")
+            ]
+            if current:
+                self._own_jids = {jid for jid in jids if jid}
+            else:
+                known_ids = (*self.account_ids, "", "")[:2]
+                if any(
+                    known and known != new
+                    for known, new in zip(known_ids, ids, strict=True)
+                ):
+                    return
+                # Keep what a newer status gave (with its device number) and
+                # only add what is still missing
+                self._own_jids |= {
+                    jid for known, jid in zip(known_ids, jids, strict=True)
+                    if jid and not known
+                }
+                ids = tuple(
+                    known or new for known, new in zip(known_ids, ids, strict=True)
+                )
             if any(ids) and ids != self.account_ids:
                 self.account_ids = ids
                 if self.status == STATUS_CONNECTED and not self._stopping:
