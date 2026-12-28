@@ -46,6 +46,7 @@ from .base import (
     MessengerMessage,
     MessengerModule,
     MessengerPresence,
+    MessengerSendUnconfirmedError,
     OutgoingMedia,
     PollVoteNotAllowedError,
     ReactionState,
@@ -1043,7 +1044,13 @@ class DiscordModule(MessengerModule):
                     "replied_user": True,
                 }
             body["content"] = part
-            result = await self._post(chat_id, body)
+            try:
+                result = await self._post(chat_id, body)
+            except MessengerError as err:
+                if not index or isinstance(err, MessengerSendUnconfirmedError):
+                    raise
+                # Earlier parts arrived: sending all again would repeat them
+                raise MessengerSendUnconfirmedError(str(err)) from err
         return result
 
     async def async_list_participants(self, chat_id: str) -> list[dict[str, Any]]:

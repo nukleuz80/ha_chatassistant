@@ -77,7 +77,7 @@ async def test_unknown_result_is_not_sent_again(
     assert "attempt" not in items[0] and "retry_at" not in items[0]
     notes = hass.data.get("persistent_notification") or {}
     texts = [str(n.get("message")) for n in notes.values()]
-    assert any(text.startswith("Unklar") for text in texts)
+    assert any(text.startswith("It is unclear") for text in texts)
 
     # The user decides: send now goes out once
     sent = await scheduled.async_send_now(items[0]["id"])

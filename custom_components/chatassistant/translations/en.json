@@ -212,7 +212,9 @@
     "door_option_decision": "Ask a yes/no question indoors",
     "door_option_requires_delivery": "Require delivery clearance",
     "door_option_rules": "Rules in evaluation order",
-    "door_option_keywords": "Keywords"
+    "door_option_keywords": "Keywords",
+    "scheduled_unclear": "It is unclear whether a scheduled {module} message arrived. Please check the chat before sending it again from the scheduled messages.",
+    "scheduled_failed": "A scheduled {module} message could not be sent. The scheduled messages in the chat show why."
   },
   "config": {
     "step": {

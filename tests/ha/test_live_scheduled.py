@@ -213,7 +213,9 @@ async def test_schedule_failure_privacy(
         await _tick(hass, freezer, 1)
         failed = await scheduled.async_send_now(item["id"])
     assert failed["status"] == "failed"
-    assert "private-" not in caplog.text
+    # Only the integration's own lines: the test store logs what it writes
+    own = [r.getMessage() for r in caplog.records if r.name.startswith("custom_components")]
+    assert own and not any("private-" in line for line in own)
     assert "private-path" not in failed["error"]
 
 

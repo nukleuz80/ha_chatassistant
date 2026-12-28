@@ -37,6 +37,7 @@ from .base import (
     MessengerMessage,
     MessengerModule,
     MessengerPresence,
+    MessengerSendUnconfirmedError,
     OutgoingMedia,
     ReactionState,
     animation_kind,
@@ -267,8 +268,13 @@ class WahaClient:
         json_body: Any = None,
         timeout: float = 20,
         raw: bool = False,
+        send: bool = False,
     ) -> Any:
-        """Call the gateway and return JSON (or bytes and content type)."""
+        """Call the gateway and return JSON (or bytes and content type).
+
+        With ``send``, an answer lost or unreadable after the request went
+        out raises MessengerSendUnconfirmedError: WhatsApp may have the message.
+        """
         session = async_get_clientsession(self.hass)
         try:
             async with session.request(
@@ -297,8 +303,16 @@ class WahaClient:
                 if resp.content_type == "application/json":
                     return await resp.json()
                 return await resp.text()
-        except aiohttp.ClientError as err:
+        except (aiohttp.ClientConnectorError, aiohttp.ConnectionTimeoutError) as err:
             raise MessengerError(f"WAHA not reachable: {err}") from err
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            if send:
+                raise MessengerSendUnconfirmedError(
+                    f"WAHA answer lost: {type(err).__name__}"
+                ) from err
+            if isinstance(err, aiohttp.ClientError):
+                raise MessengerError(f"WAHA not reachable: {err}") from err
+            raise
 
 
 async def async_test_connection(hass: HomeAssistant, url: str, api_key: str) -> None:
@@ -1303,7 +1317,12 @@ class WahaWhatsAppModule(MessengerModule):
             jids = [str(m["id"]) for m in mentions if isinstance(m, dict) and m.get("id")]
             if jids:
                 body["mentions"] = list(dict.fromkeys(jids))
-        result = await self._client.request("POST", "/api/sendText", json_body=body)
+        result = await self._client.request(
+            "POST", "/api/sendText", json_body=body, send=True
+        )
+        if not isinstance(result, dict):
+            # A login or proxy page: no proof that WhatsApp took the message
+            raise MessengerSendUnconfirmedError("WAHA confirmed no message")
         return self._sent(result, chat_id, text, reply_to)
 
     async def async_list_participants(self, chat_id: str) -> list[dict[str, Any]]:

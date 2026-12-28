@@ -24,9 +24,10 @@ from homeassistant.components import persistent_notification
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
-from .const import SCHEDULED_STORE_KEY
+from .const import DOMAIN, SCHEDULED_STORE_KEY
 from .flush_store import FlushableStore
 from .messenger.base import MessengerError, MessengerSendUnconfirmedError
 from .privacy import redact_sensitive_text
@@ -45,6 +46,13 @@ MAX_PENDING = 500
 SEND_TIMEOUT = 30
 # Error code of a message that may or may not have arrived
 UNCLEAR = "unclear"
+_TEXT = f"component.{DOMAIN}.common.scheduled_"
+_FALLBACK = {
+    "unclear": "It is unclear whether a scheduled {module} message arrived. "
+    "Please check the chat before sending it again from the scheduled messages.",
+    "failed": "A scheduled {module} message could not be sent. "
+    "The scheduled messages in the chat show why.",
+}
 
 
 def _unclear(err: BaseException) -> bool:
@@ -57,7 +65,8 @@ def _unclear(err: BaseException) -> bool:
     ):
         # No connection was made, so nothing was sent
         return False
-    if isinstance(err, MessengerSendUnconfirmedError | TimeoutError):
+    if isinstance(err, MessengerSendUnconfirmedError | TimeoutError | ValueError):
+        # ValueError: the answer could not be read
         return True
     # A connection that broke after the request went out
     return isinstance(err, aiohttp.ClientError | OSError)
@@ -79,10 +88,14 @@ class ScheduledMessages:
         self._running = False
         self._sending: set[str] = set()
         self._tasks: set[asyncio.Task[Any]] = set()
+        self._texts: dict[str, str] = {}
 
     # ---------------------------------------------------------------- setup
     async def async_start(self) -> None:
         """Load the stored messages and arm the timer."""
+        self._texts = await async_get_translations(
+            self._hass, self._hass.config.language, "common", [DOMAIN]
+        )
         if not self._loaded:
             data = await self._store.async_load() or {}
             raw_items = data.get("items") if isinstance(data, dict) else None
@@ -135,6 +148,11 @@ class ScheduledMessages:
         ]
         self._store.async_delay_save(lambda: {"items": self._items}, 1)
         self._hub.emit({"type": "scheduled", "items": self.items()})
+
+    async def _async_save_now(self) -> None:
+        """Write at once: the attempt marker must be on disk before a send."""
+        self._save()
+        await self._store.async_save({"items": self._items})
 
     # --------------------------------------------------------------- public
     def items(self, module: str | None = None, chat_id: str | None = None) -> list[dict[str, Any]]:
@@ -263,8 +281,8 @@ class ScheduledMessages:
         self._sending.add(item["id"])
         # Stored before the send: after a crash it is unknown whether it arrived
         item["attempt"] = time.time()
-        self._save()
         try:
+            await self._async_save_now()
             module = self._hub.get(item["module"])
             sent = await asyncio.wait_for(
                 module.async_send_text(item["chat_id"], item["text"], None), SEND_TIMEOUT
@@ -274,7 +292,9 @@ class ScheduledMessages:
             self._mark_unclear(item)
             self._save()
             raise
-        except (MessengerError, TimeoutError, OSError, aiohttp.ClientError) as err:
+        except (
+            MessengerError, TimeoutError, OSError, ValueError, aiohttp.ClientError
+        ) as err:
             item.pop("attempt", None)
             item["tries"] = int(item.get("tries") or 0) + 1
             if _unclear(err):
@@ -309,21 +329,19 @@ class ScheduledMessages:
     def _failed(self, item: dict[str, Any]) -> None:
         item["status"] = "failed"
         item["finished"] = time.time()
+        # Every signed-in user can read notifications: no chat name, chat ID
+        # or gateway text, only the module; the card shows the details.
         if item["error"] == UNCLEAR:
             _LOGGER.warning(
                 "Scheduled %s message may not have been sent", item["module"]
             )
-            message = (
-                f"Unklar, ob die geplante Nachricht an **{item['chat_name']}** "
-                f"({item['module']}) angekommen ist. Bitte im Chat nachsehen; "
-                "„Jetzt senden“ schickt sie noch einmal."
-            )
+            kind = "unclear"
         else:
             _LOGGER.warning("Scheduled %s message could not be sent", item["module"])
-            message = (
-                f"Die geplante Nachricht an **{item['chat_name']}** ({item['module']}) "
-                f"konnte nicht gesendet werden: {item['error']}"
-            )
+            kind = "failed"
+        message = self._texts.get(_TEXT + kind, _FALLBACK[kind]).format(
+            module=item["module"]
+        )
         persistent_notification.async_create(
             self._hass,
             message,
