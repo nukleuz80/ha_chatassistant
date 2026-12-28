@@ -10390,6 +10390,96 @@ class CaMusicCheck {
   }
 }
 
+// Sound for the parent devices with less background noise. It has its own
+// audio context: neither the detection nor its repairs notice it. Whenever the
+// filter delivers nothing, the parents get the untouched microphone.
+const CA_LISTEN_LEVELS = { off: 'Aus', light: 'Leicht', strong: 'Stark' };
+
+class CaListeningFilter {
+  constructor(level, changed) {
+    this.level = level;
+    this.changed = changed;
+    this.beats = 0;
+  }
+
+  static supported() {
+    return Boolean(globalThis.AudioContext?.prototype?.createMediaStreamDestination && globalThis.AudioWorkletNode);
+  }
+
+  // The filtered track, or null while the microphone goes out as it is.
+  get track() {
+    return this.active ? this.output.stream.getAudioTracks()[0] : null;
+  }
+
+  async start(track) {
+    this.source = track;
+    try {
+      const context = this.context = new AudioContext();
+      if (context.state === 'suspended') void context.resume().catch(() => { /* untouched sound */ });
+      await context.audioWorklet.addModule(CaCryMonitor.url('listen.js'));
+      if (this.closed) return;
+      this.output = context.createMediaStreamDestination();
+      this.output.channelCount = 1;
+      this.node = new AudioWorkletNode(context, 'babyphone-listen', {
+        channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1],
+        processorOptions: { strong: this.level === 'strong' },
+      });
+      this.node.onprocessorerror = () => this.close();
+      this.node.port.onmessage = ({ data }) => this.beat(data);
+      // Rumble from the floor or the wind is no use on a phone speaker.
+      this.rumble = context.createBiquadFilter();
+      this.rumble.type = 'highpass';
+      this.rumble.frequency.value = 80;
+      this.rumble.connect(this.node).connect(this.output);
+      this.use(this.source);
+      this.timer = setInterval(() => {
+        if (performance.now() - this.heard > 2000) this.set(false);
+      }, 1000);
+    } catch (error) {
+      console.warn('[Babyphone] listening filter unavailable', error);
+      this.close();
+    }
+  }
+
+  // Also for a microphone that a repair opened again.
+  use(track) {
+    this.source = track;
+    if (this.closed || !this.rumble) return;
+    this.input?.disconnect();
+    this.input = this.context.createMediaStreamSource(new MediaStream([track]));
+    this.input.connect(this.rumble);
+  }
+
+  // Twice a second, and whether there was any sound at all.
+  beat(sound) {
+    if (this.closed) return;
+    if (!sound) {
+      this.beats = 0;
+      return;
+    }
+    this.heard = performance.now();
+    if (++this.beats >= 4) this.set(true);
+  }
+
+  set(active) {
+    if (!active) this.beats = 0;
+    if (Boolean(this.active) === active) return;
+    this.active = active;
+    this.changed();
+  }
+
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    clearInterval(this.timer);
+    if (this.node) this.node.port.onmessage = null;
+    this.set(false);
+    try { this.input?.disconnect(); } catch { /* already gone */ }
+    this.output?.stream.getTracks().forEach(track => track.stop());
+    void this.context?.close().catch(() => { /* already closed */ });
+  }
+}
+
 // The worklet assembles uninterrupted mono samples. Only loud windows go to
 // the classifier worker. Never send PCM or recordings to a server.
 class CaCryMonitor {
@@ -10799,6 +10889,7 @@ function caNightSettings(raw) {
     volumeMax,
     volume: Math.min(volumeMax, Math.max(volumeMin, number(raw?.volume, 1, 100, 25))),
     minutes: CA_SLEEP_MINUTES.includes(raw?.minutes) ? raw.minutes : 30,
+    denoise: Object.hasOwn(CA_LISTEN_LEVELS, raw?.denoise) ? raw.denoise : 'light',
     duck: raw?.duck === true,
     batterySensor: text(raw?.batterySensor),
     light: text(raw?.light),
@@ -13338,6 +13429,11 @@ class CaBabyphone {
             <label>${caT('Laufende Babyphones auf allen Geräten der Empfänger-Konten zeigen')}
               <input type="checkbox" role="switch" data-own-devices ${menu.own_devices ? 'checked' : ''}></label>
             <small>${caT('Aus: nur auf den angehakten Geräten. Alarme kommen immer nur auf die angehakten Geräte.')}</small>` : ''}
+          ${CaListeningFilter.supported() ? `
+            <label>${caT('Rauschen am Elterngerät verringern')}<select name="denoise">
+              ${Object.entries(CA_LISTEN_LEVELS).map(([id, name]) => option(id, caT(name), night.denoise)).join('')}
+            </select></label>
+            <small>${caT('Ändert nur, was die Elterngeräte hören. Die Geräuscherkennung bleibt gleich. Bei „Stark“ werden sehr leise Geräusche leiser.')}</small>` : ''}
           ${batteries.length ? `<label>${caT('Akkusensor dieses Geräts')}<select name="batterySensor">
               <option value="">–</option>
               ${batteries.map(id => option(id, caEscape(this.card._hass.states[id].attributes.friendly_name || id), night.batterySensor)).join('')}
@@ -13560,6 +13656,7 @@ class CaBabyphone {
         source: f.get('source'), ...library, ...pictures, shuffle: f.has('shuffle'), repeat: f.has('repeat'), similar: f.has('similar'),
         player: f.get('player'), mediaId: f.get('mediaId'), mediaType: f.get('mediaType'),
         minutes: Number(f.get('minutes')), duck: f.has('duck'),
+        denoise: f.get('denoise') ?? night.denoise,
         batterySensor: batteries.length ? f.get('batterySensor') : night.batterySensor,
         ...(hasRoom ? {
           light: f.get('light'), lightLevel: Number(f.get('lightLevel')), lightFade: f.has('lightFade'), temperature: f.get('temperature'), temperatureMin: coldest,
@@ -13809,6 +13906,11 @@ class CaBabyphone {
     s.stream.addTrack(track);
     this.observeLocalTrack(s, track);
     old.stop();
+    if (track.kind === 'audio') s.filter?.use(track);
+    this.sendTrack(s, old, track);
+  }
+
+  sendTrack(s, old, track) {
     for (const [peer, pc] of this.peers) {
       const sender = pc.getSenders().find(item => item.track === old);
       sender?.replaceTrack(track).catch(() => {
@@ -13817,6 +13919,21 @@ class CaBabyphone {
         void this.event({ action: 'watch', token: s.token, peer, video });
       });
     }
+  }
+
+  // Parents hear the filtered sound as soon as it flows, and the microphone
+  // itself when it stops. The connections stay.
+  filterSound(s) {
+    if (this.night.denoise === 'off' || !CaListeningFilter.supported()) return;
+    let filtered;
+    const filter = s.filter = new CaListeningFilter(this.night.denoise, () => {
+      if (this.session !== s) return;
+      const raw = s.stream.getAudioTracks()[0];
+      if (filter.track) this.sendTrack(s, raw, filtered = filter.track);
+      else this.sendTrack(s, filtered, raw);
+      s.panel.querySelector('[data-mic]').textContent = this.microphoneStatus(s);
+    });
+    void filter.start(s.stream.getAudioTracks()[0]);
   }
 
   cameraStatus(running, reason) {
@@ -13839,6 +13956,7 @@ class CaBabyphone {
     ].filter(([key]) => settings[key] != null)
       .map(([key, label]) => label + ': ' + (settings[key] ? caT('An') : caT('Aus')));
     if (settings.channelCount) values.push(caT('Kanäle') + ': ' + settings.channelCount);
+    if (session.filter) values.push(caT('Rauschfilter') + ': ' + (session.filter.track ? caT('An') : caT('Aus')));
     if (session.fallback) values.unshift(caT('Standardmikrofoneinstellungen') + ' (' + session.fallback + ')');
     return values.length ? caT('Mikrofon') + ' – ' + values.join(' · ') : '';
   }
@@ -13989,6 +14107,7 @@ class CaBabyphone {
       for (const track of stream.getTracks()) {
         this.observeLocalTrack(session, track);
       }
+      this.filterSound(session);
       let analyser;
       // Turns the microphone into readings. It can be built again, also on a
       // new context, when it stops delivering sound.
@@ -15143,7 +15262,8 @@ class CaBabyphone {
         for (const track of session.stream.getTracks()) {
           if (track.kind === 'video' && e.video === false) continue;
           const both = e.talk && track.kind === 'audio';
-          pc.addTransceiver(track, { direction: both ? 'sendrecv' : 'sendonly', streams: [session.stream] });
+          const sent = track.kind === 'audio' && session.filter?.track || track;
+          pc.addTransceiver(sent, { direction: both ? 'sendrecv' : 'sendonly', streams: [session.stream] });
         }
         if (e.talk) pc.ontrack = ({ track }) => { if (track.kind === 'audio') pc.voiceTrack = track; };
         const sdp = await caMonitorDescription(pc, await pc.createOffer());
@@ -15214,6 +15334,7 @@ class CaBabyphone {
       if (s.announced) caShowBabyMedia(null);
     }
     for (const peer of this.peers.keys()) this.drop(peer);
+    s.filter?.close();
     s.stream?.getTracks().forEach(t => t.stop());
     s.cry?.close();
     s.check?.close();
@@ -36978,6 +37099,11 @@ function caEnTexts() {
     'Senden oder zusehen': 'Broadcast or watch',
     'Laufende Babyphones auf allen Geräten der Empfänger-Konten zeigen': 'Show running baby monitors on all devices of the receiver accounts',
     'Aus: nur auf den angehakten Geräten. Alarme kommen immer nur auf die angehakten Geräte.': 'Off: only on the selected devices. Alarms always go to the selected devices only.',
+    'Rauschen am Elterngerät verringern': 'Reduce noise on the parent device',
+    'Ändert nur, was die Elterngeräte hören. Die Geräuscherkennung bleibt gleich. Bei „Stark“ werden sehr leise Geräusche leiser.': 'Only changes what the parent devices hear. Sound detection stays the same. “Strong” makes very quiet sounds quieter.',
+    'Leicht': 'Light',
+    'Stark': 'Strong',
+    'Rauschfilter': 'Noise filter',
     'Wie zuletzt · 1 Empfänger': 'Same as last time · 1 receiver',
     'Wie zuletzt · {0} Empfänger': 'Same as last time · {0} receivers',
     'Wie zuletzt · ohne Empfänger': 'Same as last time · no receivers',

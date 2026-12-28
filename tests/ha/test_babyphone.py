@@ -805,6 +805,7 @@ async def test_local_classifier_files(hass: HomeAssistant, hass_client: Any) -> 
         "dreams.mjs",
         "songs.mjs",
         "pcm.js",
+        "listen.js",
         "audio_bundle.mjs",
         "audio_wasm_nosimd_internal.js",
         "audio_wasm_nosimd_internal.wasm",

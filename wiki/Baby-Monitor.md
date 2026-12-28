@@ -31,6 +31,16 @@ Audio and video go directly between the devices. The parent device tries to reco
 - **Several cameras.** Choose the camera in the field inside the picture. The baby monitor remembers it for this device, calls keep their own. Without a choice of its own, it uses the camera from **⚙️ Settings → Calls & sound → Microphone & sound**, and the microphone always comes from there. If a device is not plugged in or is in use by another program, or if the chosen camera does not respond, it uses the default device of the browser instead and shows a note. If the chosen camera is gone for good, tap **Use the camera from the settings**. The baby monitor then forgets its own choice.
 - **Technical details** shows with a colored dot whether the detection model is running: green is running, yellow is loading or paused, red is unavailable. Below it are the microphone settings, as far as the browser reports them.
 
+### Reduce noise
+
+The louder you set your parent device, the more you hear the background noise of the microphone and the room. The nursery device therefore lowers it before sending the sound. Under **Baby monitor → Fine-tuning → Reduce noise on the parent device** you choose **Off**, **Light** or **Strong**. The default is **Light**. The choice applies to this device from the next start.
+
+- **Detection stays the same.** It keeps listening to the unchanged microphone sound.
+- **It never goes silent.** Quiet sounds stay audible, **Strong** makes very quiet ones such as breathing quieter. Steady sounds such as a fan also get quieter, including soft noise from the sleep music.
+- **If the filter fails,** you hear the unchanged sound again at once. **Technical details** on the nursery device shows whether it is running.
+
+Close to the bed and away from a fan or heater there is less noise in the first place. The baby monitor app without a tablet does not use this filter.
+
 ### Zoom in and save a photo
 
 Turn on **Enable video** on the parent device. Once the live picture is running, you can take a closer look:
