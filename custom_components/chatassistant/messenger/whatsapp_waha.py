@@ -467,24 +467,27 @@ class WahaWhatsAppModule(MessengerModule):
         self._hub.emit({"type": "status", **self.as_dict()})
 
     def _note_account(self, me: Any, *, current: bool = True) -> None:
-        """Take the linked account; an outdated answer only proves the pairing."""
+        """Take the linked account; an outdated answer only adds to a known one."""
         if isinstance(me, dict):
             self._paired = True
             if self.error == QR_EXPIRED and not self._stopping:
                 # A linked account: the failure was not about the QR code
                 self.error = "failed"
                 self._hub.emit({"type": "status", **self.as_dict()})
-            if not current:
-                return
-            self._own_jids = {
-                _reactor_id(jid) for key in ("id", "lid")
-                if isinstance(jid := me.get(key), str) and jid
-            }
             # Without the device number, which changes with every new link
             ids = tuple(
                 re.sub(r":\d+(?=@)", "", _reactor_id(str(me.get(key) or "")))
                 for key in ("id", "lid")
             )
+            if not current and any(
+                known and known != new
+                for known, new in zip(self.account_ids, ids, strict=False)
+            ):
+                return
+            self._own_jids = {
+                _reactor_id(jid) for key in ("id", "lid")
+                if isinstance(jid := me.get(key), str) and jid
+            }
             if any(ids) and ids != self.account_ids:
                 self.account_ids = ids
                 if self.status == STATUS_CONNECTED and not self._stopping:

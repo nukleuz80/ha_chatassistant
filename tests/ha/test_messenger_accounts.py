@@ -70,7 +70,7 @@ async def test_card_gets_marks_that_survive_a_restart(
     (listed,) = (await card.cmd("chatassistant/messenger/modules"))["result"]
     assert listed["account"] == other["account"]
     sent = json.dumps([card.events, listed])
-    assert "1555" not in sent and "@lid" not in sent
+    assert not [known for known in (PHONE_A, PHONE_B, "1@lid") if known in sent]
 
     # A new process reads the same local key
     again = MessengerHub(hass)
@@ -121,7 +121,8 @@ async def test_signal_reports_its_account_and_a_change(
     (listed,) = (await card.cmd("chatassistant/messenger/modules"))["result"]
     assert listed["account"] == other
     sent = json.dumps([card.events, listed])
-    assert "1555" not in sent and "aci-" not in sent
+    known = ("+15550000001", "+15550000002", "aci-a", "aci-b")
+    assert not [item for item in known if item in sent]
 
 
 async def test_marks_differ_between_messengers_and_installations(
@@ -249,21 +250,36 @@ async def test_whatsapp_ignores_the_account_of_an_outdated_answer(late: str) -> 
     assert module.status == STATUS_CONNECTED
 
 
-async def test_whatsapp_ignores_the_account_of_an_outdated_restart_answer() -> None:
-    """The same for the answer to the button for a new code."""
+@pytest.mark.parametrize(
+    ("event_me", "answer_me", "ids"),
+    [
+        # Known: never replaced, also not by parts of another account
+        ({"id": PHONE_A}, {"id": PHONE_B}, (PHONE_A, "")),
+        ({"id": PHONE_A}, {"id": PHONE_B, "lid": "2@lid"}, (PHONE_A, "")),
+        ({"id": PHONE_A}, {"lid": "2@lid"}, (PHONE_A, "")),
+        # Still unknown: better the outdated answer than none
+        (None, {"id": PHONE_A, "lid": "1@lid"}, (PHONE_A, "1@lid")),
+        ({"id": PHONE_A}, {"id": PHONE_A, "lid": "1@lid"}, (PHONE_A, "1@lid")),
+    ],
+)
+async def test_whatsapp_outdated_restart_answer_only_adds_to_the_account(
+    event_me: Any, answer_me: Any, ids: tuple[str, str]
+) -> None:
+    """The answer to the button for a new code comes after a newer status."""
     module = _whatsapp(MagicMock(), MagicMock())
     module.status, module.error = STATUS_ERROR, QR_EXPIRED
 
     async def request(_method: str, _path: str) -> dict[str, Any]:
         await module._handle_event({
-            "event": "session.status", "me": {"id": PHONE_A},
+            "event": "session.status", "me": event_me,
             "payload": {"status": "WORKING"},
         })
-        return {"status": "WORKING", "me": {"id": PHONE_B}}
+        return {"status": "WORKING", "me": answer_me}
 
     with patch.object(module._client, "request", request):
         await module.async_restart_pairing()
-    assert module.account_ids == (PHONE_A, "")
+    assert module.account_ids == ids
+    assert module._own_jids == {jid for jid in ids if jid}
     assert module.status == STATUS_CONNECTED
 
 
