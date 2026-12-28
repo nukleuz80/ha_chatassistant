@@ -13334,6 +13334,10 @@ class CaBabyphone {
           ${this.card._hass.user?.is_admin && typeof menu.urgent === 'boolean' ? `
             <label>${caT('Dringender Push bei Weinen und Ausfall für alle Babyphones')}
               <input type="checkbox" role="switch" data-urgent ${menu.urgent ? 'checked' : ''}></label>` : ''}
+          ${this.card._hass.user?.is_admin && typeof menu.own_devices === 'boolean' ? `
+            <label>${caT('Laufende Babyphones auf allen Geräten der Empfänger-Konten zeigen')}
+              <input type="checkbox" role="switch" data-own-devices ${menu.own_devices ? 'checked' : ''}></label>
+            <small>${caT('Aus: nur auf den angehakten Geräten. Alarme kommen immer nur auf die angehakten Geräte.')}</small>` : ''}
           ${batteries.length ? `<label>${caT('Akkusensor dieses Geräts')}<select name="batterySensor">
               <option value="">–</option>
               ${batteries.map(id => option(id, caEscape(this.card._hass.states[id].attributes.friendly_name || id), night.batterySensor)).join('')}
@@ -13454,16 +13458,19 @@ class CaBabyphone {
     }
     const library = caSleepBrowser(d, this.card, night);
     const pictures = caPictureBrowser(d, this.card, night);
-    const urgent = d.querySelector('[data-urgent]');
-    if (urgent) urgent.onchange = async () => {
-      urgent.disabled = true;
-      try {
-        if (!await this.send('list', { view: 'settings', urgent: urgent.checked })) throw Error();
-      } catch {
-        urgent.checked = !urgent.checked;
-        this.error();
-      } finally { urgent.disabled = false; }
-    };
+    for (const [selector, key] of [['[data-urgent]', 'urgent'], ['[data-own-devices]', 'own_devices']]) {
+      const toggle = d.querySelector(selector);
+      if (!toggle) continue;
+      toggle.onchange = async () => {
+        toggle.disabled = true;
+        try {
+          if (!await this.send('list', { view: 'settings', [key]: toggle.checked })) throw Error();
+        } catch {
+          toggle.checked = !toggle.checked;
+          this.error();
+        } finally { toggle.disabled = false; }
+      };
+    }
     const reset = d.querySelector('[data-reset]');
     if (reset) reset.onclick = async () => {
       if (!window.confirm(caT('Alle Beispiele und persönlichen Gewichte löschen?'))) return;
@@ -36969,6 +36976,8 @@ function caEnTexts() {
     'Babyphone läuft': 'Baby monitor running',
     'Tippen zum Ansehen und Hören': 'Tap to watch and listen',
     'Senden oder zusehen': 'Broadcast or watch',
+    'Laufende Babyphones auf allen Geräten der Empfänger-Konten zeigen': 'Show running baby monitors on all devices of the receiver accounts',
+    'Aus: nur auf den angehakten Geräten. Alarme kommen immer nur auf die angehakten Geräte.': 'Off: only on the selected devices. Alarms always go to the selected devices only.',
     'Wie zuletzt · 1 Empfänger': 'Same as last time · 1 receiver',
     'Wie zuletzt · {0} Empfänger': 'Same as last time · {0} receivers',
     'Wie zuletzt · ohne Empfänger': 'Same as last time · no receivers',

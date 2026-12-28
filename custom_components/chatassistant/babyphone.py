@@ -189,6 +189,7 @@ OPTIONS = {
     vol.Optional("paused"): bool,
     vol.Optional("probe"): bool,
     vol.Optional("urgent"): bool,
+    vol.Optional("own_devices"): bool,
     vol.Optional("view"): vol.In(["menu", "late", "settings"]),
     vol.Optional("video"): cv.boolean,
     vol.Optional("phone"): vol.Match(r"^(?:mobile_app_[a-z0-9_]+)?$"),
@@ -494,6 +495,14 @@ class Monitor:
     def settings(self, profile: str) -> dict[str, Any]:
         """Inherit common routes and timing unless explicitly overridden."""
         return {**self.options, **self.options["profiles"].get(profile, {})}
+
+    def chosen(self) -> set[str]:
+        """Devices picked for an alarm, without those that may only look in."""
+        return self.targets.intersection(
+            key
+            for profile in self.options["detect"]
+            for key in self.settings(profile)["targets"]
+        )
 
     def can_train(self, station: str) -> bool:
         """A viewer granted access only for pets cannot label baby audio."""
@@ -838,6 +847,8 @@ class Babyphones:
         self._choices: dict[str, dict[str, Any]] = {}
         self._phone_choices: dict[str, dict[str, dict[str, str]]] = {}
         self.urgent = True
+        # Running monitors show up on every device of their accounts.
+        self.own_devices = True
         self._menus: dict[str, dict[str, str]] = {}
         self._loaded = False
         self.sessions: dict[str, Monitor] = {}
@@ -897,6 +908,7 @@ class Babyphones:
                 self._choices = data.get("choices", {})
                 self._phone_choices = data.get("phones", {})
                 self.urgent = data.get("urgent", True)
+                self.own_devices = data.get("own_devices", True)
                 self._loaded = True
                 if self._choices_lost:
                     self._choices_lost = False
@@ -939,6 +951,7 @@ class Babyphones:
                 "choices": self._choices,
                 "phones": self._phone_choices,
                 "urgent": self.urgent,
+                "own_devices": self.own_devices,
             }
         )
 
@@ -998,6 +1011,7 @@ class Babyphones:
         return {
             "sources": sources,
             "urgent": self.urgent,
+            "own_devices": self.own_devices,
             "stations": stations,
             "targets": selected(saved.get("targets", [])),
             "detect": saved.get("detect", ["baby"]),
@@ -2219,27 +2233,53 @@ class Babyphones:
             for _, key in self._phones(owner).values()
         )
 
-    def _admit(self, source: str, session: Monitor, sender: str) -> bool:
-        """Let a phone in that opened its push under a new station ID.
+    def _may_join(self, source: str, session: Monitor, sender: str) -> str | None:
+        """The account of a device that was not picked, if it may look in.
 
-        The account must already receive this monitor and have chosen a phone
-        for its alarms. A device the sender disconnected stays out.
+        The monitor was started for this account, and the sender did not
+        disconnect the device.
         """
         station = self.manager.get_station(sender)
         if (
             session.server_source
             or sender == source
-            or sender in session.targets | session.removed
+            or sender in session.removed
             or not station
             or station.is_remote
             or not (owner := station.user_id)
             or not self._owner(session, source)
+            or (sender in session.targets and session.owners.get(sender) != owner)
+        ):
+            return None
+        chosen = session.chosen()
+        return owner if any(session.owners.get(k) == owner for k in chosen) else None
+
+    def _join(self, source: str, session: Monitor, sender: str) -> bool:
+        """Show a running monitor on the other devices of its accounts.
+
+        Alarms stay with the picked devices.
+        """
+        if not self._loaded or not self.own_devices or sender in session.targets:
+            return False
+        if not (owner := self._may_join(source, session, sender)):
+            return False
+        session.targets.add(sender)
+        session.owners[sender] = owner
+        self.checkpoint()
+        return True
+
+    def _admit(self, source: str, session: Monitor, sender: str) -> bool:
+        """Give a phone that opened its push under a new ID the alarms as well.
+
+        The account must have chosen a phone for the alarms of this monitor.
+        """
+        if (
+            sender in session.chosen()
+            or not (owner := self._may_join(source, session, sender))
             or not self._can_open_link(source, session, sender, owner)
         ):
             return False
-        granted = {k for k in session.targets if session.owners.get(k) == owner}
-        if not granted:
-            return False
+        granted = {k for k in session.chosen() if session.owners.get(k) == owner}
         session.targets.add(sender)
         session.owners[sender] = owner
         # The same alarms as the devices this account already uses here.
@@ -2248,6 +2288,38 @@ class Babyphones:
                 config["targets"] = [*config["targets"], sender]
         self.checkpoint()
         return True
+
+    def _drop(self, source: str, session: Monitor, peer: str) -> None:
+        """Take a device out of a running monitor and close its view."""
+        self._end_talk(session, source, peer)
+        self.send(session, peer, "stop", source=source, token=session.token)
+        if viewer := session.viewers.get(peer):
+            self._goodbye(source, session, viewer)
+            del session.viewers[peer]
+        session.targets.remove(peer)
+        del session.owners[peer]
+
+    def _apply_own_devices(self) -> None:
+        """The setting also counts for monitors that are already running."""
+        for source, session in (self._lapsed | self.sessions | self._detached).items():
+            if session.server_source:
+                continue
+            if self.own_devices:
+                if session.ready:
+                    for key in self.manager._local_ids():
+                        if self._join(source, session, key):
+                            self.send(
+                                session,
+                                key,
+                                "online",
+                                source=source,
+                                token=session.token,
+                            )
+            elif extra := session.targets - session.chosen():
+                for key in extra:
+                    self._drop(source, session, key)
+                self.checkpoint()
+                self._viewer_status(source, session)
 
     def _label(self, key: str) -> str:
         """Name a device that is offline as well, never by its internal ID."""
@@ -3077,12 +3149,15 @@ class Babyphones:
                 return False
         if action == "list":
             if view == "settings":
-                if not admin or "urgent" not in msg:
+                if not admin or not {"urgent", "own_devices"} & msg.keys():
                     return False
                 await self._load_choices()
                 async with self._receiver_lock:
-                    self.urgent = msg["urgent"]
+                    self.urgent = msg.get("urgent", self.urgent)
+                    self.own_devices = msg.get("own_devices", self.own_devices)
                     await self._save_receivers()
+                if "own_devices" in msg:
+                    self._apply_own_devices()
                 return True
             if view == "late":
                 for key, monitor in self.sessions.items():
@@ -3101,6 +3176,10 @@ class Babyphones:
                         and monitor.remember_receivers
                     ):
                         await self._remember(key, monitor)
+            else:
+                for key, monitor in self.sessions.items():
+                    if monitor.ready:
+                        self._join(key, monitor, sender)
             sources = {
                 key: s.token
                 for key, s in self.sessions.items()
@@ -3228,13 +3307,7 @@ class Babyphones:
                     await self._remember(source, session)
                 return True
             if action == "leave" and peer in session.viewers:
-                self._end_talk(session, source, peer)
-                self.send(session, peer, "stop", source=source, token=token)
-                removed = session.viewers[peer]
-                self._goodbye(source, session, removed)
-                del session.viewers[peer]
-                session.targets.remove(peer)
-                del session.owners[peer]
+                self._drop(source, session, peer)
                 session.removed.add(peer)
                 self.checkpoint()
                 self._viewer_status(source, session)
@@ -3304,6 +3377,8 @@ class Babyphones:
                 if session.sleeping and not session.unsubscribe:
                     self._track_sensors(source, session)
                 self._detection(source, session, msg.get("paused", False))
+                for key in self.manager._local_ids():
+                    self._join(source, session, key)
                 # The start page of every receiver shows what is running.
                 for key in session.targets:
                     self.send(session, key, "online", source=source, token=token)

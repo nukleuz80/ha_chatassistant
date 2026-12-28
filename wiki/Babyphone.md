@@ -61,6 +61,10 @@ Halte am Elterngerät **Zum Sprechen gedrückt halten** gedrückt und sprich. De
 
 Läuft ein Babyphone, das du ansehen darfst, steht oben auf der Startseite die Kachel **Babyphone läuft** mit dem Namen des Geräts. Ein Tipp öffnet Bild und Ton. Auch in der Liste der Stationen steht der Hinweis. Reißt die Verbindung zum Sender ab, zeigt die Kachel **Verbindung unterbrochen**.
 
+Ansehen darfst du es auf allen Geräten, die mit einem der Empfänger-Konten angemeldet sind, auch wenn du das Gerät beim Start nicht angehakt hast. So findest du es auch auf einem neuen Handy. Alarme kommen weiter nur auf die angehakten Geräte. Andere Konten sehen nichts, und ein Gerät, das du am Sender trennst, bleibt in dieser Sitzung draußen.
+
+Soll es nur auf den angehakten Geräten erscheinen, schaltest du als Administrator unter **Babyphone → Feineinstellungen** den Schalter **Laufende Babyphones auf allen Geräten der Empfänger-Konten zeigen** aus. Das gilt für alle Babyphones und sofort: Auf nicht angehakten Geräten endet eine offene Ansicht. Für die Server-App gilt der Schalter nicht, dort legst du Empfänger in der App fest.
+
 ### Beim nächsten Mal: ein Tipp genügt
 
 Nach dem ersten erfolgreichen Start steht auf diesem Gerät neben **Babyphone** die Kachel **Babyphone starten**. Ein Tipp darauf startet sofort mit den Einstellungen und Empfängern vom letzten Mal. Empfänger, die gerade offline sind, kommen später dazu.

@@ -61,6 +61,10 @@ Press and hold **Hold to talk** on the parent device and speak. Your voice comes
 
 While a baby monitor you may watch is running, the start page shows a **Baby monitor running** tile with the name of the device at the top. Tap it to watch and listen. The list of stations shows it too. If the sender loses its connection, the tile says **Connection lost**.
 
+You can watch it on every device signed in with one of the receiver accounts, even if you did not select that device at the start. This way you also find it on a new phone. Alarms still go to the selected devices only. Other accounts see nothing, and a device you disconnect at the sender stays out for this session.
+
+To show it on the selected devices only, an administrator turns off **Show running baby monitors on all devices of the receiver accounts** under **Baby monitor → Fine-tuning**. This applies to all baby monitors at once: an open view on a device that was not selected ends. The switch does not apply to the server app, where you set the receivers in the app.
+
 ### Next time: a single tap
 
 After the first successful start, this device shows a **Start baby monitor** tile next to **Baby monitor**. Tap it to start right away with the settings and receivers from last time. Receivers that are offline join later.
