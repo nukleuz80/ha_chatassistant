@@ -198,7 +198,12 @@ def _valid_stamp(value: Any) -> int | None:
         return None
     if isinstance(value, int):
         stamp = value
-    elif isinstance(value, str) and value.isascii() and value.isdigit():
+    elif (
+        isinstance(value, str)
+        and len(value) <= 16
+        and value.isascii()
+        and value.isdigit()
+    ):
         stamp = int(value)
     else:
         return None
@@ -333,6 +338,9 @@ class SignalClient:
             ) as resp:
                 if missing_ok and resp.status == 404:
                     return None
+                if send and resp.status == 504:
+                    # A proxy gave up waiting: the gateway may still send
+                    raise MessengerSendUnconfirmedError("Signal gateway did not answer")
                 if resp.status >= 400:
                     text = await resp.text()
                     try:
@@ -768,6 +776,7 @@ class SignalModule(MessengerModule):
         contact: ContactCard | None = None,
         sticker: bool = False,
         view_once: bool = False,
+        media_lost: bool = False,
     ) -> dict[str, Any] | None:
         chat = self._chat(chat_id, kind)
         msg_id = _message_id(chat_id, ts, author, out=out)
@@ -815,6 +824,9 @@ class SignalModule(MessengerModule):
             message["edit_quote"] = quote
         if view_once:
             message["view_once"] = True
+        if media_lost:
+            # Sent with a file whose copy is missing: still no text message
+            message["media_lost"] = True
         if expires_in > 0:
             # Disappearing messages are removed here as well
             exp_at = time.time() + expires_in
@@ -892,7 +904,7 @@ class SignalModule(MessengerModule):
     def _editability(self, message: dict[str, Any]) -> tuple[bool, int | None]:
         if (
             "edit" not in self.capabilities or not message["out"]
-            or not message["text"] or message.get("att")
+            or not message["text"] or message.get("att") or message.get("media_lost")
             # Contact cards can't be edited, the card hides it already (v2.76.0-beta.7)
             or message.get("contact")
             or message.get("expires", float("inf")) <= time.time()
@@ -1462,19 +1474,23 @@ class SignalModule(MessengerModule):
     ) -> dict[str, Any]:
         """Keep a confirmed send: its file and its history entry."""
         attachments: list[dict[str, Any]] = []
+        media_lost = False
         if attachment is not None:
             media = attachment[0]
             try:
-                await self.hass.async_add_executor_job(self._write_sent, ts, media.data)
+                name = await self.hass.async_add_executor_job(
+                    self._write_sent, ts, media.data
+                )
                 if self._hub.is_deleted(KEY, chat_id, ts):
-                    await self.hass.async_add_executor_job(self._remove_sent, str(ts))
+                    await self.hass.async_add_executor_job(self._remove_sent, name)
             except OSError as err:
                 # Sent anyway: a local copy is missing, not the message
                 _LOGGER.warning("Could not keep the sent Signal file: %s", err)
+                media_lost = True
             else:
                 attachments = [
                     {
-                        "id": f"local:{ts}",
+                        "id": f"local:{name}",
                         "contentType": media.mime,
                         "filename": media.filename,
                         "size": len(media.data),
@@ -1490,6 +1506,7 @@ class SignalModule(MessengerModule):
             sender="",
             attachments=attachments,
             quote_info=quote_info,
+            media_lost=media_lost,
         )
         if message is None:
             return MessengerMessage(
@@ -1783,13 +1800,27 @@ class SignalModule(MessengerModule):
     def _media_dir(self) -> Path:
         return Path(self.hass.config.path(*SENT_MEDIA_DIR))
 
-    def _write_sent(self, ts: int, data: bytes) -> None:
+    def _write_sent(self, ts: int, data: bytes) -> str:
+        """Keep a sent file and return its name.
+
+        A stamp from the gateway and a local fallback stamp can be equal:
+        the second file then gets a longer name, which no stamp can have.
+        """
         folder = self._media_dir()
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / str(ts)).write_bytes(data)
+        for name in (str(ts), *(f"{ts}{index:02d}" for index in range(1, 100))):
+            try:
+                with (folder / name).open("xb") as file:
+                    file.write(data)
+            except FileExistsError:
+                continue
+            break
+        else:
+            raise OSError("No free name for the sent Signal file")
         files = sorted(folder.iterdir(), key=lambda f: f.stat().st_mtime)
         for old in files[:-SENT_MEDIA_KEEP]:
             old.unlink(missing_ok=True)
+        return name
 
     def _read_sent(self, ts: str) -> bytes | None:
         path = self._media_dir() / ts
