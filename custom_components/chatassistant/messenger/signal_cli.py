@@ -415,7 +415,7 @@ class SignalClient:
             elif isinstance(item, dict):
                 number = item.get("number")
                 aci = item.get("aci")
-                aci = aci if isinstance(aci, str) and aci else None
+                aci = aci if isinstance(aci, str) and ACI_RE.match(aci) else None
                 if isinstance(number, str) and number:
                     accounts[number] = aci
                 elif aci is not None:
@@ -630,15 +630,13 @@ class SignalModule(MessengerModule):
             number: str | None = self._number
         else:
             # Without a stored choice keep the previous one: the first phone
-            # number. An account without a number only if it is the only one.
+            # number. An account without a number is never taken on its own
+            # (it may be someone else's): only a link or a choice stores it.
             phones = [account for account in accounts if valid_phone(account)]
-            if phones:
-                number = phones[0]
-            elif len(accounts) == 1:
-                number = next(iter(accounts))
-            else:
-                self._choose_account = len(accounts) > 1
+            if not phones:
+                self._choose_account = bool(accounts)
                 return None
+            number = phones[0]
         if number is None or number not in accounts:
             return None
         if aci := accounts[number]:

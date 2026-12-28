@@ -149,7 +149,8 @@ class MessengerHub:
         current = self._entry.options
         stored_known = current.get(CONF_SIGNAL_LINK_KNOWN)
         if (
-            current.get(CONF_SIGNAL_NUMBER)
+            not current.get(CONF_MSG_SIGNAL_ENABLED)
+            or current.get(CONF_SIGNAL_NUMBER)
             or not isinstance(stored_known, list)
             or frozenset(stored_known) != known
             or str(current.get(CONF_SIGNAL_URL) or "").rstrip("/") != url

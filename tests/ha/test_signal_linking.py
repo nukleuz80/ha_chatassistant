@@ -54,13 +54,15 @@ async def test_accounts_without_number_are_listed(hass: HomeAssistant) -> None:
         {"number": NUM_A, "aci": ACI_A},
         {"number": "", "aci": ACI_C},
         {"number": None, "aci": ""},
+        {"number": "", "aci": "not-an-aci"},
+        {"number": "+15550000008", "aci": "not-an-aci"},
         "+15550000009",
         "<",
         5,
     ]
     with patch.object(client, "request", AsyncMock(return_value=answer)):
         assert await client.account_identities() == {
-            NUM_A: ACI_A, ACI_C: ACI_C, "+15550000009": None,
+            NUM_A: ACI_A, ACI_C: ACI_C, "+15550000008": None, "+15550000009": None,
         }
 
 
@@ -125,11 +127,52 @@ async def test_late_link_is_not_taken(hass: HomeAssistant) -> None:
     assert mod._number == "" and mod._link_known == frozenset({NUM_A})
 
 
-async def test_only_account_without_number_is_used(hass: HomeAssistant) -> None:
-    """No link, no stored number, a single ACI-only account: it is used."""
+async def test_only_account_without_number_is_not_taken(hass: HomeAssistant) -> None:
+    """No link, no stored number, a single ACI-only account: ask, never guess."""
     mod = _module(hass)
     mod._client.account_identities = AsyncMock(return_value={ACI_C: ACI_C})
+    assert await mod._find_account() is None
+    assert mod._choose_account
+
+
+async def test_link_stores_an_account_without_number(hass: HomeAssistant) -> None:
+    """A link started on purpose still takes a new ACI-only account."""
+    mod = _module(hass, known=[NUM_A])
+    mod._client.account_identities = AsyncMock(return_value={NUM_A: ACI_A, ACI_C: ACI_C})
     assert await mod._find_account() == ACI_C
+    assert mod._number == ACI_C
+
+
+async def test_lost_phone_account_sends_nothing_as_another(
+    hass: HomeAssistant,
+) -> None:
+    """The phone account is gone and only an ACI-only one is left.
+
+    A scheduled message (sent through async_send_text) must not go out
+    under the other account; the module asks for a choice instead.
+    """
+    mod = _module(hass)
+    mod._client.account_identities = AsyncMock(return_value={ACI_C: ACI_C})
+    send = AsyncMock(return_value={"timestamp": 1})
+    statuses: list[tuple[str, str | None]] = []
+    with (
+        patch.object(
+            mod,
+            "_set_status",
+            lambda status, error=None: statuses.append((status, error)),
+        ),
+        patch.object(signal_cli.asyncio, "sleep", AsyncMock(side_effect=asyncio.CancelledError)),
+        pytest.raises(asyncio.CancelledError),
+    ):
+        await mod._run()
+    assert statuses == [(signal_cli.STATUS_UNAUTHORIZED, "not_registered")]
+    assert mod.account is None
+    with (
+        patch.object(mod._client, "request", send),
+        pytest.raises(signal_cli.MessengerError),
+    ):
+        await mod.async_send_text("+15550000003", "scheduled")
+    send.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -208,6 +251,8 @@ async def test_hub_stores_the_linked_account(hass: HomeAssistant) -> None:
         ({c.CONF_SIGNAL_NUMBER: NUM_A, c.CONF_SIGNAL_LINK_KNOWN: [NUM_A]}, URL, [NUM_A]),
         # A newer link with other known accounts
         ({c.CONF_SIGNAL_NUMBER: "", c.CONF_SIGNAL_LINK_KNOWN: [NUM_A, NUM_B]}, URL, [NUM_A]),
+        # Signal was turned off during the link
+        ({c.CONF_MSG_SIGNAL_ENABLED: False, c.CONF_SIGNAL_NUMBER: "", c.CONF_SIGNAL_LINK_KNOWN: [NUM_A]}, URL, [NUM_A]),
         # A link for another gateway
         ({c.CONF_SIGNAL_NUMBER: "", c.CONF_SIGNAL_LINK_KNOWN: [NUM_A]}, "http://other.invalid:8080", [NUM_A]),
     ],
