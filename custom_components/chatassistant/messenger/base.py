@@ -272,8 +272,18 @@ class MessengerSendUnconfirmedError(MessengerError):
     """The gateway took a message, but its answer confirms no clean delivery.
 
     The message may have reached the chat, so callers must not send the same
-    content again in another form.
+    content again in another form. ``translation_key`` names the text shown
+    to the user instead of the gateway's own English message.
     """
+
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        translation_key: str = "messenger_send_unconfirmed",
+    ) -> None:
+        super().__init__(message)
+        self.translation_key = translation_key
 
 
 def error_summary(err: Exception) -> str:
