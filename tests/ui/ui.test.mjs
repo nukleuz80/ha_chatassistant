@@ -5783,6 +5783,11 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
     };
     await pick('package.json');
     assert.equal(await messenger.evaluate((el) => el._attach), null, 'never as a permanent file');
+    // The notice sits above the field and may cover the paperclip: close it first
+    const notice = await page.waitForSelector(inMessenger('.ca-toast.error'), { visible: true });
+    assert.equal(await notice.$eval('span', (el) => el.textContent), 'Einmal ansehen geht nur mit Fotos und Videos.');
+    await page.click(inMessenger('.ca-toast.error button'));
+    await page.waitForSelector(inMessenger('.ca-toast.error'), { hidden: true });
     await pick('friend-qr.png');
     await page.waitForSelector(once);
     assert.equal(await page.$eval(once, (el) => el.getAttribute('aria-pressed')), 'true');
