@@ -13626,6 +13626,8 @@ class CaBabyphone {
           const timer = setTimeout(() => {
             session.attempt = null;
             hung = Boolean(attempt.pinned);
+            // Already open, but something after it hung: free it for the next try.
+            attempt.stream?.getTracks().forEach(track => track.stop());
             reject(Object.assign(Error('timeout'), { name: 'TimeoutError' }));
           }, limit);
           this.capture(session).then(stream => {
@@ -13683,6 +13685,7 @@ class CaBabyphone {
       try {
         stream = await caCapture({ audio: { ...audio, ...pin(mic) }, video: pin(cam) || true });
         if (over()) return stream; // openMedia() switches it off
+        if (attempt) attempt.stream = stream;
         session.defaults = {
           camera: noCamera || (cam !== camera && other('video', camera)),
           microphone: noMicrophone || (mic !== microphone && other('audio', microphone)),

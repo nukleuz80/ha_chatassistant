@@ -279,6 +279,22 @@ for (const [when, calls] of [['before', 1], ['after', 4]]) {
   });
 }
 
+test('a camera that opened before the device list hung is off before the second try', async () => {
+  let lists = 0;
+  const list = () => (++lists === 4 ? hang() : crib.list());
+  const [old, sound, fresh] = [track(), track(), track()];
+  let freed;
+  const good = stream(fresh);
+  const f = fixture({ ...crib, list, media: [async () => stream(old, sound), async () => { freed = old.stopped && sound.stopped; return good; }] });
+  const opened = f.open();
+  await f.advance(14000);
+  assert.equal(old.stopped, false);
+  await f.advance(3000);
+  assert.equal(freed, true);
+  assert.equal(opened.stream, good);
+  assert.equal(fresh.stopped, false);
+});
+
 test('a default camera that hangs does not cost the chosen one its second try', async () => {
   const busy = () => Promise.reject(failure('NotReadableError'));
   const good = stream(track());
