@@ -171,7 +171,7 @@ __all__ = [
         vol.Required("action"): vol.In(
             [
                 "start", "resume", "stop", "ready", "list", "noise", "watch", "offer",
-                "answer", "leave", "weights", "feedback", "missed", "examples",
+                "answer", "leave", "weights", "feedback", "missed", "examples", "alarms", "review",
                 "music_command", "music_state", "battery", "talk", "talk_end",
                 "room", "lamp",
             ]
