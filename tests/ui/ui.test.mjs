@@ -3754,7 +3754,7 @@ test('Profilbilder laden nur bei sichtbaren Chats, kommen nach einem Fehler wied
       connection: Object.assign(new EventTarget(), { subscribeMessage: async () => () => {} }),
       async callWS(message) {
         if (message.type === 'chatassistant/messenger/modules') return [{ key: 'whatsapp', name: 'WhatsApp', status: 'connected' }];
-        if (message.type === 'chatassistant/messenger/chats') return { chats: structuredClone(chats) };
+        if (message.type === 'chatassistant/messenger/chats') return { chats: structuredClone(chats), errors: window.avatarTest.errors };
         if (message.type === 'auth/sign_path') {
           window.avatarTest.signed.push(message.path);
           return { path: window.avatarTest.broken ? '/missing-avatar.png' : '/assets/camera-poster.png' };
@@ -3810,6 +3810,18 @@ test('Profilbilder laden nur bei sichtbaren Chats, kommen nach einem Fehler wied
     await window.avatarTest.element._loadChats();
   });
   await page.waitForFunction((sel) => window.avatarTest.element.shadowRoot.querySelector(sel)?.naturalWidth > 0, {}, head);
+
+  // Neue Kopplung: Der offene Chat fehlt in der Liste. Bei einem Ausfall bleibt das Bild
+  const reload = (errors) => page.evaluate(async (value) => {
+    window.avatarTest.chats.length = 0;
+    window.avatarTest.errors = value;
+    await window.avatarTest.element._loadChats();
+  }, errors);
+  await reload({ whatsapp: 'offline' });
+  assert.ok(await page.$(inside('.chat-pane .chat-avatar-photo')));
+  await reload({});
+  assert.equal(await page.$(inside('.chat-pane .chat-avatar-photo')), null);
+  assert.equal(await page.$(inside('.g-info .chat-avatar-photo')), null);
 });
 
 for (const [module, title, photoChat, emptyChat] of [

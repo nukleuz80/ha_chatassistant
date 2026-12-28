@@ -29372,6 +29372,13 @@ class ChatAssistantMessenger extends HTMLElement {
           }
         }
       }
+      // Not in the new list: the picture may belong to the account linked before
+      const open = this._open;
+      if (open?.avatar_id && !this._errors[open.module] && !this._findChat(open.module, open.id)) {
+        open.avatar_id = '';
+        this._renderHeader();
+        this._renderChatInfo();
+      }
     } catch (err) {
       this._errors = { all: (err && err.message) || caT('Fehler') };
     }

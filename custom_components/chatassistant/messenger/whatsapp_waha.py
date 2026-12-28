@@ -56,7 +56,7 @@ from .base import (
     text_matches,
 )
 from .media import async_convert_voice
-from .whatsapp_avatars import AVATAR_PREFIX, WhatsAppAvatars
+from .whatsapp_avatars import AVATAR_PREFIX, AvatarUnavailableError, WhatsAppAvatars
 
 if TYPE_CHECKING:
     from . import MessengerHub
@@ -117,6 +117,10 @@ _MEDIA_LABELS = {
 
 class WahaNotFoundError(MessengerError):
     """The gateway answered 404."""
+
+
+class WahaUnavailableError(MessengerError):
+    """The gateway cannot be reached or has a problem of its own."""
 
 
 def _iso(timestamp: Any) -> str | None:
@@ -299,7 +303,12 @@ class WahaClient:
                     raise WahaNotFoundError(f"Not found: {path}")
                 if resp.status >= 400:
                     text = (await resp.text())[:200]
-                    raise MessengerError(f"WAHA error {resp.status}: {text}")
+                    error = (
+                        WahaUnavailableError
+                        if resp.status == 429 or resp.status >= 500
+                        else MessengerError
+                    )
+                    raise error(f"WAHA error {resp.status}: {text}")
                 if raw:
                     if (resp.content_length or 0) > MESSENGER_MEDIA_MAX_BYTES:
                         raise MessengerError("File too large")
@@ -308,7 +317,7 @@ class WahaClient:
                     return await resp.json()
                 return await resp.text()
         except aiohttp.ClientError as err:
-            raise MessengerError(f"WAHA not reachable: {err}") from err
+            raise WahaUnavailableError(f"WAHA not reachable: {err}") from err
 
 
 async def async_test_connection(hass: HomeAssistant, url: str, api_key: str) -> None:
@@ -354,7 +363,7 @@ class WahaWhatsAppModule(MessengerModule):
         self._presence_generation = 0
         self._names: dict[str, str] = {}
         self._own_jids: set[str] = set()
-        self._account = ""
+        self._account: dict[str, str] = {}
         self._callers: dict[str, str] = {}
         self._reactions: OrderedDict[str, dict[str, _WahaReaction]] = OrderedDict()
         self._reaction_revision = 0
@@ -401,6 +410,8 @@ class WahaWhatsAppModule(MessengerModule):
         if status == STATUS_PAIRING:
             # Another account may be linked next
             self._avatars.clear()
+            self._account = {}
+            self._own_jids = set()
         error = "failed" if status == STATUS_ERROR else None
         if status == self.status and error == self.error:
             return
@@ -423,16 +434,22 @@ class WahaWhatsAppModule(MessengerModule):
             if isinstance(jid := me.get(key), str) and jid
         }
         # Without the device number, which changes with every new link
-        user, _, server = jids.get("id", "").partition("@")
-        account = f"{user.split(':')[0]}@{server}" if user else ""
-        changed = bool(account and self._account and account != self._account)
-        if changed:
+        account = {
+            key: f"{user.split(':')[0]}@{server}"
+            for key, (user, _, server) in ((k, j.partition("@")) for k, j in jids.items())
+            if user
+        }
+        # Without a common id nothing proves that it is still the same account
+        same = next(
+            (account[key] == self._account[key] for key in account if key in self._account),
+            False,
+        )
+        if account and self._account and not same:
             self._avatars.clear()
-        self._account = account or self._account
-        if changed:
-            self._own_jids = set(jids.values())
-        else:
-            self._own_jids |= set(jids.values())
+            self._account = {}
+            self._own_jids = set()
+        self._account |= account
+        self._own_jids |= set(jids.values())
 
     async def _ensure_session(self) -> None:
         try:
@@ -1260,7 +1277,7 @@ class WahaWhatsAppModule(MessengerModule):
     async def async_list_chats(self, limit: int) -> list[dict[str, Any]]:
         """Return the newest chats."""
         self._require_connected()
-        generation = self._avatars.generation
+        number = self._avatars.start_list()
         items = await self._client.request(
             "GET", f"/api/{self._s}/chats/overview", params={"limit": limit, "offset": 0}
         )
@@ -1289,7 +1306,7 @@ class WahaWhatsAppModule(MessengerModule):
                     "muted": bool(isinstance(raw, dict) and raw.get("isMuted")),
                     # The gateway already knows the address, no extra request
                     "avatar_id": self._avatars.remember(
-                        chat_id, item.get("picture"), generation
+                        chat_id, item.get("picture"), number
                     ),
                 }
             )
@@ -2132,11 +2149,14 @@ class WahaWhatsAppModule(MessengerModule):
 
     async def _async_renew_avatar(self, chat_id: str) -> Any:
         """Ask WhatsApp for a fresh picture address, the old one has expired."""
-        result = await self._client.request(
-            "GET",
-            f"/api/{self._s}/chats/{self._chat_path(chat_id)}/picture",
-            params={"refresh": "true"},
-        )
+        try:
+            result = await self._client.request(
+                "GET",
+                f"/api/{self._s}/chats/{self._chat_path(chat_id)}/picture",
+                params={"refresh": "true"},
+            )
+        except WahaUnavailableError as err:
+            raise AvatarUnavailableError(str(err)) from err
         return result.get("url") if isinstance(result, dict) else None
 
     async def async_get_qr(self) -> str | None:

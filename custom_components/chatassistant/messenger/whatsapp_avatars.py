@@ -30,11 +30,13 @@ AVATAR_MISS_SECONDS = 60 * 60
 # After a network or server error every picture waits, so none blocks the card
 AVATAR_PAUSE_SECONDS = 60
 _HOST_RE = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)*\.whatsapp\.net")
+# A signed address has no other characters; aiohttp would refuse them later
+_ADDRESS_RE = re.compile(r"[!-~]+")
 _EXPIRED = frozenset({403, 404, 410})
 
 
-class _UnavailableError(MessengerError):
-    """The picture server has a problem that has nothing to do with the picture."""
+class AvatarUnavailableError(MessengerError):
+    """The picture server or the gateway has a problem that has nothing to do with the picture."""
 
 
 class _ExpiredError(MessengerError):
@@ -43,7 +45,7 @@ class _ExpiredError(MessengerError):
 
 def allowed_url(value: Any) -> URL | None:
     """Return the address if it is a picture on WhatsApp's own servers."""
-    if not isinstance(value, str) or not value:
+    if not isinstance(value, str) or not _ADDRESS_RE.fullmatch(value):
         return None
     try:
         # encoded=True keeps the signed address exactly as WhatsApp issued it
@@ -91,6 +93,10 @@ class WhatsAppAvatars:
         self._urls: OrderedDict[str, tuple[str, URL]] = OrderedDict()
         # Changes with every clear, so nothing that started before may continue
         self.generation = 0
+        # Chat lists are numbered when requested; an overtaken one changes nothing
+        self._lists = 0
+        self._cleared = 0
+        self._decided: OrderedDict[str, int] = OrderedDict()
         self._cache: OrderedDict[str, tuple[bytes, str]] = OrderedDict()
         self._cache_bytes = 0
         self._missing: dict[str, float] = {}
@@ -101,16 +107,30 @@ class WhatsAppAvatars:
     def clear(self) -> None:
         """Forget everything, also what is still being loaded."""
         self.generation += 1
+        self._cleared = self._lists
         self._urls.clear()
+        self._decided.clear()
         self._cache.clear()
         self._cache_bytes = 0
         self._missing.clear()
         self._paused_until = 0.0
 
-    def remember(self, chat_id: str, url: Any, generation: int) -> str:
-        """Store the address from the chat list and return the picture id."""
-        if generation != self.generation:
+    def start_list(self) -> int:
+        """Return the number of a chat list that is about to be requested."""
+        self._lists += 1
+        return self._lists
+
+    def remember(self, chat_id: str, url: Any, number: int) -> str:
+        """Store the address from a chat list and return the picture id."""
+        if number <= self._cleared:
             return ""
+        if number < self._decided.get(chat_id, 0):
+            current = self._current(chat_id)
+            return "" if self._is_missing(current) else current
+        self._decided[chat_id] = number
+        self._decided.move_to_end(chat_id)
+        if len(self._decided) > AVATAR_CACHE_ENTRIES:
+            self._decided.popitem(last=False)
         address = allowed_url(url)
         avatar_id = _avatar_id(chat_id, address) if address is not None else ""
         old_id = self._current(chat_id)
@@ -138,7 +158,7 @@ class WhatsAppAvatars:
             self._check(chat_id, avatar_id, generation)
             try:
                 picture = await self._load(chat_id, avatar_id, generation)
-            except (aiohttp.ClientError, TimeoutError, _UnavailableError) as err:
+            except (aiohttp.ClientError, TimeoutError, AvatarUnavailableError) as err:
                 self._check(chat_id, avatar_id, generation)
                 self._paused_until = monotonic() + AVATAR_PAUSE_SECONDS
                 raise MessengerError("Profile picture not reachable") from err
@@ -205,7 +225,7 @@ class WhatsAppAvatars:
             if resp.status in _EXPIRED:
                 raise _ExpiredError("Profile picture expired")
             if resp.status == 429 or resp.status >= 500:
-                raise _UnavailableError(f"Profile picture error {resp.status}")
+                raise AvatarUnavailableError(f"Profile picture error {resp.status}")
             if resp.status != 200:
                 raise MessengerError(f"Profile picture error {resp.status}")
             data = bytearray()
