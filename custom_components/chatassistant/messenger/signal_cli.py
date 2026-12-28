@@ -27,6 +27,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import STORAGE_DIR, Store
+from homeassistant.util.hass_dict import HassKey
 
 from ..const import (
     MESSENGER_MEDIA_MAX_BYTES,
@@ -316,6 +317,10 @@ async def async_remove_history(hass: HomeAssistant) -> None:
 
 
 _INDEX_KEY = f"{SIGNAL_HISTORY_STORE_KEY}_accounts"
+# History file -> the instance that opened it last; only that one writes it
+_HISTORY_OWNERS: HassKey[dict[str, SignalModule]] = HassKey(
+    f"{SIGNAL_HISTORY_STORE_KEY}_owners"
+)
 # The file before the split per account, or one per account
 _HISTORY_KEY_RE = re.compile(rf"{re.escape(SIGNAL_HISTORY_STORE_KEY)}(?:\.[0-9a-f]{{16}})?")
 
@@ -543,8 +548,6 @@ class SignalModule(MessengerModule):
         self._link_known = None if link_known is None else frozenset(link_known)
         # Several accounts without a phone number and none stored: never guess
         self._choose_account = False
-        # A link was just stored: the entry reloads and replaces this instance
-        self._link_stored = False
         self.account: str | None = None
         # One history file per account. A file is only loaded when its
         # account is used, never copied, overwritten by another account or
@@ -663,6 +666,9 @@ class SignalModule(MessengerModule):
             and _HISTORY_KEY_RE.fullmatch(entry["key"])
         ]
         self._index = {**data, "entries": entries}
+        if self._index.get("current") not in {entry["key"] for entry in entries}:
+            # Never a file the entries do not name, whatever it says
+            self._index.pop("current", None)
         self._index_loaded = True
 
     async def _async_rebuild_index(self) -> dict[str, Any]:
@@ -768,6 +774,7 @@ class SignalModule(MessengerModule):
         data = await store.async_load() or {}
         self._store = store
         self._history_key = key
+        self.hass.data.setdefault(_HISTORY_OWNERS, {})[key] = self
         self._identity = _identity(data.get("account"))
         self._chats = data.get("chats") or {}
         self._names = data.get("names") or {}
@@ -800,9 +807,22 @@ class SignalModule(MessengerModule):
             return
         self._store.async_delay_save(self._data, 5)
 
-    def _sent_stamp(self, result: Any, chat_id: str, *, required: bool = False) -> int:
-        """Check a send or edit answer before it changes any state."""
-        if self._stopping:
+    def _owns_history(self) -> bool:
+        """Whether no newer instance opened this instance's history file."""
+        return (
+            self._history_key is not None
+            and self.hass.data.get(_HISTORY_OWNERS, {}).get(self._history_key) is self
+        )
+
+    def _sent_stamp(
+        self, result: Any, chat_id: str, *, required: bool = False, late: bool = False
+    ) -> int:
+        """Check a send or edit answer before it changes any state.
+
+        After a stop only a send (*late*) may still be kept, in this
+        instance's own file, and only while no newer instance opened it.
+        """
+        if self._stopping and not (late and self._owns_history()):
             # Late answer after a reload: the new module must not be overwritten
             raise MessengerSendUnconfirmedError("Signal was stopped")
         return sent_timestamp(result, group=chat_id.startswith("g:"), required=required)
@@ -829,10 +849,10 @@ class SignalModule(MessengerModule):
             # unless the link was ended or replaced meanwhile
             if not self._hub.signal_linked(new[0], self._client.url, self._link_known):
                 return None
+            # Bound like any stored account: a reload of the entry, if one
+            # comes, replaces this instance anyway
             self._number = new[0]
             self._link_known = None
-            # Storing it reloads the entry: no swap of this instance as well
-            self._link_stored = True
         if self._number:
             number: str | None = self._number
         else:
@@ -868,10 +888,6 @@ class SignalModule(MessengerModule):
                         self._set_status(STATUS_PAIRING)
                         await asyncio.sleep(5)
                     continue
-                if self._link_stored:
-                    # The reload for the linked account builds a new instance
-                    self._set_status(STATUS_STARTING)
-                    return
                 if not await self._bind_account(account):
                     # Another account: a new instance takes over
                     self._set_status(STATUS_STARTING)
@@ -1708,7 +1724,7 @@ class SignalModule(MessengerModule):
         result = await self._client.request(
             "POST", "/v2/send", json_body=body, timeout=120, send=True
         )
-        ts = self._sent_stamp(result, chat_id)
+        ts = self._sent_stamp(result, chat_id, late=True)
         # Signal took the message: its history entry must survive a caller
         # that is cancelled meanwhile, e.g. the family bridge on unload.
         task = self.hass.async_create_task(
@@ -1718,7 +1734,12 @@ class SignalModule(MessengerModule):
         )
         self._settling.add(task)
         task.add_done_callback(self._settling.discard)
-        return await asyncio.shield(task)
+        sent = await asyncio.shield(task)
+        if self._stopping:
+            # Kept in this account's history, but no event: the card may
+            # show another account by now
+            raise MessengerSendUnconfirmedError("Signal was stopped")
+        return sent
 
     async def _settle_sent(
         self,
@@ -1764,6 +1785,9 @@ class SignalModule(MessengerModule):
             quote_info=quote_info,
             media_lost=media_lost,
         )
+        if self._stopping and message is not None and self._owns_history():
+            # Too late for the delayed save of a running instance
+            await self._store.async_save(self._data())
         if message is None:
             return MessengerMessage(
                 module=KEY, chat_id=chat_id, id=None, text=text, out=True

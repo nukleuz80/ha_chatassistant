@@ -650,13 +650,14 @@ async def _run_once(mod: signal_cli.SignalModule) -> list[tuple[str, str | None]
     return statuses
 
 
-async def test_stored_link_is_not_swapped_as_well(
+async def test_stored_link_binds_like_any_account(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
     """A link stored while another account's history is shown.
 
-    Storing the link reloads the entry; the instance must not ask the hub
-    for a swap on top, or two new instances would start.
+    The receive loop does not wait for a reload that may never come: the
+    new account is bound as usual, here by a swap. A reload, if one comes,
+    replaces both instances anyway.
     """
     shown = await _connect(hass, {NUM_A: ACI_A})
     await shown.async_stop()
@@ -669,10 +670,10 @@ async def test_stored_link_is_not_swapped_as_well(
     mod._client.account_identities = AsyncMock(
         return_value={NUM_A: ACI_A, NUM_B: ACI_B}
     )
-    await mod._run()  # returns: the reload takes over
+    await mod._run()  # returns: the swapped-in instance takes over
     hub.signal_linked.assert_called_once()
-    hub.replace_module.assert_not_called()
-    assert mod.status == signal_cli.STATUS_STARTING
+    old, new = hub.replace_module.call_args.args
+    assert old is mod and new._number == NUM_B and new._link_known is None
     await mod.async_stop()
 
 

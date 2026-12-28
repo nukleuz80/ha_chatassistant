@@ -30719,6 +30719,7 @@ class ChatAssistantMessenger extends HTMLElement {
           : `<br>${caT('Ein Administrator kann einen neuen QR-Code anzeigen.')}`;
         lines.push(`<div class="pair"><strong>${caT('{0}: Der QR-Code ist abgelaufen.', name)}</strong>${action}</div>`);
       }
+      else if (m.status === 'error' && m.error === 'history_unavailable') lines.push(caT('{0}: Der Chatverlauf kann nicht gelesen oder gespeichert werden. Neuer Versuch läuft.', name));
       else if (m.status === 'error') lines.push(caT('{0}: Verbindung fehlgeschlagen ({1}).', name, caEscape(m.error || '')));
     }
     for (const [key, err] of Object.entries(this._errors || {})) {
@@ -35751,6 +35752,7 @@ function caEnTexts() {
     '📷 Foto nicht verfügbar': '📷 Photo not available',
     'Kein Messenger aktiv. Einschalten unter Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren.': 'No messenger active. Turn one on under Settings → Devices & services → ChatAssistant → Configure.',
     '{0} verbindet …': '{0} connecting …',
+    '{0}: Der Chatverlauf kann nicht gelesen oder gespeichert werden. Neuer Versuch läuft.': '{0}: the chat history cannot be read or saved. Trying again.',
     '{0}: Die Nummer ist noch nicht registriert – bitte in den ChatAssistant-Optionen registrieren oder koppeln.': '{0}: the number is not registered yet – please register or link it in the ChatAssistant options.',
     '{0}: bitte in den ChatAssistant-Optionen anmelden.': '{0}: please sign in via the ChatAssistant options.',
     '{0} koppeln': 'Link {0}',

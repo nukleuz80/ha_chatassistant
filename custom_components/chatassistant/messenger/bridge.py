@@ -27,7 +27,12 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from ..const import DOMAIN, SIGNAL_MESSENGER_EVENT
-from .base import MessengerError, MessengerSendUnconfirmedError, OutgoingMedia
+from .base import (
+    MessengerError,
+    MessengerModule,
+    MessengerSendUnconfirmedError,
+    OutgoingMedia,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -560,6 +565,9 @@ class FamilyBridge:
         msg: dict[str, Any],
     ) -> None:
         module, chat_id = source["module"], source["chat_id"]
+        # Each forwarding keeps to the instances it started with: an account
+        # swapped meanwhile gets nothing of it, not even a text instead
+        targets = {m["module"]: self.hub.modules.get(m["module"]) for m in recipients}
         sender = (
             bridge.get("self_name", "")
             if msg.get("out")
@@ -590,9 +598,16 @@ class FamilyBridge:
         for member in recipients:
             if self.bridges.get(bridge["id"]) is not bridge or not _active(source):
                 return
-            if not _active(member):
+            target = targets.get(member["module"])
+            if (
+                target is None
+                or not _active(member)
+                or not self._unchanged(member, target)
+            ):
                 continue
-            if media is not None and await self._async_send_media(member, media, text):
+            if media is not None and await self._async_send_media(
+                member, media, text, target
+            ):
                 continue
             if media is not None:
                 fallback = f"{text} {await self._label(kind or 'document')}".strip()
@@ -600,16 +615,27 @@ class FamilyBridge:
                     self.bridges.get(bridge["id"]) is bridge
                     and _active(source)
                     and _active(member)
+                    and self._unchanged(member, target)
                 ):
-                    await self._async_send_text(member, fallback)
+                    await self._async_send_text(member, fallback, target=target)
             else:
-                await self._async_send_text(member, text)
+                await self._async_send_text(member, text, target=target)
+
+    def _unchanged(self, member: dict[str, Any], target: MessengerModule) -> bool:
+        """Whether *target* is still the module of *member* (not swapped)."""
+        return self.hub.modules.get(member["module"]) is target
 
     async def _async_send_text(
-        self, member: dict[str, Any], text: str, *, invitation: bool = False
+        self,
+        member: dict[str, Any],
+        text: str,
+        *,
+        invitation: bool = False,
+        target: MessengerModule | None = None,
     ) -> bool:
         try:
-            target = self.hub.get(member["module"])
+            if target is None:
+                target = self.hub.get(member["module"])
             self._remember_echo(member["module"], member["chat_id"], text, None)
             result = await target.async_send_text(member["chat_id"], text)
         except (
@@ -631,10 +657,13 @@ class FamilyBridge:
         return True
 
     async def _async_send_media(
-        self, member: dict[str, Any], media: OutgoingMedia, caption: str
+        self,
+        member: dict[str, Any],
+        media: OutgoingMedia,
+        caption: str,
+        target: MessengerModule,
     ) -> bool:
         try:
-            target = self.hub.get(member["module"])
             self._remember_echo(member["module"], member["chat_id"], caption, None)
             result = await target.async_send_media(member["chat_id"], media, caption)
         except MessengerSendUnconfirmedError as err:
