@@ -83,6 +83,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 * `chatassistant.babyphone_stats` – Daily counts for the baby monitor and noise guard (counts, device ID & device name only)
 * `chatassistant.child_unread` – Unread counts of the child messenger (user, account and contact IDs, counts only)
 * `chatassistant.babyphone` – Learned sound features of the baby monitor, no audio
+* `chatassistant.dream_post` – List of the [dream jar post](Baby-Monitor#dream-jar-post-a-voice-in-a-golden-jar), its recordings are in `/config/chatassistant/dream_post`
 * `chatassistant.babyphone_receivers` – Phones selected for baby monitor alerts
 * `chatassistant.door` – Settings and public texts of the classic door assistant
 * `chatassistant.door_flows` – Custom conversation flows of the autonomous door assistant

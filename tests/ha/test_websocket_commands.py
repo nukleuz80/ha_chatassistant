@@ -60,6 +60,7 @@ EXPECTED_WEBSOCKET_COMMANDS = [
     "chatassistant/doorbell_setup/options",
     "chatassistant/doorbell_setup/save",
     "chatassistant/doorbell_setup/test",
+    "chatassistant/dream_post",
     "chatassistant/error_report",
     "chatassistant/friends/accept",
     "chatassistant/friends/add_room",

@@ -1004,6 +1004,10 @@ const DREAMS = [
   [2.9, 1.1, mesh => { boat(mesh); sea(mesh); }],
 ];
 
+// The names a dream jar of the family post is saved with, in the order of DREAMS.
+export const DREAM_NAMES = ['whale', 'sheep', 'balloon', 'tree', 'windmill', 'cottage', 'mushrooms', 'moon', 'boat'];
+const GOLD = [1.5, 0.92, 0.3], GOLDEN = COLUMNS + 2; // its place on the middle shelf
+
 const ROOM_F = `${HEAD}${LIGHT}
 in vec3 vWorld, vNormal, vColor; in float vGlow; in vec4 vShadow;
 uniform vec4 uJars[18]; uniform vec3 uGlows[18]; uniform vec4 uDream; uniform vec3 uDreamGlow; uniform float uInside, uDim;
@@ -1101,7 +1105,11 @@ void main() {
   color = vec4(mix(uDreamGlow, vec3(.55, .5, .8), .35) * (cloud * .26 + core * .16) * uOut, 1.);
 }`;
 
-/** The dream jars. draw() returns the canvas with the finished picture, or nothing. */
+/**
+ * The dream jars. draw() returns the canvas with the finished picture, or nothing.
+ * post is the golden jar of the family: { dream, fresh, open }. Its place in the picture
+ * comes back in canvas.golden as [x, y, radius], parts of the width, height and height.
+ */
 export function jars() {
   const { canvas, gl, program, buffer, model, begin, put, end } = stage();
   const solid = program(SOLID_V, ROOM_F), glass = program(SOLID_V, GLASS_F), sparks = program(SPARK_V, SPARK_F);
@@ -1122,6 +1130,7 @@ export function jars() {
   const count = COLUMNS * ROWS, places = Array.from({ length: count }, (_, i) => place(i));
   const kind = i => (i * 4 + floor(i / COLUMNS) * 2) % DREAMS.length;
   const glows = new Float32Array(places.flatMap((_, i) => GLOWS[kind(i)]));
+  let golden = 0, opened = 0, shine = 0, letter = 7, before; // the golden jar, each fades from 0 to 1
 
   // Moves the parts of one dream. m places and scales it.
   const dream = (at, which, m, t) => {
@@ -1141,13 +1150,23 @@ export function jars() {
     } else if (which === 4) put(at, wings, chain(m, move(0, 3.35, 1.12), turnZ(-t * 0.35)));
   };
 
-  const draw = (w, h, t) => {
+  const draw = (w, h, t, post = null) => {
     const picture = begin(w, h);
     if (!picture) return null;
+    // A still picture, or the first one, shows the golden jar at once.
+    const passed = before === undefined || t === before ? Infinity : max(0, t - before);
+    const toward = (value, goal, seconds) => value + max(-passed / seconds, min(passed / seconds, goal - value));
+    before = t;
+    opened = toward(opened, post?.open ? 1 : 0, 6);
+    golden = toward(golden, post || opened ? 1 : 0, 4);
+    shine = toward(shine, post?.fresh ? 1 : 0, 3);
+    // A dream that is still outside goes back before the next one may be chosen.
+    if (post && !opened) letter = max(0, DREAM_NAMES.indexOf(post.dream));
     const { aspect, height } = picture, upright = smooth(1.2, 0.6, aspect);
     // The view wanders along the shelves. Upright it sees fewer jars, so it wanders further.
     const wander = time => (1.6 + 2.6 * upright) * sin(time * TAU / 311 + 0.4) + 0.7 * sin(time * TAU / 127);
-    const x0 = wander(t), eye = [x0 + 1.4 * sin(t * TAU / 83), 1.3 + 0.8 * sin(t * TAU / 109 + 1), 16.5 + 1.1 * sin(t * TAU / 151)];
+    // The golden jar has to stay in reach of a small hand, so the view keeps close to it.
+    const close = smooth(0, 1, golden), x0 = mix(wander(t), places[GOLDEN][0] + 0.7 * sin(t * TAU / 97), close), eye = [x0 + 1.4 * sin(t * TAU / 83), 1.3 + 0.8 * sin(t * TAU / 109 + 1), 16.5 + 1.1 * sin(t * TAU / 151)];
     const { view, x, y, z } = look(eye, [x0, 1.15 + 0.35 * sin(t * TAU / 173), 0]);
     const half = min(tan(0.47), max(tan(0.33), tan(0.245) / aspect));
     const camera = times(perspective(1 / half, aspect, 0.5, 80), view);
@@ -1155,10 +1174,15 @@ export function jars() {
     // Which jar opens, and how far. The next dream always comes from a jar in view.
     const n = floor(t / TURN), p = t - n * TURN, middle = wander(n * TURN + 10);
     const column = max(0, min(COLUMNS - 1, Math.round(middle / STEP + (COLUMNS - 1) / 2) + [0, 1, -1, 0][n & 3])), row = [1, 0, 1, 2, 0][n % 5];
-    const chosen = row * COLUMNS + column, which = kind(chosen), glow = GLOWS[which], home = places[chosen];
-    const lift = smooth(3, 6, p) - smooth(40.5, 43.5, p); // the cork
-    const out = smooth(6, 13.5, p) - smooth(33, 40.5, p); // the dream on its way
-    const flow = smooth(5, 8, p) - smooth(37, 41, p);
+    const mail = opened > 0, chosen = mail ? GOLDEN : row * COLUMNS + column;
+    const dreamOf = i => golden && i === GOLDEN ? letter : kind(i);
+    const glowOf = i => i === GOLDEN ? GLOWS[dreamOf(i)].map((v, n) => mix(v, GOLD[n], close)) : GLOWS[kind(i)];
+    const glow = glowOf(chosen), home = places[chosen], alone = 1 - close; // while the golden jar waits, the others stay closed
+    const lift = mail ? smooth(0, 0.35, opened) : (smooth(3, 6, p) - smooth(40.5, 43.5, p)) * alone; // the cork
+    const out = mail ? smooth(0.15, 1, opened) : (smooth(6, 13.5, p) - smooth(33, 40.5, p)) * alone; // the dream on its way
+    const flow = mail ? smooth(0.1, 0.5, opened) : (smooth(5, 8, p) - smooth(37, 41, p)) * alone;
+    const pulse = close * (0.35 + shine * (0.75 + 0.35 * sin(t * 1.4)));
+    glows.set(glowOf(GOLDEN), GOLDEN * 3);
     const from = [home[0], home[1] + 1, home[2]], over = [home[0], home[1] + 4, home[2] + 1.2];
     const to = [x0 * 0.9 + 0.5 * sin(t * 0.11), 1.7 + 0.25 * sin(t * 0.23), 5.4];
     const here = [0, 1, 2].map(i => mix(mix(from[i], over[i], out), mix(over[i], to[i], out), out));
@@ -1177,7 +1201,7 @@ export function jars() {
       return at;
     };
     let at = use(solid);
-    gl.uniform4fv(at.uJars, places.flatMap(([a, b, c], i) => [a, b + 1.05, c, (0.8 + 0.12 * sin(t * 0.5 + i * 2.1)) * (i === chosen ? 1 - out * 0.8 : 1)]));
+    gl.uniform4fv(at.uJars, places.flatMap(([a, b, c], i) => [a, b + 1.05, c, (0.8 + 0.12 * sin(t * 0.5 + i * 2.1)) * (i === chosen ? 1 - out * 0.8 : 1) * (i === GOLDEN ? 1 + pulse : 1)]));
     gl.uniform3fv(at.uGlows, glows);
     gl.uniform4fv(at.uDream, [...here, out]);
     gl.uniform1f(at.uDim, 1 - out * 0.5);
@@ -1189,11 +1213,11 @@ export function jars() {
     });
     gl.uniform1f(at.uInside, 1);
     places.forEach((spot, i) => {
-      const [extent, center] = DREAMS[kind(i)], own = i === chosen;
+      const [extent, center] = DREAMS[dreamOf(i)], own = i === chosen;
       const scale = mix(0.72, 2.5 - 0.35 * upright, own ? out : 0) / extent;
       const [a, b, c] = own ? here : [spot[0], spot[1] + 1.02 + 0.05 * sin(t * 0.6 + i * 1.7), spot[2]];
-      gl.uniform3fv(at.uDreamGlow, GLOWS[kind(i)]);
-      dream(at, kind(i), chain(move(a, b, c), turnX(0.1), turnY(0.35 * sin(t * 0.13 + i) + (own ? out * 0.5 * sin(t * 0.21) : 0)), size(scale), move(0, -center, 0)), t + i * 7);
+      gl.uniform3fv(at.uDreamGlow, glowOf(i));
+      dream(at, dreamOf(i), chain(move(a, b, c), turnX(0.1), turnY(0.35 * sin(t * 0.13 + i) + (own ? out * 0.5 * sin(t * 0.21) : 0)), size(scale), move(0, -center, 0)), t + i * 7);
     });
 
     gl.enable(gl.BLEND);
@@ -1205,7 +1229,7 @@ export function jars() {
     at = use(glass);
     places.forEach((spot, i) => {
       gl.uniform4fv(at.uJar, [...spot, 1]);
-      gl.uniform3fv(at.uGlow, GLOWS[kind(i)].map(v => v * (1 - out * 0.4)));
+      gl.uniform3fv(at.uGlow, glowOf(i).map(v => v * (1 - out * 0.4) * (i === GOLDEN ? 1 + pulse * 1.6 : 1)));
       gl.uniform1f(at.uSeed, i * 0.137);
       gl.uniform1f(at.uAway, i === chosen ? out : 0);
       put(at, bottle, move(...spot));
@@ -1230,6 +1254,9 @@ export function jars() {
     gl.bindVertexArray(empty);
     gl.disable(gl.DEPTH_TEST);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const spot = places[GOLDEN].map((v, i) => i === 1 ? v + 1.2 : v), [px, py] = apply(camera, spot);
+    const deep = camera[3] * spot[0] + camera[7] * spot[1] + camera[11] * spot[2] + camera[15];
+    canvas.golden = post && [0.5 + px / deep / 2, 0.5 - py / deep / 2, 1.5 / half / deep / 2];
     return canvas;
   };
   return { draw, end };

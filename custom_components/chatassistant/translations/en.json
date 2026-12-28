@@ -23,6 +23,8 @@
     "family_push_help": "{household} · Help requested at {time}",
     "family_push_smoke": "{household} · Smoke alarm at {time}",
     "family_anonymous": "Linked household",
+    "dream_post_title": "Dream jar post",
+    "dream_post_waiting": "A new dream jar is waiting. Listen to it and release it in ChatAssistant under Baby monitor → Dream jar post.",
     "family_failed": "Delivery was not confirmed. Please contact the household directly.",
     "babyphone_yes": "Correct",
     "babyphone_no": "False alarm",
@@ -2304,6 +2306,33 @@
     },
     "babyphone_unavailable": {
       "message": "The baby monitor could not read its saved settings. Please try again shortly."
+    },
+    "dream_post_off": {
+      "message": "The dream jar post is switched off."
+    },
+    "dream_post_format": {
+      "message": "Record the dream jar as audio (Ogg, WebM, MP4, AAC, MP3 or WAV)."
+    },
+    "dream_post_length": {
+      "message": "A dream jar holds a recording of up to 60 seconds and 3 MB."
+    },
+    "dream_post_dream": {
+      "message": "Choose a dream for the jar."
+    },
+    "dream_post_full": {
+      "message": "There are already 30 dream jars. Delete one first."
+    },
+    "dream_post_store": {
+      "message": "The recording could not be saved."
+    },
+    "dream_post_missing": {
+      "message": "This dream jar does not exist (any more)."
+    },
+    "dream_post_not_released": {
+      "message": "A parent has not released this dream jar yet."
+    },
+    "dream_post_tap_only": {
+      "message": "At night a dream jar opens only when tapped."
     }
   },
   "services": {

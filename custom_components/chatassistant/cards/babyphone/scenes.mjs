@@ -2579,16 +2579,19 @@ Object.assign(scenes, {
       sky(c, w, h, '#120f17', '#1a141d', '#120f17');
       for (const y of [0.36, 0.66, 0.96]) fill(c, '#33241e', () => c.rect(0, h * y, w, u * 3));
     },
-    draw(c, w, h, u, t) {
+    draw(c, w, h, u, t, post) {
       const colors = ['120,145,230', '230,170,95', '215,110,95', '140,205,125', '170,125,225', '95,195,195'];
-      const count = h > w ? 3 : 6;
+      const count = h > w ? 3 : 6, golden = count + (h > w ? 1 : 2); // the same place as in 3D
       for (let i = 0; i < count * 3; i++) {
-        const x = w * (i % count + 0.5) / count, y = h * (0.36 + Math.floor(i / count) * 0.3), rgb = colors[i * 5 % 6];
+        const mail = post && i === golden;
+        const x = w * (i % count + 0.5) / count, y = h * (0.36 + Math.floor(i / count) * 0.3), rgb = mail ? '255,190,70' : colors[i * 5 % 6];
+        if (mail) glow(c, x, y - u * 8, u * (post.open ? 26 : post.fresh ? 18 : 13), rgb, 0.55 + 0.2 * sin(t * 1.4));
         fade(c, 0.5, () => fill(c, `rgba(${rgb},.3)`, () => box(c, x - u * 7, y - u * 17, u * 14, u * 17, u * 3)));
         fill(c, '#5e4936', () => box(c, x - u * 5, y - u * 20, u * 10, u * 3.4, u));
         glow(c, x, y - u * 8, u * 9, rgb, 0.45 + 0.12 * sin(t * 0.5 + i * 2));
-        star(c, x, y - u * 8 + sin(t * 0.4 + i) * u, u * 2.2, '#e2c391');
+        star(c, x, y - u * (mail && post.open ? 26 : 8) + sin(t * 0.4 + i) * u, u * (mail ? 3.6 : 2.2), mail ? '#ffd98a' : '#e2c391');
       }
+      return post && [(golden % count + 0.5) / count, 0.66 - u * 9 / h, u * 13 / h];
     },
   },
 
@@ -2786,27 +2789,34 @@ const LONGEST = 1600; // pixels; the baby monitor needs its CPU for detection
 
 // Draws a scene until the returned function is called. A still image with reduced motion.
 // title() returns the song that is playing, or an empty text. top() returns how
-// much space the room climate takes at the upper edge, in CSS pixels.
-export function play(canvas, name, title = () => '', top = () => 0) {
+// much space the room climate takes at the upper edge, in CSS pixels. post() returns
+// the golden jar of the family for the scene 'jars', or nothing: { dream, fresh, open }.
+// spot() hears where it stands, as in dreams.mjs.
+export function play(canvas, name, title = () => '', top = () => 0, post = () => null, spot = () => {}) {
   const scene = scenes[name];
   const c = canvas.getContext('2d', { alpha: false });
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
   const back = document.createElement('canvas');
   let quality = 1, slow = 0, last = 0, started, frame, watch;
-  let song = '', since = 0, old = '', gone = 0, edge = 0;
+  let song = '', since = 0, old = '', gone = 0, edge = 0, letter = 'null';
   let world, born, stopped = false;
 
   const paint = t => {
     const { width: w, height: h } = canvas;
-    const picture = world?.draw(w, h, t);
+    const mail = post();
+    letter = JSON.stringify(mail);
+    const picture = world?.draw(w, h, t, mail);
+    let golden = picture?.golden;
     // A still image counts as faded in, also once motion is allowed again.
     if (picture && still.matches) born = -2;
     else if (picture) born ??= t;
     const shown = !picture ? 0 : still.matches ? 1 : min(1, (t - born) / 2);
     if (shown < 1) {
       c.drawImage(back, 0, 0);
-      scene.draw(c, w, h, min(w, h) / 100, t);
+      const flat = scene.draw(c, w, h, min(w, h) / 100, t, mail);
+      if (shown < 0.5) golden = flat;
     }
+    spot(mail && golden || null);
     if (shown) fade(c, shown, () => c.drawImage(picture, 0, 0, w, h));
     const now = title();
     if (now !== song) {
@@ -2854,8 +2864,8 @@ export function play(canvas, name, title = () => '', top = () => 0) {
     clearInterval(watch);
     if (still.matches) {
       resize();
-      // Only a new song, or more or less room for it, redraws the still picture.
-      watch = setInterval(() => { if (title() !== song || top() !== edge) resize(); }, 2000);
+      // Only a new song, more or less room for it, or the golden jar redraws the still picture.
+      watch = setInterval(() => { if (title() !== song || top() !== edge || JSON.stringify(post()) !== letter) resize(); }, 1000);
     }
     else frame = requestAnimationFrame(tick);
   };
