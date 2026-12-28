@@ -1,6 +1,6 @@
 configuration:
   log_level:
     name: Log level
-    description: Verbosity of signal-cli-rest-api logs.
+    description: "Verbosity of signal-cli-rest-api logs. Caution: with “debug”, confidential input such as verification codes and the Signal PIN can end up in the log. Turn it on only briefly for troubleshooting."
 network:
   8080/tcp: signal-cli-rest-api (expose only if needed – no authentication)

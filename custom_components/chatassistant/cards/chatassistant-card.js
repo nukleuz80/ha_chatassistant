@@ -29197,6 +29197,9 @@ class ChatAssistantMessenger extends HTMLElement {
     this.attachShadow({ mode: 'open' });
     caKeyActivate(this.shadowRoot);
     this._modules = [];
+    // Marks of the account each messenger was last linked to
+    this._accounts = {};
+    this._accountSwitches = 0;
     this._only = '';
     this._chats = [];
     this._errors = {};
@@ -29406,6 +29409,7 @@ class ChatAssistantMessenger extends HTMLElement {
   async _reload() {
     try {
       this._modules = await this._hass.callWS({ type: 'chatassistant/messenger/modules' });
+      this._modules.forEach((mod) => this._checkAccount(mod));
     } catch (err) {
       this._modules = [];
       this._notice = err && err.code === 'unauthorized' ? caT('Chats sind nur für Administratoren sichtbar.') : caT('Messenger nicht erreichbar.');
@@ -29437,6 +29441,26 @@ class ChatAssistantMessenger extends HTMLElement {
     if (this._open) await this._loadMessages(true);
   }
 
+  // Another account: the open chat must not send through it. Each position holds
+  // one kind of ID, the most reliable first. The first one known on both sides
+  // decides; without any, the account is not known to be another one. A lost
+  // connection keeps the account, and older backends do not report one.
+  _checkAccount({ key, account }) {
+    if (!Array.isArray(account)) return;
+    const known = this._accounts[key] || [];
+    const index = account.findIndex((mark, i) => mark && known[i]);
+    const same = index < 0 || account[index] === known[index];
+    this._accounts[key] = same ? account.map((mark, i) => mark || known[i] || '') : account;
+    if (same) return;
+    this._accountSwitches += 1;
+    this._chats = this._chats.filter((chat) => chat.module !== key);
+    this._participantsCache.clear();
+    if (this._open?.module !== key) return;
+    this._saveDraft(this._open, '');
+    this._closeChat();
+    this._toast(caT('{0} ist jetzt mit einem anderen Konto verbunden. Der offene Chat wurde geschlossen.', CA_MESSENGER_MODULES[key]?.label || key), true);
+  }
+
   async _loadChats() {
     if (!this._modules.some((m) => m.status === 'connected')) {
       this._chats = [];
@@ -29444,7 +29468,9 @@ class ChatAssistantMessenger extends HTMLElement {
       return;
     }
     try {
+      const switches = this._accountSwitches;
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/chats', limit: 80 });
+      if (switches !== this._accountSwitches) return; // the switch loads its own list
       this._chats = res.chats || [];
       this._errors = res.errors || {};
       if (res.archived || !this._archivedChats) this._archivedChats = new Set((res.archived || []).map((c) => this._archivedKey(c.module, c.id)));
@@ -29591,6 +29617,7 @@ class ChatAssistantMessenger extends HTMLElement {
         this._qrBusy = null;
       }
       if (idx >= 0) this._modules[idx] = mod; else this._modules.push(mod);
+      this._checkAccount(event);
       if (mod.status !== 'connected') {
         for (const chat of [...this._chats, this._open].filter((c) => c?.module === mod.key)) {
           delete chat.presence;
@@ -38456,6 +38483,7 @@ function caEnTexts() {
     'Vorlesen auf {0} ging nicht: {1}': 'Reading aloud on {0} did not work: {1}',
     'Vorlesen ging nicht: {0}': 'Reading aloud did not work: {0}',
     'Pause': 'Pause',
+    '{0} ist jetzt mit einem anderen Konto verbunden. Der offene Chat wurde geschlossen.': '{0} is now linked to another account. The open chat was closed.',
     'Nachrichten konnten nicht geladen werden: {0}': 'Messages could not be loaded: {0}',
     'Die Bildunterschrift ist zu lang: {0} von höchstens {1} Zeichen.': 'The caption is too long: {0} of at most {1} characters.',
     'Die Nachricht ist zu lang: {0} von höchstens {1} Zeichen. Teile sie bitte auf.': 'The message is too long: {0} of at most {1} characters. Please split it up.',
