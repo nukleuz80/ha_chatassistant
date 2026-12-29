@@ -275,14 +275,80 @@ async def async_send_messenger_message(call: ServiceCall) -> ServiceResponse:
         hub.action_tasks.discard(task)
 
 
-async def _deliver(call: ServiceCall, entry: ChatAssistantConfigEntry) -> ServiceResponse:
+async def _deliver(
+    call: ServiceCall, entry: ChatAssistantConfigEntry
+) -> ServiceResponse:
     """Check all targets and reserve the complete batch before sending."""
-    hass = call.hass
+    return await _send(
+        call.hass,
+        entry,
+        str(call.data["messenger"]),
+        call.data["contact"],
+        str(call.data.get("message") or "").strip(),
+        camera=str(call.data.get("camera_entity") or ""),
+    )
+
+
+async def async_send_ring(
+    hass: HomeAssistant, targets: list[str], text: str, picture: OutgoingMedia | None
+) -> list[str]:
+    """Send once per approved chat. Only anonymous outcomes go to the recorder."""
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    results: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for target in targets:
+        key, _, chat_id = target.partition(":")
+        try:
+            if not entries:
+                raise _invalid("not_loaded")
+            entry: ChatAssistantConfigEntry = entries[0]
+            module = entry.runtime_data.messenger_hub.modules.get(key)
+            if not any(
+                chat.chat_id == chat_id
+                for _, chat in chosen_contacts(entry.options, key)
+            ):
+                raise _invalid("messenger_action_unknown", messenger=key)
+            canonical = (
+                module.canonical_chat_id(chat_id)
+                if isinstance(module, WahaWhatsAppModule)
+                else chat_id
+            )
+            if (key, canonical) in seen:
+                results.append("duplicate")
+                continue
+            seen.add((key, canonical))
+            # Some providers require a separate text message for a caption.
+            media = (
+                picture
+                if (
+                    module
+                    and "media_send" in module.capabilities
+                    and key not in _SEPARATE_PICTURE
+                )
+                else None
+            )
+            await _send(hass, entry, key, [chat_id], text, media=media)
+        except Exception as err:  # noqa: BLE001 - isolate provider failures
+            _LOGGER.warning("Ring message failed (%s)", type(err).__name__)
+            results.append("failed")
+        else:
+            results.append("sent")
+    return results
+
+
+async def _send(
+    hass: HomeAssistant,
+    entry: ChatAssistantConfigEntry,
+    key: str,
+    contacts: Sequence[str],
+    text: str,
+    *,
+    camera: str = "",
+    media: OutgoingMedia | None = None,
+) -> ServiceResponse:
+    """Shared resolution, reservation, delivery and error handling."""
     hub = entry.runtime_data.messenger_hub
-    key = str(call.data["messenger"])
-    text = str(call.data.get("message") or "").strip()
-    camera = call.data.get("camera_entity")
-    if not text and not camera:
+    if not text and not camera and not media:
         raise _invalid("messenger_action_empty")
     module = hub.modules.get(key)
     if module is None:
@@ -292,10 +358,11 @@ async def _deliver(call: ServiceCall, entry: ChatAssistantConfigEntry) -> Servic
     if camera and "media_send" not in module.capabilities:
         raise _invalid("messenger_action_no_picture", messenger=module.name)
     chosen = [chat for _, chat in chosen_contacts(entry.options, key)]
-    chats = _resolve(module, call.data["contact"], chosen)
-    if camera and key == "discord" and len(text) > DISCORD_MAX_TEXT:
+    chats = _resolve(module, contacts, chosen)
+    if (camera or media) and key == "discord" and len(text) > DISCORD_MAX_TEXT:
         raise _invalid("messenger_action_caption", limit=str(DISCORD_MAX_TEXT))
-    media = await _snapshot(hass, str(camera)) if camera else None
+    if camera:
+        media = await _snapshot(hass, camera)
     parts: list[tuple[OutgoingMedia | None, str]]
     if media:
         parts = [(media, "" if key in _SEPARATE_PICTURE else text)]

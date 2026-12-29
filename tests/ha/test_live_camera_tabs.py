@@ -308,12 +308,18 @@ async def test_camera_history_is_filtered_and_bounded(
     for stations in range(12):
         hass.bus.async_fire(
             EVENT_DOORBELL,
-            {"profile_id": RESTRICTED, "action": "ring", "stations": stations, "ring_id": ring if stations == 11 else ""},
+            {
+                "profile_id": RESTRICTED,
+                "action": "ring",
+                "stations": stations,
+                "ring_id": ring if stations == 11 else "",
+            },
             time_fired=fired_at,
         )
     for profile_id, action, extra in [
         ("other", "ring", {}),
         (RESTRICTED, "unlock", {}),
+        (RESTRICTED, "messenger", {"ring_id": ring, "results": ["sent", "private"]}),
         (RESTRICTED, "test_ring", {"stations": 3}),
         (
             RESTRICTED,
@@ -339,10 +345,19 @@ async def test_camera_history_is_filtered_and_bounded(
     )
     assert response["success"], response
     events = response["result"]["events"]
-    assert events[2]["snapshot"] == url
+    assert events[3]["snapshot"] == url
+    assert events[2]["results"] == ["sent", "failed"]
     assert len(events) == 10
-    assert [event["action"] for event in events] == ["push", "test_ring", *["ring"] * 8]
-    assert [event["stations"] for event in events[1:]] == [3, *range(11, 3, -1)]
+    assert [event["action"] for event in events] == [
+        "push",
+        "test_ring",
+        "messenger",
+        *["ring"] * 7,
+    ]
+    assert [event["stations"] for event in events if "stations" in event] == [
+        3,
+        *range(11, 4, -1),
+    ]
     assert events[0]["ring_id"] == "demo"
     assert events[0]["result"] == "failed"
     assert all(event["timestamp"] == fired_at for event in events)

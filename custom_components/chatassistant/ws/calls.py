@@ -841,7 +841,7 @@ def _camera_history(
             .where(
                 EventTypes.event_type == EVENT_DOORBELL,
                 data["profile_id"].as_string() == profile_id,
-                data["action"].as_string().in_(("ring", "test_ring", "push")),
+                data["action"].as_string().in_(("ring", "test_ring", "push", "messenger")),
             )
             .order_by(Events.time_fired_ts.desc(), Events.event_id.desc())
             .limit(10)
@@ -852,7 +852,12 @@ def _camera_history(
             row = {"timestamp": timestamp, "action": event["action"]}
             if isinstance(event.get("ring_id"), str):
                 row["ring_id"] = event["ring_id"]
-            if event["action"] == "push":
+            if event["action"] == "messenger":
+                row["results"] = [
+                    result if result in ("sent", "duplicate") else "failed"
+                    for result in event.get("results", [])
+                ]
+            elif event["action"] == "push":
                 result = event.get("result")
                 row["result"] = (
                     result if result in ("sent", "failed", "missing") else None

@@ -109,3 +109,122 @@ async def test_admin_only(hass, monkeypatch, tmp_path):
     assert response.status == 200 and response.content_type == "image/png"
     assert await hass.async_add_executor_job(snapshots.delete_snapshot, hass, filename)
     assert (await view.get({"hass_user": user}, filename)).status == 404
+
+
+async def test_ring_delivery(hass, monkeypatch, tmp_path):
+    from test_messenger_action import JPEG, _ready, _wa
+
+    from custom_components.chatassistant import messenger_action
+
+    wa = _wa()
+    await _ready(hass, wa)
+    gate = asyncio.Event()
+
+    async def delayed(*args, **kwargs):
+        await gate.wait()
+        return SimpleNamespace(content=JPEG, content_type="image/jpeg")
+
+    monkeypatch.setattr(camera, "async_get_image", delayed)
+    monkeypatch.setattr(snapshots, "snapshot_dir", lambda hass: tmp_path)
+    manager = doorbell.DoorbellManager(hass, lambda *_: 0)
+    item = profile()
+    item.notify_targets = ["mobile_app_mock"]
+    item.notify_unlock = True
+    item.unlock_script = "script.mock"
+    pushes = []
+    outcomes = []
+
+    async def record(event):
+        if event.data["action"] == "messenger":
+            outcomes.append(event.data["results"])
+
+    hass.bus.async_listen(doorbell.EVENT_DOORBELL, record)
+    hass.services.async_register("notify", "mobile_app_mock", pushes.append)
+    item.ring_message = {
+        "targets": ["whatsapp:c1", "whatsapp:c1", "whatsapp:unapproved"],
+        "text": "{doorbell} {time} {person} {visitor}",
+    }
+    item.name = "Demo"
+    _, push = manager._ring(item, {"event_id": "first"}, test=False)
+    await push
+    first = pushes[0].data["data"]
+    assert "image" not in first and not wa.sent
+    gate.set()
+    await asyncio.gather(*manager.listeners)
+    await hass.async_block_till_done()
+    assert len(pushes) == 2
+    update = pushes[1].data["data"]
+    assert update["tag"] == first["tag"] and update["actions"] == first["actions"]
+    assert update["alert_once"] and update["image"].endswith(".jpg")
+    assert len(wa.sent) == 1 and wa.sent[0][:2] == ("c1", "photo")
+    assert wa.sent[0][2].startswith("Demo ") and "UNLOCK" not in wa.sent[0][2]
+    assert outcomes == [["sent", "failed"]]
+    assert not manager._ring_targets(item)
+    item.ring_message.update(cooldown=0, away=["person.demo"])
+    assert not manager._ring_targets(item)
+    hass.states.async_set("person.demo", "home")
+    assert not manager._ring_targets(item)
+    hass.states.async_set("person.demo", "not_home")
+    item.ring_message.update(start="23:59:59", end="00:00:00")
+    monkeypatch.setattr(dt_util, "now", lambda: dt_util.utcnow().replace(hour=12))
+    assert not manager._ring_targets(item)
+    item.ring_message.update(start="08:00:00", end="18:00:00")
+    item.notify_targets = []
+    item.image_entity = ""
+    monkeypatch.setattr(camera, "async_get_image", AsyncMock(side_effect=OSError))
+    manager._ring(item, {}, test=False)
+    await asyncio.gather(*manager.listeners)
+    assert len(wa.sent) == 2 and wa.sent[-1][1] == "text"
+    wa.status = "offline"
+    assert await messenger_action.async_send_ring(
+        hass, ["whatsapp:c1", "whatsapp:c1"], "demo", None
+    ) == ["failed", "duplicate"]
+    assert len(wa.sent) == 2
+    await manager.unload()
+
+
+async def test_visitor_consent(hass):
+    manager = doorbell.DoorbellManager(hass, lambda *_: 0)
+    item = profile()
+    item.ring_message = {"text": "Demo {visitor}"}
+    manager.dialog = SimpleNamespace(
+        consent=True,
+        refused=False,
+        visit=SimpleNamespace(event_id="one"),
+        entries=[{"sender": "guest", "text": "hello"}],
+        t={"guest": "guest"},
+    )
+    assert manager._ring_text(item, 1, "one") == "Demo hello"
+    assert manager._ring_text(item, 1, "two") == "Demo"
+    manager.dialog.refused = True
+    assert manager._ring_text(item, 1, "one") == "Demo"
+
+
+async def test_picture_delivery_failures(hass, monkeypatch, caplog):
+    from custom_components.chatassistant import messenger_action
+
+    assert await messenger_action.async_send_ring(
+        hass, ["signal:private"], "private", None
+    ) == ["failed"]
+    manager = doorbell.DoorbellManager(hass, lambda *_: 0)
+    item = profile()
+    item.notify_targets = ["mobile_app_missing"]
+    monkeypatch.setattr(camera, "async_get_image", AsyncMock(return_value=picture()))
+
+    def fail(*args):
+        raise OSError("private")
+
+    monkeypatch.setattr(doorbell, "save_door_snapshot", fail)
+    _, task = manager._ring(item, {}, test=False)
+    await task
+    await asyncio.gather(*manager.listeners)
+    assert "Could not store door picture" in caplog.text
+    payload = manager._last_rings[item.id]
+    await manager._update_push(item, payload, task, None, "demo")
+    await manager._update_push(item, {}, task, None, "demo")
+    ready = hass.loop.create_future()
+    ready.set_result([{"result": "sent", "target": "mobile_app_missing"}])
+    await manager._update_push(item, payload, ready, None, "demo")
+    assert "Ring picture update failed" in caplog.text
+    assert "private" not in caplog.text
+    await manager.unload()

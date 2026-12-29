@@ -256,6 +256,12 @@ rules:
       Für #774 prüfen test_ring_picture.py und test_snapshot_storage.py
       die frische Aufnahme, getrennte Speichergrenzen und den Abbruch beim
       Entladen. Kamera und Bildentität werden asynchron abgefragt.
+      test_door_options.py und test_ring_picture.py prüfen für #774 die
+      leere Vorauswahl, Platzhalter, Zustimmung, Sperrzeit, Abwesenheit,
+      Messenger-Ausfall und die einmalige Push-Aktualisierung. Der Versand
+      nutzt die freigegebenen Kontakte und das Limit aus messenger_action.py.
+      Coverage.py erfasst im gezielten HA-Lauf 210 von 211 neuen oder
+      geänderten ausführbaren Backend-Zeilen gegenüber c57332f9 (99,53 %).
       Für #545 prüft test_storage_failure_removes_listeners_before_retry
       auch, dass bei einem Speicherfehler vor dem Start der Plattformen
       der Push-Listener entfernt und die regelmäßige Erreichbarkeitsprüfung

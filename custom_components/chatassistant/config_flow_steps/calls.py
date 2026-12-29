@@ -33,6 +33,7 @@ from homeassistant.helpers.selector import (
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
+    TimeSelector,
 )
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
@@ -72,7 +73,9 @@ from ..doorbell import (
     door_telegram,
     migrate_legacy_doorbell,
 )
+from ..messenger_action import MESSENGERS, chosen_contacts
 from ..tablet_wake import CONF_TABLET_WAKE, browser_mod_loaded, browser_options
+from ..texts import preset
 from ..transcripts import _private_analysis_logs
 from ..websocket import DOOR_SETTINGS, validate_door_settings
 
@@ -920,6 +923,15 @@ class CallsOptionsMixin(_OptionsBase):
         if profile is None:
             return await self.async_step_doorbell()
         model = DoorbellProfile.from_dict(profile)
+        ring = model.ring_message
+        contacts: list[SelectOptionDict] = [
+            {
+                "value": f"{key}:{chat.chat_id}",
+                "label": f"{MESSENGERS[key]} · {chat.name}",
+            }
+            for key, chat in chosen_contacts(self.config_entry.options)
+        ]
+        allowed = {contact["value"] for contact in contacts}
         settings = model.assistant
         pipelines: list[SelectOptionDict] = []
         if "assist_pipeline" in self.hass.config.components:
@@ -955,7 +967,23 @@ class CallsOptionsMixin(_OptionsBase):
             opener = str(user_input.get("unlock_script") or "").strip()
             lock = opener if opener.startswith("lock.") else ""
             trigger_kind = str(user_input["trigger_kind"])
+            template = str(user_input.get("ring_text") or "").strip()
+            literal = re.sub(r"{(doorbell|time|person|visitor)}", "", template)
+            if "{" in literal or "}" in literal:
+                errors["ring_text"] = "ring_placeholder"
             updated = {
+                "ring_message": {
+                    "targets": [
+                        target
+                        for target in user_input.get("ring_targets", [])
+                        if target in allowed
+                    ],
+                    "text": template,
+                    "cooldown": int(user_input.get("ring_cooldown", 60)),
+                    "away": user_input.get("ring_away", []),
+                    "start": user_input.get("ring_start", "00:00:00"),
+                    "end": user_input.get("ring_end", "00:00:00"),
+                },
                 "id": model.id,
                 "enabled": bool(user_input["enabled"]),
                 "name": str(user_input["name"]).strip()[:120],
@@ -1287,6 +1315,39 @@ class CallsOptionsMixin(_OptionsBase):
             }
         )
         schema_fields[vol.Optional("ring_picture", default=model.ring_picture)] = bool
+        if contacts:
+            schema_fields.update(
+                {
+                    vol.Optional(
+                        "ring_targets",
+                        default=[
+                            target
+                            for target in ring.get("targets", [])
+                            if target in allowed
+                        ],
+                    ): SelectSelector(
+                        SelectSelectorConfig(options=contacts, multiple=True)
+                    ),
+                    vol.Optional(
+                        "ring_text",
+                        default=preset(self.hass, "ring_default", ring.get("text")),
+                    ): vol.All(str, vol.Length(max=500)),
+                    vol.Optional(
+                        "ring_cooldown", default=ring.get("cooldown", 60)
+                    ): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
+                    vol.Optional(
+                        "ring_away", default=ring.get("away", [])
+                    ): EntitySelector(
+                        EntitySelectorConfig(domain=["person", "group"], multiple=True)
+                    ),
+                    vol.Optional(
+                        "ring_start", default=ring.get("start", "00:00:00")
+                    ): TimeSelector(),
+                    vol.Optional(
+                        "ring_end", default=ring.get("end", "00:00:00")
+                    ): TimeSelector(),
+                }
+            )
         if push_options:
             schema_fields[
                 vol.Optional("notify_targets", default=list(model.notify_targets))
@@ -1305,6 +1366,7 @@ class CallsOptionsMixin(_OptionsBase):
         return self.async_show_form(
             step_id="doorbell_edit",
             description_placeholders={
+                "ring_fields": "{doorbell}, {time}, {person}, {visitor}",
                 "faces": "" if sources else labels["faces_missing"]
             },
             data_schema=vol.Schema(schema_fields),

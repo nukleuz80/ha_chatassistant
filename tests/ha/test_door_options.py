@@ -366,3 +366,31 @@ async def test_profile_preserves_offline_options(hass: HomeAssistant) -> None:
     assert {**previous, "mode": "off"}.items() <= entry.options["doorbell_profiles"][0][
         "assistant"
     ].items()
+
+
+async def test_ring_message_options(hass: HomeAssistant) -> None:
+    entry = _add_entry(
+        hass,
+        doorbell_profiles=[{**PROFILE, "assistant": {}}],
+        action_contacts=[{"module": "signal", "id": "demo", "name": "Demo"}],
+    )
+    page = await _open_step(hass, entry.entry_id, "doorbell")
+    submit = hass.config_entries.options.async_configure
+    edit = await submit(page["flow_id"], {"profile_action": "front"})
+    defaults = edit["data_schema"]({})
+    assert not defaults["ring_picture"] and not defaults["ring_targets"]
+    assert defaults["ring_cooldown"] == 60
+    invalid = await submit(edit["flow_id"], {"ring_text": "{visitor.name}"})
+    assert invalid["errors"]["ring_text"] == "ring_placeholder"
+    result = await submit(
+        edit["flow_id"],
+        {
+            "ring_text": "{doorbell} {time} {person} {visitor}",
+            "ring_targets": ["signal:demo"],
+            "ring_picture": True,
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result.get("errors")
+    saved = entry.options["doorbell_profiles"][0]
+    assert saved["ring_picture"]
+    assert saved["ring_message"]["targets"] == ["signal:demo"]

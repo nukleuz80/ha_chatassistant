@@ -127,3 +127,7 @@ Both participants confirm strict storage encryption for new direct-chat messages
 ## Doorbell pictures
 
 **Take a picture when the doorbell rings** is off for each doorbell. Enable it only for your own entrance. ChatAssistant waits in the background for up to 15 seconds for the camera or an event image updated after the ring. Only administrators can open and delete thumbnails in ring history. Private storage holds up to 50 pictures across all doors. Snapshot retention days also apply here. Call snapshots have a separate limit.
+
+**Ring message** stays off without recipients. In the doorbell profile, select chats previously approved under Contacts for automations. Use `{doorbell}` for the name, `{time}` for local time, `{person}` for the recognised form of address and `{visitor}` for the latest available visitor statement from a door dialogue with transcription consent. Missing values are blank. The cooldown applies per doorbell (60 seconds). If people or groups are selected, presence or unknown status blocks delivery. Equal start and end times allow all day. Windows can span midnight.
+
+Each selected messenger chat receives one message without a door opener. With capture enabled, the text becomes the caption. If no picture is available within 15 seconds or the service cannot send captions, only text is sent. History lists outcomes in selection order. Phone push via Apple/Google is immediate and gets a silent picture update with the same tag. The app needs administrator access to fetch it. Local deletion cannot remove delivered copies.

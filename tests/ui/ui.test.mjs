@@ -6245,9 +6245,11 @@ for (const theme of themes) test(`Ring picture at 360 px in ${theme}`, async t =
   await waitForCard(page, '.ca-ring-photo img[src]');
   await page.$eval(inCard('#cameraHistoryTitle'), el => el.click());
   assert.ok(await page.$eval(inCard('.ca-camera-events'), el => el.getBoundingClientRect().right <= 360));
+  assert.match(await page.$eval(inCard('.ca-camera-events'), el => el.textContent), /Chat 2 · Fehlgeschlagen/);
   await page.$eval(inCard('.ca-ring-photo'), el => { el.scrollIntoView(); el.focus(); });
   await page.keyboard.press('Enter');
   await waitForCard(page, '.ca-dialog-img');
   await page.click(inCard('.ca-dialog [data-act="ok"]'));
   await page.waitForFunction(() => window.deletedRing === 'door_demo.jpg');
+  await page.waitForSelector(inCard('.ca-ring-photo'), { hidden: true });
 });

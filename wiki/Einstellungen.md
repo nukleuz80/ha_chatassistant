@@ -233,6 +233,10 @@ Ungelesene Chats und einzelne Nachrichten lassen sich auch direkt auf dem Gerät
 
 **Beim Klingeln ein Bild aufnehmen** ist pro Klingel ausgeschaltet. Aktiviere es nur für den eigenen Eingang. ChatAssistant wartet im Hintergrund bis zu 15 Sekunden auf ein Kamerabild oder ein seit dem Klingeln aktualisiertes Ereignisbild. In der Klingelhistorie können nur Administratoren das Vorschaubild öffnen und löschen. Für alle Klingeln zusammen bleiben bis zu 50 Bilder im privaten Speicher. Die Aufbewahrungsdauer für Schnappschüsse gilt auch hier, das Limit für Anrufbilder bleibt getrennt.
 
+**Klingelnachricht** bleibt ohne Empfänger aus. Wähle im Klingelprofil zuvor unter „Kontakte für Automationen“ freigegebene Chats. Im Text stehen `{doorbell}` für den Namen, `{time}` für die Ortszeit, `{person}` für die erkannte Anrede und `{visitor}` für die letzte bereits bekannte Aussage aus dem Türdialog mit Zustimmung zur Abschrift. Unbekannte Werte bleiben leer. Die Pause gilt je Klingel (60 Sekunden). Bei ausgewählten Personen oder Gruppen unterdrücken Anwesenheit und unbekannter Status den Versand. Gleiche Start- und Endzeiten erlauben den ganzen Tag, auch Zeitfenster über Mitternacht sind möglich.
+
+Pro Chat geht eine Nachricht über den gewählten Messenger nach draußen, ohne Türöffner. Bei aktivierter Aufnahme wird der Text zur Bildunterschrift. Fehlt das Bild nach spätestens 15 Sekunden oder unterstützt der Dienst keine Bildunterschriften, geht nur Text raus. Die Historie zeigt die Ergebnisse in Auswahlreihenfolge. Der Handy-Push über Apple/Google kommt sofort und wird mit demselben Kennzeichen leise um das Bild ergänzt. Dafür braucht die App Administratorzugriff. Lokales Löschen entfernt keine bereits zugestellten Kopien.
+
 Richte für jede Türklingel ein Profil ein. Der Assistent kann das Klingelsignal, ein Ereignisbild und das Herstellerprofil anhand der Kamera vorschlagen.
 
 | Feld | Standard | Wirkung und Voraussetzungen |

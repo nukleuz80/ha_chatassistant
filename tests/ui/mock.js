@@ -671,6 +671,7 @@ async function callWS(message) {
       return {};
     case 'chatassistant/camera_history':
       return { events: [
+        ...(window.ringPhoto ? [{ action: 'messenger', ring_id: 'a', results: ['sent', 'failed'] }] : []),
         { timestamp: Date.UTC(2026, 0, 14, 23, 26) / 1000, action: 'push', result: 'sent', ring_id: 'a' },
         { timestamp: Date.UTC(2026, 0, 14, 23, 24) / 1000, action: 'ring', stations: 0, ring_id: 'a', snapshot: window.ringPhoto },
         { timestamp: Date.UTC(2026, 0, 14, 17, 24, 1) / 1000, action: 'push', result: 'failed' },

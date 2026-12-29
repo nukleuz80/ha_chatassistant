@@ -24554,7 +24554,11 @@ class ChatAssistantCard extends HTMLElement {
     }, Math.max(10, Number(event.timeout_seconds) || 45) * 1000);
     clearTimeout(view.historyTimer);
     // Allow the Recorder's regular commit to make the ring available.
-    view.historyTimer = setTimeout(() => this._loadCameraHistory(view), 6000);
+    view.historyTimer = setTimeout(() => {
+      this._loadCameraHistory(view);
+      // A battery camera can still be waking up at the first Recorder commit.
+      view.historyTimer = setTimeout(() => this._loadCameraHistory(view), 16000);
+    }, 6000);
     return true;
   }
 
@@ -24582,6 +24586,10 @@ class ChatAssistantCard extends HTMLElement {
             && r.timestamp <= push.timestamp && push.timestamp - r.timestamp <= 60);
         if (ring) ring.pushes.push(typeof push.result === 'string' && Object.hasOwn(results, push.result) ? push.result : 'unknown');
       }
+      for (const delivery of events.filter(e => e.action === 'messenger')) {
+        const ring = rings.find(r => r.ring_id && r.ring_id === delivery.ring_id);
+        if (ring) ring.messages = delivery.results;
+      }
       const days = new Map();
       for (const ring of rings) {
         const date = new Date(ring.timestamp * 1000);
@@ -24589,14 +24597,15 @@ class ChatAssistantCard extends HTMLElement {
         if (!days.has(day)) days.set(day, []);
         days.get(day).push(`<tr>
           <td><time datetime="${date.toISOString()}" title="${caEscape(formatDate.format(date))}">${formatTime.format(date)}</time></td>
-          <td>${ring.snapshot?.startsWith(CA_SNAPSHOT_PREFIX) ? `<button type="button" class="ca-ring-photo" style="display:block;padding:0;border:0;background:transparent" data-path="${caEscape(ring.snapshot)}"><img width="48" height="44" style="display:block;object-fit:cover" alt="${caT('Schnappschuss')}"></button>` : ''}${ring.action === 'test_ring' ? caT('Testklingeln') : caT('Klingeln')}</td>
-          <td>${ring.pushes.map(result => caEscape(results[result] || caT('Push-Ergebnis unbekannt'))).join('<br>') || '–'}</td>
+          <td>${ring.snapshot?.startsWith(CA_SNAPSHOT_PREFIX) ? `<button type="button" class="ca-ring-photo" aria-label="${caT('Klicken für Großansicht')}" style="display:block;padding:0;border:0;background:transparent" data-path="${caEscape(ring.snapshot)}"><img width="48" height="44" style="display:block;object-fit:cover" alt="${caT('Schnappschuss')}"></button>` : ''}${ring.action === 'test_ring' ? caT('Testklingeln') : caT('Klingeln')}</td>
+          <td>${ring.pushes.map(result => caEscape(results[result] || caT('Push-Ergebnis unbekannt'))).join('<br>') || (ring.messages ? '' : '–')}${(ring.messages || []).map((result, index) =>
+            `<div>${caT('Chat')} ${index + 1} · ${result === 'sent' ? caT('Übergeben') : result === 'duplicate' ? caT('Duplikat') : caT('Fehlgeschlagen')}</div>`).join('')}</td>
           <td>${Number(ring.stations)}</td></tr>`);
       }
       view.root.querySelector('#cameraHistoryTitle span').textContent = `(${rings.length})`;
       table.innerHTML = rings.length ? `<thead><tr>
         <th scope="col">${caT('Zeit')}</th><th scope="col">${caT('Ereignis')}</th>
-        <th scope="col">${caT('Push')}</th><th scope="col">${caT('Stationen')}</th>
+        <th scope="col">${rings.some(r => r.messages) ? caT('Push und Chats') : caT('Push')}</th><th scope="col">${caT('Stationen')}</th>
         </tr></thead>` + [...days].map(([day, rows]) =>
         `<tbody><tr><th scope="rowgroup" colspan="4">${caEscape(day)}</th></tr>${rows.join('')}</tbody>`).join('') : '';
       for (const button of table.querySelectorAll('.ca-ring-photo')) {
@@ -24609,9 +24618,10 @@ class ChatAssistantCard extends HTMLElement {
               confirmText: caT('Löschen'), danger: true, focusCancel: true,
             })) return;
             try {
-              await this._hass.callWS({ type: 'chatassistant/delete_snapshot',
+              const { success } = await this._hass.callWS({ type: 'chatassistant/delete_snapshot',
                 station_id: this._stationId, filename: path.split('/').pop() });
-              button.remove();
+              if (success) button.remove();
+              else caToast(this.shadowRoot, caT('Eintrag konnte nicht gelöscht werden.'), 'error');
             } catch { caToast(this.shadowRoot, caT('Eintrag konnte nicht gelöscht werden.'), 'error'); }
           };
         }).catch(() => button.remove());
@@ -39005,6 +39015,9 @@ function caEnTexts() {
     'Schnellantwort': 'Quick reply',
     'Anderswo angenommen': 'Answered elsewhere',
     'Klicken für Großansicht': 'Click for full view',
+    'Push und Chats': 'Push and chats',
+    'Fehlgeschlagen': 'Failed',
+    'Duplikat': 'Duplicate',
     'Schnappschuss': 'Snapshot',
     'Gesprächsprotokoll öffnen': 'Open call transcript',
     'Protokoll{0}': 'Transcript{0}',
