@@ -45,9 +45,7 @@ async def _pair(hass: HomeAssistant) -> MatrixClient | None:
     """Send a one-use challenge through Supervisor, never through an app option."""
     if "hassio" not in hass.config.components:
         return None
-    from aiohasupervisor.exceptions import SupervisorError
-
-    from homeassistant.components.hassio import get_supervisor_client
+    from homeassistant.components.hassio import SupervisorError, get_supervisor_client
 
     try:
         addons = get_supervisor_client(hass).addons
@@ -182,7 +180,7 @@ class FacebookModule(MatrixModule):
     def __init__(
         self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, str]
     ) -> None:
-        super().__init__(hass, hub, session or {"homeserver": "", "access_token": ""})
+        super().__init__(hass, hub, session)
         self._client.local_bridge = True
         self.account_ids = (session.get("account", ""),)
         self._management = ""

@@ -292,11 +292,13 @@ def _mxc_parts(url: Any) -> tuple[str, str]:
 class MatrixClient:
     """Small client-server API client."""
 
-    def __init__(self, hass: HomeAssistant, homeserver: str, token: str = "") -> None:
+    def __init__(
+        self, hass: HomeAssistant, homeserver: str, token: str | None = None
+    ) -> None:
         """Initialize the client."""
         self.hass = hass
         self.homeserver = homeserver.rstrip("/")
-        self.token = token
+        self.token = token or ""
         self.local_bridge = False
 
     async def request(
@@ -335,7 +337,11 @@ class MatrixClient:
                 data=data,
                 timeout=aiohttp.ClientTimeout(total=timeout),
             ) as resp:
-                if self.local_bridge and resp.status >= 300:
+                if (
+                    self.local_bridge
+                    and resp.status >= 300
+                    and path not in ("/whoami", "/_matrix/client/v3/sync")
+                ):
                     _LOGGER.warning("Local bridge request failed (HTTP %d)", resp.status)
                 if send and resp.status in (502, 504):
                     # A proxy lost the answer: the event may exist
@@ -593,7 +599,9 @@ class MatrixModule(MessengerModule):
         super().__init__()
         self.hass = hass
         self._hub = hub
-        self._client = MatrixClient(hass, session["homeserver"], session["access_token"])
+        self._client = MatrixClient(
+            hass, session.get("homeserver", ""), session.get("access_token")
+        )
         self.user_id = str(session.get("user_id") or "")
         self.account_ids = (self.user_id,)
         self._upload_limit = MESSENGER_UPLOAD_MAX_BYTES

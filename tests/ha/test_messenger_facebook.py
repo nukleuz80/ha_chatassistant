@@ -4,7 +4,6 @@ import asyncio
 from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from aiohasupervisor.exceptions import SupervisorError
 import aiohttp
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -23,6 +22,7 @@ from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
     OutgoingMedia,
 )
+from homeassistant.components.hassio import SupervisorError
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
