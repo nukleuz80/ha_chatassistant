@@ -78,6 +78,7 @@ from .messenger.base import (
     resolve_ha_zone,
 )
 from .messenger.child_unread import is_child_text
+from .messenger.playstation import PlayStationModule
 from .messenger.telegram_user import TelegramUserModule
 from .mute_store import MUTE_KIND_CHATS
 from .read_aloud import (
@@ -568,6 +569,7 @@ async def ws_chats(
         vol.Required("module"): str,
         vol.Required("chat_id"): str,
         vol.Optional("limit", default=40): vol.All(int, vol.Range(min=1, max=100)),
+        vol.Optional("poll_open_chat"): bool,
         vol.Optional("archive_context_id"): vol.All(str, vol.Length(min=1, max=512)),
         vol.Optional("before"): vol.Any(
             vol.All(int, vol.Range(min=1)), vol.All(str, vol.Length(max=200))
@@ -586,6 +588,12 @@ async def ws_messages(
     limit = msg["limit"]
     chat_id = msg["chat_id"]
     mod_name = msg["module"]
+    if msg.get("poll_open_chat"):
+        active = hub.modules.get(mod_name)
+        if isinstance(active, PlayStationModule):
+            await active.async_poll_open_chat(chat_id)
+        connection.send_result(msg["id"], {"messages": []})
+        return
     target = msg.get("archive_context_id")
     if target or (isinstance(before, str) and before.startswith("arch:")):
         if target:

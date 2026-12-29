@@ -100,3 +100,34 @@ test('the retry button and both hints have English texts', () => {
     assert.ok(source.includes(`    '${key}': '`), key);
   }
 });
+
+test('PlayStation only polls a visible, connected chat and offers still photos', async () => {
+  const calls = [];
+  const mod = { key: 'playstation', status: 'connected', capabilities: ['media_send'] };
+  const { messenger } = setup({ modules: [mod], callWS: (msg) => calls.push(msg) });
+  messenger._started = true;
+  messenger._open = { module: mod.key, id: 'group' };
+  const box = { offsetHeight: 100 };
+  messenger.shadowRoot.querySelector = () => box;
+  messenger._visible = () => false;
+  await messenger._pollPlayStation();
+  messenger._visible = () => true;
+  await messenger._pollPlayStation();
+  assert.equal(messenger._uploadLimit(), 1024 * 1024);
+  assert.equal(messenger._richAttachmentSupported('gif'), false);
+  assert.equal(messenger._supports('reactions'), false);
+  assert.equal(messenger._supports('media_send'), true);
+  const errors = [];
+  assert.equal(await messenger._upload({ type: 'video/mp4' }, { reportError: (msg) => errors.push(msg) }), false);
+  assert.match(errors[0], /JPEG/);
+  mod.status = 'unauthorized';
+  await messenger._pollPlayStation();
+  mod.status = 'connected';
+  box.offsetHeight = 0;
+  await messenger._pollPlayStation();
+  messenger._open = null;
+  await messenger._pollPlayStation();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].poll_open_chat, true);
+  assert.equal(calls[0].chat_id, 'group');
+});

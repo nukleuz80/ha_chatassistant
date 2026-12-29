@@ -16,6 +16,9 @@ rules:
   appropriate-polling:
     status: done
     comment: >-
+      PlayStation (#764) fragt die Liste alle drei Minuten ab. Die Karte prüft
+      sichtbare Chats alle 20 Sekunden. messenger/playstation.py bündelt Anfragen
+      je Chat und beachtet Backoff und Retry-After bei 429 und Serverfehlern.
       Push-Integration (iot_class: local_push). Aktive Abfragen nutzen
       begründete Intervalle und Backoff: Freunde-Ping alle 5 Min (8s Timeout,
       Stopp bei unauthorized in friend_manager.py), Matrix-Long-Polling mit
@@ -37,6 +40,8 @@ rules:
   config-flow-test-coverage:
     status: done
     comment: >-
+      test_messenger_playstation.py prüft das ab Werk ausgeschaltete Modul,
+      Anmeldung, Behalten und Löschen der Sitzung sowie die Neuanmeldung.
       Für #728 prüft test_config_flow_coverage.py den Matrix-Kontowechsel
       und das einmalige Neuladen nach Tokenwechsel bei Matrix und Discord.
       test_setup_checks.py prüft für #661 ungültige Partner- und TURN-Adressen,
@@ -159,6 +164,8 @@ rules:
   test-before-configure:
     status: done
     comment: >-
+      PlayStation prüft vor dem Speichern die Anmeldung und die Konto-ID.
+      Der NPSSO-Wert gelangt weder in die Optionen noch in den privaten Store.
       config_flow.py prüft Host und Port und verlangt für neue externe
       Partneradressen HTTPS. test_phone_connections.py prüft die Zeitgrenze
       für die gesamte AMI-Anmeldung im Formular und im laufenden Betrieb.
@@ -197,6 +204,8 @@ rules:
   config-entry-unloading:
     status: done
     comment: >-
+      PlayStationModule.async_stop beendet die Hintergrundabfrage und sperrt
+      wartende Anfragen. test_messenger_playstation.py prüft den Abbau.
       Für #728 prüft test_messenger_telegram.py den Abbruch beim Warten auf
       einen neuen Verbindungsversuch. test_live_discord.py prüft, dass bekannte
       Direktchats nach dem Neuladen wieder erscheinen.
@@ -312,6 +321,9 @@ rules:
   reauthentication-flow:
     status: done
     comment: >-
+      Bei abgelehnter PlayStation-Anmeldung stoppt die Abfrage. Der Hub
+      startet den Reparaturdialog einmal. test_reauth in test_messenger_playstation.py
+      prüft auch, dass ein Kontowechsel die Sitzung nicht überschreibt.
       messenger/__init__.py und telephony.py starten die Neuanmeldung über
       async_start_reauth. config_flow.py prüft die neuen Zugangsdaten und lädt
       den bestehenden Eintrag neu. tests/ha/test_s_a4_reauth_telegram.py,
@@ -324,6 +336,9 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      test_messenger_playstation.py nutzt ausschließlich nachgebildete Antworten
+      für Chatverlauf, Bilder, neue Nachrichten, Tokenwechsel und Fehlerfälle
+      einschließlich unklarer Sendungen ohne Wiederholung.
       test_messenger_push.py prüft die Push für Messenger-Nachrichten: Empfänger,
       Stummschaltung, Gruppen, Antwort nur durch den Benutzer des Handys,
       verlorene Antworten, Entladen und Protokolle ohne private Inhalte.
@@ -498,6 +513,8 @@ rules:
   docs-known-limitations:
     status: done
     comment: >-
+      Messenger-Module.md und Messenger-Modules.md beschreiben den inoffiziellen
+      PlayStation-Zugang, Kontorisiken, Bildgrenzen und das Entfernen der Sitzung.
       FAQ (DE/EN), Abschnitt Unterstützte Geräte und bekannte Grenzen, nennt
       WebRTC, CGNAT, erforderliche Apps und die Grenzen von Matrix.
   docs-supported-devices:
@@ -560,6 +577,8 @@ rules:
   exception-translations:
     status: done
     comment: >-
+      PlayStationError verwendet übersetzte Schlüssel ohne Servertext.
+      Unklare Sendungen nutzen messenger_send_unconfirmed.
       Für #728 prüft test_messenger_discord.py den Hinweis zum Message Content
       Intent auf Deutsch und Englisch. test_i18n.py prüft die Sprachdateien
       einschließlich matrix_encryption_pending.
@@ -602,6 +621,7 @@ rules:
   async-dependency:
     status: done
     comment: >-
+      Der PlayStation-Client nutzt aiohttp asynchron ohne zusätzliche Bibliothek.
       Telethon nutzt asyncio mit StringSession (messenger/telegram_user.py).
       Segno erzeugt QR-Codes lokal ohne Netzwerk im Executor (ws/friends.py).
       Das FRITZ!Box-Telefonbuch liest der eigene asynchrone TR-064-Client
@@ -610,6 +630,9 @@ rules:
   inject-websession:
     status: done
     comment: >-
+      messenger/playstation.py verwendet async_create_clientsession mit
+      DummyCookieJar, damit Anmelde-Cookies außerhalb der gemeinsamen Sitzung
+      bleiben. Nach jeder Anfrage trennt detach die Sitzung vom HA-Connector.
       CardDAV prüft in der HA-Sitzung jedes Ziel vor der Anfrage.
       Die klassische Kopplung folgt keinen Weiterleitungen
       (test_phonebook_boundaries.py und test_setup_checks.py).
@@ -626,6 +649,8 @@ rules:
   strict-typing:
     status: done
     comment: >-
+      messenger/playstation.py typisiert die Sitzung mit TypedDict und
+      validiert die JSON-Felder vor der Verwendung.
       Die CI prüft die gesamte Integration mit
       mypy --strict custom_components/chatassistant. websocket_bridge.py
       nutzt wie ws/calls.py die probatio-Typen der HA-WebSocket-API zur
