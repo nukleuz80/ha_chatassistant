@@ -1,13 +1,15 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Messenger-Modules)
 
-ChatAssistant bringt fünf Messenger als **eigene Reiter** in die Karte (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**) sowie klassische **Türklingel-Schnappschuss-Bridges**.
+ChatAssistant bringt sechs Messenger als **eigene Reiter** in die Karte (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**, 🧪 **PlayStation**) sowie klassische **Türklingel-Schnappschuss-Bridges**.
 
 > [!NOTE]
 > **Datenschutz & Berechtigungen:** Messenger-Reiter sind ausschließlich für **Administratoren** sichtbar (und lassen sich pro Karte mit `show_chats: false` ausblenden). Die Karte lädt Telegram- und WhatsApp-Chats live. Den Signal-Verlauf speichert ChatAssistant [lokal](#signal-einrichten). Schaltest du das lokale Archiv ein, speichert Home Assistant Nachrichten zusätzlich auf dem Datenträger. Es ist ab Werk aus.
 
 ---
 
-## Die fünf Messenger-Module
+<a name="die-fünf-messenger-module"></a>
+
+## Messenger-Module
 
 | Modul | Technik / Anbindung | Zusatz-Add-on nötig? | Besonderheiten |
 | :--- | :--- | :--- | :--- |
@@ -16,6 +18,7 @@ ChatAssistant bringt fünf Messenger als **eigene Reiter** in die Karte (**Teleg
 | 💬 **Signal** | `signal-cli-rest-api` (json-rpc) | Ja (`addon/signal`) | Neue Nummer registrieren oder mit Handy koppeln; lokaler Verlauf (max. 500/Chat) |
 | 🟩 **Matrix** | Beliebiger Homeserver (`matrix.org` o. a.) | Nein | Passwort oder Access-Token; auch Bridges (nur unverschlüsselte Räume) |
 | 🎮 **Discord** **🧪 Experimentell** | Eigener Discord-Bot | Nein | Server-Textkanäle & DMs; Message Content Intent nötig |
+| 🕹️ **PlayStation** **🧪 Experimentell** | Inoffizieller Zugang über NPSSO | Nein | Bestehende Einzel- und Gruppenchats, Text und Bilder |
 
 ---
 
@@ -110,6 +113,21 @@ Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierun
 
 ---
 
+## PlayStation einrichten
+
+> [!WARNING]
+> Sony kann diesen inoffiziellen Zugang sperren oder dein Konto einschränken. Wir empfehlen ein separates Konto. Das Modul ist ab Werk aus und wurde bisher nur mit simulierten Antworten getestet.
+
+1. Melde dich im Browser mit deinem eigenen PlayStation-Konto an. Öffne im selben Browser die [NPSSO-Seite von Sony](https://ca.account.sony.com/api/v1/ssocookie). Kopiere nur den Wert von `npsso` ohne Anführungszeichen. Behandle ihn wie ein Passwort und teile ihn mit niemandem.
+2. Öffne **ChatAssistant → Konfigurieren → Messenger → PlayStation**. Aktiviere den Chat und füge das NPSSO-Token ein. Gib in ChatAssistant niemals dein PlayStation-Passwort ein.
+3. Öffne in der Karte einen vorhandenen Chat. Schreibe Text oder sende ein JPEG oder PNG bis 1 MiB. Sende die Bildunterschrift separat. Reaktionen, Zitate, Bearbeiten, Löschen und Sprachpartys sind nicht verfügbar. Lesemarkierungen bleiben lokal.
+
+ChatAssistant fragt die letzten 200 Chats alle drei Minuten ab. Einen sichtbaren Chat prüft die Karte etwa alle 20 Sekunden. Bei Serverfehlern oder zu vielen Anfragen wartet das Modul länger. Ist der Versand unklar, prüfe erst den Verlauf, bevor du erneut sendest.
+
+ChatAssistant tauscht das NPSSO-Token gegen eine Sitzung ein. Nur die Konto-ID und die Sitzungsdaten liegen im privaten Speicher `.storage/chatassistant.playstation_session`. Bei abgelehnter Anmeldung stoppt das Modul. Öffne die Reparatur in Home Assistant und verwende ein frisches NPSSO-Token desselben Kontos. Ausschalten behält die Sitzung. **Gespeicherte Anmeldung löschen und Chat deaktivieren** entfernt sie lokal.
+
+---
+
 ## Chat-Funktionen in allen Messengern
 
 * **➕ Anhänge:** Tippe auf das Plus neben dem Textfeld. Dort findest du alles, was der Dienst kann, zum Beispiel Fotos, Datei, Standort, Kontakt und Umfrage. Am Handy öffnet der Kameraknopf direkt die Kamera. Auf schmalen Bildschirmen stehen auch **Später senden** und **Übersetzen** im Plus-Menü, sobald du Text eingegeben hast.
@@ -184,7 +202,7 @@ Die Karte zeigt an, wie viele Nachrichten gelöscht oder weitergeleitet wurden. 
 | Telegram | Setzen und ausschalten | Fotos und Videos in Direktchats | Ansehen, Foto, Löschen | Anzeigen, ablehnen |
 | WhatsApp | Nur am Handy | Nur am Handy | Ansehen, Text, Foto, Löschen | Anzeigen, ablehnen |
 | Signal | Setzen ab Gateway 0.90 | Fotos und Videos ab Gateway 0.94 | Nicht unterstützt | Anzeigen |
-| Matrix, Discord | Nicht unterstützt | Nicht unterstützt | Nicht unterstützt | Nicht unterstützt |
+| Matrix, Discord, PlayStation | Nicht unterstützt | Nicht unterstützt | Nicht unterstützt | Nicht unterstützt |
 
 | Modul | Reaktionen | Eigene Nachricht bearbeiten / für alle löschen | Weiterleiten | Gruppenverwaltung | Umfragen |
 | --- | --- | --- | --- | --- | --- |
@@ -193,6 +211,7 @@ Die Karte zeigt an, wie viele Nachrichten gelöscht oder weitergeleitet wurden. 
 | Signal | Ja | Wenn das Gateway die Aktion unterstützt. Bis zu 24 Stunden, höchstens zehn Änderungen. | Als Kopie | Nicht unterstützt | Nicht unterstützt |
 | Matrix | In unverschlüsselten Räumen | In unverschlüsselten Räumen nach Raumrechten | Als Kopie | In unverschlüsselten Räumen (Name, Thema, Bild, Einladen/Kicken, Moderator-Level, Verlassen) | In unverschlüsselten Räumen (`m.poll`) |
 | Discord | Mit Bot-Rechten | Eigene Bot-Nachrichten | Nativ in Discord, sonst als Kopie | Nicht unterstützt | Erstellen & anzeigen (Bots dürfen nicht abstimmen) |
+| PlayStation | Nicht unterstützt | Nicht unterstützt | Nicht unterstützt | Nicht unterstützt | Nicht unterstützt |
 
 Beim Weiterleiten als Kopie wird eine neue Nachricht im ausgewählten Chat gesendet, gegebenenfalls auch an einen anderen Dienst. Die Zielauswahl zeigt den Modus an. Die Kopie braucht Zugriff auf den Text oder die Datei. Überprüfe vor dem Bestätigen den Empfänger. Importierte, gelöschte oder nur im Archiv verfügbare Nachrichten können von Aktionen ausgeschlossen sein.
 

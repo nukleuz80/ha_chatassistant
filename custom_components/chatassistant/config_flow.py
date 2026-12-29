@@ -54,6 +54,7 @@ from .const import (
     CONF_MATRIX_USER,
     CONF_MSG_DISCORD_ENABLED,
     CONF_MSG_MATRIX_ENABLED,
+    CONF_MSG_PLAYSTATION_ENABLED,
     CONF_MSG_SIGNAL_ENABLED,
     CONF_MSG_TELEGRAM_ENABLED,
     CONF_MSG_WHATSAPP_ENABLED,
@@ -128,6 +129,7 @@ from .messenger.matrix import (
     async_remove_session as async_remove_matrix_session,
     async_save_session as async_save_matrix_session,
 )
+from .messenger.playstation import async_login as async_playstation_login
 from .messenger.signal_cli import (
     SignalClient,
     async_test_connection as async_test_signal,
@@ -350,6 +352,8 @@ class ChatAssistantConfigFlow(
             return await self._async_step_reauth_telegram(user_input)
         if self._reauth_module == "matrix":
             return await self.async_step_reauth_matrix(user_input)
+        if self._reauth_module == "playstation":
+            return await self.async_step_reauth_playstation(user_input)
         if self._reauth_module == "discord":
             return await self.async_step_reauth_discord(user_input)
         if self._reauth_module == "whatsapp":
@@ -598,6 +602,23 @@ class ChatAssistantConfigFlow(
             step_id="reauth_matrix", data_schema=schema, errors=errors
         )
 
+    async def async_step_reauth_playstation(
+        self, user_input: dict[str, object] | None = None
+    ) -> ConfigFlowResult:
+        """Restore the same PlayStation account and reload once."""
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            token = str(user_input.pop("playstation_npsso", "")).strip()
+            if error := await async_playstation_login(self.hass, token, reauth=True):
+                errors["base"] = error
+            else:
+                return self._reauth_done(entry, entry.options)
+        schema = vol.Schema({vol.Required("playstation_npsso"): _PASSWORD_SELECTOR})
+        return self.async_show_form(
+            step_id="reauth_playstation", data_schema=schema, errors=errors
+        )
+
     async def async_step_reauth_discord(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -763,6 +784,7 @@ _MENUS = {
         "signal",
         "matrix",
         "discord",
+        "playstation",
         "child_messenger",
         "xplora_access",
     ],
@@ -1108,6 +1130,7 @@ class ChatAssistantOptionsFlow(
                 "whatsapp": current.get(CONF_MSG_WHATSAPP_ENABLED),
                 "matrix": current.get(CONF_MSG_MATRIX_ENABLED),
                 "discord": current.get(CONF_MSG_DISCORD_ENABLED),
+                "playstation": current.get(CONF_MSG_PLAYSTATION_ENABLED),
             },
             "phone": {
                 "phone": current.get(CONF_PHONE_ENABLED),

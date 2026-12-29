@@ -25,6 +25,7 @@ from ..const import (
     CONF_MESSENGER_SEND_TYPING,
     CONF_MSG_DISCORD_ENABLED,
     CONF_MSG_MATRIX_ENABLED,
+    CONF_MSG_PLAYSTATION_ENABLED,
     CONF_MSG_SIGNAL_ENABLED,
     CONF_MSG_TELEGRAM_ENABLED,
     CONF_MSG_WHATSAPP_ENABLED,
@@ -1051,6 +1052,13 @@ class MessengerHub:
             matrix_session = await load_matrix(self.hass)
             if matrix_session:
                 self.modules["matrix"] = MatrixModule(self.hass, self, matrix_session)
+
+        if options.get(CONF_MSG_PLAYSTATION_ENABLED):
+            from .playstation import PlayStationModule, async_load_session as load_psn
+
+            self.modules["playstation"] = PlayStationModule(
+                self.hass, self, await load_psn(self.hass)
+            )
 
         if options.get(CONF_MSG_DISCORD_ENABLED):
             from .discord import DiscordModule, async_load_session as load_discord

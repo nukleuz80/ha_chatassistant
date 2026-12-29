@@ -173,6 +173,8 @@ CONF_MATRIX_HOMESERVER = "matrix_homeserver"
 CONF_MATRIX_USER = "matrix_user"
 MATRIX_SESSION_STORE_KEY = f"{DOMAIN}.matrix_session"
 MATRIX_SESSION_STORE_VERSION = 1
+CONF_MSG_PLAYSTATION_ENABLED = "messenger_playstation_enabled"
+
 MESSENGER_DISCORD = "discord"
 CONF_MSG_DISCORD_ENABLED = "messenger_discord_enabled"
 DISCORD_SESSION_STORE_KEY = f"{DOMAIN}.discord_session"

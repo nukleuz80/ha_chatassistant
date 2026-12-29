@@ -1,13 +1,15 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Messenger-Module)
 
-ChatAssistant brings five messenger clients as **dedicated tabs** inside the card (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**), plus classic **doorbell snapshot bridges**.
+ChatAssistant brings six messenger clients as **dedicated tabs** inside the card (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**, 🧪 **PlayStation**), plus classic **doorbell snapshot bridges**.
 
 > [!NOTE]
 > **Privacy & permissions:** Messenger tabs are visible to **administrators only** (and can be hidden per card with `show_chats: false`). The card loads Telegram and WhatsApp chats live. ChatAssistant keeps Signal history [locally](#setting-up-signal). If you turn on the local archive, Home Assistant also stores messages on disk. The archive is off by default.
 
 ---
 
-## The five messenger modules
+<a name="the-five-messenger-modules"></a>
+
+## Messenger modules
 
 | Module | Connection | Extra Add-on? | Highlights |
 | :--- | :--- | :--- | :--- |
@@ -16,6 +18,7 @@ ChatAssistant brings five messenger clients as **dedicated tabs** inside the car
 | 💬 **Signal** | `signal-cli-rest-api` (json-rpc) | Yes (`addon/signal`) | Register a new number or link your phone; local history (max 500/chat) |
 | 🟩 **Matrix** | Any homeserver (`matrix.org` or custom) | No | Password or access token; supports bridges (unencrypted rooms) |
 | 🎮 **Discord** **🧪 Experimental** | Dedicated Discord bot | No | Server text channels & DMs; requires Message Content Intent |
+| 🕹️ **PlayStation** **🧪 Experimental** | Unofficial access via NPSSO | No | Existing direct and group conversations, text and photos |
 
 ---
 
@@ -110,6 +113,21 @@ Discord runs through a **bot of your own** (Discord forbids automating user acco
 
 ---
 
+## Setting up PlayStation
+
+> [!WARNING]
+> Sony may block this unofficial access or restrict your account. We recommend a separate account. The module is off by default and has only been tested with simulated responses.
+
+1. Sign in to your own PlayStation account in a browser. In the same browser, open [Sony’s NPSSO page](https://ca.account.sony.com/api/v1/ssocookie). Copy only the value of `npsso` without quotes. Protect it like a password and never share it.
+2. Open **ChatAssistant → Configure → Messengers → PlayStation**. Enable chat and paste the NPSSO token. Never enter your PlayStation password in ChatAssistant.
+3. Open an existing conversation in the card. Send text or a JPEG or PNG up to 1 MiB. Send captions separately. Reactions, quoted replies, editing, deletion and voice parties are unavailable. Read markers stay local.
+
+ChatAssistant checks the 200 most recent chats every three minutes. The card checks a visible conversation about every 20 seconds. The module waits longer after server errors or rate limits. If delivery is uncertain, check the conversation before sending again.
+
+ChatAssistant exchanges the NPSSO token for a session. Only the account ID and session details go into private storage at `.storage/chatassistant.playstation_session`. If sign-in is refused, polling stops. Open the Home Assistant repair and supply a fresh NPSSO token for the same account. Disabling chat keeps the session. **Forget the saved session and disable chat** removes it locally.
+
+---
+
 ## Chat Features Across All Messengers
 
 * **➕ Attachments:** Tap the plus next to the message field. It offers everything the service supports, such as photos, file, location, contact and poll. On a phone, the camera button opens the camera directly. On narrow screens, **Send later** and **Translate** are in the plus menu too, once you have typed some text.
@@ -184,7 +202,7 @@ The card shows how many messages were deleted or forwarded. If the action failed
 | Telegram | Set and turn off | Photos and videos in direct chats | View, photo, delete | Show, decline |
 | WhatsApp | Phone only | Phone only | View, text, photo, delete | Show, decline |
 | Signal | Set, gateway 0.90 or later | Photos and videos, gateway 0.94 or later | Not supported | Show |
-| Matrix, Discord | Not supported | Not supported | Not supported | Not supported |
+| Matrix, Discord, PlayStation | Not supported | Not supported | Not supported | Not supported |
 
 | Module | Reactions | Edit or delete your own message for everyone | Forward | Group management | Polls |
 | --- | --- | --- | --- | --- | --- |
@@ -193,6 +211,7 @@ The card shows how many messages were deleted or forwarded. If the action failed
 | Signal | Yes | When the gateway supports the action. Up to 24 hours, with at most ten edits. | Copy | Not supported | Not supported |
 | Matrix | In unencrypted rooms | In unencrypted rooms, subject to room permissions | Copy | Unencrypted rooms (name, topic, avatar, invite/kick, moderator level, leave) | Unencrypted rooms (`m.poll`) |
 | Discord | With bot permissions | The bot's own messages | Native within Discord, otherwise a copy | Not supported | Create & display (bots cannot vote) |
+| PlayStation | Not supported | Not supported | Not supported | Not supported | Not supported |
 
 Forwarding as a copy sends a new message to the selected chat, which can be on another service. The destination picker shows which mode it will use. A copy needs access to the text or attachment. Check the recipient before confirming. Imported, deleted or archive-only messages may have fewer available actions.
 

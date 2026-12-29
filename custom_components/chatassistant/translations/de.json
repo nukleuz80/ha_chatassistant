@@ -59,6 +59,7 @@
     "menu_signal": "Signal",
     "menu_whatsapp": "WhatsApp",
     "menu_matrix": "Matrix",
+    "menu_playstation": "PlayStation",
     "menu_discord": "Discord",
     "menu_phone": "Festnetz",
     "menu_phone_guard": "An",
@@ -489,6 +490,13 @@
           "matrix_token": "Zugriffstoken"
         }
       },
+      "reauth_playstation": {
+        "title": "Erneut bei PlayStation anmelden",
+        "description": "Dieser Zugang ist inoffiziell. Sony kann ihn sperren oder dein Konto einschränken. Wir empfehlen ein separates Konto. Füge nur das NPSSO-Token deines eigenen Kontos ein. Gib niemals dein Passwort ein.",
+        "data": {
+          "playstation_npsso": "NPSSO-Token"
+        }
+      },
       "reauth_discord": {
         "title": "Discord neu anmelden",
         "description": "Das gespeicherte Discord-Bot-Token wurde abgelehnt. Gib ein gültiges Bot-Token ein.",
@@ -547,6 +555,10 @@
       "matrix_invalid_login": "Matrix-Benutzername, Passwort oder Token wurde abgelehnt.",
       "matrix_discovery_failed": "Der Matrix-Homeserver ließ sich nicht bestätigen. Prüfe die Serveradresse und die Einstellungen für die automatische Erkennung.",
       "matrix_cannot_connect": "Matrix-Homeserver nicht erreichbar.",
+      "playstation_missing_token": "Gib dein NPSSO-Token ein.",
+      "playstation_invalid_token": "PlayStation hat die Anmeldung abgelehnt. Kopiere ein neues NPSSO-Token.",
+      "playstation_cannot_connect": "PlayStation ist nicht erreichbar. Versuche es später erneut.",
+      "playstation_wrong_account": "Verwende das bisher verknüpfte PlayStation-Konto.",
       "discord_missing_token": "Bitte das Bot-Token eingeben.",
       "discord_invalid_token": "Discord hat das Bot-Token abgelehnt.",
       "discord_cannot_connect": "Discord nicht erreichbar.",
@@ -630,6 +642,7 @@
           "signal": "💬 Signal (neue Nummer oder gekoppeltes Gerät)",
           "matrix": "🟩 Matrix (beliebiger Homeserver, auch Bridges)",
           "discord": "🎮 Discord (eigener Bot)",
+          "playstation": "🕹️ PlayStation",
           "child_messenger": "🧒 Kinder-Messenger",
           "xplora_access": "⌚ Xplora-Freigaben",
           "init": "↩ Zurück"
@@ -1275,6 +1288,19 @@
           }
         }
       },
+      "playstation": {
+        "title": "PlayStation",
+        "description": "Dieser Zugang ist inoffiziell. Sony kann ihn sperren oder dein Konto einschränken. Wir empfehlen ein separates Konto. Füge nur das NPSSO-Token deines eigenen Kontos ein. Gib niemals dein Passwort ein.",
+        "data": {
+          "messenger_playstation_enabled": "PlayStation-Chat aktivieren",
+          "playstation_npsso": "NPSSO-Token",
+          "playstation_forget": "Gespeicherte Anmeldung löschen und Chat deaktivieren",
+          "back": "↩ Zurück"
+        },
+        "data_description": {
+          "playstation_npsso": "Lass das Feld leer, um die gespeicherte Anmeldung zu behalten. Home Assistant speichert sie im privaten Speicher."
+        }
+      },
       "discord": {
         "title": "Discord-Modul",
         "description": "Discord über einen eigenen Bot. Lege im Discord Developer Portal (discord.com/developers) eine Anwendung an, füge einen Bot hinzu, schalte unter Bot → Privileged Gateway Intents den **Message Content Intent** ein, kopiere das Token und lade den Bot auf deinen Server ein (OAuth2 → URL Generator: Scope bot, Rechte Kanäle ansehen, Nachrichten senden, Nachrichtenverlauf lesen, Dateien anhängen).\n\nDer Bot sieht die Textkanäle seiner Server und Direktnachrichten an ihn. Das Token liegt im geschützten Speicher von Home Assistant.\n\nAktueller Bot: {bot}",
@@ -1603,6 +1629,9 @@
       "matrix_cannot_connect": "Der Matrix-Server ist nicht erreichbar.",
       "telegram_logout_failed": "Telegram konnte die Abmeldung nicht bestätigen. Die Sitzung bleibt gespeichert. Versuche es erneut oder beende sie in Telegram unter Einstellungen → Geräte.",
       "matrix_identity_changed": "Melde dich mit Passwort oder Zugangstoken neu an, um das Matrix-Konto oder den Homeserver zu wechseln.",
+      "playstation_missing_token": "Gib dein NPSSO-Token ein.",
+      "playstation_invalid_token": "PlayStation hat die Anmeldung abgelehnt. Kopiere ein neues NPSSO-Token.",
+      "playstation_cannot_connect": "PlayStation ist nicht erreichbar. Versuche es später erneut.",
       "discord_missing_token": "Bitte das Bot-Token eingeben.",
       "discord_invalid_token": "Discord hat das Token abgelehnt (ist es ein Bot-Token?).",
       "discord_cannot_connect": "Discord ist nicht erreichbar.",
@@ -2209,6 +2238,18 @@
     },
     "messenger_poll_vote_not_allowed": {
       "message": "Dieses Messenger-Konto darf bei Umfragen nicht abstimmen."
+    },
+    "playstation_invalid_token": {
+      "message": "PlayStation hat die Anmeldung abgelehnt. Kopiere ein neues NPSSO-Token."
+    },
+    "playstation_unavailable": {
+      "message": "Der PlayStation-Chat ist nicht verfügbar. Versuche es später erneut."
+    },
+    "playstation_denied": {
+      "message": "PlayStation hat diese Aktion abgelehnt. Prüfe die Chatberechtigungen."
+    },
+    "playstation_image": {
+      "message": "Wähle ein JPEG oder PNG bis 1 MiB und sende die Bildunterschrift separat."
     },
     "messenger_send_unconfirmed": {
       "message": "Der Messenger hat das Senden nicht bestätigt. Die Nachricht kann trotzdem angekommen sein: bitte erst im Chat nachsehen, bevor du sie noch einmal sendest."
