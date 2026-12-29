@@ -559,8 +559,8 @@ class CallsOptionsMixin(_OptionsBase):
         chats = {"": labels["none"]}
         chats.update(
             {
-                key: f"@{service.bot.username} · {key.split('/')[1]}"
-                for key, service in door_bots(self.hass).items()
+                key: f"{name} · {key.split('/')[1]}"
+                for key, name in door_bots(self.hass).items()
             }
         )
         chat = saved.get("chat_id", "")

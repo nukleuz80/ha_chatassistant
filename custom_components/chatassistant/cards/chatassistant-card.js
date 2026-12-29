@@ -1750,6 +1750,17 @@ function caExistingStationId() {
   return safeGetStorage('chatassistant_station_id', '');
 }
 
+// Unsaved work may be open anywhere in Home Assistant: never reload by
+// ourselves, offer it in Home Assistant's own notice instead.
+function caOfferReload(message) {
+  document.querySelector('home-assistant')?.dispatchEvent(new CustomEvent('hass-notification', {
+    detail: {
+      message, duration: -1, dismissable: true,
+      action: { text: caT('Neu laden'), action: () => window.location.reload() },
+    },
+  }));
+}
+
 // Home Assistant knows this device by its login under another id, for example
 // because the app uses separate storage at home and away. Take that id over.
 const CA_ADOPTED_KEY = 'chatassistant_adopted';
@@ -1762,18 +1773,21 @@ function caCanAdopt(stationId) {
   }
 }
 
+/** Move everything saved for this device to its known id; true when it worked. */
 function caAdoptStation(oldId, newId) {
   try {
     const { localStorage, sessionStorage } = window;
-    sessionStorage.setItem(CA_ADOPTED_KEY, newId); // reload at most once per tab
+    sessionStorage.setItem(CA_ADOPTED_KEY, newId); // at most once per tab
     for (const key of Object.keys(localStorage).filter(k => k.includes(oldId))) {
       const target = key.replace(oldId, newId);
       if (localStorage.getItem(target) === null) localStorage.setItem(target, localStorage.getItem(key));
       localStorage.removeItem(key);
     }
     localStorage.setItem('chatassistant_station_id', newId);
-    if (caExistingStationId() === newId) window.location.reload();
-  } catch (_err) { /* keep the current id */ }
+    return caExistingStationId() === newId;
+  } catch (_err) {
+    return false; // keep the current id
+  }
 }
 
 function caGlobalReachability(stationId = caExistingStationId()) {
@@ -2442,10 +2456,12 @@ class SignalingClient {
         ...(publicKey ? { public_key: publicKey } : {}),
         version: CA_VERSION,
         protocol: CA_PROTOCOL,
-        ...(!this.pinned && caCanAdopt(this._stationId) ? { adopt: true } : {}),
+        ...(!this.pinned && !this._adopted && caCanAdopt(this._stationId) ? { adopt: true } : {}),
       });
       if (reg.adopt) {
-        caAdoptStation(this._stationId, reg.adopt);
+        this._adopted = true;
+        if (!caAdoptStation(this._stationId, reg.adopt)) return this._connect();
+        this.onAdopt?.(reg.adopt);
         return false;
       }
 
@@ -7720,9 +7736,9 @@ class ChatAssistantRuntime {
     if (user && known && user !== known) {
       // Calls, dialogs and answers on their way still belong to the previous
       // account. Home Assistant reloads the page on logout, so this is rare.
-      if (!this._reloading) {
-        this._reloading = true;
-        window.location.reload();
+      if (!this._reloadOffered) {
+        this._reloadOffered = true;
+        caOfferReload(caT('Es ist jetzt ein anderer Benutzer angemeldet. Lade die Seite neu, um ChatAssistant weiter zu nutzen.'));
       }
       return;
     }
@@ -7785,6 +7801,25 @@ class ChatAssistantRuntime {
     this.tabs = null;
     tabs?.stop();
     void this.engine._startStation();
+  }
+
+  /** Restart the station under the id this device already had, without a page reload. */
+  adoptStation(stationId) {
+    const tabs = this.tabs;
+    this.tabs = null;
+    tabs?.stop();
+    const { state } = this;
+    state._stationId = stationId;
+    state._isDnd = safeGetStorage(`chatassistant_dnd_${stationId}`, 'false') === 'true';
+    state._dndUntil = Number(safeGetStorage(`chatassistant_dnd_until_${stationId}`, '0')) || null;
+    state._chatCrypto = new CaChatE2ee(stationId); // its key is stored per id
+    this.engine._armDndTimer();
+    this._stationYield = Promise.resolve(this.engine._stopStation()).catch(() => {}).finally(() => {
+      this._stationYield = null;
+      this.updateStationTabs();
+      this.broadcastUi('_updateView');
+    });
+    return this._stationYield;
   }
 
   stationTabsUnavailable(tabs, err) {
@@ -16083,6 +16118,7 @@ class ChatAssistantCard extends HTMLElement {
         })
       );
       this._signaling.pinned = Boolean(this._config?.station_id); // set in the card setup
+      this._signaling.onAdopt = (id) => this._rt.adoptStation(id);
       if (this._roomId) this._initRoomClient();
     }
     return this._signaling.init().catch((err) => {
@@ -24866,7 +24902,7 @@ class ChatAssistantCard extends HTMLElement {
         callDevice: caT('Telefon-App auf diesem Gerät'),
         callDeviceHint: (number) => caT('Telefon-App wird geöffnet. Passiert nichts, ist hier keine Telefon-App eingerichtet. Nummer: {0}', number),
         callLine: (line) => caT('ChatAssistant-Telefon · {0}', line),
-        callMissing: caT('Für diese Uhr ist keine Rufnummer verfügbar.'),
+        callMissing: caT('Für diese Uhr ist noch keine Telefonnummer eingetragen. Ein Administrator trägt sie unter Konfigurieren → Messenger → Xplora-Freigaben ein.'),
         callFailed: caT('Die Rufnummer konnte nicht abgerufen werden.'),
         closeCall: caT('Schließen'),
         schoolTab: caT('Schulzeiten'),
@@ -24883,6 +24919,9 @@ class ChatAssistantCard extends HTMLElement {
         remindersEmpty: caT('Für diese Uhr sind keine Erinnerungen hinterlegt.'),
         remindersUnavailable: caT('Erinnerungen sind für diese Uhr nicht verfügbar.'),
         remindersReadFailed: caT('Die Erinnerungen konnten nicht geladen werden.'),
+        scheduleDisabled: caT('Der zugehörige Sensor der Xplora-Integration ist ausgeschaltet.'),
+        scheduleEnable: caT('Sensor einschalten'),
+        scheduleEnabling: caT('Der Sensor wird eingeschaltet. Aktualisiere in etwa einer Minute.'),
         scheduleEdit: caT('Bearbeiten'),
         scheduleDelete: caT('Löschen'),
         scheduleDeleteConfirm: caT('Diesen Eintrag wirklich löschen?'),
@@ -37746,7 +37785,11 @@ function caEnTexts() {
     'Telefon-App auf diesem Gerät': 'Phone app on this device',
     'Telefon-App wird geöffnet. Passiert nichts, ist hier keine Telefon-App eingerichtet. Nummer: {0}': 'Opening the phone app. If nothing happens, no phone app is set up here. Number: {0}',
     'ChatAssistant-Telefon · {0}': 'ChatAssistant Phone · {0}',
-    'Für diese Uhr ist keine Rufnummer verfügbar.': 'No phone number is available for this watch.',
+    'Für diese Uhr ist noch keine Telefonnummer eingetragen. Ein Administrator trägt sie unter Konfigurieren → Messenger → Xplora-Freigaben ein.': 'No phone number has been entered for this watch yet. An administrator can add it under Configure → Messengers → Xplora sharing.',
+    'Der zugehörige Sensor der Xplora-Integration ist ausgeschaltet.': 'The matching sensor of the Xplora integration is switched off.',
+    'Sensor einschalten': 'Switch on the sensor',
+    'Der Sensor wird eingeschaltet. Aktualisiere in etwa einer Minute.': 'The sensor is being switched on. Refresh in about a minute.',
+    'Es ist jetzt ein anderer Benutzer angemeldet. Lade die Seite neu, um ChatAssistant weiter zu nutzen.': 'A different user is signed in now. Reload the page to keep using ChatAssistant.',
     'Die Rufnummer konnte nicht abgerufen werden.': 'Could not retrieve the phone number.',
     'Neuer Kurztext': 'New quick message',
     'Kurztext speichern': 'Save quick message',

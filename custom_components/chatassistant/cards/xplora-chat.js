@@ -152,6 +152,31 @@ export class XploraChatController {
     return this.callWS({ type: `chatassistant/xplora/${action}`, ...fields });
   }
 
+  // One day's track: the overview comes from ChatAssistant, the points from
+  // the websocket command that the Xplora integration offers for cards.
+  async movement(fields) {
+    const { history, ...data } = await this.command('movement', fields);
+    data.points ||= [];
+    if (!history) return data;
+    let rows = [];
+    try {
+      ({ points: rows } = await this.callWS({
+        type: 'xplora_watch/location_history', ...history, day: data.day,
+      }));
+    } catch (error) {
+      // Missing in old versions or not loaded: the last position still helps.
+      if (!['unknown_command', 'not_found'].includes(error?.code)) throw new Error('history');
+    }
+    const within = (value, limit) => Number.isFinite(value) && Math.abs(value) <= limit;
+    for (const { lat, lng, tm } of rows || []) {
+      if (!within(lat, 90) || !within(lng, 180) || !(tm > 0 && tm < 4102444800000)) continue;
+      data.points.push({ lat, lng, tm: tm < 1e12 ? tm * 1000 : tm });
+    }
+    const last = data.points.at(-1);
+    if (data.day === data.today && last && (!data.fix || last.tm > (data.fix.tm || 0))) data.fix = last;
+    return data;
+  }
+
   async open(preferred = this.awaitingSensor || this.selected) {
     if (this.loading) {
       if (preferred) this.pendingWatch = preferred;
@@ -2093,7 +2118,8 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         if (change?.edit) state.focus = `edit:${change.silent_id ?? change.alarm_id}`;
       } catch (error) {
         const prefix = tab === 'school' ? 'school' : 'reminders';
-        state.error = change
+        state.disabled = error?.code === 'xplora_schedules_disabled';
+        state.error = state.disabled ? this.texts.scheduleDisabled : change
           ? this.texts[change.create ? 'scheduleCreateFailed' : 'schoolWriteFailed']
           : this.texts[prefix + (error?.code === 'not_found' ? 'Unavailable' : 'ReadFailed')];
         if (!change) state.data = null;
@@ -2104,6 +2130,25 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           this.render();
         }
       }
+    }
+
+    async enableSchedules() {
+      const state = this.scheduleView;
+      if (!state || state.loading) return;
+      const entity_id = this.controller.selected;
+      state.loading = true;
+      this.renderSchedules();
+      try {
+        await this.controller.command('enable', {
+          entity_id, schedules: state.tab === 'school' ? 'silents' : 'alarms',
+        });
+        state.disabled = false;
+        state.error = this.texts.scheduleEnabling;
+      } catch {
+        state.error = this.texts.activationFailed;
+      }
+      state.loading = false;
+      if (this.scheduleView === state && this.controller.selected === entity_id) this.renderSchedules();
     }
 
     renderSchedules(focusEditor = false) {
@@ -2228,6 +2273,15 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           rows.splice(1, 0, container);
         }
       }
+      if (this.scheduleView.disabled && this.getHass?.()?.user?.is_admin) {
+        const enable = document.createElement('button');
+        enable.type = 'button';
+        enable.className = 'schedule-add';
+        enable.textContent = t.scheduleEnable;
+        enable.disabled = loading;
+        enable.addEventListener('click', () => void this.enableSchedules());
+        rows.push(enable);
+      }
       list.replaceChildren(...rows);
       if (focusEditor) list.querySelector('.schedule-editor input')?.focus();
       else if (!loading && focus) {
@@ -2343,7 +2397,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.mapSummary.textContent = '';
       this.render();
       try {
-        const data = await this.controller.command('movement', {
+        const data = await this.controller.movement({
           entity_id: selected, ...(day ? { day } : {}),
         });
         if (stale()) return;

@@ -666,10 +666,9 @@ async def validate_door_settings(
         settings["account"] = previous["account"]
         return None
     if bot := settings.get("bot"):
-        service = door_bots(hass).get(f"{bot}/{chat_id}")
-        if not service:
+        if f"{bot}/{chat_id}" not in door_bots(hass):
             return "invalid_chat"
-        settings["account"] = service.bot.id
+        settings["account"] = 0  # the config entry identifies the bot
     elif chat_id:
         module = door_telegram(hass)
         account = getattr(module, "_user_id", None)
@@ -723,9 +722,7 @@ async def ws_door_settings(
         {
             **public,
             "available": bool(doors.pipeline),
-            "bots": {
-                key: service.bot.username for key, service in door_bots(hass).items()
-            },
+            "bots": door_bots(hass),
         },
     )
 

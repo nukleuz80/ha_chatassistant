@@ -273,9 +273,9 @@ The assistant introduces itself, listens in six-second intervals and selects a m
 
 **Two-way audio.** During an AI conversation, tap **Answer** on a second registered admin station targeted by the doorbell. The assistant and transcription stop immediately. Allow microphone access. You hear the visitor first. Switch between **Speak** and **Listen**. Closing either station or losing the connection ends the conversation. Answering without a second station or before the assistant starts leaves only the camera view.
 
-**Snapshot and transcript.** With the snapshot enabled, after the announcement and first spoken response the assistant requests a JPEG from the doorbell camera. It skips the photo on a stop request, if no image is available or if there is no summary destination. Without a Telegram chat, the transcript appears, if enabled, in an HA notification visible to all users with notification access. It expires after 24 hours or on reload or restart, whichever comes first. ChatAssistant does not save audio.
+**Snapshot and transcript.** With the snapshot enabled, after the announcement and first spoken response the assistant requests a JPEG from the doorbell camera. It skips the photo on a stop request, if no image is available or if there is no summary destination. Without a Telegram chat, the transcript appears, if enabled, in an HA notification visible to all users with notification access. It expires after 24 hours or on reload or restart, whichever comes first. To send a photo via a Telegram bot, ChatAssistant temporarily saves it in an allowed media folder and deletes it after the send attempt. Without a suitable folder, the bot sends text only. ChatAssistant does not save audio.
 
-**Optional Telegram access.** Under **Telegram destination chat**, choose an allowed Home Assistant Telegram bot chat using polling or webhooks (shown with @botname), or load chats from the connected Telegram user account. User accounts require local messenger archiving to be off. Check the selected chat and choose **Telegram destination chat** under **Notification** for each relevant visit type. With **Off**, nothing is sent for that visit type.
+**Optional Telegram access.** Under **Telegram destination chat**, choose an allowed Home Assistant Telegram bot chat using polling or webhooks (listed by integration entry name and chat ID), or load chats from the connected Telegram user account. User accounts require local messenger archiving to be off. Check the selected chat and choose **Telegram destination chat** under **Notification** for each relevant visit type. With **Off**, nothing is sent for that visit type.
 
 Everyone in the chat sees one continuously updated message with the transcript, quick replies and optional photo. The direct contact can reply. For groups, enter a comma-separated list of approved residents’ numeric Telegram user IDs. Only these users can speak at the door. A bot shows buttons for the current visit type, a user account shows a numbered list. Use **Reply** on that exact message to send a number such as **1** or a short sentence. Correcting the visit type updates the available replies. Telegram has its own retention. Local deletion does not remove Telegram copies.
 
@@ -551,11 +551,12 @@ Sharing requires a configured Xplora integration with an enabled message sensor 
 | --- | --- | --- |
 | **Watch and Xplora account** (`watch`) | No preselection | Selects the watch chat under the correct Xplora account. |
 
-### Users for the selected watch (`xplora_users`)
+### Users and phone number for the selected watch (`xplora_users`)
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
 | **Home Assistant users** (`users`) | No additional access granted | Shares the selected watch chat with chosen active, non-system users without administrator rights. Saving an empty selection removes additional access to that watch. |
+| **Phone number of the watch** (`phone`) | Empty | This number appears when you tap **Call** in the watch chat. Leave it empty if you do not call the watch. |
 
 ## 19. ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`)
 

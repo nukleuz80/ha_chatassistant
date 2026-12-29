@@ -150,8 +150,7 @@ async def test_classic_migration(
     assert hass_storage["chatassistant.door"]["data"] == old
     hass.config_entries.options.async_abort(form["flow_id"])
     # A new group requires a fresh sender list even if both use the same bot.
-    bot = SimpleNamespace(bot=SimpleNamespace(username="demo", id=42))
-    available = {"demo/-77": bot}
+    available = {"demo/-77": "Demo bot"}
     with (
         patch(
             "custom_components.chatassistant.config_flow_steps.calls.door_bots",

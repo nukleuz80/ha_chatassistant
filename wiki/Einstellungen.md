@@ -273,9 +273,9 @@ Der Assistent nennt sich zuerst, hört dann jeweils sechs Sekunden lang zu und w
 
 **Gegensprechen.** Tippe während der KI-Unterhaltung an einer zweiten angemeldeten Admin-Station im Zielkreis auf **Annehmen**. KI und Mitschrift enden sofort. Erlaube das Mikrofon. Zuerst hörst du den Besucher. Mit **Sprechen** und **Zuhören** wechselst du die Richtung. Schließen oder Verbindungsverlust an einer der beiden Stationen beendet das Gespräch. Ohne zweite Station oder vor KI-Start bleibt bei Annahme nur das Kamerabild.
 
-**Foto und Mitschrift.** Mit Kamerafoto ruft der Assistent nach dem Hinweis und der ersten gesprochenen Antwort ein JPEG der Klingelkamera ab. Bei Stopp, fehlendem Bild oder ohne Ziel für die Zusammenfassung entfällt das Foto. Ohne Telegram-Chat erscheint die Mitschrift, falls eingeschaltet, als HA-Benachrichtigung für alle Nutzer mit Benachrichtigungszugriff. Sie verschwindet nach spätestens 24 Stunden, beim Neuladen oder Neustart. ChatAssistant speichert keinen Ton.
+**Foto und Mitschrift.** Mit Kamerafoto ruft der Assistent nach dem Hinweis und der ersten gesprochenen Antwort ein JPEG der Klingelkamera ab. Bei Stopp, fehlendem Bild oder ohne Ziel für die Zusammenfassung entfällt das Foto. Ohne Telegram-Chat erscheint die Mitschrift, falls eingeschaltet, als HA-Benachrichtigung für alle Nutzer mit Benachrichtigungszugriff. Sie verschwindet nach spätestens 24 Stunden, beim Neuladen oder Neustart. Für den Versand per Telegram-Bot legt ChatAssistant das Bild vorübergehend in einem zugelassenen Medienordner ab und löscht es nach dem Sendeversuch. Ohne geeigneten Ordner sendet der Bot nur Text. ChatAssistant speichert keinen Ton.
 
-**Telegram optional freigeben.** Wähle unter **Telegram-Zielchat** einen in Home Assistant zugelassenen Chat eines Telegram-Bots mit Polling oder Webhook (angezeigt mit @Botname) oder lade die Chats des verbundenen Telegram-Benutzerkontos. Dafür muss das lokale Messenger-Archiv aus sein. Prüfe den gewählten Chat und wähle für jede gewünschte Besuchsart unter **Benachrichtigung** den Eintrag **Telegram-Zielchat**. Bei **Aus** wird für diese Besuchsart nichts verschickt.
+**Telegram optional freigeben.** Wähle unter **Telegram-Zielchat** einen in Home Assistant zugelassenen Chat eines Telegram-Bots mit Polling oder Webhook (angezeigt mit dem Namen des Integrationseintrags und der Chat-ID) oder lade die Chats des verbundenen Telegram-Benutzerkontos. Dafür muss das lokale Messenger-Archiv aus sein. Prüfe den gewählten Chat und wähle für jede gewünschte Besuchsart unter **Benachrichtigung** den Eintrag **Telegram-Zielchat**. Bei **Aus** wird für diese Besuchsart nichts verschickt.
 
 Alle Chatmitglieder sehen die laufend aktualisierte Nachricht mit Mitschrift, Kurztexten und gegebenenfalls Foto. Im Einzelchat darf der Kontakt antworten. Trage für Gruppen die numerischen Telegram-Nutzer-IDs der freigegebenen Bewohner kommagetrennt ein. Nur diese Personen dürfen an der Tür sprechen. Ein Bot zeigt die Kurztexte der aktuellen Besuchsart als Schaltflächen, ein Benutzerkonto als nummerierte Liste. Nutze **Antworten** auf genau diese Nachricht für eine Nummer wie **1** oder einen kurzen Satz. Nach einer Korrektur gelten die neuen Kurztexte. Telegram verwaltet seine eigene Aufbewahrung. Die lokale Löschung entfernt keine Telegram-Kopien.
 
@@ -551,11 +551,12 @@ Die Freigabe setzt eine in Home Assistant eingerichtete Xplora-Integration mit a
 | --- | --- | --- |
 | **Uhr und Xplora-Konto** (`watch`) | Keine Vorauswahl | Wählt den Chat einer Uhr unter dem richtigen Xplora-Konto. |
 
-### Benutzer für die ausgewählte Uhr (`xplora_users`)
+### Benutzer und Telefonnummer für die ausgewählte Uhr (`xplora_users`)
 
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
 | **Home-Assistant-Benutzer** (`users`) | Keine zusätzliche Freigabe | Gibt den Chat der gewählten Uhr für ausgewählte aktive, nicht systemgenerierte Benutzer ohne Administratorrechte frei. Eine leere Auswahl hebt zusätzliche Freigaben für diese Uhr auf. |
+| **Telefonnummer der Uhr** (`phone`) | Leer | Unter **Anrufen** im Uhrenchat erscheint diese Nummer. Lass das Feld leer, wenn du die Uhr nicht anrufen möchtest. |
 
 ## 19. ☎️ Festnetz (FRITZ!Box über die App Telefon) (`phone`)
 
