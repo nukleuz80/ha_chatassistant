@@ -10,6 +10,7 @@ import asyncio
 from collections import OrderedDict
 from datetime import UTC, datetime
 from hashlib import sha256
+import logging
 import re
 from time import monotonic, time
 from typing import TYPE_CHECKING, TypedDict
@@ -40,6 +41,8 @@ from .base import (
 
 if TYPE_CHECKING:
     from . import MessengerHub
+
+_LOGGER = logging.getLogger(__name__)
 
 KEY = "playstation"
 _AUTH = "https://ca.account.sony.com/api/authz/v3/oauth"
@@ -140,6 +143,8 @@ class _Client:
         self.retry_at = 0.0
         self.failures = 0
         self.refused = False
+        # Shown in the card. Only a status code or error class, never a body.
+        self.problem = ""
 
     def _backoff(self, retry: str = "") -> None:
         self.failures = min(self.failures + 1, 6)
@@ -176,6 +181,7 @@ class _Client:
                 json=message,
             ) as response:
                 status = response.status
+                self.problem = f"HTTP {status}"
                 if status == 429 or status >= 500 or status == 408:
                     self._backoff(response.headers.get("Retry-After", ""))
                     if message is not None and status != 429:
@@ -212,7 +218,8 @@ class _Client:
                 raw: object = await response.json(content_type=None)
                 if isinstance(raw, dict):
                     return raw
-        except (aiohttp.ClientError, OSError, ValueError, TimeoutError):
+        except (aiohttp.ClientError, OSError, ValueError, TimeoutError) as err:
+            self.problem = type(err).__name__
             # Leave the exception handler before raising. Even __context__ must
             # never contain request headers, redirect codes or response bodies.
             self._backoff()
@@ -297,7 +304,11 @@ class _Client:
                         raise PlayStationError()
                     await _store(self.hass).async_save(fresh)
                     self.session = session = fresh
-            headers = {"Authorization": f"Bearer {session['access']}"}
+            headers = {
+                "Authorization": f"Bearer {session['access']}",
+                # The chat gateway answers HTTP 400 without a language.
+                "Accept-Language": "en-US",
+            }
             if upload is not None:
                 headers["Content-Type"] = _image_type(upload)
             result = await self._request(
@@ -408,7 +419,10 @@ class PlayStationModule(MessengerModule):
             except PlayStationError:
                 if self._client.refused:
                     return
-                self._status(STATUS_ERROR)
+                problem = self._client.problem
+                if (self.status, self.error) != (STATUS_ERROR, problem):
+                    _LOGGER.warning("PlayStation chat list failed: %s", problem)
+                self._status(STATUS_ERROR, problem)
             delay = _IDLE * 2 ** min(self._client.failures, 3)
             await asyncio.sleep(max(delay, self._client.retry_at - monotonic()))
 

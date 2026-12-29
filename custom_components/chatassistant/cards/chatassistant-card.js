@@ -33830,7 +33830,7 @@ class ChatAssistantMessenger extends HTMLElement {
           : `<br>${caT('Ein Administrator kann einen neuen QR-Code anzeigen.')}`;
         lines.push(`<div class="pair"><strong>${caT('{0}: Der QR-Code ist abgelaufen.', name)}</strong>${action}</div>`);
       }
-      else if (m.status === 'error') lines.push(caT('{0}: Verbindung fehlgeschlagen ({1}).', name, caEscape(m.error || '')));
+      else if (m.status === 'error') lines.push(caT('{0}: Verbindung fehlgeschlagen ({1}).', name, caEscape(m.error || caT('Unbekannter Fehler'))));
     }
     for (const [key, err] of Object.entries(this._errors || {})) {
       if (key === 'all') {
@@ -39361,6 +39361,7 @@ function caEnTexts() {
     '{0}: Zum Koppeln verlangt WhatsApp zusätzlich einen Passkey. Bitte die Kopplung im WAHA-Dashboard abschließen.': '{0}: WhatsApp also asks for a passkey to link. Please finish linking in the WAHA dashboard.',
     '{0}: Bitte im WAHA-Dashboard prüfen, ob der Code mit dem am Handy übereinstimmt, und die Kopplung dort bestätigen.': '{0}: Please check in the WAHA dashboard that the code matches the one on your phone, and confirm linking there.',
     '{0}: Verbindung fehlgeschlagen ({1}).': '{0}: connection failed ({1}).',
+    'Unbekannter Fehler': 'Unknown error',
     '{0}: Der QR-Code ist abgelaufen.': '{0}: the QR code has expired.',
     'Neuen QR-Code anzeigen': 'Show a new QR code',
     'Ein Administrator kann einen neuen QR-Code anzeigen.': 'An administrator can show a new QR code.',
