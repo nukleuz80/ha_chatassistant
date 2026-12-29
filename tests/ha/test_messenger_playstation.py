@@ -378,6 +378,31 @@ async def test_startup_errors(hass: HomeAssistant, http: MagicMock) -> None:
     await module.async_stop()
 
 
+@pytest.mark.parametrize(
+    ("reply", "problem"),
+    [(response({}, 400), "HTTP 400"), (TimeoutError("private"), "TimeoutError")],
+)
+async def test_chat_list_failure_reason(
+    hass: HomeAssistant,
+    http: MagicMock,
+    caplog: pytest.LogCaptureFixture,
+    reply: MagicMock | TimeoutError,
+    problem: str,
+) -> None:
+    """The card and the log name the reason, without any gateway data."""
+    module = ps.PlayStationModule(hass, MagicMock(), session())
+    http.request.side_effect = [reply]
+    await module.async_start()
+    await hass.async_block_till_done()
+    assert module.as_dict()["error"] == problem
+    assert f"PlayStation chat list failed: {problem}" in caplog.text
+    assert "private" not in caplog.text
+    # PSN rejects chat requests that do not name a language.
+    headers = http.request.call_args.kwargs["headers"]
+    assert headers["Accept-Language"] == "en-US"
+    await module.async_stop()
+
+
 async def test_open_poll_during_send_and_expiry(
     hass: HomeAssistant, http: MagicMock
 ) -> None:
