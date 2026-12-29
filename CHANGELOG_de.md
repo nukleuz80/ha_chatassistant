@@ -5,6 +5,16 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.30] - 2026-12-29
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **PlayStation-Chat:** Die Chatliste lädt jetzt. Vorher klappte die Anmeldung, danach kam „Verbindung fehlgeschlagen“. Du musst dich nicht neu anmelden.
+- **Messenger-Fehler:** Schlägt die Verbindung zu PlayStation fehl, steht der Grund in der Karte und im Protokoll.
+
+---
+
 ## [1.1.0-rc.29] - 2026-12-29
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

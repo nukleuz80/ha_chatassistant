@@ -5,6 +5,16 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.30] - 2026-12-29
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🐛 Fixed
+- **PlayStation chat:** The chat list now loads. Before, signing in worked but was followed by "connection failed". You do not need to sign in again.
+- **Messenger errors:** If the connection to PlayStation fails, the card and the log show the reason.
+
+---
+
 ## [1.1.0-rc.29] - 2026-12-29
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
