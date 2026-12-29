@@ -144,7 +144,11 @@ from .push import phone_targets
 from .tablet_wake import browser_mod_loaded
 from .telephony import async_test_app
 from .translation import normalize_language
-from .websocket_xplora import async_xplora_message_entries, async_xplora_thread_name
+from .websocket_xplora import (
+    async_xplora_message_entries,
+    async_xplora_thread_name,
+    clean_watch_number,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -202,6 +206,7 @@ __all__ = [
     "async_test_signal",
     "async_xplora_message_entries",
     "async_xplora_thread_name",
+    "clean_watch_number",
     "discovery_candidates",
 ]
 

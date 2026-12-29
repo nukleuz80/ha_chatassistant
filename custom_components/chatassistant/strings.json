@@ -727,18 +727,22 @@
       },
       "xplora_access": {
         "title": "Xplora sharing",
-        "description": "Choose the Xplora watch and account whose chat you want to share.",
+        "description": "Choose the Xplora watch and account you want to share or call.",
         "data": {
           "watch": "Watch and Xplora account",
           "back": "↩ Back"
         }
       },
       "xplora_users": {
-        "title": "Users for {watch}",
+        "title": "Users and phone number for {watch}",
         "description": "Selected users can see this watch chat. Its Xplora message sensor must be enabled. Home Assistant entity permissions still apply.",
         "data": {
           "users": "Home Assistant users",
+          "phone": "Phone number of the watch",
           "back": "↩ Back"
+        },
+        "data_description": {
+          "phone": "Shown when you tap Call in the watch chat. Leave empty if you do not call the watch."
         }
       },
       "cameras": {
@@ -1635,7 +1639,8 @@
       "door_flow_keyword": "Check the keywords (1 to 24 per rule, up to 60 characters each).",
       "door_flow_rules": "Check the rules (up to 20, at least one for choices).",
       "door_flow_seconds": "Choose a wait time between 1 and 30 seconds.",
-      "dialog_face_names_invalid": "Enter up to 30 lines “name = form of address” with at most 60 characters each, without links or brackets."
+      "dialog_face_names_invalid": "Enter up to 30 lines “name = form of address” with at most 60 characters each, without links or brackets.",
+      "xplora_phone_invalid": "Enter a valid phone number, for example +49 30 1234567."
     },
     "abort": {
       "xplora_no_watches": "Home Assistant has not registered a Xplora watch with a message sensor.",

@@ -7,8 +7,11 @@ CONF_CHILD_MESSENGER = "child_messenger"
 # window first so a daily block does not also trigger short-term alerts.
 CHILD_SEND_LIMITS = (("limit_24h", 86400, 200), ("limit_10min", 600, 20))
 CONF_XPLORA_ACCESS = "xplora_access"
+CONF_XPLORA_PHONES = "xplora_phones"
 # {user id: allowed areas}; a user without an entry is not restricted
 CONF_USER_AREAS = "user_areas"
+# Answer buttons of the door assistant, skipped by the Telegram chat bridge
+DOOR_BUTTON = "ca-door/"
 # The integration serves its own card from cards/ under this path
 CARD_URL_BASE = "/chatassistant_card"
 
