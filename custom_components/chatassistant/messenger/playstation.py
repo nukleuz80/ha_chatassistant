@@ -56,7 +56,8 @@ _CLIENT_ID = "09515159-7237-4370-9b40-3806e67c0891"
 _BASIC = (
     "Basic MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MwODkxOnVjUGprYTV0bnRCMktxc1A="
 )
-_SEGMENT = re.compile(r"[A-Za-z0-9_-]{1,255}")
+# Direct chats look like "~<hex>.<hex>". Single dots are fine, ".." never is.
+_SEGMENT = re.compile(r"(?=.{1,255}\Z)[A-Za-z0-9_~-]+(?:\.[A-Za-z0-9_~-]+)*")
 _UID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_:#-]{0,199}")
 _MAX_IMAGE = 1024 * 1024
 _IDLE = 180
@@ -381,6 +382,7 @@ class PlayStationModule(MessengerModule):
         self._sent: OrderedDict[tuple[str, object], None] = OrderedDict()
         self._next_active: dict[str, float] = {}
         self._polling = asyncio.Lock()
+        self._skipped = 0
 
     def _status(self, status: str, error: str | None = None) -> None:
         if self.status != STATUS_STOPPED and (self.status, self.error) != (
@@ -551,9 +553,11 @@ class PlayStationModule(MessengerModule):
         )
         groups = _rows(result.get("groups"))
         chats: dict[str, Row] = {}
+        skipped = 0
         for group in groups:
             cid = _text(group.get("groupId"))
             if not _SEGMENT.fullmatch(cid):
+                skipped += 1
                 continue
             chat = self._group(cid, group)
             old = self._chats.get(cid)
@@ -576,6 +580,10 @@ class PlayStationModule(MessengerModule):
             ):
                 chat = old
             chats[cid] = chat
+        if skipped != self._skipped:
+            self._skipped = skipped
+            if skipped:
+                _LOGGER.warning("PlayStation chats with an unknown ID: %s", skipped)
         for cid in self._chats.keys() - chats.keys():
             self._seen.pop(cid, None)
             self._next_active.pop(cid, None)

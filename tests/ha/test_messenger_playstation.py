@@ -378,6 +378,29 @@ async def test_startup_errors(hass: HomeAssistant, http: MagicMock) -> None:
     await module.async_stop()
 
 
+async def test_direct_chat_id(
+    hass: HomeAssistant, http: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    """PSN names direct chats with a tilde and a dot. Unusable IDs are reported."""
+    direct = "~0123456789ABCDEF.FEDCBA9876543210"
+    module = ps.PlayStationModule(hass, MagicMock(), session())
+    module.status = ps.STATUS_STARTING
+    bad = [group(1, cid) for cid in ("..", "a..b", "a/b", ".a", "a.", "a" * 256)]
+    http.request.side_effect = [
+        response({"groups": [group(1, direct), *bad]}),
+        response({"messages": [message(1)]}),
+        response({"messageUid": "1#2", "createdTimestamp": "1700000000002"}),
+    ]
+    await module._refresh()
+    assert [chat["id"] for chat in await module.async_list_chats(80)] == [direct]
+    assert "PlayStation chats with an unknown ID: 6" in caplog.text
+    assert len(await module.async_get_messages(direct, 40, None)) == 1
+    assert (await module.async_send_text(direct, "hi"))["out"]
+    assert http.request.call_args.args[1].endswith(
+        f"/groups/{direct}/threads/{direct}/messages"
+    )
+
+
 @pytest.mark.parametrize(
     ("reply", "problem"),
     [(response({}, 400), "HTTP 400"), (TimeoutError("private"), "TimeoutError")],
