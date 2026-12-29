@@ -803,3 +803,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P4 – Idea** | Receive and answer messages of one messenger in your favourite messenger (12/29); WhatsApp does not notify about own messages, needs a second number | – | Integration | 💡 Idea |
 | **P1 – Architecture** | Only public interfaces of Xplora and the Telegram bot, no automatic reload (12/29, #762, #765) | – | Card + integration | ✅ Done `v1.1.0-rc.28` |
 | **P1 – Bug** | PlayStation chat: the chat list did not load because the language was missing; failure reason in card and log (12/29, #767). History, sending and pictures with a real account still open | – | Integration + card | ✅ Done `v1.1.0-rc.30` |
+| **P1 – Bug** | PlayStation chat: direct chats were missing because their ID contains `~` and a dot (12/29, #768). List and history checked with a real account, sending and pictures still open | – | Integration | ✅ Done `v1.1.0-rc.31` |

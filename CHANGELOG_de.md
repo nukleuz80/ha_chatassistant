@@ -5,6 +5,15 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.31] - 2026-12-29
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **PlayStation-Chat:** Einzelchats mit Freunden erscheinen jetzt. Vorher blieb die Liste leer, obwohl die Verbindung stand.
+
+---
+
 ## [1.1.0-rc.30] - 2026-12-29
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

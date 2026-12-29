@@ -5,6 +5,15 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.31] - 2026-12-29
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🐛 Fixed
+- **PlayStation chat:** Direct chats with friends now appear. Before, the list stayed empty although the connection was up.
+
+---
+
 ## [1.1.0-rc.30] - 2026-12-29
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
