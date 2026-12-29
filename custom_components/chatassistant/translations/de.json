@@ -503,18 +503,22 @@
       },
       "xplora_access": {
         "title": "Xplora-Freigaben",
-        "description": "Wähle die Xplora-Uhr und das Konto, deren Chat du freigeben möchtest.",
+        "description": "Wähle die Xplora-Uhr und das Konto, die du freigeben oder anrufen möchtest.",
         "data": {
           "watch": "Uhr und Xplora-Konto",
           "back": "↩ Zurück"
         }
       },
       "xplora_users": {
-        "title": "Benutzer für {watch}",
+        "title": "Benutzer und Telefonnummer für {watch}",
         "description": "Ausgewählte Benutzer sehen den Chat dieser Uhr. Der Xplora-Nachrichtensensor muss aktiv sein. Die Entitätsrechte von Home Assistant gelten weiterhin.",
         "data": {
           "users": "Home-Assistant-Benutzer",
+          "phone": "Telefonnummer der Uhr",
           "back": "↩ Zurück"
+        },
+        "data_description": {
+          "phone": "Wird beim Antippen von „Anrufen“ im Uhren-Chat verwendet. Leer lassen, wenn du die Uhr nicht anrufst."
         }
       },
       "cameras": {
@@ -1354,7 +1358,8 @@
       "door_flow_step": "Prüfe die Felder und die ID dieses Schritts.",
       "door_flow_keyword": "Prüfe die Stichwörter (1 bis 24 pro Regel, je bis zu 60 Zeichen).",
       "door_flow_rules": "Prüfe die Regeln (maximal 20, bei Auswahl mindestens eine).",
-      "door_flow_seconds": "Wähle eine Wartezeit zwischen 1 und 30 Sekunden."
+      "door_flow_seconds": "Wähle eine Wartezeit zwischen 1 und 30 Sekunden.",
+      "xplora_phone_invalid": "Gib eine gültige Telefonnummer ein, zum Beispiel +49 30 1234567."
     },
     "abort": {
       "xplora_no_watches": "Home Assistant hat noch keine Xplora-Uhr mit Nachrichtensensor registriert.",

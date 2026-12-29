@@ -14,7 +14,6 @@ from time import monotonic
 from typing import TYPE_CHECKING, Any, TypedDict, cast
 from urllib.parse import urlencode
 from uuid import uuid4
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from aiohttp import web
 
@@ -81,6 +80,7 @@ from .const import (
     CONF_ANNOUNCE_QUIET_TO,
     CONF_ANONYMIZE_NOTIFICATIONS,
     CONF_XPLORA_ACCESS,
+    CONF_XPLORA_PHONES,
     DOMAIN,
 )
 from .dashboard_setup import async_card_path
@@ -1030,57 +1030,27 @@ async def ws_movement(
         history is not None
         and user.permissions.check_entity(history.entity_id, POLICY_READ)
     )
-    account = hass.config_entries.async_get_entry(cast(str, entry.config_entry_id))
-    coordinator = hass.data.get(_XPLORA, {}).get(entry.config_entry_id)
-    fetch_day = getattr(coordinator, "async_fetch_history_day", None)
-    if account is None:
-        connection.send_error(msg["id"], "not_found", "xplora_movement_unavailable")
-        return
-
-    try:
-        tz = ZoneInfo(account.data.get("timezone") or hass.config.time_zone)
-    except (ValueError, ZoneInfoNotFoundError):
-        tz = ZoneInfo(hass.config.time_zone)
-    today = datetime.now(tz).date()
-    watch_id = state.attributes["wuid"]
+    # The attributes of the history sensor name the watch's zone and stored days.
+    recorded = hass.states.get(history.entity_id) if history_usable and history else None
+    attributes = recorded.attributes if recorded else {}
+    zone = attributes.get("timezone")
+    tz = await dt_util.async_get_time_zone(zone) if isinstance(zone, str) else None
+    if tz is None:
+        zone = hass.config.time_zone
+    today = datetime.now(tz or dt_util.get_default_time_zone()).date()
     today_key = today.isoformat()
     day = msg.get("day", today_key)
-    points: list[dict[str, float]] = []
     days: set[str] = {today_key}
-    if history_usable and history is not None and fetch_day is not None:
-        days = {
-            *(coordinator.cached_history_days(watch_id)),
-            *((today - timedelta(days=offset)).isoformat() for offset in range(3)),
-        }
-        if day not in days or day > today_key:
-            connection.send_error(msg["id"], "not_found", "xplora_movement_day_unavailable")
-            return
-
-        # Xplora is optional. Its provider errors apply only once its coordinator is loaded.
-        if not TYPE_CHECKING:
-            from custom_components.xplora_watch.pyxplora_api.exception_classes import (
-                AuthError,
-                ConnectionError as XploraConnectionError,
-                RateLimitError,
-            )
-
-        try:
-            rows = await fetch_day(watch_id, day)
-        except (AuthError, RateLimitError, XploraConnectionError, TimeoutError, ValueError):
-            connection.send_error(msg["id"], "xplora_movement_failed", "xplora_movement_failed")
-            return
-        if (
-            not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_READ)
-            or registry.async_get(tracker.entity_id) != tracker
-            or registry.async_get(history.entity_id) != history
-            or not all(user.permissions.check_entity(peer.entity_id, POLICY_READ) for peer in (tracker, history))
-        ):
-            connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
-            return
-        for row in rows:
-            point = _map_point(row.get("lat"), row.get("lng"), row.get("tm"))
-            if point and "tm" in point:
-                points.append(point)
+    if history_usable:
+        stored = attributes.get("history_days")
+        days.update(
+            key for key in (stored if isinstance(stored, list) else [])
+            if isinstance(key, str)
+        )
+        days.update((today - timedelta(days=offset)).isoformat() for offset in range(3))
+    if day not in days or day > today_key:
+        connection.send_error(msg["id"], "not_found", "xplora_movement_day_unavailable")
+        return
     fix = None
     address = None
     poi = None
@@ -1097,8 +1067,6 @@ async def ws_movement(
                 address = attrs["address"]
             if isinstance(attrs.get("poi"), str) and attrs["poi"]:
                 poi = attrs["poi"]
-        if points and (fix is None or points[-1]["tm"] > fix.get("tm", 0)):
-            fix = points[-1]
     distance_m = None
     dist_peer = _watch_peer(registry, entry, "sensor", "distance")
     if dist_peer and not dist_peer.disabled and user.permissions.check_entity(dist_peer.entity_id, POLICY_READ):
@@ -1106,9 +1074,14 @@ async def ws_movement(
         if dist_state and dist_state.state not in (STATE_UNAVAILABLE, "unknown"):
             distance_m = dist_state.state
     connection.send_result(msg["id"], {
-        "day": day, "today": today_key, "timezone": tz.key,
+        "day": day, "today": today_key, "timezone": zone,
         "days": sorted((key for key in days if key <= today_key), reverse=True),
-        "points": points, "fix": fix, "history_available": history_usable,
+        "points": [],  # expected by cards that are not reloaded yet
+        "fix": fix, "history_available": history_usable,
+        # The card reads the points itself with xplora_watch/location_history.
+        "history": {
+            "entry_id": entry.config_entry_id, "wuid": state.attributes["wuid"],
+        } if history_usable else None,
         "address": address, "poi": poi, "distance": distance_m,
     })
 
@@ -1125,7 +1098,14 @@ def _watch_peer(
     return None
 
 
-def _schedule_rows(rows: list[dict[str, Any]], *, reminder: bool) -> list[dict[str, Any]]:
+def _schedule_rows(
+    hass: HomeAssistant, entity_id: str, *, reminder: bool
+) -> list[dict[str, Any]] | None:
+    """Read the list published by Xplora's alarm or silent time sensor."""
+    state = hass.states.get(entity_id)
+    rows = state.attributes.get("alarm" if reminder else "silent") if state else None
+    if state is None or state.state == STATE_UNAVAILABLE or not isinstance(rows, list):
+        return None
     result: list[dict[str, Any]] = []
     for row in rows:
         if (
@@ -1218,16 +1198,17 @@ async def _async_watch_schedules(
         connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
         return
     sensor = _watch_peer(registry, entry, "sensor", sensor_role)
-    coordinator = hass.data.get(_XPLORA, {}).get(entry.config_entry_id)
-    if sensor is None or coordinator is None:
+    if sensor is None:
         connection.send_error(msg["id"], "not_found", "xplora_schedules_unavailable")
         return
     if not user.permissions.check_entity(sensor.entity_id, POLICY_READ):
         connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
         return
-    wuid = state.attributes["wuid"]
-    if coordinator.is_confirmed_contact(wuid):
-        connection.send_error(msg["id"], "not_found", "xplora_schedules_unavailable")
+    if sensor.disabled:
+        # Xplora ships both list sensors disabled.
+        connection.send_error(
+            msg["id"], "xplora_schedules_disabled", "xplora_schedules_disabled"
+        )
         return
     may_write = (
         _can_access(hass, user, entry, POLICY_CONTROL)
@@ -1254,40 +1235,20 @@ async def _async_watch_schedules(
         connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
         return
 
-    if not TYPE_CHECKING:
-        from custom_components.xplora_watch.pyxplora_api.exception_classes import (
-            AuthError,
-            ConnectionError as XploraConnectionError,
-            RateLimitError,
-        )
-
+    schedules = _schedule_rows(hass, sensor.entity_id, reminder=reminder)
+    if schedules is None:
+        connection.send_error(msg["id"], "not_found", "xplora_schedules_unavailable")
+        return
     try:
-        fetch = coordinator.controller.getWatchAlarm if reminder else coordinator.controller.getSilentTime
-        rows = await coordinator._with_recovery(lambda: fetch(wuid))
-        if not isinstance(rows, list):
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="xplora_schedule_unavailable",
-            )
-        schedules = _schedule_rows(rows, reminder=reminder)
-        if not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_READ):
-            connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
-            return
         if schedule_id or create is not None or bulk is not None:
-            if (
-                not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_CONTROL)
-                or not user.permissions.check_entity(sensor.entity_id, POLICY_CONTROL)
-            ):
-                connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
-                return
             if bulk is not None:
                 await hass.services.async_call(
                     _XPLORA, bulk_service, {"entity_id": [entry.entity_id]},
                     blocking=True, context=connection.context(msg),
                 )
-                updated = (coordinator.data or {}).get(wuid, {}).get(kind)
-                if isinstance(updated, list):
-                    schedules = _schedule_rows(updated, reminder=reminder)
+                updated = _schedule_rows(hass, sensor.entity_id, reminder=reminder)
+                if updated is not None:
+                    schedules = updated
             elif delete:
                 current = next((row for row in schedules if row["id"] == schedule_id), None)
                 if current is None:
@@ -1297,11 +1258,10 @@ async def _async_watch_schedules(
                     _XPLORA, delete_service, {"entity_id": [entry.entity_id], id_key: schedule_id},
                     blocking=True, context=connection.context(msg),
                 )
-                updated = (coordinator.data or {}).get(wuid, {}).get(kind)
-                if isinstance(updated, list):
-                    schedules = _schedule_rows(updated, reminder=reminder)
-                else:
-                    schedules = [row for row in schedules if row["id"] != schedule_id]
+                updated = _schedule_rows(hass, sensor.entity_id, reminder=reminder)
+                if updated is None:
+                    updated = [row for row in schedules if row["id"] != schedule_id]
+                schedules = updated
             else:
                 current = next((row for row in schedules if row["id"] == schedule_id), None)
                 if create is None and current is None:
@@ -1326,14 +1286,14 @@ async def _async_watch_schedules(
                         _XPLORA, service, {**targets, **changes},
                         blocking=True, context=connection.context(msg),
                     )
-                    updated = (coordinator.data or {}).get(wuid, {}).get(kind)
-                    if not isinstance(updated, list):
+                    updated = _schedule_rows(hass, sensor.entity_id, reminder=reminder)
+                    if updated is None:
                         raise HomeAssistantError(
                             translation_domain=DOMAIN,
                             translation_key="xplora_schedule_unverified",
                         )
                     previous_ids = {row["id"] for row in schedules}
-                    schedules = _schedule_rows(updated, reminder=reminder)
+                    schedules = updated
                     confirmed = [
                         row for row in schedules
                         if all(row[key] == value for key, value in expected.items())
@@ -1348,7 +1308,7 @@ async def _async_watch_schedules(
                             translation_domain=DOMAIN,
                             translation_key="xplora_schedule_unverified",
                         )
-    except (HomeAssistantError, AuthError, RateLimitError, XploraConnectionError, TimeoutError, ValueError):
+    except (HomeAssistantError, TimeoutError, ValueError):
         connection.send_error(msg["id"], "xplora_schedules_failed", "xplora_schedules_failed")
         return
     if (
@@ -1394,19 +1354,23 @@ def ws_call_target(
     if entry is None or not _is_message_entry(entry) or state is None:
         connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
         return
-    number = _watch_number(hass, entry, state)
+    number = _watch_number(hass, entry)
     if not number:
         connection.send_error(msg["id"], "not_found", "xplora_call_number_missing")
         return
     connection.send_result(msg["id"], {"number": number})
 
 
-def _watch_number(hass: HomeAssistant, entry: er.RegistryEntry, state: State) -> str:
-    """Check the cached contact without putting the number in a notice."""
-    coordinator = hass.data.get(_XPLORA, {}).get(entry.config_entry_id)
-    lookup = getattr(getattr(coordinator, "controller", None), "getWatchUserPhoneNumbers", None)
-    raw = lookup(state.attributes["wuid"], ignoreError=True) if lookup else None
-    number = re.sub(r"[\s().-]", "", raw) if isinstance(raw, str) else ""
+def _watch_number(hass: HomeAssistant, entry: er.RegistryEntry) -> str:
+    """Return the number entered for this watch in the options."""
+    hub = next(iter(hass.config_entries.async_entries(DOMAIN)), None)
+    numbers = hub.options.get(CONF_XPLORA_PHONES) if hub else None
+    return clean_watch_number((numbers or {}).get(entry.id))
+
+
+def clean_watch_number(value: object) -> str:
+    """Normalize a phone number, or return an empty string."""
+    number = re.sub(r"[\s().-]", "", value) if isinstance(value, str) else ""
     if number.startswith("00"):
         number = "+" + number[2:]
     return number if re.fullmatch(r"\+?[0-9]{5,15}", number) else ""
@@ -1416,6 +1380,7 @@ def _watch_number(hass: HomeAssistant, entry: er.RegistryEntry, state: State) ->
     {
         vol.Required("type"): "chatassistant/xplora/enable",
         vol.Required("entity_id"): cv.entity_id,
+        vol.Optional("schedules"): vol.In(["alarms", "silents"]),
     }
 )
 @ws_decorators.require_admin
@@ -1433,6 +1398,12 @@ def ws_enable(
     ):
         connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
         return
+    if role := msg.get("schedules"):
+        peer = _watch_peer(registry, entry, "sensor", role)
+        if peer is None:
+            connection.send_error(msg["id"], "not_found", "xplora_schedules_unavailable")
+            return
+        entry = peer
     if entry.disabled_by == er.RegistryEntryDisabler.INTEGRATION:
         registry.async_update_entity(entry.entity_id, disabled_by=None)
     elif entry.disabled:
@@ -1505,7 +1476,7 @@ async def ws_messages(
             ]
         if any(note["call"] for note in notes) and (
             not _can_access(hass, user, entry, POLICY_CONTROL)
-            or not _watch_number(hass, entry, state)
+            or not _watch_number(hass, entry)
         ):
             for note in notes:
                 note["call"] = False
