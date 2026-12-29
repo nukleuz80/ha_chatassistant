@@ -42,7 +42,9 @@ def configure() -> None:
     config["database"].update(type="sqlite3-fk-wal", uri="file:bridge.db")
     config["appservice"].update(address=AS, public_address=AS)
     config["appservice"]["bot"]["avatar"] = ""
-    config["bridge"].update(permissions={USER: "user"}, personal_filtering_spaces=False)
+    config["bridge"].update(
+        permissions={USER: "user"}, personal_filtering_spaces=False, split_portals=True
+    )
     config["matrix"]["federate_rooms"] = False
     config["backfill"]["enabled"] = True
     config["double_puppet"].update(servers={}, secrets={})
@@ -80,17 +82,23 @@ def configure() -> None:
     )
 
 
-async def account(client: aiohttp.ClientSession) -> str:
-    """Register one ordinary local user. Recover after an interrupted first login."""
-    if Path("access").exists():
-        return str(json.loads(Path("access").read_text()))
+def credentials() -> tuple[str, str, str]:
+    """Load private files on a worker thread."""
     if not Path("password").exists():
         save("password", secrets.token_hex(32))
-    password = json.loads(Path("password").read_text())
+    return (
+        json.loads(Path("access").read_text()) if Path("access").exists() else "",
+        json.loads(Path("password").read_text()),
+        json.loads(Path("homeserver.yaml").read_text())["registration_shared_secret"],
+    )
+
+
+async def account(client: aiohttp.ClientSession) -> str:
+    """Register one ordinary local user. Recover after an interrupted first login."""
+    token, password, secret = await asyncio.to_thread(credentials)
+    if token:
+        return token
     url = HS + "/_synapse/admin/v1/register"
-    secret = json.loads(Path("homeserver.yaml").read_text())[
-        "registration_shared_secret"
-    ]
     async with client.get(url) as response:
         nonce = (await response.json())["nonce"]
     data = f"{nonce}\x00chat\x00{password}\x00notadmin"
@@ -118,7 +126,7 @@ async def account(client: aiohttp.ClientSession) -> str:
     ) as response:
         response.raise_for_status()
         token = str((await response.json())["access_token"])
-    save("access", token)
+    await asyncio.to_thread(save, "access", token)
     return token
 
 
@@ -134,11 +142,27 @@ async def ready(client: aiohttp.ClientSession, url: str) -> None:
     raise TimeoutError
 
 
+# The gateway never exposes account management, registration, federation,
+# general appservice access or the provisioning secret.
+MATRIX_ROUTES = {
+    "GET": re.compile(
+        r"/_matrix/(?:client/v3/(?:sync|account/whoami|profile/[^/]+/avatar_url|"
+        r"rooms/[^/]+/(?:messages|context/[^/]+|event/[^/]+|state/m.room.encryption))|"
+        r"(?:client/v1/media|media/v3)/(?:config|download/[^/]+/[^/]+))"
+    ),
+    "POST": re.compile(
+        r"/_matrix/(?:client/v3/(?:join/[^/]+|rooms/[^/]+/read_markers)|media/v3/upload)"
+    ),
+    "PUT": re.compile(r"/_matrix/client/v3/rooms/[^/]+/send/m.room.message/[^/]+"),
+}
+
+
 async def serve(client: aiohttp.ClientSession) -> None:
     await ready(client, HS + "/health")
     token = await account(client)
     await ready(client, AS + "/_matrix/mau/ready")
-    secret = yaml.safe_load(Path("config.yaml").read_text())["provisioning"][
+    config = await asyncio.to_thread(Path("config.yaml").read_text)
+    secret = (await asyncio.to_thread(yaml.safe_load, config))["provisioning"][
         "shared_secret"
     ]
     code = ""
@@ -179,8 +203,9 @@ async def serve(client: aiohttp.ClientSession) -> None:
             url = AS + "/_matrix/provision/v3" + path + "?user_id=" + USER
             key = secret
         elif (
-            path.startswith(("/_matrix/client/", "/_matrix/media/"))
-            and ".." not in path
+            (routes := MATRIX_ROUTES.get(request.method))
+            and routes.fullmatch(request.rel_url.raw_path)
+            and not {".", ".."}.intersection(path.split("/"))
         ):
             url = HS + request.raw_path
             key = token
@@ -190,18 +215,22 @@ async def serve(client: aiohttp.ClientSession) -> None:
             "Authorization": f"Bearer {key}",
             "Content-Type": request.content_type,
         }
-        async with client.request(
-            request.method,
-            url,
-            data=await request.read(),
-            headers=headers,
-            allow_redirects=False,
-        ) as response:
-            return web.Response(
-                status=response.status,
-                body=await response.read(),
-                content_type=response.content_type,
-            )
+        try:
+            async with client.request(
+                request.method,
+                url,
+                data=await request.read(),
+                headers=headers,
+                allow_redirects=False,
+            ) as response:
+                return web.Response(
+                    status=response.status,
+                    body=await response.read(),
+                    content_type=response.content_type,
+                )
+        except (aiohttp.ClientError, TimeoutError) as err:
+            print(f"Local service failed ({type(err).__name__})")
+            raise web.HTTPBadGateway from None
 
     app = web.Application(client_max_size=25 * 1024**2)
     app.router.add_route("*", "/{path:.*}", handle)
