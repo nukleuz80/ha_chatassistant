@@ -1,6 +1,6 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Messenger-Module)
 
-ChatAssistant brings six messenger clients as **dedicated tabs** inside the card (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**, 🧪 **PlayStation**), plus classic **doorbell snapshot bridges**.
+ChatAssistant brings seven messenger clients as **dedicated tabs** inside the card (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**, 🧪 **Facebook**, 🧪 **PlayStation**), plus classic **doorbell snapshot bridges**.
 
 > [!NOTE]
 > **Privacy & permissions:** Messenger tabs are visible to **administrators only** (and can be hidden per card with `show_chats: false`). The card loads Telegram and WhatsApp chats live. ChatAssistant keeps Signal history [locally](#setting-up-signal). If you turn on the local archive, Home Assistant also stores messages on disk. The archive is off by default.
@@ -18,6 +18,7 @@ ChatAssistant brings six messenger clients as **dedicated tabs** inside the card
 | 💬 **Signal** | `signal-cli-rest-api` (json-rpc) | Yes (`addon/signal`) | Register a new number or link your phone; local history (max 500/chat) |
 | 🟩 **Matrix** | Any homeserver (`matrix.org` or custom) | No | Password or access token; supports bridges (unencrypted rooms) |
 | 🎮 **Discord** **🧪 Experimental** | Dedicated Discord bot | No | Server text channels & DMs; requires Message Content Intent |
+| 💬 **Facebook** 🧪 | Private Matrix bridge | Messenger Bridge | Direct and group chats, text and pictures |
 | 🕹️ **PlayStation** **🧪 Experimental** | Unofficial access via NPSSO | No | Existing direct and group conversations, text and photos |
 
 ---
@@ -112,6 +113,18 @@ Discord runs through a **bot of your own** (Discord forbids automating user acco
 * Messages over **2000 characters** are split automatically; files up to **10 MB** can be sent. `@everyone` and role pings are blocked. Discord does not track read state for bots; search scans the latest 1,000 messages. The bot sends voice recordings as audio attachments.
 
 ---
+
+## Setting up Facebook Messenger
+
+**Unofficial and off by default.** Meta may lock or restrict the account.
+A second account is safest for the first test. Two-factor sign-in lowers the risk.
+
+1. Install and start **Messenger Bridge (ChatAssistant)** in Home Assistant. It needs Supervisor and no port mapping. Use a trusted app network. Your Matrix account stays separate.
+2. Sign in to your own account on Facebook in your browser. Open developer tools and select **Application** (Firefox **Storage**) → Cookies → Facebook. Copy only the individual values of **c_user**, **xs** and **datr**. They grant access to your session. Never share them and clear the clipboard afterwards.
+3. Enable **ChatAssistant → Configure → Messengers → Facebook** and paste the three values. Never enter your Facebook password. The local bridge stores the login and history. Protect your backups.
+4. For a checkpoint, open Facebook and confirm the sign-in. If the session expires, use the Home Assistant repair with fresh values. Choose **Sign out of the bridge** in options to remove the login. Disabling the tab alone keeps the app signed in.
+
+The tab shows existing chats with text and pictures. Older encrypted history may be missing. Before switching accounts, sign out and erase the app data including local history.
 
 ## Setting up PlayStation
 

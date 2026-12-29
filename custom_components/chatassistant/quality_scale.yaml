@@ -16,6 +16,8 @@ rules:
   appropriate-polling:
     status: done
     comment: >-
+      Facebook prüft vor dem Matrix-Long-Poll die Bridge-Sitzung und wartet bei
+      fehlender Anmeldung 30 Sekunden. Transportfehler nutzen Matrix-Backoff.
       PlayStation (#764) fragt die Liste alle drei Minuten ab. Die Karte prüft
       sichtbare Chats alle 20 Sekunden. messenger/playstation.py bündelt Anfragen
       je Chat und beachtet Backoff und Retry-After bei 429 und Serverfehlern.
@@ -40,6 +42,8 @@ rules:
   config-flow-test-coverage:
     status: done
     comment: >-
+      test_messenger_facebook.py prüft Opt-in, Supervisor-Kopplung, fehlende
+      App und Abmeldung ohne Cookies in den Optionen.
       test_messenger_playstation.py prüft das ab Werk ausgeschaltete Modul,
       Anmeldung, Behalten und Löschen der Sitzung sowie die Neuanmeldung.
       Für #728 prüft test_config_flow_coverage.py den Matrix-Kontowechsel
@@ -122,6 +126,8 @@ rules:
   docs-installation-instructions:
     status: done
     comment: >-
+      wiki/Messenger-Module.md und Messenger-Modules.md erklären die lokale
+      Messenger-Brücke, die Risiken und die Anmeldung für Facebook.
       README.md, README_de.md sowie wiki/Installation-and-Setup.md und
       wiki/Installation-und-Einrichtung.md enthalten Schritt-für-Schritt-Anleitungen
       für HACS/Marketplace, manuelle Installation, Apps und Docker.
@@ -204,6 +210,8 @@ rules:
   config-entry-unloading:
     status: done
     comment: >-
+      FacebookModule nutzt den abbrechbaren Sync-Task von MatrixModule.
+      test_reauth in test_messenger_facebook.py stoppt den Hub im Wartezustand.
       PlayStationModule.async_stop beendet die Hintergrundabfrage und sperrt
       wartende Anfragen. test_messenger_playstation.py prüft den Abbau.
       Für #728 prüft test_messenger_telegram.py den Abbruch beim Warten auf
@@ -256,6 +264,8 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Die Messenger-Wikiseiten beschreiben die drei Facebook-Sitzungswerte,
+      die lokale Speicherung und das Abmelden getrennt vom Ausschalten.
       Der Schritt ai erklärt die Wörterliste für Namen und Begriffe auf
       Deutsch und Englisch: Wirkung, Grenzen und was das Haus verlässt.
       test_vocabulary.py prüft Option und alle Auswertungen.
@@ -306,6 +316,8 @@ rules:
   log-when-unavailable:
     status: done
     comment: >-
+      Facebook meldet Ausfall und Rückkehr über den AvailabilityLogger im Hub.
+      HTTP-Fehler der Brücke enthalten nur den Statuscode.
       test_phone_connections.py und test_phonebook_boundaries.py prüfen
       wiederholte Anmelde- und Lesefehler sowie die Rückkehr je Quelle.
       Das Protokoll enthält dabei keine Fehlertexte der Gegenstelle.
@@ -321,6 +333,8 @@ rules:
   reauthentication-flow:
     status: done
     comment: >-
+      Facebook löst bei abgelaufener Sitzung die Reparatur über den Hub aus.
+      test_messenger_facebook.py prüft die Bindung an dasselbe Konto.
       Bei abgelehnter PlayStation-Anmeldung stoppt die Abfrage. Der Hub
       startet den Reparaturdialog einmal. test_reauth in test_messenger_playstation.py
       prüft auch, dass ein Kontowechsel die Sitzung nicht überschreibt.
@@ -336,6 +350,8 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      test_messenger_facebook.py prüft die Provisioning-API mit Testantworten,
+      Portalfilter, Kontotrennung, Verlauf, Live-Ereignisse und Bildversand.
       test_messenger_playstation.py nutzt ausschließlich nachgebildete Antworten
       für Chatverlauf, Bilder, neue Nachrichten, Tokenwechsel und Fehlerfälle
       einschließlich unklarer Sendungen ohne Wiederholung.
@@ -577,6 +593,8 @@ rules:
   exception-translations:
     status: done
     comment: >-
+      facebook_image, facebook_portal und facebook_missing in strings.json
+      und translations/{de,en}.json erklären die Fehler der Messenger-Brücke.
       PlayStationError verwendet übersetzte Schlüssel ohne Servertext.
       Unklare Sendungen nutzen messenger_send_unconfirmed.
       Für #728 prüft test_messenger_discord.py den Hinweis zum Message Content
@@ -621,6 +639,8 @@ rules:
   async-dependency:
     status: done
     comment: >-
+      Facebook nutzt die asynchronen Supervisor- und Matrix-Clients.
+      Synapse und mautrix-meta laufen außerhalb des HA-Prozesses.
       Der PlayStation-Client nutzt aiohttp asynchron ohne zusätzliche Bibliothek.
       Telethon nutzt asyncio mit StringSession (messenger/telegram_user.py).
       Segno erzeugt QR-Codes lokal ohne Netzwerk im Executor (ws/friends.py).
@@ -630,6 +650,8 @@ rules:
   inject-websession:
     status: done
     comment: >-
+      Facebook verwendet MatrixClient mit async_get_clientsession auch für
+      die lokale Anmeldung und folgt dabei keinen Weiterleitungen.
       messenger/playstation.py verwendet async_create_clientsession mit
       DummyCookieJar, damit Anmelde-Cookies außerhalb der gemeinsamen Sitzung
       bleiben. Nach jeder Anfrage trennt detach die Sitzung vom HA-Connector.
@@ -649,6 +671,8 @@ rules:
   strict-typing:
     status: done
     comment: >-
+      messenger/facebook.py verwendet Store[dict[str, str]] für die private
+      Sitzung. Die Prüfung umfasst beide Matrix-Module.
       messenger/playstation.py typisiert die Sitzung mit TypedDict und
       validiert die JSON-Felder vor der Verwendung.
       Die CI prüft die gesamte Integration mit

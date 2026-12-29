@@ -4066,6 +4066,7 @@ test('Profilbilder laden nur bei sichtbaren Chats, kommen nach einem Fehler wied
 });
 
 for (const [module, title, photoChat, emptyChat] of [
+  ['facebook', 'Facebook', '!portal:meta.local', '!empty:meta.local'],
   ['matrix', 'Matrix', '!room:example.org', '!empty:example.org'],
   ['whatsapp', 'WhatsApp', '15550000001@c.us', '120363000000000001@g.us'],
 ]) test(`${title} shows chat photos and retains initials when an image fails`, async () => {

@@ -131,3 +131,17 @@ test('PlayStation only polls a visible, connected chat and offers still photos',
   assert.equal(calls[0].poll_open_chat, true);
   assert.equal(calls[0].chat_id, 'group');
 });
+
+test('Facebook distinguishes app, checkpoint and expired session alongside Matrix', () => {
+  const mod = { key: 'facebook', name: 'Facebook', status: 'error', error: 'app_missing' };
+  const { messenger } = setup({ modules: [mod, { key: 'matrix', status: 'connected' }] });
+  assert.match(messenger._statusHtml(), /Messenger-Brücke/);
+  mod.error = 'checkpoint';
+  assert.match(messenger._statusHtml(), /Öffne Facebook und bestätige/);
+  mod.status = 'unauthorized';
+  mod.error = 'session_expired';
+  assert.match(messenger._statusHtml(), /Facebook: Abgemeldet/);
+  mod.status = 'connected';
+  mod.error = null;
+  assert.equal(messenger._statusHtml(), '');
+});

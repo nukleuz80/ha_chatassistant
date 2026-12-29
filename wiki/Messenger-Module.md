@@ -1,6 +1,6 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Messenger-Modules)
 
-ChatAssistant bringt sechs Messenger als **eigene Reiter** in die Karte (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**, 🧪 **PlayStation**) sowie klassische **Türklingel-Schnappschuss-Bridges**.
+ChatAssistant bringt sieben Messenger als **eigene Reiter** in die Karte (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**, 🧪 **Facebook**, 🧪 **PlayStation**) sowie klassische **Türklingel-Schnappschuss-Bridges**.
 
 > [!NOTE]
 > **Datenschutz & Berechtigungen:** Messenger-Reiter sind ausschließlich für **Administratoren** sichtbar (und lassen sich pro Karte mit `show_chats: false` ausblenden). Die Karte lädt Telegram- und WhatsApp-Chats live. Den Signal-Verlauf speichert ChatAssistant [lokal](#signal-einrichten). Schaltest du das lokale Archiv ein, speichert Home Assistant Nachrichten zusätzlich auf dem Datenträger. Es ist ab Werk aus.
@@ -18,6 +18,7 @@ ChatAssistant bringt sechs Messenger als **eigene Reiter** in die Karte (**Teleg
 | 💬 **Signal** | `signal-cli-rest-api` (json-rpc) | Ja (`addon/signal`) | Neue Nummer registrieren oder mit Handy koppeln; lokaler Verlauf (max. 500/Chat) |
 | 🟩 **Matrix** | Beliebiger Homeserver (`matrix.org` o. a.) | Nein | Passwort oder Access-Token; auch Bridges (nur unverschlüsselte Räume) |
 | 🎮 **Discord** **🧪 Experimentell** | Eigener Discord-Bot | Nein | Server-Textkanäle & DMs; Message Content Intent nötig |
+| 💬 **Facebook** 🧪 | Private Matrix-Brücke | Messenger-Brücke | Einzel- und Gruppenchats, Text und Bilder |
 | 🕹️ **PlayStation** **🧪 Experimentell** | Inoffizieller Zugang über NPSSO | Nein | Bestehende Einzel- und Gruppenchats, Text und Bilder |
 
 ---
@@ -112,6 +113,18 @@ Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierun
 * Texte über **2000 Zeichen** werden aufgeteilt; Dateien bis **10 MB** gesendet. `@everyone` und Rollen-Pings sind blockiert. Discord führt für Bots keinen Lesestatus; die Suche scannt die letzten 1.000 Nachrichten. Der Bot sendet Sprachaufnahmen als Audioanhang.
 
 ---
+
+## Facebook Messenger einrichten
+
+**Inoffiziell und ab Werk aus.** Meta kann das Konto sperren oder einschränken.
+Für den ersten Test ist ein Zweitkonto am sichersten. Zwei-Faktor-Anmeldung senkt das Risiko.
+
+1. Installiere und starte die App **Messenger-Brücke (ChatAssistant)** in Home Assistant. Sie benötigt Supervisor und keine Portfreigabe. Verwende nur ein vertrauenswürdiges App-Netz. Dein Matrix-Konto bleibt getrennt.
+2. Melde dich mit deinem eigenen Konto im Browser auf Facebook an. Öffne in den Entwicklerwerkzeugen unter **Anwendung** (Firefox **Web-Speicher**) die Cookies für Facebook. Kopiere einzeln nur die Werte von **c_user**, **xs** und **datr**. Sie ermöglichen Zugriff auf deine Sitzung. Gib sie nie weiter und lösche danach die Zwischenablage.
+3. Aktiviere **ChatAssistant → Konfigurieren → Messenger → Facebook** und füge die drei Werte ein. Kein Facebook-Passwort eingeben. Die lokale Brücke speichert die Anmeldung und den Verlauf. Schütze deine Backups.
+4. Bei einer Sicherheitsprüfung öffne Facebook und bestätige die Anmeldung. Bei abgelaufener Sitzung nutze die Reparatur in Home Assistant mit frischen Werten. Zum Abmelden wähle in den Optionen **Von der Brücke abmelden**. Ausschalten allein beendet die App-Sitzung nicht.
+
+Der Reiter zeigt vorhandene Chats mit Text und Bildern. Ältere verschlüsselte Nachrichten können fehlen. Zum Kontowechsel zuerst abmelden und die App-Daten samt lokalem Verlauf löschen.
 
 ## PlayStation einrichten
 

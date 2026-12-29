@@ -53,6 +53,7 @@ from .const import (
     CONF_MATRIX_HOMESERVER,
     CONF_MATRIX_USER,
     CONF_MSG_DISCORD_ENABLED,
+    CONF_MSG_FACEBOOK_ENABLED,
     CONF_MSG_MATRIX_ENABLED,
     CONF_MSG_PLAYSTATION_ENABLED,
     CONF_MSG_SIGNAL_ENABLED,
@@ -113,6 +114,7 @@ from .const import (
 from .dashboard_setup import async_add_card, async_list_dashboards, async_list_views
 from .doorbell import discovery_candidates, migrate_legacy_doorbell
 from .family_alerts import ALERTS, shared_friend
+from .messenger import facebook
 from .messenger.base import MessengerError
 from .messenger.discord import (
     DiscordApiError,
@@ -352,6 +354,8 @@ class ChatAssistantConfigFlow(
             return await self._async_step_reauth_telegram(user_input)
         if self._reauth_module == "matrix":
             return await self.async_step_reauth_matrix(user_input)
+        if self._reauth_module == "facebook":
+            return await self.async_step_reauth_facebook(user_input)
         if self._reauth_module == "playstation":
             return await self.async_step_reauth_playstation(user_input)
         if self._reauth_module == "discord":
@@ -602,6 +606,25 @@ class ChatAssistantConfigFlow(
             step_id="reauth_matrix", data_schema=schema, errors=errors
         )
 
+    async def async_step_reauth_facebook(
+        self, user_input: dict[str, object] | None = None
+    ) -> ConfigFlowResult:
+        """Renew the private bridge session."""
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if error := await facebook.async_configure(self.hass, user_input):
+                errors["base"] = error
+            else:
+                return self._reauth_done(entry, entry.options)
+        return self.async_show_form(
+            step_id="reauth_facebook",
+            data_schema=vol.Schema(
+                {vol.Required(key): _PASSWORD_SELECTOR for key in facebook.FIELDS}
+            ),
+            errors=errors,
+        )
+
     async def async_step_reauth_playstation(
         self, user_input: dict[str, object] | None = None
     ) -> ConfigFlowResult:
@@ -784,6 +807,7 @@ _MENUS = {
         "signal",
         "matrix",
         "discord",
+        "facebook",
         "playstation",
         "child_messenger",
         "xplora_access",
@@ -1130,6 +1154,7 @@ class ChatAssistantOptionsFlow(
                 "whatsapp": current.get(CONF_MSG_WHATSAPP_ENABLED),
                 "matrix": current.get(CONF_MSG_MATRIX_ENABLED),
                 "discord": current.get(CONF_MSG_DISCORD_ENABLED),
+                "facebook": current.get(CONF_MSG_FACEBOOK_ENABLED),
                 "playstation": current.get(CONF_MSG_PLAYSTATION_ENABLED),
             },
             "phone": {

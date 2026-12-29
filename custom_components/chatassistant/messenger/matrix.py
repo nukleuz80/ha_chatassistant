@@ -297,6 +297,7 @@ class MatrixClient:
         self.hass = hass
         self.homeserver = homeserver.rstrip("/")
         self.token = token
+        self.local_bridge = False
 
     async def request(
         self,
@@ -328,21 +329,26 @@ class MatrixClient:
                 method,
                 f"{self.homeserver}{path}",
                 headers=headers,
+                allow_redirects=not self.local_bridge,
                 params=params,
                 json=json_body,
                 data=data,
                 timeout=aiohttp.ClientTimeout(total=timeout),
             ) as resp:
+                if self.local_bridge and resp.status >= 300:
+                    _LOGGER.warning("Local bridge request failed (HTTP %d)", resp.status)
                 if send and resp.status in (502, 504):
                     # A proxy lost the answer: the event may exist
                     raise MessengerSendUnconfirmedError(f"Matrix error {resp.status}")
-                if resp.status >= 400:
+                if resp.status >= 400 or (self.local_bridge and resp.status >= 300):
                     try:
                         err = await resp.json(content_type=None)
                     except ValueError:
                         err = {}
                     code = str(err.get("errcode") or "") if isinstance(err, dict) else ""
                     text = str(err.get("error") or "") if isinstance(err, dict) else ""
+                    if self.local_bridge:
+                        raise MatrixApiError(resp.status, code, "")
                     raise MatrixApiError(resp.status, code, text or f"HTTP {resp.status}")
                 if raw:
                     if (getattr(resp, "content_length", None) or 0) > max_bytes:
@@ -374,6 +380,8 @@ class MatrixClient:
                 raise MessengerSendUnconfirmedError(
                     f"Matrix answer lost: {type(err).__name__}"
                 ) from err
+            if self.local_bridge:
+                raise MessengerError(type(err).__name__) from None
             raise MessengerError(
                 f"Matrix server not reachable: {err or type(err).__name__}"
             ) from err
@@ -384,7 +392,7 @@ class MatrixApiError(MessengerError):
 
     def __init__(self, status: int, errcode: str, message: str) -> None:
         """Keep status and Matrix error code."""
-        super().__init__(f"{errcode or status}: {message}")
+        super().__init__(f"{errcode or status}: {message}" if message else f"HTTP {status}")
         self.status = status
         self.errcode = errcode
 
@@ -621,7 +629,7 @@ class MatrixModule(MessengerModule):
         self.status = STATUS_STARTING
         self._stopping = False
         self._task = self.hass.async_create_background_task(
-            self._run(), name="chatassistant_matrix_sync"
+            self._run(), name=f"chatassistant_{self.key}_sync"
         )
 
     async def async_stop(self) -> None:
@@ -643,10 +651,20 @@ class MatrixModule(MessengerModule):
         self.error = error
         self._hub.emit({"type": "status", **self.as_dict()})
 
+    async def _before_sync(self) -> bool:
+        """A bridge may need to wait for its upstream account."""
+        return True
+
+    async def _prepare_sync(self, data: dict[str, object]) -> None:
+        """Let bridges restrict the batch before edit lookup, archive and events."""
+
     async def _run(self) -> None:
         backoff = 2
         while not self._stopping:
             try:
+                if not await self._before_sync():
+                    await asyncio.sleep(30)
+                    continue
                 params: dict[str, Any] = {
                     "filter": LIVE_FILTER if self._since else INITIAL_FILTER,
                     "set_presence": "offline",
@@ -664,6 +682,7 @@ class MatrixModule(MessengerModule):
                 if not isinstance(next_batch, str) or not next_batch:
                     # Keep the previous cursor and initial history semantics on retry.
                     raise MessengerError("Invalid Matrix sync response")
+                await self._prepare_sync(data)
                 initial = self._since is None
                 if not initial or self._hub.archive.enabled:
                     await self._fetch_edit_targets(data)
@@ -680,6 +699,8 @@ class MatrixModule(MessengerModule):
                     return  # needs a new login in the options
                 self._set_status(STATUS_ERROR, str(err))
             except (MessengerError, TimeoutError, ValueError) as err:
+                if self._client.local_bridge:
+                    self._set_status(STATUS_ERROR, "app_missing")
                 _LOGGER.debug("Matrix sync failed: %s", err)
                 if self.status == STATUS_CONNECTED:
                     self._set_status(STATUS_STARTING)
@@ -750,12 +771,12 @@ class MatrixModule(MessengerModule):
             self._clear_changed_presence(room_id, room)
             if emit:
                 self._hub.emit(
-                    {"type": "message", "module": KEY, "chat": self._chat_dict(room_id, room)}
+                    {"type": "message", "module": self.key, "chat": self._chat_dict(room_id, room)}
                 )
         for room_id in (rooms.get("leave") or {}):
             self._rooms.pop(room_id, None)
-            self._hub.emit_typing(KEY, room_id, {}, replace=True)
-            self._hub.emit_presence(KEY, room_id, None)
+            self._hub.emit_typing(self.key, room_id, {}, replace=True)
+            self._hub.emit_presence(self.key, room_id, None)
         direct_rooms = {r for rooms_ in self._direct.values() for r in rooms_}
         for room_id, info in (rooms.get("join") or {}).items():
             self._apply_joined(room_id, info, emit, direct_rooms)
@@ -787,12 +808,12 @@ class MatrixModule(MessengerModule):
             peer = self._presence_peer(room_id, room)
             if peer in contacts:
                 room.presence = (peer, contacts[peer])
-                self._hub.emit_presence(KEY, room_id, contacts[peer])
+                self._hub.emit_presence(self.key, room_id, contacts[peer])
 
     def _clear_changed_presence(self, room_id: str, room: _Room) -> None:
         if room.presence and room.presence[0] != self._presence_peer(room_id, room):
             room.presence = None
-            self._hub.emit_presence(KEY, room_id, None)
+            self._hub.emit_presence(self.key, room_id, None)
 
     def _presence_peer(self, room_id: str, room: _Room) -> str:
         if room.invite or room.joined > 2 or self._kind(room) != "user":
@@ -833,7 +854,7 @@ class MatrixModule(MessengerModule):
         if "notification_count" in notifications:
             unread = int(notifications.get("notification_count") or 0)
             if emit and room.unread and not unread:
-                self._hub.emit({"type": "read", "module": KEY, "chat_id": room_id})
+                self._hub.emit({"type": "read", "module": self.key, "chat_id": room_id})
             room.unread = unread
         self._apply_ephemeral(room_id, room, info, emit)
         edited = self._apply_edits(room_id, timeline)
@@ -849,7 +870,7 @@ class MatrixModule(MessengerModule):
                 self._hub.emit(
                     {
                         "type": "message",
-                        "module": KEY,
+                        "module": self.key,
                         "chat": self._chat_dict(room_id, room),
                         "message": message.to_dict(),
                     }
@@ -866,7 +887,7 @@ class MatrixModule(MessengerModule):
                     self._hub.emit(
                         {
                             "type": "message",
-                            "module": KEY,
+                            "module": self.key,
                             "chat": self._chat_dict(room_id, room),
                             "message": msg_obj.to_dict(),
                         }
@@ -876,11 +897,11 @@ class MatrixModule(MessengerModule):
                 self._emit_edit(room_id, event_id)
             for event_id in poll_changed:
                 if updated := self._polls.get((room_id, event_id)):
-                    self._hub.emit_poll_update(KEY, room_id, event_id, updated)
+                    self._hub.emit_poll_update(self.key, room_id, event_id, updated)
         if emit:
             for event_id in changed:
                 self._hub.emit_reactions(
-                    KEY, room_id, event_id,
+                    self.key, room_id, event_id,
                     self._reaction_state(room_id, event_id) or ReactionState(),
                 )
 
@@ -926,7 +947,7 @@ class MatrixModule(MessengerModule):
         for key in [key for key in self._edits if key[:2] == (room_id, target)]:
             del self._edits[key]
         self._edit_restorations.pop((room_id, target), None)
-        self._hub.emit_deleted(KEY, room_id, target, snapshot)
+        self._hub.emit_deleted(self.key, room_id, target, snapshot)
         if original:
             self._remember(original, room_id)
             room = self._rooms.get(room_id)
@@ -943,7 +964,7 @@ class MatrixModule(MessengerModule):
             not isinstance(edit_id, str) or not sender
             or event.get("room_id", room_id) != room_id
             or (room_id, edit_id) in self._redacted_edits
-            or self._hub.is_deleted(KEY, room_id, target)
+            or self._hub.is_deleted(self.key, room_id, target)
         ):
             return None
         original = self._events.get(target)
@@ -1028,7 +1049,7 @@ class MatrixModule(MessengerModule):
         message = self._message(original, room_id)
         if message.edited_at is not None or message.edit_updated_at is not None:
             self._hub.emit_edit(
-                KEY, room_id, target, message.text, message.edited_at,
+                self.key, room_id, target, message.text, message.edited_at,
                 edit_updated_at=message.edit_updated_at,
                 edit_allowed=message.edit_allowed, message=message.to_dict(),
             )
@@ -1194,7 +1215,7 @@ class MatrixModule(MessengerModule):
                     user: True for user in content.get("user_ids") or []
                     if isinstance(user, str) and user != self.user_id
                 }
-                self._hub.emit_typing(KEY, room_id, actors, timeout=30, replace=True)
+                self._hub.emit_typing(self.key, room_id, actors, timeout=30, replace=True)
                 continue
             if event.get("type") != "m.receipt":
                 continue
@@ -1224,7 +1245,7 @@ class MatrixModule(MessengerModule):
             ]
             if ids:
                 self._hub.emit(
-                    {"type": "read", "module": KEY, "chat_id": room_id, "ids": ids, "outbox": True}
+                    {"type": "read", "module": self.key, "chat_id": room_id, "ids": ids, "outbox": True}
                 )
 
     def _remember(
@@ -1233,7 +1254,7 @@ class MatrixModule(MessengerModule):
         event_id = event.get("event_id")
         if not event_id:
             return
-        if self._hub.is_deleted(KEY, room_id, event_id):
+        if self._hub.is_deleted(self.key, room_id, event_id):
             event = {
                 key: event[key]
                 for key in ("event_id", "sender", "type", "origin_server_ts")
@@ -1315,7 +1336,7 @@ class MatrixModule(MessengerModule):
             name = f"🔒 {name}"
         presence = room.presence[1].to_dict() if room.presence else None
         return {
-            "module": KEY,
+            "module": self.key,
             "id": room_id,
             "upload_max_bytes": self._upload_limit,
             "name": name,
@@ -1380,7 +1401,7 @@ class MatrixModule(MessengerModule):
         reply: dict[str, Any] | None = None
         if reply_id:
             quoted = self._events.get(reply_id)
-            deleted = self._hub.is_deleted(KEY, room_id, reply_id)
+            deleted = self._hub.is_deleted(self.key, room_id, reply_id)
             reply = {
                 "id": reply_id,
                 "text": self._preview(quoted) if quoted and not deleted else "",
@@ -1439,7 +1460,7 @@ class MatrixModule(MessengerModule):
         if group_event and not text:
             text = group_event.get("value") or group_event.get("target") or group_event["type"]
         return MessengerMessage(
-            module=KEY,
+            module=self.key,
             chat_id=room_id,
             id=event_id,
             text=text,
@@ -1450,7 +1471,7 @@ class MatrixModule(MessengerModule):
             edited_at=_iso(edit_stamp) if replacement else None,
             edit_updated_at=_iso(max(restoration, edit_stamp)) if restoration else None,
             delete_allowed=self._can_delete(event, room),
-            deleted=self._hub.is_deleted(KEY, room_id, event_id) or None,
+            deleted=self._hub.is_deleted(self.key, room_id, event_id) or None,
             edit_allowed=bool(
                 out and self.user_id and room
                 and room.encrypted is False and not room.invite
@@ -1597,7 +1618,7 @@ class MatrixModule(MessengerModule):
             and (
                 not _is_edit_or_redacted(e)
                 or (
-                    self._hub.is_deleted(KEY, room_id, e.get("event_id", ""))
+                    self._hub.is_deleted(self.key, room_id, e.get("event_id", ""))
                     and not self._redacted_edits.get(
                         (room_id, cast(str, e.get("event_id")))
                     )
@@ -1859,7 +1880,7 @@ class MatrixModule(MessengerModule):
         """Redact one message sent by the connected Matrix user."""
         self._require_connected()
         if not message_id.startswith("$") or self._hub.is_deleted(
-            KEY, chat_id, message_id
+            self.key, chat_id, message_id
         ):
             raise MessageDeleteNotAllowed
         base = f"/_matrix/client/v3/rooms/{self._r(chat_id)}"
@@ -1931,7 +1952,7 @@ class MatrixModule(MessengerModule):
                 }],
             )
         self._hub.emit_reactions(
-            KEY, chat_id, message_id,
+            self.key, chat_id, message_id,
             self._reaction_state(chat_id, message_id) or ReactionState(),
         )
 
@@ -2108,7 +2129,7 @@ class MatrixModule(MessengerModule):
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
         """Download the attachment of a message (authenticated media)."""
         self._require_connected()
-        if self._hub.is_deleted(KEY, chat_id, message_id):
+        if self._hub.is_deleted(self.key, chat_id, message_id):
             raise MessengerError
         if message_id.startswith(AVATAR_PREFIX):
             room = self._rooms.get(chat_id)
@@ -2421,7 +2442,7 @@ class MatrixModule(MessengerModule):
         )
         self._remember_poll(chat_id, event_id, poll)
         return MessengerMessage(
-            module=KEY,
+            module=self.key,
             chat_id=chat_id,
             id=event_id,
             text=question,

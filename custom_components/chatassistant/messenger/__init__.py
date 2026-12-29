@@ -24,6 +24,7 @@ from ..const import (
     CONF_CHILD_MESSENGER,
     CONF_MESSENGER_SEND_TYPING,
     CONF_MSG_DISCORD_ENABLED,
+    CONF_MSG_FACEBOOK_ENABLED,
     CONF_MSG_MATRIX_ENABLED,
     CONF_MSG_PLAYSTATION_ENABLED,
     CONF_MSG_SIGNAL_ENABLED,
@@ -1052,6 +1053,13 @@ class MessengerHub:
             matrix_session = await load_matrix(self.hass)
             if matrix_session:
                 self.modules["matrix"] = MatrixModule(self.hass, self, matrix_session)
+
+        if options.get(CONF_MSG_FACEBOOK_ENABLED):
+            from .facebook import FacebookModule, async_load_session as load_facebook
+
+            self.modules["facebook"] = FacebookModule(
+                self.hass, self, await load_facebook(self.hass)
+            )
 
         if options.get(CONF_MSG_PLAYSTATION_ENABLED):
             from .playstation import PlayStationModule, async_load_session as load_psn

@@ -59,6 +59,7 @@
     "menu_signal": "Signal",
     "menu_whatsapp": "WhatsApp",
     "menu_matrix": "Matrix",
+    "menu_facebook": "Facebook",
     "menu_playstation": "PlayStation",
     "menu_discord": "Discord",
     "menu_phone": "Landline",
@@ -490,6 +491,15 @@
           "matrix_token": "Access token"
         }
       },
+      "reauth_facebook": {
+        "title": "Sign in to Facebook again",
+        "description": "Unofficial. Meta may lock or restrict your account. A second account is safest for the first test. Two-factor sign-in lowers the risk. Start Messenger Bridge and copy the three session values from your own browser as described in the wiki. Protect them like a password. They go to the local bridge.",
+        "data": {
+          "facebook_c_user": "Cookie c_user",
+          "facebook_xs": "Cookie xs",
+          "facebook_datr": "Cookie datr"
+        }
+      },
       "reauth_playstation": {
         "title": "Sign in to PlayStation again",
         "description": "This access is unofficial. Sony may block it or restrict your account. We recommend a separate account. Only paste the NPSSO token from your own account. Never enter your password.",
@@ -555,6 +565,12 @@
       "matrix_invalid_login": "Matrix username, password or token was rejected.",
       "matrix_discovery_failed": "Could not verify the Matrix homeserver. Check the server address and its discovery settings.",
       "matrix_cannot_connect": "Could not reach the Matrix homeserver.",
+      "facebook_missing": "Start the ChatAssistant Messenger Bridge app and try again.",
+      "facebook_fields": "Enter all three cookie values.",
+      "facebook_account": "Use the previously linked account.",
+      "facebook_login": "The bridge rejected the login. Check your session values.",
+      "facebook_checkpoint": "Open Facebook and confirm the sign-in, then retry.",
+      "facebook_protocol": "Unexpected bridge response. Check the app version.",
       "playstation_missing_token": "Enter your NPSSO token.",
       "playstation_invalid_token": "PlayStation rejected the sign-in. Copy a fresh NPSSO token.",
       "playstation_cannot_connect": "Could not reach PlayStation. Try again later.",
@@ -642,6 +658,7 @@
           "signal": "💬 Signal (new number or linked device)",
           "matrix": "🟩 Matrix (any homeserver, also bridges)",
           "discord": "🎮 Discord (your own bot)",
+          "facebook": "💬 Facebook",
           "playstation": "🕹️ PlayStation",
           "child_messenger": "🧒 Child messenger",
           "xplora_access": "⌚ Xplora sharing",
@@ -1288,6 +1305,17 @@
           }
         }
       },
+      "facebook": {
+        "title": "Facebook Messenger",
+        "description": "Unofficial. Meta may lock or restrict your account. A second account is safest for the first test. Two-factor sign-in lowers the risk. Start Messenger Bridge and copy the three session values from your own browser as described in the wiki. Protect them like a password. They go to the local bridge.",
+        "data": {
+          "messenger_facebook_enabled": "Enable Facebook",
+          "facebook_c_user": "Cookie c_user",
+          "facebook_xs": "Cookie xs",
+          "facebook_datr": "Cookie datr",
+          "facebook_forget": "Sign out of the bridge and disable Facebook"
+        }
+      },
       "playstation": {
         "title": "PlayStation",
         "description": "This access is unofficial. Sony may block it or restrict your account. We recommend a separate account. Only paste the NPSSO token from your own account. Never enter your password.",
@@ -1629,6 +1657,12 @@
       "matrix_cannot_connect": "The Matrix server cannot be reached.",
       "telegram_logout_failed": "Telegram could not confirm sign-out. The session is still saved. Try again or end it in Telegram under Settings → Devices.",
       "matrix_identity_changed": "Sign in again with a password or access token to change the Matrix account or homeserver.",
+      "facebook_missing": "Start the ChatAssistant Messenger Bridge app and try again.",
+      "facebook_fields": "Enter all three cookie values.",
+      "facebook_account": "Use the previously linked account.",
+      "facebook_login": "The bridge rejected the login. Check your session values.",
+      "facebook_checkpoint": "Open Facebook and confirm the sign-in, then retry.",
+      "facebook_protocol": "Unexpected bridge response. Check the app version.",
       "playstation_missing_token": "Enter your NPSSO token.",
       "playstation_invalid_token": "PlayStation rejected the sign-in. Copy a fresh NPSSO token.",
       "playstation_cannot_connect": "Could not reach PlayStation. Try again later.",
@@ -2238,6 +2272,15 @@
     },
     "messenger_poll_vote_not_allowed": {
       "message": "This messenger account cannot vote in polls."
+    },
+    "facebook_missing": {
+      "message": "Start the ChatAssistant Messenger Bridge app and try again."
+    },
+    "facebook_image": {
+      "message": "Facebook supports pictures only."
+    },
+    "facebook_portal": {
+      "message": "This Facebook chat is unavailable."
     },
     "playstation_invalid_token": {
       "message": "PlayStation rejected the sign-in. Copy a fresh NPSSO token."
