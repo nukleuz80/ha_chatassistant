@@ -6253,3 +6253,33 @@ for (const theme of themes) test(`Ring picture at 360 px in ${theme}`, async t =
   await page.waitForFunction(() => window.deletedRing === 'door_demo.jpg');
   await page.waitForSelector(inCard('.ca-ring-photo'), { hidden: true });
 });
+
+for (const theme of themes) test(`Ring link at 360 px in ${theme}`, async t => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, theme, { ...viewports.mobile, width: 360 }, 'kameras');
+  const base = page.url();
+  const open = (id, ring) => page.goto(`${base}&ca_tab=cam%3A${id}&ca_ring=${ring}`);
+  const unlocks = () => page.evaluate(() => window.uiMock.cameraCommands.filter(
+    cmd => cmd.type === 'chatassistant/camera_unlock').length);
+  await open('demo_front', 'a');
+  await waitForCard(page, '.ca-camera-events tr[aria-current="true"]');
+  assert.equal(await unlocks(), 0);
+  await page.click(inCard('#cameraUnlock'));
+  await page.waitForSelector(inCard('.ca-dialog [data-act="cancel"]'), { visible: true });
+  assert.equal(await unlocks(), 0);
+  await page.click(inCard('.ca-dialog [data-act="cancel"]'));
+  assert.equal(await unlocks(), 0);
+
+  await open('demo_front', 'expired');
+  await waitForCard(page, '.ca-camera-events td');
+  await waitForCard(page, '.doorbell-player webrtc-camera');
+  assert.equal(await page.$(inCard('.ca-camera-events tr[aria-current]')), null);
+  assert.equal(await unlocks(), 0);
+
+  await open('unknown', 'a');
+  await waitForCard(page, '[id="cam:demo_front"]');
+  assert.equal(await page.$(inCard('.ca-camera-view')), null);
+  assert.equal(await unlocks(), 0);
+});

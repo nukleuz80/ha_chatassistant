@@ -133,14 +133,19 @@ async def test_ring_delivery(hass, monkeypatch, tmp_path):
     item.unlock_script = "script.mock"
     pushes = []
     outcomes = []
+    rings = []
+    hass.config.external_url = "https://example.test/"
 
     async def record(event):
+        if event.data["action"] == "ring":
+            rings.append(event.data["ring_id"])
         if event.data["action"] == "messenger":
             outcomes.append(event.data["results"])
 
     hass.bus.async_listen(doorbell.EVENT_DOORBELL, record)
     hass.services.async_register("notify", "mobile_app_mock", pushes.append)
     item.ring_message = {
+        "link": True,
         "targets": ["whatsapp:c1", "whatsapp:c1", "whatsapp:unapproved"],
         "text": "{doorbell} {time} {person} {visitor}",
     }
@@ -158,6 +163,9 @@ async def test_ring_delivery(hass, monkeypatch, tmp_path):
     assert update["alert_once"] and update["image"].endswith(".jpg")
     assert len(wa.sent) == 1 and wa.sent[0][:2] == ("c1", "photo")
     assert wa.sent[0][2].startswith("Demo ") and "UNLOCK" not in wa.sent[0][2]
+    assert wa.sent[0][2].splitlines()[1:] == [
+        f"https://example.test/chatassistant/home?ca_tab=cam%3Aa&ca_ring={rings[0]}"
+    ]
     assert outcomes == [["sent", "failed"]]
     assert not manager._ring_targets(item)
     item.ring_message.update(cooldown=0, away=["person.demo"])
@@ -175,6 +183,7 @@ async def test_ring_delivery(hass, monkeypatch, tmp_path):
     manager._ring(item, {}, test=False)
     await asyncio.gather(*manager.listeners)
     assert len(wa.sent) == 2 and wa.sent[-1][1] == "text"
+    assert wa.sent[-1][2].endswith(f"&ca_ring={rings[1]}")
     wa.status = "offline"
     assert await messenger_action.async_send_ring(
         hass, ["whatsapp:c1", "whatsapp:c1"], "demo", None
@@ -228,3 +237,33 @@ async def test_picture_delivery_failures(hass, monkeypatch, caplog):
     assert "Ring picture update failed" in caplog.text
     assert "private" not in caplog.text
     await manager.unload()
+
+
+async def test_ring_link_guards(hass, monkeypatch):
+    manager = doorbell.DoorbellManager(hass, lambda *_: 0)
+    item = profile("front & side")
+    item.ring_message["link"] = True
+    item.unlock_lock = "lock.demo"
+
+    async def message():
+        return await manager._with_ring_link(item, "abc", "demo")
+
+    hass.config.external_url = None
+    assert await message() == "demo"
+    hass.config.external_url = "https://user:pass@example.test"
+    assert await message() == "demo"
+    hass.config.external_url = "https://example.test/ha/?secret=test#fragment"
+    monkeypatch.setattr(doorbell, "async_card_path", AsyncMock(return_value="/panel"))
+    assert await message() == (
+        "demo\nhttps://example.test/ha/panel?ca_tab=cam%3Afront+%26+side&ca_ring=abc"
+    )
+    long = await manager._with_ring_link(item, "abc", "x" * 1000)
+    assert len(long) == 1000 and long.endswith("&ca_ring=abc")
+    hass.config.external_url = "https://example.test/" + "a" * 1000
+    assert await message() == "demo"
+    hass.config.external_url = "https://example.test"
+    item.unlock_lock = ""
+    assert await message() == "demo"
+    item.unlock_script = "script.demo"
+    item.ring_message.clear()
+    assert await message() == "demo"

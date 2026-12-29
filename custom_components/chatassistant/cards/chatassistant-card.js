@@ -22971,6 +22971,7 @@ class ChatAssistantCard extends HTMLElement {
           .ca-camera-events { width: 100%; border-collapse: collapse; font-size: 0.9em; }
           .ca-camera-events :is(th, td) { text-align: start; padding: 6px 3px; overflow-wrap: anywhere; }
           .ca-camera-events th[scope=rowgroup] { background: var(--secondary-background-color); }
+          .ca-camera-events tr[aria-current] { outline: 2px solid var(--primary-color); outline-offset: -2px; }
           .ca-camera-events td { border-bottom: 1px solid var(--divider-color); }
           .ca-camera-events time { white-space: nowrap; }
           .ca-camera-events time, .ca-camera-history-status { color: var(--ca-subtext); }
@@ -24590,12 +24591,14 @@ class ChatAssistantCard extends HTMLElement {
         const ring = rings.find(r => r.ring_id && r.ring_id === delivery.ring_id);
         if (ring) ring.messages = delivery.results;
       }
+      const params = new URLSearchParams(window.location.search);
+      const linkedRing = params.get('ca_tab') === `cam:${view.camera.id}` && params.get('ca_ring');
       const days = new Map();
       for (const ring of rings) {
         const date = new Date(ring.timestamp * 1000);
         const day = date.toDateString() === today.toDateString() ? caT('Heute') : formatDay.format(date);
         if (!days.has(day)) days.set(day, []);
-        days.get(day).push(`<tr>
+        days.get(day).push(`<tr${linkedRing && ring.ring_id === linkedRing ? ' aria-current="true"' : ''}>
           <td><time datetime="${date.toISOString()}" title="${caEscape(formatDate.format(date))}">${formatTime.format(date)}</time></td>
           <td>${ring.snapshot?.startsWith(CA_SNAPSHOT_PREFIX) ? `<button type="button" class="ca-ring-photo" aria-label="${caT('Klicken für Großansicht')}" style="display:block;padding:0;border:0;background:transparent" data-path="${caEscape(ring.snapshot)}"><img width="48" height="44" style="display:block;object-fit:cover" alt="${caT('Schnappschuss')}"></button>` : ''}${ring.action === 'test_ring' ? caT('Testklingeln') : caT('Klingeln')}</td>
           <td>${ring.pushes.map(result => caEscape(results[result] || caT('Push-Ergebnis unbekannt'))).join('<br>') || (ring.messages ? '' : '–')}${(ring.messages || []).map((result, index) =>

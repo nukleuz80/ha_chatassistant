@@ -133,6 +133,7 @@ async def test_camera_inventory_and_permissions(
             CONF_DOORBELL_PROFILES: [
                 _profile(
                     RESTRICTED,
+                    ring_message={"link": True},
                     presentation={"target_stations": ["st_demo_guest"]},
                     live={
                         "camera_entity": DOORBELL,
@@ -599,3 +600,38 @@ async def test_live_eufy_encoder(hass: HomeAssistant) -> None:
         commands = [call.args[0] for call in send.await_args_list]
         assert commands.count("device.start_talkback") == 1
         assert commands[-1] == "device.stop_talkback"
+
+
+async def test_ring_link_requires_login_and_respects_expiry(
+    hass: HomeAssistant, hass_client_no_auth: Any, hass_ws_client: Any
+) -> None:
+    profile = _profile(
+        RESTRICTED, trigger={"kind": "card"}, ring_message={"link": True}
+    )
+    entry = await _setup(hass, **{CONF_DOORBELL_PROFILES: [profile]})
+    client = await hass_client_no_auth()
+    async with client.ws_connect(
+        "/api/websocket?ca_tab=cam%3Ademo_entry&ca_ring=a"
+    ) as ws:
+        assert (await ws.receive_json())["type"] == "auth_required"
+    response = await client.get(
+        "/api/chatassistant/snapshot/door_demo.jpg?ca_tab=cam%3Ademo_entry&ca_ring=a"
+    )
+    assert response.status == 401
+
+    outside = await _card(hass_ws_client, "outside", "Outside")
+    assert (
+        await outside.cmd(
+            "chatassistant/camera_ring", station_id="outside", profile_id=RESTRICTED
+        )
+    )["success"]
+    doors = entry.runtime_data.session_manager.doorbells
+    doors._last_rings[RESTRICTED]["ring_changed_at"] -= 600
+    inside = await _card(hass_ws_client, "inside", "Inside")
+    assert (await _cameras(inside))[0]["id"] == RESTRICTED
+    denied = await inside.cmd(
+        "chatassistant/camera_unlock", station_id="inside", profile_id=RESTRICTED
+    )
+    assert denied["error"]["code"] == "not_ringing"
+    await outside.ws.close()
+    await inside.ws.close()

@@ -979,6 +979,7 @@ class CallsOptionsMixin(_OptionsBase):
                         if target in allowed
                     ],
                     "text": template,
+                    "link": bool(opener and user_input.get("ring_link")),
                     "cooldown": int(user_input.get("ring_cooldown", 60)),
                     "away": user_input.get("ring_away", []),
                     "start": user_input.get("ring_start", "00:00:00"),
@@ -1348,6 +1349,10 @@ class CallsOptionsMixin(_OptionsBase):
                     ): TimeSelector(),
                 }
             )
+            if model.opener:
+                schema_fields[
+                    vol.Optional("ring_link", default=ring.get("link", False))
+                ] = bool
         if push_options:
             schema_fields[
                 vol.Optional("notify_targets", default=list(model.notify_targets))

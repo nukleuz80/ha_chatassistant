@@ -17,6 +17,7 @@ import secrets
 import tempfile
 import time
 from typing import Any, cast
+from urllib.parse import urlencode, urlsplit
 import uuid
 
 from homeassistant.components import frontend, persistent_notification
@@ -45,6 +46,7 @@ from homeassistant.util import dt as dt_util
 
 from .announce import async_announce
 from .const import (
+    CARD_DASHBOARD_PATH,
     CONF_DOORBELL_CAMERA_ENTITY,
     CONF_DOORBELL_ENABLED,
     CONF_DOORBELL_IMAGE_ENTITY,
@@ -58,6 +60,7 @@ from .const import (
     DOOR_BUTTON,
     SIGNAL_MESSENGER_EVENT,
 )
+from .dashboard_setup import async_card_path
 from .door_audio import watch_rings
 from .door_dialog import REPLY_PREFIX, Dialog
 from .door_faces import recognized
@@ -1655,6 +1658,7 @@ class DoorVisit:
 
 
 RING_TIMEOUT = 15
+RING_TEXT_LIMIT = 1000
 
 
 async def _ring_picture(
@@ -2153,7 +2157,32 @@ class DoorbellManager:
         text = re.sub(
             r"{(doorbell|time|person|visitor)}", lambda m: values[m[1]], template
         )
-        return text.strip()[:1000] or home_text(self.hass, "doorbell_rang")
+        return text.strip()[:RING_TEXT_LIMIT] or home_text(self.hass, "doorbell_rang")
+
+    async def _with_ring_link(
+        self, profile: DoorbellProfile, ring_id: str, text: str
+    ) -> str:
+        """Link to the normal camera tab without carrying any credentials."""
+        external = self.hass.config.external_url
+        if not (external and profile.opener and profile.ring_message.get("link")):
+            return text
+        base = urlsplit(external)
+        if (
+            base.scheme not in ("https", "http")
+            or not base.hostname
+            or base.username is not None
+        ):
+            return text
+        path = await async_card_path(self.hass) or CARD_DASHBOARD_PATH
+        query = urlencode({"ca_tab": f"cam:{profile.id}", "ca_ring": ring_id})
+        url = base._replace(
+            path=base.path.rstrip("/") + path, query=query, fragment=""
+        ).geturl()
+        # Keep the entire URL within the existing caption budget.
+        remaining = RING_TEXT_LIMIT - len(url) - 1
+        if remaining <= 0:
+            return text
+        return f"{text[:remaining].rstrip()}\n{url}"
 
     async def _capture(
         self,
@@ -2189,6 +2218,7 @@ class DoorbellManager:
                     text = self._ring_text(
                         profile, started, payload.get("event_id", "")
                     )
+                    text = await self._with_ring_link(profile, ring_id, text)
                     results = await async_send_ring(self.hass, targets, text, picture)
                     self.hass.bus.async_fire(
                         EVENT_DOORBELL,

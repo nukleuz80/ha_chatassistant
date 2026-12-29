@@ -394,3 +394,28 @@ async def test_ring_message_options(hass: HomeAssistant) -> None:
     saved = entry.options["doorbell_profiles"][0]
     assert saved["ring_picture"]
     assert saved["ring_message"]["targets"] == ["signal:demo"]
+
+
+async def test_ring_link_option(hass: HomeAssistant) -> None:
+    entry = _add_entry(
+        hass,
+        doorbell_profiles=[
+            {**PROFILE, "assistant": {}, "actions": {"unlock_lock": "lock.demo"}}
+        ],
+        action_contacts=[{"module": "signal", "id": "demo", "name": "Demo"}],
+    )
+    submit = hass.config_entries.options.async_configure
+
+    async def edit():
+        page = await _open_step(hass, entry.entry_id, "doorbell")
+        return await submit(page["flow_id"], {"profile_action": "front"})
+
+    page = await edit()
+    assert page["data_schema"]({})["ring_link"] is False
+    await submit(page["flow_id"], {"unlock_script": "lock.demo", "ring_link": True})
+    assert entry.options["doorbell_profiles"][0]["ring_message"]["link"]
+    page = await edit()
+    assert page["data_schema"]({})["ring_link"] is True
+    await submit(page["flow_id"], {"ring_link": True})
+    assert not entry.options["doorbell_profiles"][0]["ring_message"]["link"]
+    assert "ring_link" not in (await edit())["data_schema"]({})

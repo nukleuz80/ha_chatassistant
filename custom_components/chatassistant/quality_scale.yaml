@@ -260,7 +260,13 @@ rules:
       leere Vorauswahl, Platzhalter, Zustimmung, Sperrzeit, Abwesenheit,
       Messenger-Ausfall und die einmalige Push-Aktualisierung. Der Versand
       nutzt die freigegebenen Kontakte und das Limit aus messenger_action.py.
-      Coverage.py erfasst im gezielten HA-Lauf 210 von 211 neuen oder
+      Den optionalen Anmelde-Link prüfen dieselben Tests mit und ohne
+      externe URL. test_live_camera_tabs.py prüft Anmeldung, Türberechtigung
+      und Ablauf. ui.test.mjs prüft die Zuordnung zum Klingeln, unbekannte
+      Kennungen und die Bestätigung in der bestehenden Türansicht.
+      Für den Link erfasst Coverage.py 21 von 21 geänderten ausführbaren
+      Backend-Zeilen gegenüber 6423cacf. Vor diesem Zusatz erfasste der
+      gezielte HA-Lauf 210 von 211 neuen oder
       geänderten ausführbaren Backend-Zeilen gegenüber c57332f9 (99,53 %).
       Für #545 prüft test_storage_failure_removes_listeners_before_retry
       auch, dass bei einem Speicherfehler vor dem Start der Plattformen
