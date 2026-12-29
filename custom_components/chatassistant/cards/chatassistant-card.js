@@ -16141,8 +16141,8 @@ class ChatAssistantCard extends HTMLElement {
       const cards = this._rt ? this._rt.uiCards() : [this];
       for (const card of cards) {
         const hidden = card._rt?._nav?.value?.hidden;
-        if (hidden && this._messengerTabs.some((t) => hidden.includes(`chat:${t.key}`))) card._refreshTabBar();
-        for (const t of this._messengerTabs) {
+        if (hidden && [{ key: 'all' }, ...this._messengerTabs].some((t) => hidden.includes(`chat:${t.key}`))) card._refreshTabBar();
+        for (const t of [{ key: 'all' }, ...this._messengerTabs]) {
           const tab = card.shadowRoot && card.shadowRoot.getElementById(card._chatTabEl(t.key));
           const label = tab && tab.querySelector('.tab-label');
           if (label) {
@@ -16150,7 +16150,7 @@ class ChatAssistantCard extends HTMLElement {
             tab.title = label.textContent;
             tab.setAttribute('aria-label', label.textContent);
             const count = tab.querySelector('.tab-count');
-            if (count) count.textContent = card._messengerUnread[t.key] || '';
+            if (count) count.textContent = (t.key === 'all' ? card._inboxUnread() : card._messengerUnread[t.key]) || '';
           }
         }
       }
@@ -16241,7 +16241,7 @@ class ChatAssistantCard extends HTMLElement {
       rt.dock.setMode('expanded');
       const card = rt.dock.expandedCard;
       if (!card) return;
-      card._currentTab = `chat:${chat.module}`;
+      card._currentTab = card._chatTabId(chat.module);
       card._updateView();
       void messenger._openChat(chat.module, chat.id, chat);
       rt.dock.shadowRoot.getElementById('btnDockMinimize').focus();
@@ -16260,9 +16260,14 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  _inboxUnread() {
+    return Object.values(this._messengerUnread || {}).reduce((sum, n) => sum + n, 0);
+  }
+
   _chatsTabLabel(tab) {
-    const unread = (this._messengerUnread || {})[tab.key] || 0;
-    return `${tab.name}${unread ? ` (${unread})` : ''}`;
+    const all = tab.key === 'all';
+    const unread = all ? this._inboxUnread() : (this._messengerUnread || {})[tab.key] || 0;
+    return `${all ? caT('Posteingang') : tab.name}${unread ? ` (${unread})` : ''}`;
   }
 
   _chatTabEl(key) {
@@ -25008,12 +25013,48 @@ class ChatAssistantCard extends HTMLElement {
     return { tabs, hidden };
   }
 
-  _saveNavigation(order, hidden) {
+  _saveNavigation(order, hidden, inbox = this._inboxMode()) {
     const profile = this._navProfile();
-    const value = { order, hidden: [...hidden] };
+    const value = { order: [...order], hidden: [...hidden] };
+    if (inbox) {
+      value.inbox = true;
+      // The editor only knows the inbox: keep the choices for the single tabs
+      if (order.length) for (const key of ['order', 'hidden']) {
+        value[key].push(...(profile.value?.[key] || []).filter((id) => !value[key].includes(id)
+          && (this._messengerTabs || []).some((t) => `chat:${t.key}` === id)));
+      }
+    }
     if (profile.save) profile.save(this, value);
     else profile.value = value;
     this._refreshNavigation();
+  }
+
+  // One tab for all messengers instead of one each, chosen per user
+  _inboxMode() {
+    return !!this._navProfile().value?.inbox && (this._messengerTabs || []).length > 1;
+  }
+
+  _chatTabId(module) {
+    return this._inboxMode() ? 'chat:all' : `chat:${module}`;
+  }
+
+  // Links and saved places name a messenger; in the inbox they lead there
+  _shownTab(tab) {
+    const module = tab?.startsWith('chat:') ? tab.slice(5) : '';
+    return (this._messengerTabs || []).some((t) => t.key === module) ? this._chatTabId(module) : tab;
+  }
+
+  _toggleInbox() {
+    const { order = [], hidden = [] } = this._navProfile().value || {};
+    const on = !this._inboxMode();
+    const single = this._messengerTabs.map((t) => `chat:${t.key}`);
+    const stored = order.filter((id) => single.includes(id));
+    // The inbox takes the place of the first messenger and gives it back later
+    const from = on ? order.findIndex((id) => single.includes(id)) : order.indexOf('chat:all');
+    const before = order.slice(0, Math.max(from, 0)).filter((id) => id !== 'chat:all' && (on || !single.includes(id)));
+    const after = order.slice(Math.max(from, 0)).filter((id) => id !== 'chat:all' && (on || !single.includes(id)));
+    const place = from < 0 ? [] : on ? ['chat:all'] : [...stored, ...single.filter((id) => !stored.includes(id))];
+    this._saveNavigation([...before, ...place, ...after], hidden.filter((id) => id !== 'chat:all'), on);
   }
 
   _refreshNavigation() {
@@ -25021,6 +25062,14 @@ class ChatAssistantCard extends HTMLElement {
     for (const card of cards) {
       if (!card.shadowRoot?.querySelector?.('.ca-tabs')) continue;
       const navigation = card._navigation();
+      if (card._currentTab === 'chat:all' && !card._inboxMode()) {
+        card._goHomeTab(`chat:${card._messengerTabs[0].key}`);
+        continue;
+      }
+      if (card._shownTab(card._currentTab) !== card._currentTab) {
+        card._goHomeTab(card._currentTab);
+        continue;
+      }
       if (card._currentTab === 'stations' && navigation.hidden.has('stations')
           && card._navLinked !== 'stations' && !card._call && !card._directChat) {
         card._goHomeTab(card._firstVisibleTab(navigation));
@@ -25073,7 +25122,17 @@ class ChatAssistantCard extends HTMLElement {
     }).join('') + `<li class="ca-set-row">${caT('Einstellungen')} · ${caT('Immer sichtbar, letzter Reiter')}</li>`;
   }
 
+  _bindInbox(container) {
+    const button = container.querySelector('#btnInbox');
+    if (button) button.onclick = () => {
+      this._toggleInbox();
+      this._updateView();
+      this.shadowRoot.getElementById('btnInbox')?.focus();
+    };
+  }
+
   _bindNavSettings(container) {
+    this._bindInbox(container);
     const opener = container.querySelector('#btnNavSettings');
     if (!opener) return;
     opener.onclick = async () => {
@@ -25242,7 +25301,10 @@ class ChatAssistantCard extends HTMLElement {
     if (isAdmin) tabs.push({ id: 'automations', el: 'tabAutomations', icon: 'mdi:robot-outline', label: caT('Automationen') });
     if (this._statsAvailable()) tabs.push({ id: 'stats', el: 'tabStats', icon: 'mdi:chart-bar', label: caT('Statistik') });
     if (this._messengerAvailable && this._may('messenger')) {
-      for (const t of this._messengerTabs || []) {
+      if (this._inboxMode()) {
+        const count = this._inboxUnread();
+        tabs.push({ id: 'chat:all', el: this._chatTabEl('all'), icon: 'mdi:inbox-multiple-outline', label: this._chatsTabLabel({ key: 'all' }), count });
+      } else for (const t of this._messengerTabs || []) {
         tabs.push({ id: `chat:${t.key}`, el: this._chatTabEl(t.key), icon: CA_MESSENGER_TAB_ICONS[t.key] || 'mdi:chat-outline', label: this._chatsTabLabel(t), count: (this._messengerUnread || {})[t.key] || 0 });
       }
       for (const b of this._bridges || []) {
@@ -25296,14 +25358,15 @@ class ChatAssistantCard extends HTMLElement {
       this._navLinked = null;
       this._navLinkPending = link;
     }
-    if (this._navLinkPending && navigation.tabs.some((t) => t.id === link)) {
+    const target = this._shownTab(link);
+    if (this._navLinkPending && navigation.tabs.some((t) => t.id === target)) {
       this._navLinkPending = null;
-      this._navLinked = link;
-      if (link !== 'xplora' && this._currentTab !== link) {
+      this._navLinked = target;
+      if (target !== 'xplora' && this._currentTab !== target) {
         this._disposeCameraView();
         this._cameraPaused = false;
-        this._currentTab = link;
-        this._loadHomeTab(link);
+        this._currentTab = target;
+        this._loadHomeTab(target);
       }
     }
     const xploraLink = this._xploraLinkPath();
@@ -25317,6 +25380,7 @@ class ChatAssistantCard extends HTMLElement {
         this._currentTab = 'xplora';
       }
     }
+    this._currentTab = this._shownTab(this._currentTab);
     if (this._currentTab !== 'settings' && !navigation.tabs.some((t) => t.id === this._currentTab)) {
       this._currentTab = this._may('chat', 'calls', 'babyphone') ? 'stations' : this._firstVisibleTab(navigation);
     }
@@ -25329,7 +25393,7 @@ class ChatAssistantCard extends HTMLElement {
     let body;
     if (tab.startsWith('chat:bridge:') && this._messengerAvailable) body = '<div id="caBridgeSlot"></div>';
     else if (tab.startsWith('chat:') && this._messengerAvailable) {
-      if (this._messengerEl) this._messengerEl.module = tab.slice(5);
+      if (this._messengerEl) this._messengerEl.module = tab === 'chat:all' ? '' : tab.slice(5);
       body = '<div id="caMessengerSlot"></div>';
     }
     else if (tab === 'xplora') body = '<div id="caXploraSlot"></div>';
@@ -26690,6 +26754,12 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-set-text"><div>${caT('Navigation anpassen')}</div><small id="navSummary">${this._navSummary()}</small></div>
           <button type="button" class="chip-btn" id="btnNavSettings" aria-haspopup="dialog" aria-label="${caT('Navigation anpassen')}">${caT('Anpassen')}</button>
         </div>
+        ${this._messengerAvailable && this._may('messenger') && (this._messengerTabs || []).length > 1 ? `
+          <div class="ca-set-row">
+            <ha-icon icon="mdi:inbox-multiple-outline"></ha-icon>
+            <div class="ca-set-text"><div>${caT('Gemeinsamer Posteingang')}</div><small>${caT('Chats aller Messenger in einem Reiter. Antworten gehen über den Messenger des Chats.')}</small></div>
+            <button type="button" class="chip-btn ${this._inboxMode() ? 'dnd-active' : ''}" id="btnInbox" aria-pressed="${this._inboxMode()}">${this._inboxMode() ? caT('Ausschalten') : caT('Einschalten')}</button>
+          </div>` : ''}
         ${this._may('calls') ? this._systemCheckRows() : ''}
         <div class="ca-set-row">
           <ha-icon icon="mdi:numeric-1-circle-outline"></ha-icon>
@@ -27536,6 +27606,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _goHomeTab(tab) {
+    tab = this._shownTab(tab);
     if (this._currentTab !== tab) {
       this._navLinked = null;
       this._xploraRefreshOnMount = tab === 'xplora';
@@ -33342,7 +33413,7 @@ class ChatAssistantMessenger extends HTMLElement {
   async _openGlobalHit(hit) {
     if (!hit) return;
     this._closeGlobalSearch();
-    if (this._modules.some((mod) => mod.key === hit.module) && this._only !== hit.module) {
+    if (this._modules.some((mod) => mod.key === hit.module) && this._only && this._only !== hit.module) {
       const card = this.getRootNode().host;
       if (card?._messengerEl === this) {
         card._currentTab = `chat:${hit.module}`;
@@ -37615,6 +37686,9 @@ function caEnTexts() {
     'Navigation anpassen': 'Customize navigation',
     'Anpassen': 'Customize',
     '{0} von {1} Reitern sichtbar': '{0} of {1} tabs visible',
+    'Gemeinsamer Posteingang': 'Shared inbox',
+    'Posteingang': 'Inbox',
+    'Chats aller Messenger in einem Reiter. Antworten gehen über den Messenger des Chats.': 'Chats of all messengers in one tab. Replies go through the messenger of the chat.',
     'Reiter direkt ziehen, auf dem Handy vorher kurz gedrückt halten. In der Liste mit ↑ und ↓ verschieben.': 'Drag tabs directly. On a phone, press and hold first. Use ↑ and ↓ to move tabs in the list.',
     'Standard wiederherstellen': 'Restore defaults',
     'Standard wiederhergestellt': 'Defaults restored',
