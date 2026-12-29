@@ -211,7 +211,7 @@ class RemoteLink:
             body["sender_nabu_url"] = self._mgr.get_my_nabu_url()
 
         is_friend = action == "friend_removed" or self._mgr.friends.by_url(url_base) is not None
-        masked_target = "friend" if is_friend else mask_url(url_base)
+        masked_target = mask_url(url_base)  # never the address itself
         session = async_get_clientsession(self._mgr.hass)
         try:
             request: AbstractAsyncContextManager[ClientResponse]
