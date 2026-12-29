@@ -29,7 +29,7 @@ _LOGGER = logging.getLogger(__name__)
 FIELDS = ("facebook_c_user", "facebook_xs", "facebook_datr")
 BOT = "@facebookbot:meta.local"
 USER = "@chat:meta.local"
-APP_URL = "https://github.com/nukleuz80/ha_chatassistant/tree/feature/facebook-messenger/addon/meta"
+APP_URL = "https://github.com/nukleuz80/ha_chatassistant/tree/main/addon/meta"
 
 
 def _store(hass: HomeAssistant) -> Store[dict[str, str]]:
@@ -184,6 +184,7 @@ class FacebookModule(MatrixModule):
         self._client.local_bridge = True
         self.account_ids = (session.get("account", ""),)
         self._management = ""
+        self._skipped: set[str] = set()
 
     @property
     def can_new_chat(self) -> bool:
@@ -274,6 +275,16 @@ class FacebookModule(MatrixModule):
                     )
                 )
             ):
+                if (
+                    room_id != self._management
+                    and (bridge or {}).get("com.beeper.room_type.v2") != "space"
+                    and room_id not in self._skipped
+                ):
+                    # Never hide a chat without a trace, and never log its name.
+                    self._skipped.add(room_id)
+                    _LOGGER.warning(
+                        "Facebook chat skipped (bridge data: %s)", bridge is not None
+                    )
                 del joined[room_id]
                 self._rooms.pop(room_id, None)
                 continue

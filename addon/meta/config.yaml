@@ -2,7 +2,7 @@ name: "Messenger Bridge (ChatAssistant)"
 description: "Experimental private Facebook Messenger bridge for ChatAssistant"
 version: "0.1.0"
 slug: meta
-url: https://github.com/nukleuz80/ha_chatassistant/tree/feature/facebook-messenger/addon/meta
+url: https://github.com/nukleuz80/ha_chatassistant/tree/main/addon/meta
 arch: [amd64, aarch64]
 init: false
 stdin: true

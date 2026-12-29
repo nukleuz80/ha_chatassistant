@@ -242,7 +242,7 @@ def portal(kind: str, receiver: str = "42") -> dict[str, object]:
     }
 
 
-async def test_portals(hass: HomeAssistant) -> None:
+async def test_portals(hass: HomeAssistant, caplog: pytest.LogCaptureFixture) -> None:
     hub = MagicMock()
     hub.is_deleted.return_value = False
     module = fb.FacebookModule(hass, hub, SESSION)
@@ -282,6 +282,10 @@ async def test_portals(hass: HomeAssistant) -> None:
     await module._prepare_sync(batch)
     module._apply_sync(batch, False)
     assert "/join/" in request.call_args.args[1]
+    # Unknown rooms leave one warning without an ID, spaces and management do not.
+    await module._prepare_sync({"rooms": {"join": {"!other": {}, "!manage": {}}}})
+    assert caplog.text.count("Facebook chat skipped") == 2
+    assert "!other" not in caplog.text and "!old" not in caplog.text
     chats = await module.async_list_chats(10)
     assert len(chats) == 2 and not normal._rooms
     assert chats[0]["name"] == "Club" and chats[0]["unread"] == 3
