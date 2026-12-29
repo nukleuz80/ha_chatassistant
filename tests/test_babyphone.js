@@ -3734,3 +3734,35 @@ test('a short gap never makes the sender hang up on its listener', () => {
   assert.equal(closed, 1);
   assert.equal(monitor.peers.size, 0);
 });
+
+test('coming back to the app keeps a running connection and only renews a lost one', async () => {
+  const { commands, create, document } = viewerFixture();
+  const monitor = create();
+  await monitor.watch('cam', 'live');
+  const s = monitor.session;
+  let played = 0;
+  monitor.play = async () => { played++; };
+  const back = () => {
+    document.hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const pc = { connectionState: 'connected', close() {} };
+  monitor.peers.set('cam', pc);
+  s.connected = true;
+  s.media.paused = false;
+  commands.length = 0;
+  back();
+  assert.deepEqual(commands, []);
+  assert.equal(monitor.peers.get('cam'), pc);
+  assert.equal(played, 0);
+  s.media.paused = true; // the phone stopped the sound in the background
+  back();
+  assert.deepEqual(commands, []);
+  assert.equal(played, 1);
+  pc.connectionState = 'disconnected';
+  back();
+  assert.deepEqual(commands.map(c => c.action), ['resume']);
+  monitor.destroy();
+});

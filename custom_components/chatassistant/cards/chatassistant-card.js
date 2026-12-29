@@ -11770,8 +11770,13 @@ class CaBabyphone {
     this.hide = () => this.close(!!this.session?.source, true);
     this.visible = () => {
       if (globalThis.document?.hidden) return;
-      if (this.session && !this.session.source) this.wake(this.session);
-      else void this.resumeViewer();
+      // Back in the app: a connection that still runs stays as it is.
+      const s = this.session;
+      const alive = s?.source && s.connected && !this.link() &&
+        this.peers.get(s.source)?.connectionState === 'connected';
+      if (s && !s.source) this.wake(s);
+      else if (!alive) void this.resumeViewer();
+      else if (s.media.paused) void this.play(s);
     };
     this.show = event => { if (event.persisted && !this.session) this.visible(); };
     this.navigate = () => { if (this.link()) this.visible(); };
