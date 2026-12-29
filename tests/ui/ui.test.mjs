@@ -1465,6 +1465,41 @@ async function openMessengerChat(t, module, theme = 'light', viewport = viewport
   return page;
 }
 
+test('Gemeinsamer Posteingang: ein Reiter, Antwort über den Messenger des Chats', async (t) => {
+  for (const [size, viewport] of Object.entries(viewports)) {
+    const context = await browser.createBrowserContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await openMock(page, size === 'mobile' ? 'dark' : 'light', viewport, 'messenger');
+    const tabs = () => page.$$eval(inCard('[data-home-tab^="chat:"]'), (els) => els.map((el) => el.dataset.homeTab));
+    await page.waitForSelector(inCard('#tabChat_telegram'));
+    assert.deepEqual(await tabs(), ['chat:telegram', 'chat:discord', 'chat:text_only']);
+    await page.click(inCard('#tabSettings'));
+    await page.locator(inCard('#btnInbox')).click();
+    await page.waitForSelector(inCard('#btnInbox[aria-pressed="true"]'));
+    assert.ok(await page.$eval(inCard('#btnInbox'), (el) => el.matches(':focus')));
+    assert.deepEqual(await tabs(), ['chat:all']);
+    await page.reload();
+    await waitForStart(page);
+    await page.locator(inCard('#tabChat_all')).click();
+    const modules = await page.waitForSelector(inMessenger('.chat')).then(() => page.$$eval(inMessenger('.chat'), (els) => els.map((el) => el.dataset.module)));
+    assert.deepEqual([...modules].sort(), ['discord', 'telegram', 'text_only']);
+    if (process.env.CA_SHOTS) await page.screenshot({ path: `${process.env.CA_SHOTS}/inbox-${size}.png` });
+    for (const module of ['telegram', 'discord']) {
+      await page.locator(inMessenger(`.chat[data-module="${module}"]`)).click();
+      await page.waitForFunction((host, wanted) => {
+        const el = document.querySelector(host)?.shadowRoot.querySelector('chatassistant-messenger');
+        return el?._open?.module === wanted;
+      }, {}, card, module);
+      if (viewport.width < 700) await page.locator(inMessenger('.chat-head .back')).click();
+    }
+    assert.ok(await page.$(inCard('#tabChat_all[aria-selected="true"]')));
+    assert.deepEqual(errors, []);
+  }
+});
+
 test('Geplante Nachricht mit unklarem Ergebnis warnt vor einer doppelten Nachricht', async (t) => {
   for (const theme of ['light', 'dark']) {
     const page = await openMessengerChat(t, 'telegram', theme, viewports.mobile);
