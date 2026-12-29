@@ -676,3 +676,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Privacy** | Writing along in a conference of three or more people starts on each device only after its own consent (12/27, #707) | Card | ✅ Done `v1.0.5` |
 | **P2 – Calls** | Cancelled calls release the camera, late refusals and stale ringing no longer disturb (12/27, #709) | Card + integration | ✅ Done `v1.0.5` |
 | **P3 – Baby monitor** | Remembered devices show their name while they sleep (12/27, #706) | Card + integration | ✅ Done `v1.0.5` |
+| **P1 – Architecture** | Only public interfaces of Xplora and the Telegram bot, no automatic reload (12/29, #762) | Card + integration | ✅ Done `v1.0.6` |
+| **P2 – Messenger** | WhatsApp: one chat per person, request a new QR code (12/29, #725, #726, #742, #756) | Card + integration | ✅ Done `v1.0.6` |
+| **P2 – Messenger** | Signal: own history per account, clear PIN and SMS errors (12/29, #729, #737–#739) | Integration | ✅ Done `v1.0.6` |
+| **P2 – Baby monitor** | Camera hanging at the start, stop after a connection loss (12/29, #721, #722, #741) | Card + integration | ✅ Done `v1.0.6` |

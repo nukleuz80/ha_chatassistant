@@ -714,3 +714,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Datenschutz** | Mitschreiben in der Konferenz ab drei Personen startet je Gerät erst nach der eigenen Zustimmung (27.12., #707) | Karte | ✅ Erledigt `v1.0.5` |
 | **P2 – Anrufe** | Abgebrochene Anrufe geben die Kamera frei, verspätete Ablehnungen und altes Klingeln stören nicht mehr (27.12., #709) | Karte + Integration | ✅ Erledigt `v1.0.5` |
 | **P3 – Babyphone** | Gemerkte Geräte zeigen beim Schlafen ihren Namen (27.12., #706) | Karte + Integration | ✅ Erledigt `v1.0.5` |
+| **P1 – Architektur** | Nur öffentliche Schnittstellen von Xplora und Telegram-Bot, kein automatisches Neuladen (29.12., #762) | Karte + Integration | ✅ Erledigt `v1.0.6` |
+| **P2 – Messenger** | WhatsApp: ein Chat pro Person, QR-Code neu anfordern (29.12., #725, #726, #742, #756) | Karte + Integration | ✅ Erledigt `v1.0.6` |
+| **P2 – Messenger** | Signal: eigener Verlauf je Konto, klare PIN- und SMS-Fehler (29.12., #729, #737–#739) | Integration | ✅ Erledigt `v1.0.6` |
+| **P2 – Babyphone** | Kamera hängt beim Start, Stoppen nach Verbindungsabbruch (29.12., #721, #722, #741) | Karte + Integration | ✅ Erledigt `v1.0.6` |

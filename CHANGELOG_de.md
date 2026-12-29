@@ -5,6 +5,31 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.6] - 2026-12-29
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer.
+
+### ⚠️ Bitte einmal einrichten, wenn du es nutzt
+- **Xplora-Uhr anrufen:** Trage die Telefonnummer der Uhr unter **Konfigurieren → Messenger → Xplora-Freigaben** ein. ChatAssistant liest sie nicht mehr selbst aus dem Xplora-Konto.
+- **Schulzeiten und Erinnerungen der Uhr:** Beide Reiter lesen jetzt die Sensoren der Xplora-Integration. Sind sie ausgeschaltet, schalten Administratoren sie im Reiter mit **Sensor einschalten** ein.
+
+### 🔄 Geändert
+- **Andere Integrationen:** ChatAssistant spricht mit der Xplora-Uhr und dem Telegram-Bot von Home Assistant nur noch über deren öffentliche Schnittstellen. Antworten auf eine Türklingel-Nachricht sind damit auch für deine Automationen als normale Telegram-Ereignisse sichtbar.
+- **Kein automatisches Neuladen:** Die Seite lädt sich nicht mehr von selbst neu. Meldet sich ein anderer Benutzer an, erscheint ein Hinweis mit Knopf.
+- **Apps:** Babyphone, Signal, Telefon und WAHA haben ein gemeinsames Aussehen.
+
+### 🔧 Behoben
+- **WhatsApp:** Der QR-Code erscheint zuverlässig, ein abgelaufener lässt sich neu anfordern, und fehlende Schritte beim Verbinden werden erklärt. Pro Person gibt es nur noch einen Chat, der Chat „None“ entsteht nicht mehr.
+- **Signal:** Ein neues Handy lässt sich gezielt verbinden, Fehler bei PIN und SMS werden verständlich genannt. Jedes Konto hat einen eigenen Chatverlauf. Bearbeiten, Zitieren und Löschen treffen die richtige Nachricht.
+- **Matrix, Discord und Telegram:** Einrichtung und Anmeldung laufen zuverlässiger. Größere Dateien aus Discord kommen vollständig an.
+- **Messenger-Einrichtung:** Bei WhatsApp und Signal wird die Adresse der installierten App vorgeschlagen, und Eingaben bleiben nach einem Fehler stehen. Nach einem Kontowechsel schließt sich der offene Chat, damit nichts über das falsche Konto geht.
+- **Geplante Nachrichten:** Ist unklar, ob eine Nachricht ankam, wird sie nicht mehrfach gesendet. Du wirst gefragt.
+- **Babyphone:** Hängt die Kamera beim Start, wird es erneut versucht und der Grund genannt. **Stoppen** wirkt auch nach einem Verbindungsabbruch oder Neuladen, und eine Ausfallwarnung wird danach aufgehoben. Ein im System stummes Mikrofon wird nicht mehr als aktiv angezeigt.
+- **Türassistent:** Er wartet länger auf ein langsames Kamerabild und zeigt an, wenn er nicht antworten konnte.
+- **Mikrofon:** ChatAssistant gibt den Ton frei, wenn eine andere Seite in Home Assistant das Mikrofon braucht.
+
+---
+
 ## [1.0.5] - 2026-12-27
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
