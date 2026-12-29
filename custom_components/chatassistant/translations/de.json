@@ -641,8 +641,8 @@
           "whatsapp": "🟢 WhatsApp (gekoppeltes Gerät)",
           "signal": "💬 Signal (neue Nummer oder gekoppeltes Gerät)",
           "matrix": "🟩 Matrix (beliebiger Homeserver, auch Bridges)",
-          "playstation": "🕹️ PlayStation",
           "discord": "🎮 Discord (eigener Bot)",
+          "playstation": "🕹️ PlayStation",
           "child_messenger": "🧒 Kinder-Messenger",
           "xplora_access": "⌚ Xplora-Freigaben",
           "init": "↩ Zurück"
