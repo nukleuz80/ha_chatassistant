@@ -24589,7 +24589,7 @@ class ChatAssistantCard extends HTMLElement {
         if (!days.has(day)) days.set(day, []);
         days.get(day).push(`<tr>
           <td><time datetime="${date.toISOString()}" title="${caEscape(formatDate.format(date))}">${formatTime.format(date)}</time></td>
-          <td>${ring.action === 'test_ring' ? caT('Testklingeln') : caT('Klingeln')}</td>
+          <td>${ring.snapshot?.startsWith(CA_SNAPSHOT_PREFIX) ? `<button type="button" class="ca-ring-photo" style="display:block;padding:0;border:0;background:transparent" data-path="${caEscape(ring.snapshot)}"><img width="48" height="44" style="display:block;object-fit:cover" alt="${caT('Schnappschuss')}"></button>` : ''}${ring.action === 'test_ring' ? caT('Testklingeln') : caT('Klingeln')}</td>
           <td>${ring.pushes.map(result => caEscape(results[result] || caT('Push-Ergebnis unbekannt'))).join('<br>') || '–'}</td>
           <td>${Number(ring.stations)}</td></tr>`);
       }
@@ -24599,6 +24599,23 @@ class ChatAssistantCard extends HTMLElement {
         <th scope="col">${caT('Push')}</th><th scope="col">${caT('Stationen')}</th>
         </tr></thead>` + [...days].map(([day, rows]) =>
         `<tbody><tr><th scope="rowgroup" colspan="4">${caEscape(day)}</th></tr>${rows.join('')}</tbody>`).join('') : '';
+      for (const button of table.querySelectorAll('.ca-ring-photo')) {
+        const path = button.dataset.path;
+        caSignedUrls(this._hass).get(this._hass, path, 3600).then(url => {
+          button.querySelector('img').src = url;
+          button.onclick = async () => {
+            if (!await caDialog(this.shadowRoot, {
+              title: caT('Besucher-Schnappschuss'), image: url, cancelText: caT('Schließen'),
+              confirmText: caT('Löschen'), danger: true, focusCancel: true,
+            })) return;
+            try {
+              await this._hass.callWS({ type: 'chatassistant/delete_snapshot',
+                station_id: this._stationId, filename: path.split('/').pop() });
+              button.remove();
+            } catch { caToast(this.shadowRoot, caT('Eintrag konnte nicht gelöscht werden.'), 'error'); }
+          };
+        }).catch(() => button.remove());
+      }
       status.textContent = rings.length
         ? caT('„Stationen“ zählt offene ChatAssistant-Stationen. „Push“ zeigt die Übergabe an Home Assistant. Der Empfang am Handy wird nicht bestätigt.')
         : caT('Keine Klingel-Ereignisse im Logbuch');

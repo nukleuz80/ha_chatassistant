@@ -76,3 +76,20 @@ def test_call_media_expiry_and_invalid_files(storage):
     assert not path.exists()
     path.with_suffix(".invalid").touch()
     assert call_media.find_media(storage, item.media_id) is None
+
+
+def test_independent_ring_limits(storage, monkeypatch):
+    monkeypatch.setattr(snapshots, "DOOR_MAX_FILES", 1)
+    _, call = snapshots.save_snapshot(storage, b"call")
+    snapshots.save_door_snapshot(storage, "a" * 32, b"first")
+    url = snapshots.save_door_snapshot(storage, "b" * 32, b"second")
+    assert call.exists()
+    assert not snapshots.door_snapshot_url(storage, "a" * 32)
+    assert snapshots.door_snapshot_url(storage, "b" * 32) == url
+    os.utime(snapshots.snapshot_path(storage, url.split("/")[-1]), (1, 1))
+    assert snapshots.prune_snapshots(storage, 1) == 1
+    assert call.exists()
+    with pytest.raises(ValueError):
+        snapshots.save_door_snapshot(storage, "../invalid", b"")
+    snapshots.save_door_snapshot(storage, "c" * 32, b"third")
+    assert snapshots.clear_snapshots(storage) == 2

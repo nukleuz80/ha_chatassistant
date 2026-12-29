@@ -253,6 +253,9 @@ rules:
       Ablehnung des Stream-Abrufs nach Sitzungsende.
       tests/ha/test_s_a1_messenger_unload.py und tests/ha/test_s_a2_unload_cleanup.py
       prüfen langsamen Start, Setup-Abbruch und erneutes Laden.
+      Für #774 prüfen test_ring_picture.py und test_snapshot_storage.py
+      die frische Aufnahme, getrennte Speichergrenzen und den Abbruch beim
+      Entladen. Kamera und Bildentität werden asynchron abgefragt.
       Für #545 prüft test_storage_failure_removes_listeners_before_retry
       auch, dass bei einem Speicherfehler vor dem Start der Plattformen
       der Push-Listener entfernt und die regelmäßige Erreichbarkeitsprüfung

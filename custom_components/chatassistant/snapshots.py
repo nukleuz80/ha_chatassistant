@@ -33,6 +33,30 @@ def snapshot_path(hass: HomeAssistant, filename: str) -> Path | None:
     return snapshot_dir(hass) / filename
 
 
+DOOR_MAX_FILES = 50
+
+
+def door_snapshot_url(hass: HomeAssistant, ring_id: str) -> str | None:
+    """Resolve existing pictures in the executor."""
+    for ext in ("jpg", "png"):
+        path = snapshot_path(hass, f"door_{ring_id}.{ext}")
+        if path and path.is_file():
+            return snapshot_url(path.name)
+    return None
+
+
+def save_door_snapshot(hass: HomeAssistant, ring_id: str, image: bytes) -> str:
+    """Use the random ring ID so no image URL goes on the bus."""
+    ext = "png" if image.startswith(b"\x89PNG") else "jpg"
+    path = snapshot_path(hass, f"door_{ring_id}.{ext}")
+    if path is None:
+        raise ValueError("Invalid ring ID")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(image)
+    _prune(path.parent, "door_*", DOOR_MAX_FILES, 0, None)
+    return snapshot_url(path.name)
+
+
 def save_snapshot(hass: HomeAssistant, image: bytes) -> tuple[str, Path]:
     """Store a snapshot under a random name and prune old ones."""
     directory = snapshot_dir(hass)
@@ -68,7 +92,15 @@ def prune_snapshots(hass: HomeAssistant, retention_days: int, now: float | None 
     directory = snapshot_dir(hass)
     if not directory.is_dir():
         return 0
-    files = sorted(directory.glob("snap_*.jpg"), key=lambda p: p.stat().st_mtime)
+    return _prune(directory, "snap_*.jpg", SNAPSHOT_MAX_FILES, retention_days, now) + _prune(
+        directory, "door_*", DOOR_MAX_FILES, retention_days, now
+    )
+
+
+def _prune(
+    directory: Path, pattern: str, maximum: int, retention_days: int, now: float | None
+) -> int:
+    files = sorted(directory.glob(pattern), key=lambda p: p.stat().st_mtime)
     removed = 0
     cutoff = (now or time.time()) - max(0, int(retention_days)) * 86400
     kept: list[Path] = []
@@ -82,7 +114,7 @@ def prune_snapshots(hass: HomeAssistant, retention_days: int, now: float | None 
             except OSError as err:
                 _LOGGER.warning("Could not prune snapshot %s: %s", path.name, err)
         kept.append(path)
-    for old in kept[:-SNAPSHOT_MAX_FILES]:
+    for old in kept[:-maximum]:
         try:
             old.unlink()
             removed += 1
@@ -97,7 +129,7 @@ def clear_snapshots(hass: HomeAssistant) -> int:
     if not directory.is_dir():
         return 0
     removed = 0
-    for path in directory.glob("snap_*.jpg"):
+    for path in (*directory.glob("snap_*.jpg"), *directory.glob("door_*")):
         try:
             path.unlink()
             removed += 1

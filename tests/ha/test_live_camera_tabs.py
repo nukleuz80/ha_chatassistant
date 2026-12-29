@@ -301,10 +301,14 @@ async def test_camera_history_is_filtered_and_bounded(
     card = await _card(hass_ws_client, "st_demo_history", "Teststation")
     # Equal timestamps exercise the event ID tie-breaker.
     fired_at = 1_767_000_000.0
+    from custom_components.chatassistant.snapshots import save_door_snapshot
+
+    ring = "a" * 32
+    url = await hass.async_add_executor_job(save_door_snapshot, hass, ring, b"photo")
     for stations in range(12):
         hass.bus.async_fire(
             EVENT_DOORBELL,
-            {"profile_id": RESTRICTED, "action": "ring", "stations": stations},
+            {"profile_id": RESTRICTED, "action": "ring", "stations": stations, "ring_id": ring if stations == 11 else ""},
             time_fired=fired_at,
         )
     for profile_id, action, extra in [
@@ -335,6 +339,7 @@ async def test_camera_history_is_filtered_and_bounded(
     )
     assert response["success"], response
     events = response["result"]["events"]
+    assert events[2]["snapshot"] == url
     assert len(events) == 10
     assert [event["action"] for event in events] == ["push", "test_ring", *["ring"] * 8]
     assert [event["stations"] for event in events[1:]] == [3, *range(11, 3, -1)]

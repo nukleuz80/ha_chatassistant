@@ -53,7 +53,13 @@ from ..doorbell import (
 from ..friend_conference import GUEST_CONF_PREFIX, is_virtual
 from ..privacy import redact_sensitive_text
 from ..session_manager import SessionManager
-from ..snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
+from ..snapshots import (
+    delete_snapshot,
+    door_snapshot_url,
+    save_snapshot,
+    snapshot_path,
+    snapshot_url,
+)
 from ..texts import home_text
 from ..versioning import clean_chat_meta, clean_version, own_version_info
 from .common import _get_manager, _require_station
@@ -808,7 +814,9 @@ async def ws_camera_ring(
     connection.send_result(msg["id"])
 
 
-def _camera_history(hass: HomeAssistant, profile_id: str) -> list[dict[str, Any]]:
+def _camera_history(
+    hass: HomeAssistant, profile_id: str, admin: bool = False
+) -> list[dict[str, Any]]:
     """Read the most recent logbook events for the profile from Recorder."""
     # Recorder is optional and its SQL dependencies are loaded on demand.
     from sqlalchemy import JSON, cast, select, type_coerce
@@ -853,6 +861,10 @@ def _camera_history(hass: HomeAssistant, profile_id: str) -> list[dict[str, Any]
             else:
                 stations = event.get("stations")
                 row["stations"] = stations if isinstance(stations, int) else 0
+                if admin and "ring_id" in row and (
+                    url := door_snapshot_url(hass, row["ring_id"])
+                ):
+                    row["snapshot"] = url
             events.append(row)
         return events
 
@@ -872,7 +884,7 @@ async def ws_camera_history(
     events = []
     if recorder and await recorder.async_db_ready:
         events = await recorder.async_add_executor_job(
-            _camera_history, hass, profile.id
+            _camera_history, hass, profile.id, connection.user.is_admin
         )
     connection.send_result(msg["id"], {"events": events})
 

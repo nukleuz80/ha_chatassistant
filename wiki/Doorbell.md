@@ -2,6 +2,10 @@
 
 When the doorbell rings, every open ChatAssistant station shows the camera at once, on any Home Assistant page if you want. Phones with the Companion app get a push with a picture, even when the app is closed. The door only opens through a script or lock you choose.
 
+## Doorbell pictures
+
+**Take a picture when the doorbell rings** is off for each doorbell. Enable it only for your own entrance. ChatAssistant waits in the background for up to 15 seconds for the camera or an event image updated after the ring. Only administrators can open and delete thumbnails in ring history. Private storage holds up to 50 pictures across all doors. Snapshot retention days also apply here. Call snapshots have a separate limit.
+
 ## Setup
 
 Every camera in Home Assistant can become a doorbell, even without a button of its own. As an administrator, open **Settings → Doorbell → Doorbell with camera → Set up** in the card:

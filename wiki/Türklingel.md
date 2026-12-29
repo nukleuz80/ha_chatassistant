@@ -2,6 +2,10 @@
 
 Klingelt es, zeigt jede offene ChatAssistant-Station sofort das Kamerabild, auf Wunsch auf jeder Home-Assistant-Seite. Handys mit der Companion-App bekommen eine Push mit Bild, auch wenn die App zu ist. Die Tür öffnet nur ein Skript oder Schloss, das du auswählst.
 
+## Klingelbilder
+
+**Beim Klingeln ein Bild aufnehmen** ist pro Klingel ausgeschaltet. Aktiviere es nur für den eigenen Eingang. ChatAssistant wartet im Hintergrund bis zu 15 Sekunden auf ein Kamerabild oder ein seit dem Klingeln aktualisiertes Ereignisbild. In der Klingelhistorie können nur Administratoren das Vorschaubild öffnen und löschen. Für alle Klingeln zusammen bleiben bis zu 50 Bilder im privaten Speicher. Die Aufbewahrungsdauer für Schnappschüsse gilt auch hier, das Limit für Anrufbilder bleibt getrennt.
+
 ## Einrichten
 
 Jede Kamera in Home Assistant kann zur Türklingel werden, auch ohne eigene Klingeltaste. Öffne als Administrator in der Karte **Einstellungen → Türklingel → Türklingel mit Kamera → Einrichten**:

@@ -587,7 +587,11 @@ async function callWS(message) {
         next: null,
       };
       return { items: deletionMessages.filter(({ media }) => media === 'photo'), next: null };
+    case 'chatassistant/delete_snapshot':
+      window.deletedRing = message.filename;
+      return { success: true };
     case 'auth/sign_path':
+      if (message.path.startsWith('/api/chatassistant/snapshot/door_')) return { path: '/assets/camera-poster.png' };
       if (parityEnabled) return { path: '/assets/camera-poster.png' };
       if (richAttachments) {
         const id = message.path.split('/').at(-1);
@@ -668,7 +672,7 @@ async function callWS(message) {
     case 'chatassistant/camera_history':
       return { events: [
         { timestamp: Date.UTC(2026, 0, 14, 23, 26) / 1000, action: 'push', result: 'sent', ring_id: 'a' },
-        { timestamp: Date.UTC(2026, 0, 14, 23, 24) / 1000, action: 'ring', stations: 0, ring_id: 'a' },
+        { timestamp: Date.UTC(2026, 0, 14, 23, 24) / 1000, action: 'ring', stations: 0, ring_id: 'a', snapshot: window.ringPhoto },
         { timestamp: Date.UTC(2026, 0, 14, 17, 24, 1) / 1000, action: 'push', result: 'failed' },
         { timestamp: Date.UTC(2026, 0, 14, 17, 24) / 1000, action: 'ring', stations: 2 },
       ] };

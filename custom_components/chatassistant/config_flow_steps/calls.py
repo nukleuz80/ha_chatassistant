@@ -1007,6 +1007,7 @@ class CallsOptionsMixin(_OptionsBase):
                         user_input.get("target_stations", model.target_stations)
                     ),
                 },
+                "ring_picture": bool(user_input.get("ring_picture")),
                 "push": {
                     "targets": list(user_input.get("notify_targets") or []),
                     "unlock": bool(user_input.get("notify_unlock", False)),
@@ -1285,6 +1286,7 @@ class CallsOptionsMixin(_OptionsBase):
                 *model.notify_targets,
             }
         )
+        schema_fields[vol.Optional("ring_picture", default=model.ring_picture)] = bool
         if push_options:
             schema_fields[
                 vol.Optional("notify_targets", default=list(model.notify_targets))

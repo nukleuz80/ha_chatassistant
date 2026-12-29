@@ -123,3 +123,7 @@ Both participants confirm strict storage encryption for new direct-chat messages
 2. **Prefer local processing:** For transcription and AI summaries, choose local engines (e.g., Whisper + Ollama) instead of cloud providers.
 3. **Your own TURN server:** For remote calls behind CGNAT, run your own `coturn` with `turn_secret`.
 4. **Enable Home Assistant security:** Turn on `http: ip_ban_enabled: true` in Home Assistant to block brute-force attempts permanently.
+
+## Doorbell pictures
+
+**Take a picture when the doorbell rings** is off for each doorbell. Enable it only for your own entrance. ChatAssistant waits in the background for up to 15 seconds for the camera or an event image updated after the ring. Only administrators can open and delete thumbnails in ring history. Private storage holds up to 50 pictures across all doors. Snapshot retention days also apply here. Call snapshots have a separate limit.

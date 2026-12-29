@@ -231,6 +231,8 @@ You can also read unread chats and individual messages aloud on the device where
 
 ## 7. 🔔 Doorbells, operating mode and autonomous dialogue (`doorbell`)
 
+**Take a picture when the doorbell rings** is off for each doorbell. Enable it only for your own entrance. ChatAssistant waits in the background for up to 15 seconds for the camera or an event image updated after the ring. Only administrators can open and delete thumbnails in ring history. Private storage holds up to 50 pictures across all doors. Snapshot retention days also apply here. Call snapshots have a separate limit.
+
 Set up one profile per doorbell. The wizard can suggest a ring signal, event image and provider profile based on the camera.
 
 | Field | Default | Effect and prerequisites |

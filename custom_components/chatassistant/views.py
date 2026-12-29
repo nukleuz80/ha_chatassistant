@@ -216,6 +216,10 @@ class ChatAssistantSnapshotView(HomeAssistantView):
         """Return the snapshot file."""
         if not re.match(SNAPSHOT_FILENAME_RE, filename):
             return web.Response(status=404)
+        door = filename.startswith("door_")
+        user = request.get("hass_user")
+        if door and (user is None or not user.is_admin):
+            return web.Response(status=403)
         if not _may_use(self.hass, request, CAMERAS, CALLS, HISTORY):
             return web.Response(status=403)
         path = Path(self.hass.config.path(*SNAPSHOT_DIR, filename))
@@ -225,8 +229,8 @@ class ChatAssistantSnapshotView(HomeAssistantView):
         return web.FileResponse(
             path,
             headers={
-                "Cache-Control": "private, max-age=3600",
-                "Content-Type": "image/jpeg",
+                "Cache-Control": "no-store" if door else "private, max-age=3600",
+                "Content-Type": "image/png" if filename.endswith(".png") else "image/jpeg",
                 "X-Content-Type-Options": "nosniff",
             },
         )

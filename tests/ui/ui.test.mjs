@@ -6234,3 +6234,20 @@ test('Übersetzen an der Tür in Kameraansicht und Klingelfenster', async (t) =>
   await page.$eval(inDock('#doorbellClose'), (el) => el.click());
   await page.waitForFunction(() => !window.uiMock.subscribed('chatassistant/door_translate'));
 });
+
+for (const theme of themes) test(`Ring picture at 360 px in ${theme}`, async t => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, theme, { ...viewports.mobile, width: 360 }, 'kameras');
+  await page.evaluate(() => { window.ringPhoto = '/api/chatassistant/snapshot/door_demo.jpg'; });
+  await page.click(inCard('[id="cam:demo_front"]'));
+  await waitForCard(page, '.ca-ring-photo img[src]');
+  await page.$eval(inCard('#cameraHistoryTitle'), el => el.click());
+  assert.ok(await page.$eval(inCard('.ca-camera-events'), el => el.getBoundingClientRect().right <= 360));
+  await page.$eval(inCard('.ca-ring-photo'), el => { el.scrollIntoView(); el.focus(); });
+  await page.keyboard.press('Enter');
+  await waitForCard(page, '.ca-dialog-img');
+  await page.click(inCard('.ca-dialog [data-act="ok"]'));
+  await page.waitForFunction(() => window.deletedRing === 'door_demo.jpg');
+});

@@ -226,17 +226,24 @@ async def _snapshot(hass: HomeAssistant, entity_id: str) -> OutgoingMedia:
             image = await async_get_image(hass, entity_id)
     except (HomeAssistantError, OSError, ImportError, aiohttp.ClientError):
         raise _failed("messenger_action_camera", camera=entity_id) from None
-    mime = image.content_type.split(";")[0].strip().lower()
+    return await async_validate_picture(hass, entity_id, image.content, image.content_type)
+
+
+async def async_validate_picture(
+    hass: HomeAssistant, entity_id: str, content: bytes, content_type: str
+) -> OutgoingMedia:
+    """Share size, signature and decode checks with doorbell pictures."""
+    mime = content_type.split(";")[0].strip().lower()
     magic = _IMAGES.get(mime)
     if (
         magic is None
-        or not image.content.startswith(magic)
-        or len(image.content) > SNAPSHOT_MAX_BYTES
-        or not await hass.async_add_executor_job(_valid_image, image.content, mime)
+        or not content.startswith(magic)
+        or len(content) > SNAPSHOT_MAX_BYTES
+        or not await hass.async_add_executor_job(_valid_image, content, mime)
     ):
         raise _failed("messenger_action_picture", camera=entity_id)
     name = "snapshot.jpg" if mime == "image/jpeg" else "snapshot.png"
-    return OutgoingMedia(image.content, name, mime, "photo")
+    return OutgoingMedia(content, name, mime, "photo")
 
 
 def _emit(hub: MessengerHub, module: MessengerModule, sent: object) -> str:

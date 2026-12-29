@@ -231,6 +231,8 @@ Ungelesene Chats und einzelne Nachrichten lassen sich auch direkt auf dem Gerät
 
 ## 7. 🔔 Klingeln, Betriebsart und autonomer Dialog (`doorbell`)
 
+**Beim Klingeln ein Bild aufnehmen** ist pro Klingel ausgeschaltet. Aktiviere es nur für den eigenen Eingang. ChatAssistant wartet im Hintergrund bis zu 15 Sekunden auf ein Kamerabild oder ein seit dem Klingeln aktualisiertes Ereignisbild. In der Klingelhistorie können nur Administratoren das Vorschaubild öffnen und löschen. Für alle Klingeln zusammen bleiben bis zu 50 Bilder im privaten Speicher. Die Aufbewahrungsdauer für Schnappschüsse gilt auch hier, das Limit für Anrufbilder bleibt getrennt.
+
 Richte für jede Türklingel ein Profil ein. Der Assistent kann das Klingelsignal, ein Ereignisbild und das Herstellerprofil anhand der Kamera vorschlagen.
 
 | Feld | Standard | Wirkung und Voraussetzungen |
