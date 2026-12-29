@@ -6934,7 +6934,7 @@ const CA_SHARED_PROPS = [
   '_audioSynth', '_signaling', '_webrtc', '_transcription', '_phoneTranscriber', '_chat',
   '_chatCrypto', '_directChat',
   '_roomClient', '_phone', '_messengerEl', '_messengerAvailable',
-  '_messengerTabs', '_messengerUnread', '_messengerRetry', '_messengerFocus', '_bridges', '_bridgeEl',
+  '_messengerTabs', '_openedMessengerLink', '_messengerUnread', '_messengerRetry', '_messengerFocus', '_bridges', '_bridgeEl',
   '_iceTimer', '_dndTimer', '_modulesReady',
   '_stations', '_friends', '_friendsLoaded', '_userMutes',
   '_call', '_pendingOffer', '_remoteStream',
@@ -7663,6 +7663,7 @@ class ChatAssistantRuntime {
           this.broadcastUi('_refreshTranscriptLink');
           this.broadcastUi('_refreshNavLink');
           if (!this.engine) return;
+          this.engine._openMessengerLink();
           if (this.state._stations && this.state._stations.length) this.engine._handleCallbackLink();
           this.engine._handleDialLink();
         });
@@ -16159,6 +16160,22 @@ class ChatAssistantCard extends HTMLElement {
     await this._loadBridges();
     if (this._rt) this._rt.broadcastUi('_updateView');
     else this._updateView();
+    this._openMessengerLink();
+  }
+
+  // A tapped message push names its chat by a mark, never by a number
+  _openMessengerLink() {
+    const { search } = window.location;
+    const params = new URLSearchParams(search);
+    const tab = params.get('ca_tab') || '';
+    const ref = params.get('ca_chat');
+    if (!ref || search === this._openedMessengerLink || !this._messengerEl || this._isPreviewMode()
+      || this._call || !(this._messengerTabs || []).some((t) => `chat:${t.key}` === tab)) return;
+    this._openedMessengerLink = search;
+    for (const card of this._rt ? this._rt.uiCards() : [this]) {
+      if (card._currentTab !== tab && !card._directChat) card._goHomeTab(tab);
+    }
+    this._messengerEl.openReference(tab.slice(5), ref);
   }
 
   // Family group (#439): one tab per bridge
@@ -30090,6 +30107,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._renderList();
     this._renderActivityHeader();
     this._emitUnread();
+    this._openWanted();
   }
 
   _emitUnread() {
@@ -31067,7 +31085,23 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
+  openReference(module, ref) {
+    this._wantedChat = { module, ref };
+    if (!this._openWanted() && this._modules.length) this._loadChats();
+  }
+
+  _openWanted() {
+    const wanted = this._wantedChat;
+    const chat = wanted && this._chats.find((c) => c.module === wanted.module && c.ref === wanted.ref);
+    if (!chat) return false;
+    this._wantedChat = null;
+    if (this._isOpen(chat.module, chat.id)) this.showLatest();
+    else this._openChat(chat.module, chat.id);
+    return true;
+  }
+
   async _openChat(module, id, fallbackChat = null, searchHit = null) {
+    this._wantedChat = null;
     this._closeMsgMenu();
     const chat = this._findChat(module, id) || fallbackChat;
     if (!chat) return;

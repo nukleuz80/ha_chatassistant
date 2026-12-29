@@ -82,7 +82,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
    * Der autonome Türassistent sendet Sprache und Antworten an die gewählte Assist-Pipeline. Es gelten dieselben Regeln für lokale und Cloud-Dienste.
    * Der Telefon-Türsteher sendet das nach dem Ton Gesprochene an die gewählte Assist-Pipeline. Laufen nicht alle Teile nachweislich lokal, weist die Ansage auf den Online-Dienst hin.
 5. **Benachrichtigungen & Echo-Ansagen:**
-   * **Mobile Push:** Übermittlung von Benachrichtigungstexten (und ggf. signierten Snapshot-Pfaden) über die Home Assistant Companion App (Apple APNs / Google FCM).
+   * **Mobile Push:** Übermittlung von Benachrichtigungstexten (und ggf. signierten Snapshot-Pfaden) über die Home Assistant Companion App (Apple APNs / Google FCM). Sind Handys für Messenger-Nachrichten gewählt, gehören dazu Name und Nachrichtentext, ab Werk aus.
    * **Alexa Echo-Ansagen:** Über `alexa_media` werden Ansagetexte (inkl. konfigurierter Platzhalter wie Anrufername) an Amazon-Server gesendet.
 6. **Messenger-Module & Türklingel-Bridges:**
    * Telegram (MTProto / `telegram_bot`), WhatsApp (lokales WAHA-Gateway zu WhatsApp-Servern), Signal (lokaler `signal-cli`-Container zu Signal-Servern), Matrix (konfigurierter Homeserver) und Discord (Discord Gateway/API).

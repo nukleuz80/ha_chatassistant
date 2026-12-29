@@ -160,6 +160,9 @@ Tapping a call notification opens ChatAssistant. A quick reply sends text and de
 | **Reply buttons (one per line)** (`push_replies`) | “Can’t talk right now”, “Out shopping”, “On my way”, “I’ll call you right back” | Sets the quick replies. Up to 10 lines, each with a maximum of 60 characters. |
 | **Notify about Xplora messages** (`xplora_notify`) | Off | Sends alerts for new watch messages outside Echo quiet hours. The phone user must have read access to the watch chat. Alerts pause while that user has the chat open. |
 | **Phones for Xplora messages** (`xplora_notify_targets`) | None | Choose phones with the Companion app separately from call alerts. With none selected, no Xplora alerts are sent to phones. 🌍 The watch name and message text may pass through Apple or Google. You can hide both under **Privacy**. |
+| **Phones for messenger messages** (`messenger_push_targets`) | None | Notifies about new messenger messages. You answer right in the notification, and the reply goes back through the same messenger. Only for phones of administrators. 🌍 Name and message text pass through Apple or Google. You can hide both under **Privacy**, then there is no reply field. |
+| **Messages from** (`messenger_push_modules`) | All | Chooses the messengers. Leave out those whose own app already notifies you on the phone. |
+| **Groups and channels too** (`messenger_push_groups`) | Off | Off: groups only notify you when somebody mentions you. |
 
 ## 5. 📢 Echo announcements & user names (`announce`)
 

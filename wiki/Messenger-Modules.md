@@ -139,6 +139,18 @@ Use **Search all messengers** to find messages across chats. **Search chats** fi
 - **Mentions.** In a supported group chat, type `@` at the start of the field or after a space, then type part of a name. Select a suggestion by tapping or with the arrow keys and Enter or Tab. Suggestions depend on which participants the linked account can see. The card highlights mentioned names and messages that mention you. An `@` appears next to the chat in the list.
 - **Location.** Received locations appear as a card with coordinates and any available name, Home Assistant zone or address. Selecting the card opens OpenStreetMap in a new tab. To send a location as an administrator in Telegram, WhatsApp or an unencrypted Matrix chat, tap the plus. Choose **Location**, confirm and allow location access in the browser, or select a Home Assistant zone. This sends a single location.
 
+## Answer messenger messages in the push
+
+When somebody writes to you on Telegram, WhatsApp, Signal, Matrix or Discord, your phone notifies you through the Home Assistant app. You answer right in the notification. The other person gets a normal message in the same messenger.
+
+Choose your phone under *Configure → 🔔 Notifications & announcements → 📱 Push to phones → Phones for messenger messages*. Under **Messages from**, leave out the messengers whose app you already have on the phone. Otherwise every message notifies you twice.
+
+* **Reply:** On an iPhone, press and hold the notification. On Android, tap **Reply …**. The chat then counts as read.
+* **Open:** Tapping the notification opens the chat in ChatAssistant.
+* **Silent:** Muted and archived chats do not notify you. If your device is set to **Quiet**, the notification makes no sound.
+* **Gone:** Once you read the chat or answer elsewhere, the notification disappears.
+* **Not sent:** If the messenger was disconnected or Home Assistant has restarted in the meantime, you get a notification about it.
+
 ## Message actions
 
 Long-press a message or open its menu with a right-click or **Shift+F10**. Available actions depend on the service, conversation and message. Select a reaction below a message to see its details when the service provides them.

@@ -139,6 +139,18 @@ Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierun
 - **Erwähnungen.** Tippe in einem unterstützten Gruppenchat `@` am Anfang oder nach einem Leerzeichen und danach einen Teil des Namens. Wähle einen Vorschlag per Tipp oder mit den Pfeiltasten und Enter oder Tab aus. Welche Personen erscheinen, hängt von den Teilnehmerdaten des verbundenen Kontos ab. Die Karte hebt erwähnte Namen und Nachrichten hervor, in denen du erwähnt wirst. In der Chatliste erscheint ein `@` am Chat.
 - **Standort.** Empfangene Standorte erscheinen als kleine Karte mit Koordinaten und, falls vorhanden, Name, Home-Assistant-Zone oder Adresse. Ein Tipp darauf öffnet OpenStreetMap in einem neuen Tab. Um als Administrator einen Standort in Telegram, WhatsApp oder einem unverschlüsselten Matrix-Chat zu senden, tippe auf das Plus. Wähle **Standort**, bestätige und erlaube dem Browser die Standortabfrage, oder wähle eine Home-Assistant-Zone. Gesendet wird eine einzelne Position.
 
+## Messenger-Nachrichten in der Push beantworten
+
+Schreibt dir jemand über Telegram, WhatsApp, Signal, Matrix oder Discord, meldet sich dein Handy über die Home-Assistant-App. Du antwortest direkt in der Meldung. Dein Gegenüber bekommt eine normale Nachricht im selben Messenger.
+
+Wähle dein Handy unter *Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 📱 Push aufs Handy → Handys für Messenger-Nachrichten*. Unter **Nachrichten aus** lässt du die Messenger weg, deren App du schon auf dem Handy hast. Sonst meldet sich jede Nachricht doppelt.
+
+* **Antworten:** Auf dem iPhone die Meldung gedrückt halten, unter Android auf **Antworten …** tippen. Der Chat gilt danach als gelesen.
+* **Öffnen:** Ein Tipp auf die Meldung öffnet den Chat in ChatAssistant.
+* **Still:** Stummgeschaltete und archivierte Chats melden sich nicht. Ist dein Gerät auf **Lautlos** gestellt, kommt die Meldung ohne Ton.
+* **Weg:** Sobald du den Chat liest oder anderswo antwortest, verschwindet die Meldung.
+* **Nicht gesendet:** War der Messenger gerade getrennt oder wurde Home Assistant inzwischen neu gestartet, bekommst du dazu eine Meldung.
+
 ## Nachrichtenaktionen
 
 Halte eine Nachricht gedrückt oder öffne das Menü per Rechtsklick bzw. **Umschalt+F10**. Welche Aktionen erscheinen, hängt von Dienst, Chat und Nachricht ab. Tippe auf die Reaktion unter einer Nachricht, um Details zu sehen, soweit der Dienst sie liefert.

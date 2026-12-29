@@ -160,6 +160,9 @@ Ein Tipp auf eine Anrufmeldung öffnet ChatAssistant. Eine Schnellantwort sendet
 | **Antwort-Knöpfe (eine pro Zeile)** (`push_replies`) | „Geht gerade nicht“, „Bin einkaufen“, „Bin unterwegs“, „Rufe gleich zurück“ | Legt die Schnellantworten fest. Bis zu 10 Zeilen mit je höchstens 60 Zeichen. |
 | **Xplora-Nachrichten melden** (`xplora_notify`) | Aus | Meldet neue Nachrichten von Xplora-Uhren außerhalb der Ruhezeit für Echo-Ansagen. Der Benutzer des Handys muss den Uhrenchat lesen dürfen und erhält keine Meldung, solange er ihn geöffnet hat. |
 | **Handys für Xplora-Nachrichten** (`xplora_notify_targets`) | Keine | Wähle die Handys mit Companion-App unabhängig von den Anrufmeldungen aus. Ohne Auswahl erhält kein Handy Xplora-Meldungen. 🌍 Uhrenname und Nachrichtentext können über Apple oder Google laufen. Unter **Datenschutz** kannst du beides ausblenden. |
+| **Handys für Messenger-Nachrichten** (`messenger_push_targets`) | Keine | Meldet neue Messenger-Nachrichten. Du antwortest direkt in der Meldung, die Antwort geht über denselben Messenger zurück. Nur für Handys von Administratoren. 🌍 Name und Nachrichtentext laufen über Apple oder Google. Unter **Datenschutz** kannst du beides ausblenden, dann fehlt das Antwortfeld. |
+| **Nachrichten aus** (`messenger_push_modules`) | Alle | Wählt die Messenger. Lass weg, was sich auf dem Handy schon mit der eigenen App meldet. |
+| **Auch Gruppen und Kanäle** (`messenger_push_groups`) | Aus | Aus: Gruppen melden sich nur, wenn dich jemand erwähnt. |
 
 ## 5. 📢 Ansagen auf Echo & Benutzernamen (`announce`)
 

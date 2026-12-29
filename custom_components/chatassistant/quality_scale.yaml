@@ -324,6 +324,9 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      test_messenger_push.py prüft die Push für Messenger-Nachrichten: Empfänger,
+      Stummschaltung, Gruppen, Antwort nur durch den Benutzer des Handys,
+      verlorene Antworten, Entladen und Protokolle ohne private Inhalte.
       Für #728 prüft test_messenger_matrix.py die Servererkennung einschließlich
       Rückfall auf die geprüfte Eingabe, die Herkunft von Sitzungen und die
       Abfrage des Verschlüsselungszustands vor dem Senden bei unvollständigem Sync.

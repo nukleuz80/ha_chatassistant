@@ -272,6 +272,15 @@
     "push_channel_silent": "ChatAssistant silent",
     "push_channel_calls": "ChatAssistant calls",
     "push_channel_doorbell": "ChatAssistant doorbell",
+    "messenger_push_channel": "ChatAssistant messages",
+    "messenger_push_private": "New messenger message",
+    "messenger_push_photo": "📷 Photo",
+    "messenger_push_video": "📹 Video",
+    "messenger_push_voice": "🎤 Voice message",
+    "messenger_push_document": "📄 File",
+    "messenger_push_other": "New message",
+    "messenger_push_failed_title": "Reply not confirmed",
+    "messenger_push_failed": "Check in ChatAssistant whether your reply arrived. If not, send it again there.",
     "push_simple_title": "📞 Incoming call: ChatAssistant",
     "push_simple_tap": "Incoming call · tap to open",
     "push_simple_calling": "{name} is calling ({target})",
@@ -1351,6 +1360,9 @@
           "push_replies": "Reply buttons (one per line)",
           "xplora_notify": "Notify about Xplora messages",
           "xplora_notify_targets": "Phones for Xplora messages",
+          "messenger_push_targets": "Phones for messenger messages",
+          "messenger_push_modules": "Messages from",
+          "messenger_push_groups": "Groups and channels too",
           "back": "↩ Back"
         },
         "data_description": {
@@ -1359,7 +1371,10 @@
           "push_events": "\"Missed call\" needs the call log (options → call log & statistics).",
           "push_replies": "Up to 10 replies, 60 characters each. The caller sees each reply with a ⚡ prefix.",
           "xplora_notify": "Sends new messages from watches the phone's user can read. The quiet time in Echo announcements applies here too.",
-          "xplora_notify_targets": "None selected = no notifications. 🌍 The watch name and message text may go through Apple or Google's push service. Hide these details in Privacy."
+          "xplora_notify_targets": "None selected = no notifications. 🌍 The watch name and message text may go through Apple or Google's push service. Hide these details in Privacy.",
+          "messenger_push_targets": "New messages arrive as a push and can be answered right there. The reply goes back through the same messenger. Only for phones of administrators. None selected = no push. 🌍 Name and text go through Apple's or Google's push service. Hide them under Privacy, then without a reply field.",
+          "messenger_push_modules": "Leave out messengers whose own app already notifies you on the phone.",
+          "messenger_push_groups": "Off = in groups only when somebody mentions you."
         }
       },
       "phone": {

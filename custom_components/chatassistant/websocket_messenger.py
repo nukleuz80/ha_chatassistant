@@ -539,6 +539,7 @@ async def ws_chats(
             )
         )
         item["ca_muted"] = ca_muted
+        item["ref"] = hub.chat_reference(str(item["module"]), str(item["id"]))
         item["muted"] = bool(item.get("muted")) or ca_muted
         hub.enrich_chat_activity(item)
         if (last_id := item.get("last_message_id")) is not None and hub.is_deleted(
