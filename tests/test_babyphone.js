@@ -2147,9 +2147,37 @@ test('viewer starts with audio, recovers blocked playback and checks video only 
     track.onunmute();
     assert.equal(status.textContent, 'Verbunden');
   }
-  pc.connectionState = 'failed';
-  pc.onconnectionstatechange();
+  // A short radio gap keeps the connection and the picture and heals by itself.
+  const before = commands.length;
+  for (const heals of [true, false]) {
+    pc.iceConnectionState = 'disconnected';
+    pc.oniceconnectionstatechange();
+    pc.connectionState = 'disconnected';
+    pc.onconnectionstatechange();
+    assert.ok(!pc.closed);
+    assert.equal(status.textContent, 'Verbinde wieder …');
+    assert.equal(overlay.textContent, 'Verbinde wieder …');
+    assert.equal(frame.dataset.phase, 'live');
+    assert.ok([...timers.values()].includes(8000));
+    assert.ok([...timers.values()].includes(20000)); // the outage warning still counts
+    assert.equal(commands.length, before);
+    if (!heals) break;
+    pc.iceConnectionState = pc.connectionState = 'connected';
+    pc.oniceconnectionstatechange();
+    assert.equal(status.textContent, 'Verbunden');
+    assert.equal(overlay.textContent, 'Live');
+    assert.equal(timers.size, 0);
+  }
+  run(8000);
   assert.ok(pc.closed);
+  run(1000);
+  await monitor.event(offer);
+  const again = monitor.peers.get('cam');
+  again.iceConnectionState = 'connected';
+  again.oniceconnectionstatechange();
+  again.connectionState = 'failed';
+  again.onconnectionstatechange();
+  assert.ok(again.closed);
   assert.equal(frame.dataset.phase, 'poster');
   assert.equal(video.srcObject, null);
   run(1000);
@@ -2170,7 +2198,8 @@ test('viewer starts with audio, recovers blocked playback and checks video only 
   assert.equal(timers.size, 0);
   assert.deepEqual(commands, [
     ['watch', false], ['answer', undefined], ['resume', true], ['answer', undefined],
-    ['resume', true], ['answer', undefined], ['resume', true], ['resume', true],
+    ['resume', true], ['answer', undefined], ['resume', true], ['answer', undefined],
+    ['resume', true], ['resume', true],
     ['resume', true], ['resume', false], ['leave', undefined],
   ]);
   assert.match(JSON.stringify(logs), /relay/);
@@ -3687,4 +3716,53 @@ test('a remembered device keeps its name while it sleeps', () => {
   monitor.session = { token: 'live', panel: { querySelector: () => list } };
   void monitor.event({ action: 'viewers', token: 'live', viewers: [{ station: 'tablet', sleeping: true, name: 'Tablet' }] });
   assert.equal(monitor.name('tablet'), 'Tablet');
+});
+
+test('a short gap never makes the sender hang up on its listener', () => {
+  const { CaBabyphone } = load({ console: { info() {} } });
+  const monitor = new CaBabyphone({ _hass: {}, _stations: [] });
+  let closed = 0;
+  const pc = { iceConnectionState: 'disconnected', connectionState: 'disconnected', close() { closed++; } };
+  monitor.peers.set('phone', pc);
+  monitor.observePeer({ token: 'live' }, 'phone', pc);
+  pc.oniceconnectionstatechange();
+  pc.onconnectionstatechange();
+  assert.equal(closed, 0);
+  assert.equal(monitor.peers.get('phone'), pc);
+  pc.connectionState = 'failed';
+  pc.onconnectionstatechange();
+  assert.equal(closed, 1);
+  assert.equal(monitor.peers.size, 0);
+});
+
+test('coming back to the app keeps a running connection and only renews a lost one', async () => {
+  const { commands, create, document } = viewerFixture();
+  const monitor = create();
+  await monitor.watch('cam', 'live');
+  const s = monitor.session;
+  let played = 0;
+  monitor.play = async () => { played++; };
+  const back = () => {
+    document.hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const pc = { connectionState: 'connected', close() {} };
+  monitor.peers.set('cam', pc);
+  s.connected = true;
+  s.media.paused = false;
+  commands.length = 0;
+  back();
+  assert.deepEqual(commands, []);
+  assert.equal(monitor.peers.get('cam'), pc);
+  assert.equal(played, 0);
+  s.media.paused = true; // the phone stopped the sound in the background
+  back();
+  assert.deepEqual(commands, []);
+  assert.equal(played, 1);
+  pc.connectionState = 'disconnected';
+  back();
+  assert.deepEqual(commands.map(c => c.action), ['resume']);
+  monitor.destroy();
 });

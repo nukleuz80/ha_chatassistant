@@ -11747,6 +11747,9 @@ class CaBabyRemote {
   }
 }
 
+// How long a listener waits for an interrupted connection before a new one.
+const CA_BABY_HEAL_MS = 8000;
+
 class CaBabyphone {
   constructor(card) {
     this.card = card;
@@ -11767,8 +11770,13 @@ class CaBabyphone {
     this.hide = () => this.close(!!this.session?.source, true);
     this.visible = () => {
       if (globalThis.document?.hidden) return;
-      if (this.session && !this.session.source) this.wake(this.session);
-      else void this.resumeViewer();
+      // Back in the app: a connection that still runs stays as it is.
+      const s = this.session;
+      const alive = s?.source && s.connected && !this.link() &&
+        this.peers.get(s.source)?.connectionState === 'connected';
+      if (s && !s.source) this.wake(s);
+      else if (!alive) void this.resumeViewer();
+      else if (s.media.paused) void this.play(s);
     };
     this.show = event => { if (event.persisted && !this.session) this.visible(); };
     this.navigate = () => { if (this.link()) this.visible(); };
@@ -13469,15 +13477,33 @@ class CaBabyphone {
       const ice = pc.iceConnectionState;
       const state = pc.connectionState;
       console.info('[Babyphone] ICE', ice, state);
-      if ([ice, state].some(value => value === 'failed' || value === 'disconnected')) {
+      const lost = value => ice === value || state === value;
+      if (lost('failed')) {
         if (s.source) this.retry(s);
         else this.drop(peer);
+        return;
+      }
+      if (lost('disconnected')) {
+        // Mostly a short radio gap that heals by itself. The sender waits for
+        // `failed` or a new request, the viewer keeps the picture meanwhile.
+        if (s.source && s.connected) {
+          s.connected = false;
+          pc.healing = true;
+          clearInterval(s.levelTimer);
+          clearTimeout(s.noImage);
+          s.noImage = null;
+          this.viewerStatus(s, caT('Verbinde wieder …'), true);
+          s.overlay.textContent = caT('Verbinde wieder …');
+          clearTimeout(s.timeout);
+          s.timeout = setTimeout(() => this.retry(s), CA_BABY_HEAL_MS);
+        } else if (s.source && !pc.healing) this.retry(s); // never came up
         return;
       }
       if (state !== 'connected' && !['connected', 'completed'].includes(ice)) return;
       void this.logCandidate(pc);
       if (!s.source || s.connected) return;
       s.connected = true;
+      pc.healing = false;
       this.clearWarning(s);
       s.delay = 1000;
       clearTimeout(s.timeout);
