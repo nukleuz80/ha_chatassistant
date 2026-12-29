@@ -5,6 +5,24 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.28] - 2026-12-29
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Messenger-Nachrichten in der Push beantworten:** Schreibt dir jemand über WhatsApp, Telegram, Signal, Matrix oder Discord, meldet sich dein Handy. Du antwortest direkt in der Meldung, und die Antwort geht über denselben Messenger zurück. Ein Tipp öffnet den Chat. Einzuschalten unter **Konfigurieren → Benachrichtigungen & Ansagen → Push aufs Handy → Handys für Messenger-Nachrichten**, nur für Handys von Administratoren. 🌍 Name und Text laufen über Apple oder Google.
+- **Gemeinsamer Posteingang:** Auf Wunsch stehen die Chats aller Messenger in einem Reiter. Der Schalter dafür ist in den Einstellungen der Karte und gilt für deinen Benutzer auf allen Geräten.
+
+### ⚠️ Bitte einmal einrichten, wenn du es nutzt
+- **Xplora-Uhr anrufen:** Trage die Telefonnummer der Uhr unter **Konfigurieren → Messenger → Xplora-Freigaben** ein.
+- **Schulzeiten und Erinnerungen der Uhr:** Sind die Sensoren der Xplora-Integration ausgeschaltet, schalten Administratoren sie im Reiter mit **Sensor einschalten** ein.
+
+### 🔄 Geändert (wie in 1.0.6)
+- **Andere Integrationen:** ChatAssistant spricht mit der Xplora-Uhr und dem Telegram-Bot von Home Assistant nur noch über deren öffentliche Schnittstellen.
+- **Kein automatisches Neuladen:** Die Seite lädt sich nicht mehr von selbst neu, bei einem Benutzerwechsel erscheint ein Hinweis mit Knopf.
+
+---
+
 ## [1.1.0-rc.27] - 2026-12-28
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

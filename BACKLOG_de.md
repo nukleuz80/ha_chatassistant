@@ -836,3 +836,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Fix** | WhatsApp, seltener Fall: direkt nach einem Neustart gelöschte Nachricht bleibt im Archiv lesbar (Fund aus #756) | – | Integration | ⏳ Offen |
 | **P3 – Freunde** | Nachbarschaftsnetz: Rauchalarm oder Paket gezielt an Nachbarn melden | – | Integration | 💡 Idee |
 | **P3 – Telefon** | Telefon-Türsteher: laufendes Gespräch in der Karte übernehmen | – | Karte + Integration | 💡 Idee |
+| **P2 – Chat** | Messenger-Nachrichten direkt aus der Push beantworten (Wunsch 29.12., #760), Test am iPhone offen | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.28` |
+| **P2 – Chat** | Gemeinsamer Posteingang als Option (Wunsch 29.12., #761) | – | Karte | ✅ Erledigt `v1.1.0-rc.28` |
+| **P4 – Idee** | Nachrichten eines Messengers im Lieblings-Messenger empfangen und dort beantworten (29.12.); WhatsApp meldet eigene Nachrichten nicht, bräuchte zweite Nummer | – | Integration | 💡 Idee |
+| **P1 – Architektur** | Nur öffentliche Schnittstellen von Xplora und Telegram-Bot, kein automatisches Neuladen (29.12., #762, #765) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.28` |

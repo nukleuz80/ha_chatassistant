@@ -5,6 +5,24 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.28] - 2026-12-29
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Answer messenger messages in the push:** When somebody writes to you on WhatsApp, Telegram, Signal, Matrix or Discord, your phone notifies you. You answer right in the notification, and the reply goes back through the same messenger. A tap opens the chat. Switch it on under **Configure → Notifications & announcements → Push to phones → Phones for messenger messages**, only for phones of administrators. 🌍 Name and text go through Apple or Google.
+- **Shared inbox:** If you like, the chats of all messengers appear in one tab. The switch is in the card settings and applies to your user on all devices.
+
+### ⚠️ Please set up once if you use it
+- **Calling an Xplora watch:** Enter the watch's phone number under **Configure → Messengers → Xplora sharing**.
+- **School times and reminders of the watch:** If the sensors of the Xplora integration are disabled, administrators switch them on in the tab with **Switch on the sensor**.
+
+### 🔄 Changed (as in 1.0.6)
+- **Other integrations:** ChatAssistant now talks to the Xplora watch and Home Assistant's Telegram bot only through their public interfaces.
+- **No automatic reload:** The page no longer reloads by itself. After a change of user, a notice with a button appears.
+
+---
+
 ## [1.1.0-rc.27] - 2026-12-28
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.

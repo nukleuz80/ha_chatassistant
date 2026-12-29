@@ -798,3 +798,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Fix** | WhatsApp, rare case: a message deleted right after a restart stays readable in the archive (found in #756) | – | Integration | ⏳ Open |
 | **P3 – Friends** | Neighbourhood network: report a smoke alarm or parcel to chosen neighbours | – | Integration | 💡 Idea |
 | **P3 – Phone** | Phone screening: take over a running call in the card | – | Card + integration | 💡 Idea |
+| **P2 – Chat** | Answer messenger messages right from the push (request 12/29, #760), iPhone test pending | – | Card + integration | ✅ Done `v1.1.0-rc.28` |
+| **P2 – Chat** | Optional shared inbox (request 12/29, #761) | – | Card | ✅ Done `v1.1.0-rc.28` |
+| **P4 – Idea** | Receive and answer messages of one messenger in your favourite messenger (12/29); WhatsApp does not notify about own messages, needs a second number | – | Integration | 💡 Idea |
+| **P1 – Architecture** | Only public interfaces of Xplora and the Telegram bot, no automatic reload (12/29, #762, #765) | – | Card + integration | ✅ Done `v1.1.0-rc.28` |
