@@ -62,6 +62,7 @@ from .base import (
     telegram_channel,
 )
 from .child_unread import ChildUnread
+from .push import MessengerPush
 from .read_markers import ReadMarkers
 from .unread import UnreadCounter
 
@@ -122,6 +123,7 @@ class MessengerHub:
         self.read_markers = ReadMarkers(hass)
         self.unread = UnreadCounter(self)
         self.child_unread = ChildUnread(self)
+        self.push = MessengerPush(self)
         self._cipher = UrlCipher(hass)
         self.send_typing = False
         self._typing: OrderedDict[tuple[str, str], _TypingActivity] = OrderedDict()
@@ -311,6 +313,10 @@ class MessengerHub:
             "send_typing": self.send_typing,
             **self._account_marks(module),
         }
+
+    def chat_reference(self, module: str, chat_id: str) -> str:
+        """Name a chat in links without its number, address or account."""
+        return self._cipher.fingerprint(f"{module}:chat:{chat_id}")
 
     def _account_marks(self, module: MessengerModule) -> dict[str, list[str]]:
         """Let the card notice another account without telling it the IDs."""
@@ -1070,6 +1076,7 @@ class MessengerHub:
             self._start_tasks.add(task)
             task.add_done_callback(self._start_tasks.discard)
         self.unread.start()
+        self.push.start(options)
 
     async def _async_start_module(self, module: MessengerModule) -> None:
         try:
@@ -1102,6 +1109,7 @@ class MessengerHub:
             await asyncio.gather(*tasks, return_exceptions=True)
         self._start_tasks.clear()
         await self.child_unread.async_stop()
+        await self.push.async_stop()
         for module in list(self.modules.values()):
             try:
                 await module.async_stop()

@@ -283,6 +283,12 @@ CONF_PUSH_REPLIES = "push_replies"
 PUSH_EVENT_INCOMING = "incoming"
 PUSH_EVENT_MISSED = "missed"
 
+# Push for messenger messages, answered from the notification
+CONF_MESSENGER_PUSH_TARGETS = "messenger_push_targets"
+CONF_MESSENGER_PUSH_MODULES = "messenger_push_modules"
+CONF_MESSENGER_PUSH_GROUPS = "messenger_push_groups"
+MESSENGER_PUSH_MODULES = ["whatsapp", "telegram", "signal", "matrix", "discord"]
+
 # Landline through the Asterisk app "Telefon (ChatAssistant)" (v2.32.0)
 SIGNAL_PHONE_UPDATED = f"{DOMAIN}_phone_updated"
 CONF_PHONE_ENABLED = "phone_enabled"

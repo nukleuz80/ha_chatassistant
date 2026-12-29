@@ -272,6 +272,15 @@
     "push_channel_silent": "ChatAssistant lautlos",
     "push_channel_calls": "ChatAssistant Anrufe",
     "push_channel_doorbell": "ChatAssistant Türklingel",
+    "messenger_push_channel": "ChatAssistant Nachrichten",
+    "messenger_push_private": "Neue Messenger-Nachricht",
+    "messenger_push_photo": "📷 Foto",
+    "messenger_push_video": "📹 Video",
+    "messenger_push_voice": "🎤 Sprachnachricht",
+    "messenger_push_document": "📄 Datei",
+    "messenger_push_other": "Neue Nachricht",
+    "messenger_push_failed_title": "Antwort nicht bestätigt",
+    "messenger_push_failed": "Prüfe in ChatAssistant, ob deine Antwort angekommen ist, und sende sie sonst dort noch einmal.",
     "push_simple_title": "📞 Eingehender Anruf: ChatAssistant",
     "push_simple_tap": "Eingehender Anruf · tippen zum Öffnen",
     "push_simple_calling": "{name} ruft an ({target})",
@@ -1351,6 +1360,9 @@
           "push_replies": "Antwort-Knöpfe (eine pro Zeile)",
           "xplora_notify": "Xplora-Nachrichten melden",
           "xplora_notify_targets": "Handys für Xplora-Nachrichten",
+          "messenger_push_targets": "Handys für Messenger-Nachrichten",
+          "messenger_push_modules": "Nachrichten aus",
+          "messenger_push_groups": "Auch Gruppen und Kanäle",
           "back": "↩ Zurück"
         },
         "data_description": {
@@ -1359,7 +1371,10 @@
           "push_events": "„Verpasster Anruf“ braucht das Anrufbuch (Optionen → Anrufbuch & Statistik).",
           "push_replies": "Bis zu 10 Antworten, je höchstens 60 Zeichen. Der Anrufer sieht sie als „⚡ Schnellantwort: …“.",
           "xplora_notify": "Meldet neue Nachrichten von Uhren, die der Benutzer des Handys lesen darf. Die Ruhezeit unter Echo-Ansagen gilt auch hier.",
-          "xplora_notify_targets": "Leer = keine Meldung. 🌍 Uhrenname und Nachrichtentext können über den Push-Dienst von Apple oder Google laufen. Unter Datenschutz lassen sich diese Inhalte ausblenden."
+          "xplora_notify_targets": "Leer = keine Meldung. 🌍 Uhrenname und Nachrichtentext können über den Push-Dienst von Apple oder Google laufen. Unter Datenschutz lassen sich diese Inhalte ausblenden.",
+          "messenger_push_targets": "Neue Nachrichten kommen als Push und lassen sich direkt dort beantworten. Die Antwort geht über denselben Messenger zurück. Nur für Handys von Administratoren. Leer = keine Push. 🌍 Name und Text gehen über den Push-Dienst von Apple oder Google. Unter Datenschutz lassen sie sich ausblenden, dann ohne Antwortfeld.",
+          "messenger_push_modules": "Lass die Messenger weg, deren App sich auf dem Handy schon selbst meldet.",
+          "messenger_push_groups": "Aus = in Gruppen nur, wenn dich jemand erwähnt."
         }
       },
       "phone": {

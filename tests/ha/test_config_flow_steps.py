@@ -70,7 +70,7 @@ async def test_all_options_steps_reachable_and_save(hass: HomeAssistant) -> None
     simple_steps: list[tuple[str, dict[str, Any], str, Any]] = [
         ("announce", {c.CONF_ANNOUNCE_ECHOS: []}, c.CONF_ANNOUNCE_ECHOS, []),
         ("read_aloud", {c.CONF_READ_SENDER: False}, c.CONF_READ_SENDER, False),
-        ("push", {c.CONF_PUSH_TARGETS: []}, c.CONF_PUSH_TARGETS, []),
+        ("push", {c.CONF_PUSH_TARGETS: []}, c.CONF_MESSENGER_PUSH_TARGETS, []),
         ("ai", {c.CONF_AI_SUMMARY_ENABLED: False}, c.CONF_AI_SUMMARY_ENABLED, False),
         (
             "weekly_review",
